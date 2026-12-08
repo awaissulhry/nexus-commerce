@@ -574,7 +574,7 @@
     "tile": {
       "drafts": "Drafts to send",
       "waiting": "Waiting for the supplier",
-      "late": "Not confirmed after 48 h",
+      "late": "Not confirmed after 48 h",
       "proposed": "Changes proposed",
       "declined": "Declined"
     },

@@ -67,8 +67,8 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
   const columns = useMemo<ColDef<PoLine>[]>(() => {
     const MaterialCell = ({ data }: ICellRendererParams<PoLine>) =>
       data ? (
-        <span className="fw-by-cell">
-          <span className="fw-by-ellipsis">
+        <span className="fw-by-cell fw-by-grow">
+          <span className="fw-by-wrap">
             {data.item.code} · {data.item.name}
             {data.ended && (
               <>
@@ -104,11 +104,11 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
       if (!data) return null
       const specs = leatherSpecs(data)
       const kind = depth?.kinds.value?.lines.find((line) => line.id === data.id)
-      const own = specs.length === 0 ? null : <span className="fw-by-ellipsis">{specs.map((spec) => t(spec.key, spec.params)).join(' · ')}</span>
+      const own = specs.length === 0 ? null : <span className="fw-by-wrap">{specs.map((spec) => t(spec.key, spec.params)).join(' · ')}</span>
       // B-W2b-333: fabric and trim by rolls, a protector's certificate, the variant (B-W2b-328).
       if (!own && (!kind || kindPhrases(kind).length === 0)) return <span className="fw-by-cell-sub">—</span>
       return (
-        <span className="fw-by-cell">
+        <span className="fw-by-cell fw-by-grow">
           {own}
           <KindWords line={kind} />
         </span>
@@ -116,7 +116,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
     }
     const NeedCell = ({ data }: ICellRendererParams<PoLine>) =>
       data ? (
-        <span className="fw-by-cell">
+        <span className="fw-by-cell fw-by-grow">
           <span>{formatDate(dayAt(data.needDate), place)}</span>
           <span className="fw-by-cell-sub">
             {data.confirmedDate
@@ -180,10 +180,12 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
     }
     return [
       { colId: 'seq', headerName: t('po.col.seq'), field: 'seq', minWidth: 58, maxWidth: 70, type: 'rightAligned' },
-      { colId: 'material', headerName: t('po.col.material'), minWidth: 210, flex: 1.7, cellRenderer: MaterialCell },
+      // owr-s5-gh-visual-1 (V09-P21): the line's material, specs and confirmed date were cut ("SEED-LEA-100 · Seed cow…", "grade A ·
+      // 1.1–1.3 mm · one…", "confirmed 420 ft² for 13/11…"): they wrap and the row grows to them (AG autoHeight). Widths unchanged.
+      { colId: 'material', headerName: t('po.col.material'), minWidth: 210, flex: 1.7, autoHeight: true, cellRenderer: MaterialCell },
       { colId: 'quantity', headerName: t('po.col.quantity'), minWidth: 130, flex: 0.9, cellRenderer: QuantityCell },
-      { colId: 'specs', headerName: t('po.col.specs'), minWidth: 200, flex: 1.5, cellRenderer: SpecsCell },
-      { colId: 'need', headerName: t('po.col.needConfirmed'), minWidth: 180, flex: 1.2, cellRenderer: NeedCell },
+      { colId: 'specs', headerName: t('po.col.specs'), minWidth: 200, flex: 1.5, autoHeight: true, cellRenderer: SpecsCell },
+      { colId: 'need', headerName: t('po.col.needConfirmed'), minWidth: 180, flex: 1.2, autoHeight: true, cellRenderer: NeedCell },
       ...(order.status !== 'DRAFT' ? [{ colId: 'received', headerName: t('po.col.received'), minWidth: 170, flex: 1.1, cellRenderer: ReceivedCell } satisfies ColDef<PoLine>] : []),
       ...(model.can.cost ? [{ colId: 'net', headerName: t('po.col.net'), minWidth: 140, flex: 0.9, type: 'rightAligned', cellRenderer: PriceCell } satisfies ColDef<PoLine>] : []),
       // B-W2b-333 (design rec lines "For orders (W2b: what it blocks if late)"): the work and customer orders it supplies.
