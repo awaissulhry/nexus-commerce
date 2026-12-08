@@ -42,6 +42,11 @@ const ROUND_B = id(13)
 const SWATCH = id(14)
 const ITEM = id(15)
 const COLOUR = id(16)
+// owr-s1-r5-1: Draft / Sent orders (PortalOrderRequest) — A's Sent one, A's draft never sent, A's draft taken back (it keeps its number), B's Sent one.
+const RQ_SENT = id(17)
+const RQ_DRAFT = id(18)
+const RQ_TAKEN = id(19)
+const RQ_B = id(20)
 
 type Row = { readonly id: string; readonly partyId?: string } & Record<string, unknown>
 interface Read {
@@ -74,6 +79,12 @@ const TABLES: Readonly<Record<string, readonly Row[]>> = {
   item: [{ id: ITEM, code: 'LIN-200' }],
   itemColour: [{ id: COLOUR, code: 'GRY' }],
   lot: [],
+  portalOrderRequest: [
+    { id: RQ_SENT, partyId: A, number: 'RQ-2026-0005', customerSeq: 7, status: 'SENT' },
+    { id: RQ_DRAFT, partyId: A, number: null, customerSeq: null, status: 'DRAFT' },
+    { id: RQ_TAKEN, partyId: A, number: 'RQ-2026-0006', customerSeq: 8, status: 'DRAFT' },
+    { id: RQ_B, partyId: B, number: 'RQ-2026-0009', customerSeq: 2, status: 'SENT' },
+  ],
 }
 
 const approval = (n: number, kind: string, recordType: string, recordId: string, partyId = A): Row => ({ id: id(100 + n), partyId, kind, recordType, recordId })
@@ -94,6 +105,12 @@ const AP = {
   swatch: approval(13, 'FABRIC', 'SampleSwatch', SWATCH),
   // A's request that names B's sample round (it cannot be made; the read must still never follow it).
   roundOfB: approval(14, 'SAMPLE', 'SampleRound', ROUND_B),
+  // owr-s1-r5-1: the design of a Draft / Sent order, asked before Confirm.
+  sentDesign: approval(15, 'ARTWORK', 'PortalOrderRequest', RQ_SENT),
+  draftDesign: approval(16, 'ARTWORK', 'PortalOrderRequest', RQ_DRAFT),
+  takenDesign: approval(17, 'ARTWORK', 'PortalOrderRequest', RQ_TAKEN),
+  // A's request that names B's Sent order (it cannot be made; the read must still never follow it).
+  designOfB: approval(18, 'ARTWORK', 'PortalOrderRequest', RQ_B),
 } as const
 
 /** A client that answers `findMany({ where: { id: { in }, partyId? } })` from the rows above and records each read. */
@@ -258,6 +275,30 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     // owr-s3-22: the kind rides only on a party's OWN approvals: B's comes for B, never for A; a task that is no approval has none.
     expect(forB.get(theirTask.id)?.approval).toBe('REVISED_ORDER')
     expect(labels.get(theirOrderTask.id)).not.toHaveProperty('approval')
+  })
+})
+
+describe('owr-s1-r5-1 — the design of a Draft / Sent order (PortalOrderRequest)', () => {
+  it('the customer reads its own number once Sent, "Draft order" before (a draft taken back too), never the office’s series nor B’s', async () => {
+    const sent = asked(AP.sentDesign, 'Grafica · RQ-2026-0005')
+    const draft = asked(AP.draftDesign, 'Grafica · Bozza d’ordine')
+    const taken = asked(AP.takenDesign, 'Artwork · RQ-2026-0006')
+    const namesTheirs = asked(AP.designOfB, 'Artwork · RQ-2026-0009')
+    const { client, reads } = fake()
+    const labels = await partnerTaskLabelsOf(client, A, [sent, draft, taken, namesTheirs])
+    expect(labels.get(sent.id)).toEqual({ words: { it: 'Grafica · #7', en: 'Artwork · #7' }, yours: { kind: 'ORDER', seq: 7, words: { it: 'Il vostro ordine 7', en: 'Your order 7' } }, detail: null, approval: 'ARTWORK' })
+    const asDraft = { words: { it: 'Grafica · Bozza d’ordine', en: 'Artwork · Draft order' }, yours: null, detail: null, approval: 'ARTWORK' }
+    expect(labels.get(draft.id)).toEqual(asDraft)
+    expect(labels.get(taken.id)).toEqual(asDraft)
+    // BRAND WALL: B's order is never read for A — the kind's name alone.
+    expect(labels.get(namesTheirs.id)).toEqual({ words: { it: 'Grafica', en: 'Artwork' }, yours: null, detail: null, approval: 'ARTWORK' })
+    expect(JSON.stringify([...labels.values()])).not.toMatch(/RQ-|#2\b/)
+    for (const read of reads) expect(read.where.partyId, read.table).toBe(A)
+    // The office: its number once Sent, "Draft order" in each language before — never the language it was asked in.
+    const office = await officeTaskLabelsOf(fake().client, [sent, draft, taken])
+    expect(office.get(sent.id)).toEqual({ it: 'Grafica · RQ-2026-0005', en: 'Artwork · RQ-2026-0005' })
+    expect(office.get(draft.id)).toEqual({ it: 'Grafica · Bozza d’ordine', en: 'Artwork · Draft order' })
+    expect(office.get(taken.id)).toEqual({ it: 'Grafica · RQ-2026-0006', en: 'Artwork · RQ-2026-0006' })
   })
 })
 

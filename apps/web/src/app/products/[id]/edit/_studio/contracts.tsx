@@ -48,7 +48,7 @@ import { useInFlightGuard } from './useInFlightGuard'
 import { studioChannelViewPatch } from './navigationHref'
 import { parseReadinessResponse, parseReadinessMatrix, mergeCoordinateReadiness, pendingRereadDelay, readinessPending, readinessUrl } from './readiness'
 import { decodeReadiness } from '@nexus/shared/readiness-wire'
-import { isViewChipVisible } from './viewChips'
+import { isViewChipVisible } from '@/design-system/grid/sheet/viewChips'
 import { marketGate, marketGateReason } from './marketGate'
 import { renamedStudioRecord } from './sheet/identitySkuEdit'
 import {
@@ -87,7 +87,7 @@ export {
   viewChipHasCell,
   viewChipIsAlarm,
   viewChipRows,
-} from './viewChips'
+} from '@/design-system/grid/sheet/viewChips'
 export {
   channelLabel,
   channelServesMarket,

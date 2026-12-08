@@ -18,7 +18,7 @@ import {
   viewChipHasCell,
   viewChipRows,
 } from './viewChips'
-import type { ViewChip } from './types'
+import type { ViewChip } from './viewChips'
 
 const cells = {
   byRow: {

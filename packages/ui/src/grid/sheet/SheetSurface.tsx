@@ -1,24 +1,24 @@
 'use client'
 
 import { useCallback, useMemo } from 'react'
-import { GridSheet, GridSheetStatus, NexusGrid, SHEET_GRID_OPTIONS, gridGeometry } from '@/design-system/grid'
-import { PreferencesModal } from '@/design-system/patterns'
-import { TooltipPortalProvider } from '@/design-system/primitives'
-import { StudioDock } from '../drawer/StudioDock'
-import { useStudioScope, useViewChips } from '../contracts'
-import type { SheetRow } from '../drawer/types'
+import { PreferencesModal } from '../../patterns/PreferencesModal'
+import { TooltipPortalProvider } from '../../primitives/Tooltip'
+import { gridGeometry } from '../../tokens/grid'
+import { withGroupHeaderClass } from '../columns/groupTone'
+import { GridSheet, GridSheetStatus, SHEET_GRID_OPTIONS } from '../hosts/GridSheet'
+import { NexusGrid } from '../NexusGrid'
 import { SheetToolbar } from './SheetToolbar'
-import { SheetFooterNote } from './SheetFooterNote'
 import { SheetLoadError } from './SheetLoadError'
 import { SHEET_STATE_OVERLAYS } from './sheetGridStates'
-import type { ProductSheetModel } from './productSheetModel'
-import { withGroupHeaderClass } from './sheetGroups'
-import './product-sheet.css'
+import type { SheetSurfaceModel } from './sheetSurfaceModel'
+import './sheet-surface.css'
 
-/** The only Information sheet renderer, for Shared product and every channel. */
-export function ProductSheetSurface<Row, Page, DrawerRow extends SheetRow>(model: ProductSheetModel<Row, Page, DrawerRow>) {
-  const chips = useViewChips()
-  const scope = useStudioScope()
+/**
+ * The one product sheet renderer: the product studio's Shared product and every channel, and Bulk operations
+ * (Bulk operations DS-1, 2026-12-08 — moved from the studio's `ProductSheetSurface`; the studio's chips, languages,
+ * drawer and footer note now arrive through the model).
+ */
+export function SheetSurface<Row, Page>(model: SheetSurfaceModel<Row, Page>) {
   const columns = model.columns
   const channel = model.scope === 'channel'
   /* 2026-10-01 — every column name wears its group's colour (`sheetGroups.ts`); a def's own header class is kept. */
@@ -77,7 +77,7 @@ export function ProductSheetSurface<Row, Page, DrawerRow extends SheetRow>(model
     pinSides="left"
     groupHeaderHeight={gridGeometry.stripH}
   /></div>
-  const drawer = model.drawer && <StudioDock {...model.drawer} />
+  const drawer = model.drawer
   const preferences = <>
     {model.beforePreferences}
     {model.preferences && <PreferencesModal {...model.preferences} />}
@@ -95,7 +95,7 @@ export function ProductSheetSurface<Row, Page, DrawerRow extends SheetRow>(model
         views={columns.gridState}
         presets={columns.presets}
         activePresetId={columns.activePresetId}
-        languagesView={(scope.locales?.length ?? 0) > 1}
+        languagesView={model.languagesView}
         onApplyPreset={columns.applyPreset}
         viewsEmptyLabel={columns.emptyLabel}
         activeCount={columns.activeCount}
@@ -111,15 +111,15 @@ export function ProductSheetSurface<Row, Page, DrawerRow extends SheetRow>(model
         viewColumnCount={columns.viewColumnCount}
         density={columns.density}
         onDensity={columns.setDensity}
-        chips={chips.chips}
-        activeChipId={chips.activeId}
-        onChipToggle={chips.setActive}
+        chips={model.chips.list}
+        activeChipId={model.chips.activeId}
+        onChipToggle={model.chips.onToggle}
       />{model.toolbarExtra}</>}
       footer={(!model.loading || model.reloading) && !model.unavailable && <>
         {model.footerBefore}
         <GridSheetStatus {...model.status} source={model.saveStatus} start={model.footerStart}>
           {model.footerLead}
-          <SheetFooterNote {...model.footerNote} source={model.saveStatus} />
+          {model.footerNote}
           {model.footerExtra}
         </GridSheetStatus>
       </>}

@@ -1657,7 +1657,6 @@ const productsRoutes: FastifyPluginAsync = async (fastify) => {
             'name',
             'totalStock',
             'lowStockThreshold',
-            'fulfillmentChannel',
           ].indexOf(id)
         }
         if (view === 'physical') {
@@ -1691,7 +1690,6 @@ const productsRoutes: FastifyPluginAsync = async (fastify) => {
         brand: 'Brand X',
         manufacturer: 'Brand X Mfg',
         status: 'ACTIVE',
-        fulfillmentChannel: 'FBA',
         basePrice: '49.95',
         costPrice: '18.50',
         minMargin: '0.20',

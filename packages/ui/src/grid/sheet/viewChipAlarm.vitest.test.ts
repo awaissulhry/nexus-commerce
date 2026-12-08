@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { viewChipIsAlarm } from './viewChips'
-import type { ViewChip } from './types'
+import type { ViewChip } from './viewChips'
 
 const chip = (over: Partial<ViewChip> = {}): ViewChip =>
   ({ id: 'c', label: 'C', count: { n: 0, unit: 'cells' }, cells: { byRow: {} }, ...over })

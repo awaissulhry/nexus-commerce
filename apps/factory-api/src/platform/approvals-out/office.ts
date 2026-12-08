@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
+import { ORDER_REQUEST_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // owr-s1-r5-1
 import { PARTNERS_APPROVALS_ASK, PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, dueAtFor, reasonProblems, replacesWaitingCheck, reverseRefusal, withdrawProblem } from '@nexus/factory-domain/approvals-out/rules'
 import { parsePreview } from '@nexus/factory-domain/approvals/rules'
@@ -80,19 +81,23 @@ function needs(actor: Actor, adapter: RecordAdapter, scope: ReturnType<typeof sc
 /**
  * The office designer holds orders.view.own and partners.approvals.ask — never partners.approvals.view (that opens the live feed of
  * every approval event: factory-domain approvals-out/events.ts). It asks for and reads the DESIGN approvals of an order it is on:
- * kinds ARTWORK and PROOF, on the order (SalesOrder) or, a proof, on one of its lines (SalesOrderLine). A caller without the
+ * kinds ARTWORK and PROOF, on the order (SalesOrder) or, a proof, on one of its lines (SalesOrderLine) — owr-s1-r5-1: or an artwork on
+ * a Draft or Sent order (PortalOrderRequest). A caller without the
  * record's own right passes when it holds orders.view.own over the order's scope AND sees the order (modules/sales/orders/
  * on-the-order.ts maySeeOrder, the ONE rule); a caller with orders.view.own who does not see the order: not found. Every other
  * kind and record type keeps the record's own right (`needs`). Its only read is GET /approvals-out?recordType&recordId of that one
  * record, its ARTWORK / PROOF requests only — never GET /approvals-out/:requestId, never a withdraw (the record's write right).
  */
 export const DESIGN_KINDS: readonly ApprovalKind[] = Object.freeze(['ARTWORK', 'PROOF'])
-const DESIGN_RECORDS: readonly string[] = Object.freeze(['SalesOrder', 'SalesOrderLine'])
+// owr-s1-r5-1: + a Draft or Sent order (its PortalOrderRequest: an ARTWORK), on the same "on the order" rule (a request's follow counts).
+const DESIGN_RECORDS: readonly string[] = Object.freeze(['SalesOrder', 'SalesOrderLine', ORDER_REQUEST_RECORD])
 
-/** The order of a design record: the order itself, or a line's order (null: none). */
-async function orderOfDesignRecord(client: Client, recordType: string, recordId: string): Promise<string | null> {
-  if (recordType === 'SalesOrder') return recordId
-  return (await client.salesOrderLine.findUnique({ where: { id: recordId }, select: { orderId: true } }))?.orderId ?? null
+/** The order of a design record: the order itself, a line's order, or the Draft / Sent order's request (null: none). */
+async function orderOfDesignRecord(client: Client, recordType: string, recordId: string): Promise<{ readonly salesOrderId: string } | { readonly requestId: string } | null> {
+  if (recordType === 'SalesOrder') return { salesOrderId: recordId }
+  if (recordType === ORDER_REQUEST_RECORD) return { requestId: recordId } // owr-s1-r5-1
+  const orderId = (await client.salesOrderLine.findUnique({ where: { id: recordId }, select: { orderId: true } }))?.orderId
+  return orderId ? { salesOrderId: orderId } : null
 }
 
 /**
@@ -103,9 +108,9 @@ async function designerPath(client: Client, context: OfficeContext, recordType: 
   if (!DESIGN_RECORDS.includes(recordType) || !record.partyId) return 'none'
   const scope = { companyId: record.companyId, partyId: record.partyId }
   if (!can(actorOf(context), ORDERS_VIEW_OWN, scope)) return 'none'
-  const salesOrderId = await orderOfDesignRecord(client, recordType, recordId)
-  if (!salesOrderId) return 'off'
-  return (await maySeeOrder(client, context, { scope, salesOrderId })) ? 'on' : 'off'
+  const order = await orderOfDesignRecord(client, recordType, recordId)
+  if (!order) return 'off'
+  return (await maySeeOrder(client, context, { scope, ...order })) ? 'on' : 'off'
 }
 
 /** A view read on the designer's path: it never withdraws (that stays the record's write right). */

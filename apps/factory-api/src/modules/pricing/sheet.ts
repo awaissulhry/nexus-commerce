@@ -295,7 +295,7 @@ export async function readSheets(db: Reader, asks: readonly SheetAsk[]): Promise
       steps: steps.map((step, index) => ({ id: step.id, from: step.fromQty, upTo: upToOf(froms, index), version: step.version })),
       rows,
       counts: { agreed, offers, asks: askCells },
-      choices: choicesFor(choices, party, ask.companyId).map((choice) => ({ styleId: choice.styleId, materialValueId: choice.materialValueId, product: choice.product, material: choice.material })),
+      choices: choicesFor(choices, party, ask.companyId).map((choice) => ({ styleId: choice.styleId, materialValueId: choice.materialValueId, product: choice.product, productCode: choice.productCode /* owr-s4-ns-16b */, material: choice.material })),
     }
   })
 }
