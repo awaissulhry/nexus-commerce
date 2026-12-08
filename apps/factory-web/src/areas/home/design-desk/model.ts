@@ -60,6 +60,12 @@ export const mayPlaceCode = (permissions: readonly string[]): boolean => permiss
 /** Who answers the floor's asks: production.calls.answer (the designer has it). */
 export const mayAnswerFloor = (permissions: readonly string[]): boolean => permissions.includes('production.calls.answer')
 
+/**
+ * gh-b-45 (V02-P06#2): this session sees prices — it holds the price grain (money.price), the wall every page reads. The desk's note
+ * ends "You see no price.": it is drawn only for a reader who truly sees none, never by a role's name.
+ */
+export const seesPrices = (permissions: readonly string[]): boolean => permissions.includes('money.price')
+
 // ---- owr-s2-5 steps 2–3 (O6, O4; prototype office.js:73-91 designDesk) -----------------------------------------------------------------
 
 /**

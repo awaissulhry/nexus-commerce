@@ -147,9 +147,11 @@ export function LatePanel({ model, actions }: Props) {
   const reason = model.address.reason
   const head = (
     <Head id="pr-late" title={t('section.late')} hint={t('late.hint')}>
+      {/* gh-b-45 (V09-P22#2): "All" and three reasons pass a phone's width; the track scrolls with the DS's fade + arrow at a cut edge
+          (as /admin/documents), never two rows inside one box. */}
       <SegmentedControl
         size="sm"
-        wrap
+        overflow="scroll"
         ariaLabel={t('late.reason')}
         value={reason ?? 'ALL'}
         onChange={(value) => actions?.onAddress?.({ reason: value === 'ALL' ? null : (value as ExpediteReason) })}

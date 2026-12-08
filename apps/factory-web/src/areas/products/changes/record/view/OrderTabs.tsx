@@ -19,6 +19,7 @@ import {
   orderDraftOf,
   personPhrase,
   recordHref,
+  saidByThePage,
   sameWip,
   styleHref,
   wipLinesOf,
@@ -65,7 +66,8 @@ export function OrderChangeTab({ model, order, actions }: { model: ChangeRecordM
   ]
   return (
     <div className="fw-chg-stack">
-      {editHeld && !priorityOnly && <Banner tone="info" title={t('record.readOnly', { reason: say(editHeld) ?? '' })} />}
+      {/* gh-b-45 (V10-P03#2): offline is the page's banner; no second "Read-only: Offline …" here. */}
+      {editHeld && !priorityOnly && !saidByThePage(editHeld) && <Banner tone="info" title={t('record.readOnly', { reason: say(editHeld) ?? '' })} />}
       {priorityOnly && <Banner tone="info" title={t('record.priorityOnly', { status: t(`order.${order.status}`) })} />}
       <div className="fw-chg-two">
         <Card padded>
