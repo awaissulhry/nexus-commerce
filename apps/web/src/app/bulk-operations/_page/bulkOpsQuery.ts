@@ -3,6 +3,7 @@
  *
  *   /bulk-operations?scope=master|EBAY:IT[:accountId]&market=IT&locale=it&page=1&limit=25&q=…&status=…&types=…&brands=…&listed=…
  *                   &missing=1&nobase=1   (PAGE-2: the tiles "Missing required" and "No base price")
+ *                   &listedOn=EBAY:IT,…&priceMin=50&priceMax=300&stock=in,low   (PAGE-2b)
  *
  * Pure (no React, no window): the tests import it in Node. The page writes it back with `replaceState` (no reload). A
  * change of scope, page, search or a filter gives the sheet a new key (`bulkOpsSheetKey`), so the sheet starts again
@@ -40,11 +41,30 @@ export interface BulkOpsQuery {
   missing: boolean
   /** Tile "No base price": families with a row that sells and has no base price (read: `basePrice=none`). */
   noBase: boolean
+  /** "Listed on": channel × market coordinates (`EBAY:IT`); a family listed on any of them (read: `listedOn=`). */
+  listedOn: string[]
+  /** The base price range, inclusive (read: `priceMin` / `priceMax`); `null` = no bound. */
+  priceMin: number | null
+  priceMax: number | null
+  /** Stock: in · low (1–5) · out, the products list's rule (read: `stock=`). */
+  stock: StockLevel[]
 }
+
+export const STOCK_LEVELS = ['in', 'low', 'out'] as const
+export type StockLevel = (typeof STOCK_LEVELS)[number]
 
 export const DEFAULT_BULK_OPS_QUERY: BulkOpsQuery = {
   scope: { kind: 'master' }, market: null, locale: null, page: 1, limit: DEFAULT_FAMILY_PAGE_SIZE,
-  q: '', status: null, types: [], brands: [], listed: null, missing: false, noBase: false,
+  q: '', status: null, types: [], brands: [], listed: null, missing: false, noBase: false, listedOn: [], priceMin: null, priceMax: null, stock: [],
+}
+
+const COORDINATE = /^[A-Z_]{2,20}:[A-Z]{2,8}$/
+/** A price bound: a number of 0 or more ("49,90" is 49.9); anything else is no bound. */
+export function priceBound(value: string | null | undefined): number | null {
+  const text = (value ?? '').trim().replace(',', '.')
+  if (!text) return null
+  const n = Number(text)
+  return Number.isFinite(n) && n >= 0 ? n : null
 }
 
 const MARKET = /^[A-Z]{2,8}$/
@@ -90,7 +110,15 @@ export function parseBulkOpsQuery(params: URLSearchParams): BulkOpsQuery {
     listed: listed === 'yes' || listed === 'no' ? listed : null,
     missing: params.get('missing') === '1',
     noBase: params.get('nobase') === '1',
+    listedOn: list(params.get('listedOn')).map((c) => c.toUpperCase()).filter((c) => COORDINATE.test(c)),
+    ...priceRange(priceBound(params.get('priceMin')), priceBound(params.get('priceMax'))),
+    stock: list(params.get('stock')).filter((level): level is StockLevel => (STOCK_LEVELS as readonly string[]).includes(level)),
   }
+}
+
+/** A range whose bounds cross is no range: both bounds are dropped rather than one guessed. */
+function priceRange(min: number | null, max: number | null): { priceMin: number | null; priceMax: number | null } {
+  return min !== null && max !== null && min > max ? { priceMin: null, priceMax: null } : { priceMin: min, priceMax: max }
 }
 
 /** The address of a state: only what differs from the default, in a fixed order (so one state has one address). */
@@ -108,25 +136,30 @@ export function serializeBulkOpsQuery(query: BulkOpsQuery): string {
   if (query.listed) params.set('listed', query.listed)
   if (query.missing) params.set('missing', '1')
   if (query.noBase) params.set('nobase', '1')
+  if (query.listedOn.length) params.set('listedOn', query.listedOn.join(','))
+  if (query.priceMin !== null) params.set('priceMin', String(query.priceMin))
+  if (query.priceMax !== null) params.set('priceMax', String(query.priceMax))
+  if (query.stock.length) params.set('stock', query.stock.join(','))
   return params.toString()
 }
 
 /** Everything that makes a new sheet: a change of any of these starts the sheet again (and resets its undo). */
 export function bulkOpsSheetKey(query: BulkOpsQuery, market: string, locale: string): string {
-  return JSON.stringify([query.scope, market, locale, query.page, query.limit, query.q, query.status, query.types, query.brands, query.listed, query.missing, query.noBase])
+  return JSON.stringify([query.scope, market, locale, query.page, query.limit, query.q, query.status, query.types, query.brands, query.listed, query.missing, query.noBase, query.listedOn, query.priceMin, query.priceMax, query.stock])
 }
 
 /** A new search or filter starts on page 1: page 3 of the old result means nothing in the new one. */
-export type BulkOpsFilterKey = 'q' | 'status' | 'types' | 'brands' | 'listed' | 'missing' | 'noBase'
+export type BulkOpsFilterKey = 'q' | 'status' | 'types' | 'brands' | 'listed' | 'missing' | 'noBase' | 'listedOn' | 'priceMin' | 'priceMax' | 'stock'
 export function withFilters(query: BulkOpsQuery, patch: Partial<Pick<BulkOpsQuery, BulkOpsFilterKey>>): BulkOpsQuery {
   return { ...query, ...patch, page: 1 }
 }
 
 /** No filter at all (the search stays unless `search` is true): the bar's Clear, the chips' "Clear all". */
 export function withoutFilters(query: BulkOpsQuery, search = false): BulkOpsQuery {
-  return withFilters(query, { status: null, types: [], brands: [], listed: null, missing: false, noBase: false, ...(search ? { q: '' } : {}) })
+  return withFilters(query, { status: null, types: [], brands: [], listed: null, missing: false, noBase: false, listedOn: [], priceMin: null, priceMax: null, stock: [], ...(search ? { q: '' } : {}) })
 }
 
 /** A search or a filter narrows the families (the empty sheet then offers to clear them). */
 export const filtersOn = (query: BulkOpsQuery): boolean =>
-  !!(query.q || query.status || query.types.length || query.brands.length || query.listed || query.missing || query.noBase)
+  !!(query.q || query.status || query.types.length || query.brands.length || query.listed || query.missing || query.noBase
+    || query.listedOn.length || query.priceMin !== null || query.priceMax !== null || query.stock.length)

@@ -6,23 +6,23 @@
  * page holds), the filter bar (DS FilterBar, inline) and the "Filters on" chips (DS TokenChip, each ✕ takes one value
  * off; Clear all). Every count is the server's.
  *
- * Brand and Product type options come from `GET /api/products/facets` (the products list's own read). Listed on, Stock and
- * the base price range need a server filter the read does not have yet: Listed on and Stock are drawn held with their
- * reason; the range comes with them in the next step (a range field has no held state).
+ * Brand, Product type and Listed on options come from `GET /api/products/facets` (the products list's own read). Stock is
+ * the products list's own rule (low = 1–5 units). The base price range is written to the address once typing stops.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Banner, MetricStrip, type Metric } from '@/design-system/components'
 import { FilterBar, type FilterBarOption, type FilterDimension } from '@/design-system/patterns'
 import { Button, Skeleton, TokenChip } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { productTypeLabel } from '@/app/products/[id]/edit/_studio/sheet/useSheetColumns'
-import { withFilters, withoutFilters, PRODUCT_STATUSES, type BulkOpsQuery, type ProductStatusFilter } from './bulkOpsQuery'
+import { priceBound, withFilters, withoutFilters, PRODUCT_STATUSES, STOCK_LEVELS, type BulkOpsQuery, type ProductStatusFilter, type StockLevel } from './bulkOpsQuery'
 import { STATUS_WORDS } from '../_sheet/catalogueSheetModel'
-import { NEXT_STEP, fieldFilterCount, filterChips, reachBanner, sharedTiles, type SharedTotals } from './bulkOpsFiltersModel'
+import { STOCK_WORDS, coordinateLabel, fieldFilterCount, filterChips, reachBanner, sharedTiles, type SharedTotals } from './bulkOpsFiltersModel'
 import styles from './bulkOps.module.css'
 
 interface Facet { value: string; count: number }
-type Facets = { status: 'loading' } | { status: 'error' } | { status: 'ready'; brands: Facet[]; productTypes: Facet[]; statuses: Facet[] }
+interface MarketFacet { value: string; channel: string }
+type Facets = { status: 'loading' } | { status: 'error' } | { status: 'ready'; brands: Facet[]; productTypes: Facet[]; statuses: Facet[]; marketplaces: MarketFacet[] }
 
 /** The products list's facets (brands, product types, statuses with their family counts). */
 function useFacets(): Facets {
@@ -32,8 +32,8 @@ function useFacets(): Facets {
     fetch(`${getBackendUrl()}/api/products/facets`, { credentials: 'include', signal: abort.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status))
-        const body = await res.json() as Partial<Record<'brands' | 'productTypes' | 'statuses', Facet[]>>
-        setState({ status: 'ready', brands: body.brands ?? [], productTypes: body.productTypes ?? [], statuses: body.statuses ?? [] })
+        const body = await res.json() as Partial<Record<'brands' | 'productTypes' | 'statuses', Facet[]> & { marketplaces: MarketFacet[] }>
+        setState({ status: 'ready', brands: body.brands ?? [], productTypes: body.productTypes ?? [], statuses: body.statuses ?? [], marketplaces: body.marketplaces ?? [] })
       })
       .catch(() => { if (!abort.signal.aborted) setState({ status: 'error' }) })
     return () => abort.abort()
@@ -43,6 +43,17 @@ function useFacets(): Facets {
 
 const options = (facets: readonly Facet[], label: (value: string) => string = (value) => value): FilterBarOption[] =>
   facets.map((facet) => ({ value: facet.value, label: label(facet.value), count: facet.count }))
+
+/** "eBay · IT" for every channel × market a listing lives on, once each. */
+function listedOnOptions(markets: readonly MarketFacet[]): FilterBarOption[] {
+  const seen = new Set<string>()
+  return markets.flatMap((m) => {
+    const value = `${m.channel.toUpperCase()}:${m.value.toUpperCase()}`
+    if (seen.has(value)) return []
+    seen.add(value)
+    return [{ value, label: coordinateLabel(value) }]
+  })
+}
 
 /** Why a list cannot be picked from yet (held, never disabled). */
 const listHeld = (facets: Facets, what: string): string | null =>
@@ -54,8 +65,39 @@ export interface BulkOpsFiltersProps {
   read: { loading: boolean; failed: boolean; totals: SharedTotals | null; familiesOnPage: number }
 }
 
+/** How long the base price range waits after the last key before it reads again. */
+const RANGE_WAIT_MS = 600
+
+const boundText = (n: number | null) => (n === null ? '' : String(n))
+
+/**
+ * The base price range as typed, written to the address once typing stops — and only a range that holds: each bound a
+ * price of 0 or more, the lower not above the higher. The fields follow the address when it changes elsewhere (a chip ✕,
+ * Clear).
+ */
+function usePriceRange(query: BulkOpsQuery, onQuery: (next: BulkOpsQuery) => void) {
+  const [text, setText] = useState({ min: boundText(query.priceMin), max: boundText(query.priceMax) })
+  useEffect(() => { setText({ min: boundText(query.priceMin), max: boundText(query.priceMax) }) }, [query.priceMin, query.priceMax])
+  const live = useRef({ query, onQuery })
+  live.current = { query, onQuery }
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  const onChange = (min: string, max: string) => {
+    setText({ min, max })
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      const lo = priceBound(min), hi = priceBound(max)
+      if ((min.trim() && lo === null) || (max.trim() && hi === null) || (lo !== null && hi !== null && lo > hi)) return
+      const { query: now, onQuery: write } = live.current
+      if (lo !== now.priceMin || hi !== now.priceMax) write(withFilters(now, { priceMin: lo, priceMax: hi }))
+    }, RANGE_WAIT_MS)
+  }
+  return { ...text, onChange }
+}
+
 export function BulkOpsFilters({ query, onQuery, read }: BulkOpsFiltersProps) {
   const facets = useFacets()
+  const range = usePriceRange(query, onQuery)
   const tiles = sharedTiles(query, read)
   const metrics: Metric[] = tiles.map((tile) => ({
     label: tile.label,
@@ -87,10 +129,19 @@ export function BulkOpsFilters({ query, onQuery, read }: BulkOpsFiltersProps) {
       value: query.status ?? '',
       onChange: (status) => onQuery(withFilters(query, { status: (status || null) as ProductStatusFilter | null })),
     },
-    // ⛔ KEEP held until PAGE-2b adds the server filter (lead ruling 12-08).
-    { key: 'listed', label: 'Listed on', kind: 'multiselect', options: [], value: [], heldReason: NEXT_STEP, onChange: () => undefined },
-    { key: 'stock', label: 'Stock', kind: 'multiselect', options: [{ value: 'in', label: 'In stock' }, { value: 'low', label: 'Low' }, { value: 'out', label: 'Out' }], value: [], heldReason: NEXT_STEP, onChange: () => undefined },
+    {
+      key: 'listed', label: 'Listed on', kind: 'multiselect', searchable: true,
+      // No count: the facet counts listings, not the families this page counts.
+      options: listedOnOptions(ready?.marketplaces ?? []), value: query.listedOn, heldReason: listHeld(facets, 'channels and markets'),
+      onChange: (listedOn) => onQuery(withFilters(query, { listedOn })),
+    },
+    {
+      key: 'stock', label: 'Stock', kind: 'multiselect',
+      options: STOCK_LEVELS.map((level) => ({ value: level, label: STOCK_WORDS[level] })), value: query.stock,
+      onChange: (stock) => onQuery(withFilters(query, { stock: stock as StockLevel[] })),
+    },
     { key: 'missing', label: 'Missing required', kind: 'toggle', value: query.missing, onChange: (missing) => onQuery(withFilters(query, { missing })) },
+    { key: 'price', label: 'Base price', kind: 'range', unit: '€', min: range.min, max: range.max, onChange: range.onChange },
   ]
 
   const chips = filterChips(query, productTypeLabel)

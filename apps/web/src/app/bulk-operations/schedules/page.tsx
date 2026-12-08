@@ -1,20 +1,6 @@
-import PageHeader from '@/components/layout/PageHeader'
-import SchedulesClient from './SchedulesClient'
-
+import { redirect } from 'next/navigation'
 export const dynamic = 'force-dynamic'
-
+/** The schedules are History's Scheduled tab now (HIST-1, plan D9; lead ruling 12-08). */
 export default function BulkOperationsSchedulesPage() {
-  return (
-    <div className="space-y-3">
-      <PageHeader
-        title="Scheduled bulk actions"
-        description="One-time + recurring schedules · pause / resume / cancel · click a row to drill into the linked job"
-        breadcrumbs={[
-          { label: 'Bulk Operations', href: '/bulk-operations' },
-          { label: 'Schedules' },
-        ]}
-      />
-      <SchedulesClient />
-    </div>
-  )
+  redirect('/bulk-operations/history?tab=scheduled')
 }

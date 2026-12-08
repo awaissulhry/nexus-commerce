@@ -12,7 +12,7 @@ describe('parseBulkOpsQuery (contract C5)', () => {
   it('reads every key', () => {
     expect(parse('scope=master&market=it&locale=IT&page=3&limit=50&q=%20DEMO-M%20&status=draft&types=JACKET,HELMET&brands=BrandA&listed=no')).toEqual({
       scope: { kind: 'master' }, market: 'IT', locale: 'it', page: 3, limit: 50, q: 'DEMO-M', status: 'DRAFT',
-      types: ['JACKET', 'HELMET'], brands: ['BrandA'], listed: 'no', missing: false, noBase: false,
+      types: ['JACKET', 'HELMET'], brands: ['BrandA'], listed: 'no', missing: false, noBase: false, listedOn: [], priceMin: null, priceMax: null, stock: [],
     } satisfies BulkOpsQuery)
   })
 
@@ -50,6 +50,7 @@ describe('serializeBulkOpsQuery', () => {
       { ...DEFAULT_BULK_OPS_QUERY, market: 'IT', locale: 'it', limit: 100, status: 'INACTIVE', types: ['A', 'B'], brands: ['X'] },
       { ...DEFAULT_BULK_OPS_QUERY, scope: { kind: 'channel', channel: 'EBAY', market: 'IT', accountId: 'acc-2' }, listed: 'yes', page: 4 },
       { ...DEFAULT_BULK_OPS_QUERY, missing: true, noBase: true },
+      { ...DEFAULT_BULK_OPS_QUERY, listedOn: ['EBAY:IT', 'AMAZON:DE'], priceMin: 49.9, priceMax: 300, stock: ['low', 'out'] },
     ]
     for (const state of states) expect(parse(serializeBulkOpsQuery(state))).toEqual(state)
   })
@@ -84,5 +85,24 @@ describe('the tile filters (PAGE-2)', () => {
     const on: BulkOpsQuery = { ...DEFAULT_BULK_OPS_QUERY, page: 3, q: 'DEMO', status: 'DRAFT', types: ['A'], brands: ['B'], missing: true, noBase: true }
     expect(withoutFilters(on)).toEqual({ ...DEFAULT_BULK_OPS_QUERY, q: 'DEMO' })
     expect(withoutFilters(on, true)).toEqual(DEFAULT_BULK_OPS_QUERY)
+  })
+})
+
+describe('PAGE-2b filters in the address', () => {
+  it('listedOn, the price range and stock', () => {
+    expect(parse('listedOn=ebay:it,AMAZON:DE,bad&priceMin=49,90&priceMax=300&stock=in,low,some')).toMatchObject({
+      listedOn: ['EBAY:IT', 'AMAZON:DE'], priceMin: 49.9, priceMax: 300, stock: ['in', 'low'],
+    })
+  })
+  it('a bound that is no price is no bound; bounds that cross are both dropped, never one guessed', () => {
+    expect(parse('priceMin=abc&priceMax=-5')).toMatchObject({ priceMin: null, priceMax: null })
+    expect(parse('priceMin=300&priceMax=50')).toMatchObject({ priceMin: null, priceMax: null })
+    expect(parse('priceMax=0')).toMatchObject({ priceMin: null, priceMax: 0 })
+  })
+  it('they count as filters, and Clear takes them off', () => {
+    const on = { ...DEFAULT_BULK_OPS_QUERY, listedOn: ['EBAY:IT'], priceMax: 10, stock: ['out' as const] }
+    expect(filtersOn(on)).toBe(true)
+    expect(withoutFilters(on)).toEqual(DEFAULT_BULK_OPS_QUERY)
+    expect(bulkOpsSheetKey(on, 'IT', 'it')).not.toBe(bulkOpsSheetKey(DEFAULT_BULK_OPS_QUERY, 'IT', 'it'))
   })
 })

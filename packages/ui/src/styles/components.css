@@ -3456,6 +3456,10 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
 .nds-jobprogress-elapsed { flex: none; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nds-jobprogress-detail { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
 .nds-jobprogress-note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
+/* JobProgress size="compact" (Bulk operations HIST-1): a running row's progress in a grid cell — label + elapsed over a
+   thin bar, 4 px apart; the label is the cell's text size. */
+.nds-jobprogress.compact > * + *:not(:empty) { margin-top: var(--nds-space-4); }
+.nds-jobprogress.compact .nds-jobprogress-label { font-size: var(--nds-font-size-sm-plus); }
 
 /* ── MediaBoard — several ordered photo sets on one board (images rebuild P3b, 2026-09-27) ── */
 .nds-media-board { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; container-type: inline-size; }

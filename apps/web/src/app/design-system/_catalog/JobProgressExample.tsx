@@ -21,5 +21,9 @@ export function JobProgressExample() {
       note="You can close this window. The job continues in Nexus." />}
     <p>When the size is unknown, the bar moves without a count.</p>
     <JobProgress label="Reading file" startedAt={readingSince} />
+    <p><code>size=&quot;compact&quot;</code> — the same job in a grid cell (History › Runs): the label carries the count; no count line, no note.</p>
+    <div style={{ maxWidth: 210 }}>
+      <JobProgress size="compact" label="215 of 480" value={215} max={480} startedAt={readingSince} />
+    </div>
   </section>
 }

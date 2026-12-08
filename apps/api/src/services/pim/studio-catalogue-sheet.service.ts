@@ -8,7 +8,8 @@
  *
  *   paging     — families per page (1–100), a family never split; `rootIds` reads exact families back (≤ 200);
  *   filters    — search (a family by its root's or a child's SKU, name, GTIN or EAN), status, product types, brands, and
- *                the two tile filters (no base price, missing required);
+ *                the two tile filters (no base price, missing required); PAGE-2b: listed on a channel × market (or not),
+ *                a base price range, and stock (in · low · out, the products list's own rule and roll-up);
  *   totals     — the page subtitle's and tiles' counts, over every page of the current filters (server-stated, never
  *                counted from the rows a client happens to hold);
  *   columns=   — the keys asked for (identity always); an unknown key is named in `meta.droppedKeys`;
@@ -20,6 +21,7 @@
  *
  * Workspace: only `prisma` from `db.ts`, inside one read transaction (the studio read joins it).
  */
+import type { Prisma } from '@prisma/client'
 import { FIELDS } from '@nexus/shared/permissions'
 import { RESTRICTED_FIELDS } from '../../lib/auth/financial-fields.js'
 import { inDatabaseReadTransaction } from '../../lib/database-context.js'
@@ -37,6 +39,8 @@ export const CATALOGUE_MAX_LIMIT = 100
 export const CATALOGUE_MAX_ROOT_IDS = 200
 /** `Product.status` (a Nexus-only catalog status; channels change through Publish). */
 export const PRODUCT_STATUSES = ['ACTIVE', 'DRAFT', 'INACTIVE']
+/** The products list's stock levels (`stockMatches`). */
+export const STOCK_LEVELS: readonly string[] = ['in', 'low', 'out']
 
 export interface CatalogueSheetQuery {
   market: string
@@ -59,6 +63,19 @@ export interface CatalogueSheetQuery {
   basePrice?: 'none'
   /** Tile "Missing required": families with a row whose Shared readiness misses a required value (needs `locale`). */
   readiness?: 'missing'
+  /**
+   * Shared product scope (PAGE-2b): families with (`listed: true`) or without (`false`) a main listing on this channel ×
+   * market, on any account. Several: listed on ANY of the `true` ones, and on NONE of the `false` ones.
+   */
+  listedOn?: Array<{ channel: string; market: string; listed: boolean }>
+  /** A base price range, inclusive (PAGE-2b): families with the root or any variation priced in it. */
+  priceMin?: number
+  priceMax?: number
+  /**
+   * Stock (PAGE-2b): families whose stock is in one of these levels — the products list's own rule (`stockMatches`: in
+   * > 0, low 1–5, out ≤ 0) over its own roll-up (`stockRollup`: the family's available units). Read only.
+   */
+  stock?: Array<'in' | 'low' | 'out'>
   /** Read exactly these families back (≤ 200): after a lost answer, or the rows a save touched. Page and filters are ignored. */
   rootIds?: string[]
   /** The column keys wanted. Identity always comes. Absent = every column. */
@@ -150,6 +167,12 @@ function checkQuery(q: CatalogueSheetQuery): { page: number; limit: number } {
   if (q.status && !PRODUCT_STATUSES.includes(q.status)) throw new CatalogueSheetQueryError('invalid_filter', `status takes ${PRODUCT_STATUSES.join(', ')}`)
   if (!q.channel && (q.listed || q.accountId)) throw new CatalogueSheetQueryError('channel_required', 'listed= and accountId= need channel=')
   if (q.channel && (q.basePrice || q.readiness)) throw new CatalogueSheetQueryError('invalid_filter', 'basePrice= and readiness= are Shared product filters')
+  if (q.channel && q.listedOn?.length) throw new CatalogueSheetQueryError('invalid_filter', 'listedOn= is a Shared product filter (a channel view takes listed=)')
+  for (const bound of [q.priceMin, q.priceMax]) {
+    if (bound !== undefined && (!Number.isFinite(bound) || bound < 0)) throw new CatalogueSheetQueryError('invalid_filter', 'priceMin and priceMax take a price of 0 or more')
+  }
+  if (q.priceMin !== undefined && q.priceMax !== undefined && q.priceMin > q.priceMax) throw new CatalogueSheetQueryError('invalid_filter', 'priceMin is above priceMax')
+  if (q.stock?.some((level) => !STOCK_LEVELS.includes(level))) throw new CatalogueSheetQueryError('invalid_filter', `stock takes ${STOCK_LEVELS.join(', ')}`)
   return { page, limit }
 }
 
@@ -170,13 +193,24 @@ export async function getCatalogueSheet(q: CatalogueSheetQuery): Promise<Catalog
     // The listings' own market: one catalogue channels (Shopify, Etsy…) list on GLOBAL whatever market the page names.
     const listingMarket = channel ? coordinateMarket(channel, q.market) : null
     const here = channel ? listedHere(channel, listingMarket!, connectionId) : null
-    const where = {
+    const where: { AND: Record<string, unknown>[] } = {
       AND: [
         familyRootWhere({ search: q.search, searchIn: 'members', status: q.status, productTypes: q.productTypes, brands: q.brands }),
         ...(q.basePrice === 'none' ? [NO_BASE_PRICE] : []),
         ...(q.readiness === 'missing' ? [missingRequired(normalizeLanguage(q.locale!))] : []),
         ...(here && q.listed === 'yes' ? [here] : here && q.listed === 'no' ? [{ NOT: here }] : []),
+        ...listedOnWhere(q.listedOn),
+        ...priceRangeWhere(q.priceMin, q.priceMax),
       ],
+    }
+    // Stock: the products list's roll-up and rule, over the families the other filters leave (one query for them all).
+    if (!readBack && q.stock?.length) {
+      const { stockRollup, stockMatches } = await import('../products/list-products.service.js')
+      const candidates = await prisma.product.findMany({ where: where as Prisma.ProductWhereInput, select: { id: true } })
+      const qty = await stockRollup(candidates.map((c) => c.id))
+      const levels = [...q.stock]
+      where.AND.push({ id: { in: candidates.map((c) => c.id).filter((id) => stockMatches(qty.get(id) ?? 0, { levels })) } })
+      mark('stock-filter')
     }
     const { total, rootIds } = readBack
       ? await readBackRoots(prisma, q.rootIds!)
@@ -333,10 +367,29 @@ const coordinateMarket = (channel: string, market: string) => (GLOBAL_CHANNELS a
 /** Shopify (ruling A): a cell of a Shopify field shows a value Nexus stores only when the listing holds one or a rule maps one. */
 export const storedInNexus = (cell: { source?: string | null; mapped?: { status?: string } | null }) => cell.source === 'channelExplicit' || cell.mapped?.status === 'mapped'
 
-/** A family with its MAIN listing on this channel × market × account (the root's or a variation's). */
-function listedHere(channel: string, market: string, connectionId: string | null) {
-  const listing = { channel, marketplace: market.toUpperCase(), aliasKey: '', channelConnectionId: connectionId }
+/**
+ * A family with its MAIN listing on this channel × market × account (the root's or a variation's). `undefined` account:
+ * any account (the Shared product's "Listed on").
+ */
+function listedHere(channel: string, market: string, connectionId: string | null | undefined) {
+  const listing = { channel, marketplace: market.toUpperCase(), aliasKey: '', ...(connectionId !== undefined ? { channelConnectionId: connectionId } : {}) }
   return { OR: [{ channelListings: { some: listing } }, { children: { some: { deletedAt: null, channelListings: { some: listing } } } }] }
+}
+
+/** Shared "Listed on" (PAGE-2b): listed on ANY of the `listed` coordinates, and on NONE of the others; any account. */
+function listedOnWhere(listedOn: CatalogueSheetQuery['listedOn']): Record<string, unknown>[] {
+  if (!listedOn?.length) return []
+  const at = (c: { channel: string; market: string }) => listedHere(c.channel.toUpperCase(), coordinateMarket(c.channel.toUpperCase(), c.market), undefined)
+  const on = listedOn.filter((c) => c.listed)
+  const off = listedOn.filter((c) => !c.listed)
+  return [...(on.length ? [{ OR: on.map(at) }] : []), ...off.map((c) => ({ NOT: at(c) }))]
+}
+
+/** The base price range (PAGE-2b), inclusive: the root or any variation priced in it. */
+function priceRangeWhere(min: number | undefined, max: number | undefined): Record<string, unknown>[] {
+  if (min === undefined && max === undefined) return []
+  const basePrice = { ...(min !== undefined ? { gte: min } : {}), ...(max !== undefined ? { lte: max } : {}) }
+  return [{ OR: [{ basePrice }, { children: { some: { deletedAt: null, basePrice } } }] }]
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

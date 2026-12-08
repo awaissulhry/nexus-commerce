@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BULK_OPS_QUERY, type BulkOpsQuery } from './bulkOpsQuery'
-import { fieldFilterCount, filterChips, reachBanner, sharedTiles, type SharedTotals } from './bulkOpsFiltersModel'
+import { coordinateLabel, fieldFilterCount, filterChips, priceRangeWords, reachBanner, sharedTiles, type SharedTotals } from './bulkOpsFiltersModel'
 
 const totals: SharedTotals = { families: 340, variants: 2104, missingRequired: 27, noBasePrice: 4, inactive: 18 }
 const ready = { loading: false, failed: false, totals }
@@ -56,5 +56,21 @@ describe('reachBanner (P3 P2-4)', () => {
     expect(reachBanner(17, 17)).toBeNull()
     expect(reachBanner(0, 0)).toBeNull()
     expect(reachBanner(25, null)).toBeNull()
+  })
+})
+
+describe('PAGE-2b chips', () => {
+  it('Listed on, Stock (the products list\'s words: Low (1–5)) and the base price range', () => {
+    const q: BulkOpsQuery = { ...DEFAULT_BULK_OPS_QUERY, listedOn: ['EBAY:IT'], stock: ['low'], priceMin: 50, priceMax: 300 }
+    const chips = filterChips(q)
+    expect(chips.map((c) => c.words)).toEqual(['Listed on: eBay · IT', 'Stock: Low (1–5)', 'Base price: €50 – €300'])
+    expect(chips[2].remove).toEqual({ priceMin: null, priceMax: null })
+    expect(fieldFilterCount(q)).toBe(3)
+  })
+  it('the range in words; a coordinate by its channel\'s name', () => {
+    expect(priceRangeWords(49.9, null)).toBe('from €49.90')
+    expect(priceRangeWords(null, 300)).toBe('up to €300')
+    expect(priceRangeWords(null, null)).toBeNull()
+    expect(coordinateLabel('AMAZON:DE')).toBe('Amazon · DE')
   })
 })

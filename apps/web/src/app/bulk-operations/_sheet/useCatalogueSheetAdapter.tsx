@@ -91,6 +91,11 @@ export interface CatalogueSheetAdapterProps {
   /** The tiles' filters: "Missing required", "No base price". */
   missing: boolean
   noBase: boolean
+  /** PAGE-2b: Listed on, the base price range, Stock. */
+  listedOn: readonly string[]
+  priceMin: number | null
+  priceMax: number | null
+  stock: readonly string[]
   /** Server search: the page writes it in its address (a new search is a new sheet). */
   onSearch: (search: string) => void
   /** A search or a filter is on (the empty sheet then offers to clear them). */
@@ -144,7 +149,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
   const [readColumns, setReadColumns] = useState<string[]>(() => columnsToRead([], []))
   const { sheet: loadedSheet, loading, reloading: sheetReloading, error, contractProblems, reload, writer, tracker, conflicts, bindGrid, sent } = useCatalogueSheet({
     market, locale, page, limit, search: props.search, status: props.status, productTypes: props.productTypes, brands: props.brands,
-    missing: props.missing, noBase: props.noBase, columns: readColumns,
+    missing: props.missing, noBase: props.noBase, listedOn: props.listedOn, priceMin: props.priceMin, priceMax: props.priceMax, stock: props.stock, columns: readColumns,
     onSettled: ({ ok, savedAt }) => { if (ok) savedAtRef.current(savedAt) },
     onRefused: announceRefusals,
   })

@@ -137,6 +137,16 @@ describe('GET /api/products/studio/sheet — the wire', () => {
     expect((await get('/api/products/studio/sheet?market=ZZ')).json()).toMatchObject({ error: 'unknown_market' })
   })
 
+  it('PAGE-2b filters: a wrong value is a 400 invalid_filter, a right one is read', async () => {
+    for (const bad of ['listedOn=EBAY', 'listedOn=EBAY:IT:maybe', 'listedOn=E:IT', 'priceMin=abc', 'priceMax=-1', 'priceMin=50&priceMax=10', 'stock=some', 'listedOn=EBAY:IT&channel=EBAY']) {
+      const res = await get(`${URL}&${bad}`)
+      expect([res.statusCode, res.json().error], bad).toEqual([400, 'invalid_filter'])
+    }
+    for (const good of ['listedOn=EBAY:IT', 'listedOn=amazon:it:no,EBAY:IT', 'priceMin=10&priceMax=50', 'stock=in,low']) {
+      expect((await get(`${URL}&${good}`)).statusCode, good).toBe(200)
+    }
+  })
+
   it('one channel × market on the wire (eBay · IT): the channel scope, compact and plain the same', async () => {
     const url = `${URL}&channel=EBAY&accountId=${SSR.account.EBAY}`
     const plain = (await get(url)).json()

@@ -46,3 +46,15 @@ it('shows the note only when there is one', () => {
   expect(render({ note: 'You can close this window. The job continues in Nexus.' })).toContain('<p class="nds-jobprogress-note">You can close this window. The job continues in Nexus.</p>')
   expect(render()).not.toContain('nds-jobprogress-note')
 })
+
+it('compact (a grid cell): label + elapsed over a thin bar, no count line and no note', () => {
+  const html = render({ size: 'compact', label: '215 of 480', value: 215, max: 480, detail: 'not shown', note: 'not shown', startedAt: 0 })
+  expect(html).toContain('class="nds-jobprogress compact"')
+  expect(html).toContain('215 of 480')
+  expect(html).toContain('role="progressbar"')
+  expect(html).not.toContain('nds-jobprogress-detail')
+  expect(html).not.toContain('not shown')
+  // The default stays as it was: the count line is always mounted.
+  expect(render({})).toContain('nds-jobprogress-detail')
+  expect(render({})).not.toContain('compact')
+})
