@@ -25,7 +25,7 @@ describe('SCR-095 Bundles & tickets', () => {
 
   it('shows each ticket\'s two ticks and its print job; offline the tablet\'s own codes, one tick', () => {
     const online = render('made-online')
-    expect(online).toContain('Recorded by the office')
+    expect(online).toContain('Sent and saved')
     expect(online).toContain('In the print queue')
     const offline = render('made-offline')
     expect(offline).toContain('Saved on this tablet')

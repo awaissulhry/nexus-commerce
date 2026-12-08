@@ -40,7 +40,7 @@ export default defineStage({
         await press(page.getByRole('button', { name: 'No remnant · done' }))
         await expect(page.getByText(new RegExp(`${code} · ${size} × ${sets} · no remnant`)).first()).toBeVisible()
         await drained(page)
-        await expect(page.getByText('Recorded by the office').first()).toBeVisible()
+        await expect(page.getByText('Sent and saved').first()).toBeVisible()
       })
     }
     await flow.shot(page, 'cuts-recorded')

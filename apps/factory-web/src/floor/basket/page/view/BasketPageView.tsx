@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton, PinPad, type CameraScanner } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
@@ -670,5 +670,6 @@ function NoPhotoPin({ model, onAction }: { readonly model: NonNullable<BasketPag
 
 /** owr-s5-pr2a: the window button's icon (Start and Run on play; a take over the team leader's; the pass the open lock). */
 function anywayIcon(act: AnywayAct) {
-  return act === 'start' ? <Play /> : act === 'runOn' ? <FastForward /> : act === 'pass' ? <LockOpen /> : <UserRoundCheck />
+  // owr-a-gh-walk2-floor (E32): a Done sent again with the reason has the dock's own Done tick.
+  return act === 'start' ? <Play /> : act === 'done' ? <CircleCheck /> : act === 'runOn' ? <FastForward /> : act === 'pass' ? <LockOpen /> : <UserRoundCheck />
 }

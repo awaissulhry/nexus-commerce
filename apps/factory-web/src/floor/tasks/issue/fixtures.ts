@@ -198,7 +198,7 @@ export const designScreen = defineDesignScreen<PickViewModel>({
       id: 'issued-hide',
       label: 'A hide issued by its scan',
       model: base({ list: withHeldHide, last: { kind: 'issued', code: hide(4211), quantity: 52.4, uom: 'FT2', workOrder: 'WO-DEMO-0042' } }),
-      note: 'Zero taps: the scan is the action. Recorded by the office at once (two ticks); Undo is one tap until the next stock action.',
+      note: 'Zero taps: the scan is the action. Sent and saved at once (two ticks); Undo is one tap until the next stock action.',
     },
     { id: 'pad-lot', label: 'A lot: how much (defaulted)', model: base({ pad: pad(lining, LOT, 140) }), note: 'The pad starts at what the work order still needs; the main action issues it in one tap. Over-issue is the office\'s.' },
     { id: 'pad-on-hand', label: 'Less usable than needed', model: base({ list: { ...list, lines: [leather, shortLining, protector, thread] }, pad: pad(shortLining, LOT, 8) }), note: 'The pad stops at what is on hand: a digit past it buzzes amber with the range in words.' },
