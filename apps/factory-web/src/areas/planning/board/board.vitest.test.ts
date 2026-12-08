@@ -453,13 +453,17 @@ describe('F-SA-283 — the planning board: the work order’s style picture in t
     // home (BasketHomeView / LeaderHomeView → BasketStart → FloorStart → /floor), never by a shared screen (the next test walks it).
     // owr-s5-19 step 5 (look W-84 (3), F6): MeView — a My record row wears its basket's picture; mounted only by the worker's own Me
     // (/floor/me), never by a shared screen (the next test).
+    // gh-lead-picture-pin (12-08): tasks/routes.ts names 'record-picture' only as a WORDS catalogue in FLOOR_NAMESPACES
+    // (owr-a-gh-floor-words-3, #2983: the picture's words in Urdu) — it mounts no picture and reads none; the checks below hold for it.
     expect(naming.sort()).toEqual([
       join('basket', 'home', 'view', 'ForYouList.tsx'),
       join('basket', 'model.ts'),
       join('basket', 'parts.tsx'),
       join('basket', 'steps', 'view', 'StepsWindowView.tsx'),
       join('me', 'view', 'MeView.tsx'),
+      join('tasks', 'routes.ts'),
     ])
+    expect(readFileSync(join(floor, 'tasks', 'routes.ts'), 'utf8')).not.toMatch(/<RecordPicture\b|from '[^']*record-picture/)
     for (const name of naming) {
       const source = readFileSync(join(floor, name), 'utf8')
       expect(source, name).not.toContain('record-picture/api')
