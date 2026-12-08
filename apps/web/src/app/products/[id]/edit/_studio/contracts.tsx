@@ -224,6 +224,12 @@ export function useStudioSkuRenamed(): StudioSkuRenamed {
 
 const RecordCtx = createContext<StudioRecordValue | null>(null)
 
+/**
+ * The open record for a host OUTSIDE the studio frame (Bulk operations, 2026-12-08): the sheet's shared interaction
+ * (`sheet/useProductSheetInteraction.ts`) reads it, and that host has no record drawer — it passes its own value.
+ */
+export const StudioRecordProvider = RecordCtx.Provider
+
 export function useStudioRecord(): StudioRecordValue {
   const v = useContext(RecordCtx)
   if (!v) throw new Error('useStudioRecord() outside <StudioStateProvider>')
