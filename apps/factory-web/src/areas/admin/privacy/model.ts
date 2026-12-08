@@ -100,7 +100,7 @@ export function dutyLines(overview: CompanyOverview, today: string): DutyLine[] 
 }
 
 /** "4 of 5 duties done" (a review that is due still counts as done: the DPIA is stored). */
-export const dutiesDone = (lines: readonly DutyLine[]): { done: number; total: number } => ({ done: lines.filter((line) => line.state !== 'needs').length, total: lines.length })
+export const dutiesDone = (lines: readonly Pick<DutyLine, 'state'>[]): { done: number; total: number } => ({ done: lines.filter((line) => line.state !== 'needs').length, total: lines.length })
 
 /**
  * Whether each site's floor may start real work, in words: the privacy gate first (the DPIA, the worker notice), else
@@ -458,6 +458,8 @@ export interface PrivacyViewModel {
   origin: string
   today: string
   timeZone: string
+  /** The data-protection duty lines the duties slot draws (data requests, retention): counted in the head with the company's own. */
+  moreDuties?: readonly DutyLine['state'][]
   /** Design cases: the keys panel open, a focused row. */
   keysOpen?: boolean
 }

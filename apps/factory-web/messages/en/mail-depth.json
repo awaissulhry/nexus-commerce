@@ -11,7 +11,9 @@
     "inboxHint": "{unassigned} with nobody · {mine} mine",
     "inboxes": "Team inboxes",
     "none": "None yet",
-    "noneHint": "An administrator makes the team inboxes (orders@, quotes@)."
+    "noneHint": "An administrator makes the team inboxes (orders@, quotes@).",
+    "notIn": "None of yours",
+    "notInHint": "You work in no team inbox yet: an administrator adds people to them (orders@, quotes@)."
   },
   "inbox": {
     "unknownSender": "Unknown sender",
