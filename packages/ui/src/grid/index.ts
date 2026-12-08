@@ -134,6 +134,9 @@ export * from './editors'
 export type { SelectPanelOption } from './editors/SelectPanelEditor'
 export * from './toolbars'
 export * from './hosts'
+// Bulk operations DS-1 (2026-12-08): the product sheet — surface, toolbar, states, save status, filter chips — moved
+// from the product studio so the studio and Bulk operations render the same component (`sheet/index.ts`).
+export * from './sheet'
 // AG.1-e — CSV. `gridCsv` is the FORMAT (RFC 4180, UTF-8 BOM, dated file name); `exportGrid` is
 // the SOURCE (the columns on screen, the operator's sort and filter order, cells as the grid
 // renders them). It REFUSES under SSRM rather than exporting the loaded blocks as if they were

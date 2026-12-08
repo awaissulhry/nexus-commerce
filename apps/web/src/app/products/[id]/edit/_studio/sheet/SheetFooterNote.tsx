@@ -16,12 +16,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useStudioDiscovery } from '../contracts'
 
-import { GridSheetNote, SHEET_SHORTCUT_HINT } from '@/design-system/grid'
+import { GridSheetNote, SHEET_SHORTCUT_HINT, type SheetSaveStatusStore } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
 import { readRetired, retiresOnSave, shortcutHintState, writeRetired, type HintRetirement } from './shortcutHint'
-import type { SheetSaveStatusStore } from './sheetSaveStatusStore'
 
 /**
  * The hint's three-state rule (not yet read · retired · asked), one implementation. Retires itself

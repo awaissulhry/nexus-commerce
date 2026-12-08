@@ -12,6 +12,7 @@
 import { Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { CELL_DETAILS_COPY, type CellDetailsContent } from './cellDetails'
+import './product-sheet.css'
 
 export function CellDetailsBody({ content }: { content: CellDetailsContent }) {
   return (

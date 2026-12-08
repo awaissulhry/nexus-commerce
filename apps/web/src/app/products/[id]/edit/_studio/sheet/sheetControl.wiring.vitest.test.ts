@@ -19,7 +19,7 @@ describe.each([['channel', read('channel', 'useChannelSheetAdapter.tsx')], ['mas
     expect(src).toContain('{control.element}')
   })
   it('draws the control’s dialogs with the preferences, never in the footer — the footer unmounts while the sheet reloads', () => {
-    // `ProductSheetSurface`: the footer renders only when not loading; an open Cell details window there vanished on a
+    // `SheetSurface`: the footer renders only when not loading; an open Cell details window there vanished on a
     // reload and came back. Both scopes now place it in `beforePreferences`.
     const at = src.indexOf('{control.element}')
     const before = src.indexOf('beforePreferences: <>')

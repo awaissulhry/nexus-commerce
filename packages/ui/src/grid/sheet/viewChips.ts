@@ -1,12 +1,50 @@
 /**
- * PES.1 — the pure half of the View-bar chip contract.
+ * PES.1 — the View-bar chip contract: the shapes and the pure derivations every consumer would otherwise write for
+ * itself. Pure and import-free, so they are testable without a browser and so a producer computing a chip does not need
+ * React to do it.
  *
- * `types.ts` holds the shapes and stays declaration-only; these are the derivations every consumer
- * would otherwise write for itself. Pure and import-free, so they are testable without a browser
- * and so a producer computing a chip does not need React to do it.
+ * Bulk operations DS-1 (2026-12-08): moved from the product studio (`_studio/types.ts` + `_studio/viewChips.ts`) into the
+ * design system with the sheet surface that renders them. The studio re-exports them from `_studio/types.ts`.
  */
 
-import type { ViewChip, ViewChipCells } from './types'
+/**
+ * The cells a chip is about, as `rowId → affected column ids`.
+ *
+ * Cell-level and not two flat lists, because "rows AND columns" is a projection of this and the
+ * reverse is not: from `{rows, cols}` you cannot tell WHICH cell in the rectangle was the reason,
+ * so a renderer could not highlight the seven actually-missing cells inside a 7 × 12 grid. Rows are
+ * the keys; columns are the union of the values (`viewChipRows` / `viewChipColumns` derive both).
+ */
+export interface ViewChipCells {
+  byRow: Readonly<Record<string, readonly string[]>>
+}
+
+export interface ViewChipCount {
+  n: number
+  unit: 'cells' | 'rows' | 'columns' | 'variants' | 'combinations' | 'axes' | 'drafts'
+}
+
+export interface ViewChip {
+  compactLabel?: string
+  /** Stable, and the URL value when this chip is selected — `missing-required`, `ai-drafts`. */
+  id: string
+  label: string
+  tone?: 'warning' | 'danger' | 'info' | 'neutral'
+  /**
+   * 🔴 `null` is NOT zero. `null` means nobody has counted yet (the fetch is in flight, or the
+   * endpoint that would answer is not there); `0` means counted, and there are none. A renderer
+   * shows `null` as a pending chip with no number and must never print `(0)` for it — that would
+   * state "we checked, there are none" on the strength of not having checked.
+   */
+  /** Producer-owned quantity and unit; cells describe filter breadth, never replace this count. */
+  count: ViewChipCount | null
+  /** Hide the chip entirely at a REAL zero. Default true: "Missing required (0)" is noise. */
+  hideWhenZero?: boolean
+  /** Why the count is `null`, or what the chip means. The producer's own words. */
+  note?: string
+  /** Empty while `count` is null. */
+  cells: ViewChipCells
+}
 
 export const EMPTY_VIEW_CHIP_CELLS: ViewChipCells = { byRow: {} }
 
