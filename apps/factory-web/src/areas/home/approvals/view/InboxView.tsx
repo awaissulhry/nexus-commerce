@@ -233,13 +233,16 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
     return [
       { colId: 'kind', headerName: t('col.kind'), flex: 1, minWidth: 140, valueGetter: (params) => (params.data ? kindWords(params.data) : ''), cellRenderer: KindCell },
       { colId: 'request', headerName: t('col.request'), flex: 3, minWidth: 300, valueGetter: (params) => (params.data ? sentenceOf(params.data) : ''), cellRenderer: RequestCell },
-      { colId: 'record', headerName: t('col.record'), flex: 1, minWidth: 140, valueGetter: (params) => (params.data ? recordOf(params.data).label : ''), cellRenderer: RecordCell },
+      // gh-b-32 (V02-P03): the head "Change size" is 70 px (Inter 11.5 px bold) + 50 px for padding and its menu, so 125 (it read
+      // "Change …" at 110); "Since 14/11/2026, 16:00" is 147 px + 28 px of padding, so 180. Record gives 15 px back ("SEED-SO-0004"
+      // 97 px), so the columns together grow by 10 px only.
+      { colId: 'record', headerName: t('col.record'), flex: 1, minWidth: 125, valueGetter: (params) => (params.data ? recordOf(params.data).label : ''), cellRenderer: RecordCell },
       { colId: 'askedBy', headerName: t('col.askedBy'), flex: 1, minWidth: 130, valueGetter: (params) => (params.data ? askedBy(params.data) : '') },
       ...(decidedView ? ([{ colId: 'approver', headerName: t('col.approver'), flex: 1, minWidth: 130, valueGetter: (params) => (params.data?.task ? (params.data.task.approver.me ? t('you') : params.data.task.approver.name) : params.data?.quote?.decidedBy ? (params.data.quote.decidedBy.you ? t('you') : (params.data.quote.decidedBy.name ?? t('colleague'))) : '') }] satisfies ColDef<InboxRow>[]) : []),
       { colId: 'rule', headerName: t('col.rule'), flex: 1.4, minWidth: 170, valueGetter: (params) => params.data?.task?.rule?.name ?? '', cellRenderer: RuleCell },
-      { colId: 'size', headerName: t('col.size'), flex: 1, minWidth: 110, valueGetter: (params) => (params.data?.task ? (locale === 'it' ? params.data.task.changeSize.it : params.data.task.changeSize.en) : '') },
+      { colId: 'size', headerName: t('col.size'), flex: 1, minWidth: 125, valueGetter: (params) => (params.data?.task ? (locale === 'it' ? params.data.task.changeSize.it : params.data.task.changeSize.en) : '') },
       ...(model.grains.price ? ([{ colId: 'amount', headerName: t('col.amount'), flex: 1, minWidth: 120, type: 'rightAligned', valueGetter: (params) => amount(params.data) }] satisfies ColDef<InboxRow>[]) : []),
-      { colId: 'waiting', headerName: t('col.waiting'), flex: 1.2, minWidth: 170, valueGetter: (params) => params.data?.since ?? '', cellRenderer: DueCell },
+      { colId: 'waiting', headerName: t('col.waiting'), flex: 1.2, minWidth: 180, valueGetter: (params) => params.data?.since ?? '', cellRenderer: DueCell },
       ...(decidedView ? ([{ colId: 'state', headerName: t('col.state'), flex: 1, minWidth: 120, valueGetter: (params) => params.data?.task?.status ?? params.data?.quote?.status ?? '', cellRenderer: StateCell }] satisfies ColDef<InboxRow>[]) : []),
       ...(multiCompany ? ([{ colId: 'company', headerName: t('col.company'), flex: 1, minWidth: 130, valueGetter: (params) => (params.data?.companyId ? (model.companies[params.data.companyId] ?? '') : '') }] satisfies ColDef<InboxRow>[]) : []),
     ]

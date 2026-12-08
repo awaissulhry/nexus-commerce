@@ -5,7 +5,7 @@ import { STEP_UP_CLOSED } from '../../shared/model'
 import { inShell } from '../../shared/fixtures'
 import { designScreen as privacyScreen } from '../fixtures'
 import { LOADING, privacyCan, type PrivacyViewModel } from '../model'
-import { DepthDutiesView } from '../requests/DepthDuties'
+import { DepthDutiesView, depthDutyStates, type DepthDutiesModel } from '../requests/DepthDuties'
 import { PrivacyView } from '../view/PrivacyView'
 import type { RetentionList, Rule, Sweep } from './api'
 import { draftOfRule, newRuleDraft, retentionCan, type RetentionViewModel } from './model'
@@ -102,15 +102,17 @@ function base(extra: Partial<RetentionViewModel> = {}, permissions: readonly str
 const PAGE = privacyScreen.cases.find((item) => item.id === 'owner')!.model.model
 
 function RetentionDesign({ model }: { model: Case }) {
-  const page: PrivacyViewModel = { ...PAGE, can: privacyCan(model.permissions), view: 'retention' }
+  const can = privacyCan(model.permissions)
   const rules = model.model.list.value?.rules ?? []
+  const duties: DepthDutiesModel = { requests: can.requests ? { open: 6, late: 1 } : null, retention: { rules: rules.filter((entry) => entry.active).length, applying: rules.filter((entry) => entry.active && entry.applyOn).length } }
+  const page: PrivacyViewModel = { ...PAGE, can, view: 'retention', moreDuties: depthDutyStates(duties) }
   return inShell(
     '/admin/privacy',
     createElement(PrivacyView, {
       model: page,
       slots: {
         retention: createElement(RetentionView, { model: model.model }),
-        duties: createElement(DepthDutiesView, { model: { requests: page.can.requests ? { open: 6, late: 1 } : null, retention: { rules: rules.filter((entry) => entry.active).length, applying: rules.filter((entry) => entry.active && entry.applyOn).length } } }),
+        duties: createElement(DepthDutiesView, { model: duties }),
       },
     }),
     model.permissions,

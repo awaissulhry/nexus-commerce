@@ -7,7 +7,7 @@ import { designScreen as privacyScreen } from '../fixtures'
 import { LOADING, privacyCan, type PrivacyViewModel } from '../model'
 import { PrivacyView } from '../view/PrivacyView'
 import type { DataRequest, PersonOption } from './api'
-import { DepthDutiesView, type DepthDutiesModel } from './DepthDuties'
+import { DepthDutiesView, depthDutyStates, type DepthDutiesModel } from './DepthDuties'
 import { emptyDraft, requestsCan, type NewRequestModel, type RequestDialogModel, type RequestsViewModel } from './model'
 import { NewRequestButtonView } from './view/NewRequestButton'
 import { RequestsView } from './view/RequestsView'
@@ -186,15 +186,16 @@ const creating = (extra: Partial<NewRequestModel> = {}): Partial<RequestsViewMod
 const PAGE = privacyScreen.cases.find((item) => item.id === 'owner')!.model.model
 
 export function RequestsDesign({ model }: { model: Case }) {
-  const page: PrivacyViewModel = { ...PAGE, can: privacyCan(model.permissions), view: 'requests' }
-  const duties = model.duties ?? { requests: { open: 6, late: 1 }, retention: { rules: 6, applying: 0 } }
+  const given = model.duties ?? { requests: { open: 6, late: 1 }, retention: { rules: 6, applying: 0 } }
+  const duties: DepthDutiesModel = { ...given, requests: model.model.can.view ? given.requests : null }
+  const page: PrivacyViewModel = { ...PAGE, can: privacyCan(model.permissions), view: 'requests', moreDuties: depthDutyStates(duties) }
   return inShell(
     '/admin/privacy',
     createElement(PrivacyView, {
       model: page,
       slots: {
         requests: createElement(RequestsView, { model: model.model }),
-        duties: createElement(DepthDutiesView, { model: { ...duties, requests: model.model.can.view ? duties.requests : null } }),
+        duties: createElement(DepthDutiesView, { model: duties }),
         newRequest: model.model.can.manage ? createElement(NewRequestButtonView) : null,
       },
     }),
