@@ -41,12 +41,15 @@ describe('gh-s4 (glitch hunt SW-4) — Order structures asks nothing of a person
     expect(page).toMatch(/useEffect\(\(\) => \{\s*if \(held\) return\s*let live = true\s*wantDepartments\(api\)/)
   })
 
-  it('"forbidden" draws the page\'s words with no "Try again"; any other failed read keeps it', () => {
+  // gh-b-34 (glitch hunt V11-P17#1; pin moved): "forbidden" is the page's ONE refusal naming who keeps the structures — no red
+  // "could not be read · You may not do this." any more.
+  it('"forbidden" draws the page\'s refusal with no "Try again"; any other failed read keeps it', () => {
     for (const locale of ['en', 'it'] as const) {
       const words = CATALOGUE[locale][ORDER_STRUCTURES_NS]!
       const held = textOf(render(createElement(OrderStructuresView, { model: { ...failed, problem: structuresHeld(rolePermissions('planner')) } }), locale))
-      expect(held).toContain(words['failed'])
-      expect(held).toContain(words['error.forbidden'])
+      expect(held).toContain(CATALOGUE[locale]['lists']!['refused.pageTitle'])
+      expect(held).toContain(words['refusedBody'])
+      expect(held).not.toContain(words['failed'])
       expect(held).not.toContain(words['common.retry'])
       expect(textOf(render(createElement(OrderStructuresView, { model: failed }), locale))).toContain(words['common.retry'])
     }

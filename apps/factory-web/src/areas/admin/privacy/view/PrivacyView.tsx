@@ -148,7 +148,8 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
   const companies = model.overview.value ?? []
   const overview = companies.find((entry) => entry.company.id === model.companyId) ?? null
   const lines = overview ? dutyLines(overview, model.today) : []
-  const tally = dutiesDone(lines)
+  // gh-b-32 (V01-P17): the head counts every duty the card lists — the company's five and the slot's data requests + retention.
+  const tally = dutiesDone([...lines, ...(model.moreDuties ?? []).map((state) => ({ state }))])
   const publicInForce = overview?.notices.PRIVACY_PUBLIC ?? null
 
   const head = (

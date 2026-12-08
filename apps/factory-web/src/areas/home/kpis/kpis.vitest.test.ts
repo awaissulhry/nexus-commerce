@@ -32,7 +32,7 @@ import {
   WIP_AGE_BUCKETS,
 } from './api'
 import { BUILT, LEAD_DRILL, OTIF_DRILL, OTIF_VERSIONS, fileOf, libraryFor, marginDrill, recordFor, supplyDrill, wipDrill } from './demo/fixtures'
-import { drillProblem, drillQuery, drillView, isDrillName, recordsHref, spanOf, spanProblem } from './drills'
+import { drillColumnWidths, drillProblem, drillQuery, drillView, isDrillName, recordsHref, spanOf, spanProblem } from './drills'
 import { designScreen as libraryScreen } from './fixtures'
 import {
   areaOf,
@@ -304,6 +304,18 @@ describe('the records behind a KPI (B-W2b-429 drills)', () => {
     expect(recordsHref('/w/A', 'delivery.otif', span)).toBe('/w/A/home/kpis/delivery.otif/records?from=2026-11-01&to=2026-11-30')
     expect(isDrillName('otif')).toBe(true)
     expect(isDrillName('nope')).toBe(false)
+  })
+
+  it('gh-b-32 (V02-P10): a records column is as wide as its longest words, a short one gives its room back', () => {
+    const row = (cells: Record<string, string>) => ({ cells })
+    const widths = drillColumnWidths({
+      columns: [{ id: 'customer', label: 'Customer' }, { id: 'style', label: 'Style' }, { id: 'priority', label: 'Priority' }, { id: 'lateDays', label: 'Late by', align: 'right' }],
+      rows: [row({ line: 'a', customer: 'SEED-C1 · Seed Racing', style: 'ST-0010 · Race suit No. 19', priority: 'Normal', lateDays: '2 days' }), row({ line: 'b', customer: 'SEED-C3 · Volta Riders', style: 'ST-0001 · Touring jacket', priority: 'Normal', lateDays: '—' })],
+    })
+    // 22 letters × 7 + 28 = 182 ≥ the 143 px "SEED-C1 · Seed Racing" + 28 measured; 26 × 7 + 28 = 210 ≥ 161 + 28.
+    expect(widths.map((width) => width.minWidth)).toEqual([182, 210, 103, 97])
+    expect(widths[1]!.flex).toBeGreaterThan(widths[2]!.flex)
+    expect(drillColumnWidths({ columns: [{ id: 'note', label: 'Note' }], rows: [row({ line: 'c', note: 'x'.repeat(80) })] })[0]!.minWidth).toBe(240)
   })
 
   it('draws each drill as one view: its overall, groups and rows (money columns only with their rights)', () => {

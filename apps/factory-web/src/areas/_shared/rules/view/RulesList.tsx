@@ -51,6 +51,15 @@ const cellKeys = (onEnter?: () => void) => (params: { event: KeyboardEvent; edit
 }
 
 /**
+ * gh-b-32 (V01-P04, V02-P02): the row is already two or three lines tall (the rule's sentence wraps), so the short columns wrap
+ * their words too instead of ending in "…": "Quality inspector at Seed plant A1" is 206 px, "Planner, everywhere · and 1 route
+ * by place" 260 px, "1 waiting · next 06/12/2027, 01:00" 205 px, "al massimo una volta al giorno" 186 px (Inter 13 px). "Last
+ * fired" keeps its date and time on one line: "30/10/2026, 08:15" is 112 px + 28 px of cell padding, so 150 (it was cut at 140);
+ * the switch (toggle + "On" + padding, 94 px) gives those 10 px back.
+ */
+const WRAP = { wrapText: true, autoHeight: true } as const
+
+/**
  * The exception rules as a list (design home.alerts "Rules": "rule sentence, threshold, goes to (role and place: 'Quality
  * at Plant 1'), cooldown, last fired, fired 7 days, state (On/Off)"; admin.automation "Reminders & timers"): the ONE list
  * frame, read only (no bulk action exists for rules), each rule's sentence in the reader's language opening its dialog,
@@ -111,6 +120,7 @@ export function RulesList(props: RulesListProps) {
             headerName: t('list.col.timers'),
             flex: 1.2,
             minWidth: 180,
+            ...WRAP,
             valueGetter: (params) => {
               const timers = params.data?.timers
               if (!timers) return '—'
@@ -146,15 +156,15 @@ export function RulesList(props: RulesListProps) {
         },
         suppressKeyboardEvent: cellKeys(),
       },
-      { colId: 'goesTo', headerName: t('list.col.goesTo'), flex: 1.2, minWidth: 160, valueGetter: (params) => (params.data ? goesToWords(params.data, t) : '') },
-      { colId: 'cooldown', headerName: t('list.col.cooldown'), flex: 1.2, minWidth: 170, valueGetter: (params) => (params.data ? howOften(params.data.cooldownMinutes, locale) : '') },
+      { colId: 'goesTo', headerName: t('list.col.goesTo'), flex: 1.2, minWidth: 160, ...WRAP, valueGetter: (params) => (params.data ? goesToWords(params.data, t) : '') },
+      { colId: 'cooldown', headerName: t('list.col.cooldown'), flex: 1.2, minWidth: 150, ...WRAP, valueGetter: (params) => (params.data ? howOften(params.data.cooldownMinutes, locale) : '') },
       ...timerColumns,
-      { colId: 'lastFired', headerName: t('list.col.lastFired'), width: 140, minWidth: 130, valueGetter: (params) => (params.data ? (params.data.lastFiredAt ? formatDateTime(params.data.lastFiredAt, { locale }) : t('list.never')) : '') },
+      { colId: 'lastFired', headerName: t('list.col.lastFired'), width: 150, minWidth: 150, valueGetter: (params) => (params.data ? (params.data.lastFiredAt ? formatDateTime(params.data.lastFiredAt, { locale }) : t('list.never')) : '') },
       { colId: 'fired7Days', headerName: t('list.col.fired7Days'), width: 110, minWidth: 100, type: 'rightAligned', valueGetter: (params) => params.data?.fired7Days ?? 0 },
       {
         colId: 'state',
         headerName: t('list.col.state'),
-        width: 140,
+        width: 130,
         minWidth: 130,
         valueGetter: (params) => (params.data ? t(params.data.enabled ? 'state.on' : 'state.off') : ''),
         cellRenderer: SwitchCell,
