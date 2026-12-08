@@ -163,7 +163,9 @@ button.h10-item { appearance: none; -webkit-appearance: none; border: 0; backgro
 .h10-rail:not(:hover):not(:has(:focus-visible)):not(.pinned) .h10-sub { display: none; }
 .h10-subitem { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12.5px; color: var(--nds-rail-text-2); text-decoration: none; padding: 6px 10px; border-radius: 6px; }
 .h10-subitem:hover { background: var(--nds-rail-item-hover-2); color: var(--nds-rail-text-strong); }
-.h10-subitem.on { color: var(--nds-primary); font-weight: 600; }
+/* The current sub-row: its own rail role, not the page's --nds-primary (blue-600 on the chrome rail = 3.18:1; the
+   role is >= 6.6:1 on every rail ground — SHELL-1, 2026-12-08). The same for a channel row and a market row. */
+.h10-subitem.on { color: var(--nds-rail-current-fg); font-weight: 600; }
 .h10-subitem .sublbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* trailing status indicators (action/warning dots, disconnected "Connect") */
@@ -193,7 +195,7 @@ button.h10-item { appearance: none; -webkit-appearance: none; border: 0; backgro
    same height as a plain .h10-subitem. */
 .h10-subitem.h10-subparent { display: flex; align-items: center; padding: 0; }
 .h10-subparent .subname { flex: 1 1 auto; min-width: 0; padding: 6px 4px 6px 10px; color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.h10-subparent.on .subname { color: var(--nds-primary); font-weight: 600; }
+.h10-subparent.on .subname { color: var(--nds-rail-current-fg); font-weight: 600; }
 .subchev-btn { appearance: none; -webkit-appearance: none; border: 0; background: transparent; cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 4px; border-radius: 6px; color: var(--nds-rail-chev); }
 .subchev-btn:hover { background: var(--nds-rail-item-hover); color: var(--nds-rail-text-2); }
 .subchev { transition: transform .18s ease; }
@@ -202,7 +204,7 @@ button.h10-item { appearance: none; -webkit-appearance: none; border: 0; backgro
 .h10-subsub { display: flex; flex-direction: column; gap: 1px; margin: 1px 0 4px 12px; padding-left: 8px; border-left: 1px solid var(--nds-rail-border); }
 .h10-subsubitem { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12px; color: var(--nds-rail-text-2); text-decoration: none; padding: 5px 9px; border-radius: 6px; }
 .h10-subsubitem:hover { background: var(--nds-rail-item-hover-2); color: var(--nds-rail-text-strong); }
-.h10-subsubitem.on { color: var(--nds-primary); font-weight: 600; }
+.h10-subsubitem.on { color: var(--nds-rail-current-fg); font-weight: 600; }
 .h10-subsubitem .mcode { flex-shrink: 0; font-family: var(--nds-font-mono); font-size: 10px; font-weight: 700; letter-spacing: .02em; background: var(--nds-rail-chip-bg); color: var(--nds-rail-text-2); padding: 1px 5px; border-radius: 4px; }
 .h10-subsubitem.on .mcode { background: var(--nds-rail-chip-active-bg); color: var(--nds-rail-chip-active-fg); }
 .h10-subsubitem .mname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

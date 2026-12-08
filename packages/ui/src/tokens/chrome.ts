@@ -75,6 +75,11 @@ export const chromeVars: ReadonlyArray<ChromeCssVar> = [
   { name: '--nds-chrome-chip-active-bg', value: '#1d3a5f' },
   { name: '--nds-chrome-chip-active-fg', value: '#cfe1fb' },
 
+  // The rail's current sub-row (Bulk operations SHELL-1, 2026-12-08). It was the page's `--nds-primary`: blue-600 on
+  // this ground measured 3.18:1 in light. The dark rail's own current colour, made theme-independent like the rest:
+  // 7.76:1 on the light chrome ground, 6.71:1 on the dark one, 6.63:1 on the row hover (#223247).
+  { name: '--nds-chrome-current-fg', value: '#98bbf0' },
+
   /*
    * Controls sitting ON the chrome — the search field, the account trigger, the bell button.
    *
