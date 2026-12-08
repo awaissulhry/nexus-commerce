@@ -485,6 +485,16 @@ body:has(.fw-office) > .fw-skip {
   .fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) {
     position: relative;
   }
+  /* gh-b-22 (glitch hunt 2026-12-07, S2 visual review VS5: "Prices by customer", "Agreed prices 2026", "‹ Incoming", "Baskets board",
+     "Chains", "Products" at 390): a page head drawn in the slot as the DS dense DetailHeader (FinancePageHead, production's PageBand, the
+     Products list head, a record's plain band) had no room kept for the button above, so its icon covered the first letters of the
+     title or the back link. As the record band's spacer (record-frame.css `.fw-rcf-dband::before`): its FIRST row starts after the
+     button — the header's 16 px side + this spacer + the title row's 10 px gap = the button's 48 px; the description, the status and the
+     acts below keep the phone's full width. A band that stands alone (no button) keeps no room: the selector needs the button's band. */
+  .fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) .fw-band-slot > .nds-detailhdr.dense .nds-detailhdr-title::before {
+    content: '';
+    flex: 0 0 calc(var(--nds-secondary-nav-toggle-w) - var(--nds-space-16) - var(--nds-space-10));
+  }
   .fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) > .nds-workspace-subheader-toggle {
     position: absolute;
     inset-block-start: 0;
