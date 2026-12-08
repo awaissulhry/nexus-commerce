@@ -34,7 +34,9 @@
       "DECIDE_FOR": "A decision for {customer} waits for a second person.",
       "REVERSE": "Reversing {customer}’s answer waits for a second person."
     },
-    "openTask": "Open in Approvals"
+    "openTask": "Open in Approvals",
+    "evidence": "Their mail: {name}",
+    "evidenceLocked": "Their mail: a priced document — you cannot open it"
   },
   "row": {
     "decidedFor": "Decided by us",
@@ -82,7 +84,11 @@
       "answerLong": "At most {max} characters.",
       "typedName": "Type your full name to sign.",
       "typedNameLong": "At most {max} characters."
-    }
+    },
+    "evidence": "Their mail or PDF (optional)",
+    "evidenceHint": "The answer {customer} gave you. Only the office sees it; it stays with this answer.",
+    "evidencePick": "Choose their mail or PDF",
+    "evidencePriced": "This file has prices"
   },
   "anyway": {
     "ownWord": "A {kind} is the customer’s own word: record only the answer {customer} gave you (by mail, on a PDF), and say why."
@@ -162,5 +168,10 @@
   },
   "common": {
     "cancel": "Cancel"
+  },
+  "evidence": {
+    "refused": "“{name}” cannot be kept: use a PDF, a picture or an office document, within the size limit.",
+    "held": "“{name}” is added and is being checked for viruses. Send again in a moment.",
+    "failed": "“{name}” could not be added. Try again, or send without it."
   }
 }

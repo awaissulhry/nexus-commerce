@@ -164,6 +164,11 @@ model ApprovalRequest {
   /// user, the link and this person). Never the person who asked; never on a CONCESSION, REVISED_ORDER, SIGNATURE or PROOF.
   decidedForPartyById   String?   @db.Uuid
   decidedForPartyReason String?
+  /// owr-buildc-ns9f (no-stops § 3, the Owner 2026-12-05): the customer's own mail or PDF the office recorded this answer
+  /// from ("Decide for <customer>"): a file of this request (record type ApprovalRequest), office only and AVAILABLE when
+  /// set; set only with decidedForPartyById and with the answer, never after (an answered request never changes). Optional,
+  /// never a new stop. Hidden from the party (the office's evidence, as who decided for it).
+  evidenceFileId        String?   @db.Uuid
   /// Reversed (undone) after it was answered: when, by whom (an office person) and why; set once, all or none. The answer
   /// itself never changes; each record's adapter undoes its effect. Never on a CONCESSION, REVISED_ORDER, SIGNATURE or PROOF.
   reversedAt            DateTime? @db.Timestamptz(3)
@@ -193,6 +198,8 @@ model ApprovalRequest {
   // COUNTER_OFFER counters.
   decidedForPartyBy User?               @relation("ApprovalRequestDecidedForParty", fields: [tenantId, decidedForPartyById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   reversedBy        User?               @relation("ApprovalRequestReversedBy", fields: [tenantId, reversedById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // owr-buildc-ns9f: the customer's mail or PDF a decided-for answer was recorded from (files.prisma).
+  evidenceFile      StoredFile?         @relation("ApprovalRequestEvidence", fields: [tenantId, evidenceFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   counteredRequests OrderChangeRequest[] @relation("OrderChangeRequestCounter")
 
   // The target of the concession's reference: a concession names a request of its own customer.

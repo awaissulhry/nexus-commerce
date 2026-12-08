@@ -173,6 +173,9 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
   const markups = marked.length > 0 ? await client.fileMarkup.findMany({ where: { OR: marked.map((row) => ({ fileId: row.markupFileId!, partyId: row.partyId })) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { fileId: true, partyId: true, page: true, shapes: true, note: true, createdAt: true } }) : []
   const tasks = await client.approvalTask.findMany({ where: { kind: OVERRIDE_TASK_KIND, recordType: RECORD, recordId: { in: ids }, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, preview: true } })
   const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
+  // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF each decided-for answer was recorded from, read once for the list.
+  const evidenceIds = [...new Set(rows.flatMap((row) => (row.evidenceFileId ? [row.evidenceFileId] : [])))]
+  const evidences = evidenceIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: evidenceIds } }, select: { id: true, originalName: true, priced: true } }) : []
   return (row: OfficeRow) => {
     const task = tasks.find((entry) => entry.recordId === row.id) ?? null
     const order = task ? overrideOrderOf(parsePreview(task.preview).changes) : null
@@ -184,6 +187,7 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
       markup: row.markupFileId ? (markups.find((entry) => entry.fileId === row.markupFileId && entry.partyId === row.partyId) ?? null) : null,
       pending: task ? { taskId: task.id, act: order?.act ?? ('DECIDE_FOR' as const) } : null,
       files: files.filter((file) => file.recordId === row.id),
+      evidence: row.evidenceFileId ? (evidences.find((file) => file.id === row.evidenceFileId) ?? null) : null, // owr-buildc-ns9f
     }
   }
 }
@@ -199,6 +203,11 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
   const pending = reads.pending
   const overrides = viewer !== null && can(viewer.actor, PRODUCTION_BRAND_OVERRIDE, { companyId: row.companyId, partyId: row.partyId }) && pending === null
   const reversedReason = row.reversedAt ? row.reverseReason : null
+  // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF a decided-for answer was recorded from — its name (the office's read only).
+  // B-CP-014 (the money wall): a priced one opens only for someone who sees prices; anyone else reads it LOCKED, without its name.
+  const evidenceFile = reads.evidence
+  const evidenceLocked = evidenceFile !== null && !mayOpenPriced(evidenceFile, viewer !== null && seesPrices(viewer.actor))
+  const evidence = evidenceFile ? { fileId: evidenceFile.id, name: evidenceLocked ? '' : evidenceFile.originalName, locked: evidenceLocked } : null
   return {
     id: row.id,
     companyId: row.companyId,
@@ -223,7 +232,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
             late: answeredLate({ dueAt: row.dueAt, answeredAt: row.answeredAt }),
           },
     withdrawn: row.withdrawnAt ? { at: toUtcIso(row.withdrawnAt), byName: row.withdrawnById ? (names.get(row.withdrawnById) ?? null) : null, reason: row.withdrawReason } : null,
-    decidedForParty: row.decidedForPartyReason !== null ? { byName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : null, reason: row.decidedForPartyReason } : null,
+    decidedForParty: row.decidedForPartyReason !== null ? { byName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : null, reason: row.decidedForPartyReason, evidence } : null,
     reversed: row.reversedAt && reversedReason !== null ? { at: toUtcIso(row.reversedAt), byName: row.reversedById ? (names.get(row.reversedById) ?? null) : null, reason: reversedReason } : null,
     override: pending,
     askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,

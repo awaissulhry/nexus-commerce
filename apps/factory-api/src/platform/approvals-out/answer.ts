@@ -26,7 +26,7 @@ import { approverVerdict } from './approver'
 import { partnerPage } from './page'
 import { adapterOf } from './records'
 import { settleRequest } from './settle'
-import { localeOf, lockRequest, readPartner, RECORD, refOf, sourceKeyOf, type PartnerRow } from './store'
+import { localeOf, lockRequest, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
 import { clientAddressOf } from '../../core/client-address'
 // B-PR-26: a priced counter-offer is answered only by a customer role with prices, in the portal.
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -100,9 +100,10 @@ async function prepare(app: FastifyInstance, request: FastifyRequest, who: Answe
   let markupFile: { id: string; companyId: string | null; recordType: string; recordId: string } | null = null
   if (body.markup) {
     const file = isUuid(body.markup.fileId)
-      ? await system.withClient((client) => client.storedFile.findUnique({ where: { id: body.markup!.fileId }, select: { id: true, companyId: true, recordType: true, recordId: true, contentType: true, status: true, supersededAt: true } }))
+      ? await system.withClient((client) => client.storedFile.findUnique({ where: { id: body.markup!.fileId }, select: { id: true, companyId: true, recordType: true, recordId: true, contentType: true, status: true, supersededAt: true, visibility: true } }))
       : null
-    if (!file || file.recordType !== RECORD || file.recordId !== row.id || file.status !== 'AVAILABLE' || file.supersededAt !== null) problems.push({ path: 'body/markup/fileId', message: 'Mark one of the photos or files of this request.' })
+    // owr-buildc-ns9f: only a file the party reads on the page (shared with it), never an office-only one of the request.
+    if (!file || file.recordType !== RECORD || file.recordId !== row.id || file.status !== 'AVAILABLE' || file.supersededAt !== null || !sharedWithParty(file.visibility)) problems.push({ path: 'body/markup/fileId', message: 'Mark one of the photos or files of this request.' })
     else {
       problems.push(...markupDraftProblems(body.markup, markupTargetOf(file.contentType)))
       markupFile = file

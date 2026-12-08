@@ -239,6 +239,8 @@ model StoredFile {
   // W2b links-depth.prisma (wave 19/22): the links that share it in their set, the approval answers whose markup it is.
   linkFiles            LinkFile[]        @relation("LinkFileFile")
   approvalMarkups      ApprovalRequest[] @relation("ApprovalRequestMarkup")
+  // owr-buildc-ns9f (links-depth.prisma): the decided-for answers this file is the customer's mail or PDF of.
+  approvalEvidences    ApprovalRequest[] @relation("ApprovalRequestEvidence")
   // W2b portal-followups.prisma (schema wave 23): the supplier uploads it is the file of, the document they replace, or
   // the document in force an accepted one became.
   supplierUploads        SupplierDocumentUpload[] @relation("SupplierDocumentUploadFile")
