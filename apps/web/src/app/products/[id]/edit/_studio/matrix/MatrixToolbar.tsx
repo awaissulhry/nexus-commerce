@@ -17,10 +17,9 @@
  */
 import type { ReactNode } from 'react'
 import type { MenuItemDef } from '@/design-system/components'
-import type { GridStateApi, GridViewPreset, SavedGridView, SheetStatus } from '@/design-system/grid'
+import { SheetToolbar, type AbsentControl, type GridStateApi, type GridViewPreset, type SavedGridView, type SheetStatus } from '@/design-system/grid'
 
 import type { ViewChip } from '../types'
-import { SheetToolbar, type AbsentControl } from '../sheet/SheetToolbar'
 
 /** The one omission, and its reason — rendered in the DOM by `SheetToolbar`. */
 export const MATRIX_IMPORT_HELD: readonly AbsentControl[] = [

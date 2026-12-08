@@ -6,18 +6,22 @@
  *
  * The record drawer is a stub (it is the studio's own part, rendered where the surface puts it). The menus are closed,
  * so their items are captured separately and compared too.
+ *
+ * After the move the studio fills the surface's model as its adapters do: the Rows ▾ chips and the languages flag from
+ * the studio's contexts, its `StudioDock` as the drawer and its `SheetFooterNote` as the footer note.
  */
 import { createElement as h, isValidElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { MenuItemDef, MenuProps } from '@/design-system/components'
+import { SheetSurface, createSheetSaveStatusStore } from '@/design-system/grid'
 
 import type { ViewChip } from '../types'
 
 const state = vi.hoisted(() => ({ menus: [] as MenuItemDef[][], active: 'missing-required' as string | null }))
 
-vi.mock('@/design-system/components', async importOriginal => {
-  const actual = await importOriginal<typeof import('@/design-system/components')>()
+vi.mock('@/design-system/components/Menu', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/design-system/components/Menu')>()
   return { ...actual, Menu: (props: MenuProps) => { state.menus.push([...props.items]); return h(actual.Menu, props) } }
 })
 vi.mock('next/navigation', () => ({ usePathname: () => '/w/w1/products/p1/edit', useParams: () => ({ workspaceId: 'w1', id: 'p1' }) }))
@@ -31,17 +35,8 @@ const CHIPS: ViewChip[] = [
   { id: 'ai-drafts', label: 'AI drafts', count: null, note: 'Not counted yet', cells: { byRow: {} } },
 ]
 
-vi.mock('../contracts', async importOriginal => {
-  const actual = await importOriginal<typeof import('../contracts')>()
-  return {
-    ...actual,
-    useViewChips: () => ({ chips: CHIPS, activeId: state.active, active: CHIPS.find(c => c.id === state.active) ?? null, setActive: () => undefined }),
-    useStudioScope: () => ({ locales: ['it', 'en'] }),
-  }
-})
-
-import { createSheetSaveStatusStore } from './sheetSaveStatusStore'
-import { ProductSheetSurface } from './ProductSheetSurface'
+import { StudioDock } from '../drawer/StudioDock'
+import { SheetFooterNote } from './SheetFooterNote'
 
 const noop = () => undefined
 const asyncNoop = async () => null
@@ -132,9 +127,16 @@ function modelFixture(f: Fixture) {
   }
 }
 
-/** The studio's surface, as the studio renders it. */
+/** The studio's surface, as the studio renders it: its adapters fill the chips, the languages flag, the drawer and the note. */
 function renderStudioSurface(f: Fixture): string {
-  return renderToStaticMarkup(h(ProductSheetSurface as never, modelFixture(f) as never))
+  const { drawer, footerNote, ...model } = modelFixture(f)
+  return renderToStaticMarkup(h(SheetSurface as never, {
+    ...model,
+    chips: { list: CHIPS, activeId: state.active, onToggle: () => undefined },
+    languagesView: ['it', 'en'].length > 1,
+    drawer: drawer && h(StudioDock as never, drawer as never),
+    footerNote: h(SheetFooterNote, { ...footerNote, source: model.saveStatus }),
+  } as never))
 }
 
 const text = (node: ReactNode): string | null => node == null ? null : isValidElement(node) ? renderToStaticMarkup(node) : String(node)

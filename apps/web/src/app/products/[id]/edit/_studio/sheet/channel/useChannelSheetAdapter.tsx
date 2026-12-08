@@ -11,7 +11,6 @@ import { useSheetSaveStatus } from '../useSheetSaveStatus';
 import { useSheetGridBindings } from '../useSheetGridBindings';
 import { useProductSheetInteraction } from '../useProductSheetInteraction';
 import { useSheetGeometry } from '../useSheetGeometry';
-import type { ProductSheetModel } from '../productSheetModel';
 import { formulaCandidates, formulaColumnId } from '../formulaColumns';
 import { columnLanguages } from '../languages';
 import { ShopifySheetReview } from '../../shopify/ShopifySheetReview';
@@ -29,14 +28,13 @@ import { withShopifyColumns } from '../../shopify/unlinkedInformationColumns';
 import { channelScopeUrl } from './useChannelSheet';
 import { reloadImpact } from '../master/reloadGuard';
 import { ProductRoleChip } from '../ProductRoleChip';
-import { formulaTransfer, type CellEditorContext } from '@/design-system/grid';
+import { formulaTransfer, sheetEmptyState, type CellEditorContext, type SheetSurfaceModel } from '@/design-system/grid';
 import { historyLoaderFor, inheritedContextOf } from '../cellEditorContext';
 import { SchemaStatus } from './SchemaStatus';
 import { LOAD_FIELDS_PERMISSION, useMissingFieldsBanner } from './MissingFieldsBanner';
 import { rulesStatus } from './rulesStatus';
 import { channelLabel, languageLabel } from '../../scopes';
 import { buildCompareTargets } from '../compareTargets';
-import { sheetEmptyState } from '../sheetGridStates';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { mediaGridTransfer } from '../../media/mediaGridTransfer';
 import { mediaListingName, useProductMediaEditor, withProductMediaColumn } from '../../media/productMediaColumn';
@@ -79,6 +77,8 @@ import { commitChannelRow, useChannelSheet, type CreatedListing } from './useCha
 import { ASIN_PENDING_CHIP_LABEL, asinPendingChipDetail, asinPendingCount, connectAccountSentence, coordinateListingState, DRAFT_CHIP_LABEL, draftChipDetail, draftStartedMessage, draftStartSentence, noAccountTitle, notListedTitle } from '../../draftListing';
 import { useReadinessRefresh, useSaveReporter, useStudioProduct, useStudioRecord, useStudioScope, useViewChips } from '../../contracts';
 import type { CompareTarget } from '../../drawer/types';
+import { StudioDock } from '../../drawer/StudioDock';
+import { SheetFooterNote } from '../SheetFooterNote';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { SheetTransfer } from '../../transfer/SheetTransfer';
 import { readinessMeta } from '@/design-system/grid/renderers/readiness';
@@ -142,7 +142,7 @@ export interface ChannelSheetProps {
 const DRAWER_READ_ONLY = 'Edit channel values in the sheet — the drawer is read-only on a channel scope.';
 /** The server's `schemaMissing` entry for a Shopify scope built without the store's field list. */
 const SHOPIFY_FIELDS_UNREAD = 'SHOPIFY:*';
-export function useChannelSheetAdapter({ productId, channel, marketplace, locale, accountId, shopifySchema }: ChannelSheetProps): ProductSheetModel<ChannelSheetRow, null, ChannelSheetRow> {
+export function useChannelSheetAdapter({ productId, channel, marketplace, locale, accountId, shopifySchema }: ChannelSheetProps): SheetSurfaceModel<ChannelSheetRow, null> {
     const record = useStudioRecord();
     const { apiRef, gridReady, getGridApi, bindGridApi, releaseGrid, search, setSearch, showRefusedOnly, setShowRefusedOnly, lastDataCell, refusalReason, onCellFocused, onCellDoubleClicked, onCellKeyDown, onSelectionChanged, clearSelection, rowSelection, selectedRows: selected, setSelectedRows: setSelected, announceRefusals } = useProductSheetInteraction<ChannelSheetRow>('channel');
     const savedAtRef = useRef<(at: string) => void>(() => undefined);
@@ -1222,7 +1222,8 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     }, [rows, searchTerm, matchesSearch, showRefusedOnly, refusedRowIds, showRejectedOnly, rejectedCount, rowPublicationStatus, offerDrafts, publishFilter, publishCellOf, publishActions.version]);
     useLanguageChips(data && !orderPending ? scopeRows : null, gridColumns);
     useSheetChips(data && !orderPending ? scopeRows : null, gridColumns, { scope: 'channel', mapping: true, warningsId: 'channel-warnings', mappingRun: data?.meta.mapping ?? null });
-    const { activeId, active, setActive } = useViewChips();
+    const chipBar = useViewChips();
+    const { activeId, active, setActive } = chipBar;
     const visibleRows = useMemo(() => active ? filterProductSheetRows(scopeRows, row => (active.cells.byRow[productSheetRowKey(row)]?.length ?? 0) > 0) : scopeRows, [scopeRows, active]);
     /* Add rows — the empty rows after the rows on screen: a variation under the listing shown, a listing as a band of its own. */
     const gridRows = useMemo(() => withNewRows<ChannelSheetRow>(visibleRows, newRows.rows, (row) => channelNewRow(row, data?.family.id ?? productId, selectedAlias || null)), [visibleRows, newRows.rows, data?.family.id, productId, selectedAlias]);
@@ -1513,12 +1514,11 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         status: {
             rows: visibleRows.length,
             /* The selection is counted ONCE, on the toolbar, not again here (SHEET-VIEWS, 2026-09-26). */
-        }, footerNote: {
-            layoutRecovery: sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null,
-            showRefusedOnly: showRefusedOnly,
-            onToggleRefused: () => setShowRefusedOnly((v) => !v),
-            onRetry: () => { writer.retryFailed(); },
-        }, footerExtra: exportNote ? <span className="nds-cell-sub">{exportNote}</span> : null, footerBefore: null, footerStart: <NewRowsControl {...newRows.control}/>, footerLead: <>    {data && crossChannelCols > 0 && (<span className="nds-cell-muted cs-cross-channel-note" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${crossChannelCols} of ${data.columns.length} columns write the Shared product — every channel sees those edits`}>
+        },
+        chips: { list: chipBar.chips, activeId: chipBar.activeId, onToggle: chipBar.setActive },
+        languagesView: (languageScope.locales?.length ?? 0) > 1,
+        footerNote: <SheetFooterNote layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed(); }} source={saveStatus}/>,
+        footerExtra: exportNote ? <span className="nds-cell-sub">{exportNote}</span> : null, footerBefore: null, footerStart: <NewRowsControl {...newRows.control}/>, footerLead: <>    {data && crossChannelCols > 0 && (<span className="nds-cell-muted cs-cross-channel-note" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${crossChannelCols} of ${data.columns.length} columns write the Shared product — every channel sees those edits`}>
               {crossChannelCols} of {data.columns.length} columns write the Shared product — every channel sees those edits
             </span>)}</>,
         notice: <><FamilyOrderNotice error={familyOrder.error} onRetry={familyOrder.reload}/>{startsDraftHere && <Banner tone={noAccount ? 'warning' : 'info'} title={noAccount ? noAccountTitle(channel) : notListedTitle(channel, marketplace)}>{noAccount ? connectAccountSentence(channel, marketplace) : draftStartSentence(channel, 'edit')}</Banner>}
@@ -1559,27 +1559,26 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             columnDialog: columnDialog,
         },
         gridOverlay: null,
-        drawer: data && !unavailable ? {
-            resolveRow: (id) => rows.find((r) => r.rowId === id) ?? null,
-            onRevealCell: revealCell,
-            columns: data.columns,
-            scope: { kind: 'channel', accountId, aliasId: rows.find(r => r.rowId === record.rowId)?.aliasId ?? '', channel: data.scope.channel, marketplace: data.scope.marketplace, label: data.scope.label, locale: data.scope.locale },
-            compareTargets: compareTargets,
-            loading: loading,
-            error: error,
-            rowActions: verbs,
-            onWrite: async () => ({ state: 'refused' as const, message: DRAWER_READ_ONLY }),
-            writesRefused: DRAWER_READ_ONLY,
+        drawer: data && !unavailable ? <StudioDock
+            resolveRow={(id) => rows.find((r) => r.rowId === id) ?? null}
+            onRevealCell={revealCell}
+            columns={data.columns}
+            scope={{ kind: 'channel', accountId, aliasId: rows.find(r => r.rowId === record.rowId)?.aliasId ?? '', channel: data.scope.channel, marketplace: data.scope.marketplace, label: data.scope.label, locale: data.scope.locale }}
+            compareTargets={compareTargets}
+            loading={loading}
+            error={error}
+            rowActions={verbs}
+            onWrite={async () => ({ state: 'refused' as const, message: DRAWER_READ_ONLY })}
+            writesRefused={DRAWER_READ_ONLY}
             // The record's selling state on this destination (its one listing here).
-            selling: { status: publishActions.status, error: publishActions.error, cellsOf: (id: string) => {
+            selling={{ status: publishActions.status, error: publishActions.error, cellsOf: (id: string) => {
                     const row = rows.find(r => r.rowId === id);
                     const cell = row ? publishCellOf(row) : null;
                     return cell ? [cell] : [];
-                } },
-            formulas: { ...formulas,
+                } }}
+            formulas={{ ...formulas,
                 exprFor: (id, key) => formulas.exprFor(record.rowId ?? id, key),
-            },
-        } : null,
+            }}/> : null,
         preferences: !unavailable ? preferences : null,
         before: null, beforePreferences: <>{data && <>
               <SchemaStatus open={requirementsOpen} onClose={() => setRequirementsOpen(false)} channel={channel} market={marketplace} accountId={accountId} categories={[...new Set(rows.map(row => row.productType).filter((v): v is string => !!v))]} categorySources={Object.fromEntries([...new Set(rows.map(row => row.productType).filter((v): v is string => !!v))].map(type => [type, [...new Set(rows.filter(row => row.productType === type).map(row => row.categorySource?.label).filter((v): v is string => !!v))].join('; ')]))} typeConflicts={[...new Set(rows.flatMap(row => row.categorySource?.otherMarketConflicts ?? []))]} missing={data.meta.schemaMissing} downloadable={rulesStatus(channel, marketplace, data.meta.schemaMissing).downloadable} differences={(data.meta.coverage ?? []).flatMap(c => c.marketDifference ? [{ category: c.category, ...c.marketDifference }] : [])} ages={data.meta.schemaAge} onRefreshed={reload}/>

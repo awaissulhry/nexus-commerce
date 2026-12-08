@@ -13,7 +13,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   scope: 'EBAY' as string,
   market: 'IT',
   controls: [] as unknown[],
+  surface: null as null | ((p: { channel: string; market: string }) => ReactElement),
 }))
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'p' }) }))
@@ -39,11 +40,19 @@ vi.mock('../contracts', () => ({
 vi.mock('./channel/useChannelSheetAdapter', () => ({ useChannelSheetAdapter: (p: { channel: string; marketplace: string }) => ({ channel: p.channel, market: p.marketplace }) }))
 vi.mock('./master/useMasterSheetAdapter', () => ({ useMasterSheetAdapter: (p: { market: string }) => ({ channel: 'MASTER', market: p.market }) }))
 vi.mock('../variants/channel/ThemeChangePlanHost', () => ({ ThemeChangePlanHost: () => null }))
-/** The grid surface, stubbed: it draws the real id cells for a family's main row and one variation, as the grid does. */
-vi.mock('./ProductSheetSurface', async () => {
-  const { createElement: h } = await import('react')
-  const { AsinCell, ItemIdCell } = await import('./channel/ListingIdCell')
-  const { useChannelIdControl } = await import('./channel/channelIdControl')
+/** The grid surface (the design system's `SheetSurface` since Bulk operations DS-1), stubbed: it draws the real id cells
+ *  for a family's main row and one variation, as the grid does. The stub is bound below, once the cells are imported:
+ *  they import the design system themselves, so the mock factory cannot import them. */
+vi.mock('@/design-system/grid', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/design-system/grid')>()),
+  SheetSurface: (p: { channel: string; market: string }) => state.surface!(p),
+}))
+
+import { ProductSheetTab } from './ProductSheetTab'
+import { ASIN_CONTROL_COPY, AsinCell, CHANNEL_ITEM_ID_COPY, ItemIdCell } from './channel/ListingIdCell'
+import { channelIdTarget, useChannelIdControl } from './channel/channelIdControl'
+
+{
   const listing = { id: 'L-IT', version: 7, externalListingId: '100000000001', listingStatus: 'ACTIVE', isPublished: true }
   const main = { rowId: 'primary:p', id: 'p', sku: 'DEMO-JACKET', isParent: true, parentId: null, listing,
     values: { listing_item_id: { value: '100000000001', editable: true, writable: true, writeBlockedReason: null }, listing_asin: { value: 'B0DEMO0001' } } }
@@ -52,20 +61,14 @@ vi.mock('./ProductSheetSurface', async () => {
   const cellProps = (data: unknown, channel: string, market: string) => ({
     data, market, channel, node: { rowIndex: 0 }, api: { setFocusedCell: () => undefined }, column: { getColId: () => 'listing_item_id' }, eGridCell: null,
   })
-  return {
-    ProductSheetSurface: (p: { channel: string; market: string }) => {
-      state.controls.push(useChannelIdControl())
-      const Cell = (p.channel === 'AMAZON' ? AsinCell : ItemIdCell) as never
-      return h('div', null,
-        h('div', { 'data-row': 'main' }, h(Cell, cellProps(main, p.channel, p.market) as never)),
-        h('div', { 'data-row': 'variation' }, h(Cell, cellProps(variation, p.channel, p.market) as never)))
-    },
+  state.surface = (p) => {
+    state.controls.push(useChannelIdControl())
+    const Cell = (p.channel === 'AMAZON' ? AsinCell : ItemIdCell) as never
+    return createElement('div', null,
+      createElement('div', { 'data-row': 'main' }, createElement(Cell, cellProps(main, p.channel, p.market) as never)),
+      createElement('div', { 'data-row': 'variation' }, createElement(Cell, cellProps(variation, p.channel, p.market) as never)))
   }
-})
-
-import { ProductSheetTab } from './ProductSheetTab'
-import { ASIN_CONTROL_COPY, CHANNEL_ITEM_ID_COPY } from './channel/ListingIdCell'
-import { channelIdTarget } from './channel/channelIdControl'
+}
 
 const studio = (scope: string, market: string) => {
   state.scope = scope
@@ -108,7 +111,7 @@ describe('the studio sheet tab mounts the channel id control around what it rend
 
   it('the control is mounted by the channel adapter, never by `ChannelSheet.tsx` (a wrapper nothing renders)', () => {
     const sheet = readFileSync(join(__dirname, 'ProductSheet.tsx'), 'utf8')
-    expect(sheet).toMatch(/function ListingAdapter[\s\S]*?<ChannelIdControlProvider channel=\{props\.channel\} marketplace=\{props\.marketplace\}>\s*<ProductSheetSurface \{\.\.\.useChannelSheetAdapter\(props\)\} \/>[\s\S]*?<\/ChannelIdControlProvider>/)
+    expect(sheet).toMatch(/function ListingAdapter[\s\S]*?<ChannelIdControlProvider channel=\{props\.channel\} marketplace=\{props\.marketplace\}>\s*<SheetSurface \{\.\.\.useChannelSheetAdapter\(props\)\} \/>[\s\S]*?<\/ChannelIdControlProvider>/)
     expect(/function SharedProductAdapter[\s\S]*?\n}/.exec(sheet)?.[0]).not.toContain('ChannelIdControlProvider')
     expect(readFileSync(join(__dirname, 'channel', 'ChannelSheet.tsx'), 'utf8')).not.toContain('ChannelIdControlProvider')
   })

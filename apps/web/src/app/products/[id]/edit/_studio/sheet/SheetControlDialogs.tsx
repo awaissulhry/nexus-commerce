@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react'
 import { Field, Listbox, Modal, OptionList } from '@/design-system/components'
 import { Button, Input, TagInput, Textarea } from '@/design-system/primitives'
 import { clearChoiceWords, setColumnWords, type ClearChoice, type SetColumnFacts } from './sheetReset'
+import './product-sheet.css'
 export type { SetColumnFacts } from './sheetReset'
 
 export interface ClearChoiceRequest {

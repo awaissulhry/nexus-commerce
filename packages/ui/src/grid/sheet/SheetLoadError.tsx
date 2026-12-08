@@ -1,8 +1,8 @@
 'use client'
 
 import { AlertCircle } from 'lucide-react'
-import { EmptyState } from '@/design-system/components'
-import { Button } from '@/design-system/primitives'
+import { EmptyState } from '../../components/EmptyState'
+import { Button } from '../../primitives/Button'
 
 export function SheetLoadError({ label, unavailable = false, message, onRetry }: {
   label: string; unavailable?: boolean; message?: string | null; onRetry: () => void

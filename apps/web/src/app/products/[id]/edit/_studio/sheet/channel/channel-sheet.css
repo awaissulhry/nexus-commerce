@@ -213,5 +213,3 @@
   color: var(--nds-warning-text);
 }
 
-/* The grid's body. A missing field list is said once, by its banner above the grid (step 4, D2), never over the grid. */
-.cs-sheet-body { position: relative; display: flex; flex: 1; min-height: 0; }
