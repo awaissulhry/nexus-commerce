@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { SheetCellOutcome } from '@/design-system/grid'
-import { SheetUndoHistory } from '../sheet/sheetUndo'
+import { SheetUndoHistory } from '@/design-system/grid/sheet/sheetUndo'
 import { BULK_EDIT_SOURCE, baseRowResult, createBaseLine } from './baseLine'
 
 function setup() {

@@ -1,3 +1,18 @@
+## The product sheet's undo, header paste, operation batching, save status, row keys and field stamps move into the design system (Bulk operations DS-2) — 2026-12-08
+
+The rest of the sheet's generic machinery moves from `apps/web/…/_studio/sheet/` into `grid/sheet/`, exported from `grid`,
+so Bulk operations composes the same undo, paste and save path as the studio. No change in behaviour.
+- **`sheetUndo`** (`SheetUndoHistory`, `undoShortcut`, `writeHistoryValues`, the edit-prior notes …) and **`useSheetUndo`**.
+- **`headerPaste`** (`useHeaderPaste`, `planHeaderPaste`, `HEADER_PASTE_COPY` …).
+- **`sheetOperation`** (was the batching core of the studio's `bulkOperation.ts`): `runBulkOperation` (one request per
+  round, chunks within the server's bounds, the known-rollback retry), `postWithBusyRetry`, `newOperationId`,
+  `nothingSaved`, `operationFence`, `bulkAnswer`. `runBulkOperation` now takes its sender as a required `post`: the app
+  keeps `postBulkSave` and `directBulkSend` (they know the API's address and the keyed-command door).
+- **`useSheetSaveStatus`**, **`sheetRows`** (was `productSheetRows`: `productSheetRowKey`, `productSheetRowPath`,
+  `filterProductSheetRows`), **`sheetStamps`** (the field stamps a save carries) and **`optionLabel`** (how a closed-list
+  code is shown).
+- The studio imports the narrow files (`@/design-system/grid/sheet/<file>`), so a module that was light stays light.
+
 ## The product sheet moves into the design system: `SheetSurface`, its toolbar, its states and its filter chips (Bulk operations DS-1) — 2026-12-08
 
 The product studio's Information sheet renderer and its parts move from `apps/web/…/_studio/sheet/` into `grid/sheet/`, so

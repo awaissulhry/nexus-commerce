@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { commitChannelRow } from '../sheet/channel/useChannelSheet'
 import type { ChannelSheetRow } from '../sheet/channel/types'
 import { createShopifyBulkPost, orderShopifyColumnRequests } from './channelSheetWriter'
-import { runBulkOperation, type BulkSavePost } from '../sheet/bulkOperation'
+import { runBulkOperation, type BulkSavePost } from '@/design-system/grid/sheet/sheetOperation'
 import type { SheetWriteRequest } from '@/design-system/grid'
 vi.mock('@/lib/backend-url', () => ({ getBackendUrl: () => '' }))
 afterEach(() => vi.unstubAllGlobals())

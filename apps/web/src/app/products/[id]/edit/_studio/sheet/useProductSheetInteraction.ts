@@ -5,7 +5,7 @@ import { gridSelection, isUnsavedRowData, useGridLifetime, type GridApi } from '
 import { useToast } from '@/design-system/components'
 import { useStudioRecord } from '../contracts'
 import { isRevealAnchor } from '../drawer'
-import { productSheetRowKey, type ProductSheetRowIdentity } from './productSheetRows'
+import { productSheetRowKey, type ProductSheetRowIdentity } from '@/design-system/grid/sheet/sheetRows'
 
 type CellEvent<Row> = { column?: unknown; data?: Row; event?: Event | null }
 

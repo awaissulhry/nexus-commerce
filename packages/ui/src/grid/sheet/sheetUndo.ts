@@ -15,7 +15,7 @@
  * or follows is put back by a reset (`SheetInheritValue`), never by storing the value it showed; and an edit the server
  * did not store leaves the history (`edit`).
  */
-import { sheetValuesMatch, type SheetCellOutcome } from '@/design-system/grid/editors/sheetWriter'
+import { sheetValuesMatch, type SheetCellOutcome } from '../editors/sheetWriter'
 
 export interface SheetCellChange {
   rowId: string

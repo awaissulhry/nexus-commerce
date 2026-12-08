@@ -106,7 +106,7 @@ import { forgetUnsaved, isMatrixHistoryValue, matrixHistoryAfter, matrixHistoryB
 import { baseRowResult, BULK_EDIT_SOURCE, createBaseLine, type BaseRowAnswer } from './baseLine'
 import { createInFlight, matrixPublicationBarrier } from './publishGuard'
 import { withStamp } from './stamps'
-import { SheetUndoHistory, undoShortcut, writeHistoryValues, type ApplyCellValues } from '../sheet/sheetUndo'
+import { SheetUndoHistory, undoShortcut, writeHistoryValues, type ApplyCellValues } from '@/design-system/grid/sheet/sheetUndo'
 import { clearsNothing, matrixStatusCell, publishCellsByPlace, savedBeforeMatrixBusiness, savedBeforeMatrixCase, savedBeforeMatrixFrom, savedBeforeMatrixStatus } from './statusCells'
 import { FROM_LABEL, fromBefore, fromCellText, fromCellView, fromGroupKey, isMatrixFromColId, matrixFromColId } from './sellsFrom'
 import { SellsFromDialog, type SellsFromSaved, type SellsFromTarget, type SellsFromWrite } from './SellsFromDialog'

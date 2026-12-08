@@ -75,7 +75,7 @@ describe('Cell details belongs to the control', () => {
  */
 describe.each([['channel', read('channel', 'useChannelSheetAdapter.tsx')], ['master', read('master', 'useMasterSheetAdapter.tsx')]])('%s sheet — paste with a header row', (_scope, src) => {
   it('uses the shared header paste, its processor and its default column', () => {
-    expect(src).toContain("import { useHeaderPaste } from '../headerPaste';")
+    expect(src).toContain("import { useHeaderPaste } from '@/design-system/grid/sheet/headerPaste';")
     expect(src).toMatch(/const headerPaste = useHeaderPaste<\w+>\(/)
     // Add rows — the grid's paste is the header-aware one, behind the empty rows' own (a paste on an empty row's SKU).
     expect(src).toContain('newRowsPaste(newRows.store, headerPaste.processDataFromClipboard)')

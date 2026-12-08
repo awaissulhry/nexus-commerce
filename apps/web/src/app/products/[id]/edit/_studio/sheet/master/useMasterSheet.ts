@@ -25,9 +25,10 @@ import { decodeSheetCells } from '@nexus/shared/sheet-cell-wire'
 import { adaptLegacySheet, type LegacySheetPage } from './adaptLegacy'
 import { recoverSheetRow } from '../sheetRecovery'
 import { commitMasterRow } from './masterWrite'
-import { runBulkOperation, type BulkSend } from '../bulkOperation'
+import { runBulkOperation, type BulkSend } from '@/design-system/grid/sheet/sheetOperation'
+import { postBulkSave } from '../bulkOperation'
 import { preserveContentVersions } from '../contentVersions'
-import { readAgainOverRefused, rememberReadCells } from '../sheetStamps'
+import { readAgainOverRefused, rememberReadCells } from '@/design-system/grid/sheet/sheetStamps'
 import { verifyContract, type StudioRow, type StudioSheet } from './types'
 import type { SkuRename } from '../identitySkuEdit'
 
@@ -154,7 +155,7 @@ export function useMasterSheet(opts: UseMasterSheetOptions): MasterSheetState {
         commit,
         // A fill, a paste, an undo — every row it changed leaves as ONE request (measured 2026-09-29 on the channel
         // scope: one request per row made 224 of 250 rows fail or go unconfirmed; this scope sent the same shape).
-        commitBatch: (requests) => runBulkOperation(requests, commit, { retrySignal: writer.retrySignal }),
+        commitBatch: (requests) => runBulkOperation(requests, commit, { post: postBulkSave, retrySignal: writer.retrySignal }),
         // ONE read for every row a lost answer left unknown, for the reason `readBack` below reads quietly.
         readBackBatch: async (requests) => {
           const url = `${getBackendUrl()}/api/products/${productIdRef.current}/studio/sheet?market=${encodeURIComponent(market)}&locale=${encodeURIComponent(locale)}${localesQuery}`

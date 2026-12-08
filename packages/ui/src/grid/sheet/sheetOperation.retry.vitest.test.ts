@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CellSaveTracker } from '@/design-system/grid/editors/roundTrip'
-import { SheetWriter, type SheetWriteRequest, type SheetWriteResult } from '@/design-system/grid/editors/sheetWriter'
-import { postBulkSave, runBulkOperation, type BulkAnswer, type BulkSaveUnitWire, type BulkSend } from './bulkOperation'
-
-vi.mock('@/lib/backend-url', () => ({ getBackendUrl: () => 'http://api.test' }))
+import { CellSaveTracker } from '../editors/roundTrip'
+import { SheetWriter, type SheetWriteRequest, type SheetWriteResult } from '../editors/sheetWriter'
+import { runBulkOperation, type BulkAnswer, type BulkSaveUnitWire, type BulkSend } from './sheetOperation'
 
 type Row = { id: string }
 const req: SheetWriteRequest<Row> = { rowId: 'row', row: { id: 'row' }, cells: [{ colId: 'name', value: 'first', intent: 'set' }], expectedVersion: 7 }
@@ -195,19 +193,6 @@ describe('the real writer during busy retry', () => {
   })
 })
 
-
-it('carries the real response Retry-After through the keyed request transport', async () => {
-  const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify(busy), { status: 503, headers: { 'Content-Type': 'application/json', 'Retry-After': '2' } }))
-  vi.stubGlobal('fetch', fetch)
-  try {
-    const result = await postBulkSave('unchanged-key', [{ key: 'row#1', changes: [{ id: 'row', field: 'name', value: 'first' }] }])
-    expect(result.retryAfter).toBe('2')
-    expect(await result.json()).toEqual(busy)
-    const init = fetch.mock.calls[0][1] as RequestInit
-    expect(new Headers(init.headers).get('Idempotency-Key')).toBe('unchanged-key')
-    expect(JSON.parse(init.body as string).operationId).toBe('unchanged-key')
-  } finally { vi.unstubAllGlobals() }
-})
 
 describe('cancellation across request chunks', () => {
   const manyRows = () => Array.from({ length: 2001 }, (_, index) => ({ ...req, rowId: `row-${index}`, row: { id: `row-${index}` } }))

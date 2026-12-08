@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useRef } from 'react'
-import type { CellSaveTracker, GridApi, SheetCellOutcome, SheetWriter } from '@/design-system/grid'
+import type { GridApi } from 'ag-grid-community'
+import type { CellSaveTracker } from '../editors/roundTrip'
+import type { SheetCellOutcome, SheetWriter } from '../editors/sheetWriter'
 
-import { operationFence } from './bulkOperation'
+import { operationFence } from './sheetOperation'
 import { routeHistoryValues, SheetUndoHistory, undoShortcut, writeHistoryValues, type ApplyCellValues, type SheetCellChange, type SheetInheritValue } from './sheetUndo'
 import { movedValueOf } from './sheetStamps'
 
