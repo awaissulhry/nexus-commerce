@@ -17,6 +17,7 @@ import { assertEveryPartyAt, assertMayAt, officeContextOf, seesCost } from './ac
 import type { LineView } from './contract'
 import { dayOf, ITEM_COLUMNS, unitsOf } from './store'
 import { lineViewOf, quantityOf, readLineContext, REQUIREMENT_COLUMNS } from './views'
+import { dropMaterialMemo } from '../production/dispatch/material-memo'
 
 /**
  * Firm planned orders (B-W2a-22; PLN-075; design planning.mrp "firm and convert"): a planner fixes what a line of the
@@ -115,6 +116,7 @@ export async function firmLine(caller: CommandCaller, requirementId: string, bod
       return { requirementId: line.id }
     },
   )
+  dropMaterialMemo({ tenantId: officeContextOf(caller).tenantId, companyId: target.companyId, siteId: target.siteId }) // gh-s4-speed-material-memo: the floor's flags read the plan again
   return { line: await viewOf(caller, requirementId, target.timezone), replayed }
 }
 
@@ -149,5 +151,6 @@ export async function unfirmLine(caller: CommandCaller, requirementId: string, b
       return { requirementId: line.id }
     },
   )
+  dropMaterialMemo({ tenantId: officeContextOf(caller).tenantId, companyId: target.companyId, siteId: target.siteId }) // gh-s4-speed-material-memo: the floor's flags read the plan again
   return { line: await viewOf(caller, requirementId, target.timezone), replayed }
 }

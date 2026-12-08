@@ -20,7 +20,7 @@ import type { OfficeDispatchQuery } from './contract'
 import { entryOfCard, nextOf } from './mine'
 import { assignmentsOf } from './store'
 import { assertEveryCustomer } from './access' // B-PR-07
-import { cardAt, customerCodesOf, dispatchWorld, materialFlags, NO_MATERIAL_FLAGS, plannedOperations, WORK_ORDER_SELECT, type CustomerCodes, type DispatchWorld, type MaterialFlags, type WorkOrderRow } from './world'
+import { cardAt, customerCodesOf, dispatchWorld, floorMaterialFlags, materialFlags, NO_MATERIAL_FLAGS, plannedOperations, WORK_ORDER_SELECT, type CustomerCodes, type DispatchWorld, type MaterialFlags, type WorkOrderRow } from './world'
 
 /**
  * The dispatch list per line or station (B-W2a-34; MES-021; design floor.mywork "Next" and "Then"; Owner answer P3): what
@@ -215,6 +215,7 @@ function floorOf(caller: CommandCaller): FloorContext {
  * only its work orders (B-W2b-71, the tablet's messages) leaves the material flag out: it nets the site's plan.
  * gh-s4-speed-mywork: that reader also passes the site's world of today it built anyway (`world`, read in the same scope): the
  * list reads its plan and cards from it at its instant, never a second build of the same world. Another site's or day's is not used.
+ * gh-s4-speed-material-memo: the flags read the site's live plan from the per-site memo (./world.ts floorMaterialFlags).
  */
 export async function stationDispatch(caller: CommandCaller, options: { readonly material?: boolean; readonly world?: DispatchWorld } = {}) {
   const context = floorOf(caller)
@@ -237,6 +238,6 @@ export async function stationDispatch(caller: CommandCaller, options: { readonly
         words: 'This tablet is not placed at a station: ask the office to place it at one. Scan a bundle to work on it.',
       }
     }
-    return listFor(db, { kind: 'STATION', id: station.id, code: station.code, name: station.name, lineId: station.lineId, workCentreId: station.workCentreId, site: device.site }, now, (ids) => (options.material === false ? Promise.resolve(NO_MATERIAL_FLAGS) : systemView(caller).withClient((system: Reader) => materialFlags(system, device.site, ids))), (ids) => systemView(caller).withClient((system: Reader) => customerCodesOf(system, ids)), built)
+    return listFor(db, { kind: 'STATION', id: station.id, code: station.code, name: station.name, lineId: station.lineId, workCentreId: station.workCentreId, site: device.site }, now, (ids) => (options.material === false ? Promise.resolve(NO_MATERIAL_FLAGS) : systemView(caller).withClient((system: Reader) => floorMaterialFlags(system, context.tenantId, device.site, ids))), (ids) => systemView(caller).withClient((system: Reader) => customerCodesOf(system, ids)), built)
   })
 }
