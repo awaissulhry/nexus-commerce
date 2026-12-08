@@ -154,6 +154,8 @@ function Calendar({ label, items, month, onMonth, today, selectedDay, onDay, onO
           days={days}
           weekKinds={['none', 'none', 'none', 'none', 'none', 'none', 'none']}
           views={['month']}
+          // gh-b-40 (V06-P02, V07-P08): the page's own Month · List switch owns the view; no second switch in the grid
+          layoutSwitch={false}
           month={month}
           onMonthChange={onMonth}
           today={today}

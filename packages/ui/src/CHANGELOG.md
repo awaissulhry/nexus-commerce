@@ -18,6 +18,24 @@ prop; nothing else in an API changes, and a page that passes nothing new renders
   `axisScale(series, values)` turns it on for that case only (no value, nothing to overflow); with values, data outside the
   domain still widens it, as before. Commerce's rating axes (Reviews) keep their scale on a period with no rating too.
 
+## CalendarGrid: one view switch, a day's words read whole, the year's numbers clear of the patterns (glitch hunt gh-b-40) — 2026-12-08
+
+Fixes in the calendar part (V06-P02 · V07-P08 · V09-P15 · V09-P16 of the factory's visual review). One new optional prop; a
+page that passes nothing new keeps its switches. Commerce draws the part only on the design-system catalog, which gets the
+two drawing fixes and nothing else.
+- **`layoutSwitch?: boolean`** (default true): false draws no Calendar | List switch, for a page that owns the layout (its
+  own Month · List switch beside the calendar, or a fixed `layout`). The list below `listBelow` still applies. With one
+  view and no layout switch the bar carries no empty switch box. The factory's Plant calendar and Preventive pages (their
+  own Month · List) and the plant calendar print (always the grid) pass it.
+- **A day's kind, reason and detail take up to two lines** (`-webkit-line-clamp: 2`, breaking inside a word only when one
+  is wider than the day) instead of one line cut with "…": "Immacolata Concezione" and "From Seed A (company)" read whole
+  in a 1440 month. Longer words still end in "…" and say themselves whole in a `title` (the day's name says them too). A
+  week with such a day grows (≈ 15 px for two two-line words) and its days keep one height (`.nds-cal-cell` 1px floor,
+  `.nds-cal-day` 100%).
+- **The year view's small day** keeps the month's room round its number on the solid chip (2px above and below, 4px at the
+  sides; was 0 and 2px), so the hatch and cross lines stop clear of the digits — the rule this stylesheet states.
+
+
 ## Dark mode controls you can read — the chosen segment, the empty box, the chart's ink (glitch hunt gh-b-20) — 2026-12-07
 
 Fixes in the shared parts, no new prop and no markup change apart from one class (VS3 · VS8 · VS14 of the factory's visual review).
