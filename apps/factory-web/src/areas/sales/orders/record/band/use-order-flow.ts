@@ -59,7 +59,7 @@ export function pictureChoicesOf(read: OrderFilesRead | null | undefined): Pictu
  * the request the order came from (its subject; "The order as it was written"), S5's baskets per department (the strip), and
  * Restrict on the floor (of1 step 4; the order is read again after it).
  */
-export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void; /* gh-s1-walk2-order (E18) */ onFilesChanged?: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void; /* owr-gh-s2-order-reads (F1, T5) */ rereadLegs: () => void; /* gh-s1-reread */ again: () => void } {
+export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void; /* gh-s1-walk2-order (E18) */ onFilesChanged?: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void; /* owr-gh-s2-order-reads (F1, T5) */ rereadLegs: () => void; /* gh-s1-reread */ again: () => void; /* gh-s1-rest (S1-A14) */ rereadNotices: () => void } {
   const { api, order, permissions, files, onReload } = input
   // gh-s1-walk2-order (E18, S5's walk 2): a picture uploaded in "The picture of the order" is a new file of the order — the Files tab
   // read it only at the next page load ("Files 2" with 3 files). The page's files are read again once the upload is done.
@@ -178,19 +178,35 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   )
 
   // ---- owb-of6 step 3: the customer's "I paid" notices (of1; before it lands the read fails and nothing is shown) ----
+  // gh-s1-rest (glitch hunt S1-A14): read again on their own too — a customer's new "I paid" (the live payment_notice.sent) and every
+  // resync (the poll), on any tab (Money's count, Overview's waiting row): they move without the order's version. A failed re-read
+  // keeps the notices shown for this order (owr-b-40); a failed first read shows none, as before.
+  const noticesFor = useRef<string | null>(null)
   const readNotices = useCallback(
     (id: string, signal?: AbortSignal) =>
       readPaymentNotices(api, id, signal)
-        .then(setNotices)
-        .catch(() => setNotices(null)),
+        .then((rows) => {
+          if (signal?.aborted) return
+          noticesFor.current = id
+          setNotices(rows)
+        })
+        .catch(() => {
+          if (!signal?.aborted && noticesFor.current !== id) setNotices(null)
+        }),
     [api],
   )
   useEffect(() => {
-    if (!orderId) return setNotices(null)
+    if (!orderId) {
+      noticesFor.current = null
+      return setNotices(null)
+    }
     const abort = new AbortController()
     void readNotices(orderId, abort.signal)
     return () => abort.abort()
   }, [orderId, readNotices, turn])
+  const rereadNotices = useCallback(() => {
+    if (orderId) void readNotices(orderId)
+  }, [orderId, readNotices])
   const onNotice = useCallback(
     (noticeId: string, state: 'RECORDED' | 'DISMISSED') => {
       const notice = notices?.find((row) => row.id === noticeId)
@@ -350,7 +366,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       })
   }, [api, orderId, give.busy, onReload])
 
-  if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs, again }
+  if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs, again, rereadNotices }
   return {
     model: {
       legs,
@@ -377,6 +393,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     rereadDesign, // owr-buildc-ns3b
     rereadLegs, // owr-gh-s2-order-reads (F1, T5)
     again, // gh-s1-reread
+    rereadNotices, // gh-s1-rest (S1-A14)
   }
 }
 

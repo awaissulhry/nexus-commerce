@@ -304,8 +304,16 @@ export interface AskBody {
 
 const fail = (issues: Issue[], what: string): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues)
 
+/**
+ * gh-s1-rest (glitch hunt 12-07, S1-B2): a caller's own write that goes in the ask's ONE command, first — "Ask <customer> to accept"
+ * (modules/sales/orders/ask-acceptance.ts) marks the order waiting there, so an ask refused on the way (the buyer's address bounced,
+ * the recipient rule, the record moved) leaves no order waiting without its request. With it, the record's held words are the command's
+ * own re-read (after this write), never the read before it (which the write is there to lift).
+ */
+export type AskFirst = (tools: CommandTools) => Promise<void>
+
 /** POST /approvals-out. */
-export async function askApproval(request: FastifyRequest, body: AskBody, idempotencyKey?: string) {
+export async function askApproval(request: FastifyRequest, body: AskBody, idempotencyKey?: string, first?: AskFirst) {
   const { context, actor } = officeOf(request)
   const auth = officeAuthOf(request.server)
   const now = auth.clock.now()
@@ -319,7 +327,7 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   const path = DESIGN_KINDS.includes(body.kind) && can(actor, PARTNERS_APPROVALS_ASK, scope) && !can(actor, adapter.ask, scope) ? await request.withClient((client) => designerPath(client, context, body.recordType, body.recordId, record)) : 'none'
   if (path === 'off') throw new NotFoundError('Record not found.')
   if (path === 'none') needs(actor, adapter, scope, 'ask')
-  if (record.held) throw new InvalidStateError(record.held)
+  if (record.held && !first) throw new InvalidStateError(record.held) // gh-s1-rest (S1-B2): with `first`, the command's re-read decides
   const partyId = record.partyId!
   if (body.partyId && body.partyId !== partyId) throw fail([{ path: 'body/partyId', message: 'Not the partner of this record.' }], 'Not the partner of this record.')
   // owr-ov-a7 (BLOCKS A47): one of the same kind waits — the warning comes before anything is prepared (the files' copies, the link).
@@ -393,6 +401,7 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
     askSpec,
     async (tools) => {
       const { tx, now: at } = tools
+      if (first) await first(tools) // gh-s1-rest (S1-B2): the caller's own write, in this same step (one outcome)
       const again = await adapter.read(tx, body.recordId, body.kind, { partyId, now: at })
       if (!again || again.partyId !== partyId) throw new NotFoundError('Record not found.')
       if (again.held) throw new InvalidStateError(again.held)
