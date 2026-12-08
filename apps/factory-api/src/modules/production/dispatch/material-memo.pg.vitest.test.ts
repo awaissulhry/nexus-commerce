@@ -76,8 +76,8 @@ async function ok(session: string, method: 'GET' | 'POST', url: string, payload?
   expect(answer.status, JSON.stringify(answer.body)).toBe(status)
   return answer.body
 }
-/** An answer without its instant (`asOf`: the read's own time). */
-const timeless = (answer: unknown): unknown => JSON.parse(JSON.stringify(answer, (key, value: unknown) => (key === 'asOf' ? undefined : value)))
+/** An answer without what is each read's own: its instant (`asOf`) and, on a refusal, its request id. */
+const timeless = (answer: unknown): unknown => JSON.parse(JSON.stringify(answer, (key, value: unknown) => (key === 'asOf' || key === 'requestId' ? undefined : value)))
 const station = (session = 'operator') => ok(session, 'GET', '/production/dispatch/station')
 
 beforeAll(async () => {
