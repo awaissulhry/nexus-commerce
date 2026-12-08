@@ -26,14 +26,26 @@ import { inDatabaseReadTransaction } from '../../lib/database-context.js'
 import { withCachedSchemas } from './cached-schema-context.js'
 import { normalizeLanguage } from './content-language.js'
 import { completenessFor, familyRootWhere, pageFamilyRoots, type SheetCellValue } from './sheet-rows.service.js'
-import { VARIATION_THEME_KEY } from './sheet-columns.service.js'
+import { GLOBAL_CHANNELS, VARIATION_THEME_KEY } from './sheet-columns.service.js'
 import { readStudioFamilies, type StudioSheet } from './studio-sheet.service.js'
+import { channelCategoryField } from './mapping/category-mapping.service.js'
+import { AMAZON_FULFILMENT_KEY } from './channel-specs/amazon.js'
+import { channelLabel } from '@nexus/shared/channel-label'
+import { resolveChannelConnectionId } from '../connection-resolver.service.js'
 
 export const CATALOGUE_MAX_LIMIT = 100
 export const CATALOGUE_MAX_ROOT_IDS = 200
+/** `Product.status` (a Nexus-only catalog status; channels change through Publish). */
+export const PRODUCT_STATUSES = ['ACTIVE', 'DRAFT', 'INACTIVE']
 
 export interface CatalogueSheetQuery {
   market: string
+  /** One channel × market (API-3): `AMAZON`, `EBAY`, `SHOPIFY`, `ETSY`… Absent = the Shared product scope. */
+  channel?: string
+  /** The channel account (one account at a time); absent = the channel's primary account, as the studio resolves it. */
+  accountId?: string
+  /** Channel scope: families with (`yes`) or without (`no`) a main listing on this channel × market × account. */
+  listed?: 'yes' | 'no'
   locale?: string
   /** Families per page: 1 to 100 (default 25). A family is never split across pages. */
   page?: number
@@ -60,19 +72,23 @@ export interface CatalogueSheetQuery {
 }
 
 /** The page subtitle's and tiles' counts, in FAMILIES, over every page of the current filters. */
-export interface CatalogueTotals {
-  families: number
-  variants: number
-  missingRequired: number
-  noBasePrice: number
-  inactive: number
-}
+export type CatalogueTotals = { families: number; variants: number } & (
+  /** Shared product tiles: Products · Missing required · No base price · Inactive. */
+  | { scope: 'master'; missingRequired: number; noBasePrice: number; inactive: number }
+  /** Channel × market tiles: Listed here · Not listed here · Waiting for Publish · Blocked. */
+  | { scope: 'channel'; listedHere: number; notListedHere: number; waitingForPublish: number; blocked: number })
 
 /** A column the caller may not see: it is not in the answer at all; the page says who may (P3 P2-8). */
 export interface WithheldColumn { key: string; label: string; permission: string }
 
 export interface CatalogueSheet extends Omit<StudioSheet, 'family' | 'meta'> {
-  meta: StudioSheet['meta'] & { withheldColumns: WithheldColumn[] }
+  meta: StudioSheet['meta'] & {
+    withheldColumns: WithheldColumn[]
+    /** Plain lines the page shows as they are (e.g. the Shopify view's stored values). */
+    notes: string[]
+    /** Shopify scope only: `false` — the view shows what Nexus holds; no live Shopify read runs from a page (lead 12-08). */
+    shopifyLive?: false
+  }
   /** The families on this page, in page order (each one's rows follow in `rows`: root first, then its variations by SKU). */
   families: StudioSheet['family'][]
   page: { page: number; limit: number; families: number; rows: number }
@@ -98,6 +114,17 @@ export const NEEDS_PRICE_EDIT = "You need 'Price edit' to change prices."
 export const NEEDS_COST_EDIT = "You need 'Cost edit' to change costs."
 const PRICE_KEYS = ['basePrice', 'minPrice', 'maxPrice']
 const COST_KEYS = ['costPrice']
+/** Channel scope (D6): a row with no main listing on the coordinate takes no value — typing never starts a draft listing here. */
+export const notListedHere = (channel: string, market: string) => `Not listed on ${channelLabel(channel)} · ${market}. Use Publish… to start listings.`
+/** D13 — on day one a channel view shows the listing's quantity, buffer and status read only. */
+export const STOCK_READ_ONLY_HERE = 'Read only here for now. Open the product to change the quantity or the buffer.'
+export const LISTING_STATUS_HERE = 'The listing status changes with Publish… (Status).'
+/** Channel never-write columns (C9): the channel's category (its product type), fulfilment, and the channel's own ids. */
+const CHANNEL_NEVER_KEYS = ['listing_asin', 'listing_item_id', AMAZON_FULFILMENT_KEY]
+const D13_STOCK_KEYS = ['stock_mode', 'stock_qty', 'stock_buffer']
+/** Shopify (lead ruling 12-08, A): no live Shopify read from a page. A Shopify field with no value stored in Nexus is held. */
+export const SHOPIFY_STORED_NOTE = "Shopify values are what Nexus holds. Open a product's studio to see Shopify's live values."
+export const SHOPIFY_LIVE_ONLY = "Shown live only in the product's studio."
 /** The old stock column: the stale `Product.totalStock`. The Stock column (own warehouses) replaces it here. */
 const STALE_STOCK_KEY = 'totalStock'
 
@@ -120,6 +147,9 @@ function checkQuery(q: CatalogueSheetQuery): { page: number; limit: number } {
   if (!Number.isInteger(limit) || limit < 1 || limit > CATALOGUE_MAX_LIMIT) throw new CatalogueSheetQueryError('invalid_limit', `limit must be between 1 and ${CATALOGUE_MAX_LIMIT} families`)
   if ((q.rootIds?.length ?? 0) > CATALOGUE_MAX_ROOT_IDS) throw new CatalogueSheetQueryError('too_many_root_ids', `rootIds takes at most ${CATALOGUE_MAX_ROOT_IDS} families (got ${q.rootIds!.length})`)
   if (q.readiness === 'missing' && !q.locale) throw new CatalogueSheetQueryError('locale_required', 'readiness=missing needs locale= (the language whose Shared readiness is read)')
+  if (q.status && !PRODUCT_STATUSES.includes(q.status)) throw new CatalogueSheetQueryError('invalid_filter', `status takes ${PRODUCT_STATUSES.join(', ')}`)
+  if (!q.channel && (q.listed || q.accountId)) throw new CatalogueSheetQueryError('channel_required', 'listed= and accountId= need channel=')
+  if (q.channel && (q.basePrice || q.readiness)) throw new CatalogueSheetQueryError('invalid_filter', 'basePrice= and readiness= are Shared product filters')
   return { page, limit }
 }
 
@@ -134,11 +164,18 @@ export async function getCatalogueSheet(q: CatalogueSheetQuery): Promise<Catalog
 
     // ── 1. which families ─────────────────────────────────────────
     const readBack = q.rootIds !== undefined
+    const channel = q.channel ? q.channel.toUpperCase() : null
+    // The account the studio would read (its own resolver): the listings counted and filtered are that account's.
+    const connectionId = channel ? await resolveChannelConnectionId(channel, q.accountId) : null
+    // The listings' own market: one catalogue channels (Shopify, Etsy…) list on GLOBAL whatever market the page names.
+    const listingMarket = channel ? coordinateMarket(channel, q.market) : null
+    const here = channel ? listedHere(channel, listingMarket!, connectionId) : null
     const where = {
       AND: [
         familyRootWhere({ search: q.search, searchIn: 'members', status: q.status, productTypes: q.productTypes, brands: q.brands }),
         ...(q.basePrice === 'none' ? [NO_BASE_PRICE] : []),
         ...(q.readiness === 'missing' ? [missingRequired(normalizeLanguage(q.locale!))] : []),
+        ...(here && q.listed === 'yes' ? [here] : here && q.listed === 'no' ? [{ NOT: here }] : []),
       ],
     }
     const { total, rootIds } = readBack
@@ -148,14 +185,24 @@ export async function getCatalogueSheet(q: CatalogueSheetQuery): Promise<Catalog
 
     // ── 2. the studio read of those families ──────────────────────
     const wanted = q.columns ? new Set(q.columns) : null
-    const sheet = await readStudioFamilies({ rootIds, scope: 'master', market: q.market, locale: q.locale, canEditPrice: q.canEditPrice, catalogStatus: wanted?.has('status') ?? false })
+    const sheet = await readStudioFamilies(channel
+      // A channel's stock cells are the Matrix's (one prefetch for the page, API-3); its mapping as the studio shows it.
+      ? { rootIds, scope: 'channel', channel, accountId: q.accountId, market: q.market, locale: q.locale, canEditPrice: q.canEditPrice, stockCells: true }
+      : { rootIds, scope: 'master', market: q.market, locale: q.locale, canEditPrice: q.canEditPrice, catalogStatus: wanted?.has('status') ?? false })
     mark('read')
+    if (channel) {
+      // Main listing only on day one (aliases later, P1 §3.2): each family keeps its main-listing rows and group.
+      for (const block of sheet.families) {
+        block.rows = block.rows.filter((row) => row.aliasId === null)
+        block.aliases = block.aliases.filter((group) => group.id === null)
+      }
+    }
 
-    // ── 3. Stock and FBA: one stock read for the page ─────────────
+    // ── 3. Stock and FBA on the Shared scope: one stock read for the page ──
     const rows = sheet.families.flatMap((f) => f.rows)
     const stock = await import('./studio-stock.js')
-    const stockKeys = [stock.STOCK_OWN_KEY, stock.STOCK_FBA_KEY]
-    const stockWanted = !wanted || stockKeys.some((key) => wanted.has(key))
+    const stockKeys = channel ? [] : [stock.STOCK_OWN_KEY, stock.STOCK_FBA_KEY]
+    const stockWanted = !channel && (!wanted || stockKeys.some((key) => wanted.has(key)))
     if (stockWanted) await stock.attachSharedStock(rows)
     mark('stock')
 
@@ -188,23 +235,38 @@ export async function getCatalogueSheet(q: CatalogueSheetQuery): Promise<Catalog
 
     // ── 5. never in bulk (C9) and held for want of a right: read only, with the reason ──
     const held = new Map<string, string>([...NEVER_IN_BULK_KEYS].map((key) => [key, NEVER_IN_BULK]))
-    if (!q.canEditPrice) for (const key of PRICE_KEYS) held.set(key, NEEDS_PRICE_EDIT)
+    if (channel) {
+      for (const key of [...CHANNEL_NEVER_KEYS, channelCategoryField(channel)].filter((k): k is string => !!k)) held.set(key, NEVER_IN_BULK)
+      for (const key of D13_STOCK_KEYS) held.set(key, STOCK_READ_ONLY_HERE)
+      held.set('status', LISTING_STATUS_HERE)
+    }
+    if (!q.canEditPrice) for (const key of [...PRICE_KEYS, ...(channel ? ['price'] : [])]) held.set(key, NEEDS_PRICE_EDIT)
     if (q.canEditCost === false) for (const key of COST_KEYS) held.set(key, NEEDS_COST_EDIT)
     const columns = kept.map((c) => held.has(c.key) && (c.editable || (c as { writable?: boolean }).writable)
       ? { ...c, editable: false, writable: false, formulaWritable: false, writeBlockedReason: held.get(c.key)! }
       : c)
+    const unlisted = channel ? notListedHere(channel, listingMarket!) : null
+    // Shopify's own fields are filled by the studio's live read; here a cell with nothing stored in Nexus (no listing value,
+    // no mapping rule) would show blank and take a paste over a value nobody saw — it is held instead.
+    const liveOnly = channel === 'SHOPIFY' ? new Set(sheet.columns.filter((c) => c.shopifyField).map((c) => c.key)) : null
     for (const row of rows) {
+      // D6: no main listing here → nothing on the row takes a value (a channel write would start draft listings).
+      const rowHeld = unlisted && !row.listing ? unlisted : null
+      if (rowHeld && row.skuFacts) row.skuFacts = { ...row.skuFacts, editable: false }
       for (const key of Object.keys(row.values)) {
         if (!keptKeys.has(key)) { delete row.values[key]; continue }
         const cell = row.values[key]
-        if (held.has(key) && (cell.editable || cell.writable)) Object.assign(cell, { editable: false, writable: false, writeBlockedReason: held.get(key)! })
+        const reason = rowHeld && !key.startsWith('__') ? rowHeld : held.get(key) ?? (liveOnly?.has(key) && !storedInNexus(cell) ? SHOPIFY_LIVE_ONLY : undefined)
+        if (reason && (cell.editable || cell.writable)) Object.assign(cell, { editable: false, writable: false, writeBlockedReason: reason })
       }
     }
     const groupKeys = new Set(columns.map((c) => c.groupKey))
     mark('columns')
 
     // ── 6. totals for the subtitle and the tiles ──────────────────
-    const totals = readBack ? null : await countFamilies(prisma, where, total, sheet.schema.locale)
+    const totals = readBack ? null : here
+      ? await countChannelFamilies(prisma, where, total, here, { channel: channel!, market: listingMarket!, connectionId, language: sheet.schema.locale })
+      : await countFamilies(prisma, where, total, sheet.schema.locale)
     mark('totals')
 
     const cells = rows.flatMap((r) => Object.values(r.values))
@@ -232,6 +294,8 @@ export async function getCatalogueSheet(q: CatalogueSheetQuery): Promise<Catalog
         ...sheet.meta,
         droppedKeys,
         withheldColumns: withheld,
+        notes: channel === 'SHOPIFY' ? [SHOPIFY_STORED_NOTE] : [],
+        ...(channel === 'SHOPIFY' ? { shopifyLive: false as const } : {}),
         phases: { ...phases, ...Object.fromEntries(Object.entries(sheet.meta.phases ?? {}).map(([k, v]) => [`read.${k}`, v])) },
         tookMs: Date.now() - started,
       },
@@ -261,7 +325,38 @@ async function countFamilies(prisma: any, where: Record<string, unknown>, famili
     prisma.product.count({ where: { AND: [where, NO_BASE_PRICE] } }),
     prisma.product.count({ where: { AND: [where, { status: 'INACTIVE' }] } }),
   ])
-  return { families, variants, missingRequired: missing, noBasePrice, inactive }
+  return { scope: 'master', families, variants, missingRequired: missing, noBasePrice, inactive }
+}
+
+const coordinateMarket = (channel: string, market: string) => (GLOBAL_CHANNELS as string[]).includes(channel) ? 'GLOBAL' : market.toUpperCase()
+
+/** Shopify (ruling A): a cell of a Shopify field shows a value Nexus stores only when the listing holds one or a rule maps one. */
+export const storedInNexus = (cell: { source?: string | null; mapped?: { status?: string } | null }) => cell.source === 'channelExplicit' || cell.mapped?.status === 'mapped'
+
+/** A family with its MAIN listing on this channel × market × account (the root's or a variation's). */
+function listedHere(channel: string, market: string, connectionId: string | null) {
+  const listing = { channel, marketplace: market.toUpperCase(), aliasKey: '', channelConnectionId: connectionId }
+  return { OR: [{ channelListings: { some: listing } }, { children: { some: { deletedAt: null, channelListings: { some: listing } } } }] }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function countChannelFamilies(prisma: any, where: Record<string, unknown>, families: number, here: Record<string, unknown>,
+  c: { channel: string; market: string; connectionId: string | null; language: string }): Promise<CatalogueTotals> {
+  const listing = { channel: c.channel, marketplace: c.market.toUpperCase(), aliasKey: '', channelConnectionId: c.connectionId }
+  // Waiting for Publish: a main listing here that is still a draft (never published), or — Amazon — holds a saved offer
+  // change (`amazonOfferDraft`, the studio's "waits for Publish").
+  const waiting = { ...listing, OR: [{ isPublished: false }, ...(c.channel === 'AMAZON' ? [{ platformAttributes: { path: ['amazonOfferDraft', 'v'], equals: 1 } }] : [])] }
+  const anyMember = (filter: Record<string, unknown>) => ({ OR: [filter, { children: { some: { deletedAt: null, ...filter } } }] })
+  // Blocked: a member whose stored readiness for this coordinate (main listing) is `blocked`.
+  const blocked = { readinessIndex: { some: { channel: c.channel, market: c.market.toUpperCase(), aliasId: null, language: c.language, state: 'blocked',
+    ...(c.connectionId ? { OR: [{ accountId: c.connectionId }, { accountId: null }] } : {}) } } }
+  const [variants, listedCount, waitingCount, blockedCount] = await Promise.all([
+    prisma.product.count({ where: { deletedAt: null, parent: { is: where } } }),
+    prisma.product.count({ where: { AND: [where, here] } }),
+    prisma.product.count({ where: { AND: [where, anyMember({ channelListings: { some: waiting } })] } }),
+    prisma.product.count({ where: { AND: [where, anyMember(blocked)] } }),
+  ])
+  return { scope: 'channel', families, variants, listedHere: listedCount, notListedHere: families - listedCount, waitingForPublish: waitingCount, blocked: blockedCount }
 }
 
 /** Whether a caller may see a value of this grain: the field filter's rule (owner, `financials.view`, or the grain). */

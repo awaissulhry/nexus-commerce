@@ -1158,7 +1158,8 @@ function mergeSpecField(
 // ────────────────────────────────────────────────────────────────────
 
 /** Channels whose marketplaces are seeded `GLOBAL` — the webstore is not in any country market. */
-const GLOBAL_CHANNELS: SheetChannel[] = ['SHOPIFY', 'WOOCOMMERCE', 'ETSY']
+/** Channels with one catalogue for every market: their coordinate (and listings) are on `GLOBAL`. */
+export const GLOBAL_CHANNELS: SheetChannel[] = ['SHOPIFY', 'WOOCOMMERCE', 'ETSY']
 
 /** Channel display names. `Ebay`/`Woocommerce` are not how anyone writes these brands. */
 const CHANNEL_LABEL: Record<string, string> = {

@@ -14,7 +14,7 @@
  *   GET  /products/sheet?market=IT&page=1&limit=25&search=&status=&productTypes=&parentIds=
  *   POST /products/sheet/publish-preview  { ids[], channel, marketplace }
  *   GET  /products/studio/sheet?market=IT&page=1&limit=25&…  — Bulk Operations: the studio's sheet for many families
- *        (contract C2, `studio-catalogue-sheet.service.ts`; Shared product scope)
+ *        (contract C2, `studio-catalogue-sheet.service.ts`; Shared product, or one channel × market)
  *
  * The column set is cached in-process for five minutes: it is derived from the 24 h-cached Amazon
  * schema plus the eBay aspect table, and rebuilding it per page load would put the manifest
@@ -117,9 +117,9 @@ const productsSheetRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   /**
-   * Bulk Operations (C2) — the studio's own sheet for a PAGE of families, Shared product scope: the same rows, columns,
-   * cells and compact wire as `GET /products/:id/studio/sheet`, paged by family (never split), with the page's counts.
-   * `rootIds` reads exact families back (≤ 200). One channel × market comes with API-3; until then a channel is refused.
+   * Bulk Operations (C2) — the studio's own sheet for a PAGE of families: the same rows, columns, cells and compact wire
+   * as `GET /products/:id/studio/sheet`, paged by family (never split), with the page's counts. Shared product, or one
+   * channel × market (`channel`, `accountId`, `listed=yes|no`). `rootIds` reads exact families back (≤ 200).
    */
   fastify.get('/products/studio/sheet', async (request, reply) => {
     const q = request.query as Record<string, unknown>
@@ -127,20 +127,22 @@ const productsSheetRoutes: FastifyPluginAsync = async (fastify) => {
     if (!market) {
       return reply.code(400).send({ error: 'market is required', hint: q.marketplace !== undefined ? `This route takes ?market=, not ?marketplace= — e.g. ?market=${String(q.marketplace).toUpperCase()}` : 'e.g. ?market=IT' })
     }
-    if (q.channel !== undefined || q.accountId !== undefined) {
-      return reply.code(400).send({ error: 'channel_scope_unavailable', message: 'This read serves the Shared product scope. A channel × market is not served here yet.' })
-    }
     const oneOf = <T extends string>(name: string, allowed: T): T | undefined | null =>
       q[name] === undefined || q[name] === '' ? undefined : q[name] === allowed ? allowed : null
     const basePrice = oneOf('basePrice', 'none')
     const readiness = oneOf('readiness', 'missing')
+    const listed = q.listed === undefined || q.listed === '' ? undefined : q.listed === 'yes' || q.listed === 'no' ? q.listed : null
     if (basePrice === null) return reply.code(400).send({ error: 'invalid_filter', message: 'basePrice takes only "none"' })
     if (readiness === null) return reply.code(400).send({ error: 'invalid_filter', message: 'readiness takes only "missing"' })
+    if (listed === null) return reply.code(400).send({ error: 'invalid_filter', message: 'listed takes "yes" or "no"' })
 
     const can = permissionCheckerFor(request)
     try {
       const sheet = await getCatalogueSheet({
         market,
+        channel: q.channel ? String(q.channel) : undefined,
+        accountId: q.accountId ? String(q.accountId) : undefined,
+        listed,
         locale: q.locale ? String(q.locale) : undefined,
         page: q.page === undefined ? undefined : Number(q.page),
         limit: q.limit === undefined ? undefined : Number(q.limit),
