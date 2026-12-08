@@ -30,6 +30,7 @@ import {
   hasThicknessSpec,
   isAreaUom,
   isUsedUp,
+  leftAfterDraft,
   lotReasonOf,
   maySet,
   measureOf,
@@ -881,6 +882,8 @@ export function FloorCut() {
           state: hide.hide.state,
           defects: hide.hide.defects,
           left: entry.left,
+          // owr-s5-gh-walk2-cut (glitch hunt E28): Hide done says what is left after the sets, not before them.
+          leftAfter: draft.length > 0 ? leftAfterDraft(entry.left, draft, cells) : null,
           baseUom: hide.hide.baseUom,
           issuedByCut: !entry.holdsHide,
           match: shadeMatch(hide.hide.lot.dyeBatch, view?.hides ?? [], hide.hide.id),

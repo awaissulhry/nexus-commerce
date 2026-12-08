@@ -113,7 +113,9 @@ export const hideAnswer = z.object({
       left: decimal,
       cuttable: z.boolean(),
       refusal: refusal.nullable(),
-      cells: z.array(z.object({ id: z.string(), colourwayCode: z.string(), size: z.string(), quantity: z.number(), cut: z.number(), toCut: z.number() })),
+      // owr-s5-gh-walk2-cut (glitch hunt E28): `perGarment` — the BOM's need of one garment of the cell in this leather (base unit, the
+      // office's pattern area of a set), so Hide done says what is left after the sets; absent from an older API: null.
+      cells: z.array(z.object({ id: z.string(), colourwayCode: z.string(), size: z.string(), quantity: z.number(), cut: z.number(), toCut: z.number(), perGarment: decimal.nullish().transform((value) => value ?? null) })),
       // B-W2b-110: the hide check against this work order (null: it may not be cut for it; absent from an older API).
       checks: hideChecks.nullish().transform((value) => value ?? null),
     }),

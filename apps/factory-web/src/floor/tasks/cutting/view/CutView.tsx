@@ -98,6 +98,8 @@ export interface HideCardModel {
   readonly defects: string | null
   /** What the hide can still give this work order, in the base unit. */
   readonly left: string
+  /** owr-s5-gh-walk2-cut (E28): about what is left once the draft's sets are cut (base unit); null or absent: no set, or a need not known. */
+  readonly leftAfter?: string | null
   readonly baseUom: string
   /** Not at the work order yet: the cut issues it first (SCM-215). */
   readonly issuedByCut: boolean
@@ -476,6 +478,10 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
     } else if (model.stage === 'done' && model.hide) {
       actions = [{ label: shared('action.back'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }) }]
       const sets = (model.draft ?? []).reduce((sum, line) => sum + line.sets, 0)
+      // owr-s5-gh-walk2-cut (glitch hunt E28): with sets logged, what is left AFTER them (never the hide's figure before them as "left").
+      const after = sets > 0 ? (model.hide.leftAfter ?? null) : null
+      const left = both(model.hide.left, model.hide.baseUom)
+      const summary = sets === 0 ? t('done.summary', { count: sets, left }) : after !== null ? t('done.summaryAfter', { count: sets, left: both(after, model.hide.baseUom) }) : t('done.summaryBefore', { count: sets, left })
       body = (
         <div className="fw-floor-stack">
           {chip}
@@ -488,7 +494,7 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
               {t('done.title', { code: model.hide.code })}
             </h2>
             <p className="fw-floor-lead">
-              {t('done.summary', { count: sets, left: both(model.hide.left, model.hide.baseUom) })}
+              {summary}
               {sets > 0 ? ` ${t('sets.fromHide', { lines: (model.draft ?? []).map((line) => `${line.label} × ${line.sets}`).join(' · ') })}` : ''}
             </p>
             <div className="fw-cut-choices">
@@ -499,7 +505,7 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
                 {t('done.remnant')}
               </FloorButton>
             </div>
-            <p className="fw-floor-muted">{t('done.noRemnantMeans', { used: both(model.hide.left, model.hide.baseUom) })}</p>
+            <p className="fw-floor-muted">{after !== null ? t('done.noRemnantWaste', { used: left, waste: both(after, model.hide.baseUom) }) : t('done.noRemnantMeans', { used: left })}</p>
           </section>
         </div>
       )
