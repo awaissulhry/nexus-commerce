@@ -5,25 +5,25 @@
  * semantic tokens (no colours of its own). No page max-width (Owner rule 2026-10-29): every page fills the shell's main
  * area; on a wide screen two columns share it.
  */
-.fw-kpi,
-.fw-kpi-stack,
-.fw-kpi-section {
+.fw-kpilib,
+.fw-kpilib-stack,
+.fw-kpilib-section {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-kpi-section {
+.fw-kpilib-section {
   gap: var(--nds-space-10, var(--nds-space-8));
 }
 
-.fw-kpi-band,
-.fw-kpi-meta,
-.fw-kpi-actions,
-.fw-kpi-chips,
-.fw-kpi-row,
-.fw-kpi-tags {
+.fw-kpilib-band,
+.fw-kpilib-meta,
+.fw-kpilib-actions,
+.fw-kpilib-chips,
+.fw-kpilib-row,
+.fw-kpilib-tags {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -31,29 +31,29 @@
   min-width: 0;
 }
 
-.fw-kpi-tags {
+.fw-kpilib-tags {
   gap: var(--nds-space-4) var(--nds-space-6);
 }
 
-.fw-kpi-row--between {
+.fw-kpilib-row--between {
   justify-content: space-between;
 }
 
-.fw-kpi-recband {
+.fw-kpilib-recband {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 
-.fw-kpi-head {
+.fw-kpilib-head {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
 }
 
-.fw-kpi-h {
+.fw-kpilib-h {
   margin: 0;
   display: inline-flex;
   align-items: center;
@@ -62,32 +62,32 @@
   font-weight: 600;
 }
 
-.fw-kpi-h3 {
+.fw-kpilib-h3 {
   margin: 0;
   font-size: var(--nds-font-size-md, var(--nds-font-size-sm));
   font-weight: 600;
 }
 
-.fw-kpi-muted {
+.fw-kpilib-muted {
   margin: 0;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
   line-height: 1.45;
 }
 
-p.fw-kpi-muted[role='status'],
-span.fw-kpi-muted[role='status'] {
+p.fw-kpilib-muted[role='status'],
+span.fw-kpilib-muted[role='status'] {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
 }
 
-.fw-kpi-link {
+.fw-kpilib-link {
   color: var(--nds-text-link);
 }
 
 /* The library's KPI cell: the name (a real link: ⌘-click opens a new tab) over its plain definition, two lines at most. */
-.fw-kpi-cell {
+.fw-kpilib-cell {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2, 2px);
@@ -96,7 +96,7 @@ span.fw-kpi-muted[role='status'] {
   line-height: 1.35;
 }
 
-.fw-kpi-sub {
+.fw-kpilib-sub {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
   white-space: normal;
@@ -106,7 +106,7 @@ span.fw-kpi-muted[role='status'] {
   overflow: hidden;
 }
 
-.fw-kpi-value {
+.fw-kpilib-value {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2, 2px);
@@ -115,12 +115,12 @@ span.fw-kpi-muted[role='status'] {
   min-width: 0;
 }
 
-.fw-kpi-value strong {
+.fw-kpilib-value strong {
   font-variant-numeric: tabular-nums;
 }
 
 /* Two columns that share the main area on a wide screen (Definition: words · Now; History: versions · comparison). */
-.fw-kpi-split {
+.fw-kpilib-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-14);
@@ -129,25 +129,25 @@ span.fw-kpi-muted[role='status'] {
 }
 
 @media (min-width: 1100px) {
-  .fw-kpi-split {
+  .fw-kpilib-split {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   }
 }
 
-.fw-kpi-card {
+.fw-kpilib-card {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-kpi-text {
+.fw-kpilib-text {
   margin: 0;
   white-space: pre-line;
   line-height: 1.5;
 }
 
-.fw-kpi-formula {
+.fw-kpilib-formula {
   margin: 0;
   font-family: var(--nds-font-mono, ui-monospace, monospace);
   font-size: var(--nds-font-size-sm);
@@ -155,7 +155,7 @@ span.fw-kpi-muted[role='status'] {
   line-height: 1.5;
 }
 
-.fw-kpi-list {
+.fw-kpilib-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -164,7 +164,7 @@ span.fw-kpi-muted[role='status'] {
   gap: var(--nds-space-4);
 }
 
-.fw-kpi-spark {
+.fw-kpilib-spark {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -172,14 +172,14 @@ span.fw-kpi-muted[role='status'] {
   color: var(--nds-primary);
 }
 
-.fw-kpi-uses {
+.fw-kpilib-uses {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
   min-width: 0;
 }
 
-.fw-kpi-use-label {
+.fw-kpilib-use-label {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-8);
@@ -187,7 +187,7 @@ span.fw-kpi-muted[role='status'] {
 }
 
 /* The owner's version form: Italian beside English on a wide screen. */
-.fw-kpi-form {
+.fw-kpilib-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-12) var(--nds-space-14);
@@ -195,25 +195,25 @@ span.fw-kpi-muted[role='status'] {
 }
 
 @media (min-width: 760px) {
-  .fw-kpi-form {
+  .fw-kpilib-form {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 
-.fw-kpi-form .fw-kpi-wide {
+.fw-kpilib-form .fw-kpilib-wide {
   grid-column: 1 / -1;
 }
 
-.fw-kpi-foot {
+.fw-kpilib-foot {
   margin-top: var(--nds-space-4);
 }
 
-.fw-kpi-code {
+.fw-kpilib-code {
   font-family: var(--nds-font-mono, ui-monospace, monospace);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-kpi-groups {
+.fw-kpilib-groups {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-14);
@@ -221,7 +221,7 @@ span.fw-kpi-muted[role='status'] {
 }
 
 @media (min-width: 1100px) {
-  .fw-kpi-groups {
+  .fw-kpilib-groups {
     grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
   }
 }

@@ -267,9 +267,11 @@
 
 .fw-spd-docs-cell {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-4);
-  /* F-CL-204 (T29, P0-B10): the summary wraps inside its pill instead of being cut. */
+  /* F-CL-204 (T29, P0-B10): never cut — one pill per state (owr-s5-gh-visual-1), the pills wrap to a second line and a
+     pill's own words wrap inside it on a very narrow column. */
   max-width: 100%;
   padding-block: var(--nds-space-4);
 }

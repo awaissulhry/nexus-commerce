@@ -12,7 +12,7 @@
   "approveAs": "Approve as '{meaning}'",
   "reject": "Reject",
   "later": {
-    "W3": "Comes later (W3)."
+    "W3": "Comes later."
   },
   "meaning": {
     "REVIEWED": "Reviewed",
@@ -446,7 +446,7 @@
       "noDue": "No time limit",
       "stepUp": "Ask a fresh authenticator code with the signature",
       "stepUpHeld": "Pick a signature meaning first.",
-      "delegationLater": "Delegation (out of office) comes later (W3)."
+      "delegationLater": "Delegation (out of office) comes later."
     },
     "test": {
       "title": "Test",

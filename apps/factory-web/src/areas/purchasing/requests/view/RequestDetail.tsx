@@ -11,6 +11,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { dayAt, money, quantity, unitPrice } from '../../../_shared/buying/model'
 import type { BuyRequest, RequestDetail } from '../api'
 import {
+  counted,
   draftHeld,
   historyPhrases,
   holdPhrase,
@@ -139,7 +140,7 @@ function RequestBody({ model, request, loaded, chosen, actions, place }: { model
               },
               {
                 label: t('col.quantity'),
-                value: `${quantity(request.quantity, locale)} ${t(`uom.${request.uom}`)}${request.estimatedHides !== null && request.uom !== 'HIDE' ? ` (${t('hides', { count: request.estimatedHides })})` : ''}`,
+                value: `${counted(t, request.quantity, request.uom, locale)}${request.estimatedHides !== null && request.uom !== 'HIDE' ? ` (${t('hides', { count: request.estimatedHides })})` : ''}`,
                 hint: request.uom !== request.baseUom ? t('detail.inBase', { quantity: quantity(request.baseQuantity, locale), uom: t(`uom.${request.baseUom}`) }) : undefined,
               },
               { label: t('col.supplier'), value: request.supplier ? request.supplier.name : t('supplier.none'), hint: from ? say(t, from) : undefined },
@@ -312,7 +313,7 @@ function AskedCard({ model, request, place }: { model: RequestsModel; request: B
         dense
         items={[
           { label: t('asked.by'), value: asked.requestedBy.name, hint: formatDateTime(asked.requestedAt, place) },
-          { label: t('asked.quantity'), value: `${quantity(asked.quantity, locale)} ${t(`uom.${asked.uom}`)}` },
+          { label: t('asked.quantity'), value: counted(t, asked.quantity, asked.uom, locale) },
           { label: t('asked.reason'), value: asked.reason },
           ...(asked.description ? [{ label: t('asked.description'), value: asked.description }] : []),
           ...(asked.workOrder

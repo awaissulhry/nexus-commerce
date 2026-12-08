@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { Banner, Menu, Tabs } from '@nexus/ui/components'
-import { AsOf } from '../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
 import { tabOf, tabsFor, type SettingsTab } from '../model'
@@ -83,7 +83,7 @@ function Page({ model, actions }: { model: RulesMarketsModel; actions?: RulesMar
     <div className="fw-rm">
       <div className="fw-rm-band" role="group" aria-label={t('band.label')}>
         <span className="fw-rm-status" role="status">
-          {model.readAt ? <AsOf at={model.readAt} /> : <span className="fw-rm-muted">{t('common.reading')}</span>}
+          {model.readAt ? <UpdatedAsOf at={model.readAt} /> : <span className="fw-rm-muted">{t('common.reading')}</span>}
           <span className="fw-rm-muted"> · {t(`live.${model.live}`)}</span>
         </span>
         <span className="fw-rm-tools">

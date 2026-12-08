@@ -5,7 +5,7 @@
     "reload": "Read again",
     "import": "Import plans",
     "export": "Export plans",
-    "later": "Comes later (W3)"
+    "later": "Comes later"
   },
   "tab": {
     "label": "Sections of Inspection plans & AQL",

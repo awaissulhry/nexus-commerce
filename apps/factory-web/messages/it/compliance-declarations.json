@@ -485,7 +485,7 @@
     "staleProtectors": "I posizionamenti delle protezioni sono cambiati.",
     "staleSpares": "Le protezioni di ricambio sono cambiate (un certificato è scaduto o cambiato).",
     "signedTitle": "Documento firmato",
-    "signedSub": "Caricato sul modello (W1): il suo testo è il PDF firmato qui accanto.",
+    "signedSub": "Caricato sul modello: il suo testo è il PDF firmato qui accanto.",
     "number": "Numero",
     "issued": "Emesso",
     "maker": "Fabbricante",

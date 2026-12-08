@@ -521,3 +521,8 @@ export function say(t: (key: string, params?: Readonly<Record<string, string | n
   for (const [name, value] of Object.entries(words.params ?? {})) params[name] = typeof value === 'string' && /^(uom|reason)\.[A-Z0-9_]+$/.test(value) ? t(value) : value
   return t(words.key, params)
 }
+
+/** owr-s5-gh-visual-1 (V09-P24): a quantity with its unit, the unit in the singular for one ("1 roll", never "1 rolls"); `uom.*` stays the unit alone. */
+export function counted(t: (key: string, params?: Readonly<Record<string, string | number>>) => string, value: string, uom: string, locale: Locale): string {
+  return t(`uomCount.${uom}`, { count: Number(value), quantity: quantity(value, locale) })
+}

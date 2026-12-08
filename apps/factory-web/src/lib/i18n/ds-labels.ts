@@ -90,6 +90,8 @@ export interface DsLabels {
   dateTimeField: DateTimeFieldLabels
   dateRange: DateRangePickerLabels
   asOf: AsOfLabels
+  /** gh-b-24 (VS16): AsOf's words for a page band's freshness: "Updated now", "Updated 5 minutes ago" (ds-parts `UpdatedAsOf`). */
+  asOfUpdated: AsOfLabels
   timeline: TimelineLabels
   countdown: CountdownLabels
   preferences: PreferencesModalLabels
@@ -354,6 +356,7 @@ export function dsLabels(t: Translate, locale: Locale, timeZone: string = DEFAUL
       presets: Object.fromEntries(PRESETS.map(([label, key]) => [label, t(`dateRange.preset.${key}`)])),
     },
     asOf,
+    asOfUpdated: { ...asOf, ago: (iso, now) => t('asOf.updated', { time: asOf.ago(iso, now) }) },
     timeline: { needsAttention: t('timeline.needsAttention'), problem: t('timeline.problem'), notYet: t('timeline.notYet'), asOf },
     countdown: {
       in: (left) => t('countdown.in', { left }),

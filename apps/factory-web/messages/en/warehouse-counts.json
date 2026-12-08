@@ -242,7 +242,7 @@
     "sentBackBanner": "Sent back by {name} on {date}: count the lines again",
     "moved_one": "Stock moved at {count} line since the snapshot",
     "moved_other": "Stock moved at {count} lines since the snapshot",
-    "movedBody": "Nothing is frozen until W2b: a move after the snapshot is not in the expected quantity. Count what is there and say why it differs.",
+    "movedBody": "Nothing is frozen yet: a move after the snapshot is not in the expected quantity. Count what is there and say why it differs.",
     "draftBanner": "Draft: nothing is counted yet",
     "draftCycle": "Start counting to freeze the expected quantities and make the lines.",
     "draftYearEnd": "It starts on {date} or after it; the expected quantities are the stock at the end of that day."
