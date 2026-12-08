@@ -89,7 +89,6 @@ const MAX_ROWS = 50000
 const WEIGHT_UNITS = new Set(['kg', 'g', 'lb', 'oz'])
 const DIM_UNITS = new Set(['cm', 'mm', 'in'])
 const STATUS_VALUES = new Set(['ACTIVE', 'DRAFT', 'INACTIVE'])
-const FULFILLMENT_VALUES = new Set(['FBA', 'FBM'])
 
 function localeNumber(raw: unknown): number {
   if (typeof raw === 'number') return raw
@@ -294,7 +293,6 @@ export async function buildUploadPlan(
       dimHeight: true,
       dimUnit: true,
       status: true,
-      fulfillmentChannel: true,
     },
   })
   const bySku = new Map<string, (typeof products)[number]>()
@@ -493,15 +491,6 @@ export function coerceForField(field: FieldDefinition, raw: string): CoerceResul
     if (!STATUS_VALUES.has(u)) {
       return {
         error: `Status must be one of ${Array.from(STATUS_VALUES).join(', ')}`,
-      }
-    }
-    return { value: u }
-  }
-  if (field.id === 'fulfillmentChannel') {
-    const u = v.toUpperCase()
-    if (!FULFILLMENT_VALUES.has(u)) {
-      return {
-        error: `Fulfillment must be one of ${Array.from(FULFILLMENT_VALUES).join(', ')}`,
       }
     }
     return { value: u }

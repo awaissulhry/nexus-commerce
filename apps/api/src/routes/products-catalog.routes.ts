@@ -5,6 +5,9 @@ import { assertRequestPermission, requestUserId } from '../lib/auth/request-perm
 import prisma from '../db.js'
 import { MasterPricePermissionError, MasterPriceRefusedError, masterPriceService } from '../services/master-price.service.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
+import { BULK_FULFILMENT_REFUSAL } from '../lib/amazon-fulfillment.js'
+import { COST_EDIT_REFUSAL } from '../services/products/bulk-edit.service.js'
+import { FEATURES } from '@nexus/shared/permissions'
 import { masterStatusService } from '../services/master-status.service.js'
 import { applyStockMovement } from '../services/stock-movement.service.js'
 import { enqueueContentSyncForProduct } from '../services/content-auto-publish.service.js'
@@ -2083,12 +2086,15 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
   //
   // Whitelist of editable fields. Each entry maps to a Prisma field
   // and a value coercer; anything outside the whitelist returns 400.
+  // Fulfilment is refused with its own sentence (SAFE-1); costPrice and
+  // minMargin need pricing.costs.edit.
   // Status / totalStock / basePrice are intentionally excluded — they
   // already have dedicated endpoints (bulk-status, bulk-set-stock,
   // master-price) that handle ChannelListing cascades + AuditLog +
   // outbound queue. This endpoint is for "plain field set" with no
   // downstream wiring.
   // ═══════════════════════════════════════════════════════════════════
+  const BULK_SET_COST_FIELDS = new Set(['costPrice', 'minMargin'])
   fastify.post('/products/bulk-set-field', async (request, reply) => {
     try {
       const body = request.body as {
@@ -2137,12 +2143,6 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
             throw new Error('description must be string')
           return v
         },
-        fulfillmentMethod: (v) => {
-          if (v === null || v === '' || v === undefined) return null
-          if (v !== 'FBA' && v !== 'FBM')
-            throw new Error('fulfillmentMethod must be FBA, FBM, or null')
-          return v
-        },
         lowStockThreshold: (v) => {
           if (typeof v !== 'number' || !Number.isFinite(v) || v < 0)
             throw new Error('lowStockThreshold must be non-negative number')
@@ -2161,10 +2161,20 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
           return v
         },
       }
+      // SAFE-1 (Bulk Operations) — fulfilment is never bulk-written: FBA ⇄ FBM is the Matrix's confirmed verb, which
+      // converts the offer on Amazon. Clearing `fulfillmentMethod` here could flip the FBA verdict and send a merchant
+      // quantity that turns an FBA offer into FBM.
+      if (field === 'fulfillmentMethod' || field === 'fulfillmentChannel') {
+        return reply.code(400).send({ code: 'FULFILMENT_NOT_BULK', error: BULK_FULFILMENT_REFUSAL })
+      }
       if (!field || !(field in fieldHandlers)) {
         return reply.code(400).send({
           error: `field must be one of: ${Object.keys(fieldHandlers).join(', ')}`,
         })
+      }
+      // SAFE-1 — a cost or a margin floor is the cost permission's, as in the bulk sheet writer (`bulkEditPermissionRefusal`).
+      if (BULK_SET_COST_FIELDS.has(field) && !permissionCheckerFor(request)(FEATURES.pricingCostsEdit)) {
+        return reply.code(403).send({ code: 'COST_PERMISSION', error: COST_EDIT_REFUSAL })
       }
 
       let coerced: string | number | null
