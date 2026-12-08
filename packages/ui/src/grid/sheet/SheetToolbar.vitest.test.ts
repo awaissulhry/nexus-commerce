@@ -1,15 +1,15 @@
 import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MenuItemDef, MenuProps } from '@/design-system/components'
+import type { MenuItemDef, MenuProps } from '../../components/Menu'
 import { SheetToolbar, type SheetToolbarProps } from './SheetToolbar'
 import { createSheetSaveStatusStore } from './sheetSaveStatusStore'
 
 // Node-only contract: inspect the declarations delivered to the real DS menu; its
 // portal and keyboard behavior belong to the DS/browser checks.
 const { menuInputs } = vi.hoisted(() => ({ menuInputs: [] as MenuItemDef[][] }))
-vi.mock('@/design-system/components', async importOriginal => {
-  const actual = await importOriginal<typeof import('@/design-system/components')>()
+vi.mock('../../components/Menu', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../components/Menu')>()
   return {
     ...actual,
     Menu: (props: MenuProps) => {

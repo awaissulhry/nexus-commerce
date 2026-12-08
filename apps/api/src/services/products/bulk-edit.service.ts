@@ -17,6 +17,7 @@ import { currentFormulaWrite } from '../pim/mapping/formula-write-context.js'
 import { validateShopifyField, shopifyDefinitionApplicability } from '@nexus/shared/shopify-linked-products'
 import { nativeFieldValueError, nativeWriteValue, normalizeShopifyWeight, type NativeEdit } from '@nexus/shared/shopify-information'
 import { MATRIX_COPY } from '@nexus/shared/matrix-contract'
+import { BULK_FULFILMENT_REFUSAL } from '../../lib/amazon-fulfillment.js'
 import { FitGarmentError, normalizeFitGarment } from '@nexus/shared/fit-garment'
 import { SHOPIFY_STATUS_FROM_STATUS_COLUMN } from '@nexus/shared/listing-actions'
 import { writeChannelOverrideMerge } from '../pim/channel-value-write.js'
@@ -279,6 +280,8 @@ const productColumnValue = (field: string, value: unknown) => (field === 'fitGar
 const PRICE_FIELDS = new Set(['basePrice', 'minPrice', 'maxPrice', 'ebay_price'])
 /** S1 (F4) — the cost price is the cost permission's (the cost grid's write takes the same). */
 const COST_FIELDS = new Set(['costPrice'])
+/** S1 (F4) — the sentence for a cost change its person may not make (also `POST /products/bulk-set-field`). */
+export const COST_EDIT_REFUSAL = 'You do not have permission to change costs (pricing.costs.edit)'
 
 /**
  * S1 (F4, F5) — the sentence for a request holding a price or a cost change its person may not make, or null. One
@@ -288,7 +291,7 @@ export function bulkEditPermissionRefusal(changes: ReadonlyArray<{ field?: unkno
   const fields = new Set(changes.map((change) => String(change?.field ?? '')))
   if ([...fields].some((field) => PRICE_FIELDS.has(field)) && !can(PRICE_EDIT_PERMISSION)) return { code: 'PRICE_PERMISSION', error: PRICE_EDIT_REFUSAL }
   if ([...fields].some((field) => COST_FIELDS.has(field)) && !can('pricing.costs.edit')) {
-    return { code: 'COST_PERMISSION', error: 'You do not have permission to change costs (pricing.costs.edit)' }
+    return { code: 'COST_PERMISSION', error: COST_EDIT_REFUSAL }
   }
   return null
 }
@@ -711,7 +714,6 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
   ])
   const INTEGER_FIELDS = new Set(['totalStock', 'lowStockThreshold'])
   const STATUS_VALUES = new Set(['ACTIVE', 'DRAFT', 'INACTIVE'])
-  const CHANNEL_VALUES = new Set(['FBA', 'FBM'])
   // D.3j: unit enums for the editable weightUnit / dimUnit fields.
   const WEIGHT_UNIT_VALUES = new Set(['kg', 'g', 'lb', 'oz'])
   const DIM_UNIT_VALUES = new Set(['cm', 'mm', 'in'])
@@ -1061,6 +1063,12 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
     // The FBA qty column (Owner 2026-10-07): Amazon's FBA units, shown and locked. No save writes it.
     if (String(c.field ?? '').replace(/^attr_/, '') === STOCK_FBA_KEY) {
       errors.push({ id: c.id, field: c.field, error: MATRIX_COPY.fbaLocked })
+      continue
+    }
+    // SAFE-1 (Bulk Operations) — fulfilment is never bulk-written: FBA ⇄ FBM is the Matrix's confirmed verb. Refused per
+    // cell here, in the row writer, not in `master-field-gate.ts` (its allow-list also feeds the mapping reads).
+    if (c.field === 'fulfillmentChannel' || c.field === 'fulfillmentMethod') {
+      errors.push({ id: c.id, field: c.field, error: BULK_FULFILMENT_REFUSAL })
       continue
     }
     const isCh = isChannelField(c.field ?? '')
@@ -1435,21 +1443,6 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
         continue
       }
       value = v
-    } else if (c.field === 'fulfillmentChannel') {
-      if (value === '' || value === null || value === undefined) {
-        value = null
-      } else {
-        const v = String(value).toUpperCase()
-        if (!CHANNEL_VALUES.has(v)) {
-          errors.push({
-            id: c.id,
-            field: c.field,
-            error: `Channel must be one of ${Array.from(CHANNEL_VALUES).join(', ')}`,
-          })
-          continue
-        }
-        value = v
-      }
     } else if (c.field === 'bulletPoints' || c.field === 'keywords') {
       // W1.4 — string[] master fields. Accept array literally or a
       // JSON-string payload (the bulk-ops grid pastes JSON; the

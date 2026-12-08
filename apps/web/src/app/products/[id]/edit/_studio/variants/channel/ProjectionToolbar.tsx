@@ -7,7 +7,7 @@ import { memo, type ReactNode } from 'react'
 
 import type { MenuItemDef } from '@/design-system/components'
 
-import { SheetToolbar, type AbsentControl } from '../../sheet/SheetToolbar'
+import { SheetToolbar, type AbsentControl } from '@/design-system/grid'
 import { useViewChips } from '../../contracts'
 import { includedDescriptor } from './copy'
 import type { ProjectionCounts } from './rows'

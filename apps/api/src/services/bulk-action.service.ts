@@ -3259,13 +3259,13 @@ export class BulkActionService {
       )
     }
     const newValue = payload.value
-    const { kind, jsonKey, currentValue } = readProductAttribute(
+    const { kind, jsonKey, currentValue, refusal } = readProductAttribute(
       item as ProductLike,
       attributeName,
     )
     if (kind === 'unsupported') {
       throw new Error(
-        `Invalid ATTRIBUTE_UPDATE attributeName "${attributeName}": not in scalar allowlist + not a categoryAttributes path`,
+        refusal ?? `Invalid ATTRIBUTE_UPDATE attributeName "${attributeName}": not in scalar allowlist + not a categoryAttributes path`,
       )
     }
     // Idempotent skip — same as previewItem.

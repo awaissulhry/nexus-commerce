@@ -1,8 +1,9 @@
 'use client'
 
+import { SheetSurface } from '@/design-system/grid'
+
 import { ThemeChangePlanHost } from '../variants/channel/ThemeChangePlanHost'
 
-import { ProductSheetSurface } from './ProductSheetSurface'
 import { useMasterSheetAdapter, type MasterSheetProps } from './master/useMasterSheetAdapter'
 import { useChannelSheetAdapter, type ChannelSheetProps } from './channel/useChannelSheetAdapter'
 import { ChannelIdControlProvider } from './channel/channelIdControl'
@@ -12,7 +13,7 @@ export type ProductSheetProps =
   | ({ scope: 'channel' } & ChannelSheetProps)
 
 function SharedProductAdapter(props: MasterSheetProps) {
-  return <ProductSheetSurface {...useMasterSheetAdapter(props)} />
+  return <SheetSurface {...useMasterSheetAdapter(props)} />
 }
 
 function ListingAdapter(props: ChannelSheetProps) {
@@ -24,7 +25,7 @@ function ListingAdapter(props: ChannelSheetProps) {
       * only Copy and Open (browser check 2026-10-05). The Shared scope has no channel id cell, so it gets none.
       */
     <ChannelIdControlProvider channel={props.channel} marketplace={props.marketplace}>
-      <ProductSheetSurface {...useChannelSheetAdapter(props)} />
+      <SheetSurface {...useChannelSheetAdapter(props)} />
       {/**
         * VT.2c — the host for VT.4's dry-run theme-change plan (design §3.5's locked-commit rule): a
         * SET change on a LIVE coordinate writes nothing and opens the plan instead.

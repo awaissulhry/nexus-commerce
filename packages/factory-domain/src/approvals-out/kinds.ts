@@ -32,6 +32,10 @@ import type { PartnerTaskKind } from '../portal/tasks/kinds'
  *                  only a role with the price grain answers it; its question never names the amount)
  * A kind asked only by its own command (REPROMISE from the re-promise, COUNTER_OFFER from the counter) is offered on no record's
  * "Ask for approval": the record adapters list the kinds each record offers (apps/factory-api platform/approvals-out/records).
+ *
+ * owr-s1-r5-1 (no-stops wave 3, S1 row 5; prototype rec.js:505-506 "Send the design for approval" on a Draft / Sent order whose
+ * design is help or a change): an ARTWORK is asked on a Draft or Sent order too — its PortalOrderRequest, of its own customer — so
+ * the customer approves the design before Confirm. Only ARTWORK: the request's other kinds stay on the order it becomes.
  */
 
 // B-PR-24: + FABRIC, TRIM, REPROMISE, COUNTER_OFFER (the schema's ApprovalKind, paired in factory-db domain-mirrors).
@@ -69,6 +73,8 @@ export const SAMPLE_SWATCH_RECORD = 'SampleSwatch'
 /** B-PR-24: a new promise date is asked on the sales order; our counter-offer on the customer's request. */
 export const REPROMISE_RECORD = 'SalesOrder'
 export const COUNTER_OFFER_RECORD = 'OrderChangeRequest'
+/** owr-s1-r5-1: a Draft or Sent order's design is asked on its request (ARTWORK only). */
+export const ORDER_REQUEST_RECORD = 'PortalOrderRequest'
 
 export interface KindRule {
   readonly kind: ApprovalKind
@@ -93,7 +99,7 @@ export const KIND_RULES: Readonly<Record<ApprovalKind, KindRule>> = Object.freez
   SAMPLE: rule({ kind: 'SAMPLE', recordTypes: [...THREAD_RECORD_TYPES, SAMPLE_ROUND_RECORD], withChanges: true, task: 'APPROVE', price: false, dueDays: { default: 7, max: 60 }, needsFiles: true, name: { it: 'Campione', en: 'Sample' } }),
   COLOUR: rule({ kind: 'COLOUR', recordTypes: [...THREAD_RECORD_TYPES, SAMPLE_SWATCH_RECORD], withChanges: true, task: 'APPROVE', price: false, dueDays: { default: 7, max: 60 }, needsFiles: true, name: { it: 'Colore', en: 'Colour' } }),
   LEATHER: rule({ kind: 'LEATHER', recordTypes: [...THREAD_RECORD_TYPES, SAMPLE_SWATCH_RECORD], withChanges: true, task: 'APPROVE', price: false, dueDays: { default: 7, max: 60 }, needsFiles: true, name: { it: 'Pellame', en: 'Leather' } }),
-  ARTWORK: rule({ kind: 'ARTWORK', recordTypes: THREAD_RECORD_TYPES, withChanges: true, task: 'APPROVE', price: false, dueDays: { default: 7, max: 60 }, needsFiles: true, name: { it: 'Grafica', en: 'Artwork' } }),
+  ARTWORK: rule({ kind: 'ARTWORK', recordTypes: [...THREAD_RECORD_TYPES, ORDER_REQUEST_RECORD] /* owr-s1-r5-1 */, withChanges: true, task: 'APPROVE', price: false, dueDays: { default: 7, max: 60 }, needsFiles: true, name: { it: 'Grafica', en: 'Artwork' } }),
   PROOF: rule({ kind: 'PROOF', recordTypes: ['SalesOrderLine'], withChanges: true, task: 'APPROVE', price: false, dueDays: { default: 5, max: 60 }, needsFiles: true, name: { it: 'Bozza del design', en: 'Design proof' } }),
   REVISED_ORDER: rule({ kind: 'REVISED_ORDER', recordTypes: ['SalesOrderAmendment'], withChanges: false, task: 'RECONFIRM_ORDER', price: true, dueDays: { default: 5, max: 60 }, needsFiles: false, name: { it: 'Ordine modificato', en: 'Revised order' } }),
   SIGNATURE: rule({ kind: 'SIGNATURE', recordTypes: ['RiskAssessmentVersion'], withChanges: false, task: 'APPROVE', price: false, dueDays: { default: 14, max: 60 }, needsFiles: false, name: { it: 'Firma', en: 'Signature' } }),

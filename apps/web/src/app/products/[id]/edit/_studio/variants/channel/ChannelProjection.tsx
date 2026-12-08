@@ -3,7 +3,6 @@
 import { useVariantTransfer } from '../../import/VariantTransfer'
 import { useVariantRowMenu } from '../useVariantRowMenu'
 import { FamilySelectionVerbs } from '../../sheet/master/FamilySelectionBar'
-import { SheetLoadError } from '../../sheet/SheetLoadError'
 
 /** Channel projection of the family, using the shared Information read, controls and writers. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,7 +11,7 @@ import { Banner, type MenuItemDef } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { PreferencesModal, type PreferencesColumnSpec, type PreferencesValue } from '@/design-system/patterns'
 import {
-  GridLoadingOverlay, GridNoRowsOverlay, GridSheet, GridSheetStatus, NexusGrid, SHEET_GRID_OPTIONS,
+  GridLoadingOverlay, GridNoRowsOverlay, GridSheet, GridSheetStatus, NexusGrid, SHEET_GRID_OPTIONS, SheetLoadError,
   columnStateToPrefs, gridGeometry, gridSelection, prefsToColumnState, useGridLifetime, type GridApi,
 } from '@/design-system/grid'
 

@@ -185,7 +185,7 @@ describe('no other channel has the B2B pair', () => {
   it('an eBay sheet\'s stock pass gives no row a business projection or a business cell', async () => {
     const row = { id: ids.m, sku: 'BS-JACKET-M', aliasId: null, isParent: false, parentId: ids.parent, values: {},
       listing: { id: listing['m-ebay'], version: 0, externalListingId: 'EXT-BS-EBAY', syncPaused: false, follows: { followMasterQuantity: true } } } as never as SheetRow
-    await scoped(() => attachStudioStock({ rows: [row as never], rootId: ids.parent, channel: 'EBAY', marketplace: 'IT', accountId: ebay, canEditPrice: true }))
+    await scoped(() => attachStudioStock({ families: [{ rootId: ids.parent, rows: [row as never] }], channel: 'EBAY', marketplace: 'IT', accountId: ebay, canEditPrice: true }))
     expect(row.stock).toBeDefined()
     expect(row).not.toHaveProperty('business')
     for (const k of STUDIO_BUSINESS_KEYS) expect(row.values).not.toHaveProperty(k)

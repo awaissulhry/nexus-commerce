@@ -46,6 +46,7 @@
   --nds-rail-chip-bg: #e8ebf0;
   --nds-rail-chip-active-bg: #dce8fb;
   --nds-rail-chip-active-fg: #1f6fde;
+  --nds-rail-current-fg: #134da3;
   --nds-rail-ft: #aeb6c2;
   --nds-rail-badge-bg: #c0392b;
   --nds-green-soft: #dcfce7;
@@ -404,6 +405,7 @@
   --nds-chrome-chip-bg: #243345;
   --nds-chrome-chip-active-bg: #1d3a5f;
   --nds-chrome-chip-active-fg: #cfe1fb;
+  --nds-chrome-current-fg: #98bbf0;
   --nds-chrome-control-bg: #1f2c3d;
   --nds-chrome-control-border: #2f3a4a;
   --nds-chrome-control-fg: #e7ebf1;
@@ -598,6 +600,7 @@
   --nds-rail-chip-bg: #243345;
   --nds-rail-chip-active-bg: #1d3a5f;
   --nds-rail-chip-active-fg: #cfe1fb;
+  --nds-rail-current-fg: #98bbf0;
   --nds-rail-ft: #6f7b8b;
 
   /* ── Dark: grid aliases re-declared (see tokens/grid.ts) ── */

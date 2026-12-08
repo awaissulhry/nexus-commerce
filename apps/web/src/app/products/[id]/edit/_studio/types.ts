@@ -319,41 +319,5 @@ export interface StudioFamily {
 
 /* ── view chips (the View bar's filtered views) ──────────────────────────────────────────── */
 
-/**
- * The cells a chip is about, as `rowId → affected column ids`.
- *
- * Cell-level and not two flat lists, because "rows AND columns" is a projection of this and the
- * reverse is not: from `{rows, cols}` you cannot tell WHICH cell in the rectangle was the reason,
- * so a renderer could not highlight the seven actually-missing cells inside a 7 × 12 grid. Rows are
- * the keys; columns are the union of the values (`viewChipRows` / `viewChipColumns` derive both).
- */
-export interface ViewChipCells {
-  byRow: Readonly<Record<string, readonly string[]>>
-}
-
-export interface ViewChipCount {
-  n: number
-  unit: 'cells' | 'rows' | 'columns' | 'variants' | 'combinations' | 'axes' | 'drafts'
-}
-
-export interface ViewChip {
-  compactLabel?: string
-  /** Stable, and the URL value when this chip is selected — `missing-required`, `ai-drafts`. */
-  id: string
-  label: string
-  tone?: 'warning' | 'danger' | 'info' | 'neutral'
-  /**
-   * 🔴 `null` is NOT zero. `null` means nobody has counted yet (the fetch is in flight, or the
-   * endpoint that would answer is not there); `0` means counted, and there are none. A renderer
-   * shows `null` as a pending chip with no number and must never print `(0)` for it — that would
-   * state "we checked, there are none" on the strength of not having checked.
-   */
-  /** Producer-owned quantity and unit; cells describe filter breadth, never replace this count. */
-  count: ViewChipCount | null
-  /** Hide the chip entirely at a REAL zero. Default true: "Missing required (0)" is noise. */
-  hideWhenZero?: boolean
-  /** Why the count is `null`, or what the chip means. The producer's own words. */
-  note?: string
-  /** Empty while `count` is null. */
-  cells: ViewChipCells
-}
+/** The chip shapes live in the design system with the sheet that renders them (Bulk operations DS-1, 2026-12-08). */
+export type { ViewChip, ViewChipCells, ViewChipCount } from '@/design-system/grid/sheet/viewChips'

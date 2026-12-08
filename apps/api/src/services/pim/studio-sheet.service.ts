@@ -67,7 +67,7 @@ import { projectCellValue, readPath, isBlankValue } from './sheet-values.js'
 import { pickFaceImage, FACE_IMAGE_SELECT, FACE_IMAGE_ORDER_BY } from '../product-read-cache.service.js'
 import { AMAZON_ALIAS_PHOTOS, followsMainListingPhotos, mediaLocaleSchema, mediaObject, resolveMediaCollection } from '@nexus/shared/product-media'
 import { legacyImageUrls, legacyPhotoItems } from '../images/listing-photos.pure.js'
-import { sheetMediaPlan } from '../images/media-plan.service.js'
+import { sheetMediaPlans } from '../images/media-plan.service.js'
 import { getStudioColumns } from './studio-columns.js'
 import { withCachedSchemas } from './cached-schema-context.js'
 import { channelLabel } from '@nexus/shared/channel-label'
@@ -1068,7 +1068,56 @@ export async function getStudioSheet(input: GetStudioSheetInput): Promise<Studio
   return { ...sheet, meta: { ...sheet.meta, tookMs: Date.now() - started } }
 }
 
+/** Bulk Operations API-1 — the studio read of MANY families: one scope, a list of family roots, the same rows. */
+export interface StudioFamiliesInput extends Omit<GetStudioSheetInput, 'productId'> {
+  /** Family ROOT ids, in the order the families come back (resolve a child to its parent first). An unknown or deleted id is not read (`missingRootIds`). */
+  rootIds: readonly string[]
+}
+
+/** One family of a many-family read: its header, its listing groups (channel scope) and its rows (root first, as the studio). */
+export interface StudioFamilyBlock {
+  family: StudioSheet['family']
+  aliases: AliasGroup[]
+  rows: StudioRow[]
+}
+
+/** The studio sheet of many families: ONE column set for all of them, then each family's own block, in the asked order. */
+export interface StudioFamiliesSheet extends Omit<StudioSheet, 'family' | 'aliases' | 'rows'> {
+  families: StudioFamilyBlock[]
+  /** Asked ids with no live product (deleted or unknown): named, never silently dropped. */
+  missingRootIds: string[]
+}
+
+/**
+ * The studio sheet read for many families at once (Bulk Operations, `GET /api/products/studio/sheet`). It is the SAME read
+ * as `getStudioSheet` — one code path: the studio reads one family through it — with the per-family reads made into one
+ * `IN (…)` read each. The columns are built once for every family on the page; each row is built exactly as on its own
+ * family's sheet (its own listings, aliases, link groups, photo plan, variation theme and stock cells).
+ */
+export async function readStudioFamilies(input: StudioFamiliesInput): Promise<StudioFamiliesSheet> {
+  const started = Date.now()
+  const { default: prisma } = await import('../../db.js')
+  const sheet = await withCachedSchemas(() => inDatabaseReadTransaction(prisma, () => studioFamiliesRead(input)))
+  return { ...sheet, meta: { ...sheet.meta, tookMs: Date.now() - started } }
+}
+
 async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet> {
+  const { default: prisma } = await import('../../db.js')
+  // ── 1. the family: a parent OR a child id names it ────────────────
+  const seed = await prisma.product.findFirst({
+    where: { id: input.productId, deletedAt: null },
+    select: { id: true, parentId: true },
+  })
+  if (!seed) throw new UnknownProductError(input.productId)
+  const { productId, ...scope } = input
+  const sheet = await studioFamiliesRead({ ...scope, rootIds: [seed.parentId ?? seed.id] }, productId)
+  const [one] = sheet.families
+  return { scope: sheet.scope, family: one.family, columns: sheet.columns, groups: sheet.groups, aliases: one.aliases, rows: one.rows,
+    counts: sheet.counts, schema: sheet.schema, meta: sheet.meta }
+}
+
+/** `unknownProductId`: the studio's one-family read — a missing family root is its `UnknownProductError`, before any other work. */
+async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?: string): Promise<StudioFamiliesSheet> {
   const t0 = Date.now()
   // #513(3) — per-phase server timing, IN the request. An outside instrument
   // localises cost to a route and cannot say what the route WAITS on; a 50-row
@@ -1082,28 +1131,42 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
   const wantChannel = input.scope === 'channel' ? String(input.channel ?? '').toUpperCase() : null
   const { default: prisma } = await import('../../db.js')
 
-  // ── 1. the family ─────────────────────────────────────────────────
-  const seed = await prisma.product.findFirst({
-    where: { id: input.productId, deletedAt: null },
-    select: { id: true, parentId: true },
-  })
-  if (!seed) throw new UnknownProductError(input.productId)
-  const rootId = seed.parentId ?? seed.id
-
-  const family = await prisma.product.findMany({
-    where: { OR: [{ id: rootId }, { parentId: rootId }], deletedAt: null },
+  // ── 1. the families ───────────────────────────────────────────────
+  // ONE read for every family asked: the roots and their children. Each family then keeps the studio's own order (root
+  // first, children by SKU) — the read's order, kept by the partition below.
+  const askedRoots = [...new Set(input.rootIds)]
+  const members = askedRoots.length ? await prisma.product.findMany({
+    where: { OR: [{ id: { in: askedRoots } }, { parentId: { in: askedRoots } }], deletedAt: null },
     // `images` rides the family read — one query, not one per row.
     select: { ...PRODUCT_SELECT, images: { select: { ...FACE_IMAGE_SELECT, id: true, mediaType: true, posterUrl: true, alt: true }, orderBy: FACE_IMAGE_ORDER_BY } },
     orderBy: [{ parentId: { sort: 'asc', nulls: 'first' } }, { sku: 'asc' }],
-  })
+  }) : []
   mark('family')
-  const root = family.find((p) => p.id === rootId)
-  if (!root) throw new UnknownProductError(input.productId)
-  const children = family.filter((p) => p.id !== rootId)
+  const asked = new Set(askedRoots)
+  const membersByRoot = new Map<string, typeof members>()
+  for (const p of members) {
+    // The studio's own family rule (`id = root OR parentId = root`): an asked id is the root of its family, every other row
+    // belongs to its parent. The callers ask for roots (the studio resolves a child to its parent first).
+    const owner = asked.has(p.id) ? p.id : p.parentId
+    if (!owner || !asked.has(owner)) continue
+    const list = membersByRoot.get(owner)
+    if (list) list.push(p)
+    else membersByRoot.set(owner, [p])
+  }
+  const families = askedRoots.flatMap((rootId) => {
+    const family = membersByRoot.get(rootId) ?? []
+    const root = family.find((p) => p.id === rootId)
+    return root ? [{ rootId, root, family, children: family.filter((p) => p.id !== rootId) }] : []
+  })
+  const missingRootIds = askedRoots.filter((rootId) => !families.some((f) => f.rootId === rootId))
+  if (unknownProductId !== undefined && missingRootIds.length) throw new UnknownProductError(unknownProductId)
+  /** Every member of every family, family by family (for one family: the studio's family read, row for row). */
+  const allMembers = families.flatMap((f) => f.family)
+  const rootIds = families.map((f) => f.rootId)
 
   // ── 2. the columns for this scope ─────────────────────────────────
-  let productTypes = [...new Set(family.map((p) => p.productType).filter(Boolean) as string[])]
-  const variationAxes = [...new Set(family.flatMap((p) => (Array.isArray(p.variationAxes) ? p.variationAxes : [])))]
+  let productTypes = [...new Set(allMembers.map((p) => p.productType).filter(Boolean) as string[])]
+  const variationAxes = [...new Set(allMembers.flatMap((p) => (Array.isArray(p.variationAxes) ? p.variationAxes : [])))]
   // Narrowing to ONE channel matters: `maxLength`/`maxBytes` are the TIGHTEST
   // cap across the coordinates in the set, so asking for every channel shows
   // eBay's scope Amazon's tighter title cap and calls it eBay's.
@@ -1116,7 +1179,7 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
   // is the real filter.
   // AM.1 — the eBay leaf categories this family is listed under decide which aspects the eBay
   // coordinate declares. One light read of the family's eBay listings, before the column build.
-  const context = wantChannel ? await productCategoryContext(family.map(p => p.id), wantChannel, market, input.accountId) : null
+  const context = wantChannel ? await productCategoryContext(allMembers.map(p => p.id), wantChannel, market, input.accountId) : null
   if (wantChannel === 'AMAZON') productTypes = context!.categories
   const ebayCategoryIds = wantChannel === 'EBAY' ? context!.categories : []
   const columnSet = await getStudioColumns({
@@ -1124,8 +1187,8 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
     locale: input.locale,
     market,
     productTypes,
-    familyIds: [...new Set(family.map(p => p.familyId).filter((v): v is string => !!v))],
-    savedFields: savedAttributeFields(family.map(p => p.categoryAttributes)),
+    familyIds: [...new Set(allMembers.map(p => p.familyId).filter((v): v is string => !!v))],
+    savedFields: savedAttributeFields(allMembers.map(p => p.categoryAttributes)),
     // P3b S4 — only the saved keys that belong on Shared (not channel-placed, archived or channel-only).
     savedFieldsFor: 'shared',
     variationAxes,
@@ -1176,7 +1239,7 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
     : { kind: 'master', channel: null, marketplace: null, label: 'Master', connectionId: null, locale }
 
   // ── 3. aliases, listings, link groups ─────────────────────────────
-  const familyIds = family.map((p) => p.id)
+  const memberIds = allMembers.map((p) => p.id)
 
   // #473 — one read for the whole family's formulas. Never per cell: a 97-column
   // sheet would otherwise be one query per cell per row.
@@ -1188,7 +1251,7 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
   // never `null`.
   let formulaRows = await prisma.cellFormula.findMany({
     where: {
-      productId: { in: familyIds },
+      productId: { in: memberIds },
       scope: coordinate ? 'channel' : 'master',
       channel: coordinate ? coordinate.channel : '',
       marketplace: coordinate ? coordinate.marketplace : '',
@@ -1211,28 +1274,35 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
     if (!existing || (existing.locale === '' && f.locale !== '')) m.set(f.fieldKey, f)
   }
 
-  const [aliasRows, listingRows, linkGroups] = await Promise.all([
+  const [allAliasRows, listingRows, allLinkGroups] = await Promise.all([
     coordinate
       ? prisma.productListingAlias.findMany({
-          where: { productId: rootId, channel: coordinate.channel, marketplace: coordinate.marketplace, status: 'ACTIVE', channelConnectionId: context?.connectionId ?? null },
+          where: { productId: { in: rootIds }, channel: coordinate.channel, marketplace: coordinate.marketplace, status: 'ACTIVE', channelConnectionId: context?.connectionId ?? null },
           orderBy: { position: 'asc' },
         })
       : Promise.resolve([]),
     coordinate
       ? prisma.channelListing.findMany({
-          where: { productId: { in: familyIds }, channel: coordinate.channel, marketplace: coordinate.marketplace, channelConnectionId: context?.connectionId ?? null },
+          where: { productId: { in: memberIds }, channel: coordinate.channel, marketplace: coordinate.marketplace, channelConnectionId: context?.connectionId ?? null },
           select: LISTING_SELECT,
         })
       : Promise.resolve([]),
     prisma.fieldLinkGroup.findMany({
-      where: { productId: rootId },
-      select: { fieldKey: true, variantId: true, translatePolicy: true, sourceLanguage: true, members: true, id: true },
+      where: { productId: { in: rootIds } },
+      select: { fieldKey: true, variantId: true, translatePolicy: true, sourceLanguage: true, members: true, id: true, productId: true },
     }),
   ])
   const [reachListings, reachMarkets] = coordinate ? await Promise.all([
-    prisma.channelListing.findMany({ where: { productId: { in: familyIds } }, select: { id: true, productId: true, channel: true, marketplace: true, title: true, description: true, titleOverride: true, descriptionOverride: true, bulletPointsOverride: true, followMasterTitle: true, followMasterDescription: true, followMasterBulletPoints: true, translations: true } }),
+    prisma.channelListing.findMany({ where: { productId: { in: memberIds } }, select: { id: true, productId: true, channel: true, marketplace: true, title: true, description: true, titleOverride: true, descriptionOverride: true, bulletPointsOverride: true, followMasterTitle: true, followMasterDescription: true, followMasterBulletPoints: true, translations: true } }),
     prisma.marketplace.findMany({ select: { channel: true, code: true, languages: true, language: true } }),
   ]) : [[], []]
+  // Per product: a cell asks only for its own product's listings (on many families, never a scan of every family's).
+  const reachByProduct = new Map<string, typeof reachListings>()
+  for (const listing of reachListings) {
+    const list = reachByProduct.get(listing.productId)
+    if (list) list.push(listing)
+    else reachByProduct.set(listing.productId, [listing])
+  }
   mark('related')
 
   // P1 (report 3 I-3.4, report 6 I-8b) — item specifics the family's listings store that are not in eBay's list for the
@@ -1279,13 +1349,16 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
       // problem that has nothing to do with the stored values the operator is
       // trying to edit. A read that fails fast and says why beats one that spins
       // (reference_networkidle_gate_hung_request).
+      // The primary listing ('') for every member; an alias for the members of ITS family only (an alias belongs to one root).
+      const asks = [{ aliasKey: '', productIds: memberIds }, ...families.flatMap((f) => allAliasRows.filter((alias) => alias.productId === f.rootId)
+        .map((alias) => ({ aliasKey: alias.id, productIds: f.family.map((p) => p.id) })))]
       const resolutions = await withTimeout(
-        Promise.all(['', ...aliasRows.map(alias => alias.id)].map(async aliasKey => ({ aliasKey, result: await resolveChannelValues({
+        Promise.all(asks.map(async ({ aliasKey, productIds }) => ({ aliasKey, result: await resolveChannelValues({
           aliasKey,
           channelConnectionId: context?.connectionId ?? null,
           channel: coordinate.channel,
           marketplace: coordinate.marketplace,
-          productIds: familyIds,
+          productIds,
           // Asked by the CHANNEL's own field names (`bullet_point`, `item_name`), which is what the
           // engine's rules are keyed on — never by the merged sheet keys or slot keys. Measured
           // 2026-09-05: sending 186 sheet keys made the resolve 3.7 s; ~107 channel keys is the truth.
@@ -1293,7 +1366,7 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
           slotFieldKeys: [...new Set(columns.filter(c => c.slot).map(c => c.channels?.[coordinate.label]?.key ?? c.channels?.[coordinate.label]?.attribute).filter((k): k is string => !!k))],
           locale,
         }) }))),
-        MAPPING_TIMEOUT_MS * Math.max(1, Math.ceil(familyIds.length / 250)),
+        MAPPING_TIMEOUT_MS * Math.max(1, Math.ceil(memberIds.length / 250)),
         'Channel mapping resolution timed out; retry to validate the complete family.',
       )
       const resolved = resolutions[0].result
@@ -1311,7 +1384,7 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
       // and the reason travels with the payload instead of vanishing into a log.
       mappingMeta = {
         categoryByProduct: {},
-        missingProductIds: familyIds,
+        missingProductIds: memberIds,
         productLevelOnly: true,
         skippedReason: err instanceof Error ? err.message : String(err),
       }
@@ -1332,15 +1405,15 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
     catch { contentDrift = null }
   }
 
-  // ── 4. the alias groups to project the family through ─────────────
+  // ── 4. the alias groups to project each family through ────────────
   // The PRIMARY listing is always a group, so the client renders ONE uniform
   // list and never special-cases the un-aliased rows. Its name is the studio's one
   // word for it, "Main listing" (review 2026-10-05: the picker, Presentation and band).
-  const groups: Array<{ id: string | null; label: string; position: number; status: string }> = [
+  // An alias belongs to ONE family root: each family is projected through its own.
+  const groupsOf = (rootId: string): Array<{ id: string | null; label: string; position: number; status: string }> => [
     { id: null, label: 'Main listing', position: 0, status: 'ACTIVE' },
-    ...aliasRows.map((a) => ({ id: a.id, label: a.label, position: a.position, status: a.status })),
+    ...allAliasRows.filter((a) => a.productId === rootId).map((a) => ({ id: a.id, label: a.label, position: a.position, status: a.status })),
   ]
-  const projections = coordinate ? groups : [{ id: null, label: 'Master', position: 0, status: 'ACTIVE' }]
 
   // ── 5. pure per-row work ──────────────────────────────────────────
   // Validators are per (coordinate, productType, isParent) — built once here,
@@ -1358,531 +1431,543 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
     return v
   }
 
-  const linkGroupLikes: FieldLinkGroupLike[] = linkGroups as unknown as FieldLinkGroupLike[]
-  /* P1 (report 2 I-11) — which per-variant columns the FAMILY row holds for its variations: the axis wording only for
-     real axes, and a family value (`familyRowHoldsValue`) editable on the family row of the Shared sheet. */
-  const variationAxisKeys = new Set((Array.isArray(root.variationAxes) ? root.variationAxes : []).map((a) => canonicalVariantAxis(String(a))))
-  const withAxis = <C extends { key: string; scope: string }>(col: C) => ({ ...col, axis: col.scope === 'per_variant' && variationAxisKeys.has(canonicalVariantAxis(col.key)) })
-  const rows: StudioRow[] = []
-  // A family on the photo plan: the "Product media" cell reads the plan (P3c), never the older gallery store.
-  const mediaPlan = await sheetMediaPlan(rootId)
+  // A family on the photo plan: the "Product media" cell reads the plan (P3c), never the older gallery store. One read of
+  // the plans for every family; only a family on the plan loads its own (`sheetMediaPlans`).
+  const mediaPlans = await sheetMediaPlans(rootIds)
   // Amazon sheet gaps (D4=B, D3) — the offer columns' rule (draft over live, holds, Publish words) and the real fulfilment code.
   const offerCells = coordinate?.channel === 'AMAZON' ? await (await import('./amazon-offer-cells.js')).loadAmazonOfferCells({ listingIds: listingRows.map((l) => l.id), keys: columns.map((c) => c.key), canEditPrice: input.canEditPrice !== false }) : null
   // S11 — the first column's SKU stores for every listing of this coordinate (`studio-sheet-sku.ts`).
   const skuStores = coordinate ? await readSheetSkuStores(prisma, listingRows.map((l) => l.id), coordinate.channel) : null
 
-  for (const projection of projections) {
-    mark('preRows')
-    for (const product of family) {
-      const productRole = productRoleOf({ ...product, childCount: product.parentId ? 0 : children.length })
-      const isParent = productRole === 'parent'
-      const parent = product.parentId ? (root as unknown as ProductLike) : null
-      const listingRow = coordinate ? listingByRow.get(`${product.id}:${projection.id ?? ''}`) ?? null : null
+  // Each family's rows are built exactly as on its own sheet: its own root, children, aliases, link groups and photo plan.
+  const built: Array<(typeof families)[number] & { groups: ReturnType<typeof groupsOf>; projections: ReturnType<typeof groupsOf>; rows: StudioRow[] }> = []
+  for (const { rootId, root, family, children } of families) {
+    const groups = groupsOf(rootId)
+    const projections = coordinate ? groups : [{ id: null, label: 'Master', position: 0, status: 'ACTIVE' }]
+    const linkGroups = allLinkGroups.filter((g) => g.productId === rootId)
+    const linkGroupLikes: FieldLinkGroupLike[] = linkGroups as unknown as FieldLinkGroupLike[]
+    /* P1 (report 2 I-11) — which per-variant columns the FAMILY row holds for its variations: the axis wording only for
+       real axes, and a family value (`familyRowHoldsValue`) editable on the family row of the Shared sheet. */
+    const variationAxisKeys = new Set((Array.isArray(root.variationAxes) ? root.variationAxes : []).map((a) => canonicalVariantAxis(String(a))))
+    const withAxis = <C extends { key: string; scope: string }>(col: C) => ({ ...col, axis: col.scope === 'per_variant' && variationAxisKeys.has(canonicalVariantAxis(col.key)) })
+    const rows: StudioRow[] = []
+    const mediaPlan = mediaPlans.get(rootId) ?? null
 
-      const rowCategory = coordinate ? categoryForListing(context?.defaults[product.id], coordinate.channel, listingRow?.platformAttributes) : null
-      const effectiveCategory = rowCategory ? rowCategory.channelCategoryId : product.productType
-      const rowShape = { isParent, productType: effectiveCategory, familyId: product.familyId ?? root.familyId }
-      const resolved: ResolvedAttributes = resolveAttributes({
-        localizableKeys: columns.filter(c => c.storage === 'localizedContent').map(c => c.slot?.of ?? (c.key === 'name' ? 'title' : c.key)),
-        product: product as unknown as ProductLike,
-        parent,
-        // Master scope resolves WITHOUT a listing so a cell shows the stored
-        // truth; channel scope resolves WITH it so the cell shows what that
-        // listing would actually publish.
-        channelListing: (listingRow as unknown as ChannelListingLike) ?? null,
-        marketLanguages: coordinate?.languages,
-        locale,
-      })
+    for (const projection of projections) {
+      mark('preRows')
+      for (const product of family) {
+        const productRole = productRoleOf({ ...product, childCount: product.parentId ? 0 : children.length })
+        const isParent = productRole === 'parent'
+        const parent = product.parentId ? (root as unknown as ProductLike) : null
+        const listingRow = coordinate ? listingByRow.get(`${product.id}:${projection.id ?? ''}`) ?? null : null
 
-      const values: Record<string, StudioCellValue> = {}
-      const draftWarnings: ReadinessIssue[] = []
-      const rowColumns = coordinate ? columns.map(header => columnForCategory(header, coordinate.label, effectiveCategory)) : columns
-      // Amazon replaces whole roots. A writable leaf still warns when its companion makes that root immutable.
-      const immutableAmazonRoots = coordinate?.channel === 'AMAZON' && listingRow?.externalListingId
-        ? new Set(rowColumns.flatMap(col => {
-          const facts = col.channels?.[coordinate.label]
-          const inCategory = facts?.categories?.some(category => category === '*' || category.toUpperCase() === effectiveCategory?.toUpperCase())
-          return inCategory && facts?.editableOnExisting === false && facts.attribute ? [facts.attribute] : []
-        })) : null
-      for (const col of rowColumns) {
+        const rowCategory = coordinate ? categoryForListing(context?.defaults[product.id], coordinate.channel, listingRow?.platformAttributes) : null
+        const effectiveCategory = rowCategory ? rowCategory.channelCategoryId : product.productType
+        const rowShape = { isParent, productType: effectiveCategory, familyId: product.familyId ?? root.familyId }
+        const resolved: ResolvedAttributes = resolveAttributes({
+          localizableKeys: columns.filter(c => c.storage === 'localizedContent').map(c => c.slot?.of ?? (c.key === 'name' ? 'title' : c.key)),
+          product: product as unknown as ProductLike,
+          parent,
+          // Master scope resolves WITHOUT a listing so a cell shows the stored
+          // truth; channel scope resolves WITH it so the cell shows what that
+          // listing would actually publish.
+          channelListing: (listingRow as unknown as ChannelListingLike) ?? null,
+          marketLanguages: coordinate?.languages,
+          locale,
+        })
+
+        const values: Record<string, StudioCellValue> = {}
+        const draftWarnings: ReadinessIssue[] = []
+        const rowColumns = coordinate ? columns.map(header => columnForCategory(header, coordinate.label, effectiveCategory)) : columns
+        // Amazon replaces whole roots. A writable leaf still warns when its companion makes that root immutable.
+        const immutableAmazonRoots = coordinate?.channel === 'AMAZON' && listingRow?.externalListingId
+          ? new Set(rowColumns.flatMap(col => {
+            const facts = col.channels?.[coordinate.label]
+            const inCategory = facts?.categories?.some(category => category === '*' || category.toUpperCase() === effectiveCategory?.toUpperCase())
+            return inCategory && facts?.editableOnExisting === false && facts.attribute ? [facts.attribute] : []
+          })) : null
+        for (const col of rowColumns) {
 
 
-        let base: SheetCellValue | null = null
-        let divergence: { publishesAs: unknown; note: string } | null = null
-        let fulfilmentReported: 'AFN' | null = null
-        const contentHit = resolved[contentField(col.slot?.of ?? col.key)]?.language ? resolved[contentField(col.slot?.of ?? col.key)] : null
-        const routing = resolveWriteRouting(col, coordinate, projection.id, { requested: locale, primary: PRIMARY_CONTENT_LOCALE,
-          resolved: contentHit ? { tier: contentHit.tier, language: contentHit.language, follows: contentHit.tier === 'pin' ? contentHit.follows ?? false : true } : undefined,
-          market: coordinate?.marketplace, accountId: context?.connectionId ?? undefined,
-          // LX.F2 R-LX-16 — the coordinate's own language authority, the same list
-          // the resolver is handed at :1206, so the acknowledgement can never offer
-          // a pin the write path refuses.
-          languages: coordinate?.languages,
-          // The listings a shared write reaches: those that show the shared text, and this cell's own listing (choosing
-          // the shared text here follows it). Another listing's own text — a legacy snapshot too — stays as it is.
-          reach: [...new Set(reachListings.filter(listing => listing.productId === product.id && marketLanguages(listing.channel, listing.marketplace, reachMarkets).includes(locale) && (listing.id === listingRow?.id ? listingFollowsContent : listingShowsSharedContent)(listing, col.slot?.of ?? col.key, locale, marketLanguages(listing.channel, listing.marketplace, reachMarkets))).map(listing => `${channelLabel(listing.channel)} · ${listing.marketplace} (${locale})`))] })
-        if (contentHit) {
-          base = { value: sheetValueForColumn(col, product as unknown as Record<string, unknown>, resolved),
-            source: contentHit.source, inheritedFrom: contentHit.inheritedFrom,
-            inherited: contentHit.contentProvenance?.member === 'inherited' }
-        } else if (col.storage === 'column') {
-          // #674 — the cell shows the layer the WRITE targets, and says so when
-          // another layer disagrees.
-          //
-          // #508(1) had this branch prefer the resolver, which layers
-          // `categoryAttributes` OVER the legacy column. That fixed the screen
-          // (the sheet showed what publishes) and left the WRITE pointing at the
-          // column — so a `brand` PATCH landed in the column and the cell went on
-          // showing the attribute, permanently. Not staleness: no cache, no
-          // duration, a different store. Worse than display, because #641's
-          // reconcile reads this endpoint to resolve an unknown write and would
-          // have called a landed write `refused`, telling the operator to retype
-          // something already saved.
-          //
-          // Read store = write store. Where the resolver holds a DIFFERENT
-          // non-blank value the cell carries it explicitly rather than silently
-          // showing one or the other — the honest state until canonicality is
-          // ruled (Owner item 29). Measured: exactly one key has an attribute
-          // twin (`brand`, on one product), so this mark is rare by construction
-          // and its absence is meaningful.
-          // ONE derivation, shared with the formula lookup (#728). Behaviour
-          // here is unchanged — proven by hashing this endpoint's response
-          // before and after the extraction.
-          const raw = sheetValueForColumn(col, product as unknown as Record<string, unknown>, resolved)
-          if (!isBlank(raw)) base = { value: raw, source: 'masterColumn', inheritedFrom: null, inherited: false }
-          else if (parent && col.scope === 'global') {
-            const inherited = sheetValueForColumn(col, parent as unknown as Record<string, unknown>, resolved)
-            if (!isBlankValue(inherited)) base = { value: inherited, source: 'masterColumn', inheritedFrom: rootId, inherited: true }
-          }
-          const alt = resolved[col.key]
-          if (alt && !isBlank(alt.value) && String(alt.value) !== String(raw ?? '')) {
-            divergence = {
-              publishesAs: alt.value,
-              note: `This cell edits the master column, which holds ${JSON.stringify(raw ?? null)}. An attribute of the same name holds ${JSON.stringify(alt.value)}, and that is what publishes.`,
+          let base: SheetCellValue | null = null
+          let divergence: { publishesAs: unknown; note: string } | null = null
+          let fulfilmentReported: 'AFN' | null = null
+          const contentHit = resolved[contentField(col.slot?.of ?? col.key)]?.language ? resolved[contentField(col.slot?.of ?? col.key)] : null
+          const routing = resolveWriteRouting(col, coordinate, projection.id, { requested: locale, primary: PRIMARY_CONTENT_LOCALE,
+            resolved: contentHit ? { tier: contentHit.tier, language: contentHit.language, follows: contentHit.tier === 'pin' ? contentHit.follows ?? false : true } : undefined,
+            market: coordinate?.marketplace, accountId: context?.connectionId ?? undefined,
+            // LX.F2 R-LX-16 — the coordinate's own language authority, the same list
+            // the resolver is handed at :1206, so the acknowledgement can never offer
+            // a pin the write path refuses.
+            languages: coordinate?.languages,
+            // The listings a shared write reaches: those that show the shared text, and this cell's own listing (choosing
+            // the shared text here follows it). Another listing's own text — a legacy snapshot too — stays as it is.
+            reach: [...new Set((reachByProduct.get(product.id) ?? []).filter(listing => marketLanguages(listing.channel, listing.marketplace, reachMarkets).includes(locale) && (listing.id === listingRow?.id ? listingFollowsContent : listingShowsSharedContent)(listing, col.slot?.of ?? col.key, locale, marketLanguages(listing.channel, listing.marketplace, reachMarkets))).map(listing => `${channelLabel(listing.channel)} · ${listing.marketplace} (${locale})`))] })
+          if (contentHit) {
+            base = { value: sheetValueForColumn(col, product as unknown as Record<string, unknown>, resolved),
+              source: contentHit.source, inheritedFrom: contentHit.inheritedFrom,
+              inherited: contentHit.contentProvenance?.member === 'inherited' }
+          } else if (col.storage === 'column') {
+            // #674 — the cell shows the layer the WRITE targets, and says so when
+            // another layer disagrees.
+            //
+            // #508(1) had this branch prefer the resolver, which layers
+            // `categoryAttributes` OVER the legacy column. That fixed the screen
+            // (the sheet showed what publishes) and left the WRITE pointing at the
+            // column — so a `brand` PATCH landed in the column and the cell went on
+            // showing the attribute, permanently. Not staleness: no cache, no
+            // duration, a different store. Worse than display, because #641's
+            // reconcile reads this endpoint to resolve an unknown write and would
+            // have called a landed write `refused`, telling the operator to retype
+            // something already saved.
+            //
+            // Read store = write store. Where the resolver holds a DIFFERENT
+            // non-blank value the cell carries it explicitly rather than silently
+            // showing one or the other — the honest state until canonicality is
+            // ruled (Owner item 29). Measured: exactly one key has an attribute
+            // twin (`brand`, on one product), so this mark is rare by construction
+            // and its absence is meaningful.
+            // ONE derivation, shared with the formula lookup (#728). Behaviour
+            // here is unchanged — proven by hashing this endpoint's response
+            // before and after the extraction.
+            const raw = sheetValueForColumn(col, product as unknown as Record<string, unknown>, resolved)
+            if (!isBlank(raw)) base = { value: raw, source: 'masterColumn', inheritedFrom: null, inherited: false }
+            else if (parent && col.scope === 'global') {
+              const inherited = sheetValueForColumn(col, parent as unknown as Record<string, unknown>, resolved)
+              if (!isBlankValue(inherited)) base = { value: inherited, source: 'masterColumn', inheritedFrom: rootId, inherited: true }
+            }
+            const alt = resolved[col.key]
+            if (alt && !isBlank(alt.value) && String(alt.value) !== String(raw ?? '')) {
+              divergence = {
+                publishesAs: alt.value,
+                note: `This cell edits the master column, which holds ${JSON.stringify(raw ?? null)}. An attribute of the same name holds ${JSON.stringify(alt.value)}, and that is what publishes.`,
+              }
+            }
+          } else {
+            // AM.1 — ONE derivation for every storage (`sheetValueForColumn`): a slot reads its list's
+            // store and projects one item, a list/measure normalises its shape, the content trio falls
+            // back to its Product column. This branch used to read `resolved[col.key]` directly, so a
+            // master slot (`bulletPoints_3`) — a key no store holds — read nothing (rehearsal 2026-09-05:
+            // the write landed in `Product.bulletPoints[2]` and the cell stayed empty).
+            const baseKey = contentField(col.slot?.of ?? col.key)
+            const raw = sheetValueForColumn(col, product as unknown as Record<string, unknown>, resolved)
+            if (resolved[baseKey] || !isBlankValue(raw)) {
+              const hit = resolved[baseKey]
+              const own = ownValue(product as unknown as ProductLike, { ...col, key: baseKey }, locale)
+              const fromColumn = !hit || isBlankValue(hit.value)
+              base = {
+                value: raw,
+                source: fromColumn ? 'masterColumn' : hit.source,
+                inheritedFrom: fromColumn ? null : hit.inheritedFrom,
+                inherited: !fromColumn && !isParent && (col.scope === 'global' || familyRowHoldsValue(withAxis(col))) && isBlank(own) && hit.inheritedFrom !== null,
+              }
             }
           }
-        } else {
-          // AM.1 — ONE derivation for every storage (`sheetValueForColumn`): a slot reads its list's
-          // store and projects one item, a list/measure normalises its shape, the content trio falls
-          // back to its Product column. This branch used to read `resolved[col.key]` directly, so a
-          // master slot (`bulletPoints_3`) — a key no store holds — read nothing (rehearsal 2026-09-05:
-          // the write landed in `Product.bulletPoints[2]` and the cell stayed empty).
-          const baseKey = contentField(col.slot?.of ?? col.key)
-          const raw = sheetValueForColumn(col, product as unknown as Record<string, unknown>, resolved)
-          if (resolved[baseKey] || !isBlankValue(raw)) {
-            const hit = resolved[baseKey]
-            const own = ownValue(product as unknown as ProductLike, { ...col, key: baseKey }, locale)
-            const fromColumn = !hit || isBlankValue(hit.value)
-            base = {
-              value: raw,
-              source: fromColumn ? 'masterColumn' : hit.source,
-              inheritedFrom: fromColumn ? null : hit.inheritedFrom,
-              inherited: !fromColumn && !isParent && (col.scope === 'global' || familyRowHoldsValue(withAxis(col))) && isBlank(own) && hit.inheritedFrom !== null,
+          // #449 / D14 — a declared column is a PROMISE: every row carries a cell
+          // for every declared column, empty where there is no value.
+          //
+          // `continue` here is the Owner's "I cannot write a lot of attributes such
+          // as color". Measured on XAVIA Amazon·IT: 97 declared columns, 21 cells
+          // per row, so **76 declared columns had no cell on any row** — `color`
+          // among them. `values['color']` was `undefined`, so the client's
+          // `isCellEditable` said false and there was nothing to carry a reason.
+          // The write path worked the whole time; the read never offered the cell.
+          //
+          // An empty cell is NOT skipped and NOT half-built: it carries the same
+          // routing as a filled one, so a client never has to synthesise
+          // `writable`/`writeVerb` — those are the server's answers. It also still
+          // carries `mapped`, because a cell with no stored value can have a
+          // DERIVED one, and dropping it hid the derived layer on exactly the
+          // cells where it is the only content.
+          // The same stored-state reader drives the grid, import previews and channel mapping.
+          // An explicit blank is a stored value; follow flags suppress stale listing snapshots.
+          const channelFacts = coordinate ? col.channels?.[coordinate.label] : undefined
+          if (!contentHit && coordinate && routing.writeTarget === 'channelListing' && listingRow) {
+            const channelColumn = routing.writeVerb === 'master' ? CHANNEL_WRITABLE[col.slot?.of ?? col.key] : undefined
+            const store = channelFacts?.store ?? (channelColumn ? { kind: 'listingColumn' as const,
+              column: channelColumn === 'bulletPoints' ? 'bulletPointsOverride' : channelColumn,
+              followFlag: FOLLOW_BY_KEY[col.slot?.of ?? col.key] } : undefined)
+            const stored = storedChannelState(listingRow as unknown as Record<string, unknown>, store,
+              [...new Set([col.slot?.of ?? col.key, channelFacts?.key ?? col.key])])
+            if (stored.state === 'stored') {
+              const raw = coordinate.channel === 'EBAY' ? normalizeEbayListingValue(col.key, stored.value) : stored.value
+              base = { value: projectCellValue(col, col.shape === 'measure' || col.shape === 'list' ? raw : normalise(raw, col.kind)),
+                source: 'channelExplicit', inheritedFrom: null, inherited: false }
             }
           }
-        }
-        // #449 / D14 — a declared column is a PROMISE: every row carries a cell
-        // for every declared column, empty where there is no value.
-        //
-        // `continue` here is the Owner's "I cannot write a lot of attributes such
-        // as color". Measured on XAVIA Amazon·IT: 97 declared columns, 21 cells
-        // per row, so **76 declared columns had no cell on any row** — `color`
-        // among them. `values['color']` was `undefined`, so the client's
-        // `isCellEditable` said false and there was nothing to carry a reason.
-        // The write path worked the whole time; the read never offered the cell.
-        //
-        // An empty cell is NOT skipped and NOT half-built: it carries the same
-        // routing as a filled one, so a client never has to synthesise
-        // `writable`/`writeVerb` — those are the server's answers. It also still
-        // carries `mapped`, because a cell with no stored value can have a
-        // DERIVED one, and dropping it hid the derived layer on exactly the
-        // cells where it is the only content.
-        // The same stored-state reader drives the grid, import previews and channel mapping.
-        // An explicit blank is a stored value; follow flags suppress stale listing snapshots.
-        const channelFacts = coordinate ? col.channels?.[coordinate.label] : undefined
-        if (!contentHit && coordinate && routing.writeTarget === 'channelListing' && listingRow) {
-          const channelColumn = routing.writeVerb === 'master' ? CHANNEL_WRITABLE[col.slot?.of ?? col.key] : undefined
-          const store = channelFacts?.store ?? (channelColumn ? { kind: 'listingColumn' as const,
-            column: channelColumn === 'bulletPoints' ? 'bulletPointsOverride' : channelColumn,
-            followFlag: FOLLOW_BY_KEY[col.slot?.of ?? col.key] } : undefined)
-          const stored = storedChannelState(listingRow as unknown as Record<string, unknown>, store,
-            [...new Set([col.slot?.of ?? col.key, channelFacts?.key ?? col.key])])
-          if (stored.state === 'stored') {
-            const raw = coordinate.channel === 'EBAY' ? normalizeEbayListingValue(col.key, stored.value) : stored.value
-            base = { value: projectCellValue(col, col.shape === 'measure' || col.shape === 'list' ? raw : normalise(raw, col.kind)),
-              source: 'channelExplicit', inheritedFrom: null, inherited: false }
+
+          // 2026-09-27 — the Fulfillment method cell shows the ONE rule the Matrix and the Amazon publish step read
+          // (`effectiveFulfilment`): what this listing will be published as. The channel's own answers (an active offer,
+          // the typed column, Amazon's reported code) are explicit; the flat mirror and the product flag are inherited.
+          if (coordinate?.channel === 'AMAZON' && col.key === AMAZON_FULFILMENT_KEY) {
+            const row = listingRow as { fulfillmentMethod?: string | null; platformAttributes?: unknown; offers?: Array<{ fulfillmentMethod: string | null }> } | null
+            const effective = effectiveFulfilment({ activeOfferMethod: row?.offers?.[0]?.fulfillmentMethod, typed: row?.fulfillmentMethod,
+              platformAttributes: row?.platformAttributes, productMethod: (product as { fulfillmentMethod?: string | null }).fulfillmentMethod ?? null })
+            const code = effective?.method === 'FBA' ? col.options?.find((o) => o.startsWith('AMAZON_')) : effective?.method === 'FBM' && col.options?.includes('DEFAULT') ? 'DEFAULT' : undefined
+            const own = effective?.source === 'offer' || effective?.source === 'set' || effective?.source === 'reported'
+            base = code ? { value: code, source: own ? 'channelExplicit' : 'master', inheritedFrom: own ? null : rootId, inherited: !own } : null
+            // D9 = A — Amazon's last report says FBA while Nexus sends FBM: the cell says so, in the Matrix's words.
+            if (base && effective?.method === 'FBM' && reportedFulfilment(row?.platformAttributes) === 'AFN') fulfilmentReported = 'AFN'
           }
-        }
 
-        // 2026-09-27 — the Fulfillment method cell shows the ONE rule the Matrix and the Amazon publish step read
-        // (`effectiveFulfilment`): what this listing will be published as. The channel's own answers (an active offer,
-        // the typed column, Amazon's reported code) are explicit; the flat mirror and the product flag are inherited.
-        if (coordinate?.channel === 'AMAZON' && col.key === AMAZON_FULFILMENT_KEY) {
-          const row = listingRow as { fulfillmentMethod?: string | null; platformAttributes?: unknown; offers?: Array<{ fulfillmentMethod: string | null }> } | null
-          const effective = effectiveFulfilment({ activeOfferMethod: row?.offers?.[0]?.fulfillmentMethod, typed: row?.fulfillmentMethod,
-            platformAttributes: row?.platformAttributes, productMethod: (product as { fulfillmentMethod?: string | null }).fulfillmentMethod ?? null })
-          const code = effective?.method === 'FBA' ? col.options?.find((o) => o.startsWith('AMAZON_')) : effective?.method === 'FBM' && col.options?.includes('DEFAULT') ? 'DEFAULT' : undefined
-          const own = effective?.source === 'offer' || effective?.source === 'set' || effective?.source === 'reported'
-          base = code ? { value: code, source: own ? 'channelExplicit' : 'master', inheritedFrom: own ? null : rootId, inherited: !own } : null
-          // D9 = A — Amazon's last report says FBA while Nexus sends FBM: the cell says so, in the Matrix's words.
-          if (base && effective?.method === 'FBM' && reportedFulfilment(row?.platformAttributes) === 'AFN') fulfilmentReported = 'AFN'
-        }
+          // The mapped category fills only the coordinate channel's own category field (`CHANNEL_CATEGORY_FIELD`), never
+          // another channel's key — Shopify's free-text `productType` is not its category.
+          if (!base && coordinate && col.key === channelCategoryField(coordinate.channel) && effectiveCategory) {
+            base = { value: categoryFieldValue(col.kind, effectiveCategory), source: 'master', inheritedFrom: rootId, inherited: true }
+          }
+          const empty: SheetCellValue = { value: contentWireValue(null, col.slot ? undefined : col.shape), source: null, inheritedFrom: null, inherited: false }
+          const cell = base ?? empty
 
-        // The mapped category fills only the coordinate channel's own category field (`CHANNEL_CATEGORY_FIELD`), never
-        // another channel's key — Shopify's free-text `productType` is not its category.
-        if (!base && coordinate && col.key === channelCategoryField(coordinate.channel) && effectiveCategory) {
-          base = { value: categoryFieldValue(col.kind, effectiveCategory), source: 'master', inheritedFrom: rootId, inherited: true }
-        }
-        const empty: SheetCellValue = { value: contentWireValue(null, col.slot ? undefined : col.shape), source: null, inheritedFrom: null, inherited: false }
-        const cell = base ?? empty
-
-        const link = coordinate
-          ? linkForCoordinate(linkGroupLikes, col.key, coordinate.channel, coordinate.marketplace, isParent ? null : product.id, locale)
-          : null
-        const layer = link ? 'linked' : layerFor(cell.source, projection.id !== null)
-        // D14.2 — `follows` is DERIVED from where the cell writes, never from a
-        // fixed list of six.
-        //
-        // Measured 2026-09-02: on Amazon·IT the fixed list set it on 6 cells
-        // while **63 columns route to the channel** — 57 channel cells said
-        // nothing. Worse, on eBay·IT it was set on 3 cells where only 2 columns
-        // route to the channel: `description`, `name` and `basePrice` write
-        // MASTER there, so the flag asserted a follow relationship that does not
-        // exist. An absent flag reads "not applicable"; a false one reads "this
-        // cell tracks master" when nothing tracks anything.
-        //
-        // Where the listing carries an explicit `followMaster*` column that is
-        // the stored INTENT and wins. Everywhere else it is the observable fact:
-        // a cell follows master while the channel layer holds no value of its
-        // own.
-        const followFlag = FOLLOW_BY_KEY[col.slot?.of ?? col.key]
-        const follows = contentHit && coordinate ? contentHit.tier === 'pin' ? contentHit.follows ?? false : true : routing.writeTarget === 'channelListing' && listingRow
-          ? followFlag
-            ? (listingRow as unknown as Record<string, boolean>)[followFlag] !== false
-            : layer !== 'channel' && layer !== 'alias'
-          : null
-
-        // The two live refusal rules, each with the sentence it owes an operator.
-        // Order matters: the parent-row rule is the more specific one, so it
-        // speaks first when both apply.
-        const axisColumn = col.scope === 'per_variant' ? withAxis(col) : col
-        // The family row holds this per-variant column's value for its variations (Shared sheet only: a channel's
-        // family-row cell writes that listing, which its variations do not read).
-        const familyHolds = !coordinate && isParent && familyRowHoldsValue(axisColumn)
-        const blockedByAxis = isParent && col.scope === 'per_variant' && !familyHolds
-        const shopifyOwnerApplies = !col.shopifyField || (col.shopifyField.owner === 'PRODUCT' ? !product.parentId : !isParent)
-        const shopifyApplicability = col.shopifyField?.definition ? shopifyDefinitionApplicability(col.shopifyField.definition, rowShape.productType) : null
-        const immutableDraftWarning = amazonImmutableDraftWarning({ channel: coordinate?.channel,
-          externalListingId: listingRow?.externalListingId, fieldKey: channelFacts?.key, editableOnExisting: channelFacts?.editableOnExisting,
-          rootImmutable: !!channelFacts?.attribute && immutableAmazonRoots?.has(channelFacts.attribute) })
-        const immutableListingField = !!listingRow?.externalListingId && channelFacts?.editableOnExisting === false && !immutableDraftWarning
-        const cellEditable = col.editable && !immutableListingField && shopifyOwnerApplies && !shopifyApplicability && (familyHolds ? columnEditableOnRow(axisColumn, rowShape) : columnApplies(col, rowShape))
-        if (immutableDraftWarning && cellEditable) draftWarnings.push({ key: col.key, label: col.label, message: immutableDraftWarning, severity: 'warn' })
-        // The COLUMN's own refusal speaks first, because it applies on every row.
-        // Measured while verifying this: `sku` is both per-variant scoped AND
-        // read-only, and putting the axis rule first made the parent row say
-        // "set on each variant" while the variant row said "read-only" — sending
-        // the operator to a cell they still cannot edit. A reason that redirects
-        // has to be true at the destination.
-        // F1a — the sentence must not name a channel on a scope that has none.
-        // Measured: 11 master DE/de columns said "Read-only on this channel"
-        // where there IS no channel, which sends the operator looking for a
-        // channel setting to change. A master cell names the master record and
-        // the reason class instead.
-        const cellBlockedReason = !col.editable
-          ? col.helpText || (col.storage === 'listing'
-            ? 'This listing field has no manual writer. Its stored value is preserved.'
-            : coordinate
-            ? 'Read-only on this channel — the marketplace does not accept a value for this field.'
-            : 'Read-only on the master record — this field is not editable by hand in this market.')
-          : immutableListingField ? 'The channel marks this field read-only on an existing listing.'
-          : !shopifyOwnerApplies ? `This Shopify field belongs to ${col.shopifyField?.owner === 'PRODUCT' ? 'the product row' : 'a variant row'}.`
-          : shopifyApplicability ? shopifyApplicability
-          : !(familyHolds ? columnEditableOnRow(axisColumn, rowShape) : columnApplies(col, rowShape)) && !blockedByAxis
-            ? 'Not applicable to this category.'
-          : blockedByAxis
-            ? IDENTITY_CODE_KEYS.has(col.key)
-              ? 'Set on each variant — an identity code belongs to the individual product, not the family.'
-              : axisColumn.axis
-              ? 'Set on each variant — this is a variation axis, so the family row has no single value.'
-              : coordinate && familyRowHoldsValue(axisColumn)
-              ? 'Set on each variant here. The family value every variation inherits is edited on the Shared product sheet.'
-              : `Set on each variant — ${col.label} is stored on each variation, and the family row holds no value they inherit.`
+          const link = coordinate
+            ? linkForCoordinate(linkGroupLikes, col.key, coordinate.channel, coordinate.marketplace, isParent ? null : product.id, locale)
+            : null
+          const layer = link ? 'linked' : layerFor(cell.source, projection.id !== null)
+          // D14.2 — `follows` is DERIVED from where the cell writes, never from a
+          // fixed list of six.
+          //
+          // Measured 2026-09-02: on Amazon·IT the fixed list set it on 6 cells
+          // while **63 columns route to the channel** — 57 channel cells said
+          // nothing. Worse, on eBay·IT it was set on 3 cells where only 2 columns
+          // route to the channel: `description`, `name` and `basePrice` write
+          // MASTER there, so the flag asserted a follow relationship that does not
+          // exist. An absent flag reads "not applicable"; a false one reads "this
+          // cell tracks master" when nothing tracks anything.
+          //
+          // Where the listing carries an explicit `followMaster*` column that is
+          // the stored INTENT and wins. Everywhere else it is the observable fact:
+          // a cell follows master while the channel layer holds no value of its
+          // own.
+          const followFlag = FOLLOW_BY_KEY[col.slot?.of ?? col.key]
+          const follows = contentHit && coordinate ? contentHit.tier === 'pin' ? contentHit.follows ?? false : true : routing.writeTarget === 'channelListing' && listingRow
+            ? followFlag
+              ? (listingRow as unknown as Record<string, boolean>)[followFlag] !== false
+              : layer !== 'channel' && layer !== 'alias'
             : null
 
-        // The mapping engine is keyed by the CHANNEL's field name (`bullet_point`, not the merged
-        // `bulletPoints`); a slot takes its item out of the engine's array value.
-        const mappedKey = coordinate?.channel === 'EBAY' ? channelFacts?.key ?? col.key : channelFacts?.attribute && channelFacts.path.length === 0 ? channelFacts.attribute : channelFacts?.key ?? (col.slot ? col.slot.of : col.key)
-        const rowMapping = mappedByRow[`${product.id}:${projection.id ?? ''}`]
-        const mRaw = rowMapping?.[mappedKey] ?? rowMapping?.[col.slot ? col.slot.of : col.key]
-        const m = mRaw && col.slot
-          ? { ...mRaw, value: projectCellValue(col, mRaw.value),
-              ...(isBlank(mRaw.value) && col.slot.index > Math.max(1, channelFacts?.cardinality?.min ?? 1) ? { errors: [], mappingErrors: [] } : {}) }
-          : mRaw
-        // #473 — ABSENT, not null, when the cell has no formula (#415's rule,
-        // which the wire already follows). Most cells carry none of the three,
-        // so spreading a conditional object keeps the payload delta at zero for
-        // them rather than adding three null keys to every cell on the sheet.
-        const fx = formulaByProduct.get(`${product.id}:${coordinate ? projection.id ?? '' : ''}`)?.get(col.key)
-        values[col.key] = {
-          ...cell,
-          ...(fulfilmentReported ? { fulfilmentReported } : {}),
-          ...studioContentFacts(contentHit?.content, m, fx, locale, coordinate?.label),
-          // Show the effective channel value that preview validates, including an empty mapping.
-          // The separate mapping object retains transforms, provenance and diagnostics.
-          value: contentWireValue(m?.status === 'mapped' ? m.value : contentHit ? cell.value : coordinate?.channel === 'SHOPIFY' ? m ? m.value : cell.source === 'channelExplicit' ? cell.value : null : cell.value, col.slot ? undefined : col.shape),
-          ...(divergence ? { divergence } : {}),
-          ...(fx
-            ? {
-                formula: fx.expr,
-                // `lastError` set means the last evaluation produced no value.
-                // Carried alongside `formula`, never instead of it.
-                ...(fx.lastError ? { formulaError: fx.lastError } : {}),
-                ...(fx.dependsOn.length > 0 ? { dependsOn: fx.dependsOn } : {}),
-              }
-            : {}),
-          mapped: m
-            ? {
-                value: m.value,
-                derived: m.content ? m.content.tier === 'computed' : m.provenance !== 'override' && !!m.rule,
-                sourceOwner: m.sourceOwner,
-                status: m.status,
-                provenance: m.provenance,
-                supplyingRule: m.supplyingRule,
-                sourcePath: m.rule?.source ?? null,
-                fallbackPath: m.rule?.fallback ?? null,
-                usesExpression: m.rule?.transforms?.some(op => op.type === 'expr') ?? false,
-                legacySource: m.legacySource,
-                appliedTransforms: m.appliedTransforms,
-                warnings: immutableDraftWarning && cellEditable ? [...m.warnings, immutableDraftWarning] : m.warnings,
-                errors: m.errors,
-                mappingErrors: m.mappingErrors,
-                autoCorrected: m.autoCorrected,
-                requiredByRule: m.required && (!col.slot || col.slot.index <= (channelFacts?.cardinality?.min ?? 1)),
-                overLimit: m.overLimit,
-              }
-            : null,
-          layer,
-          // `pinned` is about THIS layer holding the value, which is exactly
-          // "the value did not come from somewhere further up".
-          pinned: follows !== true && (layer === 'alias' || layer === 'channel' || (layer === 'variant' && !isParent)),
-          follows,
-          editable: cellEditable,
-          linkGroupId: link ? (linkGroups.find((g) => g.fieldKey === col.key)?.id ?? null) : null,
-          ...routing,
-          ...(routing.contentAddress?.tier === 'language' ? { contentVersion: product.translations.find(row => row.language === locale)?.version ?? 0 }
-            : routing.contentAddress?.tier === 'pin' ? { contentVersion: listingRow?.translations.find(row => row.language === locale)?.version ?? 0 } : {}),
-          ...(routing.contentAddress === undefined ? { contentAddress: routing.writeTarget === 'channelListing' && coordinate ? { tier: 'pin' as const, language: locale, coordinate: { channel: coordinate.channel, market: coordinate.marketplace, ...(context?.connectionId ? { accountId: context.connectionId } : {}), ...(projection.id ? { aliasId: projection.id } : {}) } } : { tier: 'source' as const } } : {}),
-          // #513/#522 — `writable` MIRRORS editability, and the reason travels
-          // with whichever rule said no.
-          //
-          // Measured 2026-09-02: `writable` was `true` on 100% of cells in every
-          // scope — including the 13 (master), 11 (Amazon), 9 (eBay) and 7
-          // (Shopify) that `editable: false` already refused — and
-          // `writeBlockedReason` was never set anywhere. A client reading
-          // `writable` was told yes on every cell in the sheet. That is the
-          // honesty defect; the missing sentence was only its symptom.
-          //
-          // `routing` is spread ABOVE deliberately: it decides WHERE a writable
-          // cell writes, and this decides WHETHER it can be written at all. The
-          // two are different questions and the second is the one a client asks
-          // first.
-          writable: cellEditable,
-          writeBlockedReason: cellBlockedReason,
-        }
-      }
-      offerCells?.apply(values, { listingId: listingRow?.id ?? null, isParent })
+          // The two live refusal rules, each with the sentence it owes an operator.
+          // Order matters: the parent-row rule is the more specific one, so it
+          // speaks first when both apply.
+          const axisColumn = col.scope === 'per_variant' ? withAxis(col) : col
+          // The family row holds this per-variant column's value for its variations (Shared sheet only: a channel's
+          // family-row cell writes that listing, which its variations do not read).
+          const familyHolds = !coordinate && isParent && familyRowHoldsValue(axisColumn)
+          const blockedByAxis = isParent && col.scope === 'per_variant' && !familyHolds
+          const shopifyOwnerApplies = !col.shopifyField || (col.shopifyField.owner === 'PRODUCT' ? !product.parentId : !isParent)
+          const shopifyApplicability = col.shopifyField?.definition ? shopifyDefinitionApplicability(col.shopifyField.definition, rowShape.productType) : null
+          const immutableDraftWarning = amazonImmutableDraftWarning({ channel: coordinate?.channel,
+            externalListingId: listingRow?.externalListingId, fieldKey: channelFacts?.key, editableOnExisting: channelFacts?.editableOnExisting,
+            rootImmutable: !!channelFacts?.attribute && immutableAmazonRoots?.has(channelFacts.attribute) })
+          const immutableListingField = !!listingRow?.externalListingId && channelFacts?.editableOnExisting === false && !immutableDraftWarning
+          const cellEditable = col.editable && !immutableListingField && shopifyOwnerApplies && !shopifyApplicability && (familyHolds ? columnEditableOnRow(axisColumn, rowShape) : columnApplies(col, rowShape))
+          if (immutableDraftWarning && cellEditable) draftWarnings.push({ key: col.key, label: col.label, message: immutableDraftWarning, severity: 'warn' })
+          // The COLUMN's own refusal speaks first, because it applies on every row.
+          // Measured while verifying this: `sku` is both per-variant scoped AND
+          // read-only, and putting the axis rule first made the parent row say
+          // "set on each variant" while the variant row said "read-only" — sending
+          // the operator to a cell they still cannot edit. A reason that redirects
+          // has to be true at the destination.
+          // F1a — the sentence must not name a channel on a scope that has none.
+          // Measured: 11 master DE/de columns said "Read-only on this channel"
+          // where there IS no channel, which sends the operator looking for a
+          // channel setting to change. A master cell names the master record and
+          // the reason class instead.
+          const cellBlockedReason = !col.editable
+            ? col.helpText || (col.storage === 'listing'
+              ? 'This listing field has no manual writer. Its stored value is preserved.'
+              : coordinate
+              ? 'Read-only on this channel — the marketplace does not accept a value for this field.'
+              : 'Read-only on the master record — this field is not editable by hand in this market.')
+            : immutableListingField ? 'The channel marks this field read-only on an existing listing.'
+            : !shopifyOwnerApplies ? `This Shopify field belongs to ${col.shopifyField?.owner === 'PRODUCT' ? 'the product row' : 'a variant row'}.`
+            : shopifyApplicability ? shopifyApplicability
+            : !(familyHolds ? columnEditableOnRow(axisColumn, rowShape) : columnApplies(col, rowShape)) && !blockedByAxis
+              ? 'Not applicable to this category.'
+            : blockedByAxis
+              ? IDENTITY_CODE_KEYS.has(col.key)
+                ? 'Set on each variant — an identity code belongs to the individual product, not the family.'
+                : axisColumn.axis
+                ? 'Set on each variant — this is a variation axis, so the family row has no single value.'
+                : coordinate && familyRowHoldsValue(axisColumn)
+                ? 'Set on each variant here. The family value every variation inherits is edited on the Shared product sheet.'
+                : `Set on each variant — ${col.label} is stored on each variation, and the family row holds no value they inherit.`
+              : null
 
-      const listing: SheetListing | null = listingRow
-        ? {
-            id: listingRow.id,
-            // The token a channel write must CAS on — see SheetListing.version.
-            version: listingRow.version,
-            listingStatus: listingRow.listingStatus,
-            isPublished: listingRow.isPublished,
-            price: decimalToNumber(listingRow.priceOverride ?? listingRow.price),
-            quantity: listingRow.quantityOverride ?? listingRow.quantity ?? null,
-            externalListingId: listingRow.externalListingId,
-            offerActive: listingRow.offerActive !== false,
-            offerActiveHonoured: offerActiveHonoured(listingRow.channel),
-            offerClosedAt: listingRow.offerClosedAt?.toISOString() ?? null,
-            offerClosedBy: listingRow.offerClosedBy ?? null,
-            offerCloseReason: listingRow.offerCloseReason ?? null,
-            syncPaused: listingRow.syncPaused ?? null,
-            // #327(8) — the Listings pane had no time reference at all. This is
-            // when a sync last RAN, which is NOT "last checked against the
-            // channel": nothing here polls the channel to confirm the remote
-            // still matches. Named `lastSyncedAt` so a renderer cannot label it
-            // as a freshness check it is not; null means never synced.
-            lastSyncedAt: listingRow.lastSyncedAt ? listingRow.lastSyncedAt.toISOString() : null,
-            // Item ID control (I2): the last channel read's verdict (Etsy MISSING = not found on its last read), never a time.
-            lastSyncStatus: listingRow.lastSyncStatus ?? null,
-            ...(contentDrift ? { contentDrift: contentDrift.get(listingRow.id) ?? null } : {}),
-            follows: Object.fromEntries(FOLLOW_FLAGS.map((f) => [f, (listingRow as unknown as Record<string, boolean>)[f] !== false])),
-          }
-        : null
-
-      // Face image: the row's own, else the FAMILY's — the same two-step the
-      // catalogue already does (sync-control.routes.ts). Measured: 74 of 301
-      // children have no images of their own, so without the fallback a quarter
-      // of rows would show nothing.
-      // Mirrors FACE_IMAGE_SELECT exactly — createdAt included, because
-      // pickFaceImage's contract takes an array already sorted by
-      // [sortOrder, createdAt] and the type says so.
-      const ownImages = product.images ?? []
-      const parentImages = root.images ?? []
-      const ownFace = pickFaceImage(ownImages.filter(image => (image.mediaType ?? 'IMAGE') === 'IMAGE'))
-      const face = ownFace ?? (isParent ? null : pickFaceImage(parentImages.filter(image => (image.mediaType ?? 'IMAGE') === 'IMAGE')))
-      let productMedia: StudioRow['productMedia'], productMediaError: string | undefined, productMediaSet: StudioRow['productMediaSet']
-      // Where the cell's list comes from — the eBay Image URLs cell shows its photo addresses (`ebayPhotoCell`, below).
-      let photoSource: EbayPhotoSource | undefined
-      // Owner 2026-10-05 — the cell shows what Publish sends: an eBay listing with no Product media saved yet still sends
-      // its old Image URLs list, so the cell shows that list (a library file by its id, any other photo by its address).
-      const legacy = !mediaPlan && coordinate?.channel === 'EBAY' ? legacyImageUrls(listingRow?.platformAttributes) : undefined
-      // Owner 2026-10-05 — an Amazon alias row on its Main listing's product page (`followsMainListingPhotos`, the one rule)
-      // shows the Main listing's photos, read-only (one photo set per product): the cell is the Main listing's row of this
-      // product (built first: the Main listing is the first projection). An alias on its own ASIN keeps its own. On the photo
-      // plan the Amazon layer is the account's already (`sheetMediaPlan`).
-      const mainRow = !mediaPlan && followsMainListingPhotos({ channel: coordinate?.channel, aliasKey: projection.id, asin: listingRow?.externalListingId,
-        mainAsin: listingByRow.get(`${product.id}:`)?.externalListingId, aliasRootAsin: listingByRow.get(`${rootId}:${projection.id ?? ''}`)?.externalListingId,
-        mainRootAsin: listingByRow.get(`${rootId}:`)?.externalListingId }) ? rows.find(r => r.id === product.id && r.aliasId === null) : undefined
-      if (mediaPlan) {
-        const cell = mediaPlan.row(product.id, coordinate ? { channel: coordinate.channel, marketplace: coordinate.marketplace, accountId: context?.connectionId ?? '', aliasKey: projection.id ?? '' } : null, locale)
-        productMedia = cell.items
-        productMediaSet = cell.set
-        photoSource = 'plan'
-      } else if (mainRow) {
-        productMedia = mainRow.productMedia
-        productMediaError = mainRow.productMediaError
-      } else if (legacy) {
-        photoSource = 'image-urls'
-        // The same ids as the Product media editor (`legacyPhotoItems`), so a drag or a paste in the cell matches it: the
-        // editor's file order too (product-media.service.ts snapshot: own files, then the parent's, each by sortOrder then
-        // id) — the sheet reads them by sortOrder then createdAt, so two files of one address could pick another id.
-        const editorOrder = (images: typeof ownImages) => [...images].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-        const library = [...editorOrder(ownImages), ...(isParent ? [] : editorOrder(parentImages))]
-        const { items, outside } = legacyPhotoItems(legacy, library.map(image => ({ ...image, productId: ownImages.includes(image) ? product.id : root.id })), product.id)
-        productMedia = items.map(item => { const asset = library.find(image => image.id === item.assetId)
-          return { id: item.assetId, type: 'IMAGE', preview: asset?.url ?? outside.find(photo => photo.id === item.assetId)!.url, alt: asset?.alt ?? '' } })
-      } else try {
-        const media = resolveMediaCollection({ locale: mediaLocaleSchema.parse(input.locale ?? marketLocale),
-          own: coordinate ? mediaObject(listingRow?.platformAttributes)._productMediaLocales : product.localizedContent,
-          shared: coordinate ? product.localizedContent : undefined, parent: isParent ? undefined : root.localizedContent,
-          ownIds: ownImages.map(image => image.id), parentIds: isParent ? [] : parentImages.map(image => image.id) })
-        const assets = new Map([...parentImages, ...ownImages].map(image => [image.id, image]))
-        productMedia = media.collection.items.map(item => { const asset = assets.get(item.assetId); return {
-          id: item.assetId, type: asset?.mediaType ?? 'FILE', preview: asset ? asset.mediaType === 'IMAGE' ? asset.url : asset.posterUrl : null,
-          alt: item.alt ?? asset?.alt ?? '',
-        } })
-        photoSource = media.source === 'locale' || media.source === 'all-languages' ? 'listing' : 'shared'
-      } catch { productMediaError = 'Saved media needs attention. Open the gallery to inspect it.' }
-      // Owner 2026-10-05 — the eBay Image URLs column shows the photos of the Product media cell (what Publish sends), never
-      // the raw store: after a save in Product media the old list is gone and the column read blank.
-      if (coordinate?.channel === 'EBAY' && values.imageUrls && photoSource && !productMediaError) {
-        values.imageUrls = ebayPhotoCell(values.imageUrls, photoSource === 'image-urls' ? legacy! : (productMedia ?? []).flatMap(item => item.type === 'IMAGE' && item.preview ? [item.preview] : []),
-          photoSource, { hasAlias: projection.id !== null, rootId })
-      }
-      // The alias's Amazon photo columns likewise: the main listing's values, read-only, with the same reason.
-      if (mainRow && coordinate) for (const column of columns) {
-        if (!values[column.key] || !AMAZON_PRODUCT_PHOTO_ROOT.test(column.channels?.[coordinate.label]?.key ?? column.key)) continue
-        values[column.key] = { ...(mainRow.values[column.key] ?? values[column.key]), editable: false, writable: false, writeBlockedReason: AMAZON_ALIAS_PHOTOS }
-      }
-
-      const axisValues = axisValuesFromCells(variationBag(product as never), root.variationAxes ?? [], values)   // R-23 (Step 2.6c): the store first; it read the legacy bag only
-
-      const flat: FlatRow = {}
-      for (const [k, cell] of Object.entries(values)) flat[k] = cell.mapped?.status === 'mapped' ? cell.mapped.value : cell.value
-      const issues: ReadinessIssue[] = evaluateRow(flat, validatorsFor(rowShape), { requested: locale, fields: Object.fromEntries(Object.entries(values).filter(([, cell]) => cell.language).map(([key, cell]) => [key, { language: cell.language }])) }).map((i) => ({
-        key: i.field,
-        label: issueFieldLabel(columns, i.field, coordinate && coordinate.channel !== 'WOOCOMMERCE' ? coordinate.channel : 'shared'),
-        message: i.message,
-        severity: i.severity === 'error' ? 'error' : 'warn',
-      }))
-      issues.push(...draftWarnings)
-      for (const column of columns) {
-        if (!columnApplies(column, rowShape)) continue
-        const localized = values[column.key]
-        if (localized?.language && translationMissing({ language: localized.language }, locale)) {
-          const message = `${locale} content ${localized.translation?.outdated ? 'is outdated' : 'is missing'}${localized.language ? `; showing ${localized.language} fallback` : ''}.`
-          // LX.F P1-4 — one defect, one issue. `readiness.service.ts:212` nulls an
-          // untranslated value before validating, so a required untranslated field
-          // ALREADY has an error for this key; pushing a second one double-counted
-          // the alias summary and listed the field twice in ReadinessIndex.missing
-          // with two sentences. Same precedence rule as the mapping push below.
-          const existing = issues.findIndex(issue => issue.key === column.key && issue.severity === 'error')
-          if (existing >= 0) issues[existing] = { ...issues[existing], message: `${issues[existing].message} — ${message}`, kind: 'language-fallback' }
-          else issues.push({ key: column.key, label: column.label, message, kind: 'language-fallback',
-            severity: columnRequiredByAny(column, rowShape) || localized.mapped?.requiredByRule ? 'error' : 'warn' })
-        }
-        for (const message of values[column.key]?.mapped?.errors ?? []) {
-          // A blocking mapping verdict replaces the weaker warning for the same field.
-          for (let index = issues.length - 1; index >= 0; index--) {
-            if (issues[index].key === column.key && issues[index].severity === 'warn') issues.splice(index, 1)
-          }
-          if (!issues.some(issue => issue.key === column.key && issue.severity === 'error')) {
-            issues.push({ key: column.key, label: column.label, message, severity: 'error' })
+          // The mapping engine is keyed by the CHANNEL's field name (`bullet_point`, not the merged
+          // `bulletPoints`); a slot takes its item out of the engine's array value.
+          const mappedKey = coordinate?.channel === 'EBAY' ? channelFacts?.key ?? col.key : channelFacts?.attribute && channelFacts.path.length === 0 ? channelFacts.attribute : channelFacts?.key ?? (col.slot ? col.slot.of : col.key)
+          const rowMapping = mappedByRow[`${product.id}:${projection.id ?? ''}`]
+          const mRaw = rowMapping?.[mappedKey] ?? rowMapping?.[col.slot ? col.slot.of : col.key]
+          const m = mRaw && col.slot
+            ? { ...mRaw, value: projectCellValue(col, mRaw.value),
+                ...(isBlank(mRaw.value) && col.slot.index > Math.max(1, channelFacts?.cardinality?.min ?? 1) ? { errors: [], mappingErrors: [] } : {}) }
+            : mRaw
+          // #473 — ABSENT, not null, when the cell has no formula (#415's rule,
+          // which the wire already follows). Most cells carry none of the three,
+          // so spreading a conditional object keeps the payload delta at zero for
+          // them rather than adding three null keys to every cell on the sheet.
+          const fx = formulaByProduct.get(`${product.id}:${coordinate ? projection.id ?? '' : ''}`)?.get(col.key)
+          values[col.key] = {
+            ...cell,
+            ...(fulfilmentReported ? { fulfilmentReported } : {}),
+            ...studioContentFacts(contentHit?.content, m, fx, locale, coordinate?.label),
+            // Show the effective channel value that preview validates, including an empty mapping.
+            // The separate mapping object retains transforms, provenance and diagnostics.
+            value: contentWireValue(m?.status === 'mapped' ? m.value : contentHit ? cell.value : coordinate?.channel === 'SHOPIFY' ? m ? m.value : cell.source === 'channelExplicit' ? cell.value : null : cell.value, col.slot ? undefined : col.shape),
+            ...(divergence ? { divergence } : {}),
+            ...(fx
+              ? {
+                  formula: fx.expr,
+                  // `lastError` set means the last evaluation produced no value.
+                  // Carried alongside `formula`, never instead of it.
+                  ...(fx.lastError ? { formulaError: fx.lastError } : {}),
+                  ...(fx.dependsOn.length > 0 ? { dependsOn: fx.dependsOn } : {}),
+                }
+              : {}),
+            mapped: m
+              ? {
+                  value: m.value,
+                  derived: m.content ? m.content.tier === 'computed' : m.provenance !== 'override' && !!m.rule,
+                  sourceOwner: m.sourceOwner,
+                  status: m.status,
+                  provenance: m.provenance,
+                  supplyingRule: m.supplyingRule,
+                  sourcePath: m.rule?.source ?? null,
+                  fallbackPath: m.rule?.fallback ?? null,
+                  usesExpression: m.rule?.transforms?.some(op => op.type === 'expr') ?? false,
+                  legacySource: m.legacySource,
+                  appliedTransforms: m.appliedTransforms,
+                  warnings: immutableDraftWarning && cellEditable ? [...m.warnings, immutableDraftWarning] : m.warnings,
+                  errors: m.errors,
+                  mappingErrors: m.mappingErrors,
+                  autoCorrected: m.autoCorrected,
+                  requiredByRule: m.required && (!col.slot || col.slot.index <= (channelFacts?.cardinality?.min ?? 1)),
+                  overLimit: m.overLimit,
+                }
+              : null,
+            layer,
+            // `pinned` is about THIS layer holding the value, which is exactly
+            // "the value did not come from somewhere further up".
+            pinned: follows !== true && (layer === 'alias' || layer === 'channel' || (layer === 'variant' && !isParent)),
+            follows,
+            editable: cellEditable,
+            linkGroupId: link ? (linkGroups.find((g) => g.fieldKey === col.key)?.id ?? null) : null,
+            ...routing,
+            ...(routing.contentAddress?.tier === 'language' ? { contentVersion: product.translations.find(row => row.language === locale)?.version ?? 0 }
+              : routing.contentAddress?.tier === 'pin' ? { contentVersion: listingRow?.translations.find(row => row.language === locale)?.version ?? 0 } : {}),
+            ...(routing.contentAddress === undefined ? { contentAddress: routing.writeTarget === 'channelListing' && coordinate ? { tier: 'pin' as const, language: locale, coordinate: { channel: coordinate.channel, market: coordinate.marketplace, ...(context?.connectionId ? { accountId: context.connectionId } : {}), ...(projection.id ? { aliasId: projection.id } : {}) } } : { tier: 'source' as const } } : {}),
+            // #513/#522 — `writable` MIRRORS editability, and the reason travels
+            // with whichever rule said no.
+            //
+            // Measured 2026-09-02: `writable` was `true` on 100% of cells in every
+            // scope — including the 13 (master), 11 (Amazon), 9 (eBay) and 7
+            // (Shopify) that `editable: false` already refused — and
+            // `writeBlockedReason` was never set anywhere. A client reading
+            // `writable` was told yes on every cell in the sheet. That is the
+            // honesty defect; the missing sentence was only its symptom.
+            //
+            // `routing` is spread ABOVE deliberately: it decides WHERE a writable
+            // cell writes, and this decides WHETHER it can be written at all. The
+            // two are different questions and the second is the one a client asks
+            // first.
+            writable: cellEditable,
+            writeBlockedReason: cellBlockedReason,
           }
         }
-      }
-      if (missingSchemaFor(effectiveCategory)) {
-        const categoryKey = channelCategoryField(coordinate?.channel) ?? 'productType'
-        const categoryColumn = columns.find(column => column.key === categoryKey || Object.values(column.channels ?? {}).some(facts => facts.key === categoryKey))
-        issues.push({ key: categoryColumn?.key ?? categoryKey, label: 'Channel requirements', severity: 'error',
-          message: `Requirements for ${effectiveCategory ?? 'this category'} on ${coordinate!.label} are unavailable. Readiness cannot be verified until the category schema is loaded.` })
-      }
-      const hasErrors = issues.some((i) => i.severity === 'error')
-      const readiness: SheetReadiness = {
-        state: hasErrors
-          ? 'errors'
-          : listedState(listing, listingRow?.channel)
-            ?? (!listing && coordinate
-              ? 'unlisted'
-              : issues.length > 0
-                ? 'missing'
-                : 'ready'),
-        issues,
-        ref: listing?.externalListingId ?? undefined,
-      }
+        offerCells?.apply(values, { listingId: listingRow?.id ?? null, isParent })
 
-      const plainValues: Record<string, SheetCellValue> = {}
-      for (const [k, v] of Object.entries(values)) plainValues[k] = v
+        const listing: SheetListing | null = listingRow
+          ? {
+              id: listingRow.id,
+              // The token a channel write must CAS on — see SheetListing.version.
+              version: listingRow.version,
+              listingStatus: listingRow.listingStatus,
+              isPublished: listingRow.isPublished,
+              price: decimalToNumber(listingRow.priceOverride ?? listingRow.price),
+              quantity: listingRow.quantityOverride ?? listingRow.quantity ?? null,
+              externalListingId: listingRow.externalListingId,
+              offerActive: listingRow.offerActive !== false,
+              offerActiveHonoured: offerActiveHonoured(listingRow.channel),
+              offerClosedAt: listingRow.offerClosedAt?.toISOString() ?? null,
+              offerClosedBy: listingRow.offerClosedBy ?? null,
+              offerCloseReason: listingRow.offerCloseReason ?? null,
+              syncPaused: listingRow.syncPaused ?? null,
+              // #327(8) — the Listings pane had no time reference at all. This is
+              // when a sync last RAN, which is NOT "last checked against the
+              // channel": nothing here polls the channel to confirm the remote
+              // still matches. Named `lastSyncedAt` so a renderer cannot label it
+              // as a freshness check it is not; null means never synced.
+              lastSyncedAt: listingRow.lastSyncedAt ? listingRow.lastSyncedAt.toISOString() : null,
+              // Item ID control (I2): the last channel read's verdict (Etsy MISSING = not found on its last read), never a time.
+              lastSyncStatus: listingRow.lastSyncStatus ?? null,
+              ...(contentDrift ? { contentDrift: contentDrift.get(listingRow.id) ?? null } : {}),
+              follows: Object.fromEntries(FOLLOW_FLAGS.map((f) => [f, (listingRow as unknown as Record<string, boolean>)[f] !== false])),
+            }
+          : null
 
-      rows.push({
-        id: product.id,
-        sku: product.sku,
-        name: product.name ?? null,
-        parentId: product.parentId,
-        productRole,
-        parentSku: product.parentId ? root.sku : null,
-        isParent,
-        rowKind: product.parentId === null ? 'parent' : 'variant',
-        status: product.status ?? 'ACTIVE',
-        productType: effectiveCategory ?? null,
-        ...(rowCategory ? { categorySource: categorySourceOf(rowCategory) } : {}),
-        familyId: rowShape.familyId,
-        version: product.version ?? 1,
-        basePrice: decimalToNumber(product.basePrice),
-        childCount: isParent ? children.length : 0,
-        imageUrl: face,
-        photoCount: ownImages.filter(image => (image.mediaType ?? 'IMAGE') === 'IMAGE').length,
-        imageInherited: face !== null && ownFace === null,
-        productMedia,
-        ...(productMediaError ? { productMediaError } : {}),
-        ...(productMediaSet ? { productMediaSet } : {}),
-        ...(photoSource === 'image-urls' ? { productMediaSource: 'image-urls' as const } : {}),
-        ...(mainRow ? { productMediaFollows: 'main-listing' as const } : {}),
-        axisValues,
-        aliasId: projection.id,
-        values: { ...values, ...relationshipValues({ parentId: product.parentId, isParent }, product.parentId ? root.sku : null) },
-        listing,
-        // S11 — the first column's SKU facts (channel scope only).
-        ...(coordinate ? { skuFacts: sheetRowSku({ channel: coordinate.channel, marketplace: coordinate.marketplace, productSku: product.sku,
-          listing: listingRow ? { ...listingRow, ...skuStores?.get(listingRow.id) } : null,
-          alias: projection.id ? { id: projection.id, label: projection.label } : null, band: product.parentId === null }) } : {}),
-        readiness,
-        completeness: completenessFor(columns, rowShape, plainValues),
-      })
+        // Face image: the row's own, else the FAMILY's — the same two-step the
+        // catalogue already does (sync-control.routes.ts). Measured: 74 of 301
+        // children have no images of their own, so without the fallback a quarter
+        // of rows would show nothing.
+        // Mirrors FACE_IMAGE_SELECT exactly — createdAt included, because
+        // pickFaceImage's contract takes an array already sorted by
+        // [sortOrder, createdAt] and the type says so.
+        const ownImages = product.images ?? []
+        const parentImages = root.images ?? []
+        const ownFace = pickFaceImage(ownImages.filter(image => (image.mediaType ?? 'IMAGE') === 'IMAGE'))
+        const face = ownFace ?? (isParent ? null : pickFaceImage(parentImages.filter(image => (image.mediaType ?? 'IMAGE') === 'IMAGE')))
+        let productMedia: StudioRow['productMedia'], productMediaError: string | undefined, productMediaSet: StudioRow['productMediaSet']
+        // Where the cell's list comes from — the eBay Image URLs cell shows its photo addresses (`ebayPhotoCell`, below).
+        let photoSource: EbayPhotoSource | undefined
+        // Owner 2026-10-05 — the cell shows what Publish sends: an eBay listing with no Product media saved yet still sends
+        // its old Image URLs list, so the cell shows that list (a library file by its id, any other photo by its address).
+        const legacy = !mediaPlan && coordinate?.channel === 'EBAY' ? legacyImageUrls(listingRow?.platformAttributes) : undefined
+        // Owner 2026-10-05 — an Amazon alias row on its Main listing's product page (`followsMainListingPhotos`, the one rule)
+        // shows the Main listing's photos, read-only (one photo set per product): the cell is the Main listing's row of this
+        // product (built first: the Main listing is the first projection). An alias on its own ASIN keeps its own. On the photo
+        // plan the Amazon layer is the account's already (`sheetMediaPlans`).
+        const mainRow = !mediaPlan && followsMainListingPhotos({ channel: coordinate?.channel, aliasKey: projection.id, asin: listingRow?.externalListingId,
+          mainAsin: listingByRow.get(`${product.id}:`)?.externalListingId, aliasRootAsin: listingByRow.get(`${rootId}:${projection.id ?? ''}`)?.externalListingId,
+          mainRootAsin: listingByRow.get(`${rootId}:`)?.externalListingId }) ? rows.find(r => r.id === product.id && r.aliasId === null) : undefined
+        if (mediaPlan) {
+          const cell = mediaPlan.row(product.id, coordinate ? { channel: coordinate.channel, marketplace: coordinate.marketplace, accountId: context?.connectionId ?? '', aliasKey: projection.id ?? '' } : null, locale)
+          productMedia = cell.items
+          productMediaSet = cell.set
+          photoSource = 'plan'
+        } else if (mainRow) {
+          productMedia = mainRow.productMedia
+          productMediaError = mainRow.productMediaError
+        } else if (legacy) {
+          photoSource = 'image-urls'
+          // The same ids as the Product media editor (`legacyPhotoItems`), so a drag or a paste in the cell matches it: the
+          // editor's file order too (product-media.service.ts snapshot: own files, then the parent's, each by sortOrder then
+          // id) — the sheet reads them by sortOrder then createdAt, so two files of one address could pick another id.
+          const editorOrder = (images: typeof ownImages) => [...images].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+          const library = [...editorOrder(ownImages), ...(isParent ? [] : editorOrder(parentImages))]
+          const { items, outside } = legacyPhotoItems(legacy, library.map(image => ({ ...image, productId: ownImages.includes(image) ? product.id : root.id })), product.id)
+          productMedia = items.map(item => { const asset = library.find(image => image.id === item.assetId)
+            return { id: item.assetId, type: 'IMAGE', preview: asset?.url ?? outside.find(photo => photo.id === item.assetId)!.url, alt: asset?.alt ?? '' } })
+        } else try {
+          const media = resolveMediaCollection({ locale: mediaLocaleSchema.parse(input.locale ?? marketLocale),
+            own: coordinate ? mediaObject(listingRow?.platformAttributes)._productMediaLocales : product.localizedContent,
+            shared: coordinate ? product.localizedContent : undefined, parent: isParent ? undefined : root.localizedContent,
+            ownIds: ownImages.map(image => image.id), parentIds: isParent ? [] : parentImages.map(image => image.id) })
+          const assets = new Map([...parentImages, ...ownImages].map(image => [image.id, image]))
+          productMedia = media.collection.items.map(item => { const asset = assets.get(item.assetId); return {
+            id: item.assetId, type: asset?.mediaType ?? 'FILE', preview: asset ? asset.mediaType === 'IMAGE' ? asset.url : asset.posterUrl : null,
+            alt: item.alt ?? asset?.alt ?? '',
+          } })
+          photoSource = media.source === 'locale' || media.source === 'all-languages' ? 'listing' : 'shared'
+        } catch { productMediaError = 'Saved media needs attention. Open the gallery to inspect it.' }
+        // Owner 2026-10-05 — the eBay Image URLs column shows the photos of the Product media cell (what Publish sends), never
+        // the raw store: after a save in Product media the old list is gone and the column read blank.
+        if (coordinate?.channel === 'EBAY' && values.imageUrls && photoSource && !productMediaError) {
+          values.imageUrls = ebayPhotoCell(values.imageUrls, photoSource === 'image-urls' ? legacy! : (productMedia ?? []).flatMap(item => item.type === 'IMAGE' && item.preview ? [item.preview] : []),
+            photoSource, { hasAlias: projection.id !== null, rootId })
+        }
+        // The alias's Amazon photo columns likewise: the main listing's values, read-only, with the same reason.
+        if (mainRow && coordinate) for (const column of columns) {
+          if (!values[column.key] || !AMAZON_PRODUCT_PHOTO_ROOT.test(column.channels?.[coordinate.label]?.key ?? column.key)) continue
+          values[column.key] = { ...(mainRow.values[column.key] ?? values[column.key]), editable: false, writable: false, writeBlockedReason: AMAZON_ALIAS_PHOTOS }
+        }
+
+        const axisValues = axisValuesFromCells(variationBag(product as never), root.variationAxes ?? [], values)   // R-23 (Step 2.6c): the store first; it read the legacy bag only
+
+        const flat: FlatRow = {}
+        for (const [k, cell] of Object.entries(values)) flat[k] = cell.mapped?.status === 'mapped' ? cell.mapped.value : cell.value
+        const issues: ReadinessIssue[] = evaluateRow(flat, validatorsFor(rowShape), { requested: locale, fields: Object.fromEntries(Object.entries(values).filter(([, cell]) => cell.language).map(([key, cell]) => [key, { language: cell.language }])) }).map((i) => ({
+          key: i.field,
+          label: issueFieldLabel(columns, i.field, coordinate && coordinate.channel !== 'WOOCOMMERCE' ? coordinate.channel : 'shared'),
+          message: i.message,
+          severity: i.severity === 'error' ? 'error' : 'warn',
+        }))
+        issues.push(...draftWarnings)
+        for (const column of columns) {
+          if (!columnApplies(column, rowShape)) continue
+          const localized = values[column.key]
+          if (localized?.language && translationMissing({ language: localized.language }, locale)) {
+            const message = `${locale} content ${localized.translation?.outdated ? 'is outdated' : 'is missing'}${localized.language ? `; showing ${localized.language} fallback` : ''}.`
+            // LX.F P1-4 — one defect, one issue. `readiness.service.ts:212` nulls an
+            // untranslated value before validating, so a required untranslated field
+            // ALREADY has an error for this key; pushing a second one double-counted
+            // the alias summary and listed the field twice in ReadinessIndex.missing
+            // with two sentences. Same precedence rule as the mapping push below.
+            const existing = issues.findIndex(issue => issue.key === column.key && issue.severity === 'error')
+            if (existing >= 0) issues[existing] = { ...issues[existing], message: `${issues[existing].message} — ${message}`, kind: 'language-fallback' }
+            else issues.push({ key: column.key, label: column.label, message, kind: 'language-fallback',
+              severity: columnRequiredByAny(column, rowShape) || localized.mapped?.requiredByRule ? 'error' : 'warn' })
+          }
+          for (const message of values[column.key]?.mapped?.errors ?? []) {
+            // A blocking mapping verdict replaces the weaker warning for the same field.
+            for (let index = issues.length - 1; index >= 0; index--) {
+              if (issues[index].key === column.key && issues[index].severity === 'warn') issues.splice(index, 1)
+            }
+            if (!issues.some(issue => issue.key === column.key && issue.severity === 'error')) {
+              issues.push({ key: column.key, label: column.label, message, severity: 'error' })
+            }
+          }
+        }
+        if (missingSchemaFor(effectiveCategory)) {
+          const categoryKey = channelCategoryField(coordinate?.channel) ?? 'productType'
+          const categoryColumn = columns.find(column => column.key === categoryKey || Object.values(column.channels ?? {}).some(facts => facts.key === categoryKey))
+          issues.push({ key: categoryColumn?.key ?? categoryKey, label: 'Channel requirements', severity: 'error',
+            message: `Requirements for ${effectiveCategory ?? 'this category'} on ${coordinate!.label} are unavailable. Readiness cannot be verified until the category schema is loaded.` })
+        }
+        const hasErrors = issues.some((i) => i.severity === 'error')
+        const readiness: SheetReadiness = {
+          state: hasErrors
+            ? 'errors'
+            : listedState(listing, listingRow?.channel)
+              ?? (!listing && coordinate
+                ? 'unlisted'
+                : issues.length > 0
+                  ? 'missing'
+                  : 'ready'),
+          issues,
+          ref: listing?.externalListingId ?? undefined,
+        }
+
+        const plainValues: Record<string, SheetCellValue> = {}
+        for (const [k, v] of Object.entries(values)) plainValues[k] = v
+
+        rows.push({
+          id: product.id,
+          sku: product.sku,
+          name: product.name ?? null,
+          parentId: product.parentId,
+          productRole,
+          parentSku: product.parentId ? root.sku : null,
+          isParent,
+          rowKind: product.parentId === null ? 'parent' : 'variant',
+          status: product.status ?? 'ACTIVE',
+          productType: effectiveCategory ?? null,
+          ...(rowCategory ? { categorySource: categorySourceOf(rowCategory) } : {}),
+          familyId: rowShape.familyId,
+          version: product.version ?? 1,
+          basePrice: decimalToNumber(product.basePrice),
+          childCount: isParent ? children.length : 0,
+          imageUrl: face,
+          photoCount: ownImages.filter(image => (image.mediaType ?? 'IMAGE') === 'IMAGE').length,
+          imageInherited: face !== null && ownFace === null,
+          productMedia,
+          ...(productMediaError ? { productMediaError } : {}),
+          ...(productMediaSet ? { productMediaSet } : {}),
+          ...(photoSource === 'image-urls' ? { productMediaSource: 'image-urls' as const } : {}),
+          ...(mainRow ? { productMediaFollows: 'main-listing' as const } : {}),
+          axisValues,
+          aliasId: projection.id,
+          values: { ...values, ...relationshipValues({ parentId: product.parentId, isParent }, product.parentId ? root.sku : null) },
+          listing,
+          // S11 — the first column's SKU facts (channel scope only).
+          ...(coordinate ? { skuFacts: sheetRowSku({ channel: coordinate.channel, marketplace: coordinate.marketplace, productSku: product.sku,
+            listing: listingRow ? { ...listingRow, ...skuStores?.get(listingRow.id) } : null,
+            alias: projection.id ? { id: projection.id, label: projection.label } : null, band: product.parentId === null }) } : {}),
+          readiness,
+          completeness: completenessFor(columns, rowShape, plainValues),
+        })
+      }
     }
+
+    built.push({ rootId, root, family, children, groups, projections, rows })
   }
 
   // ── 5b. VT.1 — the ONE Variation theme column, one cell per FAMILY per coordinate ──
@@ -1912,132 +1997,144 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
       try { excluded = await readExcludedListingIds(listingRows.map((l) => l.id)) }
       catch { exclusionKnown = false }
     }
-    const parentListings = new Map<string, import('./variation-rules.service.js').VariationListingFacts | null>()
-    for (const group of projections) {
-      const aliasKey = group.id ?? ''
-      const row = coordinate ? listingByRow.get(`${rootId}:${group.id ?? ''}`) ?? null : null
-      parentListings.set(aliasKey, row ? {
-        version: row.version ?? 0,
-        variationTheme: row.variationTheme ?? null,
-        // R-VT-13: either shape, relayed RAW — `variation-rules.service.ts` parses it through the one parser.
-        variationMapping: row.variationMapping ?? null,
-        platformAttributes: (row.platformAttributes ?? null) as Record<string, unknown> | null,
-        externalListingId: row.externalListingId ?? null,
-        listingStatus: row.listingStatus ?? null,
-      } : null)
-    }
-
-    // Sheet pop-up P3 — a channel-only axis's values ride beside the family's, under its raw `own:` key, read by the one
-    // reader (`variation-own-axes.ts`): the axes this alias's parent STORES, plus this coordinate's variation-enabled
-    // columns no family axis uses (the pop-up's "Only on <channel>" list counts their values). Master: none.
     const { ownAxisKeysToRead, ownAxisValuesFor, storedOwnAxisKeys } = await import('./variation-own-axes.js')
     const { ownAxisKey } = await import('@nexus/shared/variation-mapping')
-    const familyAxisKeys = new Set((Array.isArray(root.variationAxes) ? root.variationAxes : []).map((a) => canonicalVariantAxis(String(a))))
-    const channelCandidateKeys = coordinate
-      ? columns.filter((c) => c.variantEligible && !familyAxisKeys.has(canonicalVariantAxis(c.key))).map((c) => ownAxisKey({ from: 'channel', field: c.key }))
-      : []
-    const ownKeysFor = (aliasKey: string) => coordinate ? ownAxisKeysToRead(storedOwnAxisKeys(coordinate.channel, parentListings.get(aliasKey) ?? null), channelCandidateKeys) : []
-    const valuesFor = (child: (typeof children)[number], aliasKey: string) => {
-      const row = rows.find((r) => r.id === child.id && (r.aliasId ?? '') === aliasKey)
-      return { ...(row?.axisValues ?? {}), ...ownAxisValuesFor(ownKeysFor(aliasKey), row?.values, child.categoryAttributes) }
-    }
-
-    const variants = !exclusionKnown ? undefined : children.map((child) => {
-      const own = coordinate ? listingByRow.get(`${child.id}:`) ?? null : null
-      return {
-        id: child.id,
-        sku: child.sku,
-        included: coordinate ? !!own && !excluded.has(own.id) : true,
-        axisValues: valuesFor(child, ''),
+    // The coordinate's mapping is the same for every family: read once, when the first family asks (its error, if any, too).
+    const { getMappingForMarketplaceWithWarnings } = await import('./schema-mapping.service.js')
+    let marketplaceMapping: ReturnType<typeof getMappingForMarketplaceWithWarnings> | null = null
+    const readMarketplaceMapping = coordinate
+      ? () => (marketplaceMapping ??= getMappingForMarketplaceWithWarnings(coordinate.channel, coordinate.marketplace))
+      : undefined
+    for (const { rootId, root, children, projections, rows } of built) {
+      const parentListings = new Map<string, import('./variation-rules.service.js').VariationListingFacts | null>()
+      for (const group of projections) {
+        const aliasKey = group.id ?? ''
+        const row = coordinate ? listingByRow.get(`${rootId}:${group.id ?? ''}`) ?? null : null
+        parentListings.set(aliasKey, row ? {
+          version: row.version ?? 0,
+          variationTheme: row.variationTheme ?? null,
+          // R-VT-13: either shape, relayed RAW — `variation-rules.service.ts` parses it through the one parser.
+          variationMapping: row.variationMapping ?? null,
+          platformAttributes: (row.platformAttributes ?? null) as Record<string, unknown> | null,
+          externalListingId: row.externalListingId ?? null,
+          listingStatus: row.listingStatus ?? null,
+        } : null)
       }
-    })
 
-    const cells = await buildVariationThemeCells({
-      coordinate: coordinate ? { channel: coordinate.channel, marketplace: coordinate.marketplace, label: coordinate.label } : null,
-      market,
-      accountId: context?.connectionId ?? null,
-      columns,
-      family: {
-        rootId,
-        familyAxes: Array.isArray(root.variationAxes) ? root.variationAxes : [],
-        productVersion: root.version ?? 1,
-        productTheme: root.variationTheme ?? null,
-        productType: root.productType ?? null,
-        childIds: children.map((c) => c.id),
-        ...(variants ? { variants } : {}),
-      },
-      parentListings,
-      categoriesByAlias: coordinate ? new Map([...parentListings].map(([alias, listing]) => [alias, categoryForListing(context?.defaults[rootId], coordinate.channel, listing?.platformAttributes).channelCategoryId])) : undefined,
-      variantsByAlias: !exclusionKnown ? undefined : new Map(projections.map(group => [group.id ?? '', children.map(child => {
-        const own = coordinate ? listingByRow.get(`${child.id}:${group.id ?? ''}`) ?? null : null
-        return { id: child.id, sku: child.sku, included: coordinate ? !!own && !excluded.has(own.id) : true, axisValues: valuesFor(child, group.id ?? '') }
-      })])),
-    })
+      // Sheet pop-up P3 — a channel-only axis's values ride beside the family's, under its raw `own:` key, read by the one
+      // reader (`variation-own-axes.ts`): the axes this alias's parent STORES, plus this coordinate's variation-enabled
+      // columns no family axis uses (the pop-up's "Only on <channel>" list counts their values). Master: none.
+      const familyAxisKeys = new Set((Array.isArray(root.variationAxes) ? root.variationAxes : []).map((a) => canonicalVariantAxis(String(a))))
+      const channelCandidateKeys = coordinate
+        ? columns.filter((c) => c.variantEligible && !familyAxisKeys.has(canonicalVariantAxis(c.key))).map((c) => ownAxisKey({ from: 'channel', field: c.key }))
+        : []
+      const ownKeysFor = (aliasKey: string) => coordinate ? ownAxisKeysToRead(storedOwnAxisKeys(coordinate.channel, parentListings.get(aliasKey) ?? null), channelCandidateKeys) : []
+      const valuesFor = (child: (typeof children)[number], aliasKey: string) => {
+        const row = rows.find((r) => r.id === child.id && (r.aliasId ?? '') === aliasKey)
+        return { ...(row?.axisValues ?? {}), ...ownAxisValuesFor(ownKeysFor(aliasKey), row?.values, child.categoryAttributes) }
+      }
 
-    for (const row of rows) {
-      const parentRow = row.parentId === null
-      const cell = parentRow ? cells.get(row.aliasId ?? '') ?? null : null
-      const blocked = childVariationCell()
-      // ONE predicate: the same `resolveWriteRouting` every other cell uses, so the cell and the column cannot
-      // disagree about where this write lands (reference_write_predicate_must_match_its_readers).
-      const themeRouting = resolveWriteRouting(themeColumn, coordinate, row.aliasId ?? null)
-      row.values[VARIATION_THEME_KEY] = {
-        // The cell VALUE is the whole projection on a parent row, and `null` on a child — the renderer draws `—`.
-        value: (cell ?? null) as unknown as SheetCellValue['value'],
-        source: 'none',
-        layer: 'master',
-        pinned: !!cell && cell.source.kind === 'override',
-        follows: null,
-        editable: parentRow,
-        linkGroupId: null,
-        mapped: null,
-        writeField: themeRouting.writeField,
-        writeTarget: themeRouting.writeTarget,
-        writeVerb: themeRouting.writeVerb,
-        affectsAllChannels: themeRouting.affectsAllChannels,
-        writable: parentRow ? (cell?.writable ?? false) : false,
-        writeBlockedReason: parentRow ? (cell?.writeBlockedReason ?? null) : blocked.writeBlockedReason,
-      } as StudioCellValue
-      if (!parentRow) row.values[VARIATION_THEME_KEY].value = null
-      if (!parentRow) row.values[VARIATION_THEME_KEY].writeBlockedReason = VT_COPY.setOnParent
-
-      // VT.1 Phase 5 — the three variation readiness items, on the PARENT row where the structure lives. They ride
-      // the row's existing `readiness.issues`, which is what the alias summaries, the Needs-attention list and the
-      // catalogue filter already read: one vocabulary, no second channel. `scope-readiness.service.ts` is NOT
-      // touched - it reads only the materialized `ReadinessIndex` ("never construct a sheet here"), so emitting
-      // these from the sheet is the only place the facts exist without a new index column and its writer.
-      if (parentRow && cell) {
-        for (const item of variationReadinessItems(cell, coordinate?.label ?? 'Master')) {
-          row.readiness.issues.push({
-            key: VARIATION_THEME_KEY,
-            label: 'Variation theme',
-            message: item.message,
-            severity: item.severity === 'error' ? 'error' : 'warn',
-            // VT.1b — the FACT beside the sentence (LX.F's P2-14 field): `readiness-index.service.ts` carries it into
-            // `ReadinessIndex.missing[].kind`, which is what the catalogue's `variation-mapping:unset|collides` filter
-            // narrows on. A reader matching the message wording would go false the day the copy changes.
-            kind: item.kind,
-          })
+      const variants = !exclusionKnown ? undefined : children.map((child) => {
+        const own = coordinate ? listingByRow.get(`${child.id}:`) ?? null : null
+        return {
+          id: child.id,
+          sku: child.sku,
+          included: coordinate ? !!own && !excluded.has(own.id) : true,
+          axisValues: valuesFor(child, ''),
         }
-        // Re-apply the row's OWN state rule (line ~1516) rather than inventing a second one: an error dominates
-        // every other state there, so adding an error must move the state exactly as an error found in-loop would.
-        if (row.readiness.issues.some((i) => i.severity === 'error')) row.readiness.state = 'errors'
-        else if (row.readiness.state === 'ready' && row.readiness.issues.length > 0) row.readiness.state = 'missing'
-      }
-    }
+      })
 
-    // P1 (report 5 I-1) — eBay takes one value per listing for an item specific that is not an axis: every row shows the
-    // value eBay receives (`ebay-listing-level.ts`). After the theme cells, which read the rows' own values as candidates.
-    if (coordinate?.channel === 'EBAY' && exclusionKnown && !input.rowOwnValues) {
-      const { showEbayListingLevel } = await import('./ebay-listing-level.js')
-      showEbayListingLevel({ rows, columns, label: coordinate.label, groups: projections.map(group => ({ aliasKey: group.id ?? '', axes: cells.get(group.id ?? '')?.axes,
-        familyAxes: root.variationAxes, includedIds: new Set(children.filter(child => { const own = listingByRow.get(`${child.id}:${group.id ?? ''}`); return !!own && !excluded.has(own.id) }).map(child => child.id)) })) })
+      const cells = await buildVariationThemeCells({
+        coordinate: coordinate ? { channel: coordinate.channel, marketplace: coordinate.marketplace, label: coordinate.label } : null,
+        market,
+        accountId: context?.connectionId ?? null,
+        columns,
+        family: {
+          rootId,
+          familyAxes: Array.isArray(root.variationAxes) ? root.variationAxes : [],
+          productVersion: root.version ?? 1,
+          productTheme: root.variationTheme ?? null,
+          productType: root.productType ?? null,
+          childIds: children.map((c) => c.id),
+          ...(variants ? { variants } : {}),
+        },
+        parentListings,
+        readMarketplaceMapping,
+        categoriesByAlias: coordinate ? new Map([...parentListings].map(([alias, listing]) => [alias, categoryForListing(context?.defaults[rootId], coordinate.channel, listing?.platformAttributes).channelCategoryId])) : undefined,
+        variantsByAlias: !exclusionKnown ? undefined : new Map(projections.map(group => [group.id ?? '', children.map(child => {
+          const own = coordinate ? listingByRow.get(`${child.id}:${group.id ?? ''}`) ?? null : null
+          return { id: child.id, sku: child.sku, included: coordinate ? !!own && !excluded.has(own.id) : true, axisValues: valuesFor(child, group.id ?? '') }
+        })])),
+      })
+
+      for (const row of rows) {
+        const parentRow = row.parentId === null
+        const cell = parentRow ? cells.get(row.aliasId ?? '') ?? null : null
+        const blocked = childVariationCell()
+        // ONE predicate: the same `resolveWriteRouting` every other cell uses, so the cell and the column cannot
+        // disagree about where this write lands (reference_write_predicate_must_match_its_readers).
+        const themeRouting = resolveWriteRouting(themeColumn, coordinate, row.aliasId ?? null)
+        row.values[VARIATION_THEME_KEY] = {
+          // The cell VALUE is the whole projection on a parent row, and `null` on a child — the renderer draws `—`.
+          value: (cell ?? null) as unknown as SheetCellValue['value'],
+          source: 'none',
+          layer: 'master',
+          pinned: !!cell && cell.source.kind === 'override',
+          follows: null,
+          editable: parentRow,
+          linkGroupId: null,
+          mapped: null,
+          writeField: themeRouting.writeField,
+          writeTarget: themeRouting.writeTarget,
+          writeVerb: themeRouting.writeVerb,
+          affectsAllChannels: themeRouting.affectsAllChannels,
+          writable: parentRow ? (cell?.writable ?? false) : false,
+          writeBlockedReason: parentRow ? (cell?.writeBlockedReason ?? null) : blocked.writeBlockedReason,
+        } as StudioCellValue
+        if (!parentRow) row.values[VARIATION_THEME_KEY].value = null
+        if (!parentRow) row.values[VARIATION_THEME_KEY].writeBlockedReason = VT_COPY.setOnParent
+
+        // VT.1 Phase 5 — the three variation readiness items, on the PARENT row where the structure lives. They ride
+        // the row's existing `readiness.issues`, which is what the alias summaries, the Needs-attention list and the
+        // catalogue filter already read: one vocabulary, no second channel. `scope-readiness.service.ts` is NOT
+        // touched - it reads only the materialized `ReadinessIndex` ("never construct a sheet here"), so emitting
+        // these from the sheet is the only place the facts exist without a new index column and its writer.
+        if (parentRow && cell) {
+          for (const item of variationReadinessItems(cell, coordinate?.label ?? 'Master')) {
+            row.readiness.issues.push({
+              key: VARIATION_THEME_KEY,
+              label: 'Variation theme',
+              message: item.message,
+              severity: item.severity === 'error' ? 'error' : 'warn',
+              // VT.1b — the FACT beside the sentence (LX.F's P2-14 field): `readiness-index.service.ts` carries it into
+              // `ReadinessIndex.missing[].kind`, which is what the catalogue's `variation-mapping:unset|collides` filter
+              // narrows on. A reader matching the message wording would go false the day the copy changes.
+              kind: item.kind,
+            })
+          }
+          // Re-apply the row's OWN state rule (line ~1516) rather than inventing a second one: an error dominates
+          // every other state there, so adding an error must move the state exactly as an error found in-loop would.
+          if (row.readiness.issues.some((i) => i.severity === 'error')) row.readiness.state = 'errors'
+          else if (row.readiness.state === 'ready' && row.readiness.issues.length > 0) row.readiness.state = 'missing'
+        }
+      }
+
+      // P1 (report 5 I-1) — eBay takes one value per listing for an item specific that is not an axis: every row shows the
+      // value eBay receives (`ebay-listing-level.ts`). After the theme cells, which read the rows' own values as candidates.
+      if (coordinate?.channel === 'EBAY' && exclusionKnown && !input.rowOwnValues) {
+        const { showEbayListingLevel } = await import('./ebay-listing-level.js')
+        showEbayListingLevel({ rows, columns, label: coordinate.label, groups: projections.map(group => ({ aliasKey: group.id ?? '', axes: cells.get(group.id ?? '')?.axes,
+          familyAxes: root.variationAxes, includedIds: new Set(children.filter(child => { const own = listingByRow.get(`${child.id}:${group.id ?? ''}`); return !!own && !excluded.has(own.id) }).map(child => child.id)) })) })
+      }
     }
   }
 
-  // ── 5c. the stock cells (and the Amazon ASIN) from ONE Matrix read of the family ──
+  /** Every row, family by family (for one family: the studio's rows). The steps below read the rows of every family. */
+  const rows = built.flatMap((b) => b.rows)
+
+  // ── 5c. the stock cells (and the Amazon ASIN): each family's Matrix cells (`attachStudioStock`) ──
   if (stock && coordinate && input.stockCells) {
-    phases.stock = (await stock.attachStudioStock({ rows, rootId: root.id, channel: coordinate.channel, marketplace: coordinate.marketplace, accountId: context?.connectionId ?? null,
+    phases.stock = (await stock.attachStudioStock({ families: built.map((b) => ({ rootId: b.rootId, rows: b.rows })), channel: coordinate.channel, marketplace: coordinate.marketplace, accountId: context?.connectionId ?? null,
       canEditPrice: input.canEditPrice !== false })).ms
     _pm += phases.stock // not counted again in the `rows` remainder
     // D2 = A — while Nexus sends a Shopify listing's quantity, Shopify's own inventory field is held, pointing to Qty (the
@@ -2057,24 +2154,29 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
     // readers that judge rows by their own values. An Inventory-model listing keeps condition and package per variation.
     if (!input.rowOwnValues) {
       const [{ holdEbayItemLevelOnVariations }, { usesEbayInventory }] = await Promise.all([import('./ebay-listing-level.js'), import('./ebay-listing-model.js')])
-      const inventoryAliases = new Set(projections.filter(group => usesEbayInventory({ listings: family.flatMap(product => {
-        const listing = listingByRow.get(`${product.id}:${group.id ?? ''}`)
-        return listing ? [listing] : []
-      }) })).map(group => group.id ?? ''))
-      holdEbayItemLevelOnVariations({ rows, columns, label: coordinate.label, inventoryAliases })
+      // Per family: a main row and its variations are one eBay listing, and the main row is the family's own.
+      for (const { family, projections, rows: familyRows } of built) {
+        const inventoryAliases = new Set(projections.filter(group => usesEbayInventory({ listings: family.flatMap(product => {
+          const listing = listingByRow.get(`${product.id}:${group.id ?? ''}`)
+          return listing ? [listing] : []
+        }) })).map(group => group.id ?? ''))
+        holdEbayItemLevelOnVariations({ rows: familyRows, columns, label: coordinate.label, inventoryAliases })
+      }
     }
     // Follow-up 2026-10-01 — Condition, policies, location… go to eBay once, from the main row: a variation row's own
     // value is never sent, so it names no issue there (the publish review judges them the same way).
-    judgeEbayItemLevelOnMainRow({ rows, columns, label: coordinate.label,
+    for (const { rows: familyRows } of built) judgeEbayItemLevelOnMainRow({ rows: familyRows, columns, label: coordinate.label,
       recount: (row, kept) => completenessFor(kept as SheetColumn[], { isParent: row.isParent, productType: row.productType, familyId: row.familyId }, row.values as Record<string, SheetCellValue>),
       restate: row => row.readiness.issues.some(issue => issue.severity === 'error') ? 'errors'
         : listedState(row.listing, coordinate.channel) ?? (!row.listing ? 'unlisted' : row.readiness.issues.length ? 'missing' : 'ready') })
+    // One read of the account for every family; it names its issues on each main row (a row without a parent).
     if (context?.connectionId) await addEbayPublishReadiness({ rows, columns, label: coordinate.label, market: coordinate.marketplace, accountId: context.connectionId })
   }
 
   // ── 6. alias group summaries ──────────────────────────────────────
   const itemLevelColumn = coordinate?.channel === 'EBAY' ? (await import('./ebay-publish-readiness.js')).isEbayItemLevelColumn : null
-  const aliases: AliasGroup[] = coordinate
+  /** One family's listing groups with their readiness, from that family's own rows. */
+  const summarise = (groups: ReturnType<typeof groupsOf>, rows: StudioRow[]): AliasGroup[] => coordinate
     ? groups.map((g) => {
         const mine = rows.filter((r) => r.aliasId === g.id)
         const errors = mine.reduce((n, r) => n + r.readiness.issues.filter((i) => i.severity === 'error').length, 0)
@@ -2156,11 +2258,12 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
   // P11 — computed once, here, because it is the only place that knows BOTH
   // the column set and the family. `buildAxes` pairs each axis with the KEY its
   // values are actually stored under; the labels never enter the comparison.
-  const familyAxes = buildAxes(
+  const familyAxes = (root: (typeof families)[number]['root'], rows: StudioRow[]) => buildAxes(
     (root.variationAxes as string[]) ?? [],
     rows.filter((r) => !r.isParent).map((r) => r.axisValues),
   )
-  const axisKeys = new Set((root.variationAxes ?? []).map(canonicalVariantAxis))
+  // A column is an axis when it is one of a family's axes; with many families on one sheet, of any of them.
+  const axisKeys = new Set(families.flatMap(({ root }) => (root.variationAxes ?? []).map(canonicalVariantAxis)))
 
   const columnsWithRouting = columns.map((col) => ({
     ...col,
@@ -2197,22 +2300,25 @@ async function studioSheetRead(input: GetStudioSheetInput): Promise<StudioSheet>
 
   return {
     scope,
-    family: {
-      id: root.id,
-      sku: root.sku,
-      name: root.name ?? null,
-      productType: root.productType ?? null,
-      variationAxes: (root.variationAxes as string[]) ?? [],
-      axes: familyAxes,
-    },
     // The relationship columns join the sheet's groups too (Offer Identity, on every sheet), and so do the stock columns
     // (Amazon sheet gaps): Mode / Qty / Buffer (`master:inventory`) land in Offer, the ASIN (`master:identifiers`) in Offer Identity.
     ...groupSheetColumns(
       [...relationshipColumns.map(col => ({ ...col, ...resolveWriteRouting(col, coordinate, null), writable: false, affectsAllChannels: false, writeBlockedReason: col.helpText, formulaWritable: false, axis: false })), ...columnsWithRouting,
         ...(stock && coordinate ? stock.studioStockSheetColumns(coordinate.channel) : [])],
       coordinate?.channel),
-    aliases,
-    rows,
+    families: built.map(({ root, groups, rows: familyRows }) => ({
+      family: {
+        id: root.id,
+        sku: root.sku,
+        name: root.name ?? null,
+        productType: root.productType ?? null,
+        variationAxes: (root.variationAxes as string[]) ?? [],
+        axes: familyAxes(root, familyRows),
+      },
+      aliases: summarise(groups, familyRows),
+      rows: familyRows,
+    })),
+    missingRootIds,
     // D14.3 — counts are SERVER-STATED. A client deriving them from the rows it
     // was sent would be counting a page and calling it a total (#357).
     //
