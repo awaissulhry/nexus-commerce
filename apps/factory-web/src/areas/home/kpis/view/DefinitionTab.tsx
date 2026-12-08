@@ -223,11 +223,13 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
                 {
                   label: current ? periodText(current, t, locale) : t('now.current'),
                   value: text ?? problemText(problem ?? { key: 'problem.NO_VALUE' }, t),
+                  // gh-b-33 (V02-P08): a value that says its problem ("Not built yet: the figures come with the next rebuild") is not
+                  // said again under it ("Not built yet").
                   hint: value.asOf ? (
                     <>
                       {t('now.asOf')} <AsOf at={value.asOf} now={model.now} />
                     </>
-                  ) : (
+                  ) : problem ? undefined : (
                     t('now.neverBuilt')
                   ),
                   ...(change ? { delta: { value: change, tone: 'neutral' as const } } : {}),
@@ -237,7 +239,9 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
             />
             {value.stale && <p className="fw-kpilib-muted">{t('now.stale')}</p>}
             {value.live && <p className="fw-kpilib-muted">{t('now.live')}</p>}
-            {value.missingDays > 0 && <p className="fw-kpilib-muted">{t('now.missingDays', { count: value.missingDays })}</p>}
+            {/* gh-b-33 (V02-P08): nothing built yet says so above; the days not built (the API counts them over the 12 periods it
+                reads: "341 days of the period") only beside a value. */}
+            {value.missingDays > 0 && problem?.key !== 'problem.NOT_BUILT' && <p className="fw-kpilib-muted">{t('now.missingDays', { count: value.missingDays })}</p>}
             {value.converted.length > 0 && <p className="fw-kpilib-muted">{t('now.converted', { currencies: value.converted.join(', ') })}</p>}
             {periods.length > 1 && !problem && (
               <div className="fw-kpilib-spark">
