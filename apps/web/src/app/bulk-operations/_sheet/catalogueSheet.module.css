@@ -1,0 +1,7 @@
+/* The bulk sheet's own layout bits (the parts are the design system's). The empty sheet's two links side by side. */
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--nds-space-8);
+}

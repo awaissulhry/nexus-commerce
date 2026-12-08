@@ -25,7 +25,7 @@ import { decodeSheetCells } from '@nexus/shared/sheet-cell-wire'
 import { adaptLegacySheet, type LegacySheetPage } from './adaptLegacy'
 import { recoverSheetRow } from '../sheetRecovery'
 import { commitMasterRow } from './masterWrite'
-import { runBulkOperation, type BulkSend } from '@/design-system/grid/sheet/sheetOperation'
+import { runBulkOperation, type BulkSavePost, type BulkSend } from '@/design-system/grid/sheet/sheetOperation'
 import { postBulkSave } from '../bulkOperation'
 import { preserveContentVersions } from '../contentVersions'
 import { readAgainOverRefused, rememberReadCells } from '@/design-system/grid/sheet/sheetStamps'
@@ -57,6 +57,12 @@ interface MasterSheetOptionsBase {
   onRefused?: (refusals: ReadonlyArray<{ rowId: string; colId: string; reason?: string }>) => void
   /** S11 — the server renamed product SKUs in a save, and says what each rename did on the channels (`skuRenames[]`). */
   onSkuRenames?: (renames: SkuRename[]) => void
+  /**
+   * The sender of one sheet operation (Bulk operations, 2026-12-08). The studio passes none: `postBulkSave`, byte for byte
+   * as before. A host with its own rules for the save passes its own (the bulk page: `startDrafts: false`, whole families
+   * of at most 25 products per request, the counts of what was sent). Read when an operation leaves, like every option here.
+   */
+  post?: BulkSavePost
 }
 
 /**
@@ -173,7 +179,7 @@ export function useMasterSheet<S extends SheetReadData = StudioSheet>(opts: UseM
         commit,
         // A fill, a paste, an undo — every row it changed leaves as ONE request (measured 2026-09-29 on the channel
         // scope: one request per row made 224 of 250 rows fail or go unconfirmed; this scope sent the same shape).
-        commitBatch: (requests) => runBulkOperation(requests, commit, { post: postBulkSave, retrySignal: writer.retrySignal }),
+        commitBatch: (requests) => runBulkOperation(requests, commit, { post: optsRef.current.post ?? postBulkSave, retrySignal: writer.retrySignal }),
         // ONE read for every row a lost answer left unknown, for the reason `readBack` below reads quietly.
         readBackBatch: async (requests) => {
           const url = readBackUrl(requests)
