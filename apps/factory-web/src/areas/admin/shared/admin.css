@@ -227,6 +227,12 @@
   gap: var(--nds-space-12);
 }
 
+/* gh-b-33 (V01-P06): switches in a row of the whole form (a company's "Sole shareholder", "In liquidation") stay beside their
+   words, as in a field's width; they sat at the far edge, ~1 250 px away, at 1440. */
+.fw-adm-toggles.fw-adm-form-wide .fw-adm-toggle-row {
+  max-width: 360px;
+}
+
 .fw-adm-guards {
   display: flex;
   flex-direction: column;
@@ -234,6 +240,19 @@
   margin: var(--nds-space-8) 0 0;
   padding: 0;
   list-style: none;
+}
+
+/* gh-b-33 (V01-P19): a role's areas ("People: 7 of 7 actions", 30+ lines) in columns across the card, not one narrow column. */
+.fw-adm-guards.fw-adm-areas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--nds-space-4) var(--nds-space-24);
+  margin: 0;
+}
+
+.fw-adm-role-plain > p,
+.fw-adm-role-plain > ul {
+  margin: 0;
 }
 
 /* owr-b-95: a one-time link to give by hand (mail off): the link, read-only, beside its Copy button. */

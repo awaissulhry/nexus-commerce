@@ -192,23 +192,27 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
   ) : undefined
 
   const own: ListKey[] = office ? (model.can.invite ? [{ keys: ['c'], does: t('users.invite.action') }] : []) : model.can.manageWorkers ? [{ keys: ['c'], does: t('users.addWorker') }] : []
+  const audiences = [
+    ...(model.can.viewUsers ? [{ value: 'office', label: model.users.items ? t('users.audience.officeCount', { count: model.users.items.filter((user) => user.status !== 'DEACTIVATED').length }) : t('users.audience.office') }] : []),
+    ...(model.can.viewWorkers ? [{ value: 'floor', label: model.workers.items ? t('users.audience.floorCount', { count: model.workers.items.filter((worker) => worker.status === 'ACTIVE').length }) : t('users.audience.floor') }] : []),
+    // B-W2b-180: "Partners (n)" — the people of the partner organisations (GET /partners counts).
+    ...(model.partners ? [{ value: 'partners', label: partnersCount(model.partners) === null ? t('users.audience.partners') : t('users.audience.partnersCount', { count: partnersCount(model.partners)! }) }] : []),
+  ]
   const tools = (
     <>
-      <SegmentedControl
-        ariaLabel={t('users.audience.label')}
-        size="sm"
-        value={model.audience}
-        onChange={(value) => {
-          setSelected([])
-          actions?.onAudience?.(value as Audience)
-        }}
-        options={[
-          ...(model.can.viewUsers ? [{ value: 'office', label: model.users.items ? t('users.audience.officeCount', { count: model.users.items.filter((user) => user.status !== 'DEACTIVATED').length }) : t('users.audience.office') }] : []),
-          ...(model.can.viewWorkers ? [{ value: 'floor', label: model.workers.items ? t('users.audience.floorCount', { count: model.workers.items.filter((worker) => worker.status === 'ACTIVE').length }) : t('users.audience.floor') }] : []),
-          // B-W2b-180: "Partners (n)" — the people of the partner organisations (GET /partners counts).
-          ...(model.partners ? [{ value: 'partners', label: partnersCount(model.partners) === null ? t('users.audience.partners') : t('users.audience.partnersCount', { count: partnersCount(model.partners)! }) }] : []),
-        ]}
-      />
+      {/* gh-b-33 (V01-P21): a person who may see none of the three lists gets no switch (it drew an empty grey pill). */}
+      {audiences.length > 0 && (
+        <SegmentedControl
+          ariaLabel={t('users.audience.label')}
+          size="sm"
+          value={model.audience}
+          onChange={(value) => {
+            setSelected([])
+            actions?.onAudience?.(value as Audience)
+          }}
+          options={audiences}
+        />
+      )}
       {model.tile && (
         <span className="fw-adm-tags">
           <Tag tone="info">{t('users.filtered', { tile: t(`users.tile.${model.tile}`) })}</Tag>

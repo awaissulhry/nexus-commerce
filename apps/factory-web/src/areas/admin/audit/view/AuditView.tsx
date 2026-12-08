@@ -88,10 +88,14 @@ function useWords() {
   /** Whether this page has words of its own for the action (else "changed", with the code shown beside it). */
   const knows = (entry: Pick<AuditEntry, 'action'>) => t(didKey(entry.action)) !== didKey(entry.action)
   const did = (entry: Pick<AuditEntry, 'action'>) => (knows(entry) ? t(didKey(entry.action)) : t('audit.did.other'))
+  // gh-b-33 (V01-P03): a record type with no words of its own is said in words too ("EmailOutbound" → "Email outbound"), never
+  // as the code's name.
   const type = (recordType: string) => {
     const key = typeKey(recordType)
     const text = t(key)
-    return text === key ? recordType : text
+    if (text !== key) return text
+    const words = fieldWords(recordType)
+    return words.charAt(0).toUpperCase() + words.slice(1)
   }
   const field = (name: string) => {
     const key = fieldKey(name)
