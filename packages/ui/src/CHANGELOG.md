@@ -23,6 +23,26 @@ The shell parts the Bulk operations area needs before its pages (DS gaps of its 
   pinned (the toggle right before the title, board Kit-BulkNav). No page did before, so none changes.
 - Catalog: "Breadcrumbs · the trail above a page title" (`BreadcrumbsExample`).
 
+## The product sheet moves into the design system: `SheetSurface`, its toolbar, its states and its filter chips (Bulk operations DS-1) — 2026-12-08
+
+The product studio's Information sheet renderer and its parts move from `apps/web/…/_studio/sheet/` into `grid/sheet/`, so
+the studio and the coming Bulk operations page render the same component. Exported from `grid` (`@/design-system/grid`).
+No change on screen: a markup test of the studio surface (Shared product, a channel, loading, held, failed) was saved
+before the move and passes after it, byte for byte.
+- **`SheetSurface`** (was the studio's `ProductSheetSurface`) with **`SheetSurfaceModel<Row, Page>`** (contract C1; was
+  `ProductSheetModel`). The surface no longer reads the studio's contexts: the host fills four model fields — `chips`
+  (`{ list, activeId, onToggle }`, the Rows ▾ filters), `languagesView` (the language filters lead Rows ▾), `drawer`
+  (a node or `null`; the channel scope draws it beside the grid) and `footerNote` (a node; the studio passes its
+  `SheetFooterNote`). `columns` is typed by **`SheetSurfaceColumns<Page>`**, what the surface reads from the host's column
+  state (the studio's `useSheetColumns` fills it).
+- **`SheetToolbar`** (+ `AbsentControl`), **`SheetLoadError`**, **`SHEET_STATE_OVERLAYS`** / **`sheetEmptyState`**,
+  **`createSheetSaveStatusStore`** / `sameStatus`, the **`ViewChip`** shapes and helpers (`isViewChipVisible`,
+  `viewChipCountLabel`, `viewChipSummary`, `viewChipIsAlarm`, …) and **`languageChips`** / `orderLanguageChips` — moved
+  unchanged.
+- CSS: `grid/sheet/sheet-surface.css` holds the held-languages rule (`.nds-sheet-hold`) and the channel body
+  (`.cs-sheet-body`, the class name kept so the markup stays the same). The studio keeps its dialog rules.
+- The factory does not use these parts.
+
 ## The last kit faults — a bar's name in two lines, a card number kept whole, a wide board that says it scrolls, one focus ring on the code, the grid's tick boxes (glitch hunt gh-b-44) — 2026-12-08
 
 Five faults of the factory's visual review fixed in the shared parts (rows V12-P04#3, V12-P16#1, V12-P16#2, V13-P40#1 and

@@ -207,7 +207,6 @@ export async function parseZipUpload(
       dimHeight: true,
       dimUnit: true,
       status: true,
-      fulfillmentChannel: true,
       productType: true,
       categoryAttributes: true,
     },

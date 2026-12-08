@@ -1,0 +1,260 @@
+[
+  [
+    {
+      "id": "h-builtin",
+      "label": "Built-in views",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "preset:all",
+      "label": "All attributes (0)",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "preset:required",
+      "label": "Required (0)",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "my-layout",
+      "label": "My layout (9)",
+      "description": null,
+      "title": "Your own arrangement for this scope — what Customise columns saves",
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "h-mine",
+      "label": "My views",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "v1",
+      "label": "Prices (12) ✓",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "sep-1",
+      "label": null,
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": true
+    },
+    {
+      "id": "save-new",
+      "label": "Save as view…",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "sep-active",
+      "label": null,
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": true
+    },
+    {
+      "id": "h-active",
+      "label": "View <span class=\"nds-menu-heading-name\">“Prices”</span>",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "update",
+      "label": "Update “Prices”",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "rename",
+      "label": "Rename…",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "duplicate",
+      "label": "Duplicate…",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "default",
+      "label": "Make default",
+      "description": null,
+      "title": "This scope lands on this view instead of all attributes",
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "delete",
+      "label": "Delete…",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "sep-end",
+      "label": null,
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": true
+    },
+    {
+      "id": "customise",
+      "label": "Customise columns…",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    }
+  ],
+  [
+    {
+      "id": "filter:all",
+      "label": "All rows",
+      "description": "No filter — every row of this sheet",
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "sep-filters",
+      "label": null,
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": true
+    },
+    {
+      "id": "filter:needs-translation",
+      "label": "Needs translation · 0 cells",
+      "description": null,
+      "title": "0 affected cells across 0 columns and 0 rows",
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "filter:ai-drafts",
+      "label": "AI drafts",
+      "description": "Not counted yet",
+      "title": "Not counted yet",
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "filter:missing-required",
+      "label": "Missing required · 3 cells ✓",
+      "description": "3 affected cells across 2 columns and 2 rows",
+      "title": "3 affected cells across 2 columns and 2 rows",
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "sep-narrow",
+      "label": null,
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": true
+    },
+    {
+      "id": "filter:narrow",
+      "label": "Only columns with matches",
+      "description": "The columns without a match are hidden while this filter is on",
+      "title": null,
+      "disabled": false,
+      "checked": true,
+      "separator": false
+    }
+  ],
+  [
+    {
+      "id": "absent-import",
+      "label": "import — unavailable",
+      "description": "Import works on the Shared product.",
+      "title": null,
+      "disabled": true,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "formula-history",
+      "label": "Formula history…",
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "sep-overflow",
+      "label": null,
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": true
+    },
+    {
+      "id": "reload",
+      "label": "Reload",
+      "description": "Re-read this sheet from the server",
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": false
+    }
+  ]
+]

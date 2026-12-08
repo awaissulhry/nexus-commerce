@@ -743,7 +743,7 @@ describe('owr-buildc-f12 — the add row’s pickers (walk W18; prototype sheet.
     expect(html.match(/fw-agr-pick-product/g)?.length).toBe(1)
     // the second product picked: its name is the title
     const second = productCell(context('office', OFFICE, EMPTY_SHEET, { pick: { styleId: 'st-jacket', materialValueId: 'mv-cowhide' } }), rowOf(EMPTY_SHEET, 0))
-    expect(second).toContain('title="Jacket"')
+    expect(second).toContain('title="JACKET · Jacket"') // owr-s4-ns-16b (pin moved): the code before the name, as the saved row's title
     // nothing to pick: the words of "—" stay its title (K9)
     const none = productCell(context('office', OFFICE, { ...EMPTY_SHEET, choices: [] }), rowOf({ ...EMPTY_SHEET, choices: [] }, 0))
     expect(none).toContain('title="No product to add."')
@@ -758,5 +758,38 @@ describe('owr-buildc-f12 — the add row’s pickers (walk W18; prototype sheet.
     const product = ruleOf('.fw-agr-add .nds-select:has(> .fw-agr-pick-product)')
     expect(product).toContain('flex: 1 1 auto;')
     expect(product).toContain('max-width: none;')
+  })
+})
+
+describe('owr-s4-ns-16b — two products of one name are told apart in the add row (no-stops 16-b; walk W18)', () => {
+  const twins: AgreedSheet = {
+    ...EMPTY_SHEET,
+    choices: [
+      { styleId: 'st-a', product: 'Race suit', productCode: 'RS-01', materialValueId: 'mv-cowhide', material: 'Cowhide' },
+      { styleId: 'st-b', product: 'race  suit ', productCode: 'RS-02', materialValueId: 'mv-cowhide', material: 'Cowhide' },
+      { styleId: 'st-c', product: 'Gloves', productCode: 'GL-01', materialValueId: 'mv-kangaroo', material: 'Kangaroo' },
+      { styleId: 'st-d', product: 'TEE-09', productCode: 'TEE-09', materialValueId: null, material: null },
+      { styleId: 'st-e', product: 'Hoodie', materialValueId: null, material: null },
+    ],
+  }
+
+  it('says the code in the option only when another product has the same name (case and spaces aside); the title always says it', () => {
+    expect(productChoicesOf(twins.choices).map((choice) => [choice.words, choice.title])).toEqual([
+      ['Race suit · RS-01', 'RS-01 · Race suit'],
+      ['race  suit  · RS-02', 'RS-02 · race  suit '],
+      ['Gloves', 'GL-01 · Gloves'],
+      ['TEE-09', 'TEE-09'], // a product named by its code never says it twice
+      ['Hoodie', 'Hoodie'], // an answer without the code reads as before
+    ])
+    // the design's short words stay short: no product of the seed shares a name
+    expect(productChoicesOf(SEED_SHEET.choices).map((choice) => choice.words)).toEqual(['Race suit', 'Jacket', 'Gloves', 'Hoodie'])
+  })
+
+  it('draws the options with the code and the picked one’s title "code · name"', () => {
+    const html = productCell(context('office', OFFICE, twins, { pick: { styleId: 'st-b', materialValueId: 'mv-cowhide' } }), rowOf(twins, 0))
+    expect(html).toContain('>Race suit · RS-01</option>')
+    expect(html).toContain('>race  suit  · RS-02</option>')
+    expect(html).toContain('>Gloves</option>')
+    expect(html).toContain('title="RS-02 · race  suit "')
   })
 })

@@ -122,7 +122,9 @@ const PRICING_FIELDS: FieldDefinition[] = [
 const INVENTORY_FIELDS: FieldDefinition[] = [
   { id: 'totalStock', label: sheetName('totalStock', 'shared')!, type: 'number', category: 'inventory', editable: true, width: 90 },
   { id: 'lowStockThreshold', label: sheetName('lowStockThreshold', 'shared')!, type: 'number', category: 'inventory', editable: true, width: 110 },
-  { id: 'fulfillmentChannel', label: 'Fulfillment', type: 'select', options: ['FBA', 'FBM'], category: 'inventory', editable: true, width: 100 },
+  // SAFE-1 (Bulk Operations, 2026-12-08) — read-only: fulfilment is never bulk-written (CSV / ZIP upload, bulk grids);
+  // FBA ⇄ FBM is the Matrix's confirmed Set fulfilment… action.
+  { id: 'fulfillmentChannel', label: 'Fulfillment', type: 'select', options: ['FBA', 'FBM'], category: 'inventory', editable: false, width: 100, helpText: 'Read-only here; change fulfilment with the Matrix\'s Set fulfilment… action' },
   { id: 'shippingTemplate', label: sheetName('shippingTemplate', 'shared')!, type: 'text', category: 'inventory', editable: false, width: 160 },
 ]
 
