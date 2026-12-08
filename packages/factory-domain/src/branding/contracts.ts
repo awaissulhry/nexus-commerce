@@ -85,7 +85,8 @@ const legalBlock = output({ name: z.string(), lines: z.array(z.string()) })
  * B-W2b-164 (design portal.signin): GET /branding/portal-sign-in — the portal's sign-in page by its address (the tenant's
  * slug and the company's code, as the invitation mail names them) or by the company's id (the mailed link's token names
  * it): whose portal it is (`tenant` + `company.code` are what POST /portal/signin/start takes), its branding, whom to ask
- * (the company's default conversation address) and the legal block of the help foot. Public facts only.
+ * (the company's default conversation address; null when it is a no-reply address, glitch hunt V13-P40#3) and the legal
+ * block of the help foot. Public facts only.
  */
 export const portalSignInHead = output({
   tenant: z.string(),

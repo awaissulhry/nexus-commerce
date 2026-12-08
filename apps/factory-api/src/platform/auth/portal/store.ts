@@ -6,6 +6,7 @@ import { portalAbsoluteExpiryAt, portalIdleExpiryAt } from '@nexus/factory-domai
 import { deviceOf, type SessionPlace } from '@nexus/factory-domain/auth/sessions/device'
 import { sessionLengthsMs } from '@nexus/factory-domain/auth/sessions/lengths'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { isNoReplyAddress } from '@nexus/factory-domain/email/rules'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 import { portalTermsInForce } from './terms'
@@ -55,14 +56,17 @@ export const companyById = async (client: Reader, id: string): Promise<PortalCom
   return row ? companyView(row) : null
 }
 
-/** Whom a refused partner contacts: the company with its default conversation address, else its name. */
+/**
+ * Whom a refused partner contacts: the company with its default conversation address, else its name. Glitch hunt
+ * V13-P40#3: a no-reply address is nobody to write to — the name alone then.
+ */
 export async function contactOf(client: Reader, company: PortalCompany): Promise<string> {
   const identity = await client.emailIdentity.findFirst({
     where: { companyId: company.id, kind: 'CONVERSATION', status: 'ACTIVE', isDefault: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: { fromAddress: true },
   })
-  return identity ? `${company.name} (${identity.fromAddress})` : company.name
+  return identity && !isNoReplyAddress(identity.fromAddress) ? `${company.name} (${identity.fromAddress})` : company.name
 }
 
 export const PARTNER_USER = {
