@@ -1,0 +1,113 @@
+/**
+ * Bulk operations › Edit in bulk — the page's state in its address (contract C5, `docs/bulk-operations/BUILD-SPEC.md`):
+ *
+ *   /bulk-operations?scope=master|EBAY:IT[:accountId]&market=IT&locale=it&page=1&limit=25&q=…&status=…&types=…&brands=…&listed=…
+ *
+ * Pure (no React, no window): the tests import it in Node. The page writes it back with `replaceState` (no reload). A
+ * change of scope, page, search or a filter gives the sheet a new key (`bulkOpsSheetKey`), so the sheet starts again
+ * and its undo history resets, as the studio's does when its scope changes.
+ *
+ * An old link keeps working: `?channel=amazon|ebay&marketplace=IT` (the flat-file host's address) names that channel view,
+ * `productType=` the product type filter.
+ */
+import { DEFAULT_FAMILY_PAGE_SIZE, FAMILY_PAGE_SIZES } from '@/design-system/grid/sheet/sheetPagerModel'
+
+export type BulkOpsScope =
+  | { kind: 'master' }
+  | { kind: 'channel'; channel: string; market: string; accountId: string | null }
+
+export const PRODUCT_STATUSES = ['ACTIVE', 'DRAFT', 'INACTIVE'] as const
+export type ProductStatusFilter = (typeof PRODUCT_STATUSES)[number]
+
+export interface BulkOpsQuery {
+  scope: BulkOpsScope
+  /** The Shared product's market (its prices and its default language); `null` = the page chooses (the last one used). */
+  market: string | null
+  /** The content language; `null` = the business's source language. */
+  locale: string | null
+  /** 1 and up. */
+  page: number
+  /** Families per page: one of the DS family pager's sizes (10 · 25 · 50 · 100). */
+  limit: number
+  /** Server search: a family by its root's or a variation's SKU, name, GTIN or EAN. */
+  q: string
+  status: ProductStatusFilter | null
+  types: string[]
+  brands: string[]
+  listed: 'yes' | 'no' | null
+}
+
+export const DEFAULT_BULK_OPS_QUERY: BulkOpsQuery = {
+  scope: { kind: 'master' }, market: null, locale: null, page: 1, limit: DEFAULT_FAMILY_PAGE_SIZE,
+  q: '', status: null, types: [], brands: [], listed: null,
+}
+
+const MARKET = /^[A-Z]{2,8}$/
+const CHANNEL = /^[A-Z_]{2,20}$/
+const LOCALE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/
+
+const list = (value: string | null): string[] => [...new Set((value ?? '').split(',').map((part) => part.trim()).filter(Boolean))]
+const upper = (value: string | null | undefined) => (value ?? '').trim().toUpperCase()
+
+function parseScope(params: URLSearchParams): BulkOpsScope {
+  const scope = params.get('scope')
+  if (scope && scope.toLowerCase() !== 'master') {
+    const [channel, market, ...account] = scope.split(':')
+    const accountId = account.join(':').trim()
+    if (CHANNEL.test(upper(channel)) && MARKET.test(upper(market))) return { kind: 'channel', channel: upper(channel), market: upper(market), accountId: accountId || null }
+    return { kind: 'master' }
+  }
+  if (scope) return { kind: 'master' }
+  // The old flat-file address: `?channel=amazon&marketplace=IT`.
+  const channel = upper(params.get('channel'))
+  const market = upper(params.get('marketplace'))
+  if (CHANNEL.test(channel) && MARKET.test(market)) return { kind: 'channel', channel, market, accountId: null }
+  return { kind: 'master' }
+}
+
+export function parseBulkOpsQuery(params: URLSearchParams): BulkOpsQuery {
+  const page = Number(params.get('page'))
+  const limit = Number(params.get('limit'))
+  const market = upper(params.get('market'))
+  const locale = (params.get('locale') ?? '').trim().toLowerCase()
+  const status = upper(params.get('status'))
+  const listed = params.get('listed')
+  return {
+    scope: parseScope(params),
+    market: MARKET.test(market) ? market : null,
+    locale: LOCALE.test(locale) ? locale : null,
+    page: Number.isInteger(page) && page >= 1 ? page : 1,
+    limit: (FAMILY_PAGE_SIZES as readonly number[]).includes(limit) ? limit : DEFAULT_FAMILY_PAGE_SIZE,
+    q: (params.get('q') ?? '').trim(),
+    status: (PRODUCT_STATUSES as readonly string[]).includes(status) ? (status as ProductStatusFilter) : null,
+    types: list(params.get('types') ?? params.get('productType')),
+    brands: list(params.get('brands')),
+    listed: listed === 'yes' || listed === 'no' ? listed : null,
+  }
+}
+
+/** The address of a state: only what differs from the default, in a fixed order (so one state has one address). */
+export function serializeBulkOpsQuery(query: BulkOpsQuery): string {
+  const params = new URLSearchParams()
+  if (query.scope.kind === 'channel') params.set('scope', [query.scope.channel, query.scope.market, ...(query.scope.accountId ? [query.scope.accountId] : [])].join(':'))
+  if (query.market) params.set('market', query.market)
+  if (query.locale) params.set('locale', query.locale)
+  if (query.page > 1) params.set('page', String(query.page))
+  if (query.limit !== DEFAULT_FAMILY_PAGE_SIZE) params.set('limit', String(query.limit))
+  if (query.q) params.set('q', query.q)
+  if (query.status) params.set('status', query.status)
+  if (query.types.length) params.set('types', query.types.join(','))
+  if (query.brands.length) params.set('brands', query.brands.join(','))
+  if (query.listed) params.set('listed', query.listed)
+  return params.toString()
+}
+
+/** Everything that makes a new sheet: a change of any of these starts the sheet again (and resets its undo). */
+export function bulkOpsSheetKey(query: BulkOpsQuery, market: string, locale: string): string {
+  return JSON.stringify([query.scope, market, locale, query.page, query.limit, query.q, query.status, query.types, query.brands, query.listed])
+}
+
+/** A new search or filter starts on page 1: page 3 of the old result means nothing in the new one. */
+export function withFilters(query: BulkOpsQuery, patch: Partial<Pick<BulkOpsQuery, 'q' | 'status' | 'types' | 'brands' | 'listed'>>): BulkOpsQuery {
+  return { ...query, ...patch, page: 1 }
+}

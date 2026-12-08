@@ -1,7 +1,8 @@
 /*
  * The Bulk operations area (layout.tsx → every page in BulkOperationsFrame). AppShell gives this area the edge-to-edge
  * frame (`subheaderShell`), so the page room is set here, from the boards: the band of the subheader on top, then the
- * content with 54 px at the sides and the bottom (26 px on top; the sheet 24 px); a phone has 16 px (Grid-phone board).
+ * content with 54 px at the sides and the bottom (26 px on top); a phone has 16 px (Grid-phone board). The bulk sheet
+ * has none: it runs full width like the studio's sheet (Owner D15).
  * The area's base size is the DS one, so text a page's own CSS gives no size is not the browser's 16 px.
  */
 .shell {
@@ -41,19 +42,20 @@
   padding: var(--nds-space-26) calc(var(--nds-space-24) + var(--nds-space-30)) calc(var(--nds-space-24) + var(--nds-space-30));
 }
 
-/* The bulk sheet: 24 px top, and a column that fills the height (the sheet scrolls inside its own box). */
+/* The bulk sheet (Owner D15, 12-08, beats the boards): FULL WIDTH, exactly like the product studio's sheet — no space at
+   the sides or above, at every width (measured on the studio at 1440 and 390 px: the sheet runs from the rail to the
+   window's edge, right under the band). A column that fills the height: the sheet scrolls inside its own box. */
 .sheet {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: var(--nds-space-24) calc(var(--nds-space-24) + var(--nds-space-30)) calc(var(--nds-space-24) + var(--nds-space-30));
+  padding: 0;
 }
 
 @media (max-width: 719px) {
-  .content,
-  .sheet {
+  .content {
     padding: var(--nds-space-16) var(--nds-space-16) calc(var(--nds-space-24) + var(--nds-space-30));
   }
 }

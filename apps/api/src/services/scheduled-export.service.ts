@@ -295,7 +295,7 @@ export class ScheduledExportService {
 
   private async deliverWebhook(row: ScheduledExport, jobId: string): Promise<void> {
     if (!row.deliveryTarget) return
-    const dl = await this.exportService.download(jobId)
+    const dl = await this.exportService.download(jobId, null) // the system delivers; the file already follows its creator's rights
     if (!dl) return
     try {
       const res = await fetch(row.deliveryTarget, {

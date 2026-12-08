@@ -1,0 +1,22 @@
+/*
+ * Bulk operations › Edit in bulk — layout only (the parts are the design system's). The frame's sheet slot is a column
+ * that fills the height, full width like the studio's sheet (`bulk-operations-shell.module.css` `.sheet`, Owner D15);
+ * this page fills it: its page notes on top (they keep the band's inner edge), then the sheet's bounded box, which
+ * scrolls inside itself (plan D2).
+ */
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A page note above the sheet (a channel view not here yet, the markets read failed): the band's 16 px inner edge. */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}

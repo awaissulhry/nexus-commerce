@@ -104,7 +104,8 @@ export interface MasterSheetProps {
     locale: string;
     variationAxes?: string[];
 }
-function ProductCell(p: ICellRendererParams<StudioRow> & {
+/** The pinned Product cell of the Shared product sheet; Bulk operations draws its rows with it too (2026-12-08). */
+export function ProductCell(p: ICellRendererParams<StudioRow> & {
     secondaryRef?: {
         current: SecondaryPlan;
     };

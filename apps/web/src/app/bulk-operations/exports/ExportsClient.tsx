@@ -1,414 +1,183 @@
 'use client'
 
 /**
- * W9.3 — Export wizard UI.
- *
- * Top-half builder + bottom-half history. Builder lets the operator
- * pick name / format / target entity / columns / filter scope and
- * fire an export. History lists recent ExportJob rows with download
- * links + delete affordance.
+ * Bulk operations › Exports › Recent (EXP-1, board Exports-recent): the recent files in a grid card, newest first.
+ *   toolbar  the count · a search by name — or, while rows are ticked, "Delete N…" and Clear · how often the list
+ *            reads itself again
+ *   grid     ☐ · Name · What · Format · Rows · Made by · When · Status · Download + Delete… (exportColumns.tsx)
+ *   footer   "Showing 1–8 of 8"
+ *   note     cost columns follow the rights of the person who made the export; Delete is for good
+ * A failed read is a danger banner with Try again (the last good list stays), never an empty list.
  */
-
-import { useCallback, useEffect, useState } from 'react'
-import '@/design-system/styles/tokens.css'
-import '@/design-system/styles/components.css'
+import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { Info, Search, Trash2 } from 'lucide-react'
+import { Banner, Listbox, useActionConfirm, useToast } from '@/design-system/components'
 import {
-  AlertTriangle,
-  Download,
-  FileSpreadsheet,
-  History as HistoryIcon,
-  Play,
-  Trash2,
-} from 'lucide-react'
-import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
-import { useConfirm } from '@/components/ui/ConfirmProvider'
-import FreshnessIndicator from '@/components/filters/FreshnessIndicator'
-import { AutoRefreshSelect, GridToolbar } from '@/app/_shared/grid-lens'
-import { Listbox } from '@/design-system/components/Listbox'
-import { getBackendUrl } from '@/lib/backend-url'
-import { cn } from '@/lib/utils'
+  GridCard, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry,
+  type GridApi,
+} from '@/design-system/grid'
+import { Button, Input, Skeleton } from '@/design-system/primitives'
+import { EXPORT_COLUMNS, type ExportCellContext, type ExportCellHandlers } from './exportColumns'
+import { deleteExports, downloadExport, type ExportJobsState } from './exportsApi'
+import {
+  REFRESH_CHOICES, countWords, deleteLabel, deleteQuestion, deleteResultWords, downloadHeld, searchRows, type ExportJobRow,
+} from './exportsModel'
+import s from './exports.module.css'
 
-type Format = 'csv' | 'xlsx' | 'json' | 'pdf'
-
-interface ExportJob {
-  id: string
-  jobName: string
-  format: string
-  targetEntity: string
-  status: string
-  rowCount: number
-  bytes: number
-  errorMessage: string | null
-  createdAt: string
-  completedAt: string | null
+export interface ExportsClientProps {
+  jobs: ExportJobsState
+  /** Why this person may not delete (no export right), or null. */
+  deleteHeld: string | null
+  /** Open New export (the empty list's button). */
+  onNew: () => void
+  /** Why New export is held, or undefined. */
+  newHeld?: string
 }
 
-interface ColumnSpec {
-  id: string
-  label: string
-  format?: 'currency' | 'date' | 'number' | 'text'
-}
+export default function ExportsClient({ jobs, deleteHeld, onNew, newHeld }: ExportsClientProps) {
+  const { toast } = useToast()
+  const confirm = useActionConfirm()
+  const [search, setSearch] = useState('')
+  const [api, setApi] = useState<GridApi<ExportJobRow> | null>(null)
+  const [ticked, setTicked] = useState<ExportJobRow[]>([])
+  const [deleting, setDeleting] = useState(false)
 
-const PRODUCT_COLUMNS: ColumnSpec[] = [
-  { id: 'sku', label: 'SKU' },
-  { id: 'name', label: 'Name' },
-  { id: 'brand', label: 'Brand' },
-  { id: 'productType', label: 'Type' },
-  { id: 'status', label: 'Status' },
-  { id: 'basePrice', label: 'Base price', format: 'currency' },
-  { id: 'costPrice', label: 'Cost price', format: 'currency' },
-  { id: 'totalStock', label: 'Stock', format: 'number' },
-  { id: 'lowStockThreshold', label: 'Low-stock thresh', format: 'number' },
-  { id: 'amazonAsin', label: 'ASIN' },
-  { id: 'ean', label: 'EAN' },
-  { id: 'upc', label: 'UPC' },
-  { id: 'createdAt', label: 'Created', format: 'date' },
-  { id: 'updatedAt', label: 'Updated', format: 'date' },
-]
+  const all = jobs.rows
+  const rowData = useMemo(() => (all ? searchRows(all, search) : []), [all, search])
 
-const FORMAT_LABELS: Record<Format, string> = {
-  csv: 'CSV',
-  xlsx: 'Excel (XLSX)',
-  json: 'JSON',
-  pdf: 'PDF',
-}
+  const clear = useCallback(() => { if (api && !api.isDestroyed()) api.deselectAll() }, [api])
 
-function statusBadge(status: string) {
-  if (status === 'COMPLETED') return <Badge variant="success" size="sm">Completed</Badge>
-  if (status === 'FAILED') return <Badge variant="danger" size="sm">Failed</Badge>
-  if (status === 'RUNNING') return <Badge variant="info" size="sm">Running</Badge>
-  if (status === 'PENDING') return <Badge variant="default" size="sm">Pending</Badge>
-  return <Badge variant="default" size="sm">{status}</Badge>
-}
-
-function formatBytes(b: number): string {
-  if (b < 1024) return `${b} B`
-  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} kB`
-  return `${(b / 1024 / 1024).toFixed(1)} MB`
-}
-
-export default function ExportsClient() {
-  const confirm = useConfirm()
-  const [jobs, setJobs] = useState<ExportJob[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  // Builder state
-  const [jobName, setJobName] = useState<string>(
-    `Export ${new Date().toISOString().slice(0, 10)}`,
-  )
-  const [format, setFormat] = useState<Format>('csv')
-  const [pickedColumns, setPickedColumns] = useState<string[]>(
-    PRODUCT_COLUMNS.slice(0, 8).map((c) => c.id),
-  )
-  const [statusFilter, setStatusFilter] = useState<string>('')
-  const [brandFilter, setBrandFilter] = useState<string>('')
-  const [running, setRunning] = useState(false)
-  const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null)
-  const [autoRefreshMin, setAutoRefreshMin] = useState<0 | 5 | 15>(0)
-
-  const fetchJobs = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/export-jobs?limit=100`, {
-        cache: 'no-store',
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const j = await res.json()
-      setJobs(Array.isArray(j.jobs) ? j.jobs : [])
-      setError(null)
-      setLastFetchedAt(Date.now())
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    fetchJobs()
-  }, [fetchJobs])
-
-  const toggleColumn = (id: string) => {
-    setPickedColumns((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    )
-  }
-
-  const runExport = async () => {
-    if (pickedColumns.length === 0) {
-      setError('Pick at least one column')
-      return
-    }
-    setRunning(true)
-    setError(null)
-    try {
-      const filters: Record<string, unknown> = {}
-      if (statusFilter) filters.status = statusFilter
-      if (brandFilter) filters.brand = brandFilter
-      const columns = pickedColumns
-        .map((id) => PRODUCT_COLUMNS.find((c) => c.id === id))
-        .filter((c): c is ColumnSpec => !!c)
-      const res = await fetch(`${getBackendUrl()}/api/export-jobs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          jobName,
-          format,
-          targetEntity: 'product',
-          columns,
-          filters: Object.keys(filters).length > 0 ? filters : null,
-        }),
-      })
-      const j = await res.json()
-      if (!res.ok) throw new Error(j.error ?? `HTTP ${res.status}`)
-      // Auto-download once the job is COMPLETED. Server runs the
-      // export inline so the response carries the terminal status.
-      if (j.job?.id && j.job?.status === 'COMPLETED') {
-        window.location.href = `${getBackendUrl()}/api/export-jobs/${j.job.id}/download`
-      }
-      fetchJobs()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setRunning(false)
-    }
-  }
-
-  const deleteJob = async (job: ExportJob) => {
-    const ok = await confirm({
-      title: `Delete export "${job.jobName}"?`,
-      description: 'The artifact and its row are removed permanently.',
-      confirmLabel: 'Delete',
-      tone: 'danger',
-    })
+  const remove = useCallback(async (rows: readonly ExportJobRow[]) => {
+    if (rows.length === 0) return
+    const ok = await confirm.ask({ level: 'confirm', ...deleteQuestion(rows) })
     if (!ok) return
-    try {
-      const res = await fetch(
-        `${getBackendUrl()}/api/export-jobs/${job.id}`,
-        { method: 'DELETE' },
-      )
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.error ?? `HTTP ${res.status}`)
-      }
-      fetchJobs()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    }
+    setDeleting(true)
+    const { deleted, failed } = await deleteExports(rows.map((r) => r.id))
+    setDeleting(false)
+    const { words, tone } = deleteResultWords(deleted, failed)
+    toast(words, tone)
+    clear()
+    await jobs.refresh()
+  }, [confirm, toast, clear, jobs])
+
+  const download = useCallback(async (row: ExportJobRow) => {
+    if (downloadHeld(row)) return
+    const res = await downloadExport(row)
+    if ('error' in res) toast(res.error, 'danger')
+  }, [toast])
+
+  // The cells call the page through a ref that never changes identity (AG keeps its context object).
+  const handlers = useRef<ExportCellHandlers>({ download: () => {}, remove: () => {}, deleteHeld: null, now: new Date() })
+  handlers.current = {
+    download: (row) => { void download(row) },
+    remove: (row) => { void remove([row]) },
+    deleteHeld,
+    now: new Date(),
   }
+  const context = useMemo<ExportCellContext>(() => ({ get current() { return handlers.current } }), [])
+
+  const rowSelection = useMemo<NonNullable<ComponentProps<typeof NexusGrid<ExportJobRow>>['rowSelection']>>(() => ({
+    mode: 'multiRow', checkboxes: true, headerCheckbox: true, enableClickSelection: false,
+  }), [])
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false }), [])
+  const getRowId = useCallback((p: { data: ExportJobRow }) => p.data.id, [])
+  const onGridReady = useCallback((e: { api: GridApi<ExportJobRow> }) => setApi(e.api), [])
+  const onSelectionChanged = useCallback((e: { api: GridApi<ExportJobRow> }) => setTicked(e.api.getSelectedRows()), [])
+  const noRowsParams = useMemo(() => (search.trim()
+    ? { title: 'No export matches', message: 'Clear the search to see every export.', action: { label: 'Clear the search', onClick: () => setSearch('') } }
+    : {
+        title: 'No exports yet',
+        message: 'A file of products, listings or stock appears here once you make one.',
+        action: <Button size="sm" variant="primary" onClick={onNew} heldReason={newHeld}>New export</Button>,
+      }), [search, onNew, newHeld])
+
+  const shown = rowData.length
+  const held = deleting ? 'Deleting… this takes a few seconds.' : deleteHeld ?? undefined
 
   return (
-    <div className="px-3 md:px-6 space-y-4">
-      {error && (
-        <div className="text-base text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded px-3 py-2 inline-flex items-start gap-2">
-          <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
-          <div>{error}</div>
-        </div>
+    <>
+      {jobs.error && (
+        <Banner
+          tone="danger"
+          title={all ? 'The list could not be read again. It shows what was read last.' : 'The list of exports could not be read.'}
+          action={<Button size="sm" onClick={() => void jobs.refresh()} heldReason={jobs.loading ? 'Reading the list…' : undefined}>Try again</Button>}
+        >
+          {jobs.error}
+        </Banner>
       )}
 
-      {/* Builder */}
-      <div className="bg-white dark:bg-slate-900 border border-default dark:border-slate-800 rounded-lg p-4 space-y-3">
-        <div className="flex items-center gap-3">
-          <FileSpreadsheet className="w-5 h-5 text-tertiary dark:text-slate-500" />
-          <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100 flex-1">
-            New export
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <label className="block">
-            <span className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-0.5 block">
-              Name
+      {(all || !jobs.error) && (
+        <GridCard
+          toolbar={(
+            <GridToolbar
+              count={ticked.length > 0
+                ? <><b>{ticked.length.toLocaleString('en-US')}</b> selected</>
+                : all ? <><b>{shown.toLocaleString('en-US')}</b> {countWords(shown)}</> : '—'}
+              right={(
+                <Listbox
+                  size="sm"
+                  ariaLabel="Refresh the list"
+                  options={REFRESH_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
+                  value={String(jobs.everyMinutes)}
+                  onChange={(v) => jobs.setEveryMinutes(Number(v))}
+                  width={176}
+                />
+              )}
+            >
+              {ticked.length > 0 ? (
+                <GridSelectionActions>
+                  <Button size="sm" variant="danger-outline" aria-label={deleteLabel(ticked.length)} onClick={() => void remove(ticked)} heldReason={held}>
+                    <Trash2 size={13} aria-hidden /> <SelectionLabel>{deleteLabel(ticked.length)}</SelectionLabel>
+                  </Button>
+                  <Button size="sm" variant="link" onClick={clear}>Clear</Button>
+                </GridSelectionActions>
+              ) : (
+                <GridSearchSlot>
+                  <Input
+                    size="sm"
+                    leadingIcon={<Search size={13} aria-hidden />}
+                    placeholder="Export name…"
+                    aria-label="Search exports"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </GridSearchSlot>
+              )}
+            </GridToolbar>
+          )}
+          footer={all ? (
+            <span className={s.pagerWords}>
+              {shown === 0 ? 'Showing 0 of 0' : `Showing 1–${shown.toLocaleString('en-US')} of ${shown.toLocaleString('en-US')}`}
             </span>
-            <input
-              type="text"
-              value={jobName}
-              onChange={(e) => setJobName(e.target.value)}
-              className="w-full h-8 px-2 text-sm border border-default dark:border-slate-700 dark:bg-slate-900 rounded outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+          ) : undefined}
+        >
+          {!all ? (
+            <div className={s.pad}><Skeleton height={240} /></div>
+          ) : (
+            <NexusGrid<ExportJobRow>
+              domLayout="autoHeight"
+              rows="two-line"
+              rowData={rowData}
+              columnDefs={EXPORT_COLUMNS}
+              getRowId={getRowId}
+              context={context}
+              rowSelection={rowSelection}
+              selectionColumnDef={selectionColumnDef}
+              onGridReady={onGridReady}
+              onSelectionChanged={onSelectionChanged}
+              noRowsOverlayComponent={GridNoRowsOverlay}
+              noRowsOverlayComponentParams={noRowsParams}
             />
-          </label>
-          <label className="block">
-            <span className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-0.5 block">
-              Format
-            </span>
-            <Listbox
-              value={format}
-              onChange={(v) => setFormat(v as Format)}
-              ariaLabel="Format"
-              className="w-full"
-              options={(Object.keys(FORMAT_LABELS) as Format[]).map((f) => ({
-                value: f,
-                label: FORMAT_LABELS[f],
-              }))}
-            />
-          </label>
-          <div className="block">
-            <span className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-0.5 block">
-              Filters (Status / Brand)
-            </span>
-            <div className="flex gap-1">
-              <Listbox
-                value={statusFilter}
-                onChange={(v) => setStatusFilter(v)}
-                ariaLabel="Status filter"
-                className="flex-1"
-                options={[
-                  { value: '', label: 'All' },
-                  { value: 'ACTIVE', label: 'ACTIVE' },
-                  { value: 'DRAFT', label: 'DRAFT' },
-                  { value: 'INACTIVE', label: 'INACTIVE' },
-                ]}
-              />
-              <input
-                type="text"
-                value={brandFilter}
-                onChange={(e) => setBrandFilter(e.target.value)}
-                placeholder="brand"
-                className="flex-1 h-8 px-2 text-sm border border-default dark:border-slate-700 dark:bg-slate-900 rounded outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-        </div>
+          )}
+        </GridCard>
+      )}
 
-        <div className="border border-default dark:border-slate-800 rounded p-2">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">
-            Columns ({pickedColumns.length} / {PRODUCT_COLUMNS.length})
-          </div>
-          <div className="flex flex-wrap gap-1">
-            {PRODUCT_COLUMNS.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => toggleColumn(c.id)}
-                className={cn(
-                  'h-6 px-2 text-xs font-medium border rounded inline-flex items-center gap-1',
-                  pickedColumns.includes(c.id)
-                    ? 'bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-300'
-                    : 'bg-white border-default text-slate-600 hover:bg-slate-50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800',
-                )}
-              >
-                {pickedColumns.includes(c.id) && (
-                  <span className="text-blue-500 dark:text-blue-400">✓</span>
-                )}
-                {c.label}
-              </button>
-            ))}
-          </div>
-        </div>
+      <p className={s.note}>
+        <Info size={14} aria-hidden className={s.noteIcon} />
+        <span>Cost columns are in a file only when the person who made the export may see costs. Delete removes the file and its row for good.</span>
+      </p>
 
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={runExport}
-            disabled={running || pickedColumns.length === 0 || !jobName.trim()}
-            loading={running}
-          >
-            <Play className="w-3 h-3 mr-1" />
-            Run export
-          </Button>
-        </div>
-      </div>
-
-      {/* History */}
-      <GridToolbar
-        searchSlot={
-          <div className="text-sm font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
-            <HistoryIcon className="w-3.5 h-3.5" />
-            Recent exports
-          </div>
-        }
-        autoRefresh={
-          <AutoRefreshSelect
-            value={autoRefreshMin}
-            onChange={setAutoRefreshMin}
-            onTick={fetchJobs}
-          />
-        }
-        freshness={
-          <FreshnessIndicator
-            lastFetchedAt={lastFetchedAt}
-            onRefresh={fetchJobs}
-            loading={loading}
-          />
-        }
-      />
-      <div className="bg-white dark:bg-slate-900 border border-default dark:border-slate-800 rounded-lg overflow-hidden">
-        {jobs.length === 0 ? (
-          <div className="px-3 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
-            No exports yet. Pick columns above and hit Run export.
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-              <tr>
-                <th className="text-left px-3 py-2 font-medium">Name</th>
-                <th className="text-left px-3 py-2 font-medium">Format</th>
-                <th className="text-right px-3 py-2 font-medium">Rows</th>
-                <th className="text-right px-3 py-2 font-medium">Size</th>
-                <th className="text-left px-3 py-2 font-medium">Status</th>
-                <th className="text-left px-3 py-2 font-medium">When</th>
-                <th className="text-right px-3 py-2 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {jobs.map((j) => (
-                <tr key={j.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  <td className="px-3 py-2 max-w-[260px] truncate font-medium text-slate-800 dark:text-slate-200">
-                    {j.jobName}
-                    {j.errorMessage && (
-                      <div
-                        className="text-[10px] text-red-600 dark:text-red-400 truncate max-w-[260px]"
-                        title={j.errorMessage}
-                      >
-                        {j.errorMessage}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-xs uppercase font-mono text-slate-500 dark:text-slate-400">
-                    {j.format}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {j.rowCount.toLocaleString()}
-                  </td>
-                  <td className="px-3 py-2 text-right text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    {j.bytes > 0 ? formatBytes(j.bytes) : '—'}
-                  </td>
-                  <td className="px-3 py-2">{statusBadge(j.status)}</td>
-                  <td className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    {new Date(j.createdAt).toLocaleString()}
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <div className="inline-flex items-center gap-1">
-                      {j.status === 'COMPLETED' && (
-                        <a
-                          href={`${getBackendUrl()}/api/export-jobs/${j.id}/download`}
-                          title="Download"
-                          aria-label={`Download export ${j.jobName}`}
-                          className="h-6 w-6 inline-flex items-center justify-center text-slate-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/30 rounded"
-                        >
-                          <Download className="w-3 h-3" aria-hidden="true" />
-                        </a>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => deleteJob(j)}
-                        title="Delete"
-                        aria-label={`Delete export ${j.jobName}`}
-                        className="h-6 w-6 inline-flex items-center justify-center text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded"
-                      >
-                        <Trash2 className="w-3 h-3" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
+      {confirm.element}
+    </>
   )
 }

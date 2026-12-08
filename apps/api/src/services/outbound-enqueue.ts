@@ -26,6 +26,7 @@ import { sellingRisk } from '@nexus/shared/listing-risk'
 import { whereCoordinate, type ListingCoordinate } from '../lib/listing-coordinate.js'
 import { outboundSyncQueue, addJobSafely } from '../lib/queue.js'
 import { logger } from '../utils/logger.js'
+import { afterDatabaseCommit } from '../lib/database-context.js'
 import { reserveSharedCoordinates, type BlockedCoordinate } from './outbound-rows.js'
 import { liveChannelSku, type ChannelSkuListing } from './listings/channel-sku.pure.js'
 // P1.3 — the claim check and the one way to create a queue row live in outbound-rows.ts (no queue import).
@@ -283,7 +284,7 @@ export async function fireOutboundJobs(
 }
 
 /**
- * createMany the rows + fire instant-lane jobs for them. Returns the created
+ * createMany the rows + fire instant-lane jobs for them (after the commit, inside a transaction). Returns the created
  * entries. `rows` are OutboundSyncQueue create-inputs (payload may be absent).
  */
 export async function enqueueOutboundRowsInstant(
@@ -338,6 +339,10 @@ export async function enqueueOutboundRowsInstant(
     where: { payload: { path: ['enqueueBatch'], equals: tag } },
     select: { id: true, productId: true, syncType: true, holdUntil: true },
   })) as OutboundJobEntry[]
-  await fireOutboundJobs(entries, { source: opts?.source })
+  // Inside a transaction (`inDatabaseTransaction`) the jobs fire after its commit, and are dropped with a rollback or a
+  // savepoint rollback: a job that fired first went looking for a row not committed yet — or never committed (a bulk
+  // roll back's rehearsal, a refused unit). Outside a transaction they fire at once, as before. The PENDING row stays
+  // the source of truth either way: the drain cron sends it if no job does.
+  await afterDatabaseCommit(`outbound-instant:${tag}`, () => fireOutboundJobs(entries, { source: opts?.source }))
   return entries
 }

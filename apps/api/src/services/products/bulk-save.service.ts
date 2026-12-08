@@ -46,10 +46,29 @@
  *     "reaches 1,180 live listings on 9 markets · 12 held · 3 refused" is the count the save itself would take, never a
  *     second guess of it. Nothing is kept: no row, no audit, no `BulkOperation`; every after-commit effect (queue jobs,
  *     events, cache and readiness refreshes) is dropped with the transaction (`lib/database-context.ts`).
+ *
+ * SAFE-4 (Bulk Operations) — one lock, once, in order. Every stock writer locks its products FIRST, sorted by id
+ * (`lockProductStock`, `stock-lock.ts`). The operation used to take the same product locks one unit at a time, in the
+ * order of its units (each master price locks its product; each row update locks its row), and held them to the commit:
+ * a multi-product stock writer holding one product and waiting for another could meet it in the opposite order — a
+ * deadlock, and one deadlock restarts the whole operation. Now the transaction's first lock takes every product of
+ * every family the operation names, in ONE sorted `lockProductStock`: a stock writer waits once, at its first
+ * statement, and the two never wait on each other. A unit can reach its whole family (a parent's cascade, family
+ * writes), so the whole family is locked.
+ *
+ * And a limit on how long that lock is held (lead ruling, 2026-12-08: a sale must never fail because of a bulk save).
+ * Measured on a real PostgreSQL: a 400-product master price fill held its products for 15–18 s, while a stock writer's
+ * transaction gives up after 5 s (Prisma's default). So one request may hold at most `BULK_SAVE_MAX_CASCADE_PRODUCTS`
+ * products whose changes reach their listings (a master price, a shared or translated text; a parent's `cascade`
+ * counts its children), OR any number inside ONE family (a studio save is one family: its behaviour does not change).
+ * Above it the operation is refused whole (422 `CASCADE_PART_TOO_BIG`, nothing saved); the bulk page sends such
+ * operations in parts of whole families. The reach count keeps the same limit (it holds the same locks).
  */
 import { randomUUID } from 'node:crypto'
 import prisma from '../../db.js'
 import { activeDatabaseTransaction, inDatabaseTransaction, inSavepoint } from '../../lib/database-context.js'
+import { lockProductStock } from '../stock-lock.js'
+import type { Prisma } from '@prisma/client'
 import { applyProductBulkEdits, ProductBulkError, type ProductBulkContext, type ProductBulkInput } from './bulk-edit.service.js'
 import { platformBatchGroup, UnsupportedPlatformBatch, writePlatformBatch } from './bulk-edit-platform-batch.js'
 import { EbayFamilyClearOperation } from './ebay-family-clear.js'
@@ -68,6 +87,11 @@ const BULK_SAVE_TIMEOUT_MS = 120_000
  * rate bucket per account, and eBay through one: past this many, the stock sends of the next hour wait behind it.
  */
 export const BULK_SAVE_MAX_LIVE_PUSHES = 2_000
+/**
+ * SAFE-4 — products whose changes reach their listings one request may hold (unless they are all one family). Sized so
+ * the lock stays far under a stock writer's 5 s: 25 measured on this machine in the PR, production is slower per query.
+ */
+export const BULK_SAVE_MAX_CASCADE_PRODUCTS = 25
 
 export interface BulkSaveUnit extends ProductBulkInput {
   /** The client's name for this unit (row + destination); echoed back so the client needs no ordering contract. */
@@ -178,6 +202,41 @@ class Rehearsal extends Error {
   constructor(readonly units: BulkSaveUnitResult[]) { super('A rehearsal is rolled back on purpose.') }
 }
 
+type BulkChange = ProductBulkInput['changes'][number]
+/** A change that reaches the product's following listings: the master price, or a shared or translated text (not a listing's own pin). */
+const reachesListings = (change: BulkChange) => change.field === 'basePrice' || change.contentAddress?.tier === 'source' || change.contentAddress?.tier === 'language'
+
+/**
+ * SAFE-4 — before any unit writes (see the header): refuse a part too big to hold, then lock every product of every family
+ * the units name, in ONE sorted statement.
+ */
+async function lockOperationFamilies(units: readonly ProductBulkInput[]): Promise<void> {
+  // A malformed cell (not an object) is the row writer's to refuse inside its own unit: it never fails the operation here.
+  const changes = units.flatMap(unit => Array.isArray(unit.changes) ? unit.changes : []).filter((change): change is BulkChange => !!change && typeof change === 'object')
+  const named = [...new Set(changes.map(change => change.id))].filter((id): id is string => typeof id === 'string' && id.length > 0)
+  if (!named.length) return
+  const roots = [...new Set((await prisma.product.findMany({ where: { id: { in: named } }, select: { id: true, parentId: true } })).map(row => row.parentId ?? row.id))]
+  const family = await prisma.product.findMany({ where: { OR: [{ id: { in: roots } }, { parentId: { in: roots } }] }, select: { id: true, parentId: true } })
+  if (roots.length > 1) {
+    const reaching = new Set<string>()
+    for (const change of changes.filter(reachesListings)) {
+      reaching.add(change.id)
+      if (change.cascade) for (const member of family) if (member.parentId === change.id) reaching.add(member.id)
+    }
+    if (reaching.size > BULK_SAVE_MAX_CASCADE_PRODUCTS) {
+      throw new BulkSaveError(422, {
+        code: 'CASCADE_PART_TOO_BIG',
+        error: `This change sends prices or shared text to the listings of ${reaching.size} products in ${roots.length} families. One change may do that for at most ${BULK_SAVE_MAX_CASCADE_PRODUCTS} products, or for one family of any size. Nothing was saved. Split it into smaller changes.`,
+        limit: BULK_SAVE_MAX_CASCADE_PRODUCTS,
+        products: reaching.size,
+        families: roots.length,
+        nothingSaved: true,
+      })
+    }
+  }
+  await lockProductStock(activeDatabaseTransaction() as Prisma.TransactionClient, family.map(row => row.id))
+}
+
 /** The error a unit answers when the writer failed in a way it did not name (logged with the unit's key). */
 const UNEXPECTED = 'This row could not be saved. The other rows of this change were saved; try this row again.'
 
@@ -209,6 +268,8 @@ async function saveOrRehearse(input: BulkSaveInput, callerContext: ProductBulkCo
     const results: BulkSaveUnitResult[] = []
     tally = emptyTally()
     markets = 0
+    // SAFE-4 — before any unit writes: the part's size, then the operation's products, once, in id order.
+    await lockOperationFamilies(input.units)
     const familyOperation = new EbayFamilyClearOperation()
     const replyOwners = new Map<string, string>()
     // Each saved unit's content writes (built inside this attempt, so a restarted attempt starts with none).

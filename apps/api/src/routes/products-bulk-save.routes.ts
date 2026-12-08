@@ -13,7 +13,9 @@
  *           rather than "unknown". A 5xx WITHOUT that flag (a proxy, a crash before the handler) proves nothing.
  *
  * SAFE-3 — a save that would queue more than 2,000 rows for live listings is refused whole: 422 `LIVE_PUSH_CAP` with
- * `nothingSaved: true` (`BULK_SAVE_MAX_LIVE_PUSHES`).
+ * `nothingSaved: true` (`BULK_SAVE_MAX_LIVE_PUSHES`). SAFE-4 — an operation whose changes reach the listings of more than
+ * 25 products in more than one family is refused whole: 422 `CASCADE_PART_TOO_BIG` (`BULK_SAVE_MAX_CASCADE_PRODUCTS`);
+ * the reach count answers the same refusal.
  *
  * POST /api/products/bulk-save/reach — SAFE-3: the same body, nothing kept. The operation runs through the same writer,
  * doors and cascades inside a transaction that is rolled back on purpose, and answers what the save WOULD answer plus
@@ -94,6 +96,8 @@ const productsBulkSaveRoutes: FastifyPluginAsync = async (fastify) => {
         '[products/bulk-save] reach counted')
       return reach
     } catch (error) {
+      // SAFE-4 — a part too big to hold is refused by the count exactly as by the save.
+      if (error instanceof BulkSaveError) return reply.code(error.statusCode).send(error.details)
       const code = (error as { code?: string }).code
       request.log.error({ err: error, operationId: input.operationId, units: input.units.length }, '[products/bulk-save] reach count failed')
       if (transactionMustRestart(error) || code === 'P2028' || code === 'P2024') {
