@@ -82,7 +82,10 @@ describe('owr-b-77 Totals in words (P rec.js:661): Invoice · Paid · Still to p
   })
 
   it('a cancelled order: nothing more is owed; the plan read not here yet: Paid and Still to pay left out', () => {
-    expect(totalsFor(order('CANCELLED'), SCHEDULE_OPEN)).toEqual({ invoice: 'notYet', paid: 'nothing', still: 'nothing' })
+    // owr-gh-s2-walk2-deposit (E36): the deposit asked and never paid (its request OPEN) — the cancel's open steps are not owed.
+    expect(totalsFor(withChain(order('CANCELLED'), { depositRequests: [deposit()] }), SCHEDULE_OPEN)).toEqual({ invoice: 'notYet', paid: 'nothing', still: 'nothing' })
+    // Its deposit PAID (the step not moved yet: the worker's follow) — paid it was, and nothing more is owed.
+    expect(totalsFor(order('CANCELLED'), SCHEDULE_OPEN)).toEqual({ invoice: 'notYet', paid: 'all', still: 'nothing' })
     expect(totalsFor(order('CONFIRMED'), null)).toEqual({ invoice: 'notYet', paid: null, still: null })
   })
 
