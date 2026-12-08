@@ -70,6 +70,10 @@
         "ok_other": "{count} eventi in attesa di essere gestiti; nessuno fallito.",
         "late_one": "1 evento aspetta da {minutes} minuti: il worker potrebbe essere fermo.",
         "late_other": "{count} eventi in attesa, il più vecchio da {minutes} minuti: il worker potrebbe essere fermo.",
+        "lateHours_one": "1 evento aspetta da {hours} ore: il worker potrebbe essere fermo.",
+        "lateHours_other": "{count} eventi in attesa, il più vecchio da {hours} ore: il worker potrebbe essere fermo.",
+        "lateDays_one": "1 evento aspetta da {days} giorni: il worker potrebbe essere fermo.",
+        "lateDays_other": "{count} eventi in attesa, il più vecchio da {days} giorni: il worker potrebbe essere fermo.",
         "failing_one": "1 evento è fallito definitivamente: ciò che doveva fare non è successo.",
         "failing_other": "{count} eventi sono falliti definitivamente: ciò che dovevano fare non è successo."
       },

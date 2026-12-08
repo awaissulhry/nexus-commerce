@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { Banner, Menu } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
-import { AsOf } from '../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
 import { recordHref } from '../api'
@@ -80,7 +80,7 @@ function Page({ model, actions }: { model: SourcingPageModel; actions?: Sourcing
   return (
     <div className="fw-src">
       <div className="fw-src-band" role="group" aria-label={t('band.label')}>
-        <span className="fw-src-status">{readAt ? <AsOf at={readAt} /> : <span className="fw-src-muted">{t('band.reading')}</span>}</span>
+        <span className="fw-src-status">{readAt ? <UpdatedAsOf at={readAt} /> : <span className="fw-src-muted">{t('band.reading')}</span>}</span>
         <span className="fw-src-actions">
           <Button size="sm" variant="primary" aria-keyshortcuts="c" heldReason={addHeld} onClick={() => actions?.onAddress?.({ add: true })}>
             <Plus size={14} aria-hidden /> {t('band.add')}

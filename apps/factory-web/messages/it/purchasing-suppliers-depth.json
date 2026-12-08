@@ -766,7 +766,14 @@
     "documents": {
       "col": "Documenti",
       "none": "Nessuno richiesto",
-      "cell": "{valid} validi · {expiring} in scadenza · {expired} scaduti · {missing} mancanti"
+      "valid_one": "{count} valido",
+      "valid_other": "{count} validi",
+      "expiring_one": "{count} in scadenza",
+      "expiring_other": "{count} in scadenza",
+      "expired_one": "{count} scaduto",
+      "expired_other": "{count} scaduti",
+      "missing_one": "{count} mancante",
+      "missing_other": "{count} mancanti"
     },
     "request_one": "Richiedi documenti ({count})",
     "request_other": "Richiedi documenti ({count})"

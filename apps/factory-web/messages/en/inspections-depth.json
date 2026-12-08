@@ -61,7 +61,7 @@
   "plan": {
     "label": "Plan",
     "version": "{code} v{number}",
-    "w1": "W1 checklist",
+    "w1": "Plain checklist",
     "onPlan": "On a plan",
     "none": "No plan",
     "letter": "Code letter",
@@ -340,7 +340,7 @@
     "bench_one": "{count} scan at the bench (Final inspection).",
     "bench_other": "{count} scans at the bench (Final inspection).",
     "workOrder": "Open the work order's bundles",
-    "w1": "W1's checklist has no serial or batch check: an inspection on a plan has one."
+    "w1": "The plain checklist has no serial or batch check: an inspection on a plan has one."
   },
   "hold": {
     "signPass": "A pass waits for: {holds}",
@@ -369,7 +369,7 @@
     "readOnly": "Read only: the counts come from the bench.",
     "failed": "Sample & AQL could not be read.",
     "fixedWords": "A fixed sample of the plan: {sample} of {lot}.",
-    "typedWords": "Typed by hand (W1): the numbers below are the inspector's.",
+    "typedWords": "Typed by hand: the numbers below are the inspector's.",
     "now": "The result now",
     "progress": "{inspected} of {sample} inspected",
     "bench": "Counts arrive from the bench (the counter on Final inspection); the office never edits them.",
@@ -409,7 +409,7 @@
     "profile": {
       "heading": "AQL profile",
       "named": "Profile {code} · {name}",
-      "typed": "Typed by hand (W1): no profile",
+      "typed": "Typed by hand: no profile",
       "fixed": "A fixed sample: no AQL profile",
       "inForce": "Profile of this inspection",
       "appliesNow": "The profile that applies now",
@@ -458,7 +458,7 @@
     "heading": "Measurement chart",
     "words": "{out} of {values} values out of tolerance",
     "none": "This plan takes no measurements.",
-    "w1": "Measurements come with an inspection plan: W1's checklist takes none.",
+    "w1": "Measurements come with an inspection plan: the plain checklist takes none.",
     "failed": "The chart could not be read.",
     "pages": "Units shown",
     "range": "Units {from}–{to}",
@@ -505,7 +505,7 @@
     "heading": "Required photo set",
     "summary": "{taken} of {total} taken · {missing} missing",
     "empty": "This plan asks for no photos.",
-    "w1": "W1's checklist asks for no photo set: an inspection on a plan has one.",
+    "w1": "The plain checklist asks for no photo set: an inspection on a plan has one.",
     "required": "Required",
     "state": {
       "TAKEN": "Taken",
@@ -769,7 +769,7 @@
       "heading": "Plan",
       "reading": "Reading the plans that apply…",
       "failed": "The plans could not be read: type the sample by hand, or try again.",
-      "none": "No final plan applies to this work order: type the sample by hand (W1).",
+      "none": "No final plan applies to this work order: type the sample by hand.",
       "option": "{code} v{number} · {name}",
       "applies": "Applies to this work order",
       "matches": "Applies too",
@@ -780,7 +780,7 @@
       "lotFirst": "Type the lot size: the sample follows from the plan.",
       "typeIt": "Type the sample by hand instead",
       "usePlan": "Use the plan that applies",
-      "typedHint": "Typed by hand (W1): type the acceptance numbers from your sampling table.",
+      "typedHint": "Typed by hand: type the acceptance numbers from your sampling table.",
       "problem": {
         "none": "Pick a plan, or type the sample by hand.",
         "reason": "Say why another plan, in at least 3 characters.",

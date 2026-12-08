@@ -158,7 +158,7 @@
     "addDisposition": "Aggiungi destinazione",
     "export": "Esporta questa scheda (CSV)",
     "import": "Importa libreria",
-    "importHeld": "Arriva più avanti (W2b): non c'è ancora un import della libreria.",
+    "importHeld": "Arriva più avanti: non c'è ancora un import della libreria.",
     "introDefects": "I codici difetto che gli ispettori scelgono in reparto e in ufficio: due livelli con immagini, una classe predefinita, dove sul capo e quando valgono.",
     "introDispositions": "Cosa fa una decisione su una non conformità: ogni codice dice quale movimento di magazzino registra e quale documento apre.",
     "more": "Altre azioni"

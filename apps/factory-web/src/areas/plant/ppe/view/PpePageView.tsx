@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HandHelping, MoreHorizontal, Plus } from 'lucide-react'
 import { Banner, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { Button, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
-import { AsOf } from '../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
 import { LENSES, tileActive, tilesOf, type Lens } from '../model'
@@ -110,7 +110,7 @@ function Page({ model, actions }: { model: PpePageModel; actions?: PpePageAction
   return (
     <div className="fw-ppe">
       <div className="fw-ppe-band" role="group" aria-label={t('band.label')}>
-        <span className="fw-ppe-status">{model.readAt ? <AsOf at={model.readAt} /> : <span className="fw-ppe-muted">{t('band.reading')}</span>}</span>
+        <span className="fw-ppe-status">{model.readAt ? <UpdatedAsOf at={model.readAt} /> : <span className="fw-ppe-muted">{t('band.reading')}</span>}</span>
         <span className="fw-ppe-actions">
           <Button size="sm" aria-keyshortcuts="c" heldReason={itemHeld} onClick={() => actions?.onAddress?.({ item: 'new' })}>
             <Plus size={14} aria-hidden /> {t('band.newItem')}
