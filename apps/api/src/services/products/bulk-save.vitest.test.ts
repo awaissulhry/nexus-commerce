@@ -26,6 +26,13 @@ describe('parseBulkSaveInput', () => {
     expect(refusal({ operationId: '', units: [{ key: 'a', changes: [change] }] })?.[0]).toBe(400)
   })
 
+  it('SAFE-2 — keeps startDrafts when it is true or false, and refuses anything else', () => {
+    expect(parseBulkSaveInput({ startDrafts: false, units: [{ key: 'a', changes: [change] }] }).startDrafts).toBe(false)
+    expect(parseBulkSaveInput({ startDrafts: true, units: [{ key: 'a', changes: [change] }] }).startDrafts).toBe(true)
+    expect('startDrafts' in parseBulkSaveInput({ units: [{ key: 'a', changes: [change] }] })).toBe(false)
+    expect(refusal({ startDrafts: 'no', units: [{ key: 'a', changes: [change] }] })).toEqual([400, 'startDrafts must be true or false, or be omitted.'])
+  })
+
   it('refuses an operation larger than a sheet operation with 413', () => {
     const units = (n: number, perUnit = 1) => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, changes: Array.from({ length: perUnit }, () => change) }))
     expect(refusal({ units: units(BULK_SAVE_MAX_UNITS) })).toBeNull()

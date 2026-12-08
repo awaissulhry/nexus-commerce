@@ -7710,6 +7710,13 @@ model BulkOperation {
   nextCheckAt         DateTime?
   checkCount          Int?
 
+  /**
+   * SAFE-2 (Bulk Operations, 2026-12-08) — the bulk save operation this row belongs to (`POST /products/bulk-save`: the
+   * client's operation id, which is also its Idempotency-Key, else one the server made). One sheet operation writes one
+   * row per unit; History › Edits lists the operation once by this id. Null: not a bulk save, or written before it.
+   */
+  operationId String?
+
   createdAt DateTime @default(now())
 
   @@index([createdAt])
@@ -7720,6 +7727,7 @@ model BulkOperation {
   @@index([workspaceId, kind, createdAt])
   @@index([workspaceId, kind, productId, createdAt])
   @@index([workspaceId, batchId])
+  @@index([workspaceId, operationId])
   @@index([kind, status, nextCheckAt])
 }
 

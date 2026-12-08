@@ -1,9 +1,12 @@
 /**
  * POST /api/products/bulk-save — the product sheet's save for one OPERATION (a fill, a paste, an undo).
  *
- *   Body:   { operationId?, units: [{ key, changes, marketplaceContexts?, expectedVersion? }, …] }
+ *   Body:   { operationId?, startDrafts?, units: [{ key, changes, marketplaceContexts?, expectedVersion? }, …] }
  *           Each unit is exactly one `PATCH /api/products/bulk` body plus the client's `key` for it.
- *   Answer: 200 { operationId, saved, failed, elapsedMs, units: [{ key, status, body }] }
+ *           `startDrafts: false` (the bulk page, SAFE-2): a channel change where the product has no listing is refused.
+ *   Answer: 200 { operationId, saved, failed, elapsedMs, sends: { queued, held, refused, refusedBy }, units: [{ key, status, body }] }
+ *           — `sends` (SAFE-2): what the saved units sent to the channels (`outbound-tally.ts`); `operationId` is the
+ *           client's, else one made for the operation, and is stamped on every `BulkOperation` row it wrote.
  *           — whenever the transaction committed, even if some units were refused. A unit's `status`/`body` are what
  *           its own PATCH would have answered. A whole-operation failure (the database unreachable, a race lost three
  *           times) answers 5xx with `nothingSaved: true` — the transaction rolled back, so the client can say "not saved"

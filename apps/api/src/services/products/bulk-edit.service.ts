@@ -267,6 +267,17 @@ export interface ProductBulkContext {
    * rebuild is done. Absent: the rebuild runs inside the write, as before.
    */
   readinessAfterResponse?: boolean
+  /**
+   * SAFE-2 (Bulk Operations) — the bulk save's operation id (its Idempotency-Key), stamped on every `BulkOperation` row
+   * the operation writes, so a history lists one operation, not one anonymous row per unit. Absent: null, as before.
+   */
+  operationId?: string | null
+  /**
+   * SAFE-2 — `false` (sent by the bulk page): a channel change on a product that has no listing at that channel ·
+   * market is refused by name, and no draft listing is started. Absent or true: the first channel save starts the
+   * draft (`ensureDraftListings`), as the product sheet does.
+   */
+  startDrafts?: boolean
 }
 
 /**
@@ -2171,6 +2182,15 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
     })
     const missing = productIds.filter(id => !existing.some(row => row.productId === id))
     if (!missing.length) continue
+    if (context.startDrafts === false) {
+      // SAFE-2 — the bulk page never starts a listing: each change on a product with no listing here is refused by name.
+      const refusal = `No ${channelLabel(ctx.channel)} · ${ctx.marketplace} listing yet — start it in the product's studio. Nothing was changed here.`
+      for (const v of onCoordinate.filter(change => missing.includes(change.id))) {
+        errors.push({ id: v.id, field: v.field, error: refusal })
+        validated.splice(validated.indexOf(v), 1)
+      }
+      continue
+    }
     try {
       const ensured = await ensureDraftListings(activeDatabaseTransaction()!, { channel: ctx.channel, market: ctx.marketplace, accountId, aliasKey, productIds: missing, family: true })
       for (const row of ensured) {
@@ -2450,6 +2470,9 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
   if (validated.length === 0) {
     await prisma.bulkOperation.create({
       data: {
+        // SAFE-2 — who, and which bulk save operation (History lists by it).
+        userId: context.userId ?? currentFormulaWrite(context.formulaWriteToken)?.userId ?? null,
+        operationId: context.operationId ?? null,
         changeCount: changes.length,
         productCount: new Set(changes.map((c) => c.id)).size,
         changes: changes as any,
@@ -3434,6 +3457,9 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
 
     const bulkOp = await prisma.bulkOperation.create({
       data: {
+        // SAFE-2 — who, and which bulk save operation (History lists by it).
+        userId: context.userId ?? currentFormulaWrite(context.formulaWriteToken)?.userId ?? null,
+        operationId: context.operationId ?? null,
         changeCount: changes.length,
         productCount: productIds.size,
         changes: validated as any,

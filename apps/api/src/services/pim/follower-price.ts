@@ -100,8 +100,25 @@ export const HELD_PRICE_ROWS = { syncType: 'PRICE_UPDATE', syncStatus: 'SKIPPED'
 export const NOT_HELD_PRICE_ROW = {
   OR: [{ syncType: { not: 'PRICE_UPDATE' } }, { syncStatus: { not: 'SKIPPED' } }, { errorCode: null }, { errorCode: { notIn: [...HELD_PRICE_CODES] } }],
 } satisfies Prisma.OutboundSyncQueueWhereInput
+/**
+ * SAFE-2 (Bulk Operations) — the price rows a NEWER price of the same listings replaces, so only the newest price
+ * leaves: the row waiting in its 30 s hold (PENDING), a held change (as the channel price door replaces them), and a
+ * row that failed and waits for its retry (a retry 30 s / 2 min / 10 min later could land AFTER the newer price, and the
+ * channel would keep the older one). A row being sent now (IN_PROGRESS) is not touched: the newer row waits its own hold.
+ */
+export const priceRowsReplacedBy = (listingIds: readonly string[]) => ({
+  channelListingId: { in: [...listingIds] },
+  syncType: 'PRICE_UPDATE',
+  OR: [
+    { syncStatus: 'PENDING' },
+    { syncStatus: 'SKIPPED', errorCode: { in: [...HELD_PRICE_CODES] } },
+    { syncStatus: 'FAILED', isDead: false, nextRetryAt: { not: null } },
+  ],
+}) satisfies Prisma.OutboundSyncQueueWhereInput
+/** The sentence on a replaced row (the channel price door's own). */
+export const REPLACED_PRICE_MESSAGE = 'Replaced by a newer price change for this listing'
 /** Is this queue row a held price change? */
-export const isHeldPriceRow = (row: { syncType: string | null; syncStatus: string | null; errorCode: string | null }) =>
+export const isHeldPriceRow =(row: { syncType: string | null; syncStatus: string | null; errorCode: string | null }) =>
   row.syncType === 'PRICE_UPDATE' && row.syncStatus === 'SKIPPED' && (HELD_PRICE_CODES as readonly string[]).includes(row.errorCode ?? '')
 
 /**
@@ -281,6 +298,26 @@ export async function logFollowerBoundsRefusals(productId: string | null, master
       channel: refusal.channel,
       conflictType: 'MASTER_PRICE_BOUNDS_REFUSED',
       message: `The master price ${masterPrice.toFixed(2)} was not sent to ${refusal.channel} ${refusal.marketplace}: the listing would follow it at ${refusal.price.toFixed(2)}, but ${refusal.reason}. Change the rule, or the floor or ceiling on the product. The listing keeps its price; nothing was queued.`,
+      productId: productId ?? undefined,
+      localData: { masterPrice, followerPrice: refusal.price },
+      remoteData: { listingId: refusal.listingId, marketplace: refusal.marketplace },
+    }).catch(() => { /* observability best-effort — the refusal already holds */ })
+  }
+}
+
+/**
+ * SAFE-2 — a follower price outside the seller's own minimum or maximum price on Amazon: Amazon deactivates such an offer
+ * and the send refuses it (`amazonSellerBoundsRefusal`, not retried), so the cascade does not store or queue it either.
+ * Recorded like the product's own floor and ceiling (MASTER_PRICE_BOUNDS_REFUSED), with Amazon's sentence. Best effort.
+ */
+export async function logAmazonBoundsRefusals(productId: string | null, masterPrice: number, refusals: readonly FollowerBoundsRefusal[]): Promise<void> {
+  if (!refusals.length) return
+  const { syncHealthService } = await import('../sync-health.service.js')
+  for (const refusal of refusals) {
+    await syncHealthService.logConflict({
+      channel: refusal.channel,
+      conflictType: 'MASTER_PRICE_BOUNDS_REFUSED',
+      message: `The master price ${masterPrice.toFixed(2)} was not sent to ${refusal.channel} ${refusal.marketplace}: the listing would follow it at ${refusal.price.toFixed(2)}. ${refusal.reason} The listing keeps its price; nothing was queued.`,
       productId: productId ?? undefined,
       localData: { masterPrice, followerPrice: refusal.price },
       remoteData: { listingId: refusal.listingId, marketplace: refusal.marketplace },

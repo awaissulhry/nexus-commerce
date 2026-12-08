@@ -34,6 +34,10 @@
  *   audit metadata, and a MASTER_PRICE_CURRENCY_REFUSED sync-health conflict once the transaction is ours
  *   and committed). It used to send the EUR number to a GBP market as pounds.
  *
+ * Amazon's own bounds (SAFE-2, Bulk Operations): an Amazon listing whose follower price is outside the seller's minimum
+ *   or maximum price on Amazon is not stored or queued either (Amazon deactivates such an offer and the send refuses it,
+ *   not retried): it keeps its price and the refusal is recorded (`amazonBoundsRefused`), as for the product's bounds.
+ *
  * Outbound push:
  *   When a listing's `price` actually changes, we enqueue an OutboundSyncQueue row
  *   with syncType='PRICE_UPDATE' and a holdUntil grace window of DEFAULT_HOLD_MS
@@ -50,6 +54,9 @@
  *   sends it — with the price stored here. Round 5 (2026-10-01): such a price is
  *   recorded as a HELD row (SKIPPED, never dispatched; `pim/follower-price.ts`) and
  *   sent once when the listing resumes or is published (`sendHeldPrices`).
+ *   SAFE-2 (Bulk Operations): the new row REPLACES the listing's older price rows in the same transaction — the one
+ *   waiting in its hold, a held one, and one waiting for a retry (`priceRowsReplacedBy`, the price door's rule) — so a
+ *   change and its undo inside the 30 s hold send ONE price, the last one.
  *
  * Audit:
  *   AuditLog row written with slim before/after diff (changed fields only — not
@@ -84,9 +91,14 @@ import { roundCents } from '@nexus/shared/listing-price'
 import { type MarketCurrencyRow } from './pim/market-currency.js'
 // The follower rules the channel price door applies too — one module, so the cascade and the door cannot drift.
 import {
-  FOLLOWER_PRICE_HOLD_MS, HELD_PRICE_ROWS, computeListingPrice, followerPricePayload, heldPriceCode, heldPriceRowData, holdsCascadedPrice, listingMarketCurrency,
-  logFollowerBoundsRefusals, logMasterCurrencyRefusals, type FollowerBoundsRefusal, type MasterCurrencyRefusal,
+  FOLLOWER_PRICE_HOLD_MS, HELD_PRICE_ROWS, REPLACED_PRICE_MESSAGE, computeListingPrice, followerPricePayload, heldPriceCode, heldPriceRowData, holdsCascadedPrice,
+  listingMarketCurrency, logAmazonBoundsRefusals, logFollowerBoundsRefusals, logMasterCurrencyRefusals, priceRowsReplacedBy,
+  type FollowerBoundsRefusal, type MasterCurrencyRefusal,
 } from './pim/follower-price.js'
+import { amazonSellerBoundsRefusal } from './amazon/offer-attributes.js'
+import { readAmazonOfferFacts } from './amazon/offer-facts.js'
+import { readSaleWindows } from './pim/sale-window.js'
+import { noteRefusedListings } from './outbound-tally.js'
 import { priceBoundsOf, storedPriceReason } from './price-bounds.service.js'
 import { lockProductStock } from './stock-lock.js'
 import { PRICE_PERMISSION_REASON } from './pim/matrix-cells.js'
@@ -154,6 +166,8 @@ export interface MasterPriceUpdateResult {
   currencyRefused: MasterCurrencyRefusal[]
   /** Listings NOT sent the follower price because it is outside the product's floor or ceiling, or not above 0. */
   boundsRefused: FollowerBoundsRefusal[]
+  /** SAFE-2 — Amazon listings NOT sent the follower price because it is outside the seller's minimum or maximum price on Amazon. */
+  amazonBoundsRefused: FollowerBoundsRefusal[]
   /** AuditLog row id. */
   auditLogId: string | null
 }
@@ -247,6 +261,7 @@ export class MasterPriceService {
           queuedSyncIds: [],
           currencyRefused: [],
           boundsRefused: [],
+          amazonBoundsRefused: [],
           auditLogId: null,
         }
       }
@@ -291,12 +306,32 @@ export class MasterPriceService {
       const snapshottedListingIds: string[] = []
       const currencyRefused: MasterPriceUpdateResult['currencyRefused'] = []
       const boundsRefused: MasterPriceUpdateResult['boundsRefused'] = []
+      const amazonBoundsRefused: MasterPriceUpdateResult['amazonBoundsRefused'] = []
       const master = masterCurrency()
       let currencyRows: MarketCurrencyRow[] | null = null
       /** The listing market's configured currency, or null (not configured → never the master currency). */
       const currencyOf = async (listing: ChannelListingForCascade): Promise<string | null> => {
         currencyRows ??= await tx.marketplace.findMany({ select: { channel: true, code: true, currency: true } }) as MarketCurrencyRow[]
         return listingMarketCurrency(listing, currencyRows)
+      }
+      // SAFE-2 — the seller's own minimum and maximum price on Amazon, and the sale a price push carries, read as the send
+      // reads them (`amazonJobOfferFacts` over the listing's live facts, the sale only with both dates): read once, for
+      // the product's Amazon listings, the first time one would be sent a new price.
+      let amazonBounds: Map<string, { min: number | null; max: number | null; sale: number | null }> | null = null
+      const amazonRefusal = async (listing: ChannelListingForCascade, price: number): Promise<string | null> => {
+        if (!amazonBounds) {
+          const rows = await tx.channelListing.findMany({
+            where: { productId, channel: 'AMAZON' },
+            select: { id: true, marketplace: true, price: true, priceOverride: true, followMasterPrice: true, salePrice: true, platformAttributes: true },
+          })
+          const windows = await readSaleWindows(tx as never, rows.filter((row) => row.salePrice != null).map((row) => row.id))
+          amazonBounds = new Map(rows.map((row) => {
+            const values = readAmazonOfferFacts({ ...row, saleWindow: windows.get(row.id) ?? null }, 'job').values
+            return [row.id, { min: values.minimum_seller_allowed_price, max: values.maximum_seller_allowed_price, sale: values.sale?.start && values.sale?.end ? values.sale.price : null }]
+          }))
+        }
+        const bounds = amazonBounds.get(listing.id)
+        return bounds ? amazonSellerBoundsRefusal({ price, salePrice: bounds.sale, min: bounds.min, max: bounds.max, sku: product.sku }) : null
       }
       const queueRowsToCreate: Prisma.OutboundSyncQueueCreateManyInput[] = []
       // Round 5 — the follower prices a paused listing (or a draft whose Publish does not carry them) keeps in Nexus:
@@ -329,8 +364,15 @@ export class MasterPriceService {
         if (outOfBounds) {
           boundsRefused.push({ listingId: listing.id, channel: listing.channel, marketplace: listing.marketplace, price: newListingPrice!, reason: outOfBounds })
         }
+        // SAFE-2 — and, on Amazon, inside the seller's own minimum and maximum price: outside them it is neither stored nor
+        // queued (the send would refuse it, not retried, and Nexus would then disagree with Amazon). Recorded the same way.
+        const amazonOutside = newListingPrice != null && newListingPrice !== oldListingPrice && listingCurrency === master && !outOfBounds && listing.channel === 'AMAZON'
+          ? await amazonRefusal(listing, newListingPrice) : null
+        if (amazonOutside) {
+          amazonBoundsRefused.push({ listingId: listing.id, channel: listing.channel, marketplace: listing.marketplace, price: newListingPrice!, reason: amazonOutside })
+        }
 
-        if (newListingPrice != null && newListingPrice !== oldListingPrice && listingCurrency === master && !outOfBounds) {
+        if (newListingPrice != null && newListingPrice !== oldListingPrice && listingCurrency === master && !outOfBounds && !amazonOutside) {
           // Real cascade: update both snapshot + computed price + flag for sync.
           await tx.channelListing.update({
             where: { id: listing.id },
@@ -414,9 +456,19 @@ export class MasterPriceService {
       // to the caller for observability.
       let queuedSyncIds: string[] = []
       if (queueRowsToCreate.length > 0) {
-        await createOutboundRows(tx, { data: queueRowsToCreate })
         // The queued listings only: a paused listing is cascaded but not queued.
         const queuedListingIds = queueRowsToCreate.map((row) => row.channelListingId as string)
+        // SAFE-2 — the newest price replaces the listing's older price rows (`priceRowsReplacedBy`), as the price door does:
+        // a change and its undo inside the hold send one price, and a retry of an older price can no longer land after
+        // it. An Amazon sale removal one of them carried is carried forward (the push would otherwise leave the sale up).
+        const replaced = priceRowsReplacedBy(queuedListingIds)
+        const removing = new Set((await tx.outboundSyncQueue.findMany({
+          where: { ...replaced, payload: { path: ['saleRemoved'], equals: true } },
+          select: { channelListingId: true },
+        })).map((row) => row.channelListingId))
+        await tx.outboundSyncQueue.updateMany({ where: replaced, data: { syncStatus: 'CANCELLED', errorMessage: REPLACED_PRICE_MESSAGE } })
+        for (const row of queueRowsToCreate) if (removing.has(row.channelListingId ?? null)) row.payload = { ...(row.payload as Record<string, unknown>), saleRemoved: true } as Prisma.InputJsonValue
+        await createOutboundRows(tx, { data: queueRowsToCreate })
         const justEnqueued = await tx.outboundSyncQueue.findMany({
           where: {
             channelListingId: { in: queuedListingIds },
@@ -450,6 +502,7 @@ export class MasterPriceService {
             queuedSyncIds,
             currencyRefusedListingIds: currencyRefused.map((r) => r.listingId),
             boundsRefusedListingIds: boundsRefused.map((r) => r.listingId),
+            amazonBoundsRefusedListingIds: amazonBoundsRefused.map((r) => r.listingId),
             graceMs: holdUntil
               ? holdUntil.getTime() - Date.now()
               : 0,
@@ -468,6 +521,7 @@ export class MasterPriceService {
         queuedSyncIds,
         currencyRefused,
         boundsRefused,
+        amazonBoundsRefused,
         auditLogId: audit.id,
       }
     }
@@ -527,6 +581,12 @@ export class MasterPriceService {
       logger.warn('MasterPriceService.update: a follower price outside the product\'s floor or ceiling was not sent', { productId, refused: result.boundsRefused })
       if (!ctx.tx) await logFollowerBoundsRefusals(productId, result.newBasePrice, result.boundsRefused)
     }
+    if (result.amazonBoundsRefused.length > 0) {
+      logger.warn('MasterPriceService.update: a follower price outside the seller\'s minimum or maximum price on Amazon was not sent', { productId, refused: result.amazonBoundsRefused })
+      if (!ctx.tx) await logAmazonBoundsRefusals(productId, result.newBasePrice, result.amazonBoundsRefused)
+    }
+    // SAFE-2 — a bulk save says what it refused: counted into its tally (a no-op for every other caller).
+    noteRefusedListings({ currency: result.currencyRefused.length, productBounds: result.boundsRefused.length, amazonBounds: result.amazonBoundsRefused.length })
 
     if (result.changed) {
       logger.info('MasterPriceService.update', {

@@ -2086,8 +2086,8 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
   //
   // Whitelist of editable fields. Each entry maps to a Prisma field
   // and a value coercer; anything outside the whitelist returns 400.
-  // Fulfilment is refused with its own sentence (SAFE-1); costPrice and
-  // minMargin need pricing.costs.edit.
+  // Fulfilment (SAFE-1) and the product type (SAFE-2) are refused with
+  // their own sentence; costPrice and minMargin need pricing.costs.edit.
   // Status / totalStock / basePrice are intentionally excluded — they
   // already have dedicated endpoints (bulk-status, bulk-set-stock,
   // master-price) that handle ChannelListing cascades + AuditLog +
@@ -2095,6 +2095,8 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
   // downstream wiring.
   // ═══════════════════════════════════════════════════════════════════
   const BULK_SET_COST_FIELDS = new Set(['costPrice', 'minMargin'])
+  /** SAFE-2 — the product type decides a product's category attributes: never a bulk change (C9, the never-write list). */
+  const BULK_PRODUCT_TYPE_REFUSAL = 'A bulk change never sets the product type. Change it in the product\'s studio.'
   fastify.post('/products/bulk-set-field', async (request, reply) => {
     try {
       const body = request.body as {
@@ -2123,12 +2125,6 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
         brand: (v) => {
           if (v === null || v === '' || v === undefined) return null
           if (typeof v !== 'string') throw new Error('brand must be string')
-          return v.trim() || null
-        },
-        productType: (v) => {
-          if (v === null || v === '' || v === undefined) return null
-          if (typeof v !== 'string')
-            throw new Error('productType must be string')
           return v.trim() || null
         },
         manufacturer: (v) => {
@@ -2166,6 +2162,9 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       // quantity that turns an FBA offer into FBM.
       if (field === 'fulfillmentMethod' || field === 'fulfillmentChannel') {
         return reply.code(400).send({ code: 'FULFILMENT_NOT_BULK', error: BULK_FULFILMENT_REFUSAL })
+      }
+      if (field === 'productType') {
+        return reply.code(400).send({ code: 'PRODUCT_TYPE_NOT_BULK', error: BULK_PRODUCT_TYPE_REFUSAL })
       }
       if (!field || !(field in fieldHandlers)) {
         return reply.code(400).send({

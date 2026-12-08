@@ -30,6 +30,7 @@ import { reserveSharedCoordinates, type BlockedCoordinate } from './outbound-row
 import { liveChannelSku, type ChannelSkuListing } from './listings/channel-sku.pure.js'
 // P1.3 — the claim check and the one way to create a queue row live in outbound-rows.ts (no queue import).
 export { reserveSharedCoordinates, createOutboundRow, createOutboundRows, createOutboundRowsAndReturn, type BlockedCoordinate } from './outbound-rows.js'
+import { noteCreatedRows } from './outbound-tally.js'
 
 /**
  * Capture before deletion: Listings Items is keyed by seller SKU, never ASIN.
@@ -330,6 +331,7 @@ export async function enqueueOutboundRowsInstant(
     data: tagged,
     ...(opts?.skipDuplicates ? { skipDuplicates: true } : {}),
   } as { data: unknown[] })
+  noteCreatedRows(tagged) // SAFE-2 — counted into a running bulk save's tally (a no-op otherwise)
   const entries = (await db.outboundSyncQueue.findMany({
     where: { payload: { path: ['enqueueBatch'], equals: tag } },
     select: { id: true, productId: true, syncType: true, holdUntil: true },

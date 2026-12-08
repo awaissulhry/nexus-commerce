@@ -112,3 +112,14 @@ describe('cost permission', () => {
     expect((await stored('bsf-brand')).brand).toBe('New')
   }, 60_000)
 })
+
+describe('product type (SAFE-2, C9 never-write list)', () => {
+  it('🔴 productType is refused with 400 and its own sentence; nothing is stored', async () => {
+    await scoped(() => prisma.product.create({ data: { id: 'bsf-type', sku: 'BSF-TYPE', name: 'bsf-type', basePrice: 10, productType: 'OUTERWEAR' } as never }))
+    const res = await send([...EDITOR, COST], { productIds: ['bsf-type'], field: 'productType', value: 'HELMET' })
+    expect(res.statusCode, res.body).toBe(400)
+    expect(res.json()).toEqual({ code: 'PRODUCT_TYPE_NOT_BULK', error: 'A bulk change never sets the product type. Change it in the product\'s studio.' })
+    const after = await scoped(() => prisma.product.findUniqueOrThrow({ where: { id: 'bsf-type' }, select: { productType: true, version: true } }))
+    expect(after).toEqual({ productType: 'OUTERWEAR', version: 1 })
+  }, 60_000)
+})

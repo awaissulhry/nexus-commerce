@@ -7,6 +7,8 @@ import { getTraceId } from '../utils/request-context.js'
 import type { Prisma } from '@prisma/client'
 import { logger } from '../utils/logger.js'
 import { claimSkuAnswer } from './listing-claim-identity.js'
+// SAFE-2 — what a bulk save queued and held is counted where every row is born (a no-op outside a bulk save).
+import { noteCreatedRows } from './outbound-tally.js'
 
 /**
  * S8 — what the claim preflight reads of a listing: its coordinate and every fact `wantedChannelSku` reads (the claim is
@@ -278,20 +280,26 @@ async function prepareRows(db: object, rows: QueueRowData[]): Promise<QueueRowDa
 /** `db.outboundSyncQueue.create(args)`, with the claim check and the destination account. */
 export async function createOutboundRow(db: QueueCreateDb<'create'>, args: { data: CreateData; select?: unknown }): Promise<any> {
   const [data] = await prepareRows(db, [args.data])
-  return db.outboundSyncQueue.create({ ...args, data })
+  const row = await db.outboundSyncQueue.create({ ...args, data })
+  noteCreatedRows([data])
+  return row
 }
 
 /** `db.outboundSyncQueue.createMany(args)`, with the claim check and the destination accounts. */
 export async function createOutboundRows(db: QueueCreateDb<'createMany'>, args: { data: CreateManyData[]; skipDuplicates?: boolean }): Promise<{ count: number }> {
   const data = await prepareRows(db, args.data)
   if (data.length === 0) return { count: 0 }
-  return db.outboundSyncQueue.createMany({ ...args, data })
+  const created = await db.outboundSyncQueue.createMany({ ...args, data })
+  noteCreatedRows(data)
+  return created
 }
 
 /** `db.outboundSyncQueue.createManyAndReturn(args)`, with the claim check and the destination accounts. */
 export async function createOutboundRowsAndReturn(db: QueueCreateDb<'createManyAndReturn'>, args: { data: CreateManyData[]; select?: unknown; skipDuplicates?: boolean }): Promise<any[]> {
   const data = await prepareRows(db, args.data)
   if (data.length === 0) return []
-  return db.outboundSyncQueue.createManyAndReturn({ ...args, data })
+  const created = await db.outboundSyncQueue.createManyAndReturn({ ...args, data })
+  noteCreatedRows(data)
+  return created
 }
 
