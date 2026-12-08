@@ -142,6 +142,12 @@ export function adminReads(held: ReadonlySet<string>, read: AdminRead): 'read' |
   return held.has(ADMIN_READ_RIGHTS[read]) ? 'read' : 'held'
 }
 
+/**
+ * gh-b-23 (glitch hunt 2026-12-07, S2 visual review VS9): a list read the person's role refuses (`problem.forbidden`). It is drawn as
+ * ONE "You cannot see this list" (list-frame `ListRefused`), never "Couldn't load this list" with a Try again that cannot help.
+ */
+export const isReadRefused = (problem: string | null | undefined): boolean => problem === 'problem.forbidden'
+
 /** A refusal as a notice: the words for the kind, and for "in use" what still uses the row. */
 export function problemNotice(error: unknown): Notice {
   const key = problemKey(error)

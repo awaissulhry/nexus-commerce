@@ -6,6 +6,8 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import type { DailyReport } from '../../api'
 import { anythingRecorded, pctText, siteEfficiency } from '../../model'
 import '../../reports.css'
@@ -35,6 +37,8 @@ function ReportPrint({ model }: { model: ReportPrintModel }) {
   const t = useT('production-reports')
   const locale = useLocale()
   const daily = model.daily.value
+  // gh-b-23 (VS9): not a red "The report could not be read" under a held Print and the person's bare name.
+  if (model.daily.problem === 'error.forbidden') return <PrintRefused body={t(model.daily.problem)} />
   return (
     <article className="fw-prr-print">
       <header className="fw-prr-print-head">
@@ -86,6 +90,8 @@ function ReportPrint({ model }: { model: ReportPrintModel }) {
                     <p className="fw-prr-muted">{t('lane.nothing')}</p>
                   ) : (
                     <SummaryTable
+                      // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                      stackOnPhone
                       label={t('lane.tableLabel', { lane: title })}
                       columns={[t('col.style'), t('col.size'), t('col.good'), t('col.scrap'), t('col.rework')]}
                       align={[undefined, undefined, 'right', 'right', 'right']}

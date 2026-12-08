@@ -60,9 +60,10 @@ import {
   type QueuedAnswer,
   type WaitingItem,
 } from '../model'
+import { overrideReasonLabel } from '@nexus/factory-domain/production/guards/rules'
 import '../lineview.css'
 import type { HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
-import { useDataLanguage } from '../../../../lib/floor-words/data-words'
+import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * SCR-168 — Floor › Line view (B-W2b-70; design floor.supervisor, MES-033, -099, -128, -145, -196; Owner answer F2): tablet
@@ -401,7 +402,7 @@ function Now({ model, step, send, t, locale, time }: PartProps & { step: Extract
                     key={call.id}
                     icon={callIcon(call)}
                     title={`${call.station.code} · ${reasonWords(call.type, lang, 'HELP_CALL')}`}
-                    meta={saved ? t('calls.saved') : [t(`status.${call.status}`), callAskWords(call, locale)].filter(Boolean).join(' · ')}
+                    meta={saved ? t('calls.saved') : [t(`status.${call.status}`), callAskWords(call, locale, lang)].filter(Boolean).join(' · ')}
                     tone={call.status === 'SENT' ? 'warning' : 'info'}
                     selected={call.id === model.picked}
                     status={<FloorElapsed since={call.sentAt} warnAfterMs={WARN_AFTER_MS} dangerAfterMs={DANGER_AFTER_MS} size="md" labels={ds.floorElapsed} />}
@@ -518,6 +519,7 @@ function waitingMeta(item: WaitingItem, t: Translate): string {
 // ---- a decision ---------------------------------------------------------------------------------------------------------------
 
 function Decide({ model, step, send, t, locale, time }: PartProps & { step: Extract<LineStep, { kind: 'decide' }>; time: (value: string) => string }) {
+  const lang = useDataLanguage()
   const ds = useDsWords()
   const tasks = useT('floor-tasks')
   const words = useReasonWords()
@@ -546,7 +548,8 @@ function Decide({ model, step, send, t, locale, time }: PartProps & { step: Extr
   if (step.stage === 'reject') {
     const tiles = rejectTiles(item, { scrap: model.tiles, correction: model.correctionTiles })
     const tile = tiles.find((entry) => entry.code === step.tile) ?? null
-    const reasons: ReasonTile[] = tiles.map((entry) => ({ id: entry.code, label: locale === 'it' ? entry.labelIt : entry.labelEn, icon: <MessageSquare /> }))
+    // owr-a-gh-floor-fixed-words: the refusal tiles in the floor's language.
+    const reasons: ReasonTile[] = tiles.map((entry) => ({ id: entry.code, label: dataWords(entry, item.kind === 'scrap' ? 'SCRAP_REFUSAL' : 'CORRECTION_REFUSAL', lang), icon: <MessageSquare /> }))
     const asked = item.kind === 'block' || tile?.needsDetail
     return (
       <div className="fw-floor-stack">
@@ -770,6 +773,7 @@ function Reassign({ model, step, send, t, locale }: PartProps & { step: Extract<
 const TOPIC_ICONS: Readonly<Record<HandoverTopic, ReactNode>> = { PROBLEMS: <TriangleAlert />, HALF_DONE_BUNDLES: <Layers />, MACHINES: <Wrench />, MATERIAL: <Package />, QUALITY: <ShieldCheck />, OTHER: <MessageSquare /> }
 
 function HandoverForm({ step, send, t, locale, time }: { step: Extract<LineStep, { kind: 'handover' }>; send: (action: LineAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
+  const lang = useDataLanguage()
   const last = step.note?.notes.find((entry) => entry.id !== step.note?.current?.id) ?? null
   return (
     <div className="fw-floor-stack">
@@ -779,7 +783,7 @@ function HandoverForm({ step, send, t, locale, time }: { step: Extract<LineStep,
           <h2 id="fw-lv-last" className="fw-floor-subtitle">
             {t('handover.last', { shift: last.shiftLabel, day: formatDate(last.shiftDate, { locale }) })}
           </h2>
-          <p className="fw-floor-muted">{last.topics.map((topic) => (locale === 'it' ? topic.labelIt : topic.labelEn)).join(' · ')}</p>
+          <p className="fw-floor-muted">{last.topics.map((topic) => dataWords({ code: topic.topic, labelIt: topic.labelIt, labelEn: topic.labelEn }, 'HANDOVER', lang)).join(' · ')}</p>
           {last.text ? <p className="fw-lv-text">{last.text}</p> : null}
         </section>
       ) : null}
@@ -810,6 +814,7 @@ function HandoverForm({ step, send, t, locale, time }: { step: Extract<LineStep,
 // ---- scan on behalf -----------------------------------------------------------------------------------------------------------
 
 function Behalf({ model, step, send, t, locale, camera }: PartProps & { step: Extract<LineStep, { kind: 'behalf' }>; camera?: CameraScanner }) {
+  const lang = useDataLanguage()
   const ds = useDsWords()
   const words = useReasonWords()
   const { draft, options } = step
@@ -893,7 +898,7 @@ function Behalf({ model, step, send, t, locale, camera }: PartProps & { step: Ex
     }
     case 'reason': {
       const reason = options.reasons.find((entry) => entry.code === draft.reason)
-      const tiles: ReasonTile[] = options.reasons.map((entry) => ({ id: entry.code, label: entry.label[locale === 'it' ? 'it' : 'en'], icon: <MessageSquare /> }))
+      const tiles: ReasonTile[] = options.reasons.map((entry) => ({ id: entry.code, label: dataWords({ code: entry.code, labelIt: entry.label.it, labelEn: entry.label.en }, 'ON_BEHALF', lang), icon: <MessageSquare /> }))
       return (
         <div className="fw-floor-stack">
           <ProblemLine problem={step.problem} t={t} />
@@ -912,7 +917,7 @@ function Behalf({ model, step, send, t, locale, camera }: PartProps & { step: Ex
     }
     case 'override': {
       const held = overrideHeld(step.override)
-      const tiles: ReasonTile[] = OVERRIDE_TILES.map((entry) => ({ id: entry.code, label: entry.label[locale === 'it' ? 'it' : 'en'], icon: <MessageSquare /> }))
+      const tiles: ReasonTile[] = OVERRIDE_TILES.map((entry) => ({ id: entry.code, label: overrideReasonLabel(entry, lang), icon: <MessageSquare /> }))
       const reason = OVERRIDE_TILES.find((entry) => entry.code === step.override.reason)
       return (
         <div className="fw-floor-stack">

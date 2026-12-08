@@ -5,6 +5,8 @@ import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { percent, unitPrice } from '../../../quotes/model'
@@ -72,6 +74,7 @@ function Print({ model }: { model: PriceListPrintModel }) {
     if (!row) return '—'
     return row.amount ? `+ ${unitPrice(row.amount, currency, locale)}` : row.pct ? `+ ${percent(row.pct, locale)}` : '—'
   }
+  if (!model.can.view) return <PrintRefused title={w('noAccess.title')} body={w('noAccess.body')} back={{ href: model.back, label: t('print.back') }} />
   return (
     <PrintView
       title={list ? t('print.title', { code: list.code, name: list.name }) : t('print.titleNone')}
@@ -83,10 +86,8 @@ function Print({ model }: { model: PriceListPrintModel }) {
       back={{ href: model.back, label: t('print.back') }}
       labels={ds.printView}
     >
-      {model.can.view ? model.kept : null}
-      {!model.can.view ? (
-        <EmptyState title={w('noAccess.title')} description={w('noAccess.body')} />
-      ) : !model.can.price ? (
+      {model.kept}
+      {!model.can.price ? (
         <EmptyState title={t('print.noPriceTitle')} description={t('held.noPrice')} />
       ) : model.problem ? (
         <Banner tone="danger" title={t('print.failed')}>
@@ -145,6 +146,8 @@ function Print({ model }: { model: PriceListPrintModel }) {
               <p>{t('surcharges.empty')}</p>
             ) : (
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={t('surcharges.title')}
                 widths={['30%']}
                 columns={[t('surcharges.col.who'), ...surchargeSizes]}

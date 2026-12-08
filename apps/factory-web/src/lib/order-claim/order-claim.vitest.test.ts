@@ -120,3 +120,14 @@ describe('a return asks its piece (more than one) and its reason; the pieces\' r
     expect(textOf(failed)).toContain('Try again')
   })
 })
+
+// glitch hunt gh-b-26 (VS14): in dark the radio's strong border on the card is 1.87:1 — an unpicked radio is hard to find.
+describe('the choice radio in dark', () => {
+  it('its edge takes the DS quiet control grey (5.9:1 on the card); a picked radio keeps the primary; light as it was', () => {
+    const css = read('./claim-window.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toContain('.dark .fw-pord-choice-r { border-color: var(--nds-placeholder); }')
+    expect(css).toMatch(/\.fw-pord-choice-r \{[^}]*border: 2px solid var\(--nds-border-strong\);/)
+    // the picked rule (3 classes) outranks the dark one (2), so a picked radio stays primary in dark
+    expect(css).toContain('.fw-pord-choice.is-on .fw-pord-choice-r { border-color: var(--nds-primary);')
+  })
+})

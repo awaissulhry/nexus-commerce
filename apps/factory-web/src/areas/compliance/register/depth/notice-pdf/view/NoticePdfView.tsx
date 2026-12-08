@@ -13,6 +13,8 @@ import { NoAccess } from '../../../../../quality/_shared/parts'
 import { RegisterMessages } from '../../../view/parts'
 import type { AuthorityNotice } from '../../api'
 import { NoticeStatus, NS } from '../../view/parts'
+// gh-b-23 (VS12): opened with no notice named — what to do and the way back to the PPE register.
+import { PrintNothingChosen, useOfficeHref } from '../../../../../../lib/print-page/PrintPageState'
 
 /**
  * SCR-329 — Authority notice (PDF) (design compliance.register › tab:rg-notice-pdf, W2b; "Draft to submit on the
@@ -25,6 +27,8 @@ export interface NoticePdfModel {
   readonly notice: Read<AuthorityNotice>
   readonly language: string | null
   readonly pdf: Read<Uint8Array> | null
+  /** gh-b-23 (VS12): the address names no notice (`?notice=` missing): nothing to print, said as such. */
+  readonly nothing?: boolean
 }
 
 export interface NoticePdfActions {
@@ -46,7 +50,10 @@ function NoticePdf({ model, actions }: { model: NoticePdfModel; actions?: Notice
   const shell = useT('shell')
   const locale = useLocale()
   const labels = useMemo(() => pdfViewerLabels(shell), [shell])
+  const officeHref = useOfficeHref()
   if (!model.allowed) return <NoAccess title={d('pdf.noAccessTitle')} body={d('pdf.noAccessBody')} />
+  // gh-b-23 (VS12): not "The notice could not be read · It is not there any more…" with a Try again that cannot help.
+  if (model.nothing) return <PrintNothingChosen back={{ href: officeHref('/compliance/register') }} />
   const notice = model.notice.value
   if (model.notice.problem && !notice)
     return (

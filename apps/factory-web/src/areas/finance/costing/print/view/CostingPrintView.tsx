@@ -95,6 +95,8 @@ function CostingPrint({ model }: { model: CostingPrintModel }) {
       ) : (
         <section className="fw-fco-section" aria-label={t('list.title')}>
           <SummaryTable
+            // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+            stackOnPhone
             label={t('list.title')}
             columns={[t('col.workOrder'), t('col.pieces'), t('col.basis'), ...(cost ? [t('col.standard'), t('col.estimate'), t('col.actual'), t('col.variance'), t('col.variancePct')] : []), t('col.reason'), t('col.state')]}
             align={[undefined, 'right', undefined, ...(cost ? (['right', 'right', 'right', 'right', 'right'] as const) : []), undefined, undefined]}
