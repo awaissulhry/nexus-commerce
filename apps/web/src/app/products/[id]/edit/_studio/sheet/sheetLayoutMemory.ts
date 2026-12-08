@@ -164,6 +164,11 @@ export interface LandingChoiceInput {
   typeDefaultId: string | null
   /** The global default view id, when one exists. */
   defaultId: string | null
+  /**
+   * A host's own first view (Bulk operations, 2026-12-08: its built-in "Default"): opened for a person with no pick and no
+   * layout of their own, when the preset exists. The studio passes none, and lands as before.
+   */
+  defaultPresetId?: string | null
 }
 
 export type LandingChoice =
@@ -186,6 +191,7 @@ export function chooseLanding(input: LandingChoiceInput): LandingChoice {
   // A layout stored before picks were remembered is what the operator last saved: it opens as My layout.
   if (!pick && input.myLayout) return { kind: 'custom' }
   if (input.defaultId && input.savedIds.includes(input.defaultId)) return { kind: 'saved', id: input.defaultId, why: 'default' }
+  if (!pick && !input.myLayout && input.defaultPresetId && input.presetIds.includes(input.defaultPresetId)) return { kind: 'preset', id: input.defaultPresetId }
   return { kind: 'all' }
 }
 

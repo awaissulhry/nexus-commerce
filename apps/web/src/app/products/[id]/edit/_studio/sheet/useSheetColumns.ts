@@ -117,6 +117,11 @@ export interface UseSheetColumnsArgs<TRow, TPage> {
   /** The per-market surface used before 2026-09-27. Read once, to seed a scope that has no record of its own yet. */
   legacyLayoutSurface?: string
   /**
+   * The preset a person with no pick and no layout of their own lands on (Bulk operations' built-in "Default",
+   * 2026-12-08). The studio passes none: it lands on its "All … columns", as before.
+   */
+  landingPresetId?: string
+  /**
    * SHEET-VIEWS step 4 — the family parent's product type (`OUTERWEAR`). A view that is the default for it
    * opens until the operator picks another. `undefined` = not read yet, and the sheet WAITS to land (measured:
    * master landed on its media column before the family arrived, so a type default never won); `null` = read,
@@ -618,6 +623,7 @@ export function useSheetColumns<TRow, TPage>(a: UseSheetColumnsArgs<TRow, TPage>
       myLayout: hasMyLayout(working.layout),
       typeDefaultId: typeView?.id ?? null,
       defaultId: dv && isColumnsViewPayload(dv.payload) ? dv.id : null,
+      defaultPresetId: a.landingPresetId ?? null,
     })
     if (choice.kind === 'saved') {
       const view = gridState.views.find((v) => v.id === choice.id)!

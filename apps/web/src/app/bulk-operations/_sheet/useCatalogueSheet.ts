@@ -25,9 +25,9 @@ export interface CatalogueSheetOptions extends Omit<CatalogueSheetAddress, 'base
 export interface SentNote { operation: string; sends: CatalogueSends; at: number }
 
 export function useCatalogueSheet(options: CatalogueSheetOptions) {
-  const { market, locale, page, limit, search, status, productTypes, brands, columns } = options
-  const address = useMemo<CatalogueSheetAddress>(() => ({ base: getBackendUrl(), market, locale, page, limit, search, status, productTypes, brands, columns }),
-    [market, locale, page, limit, search, status, productTypes, brands, columns])
+  const { market, locale, page, limit, search, status, productTypes, brands, missing, noBase, columns } = options
+  const address = useMemo<CatalogueSheetAddress>(() => ({ base: getBackendUrl(), market, locale, page, limit, search, status, productTypes, brands, missing, noBase, columns }),
+    [market, locale, page, limit, search, status, productTypes, brands, missing, noBase, columns])
   const read = useMemo(() => ({ url: (rootIds?: readonly string[]) => catalogueSheetUrl(address, rootIds) }), [address])
 
   /* A product's family, from the rows on screen, for cutting an operation at family borders. Read at send time. */
@@ -37,7 +37,8 @@ export function useCatalogueSheet(options: CatalogueSheetOptions) {
     // One operation can leave as several requests (rounds, parts): their counts add up under the operation's id.
     setSent((previous) => ({ operation, at: Date.now(), sends: previous?.operation === operation ? addSends(previous.sends, sends) : sends }))
   }, [])
-  const post = useMemo(() => createCatalogueBulkPost({ familyOf: (id) => familyRef.current(id), save: saveWithoutDrafts, reach: countReach, onSent }), [onSent])
+  const familySizeRef = useRef<(family: string) => number>(() => 0)
+  const post = useMemo(() => createCatalogueBulkPost({ familyOf: (id) => familyRef.current(id), familySize: (family) => familySizeRef.current(family), save: saveWithoutDrafts, reach: countReach, onSent }), [onSent])
 
   const state = useMasterSheet<CatalogueRead>({
     read, market, locale, post,
@@ -47,5 +48,7 @@ export function useCatalogueSheet(options: CatalogueSheetOptions) {
     const row = state.sheet?.rows.find((r) => r.id === productId)
     return row ? row.parentId ?? row.id : null
   }
+  // A family is never split across pages, so its rows on the sheet are all its members (SAFE-4 counts them all).
+  familySizeRef.current = (family) => state.sheet?.rows.filter((r) => r.id === family || r.parentId === family).length ?? 0
   return { ...state, sent: sent ?? { operation: '', sends: NO_SENDS, at: 0 } }
 }

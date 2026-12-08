@@ -10,13 +10,6 @@
  *     without `columns=` would return every column. Page and filters are left out there: the read ignores them.
  */
 
-/**
- * The Shared product columns of the plan (§4), in board order: Title, Status, Base price, Min price, Max price, Cost,
- * Stock (own warehouses, read only), FBA (locked), Brand. Readiness is the row's own progress (not a read column). Cost
- * comes only with the right to see it: the read leaves it out otherwise and names it in `meta.withheldColumns`.
- */
-export const SHARED_COLUMN_KEYS = ['name', 'status', 'basePrice', 'minPrice', 'maxPrice', 'costPrice', 'stock_own', 'stock_fba', 'brand'] as const
-
 export interface CatalogueSheetAddress {
   /** The API's base address (`getBackendUrl()`). */
   base: string
@@ -29,6 +22,10 @@ export interface CatalogueSheetAddress {
   status?: string | null
   productTypes?: readonly string[]
   brands?: readonly string[]
+  /** Tile "Missing required" (`readiness=missing`, read in this sheet's language). */
+  missing?: boolean
+  /** Tile "No base price" (`basePrice=none`). */
+  noBase?: boolean
   columns: readonly string[]
 }
 
@@ -51,6 +48,8 @@ export function catalogueSheetUrl(a: CatalogueSheetAddress, rootIds?: readonly s
     if (a.status) params.set('status', a.status)
     if (a.productTypes?.length) params.set('productTypes', a.productTypes.join(','))
     if (a.brands?.length) params.set('brands', a.brands.join(','))
+    if (a.missing) params.set('readiness', 'missing')
+    if (a.noBase) params.set('basePrice', 'none')
   }
   params.set('columns', a.columns.join(','))
   return `${a.base}/api/products/studio/sheet?${params}`

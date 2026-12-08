@@ -53,10 +53,11 @@ import { sharedCellDetailsSource, type SharedCellDetailsContext } from '@/app/pr
 import { ProductCell } from '@/app/products/[id]/edit/_studio/sheet/master/useMasterSheetAdapter'
 import type { SheetColumn, StudioRow } from '@/app/products/[id]/edit/_studio/sheet/master/types'
 import { BulkActions } from '../_bulk/BulkActions'
-import { FAMILY_VERBS_ELSEWHERE, FORMULA_HELD, SEND_NOTE_MS, SHARED_SCOPE_LABEL, CATALOGUE_ABSENT, catalogueEmptyWords, pageCountOf, sendNoteWords, withheldWords } from './catalogueSheetModel'
+import { FAMILY_VERBS_ELSEWHERE, FORMULA_HELD, SEND_NOTE_MS, SHARED_SCOPE_LABEL, STATUS_WORDS, CATALOGUE_ABSENT, catalogueEmptyWords, pageCountOf, sendNoteWords, withheldWords } from './catalogueSheetModel'
 import Link from '@/lib/workspaces/Link'
 import styles from './catalogueSheet.module.css'
-import { SHARED_COLUMN_KEYS } from './catalogueSheetUrl'
+import { DEFAULT_VIEW_ID, OFFERED_COLUMN_KEYS, columnsToRead, defaultView, sameColumns, unreadHiddenColumns } from './catalogueViews'
+import type { SharedTotals } from '../_page/bulkOpsFiltersModel'
 import { useCatalogueSheet } from './useCatalogueSheet'
 import type { CatalogueRead } from './catalogueRead'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -68,15 +69,13 @@ type CataloguePageState = Record<string, never>
 export const STATUS_HELP = 'Nexus only — does not stop selling. The listings change with Publish.'
 
 const NO_ROWS: readonly StudioRow[] = []
-const SHARED_ORDER = new Map<string, number>(SHARED_COLUMN_KEYS.map((key, index) => [key, index]))
+const SHARED_ORDER = new Map<string, number>(OFFERED_COLUMN_KEYS.map((key, index) => [key, index]))
 /**
  * Default widths: the board's, widened only as far as each column's name needs beside its header menu (measured; a
  * person's own widths are kept in their layout and win). The title has none: it takes the room that is left, so a wide
  * screen has no dead space on the right (P3 P2-14).
  */
-const BOARD_WIDTHS: Record<string, number> = { status: 104, basePrice: 112, minPrice: 108, maxPrice: 108, costPrice: 92, stock_own: 88, stock_fba: 76, brand: 120 }
-/** The catalog status in words (board: "Active"); the value saved stays the server's. */
-const STATUS_LABELS: Record<string, string> = { ACTIVE: 'Active', DRAFT: 'Draft', INACTIVE: 'Inactive' }
+const BOARD_WIDTHS: Record<string, number> = { status: 104, basePrice: 112, minPrice: 108, maxPrice: 108, costPrice: 92, minMargin: 128, stock_own: 88, lowStockThreshold: 136, stock_fba: 76, brand: 120, gtin: 140, ean: 140 }
 const TITLE_MIN_WIDTH = 220
 const READINESS_WIDTH = 112
 
@@ -89,6 +88,9 @@ export interface CatalogueSheetAdapterProps {
   status: string | null
   productTypes: readonly string[]
   brands: readonly string[]
+  /** The tiles' filters: "Missing required", "No base price". */
+  missing: boolean
+  noBase: boolean
   /** Server search: the page writes it in its address (a new search is a new sheet). */
   onSearch: (search: string) => void
   /** A search or a filter is on (the empty sheet then offers to clear them). */
@@ -100,11 +102,14 @@ export interface CatalogueSheetAdapterProps {
   onRead?: (facts: CatalogueReadFacts) => void
 }
 
-/** The read's facts the page shows outside the sheet (the subtitle). */
+/** The read's facts the page shows outside the sheet: the subtitle, the tiles and the reach banner. */
 export interface CatalogueReadFacts {
   loading: boolean
   failed: boolean
-  totals: { families: number; variants: number } | null
+  /** Over every page of the current filters (the Shared product scope's counts). */
+  totals: SharedTotals | null
+  /** The families on this page. */
+  familiesOnPage: number
 }
 
 /**
@@ -116,7 +121,7 @@ function boardColumns(columns: readonly SheetColumn[], locale: string): SheetCol
   return columns
     .filter((column) => SHARED_ORDER.has(column.key))
     .sort((a, b) => SHARED_ORDER.get(a.key)! - SHARED_ORDER.get(b.key)!)
-    .map((column) => column.key === 'status' ? { ...column, helpText: STATUS_HELP, width: BOARD_WIDTHS.status, optionLabels: { ...STATUS_LABELS, ...column.optionLabels } }
+    .map((column) => column.key === 'status' ? { ...column, helpText: STATUS_HELP, width: BOARD_WIDTHS.status, optionLabels: { ...STATUS_WORDS, ...column.optionLabels } }
       : column.key === 'name' ? { ...column, label: `${column.label} · ${locale.toUpperCase()}`, formerNames: [...(column.formerNames ?? []), column.label] }
         : BOARD_WIDTHS[column.key] ? { ...column, width: BOARD_WIDTHS[column.key] } : column)
 }
@@ -134,8 +139,12 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
   const savedAtRef = useRef<(at: string) => void>(() => undefined)
   const columnByKeyRef = useRef<Map<string, SheetColumn>>(new Map())
 
+  /* The read is asked only for the columns on screen (lead ruling PAGE-2): the Default view's, then each hidden column the
+     moment someone turns it on (read again, rows kept on screen). Never every column. */
+  const [readColumns, setReadColumns] = useState<string[]>(() => columnsToRead([], []))
   const { sheet: loadedSheet, loading, reloading: sheetReloading, error, contractProblems, reload, writer, tracker, conflicts, bindGrid, sent } = useCatalogueSheet({
-    market, locale, page, limit, search: props.search, status: props.status, productTypes: props.productTypes, brands: props.brands, columns: SHARED_COLUMN_KEYS,
+    market, locale, page, limit, search: props.search, status: props.status, productTypes: props.productTypes, brands: props.brands,
+    missing: props.missing, noBase: props.noBase, columns: readColumns,
     onSettled: ({ ok, savedAt }) => { if (ok) savedAtRef.current(savedAt) },
     onRefused: announceRefusals,
   })
@@ -151,10 +160,11 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
 
   /* The page header reads the server's counts from here (never a zero on a failed read). */
   const onRead = props.onRead
-  const totals = read?.totals ?? null
+  const totals = read?.totals?.scope === 'master' ? read.totals : null
+  const familiesOnPage = read?.families.length ?? 0
   useEffect(() => {
-    onRead?.({ loading, failed: !!error, totals: totals ? { families: totals.families, variants: totals.variants } : null })
-  }, [onRead, loading, error, totals])
+    onRead?.({ loading, failed: !!error, totals, familiesOnPage })
+  }, [onRead, loading, error, totals, familiesOnPage])
 
   /* ⌘Z puts a cell that inherited back by a reset (the write path's own `reset`), never by storing the value it showed
      (the studio's rule, G3). A cell that follows a formula is held here, so it never needs the formula branch. */
@@ -207,8 +217,12 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
   /* The studio's progress column for the Shared product, named Readiness and kept LAST, as on the board: it joins the
      column list as a plain read-only column (the views put "progress" columns first, which is the studio's order). */
   const readinessSpec = useMemo(() => ({ ...progressSheetColumn<SheetColumn>(SCOPE_PROGRESS_COLUMN, 'Readiness', SHARED_PROGRESS_TIP), managedBy: undefined }), [])
-  // Readiness is last, as on the board, in the Offer Identity group the studio gives the progress columns.
-  const schemaColumns = useMemo(() => (sheet ? [...withSheetGroups(boardColumns(sheet.columns, locale)), { ...readinessSpec, group: SHEET_GROUPS.offerIdentity.label, groupKey: SHEET_GROUPS.offerIdentity.key, groupTone: SHEET_GROUPS.offerIdentity.tone }] : []), [sheet, readinessSpec, locale])
+  /* Readiness is last, as on the board, in the Offer Identity group the studio gives the progress columns. The hidden
+     columns not read yet join as read-only entries, so Customise offers them (each is read when it is turned on). */
+  const withheld = read?.meta.withheldColumns
+  const schemaColumns = useMemo(() => (sheet
+    ? [...withSheetGroups(boardColumns([...sheet.columns, ...unreadHiddenColumns(sheet.columns, withheld ?? [])], locale)), { ...readinessSpec, group: SHEET_GROUPS.offerIdentity.label, groupKey: SHEET_GROUPS.offerIdentity.key, groupTone: SHEET_GROUPS.offerIdentity.tone }]
+    : []), [sheet, withheld, readinessSpec, locale])
   columnByKeyRef.current = useMemo(() => new Map(schemaColumns.map((c) => [c.key, c])), [schemaColumns])
   const allColumnKeys = useMemo(() => schemaColumns.map((c) => c.key), [schemaColumns])
   const viewCtx = useMemo(() => ({ variationAxes: [], locale, scopeLabel: SHARED_SCOPE_LABEL, flaggedKeys: flaggedColumnKeys(sheet?.rows) }), [sheet, locale])
@@ -220,8 +234,11 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
     .filter((chip) => isViewChipVisible(chip, activeChipId)), [sheet, rows, schemaColumns, activeChipId])
   const activeChip = chips.find((chip) => chip.id === activeChipId) ?? null
 
+  const serverViews = useMemo(() => [defaultView(SCOPE_PROGRESS_COLUMN)], [])
   const sheetColumns = useSheetColumns<StudioRow, CataloguePageState>({
     apiRef, gridReady, columns: schemaColumns, viewCtx, identityColumn: IDENTITY_COLUMN, prefsBridge, activeChip,
+    // The built-in Default view, and the sheet opens on it for a person with no pick and no layout of their own.
+    serverViews, landingPresetId: DEFAULT_VIEW_ID,
     // Contract C4: this page's own surfaces (the server accepts `bulk-operations:*` since API-2).
     layoutSurface: 'bulk-operations:layout:master',
     productType: null,
@@ -294,6 +311,21 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
     headerTooltip: 'Family — a parent and its children. Enter opens the product in the studio.',
     tooltipValueGetter: () => 'Enter opens this product in the studio',
   }), [bandWidth])
+
+  /* A hidden column turned on (Customise, a saved view, a header menu) is read: the read asks for it from now on. Only
+     once the sheet has landed on its view: before that the grid briefly shows every column it was given. */
+  const readColumnsRef = useRef(readColumns)
+  readColumnsRef.current = readColumns
+  const landedRef = useRef(false)
+  landedRef.current = sheetColumns.landed
+  const readShownColumns = useCallback(() => {
+    const api = getGridApi()
+    if (!landedRef.current || !api || api.isDestroyed()) return
+    const next = columnsToRead(readColumnsRef.current, api.getAllDisplayedColumns().map((column) => column.getColId()))
+    if (!sameColumns(next, readColumnsRef.current)) setReadColumns(next)
+  }, [getGridApi])
+  const onDisplayedColumns = useCallback(() => { replayReveal(); readShownColumns() }, [replayReveal, readShownColumns])
+  useEffect(() => { if (sheetColumns.landed) readShownColumns() }, [sheetColumns.landed, readShownColumns])
 
   const headerPaste = useHeaderPaste<StudioRow>(schemaColumns.map((c) => ({ colId: c.key, headerName: c.label, formerNames: c.formerNames })), (message, tone) => toast(message, tone))
   const defaultColDef = useMemo<ColDef<StudioRow>>(() => ({ sortable: true, resizable: true, ...headerPaste.defaultColDef }), [headerPaste.defaultColDef])
@@ -368,7 +400,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
         <Button asChild size="sm" variant="secondary"><Link href="/products">Products list</Link></Button>
         <Button asChild size="sm" variant="secondary"><Link href="/products/catalog-transfer?tab=sources">Import a file</Link></Button>
       </span> }
-  const withheld = withheldWords(read?.meta.withheldColumns ?? [])
+  const withheldLine = withheldWords(read?.meta.withheldColumns ?? [])
   const families = sheet?.page.families ?? 0
   const overflow: MenuItemDef[] = [
     control.cellDetails.overflowItem,
@@ -421,7 +453,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
       {conflicts.length > 0 && <Button size="sm" variant="link" onClick={reload}>{conflicts.length} {conflicts.length === 1 ? 'row' : 'rows'} changed elsewhere — refresh</Button>}
     </>,
     notice: <>
-      {withheld && <Banner tone="info" title={withheld} />}
+      {withheldLine && <Banner tone="info" title={withheldLine} />}
       {contractProblems.length > 0 && <Banner tone="warning" title="The sheet read did not match its contract">{contractProblems.join(' · ')}</Banner>}
     </>,
     grid: {
@@ -433,7 +465,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
       rowData: firstLoad ? [] : visibleRows,
       onFirstDataRendered: remeasureSoon,
       onRowDataUpdated: remeasureSoon,
-      onDisplayedColumnsChanged: replayReveal,
+      onDisplayedColumnsChanged: onDisplayedColumns,
       onColumnResized: replayReveal,
       columnDefs,
       defaultColDef,
