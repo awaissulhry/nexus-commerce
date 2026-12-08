@@ -299,13 +299,14 @@ function AskReason({ ask, send, t, locale, failed }: { ask: AskDraft; send: (act
 
 /** A material call: how much? No unit: the tile and the call's words say of what. */
 function AskQuantity({ ask, send, t, locale, failed }: { ask: AskDraft; send: (action: HelpAction) => void; t: Translate; locale: Locale; failed: ReactNode }) {
+  const lang = useDataLanguage()
   return (
     <div className="fw-floor-stack">
       <section className="fw-floor-section" aria-labelledby="fw-hp-ask">
         <h2 id="fw-hp-ask" className="fw-floor-subtitle">
           {t('ask.quantity.title')}
         </h2>
-        {ask.reason ? <p className="fw-floor-muted">{callAskWords({ reasonCode: ask.reason, requestedQuantity: null }, locale)}</p> : null}
+        {ask.reason ? <p className="fw-floor-muted">{callAskWords({ reasonCode: ask.reason, requestedQuantity: null }, locale, lang)}</p> : null}
         <QuantityPad
           label={t('ask.quantity.label')}
           hideLabel
@@ -333,7 +334,7 @@ function CallCard({ call, step, asOf, online, send, t, locale, time }: { call: H
   const coming = comingOf(call)
   const name = coming ? whoWords(coming.who, t) : null
   const follow = followUpOf(call.type)
-  const asked = callAskWords(call, locale)
+  const asked = callAskWords(call, locale, lang)
   return (
     <div className="fw-floor-stack">
       <FloorCard

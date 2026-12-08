@@ -61,6 +61,7 @@ import type { OverrideWarning } from '../../../lib/window-shell/override'
 import { FloorDoItAnyway } from '../shared/view/FloorDoItAnyway'
 import { LEAVING_ACTIONS, sameCut, UNDO_WORDS } from './model'
 import type { FrameAction } from '../../frame/view/FloorFrameView'
+import { dataWords, useDataLanguage } from '../../../lib/floor-words/data-words'
 
 /**
  * The live SCR-094 (`/floor/cut`): the cutting table's work order (scanned or picked; it stays for the visit), then one
@@ -167,6 +168,7 @@ export function FloorCut() {
   const feedback = useConfirmFeedback()
   const t = useT('floor-cutting')
   const locale = useLocale()
+  const lang = useDataLanguage()
   const { frame, onFrame } = store.frame('tile.cut', { showHome: true })
   const { api, me, online, queue, queueSnapshot, sessionEnded } = store
 
@@ -516,7 +518,7 @@ export function FloorCut() {
     setAnyway(null)
     feedback('success')
     const reason = ANYWAY_REASONS.find((entry) => entry.code === reasonCode)
-    const reasonWords = reason ? (locale === 'it' ? reason.label.it : reason.label.en) : ''
+    const reasonWords = reason ? dataWords({ code: reason.code, labelIt: reason.label.it, labelEn: reason.label.en }, 'CUT_ANYWAY', lang) : ''
     setLast({ clientEventId: anyway.clientEventId, recordedId: answer.value.cut?.id ?? null, text: [hide.hide.code, `${sizeLabel} × 1`, t('last.anyway', { reason: reasonWords })].join(' · '), place: null, workOrderId })
     if (photoFileId) setPhotoFileId(null)
     MEMORY.hides.forget(hideKey)

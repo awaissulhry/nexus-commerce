@@ -89,5 +89,79 @@
     "SKIPPED_STITCHES": "ٹانکے چھوٹتے ہیں",
     "TWO_HAND_CONTROL": "دو ہاتھ والا بٹن کام نہیں کرتا",
     "ELECTRICAL_FAULT": "بجلی کی خرابی"
+  },
+  "MATERIAL_ASK": {
+    "MATERIAL_SHORT": "مٹیریل ختم ہو گیا",
+    "MATERIAL_DAMAGED": "مٹیریل خراب ہے",
+    "MATERIAL_WRONG": "غلط مٹیریل",
+    "MATERIAL_RECUT": "دوبارہ کٹنگ چاہیے",
+    "OTHER": "دیگر"
+  },
+  "SCRAP_REFUSAL": {
+    "REWORK_INSTEAD": "یہ ٹھیک ہو سکتا ہے: دوبارہ کام",
+    "WRONG_COUNT": "گنتی غلط ہے",
+    "WRONG_REASON": "وجہ غلط ہے",
+    "OTHER": "دیگر"
+  },
+  "CORRECTION_REFUSAL": {
+    "RECORDED_RIGHT": "درج شدہ گنتی درست ہے",
+    "COUNTS_WRONG": "نئی گنتی غلط ہے",
+    "WRONG_REPORT": "درست کرنے والی رپورٹ یہ نہیں ہے",
+    "OTHER": "دیگر"
+  },
+  "HAND_BACK": {
+    "ADJUSTED": "ایڈجسٹ کی",
+    "REPLACED_PART": "ایک پرزہ بدلا",
+    "CLEANED": "صاف کی",
+    "OTHER": "دیگر"
+  },
+  "FAILURE": {
+    "LOOSE_PART": "ڈھیلا پرزہ",
+    "WORN_PART": "گھسا ہوا پرزہ",
+    "BROKEN_PART": "ٹوٹا ہوا پرزہ",
+    "ELECTRICAL": "بجلی کی خرابی",
+    "LUBRICATION": "تیل کی کمی",
+    "SETTINGS": "ترتیبات",
+    "WRONG_USE": "غلط استعمال",
+    "OTHER": "دیگر"
+  },
+  "EXTRA_REASON": {
+    "QUALITY_FIX": "نقص ٹھیک کرنے کے لیے",
+    "MATERIAL_ISSUE": "مٹیریل کا مسئلہ",
+    "CUSTOMER_CHANGE": "گاہک نے کہا",
+    "MISSING_FROM_ROUTING": "کاموں کی فہرست میں نہیں",
+    "OTHER": "دیگر (وجہ لکھیں)"
+  },
+  "FLOOR_NOTE": {
+    "MATERIAL_DIFFERS": "مٹیریل مختلف ہے",
+    "MEASURE_DIFFERS": "ناپ مختلف ہے",
+    "COLOUR_DIFFERS": "رنگ مختلف ہے",
+    "STITCHING_DIFFERS": "سلائی مختلف ہے",
+    "DAMAGED": "خراب ہو گیا",
+    "PART_MISSING": "ایک حصہ غائب ہے",
+    "OTHER": "دیگر",
+    "ASKED_FILE": "درخواست کے لیے تصویر"
+  },
+  "ON_BEHALF": {
+    "BADGE_MISSING": "ان کے پاس بیج نہیں تھا",
+    "TABLET_DOWN": "ٹیبلٹ کام نہیں کر رہا تھا",
+    "CALLED_AWAY": "اسکین سے پہلے کہیں اور بلا لیا گیا",
+    "FORGOT_TO_SCAN": "اسکین کرنا بھول گئے",
+    "OTHER": "دیگر (وجہ لکھیں)"
+  },
+  "CUT_ANYWAY": {
+    "CHECKED_BY_EYE": "آنکھ سے دیکھا: ٹھیک ہے",
+    "HIDDEN_PARTS": "اندرونی یا چھپے حصوں کے لیے",
+    "NO_OTHER_HIDE": "کوئی اور کھال موجود نہیں",
+    "OFFICE_AGREED": "دفتر سے طے ہوا",
+    "OTHER": "دیگر (وجہ لکھیں)"
+  },
+  "HANDOVER": {
+    "PROBLEMS": "مسائل",
+    "HALF_DONE_BUNDLES": "ادھورے بنڈل",
+    "MACHINES": "مشینیں",
+    "MATERIAL": "مٹیریل",
+    "QUALITY": "کوالٹی",
+    "OTHER": "دیگر"
   }
 }

@@ -13,6 +13,7 @@ import { TaskLine } from '../../shared/view/TaskParts'
 import { overrideTiles } from '../../shared/override-reasons'
 import { overrideReasonLabel } from '@nexus/factory-domain/production/guards/rules'
 import type { OverrideTile } from '../checks'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 import './override.css'
 
 /**
@@ -72,9 +73,10 @@ export function OverrideDialog({
   const shared = useT('floor-tasks')
   const floor = useT('floor')
   const locale = useLocale()
+  const lang = useDataLanguage() // owr-a-gh-floor-fixed-words: the tiles in the floor's language (their Urdu was there; the page locale hid it)
   const words = useReasonWords()
   const names = useDsWords().floorNamePicker
-  const tiles: ReasonTile[] = overrideTiles(model?.reasons ?? [], locale) // owr-b-64: the shared tiles (one icon map for every floor override window)
+  const tiles: ReasonTile[] = overrideTiles(model?.reasons ?? [], lang) // owr-b-64: the shared tiles (one icon map for every floor override window)
   const picked = model?.reasons.find((entry) => entry.code === model.reasonCode) ?? null
   const ready = model ? overrideReady(model) : false
   const summary = model ? (
@@ -98,7 +100,7 @@ export function OverrideDialog({
       ) : null}
       {picked ? (
         <div className="fw-scans-override-why">
-          <span>{t('override.because', { reason: overrideReasonLabel(picked, locale) })}</span>
+          <span>{t('override.because', { reason: overrideReasonLabel(picked, lang) })}</span>
           <FloorButton size="md" variant="secondary" icon={<Pencil />} heldReason={model.busy ? shared('pin.busy') : null} onClick={() => send({ type: 'overrideReason', code: null })}>
             {t('override.change')}
           </FloorButton>
