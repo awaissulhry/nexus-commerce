@@ -30,13 +30,14 @@ const row = (styleId: string, name: string, materialValueId: string | null, mate
   linesUsing,
 })
 
+// owr-s4-ns-16b: each choice with its product's code (the rows' own code: the name in capitals, spaces as "-").
 const CHOICES: AgreedChoice[] = [
-  { styleId: 'st-suit', product: 'Race suit', materialValueId: 'mv-kangaroo', material: 'Kangaroo' },
-  { styleId: 'st-suit', product: 'Race suit', materialValueId: 'mv-cowhide', material: 'Cowhide' },
-  { styleId: 'st-jacket', product: 'Jacket', materialValueId: 'mv-kangaroo', material: 'Kangaroo' },
-  { styleId: 'st-jacket', product: 'Jacket', materialValueId: 'mv-cowhide', material: 'Cowhide' },
-  { styleId: 'st-gloves', product: 'Gloves', materialValueId: 'mv-kangaroo', material: 'Kangaroo' },
-  { styleId: 'st-hoodie', product: 'Hoodie', materialValueId: null, material: null },
+  { styleId: 'st-suit', product: 'Race suit', productCode: 'RACE-SUIT', materialValueId: 'mv-kangaroo', material: 'Kangaroo' },
+  { styleId: 'st-suit', product: 'Race suit', productCode: 'RACE-SUIT', materialValueId: 'mv-cowhide', material: 'Cowhide' },
+  { styleId: 'st-jacket', product: 'Jacket', productCode: 'JACKET', materialValueId: 'mv-kangaroo', material: 'Kangaroo' },
+  { styleId: 'st-jacket', product: 'Jacket', productCode: 'JACKET', materialValueId: 'mv-cowhide', material: 'Cowhide' },
+  { styleId: 'st-gloves', product: 'Gloves', productCode: 'GLOVES', materialValueId: 'mv-kangaroo', material: 'Kangaroo' },
+  { styleId: 'st-hoodie', product: 'Hoodie', productCode: 'HOODIE', materialValueId: null, material: null },
 ]
 
 /** Seed Racing: four products; Gloves Kangaroo 101 and more is asked at € 38; Jacket Cowhide 1 – 50 is an offer. */
@@ -86,8 +87,8 @@ export const NORTHLINE_SHEET: AgreedSheet = (() => {
     ],
     counts: { agreed: 5, offers: 0, asks: 1 },
     choices: [
-      { styleId: 'st-hoodie', product: 'Hoodie', materialValueId: null, material: null },
-      { styleId: 'st-tee', product: 'T-shirt', materialValueId: null, material: null },
+      { styleId: 'st-hoodie', product: 'Hoodie', productCode: 'HOODIE', materialValueId: null, material: null },
+      { styleId: 'st-tee', product: 'T-shirt', productCode: 'T-SHIRT', materialValueId: null, material: null },
     ],
   }
 })()

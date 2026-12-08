@@ -36,7 +36,8 @@ export const agreedRowSchema = agreedRefSchema.extend({
 })
 export type AgreedRow = z.infer<typeof agreedRowSchema>
 
-export const agreedChoiceSchema = agreedRefSchema.extend({ product: z.string(), material: z.string().nullable() })
+// owr-s4-ns-16b (no-stops 16-b): `productCode` — the product's code (the server sends it since then; an answer without it reads as before).
+export const agreedChoiceSchema = agreedRefSchema.extend({ product: z.string(), productCode: z.string().optional(), material: z.string().nullable() })
 export type AgreedChoice = z.infer<typeof agreedChoiceSchema>
 
 export const agreedSheetSchema = z.object({
