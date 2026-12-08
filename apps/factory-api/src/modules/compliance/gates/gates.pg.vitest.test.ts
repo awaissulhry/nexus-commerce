@@ -345,8 +345,15 @@ describe('the status board (PRD-277)', () => {
   // gh-c wall sweep (lead 43, 12-07; WS-CO-1): the "held by a gate" tile counted every customer's shipments. Now it counts only the
   // shipments of the customers the person reaches (as gates/events.ts lists the refusals).
   it('the held-by-a-gate tile counts only the shipments of customers the person reaches', async () => {
-    const [shipment] = await admin<{ id: string; companyId: string }>(`SELECT id, "companyId" FROM "Shipment" WHERE "tenantId" = $1 AND status IN ('DRAFT', 'PACKED') ORDER BY id LIMIT 1`, [ids.tenant])
-    const [requirement] = await admin<{ id: string }>(`SELECT id FROM "ComplianceRequirement" WHERE "tenantId" = $1 ORDER BY code LIMIT 1`, [ids.tenant])
+    // The seeds hold no shipment here: a DRAFT one (not gone) for the production seed's order SEED-SO-0002 of customer P1.
+    const [order] = await admin<{ id: string; companyId: string; partyId: string; shipTo: Json }>(`SELECT id, "companyId", "partyId", "shipTo" FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0002'`, [ids.tenant])
+    const [site] = await admin<{ id: string }>(`SELECT id FROM "Site" WHERE "tenantId" = $1 AND "companyId" = $2 ORDER BY code LIMIT 1`, [ids.tenant, order!.companyId])
+    const [shipment] = await admin<{ id: string; companyId: string }>(
+      `INSERT INTO "Shipment" (id, "tenantId", "companyId", "siteId", "partyId", "salesOrderId", number, "shipTo") VALUES ($1, $2, $3, $4, $5, $6, 'GATES-SH-0001', $7) RETURNING id, "companyId"`,
+      [newId(), ids.tenant, order!.companyId, site!.id, order!.partyId, order!.id, order!.shipTo],
+    )
+    // CERT-COVERAGE: the law locks it at the shipment gate (a refusal there is one the gate makes).
+    const [requirement] = await admin<{ id: string }>(`SELECT id FROM "ComplianceRequirement" WHERE "tenantId" = $1 AND code = 'CERT-COVERAGE'`, [ids.tenant])
     expect(shipment && requirement, 'a shipment not gone and a requirement').toBeTruthy()
     await admin(`INSERT INTO "GateEvent" (id, "tenantId", "companyId", gate, "subjectType", "subjectId", outcome, "requirementId", reason) VALUES ($1, $2, $3, 'SHIPMENT', 'Shipment', $4, 'REFUSED', $5, 'Made-up: a held shipment.')`, [newId(), ids.tenant, shipment!.companyId, shipment!.id, requirement!.id])
     expect((await ok(call('viewer', 'GET', '/compliance/status/board'))).tiles.shipmentsHeld).toBeGreaterThanOrEqual(1)
