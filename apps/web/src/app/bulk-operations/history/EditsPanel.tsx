@@ -4,7 +4,7 @@
  * Bulk operations › History › Edits (HIST-2, board History-edits): every save of the product sheet (Edit in bulk, the
  * studio), newest first, ONE line per operation (the server groups its requests).
  *   filters  Who · When (on the server) · Clear
- *   grid     When (+ how long ago) · Who · Where · Products · Cells (+ the fields) · Result (+ the first reason)
+ *   grid     When (+ how long ago) · Who · Where · Products · Cells (+ the fields) · Result (+ the first reason) · From
  *   footer   "Showing 1–50" · Previous / Next page (the server's cursor)
  *   note     one save is one ⌘Z; older saves show no person
  * The row opens the save (EditDetailModal): each cell before → after, grouped by product. No tick boxes: nothing is
@@ -19,7 +19,7 @@ import { Button, Pill, Skeleton } from '@/design-system/primitives'
 import { EditDetailModal } from './EditDetailModal'
 import { useActors, type SheetSavesState } from './historyApi'
 import {
-  DEFAULT_EDITS_WHEN, EDITS_NOTE, EDITS_PAGE, EDITS_WHEN, actorOptions, agoWords, dayAndTime, fieldsWords, saveCountWords, saveResult,
+  DEFAULT_EDITS_WHEN, EDITS_NOTE, EDITS_PAGE, EDITS_WHEN, actorOptions, agoWords, dayAndTime, fieldsWords, saveCountWords, saveResult, sourceWords,
   type SheetSaveLine,
 } from './historyModel'
 import s from './history.module.css'
@@ -69,6 +69,7 @@ const EDIT_COLUMNS: ColDef<SheetSaveLine>[] = [
   { colId: 'products', headerName: 'Products', width: 118, type: 'rightAligned', field: 'products', sortable: true },
   { colId: 'cells', headerName: 'Cells', width: 200, cellRenderer: CellsCell, valueGetter: (p) => p.data?.cells ?? 0, sortable: true },
   { colId: 'result', headerName: 'Result', width: 220, cellRenderer: ResultCell, valueGetter: (p) => (p.data ? saveResult(p.data).words : ''), sortable: true },
+  { colId: 'from', headerName: 'From', width: 150, valueGetter: (p) => sourceWords(p.data?.source ?? null), sortable: true },
 ]
 
 export interface EditsPanelProps {

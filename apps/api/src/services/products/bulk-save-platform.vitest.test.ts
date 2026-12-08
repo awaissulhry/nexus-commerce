@@ -364,3 +364,24 @@ it('keeps per-unit stale, no-op, invalid and partial-cell outcomes on an alias l
   const rows = await scoped(() => prisma.channelListing.findMany({ where: { productId: { in: f.ids } } }))
   for (const row of rows) expect((row.platformAttributes as { subtitle: string }).subtitle).toBe([f.ids[0], f.ids[4]].includes(row.productId!) ? 'after' : 'before')
 }, 120_000)
+
+it('HIST-2b: a batch save records its operation and the page that sent it on every row; an unknown source is refused', async () => {
+  const f = await family(3)
+  const response = await scoped(() => app.inject({
+    method: 'POST', url: '/api/products/bulk-save',
+    payload: { operationId: 'op-hist2b:p1', source: 'bulk-operations', units: f.ids.map(id => f.unit(id)) },
+  }))
+  expect(response.statusCode, response.body).toBe(200)
+  const result = response.json<BulkSaveResult>()
+  expect(result.failed).toBe(0)
+  const receiptIds = result.units.map(unit => String(unit.body.operationId))
+  await scoped(async () => {
+    const rows = await prisma.bulkOperation.findMany({ where: { id: { in: receiptIds } }, select: { operationId: true, source: true, userId: true } })
+    expect(rows).toHaveLength(3)
+    // The batch path used to leave both empty, so History listed one anonymous line per product.
+    expect(rows.every(row => row.operationId === 'op-hist2b:p1' && row.source === 'bulk-operations')).toBe(true)
+  })
+  const refused = await scoped(() => app.inject({ method: 'POST', url: '/api/products/bulk-save', payload: { source: 'somewhere', units: f.ids.map(id => f.unit(id)) } }))
+  expect(refused.statusCode).toBe(400)
+  expect(refused.json<{ error: string }>().error).toBe("source must be 'studio' or 'bulk-operations', or be omitted.")
+}, 120_000)

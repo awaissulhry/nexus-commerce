@@ -36,11 +36,11 @@ const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000)
 let person = ''
 const ids: Record<string, string> = {}
 
-async function save(data: { operationId?: string | null; minutesAgo: number; status?: string; changes: unknown[]; errors?: unknown[]; userId?: string | null; kind?: string; expiresAt?: Date }) {
+async function save(data: { operationId?: string | null; minutesAgo: number; status?: string; changes: unknown[]; errors?: unknown[]; userId?: string | null; kind?: string; expiresAt?: Date; source?: string }) {
   const row = await prisma.bulkOperation.create({ data: {
     userId: data.userId === undefined ? person : data.userId, operationId: data.operationId ?? null, productCount: 1, changeCount: data.changes.length,
     changes: data.changes as never, status: data.status ?? 'SUCCESS', ...(data.errors ? { errors: data.errors as never } : {}),
-    createdAt: at(data.minutesAgo), ...(data.kind ? { kind: data.kind } : {}), ...(data.expiresAt ? { expiresAt: data.expiresAt } : {}),
+    createdAt: at(data.minutesAgo), ...(data.kind ? { kind: data.kind } : {}), ...(data.source ? { source: data.source } : {}), ...(data.expiresAt ? { expiresAt: data.expiresAt } : {}),
   } })
   return row.id
 }
@@ -60,12 +60,12 @@ beforeAll(() => scoped(async () => {
   ids.gloves = (await prisma.product.create({ data: { sku: 'TEST-H2-GLV', name: 'Racing gloves', basePrice: 49.9 } })).id
 
   // Operation A (two parts of one bulk-page price change, 10 min ago): 2 cells saved, then 1 cell refused.
-  ids.a1 = await save({ operationId: 'opA:p1', minutesAgo: 10, changes: [{ id: ids.child, field: 'basePrice', value: 179, target: 'master' }, { id: ids.child, field: 'costPrice', value: 64.5, target: 'master' }] })
+  ids.a1 = await save({ operationId: 'opA:p1', minutesAgo: 10, source: 'bulk-operations', changes: [{ id: ids.child, field: 'basePrice', value: 179, target: 'master' }, { id: ids.child, field: 'costPrice', value: 64.5, target: 'master' }] })
   ids.a2 = await save({ operationId: 'opA:p2', minutesAgo: 10, status: 'PARTIAL', changes: [], errors: [{ id: ids.gloves, field: 'basePrice', error: 'Below the minimum price.' }] })
   await receipt(ids.a1, ids.child, 'basePrice', 189, 179, 10, { layer: 'master' })
   await receipt(ids.a1, ids.child, 'costPrice', 61, 64.5, 10, { layer: 'master' })
   // Operation B (the DS batcher's rounds, 5 min ago): a channel title on Amazon IT, no "before" recorded.
-  ids.b1 = await save({ operationId: 'opB:0:0', minutesAgo: 5, changes: [{ id: ids.gloves, field: 'amazon_title', value: 'Guanti racing', target: 'channel' }] })
+  ids.b1 = await save({ operationId: 'opB:0:0', minutesAgo: 5, source: 'studio', changes: [{ id: ids.gloves, field: 'amazon_title', value: 'Guanti racing', target: 'channel' }] })
   ids.b2 = await save({ operationId: 'opB:1:0', minutesAgo: 5, changes: [{ id: ids.child, field: 'amazon_title', value: 'Giacca', target: 'channel' }] })
   await receipt(ids.b1, ids.gloves, 'amazon_title', undefined, 'Guanti racing', 5, { layer: 'channel', channel: 'AMAZON', marketplace: 'IT' })
   await receipt(ids.b2, ids.child, 'amazon_title', undefined, 'Giacca', 5, { layer: 'channel', channel: 'AMAZON', marketplace: 'IT' })
@@ -106,7 +106,9 @@ describe('GET /sheet-saves — one line per operation', () => {
     const [b, a, c] = lines
     expect(a).toMatchObject({ requests: 2, products: 2, cells: 3, saved: 2, refused: 1, firstRefusal: 'Below the minimum price.', who: 'Hist Two', where: 'Shared product', fields: ['basePrice', 'costPrice'] })
     expect(b).toMatchObject({ requests: 2, products: 2, cells: 2, saved: 2, refused: 0, where: 'Amazon · IT', fields: ['amazon_title'] })
-    expect(c).toMatchObject({ requests: 1, who: null, userId: null, cells: 1 })
+    expect(c).toMatchObject({ requests: 1, who: null, userId: null, cells: 1, source: null })
+    // HIST-2b — which page made each save (null: not said, shown "—").
+    expect([a.source, b.source]).toEqual(['bulk-operations', 'studio'])
   }))
 
   it('Who (person) and When (since) filter on the server', () => scoped(async () => {

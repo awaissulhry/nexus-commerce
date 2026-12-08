@@ -22,13 +22,14 @@ export const directBulkSend: BulkSend = (body) => fetch(`${getBackendUrl()}/api/
  * answer is still THE answer — the writer paints "still waiting" meanwhile instead of inventing a failure.
  * Through `sendCommand`, the one door for keyed commands: the operation's id is its Idempotency-Key, so a resend after
  * a lost connection replays the stored answer and never applies twice.
+ * `source: 'studio'` (HIST-2b): the save says which page made it, for History › Edits' From column.
  */
 export const postBulkSave: BulkSavePost = async (operationId, units) => {
   const { response, body } = await sendCommand(new CommandKey(() => operationId), `${getBackendUrl()}/api/products/bulk-save`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ operationId, units }),
+    body: JSON.stringify({ operationId, units, source: 'studio' }),
   })
   return bulkAnswer(response.status, body, response.headers.get('Retry-After'))
 }

@@ -95,6 +95,8 @@ export async function writePlatformBatch(units: BulkSaveUnit[], plan: PlatformBu
     for (const row of await prisma.channelListing.findMany({ where: { id: { in: photoIds } }, select: { id: true, version: true } })) versions.set(row.id, row.version)
   }
   const operations = changed.length ? await prisma.bulkOperation.createManyAndReturn({ data: changed.map(row => ({
+    // HIST-2b — who, which operation and which page, as the main writer records them (History lists by them).
+    userId: context.userId ?? null, operationId: context.operationId ?? null, source: context.source ?? null,
     changeCount: row.unit.changes.length, productCount: 1, changes: row.changes as never,
     status: row.errors.length ? 'PARTIAL' : 'SUCCESS', expectedVersion: row.unit.expectedVersion,
     ...(row.errors.length ? { errors: row.errors as never } : {}), cascadeCount: 0, affectedChildren: [],

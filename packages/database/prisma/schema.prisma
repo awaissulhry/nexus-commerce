@@ -7716,6 +7716,12 @@ model BulkOperation {
    * row per unit; History › Edits lists the operation once by this id. Null: not a bulk save, or written before it.
    */
   operationId String?
+  /**
+   * HIST-2b (Bulk Operations, 2026-12-08) — which page made this save: 'studio' (the product edit studio's sheet) or
+   * 'bulk-operations' (Edit in bulk), sent by that page's sender. Null: the API, Claude's tools, other callers, or a
+   * row written before it — History shows "—", never a guess.
+   */
+  source      String?
 
   createdAt DateTime @default(now())
 
