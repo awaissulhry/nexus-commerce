@@ -56,6 +56,7 @@
     "AT_OUR_WAREHOUSE": "Send it on to the customer.",
     "DELIVERED": "Nothing more: it is delivered.",
     "WITHDRAWN": "Nothing more: it is withdrawn.",
+    "printed": "Printed and started: the order turns to In production by itself.",
     "onHold": "The order is on hold. Lift the hold on the Production tab to go on.",
     "toWarehouse": "It travels to our warehouse.",
     "waitsLabel": "It waits for the customer’s shipping label."
@@ -281,6 +282,7 @@
       "wanted": "Wanted for",
       "notGiven": "Not given",
       "promisedLater": "Set when the order is confirmed",
+      "notPromised": "Not set yet",
       "linked": "Linked records",
       "customer": "Customer",
       "facts": "Order facts",

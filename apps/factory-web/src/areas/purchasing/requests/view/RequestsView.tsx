@@ -12,9 +12,10 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { dayAt, money, quantity } from '../../../_shared/buying/model'
+import { dayAt, money } from '../../../_shared/buying/model'
 import { KINDS, type BuyRequest } from '../api'
 import {
+  counted,
   draftHeld,
   GROUPS,
   grouped,
@@ -129,14 +130,14 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
     }
     const SourceCell = ({ data }: ICellRendererParams<BuyRequest>) =>
       data ? (
-        <span className="fw-by-cell">
-          <span className="fw-by-ellipsis">{say(t, sourcePhrase(data))}</span>
+        <span className="fw-by-cell fw-by-grow">
+          <span className="fw-by-wrap">{say(t, sourcePhrase(data))}</span>
           <span className="fw-by-cell-sub">{t(`kind.${data.kind}`)} · {data.site.code}</span>
         </span>
       ) : null
     const MaterialCell = ({ data }: ICellRendererParams<BuyRequest>) =>
       data ? (
-        <span className="fw-by-cell">
+        <span className="fw-by-cell fw-by-grow">
           <Link className="fw-by-link" href={openHref(data)} scroll={false}>
             {data.item.code}
           </Link>
@@ -151,9 +152,9 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       if (!data) return null
       const rounding = roundingPhrases(data, locale).map((words) => say(t, words))
       return (
-        <span className="fw-by-cell" title={rounding.length > 0 ? rounding.join(' · ') : undefined}>
+        <span className="fw-by-cell fw-by-grow" title={rounding.length > 0 ? rounding.join(' · ') : undefined}>
           <span className="fw-by-num">
-            {quantity(data.quantity, locale)} {t(`uom.${data.uom}`)}
+            {counted(t, data.quantity, data.uom, locale)}
           </span>
           <span className="fw-by-cell-sub">
             {data.estimatedHides !== null && data.uom !== 'HIDE' ? t('hides', { count: data.estimatedHides }) : rounding.length > 0 ? t('rounded', { count: rounding.length }) : t(`quantityFrom.${data.quantityFrom}`)}
@@ -163,7 +164,7 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
     }
     const NeedCell = ({ data }: ICellRendererParams<BuyRequest>) =>
       data ? (
-        <span className="fw-by-cell">
+        <span className="fw-by-cell fw-by-grow">
           <span>{formatDate(dayAt(data.needDate), place)}</span>
           <span className={data.orderBy.passed && data.status === 'OPEN' ? 'fw-by-cell-sub fw-by-warning' : 'fw-by-cell-sub'}>
             {t(data.orderBy.passed && data.status === 'OPEN' ? 'orderBy.passed' : 'orderBy.on', { date: formatDate(dayAt(data.orderBy.date), place) })}
@@ -174,16 +175,16 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       if (!data) return null
       const from = supplierFromPhrase(data)
       return (
-        <span className="fw-by-cell">
-          <span className="fw-by-ellipsis">{data.supplier ? data.supplier.name : t('supplier.none')}</span>
+        <span className="fw-by-cell fw-by-grow">
+          <span className="fw-by-wrap">{data.supplier ? data.supplier.name : t('supplier.none')}</span>
           <span className="fw-by-cell-sub">{from ? say(t, from) : t('supplier.pick')}</span>
         </span>
       )
     }
     const ByCell = ({ data }: ICellRendererParams<BuyRequest>) =>
       data ? (
-        <span className="fw-by-cell">
-          <span className="fw-by-ellipsis">{say(t, requestedByPhrase(data))}</span>
+        <span className="fw-by-cell fw-by-grow">
+          <span className="fw-by-wrap">{say(t, requestedByPhrase(data))}</span>
           <span className="fw-by-cell-sub">{data.plan ? formatDate(data.plan.runStartedAt, place) : data.asked ? formatDate(data.asked.requestedAt, place) : t('by.live')}</span>
         </span>
       ) : null
@@ -192,7 +193,7 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       const why = data.status === 'OPEN' ? selectableWhy(data) : null
       const warning = data.warnings[0]
       return (
-        <span className="fw-by-cell">
+        <span className="fw-by-cell fw-by-grow">
           <span>
             <Pill tone={toneOf(data)}>{say(t, statusPhrase(data))}</Pill>
           </span>
@@ -217,13 +218,16 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       ) : null
     return [
       ...(model.filters.group !== 'none' ? [{ colId: 'group', headerName: t(`col.group.${model.filters.group}`), minWidth: 150, flex: 1, sortable: false, cellRenderer: GroupCell } satisfies ColDef<BuyRequest>] : []),
-      { colId: 'source', headerName: t('col.source'), minWidth: 170, flex: 1.2, cellRenderer: SourceCell },
-      { colId: 'material', headerName: t('col.material'), minWidth: 180, flex: 1.5, cellRenderer: MaterialCell },
-      { colId: 'quantity', headerName: t('col.quantity'), minWidth: 120, flex: 0.8, type: 'rightAligned', cellRenderer: QuantityCell },
-      { colId: 'need', headerName: t('col.need'), minWidth: 140, flex: 0.9, cellRenderer: NeedCell },
-      { colId: 'supplier', headerName: t('col.supplier'), minWidth: 170, flex: 1.3, cellRenderer: SupplierCell },
-      { colId: 'by', headerName: t('col.by'), minWidth: 140, flex: 0.9, cellRenderer: ByCell },
-      { colId: 'status', headerName: t('col.status'), minWidth: 170, flex: 1.1, cellRenderer: StatusCell },
+      // owr-s5-gh-visual-1 (V09-P17, V09-P24): at 1440 the second lines were cut where the meaning is ("order-by day passe…",
+      // "The day to order by has …", "No supplier yet: open it a…"). The words wrap and the row grows to them (AG autoHeight; the
+      // row height stays the least); the "Need date · order by" header wraps rather than cut. Widths unchanged.
+      { colId: 'source', headerName: t('col.source'), minWidth: 170, flex: 1.2, autoHeight: true, cellRenderer: SourceCell },
+      { colId: 'material', headerName: t('col.material'), minWidth: 180, flex: 1.5, autoHeight: true, cellRenderer: MaterialCell },
+      { colId: 'quantity', headerName: t('col.quantity'), minWidth: 120, flex: 0.8, type: 'rightAligned', autoHeight: true, cellRenderer: QuantityCell },
+      { colId: 'need', headerName: t('col.need'), minWidth: 140, flex: 0.9, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: NeedCell },
+      { colId: 'supplier', headerName: t('col.supplier'), minWidth: 170, flex: 1.3, autoHeight: true, cellRenderer: SupplierCell },
+      { colId: 'by', headerName: t('col.by'), minWidth: 140, flex: 0.9, autoHeight: true, cellRenderer: ByCell },
+      { colId: 'status', headerName: t('col.status'), minWidth: 170, flex: 1.1, autoHeight: true, cellRenderer: StatusCell },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<BuyRequest>] : []),
       { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]

@@ -36,7 +36,9 @@ export function TeamInboxTiles({ model, toSort, onInbox }: { model: TeamInboxMod
       : model.inboxes.status === 'error'
         ? [{ label: t('tiles.inboxes'), value: <span className="fw-tin-unknown">—<InfoTip tip={t(model.inboxes.problem)} /></span> }]
         : inboxes.length === 0
-          ? [{ label: t('tiles.inboxes'), value: t('tiles.none'), hint: t('tiles.noneHint') }]
+          ? // gh-b-33 (V02-P11): the list holds the inboxes this person works only; one who may not keep them is told so, not that
+            // none exist ("None yet" while the owner saw orders@ and quotes@).
+            [model.inboxes.data.mayManage ? { label: t('tiles.inboxes'), value: t('tiles.none'), hint: t('tiles.noneHint') } : { label: t('tiles.inboxes'), value: t('tiles.notIn'), hint: t('tiles.notInHint') }]
           : []
   return (
     <section className="fw-tin-tiles" aria-labelledby="fw-tin-tiles-title">

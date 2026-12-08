@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { Bookmark, Check, Eye, EyeOff, MessageSquare } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
-import { AsOf } from '../../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { ListKeysInfo } from '../../../../../list-frame/ListKeysInfo'
@@ -68,7 +68,7 @@ function Following({ model, actions }: { model: FollowingModel; actions?: Follow
         <h2 id="fw-mywork-following" className="fw-today-h">
           {t('following.title')}
         </h2>
-        {model.rows.status === 'ready' && <AsOf at={model.rows.data.asOf} now={model.now} />}
+        {model.rows.status === 'ready' && <UpdatedAsOf at={model.rows.data.asOf} now={model.now} />}
       </div>
       {model.notice && <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} />}
       {model.rows.status === 'loading' ? (

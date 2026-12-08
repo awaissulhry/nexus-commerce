@@ -32,7 +32,8 @@
   },
   "window": "Next 4 weeks",
   "card": {
-    "detail": "{style} · {pieces} pcs · {due}",
+    "detail_one": "{style} · {pieces} pc · {due}",
+    "detail_other": "{style} · {pieces} pcs · {due}",
     "due": "due {date}",
     "noDue": "no due date",
     "gone": "This card is no longer on the board",

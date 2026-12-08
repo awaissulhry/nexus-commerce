@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { readChemical, sheetBytes } from '../api'
 import { chemicalsCan, readProblemOf } from '../model'
-import { SdsTabView, type SdsTabModel } from './view/SdsTabView'
+import { NO_SHEET, SdsTabView, type SdsTabModel } from './view/SdsTabView'
 
 /**
  * `/w/<company>/plant/chemicals/sds?chemical=<id>&sheet=<id>` (SCR-213-sds, design plant.chemicals/tab:sds "SDS (PDF)",
@@ -20,10 +20,12 @@ export function SdsTab() {
   const can = useMemo(() => chemicalsCan(session.permissions), [session.permissions])
   const chemicalId = params.get('chemical') ?? ''
   const sheetId = params.get('sheet') ?? ''
+  // The bare address (no ?chemical=&sheet=) names no sheet: it says so instead of asking the server (owr-gh-s2-nl-plant).
+  const chosen = chemicalId !== '' && sheetId !== ''
   const [model, setModel] = useState<SdsTabModel>({ canView: can.view, chemical: null, sheet: null, pdf: null, problem: null })
 
   useEffect(() => {
-    if (!can.view) return
+    if (!can.view || !chosen) return
     let live = true
     setModel({ canView: true, chemical: null, sheet: null, pdf: null, problem: null })
     readChemical(api, chemicalId)
@@ -39,7 +41,7 @@ export function SdsTab() {
     return () => {
       live = false
     }
-  }, [api, can.view, chemicalId, sheetId])
+  }, [api, can.view, chosen, chemicalId, sheetId])
 
-  return <SdsTabView model={{ ...model, canView: can.view }} />
+  return <SdsTabView model={chosen ? { ...model, canView: can.view } : { canView: can.view, chemical: null, sheet: null, pdf: null, problem: NO_SHEET }} />
 }

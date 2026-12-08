@@ -25,6 +25,8 @@ export const manifest = defineManifest({
   'GET /production/dispatch/mine': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   // B-W2b-71 (COL-036): the open messages on the tablet's work orders; read in the system view after the floor's checks.
   'GET /production/dispatch/mine/messages': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  // owr-a-gh-mywork-poll: the tablet's My work poll in one read (the three above, from one dispatch world).
+  'GET /production/dispatch/mywork': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'GET /production/dispatch/floor/line': { audiences: ['floor'], permission: 'production.dispatch.view', scope: 'record' },
   'GET /production/dispatch/handover': { audiences: ['office', 'floor'], permission: 'production.dispatch.view', scope: 'record' },
   'POST /production/dispatch/handover': { audiences: ['office', 'floor'], permission: 'production.dispatch.handover', scope: 'record' },

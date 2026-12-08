@@ -133,7 +133,7 @@ async function rowIssues(client: Client, record: CustomRecord, resolved: Resolve
 
 /** The adapter of one record type's custom values (registered in platform/imports/registry.ts). */
 export function customValuesImportAdapter(record: CustomRecord): ImportAdapter {
-  const importer = customValuesImporter(record.importer, `${record.labelEn} custom fields`)
+  const importer = customValuesImporter(record.importer, record.labelEn)
   return Object.freeze({
     importer,
     permission: record.edit,

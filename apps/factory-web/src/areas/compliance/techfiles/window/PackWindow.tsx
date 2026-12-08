@@ -83,7 +83,7 @@ export function PackWindow() {
 
   return (
     <PackWindowView
-      model={{ prefix, canView: can.view, pack, file, pdf, downloading }}
+      model={{ prefix, canView: can.view, pack, file, pdf, downloading, nothing: packId === '' /* gh-b-23 (VS12) */ }}
       actions={{
         onRetry: () => setAttempt((n) => n + 1),
         onDownload: (kind) => {

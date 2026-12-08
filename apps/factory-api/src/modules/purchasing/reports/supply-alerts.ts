@@ -5,6 +5,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { OPEN_ORDER_STATUSES, SUPPLY_ALERT_STATUSES, UNSENT_ORDER_STATUSES, worstConfirmedLate } from '@nexus/factory-domain/purchasing/reports/rules'
 import type { CommandTx } from '../../../core/command'
 import { atRiskOf, blocksOf, workLinesOf } from '../expediting/lines'
+import { EVERY_PARTY_MARKER } from '../../quality/wall' // gh-c WS-PU-9: the one marker lives with the quality wall
 
 /**
  * The supply alerts' finders (B-W2b-350; SCM-174 "Supply alerts are daily running"; factory-domain alerts/kinds
@@ -50,7 +51,10 @@ export async function confirmedLateFindings(tx: CommandTx, rule: RulePlace & { r
       recordType: 'PurchaseOrder',
       recordId: orderId,
       label: order.number,
-      scope: { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId },
+      // gh-c WS-PU-9 (wall sweep 12-07): an alert that names the customer order a late line puts at risk (the plan's pegging, every
+      // customer's) is for a person who reaches every customer, as the plan itself (B-PR-07; alerts' B-PR-08a marker); one that
+      // names none stays the supplier's.
+      scope: { companyId: order.companyId, siteId: order.siteId, partyId: first ? EVERY_PARTY_MARKER : order.partyId },
       facts: {
         days: worst.days,
         threshold: days,

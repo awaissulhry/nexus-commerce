@@ -227,7 +227,7 @@
       "cancel": "Il cliente chiede di annullare l’ordine",
       "held": "L’ordine è in pausa: {why}",
       "heldBare": "L’ordine è in pausa",
-      "designHelp": "Il cliente chiede aiuto con la grafica",
+      "designHelp": "Il designer aiuta con la grafica",
       "designChange": "Il cliente chiede una modifica della grafica",
       "floor": "Il reparto chiede al {to}: {what} ({basket})",
       "floorBare": "Il reparto chiede al {to}: {what}",
@@ -1126,6 +1126,8 @@
         "taxIdentity": "La fattura non si può ancora emettere: il cliente non ha un’identità fiscale (partita IVA o codice fiscale) nella sua scheda. Non è stato registrato nulla."
       },
       "reference": "Questo riferimento bancario è già registrato: controlla l'estratto conto.",
+      "mailBlocked": "Nessuna e-mail può andare a questo indirizzo: è tornata indietro o è stata segnalata come spam. Correggilo prima sul cliente. Non è cambiato nulla.",
+      "mailOtherParty": "Questo indirizzo è di un altro cliente: un’e-mail su questo ordine va solo alle persone di questo cliente. Non è cambiato nulla.",
       "invalid": "Qualcosa di inserito non è accettato: controlla i campi.",
       "signed_out": "Sei uscito: accedi di nuovo.",
       "forbidden": "Il tuo ruolo non può farlo.",

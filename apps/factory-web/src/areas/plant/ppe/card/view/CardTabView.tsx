@@ -6,6 +6,8 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS12): opened with nothing chosen — what to do and the way back to PPE for workers, not a failure or an empty card.
+import { PrintNothingChosen, useOfficeHref } from '../../../../../lib/print-page/PrintPageState'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { PersonCard } from '../../api'
 import { categoryMark, itemName } from '../../model'
@@ -38,7 +40,10 @@ export function CardTabView({ model }: { model: CardTabModel }) {
 function Cards({ model }: { model: CardTabModel }) {
   const t = useWords()
   const when = useWhen()
+  const officeHref = useOfficeHref()
   if (!model.canView) return <NoPpeAccess />
+  // gh-b-23 (VS12): no person named ("No person was chosen." under a held Print and "Printed … by …").
+  if (model.cards.length === 0) return <PrintNothingChosen title={t('card.none')} back={{ href: officeHref('/plant/ppe') }} />
   const ready = model.cards.filter((entry) => entry.value).length
   return (
     <article className="fw-ppe-tab">
@@ -48,7 +53,6 @@ function Cards({ model }: { model: CardTabModel }) {
           <Printer size={13} aria-hidden /> {t('card.print')}
         </Button>
       </div>
-      {model.cards.length === 0 && <Banner tone="info" title={t('card.none')} />}
       {model.cards.map((entry) =>
         entry.problem ? (
           <Banner key={entry.id} tone="danger" title={t('card.failed')}>
@@ -62,7 +66,7 @@ function Cards({ model }: { model: CardTabModel }) {
           <Card key={entry.id} card={entry.value} />
         ),
       )}
-      <p className="fw-ppe-muted">{t('card.printed', { at: when(model.at), person: model.person })}</p>
+      <p className="fw-ppe-muted" suppressHydrationWarning>{t('card.printed', { at: when(model.at), person: model.person })}</p>
     </article>
   )
 }

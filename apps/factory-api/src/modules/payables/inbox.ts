@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PAYABLES_MANAGE, PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { command, type CommandCaller } from '../../core/command'
@@ -20,7 +20,18 @@ import { officeOf, peopleNames, type Reader } from './store'
  *   POST /payables/sdi/inbox/:itemId/dismiss {version, reason}   payables.manage: OPEN → DISMISSED
  *   POST /payables/sdi/inbox/:itemId/reopen {version}            payables.manage: DISMISSED → OPEN (the dismissal cleared)
  * Each move is ONE command at the item's version (its row FOR UPDATE), audited, with its event.
+ * gh-c WS-PY-1 (wall sweep 12-07): the inbox holds every supplier's undelivered e-invoices (an SDI file name starts with the
+ * sender's VAT number; the XML is the whole invoice). It mixes parties, so it is read and moved only by a person who reaches every
+ * party at the company — a person limited to some is refused in words that name none, as the bank (payments/bank/store.ts).
  */
+
+/** The grants of the actor that reach every party: the list's company filter for a view that mixes parties. */
+const everyPartyOf = (actor: Actor): Actor => ({ ...actor, grants: actor.grants.filter((grant) => grant.parties === 'all') })
+
+/** 403 in the every-party words unless the actor reaches every party (at the company, when one is named). */
+export function assertEveryPartyInbox(actor: Actor, companyId?: string): void {
+  if (!reachesEveryParty(actor, PAYABLES_VIEW, companyId ? { companyId } : {})) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+}
 
 const COLUMNS = {
   id: true,
@@ -83,7 +94,8 @@ export interface InboxQuery {
 export async function listInbox(caller: CommandCaller, query: InboxQuery) {
   const context = officeOf(caller)
   if (query.companyId && !can(actorOf(context), PAYABLES_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.')
-  const scope = scopeWhere(actorOf(context), PAYABLES_VIEW, { company: 'companyId' }) as Prisma.SdiInboxItemWhereInput
+  assertEveryPartyInbox(actorOf(context), query.companyId) // gh-c WS-PY-1
+  const scope = scopeWhere(everyPartyOf(actorOf(context)), PAYABLES_VIEW, { company: 'companyId' }) as Prisma.SdiInboxItemWhereInput
   const base: Prisma.SdiInboxItemWhereInput = { AND: [scope, query.companyId ? { companyId: query.companyId } : {}] }
   return caller.withClient(async (db) => {
     const rows = await db.sdiInboxItem.findMany({
@@ -105,6 +117,7 @@ async function officeItem(caller: CommandCaller, itemId: string): Promise<ItemRo
   const context = officeOf(caller)
   const row = isUuid(itemId) ? await caller.withClient((db) => db.sdiInboxItem.findUnique({ where: { id: itemId }, select: COLUMNS })) : null
   if (!row || !can(actorOf(context), PAYABLES_VIEW, { companyId: row.companyId })) throw new NotFoundError('SDI inbox item not found.')
+  assertEveryPartyInbox(actorOf(context), row.companyId) // gh-c WS-PY-1
   if (!can(actorOf(context), PAYABLES_MANAGE, { companyId: row.companyId })) throw new ForbiddenError()
   return row
 }

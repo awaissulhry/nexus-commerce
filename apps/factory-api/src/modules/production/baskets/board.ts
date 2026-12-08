@@ -9,7 +9,7 @@ import { actorOf, type FloorContext, type OfficeContext } from '../../../core/co
 import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { smallAddresses } from '../../product/images/small-pictures'
-import { floorOrderPicture } from '../../sales/orders/floor-picture'
+import { floorOrderPictures } from '../../sales/orders/floor-picture'
 import { systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
@@ -63,17 +63,24 @@ export interface PictureRef {
 
 /**
  * The orders' pictures as the reader may see them: the floor only a picture shared with its site's floor (the base's
- * floorOrderPicture); the office the order's chosen picture when available. The small preview's address, one per file.
+ * floorOrderPicture, read for all at once: floorOrderPictures); the office the order's chosen picture when available. The small preview's address, one per file.
  */
 export async function orderPictures(caller: CommandCaller, db: Reader, orders: readonly { readonly salesOrderId: string; readonly siteId: string }[], audience: 'office' | 'floor'): Promise<Map<string, PictureRef>> {
   const fileOf = new Map<string, string>()
-  for (const order of new Map(orders.map((entry) => [entry.salesOrderId, entry])).values()) {
-    if (audience === 'floor') {
-      const picture = await floorOrderPicture(db, order)
+  // gh-s4 (speed sweep S5): the orders and their pictures read once for all of them, not one order after another.
+  const unique = [...new Map(orders.map((entry) => [entry.salesOrderId, entry])).values()]
+  if (audience === 'floor') {
+    const pictures = await floorOrderPictures(db, unique)
+    for (const order of unique) {
+      const picture = pictures.get(order.salesOrderId)
       if (picture) fileOf.set(order.salesOrderId, picture.fileId)
-    } else {
-      const row = await db.salesOrder.findUnique({ where: { id: order.salesOrderId }, select: { pictureFileId: true } })
-      if (row?.pictureFileId) fileOf.set(order.salesOrderId, row.pictureFileId)
+    }
+  } else {
+    const rows = unique.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: unique.map((order) => order.salesOrderId) } }, select: { id: true, pictureFileId: true } })
+    const pictureOf = new Map(rows.map((row) => [row.id, row.pictureFileId]))
+    for (const order of unique) {
+      const pictureFileId = pictureOf.get(order.salesOrderId)
+      if (pictureFileId) fileOf.set(order.salesOrderId, pictureFileId)
     }
   }
   const ids = [...new Set(fileOf.values())]

@@ -20,8 +20,11 @@ import { useLiveChanges } from '../../record-panels/live'
  * on us"; also the Sales rail's number, areas/sales/nav.ts) · Teams (orders with no team yet, of the shell's site) · Order structures
  * (rules never used) · Ready to ship · Our warehouses (shipments at our warehouse) · Finance › Prices by customer (the "not equal" lines,
  * S4's count; absent until owr-s4-2). Plain numbers: the design's colours wait for owr-b-7 (the DS badge has no tone yet). Read again
- * on each page opened (Teams and Order structures change without a live change), on the live changes `movesTheCounts` names, after a
- * reconnect. Was Incoming's own read (GET /sales/incoming/waiting-count, F-SA-210): its number now comes in the shell's read.
+ * on the live changes `movesTheCounts` names, after a reconnect, on the tab's fallback poll while the stream is down and on the frame's
+ * Retry (the bus's read-again) — gh-b-17 (glitch hunt 12-07, S4's speed sweep row 8): never because another page opened (the read is 11
+ * queries; before, every page change read it, for Teams and Order structures, which changed without a live change — `readsTheCountsAgain`).
+ * gh-b-27: their writes now send one (production.order_teams_changed, production.order_structure_changed: NAV_COUNT_EVENTS). Was
+ * Incoming's own read (GET /sales/incoming/waiting-count, F-SA-210): its number now comes in the shell's read.
  *
  * owb-fl-lm9 (LM look row 28; the prototype's number on Production › Baskets board, P/ui.js pageCount 'board'): the baskets on the board
  * keep their own read (GET /production/baskets/board/count: the board's columns, Ready to ship left out, under the board's own brand
@@ -89,6 +92,11 @@ export const NAV_COUNT_EVENTS: readonly string[] = Object.freeze([
   'order_change_request.answered',
   'order_change_request.countered',
   'order_change_request.counter_answered',
+  // gh-b-27 (glitch hunt 12-07): Teams (an order's teams given, by hand or by its structures) and Order structures (a structure or a
+  // rule changed: which rules are "Never used"); a structure, a move of the rules and a rule of any customer name no customer, so
+  // they reach people of every customer only (factory-domain events/live.ts).
+  'production.order_teams_changed',
+  'production.order_structure_changed',
 ])
 
 /**
@@ -115,7 +123,7 @@ export function fetchNavCounts(api: ApiClient, siteId: string | null, signal?: A
 export const navCountsWanted = (permissions: readonly string[]): boolean =>
   COUNTED_RIGHTS.some((right) => permissions.includes(right)) || (permissions.includes('pricelists.view') && permissions.includes('money.price'))
 
-/** The changes the shell read follows: Incoming's events and the order, request and shipment families. */
+/** The changes the shell read follows: Incoming's events, an order's teams and the order structures (gh-b-27), and the order, request and shipment families. */
 export const movesTheCounts = (type: string): boolean => NAV_COUNT_EVENTS.includes(type) || COUNT_FAMILIES.some((family) => type.startsWith(family))
 
 /** A count by its badge key: unknown (no answer, a null count) → no key. */
@@ -159,6 +167,23 @@ export function boardCountsOf(answer: Pick<BoardCount, 'count'> | null): Readonl
 }
 // ── end owb-fl-lm9 ──
 
+// ── gh-b-17 (glitch hunt 12-07, S4's speed sweep row 8 "Shell"): what reads a count again once it is read ──
+/**
+ * `page`: another page opened; `change`: a live change of that type; `resync`: the bus's read-again (shell/live/bus.ts `onResync`) — the
+ * stream back after a break, the tab's fallback poll while it is down (every 30 s), the frame's Retry.
+ */
+export type CountCause = { readonly kind: 'page' } | { readonly kind: 'change'; readonly type: string } | { readonly kind: 'resync' }
+
+/**
+ * The menu's numbers (the shell read, 11 queries): a live change `movesTheCounts` names and the bus's read-again — never a page opened
+ * alone (another company or site is another read: the hook's own inputs).
+ */
+export const readsTheCountsAgain = (cause: CountCause): boolean => cause.kind === 'resync' || (cause.kind === 'change' && movesTheCounts(cause.type))
+
+/** The Baskets board's number: also on each Production page opened (a move by hand sends no live change), as before. */
+export const readsTheBoardAgain = (cause: CountCause): boolean => cause.kind !== 'change' || movesTheBoard(cause.type)
+// ── end gh-b-17 ──
+
 /**
  * The navigation with each counted row's screen-reader name in words ("Incoming, 3 waiting on us"), set only when its count is
  * known (factory code: the design system draws the badge from `counts`, its row takes an `ariaLabel`). `words` says the words.
@@ -177,11 +202,12 @@ export function withNavCountWords(nav: AreaNav, counts: Readonly<Record<string, 
 const NONE: Readonly<Record<string, number>> = Object.freeze({})
 
 /**
- * One count: one light read when it is wanted (again when `again` changes), again on a change `moves` names and after a reconnect;
- * the first change of a burst starts the wait and the rest join it, so a steady stream is one read a `settleMs`. Unknown (reading,
- * failed, offline, not wanted) → no key.
+ * One count: one light read when it is wanted (again when its read changes: another company or site), then again on what `reads`
+ * names (gh-b-17): another page opened (`path`), a live change, the bus's read-again (a reconnect, the fallback poll, Retry); the first
+ * change of a burst starts the wait and the rest join it, so a steady stream is one read a `settleMs`. Unknown (reading, failed,
+ * offline, not wanted) → no key.
  */
-function useCount(enabled: boolean, again: string, read: () => Promise<Readonly<Record<string, number>>>, moves: (type: string) => boolean, settleMs: number): Readonly<Record<string, number>> {
+function useCount(enabled: boolean, path: string, read: () => Promise<Readonly<Record<string, number>>>, reads: (cause: CountCause) => boolean, settleMs: number): Readonly<Record<string, number>> {
   const [counts, setCounts] = useState<Readonly<Record<string, number>>>(NONE)
   const seq = useRef(0)
   const load = useCallback(async () => {
@@ -209,6 +235,8 @@ function useCount(enabled: boolean, again: string, read: () => Promise<Readonly<
   }, [load, settleMs])
   useEffect(() => stop, [stop])
 
+  // gh-b-17: a page opened reads again only a count that follows the page; for any other the key stays the same.
+  const again = enabled && reads({ kind: 'page' }) ? path : ''
   useEffect(() => {
     if (enabled) void load()
     else {
@@ -218,7 +246,7 @@ function useCount(enabled: boolean, again: string, read: () => Promise<Readonly<
       setCounts(NONE)
     }
   }, [enabled, again, load, stop])
-  useLiveChanges({ onChange: (change) => moves(change.type) && soon(), onReconnect: soon }, enabled)
+  useLiveChanges({ onChange: (change) => reads({ kind: 'change', type: change.type }) && soon(), onReconnect: () => reads({ kind: 'resync' }) && soon() }, enabled)
   // Offline: the count may be old — no badge until the stream is back (the reconnect reads it again).
   useEffect(() => {
     if (!enabled) return
@@ -239,9 +267,9 @@ export function useNavCounts(company: string, permissions: readonly string[], pa
   const readMenu = useCallback(async () => navCountsOf(await fetchNavCounts(api, siteId)), [api, siteId])
   const readBoard = useCallback(async () => boardCountsOf(await fetchBoardCount(api)), [api])
   const wanted = navCountsWanted(permissions)
-  const menu = useCount(wanted, wanted ? path : '', readMenu, movesTheCounts, SETTLE_MS)
+  const menu = useCount(wanted, path, readMenu, readsTheCountsAgain, SETTLE_MS)
   const boardWanted = boardCountWanted(permissions, path)
-  const board = useCount(boardWanted, boardWanted ? path : '', readBoard, movesTheBoard, BOARD_SETTLE_MS)
+  const board = useCount(boardWanted, path, readBoard, readsTheBoardAgain, BOARD_SETTLE_MS)
   return useMemo(() => ({ ...menu, ...board }), [menu, board])
 }
 

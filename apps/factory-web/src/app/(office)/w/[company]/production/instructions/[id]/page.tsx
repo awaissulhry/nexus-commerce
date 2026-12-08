@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { InstructionRecord } from '../../../../../../../areas/production/instructions/record/InstructionRecord'
 
-export const metadata: Metadata = { title: 'Work instruction · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.production.workInstruction')
 
 /** Production › Work instructions › an instruction (SCR-285; `?tab=steps|media|versions|acks&version=&compare=&approve=1`). */
 export default async function WorkInstructionRoute({ params }: { params: Promise<{ id: string }> }) {

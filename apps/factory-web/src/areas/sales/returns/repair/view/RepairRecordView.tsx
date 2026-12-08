@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Pencil, Send, ShieldCheck } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Stepper, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Checkbox, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
-import { Textarea } from '../../../../../lib/i18n/ds-parts'
+import { FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 // ---- B-TH-259: the repair on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
@@ -269,9 +269,20 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
                 {model.photos.map((photo) => (photo.src ? <img key={photo.id} className="fw-rr-photo" src={photo.src} alt={photo.name} /> : <span key={photo.id} className="fw-rr-photo" role="img" aria-label={photo.name} />))}
               </div>
             )}
-            <Field label={t('intake.addPhotos')} hint={can.filesUpload ? t('intake.photosHint') : t('held.right.filesUpload')} htmlFor={ids.photos}>
-              <Input id={ids.photos} type="file" accept="image/jpeg,image/png,image/webp,image/heic" multiple disabled={!can.filesUpload || model.uploading || model.offline} onChange={(event) => actions?.onPhotos?.(Array.from(event.target.files ?? []))} />
-            </Field>
+            {/* owr-gh-c-visual-p3 (V02-P29): the DS drop zone (drag or click, its words in the person's language), never the browser's raw
+                "Choose Files / No file chosen"; its hint says what it takes, or the right it needs. */}
+            <div className="fw-q-stack" role="group" aria-labelledby={ids.photos}>
+              <span className="nds-field-lbl" id={ids.photos}>
+                {t('intake.addPhotos')}
+              </span>
+              <FileDropzone
+                accept=".jpg,.jpeg,.png,.webp,.heic"
+                multiple
+                disabled={!can.filesUpload || model.uploading || model.offline}
+                hint={can.filesUpload ? t('intake.photosHint') : t('held.right.filesUpload')}
+                onFiles={(files) => actions?.onPhotos?.(files)}
+              />
+            </div>
             {model.uploading && (
               <p className="fw-q-loading" role="status">
                 <Spinner size={12} /> {t('intake.uploading')}

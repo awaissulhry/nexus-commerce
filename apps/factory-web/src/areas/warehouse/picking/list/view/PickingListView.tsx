@@ -140,16 +140,13 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
       )
     const KitCell = ({ data }: ICellRendererParams<PickRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span>
+        <span className="fw-st-cell fw-st-grow">
+          <span className="fw-pk-chips">
             <KitPill status={data.kit.status} />
             {data.kit.checkedAt && (
-              <>
-                {' '}
-                <Tag tone="success" title={t('kit.checkedAt', { at: formatDateTime(data.kit.checkedAt, { locale, timeZone: model.timeZone }) })}>
-                  {t('kit.checked')}
-                </Tag>
-              </>
+              <Tag tone="success" title={t('kit.checkedAt', { at: formatDateTime(data.kit.checkedAt, { locale, timeZone: model.timeZone }) })}>
+                {t('kit.checked')}
+              </Tag>
             )}
           </span>
           {data.workOrder.onHold ? (
@@ -198,13 +195,17 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
       { colId: 'number', headerName: t('col.workOrder'), minWidth: 130, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'style', headerName: t('col.style'), minWidth: 150, flex: 1.3, cellRenderer: StyleCell },
       { colId: 'cut', headerName: t('col.cutDate'), minWidth: 110, flex: 0.7, cellRenderer: CutCell },
-      { colId: 'readiness', headerName: t('col.readiness'), minWidth: 130, flex: 0.8, cellRenderer: ReadinessCell },
+      // owr-gh-s2-visual (V12-P13): a date is ~76 px; 100 px less the 2 × 14 px cell padding left 72 → "16/11/202(". Started and Finished
+      // take 108; Readiness gives back 14 (its widest chip, "Not planned", is ~75 px), so Style keeps room for "Seed production jacket" at 1440.
+      { colId: 'readiness', headerName: t('col.readiness'), minWidth: 116, flex: 0.8, cellRenderer: ReadinessCell },
       { colId: 'lines', headerName: t('col.lines'), minWidth: 84, flex: 0.5, type: 'rightAligned', cellRenderer: LinesCell },
       { colId: 'place', headerName: t('col.kitPlace'), minWidth: 110, flex: 0.6, cellRenderer: PlaceCell },
-      { colId: 'kit', headerName: t('col.kit'), minWidth: 120, flex: 0.8, cellRenderer: KitCell },
+      // owr-gh-s2-s4v-warehouse (V12-P13): the second Kit chip was cut ("Partly" + "Check"). There is no room to give at 1440 without
+      // cutting Style's "Seed production jacket", so the chips wrap and the row grows to them (AG autoHeight; the row height stays the floor).
+      { colId: 'kit', headerName: t('col.kit'), minWidth: 120, flex: 0.8, autoHeight: true, cellRenderer: KitCell },
       { colId: 'team', headerName: t('col.team'), minWidth: 120, flex: 0.8, cellRenderer: TeamCell },
-      { colId: 'started', headerName: t('col.started'), minWidth: 100, flex: 0.6, cellRenderer: TimeCell((row) => row.startedAt) },
-      { colId: 'finished', headerName: t('col.finished'), minWidth: 100, flex: 0.6, cellRenderer: TimeCell((row) => row.finishedAt) },
+      { colId: 'started', headerName: t('col.started'), minWidth: 108, flex: 0.6, cellRenderer: TimeCell((row) => row.startedAt) },
+      { colId: 'finished', headerName: t('col.finished'), minWidth: 108, flex: 0.6, cellRenderer: TimeCell((row) => row.finishedAt) },
       { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]
   }, [t, locale, model.prefix, model.can.workOrders, model.timeZone, links, readiness])

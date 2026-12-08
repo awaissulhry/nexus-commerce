@@ -323,9 +323,11 @@ p.fw-pl-hint[role='status'] {
   color: var(--nds-text-strong);
 }
 
+/* owr-gh-s2-nl-plant: on screen a tag is wide enough for its QR and its asset number on one line ("SEED-SEW-L1-01", not
+   "SEED- / SEW-L1- / 01"); on paper the label stays 220 px wide (see @media print). */
 .fw-pl-tags {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: var(--nds-space-12);
 }
 
@@ -365,6 +367,10 @@ p.fw-pl-hint[role='status'] {
 @media print {
   .fw-pl-print-button {
     display: none;
+  }
+
+  .fw-pl-tags {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   }
 
   .fw-pl-tag,

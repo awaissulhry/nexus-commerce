@@ -15,6 +15,7 @@ import { formatNumber, formatTime } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../../lib/i18n/locales'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useDataLanguage } from '../../../../../lib/floor-words/data-words'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { TaskCard, TaskLine, Ticks, type TickState } from '../../../shared/view/TaskParts'
 import type { ChartPoint, FinalDefect, Sheet, SheetCheck } from '../api'
@@ -30,7 +31,9 @@ import {
   officeChecks,
   photoTargets,
   pointAsks,
+  pointWords,
   sectionsOf,
+  sheetCheckWords,
   specOf,
   valueBand,
   tapAnswer,
@@ -114,8 +117,9 @@ const SECTION_ICON: Readonly<Record<BenchSection, ReactNode>> = { aql: <Hash />,
 /** The bench's head: the plan, the sample of the lot, the result as it stands (in words). */
 export function BenchHead({ sheet }: { sheet: Sheet }) {
   const t = useT('floor-final-plan')
+  const lang = useDataLanguage()
   const fail = sheet.result.resultNow === 'FAIL'
-  const why = fail ? failWords(sheet) : []
+  const why = fail ? failWords(sheet, lang) : []
   return (
     <div className="fw-fp-head">
       <TaskLine tone="info" icon={<ClipboardCheck />}>
@@ -167,25 +171,27 @@ export interface BenchBodyProps {
 export function BenchBody({ bench, online, send, camera, timeZone }: BenchBodyProps) {
   const t = useT('floor-final-plan')
   const locale = useLocale()
+  // owr-a-gh-floor-data-3: the company's words (defects, plan checks) in the floor's data language (Urdu where the site offers it)
+  const lang = useDataLanguage()
   const time = (value: string) => formatTime(value, { locale, timeZone })
   const record = bench.sheet.may.record
   const held = !record ? t('held.noRecord') : bench.busy ? t('busy') : null
   let body: ReactNode
   switch (bench.section) {
     case 'aql':
-      body = <AqlSection bench={bench} held={held} send={send} t={t} locale={locale} />
+      body = <AqlSection bench={bench} held={held} send={send} t={t} locale={locale} lang={lang} />
       break
     case 'checks':
-      body = <ChecksSection bench={bench} held={held} online={online} send={send} t={t} locale={locale} />
+      body = <ChecksSection bench={bench} held={held} online={online} send={send} t={t} locale={locale} lang={lang} />
       break
     case 'measure':
-      body = <MeasureSection bench={bench} held={held} send={send} t={t} locale={locale} />
+      body = <MeasureSection bench={bench} held={held} send={send} t={t} locale={locale} lang={lang} />
       break
     case 'serial':
       body = <SerialSection bench={bench} held={held} send={send} t={t} camera={camera} />
       break
     case 'photos':
-      body = <PhotoSection bench={bench} held={held} online={online} send={send} t={t} locale={locale} />
+      body = <PhotoSection bench={bench} held={held} online={online} send={send} t={t} locale={locale} lang={lang} />
       break
   }
   return (
@@ -214,7 +220,7 @@ function KeptLine({ kept, t }: { kept: NonNullable<BenchModel['kept']>; t: Trans
 
 const CLASS_ID = { CRITICAL: 'CRITICAL', MAJOR: 'MAJOR', MINOR: 'MINOR' } as const
 
-function AqlSection({ bench, held, send, t, locale }: { bench: BenchModel; held: string | null; send: (action: BenchAction) => void; t: Translate; locale: Locale }) {
+function AqlSection({ bench, held, send, t, locale, lang }: { bench: BenchModel; held: string | null; send: (action: BenchAction) => void; t: Translate; locale: Locale; lang: string }) {
   const reasonWords = useReasonWords()
   const { counter } = bench.sheet
   const number = (value: number) => formatNumber(value, locale)
@@ -222,8 +228,8 @@ function AqlSection({ bench, held, send, t, locale }: { bench: BenchModel; held:
     const { defectClass } = bench.pick
     const tiles: ReasonTile[] =
       bench.pick.kind === 'add'
-        ? defectsOfClass(bench.defects.list, defectClass).map((defect) => ({ id: defect.code, label: defect.label ?? t('defect.otherOf', { klass: t(`class.${defectClass}`) }), tone: defectClass === 'CRITICAL' ? 'danger' : defectClass === 'MAJOR' ? 'warning' : 'neutral' }))
-        : bench.lines.filter((line) => line.defectClass === defectClass).map((line) => ({ id: line.code, label: defectWords(bench.defects.list, line.code), hint: t('defect.count', { count: line.quantity }) }))
+        ? defectsOfClass(bench.defects.list, defectClass).map((defect) => ({ id: defect.code, label: defect.label !== null ? defectWords(bench.defects.list, defect.code, lang) : t('defect.otherOf', { klass: t(`class.${defectClass}`) }), tone: defectClass === 'CRITICAL' ? 'danger' : defectClass === 'MAJOR' ? 'warning' : 'neutral' }))
+        : bench.lines.filter((line) => line.defectClass === defectClass).map((line) => ({ id: line.code, label: defectWords(bench.defects.list, line.code, lang), hint: t('defect.count', { count: line.quantity }) }))
     return (
       <section className="fw-floor-stack" aria-labelledby="fw-fp-pick">
         <h2 id="fw-fp-pick" className="fw-floor-section-title">
@@ -289,17 +295,17 @@ function AqlSection({ bench, held, send, t, locale }: { bench: BenchModel; held:
             {bench.lines.map((line) => (
               <li key={`${line.defectClass}:${line.code}`} className="fw-fp-line" data-class={line.defectClass}>
                 <span className="fw-fp-line-text">
-                  <strong>{defectWords(bench.defects.list, line.code)}</strong>
+                  <strong>{defectWords(bench.defects.list, line.code, lang)}</strong>
                   <span className="fw-floor-muted">
                     {t(`class.${line.defectClass}`)} · <span className="fw-floor-code">{line.code}</span>
                   </span>
                 </span>
                 <span className="fw-fp-line-count">
-                  <FloorButton size="lg" icon={<Minus />} aria-label={t('defect.less', { defect: defectWords(bench.defects.list, line.code) })} heldReason={held} onClick={() => send({ type: 'line', defectClass: line.defectClass, code: line.code, delta: -1 })} />
+                  <FloorButton size="lg" icon={<Minus />} aria-label={t('defect.less', { defect: defectWords(bench.defects.list, line.code, lang) })} heldReason={held} onClick={() => send({ type: 'line', defectClass: line.defectClass, code: line.code, delta: -1 })} />
                   <span className="fw-fp-line-number" aria-label={t('defect.count', { count: line.quantity })}>
                     {number(line.quantity)}
                   </span>
-                  <FloorButton size="lg" icon={<Plus />} aria-label={t('defect.more', { defect: defectWords(bench.defects.list, line.code) })} heldReason={held} onClick={() => send({ type: 'line', defectClass: line.defectClass, code: line.code, delta: 1 })} />
+                  <FloorButton size="lg" icon={<Plus />} aria-label={t('defect.more', { defect: defectWords(bench.defects.list, line.code, lang) })} heldReason={held} onClick={() => send({ type: 'line', defectClass: line.defectClass, code: line.code, delta: 1 })} />
                 </span>
               </li>
             ))}
@@ -313,21 +319,21 @@ function AqlSection({ bench, held, send, t, locale }: { bench: BenchModel; held:
 
 // ---- the plan's checks ---------------------------------------------------------------------------------------------------------
 
-function ChecksSection({ bench, held, online, send, t, locale }: { bench: BenchModel; held: string | null; online: boolean; send: (action: BenchAction) => void; t: Translate; locale: Locale }) {
+function ChecksSection({ bench, held, online, send, t, locale, lang }: { bench: BenchModel; held: string | null; online: boolean; send: (action: BenchAction) => void; t: Translate; locale: Locale; lang: string }) {
   const ds = useDsWords()
   const reasonWords = useReasonWords()
   const { sheet } = bench
   if (bench.value) {
     const check = sheet.checks.find((entry) => entry.code === bench.value!.code)
-    if (check) return <ValueStep check={check} draft={bench.value} held={held} send={send} t={t} locale={locale} />
+    if (check) return <ValueStep check={check} draft={bench.value} held={held} send={send} t={t} locale={locale} lang={lang} />
   }
-  const reasons: ReasonTile[] = bench.defects.list.map((defect) => ({ id: defect.code, label: defect.label, tone: defect.severity === 'CRITICAL' ? 'danger' : defect.severity === 'MAJOR' ? 'warning' : 'neutral' }))
+  const reasons: ReasonTile[] = bench.defects.list.map((defect) => ({ id: defect.code, label: defectWords(bench.defects.list, defect.code, lang), tone: defect.severity === 'CRITICAL' ? 'danger' : defect.severity === 'MAJOR' ? 'warning' : 'neutral' }))
   const groups: FloorChecklistGroup[] = tapGroups(sheet).map((group) => ({
     id: group.id,
     label: t(`class.${group.id}`),
     items: group.checks.map((check) => ({
       id: check.code,
-      label: check.label,
+      label: sheetCheckWords(check, lang),
       hint: [check.mandatory ? null : t('checks.optional'), check.photoRequired ? (online ? t('checks.photoNeeded') : t('checks.photoLater')) : null].filter(Boolean).join(' · ') || undefined,
       required: check.mandatory,
       // The plan asks a photo with this check: a fail takes it at once (online; offline it waits in Photos).
@@ -374,7 +380,7 @@ function ChecksSection({ bench, held, online, send, t, locale }: { bench: BenchM
                   key={check.code}
                   icon={<Hash />}
                   tone={result ? (result.outcome === 'PASS' ? 'success' : result.outcome === 'FAIL' ? 'danger' : 'neutral') : check.mandatory ? 'warning' : 'neutral'}
-                  title={check.label}
+                  title={sheetCheckWords(check, lang)}
                   meta={[t(`class.${check.checkClass ?? 'OTHER'}`), result ? t(`checks.answer.${result.outcome}`, { value: result.value ?? '' }) : check.mandatory ? t('checks.toAnswer') : t('checks.optional')].join(' · ')}
                   status={result ? t(`checks.outcome.${result.outcome}`) : t('checks.notYet')}
                   onPress={held ? undefined : () => send({ type: 'valueOpen', code: check.code })}
@@ -386,12 +392,12 @@ function ChecksSection({ bench, held, online, send, t, locale }: { bench: BenchM
       ) : null}
       {officeChecks(sheet).map((check) => (
         <TaskLine key={check.code} tone="info" icon={<CircleHelp />}>
-          {t('checks.office', { check: check.label })}
+          {t('checks.office', { check: sheetCheckWords(check, lang) })}
         </TaskLine>
       ))}
       {instructions(sheet).map((check) => (
         <TaskLine key={check.code} tone="info" icon={<ClipboardCheck />}>
-          {check.label}
+          {sheetCheckWords(check, lang)}
         </TaskLine>
       ))}
     </>
@@ -399,16 +405,17 @@ function ChecksSection({ bench, held, online, send, t, locale }: { bench: BenchM
 }
 
 /** A count or a choice: the number on the pad or a choice button, then the inspector's pass or fail. */
-function ValueStep({ check, draft, held, send, t, locale }: { check: SheetCheck; draft: NonNullable<BenchModel['value']>; held: string | null; send: (action: BenchAction) => void; t: Translate; locale: Locale }) {
+function ValueStep({ check, draft, held, send, t, locale, lang }: { check: SheetCheck; draft: NonNullable<BenchModel['value']>; held: string | null; send: (action: BenchAction) => void; t: Translate; locale: Locale; lang: string }) {
+  const words = sheetCheckWords(check, lang)
   const missing = check.type === 'CHOICE' ? draft.choice === null : draft.value === null
   const why = held ?? (missing ? t('value.held') : null)
   return (
     <section className="fw-floor-stack" aria-labelledby="fw-fp-value">
       <h2 id="fw-fp-value" className="fw-floor-section-title">
-        {check.label}
+        {words}
       </h2>
       {check.type === 'CHOICE' ? (
-        <div className="fw-fp-choices" role="group" aria-label={check.label}>
+        <div className="fw-fp-choices" role="group" aria-label={words}>
           {check.choices.map((option) => (
             <FloorButton key={option} size="lg" block variant={option === draft.choice ? 'primary' : 'secondary'} aria-pressed={option === draft.choice} onClick={() => send({ type: 'valueChoice', value: option })}>
               {option}
@@ -416,7 +423,7 @@ function ValueStep({ check, draft, held, send, t, locale }: { check: SheetCheck;
           ))}
         </div>
       ) : (
-        <QuantityPad label={check.label} hideLabel value={draft.value} onChange={(value) => send({ type: 'valueNumber', value })} min={0} max={999_999} {...padWords(t, locale)} />
+        <QuantityPad label={words} hideLabel value={draft.value} onChange={(value) => send({ type: 'valueNumber', value })} min={0} max={999_999} {...padWords(t, locale)} />
       )}
       <div className="fw-fp-verdict">
         <FloorButton size="lg" block variant="danger" icon={<X />} heldReason={why} onClick={() => send({ type: 'valueSave', outcome: 'FAIL' })}>
@@ -451,11 +458,11 @@ function specWords(point: ChartPoint, t: Translate, locale: Locale): string {
   return t('measure.spec.chart')
 }
 
-function MeasureSection({ bench, held, send, t, locale }: { bench: BenchModel; held: string | null; send: (action: BenchAction) => void; t: Translate; locale: Locale }) {
+function MeasureSection({ bench, held, send, t, locale, lang }: { bench: BenchModel; held: string | null; send: (action: BenchAction) => void; t: Translate; locale: Locale; lang: string }) {
   const { chart, counter } = bench.sheet
   if (bench.measure) {
     const point = chart.points.find((entry) => entry.pointCode === bench.measure!.pointCode)
-    if (point) return <MeasureStep point={point} draft={bench.measure} sizes={bench.sizes} sample={counter.sampleSize} held={held} send={send} t={t} locale={locale} />
+    if (point) return <MeasureStep point={point} words={pointWords(point, bench.sheet.checks, lang)} draft={bench.measure} sizes={bench.sizes} sample={counter.sampleSize} held={held} send={send} t={t} locale={locale} />
   }
   const mtm = chart.madeToMeasure
   return (
@@ -477,7 +484,7 @@ function MeasureSection({ bench, held, send, t, locale }: { bench: BenchModel; h
               key={`${point.pointCode}:${point.size ?? ''}`}
               icon={<Ruler />}
               tone={out > 0 ? 'danger' : point.values.length > 0 ? 'success' : point.checkCode ? 'warning' : 'neutral'}
-              title={point.label}
+              title={pointWords(point, bench.sheet.checks, lang)}
               meta={[specWords(point, t, locale), point.size ? t('measure.size', { size: point.size }) : null].filter(Boolean).join(' · ')}
               status={out > 0 ? t('measure.out', { count: out }) : point.values.length > 0 ? t('measure.in') : t('measure.notYet')}
               count={formatNumber(point.values.length, locale)}
@@ -495,7 +502,7 @@ function MeasureSection({ bench, held, send, t, locale }: { bench: BenchModel; h
 }
 
 /** One point of measure per step (design floor.final "measure"): target ± tolerance, the pad with decimals, in or out in its tone. */
-function MeasureStep({ point, draft, sizes, sample, send, t, locale }: { point: ChartPoint; draft: MeasureDraft; sizes: readonly string[]; sample: number; held: string | null; send: (action: BenchAction) => void; t: Translate; locale: Locale }) {
+function MeasureStep({ point, words, draft, sizes, sample, send, t, locale }: { point: ChartPoint; words: string; draft: MeasureDraft; sizes: readonly string[]; sample: number; held: string | null; send: (action: BenchAction) => void; t: Translate; locale: Locale }) {
   const ds = useDsWords()
   const asks = pointAsks(point)
   const spec = specOf(point, draft)
@@ -506,7 +513,7 @@ function MeasureStep({ point, draft, sizes, sample, send, t, locale }: { point: 
   return (
     <section className="fw-floor-stack" aria-labelledby="fw-fp-point">
       <h2 id="fw-fp-point" className="fw-floor-section-title">
-        {point.label}
+        {words}
       </h2>
       <p className="fw-floor-lead">{[specWords(point, t, locale), t('measure.unit', { unit: draft.unit, sample })].join(' · ')}</p>
       {point.size === null && sizes.length > 1 ? (
@@ -533,7 +540,7 @@ function MeasureStep({ point, draft, sizes, sample, send, t, locale }: { point: 
         </div>
       ) : null}
       {/* The verdict first (in or out, in words), then the pad; Save is the action bar's main action (always in view). */}
-      {spec.nominal !== null ? <LimitMeter label={point.label} value={draft.value} unit={unit || undefined} nominal={spec.nominal} tolerance={spec.tolerance ?? 0} locale={INTL_LOCALE[locale]} labels={ds.limitMeter} /> : null}
+      {spec.nominal !== null ? <LimitMeter label={words} value={draft.value} unit={unit || undefined} nominal={spec.nominal} tolerance={spec.tolerance ?? 0} locale={INTL_LOCALE[locale]} labels={ds.limitMeter} /> : null}
       {waits && waits !== 'value' ? <p className="fw-floor-muted">{t(`measure.held.${waits}`)}</p> : null}
       <QuantityPad label={t(`measure.field.${draft.field}`, { value: '' })} hideLabel unit={unit || undefined} value={fieldValue} onChange={(value) => send({ type: 'measureNumber', value })} min={0} max={99_999} decimals={3} decimalSeparator={locale === 'it' ? ',' : '.'} {...padWords(t, locale)} />
       {values.length > 0 ? (
@@ -637,8 +644,8 @@ function SerialSection({ bench, held, send, t, camera }: { bench: BenchModel; he
 
 // ---- the photo set ---------------------------------------------------------------------------------------------------------------
 
-function PhotoSection({ bench, held, online, send, t, locale }: { bench: BenchModel; held: string | null; online: boolean; send: (action: BenchAction) => void; t: Translate; locale: Locale }) {
-  const targets = photoTargets(bench.sheet, locale)
+function PhotoSection({ bench, held, online, send, t, locale, lang }: { bench: BenchModel; held: string | null; online: boolean; send: (action: BenchAction) => void; t: Translate; locale: Locale; lang: string }) {
+  const targets = photoTargets(bench.sheet, lang)
   const why = held ?? (online ? null : t('photo.offline'))
   const open = bench.photo ? targets.find((target) => target.key === bench.photo) : null
   if (open) {

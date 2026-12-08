@@ -38,6 +38,8 @@ import type { PlainStage } from '../../../../../../lib/production/model'
 import { handDoorOf, handRowOf, type HandDoor, type HandRow } from '../../overview/where'
 // ---- end F-MS-102
 import { MockupPages } from './MockupPages' // owr-s2-4 step 1 (O7): the mockup viewer
+import { confirmedPlaceKeysOf } from './FlowParts' // gh-s1-walk2-order (E19)
+import { printedOnceOf } from '../../print/model' // gh-s1-walk2-order (E19): the ONE first-print fact
 import { CardInfo, LinesWhere, WhereHero } from './FlowParts' // owr-s2-16: CardInfo · owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
 import { lifeOfOrder, warehouseFactsOf } from '../../band/model' // owb-of5: the order's life (L9); owr-buildc-f5 (row 15): the legs' facts
 import { noMockupOf, waitingLinesOf } from '../../overview/waits' // owr-buildc-f5f6s (row 21): the line that waits for its mockup (S2's ONE rule)
@@ -203,7 +205,8 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   const life = lifeOfOrder(order, model.flow.legs)
   const lead = model.flow.departments?.find((tile) => tile.count > 0)?.dept ?? null
   const tone: SectionTone = life.life === 'IN_PRODUCTION' ? (lead?.tone ?? 'orange') : LIFE_TONE[life.life]
-  const place = life.life === 'CONFIRMED' ? cells.life('note.WAITS_FOR_PRINT') : life.life === 'IN_PRODUCTION' && lead ? `${cells.life('life.IN_PRODUCTION')} · ${lead.shortName}` : cells.life(`life.${life.life}`)
+  const printed = printedOnceOf(order.chain) // gh-s1-walk2-order (E19)
+  const place = life.life === 'CONFIRMED' ? confirmedPlaceKeysOf(printed).map((key) => cells.life(key)).join(' · ') : life.life === 'IN_PRODUCTION' && lead ? `${cells.life('life.IN_PRODUCTION')} · ${lead.shortName}` : cells.life(`life.${life.life}`)
   // owr-s2-where (the Owner's picture; prototype rec.js:99 "In production · Patch & print. 1 piece in work, 0 ready."): in production the
   // answer says the pieces in work (in work orders, not yet released by quality) and ready (released, not shipped) — the order's own figures;
   // none in a work order yet: not said ("0 pieces in work" is never said of an order nothing of which is being made).
@@ -226,7 +229,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   // owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102): the next box says the hold (the production read's), the way to our warehouse and
   // the customer's label; at our warehouse the note under it.
   const legs = warehouseFactsOf(model.flow.legs)
-  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null }
+  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */ }
   // owr-buildc-f5f6s (OFFICE-ORDERS row 21; P ui.js:234): "Attach a mockup" under the empty viewer — S2's ONE act (Files › Waiting, owr-s2-f3c:
   // given only with files.upload + orders.manage) on the first line Files › Waiting lists as waiting for its mockup.
   const onAttach = actions?.files?.onAttachMockup

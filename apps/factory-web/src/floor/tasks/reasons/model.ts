@@ -1,4 +1,4 @@
-import { reasonLabel } from '@nexus/factory-domain/reasons/rules'
+import { dataWords } from '../../../lib/floor-words/data-words'
 import type { ReasonTone } from '@nexus/ui/floor/ReasonGrid/index'
 
 /**
@@ -10,7 +10,7 @@ import type { ReasonTone } from '@nexus/ui/floor/ReasonGrid/index'
  *   reasons   one shape for every source: the code, the words in Italian, English and the other floor languages, the
  *             office's icon (a DS tag icon id) and colour (a DS swatch), an example photo's address when the source has
  *             one, "asks for a note" (Other: no typing on the floor, a photo instead), the tile order
- *   tiles     the DS ReasonGrid's tiles: the word in the worker's language (factory-domain `reasonLabel`), the icon (the
+ *   tiles     the DS ReasonGrid's tiles: the word in the worker's language (`dataWords`), the icon (the
  *             office's; the scan lists keep no icon yet, so their standard codes have a look of their own), the colour as
  *             a tone (tones only: a tenant colour is never painted, B-W2a-24)
  *   context   what the reason is for, before asking why ("Scrap · B-000123 · Op 30 Collar") and the running count
@@ -168,9 +168,12 @@ export function inTileOrder(reasons: readonly PickerReason[]): PickerReason[] {
   return [...reasons].sort((a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code))
 }
 
-/** The reason's word in the worker's language (another floor language falls back to English). */
+/**
+ * The reason's word in the worker's language: the office's own words, else (owr-a-gh-floor-data-labels) the floor's Urdu for a
+ * standard reason of its list nobody renamed, else English.
+ */
 export function wordOf(reason: PickerReason, language: string): string {
-  return reasonLabel(reason, language)
+  return dataWords(reason, reason.list, language)
 }
 
 // ---- the look: icon and tone -------------------------------------------------------------------------------------

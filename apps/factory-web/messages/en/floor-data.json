@@ -1,0 +1,233 @@
+{
+  "PAUSE": {
+    "MATERIAL_WAIT": "Waiting for material",
+    "MACHINE": "Machine stopped",
+    "INSTRUCTIONS": "Waiting for instructions",
+    "BREAK": "Break",
+    "OTHER": "Other"
+  },
+  "HELP_CALL": {
+    "TEAM_LEADER": "Team leader",
+    "QUALITY": "Quality",
+    "MAINTENANCE": "Maintenance",
+    "MATERIAL": "Material",
+    "SAFETY": "Safety",
+    "DAMAGED": "Damaged piece",
+    "UNCLEAR": "Design not clear",
+    "MACHINE": "Machine problem",
+    "PAPER": "Page lost or damaged",
+    "ASK_LOGO": "Ask: logo missing",
+    "ASK_PATCH": "Ask: patch missing",
+    "ASK_TO_PATCH": "Ask: send it to the patch team",
+    "ASK_UNCLEAR": "Ask: design not clear",
+    "ASK_OTHER": "Ask: something else",
+    "TEAM_PEOPLE": "Team: more people today",
+    "TEAM_OTHER_TEAM": "Team: another team for an order",
+    "TEAM_LESS_WORK": "Team: too much work this week"
+  },
+  "DOWNTIME": {
+    "BREAKDOWN": "Breakdown",
+    "SETUP": "Set-up",
+    "PLANNED_MAINTENANCE": "Planned maintenance",
+    "POWER": "Power cut",
+    "OTHER": "Other"
+  },
+  "HOLD": {
+    "QUALITY_CHECK": "Quality check",
+    "MISSING_CERTIFICATE": "Missing certificate",
+    "CUSTOMER_REQUEST": "Customer request",
+    "SUPPLIER_CHECK": "Supplier check",
+    "OTHER": "Other"
+  },
+  "RETURN": {
+    "WRONG_SIZE": "Wrong size",
+    "DEFECT": "Defect",
+    "DAMAGED_IN_TRANSIT": "Damaged in transit",
+    "WRONG_ITEM": "Wrong item",
+    "OTHER": "Other"
+  },
+  "SCRAP": {
+    "LEATHER_FLAW": "Leather flaw",
+    "CUT_WRONG": "Cut wrong",
+    "STITCHING": "Stitching beyond repair",
+    "STAIN": "Stain",
+    "TEAR": "Tear or hole",
+    "MACHINE": "Machine damage",
+    "OTHER": "Other"
+  },
+  "REWORK": {
+    "RESTITCH": "Stitching to redo",
+    "ALIGNMENT": "Panels not aligned",
+    "HARDWARE": "Zip or hardware",
+    "PROTECTOR": "Protector to refit",
+    "CLEANING": "Needs cleaning",
+    "OTHER": "Other"
+  },
+  "CLASS": {
+    "LOCKSTITCH": "Lockstitch",
+    "POST_BED": "Post-bed",
+    "WALKING_FOOT": "Walking-foot",
+    "CUTTING_TABLE": "Cutting table",
+    "CLICKING_PRESS": "Clicking press",
+    "HEAT_PRESS": "Heat press",
+    "BAR_TACK": "Bar-tack",
+    "ZIG_ZAG": "Zig-zag",
+    "CNC_CUTTER": "CNC cutter",
+    "SKIVING": "Skiving machine",
+    "SPLITTING": "Splitting machine",
+    "COMPRESSOR": "Compressor",
+    "STEAM_IRON": "Steam iron",
+    "LABEL_PRINTER": "Label printer"
+  },
+  "SYMPTOM": {
+    "WONT_START": "Won't start",
+    "NOISE": "Noise",
+    "OIL_LEAK": "Oil leak",
+    "GUARD_MISSING": "Guard missing",
+    "OTHER": "Other",
+    "THREAD_BREAKS": "Thread breaks",
+    "SKIPPED_STITCHES": "Skipped stitches",
+    "TWO_HAND_CONTROL": "Two-hand control fails",
+    "ELECTRICAL_FAULT": "Electrical fault"
+  },
+  "MATERIAL_ASK": {
+    "MATERIAL_SHORT": "Ran out",
+    "MATERIAL_DAMAGED": "Damaged",
+    "MATERIAL_WRONG": "Wrong material",
+    "MATERIAL_RECUT": "Needs a recut",
+    "OTHER": "Other"
+  },
+  "SCRAP_REFUSAL": {
+    "REWORK_INSTEAD": "It can be repaired: rework",
+    "WRONG_COUNT": "Wrong count",
+    "WRONG_REASON": "Wrong reason",
+    "OTHER": "Other"
+  },
+  "CORRECTION_REFUSAL": {
+    "RECORDED_RIGHT": "The recorded count is right",
+    "COUNTS_WRONG": "The new counts are wrong",
+    "WRONG_REPORT": "This is not the report to correct",
+    "OTHER": "Other"
+  },
+  "HAND_BACK": {
+    "ADJUSTED": "Adjusted",
+    "REPLACED_PART": "Replaced a part",
+    "CLEANED": "Cleaned",
+    "OTHER": "Other"
+  },
+  "FAILURE": {
+    "LOOSE_PART": "Loose part",
+    "WORN_PART": "Worn part",
+    "BROKEN_PART": "Broken part",
+    "ELECTRICAL": "Electrical fault",
+    "LUBRICATION": "Lubrication",
+    "SETTINGS": "Settings",
+    "WRONG_USE": "Wrong use",
+    "OTHER": "Other"
+  },
+  "EXTRA_REASON": {
+    "QUALITY_FIX": "To fix a defect",
+    "MATERIAL_ISSUE": "A material problem",
+    "CUSTOMER_CHANGE": "The customer asked",
+    "MISSING_FROM_ROUTING": "Missing from the routing",
+    "OTHER": "Other (say why)"
+  },
+  "FLOOR_NOTE": {
+    "MATERIAL_DIFFERS": "Material differs",
+    "MEASURE_DIFFERS": "Measurement differs",
+    "COLOUR_DIFFERS": "Colour differs",
+    "STITCHING_DIFFERS": "Stitching differs",
+    "DAMAGED": "Damaged",
+    "PART_MISSING": "A part is missing",
+    "OTHER": "Other",
+    "ASKED_FILE": "Photo for an ask"
+  },
+  "ON_BEHALF": {
+    "BADGE_MISSING": "No badge with them",
+    "TABLET_DOWN": "The tablet was not working",
+    "CALLED_AWAY": "Called away before scanning",
+    "FORGOT_TO_SCAN": "Forgot to scan",
+    "OTHER": "Other (say why)"
+  },
+  "CUT_ANYWAY": {
+    "CHECKED_BY_EYE": "Checked by eye: it is fine",
+    "HIDDEN_PARTS": "For inner or hidden parts",
+    "NO_OTHER_HIDE": "No other hide available",
+    "OFFICE_AGREED": "Agreed with the office",
+    "OTHER": "Other (say why)"
+  },
+  "HANDOVER": {
+    "PROBLEMS": "Problems",
+    "HALF_DONE_BUNDLES": "Half-done bundles",
+    "MACHINES": "Machines",
+    "MATERIAL": "Material",
+    "QUALITY": "Quality",
+    "OTHER": "Other"
+  },
+  "DEFECT": {
+    "SEAM-OPEN": "Open seam",
+    "STITCH-SKIP": "Skipped stitch",
+    "PUCKERING": "Puckering",
+    "NEEDLE-HOLES": "Needle holes",
+    "SHADE-DIFF": "Shade difference",
+    "HIDE-SCAR": "Scar or brand on the hide",
+    "GRAIN-CRACK": "Grain crack",
+    "LOOSE-GRAIN": "Loose grain",
+    "COLOUR-RUB": "Colour rub-off",
+    "ZIP-MISALIGNED": "Misaligned zip",
+    "ARMOUR-POCKET-MISSING": "Missing armour pocket",
+    "LABEL-WRONG": "Wrong or missing label",
+    "STAIN": "Stain",
+    "THREAD-END": "Thread end left",
+    "OTHER": "Other"
+  },
+  "GRADE": {
+    "A": "First choice",
+    "B": "Second choice",
+    "C": "Third choice",
+    "D": "Fourth choice"
+  },
+  "CHECK": {
+    "INC-LEATHER": {
+      "SHADE": "Shade group against the swatch",
+      "THICKNESS": "Thickness",
+      "GRAIN": "Grain free of defects in the usable zones",
+      "CRVI_REPORT": "The lot's chromium VI report is on file",
+      "DEFECT_PHOTO": "Photo of the defects found"
+    },
+    "INL-FIRST": {
+      "READ_SHEET": "Read the style's technical sheet",
+      "SAFETY_SEAMS": "Safety seams (double or triple) in the impact zones",
+      "STITCHES_3CM": "Stitches counted over 3 cm",
+      "PROTECTOR_POCKETS": "Protector pockets in the right place",
+      "THREAD": "Thread and colour as on the sheet"
+    },
+    "FIN-JACKET": {
+      "EN17092_CLASS_LABEL": "EN 17092 class label matches the certificate class",
+      "SIZE_LABEL": "Size label",
+      "CE_MARK": "CE marking",
+      "CARE_LABEL": "Care label",
+      "FIBRE_COMPOSITION": "Fibre composition (Reg. 1007/2011 art. 12)",
+      "ANIMAL_ORIGIN_PHRASE": "'Contains non-textile parts of animal origin'",
+      "ZIPS": "Zips",
+      "REFLECTIVES": "Reflectives",
+      "ARMOUR_FITTED": "Armour fitted, right size, EN 1621 marked",
+      "HANGTAGS": "Hangtags",
+      "USER_INFORMATION": "User information in the market's languages",
+      "PACKAGING": "Packaging",
+      "CHEST": "Chest half"
+    }
+  },
+  "COURSE": {
+    "GENERAL": "General worker training",
+    "SPECIFIC-LOW": "Specific training, low risk",
+    "SPECIFIC-MEDIUM": "Specific training, medium risk",
+    "SPECIFIC-HIGH": "Specific training, high risk",
+    "SUPERVISOR": "Supervisor (preposto)",
+    "MANAGER": "Manager (dirigente)",
+    "RLS": "Workers' safety representative (RLS)",
+    "FIRST-AID": "First aid team",
+    "FIRE": "Fire and emergency team",
+    "FORKLIFT": "Forklift operator"
+  }
+}

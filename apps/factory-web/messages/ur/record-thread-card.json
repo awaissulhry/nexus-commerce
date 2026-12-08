@@ -1,0 +1,252 @@
+{
+  "label": "{author}, {audience}, {time}",
+  "side": {
+    "theParty": "گاہک",
+    "ours": "ہم"
+  },
+  "author": {
+    "floorPerson": "فلور کا ایک شخص",
+    "someone": "کوئی",
+    "USER": "دفتر میں کوئی",
+    "WORKER": "فلور کا ایک شخص",
+    "PARTY": "گاہک",
+    "SYSTEM": "نیکسس فیکٹری"
+  },
+  "audience": {
+    "theirs": "{party} کا پیغام",
+    "ours": "{party} کو پیغام، {party} اسے پڑھتا ہے",
+    "note": "دفتر کا نوٹ، صرف دفتر",
+    "noteFloor": "دفتر کا نوٹ، فلور پر بھی",
+    "floor": "فلور سے، صرف دفتر"
+  },
+  "mark": {
+    "note": "دفتر کا نوٹ · صرف دفتر",
+    "alsoFloor": "فلور پر بھی",
+    "fromFloor": "فلور سے",
+    "email": "ای میل",
+    "portal": "پورٹل",
+    "toEmail": "{party} کو ای میل",
+    "toPortal": "پورٹل میں · {party}",
+    "noteTag": "دفتر کا نوٹ"
+  },
+  "delivery": {
+    "QUEUED": "بھیجنے کے انتظار میں",
+    "SENDING": "بھیجی جا رہی ہے",
+    "SENT": "بھیج دی",
+    "DELIVERED": "پہنچ گئی",
+    "BOUNCED": "واپس آ گئی",
+    "COMPLAINED": "اسپام کہا گیا",
+    "FAILED": "نہیں گئی",
+    "WITHDRAWN": "واپس لے لی"
+  },
+  "menu": {
+    "label": "{author} کے {time} والے پیغام کے لیے مزید",
+    "reply": "جواب دیں",
+    "task": "کام بنائیں",
+    "link": "لنک کاپی کریں",
+    "useOn": "کسی اور ریکارڈ پر استعمال کریں…",
+    "correct": "درست کریں",
+    "pin": "اوپر لگائیں",
+    "unpin": "اوپر سے ہٹائیں",
+    "replyPrivately": "الگ سے جواب دیں",
+    "copyText": "لکھا ہوا کاپی کریں",
+    "remind": "مجھے یاد دلائیں",
+    "emailDetails": "ای میل کی تفصیل",
+    "answerThere": "اس کی اپنی چیٹ میں جواب دیں",
+    "delete": "ہٹائیں…",
+    "whatItSaid": "اس میں کیا لکھا تھا"
+  },
+  "body": {
+    "showAll": "سب دکھائیں ({count} لائنیں)",
+    "showQuoted": "پچھلی ای میل کا متن اور دستخط دکھائیں",
+    "hideQuoted": "پچھلی ای میل کا متن اور دستخط چھپائیں"
+  },
+  "files": {
+    "label": "تصاویر",
+    "open": "{name} کھولیں",
+    "openShort": "کھولیں",
+    "moreLabel_one": "{count} مزید فائل دکھائیں",
+    "moreLabel_other": "{count} مزید فائلیں دکھائیں",
+    "more_one": "{count} مزید",
+    "more_other": "{count} مزید",
+    "removed": "فائل ہٹا دی گئی",
+    "quarantined": "وائرس کی جانچ کے لیے روکی گئی ہے: جانچ میں صاف نکلنے پر کھلے گی",
+    "pending": "ابھی اپ لوڈ ہو رہی ہے",
+    "cannotOpen_one": "{count} فائل جو آپ نہیں کھول سکتے",
+    "cannotOpen_other": "{count} فائلیں جو آپ نہیں کھول سکتے",
+    "sheetLocked_one": "ناپ کی شیٹ — آپ اسے نہیں کھول سکتے",
+    "sheetLocked_other": "{count} ناپ کی شیٹیں — آپ انہیں نہیں کھول سکتے"
+  },
+  "file": {
+    "kind": {
+      "photo": "تصویر",
+      "pdf": "PDF",
+      "audio": "آواز کا پیغام",
+      "document": "دستاویز",
+      "file": "فائل"
+    }
+  },
+  "bounce": {
+    "text": "{to} کو یہ ای میل نہیں ملی",
+    "task": "کام کھولیں",
+    "complained": "وصول کرنے والے نے اس ای میل کو اسپام کہا: جب تک کوئی ایڈمن اسے صاف نہ کرے، اس پتے پر مزید ای میل نہیں جائے گی۔",
+    "failed": "ای میل سروس نے بار بار کوشش کے بعد بھی یہ ای میل نہیں لی۔ بھیجنے کے لیے اسے دوبارہ لکھیں۔"
+  },
+  "outbox": {
+    "sending": "بھیجا جا رہا ہے…",
+    "failed": "نہیں گیا · {reason}۔ آپ کا لکھا محفوظ ہے۔",
+    "retry": "دوبارہ کوشش کریں"
+  },
+  "reason": {
+    "network": "نیٹ ورک چلا گیا",
+    "refused": "فیکٹری نے اسے اس شکل میں رد کر دیا",
+    "noSender": "یہاں سے ابھی کوئی ای میل نہیں جا سکتی",
+    "forbidden": "آپ یہاں نہیں لکھ سکتے",
+    "conflict": "اس دوران چیٹ بدل گئی",
+    "unavailable": "نیکسس سے رابطہ نہیں ہو سکا",
+    "outside": "ایک پتہ کسی اور گاہک کا ہے",
+    "failed": "کچھ غلط ہو گیا"
+  },
+  "link": {
+    "replyTo": "{who} کو جواب، {when}: “{excerpt}”",
+    "correction": "{time} والے کی درستی",
+    "correctedBelow": "نیچے درست کیا گیا · {time}"
+  },
+  "amount": {
+    "line": "رقم {amount}"
+  },
+  "undo": {
+    "button": "واپس لیں ({seconds})",
+    "label": "ای میل واپس لیں: {seconds} سیکنڈ باقی"
+  },
+  "erased": {
+    "line": "پرائیویسی کی درخواست پر پیغام ہٹا دیا گیا"
+  },
+  "skipped": {
+    "line_one": "اس ای میل کی {count} فائل نہیں رکھی گئی: {files}",
+    "line_other": "اس ای میل کی {count} فائلیں نہیں رکھی گئیں: {files}",
+    "item": "{name} ({reason})",
+    "reason": {
+      "type_not_allowed": "یہ قسم قبول نہیں",
+      "too_large": "بہت بڑی ہے",
+      "empty": "خالی فائل",
+      "too_many": "ایک ای میل میں بہت زیادہ فائلیں",
+      "other": "نہیں رکھی گئی"
+    }
+  },
+  "pin": {
+    "pinned": "اس ریکارڈ پر سب کے لیے اوپر لگا ہے"
+  },
+  "ask": {
+    "chip": {
+      "OPEN": "درخواست · ہماری باری",
+      "COUNTERED": "درخواست · جوابی پیشکش بھیج دی",
+      "ACCEPTED": "درخواست · قبول",
+      "acceptedStill": "درخواست · قبول · {count} ابھی باقی",
+      "REFUSED": "درخواست · رد",
+      "WITHDRAWN": "درخواست · واپس لے لی"
+    },
+    "answer": "جواب دیں…"
+  },
+  "change": {
+    "still": "ابھی باقی: {count}",
+    "done": "مکمل",
+    "floor": "{time} پر فلور کو بتا دیا",
+    "workshop": "{time} پر ورکشاپ کو بتا دیا",
+    "whoWasTold": "کس کو بتایا گیا"
+  },
+  "place": {
+    "line": "بات آرڈر کی چیٹ میں ہو رہی ہے",
+    "open": "کھولیں"
+  },
+  "quote": {
+    "you": "آپ",
+    "removed": "پیغام ہٹا دیا گیا",
+    "photos_one": "تصویر",
+    "photos_other": "{count} تصاویر",
+    "files_one": "{count} فائل",
+    "files_other": "{count} فائلیں",
+    "label": "{who} کے {time} والے پیغام پر جائیں"
+  },
+  "foot": {
+    "office": "صرف دفتر",
+    "email": "ای میل",
+    "portal": "پورٹل میں",
+    "pinned": "اوپر لگا ہے",
+    "corrected": "درست کیا گیا",
+    "floor": "فلور پر بھی",
+    "fromFloor": "فلور سے",
+    "sending": "بھیجا جا رہا ہے",
+    "followUp": "جواب نہ آیا تو {date} کو یاد دلائے گا",
+    "sent": "بھیج دیا"
+  },
+  "org": {
+    "floor": "فلور"
+  },
+  "quiet": {
+    "office": {
+      "pictureSet": "{who} نے آرڈر کی تصویر بدلی",
+      "lineAdded": "{who} نے ایک لائن شامل کی",
+      "lineChanged": "{who} نے ایک لائن بدلی",
+      "lineTakenOut": "{who} نے ایک لائن نکال دی",
+      "ownColumnAdded": "{who} نے گاہک کا ایک کالم شامل کیا",
+      "promiseSet": "{who} نے وعدے کی تاریخ رکھی",
+      "fileShared": "{who} نے ایک فائل شامل کی",
+      "personAdded": "{who} نے {whom} کو شامل کیا",
+      "personTakenOut": "{who} نے {whom} کو ہٹا دیا",
+      "promiseChanged": "{who} نے وعدے کی تاریخ بدلی",
+      "ownColumnNamed": "{who} نے لائنوں میں کالم “{column}” شامل کیا",
+      "fileAskedAgain": "{who} نے فائل دوبارہ مانگی"
+    },
+    "side": {
+      "CUSTOMER": "گاہک",
+      "FACTORY": "فیکٹری"
+    },
+    "detail": {
+      "words": ": {words}",
+      "pieces_one": "، {count} پیس",
+      "pieces_other": "، {count} پیس",
+      "count_one": " · {count} تبدیلی",
+      "count_other": " · {count} تبدیلیاں",
+      "dates": ": {from} → {to}",
+      "quoted": " “{words}”"
+    },
+    "mine": {
+      "lineAdded": "آپ نے ایک لائن شامل کی",
+      "lineChanged": "آپ نے ایک لائن بدلی",
+      "lineTakenOut": "آپ نے ایک لائن نکال دی"
+    },
+    "whom": {
+      "you": "آپ",
+      "factory": "فیکٹری کا ایک شخص"
+    }
+  },
+  "face": {
+    "open": "{name} کی پروفائل کھولیں"
+  },
+  "voice": {
+    "play": "آواز کا پیغام سنیں",
+    "stop": "آواز کا پیغام روکیں",
+    "label": "آواز کا پیغام"
+  },
+  "photo": "تصویر",
+  "deleted": "یہ پیغام ہٹا دیا گیا",
+  "act": {
+    "reply": "جواب دیں",
+    "delete": "یہ پیغام ہٹائیں"
+  },
+  "deletedBy": "{name} نے ہٹایا · {time}",
+  "whatItSaid": {
+    "title": "اس میں کیا لکھا تھا",
+    "close": "بند کریں"
+  },
+  "floor": {
+    "tag": "فلور کے لیے",
+    "tagBasket": "فلور کے لیے · B-{code}"
+  },
+  "del": {
+    "doneAll": "سب کے لیے ہٹا دیا گیا۔",
+    "doneMe": "آپ کے لیے ہٹا دیا گیا۔",
+    "mailed": "ہٹا دیا گیا۔ ای میل پہلے ہی جا چکی تھی۔"
+  }
+}

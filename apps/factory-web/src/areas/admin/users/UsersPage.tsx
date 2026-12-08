@@ -84,6 +84,12 @@ export function UsersPage() {
           },
         ),
       )
+    else {
+      // gh-b-18 (S2's visual review V01-P21, P1): without users.view the office and partner lists say why at once — before, they
+      // stayed "Loading…" over grey rows for ever (Sales, Planner); nothing is asked (owr-a-gh10's shape).
+      setUsers(failed('problem.forbidden'))
+      setPartnerUsers(failed('problem.forbidden'))
+    }
     if (held.has('workers.view'))
       reads.push(
         listWorkers(api).then(
@@ -91,6 +97,7 @@ export function UsersPage() {
           (error: unknown) => setWorkers(failed(problemKey(error))),
         ),
       )
+    else setWorkers(failed('problem.forbidden')) // gh-b-18: the same for the floor workers without workers.view
     if (held.has('roles.view')) reads.push(listRoles(api).then(setRoles, () => setRoles(null)))
     if (held.has('companies.view'))
       reads.push(

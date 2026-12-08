@@ -226,4 +226,17 @@ describe('words', () => {
     expect(alertWhyPhrase(false, 'Hold longer than 24 hours')).toMatchObject({ key: 'why.RULE_ALERT.recipient', params: { rule: 'Hold longer than 24 hours' }, text: 'The rule "Hold longer than 24 hours" tells you.' })
     expect(TODAY_SEVERITY).toEqual({ CRITICAL: 'HIGH', WARNING: 'MEDIUM', INFO: 'LOW' })
   })
+
+  it('an open alert read today counts its days from today, not from the day it was raised (glitch hunt V02-P19)', () => {
+    const raised = { promiseDate: '2026-11-02', daysLeft: 3, late: false }
+    // Raised 3 days before the promise; read on 7 Dec, 35 days past it (Today's "Overdue 35 days" beside the row).
+    expect(alertRowPhrase('ORDER_LATE_RISK', 'SO-1', raised, '2026-12-07')).toMatchObject({ key: 'alerts.ORDER_LATE_RISK.LATE', params: { days: 35 }, text: 'Order SO-1 is 35 days late: it was promised for 2026-11-02.' })
+    expect(alertRowPhrase('ORDER_LATE_RISK', 'SO-1', raised, '2026-10-31').text).toBe('Order SO-1 is promised for 2026-11-02 (2 days left) and is not ready.')
+    // Without a day (a resolved alert, the rule's try-out): the words as raised.
+    expect(alertRowPhrase('ORDER_LATE_RISK', 'SO-1', raised).text).toBe('Order SO-1 is promised for 2026-11-02 (3 days left) and is not ready.')
+    expect(alertPhrase('INVOICE_DEADLINE', '12/2026', { dueDate: '2026-11-15', daysLeft: 4 }, '2026-11-18')).toMatchObject({ key: 'alerts.INVOICE_DEADLINE.LATE', params: { days: 3 } })
+    expect(alertPhrase('STAMP_DUTY_DUE', 'Q3 2026', { dueOn: '2026-11-30', daysLeft: 6, f24Code: '2523' }, '2026-11-28')).toMatchObject({ key: 'alerts.STAMP_DUTY_DUE', params: { days: 2 } })
+    // A fact without its date keeps the raised count.
+    expect(alertPhrase('ORDER_LATE_RISK', 'SO-1', { daysLeft: -2, late: true }, '2026-12-07')).toMatchObject({ key: 'alerts.ORDER_LATE_RISK.LATE', params: { days: 2 } })
+  })
 })

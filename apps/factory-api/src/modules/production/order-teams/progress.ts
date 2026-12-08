@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
-import { lineRouteFacts } from '../../product/line-routes/facts'
+import { lineRouteFactsOf } from '../../product/line-routes/facts'
 import { basketFacts, departmentsOf, type BasketFact, type BoardDepartment } from '../baskets/board-store'
 import type { DEPT_STATES } from './contract'
 
@@ -60,8 +60,11 @@ export async function departmentBarsOf(client: Client, orders: readonly { readon
   }
   for (const [orderId, basket] of least) out.set(orderId, stepsOfBasket(basket, byId))
   // No basket yet: the first line's route, every step to come.
-  for (const orderId of orderIds.filter((id) => !least.has(id)).slice(0, ROUTE_READS_MAX)) {
-    const lines = await lineRouteFacts(client, orderId)
+  // gh-s4 (speed sweep S3): the orders' lines' routes read together (one read of each kind), not one order after another.
+  const unbasketed = orderIds.filter((id) => !least.has(id)).slice(0, ROUTE_READS_MAX)
+  const routesOf = await lineRouteFactsOf(client, unbasketed)
+  for (const orderId of unbasketed) {
+    const lines = routesOf.get(orderId) ?? []
     const first = [...lines].sort((a, b) => a.seq - b.seq).find((line) => line.route.steps.length > 0)
     if (first) out.set(orderId, stepsOfRoute(first.route.steps.map((step) => step.departmentId), byId))
   }

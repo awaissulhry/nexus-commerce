@@ -7,6 +7,8 @@ import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { TIME_ZONE } from '../../../_shared/model'
 import { useWords } from '../../../_shared/parts'
 import type { Overview } from '../../api'
@@ -42,7 +44,9 @@ function Print({ model }: { model: EfficiencyPrintModel }) {
   const value = model.read.value
   const problem = model.read.problem
   const day = (date: string) => formatDate(`${date}T12:00:00Z`, place)
-  const waiting = !value && !problem && !model.noSite && model.can
+  // gh-b-23 (VS9): a bare "No access" under "Printed by …" and a live Print became the one refusal in words.
+  if (!model.can) return <PrintRefused />
+  const waiting = !value && !problem && !model.noSite
   return (
     <PrintView
       title={t('print.title')}
@@ -53,9 +57,7 @@ function Print({ model }: { model: EfficiencyPrintModel }) {
       printHeld={value ? null : t('held.reading')}
       labels={ds.printView}
     >
-      {!model.can ? (
-        <EmptyState title={people('problem.forbidden')} />
-      ) : model.noSite ? (
+      {model.noSite ? (
         <EmptyState title={t('privacy.pickSite')} description={t('privacy.pickSiteBody')} />
       ) : problem ? (
         <Banner tone="danger" title={t('tiles.failed')}>
@@ -70,6 +72,8 @@ function Print({ model }: { model: EfficiencyPrintModel }) {
           <p className="fw-ef-print-note">{t('print.privacy')}</p>
           <PrintSection title={t('section.tiles')}>
             <SummaryTable
+              // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+              stackOnPhone
               label={t('section.tiles')}
               columns={[t('tile.efficiency'), t('tile.onStandard'), t('tile.earned'), t('tile.attended'), t('tile.offStandard')]}
               align={['right', 'right', 'right', 'right', 'right']}
@@ -81,6 +85,7 @@ function Print({ model }: { model: EfficiencyPrintModel }) {
               <p>{t('lines.empty')}</p>
             ) : (
               <SummaryTable
+                stackOnPhone
                 label={t('lines.tableLabel')}
                 columns={[t('lines.line'), t('lines.people'), t('tile.efficiency'), t('tile.onStandard'), t('tile.earned'), t('tile.attended'), t('tile.offStandard')]}
                 align={[undefined, undefined, 'right', 'right', 'right', 'right', 'right']}

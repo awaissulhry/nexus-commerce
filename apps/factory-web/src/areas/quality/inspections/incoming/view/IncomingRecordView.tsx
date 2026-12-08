@@ -149,7 +149,8 @@ function Record({ model, actions, stepUp }: { model: IncomingRecordModel; action
                         {hide.code}
                       </span>,
                       <span key="a" className="fw-q-cell">
-                        <span>{td('incoming.area', { area: Number(hide.measuredArea), uom: hide.areaUom })}</span>
+                        {/* owr-gh-s2-nl-quality (V08-P08): the area in its unit's words ("52.4 ft²", as the NCR list), never "52.4 FT2". */}
+                        <span>{say(quantityWords(hide.measuredArea, hide.areaUom))}</span>
                         <span className="fw-q-hint">{hide.measured ? td('incoming.measuredHere') : td('incoming.received')}</span>
                       </span>,
                       hide.areaCheck ? (

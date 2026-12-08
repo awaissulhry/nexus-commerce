@@ -236,6 +236,8 @@
     "rows_other": "{count} rows",
     "live": "Live",
     "liveAt": "Live · last change {time}",
+    "offline": "Offline",
+    "offlineAt": "Offline · last change {time}",
     "lock": {
       "office": "A draft can be deleted. After Confirm the customer’s changes wait for your yes.",
       "portal": "A draft can be deleted. A sent order cannot: after Confirm a change is an ask to the factory."

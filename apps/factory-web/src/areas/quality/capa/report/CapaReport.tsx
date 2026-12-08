@@ -30,10 +30,7 @@ export function CapaReport() {
 
   const read = useCallback(async () => {
     if (!can.view) return
-    if (!capaId) {
-      setModel((now) => ({ ...now, problem: 'problem.notFound' }))
-      return
-    }
+    if (!capaId) return // gh-b-34 (VS12): nothing named — the view says "Nothing chosen to print" (`nothing`), nothing is read
     setModel((now) => ({ ...now, pdf: null, problem: null }))
     try {
       const record = await getCapa(api, capaId)
@@ -68,7 +65,7 @@ export function CapaReport() {
 
   return (
     <CapaReportView
-      model={{ ...model, allowed: can.view, canKeep: can.manage, language }}
+      model={{ ...model, allowed: can.view, canKeep: can.manage, language, nothing: !capaId /* gh-b-34 (VS12) */ }}
       actions={{
         onLanguage: (next) => router.replace(`${pathname}?capa=${encodeURIComponent(capaId)}&language=${next}`, { scroll: false }),
         onKeep: keep,

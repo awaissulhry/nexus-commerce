@@ -86,3 +86,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* owr-a-gh-floor-pages (glitch hunt, S2's visual review V15-P32): the safety facts (the PPE to wear, the most kept) were the smallest
+   text on the floor (~12 px) under 18 px codes; they read at the floor's body size, the other muted lines at its label size. The
+   cabinet pick is a row of floor buttons. */
+.fw-sds-muted {
+  font-size: var(--nds-density-font-label);
+}
+.fw-sds-fact {
+  margin: 0;
+  color: var(--nds-text);
+  font-size: var(--nds-density-font-body);
+}
+.fw-sds-cabinets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-density-gap);
+}

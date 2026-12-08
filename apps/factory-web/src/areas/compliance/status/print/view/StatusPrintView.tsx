@@ -1,12 +1,14 @@
 'use client'
 
-import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { useValidityWords } from '../../../_shared/validity/ValidityBar'
 import type { Actions, Board, Expiries, Feed } from '../../api'
 import { marketName, rowsShown, TILE_KEYS, type StatusAddress } from '../../model'
@@ -55,6 +57,7 @@ function Print({ model }: { model: StatusPrintModel }) {
   const ds = useDsWords()
   const validity = useValidityWords()
   const day = (date: string) => formatDate(`${date}T12:00:00Z`, { locale })
+  if (!model.can) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.body')} back={{ href: model.back, label: t('print.back') }} />
   const { board, actions, feed, expiries } = model
   const ready = !!board && !!actions && !!feed && !!expiries
   const address = model.address
@@ -79,9 +82,7 @@ function Print({ model }: { model: StatusPrintModel }) {
       back={{ href: model.back, label: t('print.back') }}
       labels={ds.printView}
     >
-      {!model.can ? (
-        <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
-      ) : model.problem ? (
+      {model.problem ? (
         <Banner tone="danger" title={t('print.failed')}>
           {quality(model.problem)}
         </Banner>
@@ -105,8 +106,13 @@ function Print({ model }: { model: StatusPrintModel }) {
               <p>{t('actions.empty')}</p>
             ) : (
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={t('section.actions')}
                 columns={[t('all.col.severity'), t('all.col.line'), t('all.col.who')]}
+                // owr-gh-s2-nl-compliance (V04-P22): the state and who clears it are one or two words; "What blocks" is the sentence —
+                // it takes the rest (a fixed table shared it in thirds: 4 lines at 1440 beside an empty gap).
+                widths={['16%', undefined, '20%']}
                 rows={actions!.lines.map((line) => {
                   const cell = cellOfLine(board, line)
                   const sentence = cell?.first?.code === line.requirementCode ? `${line.requirementCode} · ${cell.first.message}` : line.requirementCode
@@ -120,6 +126,7 @@ function Print({ model }: { model: StatusPrintModel }) {
               <p>{t('matrix.empty.title')}</p>
             ) : (
               <SummaryTable
+                stackOnPhone
                 label={t('section.matrix')}
                 columns={[t('matrix.col.style'), ...markets.map((market) => `${market.code} · ${marketName(market.code, markets, locale)}`)]}
                 rows={rows.map((row) => ({
@@ -141,6 +148,7 @@ function Print({ model }: { model: StatusPrintModel }) {
               <p>{t('feed.empty', { count: feed!.days })}</p>
             ) : (
               <SummaryTable
+                stackOnPhone
                 label={t('section.gates')}
                 columns={[t('feed.col.when'), t('feed.col.where'), t('feed.col.what'), t('feed.col.reason'), t('feed.col.state')]}
                 rows={feed!.events.map((event) => ({

@@ -168,15 +168,18 @@ export function LinesSection({ model, actions, words }: { model: PromiseModel; a
   const plain = { sortable: false, suppressHeaderMenuButton: true } as const
   const columns: ColDef<PromiseLine>[] = useMemo(
     () => [
-      { ...plain, colId: 'order', headerName: t('col.order'), minWidth: 190, flex: 1.2, cellRenderer: OrderCell },
+      // owr-gh-s2-s4v-planning (visual review V09-P01 sales / V09-P12): "SEED-SO-W39-02 · line 1" whole with its new-tab mark (two lines of
+      // one order read the same as "… · li…"), and the planned finish's reason whole but "From capacity and material" (its words on
+      // hover); the room comes from Slack ("−12 days") and Changes ("2 changes"): the sum stays 1,261 px, inside the card at 1440
+      { ...plain, colId: 'order', headerName: t('col.order'), minWidth: 206, flex: 1.2, cellRenderer: OrderCell },
       { ...plain, colId: 'style', headerName: t('col.style'), minWidth: 160, flex: 1.2, cellRenderer: StyleCell },
       { ...plain, colId: 'first', headerName: t('col.first'), headerTooltip: t('col.firstHint'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? day(params.data.first) : '') },
       { ...plain, colId: 'current', headerName: t('col.current'), minWidth: 120, flex: 0.9, cellRenderer: CurrentCell },
-      { ...plain, colId: 'finish', headerName: t('col.finish'), minWidth: 130, flex: 0.9, cellRenderer: FinishCell },
-      { ...plain, colId: 'slack', headerName: t('col.slack'), headerTooltip: t('col.slackHint'), minWidth: 95, flex: 0.7, cellRenderer: SlackCell },
+      { ...plain, colId: 'finish', headerName: t('col.finish'), minWidth: 150, flex: 0.9, cellRenderer: FinishCell },
+      { ...plain, colId: 'slack', headerName: t('col.slack'), headerTooltip: t('col.slackHint'), minWidth: 84, flex: 0.7, cellRenderer: SlackCell },
       { ...plain, colId: 'risk', headerName: t('col.risk'), minWidth: 120, flex: 0.6, cellRenderer: RiskCell },
       { ...plain, colId: 'certificate', headerName: t('col.certificate'), headerTooltip: t('col.certificateHint'), minWidth: 160, flex: 1, cellRenderer: CertificateCell },
-      { ...plain, colId: 'changes', headerName: t('col.changes'), minWidth: 120, flex: 0.8, cellRenderer: ChangesCell },
+      { ...plain, colId: 'changes', headerName: t('col.changes'), minWidth: 95, flex: 0.8, cellRenderer: ChangesCell },
       { ...plain, colId: 'more', headerName: t('col.more'), minWidth: 56, maxWidth: 56, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell },
     ],
     // The renderers read the model through the closure; a new model draws them again.

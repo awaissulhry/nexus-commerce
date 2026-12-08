@@ -18,7 +18,8 @@ import { basketsOfOrders, ORDER_DONE_STATUSES, orderTeamsAnswer, orderTeamsVersi
  *                                               that stay are kept (a change of charge only moves the flag), the rows taken off
  *                                               are ended and the new ones inserted (G4: an ended row never changes). After the
  *                                               order's FIRST print the shares stay: only rows without a share are added or
- *                                               taken off. One audit row on the order (before, after: rows, mode, why).
+ *                                               taken off. One audit row on the order (before, after: rows, mode, why), and
+ *                                               production.order_teams_changed (gh-b-27: the menu's Teams number reads again).
  *   POST /production/orders/:orderId/team-asks  whoever sees the order (sales) asks the production managers to give it to a team:
  *                                               a task on the order to each person who gives its work (production.teams.assign
  *                                               over its company), or one task for nobody yet when there is none.
@@ -88,6 +89,8 @@ export async function putOrderTeams(caller: CommandCaller, orderId: string, body
       before: { rows: current.map(({ teamId, inCharge, basketShare }) => ({ teamId, inCharge, basketShare })), mode: orderTeamMode(current) },
       after: { rows: body.rows.map(({ teamId, inCharge, basketShare }) => ({ teamId, inCharge, basketShare })), mode: orderTeamMode(body.rows), why: body.why ?? null },
     })
+    // gh-b-27: the live hint (the office menu's Teams number and the order's readers read again on it).
+    tools.emit({ type: 'production.order_teams_changed', subject: orderId, companyId: order.companyId, payload: { salesOrderId: orderId, partyId: order.partyId, givenBy: 'USER' } })
     return orderTeamsAnswer(tx, context, order, now)
   })
   return result

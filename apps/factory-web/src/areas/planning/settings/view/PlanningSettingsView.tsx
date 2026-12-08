@@ -123,6 +123,8 @@ function Frame({ model, actions, children }: { model: PlanningSettingsModel; act
           {model.can.audit && (
             <Button size="sm" variant="quiet" asChild>
               <Link href={auditHref(model.prefix, audit.type, audit.id)}>
+                {/* owr-gh-s2-s4v-planning (visual review V09-P15): "History (audit log)" as the other settings pages' link — "Changed by …"
+                    read like a cut word */}
                 <History size={14} aria-hidden /> {t('ps.changedBy')}
               </Link>
             </Button>

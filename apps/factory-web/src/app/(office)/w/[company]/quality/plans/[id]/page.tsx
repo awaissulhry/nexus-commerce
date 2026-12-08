@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { PlanRecord } from '../../../../../../../areas/quality/plans/record/PlanRecord'
 
-export const metadata: Metadata = { title: 'Inspection plan · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.quality.inspectionPlan')
 
 /** Quality › Inspection plans & AQL › a plan (SCR-077-plan; `?tab=checks|sampling|applies|versions&version=&approve=1`). */
 export default async function InspectionPlanRoute({ params }: { params: Promise<{ id: string }> }) {

@@ -8,6 +8,7 @@ import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui
 import { Button, Input, Pill, Select, TokenChip } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { PageRefused } from '../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { WizardActions } from '../../../admin/import/view/ImportWizard'
@@ -246,6 +247,16 @@ function OperationsList({ model, actions }: { model: OperationsListViewModel; ac
     : undefined
   const archiveReason = archiveHeld(picked, model.can)
   const reactivateReason = reactivateHeld(picked, model.can)
+
+  // gh-b-34 (glitch hunt V10-P08#1, VS9): without the routing right the list and its tiles are refused (the container asks nothing): the
+  // page says so ONCE in its own words — no tiles and count of a bare "—", no Import / New operation, no search, Columns or Export.
+  if (model.rows.problem === 'problem.read.forbidden') {
+    return (
+      <div className="fw-lib">
+        <PageRefused title={t('operations.forbidden.title')} body={t('operations.forbidden.body')} />
+      </div>
+    )
+  }
 
   return (
     <div className="fw-lib">

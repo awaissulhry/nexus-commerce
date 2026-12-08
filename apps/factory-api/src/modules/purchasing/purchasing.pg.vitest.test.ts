@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { EVERY_PARTY_WORDS, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/planning/buy'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -85,6 +85,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   clerk: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage'])] }),
   companyB: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'purchasing.send', 'money.cost'], [companyB])] }),
   brandOnly: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'money.cost'], 'all', [P1])] }),
+  /** gh-c WS-PU-3: kept to the supplier P2 (its orders), never every customer. */
+  supplierOnly: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage'], 'all', [P2])] }),
   otherTenant: () => ({ audience: 'office', tenantId: other.id, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'purchasing.send', 'money.cost'])] }),
   floor: () => ({ audience: 'floor', tenantId: tenant, actorId: newId(), siteId: siteA1, deviceId: newId(), grants: [{ permissions: ['purchasing.view', 'purchasing.manage', 'floor.work'], companies: [companyA], sites: [siteA1], parties: 'all' }] }),
   partner: () => ({ audience: 'partner', tenantId: tenant, actorId: newId(), partyId: P2, grants: [{ permissions: ['purchasing.view'], companies: 'all', sites: 'all', parties: [P2] }] }),
@@ -537,6 +539,34 @@ describe('walls (A1 §2.2, §2.6): tenant, company, supplier, audience, money', 
     const line = (plan.lines as Json[])[0]!
     expect((await wall('otherTenant', 'POST', '/purchasing/from-plan', { lines: [{ id: line.id, version: line.version }] })).statusCode).toBe(404)
     expect((await wall('companyB', 'POST', '/purchasing/orders', { companyId: companyA, siteId: siteA1, partyId: P2 })).statusCode).toBe(404)
+  })
+
+  // gh-c wall sweep (lead 43, 12-07; WS-PU-3): what a purchase line serves is the plan's pegging, which names every customer's work
+  // orders and orders. A role kept to the supplier P2 read it on P2's orders (expediting, demand, the cancel dialog's reach). Now
+  // it is read only with every party: 403 in the every-party words, which name no one. The every-party buyer is unchanged.
+  it('a role kept to one supplier reads no pegging: expediting, the demand and the reach of a pegged order answer 403 in words', async () => {
+    await as('POST', '/planning/runs', { siteId: siteA1 }, 201)
+    const [pegged] = await admin<{ id: string }>(
+      `SELECT pl."purchaseOrderId" AS id FROM "RequirementPegging" rp JOIN "PurchaseOrderLine" pl ON pl.id = rp."purchaseOrderLineId"
+        WHERE rp."supplyKind" = 'PURCHASE_ORDER' AND (rp."workOrderId" IS NOT NULL OR rp."salesOrderLineId" IS NOT NULL)
+          AND rp."runId" = (SELECT id FROM "PlanningRun" WHERE "siteId" = $1 AND status = 'DONE' ORDER BY "finishedAt" DESC, id DESC LIMIT 1)
+        LIMIT 1`,
+      [siteA1],
+    )
+    expect(pegged, 'the latest plan pegs customer demand on a purchase order of P2').toBeDefined()
+    const inWords = async (url: string) => {
+      const response = await wall('supplierOnly', 'GET', url)
+      expect(response.statusCode, response.body).toBe(403)
+      expect(response.json().error.message).toBe(EVERY_PARTY_WORDS.en)
+    }
+    await inWords('/purchasing/expediting')
+    await inWords(`${orderUrl(pegged!.id)}/demand`)
+    await inWords(`${orderUrl(pegged!.id)}/reach?action=CANCEL_ORDER`)
+    // The order itself is the supplier's: it still reads.
+    expect((await wall('supplierOnly', 'GET', orderUrl(pegged!.id))).statusCode).toBe(200)
+    const demand = (await wall('manager', 'GET', `${orderUrl(pegged!.id)}/demand`)).json().demand
+    expect(demand.workOrders.length + demand.salesOrders.length).toBeGreaterThan(0)
+    expect((await wall('manager', 'GET', '/purchasing/expediting')).statusCode).toBe(200)
   })
 
   it('the floor and a partner session have no purchasing route', async () => {

@@ -52,6 +52,12 @@
   color: var(--nds-text-strong);
 }
 
+/* owr-gh-s2-s4v-planning (visual review V09-P16): ONE year picker — the sheet's own "‹ 2025 · 2027 ›" (the year is the address's); the
+   DS calendar's ‹ › beside "2026" could not move it (the page holds the shown year) and only said a year it did not show */
+.fw-psp .nds-cal-nav {
+  display: none;
+}
+
 @media print {
   .fw-topbar,
   .h10-rail,

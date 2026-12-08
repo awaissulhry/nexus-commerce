@@ -169,7 +169,30 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
             <div>
               <dt>{f('lm.facts.promised')}</dt>
               {/* owr-buildc-f5 (W15; P rec.js:73 + ui.js:49): the promised day, then "Late" while the order is late. */}
-              <dd>{promise ? <>{day(promise.date)} <LateFlag daysLate={order.daysLate} /></> : <span className="fw-so-hint">{f('lm.draft.promisedLater')}</span>}</dd>
+              <dd>
+                {promise ? (
+                  <>
+                    {day(promise.date)} <LateFlag daysLate={order.daysLate} />
+                  </>
+                ) : order.status === 'PENDING_APPROVAL' ? (
+                  <span className="fw-so-hint">{f('lm.draft.promisedLater')}</span>
+                ) : (
+                  // gh-s1-walk (glitch hunt 12-07, end-to-end walk E5): a confirmed order with no promise (its quote had none) said "Set when
+                  // the order is confirmed" — untrue once it is. It says "Not set yet", and while the reader may change the promise (its state
+                  // allows it), the door to it (Production › Dates & plan, "Change the promise…").
+                  <>
+                    <span className="fw-so-hint">{f('lm.draft.notPromised')}</span>
+                    {!promiseWait /* the order's state and the reader's right (promiseHeld) */ ? (
+                      <>
+                        {' · '}
+                        <TabLink className="fw-so-link" href={`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'production', search)}#dates`}>
+                          {f('owr.promise.door')}
+                        </TabLink>
+                      </>
+                    ) : null}
+                  </>
+                )}
+              </dd>
             </div>
             {/* owr-buildc-f5 (row 14; P rec.js:73): once a shipment left, when the first one left the factory (dd/mm hh:mm). */}
             {leftAt ? (

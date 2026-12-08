@@ -101,7 +101,7 @@ export function OrderChangeTab({ model, order, actions }: { model: ChangeRecordM
                     ))}
                   </Select>
                 ) : (
-                  <PriorityTag priority={order.priority} />
+                  <PriorityTag priority={order.priority} fit />
                 )}
               </Field>
               <Field label={t('field.effect')} hint={t('newOrder.effectHint')}>

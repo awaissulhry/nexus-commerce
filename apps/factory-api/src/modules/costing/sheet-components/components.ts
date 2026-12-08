@@ -18,7 +18,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { contextOf, findRevision } from '../../product/bom/store'
-import { companyFor, readStyleFor, STYLE_COLUMNS, type CostingStyleRow } from '../store'
+import { companyFor, readStyleFor, sheetStyleReached, STYLE_COLUMNS, type CostingStyleRow } from '../store'
 import { componentRefusalOf, refused } from './refusals'
 import { keptPiecesPerCarton, loadComponentFacts, type ComponentOptions } from './store'
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
@@ -149,6 +149,7 @@ async function readSheetFor(caller: CommandCaller, sheetId: string): Promise<She
   const context = contextOf(caller)
   const row = isUuid(sheetId) ? await caller.withClient((db) => db.costSheet.findUnique({ where: { id: sheetId }, select: SHEET_COLUMNS })) : null
   if (!row || !can(actorOf(context), COSTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Cost sheet not found.')
+  if (!(await caller.withClient((db) => sheetStyleReached(db, actorOf(context), row.styleId)))) throw new NotFoundError('Cost sheet not found.') // gh-c WS-CS-1
   return row
 }
 

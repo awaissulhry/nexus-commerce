@@ -197,7 +197,13 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
     const SupplierCell = ({ data }: ICellRendererParams<ListRow>) => <span className={data?.kind === 'INCOMING' && data.row.supplier ? undefined : 'fw-q-hint'}>{data?.kind === 'INCOMING' && data.row.supplier ? data.row.supplier.name : '—'}</span>
     const SizeCell = ({ data }: ICellRendererParams<ListRow>) => (data ? <span className="fw-q-num">{say(lotOf(data))}</span> : null)
     const SampleCell = ({ data }: ICellRendererParams<ListRow>) => (data ? <span className="fw-q-num">{say(sampleOf(data))}</span> : null)
-    const PlanCell = ({ data }: ICellRendererParams<ListRow>) => (data ? <span className={data.kind === 'FINAL' && !data.row.planVersion ? 'fw-q-hint' : 'fw-q-code'}>{say(planOf(data))}</span> : null)
+    // owr-gh-s2-nl-quality (V08-P01): only a plan's code is in the code font ("FIN-JACKET v1"); the words "No plan", "On a plan" and
+    // "W1 checklist" are words — they were in the code font on an in-line row.
+    const PlanCell = ({ data }: ICellRendererParams<ListRow>) => {
+      if (!data) return null
+      const words = planOf(data)
+      return <span className={words.key === 'plan.version' ? 'fw-q-code' : words.key === 'plan.onPlan' ? undefined : 'fw-q-hint'}>{say(words)}</span>
+    }
     const StatusCell = ({ data }: ICellRendererParams<ListRow>) => {
       if (!data) return null
       if (data.kind !== 'FINAL') {
@@ -383,12 +389,16 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
     return [
       column('inspection', td('col.number'), NameCell, { flex: 1.5, minWidth: 180 }),
       column('kind', td('col.kind'), KindCell, { flex: 0.8, minWidth: 110 }),
-      column('workOrder', td('col.subject'), SubjectCell, { flex: 1.5, minWidth: 170 }),
+      // owr-gh-s2-nl-quality (V08-P01): the subject's id whole — "Bundle SEED-BN-0001 · …" and "…-0002" both read "Bundle SEED-BN-00…" at 170.
+      column('workOrder', td('col.subject'), SubjectCell, { flex: 1.5, minWidth: 230 }),
       column('supplier', td('col.supplier'), SupplierCell, { flex: 1.1, minWidth: 140 }),
-      column('lot', td('col.lot'), SizeCell, { flex: 1, minWidth: 130 }),
+      // owr-gh-s2-nl-quality (V08-P01): "5 pieces looked at" / "5 pezzi controllati" and the head "Lot or batch size" whole (130 cut both).
+      column('lot', td('col.lot'), SizeCell, { flex: 1, minWidth: 170 }),
       column('sample', td('col.sample'), SampleCell, { flex: 0.9, minWidth: 110 }),
       column('plan', td('col.plan'), PlanCell, { flex: 1, minWidth: 130 }),
-      column('status', t('col.status'), StatusCell, { flex: 1.8, minWidth: 210 }),
+      // owr-gh-s2-nl-quality (V08-P01): an incoming row's status is two lines — "Decided · passed" + "Amended" on the first, "Accepted 1 ·
+      // rejected 1 · to sort 0" under it; at 210 px the chip and the tag wrapped, three lines in a two-line row (the IT words are longer).
+      column('status', t('col.status'), StatusCell, { flex: 1.8, minWidth: 290 }),
       column('assigned', t('col.assigned'), AssignedCell, { flex: 1.3, minWidth: can.inspectionsRecord ? 190 : 140 }),
       column('due', t('col.due'), DueCell, { flex: 1.2, minWidth: can.inspectionsRecord ? 200 : 150 }),
       column('released', t('col.released'), ReleasedCell, { flex: 1.2, minWidth: 150 }),

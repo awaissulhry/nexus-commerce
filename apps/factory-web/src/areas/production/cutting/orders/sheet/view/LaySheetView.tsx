@@ -6,6 +6,8 @@ import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { ticketLines } from '@nexus/factory-domain/production/cutorders/tickets'
 import { useDsWords } from '../../../../../../lib/i18n/ds-parts'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../../lib/print-page/PrintPageState'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { CutOrderRecord, LayView } from '../../api'
@@ -58,13 +60,7 @@ function Sheet({ model }: { model: LaySheetModel }) {
   const language: 'it' | 'en' = locale === 'en' ? 'en' : 'it'
   const record = model.record
   const back = { href: record ? `${model.prefix}/production/cutting/orders/${record.cutOrder.id}` : `${model.prefix}/production/cutting`, label: t('sheet.back') }
-  if (!model.can) {
-    return (
-      <PrintView title={t('sheet.title')} back={back} labels={ds.printView} printHeld={t('noAccess.body', { right: rightRef('production.cutting.view') })}>
-        <EmptyState title={t('noAccess.title')} description={t('noAccess.body', { right: rightRef('production.cutting.view') })} />
-      </PrintView>
-    )
-  }
+  if (!model.can) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.body', { right: rightRef('production.cutting.view') })} back={back} />
   if (model.nothing || model.problem || !record) {
     return (
       <PrintView title={t('sheet.title')} back={back} labels={ds.printView} printHeld={model.nothing ? t('sheet.nothing') : model.problem ? t(model.problem) : t('sheet.reading')}>
@@ -129,6 +125,8 @@ function Sheet({ model }: { model: LaySheetModel }) {
               <section aria-label={t('sheet.rolls')}>
                 <h3 className="fw-ct-h3">{t('sheet.rolls')}</h3>
                 <SummaryTable
+                  // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                  stackOnPhone
                   label={t('sheet.rolls')}
                   density="roomy"
                   columns={[t('rolls.col.roll'), t('sheet.col.lot'), t('rolls.col.shade'), t('rolls.col.shrinkage'), t('sheet.col.planned'), t('sheet.col.spread'), t('sheet.col.splices'), t('sheet.col.endLoss'), t('sheet.col.endBack')]}
@@ -183,6 +181,7 @@ function Lines({ record, lay }: { record: CutOrderRecord; lay: LayView | null })
     <section aria-label={t('lines.title')}>
       <h3 className="fw-ct-h3">{t('lines.title')}</h3>
       <SummaryTable
+        stackOnPhone
         label={t('lines.title')}
         columns={[t('lines.col.workOrder'), t('lines.col.style'), t('lines.col.cell'), t('lines.col.ratio'), t('sheet.col.garments')]}
         align={['left', 'left', 'left', 'right', 'right']}

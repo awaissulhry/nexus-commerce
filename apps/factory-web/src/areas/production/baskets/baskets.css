@@ -579,3 +579,11 @@
 .fw-tka-done {
   margin-inline-start: auto;
 }
+
+/* owr-a-gh-prod-board-bundles (glitch hunt, S2's visual review V11-P02): the board's scroll box cut the columns' card shadow 6 px under
+   the tallest column, a hard grey band under the tallest ones only. The box keeps room for the shadow; the outer spacing is the same. */
+.fw-bb-board {
+  padding: var(--nds-space-8) var(--nds-space-8) var(--nds-space-32);
+  margin-block: calc(-1 * var(--nds-space-8)) calc(var(--nds-space-6) - var(--nds-space-32));
+  margin-inline: calc(-1 * var(--nds-space-8));
+}

@@ -1,3 +1,4 @@
+import type { BusinessDate } from '../core/time'
 import type { Severity } from '../insights/attention'
 import type { Phrase, WordParams } from '../insights/words'
 import type { AlertSeverity } from './kinds'
@@ -20,9 +21,9 @@ export const TODAY_SEVERITY: Readonly<Record<AlertSeverity, Severity>> = Object.
 
 const phrase = (key: string, params: WordParams, text: string): Phrase => Object.freeze({ key, params: Object.freeze({ ...params }), text })
 
-/** The row's sentence: the alert's phrase, in English beside its key and params. */
-export function alertRowPhrase(kind: string, label: string, facts: unknown): Phrase {
-  const found = alertPhrase(kind, label, facts)
+/** The row's sentence: the alert's phrase, in English beside its key and params; its days counted from `today` (Today's own day). */
+export function alertRowPhrase(kind: string, label: string, facts: unknown, today?: BusinessDate): Phrase {
+  const found = alertPhrase(kind, label, facts, today)
   return phrase(found?.key ?? 'alerts.UNKNOWN', found?.params ?? { label }, phraseText(found, label, 'en'))
 }
 

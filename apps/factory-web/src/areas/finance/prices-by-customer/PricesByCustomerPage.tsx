@@ -7,6 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useT } from '../../../lib/i18n/provider'
 import { useLiveBus } from '../../../shell/live/use-live'
+import { useBrowserNetwork } from '../../../shell/office/use-network'
 import { NS as AGREED_NS } from '../../../lib/agreed-grid/model'
 import { CustomerChips, type CustomerChoice } from '../../../lib/agreed-grid/view/CustomerChips'
 import { PricesShut } from '../../../lib/agreed-grid/view/PricesShut'
@@ -77,7 +78,9 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
 
   const readOf = useCallback((terms: { readonly tab: PriceTab; readonly q: string }, signal: AbortSignal) => readOfficePrices(api, { ...terms, partyId: chosenRef.current }, signal), [api])
   const prices = usePricesRead(readOf, tab, query, chosen ?? '')
-  useLiveBus({ onChange: (change) => prices.onLive(change.type), onReconnect: prices.onReconnect })
+  const live = useLiveBus({ onChange: (change) => prices.onLive(change.type), onReconnect: prices.onReconnect })
+  // owr-gh-c-visual-p4 (V13-P26): no connection (the browser's network, or the API does not answer): the sheet's foot says Offline.
+  const offline = useBrowserNetwork() === 'offline' || live === 'offline'
 
   // The chips: the customers of a read over every customer (a chosen customer's read keeps the chips as they were).
   useEffect(() => {
@@ -130,6 +133,7 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
         hrefOf={hrefOf}
         onAct={onAct}
         onOpenMockup={mockupBig.open}
+        offline={offline}
       />
       {mockupBig.model ? (
         <FileViewer files={mockupBig.model.files} index={0} onIndex={() => undefined} onClose={mockupBig.onClose} returnFocusTo={mockupBig.model.returnTo} onDownload={mockupBig.onDownload} onRetry={mockupBig.onRetry} />

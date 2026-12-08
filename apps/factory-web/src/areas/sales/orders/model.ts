@@ -1135,6 +1135,10 @@ export function writeProblem(error: unknown): WriteProblem {
   // F-OP-116: only the approval engine's own codes — another route's refusal (PRODUCTION_DOES_THIS, CUT_PIECES …) keeps its words.
   const refusal = error.issues.map(issuePath).find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? null
   if (refusal && YES_REFUSALS.has(refusal)) return { key: `approval.refused.${refusal}`, reload: true }
+  // gh-s1-rest (glitch hunt S1-B2): a mail the write sends refused for its address — it bounced or was marked as spam (SUPPRESSED), or
+  // it is another customer's (the recipient rule, OTHER_PARTY): said as such, nothing was written (never "the order moved on meanwhile").
+  if (refusal === 'SUPPRESSED') return { key: 'problem.write.mailBlocked', reload: false }
+  if (refusal === 'OTHER_PARTY') return { key: 'problem.write.mailOtherParty', reload: false }
   // owr-s2-a40a44 (BLOCKS A44): the cancel's HARD stop — a draft work order of the order also makes another order's lines
   // (`check/DRAFT_WORK_ORDER_SHARED`, never passed, no "Do it anyway"): its words, which name the drafts and the other orders.
   const shared = error.issues.find((issue) => issuePath(issue) === 'check/DRAFT_WORK_ORDER_SHARED')

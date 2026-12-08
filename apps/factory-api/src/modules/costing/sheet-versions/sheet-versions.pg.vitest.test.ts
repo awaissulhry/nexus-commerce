@@ -57,6 +57,8 @@ const SESSIONS: Record<string, SessionContext> = {
   costOnly: { audience: 'office', tenantId: tenant, actorId: newId(), grants: [grantOf(['costing.view', 'money.cost'])] },
   // Company B only: company A's sheets are not found.
   viewerB: { audience: 'office', tenantId: tenant, actorId: newId(), grants: [grantOf(['costing.view', 'costing.sheets.manage', 'money.cost'], [companyB])] },
+  // gh-c WS-CS-1: kept to the party P2 (never the jacket's brand while the test makes it P1's private label).
+  brandKept: { audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['costing.view', 'costing.sheets.manage', 'money.cost'] as Permission[], companies: 'all', sites: 'all', parties: [id('party:P2')] }] },
 }
 
 type Json = Record<string, any>
@@ -333,5 +335,26 @@ describe('size weights and the season (FIN-016, FIN-014)', () => {
     expect((await admin<{ status: string }>('SELECT status::text AS status FROM "ApprovalTask" WHERE id = $1', [waiting.approval.taskId]))[0]!.status).toBe('WITHDRAWN')
     expect((await sheetOf(seeded.sheetIds.draftA)).approvalTaskId).toBeNull()
     await refusal('maker', 'POST', '/costing/cost-sheets', { styleId: jacket, from: 'COPY', basedOnId: seeded.sheetIds.draftA }, 'SEASON_CLOSED')
+  })
+})
+
+// gh-c wall sweep (lead 43, 12-07; WS-CS-1): a cost sheet is its style's, and a private-label style's cost is its brand's. The style
+// path was walled (readStyleFor, fix-pr-8); a sheet read by its own id (its page, the split, the goal-seek, the compare, every change)
+// checked the company only. Now it asks the style's brand too: another brand's sheet is not found, word for word as an unknown id.
+describe('gh-c WS-CS-1: a private-label cost sheet is its brand’s', () => {
+  it('a person kept to another party finds none of its sheets by id; the every-party maker reads them as before', async () => {
+    const [jacketRow] = await admin<{ brandPartyId: string | null }>(`SELECT "brandPartyId" FROM "Style" WHERE id = $1`, [jacket])
+    await admin(`UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1`, [jacket, id('party:P1')])
+    try {
+      const unknown = (await call('brandKept', 'GET', `/costing/cost-sheets/${newId()}`)).json().error.message
+      for (const url of [`/costing/cost-sheets/${seeded.sheetIds.approvedA}`, `/costing/cost-sheets/${seeded.sheetIds.approvedA}/split`, `/costing/cost-sheets/${seeded.sheetIds.approvedA}/goal-seek`, `/costing/cost-sheets/compare?a=${seeded.sheetIds.approvedA}&b=${seeded.sheetIds.frozenA}`]) {
+        const response = await call('brandKept', 'GET', url)
+        expect(response.statusCode, url).toBe(404)
+        expect(response.json().error.message, url).toBe(unknown)
+      }
+      expect((await ok('maker', 'GET', `/costing/cost-sheets/${seeded.sheetIds.approvedA}`)).sheet ?? {}).toBeTruthy()
+    } finally {
+      await admin(`UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1`, [jacket, jacketRow!.brandPartyId])
+    }
   })
 })

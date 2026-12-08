@@ -135,7 +135,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
     const NameCell = ({ data }: ICellRendererParams<PlaceRow>) =>
       data ? (
         <span className="fw-lc-place" style={{ paddingInlineStart: `calc(var(--nds-space-16) * ${data.location.depth})` }}>
-          <Link className="fw-st-link fw-st-ellipsis" href={recordHref(data.location)}>
+          <Link className="fw-st-link fw-st-wrap" href={recordHref(data.location)}>
             {data.location.name}
           </Link>
           {data.above.length > 0 ? (
@@ -239,9 +239,12 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
       )
     }
     return [
-      { colId: 'place', headerName: t('lc.col.place'), minWidth: 240, flex: 2, cellRenderer: NameCell },
-      { colId: 'code', headerName: t('lc.col.code'), minWidth: 140, flex: 1, cellRenderer: CodeCell },
-      { colId: 'kind', headerName: t('lc.col.kind'), minWidth: 130, flex: 0.9, valueGetter: (params) => (params.data ? stock(`locationKind.${params.data.location.kind}`) : '') },
+      // owr-gh-s2-s4v-warehouse (V12-P06): a long place name ("Seed workshop P2 (our stock th…") and kind ("Quarantine sh…", "Magazzino di
+      // riserva") wrap and the row grows to them (AG autoHeight; the row height stays the floor). Place gives 20 (it wraps now) and Code
+      // 10 (its codes are ~70 px): the columns fit the card at 1440 (1,264 of 1,267 px), so the pinned ⋯ no longer covers Inside.
+      { colId: 'place', headerName: t('lc.col.place'), minWidth: 220, flex: 2, autoHeight: true, cellRenderer: NameCell },
+      { colId: 'code', headerName: t('lc.col.code'), minWidth: 130, flex: 1, cellRenderer: CodeCell },
+      { colId: 'kind', headerName: t('lc.col.kind'), minWidth: 130, flex: 0.9, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? stock(`locationKind.${params.data.location.kind}`) : '') },
       { colId: 'status', headerName: t('lc.col.status'), minWidth: 150, flex: 0.8, cellRenderer: StatusCell },
       { colId: 'defaults', headerName: w('wd.loc.col.defaults'), minWidth: 140, flex: 0.9, cellRenderer: DefaultCell },
       { colId: 'label', headerName: w('wd.loc.col.label'), minWidth: 130, flex: 0.8, cellRenderer: LabelCell },

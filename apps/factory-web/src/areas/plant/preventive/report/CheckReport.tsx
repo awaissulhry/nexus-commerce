@@ -69,7 +69,7 @@ export function CheckReport() {
 
   return (
     <CheckReportView
-      model={{ ...model, allowed: can.view, canKeep: can.manage, language }}
+      model={{ ...model, allowed: can.view, canKeep: can.manage, language, nothing: !resultId /* gh-b-23 (VS12) */ }}
       actions={{
         onLanguage: (next) => router.replace(`${pathname}?result=${encodeURIComponent(resultId)}&language=${next}`, { scroll: false }),
         onKeep: keep,

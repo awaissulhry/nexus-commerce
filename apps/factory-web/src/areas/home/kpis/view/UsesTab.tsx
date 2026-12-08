@@ -43,14 +43,14 @@ export function UsesTab({ record, built, ruleKinds, prefix, onOpen }: { record: 
 
   return (
     <Card padded>
-      <section className="fw-kpi-card" aria-labelledby="fw-kpi-uses">
-        <div className="fw-kpi-head">
-          <h2 id="fw-kpi-uses" className="fw-kpi-h">
+      <section className="fw-kpilib-card" aria-labelledby="fw-kpilib-uses">
+        <div className="fw-kpilib-head">
+          <h2 id="fw-kpilib-uses" className="fw-kpilib-h">
             <Share2 size={16} aria-hidden /> {t('uses.title')}
           </h2>
-          <p className="fw-kpi-muted">{t('uses.intro')}</p>
+          <p className="fw-kpilib-muted">{t('uses.intro')}</p>
         </div>
-        <div className="fw-kpi-uses" role="list" aria-label={t('uses.title')}>
+        <div className="fw-kpilib-uses" role="list" aria-label={t('uses.title')}>
           {record.usedIn.map((use) => {
             const said = useOf(use, built, ruleKinds)
             const Icon = ICON[use.usedIn]
@@ -60,10 +60,10 @@ export function UsesTab({ record, built, ruleKinds, prefix, onOpen }: { record: 
             // A use this app cannot name opens nothing (its page would not know it either).
             const href = known ? said.href : null
             const details = (
-              <span className="fw-kpi-tags">
+              <span className="fw-kpilib-tags">
                 <Tag tone="neutral">{t(`useKind.${use.usedIn}`)}</Tag>
-                <span className="fw-kpi-muted">{t('uses.since', { day: formatDate(use.since, { locale }) })}</span>
-                {!href && <span className="fw-kpi-muted">{t(`uses.noPage.${use.usedIn}`)}</span>}
+                <span className="fw-kpilib-muted">{t('uses.since', { day: formatDate(use.since, { locale }) })}</span>
+                {!href && <span className="fw-kpilib-muted">{t(`uses.noPage.${use.usedIn}`)}</span>}
               </span>
             )
             return (
@@ -78,9 +78,9 @@ export function UsesTab({ record, built, ruleKinds, prefix, onOpen }: { record: 
                     {details}
                   </PressableRow>
                 ) : (
-                  <div className="fw-kpi-use-label">
+                  <div className="fw-kpilib-use-label">
                     <Icon size={16} aria-hidden />
-                    <span className="fw-kpi-head">
+                    <span className="fw-kpilib-head">
                       <strong>{named}</strong>
                       {details}
                     </span>

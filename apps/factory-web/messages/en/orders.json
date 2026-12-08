@@ -227,7 +227,7 @@
       "cancel": "The customer asks to cancel the order",
       "held": "The order is on hold: {why}",
       "heldBare": "The order is on hold",
-      "designHelp": "The customer asks for help with the graphics",
+      "designHelp": "The designer helps with the graphics",
       "designChange": "The customer asks a change of the design",
       "floor": "The floor asks the {to}: {what} ({basket})",
       "floorBare": "The floor asks the {to}: {what}",
@@ -1126,6 +1126,8 @@
         "taxIdentity": "The invoice can’t be issued yet: the customer has no tax identity (VAT number or tax code) on its record. Nothing was recorded."
       },
       "reference": "This bank reference was recorded already: check the statement.",
+      "mailBlocked": "No mail can go to this address: it bounced or was marked as spam. Correct it on the customer first. Nothing was changed.",
+      "mailOtherParty": "This address belongs to another customer: a mail about this order goes to this customer’s own people only. Nothing was changed.",
       "invalid": "Something typed is not accepted: check the fields.",
       "signed_out": "You were signed out: sign in again.",
       "forbidden": "Your role may not do this.",

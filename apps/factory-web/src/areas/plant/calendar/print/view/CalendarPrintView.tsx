@@ -1,9 +1,11 @@
 'use client'
 
-import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -51,6 +53,7 @@ function Print({ model }: { model: CalendarPrintModel }) {
   const answer = model.calendar.value
   const waiting = model.canView && !answer && !model.calendar.problem
   const groups = answer ? monthGroups(answer.items) : []
+  if (!model.canView) return <PrintRefused title={t('access.title')} body={t('access.body')} />
   return (
     <PrintView
       title={t('calPrint.title')}
@@ -61,9 +64,7 @@ function Print({ model }: { model: CalendarPrintModel }) {
       printHeld={waiting ? t('common.stillLoading') : null}
       labels={ds.printView}
     >
-      {!model.canView ? (
-        <EmptyState title={t('access.title')} description={t('access.body')} />
-      ) : model.calendar.problem ? (
+      {model.calendar.problem ? (
         <Banner tone="warning" title={t('calendar.failed')}>
           {t(model.calendar.problem)}
         </Banner>
@@ -83,6 +84,8 @@ function Print({ model }: { model: CalendarPrintModel }) {
           {groups.map((group) => (
             <PrintSection key={group.month} title={monthText(group.month, locale)} className="fw-hs-print-group">
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={t('calPrint.tableLabel', { month: monthText(group.month, locale) })}
                 columns={[t('col.dueOn'), t('col.what'), ...(model.allSites ? [t('col.site')] : []), t('col.owner'), t('col.state')]}
                 widths={model.allSites ? ['12%', '44%', '14%', '14%', undefined] : ['12%', '52%', '18%', undefined]}

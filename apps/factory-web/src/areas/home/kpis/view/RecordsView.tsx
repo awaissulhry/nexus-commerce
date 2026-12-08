@@ -14,7 +14,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { DrillAnswer, KpiRecord } from '../api'
-import { drillView, PERIOD_DRILLS, spanProblem, type DrillRow, type DrillSpan } from '../drills'
+import { drillColumnWidths, drillView, PERIOD_DRILLS, spanProblem, type DrillRow, type DrillSpan } from '../drills'
 import { drillNameOf, kpiHref, wordsOf, type KpisAbilities } from '../model'
 import '../kpis.css'
 
@@ -69,15 +69,15 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
     if (!view) return []
     const First = ({ data }: ICellRendererParams<DrillRow>) =>
       data ? (
-        <Link className="fw-kpi-link" href={`${model.prefix}${recordAddress(data.record, model.built)}`}>
+        <Link className="fw-kpilib-link" href={`${model.prefix}${recordAddress(data.record, model.built)}`}>
           {data.cells[view.columns[0]!.id]}
         </Link>
       ) : null
+    const widths = drillColumnWidths(view)
     return view.columns.map((column, index) => ({
       colId: column.id,
       headerName: column.label,
-      minWidth: index === 0 ? 150 : 110,
-      flex: index === 0 ? 1.2 : 1,
+      ...widths[index],
       ...(column.align === 'right' ? { type: 'numericColumn' } : {}),
       valueGetter: ({ data }: { data?: DrillRow }) => data?.cells[column.id] ?? '',
       ...(index === 0 ? { cellRenderer: First } : {}),
@@ -86,7 +86,7 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
 
   if (!model.can.view) {
     return (
-      <div className="fw-kpi">
+      <div className="fw-kpilib">
         <Card padded>
           <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t('noAccess.title')} description={t('noAccess.body')} />
         </Card>
@@ -100,8 +100,8 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
 
   if (kpi && !drillName) {
     return (
-      <div className="fw-kpi">
-        <div className="fw-kpi-recband">
+      <div className="fw-kpilib">
+        <div className="fw-kpilib-recband">
           <DetailHeader backAsChild backLabel={back} title={t('records.title', { name: name ?? '' })} />
         </div>
         <Card padded>
@@ -112,18 +112,18 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
   }
 
   return (
-    <div className="fw-kpi">
-      <div className="fw-kpi-recband">
+    <div className="fw-kpilib">
+      <div className="fw-kpilib-recband">
         <DetailHeader backAsChild backLabel={back} title={name ? t('records.title', { name }) : <Skeleton width={280} height={22} />} />
-        <div className="fw-kpi-meta">
-          {view?.period && <span className="fw-kpi-muted">{t('records.period', { from: formatDate(`${view.period.from}T12:00:00Z`, { locale }), to: formatDate(`${view.period.to}T12:00:00Z`, { locale }) })}</span>}
+        <div className="fw-kpilib-meta">
+          {view?.period && <span className="fw-kpilib-muted">{t('records.period', { from: formatDate(`${view.period.from}T12:00:00Z`, { locale }), to: formatDate(`${view.period.to}T12:00:00Z`, { locale }) })}</span>}
           {view && (
-            <span className="fw-kpi-muted">
+            <span className="fw-kpilib-muted">
               {t('now.asOf')} <AsOf at={view.asOf} now={model.now} />
             </span>
           )}
           {model.drill.reading && (
-            <span className="fw-kpi-muted" role="status">
+            <span className="fw-kpilib-muted" role="status">
               <Spinner size={12} /> {t('common.reading')}
             </span>
           )}
@@ -131,7 +131,7 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
       </div>
 
       {withPeriod && (
-        <div className="fw-kpi-row" role="group" aria-label={t('records.periodLabel')}>
+        <div className="fw-kpilib-row" role="group" aria-label={t('records.periodLabel')}>
           <Field label={t('records.from')}>
             <DateField value={span.from} onChange={(from) => setTyped({ from, to: span.to })} />
           </Field>
@@ -178,12 +178,12 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
           )}
           {view ? <MetricStrip minTileWidth={180} metrics={view.metrics.map((metric) => ({ label: metric.label, value: metric.value, hint: metric.hint }))} /> : <Skeleton width="100%" height={72} />}
           {view?.notes.map((note) => (
-            <p key={note} className="fw-kpi-muted">
+            <p key={note} className="fw-kpilib-muted">
               {note}
             </p>
           ))}
-          <section className="fw-kpi-section" aria-labelledby="fw-kpi-rows">
-            <h2 id="fw-kpi-rows" className="fw-kpi-h">
+          <section className="fw-kpilib-section" aria-labelledby="fw-kpilib-rows">
+            <h2 id="fw-kpilib-rows" className="fw-kpilib-h">
               <TableProperties size={16} aria-hidden /> {t('records.rows')}
             </h2>
             <ListFrame<DrillRow>
@@ -196,15 +196,15 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
               state={view && view.rows.length === 0 ? <EmptyState icon={<ListTree size={22} aria-hidden />} title={t('records.empty')} description={t(withPeriod ? 'records.emptyBody' : 'records.emptyNow')} /> : null}
               title={name ?? t('records.rows')}
             />
-            {view && view.more > 0 && <p className="fw-kpi-muted">{t('records.more', { count: view.more })}</p>}
+            {view && view.more > 0 && <p className="fw-kpilib-muted">{t('records.more', { count: view.more })}</p>}
           </section>
           {view && view.groups.length > 0 && (
-            <div className="fw-kpi-groups">
+            <div className="fw-kpilib-groups">
               {view.groups.map((group) => (
                 <Card padded key={group.id}>
-                  <section className="fw-kpi-card" aria-label={group.title}>
-                    <h3 className="fw-kpi-h3">{group.title}</h3>
-                    {group.rows.length === 0 ? <p className="fw-kpi-muted">{group.empty ?? t('records.groupEmpty')}</p> : <SummaryTable label={group.title} columns={group.columns} rows={group.rows} align={group.align} density="compact" stackOnPhone />}
+                  <section className="fw-kpilib-card" aria-label={group.title}>
+                    <h3 className="fw-kpilib-h3">{group.title}</h3>
+                    {group.rows.length === 0 ? <p className="fw-kpilib-muted">{group.empty ?? t('records.groupEmpty')}</p> : <SummaryTable label={group.title} columns={group.columns} rows={group.rows} align={group.align} density="compact" stackOnPhone />}
                   </section>
                 </Card>
               ))}

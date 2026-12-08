@@ -70,7 +70,9 @@ export function CompanyCard({ model, slow, actions }: { model: CompanyModel; slo
         </span>
       ) : null
     const KindsCell = ({ data }: ICellRendererParams<AddressLine>) => (data ? <span className="fw-psprof-tags">{data.kinds.map((kind) => <Pill key={kind} tone="neutral">{t(`profile.kind.${kind}`)}</Pill>)}</span> : null)
-    const CheckCell = ({ data }: ICellRendererParams<AddressLine>) => (data ? <StateCell t={t} state={data.state} /> : null)
+    // owr-gh-c-visual-p4 (V14-P21): an address with nothing waiting says so ("As we have it"), quiet, as Contact says "—" — never a blank
+    // cell under "Our check" while the band says changes wait (a new address waits in "Changes for our check", not as a row here).
+    const CheckCell = ({ data }: ICellRendererParams<AddressLine>) => (data ? data.state === 'CURRENT' ? <span className="fw-psprof-muted">{t('profile.line.CURRENT')}</span> : <StateCell t={t} state={data.state} /> : null)
     const MoreCell = ({ data }: ICellRendererParams<AddressLine>) => {
       if (!data) return null
       const typed = data.state === 'NEW' || data.state === 'CHANGED' || data.state === 'REMOVE'
@@ -91,7 +93,7 @@ export function CompanyCard({ model, slow, actions }: { model: CompanyModel; slo
       { colId: 'address', headerName: t('profile.col.address'), minWidth: 260, flex: 2, valueGetter: (params) => (params.data ? [params.data.name, params.data.line].filter(Boolean).join(' — ') : ''), cellRenderer: AddressCell, autoHeight: true },
       { colId: 'kinds', headerName: t('profile.col.kinds'), minWidth: 180, flex: 1.1, valueGetter: (params) => (params.data ? params.data.kinds.map((kind) => t(`profile.kind.${kind}`)).join(', ') : ''), cellRenderer: KindsCell, autoHeight: true },
       { colId: 'contact', headerName: t('profile.col.contact'), minWidth: 160, flex: 1, valueGetter: (params) => params.data?.contact ?? '—' },
-      { colId: 'check', headerName: t('profile.col.check'), minWidth: 230, flex: 1.1, valueGetter: (params) => (params.data && params.data.state !== 'CURRENT' ? t(`profile.line.${params.data.state}`) : ''), cellRenderer: CheckCell },
+      { colId: 'check', headerName: t('profile.col.check'), minWidth: 230, flex: 1.1, valueGetter: (params) => (params.data ? t(`profile.line.${params.data.state}`) : ''), cellRenderer: CheckCell },
       { colId: 'more', headerName: t('profile.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]
   }, [t, actions, model.admins])

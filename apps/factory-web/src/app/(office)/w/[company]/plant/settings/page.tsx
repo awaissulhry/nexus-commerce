@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PlantSettingsPage } from '../../../../../../areas/plant/settings/PlantSettingsPage'
 
-export const metadata: Metadata = { title: 'Plant settings · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.plant.settings')
 
 /**
  * Plant › Settings › Plant settings (SCR-241; areas/plant/nav.ts, permission plant.view): its W2a section, the symptoms

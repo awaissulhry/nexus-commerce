@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
-import { plusDays } from '@nexus/factory-domain/calendars/dates'
+import { eachDay, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
@@ -382,6 +382,18 @@ describe('one calculation for every reader (ANA-070)', () => {
     expect((await call('owner', 'GET', '/insights/kpis/nothing.here/value')).status).toBe(404)
     const wip = await ok('production', 'GET', '/insights/kpis/production.wip_value/value')
     expect(wip.problem === 'NO_ACCESS' || wip.problem === 'NEEDS_GRAIN' || wip.problem === null).toBe(true)
+  })
+
+  it('says the days not built of the period it shows, never those of the twelve periods read with it (glitch hunt V02-P08)', async () => {
+    // The current month, rebuilt with the 60 days above: none of its days is missing, though most of the twelve months read are.
+    const current = await ok('owner', 'GET', '/insights/kpis/sales.orders_in/value?period=MONTH')
+    expect(current.periods).toHaveLength(12)
+    expect(current).toMatchObject({ problem: null, missingDays: 0 })
+    // A month 150 days back, never rebuilt here: its own days, a month's at most ("341 days of the period" summed the twelve).
+    const before = await ok('owner', 'GET', `/insights/kpis/sales.orders_in/value?period=MONTH&day=${plusDays(today(), -150)}`)
+    expect(before.problem).toBe('NOT_BUILT')
+    expect(before.missingDays).toBe(eachDay(before.period.from, before.period.to).length)
+    expect(before.missingDays).toBeLessThanOrEqual(31)
   })
 })
 

@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { CapaPage } from '../../../../../../areas/quality/capa/list/CapaPage'
 
-export const metadata: Metadata = { title: 'Corrective actions · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.quality.capa')
 
 /**
  * Quality › Problems › Corrective actions (SCR-146; areas/quality/nav.ts, permission quality.capa.view): every CAPA and 8D

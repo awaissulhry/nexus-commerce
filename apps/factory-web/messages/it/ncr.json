@@ -506,7 +506,7 @@
     },
     "followTenant": "Segui il tempo di tutte le aziende",
     "followDefault": "Segui il valore predefinito (24 ore)",
-    "hours": "Ore dalla scoperta del problema",
+    "hoursLabel": "Ore dalla scoperta del problema",
     "hoursHint": "Ore intere da 1 a 720 (30 giorni).",
     "heldNoRight": "Per cambiare il tempo di contenimento serve il permesso di cambiare le impostazioni qualità; lo concede il titolare o un amministratore.",
     "heldReading": "Il tempo di contenimento è ancora in lettura.",

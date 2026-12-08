@@ -12,6 +12,8 @@ import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import { LAW, packCodeKey, recordHref } from '../../model'
 import type { PackWindowActions, PackWindowModel, PdfWindowActions, PdfWindowModel } from '../../view-model'
 import { DeclarationsMessages, GateBanner, PartFailed, StatusPill, useDay, useLanguage, useWords } from '../../view/parts'
+// gh-b-23 (VS12): opened with no document named — what to do and the way back to Declarations.
+import { PrintNothingChosen } from '../../../../../lib/print-page/PrintPageState'
 
 /**
  * SCR-052-pdf — the Declaration PDF window (design tab:dc-pdf): the document as it prints, one language of the family at a time;
@@ -29,6 +31,13 @@ function PdfBody({ model, actions }: { model: PdfWindowModel; actions?: PdfWindo
   const t = useWords()
   const shell = useT('shell')
   const language = useLanguage()
+  // gh-b-23 (VS12): not "The document could not be read · Not found…" with a Try again that cannot help.
+  if (model.nothing)
+    return (
+      <div className="fw-dc fw-dc-window">
+        <PrintNothingChosen back={{ href: `${model.prefix}/compliance/declarations` }} />
+      </div>
+    )
   if (model.read.status === 'loading')
     return (
       <div className="fw-dc fw-dc-window" aria-busy="true">

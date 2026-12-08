@@ -293,12 +293,9 @@ function Screen({ model, portalName, onAction }: { model: PortalSignInViewModel;
           )}
         </Card>
       )
+    // owr-gh-c-visual-p3 (V13-P35): the DS EndState draws its own frame — inside a Card it read as a card in a card.
     case 'unknown':
-      return (
-        <Card padded className="fw-psi-card">
-          <EndState tone="info" icon={<MailQuestion aria-hidden />} title={t('unknown.title')} body={t(`unknown.${screen.reason === 'none' ? 'none' : 'notFound'}`)} headingLevel={1} focusOnMount={model.autoFocus ?? false} labels={ds.endState} />
-        </Card>
-      )
+      return <EndState className="fw-psi-card" tone="info" icon={<MailQuestion aria-hidden />} title={t('unknown.title')} body={t(`unknown.${screen.reason === 'none' ? 'none' : 'notFound'}`)} headingLevel={1} focusOnMount={model.autoFocus ?? false} labels={ds.endState} />
     case 'email':
       return <EmailStep key="email" model={model} screen={screen} portalName={portalName} onAction={onAction} />
     case 'code':
@@ -316,18 +313,17 @@ function Screen({ model, portalName, onAction }: { model: PortalSignInViewModel;
       return <LinkStep model={model} screen={screen} portalName={portalName} onAction={onAction} />
     case 'link-dead':
       return (
-        <Card padded className="fw-psi-card">
-          <EndState
-            tone="warning"
-            icon={<Link2Off aria-hidden />}
-            title={t('link.deadTitle')}
-            body={t('link.deadBody')}
-            headingLevel={1}
-            focusOnMount={model.autoFocus ?? false}
-            actions={[{ label: t('link.newLink'), variant: 'primary', onClick: () => onAction?.({ type: 'new-link' }) }]}
-            labels={ds.endState}
-          />
-        </Card>
+        <EndState
+          className="fw-psi-card"
+          tone="warning"
+          icon={<Link2Off aria-hidden />}
+          title={t('link.deadTitle')}
+          body={t('link.deadBody')}
+          headingLevel={1}
+          focusOnMount={model.autoFocus ?? false}
+          actions={[{ label: t('link.newLink'), variant: 'primary', onClick: () => onAction?.({ type: 'new-link' }) }]}
+          labels={ds.endState}
+        />
       )
     case 'first-visit':
       return <FirstVisit key="first" model={model} screen={screen} portalName={portalName} onAction={onAction} />

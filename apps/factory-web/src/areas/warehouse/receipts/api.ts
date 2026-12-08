@@ -102,6 +102,8 @@ const expectedSchema = z.object({
   underPct: z.string().nullable().default(null),
   estimatedHides: z.number().nullable(),
   oneDyeBatch: z.boolean(),
+  // owr-gh-s2-walk2-receipt (E23): the dye batches earlier receipts brought on a line that asks one; absent from an older answer.
+  receivedDyeBatches: z.array(z.string()).default([]),
   requiresCrViTest: z.boolean(),
   needDate: z.string(),
 })

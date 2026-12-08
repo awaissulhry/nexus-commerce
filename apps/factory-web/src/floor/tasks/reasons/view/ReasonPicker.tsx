@@ -43,6 +43,7 @@ import { FloorState } from '../../../frame/view/FloorState'
 import { TaskCard, TaskLine } from '../../shared/view/TaskParts'
 import { causeOf, causeValue, countedOf, doneHeld, MODE_OF, NOT_KNOWN, NOTE_IN_OFFICE, pickedOf, tilesOf, wordOf, type CauseModel, type IconKey, type PickerPurpose, type PickerReason, type PickerState, type StandardIcon } from '../model'
 import '../reasons.css'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * SCR-091 — the floor's reason picker (design floor.reasons; MES-125, QHS-007; the DS icon reason grid, gap D20):
@@ -126,6 +127,7 @@ export const PURPOSE_ICON: Readonly<Record<PickerPurpose, ReactNode>> = {
 }
 
 export function ReasonPickerBody({ model, onAction, onBack, timeZone }: { model: ReasonPickerModel; onAction?: (action: ReasonPickerAction) => void; /** Esc = Back (design floor.reasons), also while a tile has the focus. */ onBack?: () => void; timeZone?: string }) {
+  const lang = useDataLanguage()
   const t = useT('floor-reasons')
   const locale = useLocale()
   const words = useReasonWords()
@@ -133,7 +135,7 @@ export function ReasonPickerBody({ model, onAction, onBack, timeZone }: { model:
   const send = (action: ReasonPickerAction) => onAction?.(action)
   const mode = MODE_OF[model.purpose]
   const state = model.state ?? 'ready'
-  const tiles = tilesOf(model.reasons, locale, { withPhotos: model.withPhotos, held: model.heldReason ?? null, noteHeld: NOTE_IN_OFFICE.has(model.purpose) ? t(`noteHeld.${model.purpose}`) : null })
+  const tiles = tilesOf(model.reasons, lang, { withPhotos: model.withPhotos, held: model.heldReason ?? null, noteHeld: NOTE_IN_OFFICE.has(model.purpose) ? t(`noteHeld.${model.purpose}`) : null })
   const gridTiles: ReasonTile[] = tiles.map((tile) => ({
     id: tile.id,
     label: tile.label,
@@ -164,7 +166,7 @@ export function ReasonPickerBody({ model, onAction, onBack, timeZone }: { model:
     <div className="fw-floor-stack fw-reasons" onKeyDown={onKeyDown}>
       {/* What this is for (design floor.reasons "context"): say what is explained before asking why. */}
       <TaskCard icon={PURPOSE_ICON[model.purpose]} type={t(`what.${model.purpose}`)} code={model.subject} id="fw-reasons-subject" big={big}>
-        {mode === 'pick' ? <p className="fw-reasons-chosen">{picked ? t('chosen', { reason: wordOf(picked, locale) }) : t('none')}</p> : null}
+        {mode === 'pick' ? <p className="fw-reasons-chosen">{picked ? t('chosen', { reason: wordOf(picked, lang) }) : t('none')}</p> : null}
         {model.asOf ? (
           <TaskLine tone="info" icon={<CloudOff />}>
             {t('asOf', { time: formatTime(model.asOf, { locale, timeZone }) })}
@@ -208,7 +210,7 @@ export function ReasonPickerBody({ model, onAction, onBack, timeZone }: { model:
       )}
       {picked && tiles.find((tile) => tile.id === picked.id)?.photoNeeded ? (
         <TaskLine tone="info" icon={<CircleHelp />}>
-          {t('photoNext', { reason: wordOf(picked, locale) })}
+          {t('photoNext', { reason: wordOf(picked, lang) })}
         </TaskLine>
       ) : null}
     </div>

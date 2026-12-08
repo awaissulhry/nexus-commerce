@@ -19,6 +19,14 @@ import type { EfficiencyActions, EfficiencyModel } from './EfficiencyView'
 
 type Props = { model: EfficiencyModel; actions?: EfficiencyActions | undefined }
 
+/**
+ * What a section waiting for the privacy read says (owr-gh-s2-nl-people, V05-P06): with "All sites" in the top bar nothing is
+ * read, so it says the real reason — choose a site — not "Read once the page has said what it shows".
+ */
+export function idleWordsKey(sight: EfficiencyModel['sight']): 'privacy.pickSite' | 'common.waitsForPrivacy' {
+  return sight.status === 'allSites' ? 'privacy.pickSite' : 'common.waitsForPrivacy'
+}
+
 /** "Reading…" for a section; a note after a second is the skeleton's own quiet job. */
 export function SectionLoading({ rows = 3 }: { rows?: number }) {
   const t = useT('people-efficiency')
@@ -171,7 +179,7 @@ export function TilesPanel({ model, actions, how, onHow }: Props & { how: boolea
       {read.status === 'error' ? (
         <SectionFailed title={t('tiles.failed')} problem={read.problem} onRetry={actions?.onRetry} />
       ) : read.status === 'idle' ? (
-        <p className="fw-pp-hint">{t('common.waitsForPrivacy')}</p>
+        <p className="fw-pp-hint">{t(idleWordsKey(model.sight))}</p>
       ) : !overview ? (
         <SectionLoading rows={1} />
       ) : (
@@ -250,7 +258,7 @@ export function TrendPanel({ model, actions }: Props) {
       {read.status === 'error' ? (
         <SectionFailed title={t('trend.failed')} problem={read.problem} onRetry={actions?.onRetry} />
       ) : read.status === 'idle' ? (
-        <p className="fw-pp-hint">{t('common.waitsForPrivacy')}</p>
+        <p className="fw-pp-hint">{t(idleWordsKey(model.sight))}</p>
       ) : read.status === 'loading' ? (
         <SectionLoading />
       ) : attendanceOff ? (
@@ -305,14 +313,14 @@ export function LinesPanel({ model, actions }: Props) {
         rows={rows}
         rowId={(row) => row.line?.id ?? 'none'}
         columns={columns}
-        count={rows ? t('lines.count', { count: rows.length }) : t('common.loading')}
+        count={rows ? t('lines.count', { count: rows.length }) : read.status === 'loading' ? t('common.loading') : null /* owr-gh-s2-nl-people V05-P06: no "Loading…" while the list only waits */}
         tools={<b className="fw-ef-list-title">{t('section.lines')}</b>}
         listKey="people.efficiency.lines"
         state={
           read.status === 'error' ? (
             <SectionFailed title={t('lines.failed')} problem={read.problem} onRetry={actions?.onRetry} />
           ) : read.status === 'idle' ? (
-            <EmptyState title={t('common.waitsForPrivacy')} />
+            <EmptyState title={t(idleWordsKey(model.sight))} />
           ) : rows && rows.length === 0 ? (
             <EmptyState title={t('lines.empty')} />
           ) : null

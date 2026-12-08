@@ -13,9 +13,9 @@
   },
   "scan": {
     "read": "Read: {code}",
-    "type": "Type the code",
+    "type": "Type a code",
     "camera": {
-      "start": "Scan with the camera",
+      "start": "Camera",
       "stop": "Stop the camera",
       "error": "The camera does not start. Type the code instead."
     }
@@ -112,6 +112,9 @@
     "reading": "Reading the lay…",
     "sums": "The lay so far",
     "plies": "Plies spread",
+    "pliesPlanned": "Plies planned",
+    "planned_one": "The office planned {count} roll for this lay: scan it as you spread it.",
+    "planned_other": "The office planned {count} rolls for this lay: scan each as you spread it.",
     "of": "of {planned}",
     "needed": "Still needed",
     "length": "One ply",

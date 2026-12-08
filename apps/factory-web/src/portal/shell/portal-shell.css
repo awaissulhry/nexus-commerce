@@ -338,6 +338,20 @@ body:has(.fw-portal) > .fw-skip {
   flex-wrap: wrap;
 }
 
+/* owr-gh-c-visual-p4 (glitch hunt V14-P16): IN THE PORTAL THE "·" BETWEEN TWO REFERENCES STAYS WITH THE ONE BEFORE IT. The DS RefPair
+   (inline) draws it at the start of the second reference, so a narrow band wrapped "· Our ref. SEED-PO-0001" onto a line of its own.
+   Here the second reference's dot is hidden and the first one ends with it: a wrap leaves it at the end of a line, as a sentence breaks
+   after a separator (gh-b-24's privacy line does the same). One line wide: the same words, the same dot. packages/ui untouched. */
+.fw-portal .nds-refpair[data-layout='inline'] .nds-ref-sep {
+  display: none;
+}
+
+.fw-portal .nds-refpair[data-layout='inline'] > .nds-ref:has(+ .nds-ref)::after {
+  content: '·';
+  content: '·' / '';
+  color: var(--nds-text-3);
+}
+
 /* owr-s1-19 (S2's ask 2026-11-30 20:45, M-114; look r35 F39; prototype v2.css:98 `.portal .band h1{font-size:17px}`, at every width): the
    PORTAL band's title is 17 px / 700 — the DS dense band's own is 15 px (BASE's DetailHeader, frozen; BASE's YES 2026-12-01 01:02: the
    portal band's sizes are set here, portal-scoped, as owr-s1-17 did its buttons). A band folded while the page scrolls keeps the DS
@@ -513,6 +527,12 @@ span.fw-pband-pic {
 .fw-ptabs {
   padding: 0 var(--nds-space-16);
   border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+/* owr-gh-c-visual-p3 (V14-P13): a tab's "To do" mark and its count keep a gap from its name ("Progress To do", not "ProgressTo do"). */
+.fw-ptabs .nds-tab-badge,
+.fw-ptabs .nds-tab-count {
+  margin-inline-start: var(--nds-space-6);
 }
 
 /* pp-fx6 (re-walk W-15): the band's tab row scrolls with the DS arrows (`overflow="scroll"`: the strip scrolls inside itself, the page

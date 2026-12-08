@@ -334,7 +334,10 @@ export function journeyOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmo
     { key: 'issued', state: issued ? 'done' : 'todo' },
     { key: 'sdi', state: status === 'REJECTED' || status === 'ERROR' ? 'problem' : status === 'SENT' ? 'current' : atSdi ? 'done' : issued ? 'current' : 'todo' },
     { key: 'delivered', state: status === 'NOT_DELIVERABLE' ? 'problem' : reached ? 'done' : 'todo' },
-    { key: 'paid', state: !payable ? 'skipped' : paid ? 'done' : reached ? 'current' : 'todo' },
+    // owr-gh-s2-walk2-deposit (E37, S5's walk 2): a deposit invoice (TD02) is made for a deposit already paid (DPR 633/1972 art. 6 c.4;
+    // the API drafts it from what the request has paid and not yet invoiced): its Paid step is done — it said "not for this document"
+    // beside the band's "Paid by its deposit". A credit note (TD04) asks nothing: that step is not for it.
+    { key: 'paid', state: invoice.docType === 'TD02' ? 'done' : !payable ? 'skipped' : paid ? 'done' : reached ? 'current' : 'todo' },
   ]
 }
 

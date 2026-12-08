@@ -2,10 +2,11 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../lib/api/client'
 import type { Translate } from '../../../lib/i18n/messages'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
-import { anywayWarningsOf, knownWords } from '../shared/anyway'
+import { anywayWarningsOf, knownWords, otherKindAlone, otherKindWarnings } from '../shared/anyway'
 import type { TaskProblem } from '../shared/task-api'
 import { offStandardAnyway, timingAnyway } from './api'
 import type { OffStandardTile } from './indirect'
+import type { BundleCard, CardOperation } from './model'
 import type { CountsStep } from './view/OperationView'
 
 /**
@@ -19,10 +20,14 @@ import type { CountsStep } from './view/OperationView'
 /** The codes this screen says in its own words (floor-scans `anyway.<CODE>`). */
 export const SCANS_ANYWAY_CODES = ['OTHER_RUNNING', 'BUNDLE_RUNNING'] as const
 
-/** The act the window holds, as it was sent. */
+/**
+ * The act the window holds, as it was sent. owr-a-gh-floor-data-4: or a Start / a Done of a step that is other work than this station's
+ * (OTHER_KIND; tasks/shared/anyway): its reason sends the act again as `kindReason`, a NEW act (the screen sends it).
+ */
 export type OperationAnyway =
   | { readonly kind: 'timing'; readonly route: 'start' | 'resume'; readonly from: CountsStep; readonly body: Readonly<Record<string, unknown>>; readonly clientScanId: string; readonly warnings: readonly OverrideWarning[] }
   | { readonly kind: 'tile'; readonly tile: OffStandardTile; readonly clientEventId: string; readonly warnings: readonly OverrideWarning[] }
+  | { readonly kind: 'otherKind'; readonly act: 'start' | 'done'; readonly from: CountsStep; readonly warnings: readonly OverrideWarning[] }
 
 /** A refused act's warnings in the screen's words; null: today's refusal. */
 export const scansWarningsOf = (problem: TaskProblem, t: Translate): OverrideWarning[] | null => anywayWarningsOf(problem, knownWords(SCANS_ANYWAY_CODES, t))
@@ -43,3 +48,15 @@ export function tileAnywayOf(problem: TaskProblem, tile: OffStandardTile, client
 /** What the window's button sends (online only): the timing act as it was sent (body, clientScanId), or the tile under its client id — each with the override. */
 export const sendTimingAnyway = (api: ApiClient, held: Extract<OperationAnyway, { kind: 'timing' }>, override: OverrideInput) => timingAnyway(api, held.route, held.clientScanId, held.body, override)
 export const sendTileAnyway = (api: ApiClient, held: Extract<OperationAnyway, { kind: 'tile' }>, override: OverrideInput) => offStandardAnyway(api, held.clientEventId, held.tile.id, override)
+
+/** owr-a-gh-floor-data-4: a Start refused OTHER_KIND alone opens the window in this screen's words; null: today's refusal. */
+export function otherKindStartOf(problem: TaskProblem, from: CountsStep, t: Translate): OperationAnyway | null {
+  return otherKindAlone(problem) ? { kind: 'otherKind', act: 'start', from, warnings: otherKindWarnings(t) } : null
+}
+
+/**
+ * owr-a-gh-floor-data-4: a step of other work than this station's, from the card's own facts — the API's rule (factory-domain scans
+ * rules: the device's station's kind is not the operation's work-centre kind; no station: never). The Done is always queued, so its
+ * OTHER_KIND would come back in the queue, where no reason can be given: the screen asks the reason before it queues the Done.
+ */
+export const otherKindHere = (card: Pick<BundleCard, 'station'>, operation: Pick<CardOperation, 'workCentreKind'>): boolean => card.station !== null && card.station.kind !== operation.workCentreKind

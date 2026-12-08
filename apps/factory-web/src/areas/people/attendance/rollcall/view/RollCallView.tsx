@@ -43,7 +43,8 @@ function Roll({ model, onRefresh }: { model: RollCallModel; onRefresh?: (() => v
     <article className="fw-at-tab">
       <header className="fw-pp-head">
         <div>
-          <h1 className="fw-at-title">{t('roll.title', { site: model.site })}</h1>
+          {/* owr-gh-s2-nl-people V05-P04: no site chosen → "Roll call", never a dangling "Roll call ·" */}
+          <h1 className="fw-at-title">{model.site ? t('roll.title', { site: model.site }) : t('roll.titleNoSite')}</h1>
           {list && <p className="fw-pp-hint">{t('roll.count', { count: list.people, time: timeOf(list.asOf, locale) })}</p>}
         </div>
         <span className="fw-pp-actions fw-at-noprint">

@@ -55,6 +55,7 @@ import { useDsWords } from "../../../../lib/i18n/ds-parts";
 import { INTL_LOCALE } from "../../../../lib/i18n/locales";
 import type { Translate } from "../../../../lib/i18n/messages";
 import { useLocale, useT } from "../../../../lib/i18n/provider";
+import { dataWords, useDataLanguage } from "../../../../lib/floor-words/data-words";
 import { WithMessages } from "../../../../record-panels/i18n";
 import { FloorFacts, type FloorFact } from "../../../frame/view/FloorFacts";
 import {
@@ -306,8 +307,23 @@ function languageName(code: string, locale: string): string {
   }
 }
 
-const courseName = (session: FloorSession, locale: string): string =>
-  session.course.nameI18n?.[locale]?.trim() || session.course.name;
+/**
+ * A course's name in the floor's data language. owr-a-gh-floor-data-3: Italian / English its own names; Urdu the office's Urdu, else — a
+ * standard course nobody renamed — the floor catalogue's words (`floor-data` COURSE), else its English.
+ */
+const courseName = (session: FloorSession, lang: string): string => {
+  const { code, name, nameI18n } = session.course;
+  return dataWords(
+    {
+      code,
+      labelIt: nameI18n?.it?.trim() || name,
+      labelEn: nameI18n?.en?.trim() || name,
+      labelI18n: nameI18n ?? null,
+    },
+    "COURSE",
+    lang,
+  );
+};
 
 function stopWords(
   stop: SessionStop,
@@ -327,6 +343,8 @@ function stopWords(
 function Screen({ model, onAction, onFrame }: TrainingViewProps) {
   const t = useT("floor-training");
   const locale = useLocale();
+  // owr-a-gh-floor-data-3: course and PPE item names in the floor's data language (Urdu where the site offers it)
+  const lang = useDataLanguage();
   const ds = useDsWords();
   const send = (action: TrainingAction) => onAction?.(action);
   const place = { locale, timeZone: model.timeZone };
@@ -369,7 +387,7 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
       <span className="fw-tr-head-text">
         <span className="fw-floor-card-type">{t("session.type")}</span>
         <h2 id={id} className="fw-tr-head-title">
-          {courseName(session, locale)}
+          {courseName(session, lang)}
         </h2>
       </span>
     </header>
@@ -517,7 +535,7 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
                     key={session.id}
                     icon={<GraduationCap />}
                     tone="info"
-                    title={courseName(session, locale)}
+                    title={courseName(session, lang)}
                     meta={[
                       day(session.heldOn),
                       t("fact.hoursValue", { hours: session.hours }),
@@ -917,11 +935,11 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
       const why = step.items
         ? receiveHeld({ online: model.online, lines, items })
         : "empty";
-      const tiles: ReasonTile[] = tileOrder(items, locale).map((item) => {
+      const tiles: ReasonTile[] = tileOrder(items, lang).map((item) => {
         const kit = person.kit.find((line) => line.ppeItemId === item.id);
         return {
           id: item.id,
-          label: itemName(item, locale),
+          label: itemName(item, lang),
           hint:
             kit && kit.missing > 0
               ? t("ppe.tileMissing", { count: kit.missing })
@@ -944,7 +962,7 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
                 lines={lines}
                 items={items}
                 t={t}
-                locale={locale}
+                locale={lang}
                 onOpen={(lineId) => send({ type: "openLine", lineId })}
               />
             )}
@@ -1026,7 +1044,7 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
                 {t("line.type", { name: step.person.name })}
               </span>
               <h2 id="fw-tr-line" className="fw-tr-head-title">
-                {itemName(item, locale)}
+                {itemName(item, lang)}
               </h2>
               {item.standard ? (
                 <span className="fw-floor-muted">{item.standard}</span>
@@ -1135,7 +1153,7 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
           title={t("receipt.title")}
           what={
             <>
-              <ReceiptLines lines={lines} items={items} t={t} locale={locale} />
+              <ReceiptLines lines={lines} items={items} t={t} locale={lang} />
               <div>
                 <FloorButton
                   size="md"
@@ -1184,7 +1202,7 @@ function Screen({ model, onAction, onFrame }: TrainingViewProps) {
               {t("receipt.signed", { statement: receipt.statement })}
             </p>
           </FloorState>
-          <ReceiptLines lines={lines} items={items} t={t} locale={locale} />
+          <ReceiptLines lines={lines} items={items} t={t} locale={lang} />
           <p className="fw-floor-muted">{t("receipt.office")}</p>
         </div>
       );

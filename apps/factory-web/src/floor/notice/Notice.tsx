@@ -9,7 +9,8 @@ import { noticePages } from '../model'
 import { NoticeView, type NoticeAction, type NoticeState } from './view/NoticeView'
 
 /**
- * The live SCR-025 (`/floor/notice`): GET /privacy/floor/notice in the worker's language (or the one they ask for),
+ * The live SCR-025 (`/floor/notice`): GET /privacy/floor/notice in the floor's language (the worker's, Urdu included; or the one they ask
+ * for — owr-a-gh-notice-language: it asked in the page's base, English, under Urdu, so an Urdu worker read and acknowledged the English),
  * paged; "I have read it" on the last page sends the version, the language shown and the text's fingerprint
  * (POST /privacy/floor/notice/acknowledge, with an Idempotency-Key). A newer version in force meanwhile (409) opens
  * that one. The new gate (due, blocksScans) goes back to the app, so Home's tiles open at once.
@@ -21,12 +22,12 @@ export function FloorNotice() {
   const { frame, onFrame } = store.frame('notice.title', { showHome: true })
   const [state, setState] = useState<NoticeState>({ kind: 'loading' })
   const [shown, setShown] = useState<ShownNotice | null>(null)
-  const { me, setMe, sessionEnded, api, locale } = store
+  const { me, setMe, sessionEnded, api, floorLocale } = store
 
   const open = useCallback(
     async (language?: string) => {
       setState({ kind: 'loading' })
-      const answer = await fetchNotice(api, language ?? locale)
+      const answer = await fetchNotice(api, language ?? floorLocale)
       if (!answer.ok) {
         if (answer.problem === 'notEnrolled') return void sessionEnded()
         return setState({ kind: 'unavailable' })
@@ -38,13 +39,13 @@ export function FloorNotice() {
       const pages = noticePages(notice.body)
       setState({ kind: 'reading', notice: { label: notice.label, locale: notice.locale, languages: notice.languages, languageReady: notice.languageReady, pages }, page: 0 })
     },
-    [api, locale, sessionEnded],
+    [api, floorLocale, sessionEnded],
   )
 
   useEffect(() => {
     void open()
-    // Once per visit (and per language the worker asks for).
-  }, [])
+    // Once per visit, again when the floor's language changes (the worker picks اردو), and per language the worker asks for.
+  }, [floorLocale])
 
   const onAction = async (action: NoticeAction) => {
     switch (action.type) {

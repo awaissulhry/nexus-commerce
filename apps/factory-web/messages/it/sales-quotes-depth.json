@@ -841,6 +841,11 @@
       "INFO": "Da sapere",
       "WARNING": "Da controllare"
     },
-    "title": "Avvisi"
+    "title": "Avvisi",
+    "minimum": {
+      "ORDER": "{quantity} chiesti · almeno {min} pz per ordine",
+      "COLOURWAY": "{quantity} chiesti · almeno {min} pz per colore",
+      "LINE": "{quantity} chiesti · almeno {min} pz per riga"
+    }
   }
 }

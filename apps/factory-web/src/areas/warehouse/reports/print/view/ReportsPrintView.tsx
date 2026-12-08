@@ -1,12 +1,14 @@
 'use client'
 
-import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import type { Uom } from '../../../../_shared/stock/api'
 import { quantity } from '../../../../_shared/stock/model'
 import { AGE_BUCKETS, type Ageing, type Leather, type LeatherFigures } from '../../api'
@@ -65,6 +67,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
     return [shown ? unitWord(shown.uom) : '—', ...QUANTITY_COLUMNS.map((key) => (shown ? quantity(shown.values[key], locale) : '—'))]
   }
   const values = (figures: LeatherFigures) => (cost ? [valueText(figures.values.received, figures.currency, locale), valueText(figures.values.cut, figures.currency, locale), valueText(figures.values.end, figures.currency, locale)] : [])
+  if (!model.can.view) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.body')} back={{ href: model.back, label: t('print.back') }} />
   return (
     <PrintView
       title={t('print.title')}
@@ -76,9 +79,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
       back={{ href: model.back, label: t('print.back') }}
       labels={ds.printView}
     >
-      {!model.can.view ? (
-        <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
-      ) : model.problem ? (
+      {model.problem ? (
         <Banner tone="danger" title={t('print.failed')}>
           {t(model.problem)}
         </Banner>
@@ -96,6 +97,8 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                  stackOnPhone
                   label={t('ageing.tableLabel')}
                   widths={['14%']}
                   columns={[t('col.type'), ...AGE_BUCKETS.map((bucket) => t(`bucket.${bucket}`)), t('col.whole'), ...(cost ? [t('col.value')] : []), t('col.averageDays'), t('col.oldestDays')]}
@@ -119,6 +122,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
           {ageing!.types.map((type) => (
             <PrintSection key={type.type} title={t('ageing.articlesOf', { type: t(`type.${type.type}`) })}>
               <SummaryTable
+                stackOnPhone
                 label={t('ageing.articlesOf', { type: t(`type.${type.type}`) })}
                 widths={['26%']}
                 columns={[t('col.article'), ...AGE_BUCKETS.map((bucket) => t(`bucket.${bucket}`)), t('col.whole'), ...(cost ? [t('col.value')] : []), t('col.oldestDays')]}
@@ -145,6 +149,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  stackOnPhone
                   label={t('leather.tableLabel')}
                   widths={['20%', '5%']}
                   columns={[t('leather.col.article'), t('leather.col.unit'), ...QUANTITY_COLUMNS.map((key) => t(`leather.col.${key}`)), t('leather.col.hidesOnHand'), ...(cost ? [t('leather.col.valueReceived'), t('leather.col.valueCut'), t('leather.col.valueEnd')] : [])]}

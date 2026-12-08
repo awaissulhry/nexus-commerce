@@ -30,6 +30,8 @@ export function useOfficeScope(): OfficeScopeValue {
 /**
  * The list's Site column while "All sites" is chosen (design: "'All sites' adds a Site column and chip on lists"), else
  * null. `siteOf` reads a row's site id; the header is the page's words ("Site from the top bar" is said by the chip).
+ * Glitch hunt gh-b-26 (V05-P08): it sizes as its neighbours do (a floor and a share of the room) — `flex: 0` with no width took
+ * the grid's 200 px default, an empty column beside cut ones; 140 px holds a site name such as "Seed plant A1" and its header.
  */
 export function siteColumn<T>(scope: OfficeScope, siteOf: (row: T) => string | null | undefined, headerName: string): ColDef<T> | null {
   if (!scope.allSites) return null
@@ -37,7 +39,7 @@ export function siteColumn<T>(scope: OfficeScope, siteOf: (row: T) => string | n
     colId: 'scope.site',
     headerName,
     valueGetter: (params) => (params.data ? (siteNameOf(scope, siteOf(params.data)) ?? '') : ''),
-    minWidth: 120,
-    flex: 0,
+    minWidth: 140,
+    flex: 0.6,
   }
 }

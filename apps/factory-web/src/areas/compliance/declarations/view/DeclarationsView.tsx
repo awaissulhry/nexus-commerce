@@ -8,7 +8,7 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { formatPublicDocCode, publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
-import { AsOf, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { isListKey } from '../../../../list-frame/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { Freshness } from '../../../quality/_shared/parts'
@@ -272,7 +272,9 @@ function CoverageSection({ model, actions, onHelp }: { model: DeclarationsPageMo
     })
     return [
       { colId: 'style', headerName: t('coverage.col.style'), minWidth: 220, flex: 2, valueGetter: (params) => (params.data ? `${params.data.style.code} · ${params.data.style.name}` : ''), cellRenderer: StyleCell },
-      { colId: 'kind', headerName: t('coverage.col.kind'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? t(`kindShort.${params.data.kind}`) : ''), headerTooltip: t('coverage.col.kind') },
+      // owr-gh-s2-nl-compliance (V04-P04): 150 holds "User information" whole (≈112 px + 2 × 14 px padding); at 110 it read
+      // "User inform…" beside the Style column's empty room.
+      { colId: 'kind', headerName: t('coverage.col.kind'), minWidth: 150, flex: 0.7, valueGetter: (params) => (params.data ? t(`kindShort.${params.data.kind}`) : ''), headerTooltip: t('coverage.col.kind') },
       ...coverage.languages.map(cellColumn),
       { colId: 'gaps', headerName: t('coverage.col.gaps'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? gapsOf(params.data).length : 0), cellRenderer: ({ data }: ICellRendererParams<CoverageRow>) => (data ? (gapsOf(data).length === 0 ? <span className="fw-dc-muted">{t('coverage.none')}</span> : gapsOf(data).map((tag) => <LanguageTag key={tag} tag={tag} />)) : null) },
     ]
@@ -553,7 +555,7 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
       />
       {model.readAt && (
         <p className="fw-dc-muted">
-          <AsOf at={model.readAt} />
+          <UpdatedAsOf at={model.readAt} />
         </p>
       )}
     </>

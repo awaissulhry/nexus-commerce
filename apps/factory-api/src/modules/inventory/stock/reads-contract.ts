@@ -272,7 +272,8 @@ export const stockLotRecordContract = defineContract({
       lot: lotRow,
       /** Where it is: per location, on hand and held (the lot is not RELEASED) and its hides. */
       stock: z.array(output({ location: named, onHand: z.string(), held: z.string(), hides: z.number().int() })),
-      hides: output({ inStock: z.number().int(), consumed: z.number().int(), scrapped: z.number().int() }),
+      /** owr-s5-gh-walk2-hides (walk 2 E27): by place — in stock (stock at a place), at a work order (issued, not used up), consumed, scrapped. */
+      hides: output({ inStock: z.number().int(), atWorkOrder: z.number().int(), consumed: z.number().int(), scrapped: z.number().int() }),
       trace: output({
         /** Came from: the supplier, the purchase order line, the receipt and the supplier's DDT; opening stock has none. */
         backward: output({

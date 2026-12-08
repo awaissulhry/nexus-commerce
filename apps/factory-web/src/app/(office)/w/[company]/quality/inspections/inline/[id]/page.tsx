@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../../shell/office/page-title'
 import { InlineRecord } from '../../../../../../../../areas/quality/inspections/inline/InlineRecord'
 
-export const metadata: Metadata = { title: 'In-line check · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.quality.inLineCheck')
 
 /** Quality › Inspections › an in-process check (SCR-076-inline; `?tab=check|decision`). B-W2b-127. */
 export default async function InlineCheckRoute({ params }: { params: Promise<{ id: string }> }) {

@@ -206,7 +206,8 @@ export function MeasuresSection({ model, actions, onHelp }: { model: RiskPageMod
         rowId={(row) => row.id}
         columns={columns}
         count={t('measures.count', { count: rows.length })}
-        search={
+        // owr-gh-s2-nl-plant: the view is a filter, not a search: beside the count with Columns after it, not in the search's wide slot
+        tools={
           <Select size="sm" value={address.view} aria-label={t('measures.viewLabel')} onChange={(event) => actions?.onAddress?.({ view: event.target.value as MeasureView })}>
             {MEASURE_VIEWS.map((view) => (
               <option key={view} value={view}>

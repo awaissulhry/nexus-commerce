@@ -72,7 +72,7 @@ async function queueRows(db: Reader, rows: readonly RepairRow[], station: { read
           cell: facts.cellOf.get(row.workOrderSizeId) ?? { id: row.workOrderSizeId, colourwayCode: '', size: '' },
           bundle: bundle ? { id: bundle.id, code: bundle.code, part: bundle.part } : null,
           quantity: row.quantity,
-          reason: { code: row.reasonCode, it: reason?.labelIt ?? null, en: reason?.labelEn ?? null },
+          reason: { code: row.reasonCode, it: reason?.labelIt ?? null, en: reason?.labelEn ?? null, labelI18n: (reason?.labelI18n as Record<string, string> | null | undefined) ?? {} },
           description: row.description,
           foundAt: foundAt ? { seq: foundAt.seq, code: foundAt.code, name: foundAt.name } : null,
           reworkAt: { seq: reworkAt?.seq ?? 0, code: reworkAt?.code ?? '', name: reworkAt?.name ?? '' },

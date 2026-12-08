@@ -19,6 +19,7 @@ import {
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedCompliance } from './compliance'
 import { seed as seedProduction } from './production'
+import { sharedShipmentIdOf } from './order-page' // gh-b-36: the shipment the shipment gate refused
 import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
 
 /**
@@ -41,8 +42,10 @@ import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' 
  *                 question, the 80 % textile rule, the care label and Made in Italy for Italy (B-W2b-208's switches, per
  *                 market here), the UK importer, the GPSR contact (Q37) and the glove levels (Q10).
  *   gate events   WO-0001's label for Germany refused at A1 (a German warning not approved); WO-0002's release refused for the
- *                 German user information and overridden for three days with a step-up; a shipment of B1 refused for the
- *                 French DoC.
+ *                 German user information and overridden for three days with a step-up; SEED-SH-0004 at A1 (the order page
+ *                 seed's DRAFT of SEED-SO-0002, to Italy) refused for the Italian DoC of SEED-JKT-02, which has no DoC issued.
+ *                 gh-b-36: it named a made-up shipment of B1 before, so its link answered 404; the order page seed, which sorts
+ *                 later, makes SEED-SH-0004 (sharedShipmentIdOf), so a database seeded with every file holds it.
  *   operators     company A's and company B's default manufacturer; the brand P1 as the manufacturer of its private-label
  *                 styles (Owner 11-09, question 3); a Swiss distributor of SEED-JKT-01.
  *   phrases       a class warning, a care word, the animal-origin marking, a DoC sentence, a storage line, a claim; their
@@ -69,7 +72,8 @@ const T = {
   stepUp: seedAt('2026-11-24T10:08:00.000Z'),
   override: seedAt('2026-11-24T10:10:00.000Z'),
   overrideUntil: seedAt('2026-11-27T10:10:00.000Z'),
-  refusedShipment: seedAt('2026-11-25T14:30:00.000Z'),
+  // gh-b-36: after SEED-SH-0004 was made (the order page seed, 26 November 08:00).
+  refusedShipment: seedAt('2026-11-26T14:30:00.000Z'),
   approved: seedAt('2026-11-23T11:00:00.000Z'),
 }
 const day = (date: string): Date => new Date(`${date}T00:00:00.000Z`)
@@ -508,17 +512,17 @@ export async function seed(context: SeedContext): Promise<ComplianceRulesSeed> {
       await tx.gateEvent.create({
         data: {
           id: g.shipmentRefused,
-          companyId: company.B,
-          siteId: site.B1,
+          companyId: company.A,
+          siteId: site.A1,
           gate: ComplianceGate.SHIPMENT,
           subjectType: 'Shipment',
-          subjectId: id('compliance-rules:subject:B1:shipment'),
+          subjectId: sharedShipmentIdOf(namespace),
           outcome: GateOutcome.REFUSED,
           requirementId: r.docLanguage,
-          styleId: jacketStyleId,
-          marketCode: 'FR',
-          reason: 'The shipment to France cannot leave: the Declaration of Conformity has no French issue. Who can fix it: compliance. How: issue the French DoC.',
-          explanation: { code: 'doc.missing', language: 'fr' },
+          styleId: production.styleId,
+          marketCode: 'IT',
+          reason: 'The shipment to Italy cannot leave: the Declaration of Conformity has no Italian issue. Who can fix it: compliance. How: issue the Italian DoC.',
+          explanation: { code: 'doc.missing', language: 'it' },
           createdAt: T.refusedShipment,
           createdById: actorId,
         },
