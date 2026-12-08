@@ -13,6 +13,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import { prisma } from '@nexus/database';
 import { Prisma } from '@prisma/client';
 import type {
+  BulkActionItem,
   BulkActionJob,
   ChannelListing,
   PrismaClient,
@@ -34,7 +35,7 @@ import { masterCurrency } from './fx-rate.service.js';
 // The ONE channel price write: a bulk price override goes through it like every other channel price edit.
 import { writeChannelPrices } from './pim/channel-price-write.service.js';
 import { adjustmentPercentProblem, normalisePricingRule, PRICING_RULES, type PricingRuleName } from '@nexus/shared/listing-price';
-import { activeDatabaseTransaction, inDatabaseTransaction } from '../lib/database-context.js';
+import { activeDatabaseTransaction, contextualDatabase, inDatabaseTransaction } from '../lib/database-context.js';
 import { bulkActorNames } from './bulk-action-actor.js';
 // The quantity and buffer primitives the Studio matrix and Sync Control use (the single-listing edit's path).
 import { setFollowMasterQuantity, setStockBuffer, type FollowMasterChannel } from './follow-master.service.js';
@@ -56,6 +57,9 @@ import {
 } from './bulk-action/attribute-helpers.js';
 // PRICING_UPDATE — one rule per row for every mode, shared by the run and its preview.
 import { currentBasePrice, pricingUpdateOutcome } from './bulk-action/pricing-update.js';
+// HIST-3 — a roll back puts back only what still holds the run's value (the decision; the service reads and writes).
+import { rollbackField, rollbackRefusal, rollbackVerdict, STATUS_ROLLBACK_NOTE, stateAttribute, type RollbackVerdict } from './bulk-action/rollback-check.js';
+import { lockProductStock } from './stock-lock.js';
 
 // (Removed: a stubbed Decimal mock class whose `.plus()` returned
 // `this`, breaking every PRICING_UPDATE math op silently. Phase B-3
@@ -374,6 +378,63 @@ export class BulkActionInputError extends Error {
     this.name = 'BulkActionInputError';
   }
 }
+
+/** HIST-3 — a run that cannot be rolled back (finished? already rolled back? a stock run?). Nothing was written; 409. */
+export class BulkRollbackRefusedError extends Error {
+  readonly statusCode = 409;
+  constructor(message: string) {
+    super(message);
+    this.name = 'BulkRollbackRefusedError';
+  }
+}
+
+/** HIST-3 — one item of a roll back's preview: the value now → the value it gets back, or why it is left as it is. */
+export interface RollbackPreviewItem {
+  itemId: string;
+  productId: string | null;
+  sku: string | null;
+  name: string | null;
+  field: string;
+  now: unknown;
+  new: unknown;
+  putBack: boolean;
+  reason: string | null;
+}
+
+/** HIST-3 — what a roll back would do, read before it runs (`GET /api/bulk-operations/:id/rollback/preview`). */
+export interface RollbackPreview {
+  jobId: string;
+  jobName: string;
+  actionType: string;
+  /** False with `heldReason` when nothing would be put back, or the run cannot be rolled back at all. */
+  canRollBack: boolean;
+  heldReason: string | null;
+  /** STATUS_UPDATE: the roll back changes the Nexus status only. */
+  note: string | null;
+  counts: { items: number; putBack: number; leftAsIs: number };
+  /** The first `ROLLBACK_PREVIEW_ITEMS` items, the ones that go back first; `moreItems` counts the rest. */
+  items: RollbackPreviewItem[];
+  moreItems: number;
+}
+
+/** HIST-3 — what Retry failed would run, read before it runs (`GET /api/bulk-operations/:id/retry-failed/preview`). */
+export interface RetryFailedPreview {
+  jobId: string;
+  jobName: string;
+  actionType: string;
+  failedItems: number;
+  canRetry: boolean;
+  heldReason: string | null;
+  /** The retry job's own preview: how many items it runs on, and a sample of each value now → new. */
+  affectedCount: number;
+  sampleItems: Awaited<ReturnType<BulkActionService['previewJob']>>['sampleItems'];
+}
+
+/** How many items a roll back preview lists one by one. */
+export const ROLLBACK_PREVIEW_ITEMS = 200;
+
+/** A run whose items all failed or were skipped changed nothing, so a roll back has nothing to put back. */
+const NOTHING_TO_ROLL_BACK = 'Nothing in this run changed, so there is nothing to put back.';
 
 /** The single-listing edit's own sentence (`PATCH /listings/:id`, `POST /listings/bulk-action`). */
 export const PUBLISH_FLAG_REFUSAL =
@@ -1129,27 +1190,176 @@ export class BulkActionService {
   }
 
   /**
-   * Roll back a previously-COMPLETED or PARTIALLY_COMPLETED bulk job.
-   * Each SUCCEEDED BulkActionItem has a beforeState snapshot captured
-   * in Commit 2 (da0ac52); rollback walks those items and re-applies
-   * the captured before values, creating a new BulkActionJob row +
-   * per-item BulkActionItems for audit.
-   *
-   * Supported actionTypes:
-   *   PRICING_UPDATE   → MasterPriceService.update(productId, beforeBasePrice)
-   *   INVENTORY_UPDATE → applyStockMovement(change = beforeStock - currentStock)
-   *   STATUS_UPDATE    → product.update(status = beforeStatus)
-   *
-   * Deferred (returns 409 with "not supported"):
-   *   ATTRIBUTE_UPDATE, MARKETPLACE_OVERRIDE_UPDATE, LISTING_SYNC
-   *
-   * Guards:
-   *   - Original must be COMPLETED or PARTIALLY_COMPLETED
-   *   - Original.isRollbackable must be true
-   *   - Original.rollbackJobId must be null (no double-rollback)
-   *   - Rollback job is NOT itself rollbackable
+   * HIST-3 — the decision for one item a run changed (`bulk-action/rollback-check.ts`), on the product as it is now:
+   * put back the value the run replaced, or leave it and say why.
    */
-  async rollbackBulkActionJob(originalJobId: string, actor: string | null = null): Promise<{
+  private rollbackVerdictFor(
+    actionType: string,
+    item: Pick<BulkActionItem, 'beforeState' | 'afterState'>,
+    product: Product | null,
+  ): RollbackVerdict {
+    const before = (item.beforeState ?? null) as Record<string, unknown> | null;
+    const leave = (reason: string): RollbackVerdict => ({ putBack: false, now: null, value: null, reason });
+    if (!product || product.deletedAt) return leave('The product is no longer in Nexus — left as it is.');
+    const attributeName = stateAttribute(before);
+    if (actionType === 'ATTRIBUTE_UPDATE' && attributeName) {
+      const read = readProductAttribute(product as ProductLike, attributeName);
+      if (read.kind === 'unsupported') {
+        return leave(`${read.refusal ?? `A bulk run no longer writes "${attributeName}".`} Left as it is.`);
+      }
+    }
+    const now = this.extractItemState(product, actionType as BulkActionType, attributeName ? { attributeName } : undefined);
+    return rollbackVerdict(actionType, before, item.afterState as Record<string, unknown> | null, now);
+  }
+
+  /** HIST-3 — every item a run changed, with its decision now. Products are read 1,000 at a time. */
+  private async rollbackItemsNow(job: Pick<BulkActionJob, 'id' | 'actionType'>) {
+    const items = await this.prisma.bulkActionItem.findMany({
+      where: { jobId: job.id, status: 'SUCCEEDED' },
+      orderBy: { id: 'asc' },
+    });
+    const ids = Array.from(new Set(items.map((it) => it.productId).filter((p): p is string => !!p)));
+    const products = new Map<string, Product>();
+    for (let at = 0; at < ids.length; at += 1_000) {
+      for (const p of await this.prisma.product.findMany({ where: { id: { in: ids.slice(at, at + 1_000) } } })) {
+        products.set(p.id, p);
+      }
+    }
+    return items.map((item) => {
+      const product = item.productId ? products.get(item.productId) ?? null : null;
+      return { item, product, verdict: this.rollbackVerdictFor(job.actionType, item, product) };
+    });
+  }
+
+  /**
+   * HIST-3 — what a roll back would do, read before it runs: each item's value now → the value it gets back, or
+   * why it is left as it is. Writes nothing. A run that cannot be rolled back answers `canRollBack: false` with the
+   * reason (never an error), so the screen holds its button with that reason.
+   *
+   * It does not count the live listings the roll back reaches: that count is the cascade's own (SAFE-3's tally),
+   * added by HIST-3b. Until then the preview names no number of listings.
+   */
+  async rollbackPreview(jobId: string, can?: (permission: string) => boolean): Promise<RollbackPreview> {
+    const job = await this.prisma.bulkActionJob.findUnique({ where: { id: jobId } });
+    if (!job) throw new Error(`Job not found: ${jobId}`);
+    const base = {
+      jobId: job.id,
+      jobName: job.jobName,
+      actionType: job.actionType,
+      note: job.actionType === 'STATUS_UPDATE' ? STATUS_ROLLBACK_NOTE : null,
+    };
+    const none = { items: 0, putBack: 0, leftAsIs: 0 };
+    const refusal = rollbackRefusal(job);
+    if (refusal) return { ...base, canRollBack: false, heldReason: refusal, counts: none, items: [], moreItems: 0 };
+    if (can && bulkJobChangesPrices(job.actionType, job.actionPayload as Record<string, any> | null) && !can(PRICE_EDIT_PERMISSION)) {
+      return { ...base, canRollBack: false, heldReason: PRICE_EDIT_REFUSAL, counts: none, items: [], moreItems: 0 };
+    }
+    const decided = await this.rollbackItemsNow(job);
+    if (decided.length === 0) {
+      return { ...base, canRollBack: false, heldReason: NOTHING_TO_ROLL_BACK, counts: none, items: [], moreItems: 0 };
+    }
+    const rows: RollbackPreviewItem[] = decided.map(({ item, product, verdict }) => ({
+      itemId: item.id,
+      productId: item.productId,
+      sku: product?.sku ?? null,
+      name: product?.name ?? null,
+      field: rollbackField(job.actionType, item.beforeState as Record<string, unknown> | null),
+      now: verdict.now ?? null,
+      new: verdict.value ?? null,
+      putBack: verdict.putBack,
+      reason: verdict.reason,
+    }));
+    // What goes back is listed first; the order inside each group is the run's own.
+    rows.sort((a, b) => Number(b.putBack) - Number(a.putBack));
+    const putBack = rows.filter((r) => r.putBack).length;
+    const counts = { items: rows.length, putBack, leftAsIs: rows.length - putBack };
+    const items = rows.slice(0, ROLLBACK_PREVIEW_ITEMS);
+    const moreItems = rows.length - items.length;
+    if (putBack === 0) {
+      return { ...base, canRollBack: false, heldReason: 'Nothing to put back: every item changed since this run, or kept no record of its old value.', counts, items, moreItems };
+    }
+    return { ...base, canRollBack: true, heldReason: null, counts, items, moreItems };
+  }
+
+  /** HIST-3 — a client that runs every write of a roll back item inside its transaction (`database-context.ts`). */
+  private rollbackWriterCache: BulkActionService | null = null;
+  private get rollbackWriter(): BulkActionService {
+    return (this.rollbackWriterCache ??= new BulkActionService(contextualDatabase(this.prisma)));
+  }
+
+  /**
+   * HIST-3 — put one item back, or leave it. The product is locked first, then read again and decided again, so
+   * nothing can write it between the check and the put back; the put back runs in the same transaction.
+   */
+  private async rollbackOneItem(
+    original: Pick<BulkActionJob, 'id' | 'actionType'>,
+    rollbackJobId: string,
+    item: BulkActionItem,
+    actor: string,
+    can: ((permission: string) => boolean) | undefined,
+  ): Promise<RollbackVerdict> {
+    const productId = item.productId;
+    if (!productId) return { putBack: false, now: null, value: null, reason: 'This item names no product — left as it is.' };
+    const writer = this.rollbackWriter;
+    return inDatabaseTransaction(writer.prisma, async () => {
+      const tx = activeDatabaseTransaction()!;
+      await lockProductStock(tx, [productId]);
+      const product = await tx.product.findUnique({ where: { id: productId } });
+      const verdict = this.rollbackVerdictFor(original.actionType, item, product);
+      if (!verdict.putBack) return verdict;
+      const reason = `Roll back of bulk run ${original.id}`;
+      switch (original.actionType) {
+        case 'PRICING_UPDATE': {
+          try {
+            await writer.masterPriceService.update(productId, Number(verdict.value), {
+              actor,
+              reason,
+              idempotencyKey: `rollback:${rollbackJobId}:${productId}`,
+              tx,
+              ...(can ? { can } : {}),
+            });
+          } catch (err) {
+            // The product's floor or ceiling moved since the run: the old price is refused whole, nothing written.
+            if (err instanceof MasterPriceRefusedError) return { ...verdict, putBack: false, reason: `${err.message} Left as it is.` };
+            throw err;
+          }
+          return verdict;
+        }
+        case 'STATUS_UPDATE':
+          await writer.masterStatusService.update(productId, verdict.value as 'DRAFT' | 'ACTIVE' | 'INACTIVE', { actor, reason, tx });
+          return verdict;
+        case 'ATTRIBUTE_UPDATE':
+          await writer.processAttributeUpdate(
+            product as Product,
+            { attributeName: stateAttribute(item.beforeState as Record<string, unknown> | null), value: verdict.value },
+            rollbackJobId,
+          );
+          return verdict;
+        default:
+          throw new Error(`Unexpected actionType in rollback: ${original.actionType}`);
+      }
+    });
+  }
+
+  /**
+   * Roll back a finished bulk run: put back, item by item, the value the run replaced — only where the product still
+   * holds the value the run set (HIST-3, `bulk-action/rollback-check.ts`). Every other item is left as it is and
+   * recorded SKIPPED with the reason. The roll back is a new BulkActionJob (its items are the audit), acts for the
+   * person who asked for it, and cannot itself be rolled back.
+   *
+   *   PRICING_UPDATE   → MasterPriceService.update (the live cascade, 30 s hold), with the person's price permission
+   *   STATUS_UPDATE    → MasterStatusService.update — the Nexus status only; channels unchanged
+   *   ATTRIBUTE_UPDATE → the attribute write again, with its channel queue rows
+   *   INVENTORY_UPDATE → refused: stock moved since (sales, returns, counts) — count it instead
+   *
+   * Refused whole (BulkRollbackRefusedError, 409): not finished, already rolled back, itself a roll back, a stock or
+   * other run type, nothing succeeded. Two roll backs of one run never both run: the first claims the run.
+   */
+  async rollbackBulkActionJob(
+    originalJobId: string,
+    actor: string | null = null,
+    can?: (permission: string) => boolean,
+  ): Promise<{
     rollbackJobId: string
     succeeded: number
     failed: number
@@ -1161,46 +1371,16 @@ export class BulkActionService {
     if (!original) {
       throw new Error(`Job not found: ${originalJobId}`);
     }
-    if (
-      original.status !== 'COMPLETED' &&
-      original.status !== 'PARTIALLY_COMPLETED'
-    ) {
-      throw new Error(
-        `Cannot rollback job with status ${original.status} (must be COMPLETED or PARTIALLY_COMPLETED)`,
-      );
-    }
-    if (original.rollbackJobId) {
-      throw new Error('Job has already been rolled back');
-    }
-    if (!original.isRollbackable) {
-      throw new Error('Job is marked non-rollbackable');
-    }
-
-    // C.9 — ATTRIBUTE_UPDATE added to the supported set. Rollback
-    // path reverses by writing beforeState.value back to the same
-    // attributeName + re-running channel propagation through the
-    // OutboundSyncQueue. LISTING_SYNC stays unsupported (no Product
-    // mutation = nothing to invert; the queued syncs already pushed).
-    const SUPPORTED = new Set([
-      'PRICING_UPDATE',
-      'INVENTORY_UPDATE',
-      'STATUS_UPDATE',
-      'ATTRIBUTE_UPDATE',
-    ])
-    if (!SUPPORTED.has(original.actionType)) {
-      throw new Error(
-        `Rollback not supported for actionType=${original.actionType} (PRICING_UPDATE / INVENTORY_UPDATE / STATUS_UPDATE / ATTRIBUTE_UPDATE only)`,
-      );
-    }
+    const refusal = rollbackRefusal(original);
+    if (refusal) throw new BulkRollbackRefusedError(refusal);
+    // S1 (F5) — putting a price back is a price change: the person needs products.price.edit.
+    if (can) assertBulkJobPricePermission({ actionType: original.actionType, actionPayload: original.actionPayload as Record<string, any> | null }, can);
 
     const succeededItems = await this.prisma.bulkActionItem.findMany({
       where: { jobId: originalJobId, status: 'SUCCEEDED' },
+      orderBy: { id: 'asc' },
     });
-    if (succeededItems.length === 0) {
-      throw new Error(
-        'No SUCCEEDED items to roll back (original job had no successful applies)',
-      );
-    }
+    if (succeededItems.length === 0) throw new BulkRollbackRefusedError(NOTHING_TO_ROLL_BACK);
 
     const targetProductIds = Array.from(
       new Set(
@@ -1209,9 +1389,9 @@ export class BulkActionService {
           .filter((p): p is string => !!p),
       ),
     );
+    // The person who asked for the rollback (bulk-action-actor.ts); the system name only when none is known.
+    const who = actor ?? 'bulk-action-rollback';
 
-    // Create the rollback job up front so per-item BulkActionItem rows
-    // can attach to it. Status starts IN_PROGRESS; we update at the end.
     const rollbackJob = await this.prisma.bulkActionJob.create({
       data: {
         jobName: `${original.jobName} (rollback)`,
@@ -1227,225 +1407,110 @@ export class BulkActionService {
         status: 'IN_PROGRESS',
         totalItems: succeededItems.length,
         startedAt: new Date(),
-        // The person who asked for the rollback (bulk-action-actor.ts); the system name only when none is known.
-        createdBy: actor ?? 'bulk-action-rollback',
+        createdBy: who,
         // Rollback rows themselves are not rollbackable.
         isRollbackable: false,
       },
     });
+
+    // The run is claimed for this roll back before anything is written: a second roll back started meanwhile finds
+    // it claimed and stops here, so two roll backs never both put values back.
+    const claimed = await this.prisma.bulkActionJob.updateMany({
+      where: { id: originalJobId, rollbackJobId: null },
+      data: { rollbackJobId: rollbackJob.id },
+    });
+    if (claimed.count === 0) {
+      await this.prisma.bulkActionJob.update({
+        where: { id: rollbackJob.id },
+        data: { status: 'FAILED', completedAt: new Date(), lastError: 'Another roll back of this run started first.' },
+      });
+      throw new BulkRollbackRefusedError('This run was already rolled back.');
+    }
 
     let succeeded = 0;
     let failed = 0;
     let skipped = 0;
     const errors: Array<{ itemId: string; error: string; timestamp: Date }> = [];
 
-    for (const item of succeededItems) {
-      const before = (item.beforeState ?? null) as Record<string, any> | null;
-      if (!item.productId) {
-        // Polymorphic target wasn't a product — shouldn't happen for
-        // PRICING/INVENTORY/STATUS but be defensive.
-        await this.prisma.bulkActionItem.create({
-          data: {
-            jobId: rollbackJob.id,
-            productId: null,
-            variationId: item.variationId,
-            channelListingId: item.channelListingId,
-            status: 'SKIPPED',
-            errorMessage: 'No productId on original item',
-            completedAt: new Date(),
-          },
-        });
-        skipped++;
-        continue;
-      }
-      if (!before) {
-        await this.prisma.bulkActionItem.create({
-          data: {
-            jobId: rollbackJob.id,
-            productId: item.productId,
-            status: 'SKIPPED',
-            errorMessage: 'No beforeState captured (pre-Commit-2 row)',
-            completedAt: new Date(),
-          },
-        });
-        skipped++;
-        continue;
-      }
-
-      try {
-        // Capture rollback's own beforeState (= original's afterState)
-        // and its afterState (= original's beforeState) for symmetry.
-        const rollbackBeforeState = item.afterState ?? null;
-        const rollbackAfterState = item.beforeState ?? null;
-
-        switch (original.actionType) {
-          case 'PRICING_UPDATE': {
-            const target = Number(before.basePrice);
-            if (!Number.isFinite(target) || target < 0) {
-              throw new Error(
-                `beforeState.basePrice is not a valid number (got ${before.basePrice})`,
-              );
-            }
-            await this.masterPriceService.update(item.productId, target, {
-              actor: 'bulk-action-rollback',
-              reason: `rollback of job ${originalJobId}`,
-              idempotencyKey: `rollback:${rollbackJob.id}:${item.productId}`,
-            });
-            break;
-          }
-          case 'INVENTORY_UPDATE': {
-            const target = Number(before.totalStock);
-            if (!Number.isFinite(target) || target < 0) {
-              throw new Error(
-                `beforeState.totalStock is not a valid number (got ${before.totalStock})`,
-              );
-            }
-            const product = await this.prisma.product.findUnique({
-              where: { id: item.productId },
-              select: { totalStock: true },
-            });
-            if (!product) throw new Error('Product no longer exists');
-            const change = target - (product.totalStock ?? 0);
-            if (change !== 0) {
-              await applyStockMovement({
+    try {
+      for (const item of succeededItems) {
+        try {
+          const verdict = await this.rollbackOneItem(original, rollbackJob.id, item, who, can);
+          if (verdict.putBack) {
+            // The roll back's own record: from what the run set to what it replaced.
+            await this.prisma.bulkActionItem.create({
+              data: {
+                jobId: rollbackJob.id,
                 productId: item.productId,
-                change,
-                reason: 'MANUAL_ADJUSTMENT',
-                referenceType: 'BulkActionJobRollback',
-                referenceId: rollbackJob.id,
-                actor: 'bulk-action-rollback',
-                notes: `Rollback of bulk job ${originalJobId}`,
-              });
-            }
-            break;
-          }
-          case 'STATUS_UPDATE': {
-            const target = before.status;
-            const VALID = ['DRAFT', 'ACTIVE', 'INACTIVE'] as const;
-            if (
-              typeof target !== 'string' ||
-              !(VALID as readonly string[]).includes(target)
-            ) {
-              throw new Error(
-                `beforeState.status invalid (got ${target})`,
-              );
-            }
-            // TECH_DEBT #53: rollback also needs to fan out to
-            // ChannelListing + queue a marketplace push, not just
-            // flip Product.status. Same rationale as forward path.
-            await this.masterStatusService.update(
-              item.productId,
-              target as 'DRAFT' | 'ACTIVE' | 'INACTIVE',
-              {
-                actor: 'bulk-action-rollback',
-                reason: `Rollback of bulk job ${originalJobId}`,
+                status: 'SUCCEEDED',
+                beforeState: (item.afterState ?? null) as any,
+                afterState: (item.beforeState ?? null) as any,
+                completedAt: new Date(),
               },
-            );
-            break;
+            });
+            succeeded++;
+          } else {
+            await this.prisma.bulkActionItem.create({
+              data: {
+                jobId: rollbackJob.id,
+                productId: item.productId,
+                variationId: item.variationId,
+                channelListingId: item.channelListingId,
+                status: 'SKIPPED',
+                errorMessage: verdict.reason,
+                completedAt: new Date(),
+              },
+            });
+            skipped++;
           }
-          case 'ATTRIBUTE_UPDATE': {
-            // C.9 — replay processAttributeUpdate with the captured
-            // beforeState as the new value. Re-runs the same
-            // OutboundSyncQueue fanout so live channels learn about
-            // the reversal. attributeName comes from beforeState
-            // (extractItemState writes it under that key).
-            const attributeName =
-              typeof before.attributeName === 'string'
-                ? before.attributeName
-                : null
-            if (!attributeName) {
-              throw new Error(
-                'beforeState.attributeName missing — cannot rollback ATTRIBUTE_UPDATE without it',
-              )
-            }
-            // Read current Product so processAttributeUpdate can
-            // compute its idempotent skip. Single indexed read.
-            const product = await this.prisma.product.findUnique({
-              where: { id: item.productId! },
-            })
-            if (!product) throw new Error('Product no longer exists')
-            await this.processAttributeUpdate(
-              product as Product,
-              { attributeName, value: before.value },
-              rollbackJob.id,
-            )
-            break
-          }
-          default:
-            // Already gated above; defensive.
-            throw new Error(
-              `Unexpected actionType in rollback: ${original.actionType}`,
-            );
+        } catch (err) {
+          const errorMessage = err instanceof Error ? err.message : String(err);
+          await this.prisma.bulkActionItem.create({
+            data: {
+              jobId: rollbackJob.id,
+              productId: item.productId,
+              status: 'FAILED',
+              errorMessage,
+              completedAt: new Date(),
+            },
+          });
+          errors.push({ itemId: item.id, error: errorMessage, timestamp: new Date() });
+          failed++;
+          logger.warn('Rollback failed for item', {
+            rollbackJobId: rollbackJob.id,
+            originalItemId: item.id,
+            productId: item.productId,
+            error: errorMessage,
+          });
         }
-
-        await this.prisma.bulkActionItem.create({
-          data: {
-            jobId: rollbackJob.id,
-            productId: item.productId,
-            status: 'SUCCEEDED',
-            beforeState: rollbackBeforeState as any,
-            afterState: rollbackAfterState as any,
-            completedAt: new Date(),
-          },
-        });
-        succeeded++;
-      } catch (err) {
-        const errorMessage =
-          err instanceof Error ? err.message : String(err);
-        await this.prisma.bulkActionItem.create({
-          data: {
-            jobId: rollbackJob.id,
-            productId: item.productId,
-            status: 'FAILED',
-            errorMessage,
-            completedAt: new Date(),
-          },
-        });
-        errors.push({
-          itemId: item.id,
-          error: errorMessage,
-          timestamp: new Date(),
-        });
-        failed++;
-        logger.warn('Rollback failed for item', {
-          rollbackJobId: rollbackJob.id,
-          originalItemId: item.id,
-          productId: item.productId,
-          error: errorMessage,
+      }
+    } finally {
+      // The roll back job always ends with its counts, even when the loop stopped early.
+      const finalStatus: BulkActionStatus =
+        failed === 0
+          ? (succeeded > 0 || skipped > 0 ? 'COMPLETED' : 'FAILED')
+          : succeeded > 0 ? 'PARTIALLY_COMPLETED' : 'FAILED';
+      await this.prisma.bulkActionJob.update({
+        where: { id: rollbackJob.id },
+        data: {
+          status: finalStatus,
+          processedItems: succeeded,
+          failedItems: failed,
+          skippedItems: skipped,
+          progressPercent: 100,
+          completedAt: new Date(),
+          errorLog: errors.length > 0 ? (errors as any) : undefined,
+          lastError: errors.length > 0 ? errors[errors.length - 1].error : null,
+        },
+      });
+      // Nothing went back: the run is not marked rolled back (its roll back job still lists why each item was left).
+      if (succeeded === 0) {
+        await this.prisma.bulkActionJob.updateMany({
+          where: { id: originalJobId, rollbackJobId: rollbackJob.id },
+          data: { rollbackJobId: null },
         });
       }
     }
-
-    // Final status on the rollback job.
-    let finalStatus: BulkActionStatus;
-    if (failed === 0) {
-      finalStatus = succeeded > 0 ? 'COMPLETED' : 'FAILED';
-    } else if (succeeded > 0) {
-      finalStatus = 'PARTIALLY_COMPLETED';
-    } else {
-      finalStatus = 'FAILED';
-    }
-
-    await this.prisma.bulkActionJob.update({
-      where: { id: rollbackJob.id },
-      data: {
-        status: finalStatus,
-        processedItems: succeeded,
-        failedItems: failed,
-        skippedItems: skipped,
-        progressPercent: 100,
-        completedAt: new Date(),
-        errorLog: errors.length > 0 ? (errors as any) : undefined,
-        lastError: errors.length > 0 ? errors[errors.length - 1].error : null,
-      },
-    });
-
-    // Link the original to its rollback so the UI can render
-    // "rolled back via rollback-job-X".
-    await this.prisma.bulkActionJob.update({
-      where: { id: originalJobId },
-      data: { rollbackJobId: rollbackJob.id },
-    });
 
     return {
       rollbackJobId: rollbackJob.id,
@@ -1456,23 +1521,15 @@ export class BulkActionService {
   }
 
   /**
-   * Create a new BulkActionJob targeting the FAILED items of an
-   * existing job. Same actionType + actionPayload + channel; scope
-   * narrowed to the failed items' polymorphic targets.
-   *
-   * The retry is a fresh job (separate id, separate item rows) so
-   * the original audit trail stays intact. Useful when failures
-   * were transient (DB hiccup, marketplace rate limit, etc.) — the
-   * user fixes the cause and re-runs only the items that failed.
+   * The job a retry of a run's FAILED items would create: same actionType + actionPayload + channel, scope narrowed
+   * to the failed items' polymorphic targets. Shared by Retry failed and its preview, so the preview shows the run.
    */
-  async retryFailedItems(jobId: string, actor: string | null = null): Promise<BulkActionJob> {
-    const original = await this.prisma.bulkActionJob.findUnique({
-      where: { id: jobId },
-    });
-    if (!original) {
-      throw new Error(`Job not found: ${jobId}`);
-    }
-
+  private async retryInputFor(
+    original: BulkActionJob,
+    actor: string | null,
+    can: ((permission: string) => boolean) | undefined,
+  ): Promise<{ input: CreateJobInput; failedItems: number }> {
+    const jobId = original.id;
     const failed = await this.prisma.bulkActionItem.findMany({
       where: { jobId, status: 'FAILED' },
       select: {
@@ -1529,21 +1586,80 @@ export class BulkActionService {
       );
     }
 
-    return await this.createJob({
-      jobName: `${original.jobName} (retry)`,
-      actionType: original.actionType as BulkActionType,
-      channel: original.channel ?? undefined,
-      targetProductIds,
-      targetVariationIds,
-      // A channel-listing retry keeps the original's market scope: re-scoped by product id alone, a retry of
-      // one failed Amazon DE row would run on every Amazon market of that product.
-      ...(target === 'channelListing' && original.filters
-        ? { filters: original.filters as Record<string, any> }
-        : {}),
-      actionPayload: original.actionPayload as Record<string, any>,
-      // The retry acts for the person who asked for it (bulk-action-actor.ts), never the original's stored name.
-      createdBy: actor ?? undefined,
+    return {
+      failedItems: failed.length,
+      input: {
+        jobName: `${original.jobName} (retry)`,
+        actionType: original.actionType as BulkActionType,
+        channel: original.channel ?? undefined,
+        targetProductIds,
+        targetVariationIds,
+        // A channel-listing retry keeps the original's market scope: re-scoped by product id alone, a retry of
+        // one failed Amazon DE row would run on every Amazon market of that product.
+        ...(target === 'channelListing' && original.filters
+          ? { filters: original.filters as Record<string, any> }
+          : {}),
+        actionPayload: original.actionPayload as Record<string, any>,
+        // The retry acts for the person who asked for it (bulk-action-actor.ts), never the original's stored name.
+        createdBy: actor ?? undefined,
+        // HIST-3 — a retry of a price run needs the price permission, as creating the run did (S1 F5).
+        ...(can ? { can } : {}),
+      },
+    };
+  }
+
+  /**
+   * Create a new BulkActionJob targeting the FAILED items of an
+   * existing job. Same actionType + actionPayload + channel; scope
+   * narrowed to the failed items' polymorphic targets.
+   *
+   * The retry is a fresh job (separate id, separate item rows) so
+   * the original audit trail stays intact. Useful when failures
+   * were transient (DB hiccup, marketplace rate limit, etc.) — the
+   * user fixes the cause and re-runs only the items that failed.
+   */
+  async retryFailedItems(
+    jobId: string,
+    actor: string | null = null,
+    can?: (permission: string) => boolean,
+  ): Promise<BulkActionJob> {
+    const original = await this.prisma.bulkActionJob.findUnique({
+      where: { id: jobId },
     });
+    if (!original) {
+      throw new Error(`Job not found: ${jobId}`);
+    }
+    const { input } = await this.retryInputFor(original, actor, can);
+    return await this.createJob(input);
+  }
+
+  /**
+   * HIST-3 — what Retry failed would run, read before it runs: the retry job's own preview (how many items it runs
+   * on, each value now → new for a sample) — the same rule the run applies. Writes nothing.
+   */
+  async retryFailedPreview(
+    jobId: string,
+    can?: (permission: string) => boolean,
+    sampleSize = 25,
+  ): Promise<RetryFailedPreview> {
+    const original = await this.prisma.bulkActionJob.findUnique({ where: { id: jobId } });
+    if (!original) throw new Error(`Job not found: ${jobId}`);
+    const base = { jobId: original.id, jobName: original.jobName, actionType: original.actionType };
+    const failedItems = await this.prisma.bulkActionItem.count({ where: { jobId, status: 'FAILED' } });
+    if (failedItems === 0) {
+      return { ...base, failedItems, canRetry: false, heldReason: 'No item of this run failed.', affectedCount: 0, sampleItems: [] };
+    }
+    if (can && bulkJobChangesPrices(original.actionType, original.actionPayload as Record<string, any> | null) && !can(PRICE_EDIT_PERMISSION)) {
+      return { ...base, failedItems, canRetry: false, heldReason: PRICE_EDIT_REFUSAL, affectedCount: 0, sampleItems: [] };
+    }
+    let input: CreateJobInput;
+    try {
+      ({ input } = await this.retryInputFor(original, null, undefined));
+    } catch (err) {
+      return { ...base, failedItems, canRetry: false, heldReason: err instanceof Error ? err.message : String(err), affectedCount: 0, sampleItems: [] };
+    }
+    const preview = await this.previewJob(input, Math.max(1, Math.min(100, sampleSize)));
+    return { ...base, failedItems, canRetry: preview.affectedCount > 0, heldReason: preview.affectedCount > 0 ? null : 'The failed items are no longer in Nexus.', affectedCount: preview.affectedCount, sampleItems: preview.sampleItems };
   }
 
   /** The history's jobs with the name of who ran each (`createdByName`: a person's display name or a system label). */

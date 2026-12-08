@@ -347,8 +347,8 @@ const rollbackBulkOperation: AgentTool = {
   title: 'Undo a bulk job or an import',
   category: 'catalog',
   description:
-    'Undo a finished bulk job or catalog import of this business. A bulk price, stock, status or attribute job goes back to '
-    + 'the values it replaced, through Nexus\'s bulk rollback. An import is undone by re-importing the values its records '
+    'Undo a finished bulk job or catalog import of this business. A bulk price, status or attribute job goes back to '
+    + 'the values it replaced, through Nexus\'s bulk rollback (a stock job is refused: stock moved since — count it instead). An import is undone by re-importing the values its records '
     + 'replaced, through Nexus\'s catalog import; products and listings it created stay. Refused when a value changed since '
     + 'the job wrote it (undo would overwrite that later change), and for an import Nexus kept no record of. The preview '
     + 'shows what goes back. Nothing changes until a person approves it in Nexus; the values then reach the channels like '

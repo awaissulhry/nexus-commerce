@@ -3,8 +3,8 @@
  *
  * Fastify port of the original Express `bulk-actions.routes.ts` (deleted).
  * Endpoints registered at /api/bulk-operations/*. The /preview endpoint
- * is added in Phase B-6; rollback (POST /:id/rollback) is deferred to
- * v2 along with the rollbackData capture work.
+ * is added in Phase B-6. Roll back (POST /:id/rollback) puts back only what still holds the run's value
+ * (HIST-3); its preview and Retry failed's preview read first and write nothing.
  */
 
 import type { FastifyPluginAsync } from 'fastify'
@@ -14,6 +14,7 @@ import {
   BulkActionInputError,
   BulkActionPermissionError,
   BulkActionService,
+  BulkRollbackRefusedError,
   type BulkActionType,
 } from '../services/bulk-action.service.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
@@ -385,22 +386,37 @@ const bulkOperationsRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   /**
+   * GET /api/bulk-operations/:id/rollback/preview
+   * HIST-3 — what a roll back would do, before it runs: each item's value now → the value it gets back, or why it is
+   * left as it is (changed since the run, no record, product gone). Writes nothing. A run that cannot be rolled back
+   * answers 200 with `canRollBack: false` and the reason, so the screen holds its button with it. The path carries
+   * `/rollback`, so it needs the rollback permission, as the roll back does.
+   */
+  fastify.get<{ Params: { id: string } }>(
+    '/bulk-operations/:id/rollback/preview',
+    async (request, reply) => {
+      try {
+        const preview = await bulkActionService.rollbackPreview(request.params.id, permissionCheckerFor(request))
+        return reply.send({ success: true, preview })
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (msg.startsWith('Job not found')) return reply.code(404).send({ success: false, error: msg })
+        fastify.log.error({ err, jobId: request.params.id }, '[bulk-operations] rollback preview failed')
+        return reply.code(500).send({ success: false, error: msg })
+      }
+    },
+  )
+
+  /**
    * POST /api/bulk-operations/:id/rollback
-   * Roll back a previously-COMPLETED or PARTIALLY_COMPLETED bulk job.
-   * Reads each SUCCEEDED BulkActionItem's beforeState snapshot and
-   * re-applies the captured before values via the master-cascade
-   * primitives (MasterPriceService.update, applyStockMovement,
-   * product.update for status). Creates a new BulkActionJob row for
-   * audit + per-item BulkActionItems for the rollback.
+   * Roll back a finished bulk run (HIST-3): each item goes back to the value the run replaced only when the product
+   * still holds the value the run set; every other item is left as it is and listed (SKIPPED, with the reason).
+   * PRICING / STATUS (Nexus status only) / ATTRIBUTE. A stock run is refused: stock moved since — count it instead.
+   * Acts for the signed-in person; putting a price back needs products.price.edit.
    *
-   * Returns 201 with { rollbackJobId, succeeded, failed, skipped }.
-   * Returns 404 if not found, 409 if not eligible (wrong status, no
-   * succeeded items, already rolled back, non-rollbackable, or
-   * actionType not supported in v0).
-   *
-   * v0 supports: PRICING_UPDATE / INVENTORY_UPDATE / STATUS_UPDATE.
-   * ATTRIBUTE_UPDATE / MARKETPLACE_OVERRIDE_UPDATE / LISTING_SYNC
-   * deferred until the corresponding upstream gaps are addressed.
+   * Returns 201 with { rollbackJobId, succeeded, failed, skipped }. 404 when the run is not there; 409 with the plain
+   * reason when it cannot be rolled back (not finished, already rolled back, itself a roll back, a stock or other run
+   * type, nothing succeeded); 403 without the price permission.
    */
   fastify.post<{ Params: { id: string } }>(
     '/bulk-operations/:id/rollback',
@@ -412,27 +428,41 @@ const bulkOperationsRoutes: FastifyPluginAsync = async (fastify) => {
           .send({ success: false, error: 'job id required' })
       }
       try {
-        const result = await bulkActionService.rollbackBulkActionJob(id, bulkActorOf(request))
+        const result = await bulkActionService.rollbackBulkActionJob(id, bulkActorOf(request), permissionCheckerFor(request))
         return reply.code(201).send({ success: true, ...result })
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
+        if (msg.startsWith('Job not found')) {
+          return reply.code(404).send({ success: false, error: msg })
+        }
+        // A run that cannot be rolled back → 409 with the plain reason; no price permission → 403.
+        if (err instanceof BulkRollbackRefusedError) return reply.code(409).send({ success: false, error: msg })
+        if (err instanceof BulkActionPermissionError) return reply.code(403).send({ success: false, error: msg })
         fastify.log.error(
           { err, jobId: id },
           '[bulk-operations] rollback failed',
         )
-        if (msg.startsWith('Job not found')) {
-          return reply.code(404).send({ success: false, error: msg })
-        }
-        // Eligibility errors → 409 so the client can render a tailored message.
-        if (
-          msg.startsWith('Cannot rollback') ||
-          msg.startsWith('Job has already been rolled back') ||
-          msg.startsWith('Job is marked non-rollbackable') ||
-          msg.startsWith('Rollback not supported') ||
-          msg.startsWith('No SUCCEEDED items')
-        ) {
-          return reply.code(409).send({ success: false, error: msg })
-        }
+        return reply.code(500).send({ success: false, error: msg })
+      }
+    },
+  )
+
+  /**
+   * GET /api/bulk-operations/:id/retry-failed/preview
+   * HIST-3 — what Retry failed would run, before it runs: how many items the retry job runs on and, for a sample,
+   * each value now → new by the run's own rule. Writes nothing. Nothing to retry, or no price permission for a price
+   * run, answers 200 with `canRetry: false` and the reason.
+   */
+  fastify.get<{ Params: { id: string } }>(
+    '/bulk-operations/:id/retry-failed/preview',
+    async (request, reply) => {
+      try {
+        const preview = await bulkActionService.retryFailedPreview(request.params.id, permissionCheckerFor(request))
+        return reply.send({ success: true, preview })
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (msg.startsWith('Job not found')) return reply.code(404).send({ success: false, error: msg })
+        fastify.log.error({ err, jobId: request.params.id }, '[bulk-operations] retry preview failed')
         return reply.code(500).send({ success: false, error: msg })
       }
     },
@@ -445,7 +475,7 @@ const bulkOperationsRoutes: FastifyPluginAsync = async (fastify) => {
    * scope narrows to the polymorphic target IDs of items that
    * failed. The new job is created in PENDING; the caller should
    * POST /:newId/process to start it (matches the standard create
-   * → process flow).
+   * → process flow). A retry of a price run needs products.price.edit (403).
    */
   fastify.post<{ Params: { id: string } }>(
     '/bulk-operations/:id/retry-failed',
@@ -458,21 +488,22 @@ const bulkOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       }
       try {
         // The retry acts for the person who asked for it, not for whoever ran the original.
-        const job = await bulkActionService.retryFailedItems(id, bulkActorOf(request))
+        const job = await bulkActionService.retryFailedItems(id, bulkActorOf(request), permissionCheckerFor(request))
         return reply.code(201).send({ success: true, job })
       } catch (error) {
         const message =
           error instanceof Error ? error.message : String(error)
-        fastify.log.error(
-          { err: error, jobId: id },
-          '[bulk-operations] retry-failed failed',
-        )
         if (message.startsWith('Job not found')) {
           return reply.code(404).send({ success: false, error: message })
         }
         if (message.startsWith('No failed items')) {
           return reply.code(409).send({ success: false, error: message })
         }
+        if (statusOf(error) !== 500) return reply.code(statusOf(error)).send({ success: false, error: message })
+        fastify.log.error(
+          { err: error, jobId: id },
+          '[bulk-operations] retry-failed failed',
+        )
         return reply.code(500).send({ success: false, error: message })
       }
     },

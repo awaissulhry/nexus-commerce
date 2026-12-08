@@ -3,7 +3,8 @@
  * PostgreSQL with the production schema and the business-isolation policies (PGlite). No mocked query.
  *
  * Proven here: the preview names what goes back (each product's value now → the value the job replaced); a product
- * changed since the job wrote it refuses the undo; an unfinished, already undone, unsupported or empty job is refused
+ * changed since the job wrote it refuses the undo; a stock job is refused (HIST-3: stock moved since — count it
+ * instead); an unfinished, already undone, unsupported or empty job is refused
  * by name; the run is Nexus's bulk rollback (the product is put back, the job marked undone, a second undo refused); a
  * person without the rollback (or import) permission is refused; and (profiles on) another business's job is not found.
  * Run with business profiles off and with NEXUS_WORKSPACES_ENABLED=1.
@@ -65,6 +66,7 @@ beforeAll(async () => {
     ids.running = await job('P9 still running', { status: 'IN_PROGRESS' }, [])
     ids.undone = await job('P9 already undone', { rollbackJobId: 'rollback-1' }, [])
     ids.sync = await job('P9 listing sync', { actionType: 'LISTING_SYNC' }, [])
+    ids.stock = await job('P9 stock count', { actionType: 'INVENTORY_UPDATE' }, [{ productId: product.id, beforeState: { totalStock: 9 }, afterState: { totalStock: 7 } }])
     ids.empty = await job('P9 nothing succeeded', {}, [])
   })
   if (ON) {
@@ -94,7 +96,9 @@ describe('rollback-bulk-operation — a bulk job', () => {
     await inside(A, async () => {
       expect((await call({ jobId: ids.running })).error).toBe('Not undone: the bulk job "P9 still running" is in_progress; only a finished job can be undone.')
       expect((await call({ jobId: ids.undone })).error).toBe('Not undone: the bulk job "P9 already undone" was already undone (job rollback-1).')
-      expect((await call({ jobId: ids.sync })).error).toBe('Not undone: a LISTING_SYNC bulk job cannot be undone; price, stock, status and attribute changes can.')
+      expect((await call({ jobId: ids.sync })).error).toBe('Not undone: a LISTING_SYNC bulk job cannot be undone; price, status and attribute changes can.')
+      // HIST-3 — a stock job is never rolled back.
+      expect((await call({ jobId: ids.stock })).error).toBe('Not undone: the bulk job "P9 stock count" changed stock. Stock moved since — count it instead.')
       expect((await call({ jobId: ids.empty })).error).toBe('Not undone: the bulk job "P9 nothing succeeded" changed nothing that can be put back (no item succeeded).')
       expect((await call({ jobId: 'no-such-job' })).error).toBe('Job not found')
     })

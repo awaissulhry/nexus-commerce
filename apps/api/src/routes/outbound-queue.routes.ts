@@ -9,6 +9,7 @@
 import type { FastifyInstance } from 'fastify'
 import prisma from '../db.js'
 import { outboundSyncQueue, adsSyncQueue, addJobSafely } from '../lib/queue.js'
+import { withOutboundPriority } from '../services/sync-priority.js'
 import { adsSyncJobId, safeJobId } from '../lib/job-id.js'
 import { logger } from '../utils/logger.js'
 import { isHeldPriceRow } from '../services/pim/follower-price.js'
@@ -87,7 +88,7 @@ export default async function outboundQueueRoutes(fastify: FastifyInstance) {
             targetChannel: row.targetChannel,
             syncType: row.syncType,
           },
-          { jobId: safeJobId(row.channelListingId, row.syncType, 'retry', Date.now()) },
+          withOutboundPriority({ jobId: safeJobId(row.channelListingId, row.syncType, 'retry', Date.now()) }, row.syncType),
         )
       } else if (row.syncType?.startsWith('AD_')) {
         // B2 — ads rows carry no channelListingId, so the generic re-enqueue above skips them and
@@ -177,7 +178,7 @@ export default async function outboundQueueRoutes(fastify: FastifyInstance) {
               outboundSyncQueue,
               'sync-job',
               { queueId: r.id, productId: r.productId, channelListingId: r.channelListingId, targetChannel: r.targetChannel, syncType: r.syncType },
-              { jobId: safeJobId(r.channelListingId, r.syncType, 'retry', Date.now()) },
+              withOutboundPriority({ jobId: safeJobId(r.channelListingId, r.syncType, 'retry', Date.now()) }, r.syncType),
             )
           : r.syncType?.startsWith('AD_') // B2 — ads rows go on the ads queue
             ? adsSyncQueue.add('ads-sync', { queueId: r.id, syncType: r.syncType }, { jobId: safeJobId(adsSyncJobId(r.id), 'retry', Date.now()) }).catch(() => {})
