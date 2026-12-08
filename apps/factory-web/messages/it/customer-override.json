@@ -35,7 +35,8 @@
       "REVERSE": "La revoca della risposta di {customer} aspetta una seconda persona."
     },
     "openTask": "Apri in Approvazioni",
-    "evidence": "La loro mail: {name}"
+    "evidence": "La loro mail: {name}",
+    "evidenceLocked": "La loro mail: documento con prezzi — non puoi aprirlo"
   },
   "row": {
     "decidedFor": "Deciso da noi",

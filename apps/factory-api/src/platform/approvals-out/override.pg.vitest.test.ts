@@ -544,9 +544,9 @@ describe("owr-buildc-ns9f: the customer's mail or PDF kept with the yes we recor
     )
     return { id, version: 1 }
   }
-  /** The customer's mail as a file of a request (office only unless said). */
-  async function mailOf(requestId: string, shared: boolean = false): Promise<string> {
-    return (await storeGeneratedFile(world.h.files, system(), { companyId: world.w.companyId, recordType: 'ApprovalRequest', recordId: requestId, kind: 'DOCUMENT', originalName: NAME, contentType: 'application/pdf', body: PDF, ...(shared ? { visibility: ['OFFICE', 'PARTNER'], partyId: world.ids.a } : {}) })).id
+  /** The customer's mail as a file of a request (office only unless said; priced: it shows prices). */
+  async function mailOf(requestId: string, shared: boolean = false, priced: boolean = false): Promise<string> {
+    return (await storeGeneratedFile(world.h.files, system(), { companyId: world.w.companyId, recordType: 'ApprovalRequest', recordId: requestId, kind: 'DOCUMENT', originalName: NAME, contentType: 'application/pdf', body: PDF, ...(shared ? { visibility: ['OFFICE', 'PARTNER'], partyId: world.ids.a } : {}), ...(priced ? { priced: true } : {}) })).id
   }
   const evidenceOf = async (id: string) => (await one<{ evidence: string | null }>(`SELECT "evidenceFileId"::text AS evidence FROM "ApprovalRequest" WHERE id = $1`, [id])).evidence
   const audits = (requestId: string) => admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'approvalsOut.decideForParty' AND "recordId" = $1`, [requestId])
@@ -557,8 +557,9 @@ describe("owr-buildc-ns9f: the customer's mail or PDF kept with the yes we recor
     const other = await proofOf(order.lineId)
     const url = `/approvals-out/${proof.id}/decide-for-party`
     const body = { version: proof.version, decision: 'APPROVED', typedName: 'Marco Manager', reason: REASON, override: OWN }
-    // Another request's file, a file shared with the customer, an id that names no file: refused in words, nothing written.
-    for (const evidenceFileId of [await mailOf(other.id), await mailOf(proof.id, true), newId()]) {
+    // Another request's file, a file shared with the customer, an id that names no file, a priced file for a manager who sees no
+    // prices (the money wall, B-CP-014): refused in words, nothing written.
+    for (const evidenceFileId of [await mailOf(other.id), await mailOf(proof.id, true), newId(), await mailOf(proof.id, false, true)]) {
       const refused = await stepped(manager, url, { ...body, evidenceFileId }, 400)
       expect(refused.error.issues).toEqual([{ path: 'body/evidenceFileId', message: "Add the customer's mail or PDF to this request first, for the office only, and pick it here." }])
     }
@@ -567,11 +568,11 @@ describe("owr-buildc-ns9f: the customer's mail or PDF kept with the yes we recor
     const mail = await mailOf(proof.id)
     const done = await stepped(manager, url, { ...body, evidenceFileId: mail })
     expect(done.override).toEqual({ outcome: 'DONE', taskId: null, words: null })
-    expect(done.request.decidedForParty).toEqual({ byName: expect.any(String), reason: REASON, evidence: { fileId: mail, name: NAME } })
+    expect(done.request.decidedForParty).toEqual({ byName: expect.any(String), reason: REASON, evidence: { fileId: mail, name: NAME, locked: false } })
     expect(await evidenceOf(proof.id)).toBe(mail)
     expect((await audits(proof.id)).map((row) => row.after)).toEqual([expect.objectContaining({ decidedForPartyById: manager.id, evidenceFileId: mail })])
     // The office reads it again with the request; the customer's page never names it (hidden from the party).
-    expect((await as(manager.browser, 'GET', `/approvals-out/${proof.id}`)).request.decidedForParty.evidence).toEqual({ fileId: mail, name: NAME })
+    expect((await as(manager.browser, 'GET', `/approvals-out/${proof.id}`)).request.decidedForParty.evidence).toEqual({ fileId: mail, name: NAME, locked: false })
     const page = await as(alpha.browser, 'GET', `/portal/approvals/${proof.id}`)
     expect(JSON.stringify(page)).not.toContain(mail)
   })
@@ -584,6 +585,28 @@ describe("owr-buildc-ns9f: the customer's mail or PDF kept with the yes we recor
     expect(await evidenceOf(proof.id)).toBeNull()
   })
 
+  it('marked "shows prices" later, it reads LOCKED without its name for someone who sees no prices; the owner reads it', async () => {
+    const order = await world.addOrder(world.ids.a, 'EV5', '2026-11-13')
+    const proof = await proofOf(order.lineId)
+    const mail = await mailOf(proof.id)
+    await stepped(manager, `/approvals-out/${proof.id}/decide-for-party`, { version: proof.version, decision: 'APPROVED', typedName: 'Marco Manager', reason: REASON, override: OWN, evidenceFileId: mail })
+    await admin(`UPDATE "StoredFile" SET priced = true, version = version + 1 WHERE id = $1`, [mail])
+    expect((await as(manager.browser, 'GET', `/approvals-out/${proof.id}`)).request.decidedForParty.evidence).toEqual({ fileId: mail, name: '', locked: true })
+    expect((await as(owner.browser, 'GET', `/approvals-out/${proof.id}`)).request.decidedForParty.evidence).toEqual({ fileId: mail, name: NAME, locked: false })
+  })
+
+  it("an office-only file of an open request is never the customer's: not on its page, not to mark", async () => {
+    const order = await world.addOrder(world.ids.a, 'EV7', '2026-11-15')
+    const proof = await proofOf(order.lineId)
+    const mail = await mailOf(proof.id)
+    const shared = await mailOf(proof.id, true)
+    const page = await as(alpha.browser, 'GET', `/portal/approvals/${proof.id}`)
+    expect(page.files.map((file: Json) => file.id)).toEqual([shared])
+    const marked = await as(alpha.browser, 'POST', `/portal/approvals/${proof.id}/answer`, { decision: 'APPROVED_WITH_CHANGES', answer: 'Made-up: darker thread.', typedName: 'Paola Production', version: proof.version, markup: { fileId: mail, page: 1, shapes: [{ kind: 'arrow', from: { x: 0.2, y: 0.2 }, to: { x: 0.6, y: 0.5 } }], note: 'Made-up: here.' } }, 400)
+    expect(marked.error.issues).toEqual(expect.arrayContaining([{ path: 'body/markup/fileId', message: 'Mark one of the photos or files of this request.' }]))
+    expect(await requestRow(proof.id)).toMatchObject({ status: 'OPEN' })
+  })
+
   it('the database keeps it only with an answer the office recorded, and never puts it on afterwards', async () => {
     const order = await world.addOrder(world.ids.a, 'EV3', '2026-11-11')
     const open = await proofOf(order.lineId)
@@ -593,6 +616,32 @@ describe("owr-buildc-ns9f: the customer's mail or PDF kept with the yes we recor
     // Recorded without one: it never comes later (an answered request never changes).
     await stepped(manager, `/approvals-out/${open.id}/decide-for-party`, { version: open.version, decision: 'APPROVED', typedName: 'Marco Manager', reason: REASON, override: OWN })
     await expect(admin(`UPDATE "ApprovalRequest" SET "evidenceFileId" = $2, version = version + 1 WHERE id = $1`, [open.id, mail])).rejects.toThrow(/never changes again/)
+  })
+
+  it("the database refuses another request's file or one shared with the customer, past the app too", async () => {
+    const order = await world.addOrder(world.ids.a, 'EV6', '2026-11-14')
+    // An artwork (not the customer's own word: no OWN_WORD warning stands before the file's check), planted a minute ago.
+    const proof = { id: newId() }
+    const at = new Date(world.h.clock.now().getTime() - 60_000)
+    await admin(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdAt", "updatedAt", "createdById")
+       VALUES ($1, $2, $3, 'SalesOrderLine', $4, $5, 'ARTWORK', 'Made-up: please approve the artwork.', $6, $7, $7, $8)`,
+      [proof.id, world.ids.tenantId, world.w.companyId, order.lineId, world.ids.a, new Date(at.getTime() + 3 * 86_400_000), at, owner.id],
+    )
+    const other = await proofOf(order.lineId)
+    const answer = (fileId: string) =>
+      admin(
+        `UPDATE "ApprovalRequest" SET status = 'APPROVED', "answeredAt" = "createdAt" + interval '1 second', "typedName" = 'Marco Manager', "answerRequestId" = 'ns9f-db',
+                "decidedForPartyById" = $2, "decidedForPartyReason" = $3, "evidenceFileId" = $4, version = version + 1, "updatedAt" = now() WHERE id = $1`,
+        [proof.id, manager.id, REASON, fileId],
+      )
+    await expect(answer(await mailOf(other.id))).rejects.toThrow(/is a stored file of the request, for the office only/)
+    await expect(answer(await mailOf(proof.id, true))).rejects.toThrow(/is a stored file of the request, for the office only/)
+    expect(await requestRow(proof.id)).toMatchObject({ status: 'OPEN', decidedBy: null })
+    // Its own office-only file goes (the same write).
+    const mail = await mailOf(proof.id)
+    await answer(mail)
+    expect(await evidenceOf(proof.id)).toBe(mail)
   })
 
   it("with A's switch on, the mail rides on the second person's task (they read it first) and their yes keeps it", async () => {

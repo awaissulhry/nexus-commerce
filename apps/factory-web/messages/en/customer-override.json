@@ -35,7 +35,8 @@
       "REVERSE": "Reversing {customer}’s answer waits for a second person."
     },
     "openTask": "Open in Approvals",
-    "evidence": "Their mail: {name}"
+    "evidence": "Their mail: {name}",
+    "evidenceLocked": "Their mail: a priced document — you cannot open it"
   },
   "row": {
     "decidedFor": "Decided by us",

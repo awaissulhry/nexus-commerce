@@ -51,8 +51,9 @@ export const overrideRequestSchema = z.object({
     .object({
       byName: z.string().nullable(),
       reason: z.string(),
-      /** owr-buildc-ns9f: the customer's mail or PDF the answer was recorded from (office only); absent from an older API: none. */
-      evidence: z.object({ fileId: z.string(), name: z.string() }).nullable().optional(),
+      /** owr-buildc-ns9f: the customer's mail or PDF the answer was recorded from (office only); absent from an older API: none. `locked`:
+       *  it shows prices and the reader sees none (no name; it does not open). */
+      evidence: z.object({ fileId: z.string(), name: z.string(), locked: z.boolean().optional() }).nullable().optional(),
     })
     .nullable(),
   /** The customer's answer reversed: when, who of us, why (the customer reads it). */

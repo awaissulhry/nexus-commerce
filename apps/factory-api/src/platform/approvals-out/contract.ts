@@ -59,8 +59,9 @@ const officeRequestView = output({
   decidedForParty: output({
     byName: z.string().nullable(),
     reason: z.string(),
-    /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer was recorded from (office only); null: none kept. */
-    evidence: output({ fileId: id(), name: z.string() }).nullable(),
+    /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer was recorded from (office only); null: none kept. `locked`: it
+     *  shows prices and the reader sees none (B-CP-014): no name, it does not open. */
+    evidence: output({ fileId: id(), name: z.string(), locked: z.boolean() }).nullable(),
   }).nullable(),
   reversed: output({ at: instant(), byName: z.string().nullable(), reason: z.string() }).nullable(),
   override: output({ taskId: id(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),

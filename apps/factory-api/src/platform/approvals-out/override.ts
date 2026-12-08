@@ -6,6 +6,7 @@ import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // owr-buildc-ns9f: the money wall on the mail or PDF
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { userAgentOf } from '@nexus/factory-domain/links/evidence'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
@@ -102,12 +103,13 @@ async function reach(request: FastifyRequest, requestId: string): Promise<{ cont
  * of THIS request (record type ApprovalRequest), for the office only. Said in words before anything is asked or written; the
  * database checks it again (factory_approval_request_guard).
  */
-async function evidenceProblem(client: Client, requestId: string, fileId: string | null | undefined): Promise<string | null> {
+async function evidenceProblem(client: Client, actor: Actor, requestId: string, fileId: string | null | undefined): Promise<string | null> {
   if (fileId === null || fileId === undefined) return null
   if (!isUuid(fileId)) return EVIDENCE_WORDS
-  const file = await client.storedFile.findUnique({ where: { id: fileId }, select: { recordType: true, recordId: true, status: true, supersededAt: true, visibility: true } })
+  const file = await client.storedFile.findUnique({ where: { id: fileId }, select: { recordType: true, recordId: true, status: true, supersededAt: true, visibility: true, priced: true } })
   const officeOnly = file !== null && file.visibility.length === 1 && file.visibility[0] === 'OFFICE'
-  return file && file.recordType === RECORD && file.recordId === requestId && file.status === 'AVAILABLE' && file.supersededAt === null && officeOnly ? null : EVIDENCE_WORDS
+  // B-CP-014 (the money wall): a priced file is named only by someone who sees prices (else as an unknown id).
+  return file && file.recordType === RECORD && file.recordId === requestId && file.status === 'AVAILABLE' && file.supersededAt === null && officeOnly && mayOpenPriced(file, seesPrices(actor)) ? null : EVIDENCE_WORDS
 }
 
 /** The customer's second-person switch (its limits card; PortalSettings is the office's, its row id is the party's). */
@@ -165,7 +167,7 @@ const actSettings = (request: FastifyRequest, outcome: 'AT_ONCE' | 'SECOND_PERSO
 
 /** POST /approvals-out/:requestId/decide-for-party. */
 export async function decideForParty(request: FastifyRequest, requestId: string, body: DecideForBody, idempotencyKey?: string) {
-  const { context, row, adapter } = await reach(request, requestId)
+  const { context, actor, row, adapter } = await reach(request, requestId)
   const auth = officeAuthOf(request.server)
   requireStepUp(auth, request)
   const kind = row.kind as ApprovalKind
@@ -174,8 +176,8 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
   if (refusal) refuse(refusal, refusal.code === 'OWN_ASK' ? 'forbidden' : 'conflict')
   const problems = decideForPartyProblems({ kind, status, askedById: row.createdById }, { decision: body.decision, answer: body.answer, typedName: body.typedName, reason: body.reason }, context.actorId)
   // owr-buildc-ns9f: the customer's mail or PDF, when one is picked.
-  const evidence = await request.withClient((client) => evidenceProblem(client, row.id, body.evidenceFileId))
-  if (evidence) problems.push({ path: 'body/evidenceFileId', message: evidence })
+  const evidenceWords = await request.withClient((client) => evidenceProblem(client, actor, row.id, body.evidenceFileId))
+  if (evidenceWords) problems.push({ path: 'body/evidenceFileId', message: evidenceWords })
   if (problems.length > 0) throw fail(problems, 'The decision is not complete.')
   await notWaiting(request, row, body.version)
   // The record moved on (a newer revision, decided meanwhile): said in words before anything is asked or written.

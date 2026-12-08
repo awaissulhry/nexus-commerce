@@ -82,10 +82,18 @@ export async function lockRequest(tx: CommandTx, id: string, version?: number): 
   return row
 }
 
+/**
+ * owr-buildc-ns9f (no-stops § 3): the files of a request the party may read — shared with the portal or the APPROVAL link (the copies the
+ * office sent with the question). An office-only file of the request (the customer's own mail or PDF a decided-for answer was recorded
+ * from) is never theirs: the page is read in the tenant's system scope, so the rule is said here.
+ */
+export const PARTY_FILE = { visibility: { hasSome: ['PARTNER', 'LINK'] } } as const satisfies Prisma.StoredFileWhereInput
+export const sharedWithParty = (visibility: readonly string[]): boolean => visibility.includes('PARTNER') || visibility.includes('LINK')
+
 /** The request's files (the copies shared with the party), oldest first. */
 export async function filesOf(client: Client, requestId: string) {
   return client.storedFile.findMany({
-    where: { recordType: RECORD, recordId: requestId, status: 'AVAILABLE', supersededAt: null },
+    where: { recordType: RECORD, recordId: requestId, status: 'AVAILABLE', supersededAt: null, ...PARTY_FILE }, // owr-buildc-ns9f: never an office-only one
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: { id: true, originalName: true, contentType: true, sizeBytes: true, kind: true },
   })

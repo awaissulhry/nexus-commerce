@@ -433,6 +433,15 @@ function FactLine({ fact, customer, prefix, onOpen }: { readonly fact: OverrideF
     // owr-buildc-ns9f (no-stops § 3): the customer's own mail or PDF it was recorded from, one click from the yes (a dispute).
     if (!fact.evidence || !onOpen) return said
     const evidence = fact.evidence
+    // B-CP-014 (the money wall): it shows prices and the reader sees none — said, never opened, no name.
+    if (evidence.locked) {
+      return (
+        <>
+          {said}
+          <p className="fw-cov-text">{t('fact.evidenceLocked')}</p>
+        </>
+      )
+    }
     return (
       <>
         {said}

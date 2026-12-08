@@ -100,14 +100,17 @@ export function pickRequest<R extends Pick<OverrideRequest, 'status' | 'reversed
 // ---- what the part says about the request ---------------------------------------------------------------------------------------
 
 export type OverrideFact =
-  | { readonly kind: 'decidedFor'; readonly name: string | null; readonly reason: string; /* owr-buildc-ns9f: the customer's mail or PDF kept with it */ readonly evidence: { readonly fileId: string; readonly name: string } | null }
+  | { readonly kind: 'decidedFor'; readonly name: string | null; readonly reason: string; /* owr-buildc-ns9f: the customer's mail or PDF kept with it */ readonly evidence: { readonly fileId: string; readonly name: string; readonly locked: boolean } | null }
   | { readonly kind: 'reversed'; readonly name: string | null; readonly at: string; readonly reason: string }
   | { readonly kind: 'pending'; readonly act: 'DECIDE_FOR' | 'REVERSE'; readonly taskId: string }
 
 /** Decided by us for the customer, its answer reversed, an override waiting for a second person — in that order. */
 export function factsOf(request: Pick<OverrideRequest, 'decidedForParty' | 'reversed' | 'override'>): OverrideFact[] {
   const facts: OverrideFact[] = []
-  if (request.decidedForParty) facts.push({ kind: 'decidedFor', name: request.decidedForParty.byName, reason: request.decidedForParty.reason, evidence: request.decidedForParty.evidence ?? null })
+  if (request.decidedForParty) {
+    const evidence = request.decidedForParty.evidence ?? null // owr-buildc-ns9f
+    facts.push({ kind: 'decidedFor', name: request.decidedForParty.byName, reason: request.decidedForParty.reason, evidence: evidence ? { fileId: evidence.fileId, name: evidence.name, locked: evidence.locked === true } : null })
+  }
   if (request.reversed) facts.push({ kind: 'reversed', name: request.reversed.byName, at: request.reversed.at, reason: request.reversed.reason })
   if (request.override) facts.push({ kind: 'pending', act: request.override.act, taskId: request.override.taskId })
   return facts

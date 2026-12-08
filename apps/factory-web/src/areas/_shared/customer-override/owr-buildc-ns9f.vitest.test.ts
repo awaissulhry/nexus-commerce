@@ -23,9 +23,11 @@ describe('owr-buildc-ns9f: the customer’s mail or PDF with the yes we record',
 
   it('what was done names the kept mail (none from an older API, or when none was kept)', () => {
     const decided = (evidence: unknown) => factsOf({ decidedForParty: { byName: 'Made-up Person', reason: 'Made-up: by mail.', ...(evidence === undefined ? {} : { evidence }) } as never, reversed: null, override: null })
-    expect(decided(MAIL)).toEqual([{ kind: 'decidedFor', name: 'Made-up Person', reason: 'Made-up: by mail.', evidence: MAIL }])
+    expect(decided(MAIL)).toEqual([{ kind: 'decidedFor', name: 'Made-up Person', reason: 'Made-up: by mail.', evidence: { ...MAIL, locked: false } }])
     expect(decided(null)[0]).toMatchObject({ evidence: null })
     expect(decided(undefined)[0]).toMatchObject({ evidence: null })
+    // The money wall (B-CP-014): a priced mail for a reader who sees no prices comes locked, without its name.
+    expect(decided({ fileId: MAIL.fileId, name: '', locked: true })[0]).toMatchObject({ evidence: { fileId: MAIL.fileId, name: '', locked: true } })
   })
 
   it('the read takes the kept mail, and an older answer without it', () => {
@@ -52,12 +54,15 @@ describe('owr-buildc-ns9f: the customer’s mail or PDF with the yes we record',
     // "Their mail: <name>" opens it (a presigned link, the office's own read)
     expect(part).toContain("{t('fact.evidence', { name: evidence.name })}")
     expect(part).toContain("void evidenceLink(api, fileId).then((url) => window.open(url, '_blank', 'noopener'), () => undefined)")
+    // a locked (priced) mail is said, never opened
+    expect(part).toContain("if (evidence.locked) {")
+    expect(part).toContain("<p className=\"fw-cov-text\">{t('fact.evidenceLocked')}</p>")
   })
 
   it('the words, en + it', () => {
     for (const locale of ['en', 'it'] as const) {
       const w = words(locale)
-      for (const [group, key] of [['decide', 'evidence'], ['decide', 'evidenceHint'], ['decide', 'evidencePick'], ['decide', 'evidencePriced'], ['evidence', 'refused'], ['evidence', 'held'], ['evidence', 'failed'], ['fact', 'evidence']] as const) {
+      for (const [group, key] of [['decide', 'evidence'], ['decide', 'evidenceHint'], ['decide', 'evidencePick'], ['decide', 'evidencePriced'], ['evidence', 'refused'], ['evidence', 'held'], ['evidence', 'failed'], ['fact', 'evidence'], ['fact', 'evidenceLocked']] as const) {
         expect(w[group]?.[key]?.trim(), `${locale} ${group}.${key}`).toBeTruthy()
       }
     }
