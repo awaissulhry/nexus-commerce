@@ -36,23 +36,38 @@
  *     person, so a history lists the operation once.
  *   - `startDrafts: false` (the bulk page): a channel change on a product with no listing there is refused by name; no
  *     draft listing is started.
+ *
+ * SAFE-3 (Bulk Operations):
+ *   - a cap: one operation may queue at most `BULK_SAVE_MAX_LIVE_PUSHES` rows for live listings. The operation that
+ *     goes past it is refused whole (422 `LIVE_PUSH_CAP`, `nothingSaved: true`): a 500-family price change no longer
+ *     floods the channels' rate limits for an hour unseen.
+ *   - a rehearsal (`countProductBulkSaveReach`, `POST /api/products/bulk-save/reach`): the SAME operation runs through
+ *     the same writer, doors and cascades, its tally is read, and the whole transaction is rolled back on purpose. So
+ *     "reaches 1,180 live listings on 9 markets · 12 held · 3 refused" is the count the save itself would take, never a
+ *     second guess of it. Nothing is kept: no row, no audit, no `BulkOperation`; every after-commit effect (queue jobs,
+ *     events, cache and readiness refreshes) is dropped with the transaction (`lib/database-context.ts`).
  */
 import { randomUUID } from 'node:crypto'
 import prisma from '../../db.js'
-import { inDatabaseTransaction, inSavepoint } from '../../lib/database-context.js'
+import { activeDatabaseTransaction, inDatabaseTransaction, inSavepoint } from '../../lib/database-context.js'
 import { applyProductBulkEdits, ProductBulkError, type ProductBulkContext, type ProductBulkInput } from './bulk-edit.service.js'
 import { platformBatchGroup, UnsupportedPlatformBatch, writePlatformBatch } from './bulk-edit-platform-batch.js'
 import { EbayFamilyClearOperation } from './ebay-family-clear.js'
 import { ContentReceiptLedger } from '../pim/content-version-receipts.js'
 import { collectContentReceipts, readFinalContentPairs } from '../pim/content-version-receipt-capture.js'
 import { applyWithStamps, SHEET_SAVE_RESTARTS } from './sheet-stamp-door.js'
-import { addSends, countSendsInto, emptySends, type OutboundSends } from '../outbound-tally.js'
+import { addTally, countSendsInto, emptyTally, sendsOf, type OutboundSends, type OutboundTally } from '../outbound-tally.js'
 
 /** A 500-row fill of 2 languages is 1,000 units; anything far beyond a sheet's page is not a sheet operation. */
 export const BULK_SAVE_MAX_UNITS = 2_000
 export const BULK_SAVE_MAX_CHANGES = 10_000
 /** One operation may hold many rows; the row writer's own 60 s bound was set for one row. */
 const BULK_SAVE_TIMEOUT_MS = 120_000
+/**
+ * SAFE-3 — rows for live listings one operation may queue. Amazon sends price, quantity and content patches through one
+ * rate bucket per account, and eBay through one: past this many, the stock sends of the next hour wait behind it.
+ */
+export const BULK_SAVE_MAX_LIVE_PUSHES = 2_000
 
 export interface BulkSaveUnit extends ProductBulkInput {
   /** The client's name for this unit (row + destination); echoed back so the client needs no ordering contract. */
@@ -82,9 +97,17 @@ export interface BulkSaveResult {
   /** Units that were undone and answered with a refusal. */
   failed: number
   elapsedMs: number
-  /** SAFE-2 — what the saved units sent to the channels: queued · held · refused (and why). */
+  /** SAFE-2 — what the saved units sent to the channels: queued · held · refused (and why); SAFE-3 — on how many live listings and markets. */
   sends: OutboundSends
   units: BulkSaveUnitResult[]
+}
+
+/** SAFE-3 — what an operation WOULD do (`countProductBulkSaveReach`): the save's own answer, with nothing kept. */
+export interface BulkSaveReach extends BulkSaveResult {
+  rehearsal: true
+  /** `BULK_SAVE_MAX_LIVE_PUSHES`: the save of this operation is refused when `sends.queued` is above it. */
+  livePushCap: number
+  overCap: boolean
 }
 
 export class BulkSaveError extends Error {
@@ -139,18 +162,53 @@ function proveFactOwner(ledger: ContentReceiptLedger, unit: ProductBulkInput, bo
   ledger.ownerVerifiedAt({ kind: 'product', id: productId }, unit.expectedVersion)
 }
 
+/** SAFE-3 — the cap's refusal. The count stops at the first row past the cap, so the words say "more than". */
+function livePushCapError(): BulkSaveError {
+  const cap = BULK_SAVE_MAX_LIVE_PUSHES.toLocaleString('en-GB')
+  return new BulkSaveError(422, {
+    code: 'LIVE_PUSH_CAP',
+    error: `This change sends more than ${cap} updates to live listings. One change may send at most ${cap}. Nothing was saved. Split it into smaller changes.`,
+    livePushCap: BULK_SAVE_MAX_LIVE_PUSHES,
+    nothingSaved: true,
+  })
+}
+
+/** Thrown at the end of a rehearsal: it rolls the whole transaction back on purpose and carries the answers out. */
+class Rehearsal extends Error {
+  constructor(readonly units: BulkSaveUnitResult[]) { super('A rehearsal is rolled back on purpose.') }
+}
+
 /** The error a unit answers when the writer failed in a way it did not name (logged with the unit's key). */
 const UNEXPECTED = 'This row could not be saved. The other rows of this change were saved; try this row again.'
 
-export async function applyProductBulkSave(input: BulkSaveInput, callerContext: ProductBulkContext): Promise<BulkSaveResult> {
+export function applyProductBulkSave(input: BulkSaveInput, callerContext: ProductBulkContext): Promise<BulkSaveResult> {
+  return saveOrRehearse(input, callerContext, false)
+}
+
+/** SAFE-3 — run the operation, count what it reaches, keep nothing (see the header). The cap does not refuse it: it says so. */
+export async function countProductBulkSaveReach(input: BulkSaveInput, callerContext: ProductBulkContext): Promise<BulkSaveReach> {
+  // Inside a caller's transaction the operation would join it, and the rehearsal's throw could not roll its writes back.
+  if (activeDatabaseTransaction()) throw new Error('A reach count runs in its own transaction: it rolls that transaction back.')
+  const result = await saveOrRehearse(input, callerContext, true)
+  return { ...result, rehearsal: true, livePushCap: BULK_SAVE_MAX_LIVE_PUSHES, overCap: result.sends.queued > BULK_SAVE_MAX_LIVE_PUSHES }
+}
+
+async function saveOrRehearse(input: BulkSaveInput, callerContext: ProductBulkContext, rehearse: boolean): Promise<BulkSaveResult> {
   const t0 = Date.now()
   const operationId = input.operationId ?? randomUUID()
   const context: ProductBulkContext = { ...callerContext, operationId, ...(input.startDrafts !== undefined ? { startDrafts: input.startDrafts } : {}) }
-  let sends = emptySends()
-  const units = await inDatabaseTransaction(prisma, async () => {
+  let tally = emptyTally()
+  let markets = 0
+  /** A held unit's (or batch's) count joins the operation's; past the cap a save stops here and rolls back whole. */
+  const keep = (from: OutboundTally) => {
+    addTally(tally, from)
+    if (!rehearse && tally.queued > BULK_SAVE_MAX_LIVE_PUSHES) throw livePushCapError()
+  }
+  const run = () => inDatabaseTransaction(prisma, async () => {
     // Built inside the transaction: a restarted attempt starts from an empty list.
     const results: BulkSaveUnitResult[] = []
-    sends = emptySends()
+    tally = emptyTally()
+    markets = 0
     const familyOperation = new EbayFamilyClearOperation()
     const replyOwners = new Map<string, string>()
     // Each saved unit's content writes (built inside this attempt, so a restarted attempt starts with none).
@@ -160,8 +218,8 @@ export async function applyProductBulkSave(input: BulkSaveInput, callerContext: 
       // The no-clear path retains its existing independent set-write batch.
       const group = familyOperation.hasEffects ? [] : platformBatchGroup(input.units, index)
       if (group.length) {
-        const batchSends = emptySends()
-        const batch = await inSavepoint(() => countSendsInto(batchSends, async () => {
+        const batchTally = emptyTally()
+        const batch = await inSavepoint(() => countSendsInto(batchTally, async () => {
           let prepared: BulkSaveUnitResult[] | undefined
           await applyProductBulkEdits({ ...group[0], expectedVersion: undefined, changes: group.flatMap(unit => unit.changes) },
             { ...context, contentPerRow: true, ifMatch: undefined, formulaWriteToken: undefined, formulaCascade: false }, async plan => {
@@ -172,7 +230,7 @@ export async function applyProductBulkSave(input: BulkSaveInput, callerContext: 
           return prepared
         }))
         if ('value' in batch) {
-          addSends(sends, batchSends)
+          keep(batchTally)
           results.push(...batch.value)
           index += group.length - 1
           continue
@@ -189,26 +247,31 @@ export async function applyProductBulkSave(input: BulkSaveInput, callerContext: 
       const { key, ...unit } = input.units[index]
       results.push(await saveUnit(key, unit))
     }
+    // SAFE-3 — on how many markets the live listings are (one read, inside this transaction: a rehearsal sees them too).
+    markets = tally.live.size === 0 ? 0 : new Set((await prisma.channelListing.findMany({ where: { id: { in: [...tally.live] } }, select: { channel: true, marketplace: true } }))
+      .map(listing => `${listing.channel}:${listing.marketplace}`)).size
+    // A rehearsal has its count: roll everything back now (nothing below is needed to answer it).
+    if (rehearse) throw new Rehearsal(results)
     async function saveUnit(key: string, unit: ProductBulkInput): Promise<BulkSaveUnitResult> {
       const unitContext = { ...context, contentPerRow: true, ifMatch: undefined, formulaWriteToken: undefined, formulaCascade: false }
       // Each try of the unit (a stamped unit may try twice, `sheet-stamp-door.ts`) has its own family fork and ledger: kept
       // only when its savepoint held, so a refused try contributes nothing.
       let pendingFamily = familyOperation.fork()
       let ledger = new ContentReceiptLedger()
-      let unitSends = emptySends()
+      let unitTally = emptyTally()
       let tried = unit
       const outcome = await applyWithStamps(unit, unitContext, (attempt) => {
         pendingFamily = familyOperation.fork()
         ledger = new ContentReceiptLedger()
-        unitSends = emptySends()
+        unitTally = emptyTally()
         tried = attempt
-        return countSendsInto(unitSends, () => collectContentReceipts(ledger, () => applyProductBulkEdits(attempt, { ...unitContext, ebayFamilyOperation: pendingFamily })))
+        return countSendsInto(unitTally, () => collectContentReceipts(ledger, () => applyProductBulkEdits(attempt, { ...unitContext, ebayFamilyOperation: pendingFamily })))
       })
       if ('value' in outcome) {
         const body = outcome.value as Record<string, unknown>
         const result = { key, status: 200, body: outcome.writtenAt === undefined ? body : { ...body, writtenAt: outcome.writtenAt } }
         if (!unit.dryRun) {
-          addSends(sends, unitSends)
+          keep(unitTally)
           familyOperation.commit(pendingFamily)
           if (pendingFamily.answerListingId) replyOwners.set(key, pendingFamily.answerListingId)
           proveFactOwner(ledger, tried, result.body)
@@ -249,6 +312,9 @@ export async function applyProductBulkSave(input: BulkSaveInput, callerContext: 
     }
     return results
   }, { timeoutMs: BULK_SAVE_TIMEOUT_MS, memoReads: true, restarts: SHEET_SAVE_RESTARTS })
+  const units = rehearse
+    ? await run().then(() => { throw new Error('A rehearsal must roll back.') }, (error: unknown) => { if (error instanceof Rehearsal) return error.units; throw error })
+    : await run()
   const failed = units.filter(unit => unit.status >= 400).length
-  return { operationId, saved: units.length - failed, failed, elapsedMs: Date.now() - t0, sends, units }
+  return { operationId, saved: units.length - failed, failed, elapsedMs: Date.now() - t0, sends: sendsOf(tally, markets), units }
 }

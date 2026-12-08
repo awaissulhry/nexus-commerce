@@ -16,6 +16,10 @@ import type { GridDensityName } from '@/design-system/tokens/grid'
  * Verify in light and dark, at 1280 and 390 px: Columns ▾ names the view and its count; Rows ▾ names the filter on with
  * its count and a ✕ that clears it; Import is absent with its reason in ⋯; the row height control folds into ⋯ when
  * the bar is narrow. Keyboard: Tab reaches search, Columns, Rows, the row height, Customise and ⋯.
+ *
+ * DS-4 (2026-12-08): this sheet pages by family — the count reads "2 families · 5 rows", ⋯ offers Open all families ·
+ * Close all families, the family pager sits between the grid and the status strip, and the search is the server kind
+ * (it searches after typing stops; here it filters the two families in memory).
  */
 interface SampleRow { id: string; parentId: string | null; sku: string; name: string; price: number }
 
@@ -71,11 +75,12 @@ export function SheetSurfaceExample() {
         retry={noop}
         columns={columns}
         toolbar={{
-          visible: rows.length, total: ROWS.length, selected: 0, search, onSearch: setSearch, onReload: noop,
+          visible: rows.length, total: ROWS.length, selected: 0, search, onSearch: setSearch, searchMode: 'server', onReload: noop,
           absent: [{ control: 'import', reason: 'Import a file on Catalog transfer' }],
         }}
         saveStatus={saveStatus}
         status={{ rows: rows.length }}
+        pager={{ page: 1, pageCount: 1, pageSize: 25, families: new Set(rows.map((r) => r.parentId ?? r.id)).size, onPage: noop, onPageSize: noop }}
         chips={{ list: CHIPS.filter((c) => isViewChipVisible(c, activeChip)), activeId: activeChip, onToggle: setActiveChip }}
         languagesView={false}
         footerNote={<GridSheetNote kind="hint">{SHEET_SHORTCUT_HINT}</GridSheetNote>}

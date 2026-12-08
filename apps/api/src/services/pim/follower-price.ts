@@ -118,7 +118,7 @@ export const priceRowsReplacedBy = (listingIds: readonly string[]) => ({
 /** The sentence on a replaced row (the channel price door's own). */
 export const REPLACED_PRICE_MESSAGE = 'Replaced by a newer price change for this listing'
 /** Is this queue row a held price change? */
-export const isHeldPriceRow =(row: { syncType: string | null; syncStatus: string | null; errorCode: string | null }) =>
+export const isHeldPriceRow = (row: { syncType: string | null; syncStatus: string | null; errorCode: string | null }) =>
   row.syncType === 'PRICE_UPDATE' && row.syncStatus === 'SKIPPED' && (HELD_PRICE_CODES as readonly string[]).includes(row.errorCode ?? '')
 
 /**

@@ -7,6 +7,7 @@ import type { SavedGridView } from '../hooks/useGridViews'
 import type { GridSheetStatusProps } from '../hosts/GridSheet'
 import type { NexusGridProps } from '../NexusGrid'
 import type { GridViewPreset } from '../views/presets'
+import type { SheetFamilyPagerProps } from './SheetFamilyPager'
 import type { SheetToolbarProps } from './SheetToolbar'
 import type { SheetSaveStatusStore } from './sheetSaveStatusStore'
 import type { ViewChip } from './viewChips'
@@ -63,7 +64,7 @@ type CommonToolbarProps = 'views' | 'presets' | 'activePresetId' | 'languagesVie
   | 'viewsEmptyLabel' | 'onSaveCurrentView' | 'onUpdateCurrentView' | 'describeView'
   | 'chips' | 'activeChipId' | 'onChipToggle' | 'density' | 'onDensity'
   | 'activeCount' | 'myLayout' | 'myLayoutActive' | 'onApplyMyLayout' | 'narrowToMatches' | 'onNarrowToMatches'
-  | 'saveStatus'
+  | 'saveStatus' | 'families'
 
 /**
  * Contract C1 (Bulk operations, 2026-12-08). A host (the product studio's Shared product and channel adapters, the
@@ -101,6 +102,12 @@ export interface SheetSurfaceModel<Row, Page> {
   /** Rendered inside the status strip BEFORE the note slot — the channel scope's cross-channel notice sat there. */
   footerLead?: ReactNode
   footerExtra?: ReactNode
+  /**
+   * A sheet that pages by family (Bulk operations DS-4): the family pager, its own bar between the grid and the status
+   * strip, held while a save is on its way. With it the toolbar counts the families on screen and ⋯ can open or close
+   * them all. The studio's one-family sheet has none.
+   */
+  pager?: SheetFamilyPagerProps
   notice?: ReactNode
   grid: Omit<NexusGridProps<Row>, 'fill' | 'rows' | 'treeData' | 'groupHeaderHeight'>
   gridOverlay?: ReactNode

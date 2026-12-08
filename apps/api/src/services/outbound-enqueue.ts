@@ -31,6 +31,7 @@ import { liveChannelSku, type ChannelSkuListing } from './listings/channel-sku.p
 // P1.3 — the claim check and the one way to create a queue row live in outbound-rows.ts (no queue import).
 export { reserveSharedCoordinates, createOutboundRow, createOutboundRows, createOutboundRowsAndReturn, type BlockedCoordinate } from './outbound-rows.js'
 import { noteCreatedRows } from './outbound-tally.js'
+import { outboundJobPriority } from './outbound-job-priority.js'
 
 /**
  * Capture before deletion: Listings Items is keyed by seller SKU, never ASIN.
@@ -247,7 +248,7 @@ export async function dispatchCommittedDelistRows(
   }
 }
 
-/** Fire an instant-lane job per entry; delay = max(0, holdUntil − now). */
+/** Fire an instant-lane job per entry; delay = max(0, holdUntil − now); price and text pushes after stock (above). */
 export async function fireOutboundJobs(
   entries: OutboundJobEntry[],
   opts?: { source?: string },
@@ -267,6 +268,8 @@ export async function fireOutboundJobs(
         {
           delay: Math.max(0, (e.holdUntil?.getTime() ?? now) - now),
           jobId: e.id,
+          // SAFE-3 — a price or text push waits for the stock pushes (`outbound-job-priority.ts`).
+          ...(outboundJobPriority(e.syncType) !== undefined ? { priority: outboundJobPriority(e.syncType) } : {}),
         },
       )
     } catch (err) {

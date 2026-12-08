@@ -116,6 +116,68 @@ export function countEbayReviseCall(itemId: string, now: number = Date.now()): n
 // them and sent them down the listings path, which cannot deliver an ads write.
 const AD_SYNC_TYPES = AD_SYNC_TYPE_LIST;
 
+/** What the cron's dispatch reads with each row (P1.4 — the Shopify native lane reads the listing's mapping). */
+const TICK_ROW_INCLUDE = { product: true, channelListing: true } as const
+
+/**
+ * SAFE-3 (Bulk Operations) — the rows one cron tick sends, stock first.
+ *
+ * Every row a bulk save queues for a master price or a shared text (and its stock edits) leaves through this tick, not
+ * through BullMQ (inside a caller's transaction the cascades add no job). The tick took the OLDEST rows, so a 2,000-row
+ * price change filled the next ten ticks and a sale's stock row made after it waited behind it: overselling on FBM and
+ * eBay. Now each tick takes the ready QUANTITY_UPDATE rows first (oldest first), then the rest oldest first.
+ *
+ * Rule (lead, 2026-12-08): a quantity row never goes ahead of an OLDER ready row of the SAME listing — a create, a
+ * publish, a full sync or a price queued before it is sent first (a quantity push to a listing that is not there yet
+ * fails). Such a quantity row keeps its place in the oldest-first part. "Ready" is what the tick could send now:
+ * PENDING, not an ads row, hold passed.
+ */
+export async function pendingRowsForTick(now: Date, take: number) {
+  const ready = {
+    syncStatus: 'PENDING' as const,
+    syncType: { notIn: [...AD_SYNC_TYPES] },
+    OR: [{ holdUntil: null }, { holdUntil: { lte: now } }],
+  };
+  const isQuantity = (row: { syncType: string }) => row.syncType === 'QUANTITY_UPDATE';
+  const at = (date: Date | null | undefined) => (date instanceof Date ? date.getTime() : 0);
+  // 1. The oldest ready rows, as before. Every row older than one of them is among them.
+  const window = await prisma.outboundSyncQueue.findMany({ where: ready, include: TICK_ROW_INCLUDE, orderBy: { createdAt: 'asc' }, take });
+  // 2. A full window may leave newer ready stock rows out: they are read too. (A window that is not full holds every
+  //    ready row already.) Each read is narrowed again here, so it keeps only what it asked for.
+  const inWindow = new Set(window.map((row) => row.id));
+  const extra = window.length < take ? [] : (await prisma.outboundSyncQueue.findMany({
+    where: { ...ready, syncType: 'QUANTITY_UPDATE', id: { notIn: [...inWindow] } },
+    include: TICK_ROW_INCLUDE,
+    orderBy: { createdAt: 'asc' },
+    take,
+  })).filter((row) => isQuantity(row) && !inWindow.has(row.id));
+  // 3. The oldest other ready row of each listing: from the window, and (for a stock row read in step 2) from the table.
+  const oldestOther = new Map<string, number>();
+  const noteOther = (row: { channelListingId: string | null; syncType: string; createdAt: Date }) => {
+    if (!row.channelListingId || isQuantity(row) || AD_SYNC_TYPES.includes(row.syncType as never)) return;
+    const seen = oldestOther.get(row.channelListingId);
+    if (seen === undefined || at(row.createdAt) < seen) oldestOther.set(row.channelListingId, at(row.createdAt));
+  };
+  for (const row of window) noteOther(row);
+  const extraListings = [...new Set(extra.flatMap((row) => (row.channelListingId ? [row.channelListingId] : [])))];
+  if (extraListings.length) {
+    const others = await prisma.outboundSyncQueue.findMany({
+      where: { ...ready, syncType: { notIn: [...AD_SYNC_TYPES, 'QUANTITY_UPDATE'] }, channelListingId: { in: extraListings } },
+      select: { channelListingId: true, syncType: true, createdAt: true },
+    });
+    for (const row of others) noteOther(row);
+  }
+  // 4. Stock rows first, oldest first — but not one with an older other row of its listing (a same-moment one counts as
+  //    older: the old order between the two was not defined). Then the window's other rows, oldest first.
+  const first = [...window, ...extra].filter((row) => {
+    if (!isQuantity(row)) return false;
+    const older = row.channelListingId ? oldestOther.get(row.channelListingId) : undefined;
+    return older === undefined || older > at(row.createdAt);
+  }).sort((a, b) => at(a.createdAt) - at(b.createdAt));
+  const sentFirst = new Set(first.map((row) => row.id));
+  return [...first, ...window.filter((row) => !sentFirst.has(row.id))].slice(0, take);
+}
+
 // ── RT.0 — failure disposition (cron drain path) ────────────────────────────
 // The old handleSyncFailure burned the 3-attempt budget in 2s/4s/8s — inside a
 // single 10-minute circuit-open episode every attempt fails and the row goes
@@ -1080,23 +1142,9 @@ export class OutboundSyncService {
       // delay was the only thing deferring processing. This filter
       // mirrors outbound-sync-phase9.service.ts:332's getReadyItems().
       const now = new Date();
-      const pendingItems = await prisma.outboundSyncQueue.findMany({
-        where: {
-          syncStatus: "PENDING",
-          syncType: { notIn: [...AD_SYNC_TYPES] },
-          OR: [{ holdUntil: null }, { holdUntil: { lte: now } }],
-        },
-        include: {
-          product: true,
-          channelListing: true, // P1.4 — the Shopify native lane reads the listing's mapping
-        },
-        orderBy: {
-          createdAt: "asc",
-        },
-        // P1.3 — the 1-minute backup loop takes the oldest N rows per tick (it read every pending row,
-        // which after an outage or a bulk edit could be tens of thousands in one tick).
-        take: Math.max(1, Number(process.env.NEXUS_OUTBOUND_BACKUP_BATCH) || 200),
-      });
+      // P1.3 — the 1-minute backup loop takes N rows per tick (it read every pending row, which after an outage or a
+      // bulk edit could be tens of thousands in one tick). SAFE-3 — stock rows first (`pendingRowsForTick`).
+      const pendingItems = await pendingRowsForTick(now, Math.max(1, Number(process.env.NEXUS_OUTBOUND_BACKUP_BATCH) || 200));
 
       console.log(`Processing ${pendingItems.length} pending syncs`);
 
