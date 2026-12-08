@@ -82,7 +82,7 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
           tone="info"
           title={t('banner.draft', { version: hand.draft.kpiVersion })}
           action={
-            <span className="fw-kpi-actions">
+            <span className="fw-kpilib-actions">
               <Button size="sm" heldReason={held ?? undefined} onClick={() => actions?.onEditDraft?.()}>
                 {t('banner.editDraft')}
               </Button>
@@ -129,11 +129,11 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
     return (
       <li key={name}>
         {href ? (
-          <Link className="fw-kpi-link" href={`${model.prefix}${href}`}>
+          <Link className="fw-kpilib-link" href={`${model.prefix}${href}`}>
             {label}
           </Link>
         ) : (
-          <span className={recordWordKey(name) ? undefined : 'fw-kpi-code'}>{label}</span>
+          <span className={recordWordKey(name) ? undefined : 'fw-kpilib-code'}>{label}</span>
         )}
       </li>
     )
@@ -146,18 +146,18 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
   }))
 
   return (
-    <div className="fw-kpi-stack">
+    <div className="fw-kpilib-stack">
       {banners}
-      <div className="fw-kpi-split">
+      <div className="fw-kpilib-split">
         <Card padded>
-          <section className="fw-kpi-card" aria-labelledby="fw-kpi-words">
-            <h2 id="fw-kpi-words" className="fw-kpi-h">
+          <section className="fw-kpilib-card" aria-labelledby="fw-kpilib-words">
+            <h2 id="fw-kpilib-words" className="fw-kpilib-h">
               <BookOpenText size={16} aria-hidden /> {t('words.title')}
             </h2>
-            <p className="fw-kpi-text">{words.definition}</p>
-            <div className="fw-kpi-head">
-              <h3 className="fw-kpi-h3">{t('words.formula')}</h3>
-              <p className="fw-kpi-formula">{words.formula}</p>
+            <p className="fw-kpilib-text">{words.definition}</p>
+            <div className="fw-kpilib-head">
+              <h3 className="fw-kpilib-h3">{t('words.formula')}</h3>
+              <p className="fw-kpilib-formula">{words.formula}</p>
             </div>
             <KeyValue
               columns={2}
@@ -171,14 +171,14 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
                   value: record.calculation ? t(`periodKind.${record.calculation.period}`) : t('words.noCalculation'),
                   hint: record.calculation ? t(`calc.${record.calculation.kind}`) : undefined,
                 },
-                { label: t('words.records'), value: sourceItems.length > 0 ? <ul className="fw-kpi-list">{sourceItems}</ul> : t('words.none') },
+                { label: t('words.records'), value: sourceItems.length > 0 ? <ul className="fw-kpilib-list">{sourceItems}</ul> : t('words.none') },
                 {
                   label: t('words.facts'),
                   value:
                     factWords.length > 0 ? (
-                      <ul className="fw-kpi-list">
+                      <ul className="fw-kpilib-list">
                         {facts.map((key, index) => (
-                          <li key={key} className={isKnownMeasure(key) ? undefined : 'fw-kpi-code'}>
+                          <li key={key} className={isKnownMeasure(key) ? undefined : 'fw-kpilib-code'}>
                             {factWords[index]}
                             {!isKnownMeasure(key) && ` · ${t('words.notBuilt')}`}
                           </li>
@@ -190,9 +190,9 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
                 },
               ]}
             />
-            <p className="fw-kpi-muted">{t('words.periodRules')}</p>
+            <p className="fw-kpilib-muted">{t('words.periodRules')}</p>
             {version && (
-              <p className="fw-kpi-muted">
+              <p className="fw-kpilib-muted">
                 {t('words.version', { version: version.kpiVersion, state: t(`state.${version.state}`) })}
                 {version.activatedAt ? ` · ${t('words.since', { day: formatDate(version.activatedAt, { locale }) })}` : ''}
               </p>
@@ -201,9 +201,9 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
         </Card>
 
         <Card padded>
-          <section className="fw-kpi-card" aria-labelledby="fw-kpi-now">
-            <div className="fw-kpi-row fw-kpi-row--between">
-              <h2 id="fw-kpi-now" className="fw-kpi-h">
+          <section className="fw-kpilib-card" aria-labelledby="fw-kpilib-now">
+            <div className="fw-kpilib-row fw-kpilib-row--between">
+              <h2 id="fw-kpilib-now" className="fw-kpilib-h">
                 <Gauge size={16} aria-hidden /> {t('now.title')}
               </h2>
               {record.calculation && kind && (
@@ -223,11 +223,13 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
                 {
                   label: current ? periodText(current, t, locale) : t('now.current'),
                   value: text ?? problemText(problem ?? { key: 'problem.NO_VALUE' }, t),
+                  // gh-b-33 (V02-P08): a value that says its problem ("Not built yet: the figures come with the next rebuild") is not
+                  // said again under it ("Not built yet").
                   hint: value.asOf ? (
                     <>
                       {t('now.asOf')} <AsOf at={value.asOf} now={model.now} />
                     </>
-                  ) : (
+                  ) : problem ? undefined : (
                     t('now.neverBuilt')
                   ),
                   ...(change ? { delta: { value: change, tone: 'neutral' as const } } : {}),
@@ -235,12 +237,14 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
                 },
               ]}
             />
-            {value.stale && <p className="fw-kpi-muted">{t('now.stale')}</p>}
-            {value.live && <p className="fw-kpi-muted">{t('now.live')}</p>}
-            {value.missingDays > 0 && <p className="fw-kpi-muted">{t('now.missingDays', { count: value.missingDays })}</p>}
-            {value.converted.length > 0 && <p className="fw-kpi-muted">{t('now.converted', { currencies: value.converted.join(', ') })}</p>}
+            {value.stale && <p className="fw-kpilib-muted">{t('now.stale')}</p>}
+            {value.live && <p className="fw-kpilib-muted">{t('now.live')}</p>}
+            {/* gh-b-33 (V02-P08): nothing built yet says so above; the days not built (the API counts them over the 12 periods it
+                reads: "341 days of the period") only beside a value. */}
+            {value.missingDays > 0 && problem?.key !== 'problem.NOT_BUILT' && <p className="fw-kpilib-muted">{t('now.missingDays', { count: value.missingDays })}</p>}
+            {value.converted.length > 0 && <p className="fw-kpilib-muted">{t('now.converted', { currencies: value.converted.join(', ') })}</p>}
             {periods.length > 1 && !problem && (
-              <div className="fw-kpi-spark">
+              <div className="fw-kpilib-spark">
                 <Sparkline
                   fluid
                   height={48}
@@ -251,7 +255,7 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
                   emptyLabel={t('now.sparkEmpty')}
                   domain={unit === 'PERCENT' || spark.every((n) => n === null || n >= 0) ? [0, null] : undefined}
                 />
-                <span className="fw-kpi-muted">{t('now.sparkCaption', { count: periods.length })}</span>
+                <span className="fw-kpilib-muted">{t('now.sparkCaption', { count: periods.length })}</span>
               </div>
             )}
             {periods.length > 0 && !problem && <SummaryTable label={t('now.tableLabel')} columns={[t('now.colPeriod'), t('now.colValue')]} rows={tableRows} align={['left', 'right']} density="compact" />}
@@ -262,9 +266,9 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
                 </Link>
               </Button>
             ) : record.calculation?.drill ? (
-              <p className="fw-kpi-muted">{t('now.noRecordsPage')}</p>
+              <p className="fw-kpilib-muted">{t('now.noRecordsPage')}</p>
             ) : null}
-            {valueNumber(unit, value.value) !== null && unit === 'MONEY' && value.currency && <p className="fw-kpi-muted">{t('now.currency', { currency: value.currency })}</p>}
+            {valueNumber(unit, value.value) !== null && unit === 'MONEY' && value.currency && <p className="fw-kpilib-muted">{t('now.currency', { currency: value.currency })}</p>}
           </section>
         </Card>
       </div>

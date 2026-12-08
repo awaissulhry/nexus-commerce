@@ -414,7 +414,8 @@ export const listLots = (api: ApiClient, query: LotQuery, signal?: AbortSignal) 
 const lotRecordSchema = z.object({
   lot: lotRowSchema,
   stock: z.array(z.object({ location: named, onHand: z.string(), held: z.string(), hides: z.number() })),
-  hides: z.object({ inStock: z.number(), consumed: z.number(), scrapped: z.number() }),
+  // owr-s5-gh-walk2-hides (walk 2 E27): by place — a hide issued to a work order and not used up is at a work order, not in stock.
+  hides: z.object({ inStock: z.number(), atWorkOrder: z.number().default(0), consumed: z.number(), scrapped: z.number() }),
   trace: z.object({
     backward: z.object({
       supplier: named.nullable(),

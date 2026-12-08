@@ -135,7 +135,9 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
     const NumberCell = ({ data }: ICellRendererParams<ChangeRow>) =>
       data ? (
         <span className="fw-chg-cell">
-          <Link className="fw-chg-link fw-chg-code" href={hrefOf(model.prefix, data)}>
+          {/* owr-gh-s2-s4v-products (visual review V10-P02#2): a floor request with no number yet wraps to two lines ("From the floor" /
+              "(no number yet)"), so its meaning is not cut to "From the floor (n…" */}
+          <Link className={`fw-chg-link fw-chg-code${data.number ? '' : ' fw-chg-wrap'}`} href={hrefOf(model.prefix, data)}>
             {say(numberPhrase(data))}
           </Link>
         </span>

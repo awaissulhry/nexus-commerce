@@ -6,7 +6,7 @@ import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { Banner, Card, EmptyState, Field as DsField, Menu } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, InfoTip, Input, Pill, SegmentedControl, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
-import { AsOf, CellSaveMark, Listbox } from '../../../../lib/i18n/ds-parts'
+import { CellSaveMark, Listbox, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -209,7 +209,7 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
         if (!data) return null
         return (
           <span className="fw-flds-cell">
-            <span className={data.status === 'ARCHIVED' ? 'fw-flds-words off' : 'fw-flds-words'}>{typeof value === 'string' ? value : ''}</span>
+            <span className={data.status === 'ARCHIVED' ? 'fw-flds-words two off' : 'fw-flds-words two'}>{typeof value === 'string' ? value : ''}</span>
             <Saved id={data.id} cell={cell} />
           </span>
         )
@@ -252,11 +252,11 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
       }
     const editable = (): Partial<ColDef<EditorField>> =>
       can ? { editable: (params) => params.data?.status === 'ACTIVE', cellEditor: 'agTextCellEditor', cellEditorParams: { maxLength: 80 } } : {}
-    const label = (cell: 'labelIt' | 'labelEn', headerName: string): ColDef<EditorField> => ({
+    const label = (cell: 'labelIt' | 'labelEn', headerName: string, minWidth = 140): ColDef<EditorField> => ({
       colId: cell,
       headerName,
       field: cell,
-      minWidth: 140,
+      minWidth,
       flex: 1.4,
       ...editable(),
       cellRenderer: LabelCell(cell),
@@ -280,12 +280,17 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
         return cellKeys(() => latest.current.actions?.onCell?.(data, cell, !data[cell]))(params)
       },
     })
+    // gh-b-32 (V01-P14): the labels and "Visible to" take two lines in the row ("Soprannome del pilota" is 139 px, "People who
+    // may read personal data" 221 px in Inter 13 px); the key is one word, so it gets its room: "rider_nickname" is 14 mono letters,
+    // 110 px + 28 px of cell padding (it was cut at 110). Label (EN) and For give those 30 px back: "Rider nickname" 95 px, its
+    // head "Etichetta (EN)" 73 px + 50 px for padding and the menu, "Every customer" 97 px. The section wraps too ("Campi
+    // personalizzati" 129 px).
     return [
       label('labelIt', t('col.labelIt')),
-      label('labelEn', t('col.labelEn')),
-      { colId: 'code', headerName: t('col.code'), field: 'code', minWidth: 110, flex: 1, cellRenderer: ({ data }: ICellRendererParams<EditorField>) => (data ? <span className="fw-flds-code">{data.code}</span> : null), suppressKeyboardEvent: cellKeys() },
+      label('labelEn', t('col.labelEn'), 125),
+      { colId: 'code', headerName: t('col.code'), field: 'code', minWidth: 140, flex: 1, cellRenderer: ({ data }: ICellRendererParams<EditorField>) => (data ? <span className="fw-flds-code">{data.code}</span> : null), suppressKeyboardEvent: cellKeys() },
       { colId: 'type', headerName: t('col.type'), field: 'type', minWidth: 140, flex: 1.2, cellRenderer: TypeCell, suppressKeyboardEvent: cellKeys() },
-      { colId: 'section', headerName: t('col.section'), field: 'section', minWidth: 110, flex: 1, valueFormatter: (params) => (typeof params.value === 'string' ? (sectionText(params.value) ?? t('section.custom')) : ''), suppressKeyboardEvent: cellKeys() },
+      { colId: 'section', headerName: t('col.section'), field: 'section', minWidth: 110, flex: 1, wrapText: true, valueFormatter: (params) => (typeof params.value === 'string' ? (sectionText(params.value) ?? t('section.custom')) : ''), suppressKeyboardEvent: cellKeys() },
       switchColumn('required', t('col.required')),
       {
         colId: 'audience',
@@ -296,7 +301,7 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
         cellRenderer: ({ data }: ICellRendererParams<EditorField>) =>
           data ? (
             <span className="fw-flds-cell">
-              <span className="fw-flds-words">{t(`audience.${data.audience}`)}</span>
+              <span className="fw-flds-words two">{t(`audience.${data.audience}`)}</span>
               {data.grain && <Tag tone="info">{t(`grain.${data.grain}`)}</Tag>}
             </span>
           ) : null,
@@ -309,7 +314,7 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
             {
               colId: 'customer',
               headerName: t('col.customer'),
-              minWidth: 140,
+              minWidth: 125,
               flex: 1.1,
               valueGetter: ({ data }: { data?: EditorField }) => (data ? t(customerLineOf(data).key, customerLineOf(data).params) : ''),
               cellRenderer: ({ data }: ICellRendererParams<EditorField>) => {
@@ -392,7 +397,7 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
     <div className="fw-flds">
       <div className="fw-flds-band" role="group" aria-label={t('band.label')}>
         <div className="fw-flds-actions">
-          {model.readAt ? <AsOf at={model.readAt} now={model.now} /> : <span className="fw-flds-muted">{t('band.reading')}</span>}
+          {model.readAt ? <UpdatedAsOf at={model.readAt} now={model.now} /> : <span className="fw-flds-muted">{t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </div>
         <div className="fw-flds-actions">

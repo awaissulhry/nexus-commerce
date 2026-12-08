@@ -99,9 +99,11 @@ export function QueueList({ model, actions, filtered, selected, onSelected }: { 
     return [
       { colId: 'kind', headerName: t('col.kind'), minWidth: 170, flex: 0.8, cellRenderer: Kind, valueGetter: (params) => (params.data ? t(`kind.${params.data.kind}`) : '') },
       ...(site ? [site] : []),
-      { colId: 'line', headerName: t('col.line'), minWidth: 110, flex: 0.6, cellRenderer: Line, valueGetter: (params) => params.data?.line?.code ?? '' },
+      // owr-gh-s2-s4v-products (visual review V11-P16#2): "Work order / bundle / operation" is read whole — its header wraps to two lines
+      // and the column takes 10 px from Line (110 → 100: "L1" / "Line 1 (A1)" fit); the sum of the widths stays as it was
+      { colId: 'line', headerName: t('col.line'), minWidth: 100, flex: 0.6, cellRenderer: Line, valueGetter: (params) => params.data?.line?.code ?? '' },
       { colId: 'date', headerName: t('col.date'), minWidth: 110, flex: 0.5, cellRenderer: Date, valueGetter: (params) => params.data?.workDate ?? '' },
-      { colId: 'work', headerName: t('col.work'), minWidth: 170, flex: 1, cellRenderer: Work, valueGetter: (params) => params.data?.workOrder?.number ?? '' },
+      { colId: 'work', headerName: t('col.work'), minWidth: 180, flex: 1, wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: Work, valueGetter: (params) => params.data?.workOrder?.number ?? '' },
       { colId: 'what', headerName: t('col.what'), minWidth: 220, flex: 1.4, cellRenderer: What, sortable: false },
       { colId: 'age', headerName: t('col.age'), minWidth: 104, flex: 0.4, cellRenderer: Age, valueGetter: (params) => params.data?.ageMinutes ?? 0, tooltipValueGetter: (params) => (params.data ? say(t, agePhrase(params.data.ageMinutes)) : '') },
       actionsColumn<InboxItem>({

@@ -66,7 +66,7 @@ import { timedEvent } from './timed-event'
 import { closeForTakeOver, TAKE_OVER_ACTION, takeOverAudit, takeOverFactsOf } from './take-over'
 // owr-s5-ov-c3 (C22): "B-1 runs: pause it and start this?" — the running one paused first, in the act's command.
 import { pauseForSwitch } from './switch'
-import { employeesOf, openCandidates, readByClient, readMembers, readOperationRows, readRow, readBundlesRows, type TimingScanRow } from './store'
+import { employeesOf, openCandidates, openCandidatesOfWorkers, readByClient, readMembers, readOperationRows, readRow, readBundlesRows, type TimingScanRow } from './store'
 
 /**
  * Operation timing on the tablet (B-W2b-40; MES-087 start, MES-088 pause with a reason, MES-089 resume, MES-091 hand back,
@@ -252,6 +252,25 @@ export async function openWorkOf(db: Parameters<typeof openCandidates>[0], siteI
   const wanted = new Set(candidates.map((entry) => `${entry.bundleId}|${entry.workOrderOperationId}`))
   const members = await readMembers(db, rows.filter((row) => row.kind === 'START' || row.kind === 'RESUME').map((row) => row.id))
   return openOfSubject(rows.filter((row) => wanted.has(`${row.bundleId}|${row.workOrderOperationId}`)), subject, members)
+}
+
+/**
+ * gh-s4 (speed sweep S5): `openWorkOf` of several workers at the site, by worker: their candidates, the candidates' bundles' rows and
+ * the rows' team members read once for all of them (the team home asked one worker after another); each worker's open work
+ * answered as openWorkOf answers it for that worker.
+ */
+export async function openWorkOfWorkers(db: Parameters<typeof openCandidates>[0], siteId: string, workerIds: readonly string[], now: Date) {
+  const candidatesOf = await openCandidatesOfWorkers(db, { siteId, workerIds, now })
+  const all = [...candidatesOf.values()].flat()
+  const rows = all.length === 0 ? [] : await readBundlesRows(db, [...new Set(all.map((entry) => entry.bundleId))])
+  const members = rows.length === 0 ? new Map<string, string[]>() : await readMembers(db, rows.filter((row) => row.kind === 'START' || row.kind === 'RESUME').map((row) => row.id))
+  return new Map(
+    [...candidatesOf].map(([workerId, candidates]) => {
+      if (candidates.length === 0) return [workerId, []]
+      const wanted = new Set(candidates.map((entry) => `${entry.bundleId}|${entry.workOrderOperationId}`))
+      return [workerId, openOfSubject(rows.filter((row) => wanted.has(`${row.bundleId}|${row.workOrderOperationId}`)), { workerId, stationId: null }, members)]
+    }),
+  )
 }
 
 // ---- the action --------------------------------------------------------------------------------------------------------------------

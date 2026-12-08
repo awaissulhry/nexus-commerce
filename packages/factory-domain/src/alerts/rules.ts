@@ -420,16 +420,25 @@ export interface AlertPhrase {
 
 const dateWords = (value: string, locale: Locale): string => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? (locale === 'it' ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}` : value) : value)
 
-/** The phrase of an alert from its kind, label and facts (as raised). */
-export function alertPhrase(kind: string, label: string, facts: unknown): AlertPhrase | null {
+/**
+ * The phrase of an alert from its kind, label and facts (as raised). Glitch hunt V02-P19: given `today` (an open alert read now),
+ * an alert that watches a date and has words for both sides of it counts its days from today, not from the day it was raised —
+ * an order raised "3 days left" and now past its promise reads "35 days late", as Today's "Overdue 35 days" beside it.
+ */
+export function alertPhrase(kind: string, label: string, facts: unknown, today?: BusinessDate): AlertPhrase | null {
   const f = (facts && typeof facts === 'object' ? facts : {}) as Record<string, unknown>
   const num = (key: string): number => (typeof f[key] === 'number' ? (f[key] as number) : 0)
   const text = (key: string): string => (typeof f[key] === 'string' ? (f[key] as string) : '')
+  const dated = (key: string): boolean => today !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(text(key))
+  /** The days from today to the watched date (negative: past it); as raised without `today`. */
+  const left = (key: string): number => (today !== undefined && dated(key) ? daysBetween(today, text(key)) : num('daysLeft'))
   switch (kind) {
-    case 'ORDER_LATE_RISK':
-      return f.late === true
-        ? { key: 'alerts.ORDER_LATE_RISK.LATE', params: { label, days: Math.abs(num('daysLeft')), promiseDate: text('promiseDate') } }
-        : { key: 'alerts.ORDER_LATE_RISK.AT_RISK', params: { label, days: num('daysLeft'), promiseDate: text('promiseDate') } }
+    case 'ORDER_LATE_RISK': {
+      const days = left('promiseDate')
+      return (dated('promiseDate') ? days < 0 : f.late === true)
+        ? { key: 'alerts.ORDER_LATE_RISK.LATE', params: { label, days: Math.abs(days), promiseDate: text('promiseDate') } }
+        : { key: 'alerts.ORDER_LATE_RISK.AT_RISK', params: { label, days, promiseDate: text('promiseDate') } }
+    }
     case 'HOLD_TOO_LONG':
       return { key: 'alerts.HOLD_TOO_LONG', params: { label, hours: num('hours'), threshold: num('threshold') } }
     case 'MATERIAL_SHORT':
@@ -440,10 +449,10 @@ export function alertPhrase(kind: string, label: string, facts: unknown): AlertP
       return { key: 'alerts.PO_NOT_CONFIRMED', params: { label, days: num('days') } }
     case 'CERTIFICATE_EXPIRING':
       return { key: 'alerts.CERTIFICATE_EXPIRING', params: { label, dueDate: text('dueDate'), days: num('daysLeft') } }
-    case 'INVOICE_DEADLINE':
-      return num('daysLeft') < 0
-        ? { key: 'alerts.INVOICE_DEADLINE.LATE', params: { label, dueDate: text('dueDate'), days: Math.abs(num('daysLeft')) } }
-        : { key: 'alerts.INVOICE_DEADLINE', params: { label, dueDate: text('dueDate'), days: num('daysLeft') } }
+    case 'INVOICE_DEADLINE': {
+      const days = left('dueDate')
+      return days < 0 ? { key: 'alerts.INVOICE_DEADLINE.LATE', params: { label, dueDate: text('dueDate'), days: Math.abs(days) } } : { key: 'alerts.INVOICE_DEADLINE', params: { label, dueDate: text('dueDate'), days } }
+    }
     case 'INTEGRATION_FAILING':
       return { key: f.never === true ? 'alerts.INTEGRATION_FAILING.NEVER' : 'alerts.INTEGRATION_FAILING', params: { label, hours: num('hours') } }
     case 'LOW_STOCK':
@@ -469,10 +478,12 @@ export function alertPhrase(kind: string, label: string, facts: unknown): AlertP
     case 'MARGIN_BELOW_FLOOR':
       return { key: text('basis') === 'FINAL' ? 'alerts.MARGIN_BELOW_FLOOR.FINAL' : f.quotedBelow === true ? 'alerts.MARGIN_BELOW_FLOOR.QUOTED' : 'alerts.MARGIN_BELOW_FLOOR', params: { label } }
     // B-W2b-GB02 (G146)
-    case 'STAMP_DUTY_DUE':
-      return num('daysLeft') < 0
-        ? { key: 'alerts.STAMP_DUTY_DUE.LATE', params: { label, dueOn: text('dueOn'), days: Math.abs(num('daysLeft')), f24Code: text('f24Code') } }
-        : { key: 'alerts.STAMP_DUTY_DUE', params: { label, dueOn: text('dueOn'), days: num('daysLeft'), f24Code: text('f24Code') } }
+    case 'STAMP_DUTY_DUE': {
+      const days = left('dueOn')
+      return days < 0
+        ? { key: 'alerts.STAMP_DUTY_DUE.LATE', params: { label, dueOn: text('dueOn'), days: Math.abs(days), f24Code: text('f24Code') } }
+        : { key: 'alerts.STAMP_DUTY_DUE', params: { label, dueOn: text('dueOn'), days, f24Code: text('f24Code') } }
+    }
     // B-TH-012
     case 'REQUEST_NUMBERING_MISSING':
       return { key: 'alerts.REQUEST_NUMBERING_MISSING', params: { label } }

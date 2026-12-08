@@ -68,7 +68,7 @@ function Sheet({ model }: { model: RateSheetModel }) {
       <div className="fw-pr8-section-head">
         <span>
           <h1 className="fw-pr8-h2">{model.site ? t('sheet.title', { site: model.site }) : t('sheet.titleNoSite')}</h1>
-          <p className="fw-pr8-hint">
+          <p className="fw-pr8-hint" suppressHydrationWarning>
             {model.company} · {t('sheet.printed', { when: formatDateTime(model.printedAt, { locale, timeZone: TIME_ZONE }) })}
           </p>
         </span>

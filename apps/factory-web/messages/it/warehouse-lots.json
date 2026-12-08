@@ -97,6 +97,13 @@
       "unknown": "Area non ancora nota",
       "reserved": "{area} · tenute intere per ordini di lavoro"
     },
+    "tileHintNone": {
+      "full": "Mai tagliate",
+      "partlyCut": "Niente da tagliare",
+      "remnant": "Nessun ritaglio in giacenza",
+      "quarantine": "Il lotto attende la qualità",
+      "reserved": "Tenute intere per ordini di lavoro"
+    },
     "filter": {
       "lotId": "Lotto",
       "grade": "Scelta",
@@ -734,7 +741,7 @@
       "hides": "Pelli",
       "held": "Bloccato",
       "nothing": "Nulla di questo lotto è in giacenza.",
-      "hidesLine": "Pelli: {inStock} in giacenza · {consumed} consumate · {scrapped} scartate",
+      "hidesLine": "Pelli: {inStock} in giacenza · {atWorkOrder} presso un ordine di produzione · {consumed} consumate · {scrapped} scartate",
       "issued_one": "Prelevato per {count} ordine: vedi Tracciabilità.",
       "issued_other": "Prelevato per {count} ordini: vedi Tracciabilità.",
       "reserved": "Riservato",

@@ -96,7 +96,7 @@ export function RequestChangeTab({ model, request, actions }: { model: ChangeRec
             <div className="fw-chg-form-grid">
               <Field label={t('col.priority')}>
                 {editable.fields === 'none' ? (
-                  <PriorityTag priority={request.priority} />
+                  <PriorityTag priority={request.priority} fit />
                 ) : (
                   <Select size="sm" value={draft.priority} onChange={(event) => actions?.onRequestDraft?.({ priority: event.target.value as ChangePriority })}>
                     {CHANGE_PRIORITIES.map((priority) => (

@@ -224,10 +224,30 @@ export async function respondersOf(db: Reader, input: { readonly siteId: string;
   return { employeeIds, userIds: [...new Set(accounts.map((row) => row.userId).filter((id): id is string => id !== null))] }
 }
 
-/** How many answer each type now (team members, or the site's team leaders), by type id. */
+/**
+ * How many answer each type now (team members, or the site's team leaders), by type id. gh-s4 (speed sweep S7): the
+ * respondersOf rule for every type at once — the named teams' current members in one read, the sites' current team leads
+ * in one read — not one or two reads per type.
+ */
 async function responderCounts(db: Reader, types: readonly TypeRow[]): Promise<Map<string, number>> {
+  const current = { until: null, employee: { status: 'ACTIVE' as const } }
+  const teamIds = [...new Set(types.flatMap((type) => (type.responderTeamId ? [type.responderTeamId] : [])))]
+  const siteIds = [...new Set(types.filter((type) => !type.responderTeamId).map((type) => type.siteId))]
+  const members = teamIds.length === 0 ? [] : await db.teamMember.findMany({ where: { teamId: { in: teamIds }, ...current }, select: { teamId: true, employeeId: true } })
+  const leads = siteIds.length === 0 ? [] : await db.teamMember.findMany({ where: { isLead: true, ...current, team: { siteId: { in: siteIds }, status: 'ACTIVE' } }, select: { employeeId: true, team: { select: { siteId: true, lineId: true } } } })
   const counts = new Map<string, number>()
-  for (const type of types) counts.set(type.id, (await respondersOf(db, { siteId: type.siteId, responderTeamId: type.responderTeamId, lineId: type.responderTeam?.lineId ?? null })).employeeIds.length)
+  for (const type of types) {
+    let rows: { employeeId: string }[]
+    if (type.responderTeamId) {
+      rows = members.filter((row) => row.teamId === type.responderTeamId)
+    } else {
+      const lineId = type.responderTeam?.lineId ?? null
+      const ofSite = leads.filter((row) => row.team.siteId === type.siteId)
+      rows = lineId ? ofSite.filter((row) => row.team.lineId === lineId) : []
+      if (rows.length === 0) rows = ofSite
+    }
+    counts.set(type.id, new Set(rows.map((row) => row.employeeId)).size)
+  }
   return counts
 }
 

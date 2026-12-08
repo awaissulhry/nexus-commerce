@@ -125,6 +125,11 @@ export interface PricesSheetProps {
   /** owr-s4-f2b (PRODUCTS row 16): the line's picture opens its mockup in the door's file viewer; absent: a picture only. */
   readonly onOpenMockup?: (mockup: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
   readonly onAct: (act: PricesAct) => Promise<PricesAnswer>
+  /**
+   * owr-gh-c-visual-p4 (glitch hunt V13-P26): no connection — the browser is offline or the API does not answer (the tab's live state
+   * `offline`). The foot then says "Offline", never the green "Live" beside the page's own "No connection". Absent: live.
+   */
+  readonly offline?: boolean
 }
 
 export function PricesSheet(props: PricesSheetProps) {
@@ -595,9 +600,15 @@ function Sheet(props: PricesSheetProps) {
       footer={
         <GridFooterStrip>
           <span className="fw-prs-foot">{t('foot.rows', { count: rows.length })}</span>
-          <span className="fw-prs-live">
+          <span className={props.offline ? 'fw-prs-live is-offline' : 'fw-prs-live'}>
             <i aria-hidden />
-            {read?.lastChange ? t('foot.liveAt', { time: formatTime(read.lastChange, { locale }) }) : t('foot.live')}
+            {props.offline
+              ? read?.lastChange
+                ? t('foot.offlineAt', { time: formatTime(read.lastChange, { locale }) })
+                : t('foot.offline')
+              : read?.lastChange
+                ? t('foot.liveAt', { time: formatTime(read.lastChange, { locale }) })
+                : t('foot.live')}
           </span>
           <GridFooterSpacer />
           <span className="fw-prs-lock">

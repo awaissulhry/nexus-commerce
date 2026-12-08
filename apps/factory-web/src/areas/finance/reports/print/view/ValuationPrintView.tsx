@@ -102,6 +102,8 @@ function ValuationPrint({ model }: { model: ValuationPrintModel }) {
               <section key={category} className="fw-frv-print-section" aria-label={t(`category.${category}`)}>
                 <h2 className="fw-frv-h2">{t(`category.${category}`)}</h2>
                 <SummaryTable
+                  // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                  stackOnPhone
                   label={t(`category.${category}`)}
                   density="compact"
                   columns={[t('col.item'), t('col.lot'), t('col.site'), t('col.quantity'), ...(cost ? [t('col.value'), t('col.unitCost')] : []), t('col.basis')]}

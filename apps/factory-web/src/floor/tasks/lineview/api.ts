@@ -85,7 +85,8 @@ const blockRow = z.object({
   version: z.number(),
   line: place.nullable(),
   station: place.nullable(),
-  code: z.object({ code: z.string(), labelIt: z.string(), labelEn: z.string() }).passthrough(),
+  // owr-a-gh-floor-data-4: + the office's other languages (the API sends them; optional: an older API) — the floor says the code in Urdu.
+  code: z.object({ code: z.string(), labelIt: z.string(), labelEn: z.string(), labelI18n: z.record(z.string(), z.string()).optional() }).passthrough(),
   startedAt: z.string(),
   endedAt: z.string().nullable(),
   minutes: z.number(),

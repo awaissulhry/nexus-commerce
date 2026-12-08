@@ -311,10 +311,11 @@ a.fw-pch-kpi:focus-visible {
   font-size: var(--nds-font-size-sm);
 }
 
+/* owr-gh-c-visual-p3 (V13-P08): the chips sit on one centre line, as the prototype's `.row` (the Late flag is smaller by design). */
 .fw-pch-ocard-chips {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   align-self: start;
   gap: var(--nds-space-8);
   min-width: 0;

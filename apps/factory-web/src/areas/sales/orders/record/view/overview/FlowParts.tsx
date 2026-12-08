@@ -110,14 +110,25 @@ export interface NextFacts {
   readonly toWarehouse?: boolean
   /** At our warehouse: the customer's label came (true), not yet (false); null or absent: not read. */
   readonly label?: boolean | null
+  /** gh-s1-walk2-order (E19): the order was printed once (print/model.ts printedOnceOf — its FIRST print exists). */
+  readonly printed?: boolean
 }
 export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
   if (next.onHold) return 'next.onHold'
+  // gh-s1-walk2-order (E19, S5's walk 2; adds to E7): printed and started, the order is still CONFIRMED until its released work order
+  // moves it (the API's sales.ordersFollowWorkOrders on workorder.released) — the box said "Print and start the work" beside "Printed ✓".
+  if (life === 'CONFIRMED' && next.printed) return 'next.printed'
   if (life === 'CONFIRMED' && printsNot) return 'lm.next.salesPrints'
   if (life === 'SHIPPED' && next.toWarehouse) return 'next.toWarehouse'
   if (life === 'AT_OUR_WAREHOUSE' && next.label === false) return 'next.waitsLabel'
   return `next.${life}`
 }
+
+/**
+ * gh-s1-walk2-order (E19): the words of "Where it is now" for a confirmed order (keys of `order-life`): printed already, "Confirmed ·
+ * Printed"; else "Confirmed: waits for the print" — the card said it waits for the print while the same page said "Printed ✓".
+ */
+export const confirmedPlaceKeysOf = (printed: boolean): readonly string[] => (printed ? ['life.CONFIRMED', 'note.PRINTED'] : ['note.WAITS_FOR_PRINT'])
 
 /** The next step in plain words, by the order's life (prototype nextBox): what happens next and who does it, then the order's three facts. */
 export function NextBox({ life, facts, tone = 'slate', printsNot = false, next }: { readonly life: OrderLife; /** owb-of-lm8: the reader does not print (the designer): "Sales prints the pages and starts the work." */ readonly printsNot?: boolean; /** owb-of-lm2: the tile's tone (the life's, as the card's). */ readonly tone?: SectionTone; /** owb-of-lm2: Pieces · Promised · Open points (prototype nextBox's kv). */ readonly facts?: readonly { readonly label: string; readonly value: string }[]; /** owr-buildc-f5 (row 15): on hold, to our warehouse, the label. */ readonly next?: NextFacts }) {

@@ -68,6 +68,8 @@ export interface CutCell {
   readonly quantity: number
   /** Garments still to cut in the hide's leather (the server's count). */
   readonly toCut: number
+  /** owr-s5-gh-walk2-cut (E28): the BOM's need of one garment in the hide's leather (base unit); null or absent: not known. */
+  readonly perGarment?: string | null
 }
 
 /** "52", or "NERO 52" when the work order cuts this leather for more than one colourway. */
@@ -156,6 +158,24 @@ export function remnantProblem(left: string, remnant: number | null, hasPieces: 
 export function remnantMinimum(uom: string, minimum?: string | null): string | null {
   const least = minimum ? new Dec(minimum) : minimumRemnantIn(uom)
   return least ? least.toDecimalPlaces(2, Dec.ROUND_UP).toFixed(2) : null
+}
+
+/**
+ * owr-s5-gh-walk2-cut (glitch hunt E28): what the hide still has once the draft's sets are cut — what is left less each drafted
+ * cell's need per garment (the API's `perGarment`, the office's pattern area of a set), from 0, four places. Null when a drafted
+ * cell's need is not known (or 0): the screen then says the hide's own figure as what it had before the sets. An estimate: the office
+ * books the pattern area as cut and the rest of a Hide done without a remnant as waste.
+ */
+export function leftAfterDraft(left: string, draft: Draft, cells: readonly { readonly id: string; readonly perGarment?: string | null }[]): string | null {
+  const need = new Map(cells.map((cell) => [cell.id, cell.perGarment ?? null]))
+  let rest = new Dec(left)
+  for (const [cellId, sets] of setsOf(draft)) {
+    const perGarment = need.get(cellId)
+    // The API says 0 for a cell whose need it cannot divide (no garment): not known either.
+    if (perGarment === null || perGarment === undefined || !new Dec(perGarment).gt(0)) return null
+    rest = rest.minus(new Dec(perGarment).times(sets))
+  }
+  return Dec.max(ZERO, rest).toDecimalPlaces(4, Dec.ROUND_HALF_UP).toFixed(4)
 }
 
 /** The area this Hide done uses: what is left less the remnant (shown, never typed), from 0. */

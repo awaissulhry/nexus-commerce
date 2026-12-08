@@ -18,8 +18,8 @@
     "offline": "Offline"
   },
   "later": {
-    "W2b": "Comes in the next wave (W2b).",
-    "W3": "Comes later (W3)."
+    "W2b": "Comes soon.",
+    "W3": "Comes later."
   },
   "views": {
     "label": "Rule lists",
@@ -28,7 +28,7 @@
     "automation": "Automation",
     "runs": "Run log",
     "ai": "AI",
-    "later": "Automation rules, their run log and AI agents come later (W3)."
+    "later": "Automation rules, their run log and AI agents come later."
   },
   "timers": {
     "title": "Reminders & timers",

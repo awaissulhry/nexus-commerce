@@ -25,6 +25,9 @@
 /* owr-s2-40 (M-40; P/v2.css:857 `.ch-t span{font-size:12.5px;color:var(--nds-text-2)}`): the small line 12.5 px. */
 .fw-pord-choice-t > span { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .fw-pord-choice-r { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: var(--nds-radius-full); border: 2px solid var(--nds-border-strong); background: var(--nds-surface); }
+/* glitch hunt gh-b-26 (VS14): in dark the strong border on the card is 1.87:1 — an unpicked radio is hard to find; its edge takes
+   the DS's quiet control grey (`--nds-placeholder`): 5.94:1. A picked radio keeps the primary. Light as it was. */
+.dark .fw-pord-choice-r { border-color: var(--nds-placeholder); }
 .fw-pord-choice.is-on { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
 .fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }
 .fw-pord-choice.is-on .fw-pord-choice-r { border-color: var(--nds-primary); background: radial-gradient(var(--nds-primary) 45%, transparent 50%); }

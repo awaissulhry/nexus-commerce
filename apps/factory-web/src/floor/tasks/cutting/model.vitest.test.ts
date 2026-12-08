@@ -152,7 +152,7 @@ describe('SCR-094 screens', () => {
 
   it('says the two ticks honestly and never names who cut on another table', () => {
     expect(html('saved-offline', 'en')).toContain('Saved on this tablet')
-    expect(html('recorded', 'it')).toContain("Registrato dall&#x27;ufficio")
+    expect(html('recorded', 'it')).toContain('Inviato e salvato')
     const other = html('cut-on-another-table', 'en')
     expect(other).toContain('Cut on Tavolo taglio 1')
     expect(other).not.toContain('Ada Demo · ')

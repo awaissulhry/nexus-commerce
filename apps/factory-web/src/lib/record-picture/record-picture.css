@@ -103,6 +103,12 @@ button.fw-rpic {
   font-weight: var(--nds-font-weight-bold);
   text-align: center;
 }
+/* glitch hunt gh-b-26 (VS14): in dark the chrome ground on the dark picture tile is 1.20:1 — the badge vanishes; it turns to the
+   page's words: a light badge (13.2:1 on the tile) with dark words (13.3:1). Light keeps the dark badge. */
+.dark .fw-rpic-more {
+  background: var(--nds-text);
+  color: var(--nds-text-inverse);
+}
 /* The log's 30 px mark: a smaller badge, still inside the corner. */
 .fw-rpic-log .fw-rpic-more {
   right: 1px;

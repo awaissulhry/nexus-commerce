@@ -230,8 +230,8 @@ function LinesTab({ receipt, model, actions }: { receipt: Receipt; model: Receip
   const columns = useMemo<ColDef<ReceiptLine>[]>(() => {
     const MaterialCell = ({ data }: ICellRendererParams<ReceiptLine>) =>
       data ? (
-        <span className="fw-by-cell">
-          <span className="fw-by-ellipsis">
+        <span className="fw-by-cell fw-by-grow">
+          <span className="fw-by-wrap">
             {data.item.code} · {data.item.name}
           </span>
           <span className="fw-by-cell-sub">{[data.colour ? `${data.colour.code} ${data.colour.name}` : null, data.orderLine ? t('rc.lineSeq', { seq: data.orderLine.seq }) : t('rc.noOrderLine')].filter(Boolean).join(' · ')}</span>
@@ -274,9 +274,12 @@ function LinesTab({ receipt, model, actions }: { receipt: Receipt; model: Receip
       ) : null
     return [
       { colId: 'seq', headerName: t('po.col.seq'), field: 'seq', minWidth: 58, maxWidth: 70, type: 'rightAligned' },
-      { colId: 'material', headerName: t('rc.col.material'), minWidth: 220, flex: 1.6, cellRenderer: MaterialCell },
+      // owr-s5-gh-visual-1 (V12-P17): the material was cut ("SEED-LIN-W39 · Seed brand's own l…") while "Against the order" and
+      // Note had room: the material takes the larger share of the free room (flex 1.6 → 2.4, "Against the order" 1.8 → 1.2, its
+      // 260 floor kept for a difference's sentence), and on a narrow card it wraps and the row grows (AG autoHeight).
+      { colId: 'material', headerName: t('rc.col.material'), minWidth: 220, flex: 2.4, autoHeight: true, cellRenderer: MaterialCell },
       { colId: 'quantity', headerName: t('rc.col.received'), minWidth: 150, flex: 1, cellRenderer: QuantityCell },
-      { colId: 'difference', headerName: t('rc.col.difference'), minWidth: 260, flex: 1.8, cellRenderer: DiffCell },
+      { colId: 'difference', headerName: t('rc.col.difference'), minWidth: 260, flex: 1.2, cellRenderer: DiffCell },
       { colId: 'lots', headerName: t('rc.col.lots'), minWidth: 150, flex: 1, cellRenderer: LotsCell },
       { colId: 'note', headerName: t('rc.col.note'), field: 'note', minWidth: 150, flex: 1, tooltipField: 'note' },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('rc.col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<ReceiptLine>] : []),

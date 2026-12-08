@@ -42,7 +42,7 @@ function RequestsPrint({ model }: { model: RequestsPrintModel }) {
     <article className="fw-pl-print">
       <header className="fw-pl-print-head">
         <h1 className="fw-pl-print-title">{t('print.requestsTitle', { site: model.site ?? t('common.allSites') })}</h1>
-        <p className="fw-pl-hint">{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
+        <p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
         <Button className="fw-pl-print-button" variant="secondary" onClick={() => window.print()} heldReason={rows ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>
@@ -59,6 +59,8 @@ function RequestsPrint({ model }: { model: RequestsPrintModel }) {
         <p className="fw-pl-text">{t('print.none')}</p>
       ) : (
         <SummaryTable
+          // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+          stackOnPhone
           label={t('print.requestsTable')}
           columns={[t('col.age'), t('col.machine'), t('col.symptom'), t('col.unsafe'), t('col.station'), t('col.reporter'), t('col.state'), t('print.done')]}
           rows={rows.map((row) => ({

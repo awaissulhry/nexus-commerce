@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { acceptanceOf, levelOf, samplingPlan } from '@nexus/factory-domain/quality/aql/sampling'
 import { seed as seedCore, type CoreSeed } from '../seed/_core'
 import { seed as seedInspectionPlans, type InspectionPlansSeed } from '../seed/inspection-plans'
 import { seed as seedPeople, type PeopleSeed } from '../seed/people'
@@ -24,7 +25,8 @@ import { loadOwnership, loadSchema } from './tools'
  *   - in-process checks: where, outcome per kind, the first-piece hold on a scan, the operator only behind the gate;
  *   - results and measurements: one record, its frozen version, values by type, the verdict from the numbers;
  *   - amendments: append-only, on a signed record, signed by a second person, one answer per request;
- *   - INCOMING_INSPECTION is a floor document kind.
+ *   - INCOMING_INSPECTION is a floor document kind;
+ *   - the seeded SEED-IIN-0002 is decided as its plan computes it (gh-b-25).
  * The refusals are check_violation (SQLSTATE 23514); their messages are read through raw SQL.
  */
 
@@ -734,5 +736,27 @@ describe('TRUNCATE and numbering', () => {
       }),
     )
     expect(await admin(`SELECT "nextValue" FROM "NumberSeries" WHERE id = $1`, [seriesId])).toEqual([{ nextValue: 2 }])
+  })
+})
+
+describe('the seeded decided incoming inspection (gh-b-25)', () => {
+  it('SEED-IIN-0002 keeps the acceptance numbers of its plan: 1 major found against 0 is a FAIL, split 1 accepted and 1 rejected', async () => {
+    const [row] = await admin(
+      `SELECT "lotSize"::int AS "lotSize", "inspectionLevel" AS level, "aqlMajor"::text AS "aqlMajor", "aqlMinor"::text AS "aqlMinor", "acceptMajor", "acceptMinor",
+              "foundCritical", "foundMajor", "foundMinor", status::text AS status, "computedResult"::text AS computed, "overrideReason" AS "overrideReason",
+              "acceptedQuantity"::text AS accepted, "rejectedQuantity"::text AS rejected, "toSortQuantity"::text AS "toSort"
+         FROM "IncomingInspection" WHERE id = $1`,
+      [plans.decidedIncomingId],
+    )
+    // The acceptance numbers ISO 2859-1 gives the sample it ran (what the app writes when it opens the record).
+    const plan = samplingPlan({ lotSize: Number(row!.lotSize), level: levelOf(String(row!.level))!, aqlMajor: String(row!.aqlMajor), aqlMinor: String(row!.aqlMinor) })
+    expect({ acceptMajor: row!.acceptMajor, acceptMinor: row!.acceptMinor }).toEqual(acceptanceOf(plan))
+    expect(row).toMatchObject({ acceptMajor: 0, foundCritical: 0, foundMajor: 1, foundMinor: 0, status: 'DECIDED', computed: 'FAIL', overrideReason: null, accepted: '1.0000', rejected: '1.0000', toSort: '0.0000' })
+    const [open] = await admin(`SELECT "acceptMajor", "acceptMinor" FROM "IncomingInspection" WHERE id = $1`, [plans.openIncomingId])
+    expect(open).toEqual({ acceptMajor: row!.acceptMajor, acceptMinor: row!.acceptMinor })
+    expect(await admin(`SELECT decision::text AS decision, count(*)::int AS n FROM "IncomingHideResult" WHERE "incomingInspectionId" = $1 GROUP BY 1 ORDER BY 1`, [plans.decidedIncomingId])).toEqual([
+      { decision: 'ACCEPTED', n: 1 },
+      { decision: 'REJECTED', n: 1 },
+    ])
   })
 })

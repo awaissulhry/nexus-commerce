@@ -291,6 +291,50 @@
       "purchasing_packingList": {
         "name": "Packing list of a ship notice",
         "fills": "The tannery’s packing list of a delivery it announced, one row per hide (its number, area, grade, thickness, dye batch), checked against the purchase order before the goods arrive."
+      },
+      "fields_customers": {
+        "name": "Customer custom fields",
+        "fills": "One row per customer and custom field: the customer’s code, the field’s code and its value."
+      },
+      "fields_quotes": {
+        "name": "Quote custom fields",
+        "fills": "One row per quote and custom field: the quote’s number, the field’s code and its value."
+      },
+      "fields_orders": {
+        "name": "Order custom fields",
+        "fills": "One row per order and custom field: the order’s number, the field’s code and its value."
+      },
+      "fields_styles": {
+        "name": "Style custom fields",
+        "fills": "One row per style and custom field: the style’s code, the field’s code and its value."
+      },
+      "fields_materials": {
+        "name": "Material custom fields",
+        "fills": "One row per material and custom field: the material’s code, the field’s code and its value."
+      },
+      "fields_suppliers": {
+        "name": "Supplier custom fields",
+        "fills": "One row per supplier and custom field: the supplier’s code, the field’s code and its value."
+      },
+      "fields_purchaseOrders": {
+        "name": "Purchase order custom fields",
+        "fills": "One row per purchase order and custom field: the order’s number, the field’s code and its value."
+      },
+      "fields_lots": {
+        "name": "Lot custom fields",
+        "fills": "One row per lot and custom field: the lot’s code, the field’s code and its value."
+      },
+      "fields_workOrders": {
+        "name": "Work order custom fields",
+        "fills": "One row per work order and custom field: the work order’s number, the field’s code and its value."
+      },
+      "fields_teams": {
+        "name": "Team or unit custom fields",
+        "fills": "One row per team or unit and custom field: its code, the field’s code and its value."
+      },
+      "fields_employees": {
+        "name": "Employee custom fields",
+        "fills": "One row per employee and custom field: the employee code, the field’s code and its value."
       }
     },
     "keys": {

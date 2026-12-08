@@ -139,6 +139,13 @@ p.fw-wl-hint[role='status'] {
   gap: var(--nds-space-8);
 }
 
+/* owr-gh-s2-s4v-warehouse (V12-P09): a hold's reason is read whole — it wraps on its line under the hold ("A grain crack across the
+   butt, seen when the hide was laid on the ta…" was cut on one line). */
+.fw-st-sub.fw-wl-note {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 .fw-wl-check {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);

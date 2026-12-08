@@ -15,6 +15,9 @@ import { HEALTH_NAMESPACES, NoHealthAccess, ProtectedLaw, useWhen, useWords } fr
 
 export type { JudgementCopyModel } from '../../view-model'
 
+/** The bare address names no copy (no ?judgement=&file=): said as such, not as a copy gone (owr-gh-s2-nl-plant). */
+export const NO_COPY = 'copyTab.none'
+
 /**
  * SCR-212-copy — the doctor's copy of a judgement (design tab:copy "Judgement copy (PDF)"): the PrivacyNote (this opening was
  * recorded, GDPR art. 9), then the copy — a PDF in the DS PdfViewer (its own print), a picture of the paper as it is. A generic
@@ -51,7 +54,9 @@ function Copy({ model }: { model: JudgementCopyModel }) {
         <h1 className="fw-hv-h">{t('copyTab.title')}</h1>
       </header>
       <PrivacyNote level="protected" variant="panel" recorded text={model.at ? t('copyTab.recorded', { time: when.at(model.at) }) : t('copyTab.note')} law={<ProtectedLaw />} labels={ds.privacyNote} />
-      {model.problem ? (
+      {model.problem === NO_COPY ? (
+        <Banner tone="info" title={t(NO_COPY)} />
+      ) : model.problem ? (
         <Banner tone="danger" title={t('copyTab.failed')}>
           {t(model.problem)}
         </Banner>

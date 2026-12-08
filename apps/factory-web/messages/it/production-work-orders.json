@@ -287,7 +287,7 @@
   "reserve": {
     "button": "Prenota pelle…",
     "title": "Prenota pelle: {material}",
-    "body": "Spunta le pelli da tenere da parte per questo ordine di produzione, intere ({needed} ancora da prelevare). Una pelle tenuta da un altro ordine, o non rilasciata, non si può spuntare.",
+    "body": "Spunta le pelli da tenere da parte per questo ordine di produzione, intere ({needed} ancora da prelevare). Una pelle tenuta da un altro ordine, in blocco qualità o con il lotto non rilasciato non si può spuntare.",
     "tableLabel": "Pelli",
     "count_one": "{count} pelle, {free} libere",
     "count_other": "{count} pelli, {free} libere",
@@ -306,9 +306,17 @@
     },
     "why": {
       "held": "Il suo lotto non è rilasciato",
+      "qualityHold": "In blocco qualità",
       "mine": "Prenotata per questo ordine",
       "other": "Prenotata per un altro ordine",
       "empty": "Non ne resta nulla"
+    },
+    "refusal": {
+      "NOT_AVAILABLE": "{hide}: nella sede non c’è abbastanza di questa pelle libera — la tengono altre prenotazioni. Le pelli sono state rilette.",
+      "LOT_NOT_AVAILABLE": "{hide}: del suo lotto non c’è abbastanza di libero — lo tengono altre prenotazioni. Le pelli sono state rilette.",
+      "HIDE_RESERVED": "{hide} è stata prenotata nel frattempo per un altro ordine. Le pelli sono state rilette.",
+      "HIDE_NOT_IN_STOCK": "{hide} non è più in magazzino in questa sede. Le pelli sono state rilette.",
+      "LOT_HELD": "{hide}: il suo lotto non è rilasciato — le scorte bloccate non si prenotano."
     },
     "empty": {
       "title": "Nessuna pelle di questo tipo nella sede",

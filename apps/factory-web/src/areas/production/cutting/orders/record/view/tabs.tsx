@@ -79,7 +79,7 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
   const columns = useMemo<ColDef<LayView>[]>(() => {
     const LayCell = ({ data }: ICellRendererParams<LayView>) =>
       data ? (
-        <span className="fw-ct-cell">
+        <span className="fw-ct-cell fw-ct-grow">
           <span className="fw-ct-inline">
             <span>{t('lays.layOf', { seq: data.seq, of: lays.length })}</span>
             <Pill tone={LAY_TONE[data.status]}>{t(`layStatus.${data.status}`)}</Pill>
@@ -124,7 +124,7 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
           triggerProps={{ 'aria-label': t('lays.rowMenu', { seq: data.seq }) }}
           items={[
             // owr-s5-gh-plies (glitch hunt S5-05): the plies this lay plans, while it is planned or being spread (the table asks for it).
-            { id: 'plies', label: t('lays.plies'), disabled: !!say(pliesHeld(record, data, model.can, model.busy)), description: say(pliesHeld(record, data, model.can, model.busy)) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'plies', layId: data.id }) },
+            { id: 'plies', label: t('lays.changePlies'), disabled: !!say(pliesHeld(record, data, model.can, model.busy)), description: say(pliesHeld(record, data, model.can, model.busy)) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'plies', layId: data.id }) },
             { id: 'rolls', label: t('lays.allocate'), disabled: !!held && data.rolls.length === 0, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'rolls', layId: data.id }) },
             { id: 'sheet', label: t('lays.sheet'), href: sheetHref(model.prefix, order.id, data.id), target: '_blank' as const },
             // owr-s5-gh-lay (glitch hunt S5-04): a lay left without a ticket takes a new one; a lay that will not be cut is cancelled.
@@ -135,7 +135,10 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
       )
     }
     return [
-      { colId: 'lay', headerName: t('lays.col.lay'), minWidth: 170, flex: 1.1, cellRenderer: LayCell, valueGetter: (params) => params.data?.seq ?? 0 },
+      // owr-s5-gh-visual-2 (V11-P08): the ticket line was cut so its state was hidden ("Ticket SEED-CTA-2026-00003 · Star…") while
+      // Marker had room: Lay takes 250 (a whole "Ticket SEED-CTA-2026-00004 · Not started"), and on a narrower card the line wraps
+      // and the row grows (AG autoHeight). The columns still fit the card at 1440 (974 of ~1,267 px).
+      { colId: 'lay', headerName: t('lays.col.lay'), minWidth: 250, flex: 1.1, autoHeight: true, cellRenderer: LayCell, valueGetter: (params) => params.data?.seq ?? 0 },
       { colId: 'marker', headerName: t('lays.col.marker'), minWidth: 140, flex: 1, cellRenderer: MarkerCell },
       { colId: 'sizes', headerName: t('lays.col.sizes'), minWidth: 130, flex: 1, valueGetter: () => marker?.ratio || '—' },
       { colId: 'plies', headerName: t('lays.col.plies'), minWidth: 120, flex: 0.8, cellRenderer: PliesCell },

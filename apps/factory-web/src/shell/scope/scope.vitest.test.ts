@@ -50,6 +50,13 @@ describe('the scope every Office page reads (B-W2b-05, PLT-008)', () => {
     expect(siteColumn(scopeOf({ company, sites: [NORTH, SOUTH], everySite: true, chosen: 's-north' }), () => null, 'Site')).toBeNull()
   })
 
+  // glitch hunt gh-b-26 (V05-P08): `flex: 0` with no width took the grid's 200 px default — an empty column beside cut ones.
+  it('the Site column sizes as its neighbours: a 140 px floor and a share of the room, never the grid\'s 200 px default', () => {
+    const column = siteColumn<{ siteId: string }>(scopeOf({ company, sites: [NORTH, SOUTH], everySite: true, chosen: null }), (row) => row.siteId, 'Site')!
+    expect(column).toMatchObject({ minWidth: 140, flex: 0.6 })
+    expect(column.width).toBeUndefined()
+  })
+
   it('the session takes the sites the API lists for the screen\'s company (me.sites), and whether that is every site', () => {
     const me = officeMeSchema.parse({
       user: { id: 'u1', email: 'alex.demo@example.com', displayName: 'Alex Demo', locale: 'it' },

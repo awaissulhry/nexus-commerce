@@ -35,6 +35,7 @@
     }
   },
   "failed": "The order structures could not be read.",
+  "refusedBody": "The production manager keeps the order structures and sales keeps their rules: your role has neither right. Ask an administrator if you need it.",
   "rules": {
     "title": "Rules",
     "answer": "The first rule that fits wins. A new order takes its structure by itself. An order in work never changes.",

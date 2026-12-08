@@ -40,7 +40,10 @@ import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future fo
  *               result and a chest measurement.
  *   incoming    of P2's lot SEED-LOT-LEA-01: SEED-IIN-0001 OPEN (one hide, a roll and a protector check begun, the shade
  *               result, the thickness); SEED-IIN-0002 DECIDED, 1 hide accepted and 1 rejected, with an amendment of its
- *               note asked and countersigned.
+ *               note asked and countersigned. Its sample found 1 major (hide 2's grain crack) against the plan's acceptance
+ *               number of 0 (AQL-STD, code letter A, as SEED-IIN-0001), so the database computes FAIL; the split needs no
+ *               override reason (gh-b-25: the seed once raised acceptMajor to 1 by hand, a "pass with 1 major" the plan never
+ *               gives).
  *   in-process  on line L1: a roving check GREEN; SEED-WO-0001's first piece at sewing APPROVED on INL-FIRST v1 (so the run
  *               is not held); an end-of-line FAIL with its defect, sent back to sewing. Per operation: no operator named.
  *
@@ -297,7 +300,8 @@ export async function seed(context: SeedContext): Promise<InspectionPlansSeed> {
         select: { id: true },
       })
 
-      // SEED-IIN-0002, DECIDED: one hide accepted, one rejected.
+      // SEED-IIN-0002, DECIDED: one hide accepted, one rejected. The plan's acceptance numbers stay as it opened (0 major):
+      // with hide 2's grain crack found the database computes FAIL, and the split needs no override reason.
       await tx.incomingInspection.create({ data: { id: decidedIncomingId, number: 'SEED-IIN-0002', ...lot, ...by }, select: { id: true } })
       await tx.incomingHideResult.createMany({
         data: [
@@ -326,7 +330,6 @@ export async function seed(context: SeedContext): Promise<InspectionPlansSeed> {
         data: {
           status: IncomingInspectionStatus.DECIDED,
           foundMajor: 1,
-          acceptMajor: 1,
           acceptedQuantity: '1.0000',
           rejectedQuantity: '1.0000',
           toSortQuantity: '0.0000',

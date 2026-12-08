@@ -409,7 +409,8 @@ export const dockView = output({
       ppe: z.boolean(),
       safety: z.boolean(),
       reasonCode: z.string(),
-      reason: output({ labelIt: z.string(), labelEn: z.string() }).nullable(),
+      /** owr-a-gh-floor-data-labels-2: its other languages too (the floor says it in Urdu). */
+      reason: output({ labelIt: z.string(), labelEn: z.string(), labelI18n: z.record(z.string(), z.string()) }).nullable(),
       reasonNote: z.string().nullable(),
       quantity: z.number().int(),
       receivedQuantity: z.number().int(),

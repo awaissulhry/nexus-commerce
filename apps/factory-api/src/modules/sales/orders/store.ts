@@ -199,8 +199,9 @@ const unique = <T>(values: readonly T[]): T[] => [...new Set(values)]
  * quality releases of those cells less their reversals, the garments of its shipments that left, the GOODS lines of
  * issued invoices less issued credit notes; then the per-size progress (factory-domain sales/orders orderProgress).
  */
-export async function readOrderFacts(db: Reader, order: Pick<OrderRow, 'id'>): Promise<OrderFacts> {
-  const lines = await readLines(db, order.id)
+export async function readOrderFacts(db: Reader, order: Pick<OrderRow, 'id'>, /* gh-s4-speed-order-read */ known: { readonly lines?: LineRecord[] } = {}): Promise<OrderFacts> {
+  // gh-s4-speed-order-read: the order's lines (readLines) when the caller read them already in this request (the production read).
+  const lines = known.lines ?? (await readLines(db, order.id))
   const lineIds = lines.map((line) => line.id)
   // B-W2a-12: a REPAIR work order's cell repairs a garment the order sold; it is not the order's production.
   const cells = lineIds.length > 0 ? await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: lineIds }, workOrder: { kind: { not: 'REPAIR' } } }, select: { id: true, workOrderId: true, salesOrderLineId: true, size: true, quantity: true } }) : []

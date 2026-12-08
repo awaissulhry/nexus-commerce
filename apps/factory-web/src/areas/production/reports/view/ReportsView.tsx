@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Mail, MoreHorizontal } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip, PerformanceGraph, SummaryTable } from '@nexus/ui/components'
 import { Button, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { chart } from '@nexus/ui/tokens'
-import { AsOf, DateField } from '../../../../lib/i18n/ds-parts'
+import { DateField, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -99,7 +99,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
     <div className="fw-prr">
       <div className="fw-prr-band" role="group" aria-label={t('band.label')}>
         <div className="fw-prr-status">
-          {daily ? <AsOf at={daily.asOf} now={model.now} /> : <span className="fw-prr-muted">{t('band.reading')}</span>}
+          {daily ? <UpdatedAsOf at={daily.asOf} now={model.now} /> : <span className="fw-prr-muted">{t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
           {mine && weekdays && (
             <span className="fw-prr-muted fw-prr-inline">

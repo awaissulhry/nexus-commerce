@@ -18,7 +18,8 @@ import { structurePlanOf } from './handlers'
  * Each order, under its teams lock (the same as PUT /production/orders/:orderId/teams and the Confirm handler), CONFIRMED and with no
  * FIRST print, takes what its structures give now (structurePlanOf): a row that stays (team and share) is kept and only its charge
  * moves, the others are ended by the person who made the change, the new ones are inserted given by RULE (no person). The structures'
- * office people are put on it (added only). One audit row per order that changed (production.replanOrderTeams). A team given by hand
+ * office people are put on it (added only). One audit row per order that changed (production.replanOrderTeams), and one
+ * production.order_teams_changed per order whose teams changed (gh-b-27: the menu's Teams number reads again). A team given by hand
  * is never touched; once printed the order keeps what it has.
  */
 
@@ -75,6 +76,8 @@ async function replanOne(tools: CommandTools, orderId: string, oneOrder: boolean
       })
     }
     for (const row of chargeOn) await tx.orderTeam.update({ where: { id: row.id }, data: { inCharge: true, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+    // gh-b-27: the live hint (the office menu's Teams number and the order's readers read again on it).
+    tools.emit({ type: 'production.order_teams_changed', subject: orderId, companyId: order.companyId, payload: { salesOrderId: orderId, partyId: order.partyId, givenBy: 'RULE' } })
   }
   const peopleAdded = plan.people.length === 0 ? 0 : await putPeopleOnOrder(tools, { salesOrderId: orderId, userIds: plan.people, byUserId: null })
   if (!same || peopleAdded > 0) {

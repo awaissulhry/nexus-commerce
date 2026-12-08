@@ -1,12 +1,14 @@
 'use client'
 
-import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { money } from '../../../../_shared/stock/model'
 import type { LateRow, Spend } from '../../api'
 import { amountText, blockedOf, groupLabel, monthOf, monthText, pivotMonths, shareText, type ReportsCan } from '../../model'
@@ -73,6 +75,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
     String(figures.sampleOrders),
     ...(cost ? [group ? shareText(group.share, locale) : '—'] : []),
   ]
+  if (!model.can.view) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.body')} back={{ href: model.back, label: t('print.back') }} />
   return (
     <PrintView
       title={t('print.title')}
@@ -84,9 +87,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
       back={{ href: model.back, label: t('print.back') }}
       labels={ds.printView}
     >
-      {!model.can.view ? (
-        <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
-      ) : model.problem ? (
+      {model.problem ? (
         <Banner tone="danger" title={t('print.failed')}>
           {t(model.problem)}
         </Banner>
@@ -104,6 +105,8 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                  stackOnPhone
                   label={t('spend.tableLabel')}
                   widths={['26%']}
                   columns={[t(`by.${by}`), ...months.map((month) => monthText(month, locale)), ...(cost ? [t('col.production'), t('col.samples')] : []), t('col.orders'), t('col.lines'), t('col.sampleOrders'), ...(cost ? [t('col.share')] : [])]}
@@ -122,6 +125,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  stackOnPhone
                   label={t('section.late')}
                   widths={['14%', '16%']}
                   columns={[t('late.col.line'), t('late.col.supplier'), t('late.col.material'), t('late.col.expected'), t('late.col.why'), t('late.col.workOrders'), t('late.col.salesOrders')]}

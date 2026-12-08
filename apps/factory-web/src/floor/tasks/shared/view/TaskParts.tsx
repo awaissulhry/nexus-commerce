@@ -18,7 +18,8 @@ import './tasks.css'
  * DetailPopover) with layout-only CSS, so the screens look and work the same until the DS gets them.
  *
  *   TaskCard      stand-in for FloorCard: what was scanned, its code big, a status pill, facts at floor size
- *   Ticks         "Saved on this tablet" (one tick) / "Recorded by the office" (two ticks) — never "saved" before it is
+ *   Ticks         "Saved on this tablet" (one tick) / "Sent and saved" (two ticks; owr-a-gh-walk2-floor E34: never "by the office" —
+ *                 the act is the worker's) — never "saved" before it is
  *   UndoStrip     stand-in for FloorUndoStrip: the last action, its ticks, Undo while its window is open
  *   HeldLine      an action that waits for the network, with the reason in words
  *   ReasonGrid    stand-in for FloorReasonGrid: big reason tiles, each tap adds one (reason-first counting)

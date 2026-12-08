@@ -336,6 +336,35 @@ export async function listReleases(caller: CommandCaller, query: ReleaseQuery) {
 
 // ---- the work order's final state ---------------------------------------------------------------------------------------------
 
+const READ_ONCE_METHODS: ReadonlySet<string> = new Set(['findUnique', 'findFirst', 'findMany', 'groupBy', 'aggregate'])
+
+/**
+ * gh-s4-speed-final-qc (speed sweep S6): a reader that answers the same read (model, method and arguments) a second time in
+ * one request from its first answer. Each cell's gate reads the work order's cells, style, inspections, lots, makers, rule
+ * and certificate coverage again (about 20 reads a cell); through it they are read once for the work order. Only the read
+ * below uses it, made per request: the release command reads its gate in its own transaction, as before.
+ */
+function readOnce<Db extends Reader>(db: Db): Db {
+  const answers = new Map<string, Promise<unknown>>()
+  return new Proxy(db, {
+    get(client, model) {
+      const delegate = Reflect.get(client, model) as unknown
+      if (typeof model !== 'string' || model.startsWith('$') || !delegate || typeof delegate !== 'object') return delegate
+      return new Proxy(delegate, {
+        get(target, method) {
+          const read = Reflect.get(target, method) as unknown
+          if (typeof read !== 'function' || typeof method !== 'string' || !READ_ONCE_METHODS.has(method)) return read
+          return (args: unknown) => {
+            const key = `${model}.${method} ${JSON.stringify(args, (_name, value: unknown) => (typeof value === 'bigint' ? `${value}n` : value))}`
+            if (!answers.has(key)) answers.set(key, Promise.resolve((read as (args: unknown) => unknown).call(target, args)))
+            return answers.get(key)!
+          }
+        },
+      })
+    },
+  })
+}
+
 /** GET /quality/final/work-orders/:id (office and floor): what the bench and the record show before a release. */
 export async function workOrderFinal(caller: CommandCaller, workOrderId: string) {
   const context = inspectorOf(caller)
@@ -355,7 +384,8 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string)
   const [newestInspector] = newestPassed ? await inspectorsOf([newestPassed]) : [null]
   // B-W2a-75: the holds the bench shows (the NCR's number: the floor's role reads no NCR, so as the tenant's system).
   const holds = await (context.audience === 'office' ? caller : asTenantSystem(caller)).withClient((client) => benchHolds(client, header.id))
-  return caller.withClient(async (db) => {
+  return caller.withClient(async (client) => {
+    const db = readOnce(client) // gh-s4-speed-final-qc: the cells' gates read the work order's facts once
     const cells = await readCells(db, header.id)
     const docs = documents ?? (await documentBlockers(db, header))
     const rule = await ruleInForce(db, context.tenantId, header.companyId)

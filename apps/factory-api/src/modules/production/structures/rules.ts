@@ -1,6 +1,7 @@
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { EVERY_PARTY_WORDS, holds, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
+import { partyIdsOf } from '@nexus/factory-domain/events/live'
 import { PRODUCTION_STRUCTURES_MANAGE, PRODUCTION_STRUCTURES_RULES } from '@nexus/factory-domain/production/structures/permissions'
 import { openRules, ruleNumber, rulePlace, sameOrdersRule, STRUCTURE_REFUSALS, type StructureCategory } from '@nexus/factory-domain/production/structures/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -30,7 +31,9 @@ import { replanInCommand } from './replan'
  *   GET   /production/customers/:partyId/structure-rules   the rules naming this customer and the rules for any customer, with what
  *                                                    they do now for this customer's orders
  *
- * Every change of the list re-plans the teams a rule gave to the company's confirmed orders that are not printed (./replan.ts).
+ * Every change of the list re-plans the teams a rule gave to the company's confirmed orders that are not printed (./replan.ts), and
+ * sends production.order_structure_changed (gh-b-27: the live hint the office menu's Order structures number reads again on; the
+ * rule's customer before and after names its readers, events/live.ts — a rule of any customer or a move: every-customer readers).
  * A rule naming a customer the caller does not reach is never shown (nor named in words); the whole list's order is changed only
  * by someone who reaches every customer. Refusals are 409s with `refusal/<CODE>` (STRUCTURE_REFUSALS): SAME_ORDERS (also checked
  * by the partial uniques OrderStructureRule_open_same_orders(_any_kind)), STRUCTURE_NOT_OPEN, CUSTOMER_NOT_OURS, RULE_CLOSED,
@@ -149,6 +152,8 @@ export async function createRule(
     await tx.orderStructureRule.create({ data: { id, companyId, sortOrder: index + 1, partyId: body.partyId, category: body.category, structureId: body.structureId, note, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
     tools.audit({ action: 'production.createStructureRule', recordType: RECORD, recordId: id, companyId, after: { sortOrder: index + 1, partyId: body.partyId, category: body.category, structureId: body.structureId, note, placedBy: body.place === undefined ? 'RULE_PLACE' : 'BODY' } })
     await renumber(tools, companyId, [...open.slice(0, index), { id, sortOrder: index + 1 }, ...open.slice(index)], id)
+    // gh-b-27: the live hint (the office menu's Order structures number reads again on it).
+    tools.emit({ type: 'production.order_structure_changed', subject: id, companyId, payload: { structureId: body.structureId, ruleId: id, partyIds: partyIdsOf([body.partyId]), change: 'CREATED' } })
     await replanInCommand(tools, { companyId }, context.actorId, 'production.createStructureRule')
     return rowOf(tx, context, companyId, id)
   })
@@ -191,6 +196,8 @@ export async function updateRule(
     })
     const fields = ({ partyId, category, structureId, active, note }: typeof next) => ({ partyId, category, structureId, active, note })
     tools.audit({ action: 'production.updateStructureRule', recordType: RECORD, recordId: ruleId, companyId, before: fields(before), after: fields(next) })
+    // gh-b-27: the live hint, to the readers of its customer before and after (the office menu's Order structures number reads again on it).
+    tools.emit({ type: 'production.order_structure_changed', subject: ruleId, companyId, payload: { structureId: next.structureId, ruleId, partyIds: partyIdsOf([before.partyId, next.partyId]), change: 'CHANGED' } })
     await replanInCommand(tools, { companyId }, context.actorId, 'production.updateStructureRule')
     return rowOf(tx, context, companyId, ruleId)
   })
@@ -213,7 +220,11 @@ export async function orderRules(caller: CommandCaller, body: { readonly ids: re
     if (body.ids.length !== open.length || new Set(body.ids).size !== body.ids.length || body.ids.some((id) => !byId.has(id))) refuse('ORDER_NOT_WHOLE', STRUCTURE_REFUSALS.ORDER_NOT_WHOLE, 'ids')
     const moved = await renumber(tools, companyId, body.ids.map((id) => byId.get(id)!))
     if (moved === 0) tools.audit({ action: 'production.orderStructureRules', recordType: 'Company', recordId: companyId, companyId, after: { structureRules: 'order unchanged' } })
-    else await replanInCommand(tools, { companyId }, context.actorId, 'production.orderStructureRules')
+    else {
+      // gh-b-27: the live hint (the office menu's Order structures number reads again on it); the whole list: no one customer.
+      tools.emit({ type: 'production.order_structure_changed', subject: companyId, companyId, payload: { structureId: null, ruleId: null, partyIds: [], change: 'MOVED' } })
+      await replanInCommand(tools, { companyId }, context.actorId, 'production.orderStructureRules')
+    }
     return { rules: await ruleRows(tx, context, companyId, await rulesOfCompany(tx, companyId)) }
   })
   return result
@@ -235,6 +246,8 @@ export async function closeRule(caller: CommandCaller, ruleId: string, open: boo
       if (before.closed) refuse('RULE_ALREADY_CLOSED', STRUCTURE_REFUSALS.RULE_ALREADY_CLOSED)
       await tx.orderStructureRule.update({ where: { id: ruleId }, data: { closedAt: now, closedById: context.actorId, updatedAt: now }, select: { id: true } })
       tools.audit({ action: name, recordType: RECORD, recordId: ruleId, companyId, before: { closed: false, sortOrder: before.sortOrder }, after: { closed: true } })
+      // gh-b-27: the live hint (the office menu's Order structures number reads again on it).
+      tools.emit({ type: 'production.order_structure_changed', subject: ruleId, companyId, payload: { structureId: before.structureId, ruleId, partyIds: partyIdsOf([before.partyId]), change: 'CLOSED' } })
       await renumber(tools, companyId, openRules(rules).filter((rule) => rule.id !== ruleId))
       await replanInCommand(tools, { companyId }, context.actorId, name)
       return rowOf(tx, context, companyId, ruleId)
@@ -247,6 +260,7 @@ export async function closeRule(caller: CommandCaller, ruleId: string, open: boo
     const index = rulePlace(before, others)
     await tx.orderStructureRule.update({ where: { id: ruleId }, data: { closedAt: null, closedById: null, sortOrder: index + 1, updatedAt: now }, select: { id: true } })
     tools.audit({ action: name, recordType: RECORD, recordId: ruleId, companyId, before: { closed: true, sortOrder: before.sortOrder }, after: { closed: false, sortOrder: index + 1 } })
+    tools.emit({ type: 'production.order_structure_changed', subject: ruleId, companyId, payload: { structureId: before.structureId, ruleId, partyIds: partyIdsOf([before.partyId]), change: 'OPENED' } }) // gh-b-27
     await renumber(tools, companyId, [...others.slice(0, index), { id: ruleId, sortOrder: index + 1 }, ...others.slice(index)], ruleId)
     await replanInCommand(tools, { companyId }, context.actorId, name)
     return rowOf(tx, context, companyId, ruleId)

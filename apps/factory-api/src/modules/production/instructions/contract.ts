@@ -21,7 +21,8 @@ const operationRef = output({ id: id(), code: z.string(), name: z.string() })
 const styleRef = output({ id: id(), code: z.string(), name: z.string(), revisionId: id(), revision: z.number().int(), revisionStatus: z.string() })
 const setting = output({
   seq: z.number().int(),
-  machineClass: output({ code: z.string(), labelIt: z.string(), labelEn: z.string() }).nullable(),
+  /** owr-a-gh-floor-data-labels-2: its other languages too (the floor says it in Urdu). */
+  machineClass: output({ code: z.string(), labelIt: z.string(), labelEn: z.string(), labelI18n: z.record(z.string(), z.string()) }).nullable(),
   stitchType: z.string().nullable(),
   needle: z.string().nullable(),
   thread: z.string().nullable(),

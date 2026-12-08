@@ -274,7 +274,7 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
     // the same rule as the page's and the answer's (B-PR-26 answererHeldOf). Never the amount: yes or no only.
     const waitingForBuyer = row.status === 'OPEN' && (named === null || named.may) ? (await answererHeldOf(system, row, who, seesPricesOf(request, who), who.locale)) !== null : false
     // ---- end F-PR-14
-    items.push({ id: row.id, kind: page.request.kind, words: page.request.words, question: row.question, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer })
+    items.push({ id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer })
   }
   return { state, items }
 }

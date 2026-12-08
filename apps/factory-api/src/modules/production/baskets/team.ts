@@ -18,7 +18,7 @@ import { FLOOR_LEAD, orderPictures, rowOf } from './board'
 import { basketFacts, ofTeamOrders, onlyTeamBaskets } from './board-store'
 // owr-s5-19 step 8: the phone's department and the "design changed" notes, as the worker's home reads them (./home.ts).
 import { departmentLooks, designNotesOf, designWordsOf, hereOfDevice } from './store'
-import { openWorkOf } from '../terminal/timing'
+import { openWorkOfWorkers } from '../terminal/timing'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
@@ -227,8 +227,11 @@ export async function teamHome(caller: CommandCaller) {
     const elsewhere = new Set<string>()
     if (subject === 'WORKER') {
       const ours = new Set(facts.map((fact) => fact.bundleId))
-      for (const worker of workers.filter((one) => !heldOf(one.id))) {
-        const open = await openWorkOf(db, context.siteId, { workerId: worker.id, stationId: null }, now)
+      // gh-s4 (speed sweep S5): every free worker's open work read at once (openWorkOfWorkers), not one worker after another.
+      const free = workers.filter((one) => !heldOf(one.id))
+      const openOf = await openWorkOfWorkers(db, context.siteId, free.map((worker) => worker.id), now)
+      for (const worker of free) {
+        const open = openOf.get(worker.id) ?? []
         if (open.some((entry) => !ours.has(entry.bundleId))) elsewhere.add(worker.id)
       }
     }

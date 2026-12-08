@@ -575,6 +575,7 @@
   },
   "anyway": {
     "OTHER_RUNNING": "Another bundle runs on your name: it is paused first.",
-    "BUNDLE_RUNNING": "A bundle runs on your name: it is paused first."
+    "BUNDLE_RUNNING": "A bundle runs on your name: it is paused first.",
+    "OTHER_KIND": "This operation is other work than this station does: it is done here, with a reason."
   }
 }

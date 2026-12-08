@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { Banner, Menu, Tabs } from '@nexus/ui/components'
-import { AsOf } from '../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
 import { tabOf, tabsFor, type SettingsTab } from '../model'
@@ -83,7 +83,7 @@ function Page({ model, actions }: { model: RulesMarketsModel; actions?: RulesMar
     <div className="fw-rm">
       <div className="fw-rm-band" role="group" aria-label={t('band.label')}>
         <span className="fw-rm-status" role="status">
-          {model.readAt ? <AsOf at={model.readAt} /> : <span className="fw-rm-muted">{t('common.reading')}</span>}
+          {model.readAt ? <UpdatedAsOf at={model.readAt} /> : <span className="fw-rm-muted">{t('common.reading')}</span>}
           <span className="fw-rm-muted"> · {t(`live.${model.live}`)}</span>
         </span>
         <span className="fw-rm-tools">
@@ -100,11 +100,14 @@ function Page({ model, actions }: { model: RulesMarketsModel; actions?: RulesMar
       </div>
       {model.live === 'offline' && <Banner tone="warning" title={t('held.offline')} />}
       {notice && <NoticeBanner tone={notice.tone} title={t(notice.key, notice.params)} onClose={() => actions?.onDismissNotice?.()} />}
+      {/* owr-gh-s2-nl-compliance (V04-P19): seven tabs do not fit a phone — the strip scrolls with the fade and the "›" arrow
+          (the record pages' strips), so Markets, Phrases & translations, Operators and Templates are not hidden off the edge. */}
       <Tabs
         ariaLabel={t('tabs.label')}
         size="lg"
         tabs={tabs.map((id) => ({ id, label: t(`tabs.${id}`), href: `${model.prefix}/compliance/settings?tab=${id}` }))}
         active={tab}
+        overflow="scroll"
       />
       <div className="fw-rm-panel-body">
         {tab === 'cr6' && <Cr6Tab model={model} state={model.cr6} actions={actions?.cr6} />}

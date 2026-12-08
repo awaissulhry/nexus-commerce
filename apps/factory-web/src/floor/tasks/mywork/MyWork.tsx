@@ -13,7 +13,7 @@ import type { PickerReason } from '../reasons/model'
 import type { ReasonPickerAction, ReasonPickerModel } from '../reasons/view/ReasonPicker'
 import { queuedView } from '../shared/queued'
 import { TASK_ROUTES, taskForScan } from '../routes'
-import { fetchMyMessages, fetchStationHelp, fetchWorkList, keptMyMessages, keptStationHelp, keptWorkList } from './api'
+import { fetchMyMessages, fetchMyWorkPoll, fetchStationHelp, keptMyMessages, keptStationHelp, keptWorkList } from './api'
 import { arranged, changedRows, helpHeld, helpPayload, listChanged, materialTile, PUT_LAST_KEY, putLastIn, readPutLast, readSeen, SEEN_KEY, withPutLast, withSeen, type DispatchList, type MyMessages, type PutLast, type StationHelp } from './model'
 import { MyWorkView, type MyWorkAction, type MyWorkCall, type MyWorkStep } from './view/MyWorkView'
 import { FilesAsked } from './asks/FilesAsked' // F-OF-204
@@ -35,7 +35,7 @@ import { changedCount, codeOfRow, mayQueue, movesQueue, openHeld, queueChanged, 
 let packRead = false
 
 /**
- * The live SCR-089 (`/floor/mywork`): the list to work from (the person's, else the station's queue: `fetchWorkList`) read on view, again when
+ * The live SCR-089 (`/floor/mywork`): the list to work from (the person's, else the station's queue: `fetchMyWorkPoll`, with the messages, in one read) read on view, again when
  * the live channel says the floor's list may have moved (a plan published, a bundle reported, a hold placed or lifted,
  * a work order's status) or the stream comes back, every 30 s while in view, and on Try again. A fresher list never replaces the one on screen by
  * itself: it waits behind "List changed · Show". A scan here opens the station's job with the label (Home's scan router).
@@ -231,25 +231,36 @@ export function FloorMyWork() {
     setHelpProblem(kept ? null : answer.problem.kind === 'offline' ? 'offline' : 'failed')
   }, [allowed, api, sessionEnded])
 
-  /** Reads the queue: the first answer goes on screen; a later one that differs waits behind "List changed · Show". */
+  /**
+   * Reads the queue: the first answer goes on screen; a later one that differs waits behind "List changed · Show". owr-a-gh-mywork-poll:
+   * the list and the messages come in ONE read (`fetchMyWorkPoll`: one dispatch world on the server, where three reads built it twice
+   * every 30 s on every tablet); a failed read keeps each one this tablet read, with its time, as before.
+   */
   const read = useCallback(
     async (show: boolean) => {
       if (!allowed) return
-      void readMessages()
       void readRepair()
-      const answer = await fetchWorkList(api)
+      const answer = await fetchMyWorkPoll(api)
       if (answer.ok) {
+        setMessages(answer.value.messages)
+        setMessagesAsOf(null)
+        setMessagesFailed(false)
+        const list = answer.value.list
         setProblem(null)
         setAsOf(null)
         if (show || shownRef.current === null) {
-          setShown(answer.value)
+          setShown(list)
           setFresh(null)
-        } else if (listChanged(shownRef.current, answer.value)) setFresh(answer.value)
+        } else if (listChanged(shownRef.current, list)) setFresh(list)
         else setFresh(null)
         setStep((current) => (current.kind === 'loading' ? { kind: 'list' } : current))
         return
       }
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      const keptMessages = keptMyMessages()
+      setMessages(keptMessages?.value ?? null)
+      setMessagesAsOf(keptMessages?.asOf ?? null)
+      setMessagesFailed(!keptMessages)
       // Offline, or the office did not answer: the queue this tablet read earlier, with its time.
       const kept = keptWorkList()
       if (kept && shownRef.current === null) {
@@ -259,7 +270,7 @@ export function FloorMyWork() {
       setProblem(answer.problem.kind === 'offline' ? 'offline' : 'error')
       setStep((current) => (current.kind === 'loading' ? { kind: 'list' } : current))
     },
-    [allowed, api, sessionEnded, readMessages, readRepair],
+    [allowed, api, sessionEnded, readRepair],
   )
 
   useEffect(() => {
@@ -439,7 +450,7 @@ export function FloorMyWork() {
       feedback('warning')
       return
     }
-    const next = withPutLast(putLast, { slotId: step.slotId, code: picked.code, labelIt: picked.labelIt, labelEn: picked.labelEn, at: new Date().toISOString() })
+    const next = withPutLast(putLast, { slotId: step.slotId, code: picked.code, labelIt: picked.labelIt, labelEn: picked.labelEn, labelI18n: picked.labelI18n, at: new Date().toISOString() })
     setPutLast(next)
     savePutLast(next)
     setPutLastDone({ slotId: step.slotId })

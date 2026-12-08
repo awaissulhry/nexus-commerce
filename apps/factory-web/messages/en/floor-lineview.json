@@ -363,5 +363,8 @@
       "message": "This bundle or its work order is on hold.",
       "fix": "It can be decided once quality lifts the hold."
     }
+  },
+  "anyway": {
+    "OTHER_KIND": "This station does another kind of work than this operation: it is entered here, with a reason."
   }
 }

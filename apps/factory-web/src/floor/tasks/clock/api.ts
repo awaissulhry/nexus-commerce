@@ -12,7 +12,8 @@ import type { ClockView, OpenWork } from './model'
  * SCR-170's calls (apps/factory-api modules/people/clock, B-W2b-33; the open work of modules/production/terminal, B-W2b-40):
  * the worker's own clock, the tablet's clock (a badge, or a name and PIN, signed in or not), whether the site clocks at
  * all. While the site's ATTENDANCE gate is off every one answers 409 `gate/ATTENDANCE`: the screen stays closed and says
- * why, and offers nothing. A badge code and a PIN go only in request bodies and never into an outcome.
+ * why, and offers nothing. The screen asks whether the site clocks before it reads a person (`fetchOwnClock`), so opening
+ * it never meets that 409. A badge code and a PIN go only in request bodies and never into an outcome.
  */
 
 const event = z.object({ id: z.string(), kind: z.enum(CLOCK_ACTIONS), source: z.enum(CLOCK_SOURCES), occurredAt: z.string(), flags: z.array(z.enum(CLOCK_FLAGS)), flagged: z.boolean() })
@@ -62,6 +63,17 @@ export function fetchClock(api: ApiClient): Promise<ClockOutcome<ClockView>> {
 /** Whether this tablet's site clocks at all (asked with nobody signed in: the device token alone). */
 export function fetchTabletClock(api: ApiClient): Promise<TaskOutcome<{ open: boolean }>> {
   return floorRead(api, '/people/clock/tablet', { schema: z.object({ open: z.boolean() }) })
+}
+
+/**
+ * owr-a-gh-409 (glitch hunt SW-CLOCK409): the signed-in person's clock, the site's gate first. GET /people/clock/tablet
+ * says yes or no and reads nothing of a person; a site that does not clock is closed without asking for the person's time,
+ * which the gate refuses with a 409 on every open and every minute. No answer about the gate: the person's read decides, as before.
+ */
+export async function fetchOwnClock(api: ApiClient): Promise<ClockOutcome<ClockView>> {
+  const gate = await fetchTabletClock(api)
+  if (gate.ok && !gate.value.open) return { ok: false, problem: { kind: 'closed' } }
+  return fetchClock(api)
 }
 
 const write = <T,>(api: ApiClient, path: string, body: Record<string, unknown>, schema: z.ZodType<T>): Promise<ClockOutcome<T>> =>

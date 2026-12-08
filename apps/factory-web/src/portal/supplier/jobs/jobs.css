@@ -25,12 +25,12 @@
   min-width: 0;
 }
 
+/* owr-gh-c-visual-p3 (V14-P12): the five status chips wrap onto a second line on a phone — scrolled, "Ready to send back" and "Done"
+   were hidden past the edge with nothing to say so. */
 .fw-pjob-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--nds-space-8);
-  overflow-x: auto;
-  padding-bottom: var(--nds-space-2);
-  scrollbar-width: thin;
 }
 
 .fw-pjob-chips > * {

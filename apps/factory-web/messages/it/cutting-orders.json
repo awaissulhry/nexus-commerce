@@ -339,7 +339,7 @@
     "count_one": "{count} materasso",
     "count_other": "{count} materassi",
     "layOf": "Materasso {seq} di {of}",
-    "plies": "Cambia strati…",
+    "changePlies": "Cambia strati…",
     "ticket": "Buono {number} · {status}",
     "noTicket": "Nessun buono per ora (creato al rilascio)",
     "newTicket": "Nuovo buono",

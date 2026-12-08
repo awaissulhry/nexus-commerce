@@ -1,0 +1,233 @@
+{
+  "PAUSE": {
+    "MATERIAL_WAIT": "مٹیریل کا انتظار",
+    "MACHINE": "مشین رک گئی",
+    "INSTRUCTIONS": "ہدایات کا انتظار",
+    "BREAK": "وقفہ",
+    "OTHER": "دیگر"
+  },
+  "HELP_CALL": {
+    "TEAM_LEADER": "ٹیم لیڈر",
+    "QUALITY": "کوالٹی",
+    "MAINTENANCE": "مرمت والے",
+    "MATERIAL": "مٹیریل",
+    "SAFETY": "حفاظت",
+    "DAMAGED": "ٹکڑا خراب ہے",
+    "UNCLEAR": "ڈیزائن واضح نہیں",
+    "MACHINE": "مشین کا مسئلہ",
+    "PAPER": "صفحہ گم یا خراب ہے",
+    "ASK_LOGO": "سوال: لوگو نہیں ہے",
+    "ASK_PATCH": "سوال: پیچ نہیں ہے",
+    "ASK_TO_PATCH": "سوال: پیچ ٹیم کو بھیجیں",
+    "ASK_UNCLEAR": "سوال: ڈیزائن واضح نہیں",
+    "ASK_OTHER": "سوال: کچھ اور",
+    "TEAM_PEOPLE": "ٹیم: آج زیادہ لوگ چاہییں",
+    "TEAM_OTHER_TEAM": "ٹیم: کسی آرڈر کے لیے دوسری ٹیم",
+    "TEAM_LESS_WORK": "ٹیم: اس ہفتے کام بہت زیادہ ہے"
+  },
+  "DOWNTIME": {
+    "BREAKDOWN": "خرابی",
+    "SETUP": "سیٹ اپ",
+    "PLANNED_MAINTENANCE": "طے شدہ مرمت",
+    "POWER": "بجلی بند",
+    "OTHER": "دیگر"
+  },
+  "HOLD": {
+    "QUALITY_CHECK": "کوالٹی چیک",
+    "MISSING_CERTIFICATE": "سرٹیفکیٹ نہیں ہے",
+    "CUSTOMER_REQUEST": "گاہک کی درخواست",
+    "SUPPLIER_CHECK": "سپلائر کی جانچ",
+    "OTHER": "دیگر"
+  },
+  "RETURN": {
+    "WRONG_SIZE": "غلط سائز",
+    "DEFECT": "نقص",
+    "DAMAGED_IN_TRANSIT": "راستے میں خراب ہوا",
+    "WRONG_ITEM": "غلط چیز",
+    "OTHER": "دیگر"
+  },
+  "SCRAP": {
+    "LEATHER_FLAW": "چمڑے میں نقص",
+    "CUT_WRONG": "غلط کٹائی",
+    "STITCHING": "سلائی ٹھیک نہیں ہو سکتی",
+    "STAIN": "داغ",
+    "TEAR": "پھٹا یا سوراخ",
+    "MACHINE": "مشین سے نقصان",
+    "OTHER": "دیگر"
+  },
+  "REWORK": {
+    "RESTITCH": "دوبارہ سلائی",
+    "ALIGNMENT": "پینل سیدھے نہیں",
+    "HARDWARE": "زپ یا دھاتی سامان",
+    "PROTECTOR": "حفاظتی پیڈ دوبارہ لگانا",
+    "CLEANING": "صفائی چاہیے",
+    "OTHER": "دیگر"
+  },
+  "CLASS": {
+    "LOCKSTITCH": "لاک اسٹچ",
+    "POST_BED": "پوسٹ بیڈ",
+    "WALKING_FOOT": "واکنگ فٹ",
+    "CUTTING_TABLE": "کٹنگ ٹیبل",
+    "CLICKING_PRESS": "کلکنگ پریس",
+    "HEAT_PRESS": "ہیٹ پریس",
+    "BAR_TACK": "بار ٹیک",
+    "ZIG_ZAG": "زگ زیگ",
+    "CNC_CUTTER": "سی این سی کٹر",
+    "SKIVING": "اسکائیونگ مشین",
+    "SPLITTING": "اسپلٹنگ مشین",
+    "COMPRESSOR": "کمپریسر",
+    "STEAM_IRON": "بھاپ والی استری",
+    "LABEL_PRINTER": "لیبل پرنٹر"
+  },
+  "SYMPTOM": {
+    "WONT_START": "چالو نہیں ہوتی",
+    "NOISE": "شور کرتی ہے",
+    "OIL_LEAK": "تیل ٹپکتا ہے",
+    "GUARD_MISSING": "حفاظتی کور نہیں ہے",
+    "OTHER": "دیگر",
+    "THREAD_BREAKS": "دھاگا ٹوٹتا ہے",
+    "SKIPPED_STITCHES": "ٹانکے چھوٹتے ہیں",
+    "TWO_HAND_CONTROL": "دو ہاتھ والا بٹن کام نہیں کرتا",
+    "ELECTRICAL_FAULT": "بجلی کی خرابی"
+  },
+  "MATERIAL_ASK": {
+    "MATERIAL_SHORT": "مٹیریل ختم ہو گیا",
+    "MATERIAL_DAMAGED": "مٹیریل خراب ہے",
+    "MATERIAL_WRONG": "غلط مٹیریل",
+    "MATERIAL_RECUT": "دوبارہ کٹنگ چاہیے",
+    "OTHER": "دیگر"
+  },
+  "SCRAP_REFUSAL": {
+    "REWORK_INSTEAD": "یہ ٹھیک ہو سکتا ہے: دوبارہ کام",
+    "WRONG_COUNT": "گنتی غلط ہے",
+    "WRONG_REASON": "وجہ غلط ہے",
+    "OTHER": "دیگر"
+  },
+  "CORRECTION_REFUSAL": {
+    "RECORDED_RIGHT": "درج شدہ گنتی درست ہے",
+    "COUNTS_WRONG": "نئی گنتی غلط ہے",
+    "WRONG_REPORT": "درست کرنے والی رپورٹ یہ نہیں ہے",
+    "OTHER": "دیگر"
+  },
+  "HAND_BACK": {
+    "ADJUSTED": "ایڈجسٹ کی",
+    "REPLACED_PART": "ایک پرزہ بدلا",
+    "CLEANED": "صاف کی",
+    "OTHER": "دیگر"
+  },
+  "FAILURE": {
+    "LOOSE_PART": "ڈھیلا پرزہ",
+    "WORN_PART": "گھسا ہوا پرزہ",
+    "BROKEN_PART": "ٹوٹا ہوا پرزہ",
+    "ELECTRICAL": "بجلی کی خرابی",
+    "LUBRICATION": "تیل کی کمی",
+    "SETTINGS": "ترتیبات",
+    "WRONG_USE": "غلط استعمال",
+    "OTHER": "دیگر"
+  },
+  "EXTRA_REASON": {
+    "QUALITY_FIX": "نقص ٹھیک کرنے کے لیے",
+    "MATERIAL_ISSUE": "مٹیریل کا مسئلہ",
+    "CUSTOMER_CHANGE": "گاہک نے کہا",
+    "MISSING_FROM_ROUTING": "کاموں کی فہرست میں نہیں",
+    "OTHER": "دیگر (وجہ لکھیں)"
+  },
+  "FLOOR_NOTE": {
+    "MATERIAL_DIFFERS": "مٹیریل مختلف ہے",
+    "MEASURE_DIFFERS": "ناپ مختلف ہے",
+    "COLOUR_DIFFERS": "رنگ مختلف ہے",
+    "STITCHING_DIFFERS": "سلائی مختلف ہے",
+    "DAMAGED": "خراب ہو گیا",
+    "PART_MISSING": "ایک حصہ غائب ہے",
+    "OTHER": "دیگر",
+    "ASKED_FILE": "درخواست کے لیے تصویر"
+  },
+  "ON_BEHALF": {
+    "BADGE_MISSING": "ان کے پاس بیج نہیں تھا",
+    "TABLET_DOWN": "ٹیبلٹ کام نہیں کر رہا تھا",
+    "CALLED_AWAY": "اسکین سے پہلے کہیں اور بلا لیا گیا",
+    "FORGOT_TO_SCAN": "اسکین کرنا بھول گئے",
+    "OTHER": "دیگر (وجہ لکھیں)"
+  },
+  "CUT_ANYWAY": {
+    "CHECKED_BY_EYE": "آنکھ سے دیکھا: ٹھیک ہے",
+    "HIDDEN_PARTS": "اندرونی یا چھپے حصوں کے لیے",
+    "NO_OTHER_HIDE": "کوئی اور کھال موجود نہیں",
+    "OFFICE_AGREED": "دفتر سے طے ہوا",
+    "OTHER": "دیگر (وجہ لکھیں)"
+  },
+  "HANDOVER": {
+    "PROBLEMS": "مسائل",
+    "HALF_DONE_BUNDLES": "ادھورے بنڈل",
+    "MACHINES": "مشینیں",
+    "MATERIAL": "مٹیریل",
+    "QUALITY": "کوالٹی",
+    "OTHER": "دیگر"
+  },
+  "DEFECT": {
+    "SEAM-OPEN": "کھلی سلائی",
+    "STITCH-SKIP": "چھوٹا ہوا ٹانکا",
+    "PUCKERING": "سلائی میں سلوٹیں",
+    "NEEDLE-HOLES": "سوئی کے سوراخ",
+    "SHADE-DIFF": "شیڈ کا فرق",
+    "HIDE-SCAR": "کھال پر زخم یا مہر کا نشان",
+    "GRAIN-CRACK": "اوپری سطح میں دراڑ",
+    "LOOSE-GRAIN": "اوپری سطح ڈھیلی",
+    "COLOUR-RUB": "رنگ اترنا",
+    "ZIP-MISALIGNED": "ٹیڑھی زپ",
+    "ARMOUR-POCKET-MISSING": "حفاظتی پیڈ کی جیب نہیں ہے",
+    "LABEL-WRONG": "غلط لیبل یا لیبل نہیں ہے",
+    "STAIN": "داغ",
+    "THREAD-END": "دھاگے کا سرا رہ گیا",
+    "OTHER": "دیگر"
+  },
+  "GRADE": {
+    "A": "پہلا درجہ",
+    "B": "دوسرا درجہ",
+    "C": "تیسرا درجہ",
+    "D": "چوتھا درجہ"
+  },
+  "CHECK": {
+    "INC-LEATHER": {
+      "SHADE": "سواچ کے مقابلے میں شیڈ گروپ",
+      "THICKNESS": "موٹائی",
+      "GRAIN": "قابل استعمال زون میں اوپری سطح پر کوئی نقص نہیں",
+      "CRVI_REPORT": "لاٹ کی کرومیم VI رپورٹ موجود ہے",
+      "DEFECT_PHOTO": "ملے ہوئے نقص کی تصویر"
+    },
+    "INL-FIRST": {
+      "READ_SHEET": "اسٹائل کی ٹیکنیکل شیٹ پڑھیں",
+      "SAFETY_SEAMS": "چوٹ والے زون میں حفاظتی سلائی (دوہری یا تہری)",
+      "STITCHES_3CM": "3 سینٹی میٹر میں ٹانکوں کی گنتی",
+      "PROTECTOR_POCKETS": "حفاظتی پیڈ کی جیبیں صحیح جگہ پر",
+      "THREAD": "دھاگا اور رنگ شیٹ کے مطابق"
+    },
+    "FIN-JACKET": {
+      "EN17092_CLASS_LABEL": "EN 17092 کلاس کا لیبل سرٹیفکیٹ سے ملتا ہے",
+      "SIZE_LABEL": "سائز کا لیبل",
+      "CE_MARK": "CE کا نشان",
+      "CARE_LABEL": "دھلائی کا لیبل",
+      "FIBRE_COMPOSITION": "کپڑے کے اجزا کا لیبل",
+      "ANIMAL_ORIGIN_PHRASE": "«جانور سے حاصل شدہ غیر کپڑا حصے شامل ہیں» والا جملہ",
+      "ZIPS": "زپ",
+      "REFLECTIVES": "ریفلیکٹر",
+      "ARMOUR_FITTED": "حفاظتی پیڈ لگے ہیں، صحیح سائز کے، EN 1621 کا نشان",
+      "HANGTAGS": "ہینگ ٹیگ",
+      "USER_INFORMATION": "مارکیٹ کی زبانوں میں استعمال کی ہدایات",
+      "PACKAGING": "پیکنگ",
+      "CHEST": "آدھا سینہ"
+    }
+  },
+  "COURSE": {
+    "GENERAL": "کارکنوں کی عمومی تربیت",
+    "SPECIFIC-LOW": "خاص تربیت، کم خطرہ",
+    "SPECIFIC-MEDIUM": "خاص تربیت، درمیانہ خطرہ",
+    "SPECIFIC-HIGH": "خاص تربیت، زیادہ خطرہ",
+    "SUPERVISOR": "سپروائزر (preposto)",
+    "MANAGER": "مینیجر (dirigente)",
+    "RLS": "کارکنوں کا حفاظتی نمائندہ (RLS)",
+    "FIRST-AID": "ابتدائی طبی امداد کی ٹیم",
+    "FIRE": "آگ اور ایمرجنسی کی ٹیم",
+    "FORKLIFT": "فورک لفٹ آپریٹر"
+  }
+}

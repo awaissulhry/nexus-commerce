@@ -403,6 +403,8 @@ export const expectedContract = defineContract({
           underPct: z.string().nullable(),
           estimatedHides: z.number().int().nullable(),
           oneDyeBatch: z.boolean(),
+          /** owr-gh-s2-walk2-receipt (E23): the dye batches earlier posted receipts brought on a line that asks one (each once); else []. */
+          receivedDyeBatches: z.array(z.string()),
           requiresCrViTest: z.boolean(),
           needDate: businessDate(),
         }),

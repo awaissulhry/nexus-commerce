@@ -6,7 +6,7 @@ import { AlarmClock, AlertTriangle, AtSign, Bell, BellOff, CheckCheck, CheckCirc
 import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, SegmentedControl, Tag } from '@nexus/ui/primitives'
-import { AsOf, Modal } from '../../../../lib/i18n/ds-parts'
+import { Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -247,7 +247,7 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
   const band = (
     <div className="fw-ntf-band" role="group" aria-label={t('band.label')}>
       <div className="fw-ntf-status">
-        {data ? <AsOf at={data.asOf} now={model.now} /> : model.list.status === 'loading' ? <span className="fw-ntf-muted">{t('band.reading')}</span> : null}
+        {data ? <UpdatedAsOf at={data.asOf} now={model.now} /> : model.list.status === 'loading' ? <span className="fw-ntf-muted">{t('band.reading')}</span> : null}
         <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         <strong aria-live="polite">{model.counts === null ? '—' : total === null ? t('band.unreadMore', { count: model.counts.unread }) : t('band.unread', { count: total })}</strong>
       </div>

@@ -353,7 +353,8 @@ function LinesTab({ model, actions }: { model: RmaModel; actions?: RmaActions })
       },
       column('reason', t('line.col.reason'), ReasonCell, { flex: 1.3, minWidth: 170 }),
       ...(can.price ? [column('price', t('line.col.price'), PriceCell, { flex: 0.8, minWidth: 110 })] : []),
-      column('received', t('line.col.received'), ReceivedCell, { flex: 0.5, minWidth: 90 }),
+      // owr-gh-c-visual-p3 (V02-P27): the head "Received" whole beside its menu button (it read "Recei…" at 98 px).
+      column('received', t('line.col.received'), ReceivedCell, { flex: 0.6, minWidth: 120 }),
       { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true, suppressMovable: true },
     ]
     // The marks and the reasons redraw the cells.

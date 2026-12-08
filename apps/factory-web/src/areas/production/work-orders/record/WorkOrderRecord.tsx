@@ -54,7 +54,7 @@ import { getAvailability, getFinished, getHold, getReadiness, getScrap, getYield
 import { liftProductionHold, listProductionHolds, placeProductionHold } from '../daily/api'
 import { reverseFinished } from '../daily/api' // owr-s4-ns-s9 (no-stops S9)
 import { beforeRelease, DAILY_NAMESPACE, dailyCan, dailyProblem, dailyReadProblem, FINISHABLE, LOADING, NO_DAILY, READINESS_STATUSES, type DailyDialog, type DailyModel } from '../daily/model'
-import { overReservedSizes, takeBackRefusal, type DailyNotice } from '../daily/model' // owr-s4-ns-s9 (no-stops S9); gh-s4 WO-5b
+import { overReservedSizes, reserveRefusal, takeBackRefusal, type DailyNotice } from '../daily/model' // owr-s4-ns-s9 (no-stops S9); gh-s4 WO-5b; walk 2 E25
 import type { Phrase } from '../../_shared/model' // owr-s4-ns-s9
 import { WorkOrderRecordView } from './view/WorkOrderRecordView'
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-b-12 (12.4): the band's picture
@@ -774,7 +774,9 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
             const wo = current.current
             if (!wo) return
             const key = newIdempotencyKey()
-            void dailyWrite(() => reserveHides(api, { siteId: wo.siteId, workOrderId: wo.id, hideIds }, key), { key: 'notice.reserved', params: { count: hideIds.length } })
+            // owr-s5-gh-walk2-hides (walk 2 E25): a refused line says its reason and its hide, not "someone changed it meanwhile".
+            const codes = hideIds.map((hideId) => dailyRef.current.availability?.value?.hides.find((hide) => hide.hide.id === hideId)?.hide.code ?? '—')
+            void dailyWrite(() => reserveHides(api, { siteId: wo.siteId, workOrderId: wo.id, hideIds }, key), { key: 'notice.reserved', params: { count: hideIds.length } }, (error) => reserveRefusal(error, codes))
           },
           onSplit: (input) => {
             const key = newIdempotencyKey()

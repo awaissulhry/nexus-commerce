@@ -61,6 +61,25 @@ export async function floorOrderPicture(db: Reader, input: { readonly salesOrder
   return { fileId: file.id, contentType: file.contentType }
 }
 
+/**
+ * gh-s4 (speed sweep S5): `floorOrderPicture` of several orders, by order id: the orders and their pictures' files in one read each
+ * (the baskets board and the team home read one per order); each order answered as floorOrderPicture answers it.
+ */
+export async function floorOrderPictures(db: Reader, inputs: readonly { readonly salesOrderId: string; readonly siteId: string }[]): Promise<Map<string, { readonly fileId: string; readonly contentType: string } | null>> {
+  const ids = [...new Set(inputs.map((input) => input.salesOrderId))]
+  const orders = ids.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, pictureFileId: true } })
+  const pictureOf = new Map(orders.map((order) => [order.id, order.pictureFileId]))
+  const fileIds = [...new Set(orders.flatMap((order) => (order.pictureFileId ? [order.pictureFileId] : [])))]
+  const files = new Map((fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds } }, select: PICTURE_FILE })).map((file) => [file.id, file]))
+  return new Map(
+    inputs.map((input) => {
+      const pictureFileId = pictureOf.get(input.salesOrderId) ?? null
+      const file = pictureFileId ? files.get(pictureFileId) : undefined
+      return [input.salesOrderId, !file || !mayReachFloor(file) || !file.visibility.includes('FLOOR') || file.floorSiteId !== input.siteId ? null : { fileId: file.id, contentType: file.contentType }]
+    }),
+  )
+}
+
 /** Shares the order's chosen picture with the floor of `siteId`, inside the caller's command (see the file's head). */
 export async function stampOrderPictureForFloor(tools: Pick<CommandTools, 'tx' | 'audit'>, input: { readonly salesOrderId: string; readonly siteId: string; readonly reason: string }): Promise<string | null> {
   const order = await tools.tx.salesOrder.findUnique({ where: { id: input.salesOrderId }, select: { pictureFileId: true } })

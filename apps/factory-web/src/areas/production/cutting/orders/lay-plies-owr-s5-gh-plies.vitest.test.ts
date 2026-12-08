@@ -41,7 +41,7 @@ describe('owr-s5-gh-plies (S5-05) — Change plies…', () => {
   it('every new word is there in Italian and English, and the table says to ask for it', () => {
     for (const locale of ['en', 'it'] as const) {
       const words = messagesFor(locale, [ORDERS_NAMESPACE, 'floor-fabriccut'])
-      for (const key of ['lays.plies', 'plies.title', 'plies.body', 'plies.field', 'plies.go', 'plies.same', 'held.plies.status', 'held.plies.counted', 'notice.pliesChanged', 'refusal.PLIES_IN_PLANNING', 'refusal.PLIES_COUNTED', 'refusal.PLIES_BELOW_ROLLS']) {
+      for (const key of ['lays.changePlies', 'plies.title', 'plies.body', 'plies.field', 'plies.go', 'plies.same', 'held.plies.status', 'held.plies.counted', 'notice.pliesChanged', 'refusal.PLIES_IN_PLANNING', 'refusal.PLIES_COUNTED', 'refusal.PLIES_BELOW_ROLLS']) {
         expect(words[ORDERS_NAMESPACE]![key], `${locale} ${key}`).toBeTruthy()
       }
       expect(words['floor-fabriccut']!['refusal.LAY_FULL.fix'], locale).toMatch(/Change plies|Cambia strati/)

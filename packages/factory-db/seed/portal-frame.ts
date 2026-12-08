@@ -193,6 +193,14 @@ export async function seed(context: SeedContext): Promise<PortalFrameSeed> {
       await tx.partnerTask.createMany({ data: taskRows, skipDuplicates: true })
       await tx.partnerTask.updateMany({ where: { id: tasks.approveSample, remindedAt: null }, data: { remindedAt: minutes(60), version: { increment: 1 }, updatedAt: minutes(60) } })
       await tx.partnerTask.updateMany({ where: { id: tasks.uploadCertificate, status: 'OPEN' }, data: { status: 'CANCELLED', closedAt: minutes(45), version: { increment: 1 }, updatedAt: minutes(45) } })
+      // gh-c V14-P01 (visual review 12-07): SEED-PO-0001's request to confirm closes as the app closes it once the order is past SENT —
+      // answered (the supply seed confirms it: purchasing confirm/record.ts), received (the inventory seed: receiving.ts) or cancelled
+      // (orders.ts). Seeds run in name order, so PO1 is already there in the full seed; a world without PO1 keeps the request open.
+      // Before, the supplier's Home listed "Confirm order SEED-PO-0001 — Overdue" beside "To confirm 0" and a partly received order.
+      const po1 = await tx.purchaseOrder.findUnique({ where: { id: purchaseOrder }, select: { status: true } })
+      if (po1 && po1.status !== 'DRAFT' && po1.status !== 'SENT') {
+        await tx.partnerTask.updateMany({ where: { id: tasks.confirmPo, status: 'OPEN' }, data: { status: po1.status === 'CANCELLED' ? 'CANCELLED' : 'DONE', closedAt: minutes(30), version: { increment: 1 }, updatedAt: minutes(30) } })
+      }
       await tx.storedFile.createMany({ data: [fileRow], skipDuplicates: true })
       await tx.notification.createMany({ data: notificationRows, skipDuplicates: true })
       await tx.notificationDelivery.createMany({ data: deliveryRows, skipDuplicates: true })

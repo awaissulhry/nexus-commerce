@@ -209,6 +209,7 @@ export async function availability(caller: CommandCaller, query: AvailabilityQue
             lotId: part.lotId,
             onHand: quantityText(part.onHand),
             held: part.held,
+            heldBy: part.heldBy ?? null,
             reservedFor: held ? held.demand : null,
           }
         })

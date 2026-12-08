@@ -97,7 +97,12 @@
     "summary_other": "{count} سیٹ درج · {left} باقی۔",
     "noRemnant": "کوئی بچا ٹکڑا نہیں · مکمل",
     "remnant": "بچا ٹکڑا ہے",
-    "noRemnantMeans": "کوئی بچا ٹکڑا نہیں: باقی {used} استعمال شدہ گنا جائے گا (پیس اور ضائع)۔"
+    "noRemnantMeans": "کوئی بچا ٹکڑا نہیں: باقی {used} استعمال شدہ گنا جائے گا (پیس اور ضائع)۔",
+    "summaryAfter_one": "{count} سیٹ درج · اس کے بعد تقریباً {left} باقی۔",
+    "summaryAfter_other": "{count} سیٹ درج · ان کے بعد تقریباً {left} باقی۔",
+    "summaryBefore_one": "{count} سیٹ درج · اس سے پہلے کھال میں {left} تھا۔",
+    "summaryBefore_other": "{count} سیٹ درج · ان سے پہلے کھال میں {left} تھا۔",
+    "noRemnantWaste": "کوئی بچا ٹکڑا نہیں: باقی پورا {used} استعمال شدہ گنا جائے گا — پیس، اور تقریباً {waste} ضائع۔"
   },
   "remnant": {
     "title": "بچا ہوا ٹکڑا",

@@ -558,7 +558,7 @@ export const designScreen = defineDesignScreen<ReceiveViewModel>({
       id: 'done-queued',
       label: 'Posted: tags on their way',
       model: done(['SENT', 'QUEUED', 'QUEUED']),
-      note: "Recorded by the office (two ticks). Each hide tag is a print job on the station's label printer, read again every few seconds.",
+      note: "Sent and saved (two ticks). Each hide tag is a print job on the station's label printer, read again every few seconds.",
     },
     {
       id: 'done-printed',

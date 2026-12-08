@@ -79,6 +79,7 @@ const valueView = output({
   stale: z.boolean(),
   /** Computed now from my own records (my grant is limited to some customers). */
   live: z.boolean(),
+  /** The days of the current period, up to today, whose facts are not built yet. */
   missingDays: z.number().int(),
   problem: z.enum(KPI_PROBLEMS).nullable(),
   periods: z.array(output({ kind: z.enum(PERIOD_KINDS), key: z.string(), from: businessDate(), to: businessDate(), value: grainedJson() })),

@@ -248,6 +248,13 @@ describe('leather received hide by hide against a confirmed order', () => {
     expect(await admin(`SELECT type FROM "OutboxEvent" WHERE subject = $1`, [first.id])).toEqual([{ type: 'inventory.receipt_posted' }])
   })
 
+  // owr-gh-s2-walk2-receipt (E23, S5's walk 2): the form warned of a second dye batch only after posting — the receipt's note counts the
+  // batches of earlier receipts (dyeBatchNote over readEarlierLots), the form did not know them. The expected line now says them.
+  it('E23: the line that asks one dye batch names the batches earlier receipts brought (each once), so the form warns before the post', async () => {
+    const [line] = (await ok('manager', 'GET', `/inventory/receipts/expected?purchaseOrderId=${order.id}`)).lines as Json[]
+    expect(line).toMatchObject({ purchaseOrderLineId: order.lines[0], oneDyeBatch: true, receivedDyeBatches: ['DB-T1'] })
+  })
+
   it('the stock exists but is not usable: the overview holds it, planning says "Cr VI pending"', async () => {
     const lot = first.lines[0].lots[0]
     const stock = await ok('viewer', 'GET', `/inventory/stock?lotId=${lot.id}`)
