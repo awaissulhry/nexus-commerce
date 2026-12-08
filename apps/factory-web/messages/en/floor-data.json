@@ -163,5 +163,71 @@
     "MATERIAL": "Material",
     "QUALITY": "Quality",
     "OTHER": "Other"
+  },
+  "DEFECT": {
+    "SEAM-OPEN": "Open seam",
+    "STITCH-SKIP": "Skipped stitch",
+    "PUCKERING": "Puckering",
+    "NEEDLE-HOLES": "Needle holes",
+    "SHADE-DIFF": "Shade difference",
+    "HIDE-SCAR": "Scar or brand on the hide",
+    "GRAIN-CRACK": "Grain crack",
+    "LOOSE-GRAIN": "Loose grain",
+    "COLOUR-RUB": "Colour rub-off",
+    "ZIP-MISALIGNED": "Misaligned zip",
+    "ARMOUR-POCKET-MISSING": "Missing armour pocket",
+    "LABEL-WRONG": "Wrong or missing label",
+    "STAIN": "Stain",
+    "THREAD-END": "Thread end left",
+    "OTHER": "Other"
+  },
+  "GRADE": {
+    "A": "First choice",
+    "B": "Second choice",
+    "C": "Third choice",
+    "D": "Fourth choice"
+  },
+  "CHECK": {
+    "INC-LEATHER": {
+      "SHADE": "Shade group against the swatch",
+      "THICKNESS": "Thickness",
+      "GRAIN": "Grain free of defects in the usable zones",
+      "CRVI_REPORT": "The lot's chromium VI report is on file",
+      "DEFECT_PHOTO": "Photo of the defects found"
+    },
+    "INL-FIRST": {
+      "READ_SHEET": "Read the style's technical sheet",
+      "SAFETY_SEAMS": "Safety seams (double or triple) in the impact zones",
+      "STITCHES_3CM": "Stitches counted over 3 cm",
+      "PROTECTOR_POCKETS": "Protector pockets in the right place",
+      "THREAD": "Thread and colour as on the sheet"
+    },
+    "FIN-JACKET": {
+      "EN17092_CLASS_LABEL": "EN 17092 class label matches the certificate class",
+      "SIZE_LABEL": "Size label",
+      "CE_MARK": "CE marking",
+      "CARE_LABEL": "Care label",
+      "FIBRE_COMPOSITION": "Fibre composition (Reg. 1007/2011 art. 12)",
+      "ANIMAL_ORIGIN_PHRASE": "'Contains non-textile parts of animal origin'",
+      "ZIPS": "Zips",
+      "REFLECTIVES": "Reflectives",
+      "ARMOUR_FITTED": "Armour fitted, right size, EN 1621 marked",
+      "HANGTAGS": "Hangtags",
+      "USER_INFORMATION": "User information in the market's languages",
+      "PACKAGING": "Packaging",
+      "CHEST": "Chest half"
+    }
+  },
+  "COURSE": {
+    "GENERAL": "General worker training",
+    "SPECIFIC-LOW": "Specific training, low risk",
+    "SPECIFIC-MEDIUM": "Specific training, medium risk",
+    "SPECIFIC-HIGH": "Specific training, high risk",
+    "SUPERVISOR": "Supervisor (preposto)",
+    "MANAGER": "Manager (dirigente)",
+    "RLS": "Workers' safety representative (RLS)",
+    "FIRST-AID": "First aid team",
+    "FIRE": "Fire and emergency team",
+    "FORKLIFT": "Forklift operator"
   }
 }
