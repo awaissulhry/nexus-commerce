@@ -7,9 +7,9 @@ import { Button, RadioCard, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { dayAt, money, quantity, unitPrice } from '../../../_shared/buying/model'
+import { dayAt, money, unitPrice } from '../../../_shared/buying/model'
 import { SET_ASIDE, type SetAsideReason } from '../api'
-import { cardKey, confirmHeld, existingDraftOf, intoOf, orderHref, rejectConfirmHeld, say, type RequestsActions, type RequestsModel } from '../model'
+import { cardKey, confirmHeld, counted, existingDraftOf, intoOf, orderHref, rejectConfirmHeld, say, type RequestsActions, type RequestsModel } from '../model'
 
 /**
  * "Draft POs for n" (the same dialog as planning's Draft purchase orders: one card per supplier and delivery site, its
@@ -146,7 +146,7 @@ export function DraftPosDialog({ model, actions }: { model: RequestsModel; actio
                               </span>
                             ))}
                           </span>,
-                          `${quantity(line.quantity, locale)} ${t(`uom.${line.uom}`)}`,
+                          counted(t, line.quantity, line.uom, locale),
                           formatDate(dayAt(line.needDate), place),
                           ...(model.can.cost ? [line.unitPrice ? unitPrice(line.unitPrice, card.currency, locale) : t('detail.noPrice'), money(line.expectedAmount ?? null, card.currency, locale)] : []),
                         ],

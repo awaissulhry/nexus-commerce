@@ -278,7 +278,8 @@ function OrdersSection({ model, actions, ownKeys, onHelp }: { model: Subcontract
       if (!data) return null
       if (!model.balances.value) return <span className="fw-by-hint">—</span>
       const entry = open.get(data.id)
-      if (!entry) return null
+      // owr-s5-gh-visual-1 (V09-P27): an order with nothing of its kit out says "—" like every other empty cell, never a blank.
+      if (!entry) return <span className="fw-by-hint">—</span>
       return (
         <span className={entry.balanceOpen ? 'fw-by-cell fw-sc-late' : 'fw-by-cell'}>
           <Link className="fw-by-link fw-by-num" href={`${href(data)}?tab=balance`}>

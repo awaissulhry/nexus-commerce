@@ -127,22 +127,26 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       // B-W2a-69: a sent order says when the supplier is asked to answer by, or that the time passed.
       if (data.status === 'SENT' && data.confirmBy)
         return (
-          <span className="fw-by-cell">
-            <span className="fw-by-ellipsis">{text}</span>
+          <span className="fw-by-cell fw-by-grow">
+            <span className="fw-by-wrap">{text}</span>
             <span className="fw-by-cell-sub">{Date.parse(data.confirmBy) <= now.getTime() ? td('list.pastConfirmBy', { time: formatDate(data.confirmBy, place) }) : td('list.answerBy', { time: formatDate(data.confirmBy, place) })}</span>
           </span>
         )
-      return data.status === 'CHANGES_PROPOSED' ? (
-        <Link className="fw-by-link" href={`${href(data)}?tab=answer`}>
-          {text}
-        </Link>
-      ) : (
-        <span className="fw-by-ellipsis">{text}</span>
+      return (
+        <span className="fw-by-cell fw-by-grow">
+          {data.status === 'CHANGES_PROPOSED' ? (
+            <Link className="fw-by-link fw-by-wrap" href={`${href(data)}?tab=answer`}>
+              {text}
+            </Link>
+          ) : (
+            <span className="fw-by-wrap">{text}</span>
+          )}
+        </span>
       )
     }
     const DatesCell = ({ data }: ICellRendererParams<OrderRow>) =>
       data ? (
-        <span className="fw-by-cell">
+        <span className="fw-by-cell fw-by-grow">
           <span>{data.earliestNeedDate ? formatDate(dayAt(data.earliestNeedDate), place) : '—'}</span>
           <span className="fw-by-cell-sub">{data.latestConfirmedDate ? t('po.list.confirmedFor', { date: formatDate(dayAt(data.latestConfirmedDate), place) }) : t('po.list.noConfirmedDate')}</span>
         </span>
@@ -165,7 +169,18 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       ) : null
     // B-W2b-333: the customer and work orders the order's late or unconfirmed lines put at risk (the worklist's, one read).
     // A draft, a closed or cancelled order blocks nothing on the worklist (it lists sent orders' open lines only).
-    const BlocksCell = ({ data }: ICellRendererParams<OrderRow>) => (data && CHASE_STATUSES.has(data.status) ? <OrderBlocksCell blocks={blocks?.get(data.id)} known={worklist?.status === 'ready' && (worklist.complete || !!blocks?.has(data.id))} prefix={model.prefix} /> : null)
+    // owr-s5-gh-visual-1 (V09-P20): such a row says "—" like every other empty cell, never a blank.
+    const BlocksCell = ({ data }: ICellRendererParams<OrderRow>) => {
+      if (!data) return null
+      if (!CHASE_STATUSES.has(data.status)) return <span className="fw-by-cell-sub">—</span>
+      return <OrderBlocksCell blocks={blocks?.get(data.id)} known={worklist?.status === 'ready' && (worklist.complete || !!blocks?.has(data.id))} prefix={model.prefix} />
+    }
+    const SupplierCell = ({ data }: ICellRendererParams<OrderRow>) =>
+      data ? (
+        <span className="fw-by-cell fw-by-grow">
+          <span className="fw-by-wrap">{data.supplierName}</span>
+        </span>
+      ) : null
     // ---- B-TH-240: Supplier wrote (who, the first words, when — a door to the order's thread at that message) and Waiting (the one
     // rule's working time; amber past 3 working days). Built from the conversation alone: never a customer or brand of the order.
     const replyOf = (row: OrderRow) => (model.replies?.status === 'ready' ? (model.replies.byOrder[row.id] ?? null) : null)
@@ -202,7 +217,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       : []
     // The reader's own new messages (only for a reader of conversations): a door to the order's thread at the first new one.
     const newColumns: ColDef<OrderRow>[] = model.unread
-      ? [{ colId: 'newMessages', headerName: lm('column'), headerTooltip: lm('columnHint'), minWidth: 116, flex: 0.6, valueGetter: (params) => unreadValue(params.data ? model.unread?.[params.data.id] : undefined), cellRenderer: ({ data }: ICellRendererParams<OrderRow>) => (data ? <LastMessageCell unread={model.unread?.[data.id]} href={newMessagesHref(model.prefix, data.id)} record={data.number} /> : null) }]
+      ? [{ colId: 'newMessages', headerName: lm('column'), headerTooltip: lm('columnHint'), minWidth: 116, flex: 0.6, wrapHeaderText: true, autoHeaderHeight: true, valueGetter: (params) => unreadValue(params.data ? model.unread?.[params.data.id] : undefined), cellRenderer: ({ data }: ICellRendererParams<OrderRow>) => (data ? <LastMessageCell unread={model.unread?.[data.id]} href={newMessagesHref(model.prefix, data.id)} record={data.number} /> : null) }]
       : []
     // ---- end B-TH-240
     const MoreCell = ({ data }: ICellRendererParams<OrderRow>) =>
@@ -227,13 +242,16 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
         />
       ) : null
     return [
+      // owr-s5-gh-visual-1 (V09-P20): at 1440 the facts were cut so four rows read the same ("Seed Customer One …", "Confirmed,
+      // recorded in th…", "Sent 33 days ago, no ans…"): the supplier, the answer and the dates' second line wrap and the row grows
+      // to them (AG autoHeight; the row height stays the least); "New messages" wraps its header rather than cut. Widths unchanged.
       { colId: 'number', headerName: t('po.col.number'), field: 'number', minWidth: 140, flex: 1, cellRenderer: NumberCell },
-      { colId: 'supplier', headerName: t('po.col.supplier'), field: 'supplierName', minWidth: 170, flex: 1.5, tooltipField: 'supplierName' },
+      { colId: 'supplier', headerName: t('po.col.supplier'), field: 'supplierName', minWidth: 170, flex: 1.5, autoHeight: true, tooltipField: 'supplierName', cellRenderer: SupplierCell },
       ...replyColumns, // B-TH-240
       { colId: 'status', headerName: t('po.col.status'), field: 'status', minWidth: 160, flex: 0.9, cellRenderer: StatusCell },
       ...newColumns, // B-TH-240
-      { colId: 'confirmation', headerName: t('po.col.confirmation'), minWidth: 200, flex: 1.6, cellRenderer: ConfirmationCell },
-      { colId: 'dates', headerName: t('po.col.need'), minWidth: 150, flex: 1.1, cellRenderer: DatesCell },
+      { colId: 'confirmation', headerName: t('po.col.confirmation'), minWidth: 200, flex: 1.6, autoHeight: true, cellRenderer: ConfirmationCell },
+      { colId: 'dates', headerName: t('po.col.need'), minWidth: 150, flex: 1.1, autoHeight: true, cellRenderer: DatesCell },
       { colId: 'expected', headerName: td('list.colExpected'), minWidth: 130, flex: 0.9, cellRenderer: ExpectedCell },
       ...(model.worklist !== undefined ? [{ colId: 'blocks', headerName: tw('blocks.colList'), minWidth: 150, flex: 1.1, cellRenderer: BlocksCell } satisfies ColDef<OrderRow>] : []),
       { colId: 'lines', headerName: t('po.col.lines'), field: 'lineCount', minWidth: 92, flex: 0.4, type: 'rightAligned' },
@@ -342,7 +360,10 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
         />
       )}
 
+      {/* owr-s5-gh-visual-1 (V09-P20): nine tiles at the default 150 px left "Supplier replies" alone on a second row at 1440;
+          from 120 px all nine share one row (a label wraps to two lines, the numbers stay on one line). */}
       <MetricStrip
+        minTileWidth={120}
         metrics={tilesFor(ORDER_TILES, model.can).flatMap((tile) => [
           {
             label: tileWords(tile.id),

@@ -766,7 +766,14 @@
     "documents": {
       "col": "Documents",
       "none": "None asked",
-      "cell": "{valid} valid · {expiring} expiring · {expired} expired · {missing} missing"
+      "valid_one": "{count} valid",
+      "valid_other": "{count} valid",
+      "expiring_one": "{count} expiring",
+      "expiring_other": "{count} expiring",
+      "expired_one": "{count} expired",
+      "expired_other": "{count} expired",
+      "missing_one": "{count} missing",
+      "missing_other": "{count} missing"
     },
     "request_one": "Request documents ({count})",
     "request_other": "Request documents ({count})"
