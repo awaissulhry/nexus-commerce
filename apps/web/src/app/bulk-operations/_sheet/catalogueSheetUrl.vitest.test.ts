@@ -39,6 +39,13 @@ describe('catalogueSheetUrl (contract C2)', () => {
     expect(paramsOf(catalogueSheetUrl(on, ['p1'])).has('readiness')).toBe(false)
   })
 
+  it('PAGE-2b: listedOn, the price range and stock go to the read; never on a read-back', () => {
+    const on = { ...address, listedOn: ['EBAY:IT', 'AMAZON:DE'], priceMin: 0, priceMax: 49.9, stock: ['in', 'low'] }
+    const p = paramsOf(catalogueSheetUrl(on))
+    expect([p.get('listedOn'), p.get('priceMin'), p.get('priceMax'), p.get('stock')]).toEqual(['EBAY:IT,AMAZON:DE', '0', '49.9', 'in,low'])
+    expect(paramsOf(catalogueSheetUrl(on, ['p1'])).has('stock')).toBe(false)
+  })
+
   it('leaves out a filter that is not on', () => {
     const p = paramsOf(catalogueSheetUrl({ ...address, search: '', status: null, productTypes: [], brands: [] }))
     expect([...p.keys()]).toEqual(['market', 'locale', 'page', 'limit', 'columns'])
