@@ -10,6 +10,9 @@
  * the first count is announced too; the elapsed time is a `timer`, never live, so it does not
  * speak every second. Numbers are tabular so the line does not jitter as they change. The clock
  * ticks once a second from `startedAt` and stops when the component unmounts.
+ *
+ * `size="compact"` (Bulk operations HIST-1, board History-runs): the same job in a grid cell — the label (which then
+ * carries the count, "215 of 480") and the elapsed time on one line over a thin bar; no count line, no note.
  * Requires `styles/components.css`.
  */
 import { useEffect, useState, type ReactNode } from 'react'
@@ -32,6 +35,8 @@ export interface JobProgressProps {
   /** Muted line under the count — "You can close this window. The job continues in Nexus." */
   note?: ReactNode
   className?: string
+  /** `md` (default): for a dialog. `compact`: for a grid cell — label + elapsed over a thin bar, no count line or note. */
+  size?: 'md' | 'compact'
   /** Its words in the person's language (B-W2b-04): the elapsed clock's name. Default English. */
   labels?: Partial<JobProgressLabels>
 }
@@ -53,23 +58,23 @@ function useNow(active: boolean): number | null {
   return now
 }
 
-export function JobProgress({ label, value, max, detail, startedAt, note, className, labels }: JobProgressProps) {
+export function JobProgress({ label, value, max, detail, startedAt, note, className, size = 'md', labels }: JobProgressProps) {
   const words = mergeLabels(JOB_PROGRESS_LABELS, labels)
   const pct = jobPercent(value, max)
   const now = useNow(startedAt != null)
   // Before the first tick (and on the server) the clock reads 0 s, so server and client agree.
   const elapsed = startedAt == null ? null : formatElapsed((now ?? startedAt) - startedAt)
   return (
-    <div className={`nds-jobprogress${className ? ` ${className}` : ''}`}>
+    <div className={`nds-jobprogress${size === 'compact' ? ' compact' : ''}${className ? ` ${className}` : ''}`}>
       <div className="nds-jobprogress-head">
         <span className="nds-jobprogress-label">{label}</span>
         {elapsed != null && (
           <span className="nds-jobprogress-elapsed" role="timer" aria-label={words.elapsed(elapsed)}>{elapsed}</span>
         )}
       </div>
-      <ProgressBar ariaLabel={label} value={pct ?? 0} indeterminate={pct == null} />
-      <div className="nds-jobprogress-detail" aria-live="polite" aria-atomic="true">{detail}</div>
-      {note != null && note !== '' && <p className="nds-jobprogress-note">{note}</p>}
+      <ProgressBar ariaLabel={label} value={pct ?? 0} indeterminate={pct == null} height={size === 'compact' ? 5 : undefined} />
+      {size !== 'compact' && <div className="nds-jobprogress-detail" aria-live="polite" aria-atomic="true">{detail}</div>}
+      {size !== 'compact' && note != null && note !== '' && <p className="nds-jobprogress-note">{note}</p>}
     </div>
   )
 }

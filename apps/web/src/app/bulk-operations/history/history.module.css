@@ -1,20 +1,222 @@
 /*
- * Bulk-operations job history — layout and domain content only. Every control is a design-system component
- * (FilterChip, PressableRow, Pill, Button, Banner, Drawer); nothing here restyles one.
- *
- * Phone first: at 390 px the old card squeezed the name to "ve…", pushed the meta line off the right edge and
- * held a six-column table. Now a job's name wraps, its tags and meta wrap onto their own lines, and an item is
- * a stacked block that becomes a four-column row from 720 px.
+ * Bulk operations › History (HIST-1, boards History-runs, History-run-detail, History-scheduled). Layout only,
+ * --nds-* tokens only; every part is the design system's. The frame (band, crumbs, header, page room) is
+ * BulkOperationsFrame's.
  */
 
+/* Tabs → filters → the list card → the note under it (the board: 12 px apart, 10 px above the note). */
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
-  /* Plain text otherwise shows at the browser's 16 px. */
+}
+
+/* The header's actions: the freshness pill, how often the list reads itself, Refresh now. */
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* The note under a list card (an info icon and one sentence). */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  margin: 0 var(--nds-space-2);
+  font-size: var(--nds-font-size-sm-plus);
+  line-height: 1.5;
+  color: var(--nds-text-2);
+}
+
+.noteIcon {
+  flex: none;
+  margin-top: var(--nds-space-2);
+}
+
+.pad {
+  padding: var(--nds-space-16);
+}
+
+/* The search, and the plain line beside it that says what it searches. */
+.searchWith {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  min-width: 0;
+}
+
+.searchScope {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* The bulk bar's note ("Retry and Roll back: open one run…"). */
+.selNote {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* The card's footer strip (board: 10 px × 16 px, a rule above): the pager words, and a note at the right. */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-16);
+  padding: var(--nds-space-10) var(--nds-space-16);
+  border-top: 1px solid var(--nds-border);
   font-size: var(--nds-font-size-base);
+  color: var(--nds-text-2);
+}
+
+.pagerNote {
+  margin-inline-start: auto;
+  font-size: var(--nds-font-size-sm);
+}
+
+/* ── Cells ─────────────────────────────────────────────────────────── */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  line-height: 1.35;
+}
+
+.stackStart {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--nds-space-2);
+  height: 100%;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: 600;
   color: var(--nds-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  overflow: hidden;
+  font-size: var(--nds-font-size-xs-plus);
+  color: var(--nds-grid-muted-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nums {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.failInk {
+  font-weight: 700;
+  color: var(--nds-danger-text);
+}
+
+.took {
+  font-size: var(--nds-font-size-sm-plus);
+  color: var(--nds-text-2);
+  white-space: nowrap;
+}
+
+.progressCell {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.progressCell > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.dim {
+  opacity: 0.7;
+}
+
+/* ── The run window ────────────────────────────────────────────────── */
+
+.detailBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.previewText {
+  margin: 0 0 var(--nds-space-10);
+}
+
+.reachRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8) var(--nds-space-20);
+  margin-bottom: var(--nds-space-12);
+  font-size: var(--nds-font-size-sm-plus);
+  color: var(--nds-text-2);
+}
+
+.reachItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+/* A SKU in a table. */
+.mono {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-sm-plus);
+}
+
+.tableMore {
+  padding: var(--nds-space-8) var(--nds-space-10);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.stayList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--nds-font-size-sm-plus);
+  color: var(--nds-text-2);
+}
+
+.previewActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+  margin-top: var(--nds-space-12);
+}
+
+.itemsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  margin-bottom: var(--nds-space-8);
+}
+
+.itemsTitle {
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: 700;
 }
 
 .chips {
@@ -23,319 +225,17 @@
   gap: var(--nds-space-6);
 }
 
-.jobs {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  min-width: 0;
-}
-
-.job {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  min-width: 0;
-}
-
-.skeletonJob {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-lg);
-  background: var(--nds-surface);
-}
-
-.leading {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-  color: var(--nds-text-3);
-}
-
-.jobName {
-  font-size: var(--nds-font-size-md);
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-text);
-  overflow-wrap: anywhere;
-}
-
-.tags,
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-4) var(--nds-space-8);
-  min-width: 0;
-}
-
-.meta {
+.reason {
   color: var(--nds-text-2);
 }
 
-.processed {
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-success-text);
-}
-
-.failed {
-  font-weight: var(--nds-font-weight-semibold);
+.error {
   color: var(--nds-danger-text);
 }
 
-.skipped {
-  color: var(--nds-warning-text);
-}
-
-.jobError {
-  flex-basis: 100%;
-  color: var(--nds-danger-text);
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+/* One line of plain cell text, cut with an ellipsis. */
+.text {
   overflow: hidden;
-}
-
-/* The status glyph's colour, from its tone. */
-.success { color: var(--nds-success-text); }
-.warning { color: var(--nds-warning-text); }
-.danger { color: var(--nds-danger-text); }
-.info { color: var(--nds-info-text); }
-.neutral { color: var(--nds-text-3); }
-
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spin { animation: none; }
-}
-
-/* ── One job's items ─────────────────────────────────────────────────────────────── */
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-10);
-  padding: var(--nds-space-12);
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-lg);
-  background: var(--nds-surface-sunken);
-  min-width: 0;
-}
-
-.panelBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nds-space-8);
-}
-
-.panelActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-}
-
-.none {
-  margin: 0;
-  padding: var(--nds-space-16) 0;
-  text-align: center;
-  color: var(--nds-text-2);
-}
-
-.items {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface);
-  min-width: 0;
-}
-
-.item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--nds-space-6);
-  padding: var(--nds-space-10) var(--nds-space-12);
-  border-top: 1px solid var(--nds-border-subtle);
-  min-width: 0;
-}
-
-.item:first-child {
-  border-top: 0;
-}
-
-/* A column header only where the items are laid out as columns. */
-.itemsHead {
-  display: none;
-}
-
-.itemTarget {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--nds-space-2) var(--nds-space-8);
-  min-width: 0;
-}
-
-.sku {
-  font-family: var(--nds-font-mono);
-  color: var(--nds-text);
-  overflow-wrap: anywhere;
-}
-
-.subtle {
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-}
-
-.errorText {
-  color: var(--nds-danger-text);
-  overflow-wrap: anywhere;
-}
-
-.diffs {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-2);
-  margin: 0;
-}
-
-.diff {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--nds-space-2) var(--nds-space-6);
-  min-width: 0;
-}
-
-.diff dt {
-  font-weight: var(--nds-font-weight-medium);
-  color: var(--nds-text-2);
-}
-
-.diff dt::after {
-  content: ':';
-}
-
-.diff dd {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-4);
-  margin: 0;
-  min-width: 0;
-}
-
-.before {
-  font-family: var(--nds-font-mono);
-  color: var(--nds-text-2);
-  text-decoration: line-through;
-  overflow-wrap: anywhere;
-}
-
-.after {
-  font-family: var(--nds-font-mono);
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-text);
-  overflow-wrap: anywhere;
-}
-
-.arrow {
-  flex: none;
-  color: var(--nds-text-3);
-}
-
-.itemMeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--nds-space-4) var(--nds-space-10);
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-@media (min-width: 720px) {
-  .itemsHead,
-  .item {
-    grid-template-columns: 120px minmax(0, 1fr) minmax(0, 2fr) 170px;
-    column-gap: var(--nds-space-12);
-    align-items: start;
-  }
-
-  .itemsHead {
-    display: grid;
-    padding: 0 var(--nds-space-12);
-    color: var(--nds-text-2);
-    font-size: var(--nds-font-size-sm);
-    font-weight: var(--nds-font-weight-medium);
-  }
-
-  .itemMeta {
-    justify-content: flex-end;
-  }
-}
-
-/* ── The item drawer ────────────────────────────────────────────────────────────── */
-
-.drawerBody {
-  font-size: var(--nds-font-size-base);
-  color: var(--nds-text);
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-16);
-}
-
-.states {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--nds-space-12);
-}
-
-@media (min-width: 720px) {
-  .states {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.stateHead {
-  margin: 0 0 var(--nds-space-4);
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-text-2);
-}
-
-.code,
-.pre {
-  margin: 0;
-  font-family: var(--nds-font-mono);
-  font-size: var(--nds-font-size-xs);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.code {
-  max-height: 60vh;
-  overflow: auto;
-  padding: var(--nds-space-8);
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-sunken);
-  color: var(--nds-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
