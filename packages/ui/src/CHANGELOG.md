@@ -15,6 +15,35 @@ two drawing fixes and nothing else.
 - **The year view's small day** keeps the month's room round its number on the solid chip (2px above and below, 4px at the
   sides; was 0 and 2px), so the hatch and cross lines stop clear of the digits — the rule this stylesheet states.
 
+## Dark mode controls you can read — the chosen segment, the empty box, the chart's ink (glitch hunt gh-b-20) — 2026-12-07
+
+Fixes in the shared parts, no new prop and no markup change apart from one class (VS3 · VS8 · VS14 of the factory's visual review).
+Light renders as before except the unchecked box's edge (the DS's slate grey-600 for the browser's #767676).
+- **SegmentedControl** in dark: the chosen option had the track's own colour (1.04:1). It now takes `--nds-seg-on-bg` (dark: the
+  tonal ground) and a `--nds-seg-on-ring-width` ring in `--nds-primary` (dark 1px, 8.06:1 on the track; light 0, the white pill).
+- **Unchecked tick boxes and radios** the DS draws (Checkbox, Radio, RadioCard / CheckboxCard, MultiSelect / OptionList, the
+  Preferences modal, TraceTree): an empty box with a `--nds-check-edge` edge on `--nds-check-bg` (light 5.22–5.91, dark
+  5.24–6.21 on every ground) instead of the browser's filled grey square in dark. Checked and indeterminate stay native.
+- **PerformanceGraph** carries `nds-perfgraph`; its axis numbers, grid lines, axis line and cursor follow the theme through CSS
+  (dark axis text 7.80:1 on the card, was 1.87:1). Light keeps the same values.
+
+## NexusGrid: a table fits its card — it says it scrolls, and a cut cell ends in "…" and shows its words (gh-b-19) — 2026-12-07
+
+A fix in the engine, for every NexusGrid (glitch hunt 2026-12-07, S2's visual review, shared rows VS1 + VS2); no prop, no
+export and no token changes.
+- **VS1 — a table wider than its card says so.** The wrapper carries `data-more-start` / `data-more-end` while columns lie
+  beyond that edge (`grid/hooks/useScrollEdges.ts`, the scrolling tab strip's `stripEdges`); `grid.css` fades the columns out
+  at that edge of the scrolling part (the pinned part's edge, else the viewport's; the grid's own ground, light and dark) and
+  lifts a pinned part with columns under it (`--nds-grid-pinned-shadow`, mirrored on the right). Both go at the end of the
+  scroll. NexusGrid publishes `--nds-grid-pinned-right` beside `--nds-grid-pinned-left`. On a phone (≤ 760 px) the pinned
+  parts scroll with the rest, so the edges are the viewport's.
+- **VS2 — a cell's words end in "…"** instead of a hard cut: a plain value written into the cell is a block again (AG's own
+  ellipsis), a renderer's root may shrink to its cell, a box of plain words (the root, or a line of a two-line root) ends in
+  "…" at zero specificity, and a DS Pill / Tag of plain words ends in "…" inside its capsule (as its own `truncate`).
+- **The whole words** (`grid/hooks/useCutCells.tsx`, rules in `grid/cutCells.ts`): a `title` under the pointer and the DS
+  tooltip's bubble on keyboard focus — never where the column has its own tooltip, the cell has a `title` or a DS tooltip, or
+  on a control. No column width moves: the grid has no rule that gives one column's room to another, and none is added.
+
 ## The order workflow's colours and the × slot — `badgeTone`, `renderTrailing`, tone solids, indigo · brown · lime (owr-b-7) — 2026-11-30
 
 Additive only (D8, the Owner's yes on the factory's plan, 2026-11-29: "ADD only …; change nothing that exists"): every new prop
