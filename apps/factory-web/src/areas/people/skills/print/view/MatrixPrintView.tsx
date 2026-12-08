@@ -7,6 +7,7 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState' // gh-b-34 (VS9)
 import { useWords } from '../../../_shared/parts'
 import type { Matrix } from '../../api'
 import { authorisationOf, className, groupOf, levelOf, matrixColumns, SKILLS_NAMESPACES, skillName, TIME_ZONE, trainingOf, type SkillsAddress } from '../../model'
@@ -54,6 +55,9 @@ function Sheet({ model }: { model: MatrixPrintModel }) {
     ...(model.picked > 0 ? [t('print.picked', { count: model.picked })] : []),
   ]
   let group: string | null = null
+  // gh-b-34 (glitch hunt V05-P25#2, VS9): without the skills right the matrix is refused (the container asks nothing): the print page's
+  // one refusal — not a sheet with "Printed by", its filters and a live Print over a bare red "No access".
+  if (model.matrix.problem === 'problem.forbidden') return <PrintRefused />
   return (
     <div className="fw-sk-print">
       <style>{A3}</style>

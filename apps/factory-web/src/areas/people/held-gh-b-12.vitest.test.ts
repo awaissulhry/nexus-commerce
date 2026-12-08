@@ -28,12 +28,15 @@ describe('gh-b-12 — People by customer asks nothing of a person who may not as
     expect(src(`${API}by-customer/manifest.ts`)).toContain(`'GET /people/by-customer': { audiences: ['office'], permission: '${BY_CUSTOMER_RIGHT}', scope: 'tenant' }`)
   })
 
-  it('the page holds before it reads, with the words a 403 gave', () => {
+  // gh-b-34 (glitch hunt V05-P05#3; pin moved): held, or a read answered 403, is the page's ONE refusal (`refused`, list-frame
+  // PageRefused) — the write refusals keep "Only the owner and an admin change this.".
+  it('the page holds before it reads, as a 403 would', () => {
     const page = src('./by-customer/PeopleByCustomerPage.tsx')
     expect(page).toContain('const reads = byCustomerReads(session.permissions)')
-    const gate = "if (reads === 'held') {\n      setRead({ status: 'failed', words: t('refused.forbidden') })\n      return () => undefined\n    }"
+    const gate = "if (reads === 'held') {\n      setRead({ status: 'refused' })\n      return () => undefined\n    }"
     expect(page.indexOf(gate)).toBeGreaterThan(-1)
     expect(page.indexOf(gate)).toBeLessThan(page.indexOf('readByCustomer(api, control.signal)'))
+    expect(page).toContain("setRead(isApiError(error) && error.kind === 'forbidden' ? { status: 'refused' } : { status: 'failed', words: refusalOf(error, t) })")
     expect(page).toContain("if (error.kind === 'forbidden') return t('refused.forbidden')")
     expect(CATALOGUE.en[NS]!['refused.forbidden']).toBe('Only the owner and an admin change this.')
     expect(CATALOGUE.it[NS]!['refused.forbidden']).toBeTruthy()

@@ -6,6 +6,7 @@ import { ArrowRightLeft, ChevronDown, ChevronRight, Eye, Hand, Layers, List, Max
 import { Banner } from '@nexus/ui/components'
 import { Button, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
+import { PageRefused } from '../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { Note } from '../../../../lib/note/Note'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
@@ -88,6 +89,17 @@ export function StructureView({ model, actions }: { model: StructureViewModel; a
     const box = chart.current
     if (view === 'chart' && box && box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, (box.scrollWidth - box.clientWidth) / 2)
   }, [view, roots, zoom])
+  // gh-b-34 (glitch hunt V05-P26#2, VS9): with neither people.view nor people.structure.view (the page asks nothing; or the read answered
+  // 403) the page keeps its title and says the refusal ONCE — no empty summary band, no Chart · List and find box, no red "could not be
+  // read" with a Try again that cannot help.
+  if (model.state === 'failed' && model.problem === 'error.forbidden') {
+    return (
+      <div className="fw-fs" ref={room.ref}>
+        <PageBand title={t('head.title')} meta={t('head.subtitle')} />
+        <PageRefused />
+      </div>
+    )
+  }
   return (
     <div className="fw-fs" ref={room.ref}>
       <PageBand
