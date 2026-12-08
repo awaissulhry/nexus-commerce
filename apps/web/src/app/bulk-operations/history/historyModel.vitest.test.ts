@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cadenceWords, cancelAction, chipOf, dayAndTime, durationWords, itemChanges, itemMessageKind, reachWords, retryHeld, retryLabel, rollbackHeld,
   rollbackResultWords, rollbackWords, runFlag, runMeta, runStatus, runSub, runTook, runsPagerWords, runsUrl, scheduleBulk, scheduleKind,
-  scheduleNext, tabOf, valueNoun, agoWords, fieldsWords, saveResult, sheetFieldWords, sheetSavesUrl, type RollbackPreview, type RunRow, type ScheduleRow,
+  scheduleNext, tabOf, valueNoun, agoWords, sourceWords, fieldsWords, saveResult, sheetFieldWords, sheetSavesUrl, type RollbackPreview, type RunRow, type ScheduleRow,
 } from './historyModel'
 
 const NOW = new Date('2026-12-08T15:00:00')
@@ -168,6 +168,10 @@ describe('edits (HIST-2)', () => {
     expect([url.searchParams.get('limit'), url.searchParams.get('userId'), url.searchParams.get('cursor')]).toEqual(['50', 'u1', 'c1'])
     expect(new Date(url.searchParams.get('since')!).getTime()).toBe(NOW.getTime() - 7 * 86_400_000)
     expect(new URL(sheetSavesUrl('http://api', { who: [], when: 'all' }, null)).searchParams.get('since')).toBeNull()
+  })
+
+  it('HIST-2b — From: the page that made the save, "—" when it did not say', () => {
+    expect([sourceWords('studio'), sourceWords('bulk-operations'), sourceWords(null), sourceWords('api')]).toEqual(['Studio', 'Bulk operations', '—', '—'])
   })
 
   it('field keys in words, the fields of a save, and the result with its first reason', () => {

@@ -16,7 +16,7 @@ export const saveWithoutDrafts: BulkSavePost = async (operationId, units) => {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ operationId, startDrafts: false, units }),
+    body: JSON.stringify({ operationId, startDrafts: false, units, source: 'bulk-operations' }),
   })
   return bulkAnswer(response.status, body, response.headers.get('Retry-After'))
 }

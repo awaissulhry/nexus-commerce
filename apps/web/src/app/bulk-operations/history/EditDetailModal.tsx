@@ -15,7 +15,7 @@ import { ChangeValue } from '@/design-system/grid'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { Pill } from '@/design-system/primitives'
 import { readSheetSave } from './historyApi'
-import { CHANNEL_BEFORE_NOTE, dayAndTime, saveResult, sheetFieldWords, shown, type SheetSaveCell, type SheetSaveDetail } from './historyModel'
+import { CHANNEL_BEFORE_NOTE, dayAndTime, saveResult, sheetFieldWords, shown, sourceWords, type SheetSaveCell, type SheetSaveDetail } from './historyModel'
 import s from './history.module.css'
 
 export interface EditDetailModalProps {
@@ -53,7 +53,7 @@ export function EditDetailModal({ saveKey, nav, onClose }: EditDetailModalProps)
       open
       onClose={onClose}
       title={when ? `Save of ${when.day.toLowerCase() === 'today' || when.day.toLowerCase() === 'yesterday' ? when.day.toLowerCase() : when.day} ${when.time}` : 'Save'}
-      subtitle={line ? `${line.who ?? 'Nobody recorded'} · ${line.where ?? '—'} · ${line.products.toLocaleString('en-GB')} ${line.products === 1 ? 'product' : 'products'} · ${line.cells.toLocaleString('en-GB')} ${line.cells === 1 ? 'cell' : 'cells'}` : undefined}
+      subtitle={line ? `${line.who ?? 'Nobody recorded'} · ${line.where ?? '—'}${line.source ? ` · from ${sourceWords(line.source)}` : ''} · ${line.products.toLocaleString('en-GB')} ${line.products === 1 ? 'product' : 'products'} · ${line.cells.toLocaleString('en-GB')} ${line.cells === 1 ? 'cell' : 'cells'}` : undefined}
       meta={result ? <Pill tone={result.tone}>{result.words}</Pill> : undefined}
       nav={nav}
       loading={!detail && !error}

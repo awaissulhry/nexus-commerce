@@ -96,13 +96,13 @@ const fillTwoRows = async (opts: UseMasterSheetOptions) => {
 }
 
 describe('the studio passes no post: the operation leaves as before', () => {
-  it('one POST /api/products/bulk-save, body exactly { operationId, units }', async () => {
+  it('one POST /api/products/bulk-save, body exactly { operationId, units, source: "studio" } (HIST-2b: the page that made the save)', async () => {
     await fillTwoRows({ productId: 'demo-child', market: 'IT', locale: 'it' })
     expect(posts).toHaveLength(1)
     expect(posts[0].url).toBe('http://api.test/api/products/bulk-save')
     const body = JSON.parse(posts[0].body) as { operationId: string; units: Array<{ key: string }> }
-    expect(Object.keys(body)).toEqual(['operationId', 'units'])
-    expect(posts[0].body).toBe(JSON.stringify({ operationId: body.operationId, units: body.units }))
+    expect(Object.keys(body)).toEqual(['operationId', 'units', 'source'])
+    expect(posts[0].body).toBe(JSON.stringify({ operationId: body.operationId, units: body.units, source: 'studio' }))
     expect(body.units).toHaveLength(2)
   }, 10_000)
 })

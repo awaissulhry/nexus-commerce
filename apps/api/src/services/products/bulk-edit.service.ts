@@ -272,6 +272,8 @@ export interface ProductBulkContext {
    * the operation writes, so a history lists one operation, not one anonymous row per unit. Absent: null, as before.
    */
   operationId?: string | null
+  /** HIST-2b — which page sent the save ('studio' | 'bulk-operations'), stored on its BulkOperation rows. Absent: null. */
+  source?: string | null
   /**
    * SAFE-2 — `false` (sent by the bulk page): a channel change on a product that has no listing at that channel ·
    * market is refused by name, and no draft listing is started. Absent or true: the first channel save starts the
@@ -2473,6 +2475,7 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
         // SAFE-2 — who, and which bulk save operation (History lists by it).
         userId: context.userId ?? currentFormulaWrite(context.formulaWriteToken)?.userId ?? null,
         operationId: context.operationId ?? null,
+        source: context.source ?? null,
         changeCount: changes.length,
         productCount: new Set(changes.map((c) => c.id)).size,
         changes: changes as any,
@@ -3460,6 +3463,7 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
         // SAFE-2 — who, and which bulk save operation (History lists by it).
         userId: context.userId ?? currentFormulaWrite(context.formulaWriteToken)?.userId ?? null,
         operationId: context.operationId ?? null,
+        source: context.source ?? null,
         changeCount: changes.length,
         productCount: productIds.size,
         changes: validated as any,

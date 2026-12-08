@@ -103,8 +103,14 @@ export interface BulkSaveInput {
   operationId?: string
   /** SAFE-2 — `false`: a channel change on a product with no listing there is refused; no draft is started. */
   startDrafts?: boolean
+  /** HIST-2b — which page sent the save (`BULK_SAVE_SOURCES`), stored on every BulkOperation row; absent: null. */
+  source?: BulkSaveSource
   units: BulkSaveUnit[]
 }
+
+/** HIST-2b — the pages that send a sheet save, by name (History › Edits shows them as From). */
+export const BULK_SAVE_SOURCES = ['studio', 'bulk-operations'] as const
+export type BulkSaveSource = typeof BULK_SAVE_SOURCES[number]
 
 export interface BulkSaveUnitResult {
   key: string
@@ -142,12 +148,15 @@ export class BulkSaveError extends Error {
 
 /** Shape check only: every unit's CONTENT is judged by the row writer, which owns those rules. */
 export function parseBulkSaveInput(body: unknown): BulkSaveInput {
-  const input = body as { operationId?: unknown; startDrafts?: unknown; units?: unknown } | null
+  const input = body as { operationId?: unknown; startDrafts?: unknown; source?: unknown; units?: unknown } | null
   if (!input || typeof input !== 'object') throw new BulkSaveError(400, { error: 'Send { units: [...] }.' })
   if (input.operationId !== undefined && (typeof input.operationId !== 'string' || !input.operationId.trim() || input.operationId.length > 200)) {
     throw new BulkSaveError(400, { error: 'operationId must be a short non-empty string, or be omitted.' })
   }
   if (input.startDrafts !== undefined && typeof input.startDrafts !== 'boolean') throw new BulkSaveError(400, { error: 'startDrafts must be true or false, or be omitted.' })
+  if (input.source !== undefined && !(BULK_SAVE_SOURCES as readonly unknown[]).includes(input.source)) {
+    throw new BulkSaveError(400, { error: `source must be ${BULK_SAVE_SOURCES.map((v) => `'${v}'`).join(' or ')}, or be omitted.` })
+  }
   if (!Array.isArray(input.units) || input.units.length === 0) throw new BulkSaveError(400, { error: 'units must be a non-empty array.' })
   if (input.units.length > BULK_SAVE_MAX_UNITS) {
     throw new BulkSaveError(413, { error: `One save may hold at most ${BULK_SAVE_MAX_UNITS} rows; this one has ${input.units.length}.` })
@@ -169,6 +178,7 @@ export function parseBulkSaveInput(body: unknown): BulkSaveInput {
   return {
     operationId: typeof input.operationId === 'string' ? input.operationId : undefined,
     ...(typeof input.startDrafts === 'boolean' ? { startDrafts: input.startDrafts } : {}),
+    ...(input.source !== undefined ? { source: input.source as BulkSaveSource } : {}),
     units: input.units as BulkSaveUnit[],
   }
 }
@@ -255,7 +265,11 @@ export async function countProductBulkSaveReach(input: BulkSaveInput, callerCont
 async function saveOrRehearse(input: BulkSaveInput, callerContext: ProductBulkContext, rehearse: boolean): Promise<BulkSaveResult> {
   const t0 = Date.now()
   const operationId = input.operationId ?? randomUUID()
-  const context: ProductBulkContext = { ...callerContext, operationId, ...(input.startDrafts !== undefined ? { startDrafts: input.startDrafts } : {}) }
+  const context: ProductBulkContext = {
+    ...callerContext, operationId,
+    ...(input.startDrafts !== undefined ? { startDrafts: input.startDrafts } : {}),
+    ...(input.source !== undefined ? { source: input.source } : {}),
+  }
   let tally = emptyTally()
   let markets = 0
   /** A held unit's (or batch's) count joins the operation's; past the cap a save stops here and rolls back whole. */

@@ -579,6 +579,13 @@ export interface SheetSaveLine {
   refused: number
   firstRefusal: string | null
   requests: number
+  /** HIST-2b — which page made it ('studio' | 'bulk-operations'); null when the save did not say. */
+  source: string | null
+}
+
+/** HIST-2b — From: the page that made a save; "—" when it did not say (never a guess). */
+export function sourceWords(source: string | null): string {
+  return source === 'studio' ? 'Studio' : source === 'bulk-operations' ? 'Bulk operations' : '—'
 }
 
 export interface SheetSaveCell {

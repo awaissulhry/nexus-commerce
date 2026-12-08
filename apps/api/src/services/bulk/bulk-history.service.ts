@@ -80,7 +80,7 @@ export async function bulkHistoryActors(): Promise<Array<{ id: string; name: str
 // (`bulk-edit-receipts.ts`: AuditLog, entityType Product, metadata.bulkOperationId / layer / channel / marketplace,
 // `before` only for a shared cell it could read first). A refused cell has no audit row; a channel cell has no `before`.
 //
-// Which page made the save is not recorded yet (HIST-2b adds `source`); it is never guessed.
+// Which page made the save is `BulkOperation.source` (HIST-2b: the page's sender says so); null shows "—", never a guess.
 
 /** The most lines one page of Edits holds. */
 export const SHEET_SAVES_MAX = 100
@@ -95,7 +95,7 @@ export function saveLineKey(row: { id: string; operationId: string | null }): st
   return row.operationId ? `op:${row.operationId.split(':')[0]}` : `save:${row.id}`
 }
 
-type SaveRow = { id: string; operationId: string | null; userId: string | null; createdAt: Date; status: string; changes: unknown; errors: unknown }
+type SaveRow = { id: string; operationId: string | null; userId: string | null; source: string | null; createdAt: Date; status: string; changes: unknown; errors: unknown }
 type CellAsked = { id: string; field: string; target?: string }
 type CellRefused = { id: string; field: string; error: string }
 
@@ -132,6 +132,8 @@ export interface SheetSaveLine {
   /** The first refusal's reason (the line's note), or null. */
   firstRefusal: string | null
   requests: number
+  /** HIST-2b — which page made it: 'studio' | 'bulk-operations'; null when the save did not say (shown "—"). */
+  source: string | null
 }
 
 function lineOf(key: string, rows: readonly SaveRow[], names: ReadonlyMap<string, string>, whereById: ReadonlyMap<string, string>): SheetSaveLine {
@@ -170,6 +172,7 @@ function lineOf(key: string, rows: readonly SaveRow[], names: ReadonlyMap<string
     refused,
     firstRefusal,
     requests: asc.length,
+    source: asc.find((r) => r.source)?.source ?? null,
   }
 }
 
@@ -227,7 +230,7 @@ export async function sheetSaves(input: { limit?: number; cursor?: string; userI
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: SAVE_ROWS_ROUND,
-      select: { id: true, operationId: true, userId: true, createdAt: true, status: true, changes: true, errors: true },
+      select: { id: true, operationId: true, userId: true, source: true, createdAt: true, status: true, changes: true, errors: true },
     })) as SaveRow[]
     for (const row of batch) {
       const key = saveLineKey(row)
@@ -276,7 +279,7 @@ export async function sheetSaveDetail(key: string, can: (permission: string) => 
     where: { ...SHEET_SAVE_WHERE, ...where },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: 200,
-    select: { id: true, operationId: true, userId: true, createdAt: true, status: true, changes: true, errors: true },
+    select: { id: true, operationId: true, userId: true, source: true, createdAt: true, status: true, changes: true, errors: true },
   })) as SaveRow[]
   if (rows.length === 0) return null
   const productIds = [...new Set(rows.flatMap((r) => [...cellsOf(r.changes).map((c) => c.id), ...refusedOf(r.errors).map((e) => e.id).filter(Boolean)]))]

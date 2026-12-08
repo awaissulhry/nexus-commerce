@@ -22,3 +22,15 @@ it('carries the real response Retry-After through the keyed request transport', 
     expect(JSON.parse(init.body as string).operationId).toBe('unchanged-key')
   } finally { vi.unstubAllGlobals() }
 })
+
+it('HIST-2b: the studio says it made the save (source "studio"); the body is otherwise the same', async () => {
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ saved: 1, failed: 0, units: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+  vi.stubGlobal('fetch', fetch)
+  try {
+    const units = [{ key: 'row#1', changes: [{ id: 'row', field: 'name', value: 'first' }] }]
+    await postBulkSave('op-1', units)
+    const init = fetch.mock.calls[0][1] as RequestInit
+    expect(fetch.mock.calls[0][0]).toBe('http://api.test/api/products/bulk-save')
+    expect(init.body).toBe(JSON.stringify({ operationId: 'op-1', units, source: 'studio' }))
+  } finally { vi.unstubAllGlobals() }
+})
