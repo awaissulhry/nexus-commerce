@@ -14,7 +14,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { DrillAnswer, KpiRecord } from '../api'
-import { drillView, PERIOD_DRILLS, spanProblem, type DrillRow, type DrillSpan } from '../drills'
+import { drillColumnWidths, drillView, PERIOD_DRILLS, spanProblem, type DrillRow, type DrillSpan } from '../drills'
 import { drillNameOf, kpiHref, wordsOf, type KpisAbilities } from '../model'
 import '../kpis.css'
 
@@ -73,11 +73,11 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
           {data.cells[view.columns[0]!.id]}
         </Link>
       ) : null
+    const widths = drillColumnWidths(view)
     return view.columns.map((column, index) => ({
       colId: column.id,
       headerName: column.label,
-      minWidth: index === 0 ? 150 : 110,
-      flex: index === 0 ? 1.2 : 1,
+      ...widths[index],
       ...(column.align === 'right' ? { type: 'numericColumn' } : {}),
       valueGetter: ({ data }: { data?: DrillRow }) => data?.cells[column.id] ?? '',
       ...(index === 0 ? { cellRenderer: First } : {}),

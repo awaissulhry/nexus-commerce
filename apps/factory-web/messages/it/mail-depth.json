@@ -11,7 +11,9 @@
     "inboxHint": "{unassigned} senza nessuno · {mine} mie",
     "inboxes": "Caselle condivise",
     "none": "Nessuna per ora",
-    "noneHint": "Le caselle condivise (ordini@, preventivi@) le crea un amministratore."
+    "noneHint": "Le caselle condivise (ordini@, preventivi@) le crea un amministratore.",
+    "notIn": "Nessuna tua",
+    "notInHint": "Non lavori ancora in una casella condivisa: un amministratore vi aggiunge le persone (ordini@, preventivi@)."
   },
   "inbox": {
     "unknownSender": "Mittente sconosciuto",

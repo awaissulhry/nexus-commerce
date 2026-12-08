@@ -13,6 +13,7 @@ import {
   matchCandidates,
   mailDocument,
   MAIL_FILTERS,
+  MAY_NOT_SORT,
   PERSON_REJECT_REASONS,
   releaseTarget,
   remotePictureCount,
@@ -122,17 +123,21 @@ function ToSortList({ model, actions }: { model: MailToSortViewModel; actions?: 
   const t = useT('home')
   const locale = useLocale()
   const { items, more, problem } = model.mails
+  // gh-b-33 (V02-P11): without the right the list says so once, as a refusal: no filter that cannot help, no error with Try again.
+  const refused = problem === MAY_NOT_SORT
   return (
     <>
       <div className="fw-mts-toolbar">
-        <SegmentedControl
-          ariaLabel={t('mailToSort.filterLabel')}
-          size="sm"
-          wrap
-          value={model.filter}
-          onChange={(value) => actions?.onFilter?.(value as MailFilter)}
-          options={MAIL_FILTERS.map((filter) => ({ value: filter, label: t(`mailToSort.filter.${filter}`) }))}
-        />
+        {!refused && (
+          <SegmentedControl
+            ariaLabel={t('mailToSort.filterLabel')}
+            size="sm"
+            wrap
+            value={model.filter}
+            onChange={(value) => actions?.onFilter?.(value as MailFilter)}
+            options={MAIL_FILTERS.map((filter) => ({ value: filter, label: t(`mailToSort.filter.${filter}`) }))}
+          />
+        )}
         {items && items.length > 0 && (
           <span className="fw-mts-count" role="status">
             {t(more ? 'mailToSort.countMore' : 'mailToSort.count', { count: items.length })}
@@ -142,7 +147,9 @@ function ToSortList({ model, actions }: { model: MailToSortViewModel; actions?: 
 
       <SortNotice model={model} actions={actions} />
 
-      {problem ? (
+      {refused ? (
+        <EmptyState icon={<ShieldAlert size={24} aria-hidden />} title={t(MAY_NOT_SORT)} />
+      ) : problem ? (
         <Banner tone="danger" title={t(problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('mailToSort.retry')}</Button>} />
       ) : items === null ? (
         <p className="fw-mts-loading" role="status">

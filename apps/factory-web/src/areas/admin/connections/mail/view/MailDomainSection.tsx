@@ -132,7 +132,8 @@ function IdentityCard({ identity, model, actions }: { identity: SendingIdentity;
         <div className="fw-adm-conn-identity-head">
           <div className="fw-adm-cell">
             <h3 className="fw-adm-name">{identity.domain}</h3>
-            <span className="fw-adm-hint">{[company ?? '—', t(`mail.kind.${identity.kind}`)].join(' · ')}</span>
+            {/* gh-b-33 (V01-P08): without companies.view the company's name is not read: the line says the kind alone, never "— · …". */}
+            <span className="fw-adm-hint">{[company, t(`mail.kind.${identity.kind}`)].filter(Boolean).join(' · ')}</span>
           </div>
           <span className="fw-adm-tags">
             <Pill tone={IDENTITY_TONE[state]}>{t(`mail.state.${state}`)}</Pill>

@@ -160,25 +160,38 @@ export function useServiceColumns(model: Pick<ConnectionsViewModel, 'prefix' | '
     const provider = (row: ServiceRow): IntegrationProvider => (row.kind === 'account' ? row.account.provider : row.provider)
     const manageHeld = can.manage ? null : tAdmin('held.needs', { right: t('conn.right.manage') })
     const href = (path: string) => adminHref(prefix, path)
+    // gh-b-32 (V01-P08): widths from the words (Inter): the longest service name is 189 px ("Etichette corriere (Sendcloud)",
+    // en "Sending e-mail (Amazon SES)" 188) + 28 px of cell padding; what it is for is a sentence (75–160 letters), so it takes
+    // two lines (the row is two lines tall already) and the rest of the room. Region, Company and State gave back what their
+    // words leave: the head "Regione" 46 px + 50 px for padding and the menu, "Seed Company A" 107 px, the pill "Working · last
+    // OK 04:23" 143 px. Every least width together (with the tick column) stays inside the card at 1440 (1 304 of 1 312 px).
     return [
-      { colId: 'service', headerName: t('conn.col.service'), flex: 1.6, minWidth: 180, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data ? <ServiceCell row={data} prefix={prefix} /> : null) },
-      { colId: 'for', headerName: t('conn.col.for'), flex: 1.8, minWidth: 165, valueGetter: ({ data }) => (data ? t(`conn.provider.${provider(data)}.for`) : ''), tooltipValueGetter: ({ value }) => value as string },
-      { colId: 'company', headerName: t('conn.col.company'), flex: 1.2, minWidth: 140, valueGetter: ({ data }) => (data ? companyName(data.kind === 'account' ? data.account.companyId : data.companyId) : '') },
+      { colId: 'service', headerName: t('conn.col.service'), flex: 1.4, minWidth: 220, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data ? <ServiceCell row={data} prefix={prefix} /> : null) },
+      {
+        colId: 'for',
+        headerName: t('conn.col.for'),
+        flex: 2.6,
+        minWidth: 210,
+        valueGetter: ({ data }) => (data ? t(`conn.provider.${provider(data)}.for`) : ''),
+        tooltipValueGetter: ({ value }) => value as string,
+        cellRenderer: ({ value }: ICellRendererParams<ServiceRow, string>) => <span className="fw-adm-clamp2">{value}</span>,
+      },
+      { colId: 'company', headerName: t('conn.col.company'), flex: 1, minWidth: 135, valueGetter: ({ data }) => (data ? companyName(data.kind === 'account' ? data.account.companyId : data.companyId) : '') },
       {
         colId: 'mode',
         headerName: t('conn.col.mode'),
-        flex: 0.8,
+        flex: 0.6,
         minWidth: 120,
         cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) =>
           data?.kind === 'account' ? <Pill tone={MODE_TONE[modeShown(data.account)]}>{t(`conn.mode.${modeShown(data.account)}`)}</Pill> : data ? '—' : null,
       },
-      { colId: 'state', headerName: t('conn.col.state'), flex: 1.6, minWidth: 185, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data ? <StateCell row={data} now={now} /> : null) },
-      { colId: 'calls', headerName: t('conn.col.calls'), flex: 1, minWidth: 150, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data?.kind === 'account' ? <CallsCell account={data.account} /> : data ? '—' : null) },
+      { colId: 'state', headerName: t('conn.col.state'), flex: 1.2, minWidth: 175, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data ? <StateCell row={data} now={now} /> : null) },
+      { colId: 'calls', headerName: t('conn.col.calls'), flex: 0.8, minWidth: 150, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data?.kind === 'account' ? <CallsCell account={data.account} /> : data ? '—' : null) },
       {
         colId: 'region',
         headerName: t('conn.col.region'),
-        flex: 0.8,
-        minWidth: 115,
+        flex: 0.5,
+        minWidth: 100,
         cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => {
           if (!data) return null
           const region = data.kind === 'account' ? data.account.settings.region : null
@@ -188,7 +201,7 @@ export function useServiceColumns(model: Pick<ConnectionsViewModel, 'prefix' | '
       {
         colId: 'actions',
         headerName: tAdmin('common.actions'),
-        flex: 0.9,
+        flex: 0.6,
         minWidth: 150,
         sortable: false,
         cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => {

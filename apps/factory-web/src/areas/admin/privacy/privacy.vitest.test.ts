@@ -36,6 +36,7 @@ import {
   suggestedLabel,
   viewOf,
 } from './model'
+import { depthDutyStates } from './requests/DepthDuties'
 
 /**
  * SCR-086 Privacy & notices: the duties in this web's words with their real state, each site's floor gate, the notice
@@ -227,6 +228,14 @@ describe('SCR-086 draws every case in both languages with no key left on screen'
     expect(draw('owner', 'it')).toContain('testi di ESEMPIO')
     expect(draw('empty')).toContain('No worker notice yet: floor sign-in waits for one.')
     expect(draw('empty')).toContain('Floor sign-in stays off until the DPIA is stored.')
+  })
+
+  it('gh-b-32 (V01-P17): the head counts the data-request and retention lines the card lists too', () => {
+    const owner = designScreen.cases.find((item) => item.id === 'owner')!.model
+    // A late data request is to do; retention rules that only report are a review (done, as a due DPIA review).
+    const html = render({ ...owner, model: { ...owner.model, moreDuties: depthDutyStates({ requests: { open: 1, late: 1 }, retention: { rules: 6, applying: 0 } }) } }, 'en')
+    expect(html).toContain('6 of 7 privacy duties done')
+    expect(dutiesDone([{ state: 'done' }, { state: 'needs' }, { state: 'review' }])).toEqual({ done: 2, total: 3 })
   })
 
   it('the worker versions are the list frame; counts, never a name, in the list', () => {

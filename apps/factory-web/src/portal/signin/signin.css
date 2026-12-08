@@ -125,6 +125,13 @@
   justify-self: center;
 }
 
+/* gh-b-33 (V13-P40): the full-width main button (the DS `block` fills the column) says its words in the middle, as the office
+   sign-in's does; the DS block is a list row's button, its words at the left. A held one sits in the tooltip wrapper. */
+.fw-psi-actions .nds-btn.block {
+  justify-content: center;
+  text-align: center;
+}
+
 .fw-psi-held,
 .fw-psi-error {
   margin: 0;
