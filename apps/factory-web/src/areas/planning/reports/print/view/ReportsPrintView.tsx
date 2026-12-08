@@ -7,6 +7,8 @@ import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import type { Adherence, Cover, Utilisation } from '../../api'
 import { cellWords, laneLabel, pctText, quantityText, signedDays, weekLabel, type ReportsCan } from '../../model'
 import '../../reports.css'
@@ -66,6 +68,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
   const withPct = (figures: Adherence['all'] | null) => (figures && figures.finished > 0 ? `${cellWords(figures, words)}${figures.onTimePct ? ` · ${pctText(figures.onTimePct, locale)}` : ''}` : '—')
   const lineName = (line: Adherence['lines'][number]['line']) => (line ? `${line.code} · ${line.name}` : t('adherence.noLine'))
   const printable = !model.can.view ? null : !model.can.plans || !model.site ? t('noSite.title') : null
+  if (!model.can.view) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.body')} back={{ href: model.back, label: t('print.back') }} />
   return (
     <PrintView
       title={t('print.title')}
@@ -77,9 +80,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
       back={{ href: model.back, label: t('print.back') }}
       labels={ds.printView}
     >
-      {!model.can.view ? (
-        <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
-      ) : printable ? (
+      {printable ? (
         <EmptyState title={printable} description={model.can.plans ? t('noSite.body') : t('noSite.notPlanned')} />
       ) : model.problem ? (
         <Banner tone="danger" title={t('print.failed')}>

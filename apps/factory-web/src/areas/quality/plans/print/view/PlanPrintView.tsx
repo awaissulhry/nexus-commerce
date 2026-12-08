@@ -4,6 +4,8 @@ import { Banner, EmptyState, KeyValue, SummaryTable } from '@nexus/ui/components
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Select, Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Checklist } from '../../api'
@@ -49,13 +51,7 @@ function Sheets({ model, actions }: { model: PlanPrintModel; actions?: PlanPrint
   const ds = useDsWords()
   const locale = useLocale()
   const back = { href: `${model.prefix}/quality/plans`, label: t('print.back') }
-  if (!model.can) {
-    return (
-      <PrintView title={t('print.title')} back={back} labels={ds.printView} printHeld={t('noAccess.plans')}>
-        <EmptyState title={t('noAccess.title')} description={t('noAccess.plans')} />
-      </PrintView>
-    )
-  }
+  if (!model.can) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.plans')} back={back} />
   const reading = model.sheets.some((sheet) => sheet.checklist === null && sheet.problem === null)
   const failed = model.sheets.filter((sheet) => sheet.problem).length
   const title = model.sheets.length === 1 && model.sheets[0]!.checklist ? model.sheets[0]!.checklist.title : t('print.titleMany', { count: model.sheets.length })

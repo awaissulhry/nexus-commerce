@@ -11,6 +11,9 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { GRAINS, type Grain, type Notice, type StepUpModel } from '../model'
+// gh-b-23 (VS9): a refused read is the list frame's one plain refusal, not a load error.
+import { isReadRefused } from '../model'
+import { ListRefused } from '../../../../list-frame/ListRefused'
 import '../admin.css'
 
 /**
@@ -89,7 +92,10 @@ export function heldText(t: (key: string, params?: Record<string, string | numbe
   return reason.startsWith('right.') ? t('held.needs', { right: t(reason) }) : t(reason)
 }
 
-/** A read's three states before its rows: loading (skeleton rows in the list's shape), failed (Try again), empty. */
+/**
+ * A read's three states before its rows: loading (skeleton rows in the list's shape), failed (Try again), empty. gh-b-23 (VS9): a read
+ * the role refuses is no failure — "You cannot see this list" alone, no Try again.
+ */
 export function ListState({
   problem,
   loading,
@@ -104,6 +110,13 @@ export function ListState({
   rows?: number
 }) {
   const t = useT('admin')
+  if (isReadRefused(problem)) {
+    return (
+      <Card padded>
+        <ListRefused />
+      </Card>
+    )
+  }
   if (problem) {
     return (
       <Card padded>
@@ -145,7 +158,8 @@ export function ListState({
 
 /**
  * What a list frame draws in place of its grid (the toolbar stays): the read failed (Try again; never drawn as empty),
- * nothing yet (with the list's create), or nothing matches the search and filters (Clear).
+ * nothing yet (with the list's create), or nothing matches the search and filters (Clear). gh-b-23 (VS9): a read the role refuses
+ * is the frame's one plain "You cannot see this list" (no Try again; the frame then draws no toolbar or keys around it).
  */
 export function FrameState({
   problem,
@@ -159,6 +173,7 @@ export function FrameState({
   noMatch?: { onClear?: () => void; clearLabel?: string } | null
 }) {
   const t = useT('admin')
+  if (isReadRefused(problem)) return <ListRefused />
   if (problem)
     return (
       <EmptyState

@@ -8,6 +8,10 @@
   "selectAll": "Select all loaded rows",
   "loading": "Loading…",
   "morePage": "Show more",
+  "refused": {
+    "title": "You cannot see this list",
+    "body": "Your role does not show it. Ask an administrator if you need it."
+  },
   "keys": {
     "trigger": "Keyboard keys of this list",
     "title": "Keys",

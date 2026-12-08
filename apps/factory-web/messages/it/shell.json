@@ -559,6 +559,11 @@
     "back": "Torna all'ufficio",
     "close": "Chiudi questa finestra"
   },
+  "refusedArea": {
+    "title": "Non puoi vedere {area}",
+    "body": "Il tuo ruolo non apre nessuna delle sue pagine, quindi si è aperta la tua prima pagina. Chiedi a un amministratore se ti serve.",
+    "dismiss": "Chiudi"
+  },
   "scope": {
     "chip": {
       "allSites": "Tutte le sedi",

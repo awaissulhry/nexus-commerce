@@ -14,6 +14,7 @@ import { HeldLine, ProblemState, TaskCard, TaskLine } from '../../shared/view/Ta
 import type { TaskProblem } from '../../shared/task-api'
 import { EXTRA_NOTE, type ExtraChoices, type ExtraDraft, type ExtraReasonCode } from '../extra'
 import type { BundleCard } from '../model'
+import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * SCR-090 "Add an unplanned operation" (B-W2b-82; MES-086): the team leader picks a library operation the work order lacks and
@@ -32,9 +33,10 @@ const TILE_LOOK: Readonly<Record<ExtraReasonCode, { icon: ReactNode; tone: 'dang
 
 export function ExtraBody({ card, choices, draft, problem, busy, online, t, send }: { card: BundleCard; choices: ExtraChoices | null; draft: ExtraDraft; problem: TaskProblem | null; busy: boolean; online: boolean; t: Translate; send: (action: ExtraAction) => void }) {
   const locale = useLocale()
+  const lang = useDataLanguage()
   const words = useReasonWords()
   const picked = choices?.operations.find((operation) => operation.id === draft.operationId) ?? null
-  const tiles: ReasonTile[] = (choices?.reasons ?? []).map((reason) => ({ id: reason.code, label: locale === 'it' ? reason.label.it : reason.label.en, ...TILE_LOOK[reason.code] }))
+  const tiles: ReasonTile[] = (choices?.reasons ?? []).map((reason) => ({ id: reason.code, label: dataWords({ code: reason.code, labelIt: reason.label.it, labelEn: reason.label.en }, 'EXTRA_REASON', lang), ...TILE_LOOK[reason.code] }))
   const needsWords = choices?.reasons.find((reason) => reason.code === draft.reason)?.needsNote ?? false
   return (
     <div className="fw-task-split">

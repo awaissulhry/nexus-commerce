@@ -40,6 +40,13 @@
   .fw-fr-grid {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
+
+  /* owr-gh-s2-s4v-products (visual review V11-P22#1): the right column (Ready for floor work? · Worker notice · Standard bundle size)
+     spans two rows, so "Floor rules per site" starts right under "Who floor records name" — no ~200 px empty band while the right
+     column runs on */
+  .fw-fr-grid > .fw-fr-stack {
+    grid-row: span 2;
+  }
 }
 
 .fw-fr-stack,

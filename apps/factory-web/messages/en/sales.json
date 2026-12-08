@@ -548,6 +548,7 @@
     "rules": {
       "title": "Rule check",
       "none": "No rule needs an approval. You can send it.",
+      "noneNoPrices": "No rule needs an approval. It shows prices: someone who sees prices sends it.",
       "broken": "needs approval",
       "passes": "passes",
       "unknown": "not known yet (a cost is missing)",

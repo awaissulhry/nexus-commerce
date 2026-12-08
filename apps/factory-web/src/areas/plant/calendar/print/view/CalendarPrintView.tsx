@@ -1,9 +1,11 @@
 'use client'
 
-import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -51,6 +53,7 @@ function Print({ model }: { model: CalendarPrintModel }) {
   const answer = model.calendar.value
   const waiting = model.canView && !answer && !model.calendar.problem
   const groups = answer ? monthGroups(answer.items) : []
+  if (!model.canView) return <PrintRefused title={t('access.title')} body={t('access.body')} />
   return (
     <PrintView
       title={t('calPrint.title')}
@@ -61,9 +64,7 @@ function Print({ model }: { model: CalendarPrintModel }) {
       printHeld={waiting ? t('common.stillLoading') : null}
       labels={ds.printView}
     >
-      {!model.canView ? (
-        <EmptyState title={t('access.title')} description={t('access.body')} />
-      ) : model.calendar.problem ? (
+      {model.calendar.problem ? (
         <Banner tone="warning" title={t('calendar.failed')}>
           {t(model.calendar.problem)}
         </Banner>

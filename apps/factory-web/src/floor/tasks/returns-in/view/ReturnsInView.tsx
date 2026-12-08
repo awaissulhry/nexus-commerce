@@ -43,6 +43,7 @@ import type { TaskProblem } from '../../shared/task-api'
 import { HeldLine, ListFooter, ProblemState, TaskCard, TaskLine, UndoStrip } from '../../shared/view/TaskParts'
 import type { DockLine, DockReturn, ParcelCondition, ReturnGrade } from '../api'
 import { garmentOf, GRADES, lineToGrade, MAX_PARCELS, MAX_PHOTOS, PARCEL_CONDITIONS, piecesIn, placeOf, receiveHeld, roomOf, suggestionOf, takes, toGrade, type Arrival, type ReturnsStage } from '../model'
+import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
 import '../returns-in.css'
 
 /**
@@ -143,6 +144,7 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
   const shared = useT('floor-tasks')
   const floor = useT('floor')
   const locale = useLocale()
+  const dataLanguage = useDataLanguage()
   const reasonWords = useReasonWords()
   const photoWords = usePhotoWords()
   const intl = INTL_LOCALE[locale]
@@ -164,7 +166,8 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
     />
   )
   const lineName = (line: DockLine) => garmentOf(line) || t('line.number', { seq: line.seq })
-  const reasonOf = (line: DockLine) => (line.reason ? (locale === 'it' ? line.reason.labelIt : line.reason.labelEn) : line.reasonCode)
+  // owr-a-gh-floor-data-labels-2: in the floor's language (Urdu: the office's own words, else a standard return reason's).
+  const reasonOf = (line: DockLine) => (line.reason ? dataWords({ code: line.reasonCode, ...line.reason }, 'RETURN', dataLanguage) : line.reasonCode)
 
   let actions: FloorActions | null = null
   let body: ReactNode

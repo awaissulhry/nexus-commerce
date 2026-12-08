@@ -8,6 +8,8 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS12): opened with no pack named — what to do and the way back to Technical files.
+import { PrintNothingChosen, useOfficeHref } from '../../../../../lib/print-page/PrintPageState'
 import type { Pack } from '../../api'
 import { linkLive, NAMESPACES, type Read } from '../../model'
 import { languageName, SectionFailed, useDay, useWords } from '../../view/parts'
@@ -25,6 +27,8 @@ export interface AuthorityPreviewModel {
   preview: Read<Uint8Array> | null
   /** The clock (fixtures fix it). */
   now: string
+  /** gh-b-23 (VS12): the address names no pack (`?pack=` missing): nothing to show, said as such. */
+  nothing?: boolean
 }
 
 export interface AuthorityPreviewActions {
@@ -65,6 +69,7 @@ function Preview({ model, actions }: { model: AuthorityPreviewModel; actions?: A
   const shell = useT('shell')
   const locale = useLocale()
   const day = useDay()
+  const officeHref = useOfficeHref()
   if (!model.canView) {
     return (
       <div className="fw-tf-window">
@@ -72,6 +77,13 @@ function Preview({ model, actions }: { model: AuthorityPreviewModel; actions?: A
       </div>
     )
   }
+  // gh-b-23 (VS12): not "The pack could not be read · It is not there any more…" with a Try again that cannot help.
+  if (model.nothing)
+    return (
+      <div className="fw-tf-window">
+        <PrintNothingChosen back={{ href: officeHref('/compliance/techfiles') }} />
+      </div>
+    )
   if (model.pack.status === 'loading')
     return (
       <div className="fw-tf-window">

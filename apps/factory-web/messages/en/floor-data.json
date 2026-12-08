@@ -89,5 +89,79 @@
     "SKIPPED_STITCHES": "Skipped stitches",
     "TWO_HAND_CONTROL": "Two-hand control fails",
     "ELECTRICAL_FAULT": "Electrical fault"
+  },
+  "MATERIAL_ASK": {
+    "MATERIAL_SHORT": "Ran out",
+    "MATERIAL_DAMAGED": "Damaged",
+    "MATERIAL_WRONG": "Wrong material",
+    "MATERIAL_RECUT": "Needs a recut",
+    "OTHER": "Other"
+  },
+  "SCRAP_REFUSAL": {
+    "REWORK_INSTEAD": "It can be repaired: rework",
+    "WRONG_COUNT": "Wrong count",
+    "WRONG_REASON": "Wrong reason",
+    "OTHER": "Other"
+  },
+  "CORRECTION_REFUSAL": {
+    "RECORDED_RIGHT": "The recorded count is right",
+    "COUNTS_WRONG": "The new counts are wrong",
+    "WRONG_REPORT": "This is not the report to correct",
+    "OTHER": "Other"
+  },
+  "HAND_BACK": {
+    "ADJUSTED": "Adjusted",
+    "REPLACED_PART": "Replaced a part",
+    "CLEANED": "Cleaned",
+    "OTHER": "Other"
+  },
+  "FAILURE": {
+    "LOOSE_PART": "Loose part",
+    "WORN_PART": "Worn part",
+    "BROKEN_PART": "Broken part",
+    "ELECTRICAL": "Electrical fault",
+    "LUBRICATION": "Lubrication",
+    "SETTINGS": "Settings",
+    "WRONG_USE": "Wrong use",
+    "OTHER": "Other"
+  },
+  "EXTRA_REASON": {
+    "QUALITY_FIX": "To fix a defect",
+    "MATERIAL_ISSUE": "A material problem",
+    "CUSTOMER_CHANGE": "The customer asked",
+    "MISSING_FROM_ROUTING": "Missing from the routing",
+    "OTHER": "Other (say why)"
+  },
+  "FLOOR_NOTE": {
+    "MATERIAL_DIFFERS": "Material differs",
+    "MEASURE_DIFFERS": "Measurement differs",
+    "COLOUR_DIFFERS": "Colour differs",
+    "STITCHING_DIFFERS": "Stitching differs",
+    "DAMAGED": "Damaged",
+    "PART_MISSING": "A part is missing",
+    "OTHER": "Other",
+    "ASKED_FILE": "Photo for an ask"
+  },
+  "ON_BEHALF": {
+    "BADGE_MISSING": "No badge with them",
+    "TABLET_DOWN": "The tablet was not working",
+    "CALLED_AWAY": "Called away before scanning",
+    "FORGOT_TO_SCAN": "Forgot to scan",
+    "OTHER": "Other (say why)"
+  },
+  "CUT_ANYWAY": {
+    "CHECKED_BY_EYE": "Checked by eye: it is fine",
+    "HIDDEN_PARTS": "For inner or hidden parts",
+    "NO_OTHER_HIDE": "No other hide available",
+    "OFFICE_AGREED": "Agreed with the office",
+    "OTHER": "Other (say why)"
+  },
+  "HANDOVER": {
+    "PROBLEMS": "Problems",
+    "HALF_DONE_BUNDLES": "Half-done bundles",
+    "MACHINES": "Machines",
+    "MATERIAL": "Material",
+    "QUALITY": "Quality",
+    "OTHER": "Other"
   }
 }

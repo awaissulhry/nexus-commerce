@@ -135,6 +135,8 @@ describe('the repair queue on the floor', () => {
     expect(queue.station).toMatchObject({ id: repairStation })
     const row = queue.rows.find((entry: Json) => entry.reworkId === seededRework)
     expect(row).toMatchObject({ state: 'WAITING', here: true, quantity: 1, bundle: { id: bundle.id, code: bundle.code }, reason: { code: 'ALIGNMENT' }, workOrder: { id: workOrder, number: 'SEED-WO-0001' }, cell: { size: '52' }, station: null, inAt: null, held: false })
+    // owr-a-gh-floor-data-labels-2: the reason carries its other languages (the floor says it in Urdu).
+    expect(row?.reason.labelI18n).toBeTypeOf('object')
     expect(row.description).toContain('Left sleeve')
     expect(queue.counts).toMatchObject({ here: 1, waiting: 1, inRepair: 0 })
     expect(keysOf(queue).filter((key) => PERSON.test(key) || MONEY.test(key))).toEqual([])

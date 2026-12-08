@@ -1,12 +1,14 @@
 'use client'
 
-import { Banner, EmptyState, KeyValue, SummaryTable, type SummaryTableAlign } from '@nexus/ui/components'
+import { Banner, KeyValue, SummaryTable, type SummaryTableAlign } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { BACKLOG_HORIZONS, type Backlog, type Headline, type Intake, type Returns } from '../../api'
 // B-TH-235: the request figure on paper.
 import { REQUEST_FIGURES, type Requests } from '../../api'
@@ -66,6 +68,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
   const pieces = (count: number) => t('common.pieces', { count })
   const long = { earlier: (to: string) => t('backlog.earlier', { day: day(to) }), later: (from: string) => t('backlog.later', { day: day(from) }), none: t('backlog.none') }
   const time = workingTime(headline?.quotes?.medianAnswerMinutes ?? null, locale)
+  if (!model.can.view) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.body')} back={{ href: model.back, label: t('print.back') }} />
   return (
     <PrintView
       title={t('print.title')}
@@ -77,9 +80,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
       back={{ href: model.back, label: t('print.back') }}
       labels={ds.printView}
     >
-      {!model.can.view ? (
-        <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
-      ) : model.problem ? (
+      {model.problem ? (
         <Banner tone="danger" title={t('print.failed')}>
           {t(model.problem)}
         </Banner>

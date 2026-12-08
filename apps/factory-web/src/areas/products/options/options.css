@@ -50,6 +50,15 @@
   margin-block: var(--nds-space-8);
 }
 
+/* owr-gh-s2-s4v-products (visual review V10-P11#3): a sheet of a few lines is exactly its rows' height — AG keeps a 150 px body in
+   auto-height mode for its overlay, which left an empty block under one option (no rows: the tab shows its EmptyState, not the grid) */
+.fw-opt-grid .ag-root-wrapper {
+  --ag-auto-height-min-body-height: 0px;
+}
+.fw-opt-grid .ag-layout-auto-height .ag-grid-scrolling-rows {
+  min-height: 0;
+}
+
 /* A cell being saved, or refused (its words in the tooltip and above the tab). */
 .fw-opt-cell-saving {
   color: var(--nds-text-2);

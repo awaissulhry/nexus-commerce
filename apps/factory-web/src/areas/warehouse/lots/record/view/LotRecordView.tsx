@@ -684,7 +684,7 @@ function HoldLinks({ holds, model }: { holds: LotHolds; model: LotRecordModel })
                 <Pill tone={hold.status === 'ACTIVE' ? 'danger' : 'neutral'}>{t(`lt.quality.holdStatus.${hold.status}`)}</Pill>
                 <span className="fw-st-sub">{t('lt.quality.since', { date: formatDate(hold.placedAt, place) })}</span>
                 {group.kind === 'Hide' && <span className="fw-st-sub">{hold.subjects.map((subject) => subject.label ?? '—').join(', ')}</span>}
-                {hold.reasonNote && <span className="fw-st-sub">{hold.reasonNote}</span>}
+                {hold.reasonNote && <span className="fw-st-sub fw-wl-note">{hold.reasonNote}</span>}
               </li>
             ))}
           </ul>

@@ -92,9 +92,10 @@ export function reasonWords(reason: Pick<BoardReason, 'code' | 'labelIt' | 'labe
 }
 
 /** What a material call asks in the screen's language ("Ran out · 4"), or null: the tablet, Help calls and the line view (B-W2b-81; MES-137). */
-export function callAskWords(call: { readonly reasonCode: string | null; readonly requestedQuantity: string | null }, locale: Locale): string | null {
+export function callAskWords(call: { readonly reasonCode: string | null; readonly requestedQuantity: string | null }, locale: Locale, language: string = locale): string | null {
   const tile = MATERIAL_REASON_TILES.find((entry) => entry.code === call.reasonCode)
-  const reason = tile ? reasonWords({ ...tile, labelI18n: {} }, locale) : call.reasonCode
+  // owr-a-gh-floor-fixed-words: the words in the floor's language (MATERIAL_ASK: Urdu on an Urdu floor); the number in the page's.
+  const reason = tile ? reasonWords({ ...tile, labelI18n: {} }, language, 'MATERIAL_ASK') : call.reasonCode
   const quantity = call.requestedQuantity === null ? null : formatNumber(Number(call.requestedQuantity), locale, { maximumFractionDigits: 4 })
   return [reason, quantity].filter((part) => part !== null).join(' · ') || null
 }
