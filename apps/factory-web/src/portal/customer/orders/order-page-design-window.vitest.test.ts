@@ -139,10 +139,15 @@ describe('H4 — who may answer, and what the page checks before it sends', () =
   })
 
   it('the page: "Ask for a change" opens the words first, then sends REFUSED; Yes sends APPROVED; signed, then the page reads again', () => {
-    const source = read('./OrderPage.tsx')
+    // owr-s1-r5-4b (pins moved): the rules live in the ONE hook (use-design-window), the request page's too; the page uses it.
+    const source = read('./use-design-window.ts')
     expect(source).toMatch(/if \(decision === 'REFUSED' && dialog\.step === 'look'\) return setDialog\(\{ \.\.\.dialog, step: 'change', problem: null \}\)/)
-    expect(source).toMatch(/onChange: \(\) => answerDesign\('REFUSED'\)/)
-    expect(source).toMatch(/onYes: \(\) => answerDesign\('APPROVED'\)/)
+    expect(source).toMatch(/onChange: \(\) => answer\('REFUSED'\)/)
+    expect(source).toMatch(/onYes: \(\) => answer\('APPROVED'\)/)
     expect(source).toMatch(/typedName: dialog\.name\.trim\(\), version: dialog\.page\.request\.version/)
+    const page = read('./OrderPage.tsx')
+    expect(page).toContain('const design = useDesignWindow({')
+    expect(page).toContain("setNotice({ tone: 'success', key: decision === 'APPROVED' ? 'designWindow.done.APPROVED' : 'designWindow.done.REFUSED' })")
+    expect(page).toContain('design: design.actions,')
   })
 })

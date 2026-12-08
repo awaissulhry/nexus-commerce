@@ -10,15 +10,16 @@ import { designHeld, designWindowProblem, type DesignWindowActions, type DesignW
 
 /**
  * owr-s1-r5-4 (no-stops row 5; plan-S1 § "Row 5" r5-4; P/sheet.js:280-284, core.js designApprove / designChange) — the design window on a Draft
- * / Sent order's page: the confirmed order's ONE window (view/DesignWindow) with the confirmed order page's own rules (OrderPage.tsx
- * openDesign / answerDesign): it reads the approval page (its version, whether this person may answer), then answers it through the portal's
+ * / Sent order's page: the confirmed order's ONE window (view/DesignWindow) with the confirmed order page's own rules (owr-s1-p1): it reads
+ * the approval page (its version, whether this person may answer), then answers it through the portal's
  * ONE answer route — "Yes, the design is right" = APPROVED; "Ask for a change" = the words first, then REFUSED with them; signed with the
  * typed name. Done: the page's receipt notice (`onDone`, the confirmed order's words) and the page reads again.
+ * owr-s1-r5-4b: the confirmed order page (OrderPage.tsx) uses this hook too — ONE rule for both pages, no copy.
  */
 
 type Dialog = { readonly state: 'loading' | 'error' | 'ready'; readonly requestId: string; readonly page: ApprovalPage | null; readonly step: 'look' | 'change'; readonly words: string; readonly name: string; readonly busy: boolean; readonly problem: string | null }
 
-/** A file the window draws (a picture or a PDF), as the confirmed order page's (OrderPage drawableAsked). */
+/** A file the window draws (a picture or a PDF), as the lines' pages (gh-s1-words E10). */
 export const drawableAsked = (contentType: string): boolean => contentType.startsWith('image/') || contentType === 'application/pdf'
 
 export function useDesignWindow(input: { readonly api: ApiClient; readonly requestId: string | null; readonly facts: { readonly preview: boolean; readonly mayApprove: boolean; readonly offline: boolean }; readonly onDone: (decision: 'APPROVED' | 'REFUSED') => void }): {

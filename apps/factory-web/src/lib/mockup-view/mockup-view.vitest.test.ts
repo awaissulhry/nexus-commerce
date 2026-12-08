@@ -103,7 +103,7 @@ describe('the portal card: each line’s own design page on the stage (its `mock
     expect(hook).not.toMatch(/api\.(post|put|patch|delete)\(/)
     // gh-s1-words (E10): the design window also draws the request's own files (the same reader, the same route).
     expect(read('../../portal/customer/orders/OrderPage.tsx')).toContain(
-      "    ...((tab === 'overview' || dialog?.kind === 'design' || zoomAt !== null) /* owr-s1-p1: the design window draws them too; owr-s1-f14b: and Zoom… */ && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : []),",
+      "    ...((tab === 'overview' || designOpen || zoomAt !== null) /* owr-s1-p1: the design window draws them too; owr-s1-f14b: and Zoom… */ && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : []),",
     )
     expect(read('../../portal/customer/orders/OrderPage.tsx').match(/useMockupSheets\(/g)).toHaveLength(1)
   })
