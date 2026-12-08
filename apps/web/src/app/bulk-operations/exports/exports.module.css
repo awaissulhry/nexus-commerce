@@ -39,7 +39,11 @@
   padding: var(--nds-space-16);
 }
 
+/* The card's footer strip (board: 10 px × 16 px, a rule above). */
 .pagerWords {
+  display: block;
+  padding: var(--nds-space-10) var(--nds-space-16);
+  border-top: 1px solid var(--nds-border);
   font-size: var(--nds-font-size-base);
   color: var(--nds-text-2);
 }
@@ -146,9 +150,16 @@
   border-radius: var(--nds-radius-lg);
 }
 
+/* A money column's label: its name and the lock on one line. */
+.moneyLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  white-space: nowrap;
+}
+
 .moneyMark {
-  margin-left: var(--nds-space-4);
-  vertical-align: -1px;
+  flex: none;
   color: var(--nds-text-2);
 }
 
@@ -195,7 +206,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  /* No room for the note on a phone: it stays as the spacer that keeps Back and Next on the right. */
   .footNote {
-    display: none;
+    height: 0;
+    overflow: hidden;
   }
 }

@@ -142,7 +142,7 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
                     key={c.id}
                     checked={on}
                     onChange={() => set({ columns: on ? draft.columns.filter((id) => id !== c.id) : [...draft.columns, c.id] })}
-                    label={c.permission ? <>{c.label}<Lock size={13} role="img" aria-label="Cost column" className={s.moneyMark} /></> : c.label}
+                    label={c.permission ? <span className={s.moneyLabel}>{c.label}<Lock size={13} role="img" aria-label="Cost column" className={s.moneyMark} /></span> : c.label}
                   />
                 )
               })}

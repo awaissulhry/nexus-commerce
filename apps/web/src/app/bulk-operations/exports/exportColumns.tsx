@@ -117,7 +117,7 @@ const ActionsCell = memo(function ActionsCell({ data, context }: Cell) {
 export const EXPORT_COLUMNS: ColDef<ExportJobRow>[] = [
   { colId: 'name', headerName: 'Name', field: 'jobName', flex: 1, minWidth: 200, cellRenderer: NameCell, sortable: true },
   { colId: 'what', headerName: 'What', width: 190, valueGetter: (p) => (p.data ? whatOf(p.data) : ''), sortable: true },
-  { colId: 'format', headerName: 'Format', width: 90, valueGetter: (p) => (p.data ? formatOf(p.data) : ''), cellClass: s.mono, sortable: true },
+  { colId: 'format', headerName: 'Format', width: 110, valueGetter: (p) => (p.data ? formatOf(p.data) : ''), cellClass: s.mono, sortable: true },
   {
     colId: 'rows', headerName: 'Rows', width: 110, type: 'rightAligned', cellRenderer: RowsCell, sortable: true,
     valueGetter: (p) => (p.data && p.data.status === 'COMPLETED' ? p.data.rowCount : null),
@@ -126,7 +126,7 @@ export const EXPORT_COLUMNS: ColDef<ExportJobRow>[] = [
   { colId: 'when', headerName: 'When', width: 120, field: 'createdAt', cellRenderer: WhenCell, sort: 'desc', sortable: true },
   { colId: 'status', headerName: 'Status', width: 130, cellRenderer: StatusCell, valueGetter: (p) => (p.data ? statusOf(p.data.status).words : ''), sortable: true },
   {
-    colId: 'actions', headerName: '', width: 92, cellRenderer: ActionsCell,
+    colId: 'actions', headerName: '', width: 104, cellRenderer: ActionsCell,
     sortable: false, resizable: false, suppressHeaderMenuButton: true, pinned: 'right',
   },
 ]
