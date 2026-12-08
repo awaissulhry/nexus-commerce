@@ -23,7 +23,8 @@ import { defaultMarket, deriveScopeOptions, flattenGrouped, primaryLanguageFrom 
 import { BulkOperationsFrame } from '../_shell/BulkOperationsFrame'
 import { subtitleWords } from '../_sheet/catalogueSheetModel'
 import { useCatalogueSheetAdapter, type CatalogueReadFacts, type CatalogueSheetAdapterProps } from '../_sheet/useCatalogueSheetAdapter'
-import { bulkOpsSheetKey, parseBulkOpsQuery, serializeBulkOpsQuery, withFilters, type BulkOpsQuery } from './bulkOpsQuery'
+import { BulkOpsFilters } from './BulkOpsFilters'
+import { bulkOpsSheetKey, filtersOn, parseBulkOpsQuery, serializeBulkOpsQuery, withFilters, withoutFilters, type BulkOpsQuery } from './bulkOpsQuery'
 import styles from './bulkOps.module.css'
 
 /** A channel view in the address (an old link, or a later step): it comes with PAGE-3, so the page says so. */
@@ -78,7 +79,7 @@ export function BulkOpsClient() {
   }, [])
   const markets = useMarkets()
   const record = useRecordOpensStudio()
-  const [facts, setFacts] = useState<CatalogueReadFacts>({ loading: true, failed: false, totals: null })
+  const [facts, setFacts] = useState<CatalogueReadFacts>({ loading: true, failed: false, totals: null, familiesOnPage: 0 })
 
   const remembered = typeof window === 'undefined' ? null : readLastMarket()
   const market = query.market
@@ -90,8 +91,7 @@ export function BulkOpsClient() {
   const types = useMemo(() => (typesKey ? typesKey.split(',') : []), [typesKey])
   const brands = useMemo(() => (brandsKey ? brandsKey.split(',') : []), [brandsKey])
   const onSearch = useCallback((q: string) => setQuery(withFilters(query, { q })), [query, setQuery])
-  const filtersOn = !!(query.q || query.status || query.types.length || query.brands.length || query.listed)
-  const onClearFilters = useCallback(() => setQuery(withFilters(query, { q: '', status: null, types: [], brands: [], listed: null })), [query, setQuery])
+  const onClearFilters = useCallback(() => setQuery(withoutFilters(query, true)), [query, setQuery])
   const onPage = useCallback((page: number) => setQuery({ ...query, page }), [query, setQuery])
   const onPageSize = useCallback((limit: number) => setQuery({ ...query, limit, page: 1 }), [query, setQuery])
 
@@ -113,6 +113,7 @@ export function BulkOpsClient() {
                 )}
               </div>
             )}
+            {ready && <BulkOpsFilters query={query} onQuery={setQuery} read={facts} />}
             {ready && (
               <CatalogueSheet
                 key={bulkOpsSheetKey(query, market, locale)}
@@ -124,8 +125,10 @@ export function BulkOpsClient() {
                 status={query.status}
                 productTypes={types}
                 brands={brands}
+                missing={query.missing}
+                noBase={query.noBase}
                 onSearch={onSearch}
-                filtersOn={filtersOn}
+                filtersOn={filtersOn(query)}
                 onClearFilters={onClearFilters}
                 onPage={onPage}
                 onPageSize={onPageSize}

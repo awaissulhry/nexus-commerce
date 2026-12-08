@@ -55,16 +55,17 @@ export interface WhatChoice {
   key: ExportWhat
   title: string
   description: string
-  /** Why it cannot be picked yet (EXP-1b adds the server reads for Listings and Stock). */
-  held?: string
 }
 
 export const WHATS: readonly WhatChoice[] = [
   { key: 'products', title: 'Products', description: 'One row per product or size: SKU, name, brand, prices, stock.' },
-  { key: 'listings', title: 'Listings', description: 'One row per channel listing: market, price, quantity, status.', held: 'Listings files come in the next step.' },
-  { key: 'stock', title: 'Stock', description: 'One row per SKU and warehouse.', held: 'Stock files come in the next step.' },
+  { key: 'listings', title: 'Listings', description: 'One row per channel listing: market, price, quantity, status.' },
+  { key: 'stock', title: 'Stock', description: 'One row per SKU and warehouse.' },
   { key: 'workbook', title: 'Catalogue workbook', description: 'One XLSX file with a sheet per channel.' },
 ]
+
+/** The server's entity for each What (`POST /api/export-jobs` `targetEntity`). */
+const ENTITY: Record<ExportWhat, string> = { products: 'product', listings: 'channelListing', stock: 'inventory', workbook: 'catalog' }
 
 export const WHAT_WORD: Record<ExportWhat, string> = {
   products: 'Products', listings: 'Listings', stock: 'Stock', workbook: 'Catalogue workbook',
@@ -96,12 +97,50 @@ export const PRODUCT_COLUMNS: readonly ExportColumn[] = [
   { id: 'updatedAt', label: 'Updated', format: 'date' },
 ]
 
-/** The first eight are ticked when the window opens (the board). */
-export const DEFAULT_PRODUCT_COLUMNS: readonly string[] = PRODUCT_COLUMNS.slice(0, 8).map((c) => c.id)
+/** The Listings file's columns (ids are the server's row keys, `apps/api/src/services/export/export-rows.ts`). */
+export const LISTING_COLUMNS: readonly ExportColumn[] = [
+  { id: 'sku', label: 'SKU' },
+  { id: 'channel', label: 'Channel' },
+  { id: 'market', label: 'Market' },
+  { id: 'itemId', label: 'Item ID / ASIN' },
+  { id: 'price', label: 'Price', format: 'currency' },
+  { id: 'quantity', label: 'Quantity', format: 'number' },
+  { id: 'listingStatus', label: 'Status' },
+  { id: 'productName', label: 'Product name' },
+  { id: 'brand', label: 'Brand' },
+  { id: 'channelSku', label: 'Channel SKU' },
+  { id: 'salePrice', label: 'Sale price', format: 'currency' },
+  { id: 'fulfilment', label: 'Fulfilment' },
+  { id: 'lastSyncedAt', label: 'Last synced', format: 'date' },
+]
+
+/** The Stock file's columns: one row per SKU × location (own warehouses and Amazon FBA, which is only read). */
+export const STOCK_COLUMNS: readonly ExportColumn[] = [
+  { id: 'sku', label: 'SKU' },
+  { id: 'productName', label: 'Product name' },
+  { id: 'location', label: 'Location' },
+  { id: 'locationType', label: 'Location type' },
+  { id: 'quantity', label: 'On hand', format: 'number' },
+  { id: 'reserved', label: 'Reserved', format: 'number' },
+  { id: 'available', label: 'Available', format: 'number' },
+  { id: 'brand', label: 'Brand' },
+  { id: 'locationCode', label: 'Location code' },
+  { id: 'reorderThreshold', label: 'Reorder point', format: 'number' },
+  { id: 'lastUpdatedAt', label: 'Last updated', format: 'date' },
+]
+
+const COLUMNS: Record<ExportWhat, readonly ExportColumn[]> = {
+  products: PRODUCT_COLUMNS, listings: LISTING_COLUMNS, stock: STOCK_COLUMNS, workbook: [],
+}
+
+/** Ticked when a What is picked: the first eight Products columns (the board), the first seven of Listings and Stock. */
+export function defaultColumns(what: ExportWhat): readonly string[] {
+  return COLUMNS[what].slice(0, what === 'products' ? 8 : 7).map((c) => c.id)
+}
 
 /** The columns offered to this person: a money column only to a person who may see it (the server checks again). */
-export function offeredColumns(sees: (permission: string) => boolean): ExportColumn[] {
-  return PRODUCT_COLUMNS.filter((c) => !c.permission || sees(c.permission))
+export function offeredColumns(what: ExportWhat, sees: (permission: string) => boolean): ExportColumn[] {
+  return COLUMNS[what].filter((c) => !c.permission || sees(c.permission))
 }
 
 /** The sheets of a Catalogue workbook a person may pick (the Products sheet is always in it). */
@@ -112,12 +151,29 @@ export const WORKBOOK_CHANNELS = [
 ] as const
 export type WorkbookChannel = (typeof WORKBOOK_CHANNELS)[number]['key']
 
-export const STATUS_CHOICES = [
+export interface StatusChoice { value: string; label: string }
+
+/** A product's status (Products, Stock, Catalogue workbook). */
+export const STATUS_CHOICES: readonly StatusChoice[] = [
   { value: '', label: 'Any status' },
   { value: 'ACTIVE', label: 'Active' },
   { value: 'DRAFT', label: 'Draft' },
   { value: 'INACTIVE', label: 'Inactive' },
-] as const
+]
+
+/** A listing's status (Listings). */
+export const LISTING_STATUS_CHOICES: readonly StatusChoice[] = [
+  { value: '', label: 'Any status' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'DRAFT', label: 'Draft' },
+  { value: 'INACTIVE', label: 'Inactive' },
+  { value: 'ENDED', label: 'Ended' },
+  { value: 'ERROR', label: 'Error' },
+]
+
+export function statusChoices(what: ExportWhat): readonly StatusChoice[] {
+  return what === 'listings' ? LISTING_STATUS_CHOICES : STATUS_CHOICES
+}
 
 export interface FormatChoice { key: ExportFormat; title: string; description: string }
 export const FORMATS: readonly FormatChoice[] = [
@@ -152,7 +208,7 @@ export function defaultName(what: ExportWhat, today: Date): string {
 export function newDraft(today: Date): ExportDraft {
   return {
     what: 'products',
-    columns: DEFAULT_PRODUCT_COLUMNS,
+    columns: defaultColumns('products'),
     channels: WORKBOOK_CHANNELS.map((c) => c.key),
     status: 'ACTIVE',
     brand: '',
@@ -164,9 +220,12 @@ export function newDraft(today: Date): ExportDraft {
 /** The draft with another What: the workbook is always XLSX; the name follows the What while nobody typed one. */
 export function withWhat(draft: ExportDraft, what: ExportWhat, today: Date): ExportDraft {
   const named = draft.name.trim() === '' || draft.name === defaultName(draft.what, today)
+  const statusKept = statusChoices(what).some((c) => c.value === draft.status)
   return {
     ...draft,
     what,
+    columns: what === draft.what ? draft.columns : defaultColumns(what),
+    status: statusKept ? draft.status : 'ACTIVE',
     format: what === 'workbook' ? 'xlsx' : draft.format,
     name: named ? defaultName(what, today) : draft.name,
   }
@@ -174,7 +233,6 @@ export function withWhat(draft: ExportDraft, what: ExportWhat, today: Date): Exp
 
 /** Why the step's main button cannot go on, or nothing. */
 export function stepHeld(step: number, draft: ExportDraft, offered: readonly ExportColumn[]): string | undefined {
-  if (step === 0) return WHATS.find((w) => w.key === draft.what)?.held
   if (step === 1) {
     if (draft.what === 'workbook') return draft.channels.length === 0 ? 'Pick at least one channel sheet' : undefined
     return pickedColumns(draft, offered).length === 0 ? 'Pick at least one column' : undefined
@@ -190,8 +248,8 @@ export function pickedColumns(draft: ExportDraft, offered: readonly ExportColumn
 }
 
 /** "Status Active · brand Acme", "Any status · any brand". */
-export function whichRowsWords(status: string, brand: string): string {
-  const s = STATUS_CHOICES.find((c) => c.value === status)
+export function whichRowsWords(status: string, brand: string, what: ExportWhat = 'products'): string {
+  const s = statusChoices(what).find((c) => c.value === status)
   const statusWords = status ? `Status ${s?.label ?? status}` : 'Any status'
   return `${statusWords} · ${brand.trim() ? `brand ${brand.trim()}` : 'any brand'}`
 }
@@ -199,7 +257,8 @@ export function whichRowsWords(status: string, brand: string): string {
 /** `POST /api/export-jobs`: the server runs it at once and answers with the finished (or failed) row. */
 export function exportBody(draft: ExportDraft, offered: readonly ExportColumn[]): Record<string, unknown> {
   const filters: Record<string, unknown> = {}
-  if (draft.status) filters.status = draft.status
+  // A Listings file filters on the listing's own status; the others on the product's.
+  if (draft.status) filters[draft.what === 'listings' ? 'listingStatus' : 'status'] = draft.status
   if (draft.brand.trim()) filters.brand = draft.brand.trim()
   if (draft.what === 'workbook') {
     return {
@@ -213,7 +272,7 @@ export function exportBody(draft: ExportDraft, offered: readonly ExportColumn[])
   return {
     jobName: draft.name.trim(),
     format: draft.format,
-    targetEntity: 'product',
+    targetEntity: ENTITY[draft.what],
     columns: pickedColumns(draft, offered).map(({ id, label, format }) => (format ? { id, label, format } : { id, label })),
     filters: Object.keys(filters).length > 0 ? filters : null,
   }
@@ -254,9 +313,10 @@ export function withheldLine(job: Pick<ExportJobRow, 'withheldColumns'>): string
 export function rowSub(job: Pick<ExportJobRow, 'format' | 'targetEntity' | 'columns' | 'filters' | 'withheldColumns'>): string {
   if (isWorkbook(job)) return 'One sheet per channel'
   const count = Array.isArray(job.columns) ? job.columns.length - (job.withheldColumns?.length ?? 0) : null
-  const filters = (job.filters ?? {}) as { status?: unknown; brand?: unknown }
+  const filters = (job.filters ?? {}) as { status?: unknown; listingStatus?: unknown; brand?: unknown }
+  const status = typeof filters.listingStatus === 'string' ? filters.listingStatus : filters.status
   const scope = [
-    typeof filters.status === 'string' ? `status ${STATUS_CHOICES.find((c) => c.value === filters.status)?.label ?? filters.status}` : null,
+    typeof status === 'string' ? `status ${LISTING_STATUS_CHOICES.find((c) => c.value === status)?.label ?? status}` : null,
     typeof filters.brand === 'string' ? `brand ${filters.brand}` : null,
   ].filter(Boolean).join(' · ')
   const what = whatOf(job).toLowerCase()

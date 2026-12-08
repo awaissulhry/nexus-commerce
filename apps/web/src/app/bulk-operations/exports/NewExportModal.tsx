@@ -2,9 +2,10 @@
 
 /**
  * Bulk operations › Exports › New export (EXP-1, board Exports-new): a DS Modal with a Stepper —
- *   1 What        Products · Listings · Stock · Catalogue workbook (Listings and Stock held until EXP-1b)
- *   2 Columns     the Products columns (Cost price only for a person who may see costs) · a workbook's channel sheets
- *   3 Which rows  status · brand
+ *   1 What        Products · Listings · Stock · Catalogue workbook
+ *   2 Columns     the What's own columns (Products: Cost price only for a person who may see costs) · a workbook's
+ *                 channel sheets
+ *   3 Which rows  status (a Listings file: the listing's own status) · brand
  *   4 Format      CSV · XLSX · JSON · PDF (a workbook is always XLSX)
  *   5 Name        the name, and what the file will hold
  * then "Start export" (`POST /api/export-jobs`). The server makes the file at once with the rights of the person who
@@ -16,9 +17,9 @@ import { Banner, Combobox, Field, KeyValue, Listbox, Modal, Stepper } from '@/de
 import { Button, Checkbox, Input, RadioCard } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import {
-  FORMATS, NEXT_WORDS, STATUS_CHOICES, STEP_COUNT, STEP_LABELS, STEP_NOTES, WHATS, WHAT_WORD, WORKBOOK_CHANNELS, WORKBOOK_FORMAT_NOTE,
-  exportBody, formatHeld, newDraft, offeredColumns, pickedColumns, stepHeld, whichRowsWords, withWhat, type ExportDraft, type ExportJobRow,
-  type WorkbookChannel,
+  FORMATS, NEXT_WORDS, STEP_COUNT, STEP_LABELS, STEP_NOTES, WHATS, WHAT_WORD, WORKBOOK_CHANNELS, WORKBOOK_FORMAT_NOTE,
+  exportBody, formatHeld, newDraft, offeredColumns, pickedColumns, statusChoices, stepHeld, whichRowsWords, withWhat, type ExportDraft,
+  type ExportJobRow, type WorkbookChannel,
 } from './exportsModel'
 import { startExport } from './exportsApi'
 import s from './exports.module.css'
@@ -62,8 +63,10 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const brands = useBrands()
-  const offered = useMemo(() => offeredColumns(sees), [sees])
+  const offered = useMemo(() => offeredColumns(draft.what, sees), [draft.what, sees])
   const picked = pickedColumns(draft, offered)
+  // Only the Products file has a money column (Cost price); the note shows where one could be.
+  const hasMoney = offeredColumns(draft.what, () => true).some((c) => c.permission)
   const seesCost = offered.some((c) => c.permission)
   const held = busy ? 'Making the file… this takes a few seconds.' : stepHeld(step, draft, offered)
   const set = (patch: Partial<ExportDraft>) => setDraft((d) => ({ ...d, ...patch }))
@@ -115,11 +118,10 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
                 key={w.key}
                 name="export-what"
                 title={w.title}
-                description={w.held ?? w.description}
+                description={w.description}
                 checked={draft.what === w.key}
                 selected={draft.what === w.key}
-                aria-disabled={w.held ? true : undefined}
-                onChange={() => { if (!w.held) setDraft((d) => withWhat(d, w.key, today)) }}
+                onChange={() => setDraft((d) => withWhat(d, w.key, today))}
               />
             ))}
           </div>
@@ -147,9 +149,11 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
                 )
               })}
             </div>
-            <CostBanner
-              line={seesCost ? 'You may see costs, so Cost price is offered.' : 'You may not see costs, so Cost price is not offered.'}
-            />
+            {hasMoney && (
+              <CostBanner
+                line={seesCost ? 'You may see costs, so Cost price is offered.' : 'You may not see costs, so Cost price is not offered.'}
+              />
+            )}
           </>
         )}
 
@@ -183,8 +187,8 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
         {step === 2 && (
           <>
             <div className={s.fields}>
-              <Field label="Status">
-                <Listbox ariaLabel="Status" options={STATUS_CHOICES.map((c) => ({ value: c.value, label: c.label }))} value={draft.status} onChange={(v) => set({ status: v })} width="100%" />
+              <Field label={draft.what === 'listings' ? 'Listing status' : 'Status'}>
+                <Listbox ariaLabel={draft.what === 'listings' ? 'Listing status' : 'Status'} options={statusChoices(draft.what).map((c) => ({ value: c.value, label: c.label }))} value={draft.status} onChange={(v) => set({ status: v })} width="100%" />
               </Field>
               <Field label="Brand">
                 {brands ? (
@@ -194,7 +198,7 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
                 )}
               </Field>
             </div>
-            <p className={s.hint}>Every product that matches when the export runs goes in the file. Nexus counts the rows then; the count shows under Recent.</p>
+            <p className={s.hint}>{MATCH_WORDS[draft.what]} Nexus counts the rows then; the count shows under Recent.</p>
           </>
         )}
 
@@ -233,7 +237,7 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
               items={[
                 { label: 'What', value: WHAT_WORD[draft.what] },
                 { label: draft.what === 'workbook' ? 'Sheets' : 'Columns', value: columnsWord },
-                { label: 'Which rows', value: whichRowsWords(draft.status, draft.brand) },
+                { label: 'Which rows', value: whichRowsWords(draft.status, draft.brand, draft.what) },
                 { label: 'Format', value: draft.what === 'workbook' ? 'XLSX workbook' : draft.format.toUpperCase() },
               ]}
             />
@@ -244,6 +248,14 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
       </div>
     </Modal>
   )
+}
+
+/** Which rows go in the file, by What (step 3). */
+const MATCH_WORDS: Record<ExportDraft['what'], string> = {
+  products: 'Every product that matches when the export runs goes in the file.',
+  listings: 'Every listing that matches when the export runs goes in the file, on every channel and market.',
+  stock: 'Every SKU and location of a matching product goes in the file, own warehouses and Amazon FBA.',
+  workbook: 'Every product that matches when the export runs goes in the workbook.',
 }
 
 /** The money columns of a Catalogue workbook (cost, margin, fees: services/flat-file/registry). */

@@ -31,6 +31,26 @@ describe('familyParts', () => {
     expect(familyParts([...family(1, 20), ...family(2, 5)], familyOf)).toHaveLength(1)
   })
 
+  it('a family counts as ALL its members on the sheet, not only the products its units name (SAFE-4 counts a cascading parent with its children)', () => {
+    // Three families of 10 members each; the operation touches only their parent rows (one unit each).
+    const parents = [1, 2, 3].map(n => ({ key: `f${n}-0#1`, changes: [{ id: `f${n}-0`, field: 'basePrice', value: 10, cascade: true }] }))
+    const size = () => 10
+    expect(familyParts(parents, familyOf).map(p => p.length)).toEqual([3])
+    expect(familyParts(parents, familyOf, 25, size).map(p => p.length)).toEqual([2, 1])
+    // A family the sheet does not know falls back to the products its units name.
+    expect(familyParts(parents, familyOf, 25, () => 0).map(p => p.length)).toEqual([3])
+  })
+
+  it('a 422 CASCADE_PART_TOO_BIG part reaches each of its units with the server\'s own words', async () => {
+    const words = 'This change sends prices or shared text to the listings of 30 products in 2 families. One change may do that for at most 25 products, or for one family of any size. Nothing was saved. Split it into smaller changes.'
+    const save = vi.fn(async (id: string, units: BulkSaveUnitWire[]) => id.endsWith(':p2') ? bulkAnswer(422, { code: 'CASCADE_PART_TOO_BIG', error: words, nothingSaved: true }) : okAnswer(units, sends(units.length)))
+    const reach = vi.fn(async (_id: string, units: BulkSaveUnitWire[]) => bulkAnswer(200, { livePushCap: 2000, sends: sends(units.length) }))
+    const post = createCatalogueBulkPost({ familyOf, save, reach, onSent: () => undefined })
+    const second = family(2, 20)
+    const body = await (await post('opc:1:0', [...family(1, 20), ...second])).json() as { units: Array<{ key: string; status: number; body: { error?: string } }> }
+    for (const unit of second) expect(body.units.find(u => u.key === unit.key)).toMatchObject({ status: 422, body: { error: words } })
+  })
+
   it('counts products, not units: two units of one product are one product', () => {
     const twice = family(1, 20).flatMap(u => [u, { ...u, key: u.key.replace('#1', '#2') }])
     expect(familyParts([...twice, ...family(2, 5)], familyOf)).toHaveLength(1)
@@ -121,6 +141,14 @@ describe('createCatalogueBulkPost', () => {
 })
 
 describe('sends and ids', () => {
+  it('markets are not added up: two parts may share a market (or not), so the count is left out', () => {
+    const a = { ...NO_SENDS, queued: 2, listings: 2, markets: 1 }
+    const b = { ...NO_SENDS, queued: 3, listings: 3, markets: 1 }
+    expect(addSends(a, b)).toEqual({ queued: 5, held: 0, refused: 0, listings: 5, markets: null })
+    expect(addSends(a, NO_SENDS).markets).toBe(1)
+    expect(addSends(NO_SENDS, b).markets).toBe(1)
+  })
+
   it('reads the answer\'s sends, zero when absent or not a number', () => {
     expect(readSends({ sends: { queued: 4, held: 1, refused: 0, listings: 3, markets: 2, refusedBy: {} } })).toEqual({ queued: 4, held: 1, refused: 0, listings: 3, markets: 2 })
     expect(readSends({})).toEqual(NO_SENDS)
