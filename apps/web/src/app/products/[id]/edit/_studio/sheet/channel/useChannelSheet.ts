@@ -43,19 +43,32 @@ import { IDENTITY_SKU_COLUMN, identitySkuChannelChange } from '../identitySkuEdi
 import { adoptContentVersions, contentWriteProof } from '../contentVersions'
 import { forgetMovedRefusal, holdsMovedRefusal, noteMovedFieldRefusal, rememberReadCells, stampFor, type StampFields } from '@/design-system/grid/sheet/sheetStamps'
 import type { AliasGroup, ChannelScopeChannel, ChannelScopePage, ChannelSheetRow, SheetColumn, SheetListing, StudioCellValue } from './types'
+import type { SheetReadAddress } from '../master/types'
 
-export interface UseChannelSheetOptions {
+interface ChannelSheetOptionsBase {
   schemaRevision?: string
 
   accountId?: string
-  /** The route's `[id]`. May be a parent or a child — PES.5 resolves to the family root. */
-  productId: string
   channel: ChannelScopeChannel
   marketplace: string
   locale?: string
   locales?: string[] | null
   view?: string
 }
+
+/** The studio's own read: one product's family on this channel × market. */
+export type StudioChannelSheetOptions = ChannelSheetOptionsBase & {
+  /** The route's `[id]`. May be a parent or a child — PES.5 resolves to the family root. */
+  productId: string
+}
+
+/**
+ * The studio reads one product's family (`productId`). Another host passes its own `read` instead (contract C3, Bulk
+ * operations 2026-12-08): the page it shows. A read-back is the host's own (the studio's lives in its channel adapter).
+ */
+export type UseChannelSheetOptions =
+  | (StudioChannelSheetOptions & { read?: undefined })
+  | (ChannelSheetOptionsBase & { productId?: undefined; read: SheetReadAddress })
 
 export interface ChannelSheetState {
   data: ChannelScopePage | null
@@ -82,7 +95,7 @@ export interface ChannelSheetState {
 }
 
 /** The channel scope's read URL — built in `../../sheetUrls.ts`, shared with the page-load prefetch. */
-export function channelScopeUrl(o: UseChannelSheetOptions): string {
+export function channelScopeUrl(o: StudioChannelSheetOptions): string {
   return buildChannelScopeUrl(o)
 }
 
@@ -103,7 +116,8 @@ export function channelSheetResponse(body: unknown): ChannelScopePage {
 }
 
 export function useChannelSheet(options: UseChannelSheetOptions): ChannelSheetState {
-  const url = channelScopeUrl(options)
+  // Contract C3 — the host's read, or the studio's own (byte for byte as before).
+  const url = options.read ? options.read.url() : channelScopeUrl(options)
   const activeUrl = useRef(url)
   activeUrl.current = url
   const [response, setResponse] = useState<{ url: string; data: ChannelScopePage | null } | null>(null)

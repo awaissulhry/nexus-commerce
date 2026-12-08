@@ -358,7 +358,29 @@ export interface StudioSheet {
 }
 
 /**
- * Assert a response is actually the shape above.
+ * Contract C2 (Bulk operations, 2026-12-08): `GET /api/products/studio/sheet` — many families, paged by family, with the
+ * same rows, columns and compact wire as the studio's one-family read. `families` is in page order.
+ */
+export type CatalogueSheet = Omit<StudioSheet, 'family'> & {
+  families: StudioSheet['family'][]
+  /** `families` = how many families match in all; `rows` = the rows on this page. */
+  page: { page: number; limit: number; families: number; rows: number }
+}
+
+/** What the sheet read hooks hold: the studio's one-family read, or the catalogue's page of families. */
+export type SheetReadData = StudioSheet | CatalogueSheet
+
+/**
+ * Contract C3 (Bulk operations, 2026-12-08): where a sheet reads. `url()` is the read of the page on screen;
+ * `url(rootIds)` a read-back after a lost answer, which needs only those families. The studio's own read is one family
+ * and ignores `rootIds` (`useMasterSheet` / `useChannelSheet` use it when no `read` is given).
+ */
+export interface SheetReadAddress {
+  url(rootIds?: readonly string[]): string
+}
+
+/**
+ * Assert a response is actually the shape above (or a catalogue page of it).
  *
  * Not paranoia: this contract is hand-mirrored across an app boundary, it is being written by
  * another session right now, and the failure mode without a check is a sheet of blank columns that
@@ -371,7 +393,9 @@ export function verifyContract(body: unknown): string[] {
   if (!b || typeof b !== 'object') return ['response is not an object']
   if (!Array.isArray(b.columns)) problems.push('columns[] missing')
   if (!Array.isArray(b.rows)) problems.push('rows[] missing')
-  if (!b.family?.id) problems.push('family.id missing')
+  if ('families' in b) {
+    if (!Array.isArray((b as Partial<CatalogueSheet>).families)) problems.push('families[] missing')
+  } else if (!b.family?.id) problems.push('family.id missing')
   if (!b.scope?.locale) problems.push('scope.locale missing')
   if (Array.isArray(b.rows) && b.rows.length > 0) {
     const r = b.rows[0]
