@@ -78,7 +78,7 @@ import { decimalToNumber } from './sheet-rows.service.js'
 import { conversionStatusOf, loadConversionRecords } from './fulfilment-conversion.service.js'
 import { readSaleWindows } from './sale-window.js'
 import { FBA_ALL_CENTRES } from '../fba-pan-eu.service.js'
-import { axisValuesOf, buildFamilyAxes, FAMILY_MEMBER_SELECT, readExcludedListingIds, resolveFamilyRoot, type FamilyAxis } from './family-projection.service.js'
+import { axisValuesOf, buildFamilyAxes, FAMILY_MEMBER_SELECT, FAMILY_ROOT_SELECT, readExcludedListingIds, resolveFamilyRoot, type FamilyAxis } from './family-projection.service.js'
 import {
   BUSINESS_CELL_KINDS, businessAbsence, businessCellOf, businessListingReason, channelLabel, channelRank, channelShape, circled, compareMarkets, deriveFulfilment, foldQueue, isAmazonEuMarket,
   effectiveFulfilment, inSourceOrder, lanePushFailure, listingStateOf, priceCellOf, reportedFulfilment, sourceCellOf, withoutInventory, writableFor, type QueueRowFacts, type SourceLocation,
@@ -159,7 +159,129 @@ function storedAxisOrder(axis: FamilyAxis, parentListings: readonly MatrixListin
   return null
 }
 
-export async function getMatrixRead(input: MatrixReadInput): Promise<MatrixReadWithMeta> {
+/**
+ * Bulk Operations API-3 — the Matrix tables of MANY families, each read ONCE (the same queries one family's read makes,
+ * keyed by every family's members). `getMatrixRead(input, prefetch)` then builds each family exactly as on its own read,
+ * from that family's slice — so a sheet of N families costs one wave of queries, never N Matrix reads. Without a prefetch
+ * `getMatrixRead` reads its own tables, as always.
+ */
+export async function prefetchMatrix(rootIds: readonly string[]) {
+  const ids = [...new Set(rootIds)]
+  const [roots, parents, children] = await Promise.all([
+    prisma.product.findMany({ where: { id: { in: ids }, deletedAt: null }, select: FAMILY_ROOT_SELECT }),
+    prisma.product.findMany({ where: { id: { in: ids } }, select: MEMBER_SELECT }),
+    prisma.product.findMany({ where: { parentId: { in: ids }, deletedAt: null }, select: { ...MEMBER_SELECT, parentId: true }, orderBy: [{ parentId: 'asc' }, { sku: 'asc' }] }),
+  ])
+  const memberIds = [...parents.map((p) => p.id), ...children.map((c) => c.id)]
+  const skus = [...parents.map((p) => p.sku), ...children.map((c) => c.sku)]
+  const [listings, marketplaces, connections, aliases, syncLedgers, fbaDetail, fbaLevels, policies, formulas, snapshots, warehouses, marketSources, caseOwners, caseSizes, fbaInboundRows, fbaPlanLines] = await Promise.all([
+    prisma.channelListing.findMany({ where: { productId: { in: memberIds } }, select: MATRIX_LISTING_SELECT }),
+    prisma.marketplace.findMany({ where: { isActive: true }, select: { channel: true, code: true, currency: true, region: true } }),
+    prisma.channelConnection.findMany({ where: { isActive: true }, select: { id: true, channelType: true, isPrimary: true, workspaceId: true }, orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }] }),
+    prisma.productListingAlias.findMany({ where: { productId: { in: ids }, status: 'ACTIVE' }, select: { id: true, productId: true, channel: true, marketplace: true, channelConnectionId: true, label: true, position: true }, orderBy: { position: 'asc' } }),
+    loadSyncLedgers(prisma, memberIds),
+    prisma.fbaInventoryDetail.findMany({ where: { sku: { in: skus }, condition: 'SELLABLE' }, select: { sku: true, marketplaceId: true, quantity: true } }),
+    prisma.stockLevel.findMany({ where: { productId: { in: memberIds }, location: { type: 'AMAZON_FBA' } }, select: { productId: true, quantity: true, lastUpdatedAt: true, location: { select: { code: true } } } }),
+    loadChannelPolicies(),
+    prisma.cellFormula.findMany({ where: { productId: { in: memberIds }, scope: 'channel', fieldKey: 'price' }, select: { productId: true, channel: true, marketplace: true, aliasKey: true, expr: true } }),
+    prisma.pricingSnapshot.findMany({ where: { sku: { in: skus }, fulfillmentMethod: null }, select: { sku: true, channel: true, marketplace: true, isClamped: true, clampedFrom: true, computedPrice: true } }),
+    prisma.stockLocation.findMany({ where: { type: 'WAREHOUSE' }, select: { code: true, name: true, isActive: true, syncRoutes: true, warehouse: { select: { isDefault: true, isActive: true } } } }),
+    loadMarketSources(prisma),
+    prisma.productPackage.findMany({ where: { productId: { in: memberIds } }, select: CASE_OWNER_SELECT }),
+    prisma.productCaseSize.findMany({ where: { productId: { in: memberIds } }, select: CASE_SIZE_SELECT }),
+    prisma.fbaInventoryDetail.findMany({
+      where: { condition: 'INBOUND', fulfillmentCenterId: FBA_ALL_CENTRES, OR: [{ productId: { in: memberIds } }, { productId: null, sku: { in: skus } }] },
+      select: { productId: true, sku: true, marketplaceId: true, quantity: true, rawData: true, lastSyncedAt: true },
+    }),
+    prisma.fbaInboundPlanLine.findMany({
+      where: { productId: { in: memberIds }, plan: { source: { not: null }, status: { notIn: [...FBA_CLOSED_STATUSES] } } },
+      select: { productId: true, quantity: true, shippedQuantity: true, plan: { select: { id: true, name: true, status: true, createdAt: true } } },
+    }),
+  ])
+  const listingIds = listings.map((l) => l.id)
+  const amazonIds = listings.filter((l) => upper(l.channel) === 'AMAZON').map((l) => l.id)
+  const ebayItemIds = [...new Set(listings.flatMap((l) => (upper(l.channel) === 'EBAY' && l.externalListingId?.trim() ? [l.externalListingId.trim()] : [])))]
+  const poolGrantIds = [...new Set([...syncLedgers.values()].flatMap((l) => (l.source.kind === 'pool' ? [l.source.grantId] : [])))]
+  const [openSuppressions, queueRows, fbaOffers, saleWindows, excluded, conversions, sharedPushRows, businessRowList, everKeptRows, lenders, oldPauses] = await Promise.all([
+    prisma.amazonSuppression.findMany({ where: { listingId: { in: listingIds }, resolvedAt: null }, select: { listingId: true } }),
+    prisma.outboundSyncQueue.findMany({
+      where: { channelListingId: { in: listingIds }, syncType: { in: ['QUANTITY_UPDATE', 'PRICE_UPDATE'] }, syncStatus: { not: 'CANCELLED' } },
+      orderBy: [{ createdAt: 'desc' }],
+      distinct: ['channelListingId', 'syncType'],
+      select: { channelListingId: true, syncType: true, syncStatus: true, isDead: true, errorMessage: true, syncedAt: true, updatedAt: true, createdAt: true },
+    }),
+    prisma.offer.findMany({ where: { channelListingId: { in: listingIds }, fulfillmentMethod: 'FBA', isActive: true }, select: { channelListingId: true } }),
+    readSaleWindows(prisma as never, listingIds),
+    readExcludedListingIds(listingIds),
+    loadConversionRecords(listings.filter((l) => l.channel === 'AMAZON').map((l) => l.id)),
+    ebayItemIds.length
+      ? prisma.outboundSyncQueue.findMany({
+        where: { channelListingId: null, targetChannel: 'EBAY', syncType: 'QUANTITY_UPDATE', productId: { in: memberIds }, externalListingId: { in: ebayItemIds }, syncStatus: { not: 'CANCELLED' } },
+        orderBy: [{ createdAt: 'desc' }],
+        distinct: ['productId', 'externalListingId', 'targetRegion'],
+        select: { productId: true, externalListingId: true, targetRegion: true, syncType: true, syncStatus: true, isDead: true, errorMessage: true, syncedAt: true, updatedAt: true, createdAt: true },
+      })
+      : Promise.resolve([]),
+    amazonIds.length ? prisma.outboundSyncQueue.findMany({
+      where: { channelListingId: { in: amazonIds }, syncType: BUSINESS_PRICE_SYNC_TYPE, syncStatus: { not: 'CANCELLED' } },
+      orderBy: [{ createdAt: 'desc' }],
+      distinct: ['channelListingId'],
+      select: { channelListingId: true, syncStatus: true, isDead: true, errorCode: true, errorMessage: true, holdUntil: true, syncedAt: true, updatedAt: true, createdAt: true },
+    }) : Promise.resolve([]),
+    amazonIds.length ? prisma.channelListingOverride.findMany({ where: { channelListingId: { in: amazonIds }, fieldName: 'businessPrice' }, distinct: ['channelListingId'], select: { channelListingId: true } }) : Promise.resolve([]),
+    poolGrantIds.length ? prisma.stockPoolGrant.findMany({ where: { id: { in: poolGrantIds } }, select: { id: true, ownerWorkspace: { select: { name: true } } } }) : Promise.resolve([]),
+    oldClosePauses(listings.filter((l) => l.channel === 'EBAY')),
+  ])
+  // B2B answers: one read per product type for every Amazon account a listing or the business holds (a superset of what
+  // each family asks; every lookup is by its own account and market).
+  const amazonAccounts = [...new Set([...connections.filter((c) => upper(c.channelType) === 'AMAZON').map((c) => c.id),
+    ...listings.flatMap((l) => (upper(l.channel) === 'AMAZON' && l.channelConnectionId ? [l.channelConnectionId] : []))])]
+  const audienceReads = new Map<string, Promise<Map<string, string[]>>>()
+  const offerAudiences = (productType: string, _connectionIds?: readonly string[]) => {
+    let read = audienceReads.get(productType)
+    if (!read) { read = storedOfferAudiences(productType, amazonAccounts); audienceReads.set(productType, read) }
+    return read
+  }
+  return {
+    roots: new Map(roots.map((r) => [r.id, r])), parents: new Map(parents.map((p) => [p.id, p])), children,
+    listings, marketplaces, connections, aliases, syncLedgers, fbaDetail, fbaLevels, policies, formulas, snapshots, warehouses, marketSources, caseOwners, caseSizes,
+    fbaInboundRows, fbaPlanLines, openSuppressions, queueRows, fbaOffers, saleWindows, excluded, conversions, sharedPushRows, businessRowList, everKeptRows, lenders, oldPauses,
+    offerAudiences,
+  }
+}
+export type MatrixPrefetch = Awaited<ReturnType<typeof prefetchMatrix>>
+
+/** One family's slice of a prefetch: its members' rows, in the order the family's own queries return them. */
+function sliceOf(p: MatrixPrefetch, memberIds: readonly string[], skus: readonly string[]) {
+  const members = new Set(memberIds), skuSet = new Set(skus)
+  const listings = p.listings.filter((l) => members.has(l.productId))
+  const listingIds = new Set(listings.map((l) => l.id))
+  const byListing = <T,>(m: Map<string, T>) => new Map([...m].filter(([id]) => listingIds.has(id)))
+  return {
+    listings,
+    syncLedgers: new Map([...p.syncLedgers].filter(([id]) => members.has(id))),
+    fbaDetail: p.fbaDetail.filter((d) => skuSet.has(d.sku)),
+    fbaLevels: p.fbaLevels.filter((l) => members.has(l.productId)),
+    formulas: p.formulas.filter((f) => members.has(f.productId)),
+    snapshots: p.snapshots.filter((s) => skuSet.has(s.sku)),
+    caseOwners: p.caseOwners.filter((c) => members.has(c.productId)),
+    caseSizes: p.caseSizes.filter((c) => members.has(c.productId)),
+    fbaInboundRows: p.fbaInboundRows.filter((r) => (r.productId ? members.has(r.productId) : skuSet.has(r.sku))),
+    fbaPlanLines: p.fbaPlanLines.filter((l) => members.has(l.productId)),
+    openSuppressions: p.openSuppressions.filter((s) => listingIds.has(s.listingId)),
+    queueRows: p.queueRows.filter((q) => !!q.channelListingId && listingIds.has(q.channelListingId)),
+    fbaOffers: p.fbaOffers.filter((o) => !!o.channelListingId && listingIds.has(o.channelListingId)),
+    saleWindows: byListing(p.saleWindows),
+    excluded: new Set([...p.excluded].filter((id) => listingIds.has(id))),
+    conversions: byListing(p.conversions),
+    sharedPushRows: p.sharedPushRows.filter((q) => !!q.productId && members.has(q.productId)),
+    businessRowList: p.businessRowList.filter((r) => !!r.channelListingId && listingIds.has(r.channelListingId)),
+    everKeptRows: p.everKeptRows.filter((r) => listingIds.has(r.channelListingId)),
+    oldPauses: new Set([...p.oldPauses].filter((id) => listingIds.has(id))),
+  }
+}
+
+export async function getMatrixRead(input: MatrixReadInput, prefetch?: MatrixPrefetch): Promise<MatrixReadWithMeta> {
   const t0 = Date.now()
   const phases: Record<string, number> = {}
   let queries = 0
@@ -167,19 +289,29 @@ export async function getMatrixRead(input: MatrixReadInput): Promise<MatrixReadW
 
   // ── 1. the family ──────────────────────────────────────────────────────────────────────────
   const tFamily = Date.now()
-  const root = await resolveFamilyRoot(input.productId); queries += 2
-  const [children, parentRow] = await Promise.all([
-    prisma.product.findMany({ where: { parentId: root.id, deletedAt: null }, select: MEMBER_SELECT, orderBy: { sku: 'asc' } }),
-    prisma.product.findUniqueOrThrow({ where: { id: root.id }, select: MEMBER_SELECT }),
-  ]); queries += 2
+  // A many-family read hands the family's slice in (`prefetchMatrix`); an id it does not hold as a live root reads alone.
+  const pre = prefetch?.roots.get(input.productId)
+  if (prefetch && (!pre || pre.parentId || !prefetch.parents.has(input.productId))) return getMatrixRead(input)
+  const root = pre ?? await resolveFamilyRoot(input.productId); queries += 2
+  const [children, parentRow] = prefetch
+    ? [prefetch.children.filter((c) => c.parentId === root.id).map(({ parentId: _parent, ...member }) => member), prefetch.parents.get(root.id)!]
+    : await Promise.all([
+      prisma.product.findMany({ where: { parentId: root.id, deletedAt: null }, select: MEMBER_SELECT, orderBy: { sku: 'asc' } }),
+      prisma.product.findUniqueOrThrow({ where: { id: root.id }, select: MEMBER_SELECT }),
+    ]); queries += 2
   const members: Member[] = [parentRow, ...children]
   const memberIds = members.map((m) => m.id)
   const skus = members.map((m) => m.sku)
+  const slice = prefetch ? sliceOf(prefetch, memberIds, skus) : null
   mark('family', tFamily)
 
   // ── 2. wave 1 — one query per table keyed by the family ────────────────────────────────────
   const tWave1 = Date.now()
-  const [listings, marketplaces, connections, aliases, syncLedgers, fbaDetail, fbaLevels, policies, formulas, snapshots, warehouses, marketSources, caseOwners, caseSizes, fbaInboundRows, fbaPlanLines] = await Promise.all([
+  const [listings, marketplaces, connections, aliases, syncLedgers, fbaDetail, fbaLevels, policies, formulas, snapshots, warehouses, marketSources, caseOwners, caseSizes, fbaInboundRows, fbaPlanLines] = prefetch && slice ? [
+    slice.listings, prefetch.marketplaces, prefetch.connections, prefetch.aliases.filter((a) => a.productId === root.id).map(({ productId: _product, ...alias }) => alias),
+    slice.syncLedgers, slice.fbaDetail, slice.fbaLevels, prefetch.policies, slice.formulas, slice.snapshots, prefetch.warehouses, prefetch.marketSources,
+    slice.caseOwners, slice.caseSizes, slice.fbaInboundRows, slice.fbaPlanLines,
+  ] as const : await Promise.all([
     prisma.channelListing.findMany({ where: { productId: { in: memberIds } }, select: MATRIX_LISTING_SELECT }),
     prisma.marketplace.findMany({ where: { isActive: true }, select: { channel: true, code: true, currency: true, region: true } }),
     prisma.channelConnection.findMany({ where: { isActive: true }, select: { id: true, channelType: true, isPrimary: true, workspaceId: true }, orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }] }),
@@ -216,7 +348,7 @@ export async function getMatrixRead(input: MatrixReadInput): Promise<MatrixReadW
   const businessType = normaliseCategory('AMAZON', parentRow.productType)
   const amazonConnectionIds = connections.filter((c) => upper(c.channelType) === 'AMAZON').map((c) => c.id)
   const audienceByAccountMarket = businessType && amazonConnectionIds.length
-    ? await storedOfferAudiences(businessType, amazonConnectionIds)
+    ? await (prefetch ? prefetch.offerAudiences(businessType) : storedOfferAudiences(businessType, amazonConnectionIds))
     : new Map<string, string[]>()
   if (businessType && amazonConnectionIds.length) queries += 1
   /* Amazon Business — each LISTING's own B2B verdict, by the business price door's own rule (`loadBusinessAudiences`:
@@ -230,7 +362,7 @@ export async function getMatrixRead(input: MatrixReadInput): Promise<MatrixReadW
   })
   const amazonListings = listings.filter((l) => upper(l.channel) === 'AMAZON')
   const businessAudienceOf = amazonListings.length
-    ? await loadBusinessAudiences(amazonListings.map(audienceListing), (l) => l.channelConnectionId ?? ownPrimaryAmazon)
+    ? await loadBusinessAudiences(amazonListings.map(audienceListing), (l) => l.channelConnectionId ?? ownPrimaryAmazon, prefetch?.offerAudiences)
     : () => null
   if (amazonListings.length) queries += 1
   /** Why this Amazon listing has no business offer here (the door's own sentence), or null when Amazon lists B2B for it. */
@@ -245,7 +377,9 @@ export async function getMatrixRead(input: MatrixReadInput): Promise<MatrixReadW
   const listingIds = listings.map((l) => l.id)
   /* eBay's shared-stock pushes (the Trading fan-out) carry no listing id: the item ids of this family's eBay listings. */
   const ebayItemIds = [...new Set(listings.flatMap((l) => (upper(l.channel) === 'EBAY' && l.externalListingId?.trim() ? [l.externalListingId.trim()] : [])))]
-  const [openSuppressions, queueRows, fbaOffers, saleWindows, excluded, conversions, sharedPushRows] = await Promise.all([
+  const [openSuppressions, queueRows, fbaOffers, saleWindows, excluded, conversions, sharedPushRows] = slice ? [
+    slice.openSuppressions, slice.queueRows, slice.fbaOffers, slice.saleWindows, slice.excluded, slice.conversions, slice.sharedPushRows,
+  ] as const : await Promise.all([
     prisma.amazonSuppression.findMany({ where: { listingId: { in: listingIds }, resolvedAt: null }, select: { listingId: true } }),
     prisma.outboundSyncQueue.findMany({
       where: { channelListingId: { in: listingIds }, syncType: { in: ['QUANTITY_UPDATE', 'PRICE_UPDATE'] }, syncStatus: { not: 'CANCELLED' } },
@@ -272,7 +406,7 @@ export async function getMatrixRead(input: MatrixReadInput): Promise<MatrixReadW
   /* Amazon Business — the newest business send row per listing (its own query: the queue fold reads only QTY/PRICE rows)
      and the listings whose business price Nexus has ever kept (a business audit row). */
   const amazonIds = amazonListings.map((l) => l.id)
-  const [businessRowList, everKeptRows] = amazonIds.length ? await Promise.all([
+  const [businessRowList, everKeptRows] = slice ? [slice.businessRowList, slice.everKeptRows] as const : amazonIds.length ? await Promise.all([
     prisma.outboundSyncQueue.findMany({
       where: { channelListingId: { in: amazonIds }, syncType: BUSINESS_PRICE_SYNC_TYPE, syncStatus: { not: 'CANCELLED' } },
       orderBy: [{ createdAt: 'desc' }],
@@ -292,7 +426,7 @@ export async function getMatrixRead(input: MatrixReadInput): Promise<MatrixReadW
   // Shared stock by SKU — which business lends the stock a pooled member sells from (one query, only when one does).
   const poolGrantIds = [...new Set([...syncLedgers.values()].flatMap((l) => (l.source.kind === 'pool' ? [l.source.grantId] : [])))]
   const lenderOf = new Map(poolGrantIds.length
-    ? (await prisma.stockPoolGrant.findMany({ where: { id: { in: poolGrantIds } }, select: { id: true, ownerWorkspace: { select: { name: true } } } })).map((g) => [g.id, g.ownerWorkspace.name])
+    ? (prefetch ? prefetch.lenders.filter((g) => poolGrantIds.includes(g.id)) : await prisma.stockPoolGrant.findMany({ where: { id: { in: poolGrantIds } }, select: { id: true, ownerWorkspace: { select: { name: true } } } })).map((g) => [g.id, g.ownerWorkspace.name])
     : [])
   if (poolGrantIds.length) queries += 1
   const sourceOf = (productId: string): MatrixRowRead['stock']['source'] => {
@@ -546,7 +680,7 @@ export async function getMatrixRead(input: MatrixReadInput): Promise<MatrixReadW
   /* The selling word per coordinate: the engine's reader over this coordinate's rows (one per member), once. */
   const sellingMembers = members.map((m) => ({ id: m.id, sku: m.sku, isParent: m.id === root.id && children.length > 0, fulfillmentMethod: m.fulfillmentMethod }))
   // P13 — an eBay listing an older Claude close-listing paused (pinned at 0, no hold) reads Inactive, as in the engine.
-  const oldPauses = await oldClosePauses(listings.filter((l) => l.channel === 'EBAY'))
+  const oldPauses = slice ? slice.oldPauses : await oldClosePauses(listings.filter((l) => l.channel === 'EBAY'))
   const sellingByCoord = new Map<CoordinateKey, Map<string, SellingStateRead>>()
   const sellingOf = (coord: Coord, memberId: string): SellingStateRead => {
     let states = sellingByCoord.get(coord.key)

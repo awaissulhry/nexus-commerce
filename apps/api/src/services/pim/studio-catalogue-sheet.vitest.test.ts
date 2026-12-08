@@ -65,8 +65,8 @@ describe('API-2 — one sheet read for many families (Shared product)', () => {
   })
 
   it('totals count FAMILIES over every page of the current filters', async () => {
-    expect((await read({ limit: 1 })).totals).toEqual({ families: 4, variants: 4, missingRequired: 1, noBasePrice: 1, inactive: 1 })
-    expect((await read({ brands: ['RootsBrand'] })).totals).toEqual({ families: 3, variants: 4, missingRequired: 1, noBasePrice: 0, inactive: 1 })
+    expect((await read({ limit: 1 })).totals).toEqual({ scope: 'master', families: 4, variants: 4, missingRequired: 1, noBasePrice: 1, inactive: 1 })
+    expect((await read({ brands: ['RootsBrand'] })).totals).toEqual({ scope: 'master', families: 3, variants: 4, missingRequired: 1, noBasePrice: 0, inactive: 1 })
   })
 
   it('the tile filters: no base price, missing required (needs a language), inactive; brand', async () => {

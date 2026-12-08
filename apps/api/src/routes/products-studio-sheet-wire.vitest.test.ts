@@ -4,7 +4,7 @@
  *
  * Pinned: 200 with the page and the families, `Server-Timing` and `Cache-Control: no-store`; `cells=compact` and
  * `patches=pooled` decode to the plain answer; the cost column leaves the answer without `financials.costs.view` (the
- * route's own drop — no response hook is registered here); another business's rows never appear; the 400s; and the
+ * route's own drop — no response hook is registered here); another business's rows never appear; the 400s; a channel scope; and the
  * static `studio` segment is never taken for a product id (`/products/:id/studio/sheet` is registered beside it).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -130,9 +130,19 @@ describe('GET /api/products/studio/sheet — the wire', () => {
     expect((await get(`${URL}&limit=101`)).json()).toMatchObject({ error: 'invalid_limit' })
     expect((await get(`${URL}&limit=abc`)).statusCode).toBe(400)
     expect((await get(`${URL}&rootIds=${Array.from({ length: 201 }, (_, i) => `x${i}`).join(',')}`)).json()).toMatchObject({ error: 'too_many_root_ids' })
-    expect((await get(`${URL}&channel=EBAY&accountId=${SSR.account.EBAY}`)).json()).toMatchObject({ error: 'channel_scope_unavailable' })
+    expect((await get(`${URL}&listed=maybe&channel=EBAY`)).json()).toMatchObject({ error: 'invalid_filter' })
+    expect((await get(`${URL}&listed=yes`)).json()).toMatchObject({ error: 'channel_required' })
+    expect((await get(`${URL}&status=foo`)).json()).toMatchObject({ error: 'invalid_filter' })
     expect((await get(`${URL}&basePrice=some`)).json()).toMatchObject({ error: 'invalid_filter' })
     expect((await get('/api/products/studio/sheet?market=ZZ')).json()).toMatchObject({ error: 'unknown_market' })
+  })
+
+  it('one channel × market on the wire (eBay · IT): the channel scope, compact and plain the same', async () => {
+    const url = `${URL}&channel=EBAY&accountId=${SSR.account.EBAY}`
+    const plain = (await get(url)).json()
+    expect(plain.scope).toMatchObject({ kind: 'channel', channel: 'EBAY', marketplace: 'IT' })
+    expect(plain.totals).toMatchObject({ scope: 'channel', listedHere: 2 })
+    expect(timeless(decodeSheetCells((await get(`${url}&cells=compact&patches=pooled`)).json()))).toEqual(timeless(plain))
   })
 
   it('the static `studio` segment is never a product id; the one-family studio route still answers beside it', async () => {
