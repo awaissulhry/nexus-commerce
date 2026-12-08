@@ -106,6 +106,11 @@ export interface PictureRow {
 
 export interface OrderPictureView {
   readonly rows: readonly PictureRow[]
+  /**
+   * gh-s1-walk2-order (E17, S5's walk 2): the saved picture's own key (its file id, or the design): the window draws its picture again
+   * when it changes — a picture just saved showed the OLD one until the page was loaded again.
+   */
+  readonly pictureKey: string
   /** What the saved picture is, in words: "The design of the first line", its file's name, or "Your picture". */
   readonly now: Phrase
   /** A file is the picture now: "Back to the design of the first line" is offered. */
@@ -139,6 +144,7 @@ export function orderPictureViewOf(state: OrderPictureState): OrderPictureView {
   const now: Phrase = state.now.fileId === null ? { key: 'window.now.design' } : saved ? { key: 'window.now.file', params: { name: saved.name } } : { key: 'window.now.other' }
   return {
     rows,
+    pictureKey: state.now.fileId ?? 'design',
     now,
     back: state.now.fileId !== null,
     useHeld: useHeldOf(state),

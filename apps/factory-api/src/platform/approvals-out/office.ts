@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
+import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
 import { PARTNERS_APPROVALS_ASK, PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, dueAtFor, reasonProblems, replacesWaitingCheck, reverseRefusal, withdrawProblem } from '@nexus/factory-domain/approvals-out/rules'
 import { parsePreview } from '@nexus/factory-domain/approvals/rules'
@@ -25,6 +26,7 @@ import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCal
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
+import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
 import { passChecks } from '../overrides/overrides'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
@@ -345,7 +347,9 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
     const party = await client.party.findUnique({ where: { id: partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: record.companyId }, select: { legalName: true, tradeName: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
-    return { allowed, files, contact, party, company, user }
+    // gh-s1-walk2-order (E16; B-TH-303, fix-pr-10's rule): the request mail names the party's OWN references — this party's rows only.
+    const refs = await partnerRefsOf(client, partyId, [{ type: body.recordType, id: body.recordId }], body.recordType === COUNTER_OFFER_RECORD ? [body.recordId] : [])
+    return { allowed, files, contact, party, company, user, refs }
   })
   // B-CP-023 (the money wall D6; review B1): a priced file goes to a partner only from someone who sees prices (else as unknown).
   // owb-b8 (B-TH-083 "every attach path refuses the id it still carries"): nor a measurement sheet from someone who may not open
@@ -374,7 +378,11 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   }
   const token = mintLinkToken({ tenantId: context.tenantId, partyId, linkId })
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
-  const mailFacts = { companyName, kind: body.kind, label: record.label[locale], question: body.question.trim(), dueAt: dueAt! }
+  // gh-s1-walk2-order (E16, S5's walk 2): the customer read "#16" on its approval page and receipt but the office's "SO-2026-0001" in
+  // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
+  // record's label and the question's numbers through partnerRecordWords / own); the request keeps the question as the office typed it.
+  const theirs = partnerRecordWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
+  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(body.question.trim()), dueAt: dueAt! }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await command(

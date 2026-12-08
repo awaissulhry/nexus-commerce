@@ -683,7 +683,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const orderRead = orderFiles.model.read
   // ---- owb-of5: what the design band and the Overview's new parts read beside the order (S3's legs, the picture's ports, the request it
   // came from, S5's baskets per department) and Restrict on the floor; the order is read again after a picture save or a restrict.
-  const flow = useOrderFlow({ api, order: order.status === 'ready' ? order.value : null, permissions: session.permissions, files: orderRead, onReload: () => void load() })
+  const flow = useOrderFlow({ api, order: order.status === 'ready' ? order.value : null, permissions: session.permissions, files: orderRead, onReload: () => void load(), onFilesChanged: orderFiles.reload /* gh-s1-walk2-order (E18) */ })
   claimSubject.current = flow.model?.subject ?? null // owr-s2-33 (W-14f)
   const flowWords = useFlowWords() // owr-s2-mounts (A47): the design window's act, "Send the design for approval"
   // gh-s1-desk (E9): a design sent anyway and refused says why in its window (the flow's problem: a key of ours, else the server's words).

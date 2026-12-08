@@ -59,8 +59,12 @@ export function pictureChoicesOf(read: OrderFilesRead | null | undefined): Pictu
  * the request the order came from (its subject; "The order as it was written"), S5's baskets per department (the strip), and
  * Restrict on the floor (of1 step 4; the order is read again after it).
  */
-export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void; /* owr-gh-s2-order-reads (F1, T5) */ rereadLegs: () => void; /* gh-s1-reread */ again: () => void } {
+export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void; /* gh-s1-walk2-order (E18) */ onFilesChanged?: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void; /* owr-gh-s2-order-reads (F1, T5) */ rereadLegs: () => void; /* gh-s1-reread */ again: () => void } {
   const { api, order, permissions, files, onReload } = input
+  // gh-s1-walk2-order (E18, S5's walk 2): a picture uploaded in "The picture of the order" is a new file of the order — the Files tab
+  // read it only at the next page load ("Files 2" with 3 files). The page's files are read again once the upload is done.
+  const filesChanged = useRef(input.onFilesChanged)
+  filesChanged.current = input.onFilesChanged
   const locale = useLocale()
   const orderId = order?.id ?? null
   const status = order?.status ?? null
@@ -308,7 +312,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const partyId = order?.partyId ?? null
   const uploads = permissions.includes('files.upload')
   const shares = permissions.includes('files.manage')
-  const upload = useMemo(() => (orderId && save && uploads ? officeOrderPictureUpload(api, { orderId, companyId, partyId, share: shares }) : null), [api, orderId, save, uploads, companyId, partyId, shares])
+  const upload = useMemo(() => (orderId && save && uploads ? officeOrderPictureUpload(api, { orderId, companyId, partyId, share: shares, onDone: () => filesChanged.current?.() }) : null), [api, orderId, save, uploads, companyId, partyId, shares])
 
   const onRestrict = useCallback(
     (restricted: boolean) => {
