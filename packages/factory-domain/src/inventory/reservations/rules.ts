@@ -73,9 +73,14 @@ export interface StockPart {
   readonly lotId: string | null
   readonly hideId: string | null
   readonly onHand: DecimalInput
-  /** Its lot is not RELEASED. */
+  /** Its lot is not RELEASED, or a quality hold holds it or its lot (B-W2a-26). */
   readonly held: boolean
+  /** owr-s5-gh-walk2-hides (walk 2 E26): why it is held — a quality hold (read first), else its lot not released; null: not held. */
+  readonly heldBy?: StockHeldBy | null
 }
+
+export const STOCK_HELD_BY = ['QUALITY_HOLD', 'LOT'] as const
+export type StockHeldBy = (typeof STOCK_HELD_BY)[number]
 
 export interface Availability {
   readonly onHand: Decimal
@@ -91,17 +96,100 @@ export interface AvailabilityScope {
   readonly lotId?: string | null
   /** Reservations left out of `reserved` (an issue's own demand). */
   readonly excluding?: (reservation: HeldReservation) => boolean
+  /**
+   * Held stock that is free for this one request alone (owr-ov-ffloor F31: a held lot earmarked with its reason; owr-ov-f F22/F23:
+   * an issue passed under concession takes its own held hide or lot). No other demand may count on it.
+   */
+  readonly usableHeld?: (part: StockPart) => boolean
 }
 
-/** On hand, held, reserved and available of an item and colour at a site (or of one of its lots). */
+/**
+ * On hand, held, reserved and available of an item and colour at a site (or of one of its lots).
+ *
+ * owr-s5-gh-walk2-hides (glitch hunt S5 walk 2 E24): held stock and a reservation that stands on that same stock count ONCE.
+ * Per lot, conservatively (a hold may never lift): a HIDE reservation stands on its own hide (a held hide's absorbs it); an AREA or
+ * QUANTITY reservation naming the lot stands on the lot's FREE stock first (what its reserved free hides leave), and only the part
+ * beyond it stands on the lot's held stock (an earmark of a lot that is not released; a lot whose hide went on a quality hold after
+ * it was reserved) — that part is absorbed there, never taken off a second time. A lot's figure is what is left free; below 0 only
+ * when more of the lot is reserved than it holds. The whole item and colour adds each lot's free stock (never below 0: a lot
+ * reserved beyond what it has free takes nothing from another lot — Hall's condition for this shape) and takes the reservations of
+ * any lot from it. Before, a reservation on a held hide was taken from the free hides of the OTHER lots too: they could not be
+ * reserved.
+ */
 export function availabilityOf(stock: readonly StockPart[], reservations: readonly HeldReservation[], scope: AvailabilityScope = {}): Availability {
   const lotId = scope.lotId
-  const parts = lotId === undefined || lotId === null ? stock : stock.filter((part) => part.lotId === lotId)
+  const oneLot = lotId !== undefined && lotId !== null
+  const parts = oneLot ? stock.filter((part) => part.lotId === lotId) : stock
   const onHand = parts.reduce<Decimal>((sum, part) => sum.plus(dec(part.onHand)), ZERO)
   const held = parts.filter((part) => part.held).reduce<Decimal>((sum, part) => sum.plus(dec(part.onHand)), ZERO)
-  const counted = reservations.filter((reservation) => reservation.demandOpen && !(scope.excluding?.(reservation) ?? false) && (lotId === undefined || lotId === null || reservation.lotId === lotId))
+  const counted = reservations.filter((reservation) => reservation.demandOpen && !(scope.excluding?.(reservation) ?? false) && (!oneLot || reservation.lotId === lotId))
   const reserved = counted.reduce<Decimal>((sum, reservation) => sum.plus(openOf(reservation)), ZERO)
-  const available = onHand.minus(held).minus(reserved)
+  const usable = (part: StockPart): boolean => scope.usableHeld?.(part) ?? false
+  // Per lot (stock of no lot: its own group, no reservation names it): on hand, held (for everyone / free for this request alone).
+  interface Group {
+    onHand: Decimal
+    heldStrict: Decimal
+    heldUsable: Decimal
+    /** AREA / QUANTITY reservations naming the lot. */
+    reserved: Decimal
+    /** HIDE reservations of a held hide (they stand on held stock: held for everyone / free for this request), of a free hide. */
+    hideOnHeldStrict: Decimal
+    hideOnHeldUsable: Decimal
+    hideOnFree: Decimal
+  }
+  const groups = new Map<string, Group>()
+  const groupOf = (key: string | null): Group => {
+    const id = key ?? '-'
+    const found = groups.get(id)
+    if (found) return found
+    const made: Group = { onHand: ZERO, heldStrict: ZERO, heldUsable: ZERO, reserved: ZERO, hideOnHeldStrict: ZERO, hideOnHeldUsable: ZERO, hideOnFree: ZERO }
+    groups.set(id, made)
+    return made
+  }
+  const heldHides = new Map<string, 'strict' | 'usable'>()
+  for (const part of parts) {
+    const group = groupOf(part.lotId)
+    group.onHand = group.onHand.plus(dec(part.onHand))
+    if (!part.held) continue
+    const how = usable(part) ? 'usable' : 'strict'
+    if (how === 'usable') group.heldUsable = group.heldUsable.plus(dec(part.onHand))
+    else group.heldStrict = group.heldStrict.plus(dec(part.onHand))
+    if (part.hideId) heldHides.set(part.hideId, how)
+  }
+  let anyLot = ZERO
+  for (const reservation of counted) {
+    const open = openOf(reservation)
+    if (reservation.lotId === null) anyLot = anyLot.plus(open)
+    else {
+      const group = groupOf(reservation.lotId)
+      const hide = reservation.kind === 'HIDE' && reservation.hideId !== null ? (heldHides.get(reservation.hideId) ?? 'free') : null
+      if (hide === 'strict') group.hideOnHeldStrict = group.hideOnHeldStrict.plus(open)
+      else if (hide === 'usable') group.hideOnHeldUsable = group.hideOnHeldUsable.plus(open)
+      else if (hide === 'free') group.hideOnFree = group.hideOnFree.plus(open)
+      else group.reserved = group.reserved.plus(open)
+    }
+  }
+  // A lot's free stock: its free stock (on hand − held − its reserved free hides) less its AREA / QUANTITY reservations, never below
+  // 0 by them — their part beyond the free stock stands on the held stock its held hides' own reservations leave; only what is
+  // beyond that too (more reserved than the lot holds) makes the figure negative.
+  const freeOf = (group: Group, held: Decimal, hideOnHeld: Decimal, hideOnFree: Decimal): Decimal => {
+    const free = group.onHand.minus(held).minus(hideOnFree)
+    const onHeld = Dec.max(ZERO, group.reserved.minus(free))
+    return Dec.max(ZERO, free.minus(group.reserved)).plus(Dec.min(ZERO, held.minus(hideOnHeld).minus(onHeld)))
+  }
+  let strict = ZERO
+  let mine = ZERO
+  for (const group of groups.values()) {
+    // For everyone the request's usable held stock is held; for this request it is free.
+    const forAll = freeOf(group, group.heldStrict.plus(group.heldUsable), group.hideOnHeldStrict.plus(group.hideOnHeldUsable), group.hideOnFree)
+    const forThis = freeOf(group, group.heldStrict, group.hideOnHeldStrict, group.hideOnFree.plus(group.hideOnHeldUsable))
+    strict = strict.plus(oneLot ? forAll : Dec.max(ZERO, forAll))
+    mine = mine.plus(oneLot ? forThis : Dec.max(ZERO, forThis))
+  }
+  const forAll = strict.minus(anyLot)
+  // The request's own held stock comes on top of what is free for everyone (the any-lot reservations never count on it).
+  const extra = mine.minus(strict)
+  const available = extra.isZero() ? forAll : oneLot ? forAll.plus(extra) : Dec.max(ZERO, forAll).plus(extra)
   return { onHand, held, reserved, available, overReserved: available.isNegative() }
 }
 
@@ -166,9 +254,10 @@ export function reserveRefusals(
       continue
     }
     // owr-ov-ffloor (F31): earmarked anyway, the lot's own held stock is free for it (as an issue under concession: issueConflict).
-    const heldOwn = request.lotId && request.lotHeld && request.heldPassed === true ? stock.filter((part) => part.held && part.lotId === request.lotId).reduce<Decimal>((sum, part) => sum.plus(dec(part.onHand)), ZERO) : ZERO
-    const whole = availabilityOf(stock, taken)
-    const wholeFree = heldOwn.isZero() ? whole.available : Dec.max(ZERO, whole.available).plus(heldOwn)
+    const passed = request.lotId !== null && request.lotHeld && request.heldPassed === true
+    const usableHeld = passed ? (part: StockPart) => part.held && part.lotId === request.lotId : undefined
+    const whole = availabilityOf(stock, taken, usableHeld ? { usableHeld } : {})
+    const wholeFree = whole.available
     if (quantity.greaterThan(wholeFree)) {
       refusals.push({
         index: request.index,
@@ -178,12 +267,12 @@ export function reserveRefusals(
       continue
     }
     if (request.lotId) {
-      const lot = availabilityOf(stock, taken, { lotId: request.lotId })
-      if (quantity.greaterThan(lot.available.plus(heldOwn))) {
+      const lot = availabilityOf(stock, taken, { lotId: request.lotId, ...(usableHeld ? { usableHeld } : {}) })
+      if (quantity.greaterThan(lot.available)) {
         refusals.push({
           index: request.index,
           code: 'LOT_NOT_AVAILABLE',
-          message: `Lot ${request.lotCode}: ${text(Dec.max(ZERO, lot.available.plus(heldOwn)))} available (on hand ${text(lot.onHand)}, reserved ${text(lot.reserved)}); ${text(quantity)} asked.`,
+          message: `Lot ${request.lotCode}: ${text(Dec.max(ZERO, lot.available))} available (on hand ${text(lot.onHand)}, reserved ${text(lot.reserved)}); ${text(quantity)} asked.`,
         })
         continue
       }
@@ -245,24 +334,27 @@ export function issueConflict(
     if (holder) return `Hide ${words.hideCode} is reserved for ${words.holderOf(holder)}: issue another hide, or release that reservation first.`
   }
   const holders = (list: readonly HeldReservation[]) => [...new Set(list.map(words.holderOf))].slice(0, 3).join(', ')
-  const own = (part: StockPart): boolean => (issue.hideId ? part.hideId === issue.hideId : issue.lotId !== null && part.lotId === issue.lotId)
-  const heldOwn = options.takesHeld ? stock.filter((part) => part.held && own(part)).reduce<Decimal>((sum, part) => sum.plus(dec(part.onHand)), ZERO) : ZERO
-  const whole = availabilityOf(stock, reservations, { excluding: mine })
-  const wholeFree = heldOwn.isZero() ? whole.available : Dec.max(ZERO, whole.available).plus(heldOwn)
-  if (quantity.greaterThan(wholeFree)) {
-    const free = Dec.max(ZERO, wholeFree)
+  const usableHeld = options.takesHeld ? heldOwnOf(issue) : undefined
+  const whole = availabilityOf(stock, reservations, { excluding: mine, ...(usableHeld ? { usableHeld } : {}) })
+  if (quantity.greaterThan(whole.available)) {
+    const free = Dec.max(ZERO, whole.available)
     return `${words.label}: only ${text(free)} is free at this site; the rest is reserved for ${holders(others)}. Issue at most ${text(free)}, or release a reservation first.`
   }
   if (issue.lotId) {
-    const lot = availabilityOf(stock, reservations, { lotId: issue.lotId, excluding: mine })
-    const lotFree = lot.available.plus(heldOwn)
-    if (quantity.greaterThan(lotFree)) {
-      const free = Dec.max(ZERO, lotFree)
+    const lot = availabilityOf(stock, reservations, { lotId: issue.lotId, excluding: mine, ...(usableHeld ? { usableHeld } : {}) })
+    if (quantity.greaterThan(lot.available)) {
+      const free = Dec.max(ZERO, lot.available)
       return `Lot ${words.lotCode}: only ${text(free)} is free; the rest is reserved for ${holders(others.filter((reservation) => reservation.lotId === issue.lotId))}. Take another lot, or release a reservation first.`
     }
   }
   return null
 }
+
+/** The held stock an issue under concession (or a quality hold) takes as its own: its hide's, or its lot's when it names no hide. */
+export const heldOwnOf =
+  (issue: Pick<IssuedStock, 'lotId' | 'hideId'>) =>
+  (part: StockPart): boolean =>
+    part.held && (issue.hideId ? part.hideId === issue.hideId : issue.lotId !== null && part.lotId === issue.lotId)
 
 /** A reservation after an issue counted against it (or after a reversal gave it back). */
 export interface ReservationChange {

@@ -413,7 +413,7 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
             {model.figures && model.figures.value === null && <p className="fw-wl-hint">{model.figures.problem ? t('lt.where.figuresFailed') : t('lt.where.figuresLoading')}</p>}
             {model.figures?.value?.lot?.overReserved && <p className="fw-wl-hint fw-st-warning">{t('lt.where.overReserved')}</p>}
             {model.figures?.value && <Reservations figures={model.figures.value} model={model} unit={unit} />}
-            {leather && <p className="fw-wl-hint">{t('lt.where.hidesLine', { inStock: value.hides.inStock, consumed: value.hides.consumed, scrapped: value.hides.scrapped })}</p>}
+            {leather && <p className="fw-wl-hint">{t('lt.where.hidesLine', { inStock: value.hides.inStock, atWorkOrder: value.hides.atWorkOrder, consumed: value.hides.consumed, scrapped: value.hides.scrapped })}</p>}
             {value.trace.forward.workOrders.length > 0 && <p className="fw-wl-hint">{t('lt.where.issued', { count: value.trace.forward.workOrders.length })}</p>}
           </div>
         </Card>

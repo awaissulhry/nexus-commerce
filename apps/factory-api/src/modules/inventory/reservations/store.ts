@@ -149,12 +149,11 @@ export async function readStockParts(db: Reader, key: ReserveKey): Promise<{ sto
   const lotRows = await readLots(db, [...new Set([...sums.values()].flatMap((entry) => (entry.lotId ? [entry.lotId] : [])))])
   const lots = new Map([...lotRows.values()].map((lot) => [lot.id, { code: lot.code, qualityStatus: lot.qualityStatus }]))
   const quality = await heldByQualityHolds(db, { lotIds: [...sums.values()].map((entry) => entry.lotId), hideIds: [...sums.values()].map((entry) => entry.hideId) })
-  const stock = [...sums.values()].map((entry) => ({
-    lotId: entry.lotId,
-    hideId: entry.hideId,
-    onHand: entry.onHand.toFixed(4),
-    held: (entry.lotId ? isHeld(lots.get(entry.lotId)?.qualityStatus as LotQualityStatus | undefined) : false) || quality.holds(entry),
-  }))
+  const stock = [...sums.values()].map((entry): StockPart => {
+    // owr-s5-gh-walk2-hides (walk 2 E26): the quality hold first — a released lot's hide on hold is not "its lot is not released".
+    const heldBy = quality.holds(entry) ? 'QUALITY_HOLD' : entry.lotId && isHeld(lots.get(entry.lotId)?.qualityStatus as LotQualityStatus | undefined) ? 'LOT' : null
+    return { lotId: entry.lotId, hideId: entry.hideId, onHand: entry.onHand.toFixed(4), held: heldBy !== null, heldBy }
+  })
   return { stock, lots }
 }
 

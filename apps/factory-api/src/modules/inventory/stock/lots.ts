@@ -227,7 +227,12 @@ export async function stockLotRecord(caller: CommandCaller, lotId: string) {
         const onHand = here?.at.get(place.id) ?? ZERO
         return { location: place, onHand: fixed(onHand), held: fixed(held ? onHand : ZERO), hides: hidesPerPlace.get(place.id) ?? 0 }
       }),
-      hides: { inStock: states('FULL') + states('PARTLY_CUT') + states('REMNANT'), consumed: states('CONSUMED'), scrapped: states('SCRAPPED') },
+      // owr-s5-gh-walk2-hides (walk 2 E27): counted by place — in stock is a hide with stock at a place (as Where it is lists them);
+      // a hide not used up whose stock went to a work order (issued, not cut to the end yet) is at a work order, never "in stock".
+      hides: (() => {
+        const inStock = figures.get(lot.id)!.hides
+        return { inStock, atWorkOrder: Math.max(0, states('FULL') + states('PARTLY_CUT') + states('REMNANT') - inStock), consumed: states('CONSUMED'), scrapped: states('SCRAPPED') }
+      })(),
       trace: {
         backward: {
           supplier: partyName(lot.supplier),

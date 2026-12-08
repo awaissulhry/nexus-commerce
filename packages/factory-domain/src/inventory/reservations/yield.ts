@@ -1,5 +1,5 @@
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
-import { availabilityOf, issueConflict, openOf, type HeldReservation, type IssuedStock, type StockPart } from './rules'
+import { availabilityOf, heldOwnOf, issueConflict, openOf, type HeldReservation, type IssuedStock, type StockPart } from './rules'
 
 /**
  * owr-ov-ffloor (design/finish-audit-2026-12-03 BLOCKS F30; the override kit): "take it anyway" — stock another work order or
@@ -50,13 +50,11 @@ export function yieldToIssue(
     if (holder) release(holder)
   }
   // What the issue still lacks: of its lot (only the reservations naming it count there), and of the item and colour.
-  const own = (part: StockPart): boolean => (issue.hideId ? part.hideId === issue.hideId : issue.lotId !== null && part.lotId === issue.lotId)
-  const heldOwn = options.takesHeld ? stock.filter((part) => part.held && own(part)).reduce<Decimal>((sum, part) => sum.plus(new Dec(String(part.onHand))), ZERO) : ZERO
+  const usableHeld = options.takesHeld ? { usableHeld: heldOwnOf(issue) } : {}
   const lacks = (): { lot: Decimal; whole: Decimal } => {
-    const whole = availabilityOf(stock, current(), { excluding: mine })
-    const wholeFree = heldOwn.isZero() ? whole.available : Dec.max(ZERO, whole.available).plus(heldOwn)
-    const lot = issue.lotId ? availabilityOf(stock, current(), { lotId: issue.lotId, excluding: mine }).available.plus(heldOwn) : null
-    return { whole: Dec.max(ZERO, quantity.minus(wholeFree)), lot: lot === null ? ZERO : Dec.max(ZERO, quantity.minus(lot)) }
+    const whole = availabilityOf(stock, current(), { excluding: mine, ...usableHeld }).available
+    const lot = issue.lotId ? availabilityOf(stock, current(), { lotId: issue.lotId, excluding: mine, ...usableHeld }).available : null
+    return { whole: Dec.max(ZERO, quantity.minus(whole)), lot: lot === null ? ZERO : Dec.max(ZERO, quantity.minus(lot)) }
   }
   const sameLot = (reservation: HeldReservation) => issue.lotId !== null && reservation.lotId === issue.lotId
   const order = [
