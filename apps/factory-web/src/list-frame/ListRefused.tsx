@@ -1,6 +1,6 @@
 'use client'
 
-import { EmptyState } from '@nexus/ui/components'
+import { Card, EmptyState } from '@nexus/ui/components'
 import { useT } from '../lib/i18n/provider'
 import { WithMessages } from '../record-panels/i18n'
 
@@ -14,16 +14,32 @@ import { WithMessages } from '../record-panels/i18n'
 export function ListRefused({ body }: { body?: string | null }) {
   return (
     <WithMessages namespaces={['lists']}>
-      <Refused body={body ?? null} />
+      <Refused title={null} body={body ?? null} page={false} />
     </WithMessages>
   )
 }
 
-function Refused({ body }: { body: string | null }) {
+/**
+ * gh-b-34 (glitch hunt 2026-12-07, VS9 for the pages gh-b-23 did not reach): a whole PAGE the person's role does not show. Drawn in
+ * the page's place, alone — no tiles of "—", no band with New / Export / Publish, no load error with Try again, no title with a gap:
+ * "You cannot see this page" (or the page's own title) and the reason (the page's own words, else the catalogue's), in a card. A
+ * refused page shows no data: the page asks nothing (its reads are held by the same rights).
+ */
+export function PageRefused({ title, body }: { title?: string | null; body?: string | null }) {
+  return (
+    <WithMessages namespaces={['lists']}>
+      <Card padded>
+        <Refused title={title ?? null} body={body ?? null} page />
+      </Card>
+    </WithMessages>
+  )
+}
+
+function Refused({ title, body, page }: { title: string | null; body: string | null; page: boolean }) {
   const t = useT('lists')
   return (
     <div className="fw-list-refused">
-      <EmptyState title={t('refused.title')} description={body ?? t('refused.body')} />
+      <EmptyState title={title ?? t(page ? 'refused.pageTitle' : 'refused.title')} description={body ?? t(page ? 'refused.pageBody' : 'refused.body')} />
     </div>
   )
 }

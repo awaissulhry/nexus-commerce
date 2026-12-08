@@ -9,6 +9,8 @@
   "loading": "Loading…",
   "morePage": "Show more",
   "refused": {
+    "pageTitle": "You cannot see this page",
+    "pageBody": "Your role does not show it. Ask an administrator if you need it.",
     "title": "You cannot see this list",
     "body": "Your role does not show it. Ask an administrator if you need it."
   },
