@@ -5,6 +5,11 @@ export interface PaginationProps {
   pageCount: number
   onPage: (page: number) => void
   className?: string
+  /**
+   * Bulk operations DS-4 (2026-12-08): the pages cannot change now (a save is still on its way). Every page button is
+   * HELD with this reason — reachable, announced, no page change — never disabled. Omitted: the pager as before.
+   */
+  heldReason?: string | null
 }
 
 /** Windowed page list with first/last + current±1 and ellipses. */
@@ -21,10 +26,14 @@ function pageList(page: number, pageCount: number): Array<number | 'gap'> {
 }
 
 /** Pager (H10 `.h10-am-pager` look). Controlled via `page` / `onPage`. */
-export function Pagination({ page, pageCount, onPage, className }: PaginationProps) {
+export function Pagination({ page, pageCount, onPage, className, heldReason }: PaginationProps) {
+  /* Held: the button stays focusable and says why; a click does nothing (the DS Button's `heldReason` rule). */
+  const held = (to: () => void) => heldReason
+    ? { 'aria-disabled': true as const, 'aria-description': heldReason, onClick: () => undefined }
+    : { onClick: to }
   return (
     <div className={`nds-pager${className ? ` ${className}` : ''}`}>
-      <button type="button" className="nds-pgbtn" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page">
+      <button type="button" className="nds-pgbtn" disabled={page <= 1} {...held(() => onPage(page - 1))} aria-label="Previous page">
         <ChevronLeft size={15} />
       </button>
       {pageList(page, pageCount).map((p, i) =>
@@ -38,13 +47,13 @@ export function Pagination({ page, pageCount, onPage, className }: PaginationPro
             type="button"
             className={['nds-pgbtn', p === page ? 'on' : ''].filter(Boolean).join(' ')}
             aria-current={p === page ? 'page' : undefined}
-            onClick={() => onPage(p)}
+            {...held(() => onPage(p))}
           >
             {p}
           </button>
         ),
       )}
-      <button type="button" className="nds-pgbtn" disabled={page >= pageCount} onClick={() => onPage(page + 1)} aria-label="Next page">
+      <button type="button" className="nds-pgbtn" disabled={page >= pageCount} {...held(() => onPage(page + 1))} aria-label="Next page">
         <ChevronRight size={15} />
       </button>
     </div>

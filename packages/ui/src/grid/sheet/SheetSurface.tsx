@@ -1,12 +1,15 @@
 'use client'
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
+import type { GridApi, GridReadyEvent } from 'ag-grid-community'
 import { PreferencesModal } from '../../patterns/PreferencesModal'
 import { TooltipPortalProvider } from '../../primitives/Tooltip'
 import { gridGeometry } from '../../tokens/grid'
 import { withGroupHeaderClass } from '../columns/groupTone'
 import { GridSheet, GridSheetStatus, SHEET_GRID_OPTIONS } from '../hosts/GridSheet'
 import { NexusGrid } from '../NexusGrid'
+import { familyRootCount } from './familyExpansion'
+import { SheetFamilyPager } from './SheetFamilyPager'
 import { SheetToolbar } from './SheetToolbar'
 import { SheetLoadError } from './SheetLoadError'
 import { SHEET_STATE_OVERLAYS } from './sheetGridStates'
@@ -39,6 +42,21 @@ export function SheetSurface<Row, Page>(model: SheetSurfaceModel<Row, Page>) {
     ownResized?.(event)
     keepResized(event)
   }, [ownResized, keepResized])
+  /* Bulk operations DS-4 — the grid's api, for Open all families · Close all families (a sheet with a pager). */
+  const apiRef = useRef<GridApi<Row> | null>(null)
+  const ownGridReady = model.grid.onGridReady
+  const onGridReady = useCallback((event: GridReadyEvent<Row>) => {
+    apiRef.current = event.api
+    ownGridReady?.(event)
+  }, [ownGridReady])
+  const sourceRows = model.grid.rowData
+  const getDataPath = model.grid.getDataPath
+  const familyCount = useMemo(() => model.pager ? familyRootCount(sourceRows, getDataPath) : 0, [model.pager, sourceRows, getDataPath])
+  const families = model.pager ? {
+    count: familyCount,
+    onOpenAll: () => { const api = apiRef.current; if (api && !api.isDestroyed()) api.expandAll() },
+    onCloseAll: () => { const api = apiRef.current; if (api && !api.isDestroyed()) api.collapseAll() },
+  } : undefined
   const ownSortChanged = model.grid.onSortChanged
   const keepSort = columns.onSortChanged
   const onSortChanged = useCallback((event: Parameters<NonNullable<typeof ownSortChanged>>[0]) => {
@@ -60,6 +78,7 @@ export function SheetSurface<Row, Page>(model: SheetSurfaceModel<Row, Page>) {
     onDisplayedColumnsChanged={onDisplayedColumnsChanged}
     onColumnResized={onColumnResized}
     onSortChanged={onSortChanged}
+    onGridReady={onGridReady}
     onDragStarted={columns.onDragStarted}
     onDragStopped={columns.onDragStopped}
     fill
@@ -114,9 +133,11 @@ export function SheetSurface<Row, Page>(model: SheetSurfaceModel<Row, Page>) {
         chips={model.chips.list}
         activeChipId={model.chips.activeId}
         onChipToggle={model.chips.onToggle}
+        families={families}
       />{model.toolbarExtra}</>}
       footer={(!model.loading || model.reloading) && !model.unavailable && <>
         {model.footerBefore}
+        {model.pager && <SheetFamilyPager {...model.pager} saveStatus={model.saveStatus} />}
         <GridSheetStatus {...model.status} source={model.saveStatus} start={model.footerStart}>
           {model.footerLead}
           {model.footerNote}

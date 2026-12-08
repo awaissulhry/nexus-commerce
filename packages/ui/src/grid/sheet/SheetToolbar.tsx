@@ -43,7 +43,7 @@
  *     switch, that it also narrows the columns (D1 = A, on by default).
  * `docs/product-sheet-toolbar/PLAN-2026-09-27.md`.
  */
-import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AlertTriangle, ChevronDown, MoreHorizontal, Search, X } from 'lucide-react'
 
 import { Button } from '../../primitives/Button'
@@ -60,6 +60,7 @@ import { useToolbarOverflow, useToolbarOverflowTier, useToolbarStatusCompaction 
 import { GridViewsMenu } from '../toolbars/GridViewsMenu'
 import { SheetStatuses, type SheetStatus } from '../toolbars/SheetStatus'
 
+import { familyExpansionItems, type FamilyExpansion } from './familyExpansion'
 import { viewChipCountLabel, viewChipIsAlarm, viewChipSummary, type ViewChip } from './viewChips'
 import { orderLanguageChips } from './languageChips'
 import type { SheetSaveStatusStore } from './sheetSaveStatusStore'
@@ -95,6 +96,18 @@ export interface SheetToolbarProps<TPage> {
   /* ── the standard controls. Every scope gets all of them unless it says otherwise. ───────── */
   search: string
   onSearch: (v: string) => void
+  /**
+   * What the search field searches — a kind that picks its words and behaviour (Bulk operations DS-4, 2026-12-08).
+   * `rows` (default): the rows on screen, as you type. `server`: every page — the host reads again, so the field waits
+   * until typing stops (or Enter) before it calls `onSearch`.
+   */
+  searchMode?: 'rows' | 'server'
+  /**
+   * The sheet holds several families (a sheet that pages by family; the surface fills it from its pager). The count
+   * names them ("25 families · 186 rows"), and ⋯ offers Open all families · Close all families while more than one is
+   * on screen.
+   */
+  families?: FamilyExpansion
   views?: GridStateApi<TPage>
   presets?: readonly GridViewPreset[]
   activePresetId?: string | null
@@ -235,6 +248,7 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
   const activeViewLabel = p.views?.views.find((v) => v.id === p.views?.activeId)?.name
     ?? p.presets?.find((x) => x.id === p.activePresetId)?.label
     ?? p.viewsEmptyLabel ?? 'All attributes'
+  const familyItems = familyExpansionItems(p.families, blocked ? blockedReason : null)
   const foldedActions: MenuItemDef[] = [
     /* The row height folds FIRST and as three items, so it stays one click away (✓ marks the one in force). */
     ...(densityShown && densityFolded ? GRID_DENSITY_OPTIONS.map((o) => ({
@@ -257,6 +271,7 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
         blocked ? <span role="status">{p.loading ? 'Loading information…' : 'Information unavailable'}</span> : selecting ? <>
           Selected <b>{p.selected}</b> {p.selected === 1 ? 'row' : 'rows'}
         </> : <>
+          {p.families && <><b>{p.families.count}</b> {p.families.count === 1 ? 'family' : 'families'} · </>}
           <b>{p.visible}</b> {p.visible === 1 ? 'row' : 'rows'}
           {p.visible !== p.total && <> of {p.total}</>}
           {p.selected > 0 && <> · <b>{p.selected}</b> selected</>}
@@ -387,7 +402,7 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
             {!gone('import') && p.onImport && !tight && (
               <Button size="sm" onClick={p.onImport} disabled={blocked || p.importDisabled}>Import</Button>
             )}
-            {((!gone('reload') && p.onReload) || (p.overflow?.length ?? 0) > 0 || p.absent?.length || foldedActions.length) ? (
+            {((!gone('reload') && p.onReload) || (p.overflow?.length ?? 0) > 0 || p.absent?.length || foldedActions.length || familyItems.length) ? (
               /* The ONE overflow: the scope's own verbs first, then Reload. Reload is a recovery verb,
                  not a daily one, so it does not spend a bar slot; with no live cells in this build
                  (CH.1 row 19), Reload plus the 409 version check on write is the whole "what changed
@@ -403,7 +418,9 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
                      finds them where the bar stopped showing them. Same verb, same handler, same
                      disabled reason: a second HOST, not a second definition. */
                   ...foldedActions,
-                  ...(foldedActions.length && ((p.absent?.length ?? 0) || (p.overflow?.length ?? 0) || (!gone('reload') && p.onReload))
+                  /* Bulk operations DS-4 — how the sheet LOOKS, beside the folded view verbs: open or close every family. */
+                  ...familyItems,
+                  ...((foldedActions.length || familyItems.length) && ((p.absent?.length ?? 0) || (p.overflow?.length ?? 0) || (!gone('reload') && p.onReload))
                     ? [{ id: 'sep-folded', separator: true } as MenuItemDef]
                     : []),
                   ...(p.absent ?? []).map(a => ({ id: `absent-${a.control}`, label: a.control === 'views' ? 'Saved views — fixed column set on this page' : `${a.control} — unavailable`, description: a.reason, disabled: true })),
@@ -436,7 +453,7 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
         </GridSelectionActions>
       ) : !gone('search') && (
         <GridSearchSlot>
-          <Input
+          {p.searchMode === 'server' ? <SheetServerSearch value={p.search} onSearch={p.onSearch} blocked={blocked} /> : <Input
             /* `xs`, not `sm`. Measured: the sm field is 36px against 28px buttons, and it was the
                single control holding the toolbar at 49 — 6 + 36 + 6 + 1. At xs it matches the
                buttons beside it and the band lands on the 40px token. */
@@ -448,10 +465,47 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
             disabled={blocked}
             onChange={(e) => p.onSearch(e.target.value)}
             style={{ width: '100%' }}
-          />
+          />}
         </GridSearchSlot>
       )}
     </GridToolbar>
+  )
+}
+
+/** How long the server search waits after the last key before it asks the host to read again. */
+export const SERVER_SEARCH_WAIT_MS = 400
+
+/**
+ * `searchMode="server"`: the field keeps what is typed and calls `onSearch` once typing stops (or on Enter), not on every
+ * key — each search is a new read of every page. A new `value` from the host (a cleared search) replaces the field.
+ */
+function SheetServerSearch({ value, onSearch, blocked }: { value: string; onSearch: (v: string) => void; blocked: boolean }) {
+  const [draft, setDraft] = useState(value)
+  const applied = useRef(value)
+  const search = useRef(onSearch)
+  search.current = onSearch
+  useEffect(() => {
+    if (value === applied.current) return
+    applied.current = value
+    setDraft(value)
+  }, [value])
+  useEffect(() => {
+    if (draft === applied.current) return
+    const timer = setTimeout(() => { applied.current = draft; search.current(draft) }, SERVER_SEARCH_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [draft])
+  return (
+    <Input
+      size="xs"
+      leadingIcon={<Search size={13} />}
+      placeholder="Find a SKU or a name…"
+      aria-label="Find on every page"
+      value={draft}
+      disabled={blocked}
+      onChange={(e) => setDraft(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter' && draft !== applied.current) { applied.current = draft; search.current(draft) } }}
+      style={{ width: '100%' }}
+    />
   )
 }
 
