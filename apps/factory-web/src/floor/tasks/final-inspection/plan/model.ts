@@ -1,5 +1,6 @@
 import type { DefectClass } from '@nexus/factory-domain/quality/final/rules'
-import { measuredOutcome, wayOf } from '../../inline/model'
+import { checkWords, measuredOutcome, wayOf } from '../../inline/model'
+import { dataWords } from '../../../../lib/floor-words/data-words'
 import type { BenchPayload, ChartPoint, FinalDefect, PlansAnswer, Sheet, SheetCheck } from './api'
 
 /**
@@ -149,8 +150,30 @@ export function classTakeBack(lines: readonly DefectLine[], defectClass: DefectC
   return of.length === 1 ? { kind: 'one', line: of[0]! } : { kind: 'pick', lines: of }
 }
 
-/** A defect's words: the vocabulary's label in the worker's language, else its code. */
-export const defectWords = (defects: readonly FinalDefect[], code: string): string => defects.find((defect) => defect.code === code)?.label ?? code
+/**
+ * A defect's words: the vocabulary's label in the worker's language, else its code. owr-a-gh-floor-data-3: `lang` (the floor's data
+ * language) says it on the screen — the vocabulary is read in the page's language (English under Urdu: the fail note stays English), a
+ * starter defect nobody renamed then says the floor catalogue's words (`floor-data` DEFECT). No `lang`: the label as read (the note).
+ */
+export const defectWords = (defects: readonly FinalDefect[], code: string, lang?: string): string => {
+  const label = defects.find((defect) => defect.code === code)?.label
+  if (label === undefined) return code
+  return lang ? dataWords({ code, labelIt: label, labelEn: label }, 'DEFECT', lang) : label
+}
+
+/**
+ * owr-a-gh-floor-data-3: a sheet check's words in the floor's data language. The sheet is read in the page's language (English under
+ * Urdu: a photo's file name stays English); on an Urdu floor a starter check nobody renamed says the floor catalogue's words
+ * (`CHECK_FAMILIES`), else its English. Italian / English (and no `lang`): the sheet's own label.
+ */
+export const sheetCheckWords = (check: Pick<SheetCheck, 'code' | 'label' | 'labelIt' | 'labelEn'>, lang?: string): string =>
+  !lang || lang === 'it' || lang === 'en' ? check.label : checkWords({ code: check.code, labelIt: check.labelIt, labelEn: check.labelEn }, lang)
+
+/** owr-a-gh-floor-data-3: a chart point's words — a plan check's point says its check's words (`sheetCheckWords`); a spec or profile point its name. */
+export function pointWords(point: Pick<ChartPoint, 'checkCode' | 'label'>, checks: readonly Pick<SheetCheck, 'code' | 'label' | 'labelIt' | 'labelEn'>[], lang?: string): string {
+  const check = point.checkCode ? checks.find((entry) => entry.code === point.checkCode) : undefined
+  return check ? sheetCheckWords(check, lang) : point.label
+}
 
 // ---- measurements -------------------------------------------------------------------------------------------------------------
 
@@ -290,14 +313,14 @@ export function photoTargets(sheet: Pick<Sheet, 'checks' | 'photos'>, language: 
   const label = (labels: { labelIt: string; labelEn: string }) => (language === 'it' ? labels.labelIt || labels.labelEn : labels.labelEn || labels.labelIt)
   const slots: PhotoTarget[] = sheet.photos.slots.map((slot) => {
     const check = sheet.checks.find((entry) => entry.code === slot.code)
-    return { key: `slot:${slot.code}`, kind: 'slot', checkCode: slot.code, label: check?.label ?? label(slot), state: slot.state, mandatory: slot.mandatory, photos: slot.photos, resultId: check ? (firstResult(check)?.id ?? null) : null }
+    return { key: `slot:${slot.code}`, kind: 'slot', checkCode: slot.code, label: check ? sheetCheckWords(check, language) : label(slot), state: slot.state, mandatory: slot.mandatory, photos: slot.photos, resultId: check ? (firstResult(check)?.id ?? null) : null }
   })
   const waiting: PhotoTarget[] = sheet.checks
     .filter((check) => check.photoRequired && check.type !== 'PHOTO')
     .flatMap((check) =>
       check.results
         .filter((result) => result.outcome !== 'NOT_APPLICABLE' && result.photos.filter((photo) => photo.status === 'AVAILABLE').length === 0)
-        .map((result): PhotoTarget => ({ key: `result:${result.id}`, kind: 'result', checkCode: check.code, label: check.label, state: 'MISSING', mandatory: true, photos: 0, resultId: result.id })),
+        .map((result): PhotoTarget => ({ key: `result:${result.id}`, kind: 'result', checkCode: check.code, label: sheetCheckWords(check, language), state: 'MISSING', mandatory: true, photos: 0, resultId: result.id })),
     )
   return [...slots, ...waiting]
 }
@@ -337,10 +360,10 @@ export function signHeld(sheet: Sheet, decision: 'PASS' | 'FAIL'): SignHeldWord[
 export const signDecision = (sheet: Pick<Sheet, 'result'>): 'PASS' | 'FAIL' => sheet.result.resultNow
 
 /** Why the result is a FAIL, in the screen's words: failed checks (their names), values out of tolerance, the serial check, the counts. */
-export function failWords(sheet: Sheet): SignHeldWord[] {
+export function failWords(sheet: Sheet, lang?: string): SignHeldWord[] {
   const words: SignHeldWord[] = []
   const failed = sheet.checks.filter((check) => !check.onChart && check.results.some((result) => result.outcome === 'FAIL'))
-  if (failed.length > 0) words.push({ key: 'result.failedChecks', params: { names: failed.map((check) => check.label).join(', ') } })
+  if (failed.length > 0) words.push({ key: 'result.failedChecks', params: { names: failed.map((check) => sheetCheckWords(check, lang)).join(', ') } })
   if (sheet.chart.outOfTolerance > 0) words.push({ key: 'result.outOfTolerance', params: { count: sheet.chart.outOfTolerance } })
   if (sheet.identity.ok === false) words.push({ key: 'result.identity' })
   for (const entry of sheet.counter.classes) if (entry.found >= entry.reject) words.push({ key: `result.class.${entry.defectClass}`, params: { found: entry.found, accept: entry.accept } })
