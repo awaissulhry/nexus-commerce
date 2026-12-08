@@ -232,7 +232,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
           send: record.order ? sendOf(record.order) : record.request ? requestSendOf(record.request) : null, // owr-s1-f12b; owr-s1-r5-3: + a Draft / Sent order
         }]
       }),
-      approvals: approvals.flatMap((approval) => {
+      approvals: approvals.flatMap((approval): DesignDeskView['approvals'] => {
         // owr-s1-r5-3: a Draft / Sent order's own design request — its card names the request (record REQUEST; `orderId` is its id).
         const request = approval.recordType === REQUEST_RECORD ? requestOf.get(approval.recordId) : undefined
         if (request) {

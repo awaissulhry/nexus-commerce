@@ -47,7 +47,8 @@ describe('BA-1 the band of a Sent order', () => {
     // F1 (end run 1): + `people` — the request's followers as faces (owr-s2-1 O14, band.ts: names only; no amount, no price key).
     // owr-s2-fl2 (full list row 7): + `withDesigner` (the sheet's "With the designer", designer-helps.ts designerFollowed).
     // owr-s2-f1 (finish audit row 1): + `customerOnHold` (the Draft / Sent band's "Customer on hold" flag, holds.ts holdsInForce).
-    expect(Object.keys(answer).sort()).toEqual(['customerOnHold', 'id', 'life', 'may', 'number', 'open', 'party', 'people', 'picture', 'subject', 'version', 'withDesigner'])
+    // owr-s1-r5-3: + send (what "Send the design for approval" sends: the request's own picture and its customer's language).
+    expect(Object.keys(answer).sort()).toEqual(['customerOnHold', 'id', 'life', 'may', 'number', 'open', 'party', 'people', 'picture', 'send', 'subject', 'version', 'withDesigner'])
     expect(JSON.stringify(answer.people)).not.toMatch(/price|amount|total|cost/i)
     expect(answer).toMatchObject({ id: w.ids.rq1, number: 'SEED-RQ-0001', life: 'SENT', party: { id: w.ids.p1 }, may: { confirm: true, picture: true } })
     expect([...keysIn(answer)].filter((key) => MONEY_KEY.test(key))).toEqual([])
