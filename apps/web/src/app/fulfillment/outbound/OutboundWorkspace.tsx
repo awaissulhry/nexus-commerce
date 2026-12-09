@@ -15,13 +15,13 @@
 import { useCallback } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
-import PageHeader from '@/components/layout/PageHeader'
 import { Tabs, type Tab } from '@/components/ui/Tabs'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import PendingShipmentsClient from './PendingShipmentsClient'
 import ShipmentsClient from './ShipmentsClient'
 import OutboundOrderDrawer from './OutboundOrderDrawer'
+import { OutboundFrame } from './_shell/OutboundShell'
 
 type TabId = 'pending' | 'shipments'
 
@@ -65,11 +65,7 @@ export default function OutboundWorkspace() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title={t('outbound.title')}
-        description={t('outbound.description')}
-        breadcrumbs={[{ label: t('nav.fulfillment'), href: '/fulfillment' }, { label: t('nav.outbound') }]}
-      />
+      <OutboundFrame title={t('outbound.title')} subtitle={t('outbound.description')} />
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setTab} />
       {activeTab === 'pending' ? <PendingShipmentsClient /> : <ShipmentsClient />}
       <OutboundOrderDrawer orderId={drawerOrderId} onClose={closeDrawer} />
