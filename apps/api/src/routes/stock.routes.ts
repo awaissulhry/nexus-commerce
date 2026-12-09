@@ -1,7 +1,9 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
-import { applyStockMovement, listStockMovements, ProtectedLocationError } from '../services/stock-movement.service.js'
+import { applyStockMovement, ProtectedLocationError } from '../services/stock-movement.service.js'
+import { readStockAsOf, StockQueryError } from '../services/stock/stock-as-of.service.js'
+import { listStockMovementsPage } from '../services/stock/stock-movement-query.service.js'
 import { LocationAdjustmentError } from '../services/location-adjustment.js'
 import { listStockLocations, listStockReservations, listStockRows, listStockTransfers, readProductStock } from '../services/stock/stock-read.service.js'
 import { adjustOneLocation, adjustReasonOf, NoLocationError, pauseOwnStock, PauseTooLargeError } from '../services/stock/location-adjust.service.js'
@@ -106,6 +108,7 @@ function resolveMCFAdapter(): MCFAdapter {
 //   GET    /api/stock                 — paginated StockLevel list
 //   GET    /api/stock/locations       — every StockLocation + summary
 //   GET    /api/stock/movements       — audit log with filters
+//   GET    /api/stock/as-of           — on hand at the end of a past day (ledger)
 //   PATCH  /api/stock/:id             — adjust quantity at a StockLevel
 //   POST   /api/stock/transfer        — between locations
 //   POST   /api/stock/reserve         — allocate to an order
@@ -2179,18 +2182,27 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── GET /api/stock/movements ────────────────────────────────────
+  // W2-6 — filters (productId, variationId, warehouseId, locationId, reason[s], from/to, q) and cursor paging; the old
+  // { movements, count } answer stays (stock-movement-query.service.ts).
   fastify.get('/stock/movements', async (request, reply) => {
     try {
-      const q = request.query as any
-      const movements = await listStockMovements({
-        productId: q.productId,
-        variationId: q.variationId,
-        warehouseId: q.warehouseId,
-        limit: safeNum(q.limit, 100) ?? 100,
-      })
-      return { movements, count: movements.length }
+      return await listStockMovementsPage(request.query as Record<string, unknown>)
     } catch (error: any) {
+      if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/movements] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // ── GET /api/stock/as-of ────────────────────────────────────────
+  // W2-6 — on hand per product and location at the END of ?date=YYYY-MM-DD (Europe/Rome), from the movement ledger,
+  // with a gap check. Own WAREHOUSE only; FBA apart with includeFba=1. Paged (cursor, limit). stock-as-of.service.ts.
+  fastify.get('/stock/as-of', async (request, reply) => {
+    try {
+      return await readStockAsOf(request.query as Record<string, unknown>)
+    } catch (error: any) {
+      if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
+      fastify.log.error({ err: error }, '[stock/as-of] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
