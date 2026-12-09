@@ -1,7 +1,7 @@
 {
   "note": "Raw DS-replaceable controls per file. This may only FALL. A file absent here is held at ZERO, so anything NEW must use the design system. See the script header.",
   "updatedAt": "2026-08-25",
-  "total": 3528,
+  "total": 3524,
   "files": {
     "apps/web/src/app/_shared/AppNavRail.tsx": 6,
     "apps/web/src/app/_shared/AppRail.tsx": 3,
@@ -558,8 +558,6 @@
     "apps/web/src/components/layout/MarketsModal.tsx": 2,
     "apps/web/src/components/layout/SidebarSection.tsx": 1,
     "apps/web/src/components/monitoring/JobMonitor.tsx": 5,
-    "apps/web/src/components/outbound/SyncQueueTable.tsx": 3,
-    "apps/web/src/components/outbound/SyncStats.tsx": 1,
     "apps/web/src/components/pipeline/PipelineColumn.tsx": 1,
     "apps/web/src/components/products/ProductTypePicker.tsx": 7,
     "apps/web/src/components/shared/ActionButton.tsx": 1,
