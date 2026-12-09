@@ -42,11 +42,14 @@ vi.mock('../../services/advertising/ads-cache.js', () => ({
   flushAdsCache: async () => undefined,
 }))
 const carrier = vi.hoisted(() => ({ calls: 0, next: 8000 }))
-vi.mock('../sendcloud/index.js', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../sendcloud/index.js', () => ({
+  SendcloudError: class SendcloudError extends Error {
+    constructor(message: string, readonly status: number, readonly code: string | null) { super(message); this.name = 'SendcloudError' }
+  },
   resolveCredentials: vi.fn(async () => ({ publicKey: 'test', privateKey: 'test' })),
   resolveServiceMap: vi.fn(async () => null),
   getSendcloudMode: vi.fn(() => ({ dryRun: true, env: 'test' })),
+  findParcelsByReference: vi.fn(async () => []),
   createParcel: vi.fn(async () => {
     carrier.calls++
     await new Promise((resolve) => setTimeout(resolve, 50)) // the purchase takes a moment: the other clicks arrive meanwhile
@@ -88,6 +91,10 @@ describe.skipIf(!serverUrl)(`T11 — one paid label per shipment through the rou
     app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
     await app.register((await import('../../routes/fulfillment.routes.js')).default, { prefix: '/api' })
     await app.ready()
+    // Warm-up: one label first, so the route's lazily imported modules are loaded before the race. Two racing FIRST
+    // dynamic imports can hand one request the real Sendcloud module instead of the mock (seen: one click answered
+    // "Sendcloud carrier is not connected") — a test-runner artefact, not the claim.
+    expect((await print(await aShipment())).statusCode).toBe(200)
   }, 180_000)
 
   afterAll(async () => {
