@@ -80,6 +80,44 @@ export class ReceiveConflictError extends Error {
   }
 }
 
+/** The shipment can no longer take stock in or out: cancelled, closed, in the bin, an old FBA send, its work order
+ *  already booked the units, or its purchase order is cancelled. Nothing was booked. The route answers 409. */
+export class InboundNotReceivableError extends Error {
+  constructor(public code: string, message: string) {
+    super(message)
+    this.name = 'InboundNotReceivableError'
+  }
+}
+
+/** Statuses after which a shipment takes no more stock (receive, QC release). */
+const NOT_RECEIVABLE_STATUSES = ['CANCELLED', 'CLOSED', 'RECONCILED']
+
+/** Why this shipment may not move stock now, or null when it may. One rule for receive and QC release. */
+function notReceivableReason(s: {
+  status: string
+  deletedAt: Date | null
+  type: string
+  workOrder?: { status: string } | null
+  purchaseOrder?: { status: string; deletedAt: Date | null } | null
+}): InboundNotReceivableError | null {
+  if (s.deletedAt) return new InboundNotReceivableError('IN_BIN', 'This shipment is in the bin. Restore it first.')
+  if (NOT_RECEIVABLE_STATUSES.includes(s.status)) {
+    return new InboundNotReceivableError('FINISHED', `This shipment is ${s.status.toLowerCase()} and takes no more stock.`)
+  }
+  // Owner 2026-10-08: FBA sends live in Outbound › FBA shipments; an old FBA row here is read-only.
+  if (s.type === 'FBA') {
+    return new InboundNotReceivableError('FBA_MOVED', 'Old FBA shipment: read-only. FBA sends live in Outbound › FBA shipments.')
+  }
+  // Completing the work order already put these units on the shelf (FR work-order complete); receiving would add them twice.
+  if (s.type === 'MANUFACTURING' && s.workOrder?.status === 'COMPLETED') {
+    return new InboundNotReceivableError('WORK_ORDER_DONE', 'Its work order is completed: those units are already in stock.')
+  }
+  if (s.purchaseOrder && (s.purchaseOrder.status === 'CANCELLED' || s.purchaseOrder.deletedAt)) {
+    return new InboundNotReceivableError('PO_CANCELLED', 'Its purchase order is cancelled or deleted.')
+  }
+  return null
+}
+
 /** Stock breach #4: an Inbound TRANSFER added units at the destination and took none from a source (the shipment has no
  *  source), so every unit was counted twice. Moves between own warehouses now live in Stock › Transfers. New TRANSFER
  *  shipments are refused at create (400); receiving or releasing a QC hold on an old one is refused (409) before anything
@@ -139,10 +177,16 @@ export async function receiveItems(args: ReceiveArgs) {
   const { shipmentId, items, actor, receivedById } = args
   const shipment = await prisma.inboundShipment.findUnique({
     where: { id: shipmentId },
-    include: { items: true },
+    include: {
+      items: true,
+      workOrder: { select: { status: true } },
+      purchaseOrder: { select: { status: true, deletedAt: true } },
+    },
   })
   if (!shipment) throw new NotFoundError('InboundShipment', shipmentId)
   if (shipment.type === 'TRANSFER') throw new TransferInboundRetiredError()
+  const refusal = notReceivableReason(shipment)
+  if (refusal) throw refusal
 
   const reasonMap: Record<string, any> = {
     SUPPLIER:      'SUPPLIER_DELIVERY',
@@ -171,6 +215,12 @@ export async function receiveItems(args: ReceiveArgs) {
     // still stand at the total the screen saw, or nothing moves and the person is shown the current total.
     const isStock = (!upd.qcStatus || upd.qcStatus === 'PASS') && !!orig.productId
     const settled = await prisma.$transaction(async (tx) => {
+      // The shipment may have been cancelled or binned since it was read: FOR SHARE waits for such a change to commit
+      // (and holds it off until this line commits), then the rule is checked again.
+      const [live] = await tx.$queryRaw<Array<{ status: string; deletedAt: Date | null }>>`
+        SELECT status::text AS status, "deletedAt" FROM "InboundShipment" WHERE id = ${shipment.id} FOR SHARE`
+      const lateRefusal = live ? notReceivableReason({ ...shipment, status: live.status, deletedAt: live.deletedAt }) : null
+      if (lateRefusal) throw lateRefusal
       await tx.$queryRaw`SELECT id FROM "InboundShipmentItem" WHERE id = ${orig.id} FOR UPDATE`
       const fresh = await tx.inboundShipmentItem.findUniqueOrThrow({ where: { id: orig.id }, select: { quantityReceived: true } })
       if (expected !== null && fresh.quantityReceived !== expected) return { delta: 0, moved: null, conflict: fresh.quantityReceived }
@@ -220,6 +270,19 @@ export async function receiveItems(args: ReceiveArgs) {
         },
       })
       await tx.inboundShipmentItem.update({ where: { id: orig.id }, data: itemUpdate })
+      // The PO line's received count, in the same transaction: lock the PO line, then sum every inbound line linked to
+      // it (this one included). Two shipments of one PO received at once wait for each other, so no update is lost.
+      if (orig.purchaseOrderItemId) {
+        await tx.$queryRaw`SELECT id FROM "PurchaseOrderItem" WHERE id = ${orig.purchaseOrderItemId} FOR UPDATE`
+        const sum = await tx.inboundShipmentItem.aggregate({
+          where: { purchaseOrderItemId: orig.purchaseOrderItemId },
+          _sum: { quantityReceived: true },
+        })
+        await tx.purchaseOrderItem.update({
+          where: { id: orig.purchaseOrderItemId },
+          data: { quantityReceived: sum._sum.quantityReceived ?? 0 },
+        })
+      }
       return { delta, moved }
     })
 
@@ -350,6 +413,7 @@ export async function receiveItems(args: ReceiveArgs) {
 
 // ─── PO propagation (H.0a moved here so receive paths share it) ────
 
+// The PO line counts are written inside each receive line's transaction (receiveItems); this only moves the PO status.
 async function syncPoState(shipmentId: string) {
   const items = await prisma.inboundShipmentItem.findMany({
     where: { inboundShipmentId: shipmentId, purchaseOrderItemId: { not: null } },
@@ -358,22 +422,14 @@ async function syncPoState(shipmentId: string) {
   const poiIds = Array.from(new Set(items.map((it) => it.purchaseOrderItemId!).filter(Boolean)))
   if (poiIds.length === 0) return
 
-  for (const poiId of poiIds) {
-    const sum = await prisma.inboundShipmentItem.aggregate({
-      where: { purchaseOrderItemId: poiId },
-      _sum: { quantityReceived: true },
-    })
-    await prisma.purchaseOrderItem.update({
-      where: { id: poiId },
-      data: { quantityReceived: sum._sum.quantityReceived ?? 0 },
-    })
-  }
   const pois = await prisma.purchaseOrderItem.findMany({
     where: { id: { in: poiIds } },
     select: { purchaseOrderId: true },
   })
   const poIds = new Set(pois.map((p) => p.purchaseOrderId))
-  const ORDER: Record<string, number> = { DRAFT: 0, SUBMITTED: 1, CONFIRMED: 2, PARTIAL: 3, RECEIVED: 4, CANCELLED: -1 }
+  const ORDER: Record<string, number> = {
+    DRAFT: 0, REVIEW: 1, APPROVED: 2, SUBMITTED: 3, ACKNOWLEDGED: 4, CONFIRMED: 4, PARTIAL: 5, RECEIVED: 6, CANCELLED: -1,
+  }
   for (const poId of poIds) {
     const po = await prisma.purchaseOrder.findUnique({
       where: { id: poId },
@@ -489,13 +545,19 @@ export async function releaseQcHold(args: {
 }) {
   const item = await prisma.inboundShipmentItem.findUnique({
     where: { id: args.itemId },
-    include: { inboundShipment: true },
+    include: {
+      inboundShipment: {
+        include: { workOrder: { select: { status: true } }, purchaseOrder: { select: { status: true, deletedAt: true } } },
+      },
+    },
   })
   if (!item) throw new NotFoundError('InboundShipmentItem', args.itemId)
   if (item.inboundShipmentId !== args.shipmentId) {
     throw new Error('Item does not belong to this shipment')
   }
   if (item.inboundShipment.type === 'TRANSFER') throw new TransferInboundRetiredError()
+  const releaseRefusal = notReceivableReason(item.inboundShipment)
+  if (releaseRefusal) throw releaseRefusal
   if (item.qcStatus !== 'HOLD' && item.qcStatus !== 'FAIL') {
     throw new Error(`Cannot release QC: item.qcStatus = ${item.qcStatus}`)
   }
