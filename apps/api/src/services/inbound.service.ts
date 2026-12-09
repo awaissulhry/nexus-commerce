@@ -647,8 +647,9 @@ export class InboundCloseError extends Error {
 
 export interface CloseShipmentResult {
   shipment: Awaited<ReturnType<typeof prisma.inboundShipment.update>>
-  /** Lines closed with units missing: short = expected − received; cancelledOnPo = units closed on the PO line. */
-  short: Array<{ itemId: string; sku: string; short: number; cancelledOnPo: number }>
+  /** Lines closed with units missing: short = expected − received; cancelledOnPo = units closed on the PO line;
+   *  problemId = its SHORT_SHIP problem (one per line, never two). */
+  short: Array<{ itemId: string; sku: string; short: number; cancelledOnPo: number; problemId: string }>
 }
 
 /**
@@ -667,7 +668,7 @@ export async function closeShipment(args: { shipmentId: string; expectedVersion?
       where: { id: args.shipmentId },
       select: {
         id: true, status: true, version: true, notes: true,
-        items: { select: { id: true, sku: true, purchaseOrderItemId: true, quantityExpected: true, quantityReceived: true, qcStatus: true, quantityPassed: true, quantityHeld: true, quantityFailed: true, quantityScrapped: true } },
+        items: { select: { id: true, sku: true, purchaseOrderItemId: true, quantityExpected: true, quantityReceived: true, unitCostCents: true, qcStatus: true, quantityPassed: true, quantityHeld: true, quantityFailed: true, quantityScrapped: true } },
       },
     })
     if (!(CLOSABLE_STATUSES as readonly string[]).includes(ship.status)) throw new InvalidTransitionError(ship.status, 'CLOSED')
@@ -704,7 +705,24 @@ export async function closeShipment(args: { shipmentId: string; expectedVersion?
           }
         }
       }
-      short.push({ itemId: item.id, sku: item.sku, short: missing, cancelledOnPo })
+      // R-6 (12-09): one SHORT_SHIP problem per short line, for the supplier claim and the Problems page. A line that
+      // already has one keeps it (never two).
+      const had = await tx.inboundDiscrepancy.findFirst({ where: { inboundShipmentItemId: item.id, reasonCode: 'SHORT_SHIP' }, select: { id: true } })
+      const problem = had ?? await tx.inboundDiscrepancy.create({
+        data: {
+          inboundShipmentId: ship.id,
+          inboundShipmentItemId: item.id,
+          reasonCode: 'SHORT_SHIP',
+          expectedValue: String(item.quantityExpected),
+          actualValue: String(item.quantityReceived),
+          quantityImpact: missing,
+          costImpactCents: item.unitCostCents != null ? item.unitCostCents * missing : null,
+          description: `Closed short${args.reason?.trim() ? `: ${args.reason.trim()}` : ''}`,
+          reportedBy: args.actor ?? 'inbound-close',
+        } as never,
+        select: { id: true },
+      })
+      short.push({ itemId: item.id, sku: item.sku, short: missing, cancelledOnPo, problemId: problem.id })
     }
 
     const reason = args.reason?.trim()
@@ -725,6 +743,7 @@ export async function closeShipment(args: { shipmentId: string; expectedVersion?
 
   await syncPoState(args.shipmentId).catch((err) => logger.warn('[inbound/close] PO status sync failed', { shipmentId: args.shipmentId, err }))
   publishInboundEvent({ type: 'inbound.updated', shipmentId: args.shipmentId, reason: done.short.length > 0 ? 'closed-short' : 'closed', ts: Date.now() })
+  if (done.short.length > 0) publishInboundEvent({ type: 'inbound.discrepancy', shipmentId: args.shipmentId, ts: Date.now() })
   return done
 }
 
