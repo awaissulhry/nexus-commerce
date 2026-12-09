@@ -87,7 +87,7 @@ const ActionsCell = memo(function ActionsCell({ data, context }: Cell) {
   if (!data || !context) return null
   return (
     <span className={s.rowActions}>
-      <Button asChild size="sm" variant="quiet"><Link href={context.current.editHref}>Edit</Link></Button>
+      <Button asChild size="sm" variant="quiet"><Link href={context.current.editHref} aria-label={`Edit ${data.name}`}>Edit</Link></Button>
       <Menu
         align="right"
         label={<MoreHorizontal size={14} aria-hidden />}
@@ -103,12 +103,12 @@ const ActionsCell = memo(function ActionsCell({ data, context }: Cell) {
 
 /** The columns, in the board's order and widths. The name column takes the room that is left (no dead space). */
 export const RULE_COLUMNS: ColDef<RuleRow>[] = [
-  { colId: 'on', headerName: 'On', width: 64, cellRenderer: OnCell, sortable: false, resizable: false },
+  { colId: 'on', headerName: 'On', width: 64, cellRenderer: OnCell, sortable: false, resizable: false, suppressHeaderMenuButton: true },
   { colId: 'name', headerName: 'Name', field: 'name', flex: 1, minWidth: 200, cellRenderer: NameCell, sortable: true },
   { colId: 'when', headerName: 'When', width: 250, cellRenderer: WhenCell, valueGetter: (p) => (p.data ? triggerWords(p.data.trigger) : ''), sortable: true },
   { colId: 'changes', headerName: 'What it changes', width: 190, cellRenderer: ChangesCell, valueGetter: (p) => (p.data ? changeWords(p.data).words : ''), sortable: true },
   { colId: 'last', headerName: 'Last run', width: 130, cellRenderer: LastCell, valueGetter: (p) => p.data?.lastExecutedAt ?? '', sortable: true },
-  { colId: 'runs', headerName: 'Runs', width: 76, type: 'rightAligned', field: 'executionCount', sortable: true },
-  { colId: 'cap', headerName: 'Daily cap', width: 92, type: 'rightAligned', valueGetter: (p) => (p.data ? capWords(p.data.maxExecutionsPerDay) : ''), sortable: false },
-  { colId: 'actions', headerName: '', headerTooltip: 'Actions', width: 112, cellRenderer: ActionsCell, sortable: false, resizable: false },
+  { colId: 'runs', headerName: 'Runs', width: 76, type: 'rightAligned', field: 'executionCount', sortable: true, suppressHeaderMenuButton: true },
+  { colId: 'cap', headerName: 'Daily cap', width: 100, type: 'rightAligned', valueGetter: (p) => (p.data ? capWords(p.data.maxExecutionsPerDay) : ''), sortable: false, suppressHeaderMenuButton: true },
+  { colId: 'actions', headerName: '', headerTooltip: 'Actions', width: 112, cellRenderer: ActionsCell, sortable: false, resizable: false, suppressHeaderMenuButton: true },
 ]

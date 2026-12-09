@@ -130,16 +130,24 @@ export function ruleBulk(ticked: readonly RuleRow[], canPrice: boolean): { on: B
 
 export const ruleCountWords = (n: number) => (n === 1 ? 'rule' : 'rules')
 
-export function ruleDeleteQuestion(rows: readonly Pick<RuleRow, 'name'>[]): { title: string; consequences: string[]; confirmLabel: string } {
+/**
+ * The delete question. A deleted rule can be made again with New rule, but its runs do not come back: a lossy reversal,
+ * so the DS confirm asks for a tick as well as the click (registry.ts `frictionFor` / `requiresAcknowledgement`).
+ */
+export function ruleDeleteQuestion(rows: readonly Pick<RuleRow, 'name'>[]): {
+  title: string; consequences: string[]; confirmLabel: string; reversal: { verb: string; fidelity: 'lossy' }; acknowledge: string
+} {
   const n = rows.length
   return {
     title: n === 1 ? `Delete “${rows[0].name}”?` : `Delete ${n} rules?`,
     consequences: [
       n === 1 ? 'The rule stops and is removed' : `The ${n} rules stop and are removed`,
-      'Its runs leave the Runs list; bulk jobs it made stay in History › Runs',
-      'Changes it queued for approval stay in Waiting for approval',
+      n === 1 ? 'Its runs leave the Runs list; bulk jobs it made stay in History › Runs' : 'Their runs leave the Runs list; bulk jobs they made stay in History › Runs',
+      n === 1 ? 'Changes it queued for approval stay in Waiting for approval' : 'Changes they queued for approval stay in Waiting for approval',
     ],
     confirmLabel: n === 1 ? 'Delete' : `Delete ${n}`,
+    reversal: { verb: 'Make the rule again with New rule', fidelity: 'lossy' },
+    acknowledge: n === 1 ? 'I understand its runs are removed with it' : 'I understand their runs are removed with them',
   }
 }
 
@@ -322,7 +330,9 @@ export const REJECT_CONSEQUENCES = [
   'Who rejected it, and why, is kept with the change',
 ]
 
-export const APPROVALS_NOTE = 'Approve starts the bulk job at once; it then shows in History › Runs. Values are worked out again when the job runs. Reject drops the change: nothing is changed. A change nobody approves within 24 hours expires. Approving price changes needs \'Price edit\'. Amazon FBA stock is never changed from here.'
+/** The approvals note, before and after its link to History › Runs. */
+export const APPROVALS_NOTE_LEAD = 'Approve starts the bulk job at once; it then shows in'
+export const APPROVALS_NOTE_REST = 'Values are worked out again when the job runs. Reject drops the change: nothing is changed. A change nobody approves within 24 hours expires. Approving price changes needs \'Price edit\'. Amazon FBA stock is never changed from here.'
 
 /** How long a rule check took: "0.6 s" under 10 s, whole seconds above (History's words). */
 export function tookWords(ms: number | null | undefined): string {

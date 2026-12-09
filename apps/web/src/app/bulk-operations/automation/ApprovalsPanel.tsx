@@ -19,7 +19,7 @@ import { APPROVAL_COLUMNS, type ApprovalCellContext, type ApprovalCellHandlers }
 import { ApprovalReviewModal } from './ApprovalReviewModal'
 import { RejectModal } from './RejectModal'
 import { approveApprovals, rejectApprovals, type ListState } from './automationApi'
-import { APPROVALS_NOTE, approvalBulk, PRICE_APPROVE_HELD, resultWords, type ApprovalRow } from './automationModel'
+import { APPROVALS_NOTE_LEAD, APPROVALS_NOTE_REST, approvalBulk, PRICE_APPROVE_HELD, resultWords, type ApprovalRow } from './automationModel'
 import s from './automation.module.css'
 
 interface Note { tone: 'success' | 'neutral' | 'warning' | 'danger'; title: string; desc: string; link: boolean }
@@ -145,7 +145,7 @@ export default function ApprovalsPanel({ approvals, canPrice }: ApprovalsPanelPr
                 {!canPrice && bulk.ids.length > 0 && bulk.ids.length < ticked.length && <span className={s.selNote}>{PRICE_APPROVE_HELD}</span>}
               </GridSelectionActions>
             ) : (
-              <span className={s.toolbarNote}>Refreshes every 30 s</span>
+              <span className={s.toolbarEnd}>Refreshes every 30 s</span>
             )}
           </GridToolbar>
         )}
@@ -176,7 +176,7 @@ export default function ApprovalsPanel({ approvals, canPrice }: ApprovalsPanelPr
       </GridCard>
       <p className={s.note}>
         <Info size={14} aria-hidden className={s.noteIcon} />
-        <span>{APPROVALS_NOTE}</span>
+        <span>{APPROVALS_NOTE_LEAD} <Button asChild variant="link" size="sm" inline><Link href="/bulk-operations/history">History › Runs</Link></Button>. {APPROVALS_NOTE_REST}</span>
       </p>
       {windows}
     </>

@@ -10,7 +10,6 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { Info, X } from 'lucide-react'
 import { Banner } from '@/design-system/components'
-import { FilterBar } from '@/design-system/patterns'
 import { GridCard, GridNoRowsOverlay, GridToolbar, NexusGrid, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, FilterChip, Pill, Skeleton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
@@ -74,20 +73,6 @@ export default function RunsPanel({ ruleId, ruleName, onClearRule, onOpenApprova
   const rows = runs.rows
   return (
     <>
-      <FilterBar
-        layout="inline"
-        presets={[
-          ...RUN_CHIPS.map((c) => (
-            <FilterChip key={c.key} pressed={chip === c.key} onClick={() => setChip(c.key)}>{c.label}</FilterChip>
-          )),
-          ...(ruleId ? [(
-            <FilterChip key="rule" pressed onClick={onClearRule} aria-label={`Show every rule, not only ${ruleName ?? 'this rule'}`}>
-              Rule: {ruleName ?? 'a deleted rule'} <X size={12} aria-hidden />
-            </FilterChip>
-          )] : []),
-        ]}
-        dimensions={[]}
-      />
       {runs.error && (
         <Banner tone="danger" title={rows ? 'The runs could not be read again. They show what was read last.' : 'The runs could not be read.'} action={<Button size="sm" onClick={() => void runs.refresh()} heldReason={runs.loading ? 'Reading the list…' : undefined}>Try again</Button>}>
           {runs.error}
@@ -95,7 +80,19 @@ export default function RunsPanel({ ruleId, ruleName, onClearRule, onOpenApprova
       )}
       {!(runs.error && !rows) && (
         <GridCard
-          toolbar={<GridToolbar count={rows ? <><b>{rows.length.toLocaleString('en-GB')}{runs.hasMore ? '+' : ''}</b> {rows.length === 1 ? 'run' : 'runs'} · newest first</> : '—'} />}
+          toolbar={(
+            <GridToolbar count={rows ? <><b>{rows.length.toLocaleString('en-GB')}{runs.hasMore ? '+' : ''}</b> {rows.length === 1 ? 'run' : 'runs'}</> : '—'} wrap>
+              {RUN_CHIPS.map((c) => (
+                <FilterChip key={c.key} pressed={chip === c.key} onClick={() => setChip(c.key)}>{c.label}</FilterChip>
+              ))}
+              {ruleId && (
+                <FilterChip pressed onClick={onClearRule} aria-label={`Show every rule, not only ${ruleName ?? 'this rule'}`}>
+                  Rule: {ruleName ?? 'a deleted rule'} <X size={12} aria-hidden />
+                </FilterChip>
+              )}
+              <span className={s.toolbarEnd}>Newest first</span>
+            </GridToolbar>
+          )}
           footer={rows && rows.length > 0 ? (
             <div className={s.pager}>
               <span>{runs.hasMore ? `The newest ${rows.length.toLocaleString('en-GB')} runs` : `All ${rows.length.toLocaleString('en-GB')} runs`}</span>
@@ -120,7 +117,7 @@ export default function RunsPanel({ ruleId, ruleName, onClearRule, onOpenApprova
       )}
       <p className={s.note}>
         <Info size={14} aria-hidden className={s.noteIcon} />
-        <span>{RUNS_NOTE_LEAD} <Link href="/bulk-operations/history">History › Runs</Link> too.</span>
+        <span>{RUNS_NOTE_LEAD} <Button asChild variant="link" size="sm" inline><Link href="/bulk-operations/history">History › Runs</Link></Button> too.</span>
       </p>
     </>
   )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  PRICE_APPROVE_HELD, PRICE_RULE_HELD, approvalBulk, approvalCause, approvalFirstChange, approvalProducts, automationSubtitle, changeWords,
+  ruleDeleteQuestion, PRICE_APPROVE_HELD, PRICE_RULE_HELD, approvalBulk, approvalCause, approvalFirstChange, approvalProducts, automationSubtitle, changeWords,
   conditionWords, expiresWords, ruleBulk, runResult, tabOf, thenWords, tookWords, triggerWords, turnOnHeld, type ApprovalRow, type RuleRow,
 } from './automationModel'
 
@@ -87,5 +87,16 @@ describe('an approval row', () => {
     expect(expiresWords(a.expiresAt, now)).toEqual({ words: 'Expires in 3 h', soon: true })
     expect(expiresWords(a.expiresAt, new Date('2026-12-09T11:00:00Z').getTime()).soon).toBe(false)
     expect(approvalProducts({ actionPlan: [{ type: 'notify' }] })).toBeNull()
+  })
+})
+
+describe('the delete question', () => {
+  it('says what goes, in the right number, with an honest lossy reversal and a tick', () => {
+    const one = ruleDeleteQuestion([{ name: 'A' }])
+    expect(one).toMatchObject({ title: 'Delete “A”?', confirmLabel: 'Delete', reversal: { fidelity: 'lossy' } })
+    expect(one.consequences[1]).toMatch(/^Its runs/)
+    const two = ruleDeleteQuestion([{ name: 'A' }, { name: 'B' }])
+    expect(two).toMatchObject({ title: 'Delete 2 rules?', confirmLabel: 'Delete 2', acknowledge: 'I understand their runs are removed with them' })
+    expect(two.consequences[1]).toMatch(/^Their runs/)
   })
 })

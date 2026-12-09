@@ -57,7 +57,7 @@ export default function RulesPanel({ rules, canPrice, onShowRuns }: RulesPanelPr
   const remove = useCallback(async (rows: readonly RuleRow[]) => {
     if (rows.length === 0) return
     const q = ruleDeleteQuestion(rows)
-    const ok = await confirm.ask({ level: 'confirm', title: q.title, reach: 'local-destructive', consequences: q.consequences, confirmLabel: q.confirmLabel })
+    const ok = await confirm.ask({ level: 'confirm', title: q.title, reach: 'local-destructive', consequences: q.consequences, confirmLabel: q.confirmLabel, reversal: q.reversal, acknowledge: q.acknowledge })
     if (!ok) return
     setBusy(new Set(rows.map((r) => r.id)))
     const { done, failed } = await deleteRules(rows.map((r) => r.id))

@@ -43,12 +43,6 @@
   color: var(--nds-text-2);
 }
 
-.toolbarNote {
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
-  white-space: nowrap;
-}
-
 /* The card's footer strip: how many are shown, and Show more. */
 .pager {
   display: flex;
@@ -166,4 +160,12 @@
   padding-inline-start: var(--nds-space-20);
   font-size: var(--nds-font-size-sm-plus);
   color: var(--nds-text-2);
+}
+
+/* A note at the right end of a card's toolbar ("Newest first", "Refreshes every 30 s"). */
+.toolbarEnd {
+  margin-inline-start: auto;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+  white-space: nowrap;
 }
