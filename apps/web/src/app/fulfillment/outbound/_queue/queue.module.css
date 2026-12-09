@@ -1,0 +1,31 @@
+/*
+ * Outbound › Ship queue — layout only (the parts are the design system's). The frame's grid slot is full width
+ * (`outbound-shell.module.css` `.grid`, Owner D15); the band above stays pinned while the page scrolls (D16). Above the
+ * grid: the banners, the tabs, the ship-by tiles and the filter bar, at the band's 16 px inner edge, 10 px apart. The
+ * DS grid card below runs edge to edge, as the design system draws it.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+/* The create-results pop-up: one line per order that got no shipment. */
+.errors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  margin: 0;
+  padding-inline-start: var(--nds-space-16);
+}
