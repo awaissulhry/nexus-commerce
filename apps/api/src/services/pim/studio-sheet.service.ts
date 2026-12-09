@@ -525,6 +525,12 @@ export interface GetStudioSheetInput {
   /** Fill the Mode / Qty / Buffer and ASIN cells (one Matrix read of the family). Only the sheet a person sees asks for
    * them; readiness, import previews, transfers and other internal reads skip the extra read (the columns still come). */
   stockCells?: boolean
+  /**
+   * Bulk Operations (D3) — keep the Nexus catalog status (`Product.status`) column on the Shared scope. The studio drops
+   * it there (each channel scope has its own Status); the bulk page edits it, through the same row writer,
+   * and the stamp door re-reads it to check a Status edit (`sheet-stamp-door.ts`).
+   */
+  catalogStatus?: boolean
 }
 
 export class UnknownProductError extends Error {
@@ -1074,11 +1080,6 @@ export async function getStudioSheet(input: GetStudioSheetInput): Promise<Studio
 export interface StudioFamiliesInput extends Omit<GetStudioSheetInput, 'productId'> {
   /** Family ROOT ids, in the order the families come back (resolve a child to its parent first). An unknown or deleted id is not read (`missingRootIds`). */
   rootIds: readonly string[]
-  /**
-   * Bulk Operations (D3) — keep the Nexus catalog status (`Product.status`) column on the Shared scope. The studio drops
-   * it there (each channel scope has its own Status); the bulk page edits it, through the same row writer.
-   */
-  catalogStatus?: boolean
 }
 
 /** One family of a many-family read: its header, its listing groups (channel scope) and its rows (root first, as the studio). */

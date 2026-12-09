@@ -104,16 +104,28 @@ it('a base price whose row moved for ANOTHER field still takes the new price (th
   expect(Number((await product(a)).basePrice)).toBe(41.99)
 })
 
-it('a status another writer moved after the read is refused and keeps their status', async () => {
+/** The bulk page's own read of one family, which keeps the catalog Status column (the studio's drops it). */
+const bulkPageSheet = async (rootId: string) => {
+  const read = await scoped(() => readStudioFamilies({ rootIds: [rootId], scope: 'master', market: 'IT', locale: 'it', catalogStatus: true }))
+  return { rows: read.families.flatMap((f) => f.rows) } as unknown as Awaited<ReturnType<typeof sharedSheet>>
+}
+
+it('a status another writer moved after the read is refused, keeps their status and names it', async () => {
   const [a] = await standalone()
-  // The bulk page's own read keeps the catalog Status column (the studio's drops it): the stamp comes from there.
-  const read = await scoped(() => readStudioFamilies({ rootIds: [a], scope: 'master', market: 'IT', locale: 'it', catalogStatus: true }))
-  const sheet = { rows: read.families.flatMap((f) => f.rows) } as unknown as Awaited<ReturnType<typeof sharedSheet>>
+  const sheet = await bulkPageSheet(a)
   await otherPerson({ changes: [{ id: a, field: 'status', value: 'INACTIVE' }], marketplaceContexts: SHARED_IT, expectedVersion: 1 } as never)
   const answer = await save({ changes: [stamped(sheet, a, 'status', 'DRAFT')], marketplaceContexts: SHARED_IT, expectedVersion: 1 } as never)
   expect(answer.status).toBe(409)
-  // Refused, their status kept. The door re-reads the product with the studio's read, which leaves the catalog Status
-  // out, so it cannot name the status as it is now (`current.status` is null): the page says "changed since you opened this".
-  expect(answer.body).toMatchObject({ code: 'VERSION_CONFLICT', current: { status: null } })
+  // BULK-1c: the door re-reads the catalog Status column, so it names the status as it is now.
+  expect(answer.body).toMatchObject({ code: 'VERSION_CONFLICT', current: { status: { value: 'INACTIVE' } } })
   expect(await product(a)).toMatchObject({ status: 'INACTIVE' })
+})
+
+it('a status whose row moved for ANOTHER field still saves (the stamp holds)', async () => {
+  const [a] = await standalone()
+  const sheet = await bulkPageSheet(a)
+  await otherPerson({ changes: [{ id: a, field: 'brand', value: 'Brand X' }], marketplaceContexts: SHARED_IT, expectedVersion: 1 } as never)
+  const answer = await save({ changes: [stamped(sheet, a, 'status', 'DRAFT')], marketplaceContexts: SHARED_IT, expectedVersion: 1 } as never)
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+  expect(await product(a)).toMatchObject({ status: 'DRAFT', brand: 'Brand X' })
 })
