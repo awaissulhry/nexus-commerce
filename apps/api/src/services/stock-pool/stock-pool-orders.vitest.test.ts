@@ -324,7 +324,11 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     const r1 = await returnRow(1)
     expect((await restock(r1)).statusCode).toBe(200)
     expect(await shelves()).toMatchObject({ aMain: [6, 0, 6], bJacket: [3, 1, 2] })
-    expect((await restock(r1)).statusCode).toBe(200) // the same return twice: once
+    // The same return twice: once. Since stock fix #2 (#3103) the second restock is refused (409 ALREADY_RESTOCKED)
+    // instead of answering 200 with nothing booked; either way the units go back once.
+    const again = await restock(r1)
+    expect(again.statusCode).toBe(409)
+    expect(again.json()).toMatchObject({ code: 'ALREADY_RESTOCKED' })
     expect(await shelves()).toMatchObject({ aMain: [6, 0, 6] })
     const r2 = await returnRow(2) // the order took 2; 1 is back already
     expect((await restock(r2)).statusCode).toBe(200)
