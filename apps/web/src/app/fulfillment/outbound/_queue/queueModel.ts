@@ -305,11 +305,11 @@ export const SHIP_QUEUE_CSV_COLUMNS: ReadonlyArray<{ header: string; value: (o: 
 /**
  * Which carrier onboarding banner shows above the grid. `carrierConnected`: an active row in `GET /api/fulfillment/carriers`
  * (Sendcloud-type carriers only); `amazonConnected`: an active AMAZON account in `GET /api/connections`, which Amazon Buy
- * Shipping buys labels through (it is not a Carrier row). `null` = the read failed or has not answered: say nothing rather
- * than something that may be untrue.
+ * Shipping buys labels through (it is not a Carrier row). Carrier read failed (`null`) → no banner. Amazon read failed or
+ * refused (`null`, e.g. no 'Manage integrations') → the plain onboarding banner, so nobody loses it.
  */
 export type CarrierBanner = 'none' | 'no-carrier' | 'no-sendcloud-amazon-ok'
 export function carrierBanner(carrierConnected: boolean | null, amazonConnected: boolean | null): CarrierBanner {
-  if (carrierConnected !== false || amazonConnected === null) return 'none'
-  return amazonConnected ? 'no-sendcloud-amazon-ok' : 'no-carrier'
+  if (carrierConnected !== false) return 'none'
+  return amazonConnected === true ? 'no-sendcloud-amazon-ok' : 'no-carrier'
 }

@@ -130,10 +130,13 @@ describe('carrierBanner', () => {
     expect(carrierBanner(true, false)).toBe('none')
     expect(carrierBanner(true, null)).toBe('none')
   })
-  it('says nothing when either read failed or has not answered', () => {
+  it('says nothing when the carrier read failed or has not answered', () => {
     expect(carrierBanner(null, true)).toBe('none')
     expect(carrierBanner(null, false)).toBe('none')
-    expect(carrierBanner(false, null)).toBe('none')
+    expect(carrierBanner(null, null)).toBe('none')
+  })
+  it('no carrier and the Amazon read failed or was refused: the plain onboarding banner', () => {
+    expect(carrierBanner(false, null)).toBe('no-carrier')
   })
   it('no carrier: Amazon Buy Shipping still works when Amazon is connected, else the onboarding banner', () => {
     expect(carrierBanner(false, true)).toBe('no-sendcloud-amazon-ok')
