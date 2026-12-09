@@ -4,9 +4,10 @@ export interface SummaryLevel {
 }
 
 /**
- * Pure: roll StockLevel rows into the FBA / FBM / total split the products
- * grid shows. FBM = the sum of every location that isn't AMAZON_FBA, matching
- * GET /api/products' own aggregation.
+ * Pure: roll StockLevel rows into the FBA / FBM / total split the stock and products grids show.
+ * W1-9 (Owner D2, 2026-12-09): FBM = own WAREHOUSE locations only, everywhere (the FBM cell's compare-and-swap base
+ * included). Channel mirrors (SHOPIFY_LOCATION, CHANNEL_RESERVED) are the channel's number and are in neither;
+ * before, FBM was "every location that isn't AMAZON_FBA". totalStock = FBA + FBM.
  */
 export function summarizeProductStock(levels: SummaryLevel[]): {
   fbaStock: number
@@ -17,7 +18,7 @@ export function summarizeProductStock(levels: SummaryLevel[]): {
   let fbm = 0
   for (const l of levels) {
     if (l.locationType === 'AMAZON_FBA') fba += l.quantity
-    else fbm += l.quantity
+    else if (l.locationType === 'WAREHOUSE') fbm += l.quantity
   }
   return { fbaStock: fba, fbmStock: fbm, totalStock: fba + fbm }
 }

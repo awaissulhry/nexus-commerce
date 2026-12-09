@@ -868,8 +868,8 @@ const productsRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // M.3 — PATCH /api/products/:id/fbm-stock
-  // Inline FBM stock adjustment from the Stock page. Body: { value, expected } — the new absolute total across all
-  // non-FBA buckets and the total the person saw — or { change }, a signed delta. The read, the expected-base check
+  // Inline FBM stock adjustment from the Stock page. Body: { value, expected } — the new absolute total across the
+  // own WAREHOUSE buckets (FBM, W1-9) and the total the person saw — or { change }, a signed delta. The read, the expected-base check
   // (a sale since the person read the number refuses the save, 409 STALE_ON_HAND with the current numbers) and the
   // movement run under the stock lock in setFbmOnHand. FBA stock is untouched.
   //

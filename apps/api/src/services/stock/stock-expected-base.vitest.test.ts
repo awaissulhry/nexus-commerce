@@ -60,7 +60,7 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const db = () => database.client
 
 type Json = any
-const ids = { main: '', second: '', fba: '', shop: '', editor: '', fbm: '', parent: '', child: '', other: '', ebay: '', pinned: '', grand: '', mid: '', leaf: '', broken: '' }
+const ids = { main: '', second: '', fba: '', shop: '', editor: '', fbm: '', parent: '', child: '', other: '', ebay: '', pinned: '', grand: '', mid: '', leaf: '', broken: '', mirror: '', mirrorOnly: '' }
 let app: FastifyInstance
 
 async function send(method: 'POST', url: string, payload?: unknown): Promise<{ status: number; body: Json }> {
@@ -94,7 +94,12 @@ beforeAll(async () => {
     ids.mid = (await d.product.create({ data: { sku: 'TEST-SKU-EB-MID', name: 'Test family middle', basePrice: '10.00', isParent: true, parentId: ids.grand } as never })).id
     ids.leaf = (await d.product.create({ data: { sku: 'TEST-SKU-EB-LEAF', name: 'Test family bottom', basePrice: '10.00', parentId: ids.mid } as never })).id
     ids.broken = (await d.product.create({ data: { sku: 'TEST-SKU-EB-BROKEN', name: 'Test level that fails', basePrice: '10.00' } })).id
+    // W1-9: a product with a Shopify mirror beside its warehouse, and one stocked only at the Shopify mirror.
+    ids.mirror = (await d.product.create({ data: { sku: 'TEST-SKU-EB-MIRROR', name: 'Test warehouse and Shopify', basePrice: '10.00' } })).id
+    ids.mirrorOnly = (await d.product.create({ data: { sku: 'TEST-SKU-EB-MIRRONLY', name: 'Test Shopify only', basePrice: '10.00' } })).id
     const levels: Array<[string, string, number, number]> = [
+      [ids.mirror, ids.main, 6, 1], [ids.mirror, ids.shop, 3, 0],
+      [ids.mirrorOnly, ids.shop, 5, 0],
       [ids.editor, ids.main, 10, 0],
       [ids.fbm, ids.main, 6, 0], [ids.fbm, ids.second, 4, 0], [ids.fbm, ids.fba, 7, 0],
       [ids.child, ids.main, 10, 2], [ids.child, ids.second, 3, 0], [ids.child, ids.fba, 5, 0], [ids.child, ids.shop, 4, 0],
@@ -196,6 +201,26 @@ describe('the Stock page FBM cell: the non-FBA total the person saw', () => {
     expect(again).toEqual({ noChange: true, movement: null, fbaStock: 7, fbmStock: 12 })
     expect((await movements(ids.fbm)).length).toBe(before + 1)
     expect(await qty(ids.fbm, ids.fba)).toBe(7)
+  })
+
+  it('W1-9 (Owner D2): FBM = own warehouse. A product with a Shopify mirror saves on the number the cell shows; the mirror is untouched', async () => {
+    const { setFbmOnHand } = await import('./location-adjust.service.js')
+    // The stock page shows FBM 6 (the warehouse), not 9 (warehouse + Shopify 3).
+    const page = await app.inject({ method: 'GET', url: '/api/stock/products?search=TEST-SKU-EB-MIRROR&pageSize=50' })
+    const row = (page.json().items as Json[]).find((r) => r.id === ids.mirror)
+    expect(row).toMatchObject({ fbaStock: 0, fbmStock: 6 })
+    // Saved on the number shown. Before, the base was 9 and this save was refused STALE_ON_HAND (409).
+    const saved = await inside(() => setFbmOnHand({ productId: ids.mirror, value: 8, expected: row.fbmStock, reason: 'MANUAL_ADJUSTMENT', actor: 'fbm-inline' }))
+    expect(saved).toMatchObject({ noChange: false, fbaStock: 0, fbmStock: 8, movement: { change: 2 } })
+    expect([await qty(ids.mirror, ids.main), await qty(ids.mirror, ids.shop)]).toEqual([8, 3])
+  })
+
+  it('W1-9: a product stocked only at a Shopify mirror has no FBM bucket; nothing is written to the mirror', async () => {
+    const { setFbmOnHand } = await import('./location-adjust.service.js')
+    const refused = await inside(() => setFbmOnHand({ productId: ids.mirrorOnly, value: 7, expected: 0, reason: 'MANUAL_ADJUSTMENT', actor: 'fbm-inline' })).catch((e) => e)
+    expect(refused).toMatchObject({ code: 'NO_FBM_BUCKET' })
+    expect(await qty(ids.mirrorOnly, ids.shop)).toBe(5)
+    expect(await movements(ids.mirrorOnly)).toEqual([])
   })
 })
 
