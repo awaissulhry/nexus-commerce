@@ -44,6 +44,7 @@ import { runCredentialsRotate, runCredentialsStatus, runCredentialsPreflight } f
 import { runSyncDriftDetection } from './sync-drift-detection.job.js'
 import { runStockPushHeal } from './stock-push-heal.job.js'
 import { runAutoPoCronOnce } from './auto-po-replenishment.job.js'
+import { runSalesAggregateRefreshOnce } from './sales-aggregate-refresh.job.js'
 import { runYesterdayIngest as runSalesReportIngest } from './sales-report-ingest.job.js'
 import { runForecastTick } from './forecast.job.js'
 import { runForecastAccuracyCronOnce } from './forecast-accuracy.job.js'
@@ -207,6 +208,7 @@ export const CRON_REGISTRY: Record<string, () => Promise<unknown>> = {
   'sync-drift-detection': () => runSyncDriftDetection(),
   'stock-push-heal': () => runStockPushHeal(),
   'auto-po': () => runAutoPoCronOnce(),
+  'sales-aggregate-refresh': () => runSalesAggregateRefreshOnce(),
   'sales-report-ingest': () => runSalesReportIngest(),
   forecast: () => runForecastTick(),
   'forecast-accuracy': () => runForecastAccuracyCronOnce(),

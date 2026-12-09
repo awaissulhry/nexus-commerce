@@ -155,6 +155,7 @@ export const CRON_JOBS = {
   stockoutDetector: { jobName: 'stockout-detector', module: 'jobs/stockout-detector.job' },
   fbaRestock: { jobName: 'fba-restock-ingestion', module: 'jobs/fba-restock-ingestion.job' },
   autoPo: { jobName: 'auto-po', module: 'jobs/auto-po-replenishment.job' },
+  salesAggregateRefresh: { jobName: 'sales-aggregate-refresh', module: 'jobs/sales-aggregate-refresh.job' },
   forecastAccuracy: { jobName: 'forecast-accuracy', module: 'jobs/forecast-accuracy.job' },
   abcClassification: { jobName: 'abc-classification', module: 'jobs/abc-classification.job' },
   automationRuleEvaluator: { jobName: 'automation-rule-evaluator', module: 'jobs/automation-rule-evaluator.job' },
