@@ -565,8 +565,9 @@ export async function listStockTransfers(q: Record<string, any>) {
     outIds.length === 0
       ? Promise.resolve([])
       : prisma.stockMovement.findMany({
-          where: { id: { in: outIds } },
-          select: { id: true, createdAt: true, actor: true, change: true },
+          // Before W2-5 the IN row pointed at its OUT row; since, both point at their StockTransfer.
+          where: { OR: [{ id: { in: outIds } }, { reason: 'TRANSFER_OUT' as any, referenceType: 'StockTransfer', referenceId: { in: outIds } }] },
+          select: { id: true, createdAt: true, actor: true, change: true, productId: true, referenceId: true },
         }),
     prisma.product.findMany({
       where: { id: { in: productIds } },
@@ -575,14 +576,15 @@ export async function listStockTransfers(q: Record<string, any>) {
     }),
   ])
   const outById = new Map(outRows.map((r) => [r.id, r]))
+  const outByTransfer = new Map(outRows.filter((r) => r.referenceId).map((r) => [`${r.referenceId}\u0000${r.productId}`, r]))
   const productById = new Map(products.map((p) => [p.id, p]))
 
   const transfers = inRows.map((r) => {
-    const sibling = r.referenceId ? outById.get(r.referenceId) : null
+    const sibling = r.referenceId ? outById.get(r.referenceId) ?? outByTransfer.get(`${r.referenceId}\u0000${r.productId}`) : null
     const p = productById.get(r.productId)
     return {
       id: r.id,
-      siblingOutId: r.referenceId ?? null,
+      siblingOutId: sibling?.id ?? null,
       quantity: r.change,
       createdAt: r.createdAt,
       startedAt: sibling?.createdAt ?? r.createdAt,

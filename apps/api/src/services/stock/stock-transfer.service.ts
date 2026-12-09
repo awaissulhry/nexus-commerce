@@ -168,7 +168,7 @@ export async function listTransfers(opts: { status?: TransferStatus[]; locationI
 
 // ── create and edit (DRAFT) ───────────────────────────────────────────────────────────────────────────────────────
 
-/** The next number of the business's series, TR-000001 onward (zero-padded, so the text order is the number order). */
+/** The next number of the business's series, TR-000001 onward (zero-padded, so the text order is the number order). Also used by instant moves (instant-transfer.ts). */
 export async function nextNumber(tx: Prisma.TransactionClient) {
   const last = await tx.stockTransfer.findFirst({ where: { number: { startsWith: 'TR-' } }, orderBy: { number: 'desc' }, select: { number: true } })
   const n = last ? Number.parseInt(last.number.slice(3), 10) : 0

@@ -10,6 +10,10 @@
  * server the suite SKIPS with that reason; it never pretends to have measured anything.
  *
  * Every arm checks the product's units against the ledger: on hand (both warehouses) + units sold = the start.
+ *
+ * Stock W2-5 — every move also writes ONE RECEIVED StockTransfer in the same transaction, both movements pointing at it;
+ * a failed move writes none; concurrent moves (one product, and many products at once) write exactly one each, with
+ * distinct numbers of the one series.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
@@ -113,6 +117,15 @@ describe.skipIf(!serverUrl)(`08 S2 — a transfer racing sales (needs ${CONCURRE
   const transfer = (productId: string, toLocationId: string, quantity = 1) =>
     inBusiness(() => levels.transferStock({ productId, fromLocationId: loc.a, toLocationId, quantity }))
 
+  /** The RECEIVED transfers of a product's moves, each with its line and how many movements point at it. */
+  const transfersOf = (productId: string) => q<{ id: string; number: string; status: string; quantity: number; shipped: number; received: number; linked: number }>(
+    `SELECT t.id, t.number, t.status::text AS status, l.quantity, l."quantityShipped" AS shipped, l."quantityReceived" AS received,
+            (SELECT COUNT(*) FROM "StockMovement" m WHERE m."referenceType" = 'StockTransfer' AND m."referenceId" = t.id AND m."productId" = $1)::int AS linked
+       FROM "StockTransfer" t JOIN "StockTransferLine" l ON l."transferId" = t.id
+      WHERE l."productId" = $1 ORDER BY t.number`,
+    [productId],
+  )
+
   it('CONTROL — a transfer then a sale, one after the other: the harness counts right', async () => {
     const p = await seedProduct(10)
     await transfer(p, loc.b, 3)
@@ -128,6 +141,10 @@ describe.skipIf(!serverUrl)(`08 S2 — a transfer racing sales (needs ${CONCURRE
     expect(watched.readings).toBeGreaterThan(0)
     expect(watched.missing).toEqual([])
     expect(await snapshot(p)).toEqual({ a: 30 - 12 - 8, b: 12, sold: 8 })
+    // W2-5 — 12 moves, 12 RECEIVED transfers, each with its two movements.
+    const written = await transfersOf(p)
+    expect(written).toHaveLength(12)
+    for (const t of written) expect(t).toMatchObject({ status: 'RECEIVED', quantity: 1, shipped: 1, received: 1, linked: 2 })
   }, 120_000)
 
   it('T2 — transfers whose arriving side fails, racing sales: the source loses only what was sold', async () => {
@@ -143,6 +160,7 @@ describe.skipIf(!serverUrl)(`08 S2 — a transfer racing sales (needs ${CONCURRE
     expect(failed).toBe(6)
     expect(await snapshot(p)).toEqual({ a: 15, b: 0, sold: 5 })
     expect(await q(`SELECT 1 FROM "StockMovement" WHERE "productId" = $1 AND reason IN ('TRANSFER_OUT', 'TRANSFER_IN')`, [p])).toEqual([])
+    expect(await transfersOf(p)).toEqual([])
   }, 120_000)
 
   it('T3 — a transfer of the last 5 units and 5 sales at the same moment: every unit is counted once, none below zero', async () => {
@@ -158,5 +176,32 @@ describe.skipIf(!serverUrl)(`08 S2 — a transfer racing sales (needs ${CONCURRE
     expect(after.b).toBe(transferred ? 5 : 0)
     // The transfer and the sales serialise on the product: whichever wins, the other side's refusals are shortfalls.
     for (const r of results) if (r.status === 'rejected') expect(String((r.reason as Error).message)).toMatch(/negative|insufficient/i)
+    expect(await transfersOf(p)).toHaveLength(transferred ? 1 : 0)
   }, 60_000)
+
+  it('T4 (W2-5) — 16 moves at the same moment, 8 of one product and 1 each of 8 others: exactly one transfer per move, numbers distinct', async () => {
+    const shared = await seedProduct(8)
+    const others = await Promise.all(Array.from({ length: 8 }, () => seedProduct(3)))
+    const results = await Promise.allSettled([
+      ...Array.from({ length: 8 }, () => transfer(shared, loc.b)),
+      ...others.map((p) => transfer(p, loc.b, 2)),
+    ])
+    expect(results.filter((r) => r.status === 'rejected').map((r) => String((r as PromiseRejectedResult).reason))).toEqual([])
+    const ids = results.map((r) => (r as PromiseFulfilledResult<{ transferId: string }>).value.transferId)
+    expect(new Set(ids).size).toBe(16)
+
+    const onShared = await transfersOf(shared)
+    expect(onShared).toHaveLength(8)
+    for (const t of onShared) expect(t).toMatchObject({ status: 'RECEIVED', quantity: 1, linked: 2 })
+    expect(await snapshot(shared)).toEqual({ a: 0, b: 8, sold: 0 })
+    const all = [...onShared]
+    for (const p of others) {
+      const ts = await transfersOf(p)
+      expect(ts).toHaveLength(1)
+      expect(ts[0]).toMatchObject({ status: 'RECEIVED', quantity: 2, shipped: 2, received: 2, linked: 2 })
+      all.push(ts[0]!)
+    }
+    expect(new Set(all.map((t) => t.number)).size).toBe(16)
+    expect(new Set(all.map((t) => t.id))).toEqual(new Set(ids))
+  }, 120_000)
 })
