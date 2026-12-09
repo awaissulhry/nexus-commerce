@@ -1,0 +1,261 @@
+/**
+ * Outbound T10 — Tracking to channels API.
+ *  - The list: upload rows with their order and shipment, filters (status, channel, date, search), server paging, and
+ *    counts per status under the same filters (without the status) plus `missing`.
+ *  - Missing: shipments that left (SHIPPED / IN_TRANSIT / DELIVERED) with a tracking number, on a channel the job
+ *    serves, not shipped by Amazon, not in the bin, with no upload row for their channel.
+ *  - Retry: FAILED / DEAD_LETTER → PENDING, due now, attempts from 0; every other status is skipped. It only queues:
+ *    the gateway and every channel pushback stay untouched (the paced job sends; hard rule 4).
+ *  - Send missing: one PENDING row per shipment through the one writer; a second press adds none.
+ *  - Both POSTs need a signed-in user (403, nothing changes) and write an audit row naming them.
+ *
+ * Real SQL (PGlite with the production schema) and the real route plugin; fake ids only.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import Fastify, { type FastifyInstance } from 'fastify'
+import { formulaDatabase } from '../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../db.js', () => ({
+  default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }),
+}))
+vi.mock('../lib/queue.js', () => {
+  const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
+  return {
+    addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() },
+    getQueueStats: vi.fn(async () => ({})), initializeQueue: vi.fn(async () => true), closeQueue: vi.fn(async () => {}),
+    getRedisRuntimeStatus: () => ({ configured: false, status: 'disabled' }),
+    resolveRedisTarget: vi.fn(), resetEnqueueCircuitForTests: vi.fn(),
+    redis: { connection: null },
+  }
+})
+// Every door to a channel, as spies: none may be reached by these routes.
+const channel = vi.hoisted(() => ({
+  gatewayCall: vi.fn(), gatewayFetch: vi.fn(), amazonSubmit: vi.fn(), ebaySubmit: vi.fn(), shopifyFulfil: vi.fn(), etsyWriter: vi.fn(),
+}))
+vi.mock('../services/gateway/gateway.js', async (original) => ({
+  ...(await original<object>()), gatewayCall: channel.gatewayCall, gatewayFetch: channel.gatewayFetch,
+}))
+vi.mock('../services/amazon-pushback/index.js', async (original) => ({ ...(await original<object>()), submitShippingConfirmation: channel.amazonSubmit }))
+vi.mock('../services/ebay-pushback/index.js', async (original) => ({ ...(await original<object>()), submitShippingFulfillment: channel.ebaySubmit }))
+vi.mock('../services/shopify/order-actions.service.js', async (original) => ({ ...(await original<object>()), fulfilShopifyOrder: channel.shopifyFulfil }))
+vi.mock('../services/etsy/write-client.js', async (original) => ({ ...(await original<object>()), etsyWriter: channel.etsyWriter }))
+
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
+const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+const USER = 'test-user-tracking'
+let signedIn: string | null = USER
+const DAY = 86_400_000
+
+async function order(key: string, data: Record<string, unknown> = {}) {
+  await database.client.order.create({
+    data: {
+      id: `test-order-${key}`, channel: 'EBAY', channelOrderId: `TEST-T10-${key}`, marketplace: 'IT', status: 'SHIPPED', currencyCode: 'EUR',
+      totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: { city: 'Testville' },
+      fulfillmentMethod: 'MFN', ...data,
+    } as never,
+  })
+}
+async function shipment(key: string, data: Record<string, unknown> = {}) {
+  await database.client.shipment.create({
+    data: {
+      id: `test-ship-${key}`, orderId: `test-order-${key}`, carrierCode: 'SENDCLOUD', status: 'SHIPPED', shippedAt: new Date(Date.now() - DAY),
+      trackingNumber: `TEST-TRACK-${key}`, ...data,
+    } as never,
+  })
+}
+async function upload(key: string, channelName: string, data: Record<string, unknown> = {}) {
+  await database.client.trackingMessageLog.create({
+    data: { id: `test-log-${key}`, shipmentId: `test-ship-${key}`, channel: channelName, marketplace: 'IT', status: 'PENDING', requestPayload: {}, ...data } as never,
+  })
+}
+
+describe('Outbound T10 — Tracking to channels API', () => {
+  let app: FastifyInstance
+  const get = async (url: string) => {
+    const response = await app.inject({ method: 'GET', url: `/api/fulfillment/outbound/tracking-uploads${url}` })
+    expect(response.statusCode, response.body).toBe(200)
+    return JSON.parse(response.body)
+  }
+  const post = async (url: string, payload: unknown) => {
+    const response = await app.inject({ method: 'POST', url: `/api/fulfillment/outbound/tracking-uploads/${url}`, payload: payload as object })
+    return { status: response.statusCode, body: JSON.parse(response.body) }
+  }
+  const log = (id: string) => inside(() => database.client.trackingMessageLog.findUnique({ where: { id } }))
+  const logsOf = (shipmentId: string) => inside(() => database.client.trackingMessageLog.findMany({ where: { shipmentId } }))
+  const audits = (entityId: string) => inside(() => database.client.auditLog.findMany({ where: { entityId }, orderBy: { createdAt: 'asc' } }))
+
+  beforeAll(async () => {
+    database = await formulaDatabase()
+    await inside(async () => {
+      // Upload rows, one per status.
+      for (const [key, status, channelName, extra] of [
+        ['pending', 'PENDING', 'EBAY', {}],
+        ['flight', 'IN_FLIGHT', 'EBAY', {}],
+        ['failed', 'FAILED', 'AMAZON', { attemptCount: 3, nextAttemptAt: new Date(Date.now() + 3_600_000), lastError: 'Test refusal', lastErrorCode: 'TEST_CODE' }],
+        ['dead', 'DEAD_LETTER', 'SHOPIFY', { attemptCount: 8, nextAttemptAt: null, lastError: 'Test dead', lastErrorCode: 'TEST_DEAD' }],
+        ['sent', 'SUCCESS', 'ETSY', { attemptCount: 1 }],
+        ['old', 'SUCCESS', 'EBAY', { createdAt: new Date(Date.now() - 60 * DAY) }],
+      ] as const) {
+        await order(key, { channel: channelName })
+        await shipment(key)
+        await upload(key, channelName, { status, ...extra })
+      }
+      // Missing: left with tracking, no row for its channel.
+      await order('miss-ebay'); await shipment('miss-ebay', { status: 'IN_TRANSIT' })
+      await order('miss-shop', { channel: 'SHOPIFY', fulfillmentMethod: null }); await shipment('miss-shop', { status: 'DELIVERED' })
+      // Not missing: no tracking, not left, binned, Amazon ships, a channel the job cannot serve, older than the window.
+      await order('no-track'); await shipment('no-track', { trackingNumber: null })
+      await order('not-left'); await shipment('not-left', { status: 'LABEL_PRINTED' })
+      await order('binned'); await shipment('binned', { deletedAt: new Date() })
+      await order('fba', { channel: 'AMAZON', fulfillmentMethod: 'FBA' }); await shipment('fba')
+      await order('woo', { channel: 'WOOCOMMERCE', fulfillmentMethod: null }); await shipment('woo')
+      await order('ancient'); await shipment('ancient', { shippedAt: new Date(Date.now() - 90 * DAY) })
+    })
+    app = Fastify()
+    app.addHook('preHandler', (request, _reply, done) => {
+      if (signedIn) (request as unknown as { authUser: { id: string } }).authUser = { id: signedIn }
+      withWorkspace(business, done)
+    })
+    const { default: trackingUploadsRoutes } = await import('./tracking-uploads.routes.js')
+    await app.register(trackingUploadsRoutes, { prefix: '/api' })
+    await app.ready()
+  }, 180_000)
+
+  beforeEach(() => {
+    signedIn = USER
+    for (const spy of Object.values(channel)) spy.mockClear()
+  })
+
+  afterAll(async () => {
+    await app?.close()
+    await database?.close()
+  })
+
+  it('lists the upload rows with order, tracking and status; counts per status plus missing; newest first', async () => {
+    const r = await get('')
+    expect(r.total).toBe(6)
+    expect(r.counts).toEqual({ pending: 1, inFlight: 1, failed: 1, dead: 1, sent: 2, missing: 2 })
+    expect(r.items.at(-1).id).toBe('test-log-old')
+    expect(r.items.find((i: { id: string }) => i.id === 'test-log-failed')).toMatchObject({
+      shipmentId: 'test-ship-failed', orderId: 'test-order-failed', channelOrderId: 'TEST-T10-failed', channel: 'AMAZON', marketplace: 'IT',
+      status: 'FAILED', attemptCount: 3, maxAttempts: 8, lastError: 'Test refusal', lastErrorCode: 'TEST_CODE', trackingNumber: 'TEST-TRACK-failed',
+      carrierCode: 'SENDCLOUD', sentAt: null,
+    })
+    expect(r.items.find((i: { id: string }) => i.id === 'test-log-sent').sentAt).not.toBeNull()
+    expect(Object.keys(r.mode).sort()).toEqual(['AMAZON', 'EBAY', 'ETSY', 'SHOPIFY'])
+  })
+
+  it('filters by status, channel, date and search; the counts follow every filter but the status', async () => {
+    const failedOrDead = await get('?status=FAILED,DEAD_LETTER')
+    expect(failedOrDead.items.map((i: { id: string }) => i.id).sort()).toEqual(['test-log-dead', 'test-log-failed'])
+    expect(failedOrDead.counts.pending).toBe(1)
+
+    const ebay = await get('?channel=EBAY')
+    expect(ebay.items.map((i: { id: string }) => i.id).sort()).toEqual(['test-log-flight', 'test-log-old', 'test-log-pending'])
+    expect(ebay.counts).toEqual({ pending: 1, inFlight: 1, failed: 0, dead: 0, sent: 1, missing: 1 })
+
+    const recent = await get(`?from=${new Date(Date.now() - 7 * DAY).toISOString()}`)
+    expect(recent.items.map((i: { id: string }) => i.id)).not.toContain('test-log-old')
+    expect(recent.total).toBe(5)
+
+    expect((await get('?search=test-track-DEAD')).items.map((i: { id: string }) => i.id)).toEqual(['test-log-dead'])
+    expect((await get('?search=TEST-T10-sent')).items.map((i: { id: string }) => i.id)).toEqual(['test-log-sent'])
+  })
+
+  it('pages on the server', async () => {
+    const first = await get('?pageSize=4&page=1')
+    const second = await get('?pageSize=4&page=2')
+    expect(first.items).toHaveLength(4)
+    expect(second.items).toHaveLength(2)
+    expect(first.total).toBe(6)
+    expect(new Set([...first.items, ...second.items].map((i: { id: string }) => i.id)).size).toBe(6)
+  })
+
+  it('missing = left with a tracking number, served channel, not Amazon-ships, not binned, no row for its channel', async () => {
+    const r = await get('/missing')
+    expect(r.items.map((i: { shipmentId: string }) => i.shipmentId).sort()).toEqual(['test-ship-miss-ebay', 'test-ship-miss-shop'])
+    expect(r.items.find((i: { shipmentId: string }) => i.shipmentId === 'test-ship-miss-shop')).toMatchObject({
+      channel: 'SHOPIFY', channelOrderId: 'TEST-T10-miss-shop', shipmentStatus: 'DELIVERED', trackingNumber: 'TEST-TRACK-miss-shop',
+    })
+    expect(r.total).toBe(2)
+    // The window is bounded (30 days by default); an older one shows with an earlier `from`.
+    const wide = await get(`/missing?from=${new Date(Date.now() - 120 * DAY).toISOString()}`)
+    expect(wide.items.map((i: { shipmentId: string }) => i.shipmentId)).toContain('test-ship-ancient')
+    const paged = await get('/missing?pageSize=1&page=2')
+    expect(paged.items).toHaveLength(1)
+    expect(paged.total).toBe(2)
+    expect((await get('/missing?channel=SHOPIFY')).items.map((i: { shipmentId: string }) => i.shipmentId)).toEqual(['test-ship-miss-shop'])
+  })
+
+  it('refuses retry and send-missing without a signed-in user (403), and changes nothing', async () => {
+    signedIn = null
+    expect((await post('retry', { ids: ['test-log-failed'] })).status).toBe(403)
+    expect((await post('send-missing', { shipmentIds: ['test-ship-miss-ebay'] })).status).toBe(403)
+    expect((await log('test-log-failed'))?.status).toBe('FAILED')
+    expect(await logsOf('test-ship-miss-ebay')).toHaveLength(0)
+  })
+
+  it('refuses an empty or oversized id list (400)', async () => {
+    expect((await post('retry', { ids: [] })).status).toBe(400)
+    expect((await post('retry', {})).status).toBe(400)
+    expect((await post('retry', { ids: Array.from({ length: 201 }, (_, i) => `test-log-x${i}`) })).status).toBe(400)
+    expect((await post('send-missing', { shipmentIds: [42] })).status).toBe(400)
+  })
+
+  it('retry re-queues FAILED and DEAD_LETTER only (due now, attempts from 0), skips the rest, calls no channel, audits the user', async () => {
+    const before = Date.now()
+    const r = await post('retry', { ids: ['test-log-failed', 'test-log-dead', 'test-log-pending', 'test-log-flight', 'test-log-sent', 'test-log-nope'] })
+    expect(r.status).toBe(200)
+    expect(r.body.requeued).toBe(2)
+    expect(r.body.skipped).toEqual([
+      { id: 'test-log-pending', reason: 'NOT_RETRYABLE_PENDING' },
+      { id: 'test-log-flight', reason: 'NOT_RETRYABLE_IN_FLIGHT' },
+      { id: 'test-log-sent', reason: 'ALREADY_SENT' },
+      { id: 'test-log-nope', reason: 'NOT_FOUND' },
+    ])
+    for (const id of ['test-log-failed', 'test-log-dead']) {
+      const row = await log(id)
+      expect(row).toMatchObject({ status: 'PENDING', attemptCount: 0, maxAttempts: 8 })
+      expect(row!.nextAttemptAt!.getTime()).toBeGreaterThanOrEqual(before - 1000)
+      expect(row!.nextAttemptAt!.getTime()).toBeLessThanOrEqual(Date.now())
+    }
+    expect((await log('test-log-sent'))?.status).toBe('SUCCESS')
+    expect((await audits('test-log-dead')).map((a) => [a.action, a.userId, (a.before as { status: string; attemptCount: number })])).toEqual([
+      ['tracking-upload-retry', USER, expect.objectContaining({ status: 'DEAD_LETTER', attemptCount: 8 })],
+    ])
+    for (const [name, spy] of Object.entries(channel)) expect(spy, name).not.toHaveBeenCalled()
+
+    // A second press finds them PENDING: nothing more changes.
+    const again = await post('retry', { ids: ['test-log-failed'] })
+    expect(again.body).toEqual({ requeued: 0, skipped: [{ id: 'test-log-failed', reason: 'NOT_RETRYABLE_PENDING' }] })
+    expect(await audits('test-log-failed')).toHaveLength(1)
+  })
+
+  it('send-missing queues one PENDING row per missing shipment through the writer; a second press adds none; refusals say why', async () => {
+    const r = await post('send-missing', { shipmentIds: ['test-ship-miss-ebay', 'test-ship-miss-shop', 'test-ship-not-left', 'test-ship-fba', 'test-ship-woo', 'test-ship-binned', 'test-ship-nope'] })
+    expect(r.status).toBe(200)
+    expect(r.body.queued).toBe(2)
+    const by = Object.fromEntries(r.body.results.map((x: { shipmentId: string }) => [x.shipmentId, x]))
+    expect(by['test-ship-miss-ebay']).toMatchObject({ queued: true, logId: expect.any(String) })
+    expect(by['test-ship-not-left']).toEqual({ shipmentId: 'test-ship-not-left', queued: false, reason: 'it has not left yet (LABEL_PRINTED)' })
+    expect(by['test-ship-fba']).toMatchObject({ queued: false, reason: 'Amazon ships this order (FBA or Multi-Channel Fulfilment)' })
+    expect(by['test-ship-woo']).toMatchObject({ queued: false, reason: 'no tracking upload for WOOCOMMERCE yet' })
+    expect(by['test-ship-binned']).toMatchObject({ queued: false, reason: 'no such shipment' })
+    expect(by['test-ship-nope']).toMatchObject({ queued: false, reason: 'no such shipment' })
+
+    expect(await logsOf('test-ship-miss-ebay')).toEqual([
+      expect.objectContaining({ channel: 'EBAY', marketplace: 'IT', status: 'PENDING', requestPayload: expect.objectContaining({ trackingNumber: 'TEST-TRACK-miss-ebay', shipmentId: 'test-ship-miss-ebay', orderId: 'test-order-miss-ebay' }) }),
+    ])
+    expect((await audits('test-ship-miss-ebay')).map((a) => [a.action, a.userId])).toEqual([['tracking-upload-send-missing', USER]])
+
+    const again = await post('send-missing', { shipmentIds: ['test-ship-miss-ebay'] })
+    expect(again.body).toEqual({ queued: 0, results: [{ shipmentId: 'test-ship-miss-ebay', queued: false, reason: 'its tracking upload is already queued or sent' }] })
+    expect(await logsOf('test-ship-miss-ebay')).toHaveLength(1)
+    expect((await get('/missing')).total).toBe(0)
+    for (const [name, spy] of Object.entries(channel)) expect(spy, name).not.toHaveBeenCalled()
+  })
+})

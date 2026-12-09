@@ -2848,6 +2848,7 @@ CREATE TABLE "Order" (
     "latestDeliveryDate" TIMESTAMP(3),
     "fulfillmentLatency" INTEGER,
     "isPrime" BOOLEAN,
+    "shipBySource" TEXT,
     "amazonMetadata" JSONB,
     "ebayMetadata" JSONB,
     "shopifyMetadata" JSONB,

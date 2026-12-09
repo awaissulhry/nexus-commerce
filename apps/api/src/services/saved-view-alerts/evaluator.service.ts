@@ -167,7 +167,7 @@ async function countOutboundPending(
 
   const where: any = {
     status: { in: ['PENDING', 'PROCESSING'] as any[] },
-    shipments: { none: { status: { not: 'CANCELLED' as any } } },
+    shipments: { none: { status: { not: 'CANCELLED' as any }, deletedAt: null } },
   }
   if (channelList.length) where.channel = { in: channelList as any }
 

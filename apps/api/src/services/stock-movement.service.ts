@@ -34,9 +34,13 @@ import { isStillDraftListing } from '@nexus/shared/push-lock'
 // FBA_TRANSFER_OUT stays here on purpose: FBA sales reach Nexus only as the FBA
 // sweep's SYNC_RECONCILIATION, which consumes no layer. Without the consume at the
 // send, units sold through FBA would stay in the layer valuation forever.
+// TRANSIT_LOST (Stock W2-3) IS here: units of a transfer that never arrived and are
+// written off when the transfer closes as lost (stock/stock-transfer.service.ts). They
+// left the shelf at TRANSFER_OUT without COGS, so the write-off is the moment their
+// cost layers are consumed and the COGS booked, as a WRITE_OFF would.
 const CONSUME_REASONS = new Set([
   'ORDER_PLACED', 'ORDER_REFUNDED', 'WRITE_OFF', 'RESERVATION_CONSUMED',
-  'FBA_TRANSFER_OUT',
+  'FBA_TRANSFER_OUT', 'TRANSIT_LOST',
 ])
 // S.20 — reasons that should create a fresh cost layer (a receive
 // event of some kind). RETURN_RESTOCKED uses the original
@@ -222,6 +226,8 @@ type MovementReason =
   | 'RESERVATION_CONSUMED'
   | 'TRANSFER_OUT'
   | 'TRANSFER_IN'
+  // Stock W2-3 — transfer units lost on the way, written off when the transfer closes.
+  | 'TRANSIT_LOST'
   | 'PARENT_PRODUCT_CLEANUP'
   | 'STOCKLEVEL_BACKFILL'
   // CS.1 — channel pushed authoritative stock back; operator
@@ -394,10 +400,11 @@ export class ProtectedLocationError extends Error {
   }
 }
 
-/** The reasons a person chooses (adjust, count, write-off, transfer). */
-export const MANUAL_STOCK_REASONS: ReadonlySet<string> = new Set(['MANUAL_ADJUSTMENT', 'INVENTORY_COUNT', 'WRITE_OFF', 'TRANSFER_OUT', 'TRANSFER_IN'])
+/** The reasons a person chooses (adjust, count, write-off, transfer; a transfer closed as lost, Stock W2-3). */
+export const MANUAL_STOCK_REASONS: ReadonlySet<string> = new Set(['MANUAL_ADJUSTMENT', 'INVENTORY_COUNT', 'WRITE_OFF', 'TRANSFER_OUT', 'TRANSFER_IN', 'TRANSIT_LOST'])
 const MANUAL_REASON_WORDS: Record<string, string> = {
   MANUAL_ADJUSTMENT: 'an adjustment', INVENTORY_COUNT: 'a stock count', WRITE_OFF: 'a write-off', TRANSFER_OUT: 'a transfer', TRANSFER_IN: 'a transfer',
+  TRANSIT_LOST: 'a transfer written off as lost',
 }
 
 /**

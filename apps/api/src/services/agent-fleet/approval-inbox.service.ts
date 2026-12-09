@@ -1235,7 +1235,8 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'buy-shipping-label': ['labels', 'returnLabels', 'modes'],
   'void-shipping-label': ['labels', 'modes'],
   // 07 O9 — each shipment's state, tracking number and how its tracking reaches the channel (live or dry run).
-  'confirm-shipment': ['shipments'],
+  // K5 — and whether the held stock leaves now (NEXUS_SHIP_TAKES_STOCK).
+  'confirm-shipment': ['shipments', 'stock'],
   // 07 O10 — the order's status and total, what the cancel undoes in Nexus, and the channel's live/dry-run mode.
   'cancel-order': ['order', 'inNexus', 'channelCancel'],
   // 07 O12 — returns: the order and its lines (create); each return's starting state and step (update); what each

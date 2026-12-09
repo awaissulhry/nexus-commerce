@@ -34,6 +34,7 @@ import { resolveByShopifyId } from "../services/shopify-locations.service.js";
 // applyStockMovement now lives behind the ChannelStockEvent service
 // (CS.2 — drift threshold + auto-apply / review-needed gating).
 import { logger } from "../utils/logger.js";
+import { mergeShipBy, shopifyShipBy } from "../services/fulfillment/ship-by.js";
 import { matchInboundSku, shopifyVariantListingStore } from "../services/listings/channel-sku-inbound.js";
 import { shopifyOrderIngressGate, type ShopifyOrderEventType, type ShopifyOrderGate } from "../services/shopify/order-ingest-switch.js";
 import { captureBuyerConsentQuietly, handleEmailConsentWebhook, purgeShopifyMarketingConsent, redactShopifyMarketingConsent } from "../services/shopify/marketing-consent.service.js";
@@ -268,6 +269,8 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
   try {
     const status = mapShopifyOrderStatus(order.financial_status, order.fulfillment_status);
     const purchaseDate = order.created_at ? new Date(order.created_at) : new Date();
+    // T13 (decision D5) — our own shop sends no ship-by: purchase + 1 business day, Europe/Rome.
+    const shipBy = shopifyShipBy(purchaseDate);
 
     // Idempotent upsert on (channel, channelOrderId).
     const dbOrder = await prisma.order.upsert({
@@ -300,6 +303,8 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
         customerEmail: order.email ?? '',
         shippingAddress: order.shipping_address ?? {},
         purchaseDate,
+        shipByDate: shipBy.shipByDate,
+        shipBySource: shipBy.shipBySource,
         // R4 — an order created already fulfilled shipped: record when, so a later cancellation or
         // refund gives nothing back (review B4: this path set SHIPPED without a shipped time).
         ...(status === 'SHIPPED' || status === 'DELIVERED' || status === 'PARTIALLY_SHIPPED' ? { shippedAt: order.updated_at ? new Date(order.updated_at) : new Date() } : {}),
@@ -478,7 +483,7 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
           channelOrderId: shopifyOrderId,
         }),
       },
-      select: { id: true, status: true, shopifyMetadata: true },
+      select: { id: true, status: true, shopifyMetadata: true, purchaseDate: true, shipByDate: true, shipBySource: true },
     });
     if (!dbOrder) {
       // Webhook arrived before order/create finished or was missed.
@@ -507,10 +512,15 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
     const newlyShipped = !preserveStatus && newStatus === 'SHIPPED' && dbOrder.status !== 'SHIPPED';
     const newlyCancelled = !preserveStatus && newStatus === 'CANCELLED' && dbOrder.status !== 'CANCELLED';
 
+    // T13 — the business-day rule, kept fresh on every update; never over a CHANNEL date.
+    const shipBy = mergeShipBy(dbOrder, shopifyShipBy(dbOrder.purchaseDate ?? (order.created_at ? new Date(order.created_at) : null)));
+
     await prisma.order.update({
       where: { id: dbOrder.id },
       data: {
         status: newStatus,
+        shipByDate: shipBy.shipByDate,
+        shipBySource: shipBy.shipBySource,
         totalPrice: parseFloat(order.total_price) || 0,
         currencyCode: order.currency ?? undefined,
         shippingAddress: order.shipping_address ?? undefined,

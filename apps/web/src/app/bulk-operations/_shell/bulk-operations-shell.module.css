@@ -1,8 +1,8 @@
 /*
  * The Bulk operations area (layout.tsx → every page in BulkOperationsFrame). AppShell gives this area the edge-to-edge
- * frame (`subheaderShell`), so the page room is set here, from the boards: the band of the subheader on top, then the
- * content with 54 px at the sides and the bottom (26 px on top); a phone has 16 px (Grid-phone board). The bulk sheet
- * has none: it runs full width like the studio's sheet (Owner D15).
+ * frame (`subheaderShell`), so the page room is set by the frame: the DS AreaFrame (`.nds-area-frame-*` in the DS
+ * patterns.css) puts the band of the subheader on top, then the content with 54 px at the sides and the bottom (26 px on
+ * top; 16 px on a phone, Grid-phone board); the bulk sheet has none: it runs full width like the studio's sheet (D15).
  * The area's base size is the DS one, so text a page's own CSS gives no size is not the browser's 16 px.
  */
 .shell {
@@ -15,57 +15,17 @@
   font-size: var(--nds-font-size-base);
 }
 
-/* Until a page of the area renders BulkOperationsFrame (History, Exports, Automation and Schedules, each in its own lane),
-   it keeps exactly the room AppShell gave it before this area owned its frame (`p-3 md:p-6`, a block wrapper). Remove this
-   rule when every page renders the frame. */
-.shell:not(:has(> [data-bo-frame])) {
+/* Until a page of the area renders BulkOperationsFrame (the DS AreaFrame, `[data-area-frame]`: History, Exports,
+   Automation and Schedules, each in its own lane), it keeps exactly the room AppShell gave it before this area owned its
+   frame (`p-3 md:p-6`, a block wrapper). Remove this rule when every page renders the frame. */
+.shell:not(:has(> [data-area-frame])) {
   display: block;
   padding: var(--nds-space-12);
 }
 
 @media (min-width: 768px) {
-  .shell:not(:has(> [data-bo-frame])) {
+  .shell:not(:has(> [data-area-frame])) {
     padding: var(--nds-space-24);
-  }
-}
-
-.frame {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-/* History, Exports, Automation: 26 px top, 54 px sides and bottom. */
-.content {
-  min-width: 0;
-  padding: var(--nds-space-26) calc(var(--nds-space-24) + var(--nds-space-30)) calc(var(--nds-space-24) + var(--nds-space-30));
-}
-
-/* The bulk sheet (Owner D15, 12-08, beats the boards): FULL WIDTH, exactly like the product studio's sheet — no space at
-   the sides or above, at every width (measured on the studio at 1440 and 390 px: the sheet runs from the rail to the
-   window's edge, right under the band). Owner D16 (12-09): the page scrolls as one (in the app's `main`), so this column
-   grows with its content and never shrinks under it: the band above stays pinned for the whole scroll. */
-.sheet {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  min-width: 0;
-  padding: 0;
-}
-
-/* The bulk sheet's band stays at the top of the app's scroll container while the page scrolls (Owner D16): the page's
-   head scrolls away under it, and the sheet docks right below it. Opaque, and above the page it covers. */
-.pinnedBand {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background: var(--nds-bg);
-}
-
-@media (max-width: 719px) {
-  .content {
-    padding: var(--nds-space-16) var(--nds-space-16) calc(var(--nds-space-24) + var(--nds-space-30));
   }
 }
 
