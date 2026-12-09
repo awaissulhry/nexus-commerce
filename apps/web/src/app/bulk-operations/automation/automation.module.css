@@ -1,0 +1,171 @@
+/*
+ * Bulk operations › Automation (AUTO-1, boards Automation-rules, Automation-approvals). Layout only, --nds-* tokens
+ * only; every part is the design system's. The frame (band, crumbs, header, page room) is BulkOperationsFrame's.
+ */
+
+/* Tabs → banner → the list card → the note under it (the board: 16 px under the tabs, 12 px apart). */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* The note under a list card (an info icon and one sentence). */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  margin: 0 var(--nds-space-2);
+  font-size: var(--nds-font-size-sm-plus);
+  line-height: 1.5;
+  color: var(--nds-text-2);
+}
+
+.noteIcon {
+  flex: none;
+  margin-top: var(--nds-space-2);
+}
+
+.pad {
+  padding: var(--nds-space-16);
+}
+
+.selNote {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* The card's footer strip: how many are shown, and Show more. */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-16);
+  padding: var(--nds-space-10) var(--nds-space-16);
+  border-top: 1px solid var(--nds-border);
+  font-size: var(--nds-font-size-base);
+  color: var(--nds-text-2);
+}
+
+/* ── Cells ─────────────────────────────────────────────────────────── */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  line-height: 1.35;
+}
+
+.stackStart {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--nds-space-2);
+  height: 100%;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--nds-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  overflow: hidden;
+  font-size: var(--nds-font-size-xs-plus);
+  color: var(--nds-grid-muted-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.soon {
+  font-size: var(--nds-font-size-xs-plus);
+  color: var(--nds-warning-text);
+  white-space: nowrap;
+}
+
+.text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nums {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dim {
+  opacity: 0.72;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  height: 100%;
+}
+
+/* ── The Review window ─────────────────────────────────────────────── */
+
+.reviewBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-sm-plus);
+}
+
+.tableMore {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.held {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* The Reject window's "What this changes" list. */
+.blockTitle {
+  margin: 0 0 var(--nds-space-6);
+  font-size: var(--nds-font-size-sm-plus);
+  font-weight: 700;
+  color: var(--nds-text);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  margin: 0;
+  padding-inline-start: var(--nds-space-20);
+  font-size: var(--nds-font-size-sm-plus);
+  color: var(--nds-text-2);
+}
+
+/* A note at the right end of a card's toolbar ("Newest first", "Refreshes every 30 s"). */
+.toolbarEnd {
+  margin-inline-start: auto;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+  white-space: nowrap;
+}

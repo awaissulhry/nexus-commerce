@@ -1,20 +1,16 @@
-import PageHeader from '@/components/layout/PageHeader'
-import AutomationClient from './AutomationClient'
+import type { Metadata } from 'next'
+import { Suspense } from 'react'
+import AutomationTabs from './AutomationTabs'
+import AutomationLoading from './loading'
 
+export const metadata: Metadata = { title: 'Products · Bulk operations · Automation' }
 export const dynamic = 'force-dynamic'
 
+/** Bulk operations › Automation (AUTO-1): Rules · Runs · Waiting for approval, in the area's frame (AutomationTabs). */
 export default function BulkOperationsAutomationPage() {
   return (
-    <div className="space-y-3">
-      <PageHeader
-        title="Automation rules"
-        description="Trigger → conditions → actions · dry-run by default · per-rule daily caps"
-        breadcrumbs={[
-          { label: 'Bulk Operations', href: '/bulk-operations' },
-          { label: 'Automation' },
-        ]}
-      />
-      <AutomationClient />
-    </div>
+    <Suspense fallback={<AutomationLoading />}>
+      <AutomationTabs />
+    </Suspense>
   )
 }

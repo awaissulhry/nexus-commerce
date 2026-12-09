@@ -48,11 +48,13 @@ import {
   getFieldPath,
   type ActionHandler,
 } from '../automation-rule.service.js'
-import { BulkActionService } from '../bulk-action.service.js'
+import { BulkActionService, bulkJobChangesPrices } from '../bulk-action.service.js'
 import { BulkActionTemplateService } from '../bulk-action-template.service.js'
+import { BulkApprovalService } from './bulk-approval.service.js'
 
 const bulkActionService = new BulkActionService(prisma)
 const templateService = new BulkActionTemplateService(prisma)
+const approvalService = new BulkApprovalService(prisma)
 
 export const BULK_OPS_TRIGGERS = [
   'bulk_job_completed',
@@ -68,6 +70,115 @@ export const BULK_OPS_ACTION_TYPES = [
   'create_bulk_job',
   'pause_schedules_matching',
 ] as const
+
+/**
+ * BO-AUTO (AUTO-1) — what a rule's bulk job changes live. A price or stock job made by a rule waits for a person's
+ * approval by default (P3 P2-11): the rule queues a BulkAutomationApproval and no job exists until someone approves.
+ */
+export interface LiveChanges {
+  prices: boolean
+  stock: boolean
+}
+
+/** Override fields that set a price or its rule; fields that set the quantity or the buffer. */
+const OVERRIDE_PRICE_KEYS = ['priceOverride', 'followMasterPrice', 'pricingRule', 'priceAdjustmentPercent']
+const OVERRIDE_STOCK_KEYS = ['quantityOverride', 'followMasterQuantity', 'stockBuffer']
+
+/**
+ * Does a bulk job change live prices or live stock? A template payload may still hold placeholders the override reader
+ * refuses, so for an override the field names decide too: a price field is a price change whatever its value.
+ */
+export function bulkJobLiveChanges(actionType: string | null | undefined, actionPayload: unknown): LiveChanges {
+  if (!actionType) return { prices: false, stock: false }
+  const payload = (actionPayload && typeof actionPayload === 'object' ? actionPayload : {}) as Record<string, unknown>
+  const keys = Object.keys(payload)
+  const isOverride = actionType === 'MARKETPLACE_OVERRIDE_UPDATE'
+  return {
+    prices: bulkJobChangesPrices(actionType, payload) || (isOverride && keys.some((k) => OVERRIDE_PRICE_KEYS.includes(k))),
+    stock: actionType === 'INVENTORY_UPDATE' || (isOverride && keys.some((k) => OVERRIDE_STOCK_KEYS.includes(k))),
+  }
+}
+
+/** What a rule's actions change live, together (a template is read for its kind of job). */
+export async function ruleLiveChanges(actions: unknown): Promise<LiveChanges> {
+  const out: LiveChanges = { prices: false, stock: false }
+  if (!Array.isArray(actions)) return out
+  for (const a of actions as Array<Record<string, unknown>>) {
+    if (!a || typeof a !== 'object') continue
+    let c: LiveChanges = { prices: false, stock: false }
+    if (a.type === 'create_bulk_job') {
+      c = bulkJobLiveChanges(a.actionType as string | undefined, a.actionPayload)
+    } else if (a.type === 'apply_bulk_template' && typeof a.templateId === 'string') {
+      const template = await templateService.getTemplate(a.templateId)
+      if (template) c = bulkJobLiveChanges(template.actionType, template.actionPayload)
+    }
+    out.prices ||= c.prices
+    out.stock ||= c.stock
+  }
+  return out
+}
+
+/** The job a rule would make, kept on its approval so Approve makes exactly this job. */
+export interface ResolvedBulkJob {
+  jobName: string
+  actionType: string
+  channel?: string
+  actionPayload: Record<string, unknown>
+  filters?: Record<string, unknown>
+  targetProductIds?: string[]
+}
+
+/** A dry run says what the job changes live and whether it would wait for a person. */
+function gateWords(action: Record<string, unknown>, actionType: string, actionPayload: unknown): { changes: LiveChanges; wouldWaitForApproval: boolean } {
+  const changes = bulkJobLiveChanges(actionType, actionPayload)
+  return { changes, wouldWaitForApproval: (changes.prices || changes.stock) && action.requireApproval !== false }
+}
+
+/** How many sample rows an approval keeps from the preview made when it was queued. */
+const APPROVAL_SAMPLE_SIZE = 5
+
+/**
+ * Make the rule's job now, or — for a price or stock job, unless the action says `requireApproval: false` — queue it for
+ * a person. A queued job keeps the preview of what it would change when it was queued (count + a few now → new rows).
+ * `meta.operatorApproved` (an old approval replaying its handler) always makes the job.
+ */
+async function runOrQueueJob(
+  action: Record<string, unknown>,
+  context: unknown,
+  meta: { ruleId: string; operatorApproved?: boolean },
+  job: ResolvedBulkJob,
+  extraOutput: Record<string, unknown>,
+): Promise<{ type: string; ok: boolean; output?: unknown; error?: string }> {
+  const changes = bulkJobLiveChanges(job.actionType, job.actionPayload)
+  const gated = (changes.prices || changes.stock) && action.requireApproval !== false && !meta.operatorApproved
+  if (gated) {
+    const preview = await bulkActionService.previewJob({ ...job, createdBy: `automation:${meta.ruleId}` } as never, APPROVAL_SAMPLE_SIZE)
+    if (preview.affectedCount === 0) {
+      return { type: String(action.type), ok: true, output: { ...extraOutput, nothingToChange: true, actionType: job.actionType } }
+    }
+    const rule = await prisma.automationRule.findUnique({ where: { id: meta.ruleId }, select: { name: true } })
+    const approval = await approvalService.create({
+      ruleId: meta.ruleId,
+      ruleName: rule?.name ?? meta.ruleId,
+      triggerPayload: (context && typeof context === 'object' ? context : {}) as Record<string, unknown>,
+      actionPlan: [{ ...action, resolvedJob: job, changes, preview: { affectedCount: preview.affectedCount, sampleItems: preview.sampleItems } }],
+      threshold: 'manual',
+      createdBy: `automation:${meta.ruleId}`,
+    })
+    return {
+      type: String(action.type),
+      ok: true,
+      output: { ...extraOutput, waitingForApproval: true, approvalId: approval.id, affectedCount: preview.affectedCount, actionType: job.actionType, changes },
+    }
+  }
+  const created = await bulkActionService.createJob({ ...job, createdBy: `automation:${meta.ruleId}` } as never)
+  void bulkActionService.processJob(created.id).catch((err) => {
+    logger.warn(
+      `[automation:${meta.ruleId}] processJob ${created.id} failed: ${err instanceof Error ? err.message : String(err)}`,
+    )
+  })
+  return { type: String(action.type), ok: true, output: { ...extraOutput, jobId: created.id, actionType: job.actionType } }
+}
 
 const apply_bulk_template: ActionHandler = async (action, context, meta) => {
   const templateId =
@@ -119,33 +230,26 @@ const apply_bulk_template: ActionHandler = async (action, context, meta) => {
         actionType: template.actionType,
         substitutedPayload: substituted.actionPayload,
         filters: substituted.filters,
+        ...gateWords(action, template.actionType, substituted.actionPayload),
       },
     }
   }
   try {
-    const job = await bulkActionService.createJob({
-      jobName: `[automation:${meta.ruleId}] ${template.name}`,
-      actionType: template.actionType as never,
-      channel: template.channel ?? undefined,
-      actionPayload: substituted.actionPayload,
-      filters: substituted.filters ?? undefined,
-      createdBy: `automation:${meta.ruleId}`,
-    } as never)
-    void bulkActionService.processJob(job.id).catch((err) => {
-      logger.warn(
-        `[automation:${meta.ruleId}] processJob ${job.id} failed: ${err instanceof Error ? err.message : String(err)}`,
-      )
-    })
-    void templateService.recordUsage(templateId)
-    return {
-      type: action.type,
-      ok: true,
-      output: {
-        jobId: job.id,
-        templateId,
-        templateName: template.name,
+    const result = await runOrQueueJob(
+      action as Record<string, unknown>,
+      context,
+      meta,
+      {
+        jobName: `[automation:${meta.ruleId}] ${template.name}`,
+        actionType: template.actionType,
+        channel: template.channel ?? undefined,
+        actionPayload: substituted.actionPayload as Record<string, unknown>,
+        filters: (substituted.filters ?? undefined) as Record<string, unknown> | undefined,
       },
-    }
+      { templateId, templateName: template.name },
+    )
+    void templateService.recordUsage(templateId)
+    return result
   } catch (err) {
     return {
       type: action.type,
@@ -188,29 +292,25 @@ const create_bulk_job: ActionHandler = async (action, context, meta) => {
         filters,
         channel,
         targetCount: targetProductIds?.length ?? null,
+        ...gateWords(action, actionType, actionPayload),
       },
     }
   }
   try {
-    const job = await bulkActionService.createJob({
-      jobName,
-      actionType: actionType as never,
-      channel,
-      actionPayload,
-      filters: filters ?? undefined,
-      targetProductIds,
-      createdBy: `automation:${meta.ruleId}`,
-    } as never)
-    void bulkActionService.processJob(job.id).catch((err) => {
-      logger.warn(
-        `[automation:${meta.ruleId}] processJob ${job.id} failed: ${err instanceof Error ? err.message : String(err)}`,
-      )
-    })
-    return {
-      type: action.type,
-      ok: true,
-      output: { jobId: job.id, actionType },
-    }
+    return await runOrQueueJob(
+      action as Record<string, unknown>,
+      context,
+      meta,
+      {
+        jobName,
+        actionType,
+        channel,
+        actionPayload,
+        filters: filters ?? undefined,
+        targetProductIds,
+      },
+      {},
+    )
   } catch (err) {
     return {
       type: action.type,
