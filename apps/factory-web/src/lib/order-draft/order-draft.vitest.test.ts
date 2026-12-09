@@ -7,7 +7,7 @@ import { CATALOGUE, createTranslator, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
 import { draftRecord, kindsRecord, describedLine, mtmLine, TODAY } from '../../portal/customer/neworder/design-data'
 import { draftSendHeld } from '../../portal/customer/neworder/model'
-import { choiceWords, draftSavedWords, draftViewOf, headerDraftOf, headerOnDraft, personWhat, productRowsOf, rowProductOf, savedByWords } from './model'
+import { choiceWords, draftSavedWords, draftViewOf, headerChanges, headerDraftOf, headerOnDraft, personWhat, productRowsOf, rowProductOf, savedByWords } from './model'
 import { DRAFT_NS, draftWordsFor } from './words'
 import { DraftPage, type DraftPageModel } from './view/DraftPage'
 import { PiecesBody, piecesOpenOf } from './view/RowWindows'
@@ -297,6 +297,17 @@ describe('owb-po3: the New order window', () => {
     expect(headerOnDraft(typed, answer, 'made').subject).toBe(TYPED)
     expect(headerOnDraft(typed, answer, 'opened').subject).toBe('Made-up: team jac')
     expect(source('../../portal/customer/neworder/NewOrderPage.tsx')).toContain("if (existing) startFrom(next)\n        else setHeader((typed) => headerOnDraft(typed, next.request, 'made'))")
+  })
+
+  it('owr-s1-r5-fix: a MADE draft shows the Ship to the server chose (none picked) — nothing to save, no "changed elsewhere"; a picked one stays', () => {
+    const typed = { ...headerDraftOf(null), subject: TYPED }
+    const answer = { ...record.request, subject: TYPED, shipToAddressId: 'address-default' }
+    const made = headerOnDraft(typed, answer, 'made')
+    expect(made).toEqual({ ...typed, shipToAddressId: 'address-default' })
+    expect(headerChanges(headerDraftOf(answer), made, 'shipToAddressId')).toEqual({})
+    expect(headerOnDraft({ ...typed, shipToAddressId: 'address-picked' }, answer, 'made').shipToAddressId).toBe('address-picked')
+    // A read that left before the page's own save and came back after it (an older version) changes nothing.
+    expect(source('../../portal/customer/neworder/NewOrderPage.tsx')).toContain('if (next.request.version <= (recordRef.current?.request.version ?? -1)) return')
   })
 
   it('owb-po-f4b: type in the Subject, then Tab — a key held keeps the window still, yet every key typed is drawn in the Subject', () => {
