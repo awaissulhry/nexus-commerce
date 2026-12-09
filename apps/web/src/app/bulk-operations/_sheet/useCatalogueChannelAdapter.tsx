@@ -550,7 +550,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
       total: rows.length,
       selected: selectedRows.length,
       selectionActions: <>
-        <BulkActions scope="channel" rows={selectedRows} pageRows={rows} columns={boardColumns} apply={apply}
+        <BulkActions scope="channel" rows={selectedRows} pageRows={rows} columns={boardColumns} apply={apply} tracker={tracker} sent={sent} market={market} locale={locale} channel={channel} accountId={accountId} reset={control.reset}
           onFindReplace={titles ? () => setFindOpen((open) => !open) : undefined} findReplaceOpen={findOpen} />
         <Button size="sm" heldReason={PUBLISH_HELD}>Publish…</Button>
       </>,

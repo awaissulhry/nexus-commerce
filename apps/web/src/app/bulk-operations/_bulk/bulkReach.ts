@@ -17,6 +17,9 @@ import type { ActionImpact } from '@/design-system/grid'
 import type { BulkSavePost, BulkSaveUnitWire } from '@/design-system/grid/sheet/sheetOperation'
 import type { SheetCellChange } from '@/design-system/grid/sheet/sheetUndo'
 import type { SheetColumn, StudioRow } from '@/app/products/[id]/edit/_studio/sheet/master/types'
+import type { ChannelSheetRow, SheetColumn as ChannelColumn } from '@/app/products/[id]/edit/_studio/sheet/channel/types'
+import { wireAliasKey } from '@/app/products/[id]/edit/_studio/sheet/channel/types'
+import { changeTarget } from '@/app/products/[id]/edit/_studio/sheet/channel/useChannelSheet'
 import type { BulkFieldId } from '@/app/products/[id]/edit/_studio/matrix/bulk/types'
 import { LIVE_PUSH_CAP, NO_SENDS, PRODUCTS_PER_REQUEST, REACH_UNREAD, addSends, familyParts, livePushCapWords, readSends, type CatalogueSends } from '../_sheet/catalogueBulkPost'
 
@@ -46,6 +49,34 @@ export function reachUnits(changes: readonly SheetCellChange[], rows: readonly S
 }
 
 /** The error words of a refused answer (CASCADE_PART_TOO_BIG, LIVE_PUSH_CAP, a 4xx), else null. */
+/** The channel view's coordinate, as its save names it. */
+export interface ChannelCoord { channel: string; market: string; accountId?: string | null; locale?: string | null }
+
+/**
+ * BULK-1b — the units a channel view's save would send for these cells, by grid row (each listing its own unit): the
+ * marketplace context the channel writer names ({channel, marketplace, accountId, locale, aliasKey}), the cell's write
+ * target, its field stamp and the listing's version. A reset (`after` null with `reset`) is the cell's own reset.
+ */
+export function channelReachUnits(changes: readonly SheetCellChange[], rows: readonly ChannelSheetRow[], columns: readonly ChannelColumn[], coord: ChannelCoord,
+  reset = false): BulkSaveUnitWire[] {
+  const byRow = new Map(rows.map((r) => [r.rowId, r]))
+  const known = new Set(columns.map((c) => c.key))
+  const units = new Map<string, BulkSaveUnitWire & { changes: Array<Record<string, unknown>> }>()
+  for (const change of changes) {
+    const row = byRow.get(change.rowId)
+    const cell = row?.values?.[change.colId]
+    if (!row || !cell || !known.has(change.colId)) continue
+    const stamp = sheetCellStamp(cell as never)
+    const listing = row.listing as { id?: string; version?: number } | null | undefined
+    const context = { channel: coord.channel, marketplace: coord.market, ...(coord.accountId ? { accountId: coord.accountId } : {}), ...(coord.locale ? { locale: coord.locale } : {}), aliasKey: wireAliasKey(row.aliasId ?? null) }
+    const unit = units.get(row.rowId) ?? { key: `reach:${row.rowId}`, changes: [], marketplaceContexts: [context], expectedVersion: listing?.version ?? 0, ...(listing?.id ? { expectedListingId: listing.id } : {}) }
+    unit.changes.push({ id: row.id, field: cell.writeField, value: reset ? null : change.after, column: change.colId, target: changeTarget(cell, reset ? 'reset' : undefined),
+      ...(reset ? { intent: 'reset' } : {}), ...(stamp ? { expected: stamp } : {}) })
+    units.set(row.rowId, unit)
+  }
+  return [...units.values()]
+}
+
 const errorOf = (body: unknown): string | null => {
   const error = (body as { error?: unknown } | null)?.error
   return typeof error === 'string' && error.trim() ? error : null
@@ -56,7 +87,7 @@ const errorOf = (body: unknown): string | null => {
  * the words to show when the count cannot be read or a part is refused; answers `overCap` with the cap otherwise.
  */
 export async function countChange(
-  units: BulkSaveUnitWire[], rows: readonly StudioRow[], reach: BulkSavePost, operationId: string, max = PRODUCTS_PER_REQUEST,
+  units: BulkSaveUnitWire[], rows: ReadonlyArray<{ id: string; parentId: string | null }>, reach: BulkSavePost, operationId: string, max = PRODUCTS_PER_REQUEST,
 ): Promise<ReachAnswer> {
   const familyOf = (id: string) => { const row = rows.find((r) => r.id === id); return row ? row.parentId ?? row.id : null }
   const familySize = (family: string) => rows.filter((r) => r.id === family || r.parentId === family).length
@@ -91,6 +122,7 @@ const FIELD_WORDS: Partial<Record<BulkFieldId, { noun: string; verb: (n: number)
   basePrice: { noun: 'base price', verb: (n) => `Change ${plural(n, 'price')}`, follows: 'follow it and get the new price' },
   status: { noun: 'status', verb: (n) => `Change ${plural(n, 'status', 'statuses')}`, follows: 'get the change' },
   brand: { noun: 'brand', verb: (n) => `Change ${plural(n, 'brand')}`, follows: 'get the change' },
+  price: { noun: 'price', verb: (n) => `Change ${plural(n, 'price')}`, follows: 'get the new price' },
 }
 
 /**
