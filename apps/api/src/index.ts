@@ -58,10 +58,13 @@ import flatFileUnifiedRoutes from "./routes/flat-file-unified.routes.js";
 import flatFileImportRoutes from "./routes/flat-file-import.routes.js";
 import marketplacesRoutes from "./routes/marketplaces.routes.js";
 import fulfillmentRoutes from "./routes/fulfillment.routes.js";
+import trackingUploadsRoutes from "./routes/tracking-uploads.routes.js";
+import shipByBackfillRoutes from "./routes/ship-by-backfill.routes.js";
 import returnsRoutes from "./routes/returns.routes.js";
 import stockRoutes from "./routes/stock.routes.js";
 import stockCasesRoutes from "./routes/stock-cases.routes.js";
 import stockHoldsRoutes from "./routes/stock-holds.routes.js";
+import stockTransfersRoutes from "./routes/stock-transfers.routes.js";
 import brandSettingsRoutes from "./routes/brand-settings.routes.js";
 import settingsAuditRoutes from "./routes/settings-audit.routes.js";
 import profileRoutes from "./routes/profile.routes.js";
@@ -643,10 +646,15 @@ app.register(flatFileUnifiedRoutes, { prefix: '/api' });
 app.register(flatFileImportRoutes, { prefix: '/api' }); // FF2.8b
 app.register(marketplacesRoutes, { prefix: '/api' });
 app.register(fulfillmentRoutes, { prefix: '/api' });
+// Outbound T10 — Tracking to channels (list, retry, send missing; the paced job sends).
+app.register(trackingUploadsRoutes, { prefix: '/api' });
+// Outbound T13 — ship-by backfill for open orders (the Owner runs it; dry run first).
+app.register(shipByBackfillRoutes, { prefix: '/api' });
 app.register(returnsRoutes, { prefix: '/api' });
 app.register(stockRoutes, { prefix: '/api' });
 app.register(stockCasesRoutes, { prefix: '/api' }); // Step 3 — PUT /api/stock/case-packs (case size, dims, FBA prep/label owner)
 app.register(stockHoldsRoutes, { prefix: '/api' }); // Stock W2-1 — POST /api/stock/holds, /holds/:id/release, /holds/:id/write-off (non-sellable holds)
+app.register(stockTransfersRoutes, { prefix: '/api' }); // Stock W2-3 — /api/stock/transfer-orders (draft → ready → in transit → received / closed, cancelled)
 app.register(brandSettingsRoutes, { prefix: '/api' });
 app.register(settingsAuditRoutes, { prefix: '/api' });
 app.register(profileRoutes, { prefix: '/api' });

@@ -49,6 +49,10 @@ export { emitPrefsChanged, onPrefsChanged } from './prefs-bus'
 export { WorkspaceSubheader, type WorkspaceSubheaderProps, type WorkspaceNavItem, type WorkspaceNavGroup } from './WorkspaceSubheader'
 // owr-b-7 (D8): the colours a sub-sidebar count may take (`WorkspaceNavItem.badgeTone`).
 export { NAV_BADGE_TONES, type NavBadgeTone } from './navBadgeTone'
+// Stock UI PR 0 (2026-12-09): an area page's frame (band, then the page; `sheet` pins the band and docks the DS sheet
+// under it), moved from Bulk operations.
+export { AreaFrame, type AreaFrameProps, type AreaFrameKind } from './AreaFrame'
+export { useSheetDock, sheetDockStyle } from './sheetDock'
 // Ads autonomy W1-4 (2026-10-06) — the fresh authenticator code before a raise; promoted from Settings › AI › Claude.
 export { StepUpModal, type StepUpModalProps } from './StepUpModal'
 // Bid page DS lane (2026-10-10) — the ONE review of a draft: one summary line, one table old → new, a counted Save, Done with Undo.

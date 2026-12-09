@@ -129,7 +129,7 @@ describe('08 S3 — the stock read routes answer as before', () => {
     const { status, body } = await get(`/api/stock/product/${ids.jacket}`)
     expect(status).toBe(200)
     expect(Object.keys(body).sort()).toEqual([
-      'atp', 'atpPerChannel', 'channelListings', 'costing', 'family', 'lentUsage', 'lots', 'movements', 'poolSource', 'product',
+      'atp', 'atpPerChannel', 'channelListings', 'costing', 'family', 'inTransit', 'lentUsage', 'lots', 'movements', 'poolSource', 'product',
       'reservations', 'salesVelocity', 'serialCounts', 'serials', 'stockLevels',
     ])
     expect(body.product).toMatchObject({ id: ids.jacket, sku: 'TEST-SKU-S3-JACKET', basePrice: 19.9, costPrice: 4.2, thumbnailUrl: null })

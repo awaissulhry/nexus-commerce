@@ -245,6 +245,17 @@ describe('confirm-shipment (07 O9)', () => {
     expect((await dryRun('confirm-shipment', args)).error).toMatch(/is SHIPPED/)
   })
 
+  it('K5: a MANUAL shipment before its label (PACKED) is confirmed with its tracking number; a Sendcloud one without a label is refused', async () => {
+    const id = await make('K5-PACKED', 'MANUAL')
+    await inside(() => database.client.shipment.update({ where: { id }, data: { status: 'PACKED' } }))
+    await approveAndRun('confirm-shipment', { shipments: [{ shipmentId: id, trackingNumber: 'TEST-K5-TRACK' }] })
+    expect(await statuses([id])).toEqual(['SHIPPED'])
+    expect(await uploads(id)).toBe(1)
+    const sc = await make('K5-SC-PACKED', 'SENDCLOUD')
+    await inside(() => database.client.shipment.update({ where: { id: sc }, data: { status: 'PACKED' } }))
+    expect((await dryRun('confirm-shipment', { shipments: [{ shipmentId: sc }] })).error).toMatch(/is PACKED/)
+  })
+
   it("a Sendcloud parcel: shipped; its upload waits for the carrier's scan", async () => {
     const id = await make('SENDCLOUD', 'SENDCLOUD')
     const { asked } = await approveAndRun('confirm-shipment', { shipments: [{ shipmentId: id }] })

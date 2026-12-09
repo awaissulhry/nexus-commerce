@@ -42,6 +42,7 @@ import { InsufficientStockError } from './stock-movement.service.js'
 import { amazonAccount } from '../lib/amazon-sp-client.js'
 import { matchInboundSku } from './listings/channel-sku-inbound.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
+import { amazonShipBy } from './fulfillment/ship-by.js'
 
 const amazonService = new AmazonService()
 
@@ -809,6 +810,8 @@ export class AmazonOrdersService {
         // these as ISO-8601 strings — parse defensively so a malformed
         // value doesn't fail the whole upsert.
         shipByDate: parseAmazonDate(raw.LatestShipDate),
+        // T13 — where the date came from: Amazon's own LatestShipDate (CHANNEL), else UNKNOWN.
+        shipBySource: amazonShipBy(parseAmazonDate(raw.LatestShipDate)).shipBySource,
         earliestShipDate: parseAmazonDate(raw.EarliestShipDate),
         latestDeliveryDate: parseAmazonDate(raw.LatestDeliveryDate),
         isPrime: raw.IsPrime ?? null,

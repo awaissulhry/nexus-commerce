@@ -389,32 +389,3 @@ export async function getOrders(
     throw error
   }
 }
-
-/**
- * Update order status to SHIPPED
- */
-export async function shipOrder(orderId: string): Promise<any> {
-  try {
-    const order = await prisma.order.update({
-      where: { id: orderId },
-      data: {
-        status: 'SHIPPED' as any,
-        updatedAt: new Date(),
-      },
-      include: {
-        items: true,
-      },
-    })
-
-    logger.info(`[ORDER INGESTION] Order ${orderId} marked as SHIPPED`)
-    return order
-  } catch (error: any) {
-    logger.error(`[ORDER INGESTION] Error shipping order ${orderId}`, {
-      message: error.message,
-      code: error.code,
-      meta: error.meta,
-      stack: error.stack?.split('\n').slice(0, 5).join(' | '),
-    })
-    throw error
-  }
-}
