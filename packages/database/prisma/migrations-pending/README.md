@@ -20,3 +20,8 @@ the GALE import. Use the recorded forward migration, not the historical parked S
 Promoted into `prisma/migrations/20260913180000_pr_presence` for the complete development release authorized on 2026-09-13. The forward migration and guarded rollback now have one source of truth there. Production deployment must follow the rehearsal of the workspace prerequisites included in that release.
 
 The historical local apply and verification are recorded in `docs/audits/2026-09-13-presence/measurements/migration-record.md`; that receipt does not establish production status. Forward SQL adds 14 nullable/defaultless ChannelListing columns and the ListingIdentity registry, indexes, runtime grants, and workspace RLS. It performs no product or listing identity backfill.
+
+## Inbound QC counts — inbound_qc_counts_check.sql
+
+Inbound A2 (`20261209i_inbound_qc_quantities`) adds the four QC counts. The CHECK that they add up to
+`quantityReceived` ships one release later; the file holds the query that must return 0 first.

@@ -28,6 +28,12 @@
  *     left our warehouse and are not yet in the FBA level, so without this
  *     they would count nowhere.
  *
+ * What counts as on hand (Replenishment plan R1, 2026-12-09): totalQuantity /
+ * totalAvailable sum only SUPPLY_LOCATION_TYPES (our warehouses + Amazon FBA).
+ * A SHOPIFY_LOCATION row is the echo of the quantity Nexus pushed to Shopify,
+ * and CHANNEL_RESERVED is a slice of a warehouse: counting them would count the
+ * same units twice. They stay in byLocation; their sum is mirrorAvailable.
+ *
  * What counts as supply (Replenishment plan R3, 2026-12-09):
  *   - inbound shipments in OPEN_INBOUND_STATUSES that are not soft-deleted;
  *   - NOT types TRANSFER and FBA: those units still sit on one of our own
@@ -97,6 +103,8 @@ export interface ProductAtp {
   byLocation: AtpLocationRow[]
   totalQuantity: number
   totalAvailable: number
+  /** Available units in SHOPIFY_LOCATION / CHANNEL_RESERVED rows: shown, never counted. */
+  mirrorAvailable: number
   stockSource: StockSource
 
   // Lead time
@@ -141,6 +149,9 @@ export const OPEN_INBOUND_STATUSES: InboundStatus[] = [
 export const ON_ORDER_PO_STATUSES = ['APPROVED', 'SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED', 'PARTIAL'] as const
 /** PO statuses that are still drafts: shown, never counted, they block a second draft. */
 export const DRAFT_PO_STATUSES = ['DRAFT', 'REVIEW'] as const
+
+/** Location types whose units are ours to sell: they make the on-hand totals. */
+export const SUPPLY_LOCATION_TYPES = new Set<string>(['WAREHOUSE', 'AMAZON_FBA'])
 
 /** Inbound types whose units are still on one of our own shelves. */
 const NON_SUPPLY_INBOUND_TYPES = new Set(['TRANSFER', 'FBA'])
@@ -385,8 +396,12 @@ export async function resolveAtp(
       stockSource = 'PRODUCT_TOTAL_STOCK_FALLBACK'
     }
 
-    const totalQuantity = byLocation.reduce((s, r) => s + r.quantity, 0)
-    const totalAvailable = byLocation.reduce((s, r) => s + r.available, 0)
+    const supplyRows = byLocation.filter((r) => SUPPLY_LOCATION_TYPES.has(r.locationType))
+    const totalQuantity = supplyRows.reduce((s, r) => s + r.quantity, 0)
+    const totalAvailable = supplyRows.reduce((s, r) => s + r.available, 0)
+    const mirrorAvailable = byLocation
+      .filter((r) => !SUPPLY_LOCATION_TYPES.has(r.locationType))
+      .reduce((s, r) => s + r.available, 0)
 
     // Inbound
     const leadTimeCutoff = now + leadTimeDays * 86400000
@@ -455,6 +470,7 @@ export async function resolveAtp(
       byLocation,
       totalQuantity,
       totalAvailable,
+      mirrorAvailable,
       stockSource,
       leadTimeDays,
       leadTimeSource,

@@ -11637,7 +11637,14 @@ model InboundShipmentItem {
   sku               String
   quantityExpected  Int
   quantityReceived  Int     @default(0)
-  qcStatus          String? // PASS | FAIL | HOLD
+  // Inbound A2 — what QC decided for the received units. quantityReceived = passed + held + failed + scrapped.
+  // Only passed units were ever put into stock; held and failed wait for a decision; scrapped are written off.
+  quantityPassed    Int     @default(0)
+  quantityHeld      Int     @default(0)
+  quantityFailed    Int     @default(0)
+  quantityScrapped  Int     @default(0)
+  // Summary of the four counts above, written with them: HOLD, FAIL, PASS, SCRAPPED or null.
+  qcStatus          String? // PASS | FAIL | HOLD | SCRAPPED
   qcNotes           String?
 
   // H.0a — direct link to the PO line this inbound row receives
@@ -11653,6 +11660,8 @@ model InboundShipmentItem {
   // H.0b — append-only event log. quantityReceived above is a cached
   // SUM(receipts.quantity); receipts are source of truth.
   receipts InboundReceipt[]
+  // Inbound A2 — every QC release and scrap, append-only.
+  qcActions InboundQcAction[]
 
   // ── H.1: Per-item cost (in shipment currency) ──────────────────────
   // unitCostCents overrides PurchaseOrderItem.unitCostCents when set;
@@ -11689,6 +11698,29 @@ model InboundShipmentItem {
 // `idempotencyKey` lets clients dedupe explicit retries; without a
 // key, cumulative-target semantics in the receive route handle the
 // double-click case naturally (delta=0 ⇒ no event).
+/// Inbound A2 — one QC decision on received units: release (held or failed → passed, stock in) or scrap (held,
+/// failed or passed → scrapped; from passed the stock is written off). Append-only; a repeated idempotency key on one
+/// line returns the first result (partial unique index in the migration).
+model InboundQcAction {
+  // Business ownership comes from verified database context.
+  workspaceId           String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                    String   @id @default(cuid())
+  inboundShipmentItemId String
+  action                String // RELEASE | SCRAP
+  fromBucket            String // HELD | FAILED | PASSED
+  quantity              Int // > 0 (CHECK in the migration)
+  reason                String?
+  idempotencyKey        String?
+  stockMovementId       String?
+  actor                 String?
+  createdAt             DateTime @default(now())
+
+  inboundShipmentItem InboundShipmentItem @relation(fields: [inboundShipmentItemId], references: [id], onDelete: Cascade)
+
+  @@index([inboundShipmentItemId])
+  @@index([workspaceId])
+}
+
 model InboundReceipt {
   // Business ownership comes from verified database context.
   workspaceId           String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))

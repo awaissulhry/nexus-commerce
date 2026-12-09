@@ -294,8 +294,8 @@ export async function startScheduler(): Promise<void> {
     startRepricerCron();
   }
 
-  // Nightly Amazon catalog refresh. Mirrors GET /api/amazon/products
-  // upsert + parent/child hierarchy logic on a 03:00 UTC schedule
+  // Nightly Amazon catalog refresh: upsert (never totalStock, stock
+  // breach #5) + parent/child hierarchy on a 03:00 UTC schedule
   // (one hour after sales-report cron, to avoid SP-API throttle
   // collision). Gated behind NEXUS_ENABLE_CATALOG_SYNC_CRON=1.
   if (process.env.NEXUS_ENABLE_CATALOG_SYNC_CRON === '1') {
