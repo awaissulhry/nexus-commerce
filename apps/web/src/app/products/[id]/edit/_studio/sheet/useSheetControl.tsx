@@ -16,7 +16,7 @@
  * formula check) — each whole operation fenced into ONE save.
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { useActionConfirm, type AgMenuItemDef, type ColDef, type ColGroupDef, type GetContextMenuItemsParams, type GridApi, type IRowNode, type SheetWriter } from '@/design-system/grid'
+import { useActionConfirm, type AgMenuItemDef, type ColDef, type ColGroupDef, type GetContextMenuItemsParams, type GridApi, type IRowNode, type SheetOperation, type SheetWriter } from '@/design-system/grid'
 import type { MenuItemDef } from '@/design-system/components'
 import { CellDetailsDialog } from './CellDetailsDialog'
 import { CELL_DETAILS_COPY, type CellDetailsContent, type CellDetailsSource } from './cellDetails'
@@ -26,8 +26,8 @@ import { clearChoiceCounts, deleteAsks, isClearKey, isMenuKey, resetTargets, sel
 export interface SheetControlOptions<Row> {
   getGridApi: () => GridApi<Row> | null
   writer: SheetWriter<Row>
-  /** Value writes as ONE undo step and ONE save — `useSheetUndo().operation`. */
-  operation: (run: () => void) => void
+  /** Value writes as ONE undo step and ONE save — `useSheetUndo().operation`; its `recordReset` makes a reset undoable. */
+  operation: SheetOperation
   rowIdOf: (row: Row) => string
   skuOf: (row: Row) => string
   offerOf: (row: Row, colId: string) => ResetOffer | null
@@ -100,20 +100,33 @@ export function useSheetControl<Row>(options: SheetControlOptions<Row>) {
     return columns.length === 1 ? `${n} ${n === 1 ? 'cell' : 'cells'} of ${live.current.columnFacts(columns[0])?.label ?? columns[0]}` : `${n} cells in ${columns.length} columns`
   }
 
-  /** Resets as ONE save; formulas first (each keeps its last value, which the reset then removes). */
+  /**
+   * Resets as ONE save; formulas first (each keeps its last value, which the reset then removes).
+   * bulk-1d — and as ONE ⌘Z step (`operation.recordReset`): ⌘Z puts each cell's own value back. Not for a formula (⌘Z
+   * would bring back its value, not the formula) or a whole list (one target resets every position): those stay out of
+   * the history, as before.
+   */
   const reset = useCallback(async (targets: ResetTarget[]) => {
-    const { writer, removeFormula, say } = live.current
+    const { writer, removeFormula, say, operation } = live.current
     const formulas = targets.filter(t => t.formula)
     const refused = (await Promise.all(formulas.map(async t => ({ t, r: await removeFormula(t.rowId, t.colId) })))).filter(x => !x.r.ok)
     if (refused.length) say(`${refused.length} formula ${refused.length === 1 ? 'cell was' : 'cells were'} not reset: ${refused[0].r.error ?? 'the formula could not be removed.'}`)
     const skip = new Set(refused.map(x => `${x.t.rowId}\u0000${x.t.colId}`))
-    writer.beginOperation()
-    try {
+    const write = () => {
       for (const t of targets) {
         if (skip.has(`${t.rowId}\u0000${t.colId}`)) continue
         const row = rowOf(t.rowId)
-        if (row) writer.set(t.rowId, t.colId, null, { row, intent: t.intent })
+        if (!row) continue
+        const undoable = !t.formula && t.intent === 'reset' && operation.recordReset
+        const cell = (row as { values?: Record<string, unknown> }).values?.[t.colId]
+        const onOutcome = undoable ? operation.recordReset!({ rowId: t.rowId, colId: t.colId, intent: t.intent, cell }) : undefined
+        writer.set(t.rowId, t.colId, null, { row, intent: t.intent, ...(onOutcome ? { onOutcome } : {}) })
       }
+    }
+    if (operation.recordReset) { operation(write); return }
+    writer.beginOperation()
+    try {
+      write()
     } finally {
       writer.endOperation()
     }

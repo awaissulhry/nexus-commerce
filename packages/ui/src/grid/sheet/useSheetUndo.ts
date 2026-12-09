@@ -4,11 +4,30 @@ import type { CellSaveTracker } from '../editors/roundTrip'
 import type { SheetCellOutcome, SheetWriter } from '../editors/sheetWriter'
 
 import { operationFence } from './sheetOperation'
-import { routeHistoryValues, SheetUndoHistory, undoShortcut, writeHistoryValues, type ApplyCellValues, type SheetCellChange, type SheetInheritValue } from './sheetUndo'
+import { HISTORY_ONLY, isInheritValue, routeHistoryValues, SheetUndoHistory, undoShortcut, writeHistoryValues, type ApplyCellValues, type SheetCellChange, type SheetInheritValue } from './sheetUndo'
 import { movedValueOf } from './sheetStamps'
 
 /** Puts one cell back to what it inherits (G3): the scope shows the inherited value and saves the reset with `intent`. */
 export type ResetCellBack = (rowId: string, colId: string, before: SheetInheritValue, onOutcome: (outcome: SheetCellOutcome) => void) => void
+
+/** A reset the sheet makes (the cell menu, Delete → Reset, a bulk "Use base price"): one cell's own value goes. */
+export interface SheetResetRecord {
+  rowId: string
+  colId: string
+  intent: 'reset' | 'reset-list'
+  /** The cell as it is now, with its own value. */
+  cell: unknown
+}
+
+/**
+ * The undo's operation fence (`operation(run)`: ONE step, ONE save), and how a reset joins it (`recordReset`): the step
+ * holds the cell's own value as its "before" and the inheritance as its "after", so ⌘Z puts the own value back (through
+ * the grid, like a typed edit) and ⌘⇧Z resets again (the scope's `resetCell`). It returns the writer's `onOutcome` for the
+ * reset: a reset the server did not store leaves the history.
+ */
+export type SheetOperation = ((run: () => void) => void) & {
+  recordReset?: (reset: SheetResetRecord) => (outcome: SheetCellOutcome) => void
+}
 
 export interface SheetUndoOptions {
   /** The scope's save marks: an edit over a refused or unanswered one takes its "before" from what the server holds. */
@@ -25,6 +44,9 @@ export function useSheetUndo<Row>(writer: SheetWriter<Row>, getGridApi: () => Gr
   const history = useMemo(() => new SheetUndoHistory(), [])
   const live = useRef(options)
   live.current = options
+  /* bulk-1d — the cells a reset was recorded for, and what each followed when its reset was last undone. */
+  const resetsMade = useRef(new Set<string>())
+  const followed = useRef(new Map<string, { value: unknown; cell: unknown }>())
 
   /* Each value goes back through the grid, so it takes the typed-edit road (write gate, formula check, save); the
      writer fence around them makes the whole step ONE request. Rows the sheet no longer holds are skipped.
@@ -35,6 +57,15 @@ export function useSheetUndo<Row>(writer: SheetWriter<Row>, getGridApi: () => Gr
   const apply = useCallback<ApplyCellValues>((values, direction) => {
     const api = getGridApi()
     if (!api || api.isDestroyed()) return
+    /* bulk-1d — an undo of a reset: what the cell follows now (value and provenance) is what a redo shows again. */
+    if (direction === 'undo') for (const { rowId, colId, value } of values) {
+      const key = `${rowId}::${colId}`
+      if (isInheritValue(value) || !resetsMade.current.has(key)) continue
+      const node = api.getRowNode(rowId)
+      if (!node) continue
+      const cell = (node.data as { values?: Record<string, unknown> } | undefined)?.values?.[colId]
+      followed.current.set(key, { value: api.getCellValue({ rowNode: node, colKey: colId }), cell })
+    }
     writer.beginOperation()
     try {
       const { resetCell, tracker } = live.current
@@ -94,7 +125,7 @@ export function useSheetUndo<Row>(writer: SheetWriter<Row>, getGridApi: () => Gr
    * the grid's fill and paste: `run` writes through the grid (`setDataValue`), and the fence closes on the next turn,
    * after AG has reported every change.
    */
-  const operation = useCallback((run: () => void) => {
+  const fence = useCallback((run: () => void) => {
     writer.beginOperation()
     history.begin()
     try {
@@ -103,6 +134,30 @@ export function useSheetUndo<Row>(writer: SheetWriter<Row>, getGridApi: () => Gr
       setTimeout(() => { history.end(); writer.endOperation() }, 0)
     }
   }, [writer, history])
+
+  /**
+   * bulk-1d — a reset as a step of the open operation: "before" is the value the cell shows now (its own), "after" the
+   * inheritance. What it inherits is known only once the reset is saved and read, so the "after" reads it when the step
+   * is undone (`apply`) — what a redo then shows until the sheet reads the cell again.
+   */
+  const recordReset = useCallback((reset: SheetResetRecord) => {
+    const api = getGridApi()
+    const node = api?.getRowNode(reset.rowId)
+    const before = api && node ? api.getCellValue({ rowNode: node, colKey: reset.colId }) : undefined
+    const key = `${reset.rowId}::${reset.colId}`
+    resetsMade.current.add(key)
+    const after: SheetInheritValue = Object.freeze({
+      [HISTORY_ONLY]: true as const,
+      kind: 'sheet-inherit' as const,
+      intent: reset.intent,
+      list: null,
+      get value() { return followed.current.get(key)?.value },
+      get cell() { return followed.current.get(key)?.cell ?? reset.cell },
+    })
+    return history.edit({ rowId: reset.rowId, colId: reset.colId, before, after }, unconfirmed(live.current.tracker, reset.rowId, reset.colId))
+  }, [history, getGridApi])
+
+  const operation = useMemo<SheetOperation>(() => Object.assign((run: () => void) => fence(run), { recordReset }), [fence, recordReset])
 
   /* The grid's fill / paste / range-delete events open ONE step and ONE save together. AG's own undo is off (it forgets
      everything on each re-read); ⌘Z is handled by `onKeyDown` instead. */

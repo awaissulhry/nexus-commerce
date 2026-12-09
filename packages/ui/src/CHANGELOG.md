@@ -1,3 +1,11 @@
+## ⌘Z puts a reset back (Bulk operations BULK-1d) — 2026-12-09
+
+- **`useSheetUndo().operation.recordReset`** (`SheetOperation`, `SheetResetRecord`): a reset made inside the undo's
+  operation is ONE ⌘Z step. "Before" is the cell's own value, "after" the inheritance: ⌘Z puts the own value back through
+  the grid (a typed edit), ⌘⇧Z resets again through the scope's `resetCell` and shows what the cell followed when the
+  reset was undone. A reset the server did not store leaves the history. The studio's `useSheetControl.reset` (cell menu,
+  Delete → Reset, the bulk page's "Use base price") records each plain reset; a formula cell and a whole list stay out.
+
 ## OrderedList can hold its end buttons with a reason (Bulk operations AUTO-2) — 2026-12-09
 
 - **`OrderedList`** `holdEnds`: the first item's Move up and the last item's Move down stay focusable and held with their

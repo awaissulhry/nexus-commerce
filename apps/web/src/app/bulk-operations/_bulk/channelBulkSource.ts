@@ -208,8 +208,7 @@ function plan(ctx: ChannelBulkContext, request: BulkRequest): PlannedLine[] {
 /* ── the answers ────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 /** `Saved 12 prices · 1 skipped. Sends with Publish.` (Amazon) or `… Sends to 12 live listings in about 30 seconds.` */
-/** `undoable` false for a reset run ("Use base price"): the sheet's ⌘Z does not put a reset back yet. */
-export function channelResultSentence(channel: string, field: BulkFieldId, saved: number, skipped: number, sends: RunReport['sends'], undoable = true): string {
+export function channelResultSentence(channel: string, field: BulkFieldId, saved: number, skipped: number, sends: RunReport['sends']): string {
   const head = saved === 0 ? 'Nothing was saved' : `Saved ${bulkNoun(field, saved)}`
   const tail = skipped > 0 ? ` · ${skipped.toLocaleString('en')} skipped` : ''
   let send = ''
@@ -218,7 +217,7 @@ export function channelResultSentence(channel: string, field: BulkFieldId, saved
     send = ` Sends to ${sends.listings.toLocaleString('en')} live ${sends.listings === 1 ? 'listing' : 'listings'} in about 30 seconds.`
     if (sends.held > 0 || sends.refused > 0) send += ` ${sends.held.toLocaleString('en')} held · ${sends.refused.toLocaleString('en')} refused.`
   }
-  return `${head}${tail}.${send}${saved > 0 && undoable ? ` ${UNDO_IN_SHEET}` : ''}`
+  return `${head}${tail}.${send}${saved > 0 ? ` ${UNDO_IN_SHEET}` : ''}`
 }
 
 /* ── the source ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -245,7 +244,7 @@ export function channelBulkSource(ctx: ChannelBulkContext): BulkEditSource {
       const lines = planned.map((p) => p.line)
       const changes = lines.filter((l) => l.skipped === null).length
       const notices = isAmazon(ctx) && changes > 0 ? [{ text: AMAZON_WAITING(changes), tone: 'info' as const }] : []
-      return { request, lines, changes, skipped: lines.length - changes, notices, confirmWord: null, undoable: request.mode !== 'follow-base', payload: planned }
+      return { request, lines, changes, skipped: lines.length - changes, notices, confirmWord: null, undoable: true, payload: planned }
     },
     apply: async (preview): Promise<BulkResult> => {
       const planned = (preview.payload as PlannedLine[]).filter((p) => p.line.skipped === null)
@@ -269,7 +268,7 @@ export function channelBulkSource(ctx: ChannelBulkContext): BulkEditSource {
       return {
         applied: saved,
         skipped,
-        sentence: channelResultSentence(ctx.channel, preview.request.field, saved, skipped, report.sends, preview.undoable),
+        sentence: channelResultSentence(ctx.channel, preview.request.field, saved, skipped, report.sends),
         tone: saved === 0 ? 'danger' : lines.some((l, i) => l.skipped !== null && preview.lines[i]!.skipped === null) ? 'warning' : 'success',
         undo: null,
         lines,
