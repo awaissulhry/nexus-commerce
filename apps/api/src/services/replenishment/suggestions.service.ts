@@ -386,7 +386,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
   // sum only the relevant marketplace's forecast.
   //
   // Two summary metrics per SKU:
-  //   forecastedDemandLeadTime — sum over (today, today+leadTime+safety)
+  //   forecastedDemandLeadTime — sum over (today, today+leadTime)
   //   forecastedDemand30d      — sum over the next 30 days (UI surface)
   // Plus lower80 / upper80 confidence bands for the lead-time horizon.
   const today = new Date()
@@ -430,7 +430,6 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
     const atp = atpByProduct.get(p.id)
     const unitsSold = soldBySku.get(p.sku) ?? 0
     const trailingVelocity = unitsSold / window // units per day, trailing
-    const safetyDays = rule?.safetyStockDays ?? 7
     // S2 — effective lead time from split production + shipping (per-product
     // override → supplier default → legacy combined leadTimeDays). Rate-based
     // production is scaled by ~one month of demand as the representative
@@ -482,7 +481,10 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
     // trailing velocity × days when no forecast row exists yet
     // (cold start before the first forecast worker run).
     const seriesForecasts = forecastsBySku.get(p.sku) ?? []
-    const horizonWindowDays = leadTimeDays + safetyDays
+    // Replenishment plan B2: the lead time only. Safety comes from the
+    // safety stock (service level × σ), not from extra days (N4: the rule's
+    // safetyStockDays no longer enters the maths).
+    const horizonWindowDays = leadTimeDays
     let forecastedDemandLeadTime = 0
     let forecastedLower = 0
     let forecastedUpper = 0
@@ -596,6 +598,13 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
       leadTimeStdDevDays: supplierSigmaLt,
       ruleReorderPoint: rule?.reorderPoint,
       ruleReorderQuantity: rule?.reorderQuantity,
+      // B2 — reorder point from the demand over the lead time (the forecast
+      // when it is the basis, else velocity × lead time), and an order that
+      // at least tops up the shortfall.
+      leadTimeDemand: recBasis === 'forecast' && hasForecast
+        ? forecastedDemandLeadTime * (1 + upliftPct / 100)
+        : velocity * leadTimeDays,
+      effectiveStock,
     })
     const reorderPoint = math.reorderPoint
     const reorderQuantity = math.reorderQuantity
@@ -699,10 +708,13 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
     // event (earliest deadline). When the deadline is within
     // lead-time, promote urgency one tier — operator must order
     // NOW or miss the spike.
+    // B2 — the extra units for an event come from the trailing speed: the
+    // forecast already carries the season, so lifting it again would count
+    // the event twice.
     const prepEvent = findApplicableEvent({
       events: retailEventsLite,
       productType: p.productType,
-      velocity,
+      velocity: trailingVelocity,
     })
     if (prepEvent && shouldPromoteForPrep({
       daysUntilDeadline: prepEvent.daysUntilDeadline,
@@ -982,7 +994,9 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
     velocitySource: s.forecastSource as VelocitySource,
     leadTimeDays: s.leadTimeDays,
     leadTimeSource: s.leadTimeSource,
-    safetyDays: rulesByProduct.get(s.productId)?.safetyStockDays ?? 7,
+    // N4: safetyStockDays left the maths; the stored column keeps the safety
+    // stock expressed in days of demand.
+    safetyDays: s.velocity > 0 ? Math.round((s.safetyStockUnits ?? 0) / s.velocity) : 0,
     totalAvailable: s.totalAvailable,
     inboundWithinLeadTime: s.inboundWithinLeadTime,
     effectiveStock: s.effectiveStock,
