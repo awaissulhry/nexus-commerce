@@ -35,6 +35,8 @@
  *     ingest, holds / take out / give back, cancellations, the returns route, the guard and the repair job.
  *   · `fulfillment/ship-takes-stock-postgres.vitest.test.ts` (Outbound K5, 2026-12-09) — Mark shipped is the one writer of
  *     SHIPPED; with NEXUS_SHIP_TAKES_STOCK it takes the held stock once (double ship, split parcels, short stock, flag off).
+ *   · `ebay-hold-at-import-postgres.vitest.test.ts` (Outbound K6, 2026-12-09) — with NEXUS_EBAY_HOLD_AT_IMPORT an eBay sale is held at
+ *     import (G1: `available`, never negative) and taken once on ship; old orders ship 0 and give back once; flag off = today.
  *   · `stock/hold-change-recascade-postgres.vitest.test.ts` (Outbound K3, 2026-12-09) — every hold change re-pushes the
  *     listing quantities of its products once, after the commit (checked from a second connection); none on a rollback.
  *   · `stock-model-postgres.vitest.test.ts` (stock model 2026-09-26) — one stock model across channels: a
@@ -317,7 +319,8 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'listing end times (Sync Control, the job, the database rule)', file: 'src/services/listing-end-times.vitest.test.ts', expect: 25 },
   { name: 'shared stock orders (sales, holds, cancellations, returns, repair, stock pages)', file: 'src/services/stock-pool/stock-pool-orders.vitest.test.ts', expect: 24 },
   { name: 'transactional eBay order writer (atomic lines and stock, shortfalls, races, locks, attribution)', file: 'src/services/ebay-order-writer-postgres.vitest.test.ts', expect: 36 },
-  { name: 'eBay mixed own and pool stock (global Product locks, durable cancellation retries)', file: 'src/services/ebay-order-pool-postgres.vitest.test.ts', expect: 12 },
+  { name: 'eBay holds at import and takes on ship (Outbound K6, NEXUS_EBAY_HOLD_AT_IMPORT × NEXUS_SHIP_TAKES_STOCK: import holds, G1 shortfall never negative and held on a later read, Mark shipped or the eBay shipped read takes once, rollback, old orders ship 0 and give back once on cancel, held cancel releases, mixed order, flag off = today)', file: 'src/services/ebay-hold-at-import-postgres.vitest.test.ts', expect: 12 },
+  { name: 'eBay mixed own and pool stock (global Product locks, durable cancellation retries; K6 flag-on twin: own and pooled holds, taken once on the shipped read)', file: 'src/services/ebay-order-pool-postgres.vitest.test.ts', expect: 13 },
   { name: 'eBay ORDER_CONFIRMATION execution (held until switched on; seller checked; one read, own account, atomic receipt)', file: 'src/services/cx/ingress/ebay-order-processing-postgres.vitest.test.ts', expect: 20 },
   { name: 'an eBay order notice racing the poll on one order (own and pool stock, both arrival orders, one notice per line): one order, each line once, stock once', file: 'src/services/cx/ingress/ebay-order-notice-race-postgres.vitest.test.ts', expect: 5 },
   { name: 'eBay order notice run now (a kick and the minute sweep at once: one claim, one read, one write; holds, other business, a job through runWorkspaceJob under row security, sweep fallback)', file: 'src/workers/ebay-order-notice-postgres.vitest.test.ts', expect: 6 },
