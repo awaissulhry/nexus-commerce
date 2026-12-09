@@ -1,0 +1,102 @@
+/*
+ * Outbound › Pack — layout only (the parts are the design system's). Phone first: one column, 14 px apart, a scan box
+ * as wide as the screen; the box measurements two across on a phone, four from 720 px. The bar with Mark packed stays at
+ * the bottom of the screen while the page scrolls.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+.scanHead {
+  display: flex;
+  min-width: 0;
+}
+
+/* The scan box takes the row; Count sits beside it, level with the box. */
+.scanForm {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+
+.scanForm > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.split {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  max-width: 100%;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.measures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
+
+@media (min-width: 720px) {
+  .measures {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin-top: var(--nds-space-10);
+}
+
+.muted {
+  margin: var(--nds-space-8) 0 0;
+  color: var(--nds-text-muted);
+}
+
+.issues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  margin: var(--nds-space-10) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Stays on screen at the bottom while the page scrolls; opaque, above the content. */
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) 0;
+  border-top: 1px solid var(--nds-border);
+  background: var(--nds-bg);
+}
+
+.grow {
+  flex: 1;
+}
