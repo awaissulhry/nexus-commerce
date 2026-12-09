@@ -10,6 +10,7 @@
  * writes are Nexus settings.
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, DecideAnswer, HarvestDestinations, HarvestMatch,
@@ -58,10 +59,17 @@ async function getJson<T>(path: string): Promise<T> {
   return body as T
 }
 
-async function send<T>(path: string, body: unknown): Promise<Sent<T>> {
+/** `slot`: the press's key for a route that keeps command receipts — sent through sendCommand, so a resend runs once. */
+async function send<T>(path: string, body: unknown, slot?: CommandKey): Promise<Sent<T>> {
   try {
-    const r = await fetch(`${getBackendUrl()}${BASE}${path}`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body ?? {}), cache: 'no-store' })
-    const j = await r.json().catch(() => null)
+    const init: RequestInit = { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body ?? {}), cache: 'no-store' }
+    let r: Response
+    let j: unknown
+    if (slot) ({ response: r, body: j } = await sendCommand(slot, `${getBackendUrl()}${BASE}${path}`, init))
+    else {
+      r = await fetch(`${getBackendUrl()}${BASE}${path}`, init)
+      j = await r.json().catch(() => null)
+    }
     if (!r.ok) return { ok: false, status: r.status, words: refusalOf(r.status, j) }
     return { ok: true, data: j as T }
   } catch (e) {
@@ -97,10 +105,10 @@ export function readHistory(q: HistoryQuery): Promise<HistoryAnswer> {
 export const previewHarvest = (body: PreviewBody): Promise<Sent<PreviewAnswer>> => send('/preview', body)
 
 /** POST /apply — ONE apply-harvest request (202). 409: the plan moved since the preview → preview again. */
-export const applyHarvest = (body: ApplyBody): Promise<Sent<ApplyAnswer>> => send('/apply', body)
+export const applyHarvest = (body: ApplyBody): Promise<Sent<ApplyAnswer>> => send('/apply', body, commandKeyFor(`harvest-apply:${body.planHash}`))
 
 /** POST /undo — ONE request: lift the blocks each harvest added, then pause its keyword (never archive). */
-export const undoHarvests = (body: UndoBody): Promise<Sent<UndoAnswer>> => send('/undo', body)
+export const undoHarvests = (body: UndoBody): Promise<Sent<UndoAnswer>> => send('/undo', body, commandKeyFor(`harvest-undo:${body.harvestIds.join(',')}`))
 
 /** POST /skip — hide terms 7 d, 30 d or for good (Nexus only, at once; unskip is its undo). */
 export const skipTerms = (ids: readonly string[], days: SkipDays): Promise<Sent<SkipAnswer>> => send('/skip', { ids, days })
