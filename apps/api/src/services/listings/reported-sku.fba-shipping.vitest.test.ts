@@ -259,9 +259,10 @@ describe('MCF — Amazon is told the seller SKU it holds the item under in the f
     expect(s.mcfItems).toEqual([])
   })
 
-  it('an unknown SKU with no product is still "unknown SKU" (the holds are released as before)', async () => {
+  it('an unknown SKU with no product is still "unknown SKU"; MCF held nothing, so it gives back none of the order\'s holds (K1)', async () => {
     s.account = acc.a; reset()
     await expect(ship(await order([{ sku: 'NOBODY', quantity: 1 }]))).rejects.toThrow('createMCFShipment: unknown SKU NOBODY')
-    expect(s.released).toBe(1)
+    expect(s.reserved).toEqual([])
+    expect(s.released).toBe(0)
   })
 })

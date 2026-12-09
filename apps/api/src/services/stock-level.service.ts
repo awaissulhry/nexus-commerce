@@ -597,6 +597,16 @@ export async function reserveOpenOrder(args: {
   return { id: outcome.reservationId, quantity: outcome.quantity }
 }
 
+/** K1 — the side of an order's hold: Amazon's FBA stock, or everything else (own warehouses; pool holds count here). */
+export type HoldSide = 'warehouse' | 'fba'
+const FBA_LOCATION_TYPE = 'AMAZON_FBA'
+
+/** K1 — the StockReservation filter for one side; none for an omitted side. */
+function holdSideWhere(side?: HoldSide) {
+  if (!side) return {}
+  return { stockLevel: { location: { type: side === 'fba' ? FBA_LOCATION_TYPE : { not: FBA_LOCATION_TYPE } } } }
+}
+
 /**
  * Hold identity — an order's hold for a product stays on the side it was first made. Door 2 answers
  * "not pooled" before it looks for the order's hold, and the own path never asked the pool: a re-read
@@ -635,8 +645,17 @@ async function reserveOwnOpenOrderInTx(tx: Prisma.TransactionClient, args: {
   // reserved (measured: two reservations for one order).
   await lockProductStock(tx, [args.productId])
   const line = { orderId: args.orderId, stockLevel: { productId: args.productId, variationId: args.variationId ?? null } }
+  // K1 (G3) — a hold knows its side. An FBA hold (MCF) is never satisfied by the order's warehouse hold:
+  // reusing it made no FBA hold, so Amazon's shipment took own-warehouse units and an MCF failure gave
+  // the channel's hold back. An FBA request looks only at FBA holds. A warehouse request still reuses a
+  // hold on either side: an order already held at FBA (sent to MCF) is held, and a re-read of it must not
+  // hold the warehouse a second time.
+  const location = await tx.stockLocation.findUnique({ where: { id: args.locationId }, select: { type: true } })
   const existing = await tx.stockReservation.findFirst({
-    where: { ...line, releasedAt: null, consumedAt: null },
+    where: {
+      orderId: args.orderId, releasedAt: null, consumedAt: null,
+      stockLevel: { productId: args.productId, variationId: args.variationId ?? null, ...(location?.type === FBA_LOCATION_TYPE ? { location: { type: FBA_LOCATION_TYPE } } : {}) },
+    },
     select: { id: true, quantity: true },
   })
   if (existing) return { reservation: existing, reused: true }
@@ -688,9 +707,25 @@ async function owedToOrder(tx: Prisma.TransactionClient, orderId: string, produc
   // And what the order took of it from shared stock (review B1): a product taken from both ledgers is
   // taken at most ordered once. Asked only for a product that was ever linked to a pool.
   const pooled = (await tx.stockPoolLink.findFirst({ where: { productId }, select: { id: true } })) ? await poolOrderTaken(tx, { orderRef: orderId, productId }) : 0
-  const taken = (took._sum.quantity ?? 0) + pooled
+  const taken = (took._sum.quantity ?? 0) + pooled + await takenAtImport(tx, orderId, productId)
   const ordered = lines._count._all > 0 ? (lines._sum.quantity ?? 0) : null
   return { ordered, taken, owed: ordered === null ? (taken > 0 ? 0 : Infinity) : ordered - taken }
+}
+
+/**
+ * K1 (G2) — units of a product the order took at import (eBay's writer, the mock ingest: negative
+ * ORDER_PLACED movements that carry the order), net of the ORDER_CANCELLED give-backs that name those
+ * movements. Counted in the cap, so a later "shipped" read, the reconcile or an MCF completion never
+ * takes the same units a second time. A return's restock is not a give-back here: those units shipped.
+ */
+async function takenAtImport(tx: Pick<Prisma.TransactionClient, 'stockMovement'>, orderId: string, productId: string): Promise<number> {
+  const taken = await tx.stockMovement.findMany({ where: { orderId, productId, reason: 'ORDER_PLACED', change: { lt: 0 } }, select: { id: true, change: true } })
+  if (taken.length === 0) return 0
+  const given = await tx.stockMovement.aggregate({
+    where: { orderId, productId, reason: 'ORDER_CANCELLED', change: { gt: 0 }, referenceType: 'StockMovement', referenceId: { in: taken.map((row) => row.id) } },
+    _sum: { change: true },
+  })
+  return Math.max(0, taken.reduce((sum, row) => sum - row.change, 0) - (given._sum.change ?? 0))
 }
 
 /**
@@ -715,20 +750,25 @@ export async function orderStillOwes(orderId: string, productId: string): Promis
 export async function consumeOpenOrder(args: {
   orderId: string
   actor?: string
+  /** K1 — only the holds on this side (MCF: 'fba'). Pool holds are warehouse-side. Omitted: every hold. */
+  side?: HoldSide
 }): Promise<number> {
   let consumed = 0
   // Shared stock step 4 — the order's holds in a pool first (door 4a finds only this order's own), so
   // the own-stock cap below counts what the pool already took (review B1).
-  try {
-    consumed += await consumePoolHolds({ orderId: args.orderId, actor: args.actor })
-  } catch {
-    // best-effort, like the own holds below; the reconcile job retries.
+  if (args.side !== 'fba') {
+    try {
+      consumed += await consumePoolHolds({ orderId: args.orderId, actor: args.actor })
+    } catch {
+      // best-effort, like the own holds below; the reconcile job retries.
+    }
   }
   const open = await prisma.stockReservation.findMany({
     where: {
       orderId: args.orderId,
       releasedAt: null,
       consumedAt: null,
+      ...holdSideWhere(args.side),
     },
     select: { id: true },
   })
@@ -755,12 +795,15 @@ export async function releaseOpenOrder(args: {
   orderId: string
   actor?: string
   reason?: string
+  /** K1 — only the holds on this side (MCF: 'fba' on a cancel, 'warehouse' once Amazon has it). Omitted: every hold. */
+  side?: HoldSide
 }): Promise<number> {
   const open = await prisma.stockReservation.findMany({
     where: {
       orderId: args.orderId,
       releasedAt: null,
       consumedAt: null,
+      ...holdSideWhere(args.side),
     },
     select: { id: true },
   })
@@ -777,10 +820,12 @@ export async function releaseOpenOrder(args: {
     }
   }
   // Shared stock step 4 — and the order's holds in a pool (door 3 finds only this order's own).
-  try {
-    released += await releasePoolHolds({ orderId: args.orderId, actor: args.actor, reason: args.reason ?? 'order cancelled' })
-  } catch {
-    // best-effort, like the own holds above; the reconcile job retries.
+  if (args.side !== 'fba') {
+    try {
+      released += await releasePoolHolds({ orderId: args.orderId, actor: args.actor, reason: args.reason ?? 'order cancelled' })
+    } catch {
+      // best-effort, like the own holds above; the reconcile job retries.
+    }
   }
   return released
 }
