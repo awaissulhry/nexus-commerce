@@ -118,6 +118,21 @@ function notReceivableReason(s: {
   return null
 }
 
+/** Stock breach #4: an Inbound TRANSFER added units at the destination and took none from a source (the shipment has no
+ *  source), so every unit was counted twice. Moves between own warehouses now live in Stock › Transfers. New TRANSFER
+ *  shipments are refused at create (400); receiving or releasing a QC hold on an old one is refused (409) before anything
+ *  moves. Old rows stay visible and may still be cancelled or closed. */
+export const TRANSFER_MOVED_CODE = 'TRANSFER_MOVED'
+export const TRANSFER_MOVED_MESSAGE = 'Transfers between warehouses now live in Stock › Transfers. Nothing was booked here: move the stock there and cancel this inbound shipment.'
+
+export class TransferInboundRetiredError extends Error {
+  readonly code = TRANSFER_MOVED_CODE
+  constructor() {
+    super(TRANSFER_MOVED_MESSAGE)
+    this.name = 'TransferInboundRetiredError'
+  }
+}
+
 // ─── Receive ────────────────────────────────────────────────────────
 
 interface ReceiveItemInput {
@@ -169,6 +184,7 @@ export async function receiveItems(args: ReceiveArgs) {
     },
   })
   if (!shipment) throw new NotFoundError('InboundShipment', shipmentId)
+  if (shipment.type === 'TRANSFER') throw new TransferInboundRetiredError()
   const refusal = notReceivableReason(shipment)
   if (refusal) throw refusal
 
@@ -176,7 +192,6 @@ export async function receiveItems(args: ReceiveArgs) {
     SUPPLIER:      'SUPPLIER_DELIVERY',
     MANUFACTURING: 'MANUFACTURING_OUTPUT',
     FBA:           'FBA_TRANSFER_OUT',
-    TRANSFER:      'INBOUND_RECEIVED',
   }
   const reason = reasonMap[shipment.type] ?? 'INBOUND_RECEIVED'
   const sign = shipment.type === 'FBA' ? -1 : 1
@@ -540,6 +555,7 @@ export async function releaseQcHold(args: {
   if (item.inboundShipmentId !== args.shipmentId) {
     throw new Error('Item does not belong to this shipment')
   }
+  if (item.inboundShipment.type === 'TRANSFER') throw new TransferInboundRetiredError()
   const releaseRefusal = notReceivableReason(item.inboundShipment)
   if (releaseRefusal) throw releaseRefusal
   if (item.qcStatus !== 'HOLD' && item.qcStatus !== 'FAIL') {

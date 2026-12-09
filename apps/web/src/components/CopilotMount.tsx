@@ -126,7 +126,6 @@ const PROFILES: Profile[] = [
       '/logs',
       '/audit-log',
       '/reconciliation',
-      '/outbound',
       '/engine',
     ],
     title: 'Operations copilot',

@@ -10,6 +10,7 @@ import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled
 import { pendingOrdersQueue, shipmentById, shipmentRates } from '../services/fulfillment/shipment-read.service.js'
 import { bulkCreateShipments, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, schedulePickup, type PickupBody } from '../services/fulfillment/pickup.service.js'
+import { canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES } from '../services/fulfillment/shipment-state.js'
 import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
 import {
   resolveWarehouseForOrder,
@@ -190,6 +191,9 @@ import {
   NotFoundError,
   ReceiveConflictError,
   InboundNotReceivableError,
+  TransferInboundRetiredError,
+  TRANSFER_MOVED_CODE,
+  TRANSFER_MOVED_MESSAGE,
 } from '../services/inbound.service.js'
 import {
   isCloudinaryConfigured,
@@ -1183,18 +1187,24 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         where: { id: { in: ids } },
         select: { id: true, status: true },
       })
-      const eligibleIds = before
-        .filter((s) => !['LABEL_PRINTED', 'SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'ON_HOLD'].includes(s.status))
-        .map((s) => s.id)
-
-      if (eligibleIds.length === 0) {
-        return { held: 0, skipped: ids.length }
+      // Outbound T1 — the state table decides; an already-held row is skipped (not re-held), and each row moves
+      // only if it is still in the status read here.
+      const eligibleIds: string[] = []
+      const skippedRows: Array<{ id: string; from: string | null }> = ids
+        .filter((id) => !before.some((b) => b.id === id))
+        .map((id) => ({ id, from: null }))
+      for (const s of before) {
+        const moved = s.status !== 'ON_HOLD' && canTransition(s.status, 'ON_HOLD')
+          ? await moveShipment({ id: s.id, from: s.status, to: 'ON_HOLD', data: { heldAt, heldReason: reason, version: { increment: 1 } } })
+          : null
+        if (moved?.ok) eligibleIds.push(s.id)
+        else skippedRows.push({ id: s.id, from: s.status })
       }
 
-      const result = await prisma.shipment.updateMany({
-        where: { id: { in: eligibleIds } },
-        data: { status: 'ON_HOLD' as any, heldAt, heldReason: reason, version: { increment: 1 } },
-      })
+      if (eligibleIds.length === 0) {
+        return { held: 0, skipped: ids.length, skippedRows }
+      }
+      const result = { count: eligibleIds.length }
 
       // Bus + audit (per-row).
       const { publishOutboundEvent } = await import('../services/outbound-events.service.js')
@@ -1215,7 +1225,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           }
         }),
       )
-      return { held: result.count, skipped: ids.length - eligibleIds.length }
+      return { held: result.count, skipped: ids.length - eligibleIds.length, skippedRows }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/bulk-hold] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -1360,10 +1370,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             })
             continue
           }
-          const updated = await prisma.shipment.update({
-            where: { id: s.id },
+          const to = s.weightGrams ? 'PACKED' : 'DRAFT'
+          const moved = await moveShipment({
+            id: s.id,
+            from: s.status,
+            to,
+            where: { sendcloudParcelId: s.sendcloudParcelId },
             data: {
-              status: s.weightGrams ? 'PACKED' : 'DRAFT',
               sendcloudParcelId: null,
               trackingNumber: null,
               trackingUrl: null,
@@ -1374,6 +1387,12 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
               version: { increment: 1 },
             },
           })
+          if (!moved.ok) {
+            results.push({ id: s.id, ok: false, reason: moved.refusal.error })
+            failed += 1
+            continue
+          }
+          const updated = { status: to }
           publishOutboundEvent({
             type: 'shipment.updated',
             shipmentId: s.id,
@@ -1423,15 +1442,16 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         where: { id: { in: ids }, status: 'ON_HOLD' as any },
         select: { id: true, heldReason: true },
       })
-      const eligibleIds = before.map((s) => s.id)
+      // Outbound T1 — each row moves ON_HOLD → DRAFT only if it is still on hold.
+      const eligibleIds: string[] = []
+      for (const s of before) {
+        const moved = await moveShipment({ id: s.id, from: 'ON_HOLD', to: 'DRAFT', data: { heldAt: null, heldReason: null, version: { increment: 1 } } })
+        if (moved.ok) eligibleIds.push(s.id)
+      }
       if (eligibleIds.length === 0) {
         return { released: 0, skipped: ids.length }
       }
-
-      const result = await prisma.shipment.updateMany({
-        where: { id: { in: eligibleIds } },
-        data: { status: 'DRAFT', heldAt: null, heldReason: null, version: { increment: 1 } },
-      })
+      const result = { count: eligibleIds.length }
 
       const { publishOutboundEvent } = await import('../services/outbound-events.service.js')
       const { auditLogService } = await import('../services/audit-log.service.js')
@@ -1835,6 +1855,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           error: 'Cannot split a shipment after the label is printed. Void the label first.',
         })
       }
+      // Outbound T1 — only a shipment without a label splits (CANCELLED / RETURNED are terminal).
+      if (!(UNLABELLED_STATUSES as readonly string[]).includes(shipment.status) || shipment.labelUrl || shipment.sendcloudParcelId) {
+        return reply.code(409).send(shipmentStateRefusal(shipment.status, shipment.status, `Cannot split a shipment in status ${shipment.status}.`))
+      }
       if (!shipment.orderId) {
         return reply.code(400).send({ error: 'Shipment has no order; cannot split.' })
       }
@@ -1888,16 +1912,18 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             })
           }
         }
-        // Bump source version since its items changed.
-        await tx.shipment.update({
-          where: { id: shipment.id },
+        // Bump source version since its items changed — only if no writer moved it (e.g. a label was bought meanwhile).
+        const bumped = await tx.shipment.updateMany({
+          where: { id: shipment.id, status: shipment.status, labelUrl: null, sendcloudParcelId: null },
           data: { version: { increment: 1 } },
         })
+        if (bumped.count !== 1) throw new ShipmentStateError(shipment.status, shipment.status, 'The shipment changed while splitting it; reload and try again.')
         return created
       })
 
       return { ok: true, source: { id: shipment.id }, created: newShipment }
     } catch (error: any) {
+      if (error instanceof ShipmentStateError) return reply.code(409).send(error.refusal)
       fastify.log.error({ err: error }, '[shipments/:id/split] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -2149,8 +2175,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (body.packedBy) data.packedBy = body.packedBy
       if (body.notes != null) data.notes = body.notes
 
-      const updated = await prisma.shipment.update({ where: { id }, data })
-      return updated
+      delete data.status
+      const moved = await moveShipment({ id, from: shipment.status, to: 'PACKED', data })
+      if (!moved.ok) return reply.code(409).send(moved.refusal)
+      return moved.row
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/pack] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -3099,15 +3127,17 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const { id } = request.params
       const body = request.body ?? {}
-      const updated = await prisma.shipment.update({
-        where: { id },
-        data: {
-          status: 'PICKED',
-          pickedAt: new Date(),
-          pickedBy: body.pickedBy ?? null,
-          version: { increment: 1 },
-        },
+      // Outbound T1 (G14) — Picked moves only DRAFT / READY_TO_PICK / PICKED; it can never undo a label or a ship.
+      const current = await prisma.shipment.findUnique({ where: { id }, select: { status: true } })
+      if (!current) return reply.code(404).send({ success: false, error: 'Shipment not found' })
+      const moved = await moveShipment({
+        id,
+        from: current.status,
+        to: 'PICKED',
+        data: { pickedAt: new Date(), pickedBy: body.pickedBy ?? null, version: { increment: 1 } },
       })
+      if (!moved.ok) return reply.code(409).send({ success: false, ...moved.refusal })
+      const updated = moved.row
       return reply.send({ success: true, shipment: updated })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
@@ -3557,6 +3587,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         }>
       }
       if (!body.type) return reply.code(400).send({ error: 'type is required' })
+      // Stock breach #4: a TRANSFER inbound added at the destination and took nothing at a source. Transfers live in Stock.
+      if (body.type === 'TRANSFER') return reply.code(400).send({ error: TRANSFER_MOVED_MESSAGE, code: TRANSFER_MOVED_CODE })
       // Owner 2026-10-08: sending stock to Amazon FBA lives in Outbound › FBA shipments, not on Inbound.
       if (body.type === 'FBA') {
         return reply.code(400).send({ error: 'FBA shipments live in Outbound › FBA shipments', code: 'FBA_MOVED' })
@@ -3724,6 +3756,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       return updated
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
+      if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof ReceiveConflictError) {
         // The lines that still stood where the screen saw them were booked; other screens re-read too.
@@ -3828,6 +3861,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       return { ok: true, movement: mv }
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
+      if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[inbound/:id/items/:id/release-hold] failed')
       return reply.code(400).send({ error: error?.message ?? String(error) })
@@ -8865,8 +8899,15 @@ Return ONLY valid JSON, no prose:
           legacyLeadTimeDays,
         })
         const leadTimeDays = leadTimeParts.leadTimeDays
-        const inboundWithinLeadTime = atp?.inboundWithinLeadTime ?? 0
-        const totalOpenInbound = atp?.totalOpenInbound ?? 0
+        // Incoming = open inbound shipments within the lead time + units
+        // already on their way into Amazon FBA + open purchase orders not
+        // yet on an inbound shipment (atp.service.ts header). One number,
+        // so the urgency maths, the response and the stored recommendation
+        // (read by ads stock risk) all count it once.
+        const fbaInbound = atp?.fbaInbound ?? 0
+        const onOrder = atp?.onOrderWithinLeadTime ?? 0
+        const inboundWithinLeadTime = (atp?.inboundWithinLeadTime ?? 0) + fbaInbound + onOrder
+        const totalOpenInbound = (atp?.totalOpenInbound ?? 0) + fbaInbound + (atp?.totalOnOrder ?? 0)
         // R.18 — reservation-aware ATP. Pre-R.18 the math used
         // p.totalStock (Product-level cached total from FBA sync)
         // which did NOT subtract StockLevel.reserved; pending orders
@@ -9124,6 +9165,12 @@ Return ONLY valid JSON, no prose:
           // time = effective stock the urgency math actually used.
           inboundWithinLeadTime,
           totalOpenInbound,
+          fbaInbound,
+          fbaInboundStale: atp?.fbaInboundStale ?? false,
+          onOrder,
+          totalOnOrder: atp?.totalOnOrder ?? 0,
+          draftOnOrder: atp?.draftOnOrder ?? 0,
+          openPurchaseOrders: atp?.openPurchaseOrders ?? [],
           effectiveStock,
           openShipments: atp?.openShipments ?? [],
           // R.2 — multi-location stock breakdown (replaces the implicit

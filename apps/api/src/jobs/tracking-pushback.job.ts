@@ -1,15 +1,26 @@
 /**
  * O.12 — Tracking pushback retry job.
  *
- * Walks TrackingMessageLog rows where status='PENDING' AND
- * nextAttemptAt <= NOW(), routes each to the appropriate channel
- * pushback module (O.9 Amazon FBM, O.10 eBay, plus the Shopify order
- * actions; WooCommerce was removed in P1.6), and finalizes the row to
- * SUCCESS / FAILED / DEAD_LETTER per the outcome.
+ * Walks TrackingMessageLog rows where status IN ('PENDING','FAILED') AND
+ * nextAttemptAt <= NOW() (T9: a FAILED row is retried; before T9 only
+ * PENDING was read, so a failed upload was never sent again), routes each
+ * to the appropriate channel pushback module (O.9 Amazon FBM, O.10 eBay,
+ * the Shopify order actions, Etsy; WooCommerce was removed in P1.6), and
+ * finalizes the row to SUCCESS / FAILED / DEAD_LETTER per the outcome.
  *
  * Backoff: nextAttemptAt = now + min(5min × 2^attemptCount, 12h).
  * After attemptCount >= maxAttempts (default 8 → ≈26h of attempts),
  * the row moves to DEAD_LETTER for operator inspection.
+ *
+ * T9 pacing: per tick, per channel and account, at most CAP_PER_ACCOUNT
+ * rows (Amazon 20, eBay 20, Shopify 20, Etsy 10), oldest first. The
+ * gateway's own rate-limit refusal (RATE_LIMITED_LOCAL: nothing was sent)
+ * puts the row back to PENDING after the wait the gateway names, without
+ * counting an attempt, and ends that account's turn for this tick.
+ *
+ * T9 (Owner decision D4): FAILED rows left from before T9 (never retried
+ * then) that are older than 7 days go to DEAD_LETTER with a reason instead
+ * of being sent now; the younger ones are retried.
  *
  * Cadence: every 2 minutes. Tight enough that a SHIPPED webhook
  * triggers a confirmation push within 2 minutes (close to "real
@@ -39,6 +50,7 @@ import {
   buildConfirmationInputForShipment as amazonBuild,
   AmazonPushbackError,
 } from '../services/amazon-pushback/index.js'
+import { marketplaceCodeToId, normalizeMarketplaceCode } from '../utils/marketplace-code.js'
 import {
   submitShippingFulfillment as ebaySubmit,
   buildFulfillmentInputForShipment as ebayBuild,
@@ -51,23 +63,55 @@ const DEFAULT_MAX_ATTEMPTS = 8
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 let lastRunAt: Date | null = null
-let lastStats = { processed: 0, succeeded: 0, failed: 0, dead: 0, reaped: 0 }
+let lastStats: SweepStats = { processed: 0, succeeded: 0, failed: 0, dead: 0, reaped: 0, rateLimited: 0, retired: 0 }
+
+/** T9 — the most rows one channel account is sent per tick, oldest first. */
+const CAP_PER_ACCOUNT: Record<string, number> = { AMAZON: 20, EBAY: 20, SHOPIFY: 20, ETSY: 10 }
+/** A channel the job cannot serve: its rows only need their UNSUPPORTED_CHANNEL verdict. */
+const OTHER_CHANNEL_CAP = 10
+/** How many due rows are read per channel each tick, to fill every account's cap. */
+const CANDIDATES_PER_CHANNEL = 200
+/** The wait after a gateway rate refusal that names none. */
+const RATE_REFUSAL_FALLBACK_MS = 60_000
+
+/** T9 (D4) — FAILED rows from before T9 older than this are not retried. */
+const LEGACY_FAILED_MAX_AGE_DAYS = 7
+/** T9 shipped on this day: a FAILED row last tried before it is one that was never retried. */
+const T9_CUTOFF = new Date('2026-12-09T00:00:00Z')
+export const LEGACY_FAILED_REASON = 'older than 7 days at T9 deploy — not retried'
 
 /**
- * Marketplace ID lookup for Amazon shipping confirmation. Maps the
- * Order.marketplace 2-letter code to the SP-API marketplaceId. Subset
- * of the broader map in amazon-orders.service.ts.
+ * N9 — the SP-API marketplaceId of the order's market, from the shared code ↔ id map
+ * (utils/marketplace-code.ts), or null. Never a silent fall back to Italy: the job had its own 9-market
+ * list and sent every other market (BE, IE, TR…) to IT's marketplace.
  */
-const AMAZON_MARKETPLACE_IDS: Record<string, string> = {
-  IT: 'APJ6JRA9NG5V4',
-  DE: 'A1PA6795UKMFR9',
-  FR: 'A13V1IB3VIYZZH',
-  ES: 'A1RKKUPIHCS9HS',
-  UK: 'A1F83G8C2ARO7P',
-  NL: 'A1805IZSGTT6HS',
-  SE: 'A2NODRKZP88ZB9',
-  PL: 'A1C3SOZRARQ6R3',
-  US: 'ATVPDKIKX0DER',
+function amazonMarketplaceId(market: string | null | undefined): string | null {
+  const code = normalizeMarketplaceCode(market, '')
+  return marketplaceCodeToId(code === 'GB' ? 'UK' : code)
+}
+
+/** N8 — the gateway refused for its own rate limit (nothing was sent): the wait it names, else null. */
+function rateRefusalWaitMs(err: unknown): number | null {
+  let cur: any = err
+  for (let depth = 0; cur && depth < 3; depth++, cur = cur.cause) {
+    if (cur?.code === 'RATE_LIMITED_LOCAL') {
+      return typeof cur.retryAfterMs === 'number' && cur.retryAfterMs > 0 ? cur.retryAfterMs : RATE_REFUSAL_FALLBACK_MS
+    }
+  }
+  return null
+}
+
+type Outcome =
+  | { success: true; response: unknown }
+  | { success: false; error: string; code: string | null; retryAfterMs?: number; dead?: true }
+
+/** A thrown error as the row's failure; a gateway rate refusal carries its wait. */
+function failureFrom(e: any): Extract<Outcome, { success: false }> {
+  const error = e?.message ?? String(e)
+  const wait = rateRefusalWaitMs(e)
+  if (wait != null) return { success: false, error, code: 'RATE_LIMITED_LOCAL', retryAfterMs: wait }
+  if (e instanceof AmazonPushbackError || e instanceof EbayPushbackError) return { success: false, error, code: e.code ?? null }
+  return { success: false, error, code: e?.code ?? null }
 }
 
 function backoffMs(attemptCount: number): number {
@@ -82,6 +126,31 @@ interface SweepStats {
   failed: number
   dead: number
   reaped: number
+  /** Rows the gateway's rate limit put back to PENDING (no attempt counted). */
+  rateLimited: number
+  /** D4 — FAILED rows from before T9, older than 7 days, moved to DEAD_LETTER. */
+  retired: number
+}
+
+const dueWhere = (now: Date) => ({
+  status: { in: ['PENDING' as const, 'FAILED' as const] },
+  OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
+})
+
+/**
+ * D4 — a FAILED row older than 7 days that was last tried before T9 shipped (when FAILED was never
+ * retried) goes to DEAD_LETTER with the reason; it is not sent now. Rows tried since T9 are untouched.
+ */
+async function retireLegacyFailed(now: Date): Promise<number> {
+  const res = await prisma.trackingMessageLog.updateMany({
+    where: {
+      status: 'FAILED',
+      createdAt: { lt: new Date(now.getTime() - LEGACY_FAILED_MAX_AGE_DAYS * 86_400_000) },
+      OR: [{ lastAttemptedAt: null }, { lastAttemptedAt: { lt: T9_CUTOFF } }],
+    },
+    data: { status: 'DEAD_LETTER', nextAttemptAt: null, lastError: LEGACY_FAILED_REASON, lastErrorCode: 'TOO_OLD_AT_T9' },
+  })
+  return res.count
 }
 
 /**
@@ -103,10 +172,10 @@ async function reapStuck(): Promise<number> {
  * can update lastStats. The row is claimed (status → IN_FLIGHT) before
  * any network call so a sibling worker can't double-process.
  */
-async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_LETTER'> {
-  // Claim. Atomic: only the row that's still PENDING gets claimed.
+async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_LETTER' | 'RATE_LIMITED' | 'SKIPPED'> {
+  // Claim. Atomic: only the row that's still due (PENDING or FAILED, nextAttemptAt reached) gets claimed.
   const claimed = await prisma.trackingMessageLog.updateMany({
-    where: { id: rowId, status: 'PENDING' },
+    where: { id: rowId, ...dueWhere(new Date()) },
     data: {
       status: 'IN_FLIGHT',
       lastAttemptedAt: new Date(),
@@ -115,7 +184,7 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
   })
   if (claimed.count === 0) {
     // Sibling worker won the race; skip.
-    return 'FAILED'
+    return 'SKIPPED'
   }
 
   const row = await prisma.trackingMessageLog.findUnique({
@@ -128,11 +197,7 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
       maxAttempts: true,
     },
   })
-  if (!row) return 'FAILED'
-
-  type Outcome =
-    | { success: true; response: unknown }
-    | { success: false; error: string; code: string | null }
+  if (!row) return 'SKIPPED'
 
   try {
     let outcome: Outcome
@@ -142,19 +207,19 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
       if (!input) {
         outcome = { success: false, error: 'Cannot build Amazon input — missing tracking or order', code: 'INPUT_INCOMPLETE' }
       } else {
-        // Resolve marketplace IDs from the Order.
-        const order = await prisma.order.findFirst({
-          where: { id: { in: [(await prisma.shipment.findUnique({ where: { id: row.shipmentId }, select: { orderId: true } }))?.orderId ?? ''] } },
-          select: { marketplace: true },
-        })
-        const marketplaceCode = order?.marketplace ?? 'IT'
-        const marketplaceId = AMAZON_MARKETPLACE_IDS[marketplaceCode] ?? AMAZON_MARKETPLACE_IDS.IT
-        try {
-          const result = await amazonSubmit(input, [marketplaceId])
-          outcome = { success: true, response: result }
-        } catch (e: any) {
-          if (e instanceof AmazonPushbackError) outcome = { success: false, error: e.message, code: e.code }
-          else outcome = { success: false, error: e?.message ?? String(e), code: null }
+        // The order's own market (N9): an unknown market is refused, never sent as Italy.
+        const shipment = await prisma.shipment.findUnique({ where: { id: row.shipmentId }, select: { order: { select: { marketplace: true } } } })
+        const market = shipment?.order?.marketplace ?? null
+        const marketplaceId = amazonMarketplaceId(market)
+        if (!marketplaceId) {
+          outcome = { success: false, error: `Nothing was sent: Nexus knows no Amazon marketplace id for the order's market (${market ?? 'none'}). Set the order's market, then retry.`, code: 'UNKNOWN_MARKETPLACE', dead: true }
+        } else {
+          try {
+            const result = await amazonSubmit(input, [marketplaceId])
+            outcome = { success: true, response: result }
+          } catch (e: any) {
+            outcome = failureFrom(e)
+          }
         }
       }
     } else if (row.channel === 'EBAY') {
@@ -171,8 +236,7 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
           const result = await ebaySubmit(built.input, built.connectionId, shipment?.orderId ?? undefined)
           outcome = { success: true, response: result }
         } catch (e: any) {
-          if (e instanceof EbayPushbackError) outcome = { success: false, error: e.message, code: e.code }
-          else outcome = { success: false, error: e?.message ?? String(e), code: null }
+          outcome = failureFrom(e)
         }
       }
     } else if (row.channel === 'SHOPIFY') {
@@ -199,7 +263,7 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
           })
           outcome = { success: true, response: result }
         } catch (e: any) {
-          outcome = { success: false, error: e?.message ?? String(e), code: e?.code ?? null }
+          outcome = failureFrom(e)
         }
       }
     } else if (row.channel === 'ETSY') {
@@ -227,7 +291,7 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
           })
           outcome = { success: true, response: result }
         } catch (e: any) {
-          outcome = { success: false, error: e?.message ?? String(e), code: e?.code ?? null }
+          outcome = failureFrom(e)
         }
       }
     } else {
@@ -273,8 +337,24 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
       return 'SUCCESS'
     }
 
-    // Failure path. Decide retry vs DEAD_LETTER.
-    const isDead = row.attemptCount >= row.maxAttempts
+    // N8 — the gateway refused for its own rate limit: nothing reached the channel. Back to PENDING after the
+    // wait it names; the attempt the claim counted is given back.
+    if (fail.retryAfterMs != null) {
+      await prisma.trackingMessageLog.update({
+        where: { id: rowId },
+        data: {
+          status: 'PENDING',
+          nextAttemptAt: new Date(Date.now() + fail.retryAfterMs),
+          attemptCount: { decrement: 1 },
+          lastError: failureError,
+          lastErrorCode: failureCode,
+        },
+      })
+      return 'RATE_LIMITED'
+    }
+
+    // Failure path. Decide retry vs DEAD_LETTER (a refusal no retry can mend goes straight there).
+    const isDead = fail.dead === true || row.attemptCount >= row.maxAttempts
     const next = isDead ? null : new Date(Date.now() + backoffMs(row.attemptCount))
     await prisma.$transaction([
       prisma.trackingMessageLog.update({
@@ -294,48 +374,73 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
     return isDead ? 'DEAD_LETTER' : 'FAILED'
   } catch (err: any) {
     // Belt-and-braces: if anything inside the routing branches throws
-    // unexpectedly, the row is left FAILED so the next sweep retries
-    // it (rather than stuck IN_FLIGHT for the staleness reaper).
+    // unexpectedly, the row is left FAILED with a backoff nextAttemptAt, and
+    // the sweep (which reads PENDING and FAILED rows) retries it then — rather
+    // than stuck IN_FLIGHT for the staleness reaper. Out of attempts → DEAD_LETTER.
+    const isDead = row.attemptCount >= row.maxAttempts
     await prisma.trackingMessageLog.update({
       where: { id: rowId },
       data: {
-        status: 'FAILED',
-        nextAttemptAt: new Date(Date.now() + backoffMs(row.attemptCount)),
+        status: isDead ? 'DEAD_LETTER' : 'FAILED',
+        nextAttemptAt: isDead ? null : new Date(Date.now() + backoffMs(row.attemptCount)),
         lastError: err?.message ?? String(err),
         lastErrorCode: 'UNHANDLED',
       },
     })
-    return 'FAILED'
+    return isDead ? 'DEAD_LETTER' : 'FAILED'
   }
 }
 
 /** Run one sweep. Exported so an admin endpoint or a test can trigger it. */
 export async function runTrackingPushbackSweep(): Promise<SweepStats> {
-  const stats: SweepStats = { processed: 0, succeeded: 0, failed: 0, dead: 0, reaped: 0 }
+  const stats: SweepStats = { processed: 0, succeeded: 0, failed: 0, dead: 0, reaped: 0, rateLimited: 0, retired: 0 }
+  const now = new Date()
 
   stats.reaped = await reapStuck()
+  stats.retired = await retireLegacyFailed(now)
 
-  const due = await prisma.trackingMessageLog.findMany({
-    where: {
-      status: 'PENDING',
-      OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }],
-    },
-    orderBy: { nextAttemptAt: 'asc' },
-    select: { id: true },
-    take: 50, // bound the per-tick work
-  })
+  // Due rows, oldest first, read per channel so one busy channel never hides another; then at most the cap
+  // per channel account (the order's connection).
+  const groups = new Map<string, { cap: number; ids: string[] }>()
+  const seen = new Set<string>()
+  const served = Object.keys(CAP_PER_ACCOUNT) as Array<'AMAZON' | 'EBAY' | 'SHOPIFY' | 'ETSY'>
+  const channelFilters = [...served.map((c) => ({ channel: c })), { channel: { notIn: served } }]
+  for (const channelFilter of channelFilters) {
+    const rows = await prisma.trackingMessageLog.findMany({
+      where: { ...dueWhere(now), ...channelFilter },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, channel: true, shipment: { select: { order: { select: { channelConnectionId: true } } } } },
+      take: CANDIDATES_PER_CHANNEL,
+    })
+    for (const row of rows) {
+      if (seen.has(row.id)) continue
+      seen.add(row.id)
+      const key = `${row.channel}:${row.shipment?.order?.channelConnectionId ?? '-'}`
+      const group = groups.get(key) ?? { cap: CAP_PER_ACCOUNT[row.channel] ?? OTHER_CHANNEL_CAP, ids: [] }
+      groups.set(key, group)
+      if (group.ids.length < group.cap) group.ids.push(row.id)
+    }
+  }
 
-  for (const row of due) {
-    const out = await processOne(row.id)
-    stats.processed++
-    if (out === 'SUCCESS') stats.succeeded++
-    else if (out === 'DEAD_LETTER') stats.dead++
-    else stats.failed++
+  for (const group of groups.values()) {
+    for (const id of group.ids) {
+      const out = await processOne(id)
+      if (out === 'SKIPPED') continue
+      if (out === 'RATE_LIMITED') {
+        // The account's bucket is empty: its other rows wait for the next tick.
+        stats.rateLimited++
+        break
+      }
+      stats.processed++
+      if (out === 'SUCCESS') stats.succeeded++
+      else if (out === 'DEAD_LETTER') stats.dead++
+      else stats.failed++
+    }
   }
 
   lastRunAt = new Date()
   lastStats = stats
-  if (stats.processed > 0 || stats.reaped > 0) {
+  if (stats.processed > 0 || stats.reaped > 0 || stats.rateLimited > 0 || stats.retired > 0) {
     logger.info('tracking-pushback sweep complete', stats)
   }
   return stats
@@ -358,7 +463,7 @@ export function startTrackingPushbackCron(): void {
   scheduledTask = cron.schedule(schedule, async () => {
     await recordCronRun('tracking-pushback', async () => {
       const stats = await runTrackingPushbackSweep()
-      return `processed=${stats.processed} succeeded=${stats.succeeded} failed=${stats.failed} dead=${stats.dead} reaped=${stats.reaped}`
+      return `processed=${stats.processed} succeeded=${stats.succeeded} failed=${stats.failed} dead=${stats.dead} reaped=${stats.reaped} rateLimited=${stats.rateLimited} retired=${stats.retired}`
     }).catch((err) => {
       logger.error('tracking-pushback cron: failure', {
         error: err instanceof Error ? err.message : String(err),
@@ -389,4 +494,4 @@ export function getTrackingPushbackStatus(): {
   }
 }
 
-export const __test = { backoffMs, AMAZON_MARKETPLACE_IDS }
+export const __test = { backoffMs, amazonMarketplaceId, CAP_PER_ACCOUNT }

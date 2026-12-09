@@ -73,6 +73,8 @@ describe('07 O9 — tracking uploads', () => {
       ids.noTracking = await shipment(await order('NO-TRACKING'), { carrierCode: 'MANUAL' })
       ids.fba = await shipment(await order('FBA', { channel: 'AMAZON', fulfillmentMethod: 'FBA' }), { carrierCode: 'MANUAL', trackingNumber: 'TEST-FBA-TRACK' })
       ids.woo = await shipment(await order('WOO', { channel: 'WOOCOMMERCE', fulfillmentMethod: null }), { carrierCode: 'MANUAL', trackingNumber: 'TEST-WOO-TRACK' })
+      ids.earlyShipped = await shipment(await order('EARLY-SHIPPED'), { status: 'SHIPPED', shippedAt: new Date('2026-04-01T08:00:00Z'), carrierCode: 'SENDCLOUD', sendcloudParcelId: '515151', trackingNumber: 'TEST-SC-EARLY' })
+      ids.firstTransit = await shipment(await order('FIRST-TRANSIT'), { carrierCode: 'SENDCLOUD', sendcloudParcelId: '616161', trackingNumber: 'TEST-SC-TRANSIT' })
     })
     app = Fastify()
     app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
@@ -99,6 +101,27 @@ describe('07 O9 — tracking uploads', () => {
     expect((await scan(1775000000)).statusCode).toBe(200)
     expect((await scan(1775000600)).statusCode).toBe(200)
     expect(await uploadsOf(ids.webhook)).toMatchSnapshot()
+  })
+
+  const scanOf = (parcelId: number, statusId: number, timestamp: number) => {
+    const body = JSON.stringify({ action: 'parcel_status_changed', timestamp, parcel: { id: parcelId, tracking_number: `TEST-SC-${parcelId}`, status: { id: statusId, message: 'Test scan' }, carrier: { code: 'brt' } } })
+    return app.inject({ method: 'POST', url: '/api/webhooks/sendcloud', payload: body, headers: { 'content-type': 'application/json', 'sendcloud-signature': createHmac('sha256', SECRET).update(body).digest('hex') } })
+  }
+
+  it('T9 N4: a shipment marked shipped before the carrier\'s first scan still gets its upload, once', async () => {
+    expect((await scanOf(515151, 3, 1775100000)).statusCode).toBe(200)
+    expect((await scanOf(515151, 4, 1775103600)).statusCode).toBe(200)
+    expect(await uploadsOf(ids.earlyShipped)).toEqual([
+      { channel: 'EBAY', marketplace: 'IT', status: 'PENDING', requestPayload: expect.objectContaining({ trackingNumber: 'TEST-SC-515151', shippedAt: '2026-04-01T08:00:00.000Z', shipmentId: ids.earlyShipped }) },
+    ])
+  })
+
+  it('T9 N4: a first scan that is already IN_TRANSIT queues the upload; later scans, even after it failed, add none', async () => {
+    expect((await scanOf(616161, 4, 1775200000)).statusCode).toBe(200)
+    expect(await uploadsOf(ids.firstTransit)).toEqual([expect.objectContaining({ status: 'PENDING', requestPayload: expect.objectContaining({ trackingNumber: 'TEST-SC-616161' }) })])
+    await inside(() => database.client.trackingMessageLog.updateMany({ where: { shipmentId: ids.firstTransit }, data: { status: 'FAILED' } }))
+    expect((await scanOf(616161, 11, 1775300000)).statusCode).toBe(200)
+    expect(await uploadsOf(ids.firstTransit)).toEqual([expect.objectContaining({ status: 'FAILED' })])
   })
 
   it('a MANUAL shipment: its tracking number is set, and marking it shipped queues one upload; again, none more', async () => {
