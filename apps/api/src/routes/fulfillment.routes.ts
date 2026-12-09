@@ -47,6 +47,7 @@ import { resolveAtp, DEFAULT_LEAD_TIME_DAYS } from '../services/atp.service.js'
 import { resolveStockForChannel, type ChannelLocationSource } from '../services/atp-channel.service.js'
 import {
   bulkPersistRecommendationsIfChanged,
+  getActiveRecommendations,
   attachPoToRecommendation,
   dismissRecommendation,
   bulkDismissRecommendations,
@@ -238,7 +239,7 @@ import {
 } from '../services/carriers.service.js'
 import { renderInboundDiscrepancyPdf } from '../services/inbound-discrepancy-pdf.service.js'
 import { isSharedStockAddress, OWN_WAREHOUSES, SHARED_ADDRESS_REFUSED } from '../services/stock-pool/shared-warehouses.js'
-import { computeReplenishmentSuggestions } from '../services/replenishment/suggestions.service.js'
+import { computeReplenishmentSuggestions, isCanonicalSuggestionParams } from '../services/replenishment/suggestions.service.js'
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../services/stock-pool/pool-demand.js'
 import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
@@ -8474,15 +8475,23 @@ Return ONLY valid JSON, no prose:
         typeof q.channel === 'string' && q.channel.length > 0
           ? q.channel.toUpperCase()
           : null
+      const params = { window, recBasis, upliftPct, channelFilter, marketplaceFilter }
       const { suggestions, recommendationInputs, containerFill, pooledHere } =
-        await computeReplenishmentSuggestions({ window, recBasis, upliftPct, channelFilter, marketplaceFilter })
+        await computeReplenishmentSuggestions(params)
 
-      const recIdsByProduct = await bulkPersistRecommendationsIfChanged(
-        recommendationInputs,
-      ).catch((err) => {
-        fastify.log.warn({ err }, '[replenishment] persist failed — continuing without ids')
-        return new Map<string, string>()
-      })
+      // Replenishment plan R5: only the canonical inputs may write a stored
+      // recommendation (auto-PO and ads read it). A filtered or what-if view
+      // reads the stored ids and writes nothing.
+      const recIdsByProduct: Map<string, string> = isCanonicalSuggestionParams(params)
+        ? await bulkPersistRecommendationsIfChanged(recommendationInputs).catch((err) => {
+            fastify.log.warn({ err }, '[replenishment] persist failed — continuing without ids')
+            return new Map<string, string>()
+          })
+        : new Map(
+            [...(await getActiveRecommendations(suggestions.map((s) => s.productId))).entries()].map(
+              ([productId, rec]) => [productId, rec.id] as const,
+            ),
+          )
 
       // Attach recommendationId to each suggestion so the UI can
       // round-trip it back when creating a PO.
