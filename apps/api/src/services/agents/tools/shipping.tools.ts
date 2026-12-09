@@ -77,7 +77,7 @@ async function previewCreate(a: CreateArgs): Promise<ToolResult> {
   if (!unique(a.orderIds)) return { ok: false, error: 'An order is named twice. Nothing was queued.' }
   const orders = await prisma.order.findMany({
     where: { id: { in: a.orderIds }, deletedAt: null },
-    select: { id: true, channel: true, channelOrderId: true, status: true, fulfillmentMethod: true, shipments: { where: { status: { not: 'CANCELLED' } }, select: { id: true } } },
+    select: { id: true, channel: true, channelOrderId: true, status: true, fulfillmentMethod: true, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } } },
   })
   if (!orders.length) return { ok: false, error: 'Order not found' }
   const create: Array<{ orderId: string; channel: string; channelOrderId: string; status: string }> = []

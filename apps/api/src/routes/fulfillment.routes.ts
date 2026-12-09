@@ -13,7 +13,7 @@ import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.j
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
 import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, schedulePickup, type PickupBody } from '../services/fulfillment/pickup.service.js'
-import { canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES } from '../services/fulfillment/shipment-state.js'
+import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
 import { isEstimatedCostSource } from '../services/fulfillment/shipment-cost.js'
 import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
 import {
@@ -358,11 +358,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         // before drilling into outbound.
         overduePending,
       ] = await Promise.all([
-        prisma.shipment.count({ where: { status: { in: ['DRAFT', 'READY_TO_PICK'] as any } } }),
-        prisma.shipment.count({ where: { status: 'READY_TO_PICK' as any } }),
-        prisma.shipment.count({ where: { status: 'IN_TRANSIT' as any } }),
+        // T2 (S2) — a shipment in the bin counts nowhere.
+        prisma.shipment.count({ where: { deletedAt: null, status: { in: ['DRAFT', 'READY_TO_PICK'] as any } } }),
+        prisma.shipment.count({ where: { deletedAt: null, status: 'READY_TO_PICK' as any } }),
+        prisma.shipment.count({ where: { deletedAt: null, status: 'IN_TRANSIT' as any } }),
         prisma.shipment.count({
           where: {
+            deletedAt: null,
             status: 'DELIVERED' as any,
             deliveredAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
           },
@@ -388,7 +390,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           where: {
             status: { in: ['PENDING', 'PROCESSING'] as any[] },
             shipByDate: { lt: new Date() },
-            shipments: { none: { status: { not: 'CANCELLED' as any } } },
+            shipments: { none: { status: { not: 'CANCELLED' as any }, deletedAt: null } },
           },
         }),
       ])
@@ -3021,6 +3023,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       const where: Prisma.ShipmentWhereInput = {
         status: { in: statuses as any },
+        deletedAt: null, // T2 (S2) — nothing in the bin is picked
       }
       if (q.warehouseId) where.warehouseId = q.warehouseId
 
@@ -14099,7 +14102,7 @@ Return ONLY valid JSON, no prose:
       const since = new Date(Date.now() - windowDays * 86400000)
 
       const shipments = await prisma.shipment.findMany({
-        where: { carrierCode: code as any, createdAt: { gte: since } },
+        where: { carrierCode: code as any, createdAt: { gte: since }, deletedAt: null },
         select: {
           id: true,
           status: true,
@@ -14459,6 +14462,34 @@ Return ONLY valid JSON, no prose:
   // ─────────────────────────────────────────────────────────────────
   // Shipment (outbound) bulk
   // ─────────────────────────────────────────────────────────────────
+  // Outbound T2 (S2, G13) — the bin takes only a shipment that never got a label (shipment-state.ts binRefusalReason);
+  // a labelled one → 409 SHIPMENT_LABELLED and nothing changes (void first). Restore refuses to make a second live root
+  // for an order (K4's Shipment_one_root_per_order) → 409 SHIPMENT_SECOND_ROOT. Hard delete keeps the label rule. The
+  // audit names the signed-in user (403 without one).
+  class ShipmentBinRefusal extends Error {
+    constructor(readonly body: Record<string, unknown>) { super(String(body.error)) }
+  }
+  const binLabelRefusal = (refused: Array<{ id: string; reason: string }>) => ({
+    error: refused.length === 1
+      ? 'This shipment has a label or a label purchase in progress: void the label first; a moving parcel never goes to the bin.'
+      : `${refused.length} shipments have a label or a label purchase in progress: void the labels first; a moving parcel never goes to the bin.`,
+    code: 'SHIPMENT_LABELLED',
+    shipments: refused,
+  })
+  const BIN_SELECT = {
+    id: true,
+    orderId: true,
+    splitFromShipmentId: true,
+    status: true,
+    trackingNumber: true,
+    carrierCode: true,
+    labelUrl: true,
+    sendcloudParcelId: true,
+    carrierShipmentId: true,
+    labelAttemptId: true,
+    deletedAt: true,
+  } as const
+
   const flipShipmentDeletedAt = async (
     ids: string[],
     target: Date | null,
@@ -14473,58 +14504,105 @@ Return ONLY valid JSON, no prose:
         error: `max 200 shipments per call (got ${ids.length})`,
       })
     }
-    const actor = userIdFor(request)
+    const actor = requestUserId(request)
     const action = target ? 'soft-delete' : 'restore'
 
-    const result = await prisma.$transaction(async (tx) => {
-      const rows = await tx.shipment.findMany({
-        where: { id: { in: ids } },
-        select: {
-          id: true,
-          status: true,
-          trackingNumber: true,
-          carrierCode: true,
-          deletedAt: true,
-        },
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const rows = await tx.shipment.findMany({ where: { id: { in: ids } }, select: BIN_SELECT })
+        const eligible = rows.filter((r) =>
+          target ? r.deletedAt === null : r.deletedAt !== null,
+        )
+        if (eligible.length === 0) {
+          return { changed: 0, skipped: rows.length }
+        }
+        if (target) {
+          const refused = eligible
+            .map((r) => ({ id: r.id, reason: binRefusalReason(r) }))
+            .filter((r): r is { id: string; reason: BinRefusalReason } => r.reason !== null)
+          if (refused.length > 0) throw new ShipmentBinRefusal(binLabelRefusal(refused))
+        } else {
+          // A root that would come back live next to another live root of its order (or next to a second root of
+          // the same order in this call) is refused: the order already ships with that other shipment.
+          const roots = eligible.filter((r) => r.orderId && r.splitFromShipmentId === null && r.status !== 'CANCELLED')
+          if (roots.length > 0) {
+            const live = await tx.shipment.findMany({
+              where: {
+                orderId: { in: roots.map((r) => r.orderId as string) },
+                splitFromShipmentId: null,
+                status: { not: 'CANCELLED' },
+                deletedAt: null,
+              },
+              select: { id: true, orderId: true },
+            })
+            const liveByOrder = new Map(live.map((l) => [l.orderId as string, l.id]))
+            const conflicts: Array<{ id: string; orderId: string; liveShipmentId: string }> = []
+            for (const r of roots) {
+              const other = liveByOrder.get(r.orderId as string)
+              if (other) conflicts.push({ id: r.id, orderId: r.orderId as string, liveShipmentId: other })
+              else liveByOrder.set(r.orderId as string, r.id)
+            }
+            if (conflicts.length > 0) {
+              throw new ShipmentBinRefusal({
+                error: conflicts.length === 1
+                  ? 'This order already has another live shipment: cancel or bin that one first.'
+                  : `${conflicts.length} orders already have another live shipment: cancel or bin those first.`,
+                code: 'SHIPMENT_SECOND_ROOT',
+                shipments: conflicts,
+              })
+            }
+          }
+        }
+        const eligibleIds = eligible.map((r) => r.id)
+        const updated = await tx.shipment.updateMany({
+          where: target
+            ? { id: { in: eligibleIds }, deletedAt: null, ...BINNABLE_WHERE }
+            : { id: { in: eligibleIds }, deletedAt: { not: null } },
+          data: { deletedAt: target },
+        })
+        if (target && updated.count !== eligible.length) {
+          // A label purchase started between the read and the write: refuse the whole call, never bin half.
+          throw new ShipmentBinRefusal({
+            error: 'A shipment got a label while it was being binned; reload and try again.',
+            code: 'SHIPMENT_LABELLED',
+            shipments: [],
+          })
+        }
+        await tx.auditLog.createMany({
+          data: eligible.map((r) => ({
+            userId: actor,
+            entityType: 'Shipment',
+            entityId: r.id,
+            action,
+            before: { deletedAt: r.deletedAt?.toISOString() ?? null },
+            after: { deletedAt: target?.toISOString() ?? null },
+            metadata: {
+              status: r.status,
+              trackingNumber: r.trackingNumber,
+              carrierCode: r.carrierCode,
+              source: 'outbound-bulk',
+            },
+          })),
+        })
+        return { changed: updated.count, skipped: rows.length - updated.count }
       })
-      const eligible = rows.filter((r) =>
-        target ? r.deletedAt === null : r.deletedAt !== null,
-      )
-      if (eligible.length === 0) {
-        return { changed: 0, skipped: rows.length }
+    } catch (err) {
+      if (err instanceof ShipmentBinRefusal) return reply.code(409).send(err.body)
+      // K4's unique index caught a live root made between our read and the write.
+      if ((err as { code?: string })?.code === 'P2002') {
+        return reply.code(409).send({ error: 'This order already has another live shipment: cancel or bin that one first.', code: 'SHIPMENT_SECOND_ROOT', shipments: [] })
       }
-      const updated = await tx.shipment.updateMany({
-        where: { id: { in: eligible.map((r) => r.id) } },
-        data: { deletedAt: target },
-      })
-      await tx.auditLog.createMany({
-        data: eligible.map((r) => ({
-          userId: actor,
-          entityType: 'Shipment',
-          entityId: r.id,
-          action,
-          before: { deletedAt: r.deletedAt?.toISOString() ?? null },
-          after: { deletedAt: target?.toISOString() ?? null },
-          metadata: {
-            status: r.status,
-            trackingNumber: r.trackingNumber,
-            carrierCode: r.carrierCode,
-            source: 'outbound-bulk',
-          },
-        })),
-      })
-      return { changed: updated.count, skipped: rows.length - updated.count }
-    })
-
-    return result
+      throw err
+    }
   }
 
   fastify.post('/fulfillment/shipments/bulk-soft-delete', async (request, reply) => {
+    requestUserId(request) // 403 before anything without a signed-in user
     try {
       const body = request.body as { ids?: string[] }
       const ids = Array.isArray(body?.ids) ? body.ids : []
       const r = await flipShipmentDeletedAt(ids, new Date(), request, reply)
-      if (r === undefined) return
+      if (r === undefined || reply.sent) return
       return { ok: true, ...r }
     } catch (err: any) {
       fastify.log.error({ err }, '[shipments/bulk-soft-delete] failed')
@@ -14533,11 +14611,12 @@ Return ONLY valid JSON, no prose:
   })
 
   fastify.post('/fulfillment/shipments/bulk-restore', async (request, reply) => {
+    requestUserId(request)
     try {
       const body = request.body as { ids?: string[] }
       const ids = Array.isArray(body?.ids) ? body.ids : []
       const r = await flipShipmentDeletedAt(ids, null, request, reply)
-      if (r === undefined) return
+      if (r === undefined || reply.sent) return
       return { ok: true, ...r }
     } catch (err: any) {
       fastify.log.error({ err }, '[shipments/bulk-restore] failed')
@@ -14546,6 +14625,7 @@ Return ONLY valid JSON, no prose:
   })
 
   fastify.post('/fulfillment/shipments/bulk-hard-delete', async (request, reply) => {
+    const actor = requestUserId(request)
     try {
       const body = request.body as { ids?: string[] }
       const ids = Array.isArray(body?.ids) ? body.ids : []
@@ -14557,18 +14637,11 @@ Return ONLY valid JSON, no prose:
           error: `max 200 shipments per call (got ${ids.length})`,
         })
       }
-      const actor = userIdFor(request)
 
       const result = await prisma.$transaction(async (tx) => {
         const eligible = await tx.shipment.findMany({
           where: { id: { in: ids }, deletedAt: { not: null } },
-          select: {
-            id: true,
-            status: true,
-            trackingNumber: true,
-            carrierCode: true,
-            deletedAt: true,
-          },
+          select: BIN_SELECT,
         })
         if (eligible.length === 0) {
           return {
@@ -14577,6 +14650,11 @@ Return ONLY valid JSON, no prose:
             dependents: { shipments: 0 },
           }
         }
+        // T2 — a row binned before the label rule existed may carry a label: it is never erased.
+        const refused = eligible
+          .map((r) => ({ id: r.id, reason: binRefusalReason(r) }))
+          .filter((r): r is { id: string; reason: BinRefusalReason } => r.reason !== null)
+        if (refused.length > 0) throw new ShipmentBinRefusal(binLabelRefusal(refused))
         const eligibleIds = eligible.map((r) => r.id)
 
         // AuditLog BEFORE the cascade.
@@ -14602,8 +14680,11 @@ Return ONLY valid JSON, no prose:
         // side (Shipment.orderId → Order is SetNull on the order side; not
         // relevant here — Order outlives the Shipment).
         const purged = await tx.shipment.deleteMany({
-          where: { id: { in: eligibleIds } },
+          where: { id: { in: eligibleIds }, deletedAt: { not: null }, ...BINNABLE_WHERE },
         })
+        if (purged.count !== eligible.length) {
+          throw new ShipmentBinRefusal({ error: 'A shipment changed while it was being deleted; reload and try again.', code: 'SHIPMENT_LABELLED', shipments: [] })
+        }
 
         return {
           purged: purged.count,
@@ -14614,6 +14695,7 @@ Return ONLY valid JSON, no prose:
 
       return { ok: true, ...result }
     } catch (err: any) {
+      if (err instanceof ShipmentBinRefusal) return reply.code(409).send(err.body)
       fastify.log.error({ err }, '[shipments/bulk-hard-delete] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
