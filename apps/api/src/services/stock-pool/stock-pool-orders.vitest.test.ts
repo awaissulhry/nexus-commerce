@@ -641,6 +641,16 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     const again = await as(A, null, () => recomputeStoredRecommendations())
     expect(again.products).toBeGreaterThan(0)
     expect(await rows(), 'a recompute with nothing changed writes nothing').toEqual(before)
+
+    // Replenishment A7: a dismissed suggestion stays dismissed on the next load and the next recompute.
+    const svc = await import('../replenishment-recommendation.service.js')
+    const active = before.find((r) => r.status === 'ACTIVE')!
+    await as(A, user.ownerA, () => svc.dismissRecommendation({ recommendationId: active.id, userId: null, reason: 'test' }))
+    await get('')
+    await as(A, null, () => recomputeStoredRecommendations())
+    const after = await rows()
+    expect(after.length, 'no new row comes back for the dismissed product').toBe(before.length)
+    expect(after.find((r) => r.id === active.id)?.status).toBe('DISMISSED')
   })
 
   describe('the ship-from: B ships a pool order from its own copy of the lender\'s warehouse address', () => {
