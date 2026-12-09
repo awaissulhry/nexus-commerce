@@ -38,7 +38,7 @@ import {
   consumeOpenOrder,
   resolveLocationByCode,
 } from './stock-level.service.js'
-import { InsufficientStockError, recascadeProduct } from './stock-movement.service.js'
+import { InsufficientStockError } from './stock-movement.service.js'
 import { amazonAccount } from '../lib/amazon-sp-client.js'
 import { matchInboundSku } from './listings/channel-sku-inbound.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
@@ -1105,37 +1105,8 @@ export class AmazonOrdersService {
 
     if (shortfalls.length) await this.reportFbmShortfall(args.orderId, args.rawAmazonOrderId, shortfalls)
 
-    // IS.2 → RT.2 — after reserving, run the CANONICAL cascade so eBay/Shopify
-    // can't oversell the reserved units. Replaces a hand-rolled row loop that
-    // missed shared-eBay fan-out, FBA/Follow filtering, coalescing, and the
-    // ChannelListing.quantity write (dispatch re-reads it), and carried a 30s
-    // hold. reason ORDER_PLACED ⇒ 0-hold, priority-1 instant dispatch (~2s).
-    // Fire-and-forget; a cascade failure must not roll back the order ingestion.
-    void (async () => {
-      try {
-        for (const it of args.items) {
-          if (!it.productId) continue
-          const res = await recascadeProduct(it.productId, {
-            reason: 'ORDER_PLACED',
-            referenceType: 'ORDER',
-            referenceId: args.orderId,
-            actor: 'amazon-orders:IS.2',
-          })
-          if (res.ok === false) {
-            logger.warn('amazon-orders: IS.2 recascade refused (NO_LEDGER) — backfill needed', {
-              orderId: args.orderId,
-              productId: it.productId,
-              totalStock: res.totalStock,
-            })
-          }
-        }
-      } catch (err) {
-        logger.warn('amazon-orders: IS.2 cascade failed', {
-          orderId: args.orderId,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      }
-    })()
+    // K3 (G6) — a new hold re-pushes its product's listing quantities itself, after its commit
+    // (stock-level.service `recascadeHeldProducts`), so eBay/Shopify/Etsy cannot oversell the held units.
 
     // K2 (G8) — on every "shipped" read, not only the first: idempotent (no open hold, nothing to do) and
     // capped by owedToOrder, so a re-read takes exactly once. Warehouse side only: an FBA hold (MCF) is

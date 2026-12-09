@@ -349,13 +349,11 @@ export async function handleOrderCancelled(
     { publishOrderEvent },
     { auditLogService },
     sendcloud,
-    { recascadeProduct },
   ] = await Promise.all([
     import('../outbound-events.service.js'),
     import('../order-events.service.js'),
     import('../audit-log.service.js'),
     import('../sendcloud/index.js'),
-    import('../stock-movement.service.js'),
   ])
 
   // O.6: emit the order-level cancellation event up front. The
@@ -405,57 +403,14 @@ export async function handleOrderCancelled(
   // Open holds are released first; then whatever the order actually took comes back (E3, below).
   // Idempotent: release is a no-op on settled holds, and restores are marked per taking movement.
 
-  // IS.2 — read order items upfront so we can cascade the stock
-  // release to other channels regardless of which restore path fires.
-  const orderItemsForCascade = await prisma.orderItem.findMany({
-    where: { orderId },
-    select: { productId: true, quantity: true },
-  })
-
   // C1 — open holds: given back when nothing shipped; after a partial shipment, what the channel says
   // shipped is taken and the rest given back; a product it does not describe keeps its hold.
   let settled: Awaited<ReturnType<typeof settleCancelledOrderHolds>> | null = null
   try {
     settled = await settleCancelledOrderHolds(orderId, { actor: 'system:order-cancellation', reason: 'order cancelled by channel' })
-    const released = settled.released + settled.consumed
     result.reservationsReleased = settled.released
-
-    // IS.2 → RT.2 — reservation release doesn't go through applyStockMovement,
-    // so run the CANONICAL cascade instead of the old hand-rolled row loop
-    // (which read a single un-location-filtered StockLevel row — latent FBA
-    // bleed — and skipped shared-eBay fan-out, Follow/FBA filtering, the
-    // ChannelListing.quantity write, and coalescing; 15s hold).
-    // reason ORDER_CANCELLED ⇒ 0-hold, priority-1 instant dispatch (~2s).
-    if (released > 0) {
-      void (async () => {
-        try {
-          for (const it of orderItemsForCascade) {
-            if (!it.productId) continue
-            const res = await recascadeProduct(it.productId, {
-              reason: 'ORDER_CANCELLED',
-              referenceType: 'ORDER',
-              referenceId: orderId,
-              actor: 'order-cancellation:IS.2',
-            })
-            if (res.ok === false) {
-              auditLogService.write({
-                entityType: 'Order',
-                entityId: orderId,
-                action: 'IS2-recascade-refused-no-ledger',
-                metadata: { productId: it.productId, totalStock: res.totalStock },
-              }).catch(() => {})
-            }
-          }
-        } catch (err) {
-          auditLogService.write({
-            entityType: 'Order',
-            entityId: orderId,
-            action: 'IS2-cascade-failed',
-            metadata: { error: err instanceof Error ? err.message : String(err) },
-          }).catch(() => {})
-        }
-      })()
-    }
+    // K3 (G6) — the given-back holds re-push their products' listing quantities inside
+    // settleCancelledOrderHolds, after its commit (afterOrderHoldsCommit); a taken hold's movement cascades itself.
   } catch (err: any) {
     result.errors.push({
       itemId: 'reservation-release',
