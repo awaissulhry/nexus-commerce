@@ -13,7 +13,7 @@ export class FbmStockRefusal extends Error {
 }
 
 /**
- * The FBM cell's save (`PATCH /api/products/:id/fbm-stock`): the new non-FBA on-hand total and the total the person
+ * The FBM cell's save (`PATCH /api/products/:id/fbm-stock`): the new own-warehouse on-hand total and the total the person
  * SAW. A sale since then refuses it (409 STALE_ON_HAND) with the current numbers, so nothing is booked over the sale.
  */
 export async function saveFbmOnHand(productId: string, value: number, seen: number): Promise<{ fbaStock: number; fbmStock: number }> {

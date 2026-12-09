@@ -336,8 +336,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             locationType: sl.location.type, quantity: sl.quantity, reserved: sl.reserved, available: sl.available,
           })))
           const fbaQty = buckets.fba.onHand
-          // FBM stays "everything that is not FBA" here: it is the compare-and-swap base of the shared FBM cell
-          // (setFbmOnHand), produced the same way on the Products page. W1-9 makes it own WAREHOUSE everywhere.
+          // Non-FBA (warehouse + channel mirrors) only feeds the fulfilment-method derivation below, so a
+          // Shopify-only product still reads as FBM. The FBM number itself is own WAREHOUSE (W1-9, Owner D2).
           const nonFbaQty = buckets.own.onHand + buckets.mirror.onHand
 
           // Derive fulfillment method: offers > stock locations > raw field.
@@ -372,7 +372,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             fba: buckets.fba,
             mirror: buckets.mirror,
             fbaStock: fbaQty,
-            fbmStock: nonFbaQty,
+            // W1-9 (Owner D2): FBM = own WAREHOUSE on hand, the same base setFbmOnHand compares with.
+            fbmStock: buckets.own.onHand,
             poolSource: p.isParent ? summarizePoolSources(childrenOf.get(p.id) ?? [], poolSources) : (poolSources.get(p.id) ?? null),
             lastUpdatedAt: lastUpdated ? lastUpdated.toISOString() : null,
             // Parent rows carry location stubs for badge rendering (no qty detail).

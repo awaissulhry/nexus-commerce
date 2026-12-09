@@ -113,7 +113,7 @@ describe('#7 — one meaning per number on the stock page', () => {
       totalStock: 53, totalReserved: 5, totalAvailable: 48,
       fba: { onHand: 0, reserved: 0, available: 0 }, mirror: { onHand: 7 },
       fbaStock: 0,
-      fbmStock: 60, // unchanged until W1-9: the FBM cell's compare-and-swap base (warehouse + mirror)
+      fbmStock: 53, // W1-9 (Owner D2): FBM = own WAREHOUSE (was 60 = warehouse 53 + Shopify mirror 7)
     })
     expect(a).not.toHaveProperty('ownStock')
     expect(items.find((r: Json) => r.id === ids.d)).toMatchObject({ totalStock: 0, totalReserved: 0, totalAvailable: 0, fba: { onHand: 50, reserved: 2, available: 48 }, fbaStock: 50 })
