@@ -6,6 +6,7 @@
  * bid builder (its own calls). Every refusal comes back in the server's own words.
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
 import type { BidMode, BidRulesAnswer, PreviewResult, RuleHistory } from './bidRulesModel'
 import { LEVEL_OF_MODE } from './bidRulesModel'
 import { modeSteps, refusalWords, withBelt } from './ruleChanges'
@@ -26,10 +27,17 @@ async function readJson<T>(res: Response): Promise<T> {
 
 export type Outcome = { ok: true; body: unknown } | { ok: false; words: string }
 
-async function send(path: string, method: 'POST' | 'PATCH', body?: unknown): Promise<Outcome> {
+/** `slot`: the press's key for a route that keeps command receipts — sent through sendCommand, so a resend runs once. */
+async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot?: CommandKey): Promise<Outcome> {
   try {
-    const res = await fetch(api(path), { method, headers: JSON_HEADERS, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
-    const j = await res.json().catch(() => null)
+    const init: RequestInit = { method, headers: JSON_HEADERS, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }
+    let res: Response
+    let j: unknown
+    if (slot) ({ response: res, body: j } = await sendCommand(slot, api(path), init))
+    else {
+      res = await fetch(api(path), init)
+      j = await res.json().catch(() => null)
+    }
     if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !('reversed' in (j as object)))) return { ok: false, words: refusalWords(res.status, j) }
     return { ok: true, body: j }
   } catch (e) {
@@ -89,7 +97,7 @@ export interface BrainAsk {
  * is refused the request waits (its id comes back): approved with a code when the API asks one (`needsCode`), or rejected.
  */
 export async function askEnrollment(campaignId: string, op: 'live' | 'shadow'): Promise<{ ok: true; body: BrainAsk } | { ok: false; words: string }> {
-  const out = await send('/automation/brain/bid-brain/enrollment', 'POST', { campaignId, op, approve: true, why: 'set on the Bid page' })
+  const out = await send('/automation/brain/bid-brain/enrollment', 'POST', { campaignId, op, approve: true, why: 'set on the Bid page' }, commandKeyFor(`brain-bid-enrollment:${campaignId}:${op}`))
   if (!out.ok) return out
   const body = out.body as BrainAsk | null
   return body && typeof body.approvalId === 'string' ? { ok: true, body } : { ok: false, words: 'No request came back' }
@@ -101,7 +109,7 @@ export async function askEnrollment(campaignId: string, op: 'live' | 'shadow'): 
  * The body is `brainStop.ts` stopBody / startBody.
  */
 export async function askBrainKill(body: KillBody): Promise<{ ok: true; body: KillAnswer } | { ok: false; words: string }> {
-  const out = await send('/automation/brain/kill', 'POST', body)
+  const out = await send('/automation/brain/kill', 'POST', body, commandKeyFor(`brain-kill:${body.op}:${body.market ?? 'all'}`))
   if (!out.ok) return out
   const answer = out.body as KillAnswer | null
   return answer && typeof answer.approvalId === 'string' ? { ok: true, body: answer } : { ok: false, words: 'No request came back' }
@@ -109,7 +117,7 @@ export async function askBrainKill(body: KillBody): Promise<{ ok: true; body: Ki
 
 /** POST /automation/brain/requests/:id/decide — approve a waiting brain request (with the code when it raises) or reject it. */
 export async function decideBrainRequest(approvalId: string, decision: 'approve' | 'reject', code?: string): Promise<{ ok: true; executeAfter?: string } | { ok: false; words: string }> {
-  const out = await send(`/automation/brain/requests/${encodeURIComponent(approvalId)}/decide`, 'POST', { decision, ...(code ? { code } : {}) })
+  const out = await send(`/automation/brain/requests/${encodeURIComponent(approvalId)}/decide`, 'POST', { decision, ...(code ? { code } : {}) }, commandKeyFor(`brain-request-decide:${approvalId}`))
   if (!out.ok) return out
   const body = out.body as { executeAfter?: string } | null
   return { ok: true, ...(body?.executeAfter ? { executeAfter: body.executeAfter } : {}) }
@@ -240,7 +248,7 @@ export async function askUndoSupported(ruleId: string): Promise<boolean> {
 
 /** POST /bid-rules/:id/asks/undo — the old bids back as the rule's undo, and the asks wait again; a result per ask. */
 export async function undoAsks(ruleId: string, suggestionIds: readonly string[]): Promise<Record<string, ReviewResult>> {
-  const out = await send(`/bid-rules/${encodeURIComponent(ruleId)}/asks/undo`, 'POST', { suggestionIds })
+  const out = await send(`/bid-rules/${encodeURIComponent(ruleId)}/asks/undo`, 'POST', { suggestionIds }, commandKeyFor(`bid-ask-undo:${ruleId}`))
   if (!out.ok) return Object.fromEntries(suggestionIds.map((id) => [id, { ok: false, words: out.words, verb: 'undone' }]))
   return askUndoResults(suggestionIds, out.body)
 }

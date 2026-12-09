@@ -1,6 +1,7 @@
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
-import { consumeOpenOrder } from './stock-level.service.js'
+import { consumeOpenOrder, orderStillOwes, reserveOpenOrder, resolveLocationByCode } from './stock-level.service.js'
+import { InsufficientStockError } from './stock-movement.service.js'
 import { noticeCancelledAfterShipment, settleCancelledOrderHolds } from './order-cancellation/index.js'
 import { poolOpenHoldOrders } from './stock-pool/pool-doors.js'
 
@@ -40,6 +41,116 @@ export function classifyOpenOrderReconciliation(
 
 const DEFAULT_STALE_MS = 90 * 24 * 60 * 60 * 1000 // 90d
 const DEFAULT_MAX_ORDERS = 500
+/** Stock fix #3 — how far back the owed-order pass looks, and how many (order, product) pairs it takes per run. */
+const OWED_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000 // 30d
+const DEFAULT_MAX_OWED = 200
+const ID_CHUNK = 1000
+
+/**
+ * Stock fix #3 — an Amazon FBM order that shipped while own stock was short was held and taken only if Amazon sent
+ * the order again (a re-read holds what is still owed). The poll reads by LastUpdatedAfter, so a shipped order is
+ * rarely read again and the units were never taken. This pass finds them without Amazon: FBM Amazon orders SHIPPED
+ * or DELIVERED in the last 30 days that still owe units of a product and have no open hold for it. For each it runs
+ * the same pair a re-read runs: `reserveOpenOrder` (holds only what is still owed, all or nothing, under the stock
+ * locks) and then `consumeOpenOrder`. So it is taken exactly once, also when a poll races it. Still short: nothing
+ * happens (the order's shortfall alert is already open), and the next run tries again. Never negative stock.
+ */
+export async function takeOwedAmazonFbmOrders(opts?: { maxPairs?: number; lookbackMs?: number; actor?: string }): Promise<{
+  scanned: number
+  taken: number
+  stillShort: number
+  capped: boolean
+}> {
+  const maxPairs = opts?.maxPairs ?? DEFAULT_MAX_OWED
+  const actor = opts?.actor ?? 'reservation-reconcile:fbm-owed'
+  const since = new Date(Date.now() - (opts?.lookbackMs ?? OWED_LOOKBACK_MS))
+
+  // Mirrors the poll: CANCELLED / REFUNDED / RETURNED are never held, PARTIALLY_SHIPPED stays with its open hold.
+  const orders = await prisma.order.findMany({
+    where: { channel: 'AMAZON', fulfillmentMethod: 'FBM', status: { in: ['SHIPPED', 'DELIVERED'] }, shippedAt: { gte: since } },
+    select: { id: true, marketplace: true, channelConnectionId: true, items: { select: { productId: true, quantity: true } } },
+    orderBy: [{ shippedAt: 'asc' }, { id: 'asc' }],
+  })
+  // Own holds per (order, product): units taken, and whether one is still open (then the main scan settles it).
+  const tookOwn = new Map<string, number>()
+  const openOwn = new Set<string>()
+  const key = (orderId: string, productId: string) => `${orderId}\u001f${productId}`
+  for (let i = 0; i < orders.length; i += ID_CHUNK) {
+    const rows = await prisma.stockReservation.findMany({
+      where: { orderId: { in: orders.slice(i, i + ID_CHUNK).map((o) => o.id) }, releasedAt: null },
+      select: { orderId: true, quantity: true, consumedAt: true, stockLevel: { select: { productId: true } } },
+    })
+    for (const r of rows) {
+      const k = key(r.orderId!, r.stockLevel.productId)
+      if (r.consumedAt) tookOwn.set(k, (tookOwn.get(k) ?? 0) + r.quantity)
+      else openOwn.add(k)
+    }
+  }
+
+  // Candidates: own holds took less than the lines ordered, and nothing is open. A pool take is counted by
+  // `orderStillOwes` below (it lives in the lender's ledger), before anything is held.
+  const pairs: Array<{ order: (typeof orders)[number]; productId: string; ordered: number }> = []
+  for (const order of orders) {
+    const ordered = new Map<string, number>()
+    for (const item of order.items) {
+      if (!item.productId || !(item.quantity > 0)) continue
+      ordered.set(item.productId, (ordered.get(item.productId) ?? 0) + item.quantity)
+    }
+    for (const [productId, units] of ordered) {
+      const k = key(order.id, productId)
+      if (openOwn.has(k) || (tookOwn.get(k) ?? 0) >= units) continue
+      pairs.push({ order, productId, ordered: units })
+    }
+  }
+  const capped = pairs.length > maxPairs
+  const batch = pairs.slice(0, maxPairs)
+  if (batch.length === 0) return { scanned: 0, taken: 0, stillShort: 0, capped: false }
+
+  const fallbackLocationId = await resolveLocationByCode('IT-MAIN')
+  if (!fallbackLocationId) {
+    logger.warn('reservation-reconcile: IT-MAIN location missing — owed Amazon FBM orders not taken', { owed: pairs.length })
+    return { scanned: 0, taken: 0, stillShort: 0, capped }
+  }
+
+  let taken = 0
+  let stillShort = 0
+  const held = new Set<string>()
+  for (const { order, productId, ordered } of batch) {
+    try {
+      if ((await orderStillOwes(order.id, productId)) <= 0) continue
+      await reserveOpenOrder({
+        orderId: order.id, productId, locationId: fallbackLocationId, quantity: ordered, actor,
+        sale: { channel: 'AMAZON', marketplace: order.marketplace ?? null, channelConnectionId: order.channelConnectionId ?? null },
+      })
+      held.add(order.id)
+    } catch (err) {
+      if (err instanceof InsufficientStockError) { stillShort++; continue }
+      logger.warn('reservation-reconcile: owed Amazon FBM hold failed (non-fatal)', { orderId: order.id, productId, err: err instanceof Error ? err.message : String(err) })
+    }
+  }
+  for (const orderId of held) {
+    try {
+      taken += await consumeOpenOrder({ orderId, actor })
+      // What the order owed is taken: the shortfall it recorded is settled.
+      const row = await prisma.order.findUnique({ where: { id: orderId }, select: { amazonMetadata: true, items: { select: { productId: true } } } })
+      const meta = row?.amazonMetadata && typeof row.amazonMetadata === 'object' && !Array.isArray(row.amazonMetadata) ? row.amazonMetadata as Record<string, unknown> : null
+      if (meta && 'fbmShortfall' in meta) {
+        const productIds = [...new Set((row!.items).map((i) => i.productId).filter((id): id is string => !!id))]
+        const owes = await Promise.all(productIds.map((id) => orderStillOwes(orderId, id)))
+        if (owes.every((n) => n <= 0)) {
+          const { fbmShortfall: _settled, ...rest } = meta
+          await prisma.order.update({ where: { id: orderId }, data: { amazonMetadata: rest as object } })
+        }
+      }
+    } catch (err) {
+      logger.warn('reservation-reconcile: owed Amazon FBM take failed (non-fatal)', { orderId, err: err instanceof Error ? err.message : String(err) })
+    }
+  }
+  if (taken > 0 || stillShort > 0 || capped) {
+    logger.info('reservation-reconcile: owed Amazon FBM orders', { scanned: batch.length, taken, stillShort, capped })
+  }
+  return { scanned: batch.length, taken, stillShort, capped }
+}
 
 export async function reconcileOpenOrderReservations(opts?: {
   staleMs?: number
@@ -52,6 +163,8 @@ export async function reconcileOpenOrderReservations(opts?: {
   alerted: number
   negativeAvailable: number
   capped: boolean
+  /** Stock fix #3 — the owed-order pass (`takeOwedAmazonFbmOrders`). */
+  owed: { scanned: number; taken: number; stillShort: number; capped: boolean }
 }> {
   const staleMs = opts?.staleMs ?? DEFAULT_STALE_MS
   const maxOrders = opts?.maxOrders ?? DEFAULT_MAX_ORDERS
@@ -130,6 +243,15 @@ export async function reconcileOpenOrderReservations(opts?: {
     }
   }
 
+  // Stock fix #3 — after the open holds: FBM Amazon orders that shipped short and still owe units. Its own cap, so it
+  // never starves the scan above.
+  let owed = { scanned: 0, taken: 0, stillShort: 0, capped: false }
+  try {
+    owed = await takeOwedAmazonFbmOrders({ actor })
+  } catch (err) {
+    logger.warn('reservation-reconcile: owed Amazon FBM pass failed (non-fatal)', { err: err instanceof Error ? err.message : String(err) })
+  }
+
   // Cheap negative-available surfacing (if the DB CHECK ever lets one through).
   const negativeAvailable = await prisma.stockLevel.count({ where: { available: { lt: 0 } } })
   if (negativeAvailable > 0) {
@@ -140,5 +262,5 @@ export async function reconcileOpenOrderReservations(opts?: {
     logger.warn('reservation-reconcile: order scan capped', { maxOrders })
   }
 
-  return { scanned: orderIds.length, released, consumed, alerted, negativeAvailable, capped }
+  return { scanned: orderIds.length, released, consumed, alerted, negativeAvailable, capped, owed }
 }

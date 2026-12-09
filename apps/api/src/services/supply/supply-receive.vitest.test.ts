@@ -94,7 +94,9 @@ afterAll(async () => {
 })
 
 describe('08 S10 — the inbound and PO receive routes answer as before', () => {
-  it("a PO's receipt shipment: a DRAFT supplier shipment with the open quantity and cost of each line", async () => {
+  // Inbound A3: "Receive" on a sent PO opens its expected shipment (SUBMITTED, made here for a PO sent before Expected
+  // existed); it no longer makes a DRAFT receipt per click, and it announces no po.received (nothing was received).
+  it("a PO's expected shipment: a SUBMITTED supplier shipment with the open quantity and cost of each line", async () => {
     events.po.length = 0
     events.inbound.length = 0
     const created = await send('POST', `/api/fulfillment/purchase-orders/${ids.po}/receive`)
@@ -103,9 +105,11 @@ describe('08 S10 — the inbound and PO receive routes answer as before', () => 
       ['TEST-SKU-S10-JACKET', 10, 400, 0], ['TEST-SKU-S10-GLOVES', 4, 400, 0],
     ])
     const shipment = await inside(() => database.client.inboundShipment.findUnique({ where: { id: created.body.inboundShipmentId } }))
-    expect(shipment).toMatchObject({ type: 'SUPPLIER', status: 'DRAFT', warehouseId: ids.warehouse, purchaseOrderId: ids.po, reference: 'Receipt for TEST-PO-S10-1', currencyCode: 'EUR' })
-    expect(events.po.map((e) => e.type)).toEqual(['po.received'])
+    expect(shipment).toMatchObject({ type: 'SUPPLIER', status: 'SUBMITTED', warehouseId: ids.warehouse, purchaseOrderId: ids.po, reference: 'Expected from TEST-PO-S10-1', currencyCode: 'EUR' })
+    expect(events.po.map((e) => e.type)).toEqual([])
     expect(events.inbound.map((e) => e.type)).toEqual(['inbound.created'])
+    // A second click opens the same shipment.
+    expect((await send('POST', `/api/fulfillment/purchase-orders/${ids.po}/receive`)).body.inboundShipmentId).toBe(created.body.inboundShipmentId)
     expect((await send('POST', '/api/fulfillment/purchase-orders/nope/receive')).status).toBe(404)
   })
 
@@ -123,7 +127,8 @@ describe('08 S10 — the inbound and PO receive routes answer as before', () => 
     expect(await send('PATCH', '/api/fulfillment/inbound/nope/costs', { shippingCostCents: 1 })).toEqual({ status: 404, body: { error: 'Inbound shipment not found' } })
   })
 
-  it('the one-shot PO receive: a shipment that arrived, the units in stock, the PO partly received; no lines is a 400', async () => {
+  // Inbound A3: the units are received on the PO's expected shipment (no new shipment); its paperwork fills what is empty.
+  it('the one-shot PO receive: on the expected shipment, the units in stock, the PO partly received; no lines is a 400', async () => {
     events.po.length = 0
     events.inbound.length = 0
     const received = await send('POST', `/api/fulfillment/purchase-orders/${ids.po}/quick-receive`, {
@@ -134,11 +139,12 @@ describe('08 S10 — the inbound and PO receive routes answer as before', () => 
     expect(received.body).toMatchObject({ ok: true })
     expect(await level(ids.jacket)).toBe(6)
     const shipment = await inside(() => database.client.inboundShipment.findUniqueOrThrow({ where: { id: received.body.inboundShipmentId }, include: { items: { orderBy: { sku: 'asc' } } } }))
-    expect(shipment).toMatchObject({ type: 'SUPPLIER', status: 'PARTIALLY_RECEIVED', reference: 'TEST delivery note', carrierCode: 'TEST-CARRIER', purchaseOrderId: ids.po })
+    expect(shipment).toMatchObject({ type: 'SUPPLIER', status: 'PARTIALLY_RECEIVED', reference: 'Expected from TEST-PO-S10-1', carrierCode: 'TEST-CARRIER', purchaseOrderId: ids.po })
+    expect(await inside(() => database.client.inboundShipment.count({ where: { purchaseOrderId: ids.po } }))).toBe(1)
     expect(shipment.items.map((i) => [i.sku, i.quantityExpected, i.quantityReceived])).toEqual([['TEST-SKU-S10-GLOVES', 4, 0], ['TEST-SKU-S10-JACKET', 10, 6]])
     expect(await inside(() => database.client.purchaseOrder.findUniqueOrThrow({ where: { id: ids.po }, select: { status: true } }))).toEqual({ status: 'PARTIAL' })
     expect(events.po.map((e) => e.type)).toEqual(['po.received'])
-    expect(events.inbound.map((e) => e.type)).toEqual(['inbound.created', 'inbound.received'])
+    expect(events.inbound.map((e) => e.type)).toEqual(['inbound.received'])
     expect(await send('POST', `/api/fulfillment/purchase-orders/${ids.po}/quick-receive`, { items: [] })).toEqual({ status: 400, body: { error: 'items[] required' } })
   })
 })
@@ -159,7 +165,14 @@ describe('08 S10 — the receiving, inbound, cost and replenishment tools', () =
     const { getTool } = await import('../agents/tool-registry.js')
     for (const name of ['receive-stock', 'update-inbound-shipment', 'set-product-costs', 'replenishment-action']) tools[name] = getTool(name)!
     ship.partial = (await inside(() => db().inboundShipment.findFirstOrThrow({ where: { purchaseOrderId: ids.po, status: 'PARTIALLY_RECEIVED' } }))).id
-    ship.draft = (await inside(() => db().inboundShipment.findFirstOrThrow({ where: { purchaseOrderId: ids.po, status: 'DRAFT' } }))).id
+    // Inbound A3: a PO has one expected shipment (now partly received); the edit checks below use a hand-made draft
+    // with the costs the PO's receipt used to carry.
+    ship.draft = (await inside(() => db().inboundShipment.create({
+      data: {
+        type: 'SUPPLIER', status: 'DRAFT', reference: 'TEST manual draft', warehouseId: ids.warehouse, currencyCode: 'EUR', shippingCostCents: 1400,
+        items: { create: [{ productId: ids.jacket, sku: 'TEST-SKU-S10-JACKET', quantityExpected: 10, unitCostCents: 420 }, { productId: ids.gloves, sku: 'TEST-SKU-S10-GLOVES', quantityExpected: 4, unitCostCents: 400 }] },
+      },
+    }))).id
   })
 
   it('receive-stock: over-receiving is refused; a dry run writes nothing; units that pass go into stock, held ones do not; undo sets stock back', async () => {
@@ -210,12 +223,14 @@ describe('08 S10 — the receiving, inbound, cost and replenishment tools', () =
     expect(tools['receive-stock'].undo!.request(reported.change!)).toMatchObject({ refusal: expect.stringContaining('moved no stock') })
   })
 
-  it('receive-stock: against a sent PO a receipt shipment is opened; the PO is then received; FBA is refused', async () => {
+  // Inbound A3: by PO, the units are received on its expected line (no new shipment).
+  it('receive-stock: against a sent PO its expected line is received; the PO is then received; FBA is refused', async () => {
     const ran = await run('receive-stock', { purchaseOrderId: ids.po, lines: [{ productId: ids.jacket, quantity: 1 }], reference: 'TEST note 2' }, 'execute')
     expect(ran, ran.error).toMatchObject({ ok: true, data: { unitsToStock: 1 } })
     expect(await level(ids.jacket)).toBe(10)
     expect(await inside(() => db().inboundShipment.findUniqueOrThrow({ where: { id: (ran.data as { shipmentId: string }).shipmentId }, select: { reference: true, status: true } })))
-      .toEqual({ reference: 'TEST note 2', status: 'RECEIVED' })
+      .toEqual({ reference: 'Expected from TEST-PO-S10-1', status: 'RECEIVED' })
+    expect((ran.data as { shipmentId: string }).shipmentId).toBe(ship.partial)
     expect(await inside(() => db().purchaseOrder.findUniqueOrThrow({ where: { id: ids.po }, select: { status: true } }))).toEqual({ status: 'RECEIVED' })
     const fba = await inside(() => db().inboundShipment.create({ data: { type: 'FBA', status: 'IN_TRANSIT', reference: 'TEST-FBA', items: { create: [{ productId: ids.jacket, sku: 'TEST-SKU-S10-JACKET', quantityExpected: 2 }] } } }))
     expect((await run('receive-stock', { shipmentId: fba.id, lines: [{ productId: ids.jacket, quantity: 1 }] })).error).toMatch(/goes to Amazon FBA: Amazon receives it/)
@@ -227,7 +242,7 @@ describe('08 S10 — the receiving, inbound, cost and replenishment tools', () =
     expect((await run('receive-stock', { shipmentId: fbaWarehouse.id, lines: [{ productId: ids.jacket, quantity: 1 }] })).error).toMatch(/Amazon FBA stock: Amazon owns that number/)
   })
 
-  it('update-inbound-shipment: details and costs honour the version and undo; a status move; cancel announces it; a PO receipt is opened', async () => {
+  it('update-inbound-shipment: details and costs honour the version and undo; a status move; cancel announces it; a PO\'s expected shipment is opened', async () => {
     const before = await inside(() => db().inboundShipment.findUniqueOrThrow({ where: { id: ship.draft }, select: { version: true } }))
     expect((await run('update-inbound-shipment', { shipmentId: ship.draft, version: before.version + 5, notes: 'x' })).error).toMatch(/changed since/)
     const details = await run('update-inbound-shipment', { shipmentId: ship.draft, trackingNumber: 'TEST-TRACK-1', expectedAt: '2026-11-02' }, 'execute')
@@ -255,7 +270,7 @@ describe('08 S10 — the receiving, inbound, cost and replenishment tools', () =
     const opened = await run('update-inbound-shipment', { action: 'create', purchaseOrderId: po2.id, trackingNumber: 'TEST-TRACK-2' }, 'execute')
     expect(opened, opened.error).toMatchObject({ ok: true })
     const created = await inside(() => db().inboundShipment.findUniqueOrThrow({ where: { id: (opened.data as { shipmentId: string }).shipmentId }, include: { items: true } }))
-    expect(created).toMatchObject({ status: 'DRAFT', trackingNumber: 'TEST-TRACK-2', purchaseOrderId: po2.id })
+    expect(created).toMatchObject({ status: 'SUBMITTED', trackingNumber: 'TEST-TRACK-2', purchaseOrderId: po2.id })
     expect(created.items.map((i) => [i.sku, i.quantityExpected])).toEqual([['TEST-SKU-S10-GLOVES', 2]])
     expect(tools['update-inbound-shipment'].undo!.request(opened.change!)).toEqual({ tool: 'update-inbound-shipment', args: { action: 'status', shipmentId: created.id, status: 'CANCELLED' } })
   })
@@ -274,11 +289,13 @@ describe('08 S10 — the receiving, inbound, cost and replenishment tools', () =
     expect(tools['set-product-costs'].undo!.request(ran.change!)).toEqual({ tool: 'set-product-costs', args: { costs: [{ productId: ids.jacket, costPrice: 40 }] } })
     expect(await run('set-product-costs', { costs: [{ productId: ids.jacket, costPrice: 44 }] })).toEqual({ ok: false, error: 'Every product already has that cost. Nothing to change.' })
 
+    // Inbound A3: the PO's one shipment carries both its received units and its 14.00 freight, so the freight is spread
+    // over the 14 units (+1.00 each; the jacket line cost is 4.20). Before, the freight sat on an empty receipt.
     const landed = await run('set-product-costs', { purchaseOrderId: ids.po })
-    expect(landed, landed.error).toMatchObject({ ok: true, preview: { action: 'copy-landed-cost', purchaseOrder: { poNumber: 'TEST-PO-S10-1', supplier: 'TEST Supplier S10' }, landed: [{ sku: 'TEST-SKU-S10-JACKET', landedCostCentsBefore: null, landedCostCents: 400 }, { sku: 'TEST-SKU-S10-GLOVES', landedCostCentsBefore: null, landedCostCents: 400 }] } })
+    expect(landed, landed.error).toMatchObject({ ok: true, preview: { action: 'copy-landed-cost', purchaseOrder: { poNumber: 'TEST-PO-S10-1', supplier: 'TEST Supplier S10' }, landed: [{ sku: 'TEST-SKU-S10-JACKET', landedCostCentsBefore: null, landedCostCents: 520 }, { sku: 'TEST-SKU-S10-GLOVES', landedCostCentsBefore: null, landedCostCents: 500 }] } })
     expect((await run('set-product-costs', { purchaseOrderId: ids.po }, 'execute')).ok).toBe(true)
     expect(await inside(() => db().supplierProduct.findMany({ where: { supplierId: ids.supplier }, orderBy: { productId: 'asc' }, select: { productId: true, lastLandedCostCents: true } })))
-      .toEqual([ids.jacket, ids.gloves].sort().map((productId) => ({ productId, lastLandedCostCents: 400 })))
+      .toEqual([ids.jacket, ids.gloves].sort().map((productId) => ({ productId, lastLandedCostCents: productId === ids.jacket ? 520 : 500 })))
   })
 
   it('replenishment-action: dismiss and restore, a preferred supplier, a substitution and cash on hand — each with its undo', async () => {

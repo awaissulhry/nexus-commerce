@@ -40,7 +40,8 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import prisma from '../db.js'
 import type { InboundStatus, Prisma } from '@prisma/client'
-import { afterStockMovementCommit, applyStockMovement, applyStockMovementInTx } from './stock-movement.service.js'
+import { afterStockMovementCommit, applyStockMovementInTx, InsufficientStockError, type StockMovementTxResult } from './stock-movement.service.js'
+import { publishInboundEvent } from './inbound-events.service.js'
 import { logger } from '../utils/logger.js'
 
 // ─── State machine ──────────────────────────────────────────────────
@@ -87,6 +88,69 @@ export class InboundNotReceivableError extends Error {
     super(message)
     this.name = 'InboundNotReceivableError'
   }
+}
+
+/**
+ * Inbound A2 — a QC decision or a receive that the line's QC counts do not allow: a correction that takes more units
+ * than its bucket holds (BUCKET_SHORT), a QC label change on units already counted (QC_ALREADY_COUNTED), a release or
+ * scrap with nothing (or too little) to take (NOTHING_TO_TAKE), a screen that saw another count (COUNT_MOVED), a
+ * write-off of stock that already left the shelf (STOCK_GONE). Routes answer 409 with the code.
+ */
+export class InboundQcError extends Error {
+  constructor(readonly code: 'BUCKET_SHORT' | 'QC_ALREADY_COUNTED' | 'NOTHING_TO_TAKE' | 'COUNT_MOVED' | 'STOCK_GONE', message: string, readonly current?: number) {
+    super(message)
+    this.name = 'InboundQcError'
+  }
+}
+
+/** The four QC counts of a line. quantityReceived = passed + held + failed + scrapped; only passed units are in stock. */
+export interface QcCounts {
+  quantityReceived: number
+  quantityPassed: number
+  quantityHeld: number
+  quantityFailed: number
+  quantityScrapped: number
+  qcStatus: string | null
+}
+export type QcBucket = 'PASSED' | 'HELD' | 'FAILED' | 'SCRAPPED'
+const BUCKET_FIELD = { PASSED: 'quantityPassed', HELD: 'quantityHeld', FAILED: 'quantityFailed', SCRAPPED: 'quantityScrapped' } as const
+const BUCKET_WORD = { PASSED: 'passed (in stock)', HELD: 'held', FAILED: 'failed', SCRAPPED: 'scrapped' } as const
+const QC_COUNT_SELECT = { quantityReceived: true, quantityPassed: true, quantityHeld: true, quantityFailed: true, quantityScrapped: true, qcStatus: true } as const
+
+/** The bucket a receive's QC label puts units into: HOLD → held, FAIL → failed, PASS or nothing → passed. */
+export function bucketOfQc(qc: string | null | undefined): Exclude<QcBucket, 'SCRAPPED'> {
+  return qc === 'HOLD' ? 'HELD' : qc === 'FAIL' ? 'FAILED' : 'PASSED'
+}
+
+/** The line's QC summary from its counts: HOLD, then FAIL, then PASS, then SCRAPPED (null when nothing received). */
+export function qcSummary(c: Omit<QcCounts, 'qcStatus' | 'quantityReceived'>): string | null {
+  return c.quantityHeld > 0 ? 'HOLD' : c.quantityFailed > 0 ? 'FAIL' : c.quantityPassed > 0 ? 'PASS' : c.quantityScrapped > 0 ? 'SCRAPPED' : null
+}
+
+/**
+ * The counts made whole again when they do not add up to quantityReceived — a line the old code changed during the
+ * deploy (it moved received and stock, never the counts). The difference goes to the bucket the line's label names
+ * (PASS or nothing → passed: the old code stocked those units); a shortfall is taken from that bucket first, then from
+ * the others. Pure: the caller writes the result under the line lock.
+ */
+export function healQcCounts(c: QcCounts): QcCounts {
+  const out = { ...c }
+  let diff = c.quantityReceived - (c.quantityPassed + c.quantityHeld + c.quantityFailed + c.quantityScrapped)
+  if (diff === 0) return out
+  const first: QcBucket = c.qcStatus === 'SCRAPPED' ? 'SCRAPPED' : c.qcStatus === 'HOLD' || c.qcStatus === 'FAIL' ? bucketOfQc(c.qcStatus) : 'PASSED'
+  if (diff > 0) { out[BUCKET_FIELD[first]] += diff; return out }
+  for (const b of [first, 'PASSED', 'HELD', 'FAILED', 'SCRAPPED'] as QcBucket[]) {
+    const take = Math.min(out[BUCKET_FIELD[b]], -diff)
+    out[BUCKET_FIELD[b]] -= take
+    diff += take
+    if (diff === 0) break
+  }
+  return out
+}
+
+/** The stock reason of a receive or a QC release, by shipment type. */
+function receiveReason(type: string): any {
+  return ({ SUPPLIER: 'SUPPLIER_DELIVERY', MANUFACTURING: 'MANUFACTURING_OUTPUT', FBA: 'FBA_TRANSFER_OUT', TRANSFER: 'INBOUND_RECEIVED' } as Record<string, string>)[type] ?? 'INBOUND_RECEIVED'
 }
 
 /** Statuses after which a shipment takes no more stock (receive, QC release). */
@@ -188,12 +252,7 @@ export async function receiveItems(args: ReceiveArgs) {
   const refusal = notReceivableReason(shipment)
   if (refusal) throw refusal
 
-  const reasonMap: Record<string, any> = {
-    SUPPLIER:      'SUPPLIER_DELIVERY',
-    MANUFACTURING: 'MANUFACTURING_OUTPUT',
-    FBA:           'FBA_TRANSFER_OUT',
-  }
-  const reason = reasonMap[shipment.type] ?? 'INBOUND_RECEIVED'
+  const reason = receiveReason(shipment.type)
   const sign = shipment.type === 'FBA' ? -1 : 1
   const conflicts: ReceiveConflictError['conflicts'] = []
 
@@ -213,7 +272,9 @@ export async function receiveItems(args: ReceiveArgs) {
     // A screen's receive also says which total it saw (expectedReceived): two receivers who both saw 0 and both
     // counted 5 would otherwise book 5 once, and a screen still showing 0 that sends 3 would book −2. The line must
     // still stand at the total the screen saw, or nothing moves and the person is shown the current total.
-    const isStock = (!upd.qcStatus || upd.qcStatus === 'PASS') && !!orig.productId
+    // Inbound A2 — the units of this receive go to the bucket its QC label names; only passed units move stock.
+    const bucket = bucketOfQc(upd.qcStatus)
+    const isStock = bucket === 'PASSED' && !!orig.productId
     const settled = await prisma.$transaction(async (tx) => {
       // The shipment may have been cancelled or binned since it was read: FOR SHARE waits for such a change to commit
       // (and holds it off until this line commits), then the rule is checked again.
@@ -222,7 +283,7 @@ export async function receiveItems(args: ReceiveArgs) {
       const lateRefusal = live ? notReceivableReason({ ...shipment, status: live.status, deletedAt: live.deletedAt }) : null
       if (lateRefusal) throw lateRefusal
       await tx.$queryRaw`SELECT id FROM "InboundShipmentItem" WHERE id = ${orig.id} FOR UPDATE`
-      const fresh = await tx.inboundShipmentItem.findUniqueOrThrow({ where: { id: orig.id }, select: { quantityReceived: true } })
+      const fresh = await tx.inboundShipmentItem.findUniqueOrThrow({ where: { id: orig.id }, select: QC_COUNT_SELECT })
       if (expected !== null && fresh.quantityReceived !== expected) return { delta: 0, moved: null, conflict: fresh.quantityReceived }
       const delta = target - fresh.quantityReceived
       if (delta === 0) return { delta: 0, moved: null }
@@ -235,6 +296,16 @@ export async function receiveItems(args: ReceiveArgs) {
         })
         if (existing) return { delta: 0, moved: null, duplicate: true }
       }
+
+      // The counts after this receive. A correction (delta < 0) takes units back from the bucket its label names; it
+      // never takes held or failed units out of stock they were never in, and never more than the bucket holds.
+      const counts = healQcCounts(fresh)
+      const field = BUCKET_FIELD[bucket]
+      if (delta < 0 && counts[field] < -delta) {
+        throw new InboundQcError('BUCKET_SHORT', `${orig.sku}: only ${counts[field]} unit(s) are ${BUCKET_WORD[bucket]}, so ${-delta} cannot be taken back from them. Scrap or release the others instead.`, counts[field])
+      }
+      counts[field] += delta
+      counts.quantityReceived = target
 
       // QC PASS or unset = stock; FAIL/HOLD = log event but no stock.
       const moved = isStock
@@ -251,9 +322,13 @@ export async function receiveItems(args: ReceiveArgs) {
 
       const itemUpdate: Prisma.InboundShipmentItemUpdateInput = {
         quantityReceived: target,
-        qcStatus: upd.qcStatus ?? null,
-        qcNotes: upd.qcNotes ?? null,
+        quantityPassed: counts.quantityPassed,
+        quantityHeld: counts.quantityHeld,
+        quantityFailed: counts.quantityFailed,
+        quantityScrapped: counts.quantityScrapped,
+        qcStatus: qcSummary(counts),
       }
+      if (upd.qcNotes !== undefined) itemUpdate.qcNotes = upd.qcNotes ?? null
       if (upd.photoUrls && upd.photoUrls.length > 0) {
         itemUpdate.photoUrls = { push: upd.photoUrls }
       }
@@ -292,9 +367,24 @@ export async function receiveItems(args: ReceiveArgs) {
     }
     if (settled.delta === 0) {
       if ('duplicate' in settled) continue
-      // QC + photo append still allowed without stock churn.
+      // Inbound A2 — a QC label change on units already counted is a decision, never a silent flip. PASS releases every
+      // held and failed unit into stock (the locked release below). HOLD or FAIL on units already passed is refused:
+      // they are in stock, so scrap them or receive more.
+      if (upd.qcStatus === 'PASS') {
+        const now = await prisma.inboundShipmentItem.findUniqueOrThrow({ where: { id: orig.id }, select: QC_COUNT_SELECT })
+        const c = healQcCounts(now)
+        if (c.quantityHeld + c.quantityFailed > 0) {
+          await releaseQc({ shipmentId: shipment.id, itemId: orig.id, actor, idempotencyKey: upd.idempotencyKey ? `${upd.idempotencyKey}:release` : undefined })
+        }
+      } else if (upd.qcStatus === 'HOLD' || upd.qcStatus === 'FAIL') {
+        const now = await prisma.inboundShipmentItem.findUniqueOrThrow({ where: { id: orig.id }, select: QC_COUNT_SELECT })
+        const c = healQcCounts(now)
+        if (c.quantityPassed > 0 && qcSummary(c) !== upd.qcStatus) {
+          throw new InboundQcError('QC_ALREADY_COUNTED', `${orig.sku}: ${c.quantityPassed} unit(s) already passed QC and are in stock. Scrap them, or receive more units as ${upd.qcStatus === 'HOLD' ? 'held' : 'failed'}.`, c.quantityPassed)
+        }
+      }
+      // Notes + photo append still allowed without stock churn.
       const data: Prisma.InboundShipmentItemUpdateInput = {}
-      if (upd.qcStatus !== undefined) data.qcStatus = upd.qcStatus ?? null
       if (upd.qcNotes !== undefined) data.qcNotes = upd.qcNotes ?? null
       if (upd.photoUrls && upd.photoUrls.length > 0) {
         data.photoUrls = { push: upd.photoUrls }
@@ -537,12 +627,38 @@ export async function transitionShipmentStatus(args: {
 
 // ─── QC HOLD release ────────────────────────────────────────────────
 
-export async function releaseQcHold(args: {
+type QcActionArgs = {
   shipmentId: string
   itemId: string
+  /** Units to take. Omitted: all units of the bucket(s). */
   quantity?: number
+  /** The bucket to take from. Omitted: held first, then failed (never passed). */
+  from?: QcBucket
+  /** The count of that bucket the screen showed; another count refuses with COUNT_MOVED. */
+  expectedQuantity?: number
+  /** A repeat with the same key on the same line returns the first result and does nothing. */
+  idempotencyKey?: string
   actor?: string
-}) {
+}
+export interface QcActionResult {
+  itemId: string
+  action: 'RELEASE' | 'SCRAP'
+  /** Units taken per bucket, in order. */
+  taken: Array<{ from: QcBucket; quantity: number; stockMovementId: string | null }>
+  counts: QcCounts
+  discrepancyId: string | null
+  /** True when the key was seen before: nothing new happened. */
+  repeated: boolean
+}
+
+/**
+ * Inbound A2 — one QC decision on one line, in ONE transaction: the shipment is held FOR SHARE (a cancel waits), the
+ * line FOR UPDATE (the same lock as receive, so receive, release and scrap of one line run one after the other), the
+ * counts are read, healed and checked, the stock moves, the counts and the summary are written and an InboundQcAction
+ * row per bucket records it. Release: held / failed → passed, stock in. Scrap: held / failed → scrapped (no stock), or
+ * passed → scrapped with a WRITE_OFF (refused with STOCK_GONE when the units already left the shelf).
+ */
+async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & { reason?: string; reportToSupplier?: boolean }): Promise<QcActionResult> {
   const item = await prisma.inboundShipmentItem.findUnique({
     where: { id: args.itemId },
     include: {
@@ -552,72 +668,130 @@ export async function releaseQcHold(args: {
     },
   })
   if (!item) throw new NotFoundError('InboundShipmentItem', args.itemId)
-  if (item.inboundShipmentId !== args.shipmentId) {
-    throw new Error('Item does not belong to this shipment')
-  }
-  if (item.inboundShipment.type === 'TRANSFER') throw new TransferInboundRetiredError()
-  const releaseRefusal = notReceivableReason(item.inboundShipment)
-  if (releaseRefusal) throw releaseRefusal
-  if (item.qcStatus !== 'HOLD' && item.qcStatus !== 'FAIL') {
-    throw new Error(`Cannot release QC: item.qcStatus = ${item.qcStatus}`)
-  }
-  if (!item.productId) {
-    throw new Error('Cannot release QC: item has no productId')
-  }
+  if (item.inboundShipmentId !== args.shipmentId) throw new Error('Item does not belong to this shipment')
+  const shipment = item.inboundShipment
+  if (shipment.type === 'TRANSFER') throw new TransferInboundRetiredError()
+  const refusal = notReceivableReason(shipment)
+  if (refusal) throw refusal
+  if (action === 'RELEASE' && args.from && args.from !== 'HELD' && args.from !== 'FAILED') throw new InboundQcError('NOTHING_TO_TAKE', 'Only held or failed units can be released.')
+  if (action === 'RELEASE' && !item.productId) throw new InboundQcError('NOTHING_TO_TAKE', `${item.sku} has no product, so its units cannot go into stock.`)
+  if (args.from === 'SCRAPPED') throw new InboundQcError('NOTHING_TO_TAKE', 'Scrapped units cannot be taken again.')
+  const wanted = args.quantity == null ? null : Number(args.quantity)
+  if (wanted !== null && (!Number.isInteger(wanted) || wanted <= 0)) throw new InboundQcError('NOTHING_TO_TAKE', 'Give a whole number of units above 0.')
+  const sign = shipment.type === 'FBA' ? -1 : 1
+  const actor = args.actor ?? (action === 'RELEASE' ? 'inbound-qc-release' : 'inbound-qc-scrap')
 
-  // Determine release quantity. Default to full quantityReceived (the
-  // entire HELD batch). For FAIL releases, operator must pass an explicit
-  // partial quantity (rest stays excluded).
-  const release = Number.isFinite(Number(args.quantity)) && Number(args.quantity) > 0
-    ? Math.min(Number(args.quantity), item.quantityReceived)
-    : item.quantityReceived
-  if (release <= 0) throw new Error('Nothing to release')
-
-  const sign = item.inboundShipment.type === 'FBA' ? -1 : 1
-  const reason: any = item.inboundShipment.type === 'FBA' ? 'FBA_TRANSFER_OUT' :
-                      item.inboundShipment.type === 'MANUFACTURING' ? 'MANUFACTURING_OUTPUT' :
-                      'INBOUND_RECEIVED'
-
-  const mv = await applyStockMovement({
-    productId: item.productId,
-    warehouseId: item.inboundShipment.warehouseId ?? undefined,
-    change: sign * release,
-    reason,
-    referenceType: 'InboundShipment',
-    referenceId: item.inboundShipmentId,
-    actor: args.actor ?? 'inbound-qc-release',
-    notes: `QC release: ${release} units from ${item.qcStatus} hold`,
+  const done = await prisma.$transaction(async (tx) => {
+    const [live] = await tx.$queryRaw<Array<{ status: string; deletedAt: Date | null }>>`
+      SELECT status::text AS status, "deletedAt" FROM "InboundShipment" WHERE id = ${shipment.id} FOR SHARE`
+    const lateRefusal = live ? notReceivableReason({ ...shipment, status: live.status, deletedAt: live.deletedAt }) : null
+    if (lateRefusal) throw lateRefusal
+    await tx.$queryRaw`SELECT id FROM "InboundShipmentItem" WHERE id = ${item.id} FOR UPDATE`
+    if (args.idempotencyKey) {
+      const seen = await tx.inboundQcAction.findMany({
+        where: { inboundShipmentItemId: item.id, idempotencyKey: { in: [args.idempotencyKey, `${args.idempotencyKey}:FAILED`] } },
+        orderBy: { createdAt: 'asc' },
+      })
+      if (seen.length) {
+        const counts = await tx.inboundShipmentItem.findUniqueOrThrow({ where: { id: item.id }, select: QC_COUNT_SELECT })
+        return { repeated: true, counts, taken: seen.map((a) => ({ from: a.fromBucket as QcBucket, quantity: a.quantity, stockMovementId: a.stockMovementId })), moves: [] as StockMovementTxResult[], discrepancyId: null as string | null }
+      }
+    }
+    const counts = healQcCounts(await tx.inboundShipmentItem.findUniqueOrThrow({ where: { id: item.id }, select: QC_COUNT_SELECT }))
+    const order: QcBucket[] = args.from ? [args.from] : ['HELD', 'FAILED']
+    const available = order.reduce((n, b) => n + counts[BUCKET_FIELD[b]], 0)
+    if (args.expectedQuantity != null && available !== Number(args.expectedQuantity)) {
+      throw new InboundQcError('COUNT_MOVED', `${item.sku}: the count changed to ${available} meanwhile. Look again.`, available)
+    }
+    let left = wanted ?? available
+    if (left <= 0 || left > available) {
+      throw new InboundQcError('NOTHING_TO_TAKE', `${item.sku}: ${available} unit(s) are ${order.map((b) => BUCKET_WORD[b]).join(' or ')}${wanted ? `, so ${wanted} cannot be ${action === 'RELEASE' ? 'released' : 'scrapped'}` : ''}.`, available)
+    }
+    const taken: QcActionResult['taken'] = []
+    const moves: StockMovementTxResult[] = []
+    for (const b of order) {
+      const n = Math.min(left, counts[BUCKET_FIELD[b]])
+      if (n <= 0) continue
+      let moved: StockMovementTxResult | null = null
+      if (action === 'RELEASE') {
+        moved = await applyStockMovementInTx(tx, {
+          productId: item.productId!, warehouseId: shipment.warehouseId ?? undefined, change: sign * n,
+          reason: receiveReason(shipment.type), referenceType: 'InboundShipment', referenceId: shipment.id, actor,
+          notes: `QC release: ${n} ${BUCKET_WORD[b]} unit(s)`,
+        })
+        counts.quantityPassed += n
+      } else {
+        if (b === 'PASSED' && item.productId) {
+          try {
+            moved = await applyStockMovementInTx(tx, {
+              productId: item.productId, warehouseId: shipment.warehouseId ?? undefined, change: -sign * n,
+              reason: 'WRITE_OFF' as any, referenceType: 'InboundShipment', referenceId: shipment.id, actor,
+              notes: `QC scrap: ${n} passed unit(s)${args.reason ? ` — ${args.reason}` : ''}`,
+            })
+          } catch (err) {
+            if (err instanceof InsufficientStockError) throw new InboundQcError('STOCK_GONE', `${item.sku}: only ${err.have} unit(s) are still on the shelf, so ${n} cannot be written off.`, err.have)
+            throw err
+          }
+        }
+        counts.quantityScrapped += n
+      }
+      counts[BUCKET_FIELD[b]] -= n
+      if (moved) moves.push(moved)
+      await tx.inboundQcAction.create({
+        data: {
+          inboundShipmentItemId: item.id, action, fromBucket: b, quantity: n, reason: args.reason ?? null,
+          idempotencyKey: args.idempotencyKey ? (taken.length ? `${args.idempotencyKey}:${b}` : args.idempotencyKey) : null,
+          stockMovementId: moved?.movement.id ?? null, actor,
+        },
+      })
+      taken.push({ from: b, quantity: n, stockMovementId: moved?.movement.id ?? null })
+      left -= n
+      if (left === 0) break
+    }
+    const units = taken.reduce((n, t) => n + t.quantity, 0)
+    const note = `[${action === 'RELEASE' ? 'RELEASED' : 'SCRAPPED'} ${units} ${new Date().toISOString()}${args.actor ? ` by ${args.actor}` : ''}]${args.reason ? ` ${args.reason}` : ''}`
+    await tx.inboundShipmentItem.update({
+      where: { id: item.id },
+      data: {
+        quantityPassed: counts.quantityPassed, quantityHeld: counts.quantityHeld, quantityFailed: counts.quantityFailed,
+        quantityScrapped: counts.quantityScrapped, qcStatus: qcSummary(counts),
+        qcNotes: item.qcNotes ? `${item.qcNotes}\n${note}` : note,
+      },
+    })
+    let discrepancyId: string | null = null
+    if (action === 'SCRAP' && args.reportToSupplier !== false) {
+      const d = await tx.inboundDiscrepancy.create({
+        data: {
+          inboundShipmentId: shipment.id, inboundShipmentItemId: item.id, reasonCode: 'QUALITY_ISSUE', quantityImpact: units,
+          description: args.reason ?? `${units} unit(s) scrapped at QC`, reportedBy: actor,
+        },
+        select: { id: true },
+      })
+      discrepancyId = d.id
+    }
+    return { repeated: false, counts: { ...counts, qcStatus: qcSummary(counts) }, taken, moves, discrepancyId }
   })
 
-  // The StockMovement audit row carries the QC release record. We
-  // intentionally do NOT write a fresh InboundReceipt event here —
-  // the original receive already logged quantity=delta with
-  // qcStatus=HOLD/FAIL, and writing another would inflate
-  // SUM(receipts.quantity) past the cached InboundShipmentItem.
-  // quantityReceived. The release is provable via the StockMovement
-  // referenceId = inboundShipmentId + reason + notes.
-
-  // Update the item's QC state to PASS (full release) or keep tracked
-  // as partial via qcNotes.
-  if (release === item.quantityReceived) {
-    await prisma.inboundShipmentItem.update({
-      where: { id: item.id },
-      data: {
-        qcStatus: 'PASS',
-        qcNotes: `Released ${release} units from ${item.qcStatus} hold via QC release`,
-      },
-    })
-  } else {
-    await prisma.inboundShipmentItem.update({
-      where: { id: item.id },
-      data: {
-        qcNotes: `Partial release: ${release} of ${item.quantityReceived} (remainder stays ${item.qcStatus})`,
-      },
-    })
+  if (!done.repeated) {
+    for (const m of done.moves) await afterStockMovementCommit({ productId: item.productId!, reason: action === 'RELEASE' ? receiveReason(shipment.type) : 'WRITE_OFF' }, m)
+    await maybeAutoTransition(shipment.id)
+    publishInboundEvent({ type: 'inbound.updated', shipmentId: shipment.id, reason: action === 'RELEASE' ? 'qc-release' : 'qc-scrap', ts: Date.now() })
+    if (done.discrepancyId) publishInboundEvent({ type: 'inbound.discrepancy', shipmentId: shipment.id, ts: Date.now() })
   }
+  return { itemId: item.id, action, taken: done.taken, counts: done.counts, discrepancyId: done.discrepancyId, repeated: done.repeated }
+}
 
-  await maybeAutoTransition(args.shipmentId)
-  return mv
+/** Release held (then failed) units of a line into stock. See applyQcAction. */
+export function releaseQc(args: QcActionArgs): Promise<QcActionResult> {
+  return applyQcAction('RELEASE', args)
+}
+
+/**
+ * Scrap units of a line. Without `from`: held then failed (never passed). from PASSED writes the units off the shelf.
+ * reportToSupplier (default true) records a QUALITY_ISSUE discrepancy for the supplier claim.
+ */
+export function scrapQc(args: QcActionArgs & { reason?: string; reportToSupplier?: boolean }): Promise<QcActionResult> {
+  return applyQcAction('SCRAP', args)
 }
 
 // ─── Discrepancy CRUD ───────────────────────────────────────────────

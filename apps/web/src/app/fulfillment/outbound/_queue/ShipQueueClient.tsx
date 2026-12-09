@@ -1,0 +1,542 @@
+'use client'
+
+/**
+ * Outbound › Ship queue (`/fulfillment/outbound`, plan U2, P3 §3.1): every order we still have to ship from our own
+ * warehouses, in four tabs the server counts (Outbound T5):
+ *
+ *   Ready to ship       no shipment yet, stock covers every line
+ *   Waiting for stock   no shipment yet, a line is short (or has no product linked)
+ *   On hold             the order's shipment is held (release it to ship)
+ *   Snoozed             put aside until a time; it comes back by itself
+ *
+ *   Above the grid (scrolls away)  the carrier onboarding banner, the tabs, the ship-by tiles (filters), the filter bar
+ *   Grid (GridCard, autoHeight)    one API page at a time; real multi-select; the bulk bar: Create shipments · Hold
+ *                                  (held: it works through a shipment) · Release · Snooze until… · Wake · Clear;
+ *                                  Export CSV at the right; the row's own action; a row (or Enter) opens the order
+ *   Footer                         the pager, and ONE info icon with the keys
+ *
+ * Everything the page shows is in the address (tab, urgency, channel, q, sort, page, pageSize, drawer), so a reload,
+ * a bookmark or a shared link opens the same view. Mutations: the call, then a fresh read, then the server's own count
+ * in a toast. The order still opens in the legacy drawer (`?drawer=`) until U3 brings the order modal.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, BellOff, BellRing, Download, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
+import { useSearchParams } from 'next/navigation'
+import { Banner, EmptyState, Menu, MetricStrip, Modal, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
+import {
+  GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, GridViewsMenu, NexusGrid,
+  SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
+  type GridApi, type GridReadyEvent, type GridShortcut, type GridStateKey, type NexusGridProps,
+} from '@/design-system/grid'
+import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
+import { Button, InfoTip, Input } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { getBackendUrl } from '@/lib/backend-url'
+import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
+import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
+import Link from '@/lib/workspaces/Link'
+import { useRouter } from '@/lib/workspaces/navigation'
+import OutboundOrderDrawer from '../OutboundOrderDrawer'
+import { OutboundFrame } from '../_shell/OutboundShell'
+import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
+import {
+  SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, serializeShipQueueParams,
+  type ShipQueueParams, type ShipQueueSort, type ShipQueueTab,
+} from '../_lib/outboundParams'
+import { shipQueueColumns, type RowVerbs } from './queueColumns'
+import {
+  CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, createResultWords,
+  shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
+  type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
+} from './queueModel'
+import s from './queue.module.css'
+
+const SEARCH_DEBOUNCE_MS = 300
+const MANAGE = "You need 'Manage outbound' to change the ship queue."
+const SORT_OPTIONS: { value: ShipQueueSort; label: string }[] = [
+  { value: 'ship-by-asc', label: 'Ship by, soonest first' },
+  { value: 'value-desc', label: 'Value, highest first' },
+  { value: 'age-desc', label: 'Age, oldest first' },
+]
+const KNOWN_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE', 'MANUAL']
+
+/* ── stable grid options (GDS decision 12) ── */
+const ROW_ID: NonNullable<NexusGridProps<QueueOrder>['getRowId']> = (p) => p.data.id
+const SELECTION = gridSelection<QueueOrder>({ selectAll: 'currentPage' }) as NexusGridProps<QueueOrder>['rowSelection']
+const LOADING_PARAMS = { rows: 8 }
+const PERSIST_KEYS: readonly GridStateKey[] = ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning']
+/** A phone shows Order · Ship by · Action (P3 §3 rule); the rest comes back on a wider screen. */
+const PHONE_HIDDEN = ['customer', 'shipTo', 'items', 'stock', 'value']
+
+/** What a saved view keeps besides the columns: the filters, never the page or an open order. */
+type ViewState = Pick<ShipQueueParams, 'tab' | 'urgency' | 'channel' | 'q' | 'sort' | 'pageSize'>
+
+interface Loaded { key: string; data: QueueAnswer | null; error: string | null; at: number }
+interface CreateErrors { created: number; asked: number; errors: { orderId: string; reason: string }[] }
+
+async function readError(res: Response): Promise<string> {
+  const body = await res.json().catch(() => null) as { error?: string } | null
+  return body?.error ?? `Nexus answered ${res.status}.`
+}
+
+export default function ShipQueueClient() {
+  return (
+    <ToastProvider>
+      <ShipQueue />
+    </ToastProvider>
+  )
+}
+
+function ShipQueue() {
+  const router = useRouter()
+  const search = useSearchParams()
+  const { toast } = useToast()
+  const confirm = useActionConfirm()
+  const { status: authStatus, has } = useAuth()
+  const canManage = authStatus !== 'authed' || has('outbound.manage')
+  // Server events (a webhook, a channel upload) re-emit into the invalidation channel below.
+  useOutboundEvents()
+
+  // ── The address is the state ──
+  const query = search?.toString() ?? ''
+  const state = useMemo(() => parseShipQueueParams(query), [query])
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const setState = useCallback((update: (q: ShipQueueParams) => ShipQueueParams) => {
+    const next = serializeShipQueueParams(update(stateRef.current))
+    router.replace(`${OUTBOUND_ROOT}${next}`, { scroll: false })
+  }, [router])
+
+  // ── The queue: one API page of one tab ──
+  const readKey = shipQueueApiQuery(state)
+  const [list, setList] = useState<Loaded | null>(null)
+  const [reading, setReading] = useState(false)
+  const abort = useRef<AbortController | null>(null)
+  const readKeyRef = useRef(readKey)
+  readKeyRef.current = readKey
+  const load = useCallback(async () => {
+    const key = readKeyRef.current
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    setReading(true)
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/pending-orders?${key}`, { cache: 'no-store', signal: controller.signal })
+      const error = res.ok ? null : await readError(res)
+      const data = res.ok ? await res.json() as QueueAnswer : null
+      if (controller.signal.aborted) return
+      // A failed refresh keeps the rows it has (and says so); with no rows the error shows in the card.
+      setList((prev) => (error && prev?.key === key && prev.data ? { ...prev, error } : { key, data, error, at: Date.now() }))
+    } catch (e) {
+      if (controller.signal.aborted) return
+      const error = e instanceof Error ? e.message : 'The ship queue could not be read.'
+      setList((prev) => (prev?.key === key && prev.data ? { ...prev, error } : { key, data: null, error, at: Date.now() }))
+    } finally {
+      if (abort.current === controller) setReading(false)
+    }
+  }, [])
+  useEffect(() => { void load() }, [readKey, load])
+  useEffect(() => () => abort.current?.abort(), [])
+  useInvalidationChannel(['shipment.created', 'shipment.updated', 'shipment.deleted', 'order.shipped'], () => { void load() })
+
+  const current = list && list.key === readKey ? list : null
+  const answer = current?.data ?? null
+  const rows = useMemo(() => answer?.items ?? [], [answer])
+  const failed = !!current?.error && !answer
+
+  // ── Carriers: the onboarding banner when none is connected ──
+  const [carrierConnected, setCarrierConnected] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    fetch(`${getBackendUrl()}/api/fulfillment/carriers`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { items?: { isActive: boolean }[] } | null) => { if (live && body) setCarrierConnected((body.items ?? []).some((c) => c.isActive)) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [])
+
+  // ── Search (debounced into the address) ──
+  const [searchDraft, setSearchDraft] = useState(state.q)
+  const searchRef = useRef<HTMLInputElement>(null)
+  // The address changed by something else (a saved view, Clear filters, back): the box follows; a trailing space typed
+  // a moment ago stays.
+  useEffect(() => { setSearchDraft((draft) => (draft.trim() === state.q ? draft : state.q)) }, [state.q])
+  useEffect(() => {
+    if (searchDraft.trim() === stateRef.current.q) return
+    const t = window.setTimeout(() => setState((q) => ({ ...q, q: searchDraft.trim(), page: 1 })), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(t)
+  }, [searchDraft, setState])
+
+  // ── Grid ──
+  const apiRef = useRef<GridApi<QueueOrder> | null>(null)
+  // The grid unmounts while the card shows a read error; a call on its old api would warn.
+  const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  const verbsRef = useRef<RowVerbs>({ create: () => {}, release: () => {}, wake: () => {}, busy, heldReason: null })
+  const columnDefs = useMemo(() => shipQueueColumns(verbsRef), [])
+  const gridState = useGridState<ViewState>({
+    surface: 'outbound-ship-queue',
+    baseUrl: getBackendUrl(),
+    getPageState: () => {
+      const { tab, urgency, channel, q, sort, pageSize } = stateRef.current
+      return { tab, urgency, channel, q, sort, pageSize }
+    },
+    // A view's filters, read back through the address parser (a view saved by an older page cannot set a bad value).
+    applyPageState: (view) => setState((q) => parseShipQueueParams(serializeShipQueueParams({ ...q, ...view, page: 1 }))),
+    persistKeys: PERSIST_KEYS,
+  })
+  const bindState = useRef(gridState.bind)
+  bindState.current = gridState.bind
+  const narrow = useNarrow()
+  const narrowRef = useRef(narrow)
+  narrowRef.current = narrow
+  const wasNarrow = useRef(false)
+  const fitPhone = useCallback((api: GridApi<QueueOrder>) => {
+    if (narrowRef.current) api.setColumnsVisible(PHONE_HIDDEN, false)
+    else if (wasNarrow.current) api.setColumnsVisible(PHONE_HIDDEN, true)
+    wasNarrow.current = narrowRef.current
+  }, [])
+  const onGridReady = useCallback((e: GridReadyEvent<QueueOrder>) => {
+    apiRef.current = e.api
+    bindState.current(e.api)
+    fitPhone(e.api)
+  }, [fitPhone])
+  useEffect(() => { const api = liveApi(); if (api) fitPhone(api) }, [narrow, fitPhone, liveApi])
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const onSelectionChanged = useCallback<NonNullable<NexusGridProps<QueueOrder>['onSelectionChanged']>>((e) => {
+    setSelectedIds(e.api.getSelectedRows().map((r) => r.id))
+  }, [])
+  const selected = useMemo(() => rows.filter((r) => selectedIds.includes(r.id)), [rows, selectedIds])
+  const clearSelection = useCallback(() => liveApi()?.deselectAll(), [liveApi])
+  // A new tab, filter or page is a new list: nothing stays ticked from the old one.
+  useEffect(() => {
+    liveApi()?.deselectAll()
+    setSelectedIds([])
+  }, [readKey, liveApi])
+
+  const openOrder = useCallback((id: string) => setState((q) => ({ ...q, drawer: id })), [setState])
+  const closeOrder = useCallback(() => setState((q) => ({ ...q, drawer: null })), [setState])
+  const onRowClicked = useCallback<NonNullable<NexusGridProps<QueueOrder>['onRowClicked']>>((e) => {
+    const target = (e.event?.target ?? null) as HTMLElement | null
+    if (target?.closest?.('a, button, [role="dialog"], .ag-selection-checkbox, input')) return
+    if (e.data) openOrder(e.data.id)
+  }, [openOrder])
+
+  // ── Verbs ──
+  const labelOf = useCallback((id: string) => rows.find((r) => r.id === id)?.channelOrderId ?? id, [rows])
+  const [createErrors, setCreateErrors] = useState<CreateErrors | null>(null)
+
+  const withBusy = useCallback(async (ids: string[], run: () => Promise<void>) => {
+    setBusy((prev) => new Set([...prev, ...ids]))
+    try { await run() } finally {
+      setBusy((prev) => {
+        const next = new Set(prev)
+        for (const id of ids) next.delete(id)
+        return next
+      })
+    }
+  }, [])
+
+  const createShipments = useCallback(async (ids: string[]) => {
+    if (ids.length === 0) return
+    const short = rows.filter((r) => ids.includes(r.id) && r.stockState === 'SHORT').length
+    if (short > 0) {
+      const ok = await confirm.ask({
+        level: 'confirm',
+        title: `Create ${ids.length === 1 ? 'a shipment' : `${ids.length} shipments`} while stock is short?`,
+        confirmLabel: ids.length === 1 ? 'Create shipment' : `Create ${ids.length} shipments`,
+        consequences: [`${short} of ${ids.length} ${ids.length === 1 ? 'order is' : 'orders are'} short of stock: picking may stop on the missing units.`],
+        sideEffects: ['A shipment with no label yet can be cancelled from Shipments.'],
+      })
+      if (!ok) return
+    }
+    await withBusy(ids, async () => {
+      try {
+        const res = await fetch(`${getBackendUrl()}/api/fulfillment/shipments/bulk-create`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: ids }),
+        })
+        if (!res.ok) return toast(await readError(res), 'danger')
+        const out = await res.json() as { created?: number; errors?: { orderId: string; reason: string }[] }
+        const created = out.created ?? 0
+        const errors = out.errors ?? []
+        const words = createResultWords(created, ids.length, errors.length)
+        toast(words.words, words.tone)
+        if (errors.length > 0) setCreateErrors({ created, asked: ids.length, errors })
+        if (created > 0) emitInvalidation({ type: 'shipment.created', meta: { count: created } })
+        clearSelection()
+        void load()
+      } catch (e) {
+        toast(e instanceof Error ? e.message : 'The shipments could not be created.', 'danger')
+      }
+    })
+  }, [rows, confirm, withBusy, toast, clearSelection, load])
+
+  const runVerb = useCallback(async (verb: QueueVerb, ids: string[], choice?: SnoozeChoice) => {
+    if (ids.length === 0) return
+    const until = verb === 'snooze' && choice ? snoozeUntil(choice, new Date()).toISOString() : undefined
+    await withBusy(ids, async () => {
+      try {
+        const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/orders/${verb}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: ids, ...(until ? { until } : {}) }),
+        })
+        if (!res.ok) return toast(await readError(res), 'danger')
+        const out = await res.json() as { released?: number; snoozed?: number; woken?: number; until?: string; skipped?: Skipped[] }
+        const changed = out.released ?? out.snoozed ?? out.woken ?? 0
+        const skipped = out.skipped ?? []
+        const words = verbResultWords(verb, changed, skipped.length, out.until)
+        toast(skipped.length ? `${words.words} ${skipped.slice(0, 3).map((x) => skipWords(x, labelOf(x.orderId))).join('; ')}` : words.words, words.tone)
+        if (verb === 'release' && changed > 0) emitInvalidation({ type: 'shipment.updated', meta: { count: changed } })
+        clearSelection()
+        void load()
+      } catch (e) {
+        toast(e instanceof Error ? e.message : 'Nexus could not do this.', 'danger')
+      }
+    })
+  }, [withBusy, toast, labelOf, clearSelection, load])
+
+  // The row action reads the latest verbs through the ref; a busy change redraws the action cells.
+  verbsRef.current = {
+    create: (id) => void createShipments([id]),
+    release: (id) => void runVerb('release', [id]),
+    wake: (id) => void runVerb('wake', [id]),
+    busy,
+    heldReason: canManage ? null : MANAGE,
+  }
+  useEffect(() => { liveApi()?.refreshCells({ columns: ['action'], force: true }) }, [busy, canManage, liveApi])
+
+  const exportCsv = useCallback(() => {
+    const picked = selected.length ? selected : rows
+    if (picked.length === 0) return
+    downloadCsv(csvFileName('ship-queue', { suffix: state.tab, filtered: selected.length > 0 || hasFilters(state) }), toCsv(picked, SHIP_QUEUE_CSV_COLUMNS))
+    toast(`${picked.length} ${picked.length === 1 ? 'order' : 'orders'} exported.`, 'success')
+  }, [selected, rows, state, toast])
+
+  // ── Keys (ONE info icon in the footer lists them) ──
+  const hostRef = useRef<HTMLDivElement>(null)
+  const focusedRow = useCallback((): QueueOrder | null => {
+    const api = liveApi()
+    const cell = api?.getFocusedCell()
+    return cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data ?? null : null
+  }, [liveApi])
+  const targetIds = useCallback(() => (selectedIds.length ? selectedIds : [focusedRow()?.id].filter((x): x is string => !!x)), [selectedIds, focusedRow])
+  const moveFocus = useCallback((by: number) => {
+    const api = liveApi()
+    if (!api) return
+    const cell = api.getFocusedCell()
+    const count = api.getDisplayedRowCount()
+    if (count === 0) return
+    const index = Math.max(0, Math.min(count - 1, cell ? cell.rowIndex + by : 0))
+    api.ensureIndexVisible(index)
+    api.setFocusedCell(index, cell?.column ?? 'order')
+  }, [liveApi])
+  const actions = tabActions(state.tab)
+  const shortcuts: GridShortcut[] = [
+    { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
+    { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
+    { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
+    { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; node?.setSelected(!node.isSelected()) } },
+    { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r) openOrder(r.id) } },
+    { key: 'c', label: 'Create shipment(s)', run: () => void createShipments(targetIds()), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : false },
+    { key: 'z', label: 'Snooze 1 hour', run: () => void runVerb('snooze', targetIds(), '1h'), disabled: !actions.snooze ? 'Not on this tab' : !canManage ? MANAGE : false },
+    ...TAB_DEFS.map((t) => ({ key: t.key, label: t.label, run: () => setState((q) => ({ ...q, tab: t.id, page: 1 })) })),
+    { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
+  ]
+  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !state.drawer })
+  const keysTip = `Keys: ${hints.filter((h) => !h.disabled).map((h) => `${h.keyLabel} ${h.label}`).join(' · ')} · Shift+click ticks a range`
+
+  // ── Tabs, tiles, filters ──
+  const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipQueueTab, page: 1 })), [setState])
+  const tabs = useMemo(() => TAB_DEFS.map((t) => ({ id: t.id, label: t.label, count: tabCount(answer, t.id) })), [answer])
+  const metrics = useMemo<Metric[]>(() => URGENCY_DEFS.map((d) => ({
+    label: d.label,
+    value: urgencyCount(answer, d.id) ?? '—',
+    onClick: () => setState((q) => toggleUrgency(q, d.id)),
+    active: state.urgency.includes(d.id),
+    title: state.urgency.includes(d.id) ? `Stop filtering by ${d.label.toLowerCase()}` : `Show only ${d.label.toLowerCase()} orders`,
+    ...(d.tone === 'danger' ? { accent: 'var(--nds-danger)' } : d.tone === 'warning' ? { accent: 'var(--nds-warning)' } : {}),
+  })), [answer, state.urgency, setState])
+  const channelOptions = useMemo(() => {
+    const seen = new Set([...KNOWN_CHANNELS, ...Object.keys(answer?.counts.byChannel ?? {}), ...state.channel])
+    return [...seen].map((c) => ({ value: c, label: `${CHANNEL_LABEL[c] ?? c}${answer?.counts.byChannel[c] ? ` (${answer.counts.byChannel[c]})` : ''}` }))
+  }, [answer, state.channel])
+  const dimensions = useMemo<FilterDimension[]>(() => [
+    { key: 'channel', label: 'Channel', kind: 'multiselect', options: channelOptions, value: state.channel, onChange: (next) => setState((q) => ({ ...q, channel: [...next].sort(), page: 1 })) },
+    { key: 'sort', label: 'Sort', kind: 'select', options: SORT_OPTIONS, value: state.sort, onChange: (next) => setState((q) => ({ ...q, sort: next as ShipQueueSort, page: 1 })) },
+  ], [channelOptions, state.channel, state.sort, setState])
+  const filtered = hasFilters(state)
+  const clearAll = useCallback(() => {
+    setSearchDraft('')
+    setState(clearFilters)
+  }, [setState])
+
+  const noRowsParams = useMemo(() => {
+    const def = tabDef(state.tab)
+    return filtered
+      ? { title: 'No orders match', message: 'Clear a filter or the search to see more.', action: { label: 'Clear filters', onClick: clearAll } }
+      : { title: def.empty, message: def.emptyHint }
+  }, [state.tab, filtered, clearAll])
+
+  // ── Bulk bar ──
+  const ids = selected.map((r) => r.id)
+  const held = !canManage ? MANAGE : busy.size > 0 ? 'Working…' : undefined
+  const snoozeItems: MenuItemDef[] = SNOOZE_CHOICES.map((c) => ({ id: `snooze-${c.id}`, label: c.label, onSelect: () => void runVerb('snooze', ids, c.id) }))
+  const bulkActions = selected.length === 0 ? null : (
+    <GridSelectionActions>
+      {actions.create && (
+        <Button size="sm" variant="primary" onClick={() => void createShipments(ids)} heldReason={held}>
+          <PackagePlus size={13} aria-hidden /> <SelectionLabel>Create shipments</SelectionLabel>
+        </Button>
+      )}
+      {actions.release ? (
+        <Button size="sm" onClick={() => void runVerb('release', ids)} heldReason={held}>
+          <PlayCircle size={13} aria-hidden /> <SelectionLabel>Release</SelectionLabel>
+        </Button>
+      ) : (
+        <Button size="sm" heldReason={HOLD_HELD_REASON}>
+          <PauseCircle size={13} aria-hidden /> <SelectionLabel>Hold</SelectionLabel>
+        </Button>
+      )}
+      {actions.snooze && (held ? (
+        <Button size="sm" heldReason={held}><BellOff size={13} aria-hidden /> <SelectionLabel>Snooze</SelectionLabel></Button>
+      ) : (
+        <Menu label={<><BellOff size={13} aria-hidden /> <SelectionLabel>Snooze until…</SelectionLabel></>} items={snoozeItems} triggerProps={{ 'aria-label': 'Snooze the ticked orders until' }} />
+      ))}
+      {actions.wake && (
+        <Button size="sm" onClick={() => void runVerb('wake', ids)} heldReason={held}>
+          <BellRing size={13} aria-hidden /> <SelectionLabel>Wake</SelectionLabel>
+        </Button>
+      )}
+      <Button size="sm" variant="link" onClick={clearSelection}>Clear</Button>
+    </GridSelectionActions>
+  )
+
+  // ── Pager ──
+  const total = answer?.total ?? 0
+  const pageCount = Math.max(1, answer?.totalPages ?? 1)
+  const onPage = useCallback((page: number) => setState((q) => ({ ...q, page })), [setState])
+  const onPageSize = useCallback((pageSize: number) => setState((q) => ({ ...q, pageSize, page: 1 })), [setState])
+
+  const count = selected.length
+    ? <>Selected <b>{selected.length}</b> of {rows.length} on this page</>
+    : failed ? 'Not read' : answer ? `${total} ${total === 1 ? 'order' : 'orders'}${filtered ? ' match' : ''}` : 'Reading…'
+
+  return (
+    <OutboundFrame
+      kind="grid"
+      title="Ship queue"
+      subtitle="Orders we still have to ship from our own warehouses"
+      actions={(
+        <Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : undefined}>
+          <RefreshCw size={13} aria-hidden /> Refresh
+        </Button>
+      )}
+    >
+      <div ref={hostRef} className={s.page}>
+        <div className={s.above}>
+          {carrierConnected === false && (
+            <Banner tone="info" title="No carrier is connected yet">
+              Shipments can be created, but labels need a carrier. Set up <Link href="/fulfillment/carriers">Carriers</Link>,{' '}
+              <Link href="/fulfillment/outbound/rules">Shipping rules</Link> and <Link href="/fulfillment/routing-rules">Warehouse routing</Link>.
+            </Banner>
+          )}
+          {current?.error && answer && (
+            <Banner tone="danger" title="The ship queue could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+              {current.error} The rows below are from the last read.
+            </Banner>
+          )}
+          <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} />
+          <MetricStrip metrics={metrics} minTileWidth={120} />
+          <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={state.channel.length + state.urgency.length + (state.q ? 1 : 0)} />
+        </div>
+
+        <GridCard
+          toolbar={(
+            <GridToolbar
+              count={count}
+              right={(
+                <>
+                  <GridViewsMenu views={gridState} />
+                  <Button size="sm" onClick={exportCsv} heldReason={rows.length === 0 ? 'No orders on this page' : undefined}>
+                    <Download size={13} aria-hidden /> {selected.length ? 'Export ticked' : 'Export CSV'}
+                  </Button>
+                </>
+              )}
+            >
+              {bulkActions ?? (
+                <GridSearchSlot>
+                  <Input
+                    ref={searchRef}
+                    size="sm"
+                    type="search"
+                    aria-label="Search order number, customer, email or SKU"
+                    placeholder="Search order, customer, email or SKU"
+                    leadingIcon={<Search size={13} aria-hidden />}
+                    value={searchDraft}
+                    onChange={(e) => setSearchDraft(e.target.value)}
+                  />
+                </GridSearchSlot>
+              )}
+            </GridToolbar>
+          )}
+          footer={failed ? undefined : (
+            <GridPager
+              page={state.page}
+              pageCount={pageCount}
+              pageSize={state.pageSize}
+              pageSizes={SHIP_QUEUE_PAGE_SIZES}
+              onPage={onPage}
+              onPageSize={onPageSize}
+              left={<InfoTip tip={keysTip} />}
+            />
+          )}
+        >
+          {failed ? (
+            <EmptyState
+              icon={<AlertTriangle size={20} aria-hidden />}
+              title="The ship queue could not be read"
+              description={current?.error ?? undefined}
+              action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
+            />
+          ) : (
+            <NexusGrid<QueueOrder>
+              domLayout="autoHeight"
+              rows="media"
+              rowData={rows}
+              getRowId={ROW_ID}
+              columnDefs={columnDefs}
+              rowSelection={SELECTION}
+              initialState={gridState.initialState}
+              loading={!answer}
+              loadingOverlayComponent={GridLoadingOverlay}
+              loadingOverlayComponentParams={LOADING_PARAMS}
+              noRowsOverlayComponent={GridNoRowsOverlay}
+              noRowsOverlayComponentParams={noRowsParams}
+              suppressCellFocus={false}
+              onGridReady={onGridReady}
+              onSelectionChanged={onSelectionChanged}
+              onRowClicked={onRowClicked}
+            />
+          )}
+        </GridCard>
+      </div>
+
+      <Modal
+        open={!!createErrors}
+        onClose={() => setCreateErrors(null)}
+        title={createErrors ? `${createErrors.errors.length} ${createErrors.errors.length === 1 ? 'order' : 'orders'} got no shipment` : undefined}
+        subtitle={createErrors ? `${createErrors.created} of ${createErrors.asked} shipments were created.` : undefined}
+        size="md"
+        footer={<Button variant="primary" onClick={() => setCreateErrors(null)}>Close</Button>}
+      >
+        <ul className={s.errors}>
+          {createErrors?.errors.map((e) => (
+            <li key={e.orderId}><b>{labelOf(e.orderId)}</b> — {e.reason}</li>
+          ))}
+        </ul>
+      </Modal>
+      {confirm.element}
+      <OutboundOrderDrawer orderId={state.drawer} onClose={closeOrder} />
+    </OutboundFrame>
+  )
+}

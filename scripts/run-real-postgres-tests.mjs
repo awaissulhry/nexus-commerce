@@ -33,6 +33,8 @@
  *     re-reads of shipped orders, an oversold line taken once stock arrives, surplus holds, the reconcile, races.
  *   · `stock-pool-orders.vitest.test.ts` (shared stock step 4) — orders through the doors: the real eBay
  *     ingest, holds / take out / give back, cancellations, the returns route, the guard and the repair job.
+ *   · `stock/hold-change-recascade-postgres.vitest.test.ts` (Outbound K3, 2026-12-09) — every hold change re-pushes the
+ *     listing quantities of its products once, after the commit (checked from a second connection); none on a rollback.
  *   · `stock-model-postgres.vitest.test.ts` (stock model 2026-09-26) — one stock model across channels: a
  *     shipped order whose stock work died healed by the next poll and the reconcile, per-product totals,
  *     hold identity across own ↔ shared stock switches, one shortfall class, and a poll, a reconcile, a
@@ -288,16 +290,21 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'Etsy receipt ingest (one writer: S1 per-product holds, whole-receipt take, partial notice, R5 dispositions, H1 activation, webhook defer/refusals, fair polling, lease, freshness)', file: 'src/services/etsy/etsy-order-ingest-postgres.vitest.test.ts', expect: 61 },
   { name: 'guarded connection delete (fresh counts and FK race)', file: 'src/services/connection-delete-concurrency.vitest.test.ts', expect: 2 },
   { name: 'Amazon Finances dry run and order attribution on the base schema (A2, A5; A3/A4 held)', file: 'src/services/amazon-finances-base-postgres.vitest.test.ts', expect: 9 },
-  { name: 'stock race test (AE.1)', file: 'src/services/stock-concurrency.vitest.test.ts', expect: 10 },
+  { name: 'stock race test (AE.1; W2-1 non-sellable holds: a write-off settles once, a quarantine and an order hold race for the last units)', file: 'src/services/stock-concurrency.vitest.test.ts', expect: 12 },
   { name: 'a transfer racing sales is one transaction (08 S2 F8: no units in flight, a failed arrival loses nothing)', file: 'src/services/stock-transfer-concurrency.vitest.test.ts', expect: 4 },
   { name: 'a stock count reconciled by Claude while sales land (08 S6: the variance once, every sale counted, never below zero)', file: 'src/services/stock/stock-reconcile-concurrency.vitest.test.ts', expect: 3 },
   { name: 'set-stock-source end to end (08 S8: preview per listing, a non-owner refused, the owner switches to the lent stock and undo switches back, other business not found)', file: 'src/services/stock/stock-source-tool-postgres.vitest.test.ts', expect: 4 },
   { name: 'a purchase order moves once (08 S9: five sends at once, one e-mail; a send racing a cancel, one wins)', file: 'src/services/supply/po-transition-concurrency.vitest.test.ts', expect: 3 },
   { name: 'one receive per arrival through the route (08 S10: five identical receives add the stock once; two different ones end at one; two receivers who saw the same total both count)', file: 'src/services/supply/receive-concurrency.vitest.test.ts', expect: 4 },
+  { name: 'one paid label per shipment (T11: two and eight simultaneous print-label clicks, one carrier call, one audit row)', file: 'src/services/fulfillment/label-purchase-race-postgres.vitest.test.ts', expect: 2 },
   { name: 'one PO line count per receipt (inbound A1: five shipments of one PO line received at once add up; a correction racing a receive ends at the sum)', file: 'src/services/supply/po-received-counter-concurrency.vitest.test.ts', expect: 2 },
+  { name: 'held units released once (inbound A2: four releases racing over 5 held units book 3; a double click moves once; a receive racing a release adds up)', file: 'src/services/supply/qc-release-concurrency.vitest.test.ts', expect: 3 },
+  { name: 'one expected line per unit owed (inbound A3: five Receive clicks on an older PO make one shipment; a send racing two clicks too)', file: 'src/services/supply/po-expected-inbound-concurrency.vitest.test.ts', expect: 2 },
   { name: 'a return is restocked once (stock breach #2: five restocks at once add the units once; five scraps write off once; a restock racing a scrap ends where it started)', file: 'src/services/returns/return-restock-once-postgres.vitest.test.ts', expect: 3 },
-  { name: 'an order line is taken once (re-reads, oversold lines, surplus holds and splits, reconcile, races; Amazon FBM, Shopify, MCF)', file: 'src/services/order-stock-once-postgres.vitest.test.ts', expect: 21 },
+  { name: 'shipment-create race (Outbound K4: five bulk creates and a single vs bulk create of one order leave one root; split children allowed; a cancelled order refused; the hold\'s warehouse; the one-root migration on seeded duplicates)', file: 'src/services/fulfillment/shipment-create-race-postgres.vitest.test.ts', expect: 6 },
+  { name: 'an order line is taken once (re-reads, oversold lines, surplus holds and splits, reconcile, races; Amazon FBM, Shopify, MCF; an owed FBM order taken by the reconcile alone, and its one shortfall alert; K1: holds know their side, MCF touches only its own holds, an import take counts in the cap; K2: every Amazon FBM shipped read takes open warehouse holds, once)', file: 'src/services/order-stock-once-postgres.vitest.test.ts', expect: 33 },
   { name: 'one stock model across channels (crash heal, multi-line totals, cancellation after shipment, races)', file: 'src/services/stock-model-postgres.vitest.test.ts', expect: 51 },
+  { name: 'every hold change re-pushes its products once, after commit (Outbound K3: an order hold, a re-read, many holds in one transaction, a rolled-back hold, a release, a cancellation settled in the caller\'s transaction, a capped consume, the stock page; Etsy included, FBA never)', file: 'src/services/stock/hold-change-recascade-postgres.vitest.test.ts', expect: 8 },
   { name: 'Shopify order import from its start date (no start date, orders before it, orders after it as before, one start, switch off; a stray product webhook changes no Nexus product or listing)', file: 'src/services/shopify/order-start-date-postgres.vitest.test.ts', expect: 6 },
   { name: 'assortment copy test (AE.3)', file: 'src/services/assortment/copy-run.vitest.test.ts', expect: 8 },
   { name: 'shared stock race test (pool doors)', file: 'src/services/stock-pool/stock-pool-concurrency.vitest.test.ts', expect: 6 },

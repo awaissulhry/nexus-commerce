@@ -5,7 +5,8 @@
  * person, decided here (Owner: never send the job to another page). One compact list — the keyword or search term, where
  * it runs (campaign › ad group links), what it would do, its numbers and age — a tick per ask (all ticked to start),
  * then Approve N or Reject N. The view reviews the choice in the DS `ReviewChangesModal` stacked on the detail and sends
- * it through POST /api/advertising/waste/waiting/decide. Nothing here writes.
+ * it through POST /api/advertising/waste/waiting/decide (the page's `onDecide`: wasteApi.ts `decideWaiting`, with a key
+ * through sendCommand). Nothing here writes.
  *
  * Read: GET /api/advertising/waste/rows?show=waiting — every row waiting in this market, kept to this rule's
  * (`waiting.by.id`). One ask may cover the same term in two ad groups: it is one decision, said "+1".

@@ -18,6 +18,7 @@
  *   POST /api/advertising/automation/brain/control { op: 'set-value', … }           a keyword's goal and max (goalModel.ts)
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import type { ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
 import { adsWrite, SEND_NOW, type WriteResult } from '../../../_shared/adsWrite'
 import { askSendAnyway, notSentPastLimits } from '../../../_shared/sendAnyway'
@@ -165,8 +166,8 @@ export const setKeywordMode = (targetId: string, mode: 'AUTO' | 'MANUAL'): Promi
 /** One goal setting through the brain's control route (approved in the same click). Never throws. */
 export async function saveGoalSetting(body: GoalBody): Promise<{ ok: boolean; words: string; warnings: string[] }> {
   try {
-    const r = await fetch(`${getBackendUrl()}/api/advertising/automation/brain/control`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    return goalResult(r.status, await r.json().catch(() => null))
+    const { response, body: answer } = await sendCommand(commandKeyFor(`brain-control:${body.ref}:${body.key}`), `${getBackendUrl()}/api/advertising/automation/brain/control`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    return goalResult(response.status, answer)
   } catch (e) {
     return { ok: false, words: e instanceof Error ? e.message : 'No answer from the server.', warnings: [] }
   }

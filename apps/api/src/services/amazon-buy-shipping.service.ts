@@ -37,6 +37,9 @@
 
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
+import { createOrderShipmentInTx, isOneRootViolation, resolveShipmentWarehouse } from './fulfillment/shipment.service.js'
+
+const BUY_SHIPPING_EXISTS = 'This order already has a shipment: buy its label from Outbound.'
 
 const ENABLED = process.env.NEXUS_ENABLE_AMAZON_BUY_SHIPPING === 'true'
 
@@ -183,6 +186,14 @@ export async function purchaseBuyShippingLabel(args: {
     }
   }
 
+  // K4 — a label is bought only for an order with no live shipment yet: one already made in Outbound gets its label
+  // there (createOrderShipmentInTx refuses it again under the lock below).
+  const liveRoot = await prisma.shipment.findFirst({
+    where: { orderId: order.id, splitFromShipmentId: null, status: { not: 'CANCELLED' }, deletedAt: null },
+    select: { id: true },
+  })
+  if (liveRoot) throw new Error(BUY_SHIPPING_EXISTS)
+
   let response: LabelPurchaseResponse
   if (!ENABLED) {
     const mockTracking = `MOCK${Date.now()}`
@@ -213,28 +224,34 @@ export async function purchaseBuyShippingLabel(args: {
   // what fulfillment.routes.ts uses elsewhere when a carrier label
   // exists pre-pack (e.g. Sendcloud bulk-print). The pack station
   // can then mark PACKED + SHIPPED as the parcel goes out.
-  const shipment = await prisma.shipment.create({
-    data: {
-      orderId: order.id,
+  // Outbound K4 (G5) — born through the one shipment creator: under the order's lock, refused when the order already
+  // has a shipment (buy its label from Outbound instead) or is closed.
+  const full = await prisma.order.findUnique({ where: { id: order.id } })
+  const warehouse = full ? await resolveShipmentWarehouse(prisma, full) : { warehouseId: null }
+  let made: Awaited<ReturnType<typeof createOrderShipmentInTx>>
+  try {
+    made = await prisma.$transaction((tx) => createOrderShipmentInTx(tx, {
+      order: { id: order.id },
+      warehouseId: warehouse.warehouseId,
       carrierCode: 'AMAZON_BUY_SHIPPING',
       status: 'LABEL_PRINTED',
-      trackingNumber: response.trackingNumber,
-      labelUrl: response.labelUrl || null,
       serviceCode: args.serviceId,
-      labelPrintedAt: new Date(),
-      costCents: Math.round(response.totalCharge.amount * 100),
-      currencyCode: response.totalCharge.currencyCode,
-      items: {
-        create: order.items.map((it) => ({
-          orderItemId: it.id,
-          productId: it.productId ?? null,
-          sku: it.sku,
-          quantity: it.quantity,
-        })),
+      label: {
+        trackingNumber: response.trackingNumber,
+        labelUrl: response.labelUrl || null,
+        labelPrintedAt: new Date(),
+        costCents: Math.round(response.totalCharge.amount * 100),
+        currencyCode: response.totalCharge.currencyCode,
+        // T3 (S3) — the charge Amazon returned at purchase.
+        costSource: 'BUY_SHIPPING_QUOTE',
       },
-    },
-    select: { id: true },
-  })
+    }))
+  } catch (error) {
+    if (!isOneRootViolation(error)) throw error
+    throw new Error(BUY_SHIPPING_EXISTS)
+  }
+  if (!made.ok) throw new Error(made.refusal.body.code === 'SHIPMENT_EXISTS' ? BUY_SHIPPING_EXISTS : made.refusal.body.error)
+  const shipment = made.shipment
 
   // Return the real Shipment.id (not the mock one). Callers who
   // need the carrier-side shipment id can read response.message or

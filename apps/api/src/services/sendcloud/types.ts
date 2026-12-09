@@ -71,9 +71,11 @@ export interface SendcloudParcelInput {
   customs_invoice_nr?: string
   customs_shipment_type?: number // 0=Gift, 1=Documents, 2=CommercialGoods, 3=CommercialSample, 4=ReturnedGoods
 
-  // Idempotency: if Sendcloud has seen this external_reference before for
-  // the same integration, it returns the existing parcel rather than
-  // creating a duplicate. We pass the Shipment.id here.
+  // Sendcloud v2: "Must be unique across parcels. This field is used to create
+  // idempotence." print-label (T11) passes its label attempt id, so a retry of
+  // the same attempt cannot make a second parcel and the reconcile job can find
+  // the parcel by it (GET /parcels?external_reference=). Return labels pass
+  // `return-<returnId>`.
   external_reference?: string
 
   // Whether to actually request a label. False = "create parcel record

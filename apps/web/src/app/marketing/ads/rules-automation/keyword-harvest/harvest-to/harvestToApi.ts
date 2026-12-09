@@ -4,7 +4,8 @@
  * An approved harvest waits a short undo window before it goes to Amazon (the Approvals page's own rule: AP.4). Inside
  * that window — or while the sweep has not picked it up — `POST /api/agent/fleet/approvals/:id/undo` puts it back to
  * "waiting"; the page then rejects it (`POST /api/advertising/harvest/waiting/decide`), so nothing is sent and nothing is
- * left waiting. Once it runs, the undo is a harvest undo (`POST /api/advertising/harvest/undo`).
+ * left waiting. Once it runs, the undo is a harvest undo (`POST /api/advertising/harvest/undo`), which harvestApi.ts
+ * `undoHarvests` sends with a key through sendCommand.
  */
 import { decideWaiting, takeBackApproval } from '../_shared/harvestApi'
 import type { RequestStatus } from '../_shared/types'

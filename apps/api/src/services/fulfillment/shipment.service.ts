@@ -25,6 +25,147 @@ import {
 } from '@nexus/shared/tracking-carriers'
 import { AnswerReply, answered, RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { UNLABELLED_STATUSES, moveShipment, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
+import {
+  claimLabelAttempt,
+  isDefiniteBuyShippingRefusal,
+  isDefiniteSendcloudRefusal,
+  recordLabel,
+  releaseLabelAttempt,
+  sendcloudLabelData,
+} from './label-attempt.js'
+import { sendcloudCostEstimate, sendcloudMethodsForEstimate, type ShipmentCostSource } from './shipment-cost.js'
+
+// ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
+//
+// Every shipment row is born in createOrderShipmentInTx: the Outbound single create, bulk create (page, Orders page,
+// Claude), Amazon Buy Shipping and the split. Under a per-order advisory lock it refuses a second ROOT shipment (a
+// shipment that is not a split child, not CANCELLED, not deleted), an order that is closed (cancelled, shipped,
+// delivered, refunded, returned) and an order Amazon ships (07 O1). The partial unique index
+// "Shipment_one_root_per_order" (migration 20261209k_shipment_one_root) holds the same rule in the database.
+
+/** Order statuses that never get a new shipment. */
+export const CLOSED_ORDER_STATUSES = ['CANCELLED', 'SHIPPED', 'DELIVERED', 'REFUNDED', 'RETURNED'] as const
+
+export type ShipmentCreateRefusalCode = 'ORDER_NOT_FOUND' | 'AMAZON_FULFILLED' | 'ORDER_CLOSED' | 'SHIPMENT_EXISTS'
+export interface ShipmentCreateRefusal {
+  status: number
+  body: { error: string; code: ShipmentCreateRefusalCode; orderStatus?: string; shipmentId?: string }
+}
+
+export type ShipmentWarehouseSource = 'EXPLICIT_OVERRIDE' | 'HOLD_WAREHOUSE' | 'SHARED_STOCK' | 'RULE_MATCH' | 'DEFAULT' | string
+export interface ShipmentWarehouseChoice { warehouseId: string | null; source: ShipmentWarehouseSource; ruleName: string | null }
+
+type Db = any // the request's prisma or a transaction client (apps/api is not strict)
+
+/**
+ * D2 — the warehouse a new shipment ships from: the caller's choice > the warehouse of the location holding the
+ * order's open own-warehouse hold (the most units; a tie goes to the oldest hold) > the routing engine (shared
+ * stock, rules, scored fallback) > the default warehouse.
+ */
+export async function resolveShipmentWarehouse(
+  db: Db,
+  order: { id: string; channel: string; marketplace: string | null; shippingAddress: unknown },
+  explicitWarehouseId?: string | null,
+): Promise<ShipmentWarehouseChoice> {
+  if (explicitWarehouseId) return { warehouseId: explicitWarehouseId, source: 'EXPLICIT_OVERRIDE', ruleName: null }
+  const holds: Array<{ quantity: number; stockLevel: { location: { warehouseId: string | null } | null } | null }> = await db.stockReservation.findMany({
+    where: { orderId: order.id, releasedAt: null, consumedAt: null, stockLevel: { location: { type: 'WAREHOUSE', warehouseId: { not: null } } } },
+    select: { quantity: true, stockLevel: { select: { location: { select: { warehouseId: true } } } } },
+    orderBy: { createdAt: 'asc' },
+  })
+  const units = new Map<string, number>()
+  for (const hold of holds) {
+    const wh = hold.stockLevel?.location?.warehouseId
+    if (wh) units.set(wh, (units.get(wh) ?? 0) + hold.quantity)
+  }
+  let held: string | null = null
+  for (const [wh, n] of units) if (held === null || n > units.get(held)!) held = wh
+  if (held) return { warehouseId: held, source: 'HOLD_WAREHOUSE', ruleName: null }
+
+  const address = order.shippingAddress as any
+  const routing = await resolveWarehouseForOrder({
+    channel: order.channel as any,
+    marketplace: order.marketplace as any,
+    shippingCountry: address?.country ?? address?.CountryCode ?? null,
+    orderId: order.id, // shared stock step 4: pool units ship from the lender's address
+  })
+  if (routing.warehouseId) return { warehouseId: routing.warehouseId, source: routing.source, ruleName: routing.ruleName }
+  const fallback = await db.warehouse.findFirst({ where: { isDefault: true }, select: { id: true } })
+  return { warehouseId: fallback?.id ?? null, source: 'DEFAULT', ruleName: null }
+}
+
+/**
+ * The one creator of a Shipment row. Run it inside `prisma.$transaction`: it takes the per-order lock first, so two
+ * creates for one order are serialised and the second sees the first's root. Returns the refusal instead of
+ * throwing; nothing was written then.
+ *
+ * - `splitFrom`: a split creates a CHILD of that shipment (splitFromShipmentId = the parcel set's root) with `items`;
+ *   the root, order-status and Amazon checks do not apply (the parent already passed them).
+ * - `warehouseId`: resolve it before the transaction with resolveShipmentWarehouse (the routing engine reads through
+ *   the request's client); missing, it is resolved here.
+ * Publishes nothing.
+ */
+export async function createOrderShipmentInTx(tx: Db, args: {
+  order: { id: string }
+  warehouseId?: string | null
+  carrierCode?: string | null
+  status?: 'DRAFT' | 'ON_HOLD' | 'LABEL_PRINTED'
+  serviceCode?: string | null
+  held?: { reason: string | null } | null
+  label?: { trackingNumber: string | null; labelUrl: string | null; labelPrintedAt: Date; costCents: number | null; currencyCode: string | null; costSource?: ShipmentCostSource | null }
+  splitFrom?: { id: string; splitFromShipmentId: string | null }
+  items?: Array<{ orderItemId: string | null; productId: string | null; sku: string; quantity: number }>
+}): Promise<{ ok: true; shipment: any; refusal?: undefined } | { ok: false; shipment?: undefined; refusal: ShipmentCreateRefusal }> {
+  const [scope] = await tx.$queryRaw`SELECT COALESCE(NULLIF(current_setting('nexus.workspace_id', true), ''), '') AS "workspaceId"` as Array<{ workspaceId: string }>
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['nexus-shipment-create', scope?.workspaceId ?? '', args.order.id])}, 0))`
+
+  const order = await tx.order.findUnique({ where: { id: args.order.id }, include: { items: true } })
+  if (!order) return { ok: false, refusal: { status: 404, body: { error: 'Order not found', code: 'ORDER_NOT_FOUND' } } }
+
+  if (!args.splitFrom) {
+    // 07 O1 — never a parcel for an order Amazon ships (FBA, MCF; fail closed).
+    const amazonShips = await amazonFulfilledRefusal(tx, order)
+    if (amazonShips) return { ok: false, refusal: { status: 400, body: amazonShips } }
+    if ((CLOSED_ORDER_STATUSES as readonly string[]).includes(order.status)) {
+      return { ok: false, refusal: { status: 409, body: { error: `This order is ${order.status}: it gets no new shipment.`, code: 'ORDER_CLOSED', orderStatus: order.status } } }
+    }
+    const root = await tx.shipment.findFirst({
+      where: { orderId: order.id, splitFromShipmentId: null, status: { not: 'CANCELLED' }, deletedAt: null },
+      select: { id: true },
+    })
+    if (root) {
+      return { ok: false, refusal: { status: 409, body: { error: 'This order already has a shipment.', code: 'SHIPMENT_EXISTS', shipmentId: root.id } } }
+    }
+  }
+
+  const warehouseId = args.warehouseId !== undefined ? args.warehouseId : (await resolveShipmentWarehouse(tx, order)).warehouseId
+  const items = args.items ?? order.items.map((it: any) => ({ orderItemId: it.id, productId: it.productId, sku: it.sku, quantity: it.quantity }))
+  const status = args.status ?? 'DRAFT'
+  const shipment = await tx.shipment.create({
+    data: {
+      orderId: order.id,
+      warehouseId,
+      carrierCode: (args.carrierCode as any) ?? 'SENDCLOUD',
+      serviceCode: args.serviceCode ?? null,
+      status: status as any,
+      splitFromShipmentId: args.splitFrom ? (args.splitFrom.splitFromShipmentId ?? args.splitFrom.id) : null,
+      ...(args.held ? { heldAt: new Date(), heldReason: args.held.reason } : {}),
+      ...(args.label ?? {}),
+      items: { create: items },
+    },
+    include: { items: true },
+  })
+  return { ok: true, shipment }
+}
+
+/** True when a write hit "Shipment_one_root_per_order" (a create the lock did not see; answered as SHIPMENT_EXISTS). */
+export function isOneRootViolation(error: unknown): boolean {
+  const e = error as { code?: string; message?: string; meta?: { target?: unknown } } | null
+  const text = `${e?.message ?? ''} ${JSON.stringify(e?.meta ?? {})}`
+  return (e?.code === 'P2002' || e?.code === '23505' || /unique/i.test(text)) && text.includes('Shipment_one_root_per_order')
+}
+
+const SHIPMENT_EXISTS_REFUSAL: ShipmentCreateRefusal = { status: 409, body: { error: 'This order already has a shipment.', code: 'SHIPMENT_EXISTS' } }
 
 /** POST /fulfillment/shipments — one DRAFT shipment for an order (07 O1: never for an order Amazon ships). */
 export async function createShipmentForOrder(body: { orderId: string; warehouseId?: string; carrierCode?: string }, log: RouteLog): Promise<RouteAnswer> {
@@ -32,40 +173,19 @@ export async function createShipmentForOrder(body: { orderId: string; warehouseI
   return answered(await (async () => {
     if (!body.orderId) return reply.code(400).send({ error: 'orderId is required' })
 
-    const order = await prisma.order.findUnique({
-      where: { id: body.orderId },
-      include: { items: true },
-    })
+    const order = await prisma.order.findUnique({ where: { id: body.orderId } })
     if (!order) return reply.code(404).send({ error: 'Order not found' })
-    // 07 O1 — never a parcel for an order Amazon ships (FBA, MCF; fail closed).
-    const amazonShips = await amazonFulfilledRefusal(prisma, order)
-    if (amazonShips) return reply.code(400).send(amazonShips)
+    const warehouse = await resolveShipmentWarehouse(prisma, order, body.warehouseId)
 
-    // Shared stock step 4 — an order whose units came from a pool ships from this business's copy of
-    // the lender's warehouse address (unless the operator chose a warehouse).
-    const { sharedWarehouseForOrder } = await import('../stock-pool/shared-warehouses.js')
-    const warehouseId = body.warehouseId
-      ?? (await sharedWarehouseForOrder(order.id))
-      ?? (await prisma.warehouse.findFirst({ where: { isDefault: true } }))?.id
-
-    const shipment = await prisma.shipment.create({
-      data: {
-        orderId: order.id,
-        warehouseId,
-        carrierCode: (body.carrierCode as any) ?? 'SENDCLOUD',
-        status: 'DRAFT',
-        items: {
-          create: order.items.map((it) => ({
-            orderItemId: it.id,
-            productId: it.productId,
-            sku: it.sku,
-            quantity: it.quantity,
-          })),
-        },
-      },
-      include: { items: true },
-    })
-    return shipment
+    let made: Awaited<ReturnType<typeof createOrderShipmentInTx>>
+    try {
+      made = await prisma.$transaction((tx) => createOrderShipmentInTx(tx, { order, warehouseId: warehouse.warehouseId, carrierCode: body.carrierCode }))
+    } catch (error) {
+      if (!isOneRootViolation(error)) throw error
+      made = { ok: false, refusal: SHIPMENT_EXISTS_REFUSAL }
+    }
+    if (!made.ok) return reply.code(made.refusal.status).send(made.refusal.body)
+    return made.shipment
   })())
 }
 
@@ -232,7 +352,11 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       })
 
       const buyShipping = await import('../amazon-pushback/buy-shipping.js')
-      let purchased
+      // T11 (G12) — claim the shipment and write the awaited audit row before any carrier call.
+      const claim = await claimLabelAttempt(id, 'AMAZON_BUY_SHIPPING', log)
+      if (!claim.ok) return reply.code(409).send(claim.refusal)
+      const attemptId = claim.attemptId
+      let chosen
       try {
         // For Buy Shipping we go straight to createShipment with the
         // cheapest-eligible service. Caller-driven service selection
@@ -253,15 +377,29 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
           weightGrams: Math.round(weightKg * 1000),
         })
         if (eligibility.length === 0) {
+          await releaseLabelAttempt(id, attemptId)
           return reply.code(400).send({
             error: 'No eligible Amazon Buy Shipping services for this order.',
             code: 'NO_ELIGIBLE_SERVICES',
           })
         }
         // Honor pre-bound serviceCode if present, else cheapest.
-        const chosen = shipment.serviceCode
+        chosen = shipment.serviceCode
           ? eligibility.find((s) => s.shippingServiceOfferId === shipment.serviceCode) ?? eligibility[0]
           : eligibility.reduce((a, b) => (a.rate.amount <= b.rate.amount ? a : b))
+      } catch (e: any) {
+        // The rate lookup buys nothing: whatever went wrong, the claim is released.
+        await releaseLabelAttempt(id, attemptId)
+        log.warn({ err: e, shipmentId: id }, '[print-label] Buy Shipping rejected')
+        return reply.code(502).send({
+          error: `Amazon Buy Shipping: ${e?.message ?? String(e)}`,
+          code: 'BUY_SHIPPING_FAILED',
+        })
+      }
+      let purchased
+      try {
+        // Merchant Fulfillment v0 createShipment takes no client reference / idempotency key (T11): the claim above
+        // is what keeps a second purchase out.
         purchased = await buyShipping.createShipment(
           {
             amazonOrderId: order.channelOrderId,
@@ -279,39 +417,57 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
           chosen.shippingServiceOfferId,
         )
       } catch (e: any) {
-        log.warn({ err: e, shipmentId: id }, '[print-label] Buy Shipping rejected')
+        if (isDefiniteBuyShippingRefusal(e)) {
+          await releaseLabelAttempt(id, attemptId)
+          log.warn({ err: e, shipmentId: id }, '[print-label] Buy Shipping rejected')
+          return reply.code(502).send({
+            error: `Amazon Buy Shipping: ${e?.message ?? String(e)}`,
+            code: 'BUY_SHIPPING_FAILED',
+          })
+        }
+        // No answer / timeout: Amazon may have bought the label. The claim stays (a retry is refused for 15 minutes);
+        // the reconcile job then raises a "check Seller Central" notice.
+        log.error({ err: e, shipmentId: id, attemptId }, '[print-label] Buy Shipping outcome unknown; claim kept')
+        void (await import('../audit-log.service.js')).auditLogService.write({
+          entityType: 'Shipment', entityId: id, action: 'label-purchase-unknown',
+          metadata: { attemptId, carrier: 'AMAZON_BUY_SHIPPING', error: String(e?.message ?? e).slice(0, 300) },
+        })
         return reply.code(502).send({
-          error: `Amazon Buy Shipping: ${e?.message ?? String(e)}`,
-          code: 'BUY_SHIPPING_FAILED',
+          error: 'Amazon Buy Shipping did not answer. The label may have been bought: check Seller Central before printing again.',
+          code: 'LABEL_STATE_UNKNOWN',
         })
       }
 
-      const updated = await prisma.shipment.update({
-        where: { id },
-        data: {
-          status: 'LABEL_PRINTED',
-          trackingNumber: purchased.trackingId,
-          // Amazon doesn't expose a public tracking URL for Buy
-          // Shipping pre-pickup; the tracking page on Seller Central
-          // requires auth. Leave trackingUrl null until carrier
-          // status returns a public deeplink.
-          trackingUrl: null,
-          // Buy Shipping returns base64 PDF, not a hosted URL. We
-          // store a data: URL so the existing print flow can stream
-          // it; CR.16 will move this to S3 with a presigned URL.
-          labelUrl: purchased.labelData
-            ? `data:application/pdf;base64,${purchased.labelData}`
-            : null,
-          serviceCode: purchased.shippingServiceId,
-          serviceName: purchased.carrierName,
-          // T8 (N2) — the real carrier, for the channel's tracking upload.
-          trackingCarrier: trackingCarrierFrom('buy-shipping', id, purchased.carrierName),
-          costCents: Math.round(purchased.rate.amount * 100),
-          currencyCode: purchased.rate.currencyCode,
-          labelPrintedAt: new Date(),
-          version: { increment: 1 },
-        },
+      const recorded = await recordLabel(id, attemptId, {
+        trackingNumber: purchased.trackingId,
+        // Amazon doesn't expose a public tracking URL for Buy
+        // Shipping pre-pickup; the tracking page on Seller Central
+        // requires auth. Leave trackingUrl null until carrier
+        // status returns a public deeplink.
+        trackingUrl: null,
+        // Buy Shipping returns base64 PDF, not a hosted URL. We
+        // store a data: URL so the existing print flow can stream
+        // it; CR.16 will move this to S3 with a presigned URL.
+        labelUrl: purchased.labelData
+          ? `data:application/pdf;base64,${purchased.labelData}`
+          : null,
+        serviceCode: purchased.shippingServiceId,
+        serviceName: purchased.carrierName,
+        // T8 (N2) — the real carrier, for the channel's tracking upload.
+        trackingCarrier: trackingCarrierFrom('buy-shipping', id, purchased.carrierName),
+        // T11 (N6) — Amazon's ShipmentId of the label, needed to void it.
+        carrierShipmentId: purchased.amazonShipmentId ?? null,
+        costCents: Math.round(purchased.rate.amount * 100),
+        currencyCode: purchased.rate.currencyCode,
+        // T3 (S3) — the charge Amazon returned at purchase.
+        costSource: 'BUY_SHIPPING_QUOTE' satisfies ShipmentCostSource,
+        labelPrintedAt: new Date(),
       })
+      if (!recorded.ok) {
+        log.error({ shipmentId: id, attemptId, amazonShipmentId: purchased.amazonShipmentId }, '[print-label] Buy Shipping label bought but the claim was lost; not recorded')
+        return reply.code(409).send(shipmentStateRefusal(shipment.status, 'LABEL_PRINTED', `A label was bought (Amazon shipment ${purchased.amazonShipmentId}) but the shipment changed meanwhile; check it in Seller Central.`))
+      }
+      const updated = recorded.row
 
       await prisma.trackingEvent.create({
         data: {
@@ -398,6 +554,15 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     // ID lets multi-warehouse operators ship from the right origin.
     const senderId = shipment.warehouse?.sendcloudSenderId ?? undefined
 
+    // T3 (S3 / D6) — the method prices for the label's cost estimate. Read before the claim (it buys nothing); a
+    // failure or a slow answer only leaves the cost unknown.
+    const methods = await sendcloudMethodsForEstimate(() => sendcloud.listShippingMethods(creds, { weightKg, toCountry: addr.country }))
+
+    // T11 (G12) — claim the shipment and write the awaited audit row before the charge.
+    const claim = await claimLabelAttempt(id, 'SENDCLOUD', log)
+    if (!claim.ok) return reply.code(409).send(claim.refusal)
+    const attemptId = claim.attemptId
+
     const input = {
       ...addr,
       weight: weightKg.toFixed(3),
@@ -407,7 +572,9 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       shipment: serviceId ? { id: serviceId } : undefined,
       sender_address: senderId,
       parcel_items: parcelItems.length > 0 ? parcelItems : undefined,
-      external_reference: shipment.id,
+      // T11 — the attempt id: Sendcloud keeps external_reference unique, so this attempt makes one parcel at most, and
+      // the reconcile job finds it by this id after a lost answer.
+      external_reference: attemptId,
       request_label: true,
     }
 
@@ -415,34 +582,34 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     try {
       parcel = await sendcloud.createParcel(creds, input)
     } catch (e: any) {
-      if (e instanceof sendcloud.SendcloudError) {
+      if (isDefiniteSendcloudRefusal(e)) {
+        await releaseLabelAttempt(id, attemptId)
         log.warn({ err: e, shipmentId: id }, '[print-label] Sendcloud rejected')
         return reply.code(502).send({
           error: `Sendcloud: ${e.message}`,
           code: e.code,
         })
       }
-      throw e
+      // 5xx, no answer, timeout: Sendcloud may have made the parcel. The claim stays (a retry is refused for 15
+      // minutes); the reconcile job then looks the parcel up by the attempt id.
+      log.error({ err: e, shipmentId: id, attemptId }, '[print-label] Sendcloud outcome unknown; claim kept')
+      void (await import('../audit-log.service.js')).auditLogService.write({
+        entityType: 'Shipment', entityId: id, action: 'label-purchase-unknown',
+        metadata: { attemptId, carrier: 'SENDCLOUD', error: String(e?.message ?? e).slice(0, 300) },
+      })
+      return reply.code(502).send({
+        error: 'Sendcloud did not answer. The label may have been made; Nexus checks with Sendcloud within 25 minutes. Do not print again before then.',
+        code: 'LABEL_STATE_UNKNOWN',
+      })
     }
 
-    const labelUrl = parcel.label?.normal_printer?.[0] ?? null
-
-    const updated = await prisma.shipment.update({
-      where: { id },
-      data: {
-        status: 'LABEL_PRINTED',
-        sendcloudParcelId: String(parcel.id),
-        trackingNumber: parcel.tracking_number,
-        trackingUrl: parcel.tracking_url,
-        labelUrl,
-        serviceCode: parcel.shipment?.name ?? null,
-        serviceName: parcel.shipment?.name ?? null,
-        // T8 (N2) — the real carrier (Sendcloud's carrier.code, else its method name), for the tracking upload.
-        trackingCarrier: trackingCarrierFrom('sendcloud-label', id, parcel.carrier?.code, parcel.shipment?.name),
-        labelPrintedAt: new Date(),
-        version: { increment: 1 },
-      },
-    })
+    const estimate = sendcloudCostEstimate(methods, parcel)
+    const recorded = await recordLabel(id, attemptId, { ...sendcloudLabelData(id, parcel), ...(estimate ?? {}) })
+    if (!recorded.ok) {
+      log.error({ shipmentId: id, attemptId, parcelId: parcel.id }, '[print-label] Sendcloud label made but the claim was lost; not recorded')
+      return reply.code(409).send(shipmentStateRefusal(shipment.status, 'LABEL_PRINTED', `A Sendcloud parcel was made (${parcel.id}) but the shipment changed meanwhile; check it in Sendcloud.`))
+    }
+    const updated = recorded.row
 
     // CR.3: bump Carrier.lastUsedAt so the marketplace UI's "active"
     // sort surfaces recently-used carriers first. Fire-and-forget;
@@ -633,6 +800,9 @@ export async function voidShipmentLabel(id: string, log: RouteLog): Promise<Rout
         labelPrintedAt: null,
         serviceCode: null,
         serviceName: null,
+        // T3 — the voided parcel's cost estimate goes with it.
+        costCents: null,
+        costSource: null,
         version: { increment: 1 },
       },
     })
@@ -678,36 +848,12 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
     const routingByOrder: Record<string, { warehouseId: string | null; source: string; ruleName: string | null }> = {}
     for (const oid of orderIds) {
       try {
-        const existing = await prisma.shipment.findFirst({ where: { orderId: oid, status: { not: 'CANCELLED' } } })
-        if (existing) { errors.push({ orderId: oid, reason: 'shipment already exists' }); continue }
         const order = await prisma.order.findUnique({ where: { id: oid }, include: { items: true } })
         if (!order) { errors.push({ orderId: oid, reason: 'order not found' }); continue }
-        // 07 O1 — skip an order Amazon ships (FBA, MCF; fail closed).
-        const amazonShips = await amazonFulfilledRefusal(prisma, order)
-        if (amazonShips) { errors.push({ orderId: oid, reason: amazonShips.error }); continue }
 
-        // Per-order routing: explicit override > rule match > default.
-        let resolvedWarehouseId: string | null = explicitWarehouseId
-        let routingSource = 'EXPLICIT_OVERRIDE'
-        let routingRuleName: string | null = null
-        if (!explicitWarehouseId) {
-          const shippingCountry =
-            (order.shippingAddress as any)?.country ?? null
-          const routing = await resolveWarehouseForOrder({
-            channel: order.channel,
-            marketplace: order.marketplace,
-            shippingCountry,
-            orderId: order.id, // shared stock step 4: pool units ship from the lender's address
-          })
-          resolvedWarehouseId = routing.warehouseId
-          routingSource = routing.source
-          routingRuleName = routing.ruleName
-        }
-        routingByOrder[oid] = {
-          warehouseId: resolvedWarehouseId,
-          source: routingSource,
-          ruleName: routingRuleName,
-        }
+        // Per-order warehouse (K4 D2): explicit override > where the order's hold sits > rule match > default.
+        const routing = await resolveShipmentWarehouse(prisma, order, explicitWarehouseId)
+        const resolvedWarehouseId: string | null = routing.warehouseId
 
         // O.16: shipping rules — decide carrier + service from
         // operator-defined rules. Caller-supplied carrierCode wins
@@ -744,22 +890,27 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
             holdReason = `Auto-held by rule "${applied.ruleName}"`
           }
         }
-        await prisma.shipment.create({
-          data: {
-            orderId: oid,
+        // K4 — one creator, under the order's lock: the second of two creates sees the first's shipment.
+        let made: Awaited<ReturnType<typeof createOrderShipmentInTx>>
+        try {
+          made = await prisma.$transaction((tx) => createOrderShipmentInTx(tx, {
+            order,
             warehouseId: resolvedWarehouseId,
             carrierCode: resolvedCarrier ?? 'SENDCLOUD',
             serviceCode: resolvedService,
-            status: holdForReview ? ('ON_HOLD' as any) : 'DRAFT',
-            heldAt: holdForReview ? new Date() : null,
-            heldReason: holdReason,
-            items: {
-              create: order.items.map((it) => ({
-                orderItemId: it.id, productId: it.productId, sku: it.sku, quantity: it.quantity,
-              })),
-            },
-          },
-        })
+            status: holdForReview ? 'ON_HOLD' : 'DRAFT',
+            held: holdForReview ? { reason: holdReason } : null,
+          }))
+        } catch (error) {
+          if (!isOneRootViolation(error)) throw error
+          made = { ok: false, refusal: SHIPMENT_EXISTS_REFUSAL }
+        }
+        if (!made.ok) {
+          const code = made.refusal.body.code
+          errors.push({ orderId: oid, reason: code === 'SHIPMENT_EXISTS' ? 'shipment already exists' : code === 'ORDER_NOT_FOUND' ? 'order not found' : made.refusal.body.error })
+          continue
+        }
+        routingByOrder[oid] = { warehouseId: resolvedWarehouseId, source: routing.source, ruleName: routing.ruleName }
         created++
       } catch (e: any) {
         errors.push({ orderId: oid, reason: e?.message ?? String(e) })
