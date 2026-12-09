@@ -33,6 +33,8 @@
  *     re-reads of shipped orders, an oversold line taken once stock arrives, surplus holds, the reconcile, races.
  *   · `stock-pool-orders.vitest.test.ts` (shared stock step 4) — orders through the doors: the real eBay
  *     ingest, holds / take out / give back, cancellations, the returns route, the guard and the repair job.
+ *   · `stock/hold-change-recascade-postgres.vitest.test.ts` (Outbound K3, 2026-12-09) — every hold change re-pushes the
+ *     listing quantities of its products once, after the commit (checked from a second connection); none on a rollback.
  *   · `stock-model-postgres.vitest.test.ts` (stock model 2026-09-26) — one stock model across channels: a
  *     shipped order whose stock work died healed by the next poll and the reconcile, per-product totals,
  *     hold identity across own ↔ shared stock switches, one shortfall class, and a poll, a reconcile, a
@@ -302,6 +304,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'shipment-create race (Outbound K4: five bulk creates and a single vs bulk create of one order leave one root; split children allowed; a cancelled order refused; the hold\'s warehouse; the one-root migration on seeded duplicates)', file: 'src/services/fulfillment/shipment-create-race-postgres.vitest.test.ts', expect: 6 },
   { name: 'an order line is taken once (re-reads, oversold lines, surplus holds and splits, reconcile, races; Amazon FBM, Shopify, MCF; an owed FBM order taken by the reconcile alone, and its one shortfall alert; K1: holds know their side, MCF touches only its own holds, an import take counts in the cap; K2: every Amazon FBM shipped read takes open warehouse holds, once)', file: 'src/services/order-stock-once-postgres.vitest.test.ts', expect: 33 },
   { name: 'one stock model across channels (crash heal, multi-line totals, cancellation after shipment, races)', file: 'src/services/stock-model-postgres.vitest.test.ts', expect: 51 },
+  { name: 'every hold change re-pushes its products once, after commit (Outbound K3: an order hold, a re-read, many holds in one transaction, a rolled-back hold, a release, a cancellation settled in the caller\'s transaction, a capped consume, the stock page; Etsy included, FBA never)', file: 'src/services/stock/hold-change-recascade-postgres.vitest.test.ts', expect: 8 },
   { name: 'Shopify order import from its start date (no start date, orders before it, orders after it as before, one start, switch off; a stray product webhook changes no Nexus product or listing)', file: 'src/services/shopify/order-start-date-postgres.vitest.test.ts', expect: 6 },
   { name: 'assortment copy test (AE.3)', file: 'src/services/assortment/copy-run.vitest.test.ts', expect: 8 },
   { name: 'shared stock race test (pool doors)', file: 'src/services/stock-pool/stock-pool-concurrency.vitest.test.ts', expect: 6 },
