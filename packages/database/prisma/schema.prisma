@@ -10747,6 +10747,15 @@ model Shipment {
   // registry (@nexus/shared/tracking-carriers, e.g. "BRT", "POSTE_ITALIANE"), or the carrier's own name as free text
   // when the registry does not list it. Null → the upload falls back to carrierCode/serviceName (the old behaviour).
   trackingCarrier   String?
+  // T11 (G12) — one paid label per shipment. print-label claims the shipment (labelAttemptId = a fresh id,
+  // labelAttemptAt = now) before any carrier call and clears both when the label is recorded or the carrier refused.
+  // A claim left by a timeout stays, so a retry is refused for 15 minutes; jobs/label-purchase-reconcile.job.ts asks
+  // the carrier by the attempt id and records the label it finds (never buys again) or clears the claim.
+  labelAttemptId    String?
+  labelAttemptAt    DateTime?
+  // The carrier's own id of the bought label: Amazon Buy Shipping's ShipmentId (needed to void it), the Sendcloud
+  // parcel id. Null for MANUAL and for labels bought before T11.
+  carrierShipmentId String?
 
   // Parcel measurements at pack time
   weightGrams Int?
@@ -10804,6 +10813,7 @@ model Shipment {
   @@index([trackingNumber])
   @@index([createdAt])
   @@index([status, deletedAt])
+  @@index([labelAttemptId])
   @@index([workspaceId])
 }
 
