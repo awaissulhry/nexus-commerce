@@ -172,4 +172,32 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
       stable(carrier.parcels),
     ]).toMatchSnapshot()
   })
+
+  // Outbound T1 — one state table at every writer: a second print never buys a second label (N5); Picked never undoes
+  // a shipped parcel (G14).
+  it('T1: print-label twice buys one label; picked on SHIPPED is refused', async () => {
+    const make = (status: string) =>
+      inside(() => database.client.shipment.create({ data: { orderId: ids.service, warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status, weightGrams: 900 } as never }))
+    const twice = await make('PACKED')
+    carrier.parcels.length = 0
+    const first = await post(`/fulfillment/shipments/${twice.id}/print-label`)
+    const second = await post(`/fulfillment/shipments/${twice.id}/print-label`)
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(409)
+    expect(second.body).toMatchObject({ code: 'SHIPMENT_STATE', from: 'LABEL_PRINTED', to: 'LABEL_PRINTED' })
+    expect(carrier.parcels).toHaveLength(1)
+
+    const shipped = await make('SHIPPED')
+    const refused = await post(`/fulfillment/pick-list/${shipped.id}/picked`, { pickedBy: 'tester' })
+    expect(refused.status).toBe(409)
+    expect(refused.body).toMatchObject({ success: false, code: 'SHIPMENT_STATE', from: 'SHIPPED', to: 'PICKED' })
+    const after = await inside(() => database.client.shipment.findUnique({ where: { id: shipped.id }, select: { status: true, pickedAt: true } }))
+    expect(after).toEqual({ status: 'SHIPPED', pickedAt: null })
+
+    const draft = await make('DRAFT')
+    const picked = await post(`/fulfillment/pick-list/${draft.id}/picked`, { pickedBy: 'tester' })
+    expect(picked.status).toBe(200)
+    expect(picked.body.shipment).toMatchObject({ status: 'PICKED', pickedBy: 'tester' })
+    expect((await post('/fulfillment/pick-list/test-shipment-none/picked', {})).status).toBe(404)
+  })
 })
