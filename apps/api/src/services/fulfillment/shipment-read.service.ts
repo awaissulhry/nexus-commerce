@@ -4,7 +4,8 @@
  * byte as before (routes/fulfillment-read-parity.vitest.test.ts, snapshots written by the route code before the move).
  *
  *   pendingOrdersWhere(q)       the ship queue's filters (orders to ship, no live shipment), as the page reads them
- *   pendingOrdersQueue(q)       GET /fulfillment/outbound/pending-orders
+ *   pendingOrdersQueue(q)       GET /fulfillment/outbound/pending-orders (no `tab`: the legacy answer, unchanged)
+ *   shipQueueTab(q, tab)        GET /fulfillment/outbound/pending-orders?tab=ready|waiting|held|snoozed (Outbound T5)
  *   shipmentById(id)            GET /fulfillment/shipments/:id (null = not found)
  *   shipmentRates(id, warn)     GET /fulfillment/shipments/:id/rates — a LIVE carrier read (Sendcloud; Amazon Buy
  *                               Shipping when NEXUS_ENABLE_AMAZON_BUY_SHIPPING is set); it buys nothing
@@ -14,6 +15,7 @@
 
 import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
+import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 
 function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
@@ -30,7 +32,7 @@ function safeNum(v: unknown, fallback?: number): number | undefined {
  * fail-closed test of amazon-fulfilled-order.ts) is left out, as is an order in the bin. `amazonShips: 'only'` gives
  * the orders Amazon ships under the same filters instead (Claude's queue lists them apart, read only).
  */
-export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 'only' } = {}) {
+export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 'only'; shipments?: 'none' | 'onHold' } = {}) {
   const channelList: string[] | undefined = q.channel
     ? String(q.channel).split(',').map((s: string) => s.trim()).filter(Boolean)
     : undefined
@@ -59,7 +61,10 @@ export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 
     // Exclude orders that already have an active shipment. Cancelled
     // shipments don't count — operator may have voided + needs to
     // re-create from scratch.
-    shipments: { none: { status: { not: 'CANCELLED' as any } } },
+    // Outbound T5 — `shipments: 'onHold'` gives instead the orders whose shipment is ON_HOLD (the On hold tab).
+    shipments: options.shipments === 'onHold'
+      ? { some: { status: 'ON_HOLD' as any } }
+      : { none: { status: { not: 'CANCELLED' as any } } },
     deletedAt: null,
     ...(options.amazonShips === 'only' ? {} : { NOT: AMAZON_SHIPS_WHERE }),
   }
@@ -209,6 +214,164 @@ export async function pendingOrdersQueue(q: any) {
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
     counts: { overdue, today, tomorrow, thisWeek, later, unknown, byChannel },
   }
+}
+
+// ── Outbound T5 — the Ship queue's tabs ─────────────────────────────────────────────────────────────────────────────
+
+export const SHIP_QUEUE_TABS = ['ready', 'waiting', 'held', 'snoozed'] as const
+export type ShipQueueTab = (typeof SHIP_QUEUE_TABS)[number]
+
+/**
+ * `tab` from the query: absent → null (the legacy answer, for the old Pending tab until U2). A known tab or alias
+ * (`hold`, `onHold`, `waitingStock`) → that tab; anything else → `ready`, the default.
+ */
+export function parseShipQueueTab(value: unknown): ShipQueueTab | null {
+  if (value == null) return null
+  const v = String(value).trim().toLowerCase()
+  if (v === 'waiting' || v === 'waitingstock' || v === 'waiting-stock') return 'waiting'
+  if (v === 'held' || v === 'hold' || v === 'onhold' || v === 'on-hold') return 'held'
+  if (v === 'snoozed') return 'snoozed'
+  return 'ready'
+}
+
+const notSnoozed = (now: Date) => ({ OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }] })
+
+/**
+ * GET /fulfillment/outbound/pending-orders?tab=… — one tab of the Ship queue, under the same filters, sort and paging
+ * as the legacy answer, plus `counts.tabs` and per-order stock readiness (ship-readiness.ts).
+ *   ready    no live shipment, not snoozed, stock covers every line
+ *   waiting  no live shipment, not snoozed, stock short (or a line with no product link)
+ *   held     the order's shipment is ON_HOLD (release it to ship)
+ *   snoozed  no live shipment, shipSnoozedUntil in the future
+ * `counts.tabs` follows every filter (urgency too); the urgency / channel counts are for the chosen tab, without the
+ * urgency filter, as in the legacy answer. READ ONLY.
+ */
+export async function shipQueueTab(q: any, tab: ShipQueueTab) {
+  const page = Math.max(1, safeNum(q.page, 1) ?? 1)
+  const pageSize = Math.min(200, safeNum(q.pageSize, 50) ?? 50)
+  const sort = (q.sort as string) || 'ship-by-asc'
+
+  const filtered = pendingOrdersWhere(q)
+  const { now, t24, t48, t7d } = filtered
+  const noUrgency = { ...q, urgency: undefined }
+  const queueBase = pendingOrdersWhere(noUrgency).where
+  const heldFiltered = pendingOrdersWhere(q, { shipments: 'onHold' }).where
+  const heldBase = pendingOrdersWhere(noUrgency, { shipments: 'onHold' }).where
+
+  // Readiness over the whole competing queue (no channel / search / urgency filter: they all share the stock).
+  const { readiness, readyIds, shortIds } = await loadShipReadiness(
+    pendingOrdersWhere({}).where,
+    pendingOrdersWhere({}, { shipments: 'onHold' }).where,
+    now,
+  )
+
+  // Held orders have a shipment, so they are never in the other three (whose base is "no live shipment").
+  const tabClause = {
+    ready: { AND: [notSnoozed(now), { id: { in: readyIds } }] },
+    waiting: { AND: [notSnoozed(now), { id: { in: shortIds } }] },
+    snoozed: { shipSnoozedUntil: { gt: now } },
+  }
+  const where = tab === 'held' ? heldFiltered : { AND: [filtered.where, tabClause[tab]] }
+  const countBase = tab === 'held' ? heldBase : { AND: [queueBase, tabClause[tab]] }
+
+  let orderBy: any = [{ shipByDate: 'asc' }, { purchaseDate: 'asc' }]
+  if (sort === 'value-desc') orderBy = [{ totalPrice: 'desc' }, { shipByDate: 'asc' }]
+  else if (sort === 'age-desc') orderBy = [{ purchaseDate: 'asc' }, { shipByDate: 'asc' }]
+
+  const [total, items, ready, waiting, held, snoozed, overdue, today, tomorrow, thisWeek, later, unknown, byChannelRows] = await Promise.all([
+    prisma.order.count({ where }),
+    prisma.order.findMany({
+      where,
+      orderBy,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true,
+        channel: true,
+        marketplace: true,
+        channelOrderId: true,
+        status: true,
+        customerName: true,
+        customerEmail: true,
+        shippingAddress: true,
+        purchaseDate: true,
+        shipByDate: true,
+        earliestShipDate: true,
+        latestDeliveryDate: true,
+        fulfillmentLatency: true,
+        isPrime: true,
+        totalPrice: true,
+        currencyCode: true,
+        createdAt: true,
+        shipSnoozedUntil: true,
+        shipSnoozedBy: true,
+        items: {
+          select: { id: true, sku: true, quantity: true, productId: true, price: true },
+        },
+        ...(tab === 'held'
+          ? { shipments: { where: { status: 'ON_HOLD' as any }, select: { id: true, heldAt: true, heldReason: true }, orderBy: { heldAt: 'desc' as const }, take: 1 } }
+          : {}),
+      },
+    }),
+    prisma.order.count({ where: { AND: [filtered.where, tabClause.ready] } }),
+    prisma.order.count({ where: { AND: [filtered.where, tabClause.waiting] } }),
+    prisma.order.count({ where: heldFiltered }),
+    prisma.order.count({ where: { AND: [filtered.where, tabClause.snoozed] } }),
+    prisma.order.count({ where: { AND: [countBase, { shipByDate: { lt: now } }] } }),
+    prisma.order.count({ where: { AND: [countBase, { shipByDate: { gte: now, lt: t24 } }] } }),
+    prisma.order.count({ where: { AND: [countBase, { shipByDate: { gte: t24, lt: t48 } }] } }),
+    prisma.order.count({ where: { AND: [countBase, { shipByDate: { gte: t48, lt: t7d } }] } }),
+    prisma.order.count({ where: { AND: [countBase, { shipByDate: { gte: t7d } }] } }),
+    prisma.order.count({ where: { AND: [countBase, { shipByDate: null }] } }),
+    prisma.order.groupBy({ by: ['channel'], where: countBase, _count: { _all: true } }),
+  ])
+
+  const unknownReadiness: ShipReadiness = { stockState: 'SHORT', shortUnits: 0, shortLines: [] }
+  const decorated = items.map((o: any) => {
+    const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)
+    const r = readiness.get(o.id) ?? unknownReadiness
+    const { shipments, shipSnoozedUntil, shipSnoozedBy, ...rest } = o
+    const snoozedNow = shipSnoozedUntil != null && shipSnoozedUntil.getTime() > now.getTime()
+    return {
+      ...rest,
+      totalPrice: Number(o.totalPrice),
+      items: o.items.map((it: any) => ({ ...it, price: Number(it.price) })),
+      itemCount: o.items.length,
+      totalQuantity,
+      urgency: classifyUrgency(o.shipByDate, now, t24, t48, t7d),
+      stockState: r.stockState,
+      shortUnits: r.shortUnits,
+      shortLines: r.shortLines,
+      snoozedUntil: snoozedNow ? shipSnoozedUntil : null,
+      snoozedBy: snoozedNow ? shipSnoozedBy : null,
+      ...(tab === 'held'
+        ? { hold: shipments?.[0] ? { shipmentId: shipments[0].id, heldAt: shipments[0].heldAt, reason: shipments[0].heldReason } : null }
+        : {}),
+    }
+  })
+
+  const byChannel: Record<string, number> = {}
+  for (const row of byChannelRows as any[]) byChannel[row.channel as string] = row._count._all
+
+  return {
+    tab,
+    items: decorated,
+    total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    counts: { overdue, today, tomorrow, thisWeek, later, unknown, byChannel, tabs: { ready, waiting, held, snoozed } },
+  }
+}
+
+function classifyUrgency(d: Date | null | undefined, now: Date, t24: Date, t48: Date, t7d: Date): string {
+  if (!d) return 'UNKNOWN'
+  const t = d.getTime()
+  if (t < now.getTime()) return 'OVERDUE'
+  if (t < t24.getTime()) return 'TODAY'
+  if (t < t48.getTime()) return 'TOMORROW'
+  if (t < t7d.getTime()) return 'THIS_WEEK'
+  return 'LATER'
 }
 
 /** GET /fulfillment/shipments/:id — the shipment with its lines and warehouse; null when not found. */

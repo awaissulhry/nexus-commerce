@@ -10,7 +10,8 @@ interface BulkUploadItem {
   sku: string;
   name: string;
   basePrice: number;
-  totalStock: number;
+  /** Ignored (stock breach #5): only a stock movement writes Product.totalStock. Stock enters by a count or the stock import. */
+  totalStock?: number;
   upc?: string;
   ean?: string;
   brand?: string;
@@ -29,30 +30,6 @@ interface BulkUploadResult {
     sku: string;
     status: "created" | "updated" | "failed";
     message?: string;
-  }>;
-}
-
-// ── Per-Variant Stock Update (Rithum pattern) ───────────────────────────
-
-interface VariantStockItem {
-  variantSku: string; // Child SKU
-  stock: number;
-  channelId?: string; // Optional: update specific channel listing
-}
-
-interface VariantStockUpdateBody {
-  items: VariantStockItem[];
-}
-
-interface VariantStockUpdateResult {
-  processed: number;
-  successful: number;
-  failed: number;
-  results: Array<{
-    variantSku: string;
-    status: "updated" | "failed";
-    message?: string;
-    variantId?: string;
   }>;
 }
 
@@ -152,7 +129,6 @@ export async function inventoryRoutes(app: FastifyInstance) {
                   data: {
                     name: item.name,
                     basePrice: item.basePrice,
-                    totalStock: item.totalStock ?? 0,
                     upc: item.upc || null,
                     ean: item.ean || null,
                     brand: item.brand || null,
@@ -178,7 +154,6 @@ export async function inventoryRoutes(app: FastifyInstance) {
                     sku: item.sku,
                     name: item.name,
                     basePrice: item.basePrice,
-                    totalStock: item.totalStock ?? 0,
                     upc: item.upc || null,
                     ean: item.ean || null,
                     brand: item.brand || null,
@@ -207,123 +182,6 @@ export async function inventoryRoutes(app: FastifyInstance) {
         request.log.error(error, "bulk-upload failed");
         return reply.status(500).send({
           error: "Bulk upload failed",
-          message: error?.message ?? "Unknown error",
-        });
-      }
-    }
-  );
-
-  // ── POST /inventory/variants/stock ──────────────────────────────────
-  // Per-variant stock update (Rithum pattern)
-  // Updates ProductVariation.stock and optionally VariantChannelListing.channelQuantity
-  app.post<{ Body: VariantStockUpdateBody }>(
-    "/inventory/variants/stock",
-    async (request, reply) => {
-      try {
-        const { items } = request.body;
-
-        if (!items || !Array.isArray(items) || items.length === 0) {
-          return reply.status(400).send({
-            error: "Request body must contain a non-empty 'items' array",
-          });
-        }
-
-        const result: VariantStockUpdateResult = {
-          processed: items.length,
-          successful: 0,
-          failed: 0,
-          results: [],
-        };
-
-        await prisma.$transaction(async (tx: any) => {
-          for (const item of items) {
-            try {
-              if (!item.variantSku) {
-                result.failed++;
-                result.results.push({
-                  variantSku: "UNKNOWN",
-                  status: "failed",
-                  message: "Missing variantSku",
-                });
-                continue;
-              }
-
-              if (item.stock < 0) {
-                result.failed++;
-                result.results.push({
-                  variantSku: item.variantSku,
-                  status: "failed",
-                  message: "Stock cannot be negative",
-                });
-                continue;
-              }
-
-              // Find the variant by SKU
-              const variant = await tx.productVariation.findUnique({
-                where: { sku: item.variantSku },
-                include: { product: true },
-              });
-
-              if (!variant) {
-                result.failed++;
-                result.results.push({
-                  variantSku: item.variantSku,
-                  status: "failed",
-                  message: "Variant not found",
-                });
-                continue;
-              }
-
-              // Update variant stock
-              await tx.productVariation.update({
-                where: { id: variant.id },
-                data: { stock: item.stock },
-              });
-
-              // Recompute parent totalStock
-              const totalVariantStock = await tx.productVariation.aggregate({
-                where: { productId: variant.productId },
-                _sum: { stock: true },
-              });
-
-              await tx.product.update({
-                where: { id: variant.productId },
-                data: { totalStock: totalVariantStock._sum.stock ?? 0 },
-              });
-
-              // If channelId specified, update VariantChannelListing
-              if (item.channelId) {
-                await tx.variantChannelListing.updateMany({
-                  where: {
-                    variantId: variant.id,
-                    channelId: item.channelId,
-                  },
-                  data: { channelQuantity: item.stock },
-                });
-              }
-
-              result.successful++;
-              result.results.push({
-                variantSku: item.variantSku,
-                status: "updated",
-                variantId: variant.id,
-              });
-            } catch (itemError: any) {
-              result.failed++;
-              result.results.push({
-                variantSku: item.variantSku || "UNKNOWN",
-                status: "failed",
-                message: itemError?.message ?? "Unknown error",
-              });
-            }
-          }
-        });
-
-        return reply.send(result);
-      } catch (error: any) {
-        request.log.error(error, "variant-stock-update failed");
-        return reply.status(500).send({
-          error: "Variant stock update failed",
           message: error?.message ?? "Unknown error",
         });
       }

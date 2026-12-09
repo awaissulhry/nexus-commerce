@@ -29,7 +29,7 @@ import {
   Plus, Pencil, Trash2, ScrollText, Check, X, RefreshCw, FlaskConical, ArrowRight,
   GripVertical, Copy,
 } from 'lucide-react'
-import PageHeader from '@/components/layout/PageHeader'
+import { OutboundFrame } from '../_shell/OutboundShell'
 import { Card } from '@/components/ui/Card'
 import { useToast } from '@/components/ui/Toast'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
@@ -220,14 +220,9 @@ export default function RulesClient() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      <OutboundFrame
         title={t('rules.title')}
-        description={t('rules.description')}
-        breadcrumbs={[
-          { label: t('nav.fulfillment'), href: '/fulfillment' },
-          { label: t('nav.outbound'), href: '/fulfillment/outbound' },
-          { label: 'Rules' },
-        ]}
+        subtitle={t('rules.description')}
         actions={
           <div className="flex items-center gap-2">
             {/* O.84: show-disabled toggle. Hidden when there are no

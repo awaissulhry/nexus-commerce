@@ -66,7 +66,7 @@ function pageProfile(route?: string | null): { role: string; focus: string } {
       role: 'insights copilot',
       focus: 'sales, profit, anomalies, and performance metrics',
     }
-  if (on('/sync-logs', '/monitoring', '/logs', '/audit-log', '/reconciliation', '/outbound', '/engine'))
+  if (on('/sync-logs', '/monitoring', '/logs', '/audit-log', '/reconciliation', '/engine'))
     return {
       role: 'operations copilot',
       focus: 'sync health, anomalies, and channel reconciliation',

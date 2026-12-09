@@ -73,6 +73,13 @@ describe('07 O9 — tracking uploads', () => {
       ids.noTracking = await shipment(await order('NO-TRACKING'), { carrierCode: 'MANUAL' })
       ids.fba = await shipment(await order('FBA', { channel: 'AMAZON', fulfillmentMethod: 'FBA' }), { carrierCode: 'MANUAL', trackingNumber: 'TEST-FBA-TRACK' })
       ids.woo = await shipment(await order('WOO', { channel: 'WOOCOMMERCE', fulfillmentMethod: null }), { carrierCode: 'MANUAL', trackingNumber: 'TEST-WOO-TRACK' })
+      ids.earlyShipped = await shipment(await order('EARLY-SHIPPED'), { status: 'SHIPPED', shippedAt: new Date('2026-04-01T08:00:00Z'), carrierCode: 'SENDCLOUD', sendcloudParcelId: '515151', trackingNumber: 'TEST-SC-EARLY' })
+      ids.firstTransit = await shipment(await order('FIRST-TRANSIT'), { carrierCode: 'SENDCLOUD', sendcloudParcelId: '616161', trackingNumber: 'TEST-SC-TRANSIT' })
+      ids.t8Amazon = await shipment(await order('T8-AMAZON', { channel: 'AMAZON' }), { carrierCode: 'MANUAL' })
+      ids.t8Other = await shipment(await order('T8-OTHER', { channel: 'ETSY' }), { carrierCode: 'MANUAL' })
+      ids.t8Legacy = await shipment(await order('T8-LEGACY'), { carrierCode: 'MANUAL' })
+      ids.t8Sent = await shipment(await order('T8-SENT'), { carrierCode: 'MANUAL' })
+      await database.client.trackingMessageLog.create({ data: { shipmentId: ids.t8Sent, channel: 'EBAY', marketplace: 'IT', status: 'SUCCESS', requestPayload: {} } as never })
     })
     app = Fastify()
     app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
@@ -99,6 +106,27 @@ describe('07 O9 — tracking uploads', () => {
     expect((await scan(1775000000)).statusCode).toBe(200)
     expect((await scan(1775000600)).statusCode).toBe(200)
     expect(await uploadsOf(ids.webhook)).toMatchSnapshot()
+  })
+
+  const scanOf = (parcelId: number, statusId: number, timestamp: number) => {
+    const body = JSON.stringify({ action: 'parcel_status_changed', timestamp, parcel: { id: parcelId, tracking_number: `TEST-SC-${parcelId}`, status: { id: statusId, message: 'Test scan' }, carrier: { code: 'brt' } } })
+    return app.inject({ method: 'POST', url: '/api/webhooks/sendcloud', payload: body, headers: { 'content-type': 'application/json', 'sendcloud-signature': createHmac('sha256', SECRET).update(body).digest('hex') } })
+  }
+
+  it('T9 N4: a shipment marked shipped before the carrier\'s first scan still gets its upload, once', async () => {
+    expect((await scanOf(515151, 3, 1775100000)).statusCode).toBe(200)
+    expect((await scanOf(515151, 4, 1775103600)).statusCode).toBe(200)
+    expect(await uploadsOf(ids.earlyShipped)).toEqual([
+      { channel: 'EBAY', marketplace: 'IT', status: 'PENDING', requestPayload: expect.objectContaining({ trackingNumber: 'TEST-SC-515151', shippedAt: '2026-04-01T08:00:00.000Z', shipmentId: ids.earlyShipped }) },
+    ])
+  })
+
+  it('T9 N4: a first scan that is already IN_TRANSIT queues the upload; later scans, even after it failed, add none', async () => {
+    expect((await scanOf(616161, 4, 1775200000)).statusCode).toBe(200)
+    expect(await uploadsOf(ids.firstTransit)).toEqual([expect.objectContaining({ status: 'PENDING', requestPayload: expect.objectContaining({ trackingNumber: 'TEST-SC-616161' }) })])
+    await inside(() => database.client.trackingMessageLog.updateMany({ where: { shipmentId: ids.firstTransit }, data: { status: 'FAILED' } }))
+    expect((await scanOf(616161, 11, 1775300000)).statusCode).toBe(200)
+    expect(await uploadsOf(ids.firstTransit)).toEqual([expect.objectContaining({ status: 'FAILED' })])
   })
 
   it('a MANUAL shipment: its tracking number is set, and marking it shipped queues one upload; again, none more', async () => {
@@ -131,5 +159,52 @@ describe('07 O9 — tracking uploads', () => {
     expect((await call('PATCH', `/fulfillment/shipments/${ids.manual}/tracking`, { trackingNumber: 'X1' })).statusCode).toBe(400)
     expect((await call('PATCH', `/fulfillment/shipments/${ids.noTracking}/tracking`, { trackingNumber: '' })).statusCode).toBe(400)
     expect((await call('PATCH', '/fulfillment/shipments/test-shipment-none/tracking', { trackingNumber: 'X1' })).statusCode).toBe(404)
+  })
+
+  // ── T8 (N2, G9, G23) — the real carrier ─────────────────────────────────────────────────────────────────────
+  const shipmentOf = (id: string) => inside(() => database.client.shipment.findUniqueOrThrow({ where: { id }, select: { trackingCarrier: true, serviceName: true, trackingUrl: true, trackingNumber: true } }))
+
+  it('T8: the Sendcloud webhook records the real carrier (carrier.code brt → BRT)', async () => {
+    expect(await shipmentOf(ids.webhook)).toMatchObject({ trackingCarrier: 'BRT' })
+  })
+
+  it('T8: PATCH tracking takes a carrier key valid for the order\'s channel, and fills the tracking page', async () => {
+    const set = await call('PATCH', `/fulfillment/shipments/${ids.t8Amazon}/tracking`, { trackingNumber: 'TEST-T8-1', carrier: 'NOT_A_CARRIER' })
+    expect(set.statusCode).toBe(400)
+    expect(set.json()).toMatchObject({ code: 'CARRIER_NOT_VALID_FOR_CHANNEL' })
+    const ok = await call('PATCH', `/fulfillment/shipments/${ids.t8Amazon}/tracking`, { trackingNumber: 'TEST-T8-1', carrier: 'POSTE_ITALIANE' })
+    expect(ok.statusCode, ok.body).toBe(200)
+    expect(await shipmentOf(ids.t8Amazon)).toEqual({ trackingCarrier: 'POSTE_ITALIANE', serviceName: 'Poste Italiane', trackingNumber: 'TEST-T8-1', trackingUrl: 'https://www.poste.it/cerca/index.html#/risultati-spedizioni/TEST-T8-1' })
+  })
+
+  it('T8: carrier OTHER needs carrierOther (free text, stored as the carrier\'s name)', async () => {
+    const missing = await call('PATCH', `/fulfillment/shipments/${ids.t8Other}/tracking`, { trackingNumber: 'TEST-T8-2', carrier: 'OTHER' })
+    expect(missing.statusCode).toBe(400)
+    expect(missing.json()).toMatchObject({ code: 'CARRIER_NOT_VALID_FOR_CHANNEL' })
+    expect((await call('PATCH', `/fulfillment/shipments/${ids.t8Other}/tracking`, { trackingNumber: 'TEST-T8-2', carrier: 'OTHER', carrierOther: 'Fercam' })).statusCode).toBe(200)
+    expect(await shipmentOf(ids.t8Other)).toMatchObject({ trackingCarrier: 'Fercam', serviceName: 'Fercam', trackingUrl: null })
+  })
+
+  it('T8: the old body (carrierName) still works and maps to a key when the registry knows it', async () => {
+    expect((await call('PATCH', `/fulfillment/shipments/${ids.t8Legacy}/tracking`, { trackingNumber: 'TEST-T8-3', carrierName: 'GLS' })).statusCode).toBe(200)
+    expect(await shipmentOf(ids.t8Legacy)).toMatchObject({ trackingCarrier: 'GLS', serviceName: 'GLS' })
+  })
+
+  it('T8: refused once the channel has the tracking (409 TRACKING_ALREADY_SENT)', async () => {
+    const res = await call('PATCH', `/fulfillment/shipments/${ids.t8Sent}/tracking`, { trackingNumber: 'TEST-T8-4', carrier: 'BRT' })
+    expect(res.statusCode).toBe(409)
+    expect(res.json()).toMatchObject({ code: 'TRACKING_ALREADY_SENT' })
+  })
+
+  it('T8: GET carriers/tracking-options lists each channel\'s names, OTHER last; a missing channel is refused', async () => {
+    const amazon = await app.inject({ method: 'GET', url: '/api/fulfillment/carriers/tracking-options?channel=amazon' })
+    expect(amazon.statusCode).toBe(200)
+    const body = amazon.json() as { channel: string; carriers: Array<{ key: string; channelName: string }> }
+    expect(body.channel).toBe('AMAZON')
+    expect(body.carriers).toContainEqual(expect.objectContaining({ key: 'BRT', channelName: 'BRT' }))
+    expect(body.carriers.at(-1)).toMatchObject({ key: 'OTHER' })
+    const ebay = (await app.inject({ method: 'GET', url: '/api/fulfillment/carriers/tracking-options?channel=EBAY' })).json() as typeof body
+    expect(ebay.carriers).toContainEqual(expect.objectContaining({ key: 'POSTE_ITALIANE', channelName: 'PosteItaliane' }))
+    expect((await app.inject({ method: 'GET', url: '/api/fulfillment/carriers/tracking-options' })).statusCode).toBe(400)
   })
 })
