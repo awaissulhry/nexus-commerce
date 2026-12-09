@@ -46,7 +46,7 @@ export interface AtpLocationRow {
   locationId: string
   locationCode: string
   locationName: string
-  locationType: 'WAREHOUSE' | 'AMAZON_FBA' | 'CHANNEL_RESERVED'
+  locationType: 'WAREHOUSE' | 'AMAZON_FBA' | 'CHANNEL_RESERVED' | 'SHOPIFY_LOCATION'
   servesMarketplaces: string[]
   quantity: number
   reserved: number

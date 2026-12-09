@@ -6183,6 +6183,11 @@ model Order {
   // deletedAt is purely a UI hide. They coexist independently.
   deletedAt DateTime?
 
+  // Outbound T5 — the Ship queue's server snooze: the order leaves Ready / Waiting for stock until this time and shows
+  // under Snoozed. Set and cleared only by POST /fulfillment/outbound/orders/snooze|wake; By = the signed-in user.
+  shipSnoozedUntil DateTime?
+  shipSnoozedBy    String?
+
   // MAP.2a — which connected account this row belongs to.
   channelConnection   ChannelConnection? @relation(fields: [channelConnectionId], references: [id], onDelete: SetNull)
   channelConnectionId String?
@@ -6204,6 +6209,7 @@ model Order {
   @@index([customerId])
   @@index([fiscalKind]) // F.1 — batch SDI submission filters by B2B
   @@index([status, deletedAt]) // RB.1 — hot-path filter: live vs bin
+  @@index([shipSnoozedUntil]) // Outbound T5 — Ship queue snooze
   @@index([workspaceId])
 }
 
@@ -10743,6 +10749,10 @@ model Shipment {
   labelUrl          String?
   serviceCode       String? // e.g. "GLS_BusinessParcel" or Sendcloud method id
   serviceName       String?
+  // T8 — the carrier the parcel travels with, sent to each channel's tracking upload: a key of the tracking-carrier
+  // registry (@nexus/shared/tracking-carriers, e.g. "BRT", "POSTE_ITALIANE"), or the carrier's own name as free text
+  // when the registry does not list it. Null → the upload falls back to carrierCode/serviceName (the old behaviour).
+  trackingCarrier   String?
 
   // Parcel measurements at pack time
   weightGrams Int?
@@ -10779,6 +10789,13 @@ model Shipment {
   notes   String?
   version Int     @default(1)
 
+  // Outbound K4 (G5) — set on a split child: the root shipment of its parcel set. An order has at most one ROOT
+  // shipment (null here) that is not CANCELLED and not deleted: partial unique index "Shipment_one_root_per_order"
+  // (SQL only, migration 20261209k_shipment_one_root).
+  splitFromShipmentId String?
+  splitFrom           Shipment?  @relation("ShipmentSplit", fields: [splitFromShipmentId], references: [id], onDelete: SetNull)
+  splitChildren       Shipment[] @relation("ShipmentSplit")
+
   warehouse Warehouse?     @relation(fields: [warehouseId], references: [id])
   items     ShipmentItem[]
 
@@ -10799,6 +10816,7 @@ model Shipment {
   @@index([carrierCode])
   @@index([trackingNumber])
   @@index([createdAt])
+  @@index([splitFromShipmentId])
   @@index([status, deletedAt])
   @@index([workspaceId])
 }
@@ -11623,7 +11641,14 @@ model InboundShipmentItem {
   sku               String
   quantityExpected  Int
   quantityReceived  Int     @default(0)
-  qcStatus          String? // PASS | FAIL | HOLD
+  // Inbound A2 — what QC decided for the received units. quantityReceived = passed + held + failed + scrapped.
+  // Only passed units were ever put into stock; held and failed wait for a decision; scrapped are written off.
+  quantityPassed    Int     @default(0)
+  quantityHeld      Int     @default(0)
+  quantityFailed    Int     @default(0)
+  quantityScrapped  Int     @default(0)
+  // Summary of the four counts above, written with them: HOLD, FAIL, PASS, SCRAPPED or null.
+  qcStatus          String? // PASS | FAIL | HOLD | SCRAPPED
   qcNotes           String?
 
   // H.0a — direct link to the PO line this inbound row receives
@@ -11639,6 +11664,8 @@ model InboundShipmentItem {
   // H.0b — append-only event log. quantityReceived above is a cached
   // SUM(receipts.quantity); receipts are source of truth.
   receipts InboundReceipt[]
+  // Inbound A2 — every QC release and scrap, append-only.
+  qcActions InboundQcAction[]
 
   // ── H.1: Per-item cost (in shipment currency) ──────────────────────
   // unitCostCents overrides PurchaseOrderItem.unitCostCents when set;
@@ -11675,6 +11702,29 @@ model InboundShipmentItem {
 // `idempotencyKey` lets clients dedupe explicit retries; without a
 // key, cumulative-target semantics in the receive route handle the
 // double-click case naturally (delta=0 ⇒ no event).
+/// Inbound A2 — one QC decision on received units: release (held or failed → passed, stock in) or scrap (held,
+/// failed or passed → scrapped; from passed the stock is written off). Append-only; a repeated idempotency key on one
+/// line returns the first result (partial unique index in the migration).
+model InboundQcAction {
+  // Business ownership comes from verified database context.
+  workspaceId           String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                    String   @id @default(cuid())
+  inboundShipmentItemId String
+  action                String // RELEASE | SCRAP
+  fromBucket            String // HELD | FAILED | PASSED
+  quantity              Int // > 0 (CHECK in the migration)
+  reason                String?
+  idempotencyKey        String?
+  stockMovementId       String?
+  actor                 String?
+  createdAt             DateTime @default(now())
+
+  inboundShipmentItem InboundShipmentItem @relation(fields: [inboundShipmentItemId], references: [id], onDelete: Cascade)
+
+  @@index([inboundShipmentItemId])
+  @@index([workspaceId])
+}
+
 model InboundReceipt {
   // Business ownership comes from verified database context.
   workspaceId           String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))

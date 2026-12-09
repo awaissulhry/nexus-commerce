@@ -2853,6 +2853,8 @@ CREATE TABLE "Order" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
+    "shipSnoozedUntil" TIMESTAMP(3),
+    "shipSnoozedBy" TEXT,
     "channelConnectionId" TEXT,
 
     CONSTRAINT "Order_pkey" PRIMARY KEY ("id")
@@ -3530,6 +3532,8 @@ CREATE TABLE "BulkOperation" (
     "submittedAt" TIMESTAMP(3),
     "nextCheckAt" TIMESTAMP(3),
     "checkCount" INTEGER,
+    "operationId" TEXT,
+    "source" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "BulkOperation_pkey" PRIMARY KEY ("id")
@@ -3745,6 +3749,7 @@ CREATE TABLE "ExportJob" (
     "format" TEXT NOT NULL,
     "targetEntity" TEXT NOT NULL,
     "columns" JSONB NOT NULL DEFAULT '[]',
+    "withheldColumns" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "filters" JSONB,
     "status" TEXT NOT NULL DEFAULT 'PENDING',
     "rowCount" INTEGER NOT NULL DEFAULT 0,
@@ -3787,6 +3792,7 @@ CREATE TABLE "ScheduledExport" (
     "lastError" TEXT,
     "runCount" INTEGER NOT NULL DEFAULT 0,
     "createdBy" TEXT,
+    "createdById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -4810,6 +4816,7 @@ CREATE TABLE "Shipment" (
     "labelUrl" TEXT,
     "serviceCode" TEXT,
     "serviceName" TEXT,
+    "trackingCarrier" TEXT,
     "weightGrams" INTEGER,
     "lengthCm" DECIMAL(10,2),
     "widthCm" DECIMAL(10,2),
@@ -4830,6 +4837,7 @@ CREATE TABLE "Shipment" (
     "heldReason" TEXT,
     "notes" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
+    "splitFromShipmentId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
@@ -5248,6 +5256,10 @@ CREATE TABLE "InboundShipmentItem" (
     "sku" TEXT NOT NULL,
     "quantityExpected" INTEGER NOT NULL,
     "quantityReceived" INTEGER NOT NULL DEFAULT 0,
+    "quantityPassed" INTEGER NOT NULL DEFAULT 0,
+    "quantityHeld" INTEGER NOT NULL DEFAULT 0,
+    "quantityFailed" INTEGER NOT NULL DEFAULT 0,
+    "quantityScrapped" INTEGER NOT NULL DEFAULT 0,
     "qcStatus" TEXT,
     "qcNotes" TEXT,
     "purchaseOrderItemId" TEXT,
@@ -5258,6 +5270,23 @@ CREATE TABLE "InboundShipmentItem" (
     "expiryDate" TIMESTAMP(3),
 
     CONSTRAINT "InboundShipmentItem_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "InboundQcAction" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "inboundShipmentItemId" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "fromBucket" TEXT NOT NULL,
+    "quantity" INTEGER NOT NULL,
+    "reason" TEXT,
+    "idempotencyKey" TEXT,
+    "stockMovementId" TEXT,
+    "actor" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "InboundQcAction_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -13208,6 +13237,9 @@ CREATE INDEX "Order_fiscalKind_idx" ON "Order"("fiscalKind");
 CREATE INDEX "Order_status_deletedAt_idx" ON "Order"("status", "deletedAt");
 
 -- CreateIndex
+CREATE INDEX "Order_shipSnoozedUntil_idx" ON "Order"("shipSnoozedUntil");
+
+-- CreateIndex
 CREATE INDEX "Order_workspaceId_idx" ON "Order"("workspaceId");
 
 -- CreateIndex
@@ -13614,6 +13646,9 @@ CREATE INDEX "BulkOperation_workspaceId_kind_productId_createdAt_idx" ON "BulkOp
 
 -- CreateIndex
 CREATE INDEX "BulkOperation_workspaceId_batchId_idx" ON "BulkOperation"("workspaceId", "batchId");
+
+-- CreateIndex
+CREATE INDEX "BulkOperation_workspaceId_operationId_idx" ON "BulkOperation"("workspaceId", "operationId");
 
 -- CreateIndex
 CREATE INDEX "BulkOperation_kind_status_nextCheckAt_idx" ON "BulkOperation"("kind", "status", "nextCheckAt");
@@ -14339,6 +14374,9 @@ CREATE INDEX "Shipment_trackingNumber_idx" ON "Shipment"("trackingNumber");
 CREATE INDEX "Shipment_createdAt_idx" ON "Shipment"("createdAt");
 
 -- CreateIndex
+CREATE INDEX "Shipment_splitFromShipmentId_idx" ON "Shipment"("splitFromShipmentId");
+
+-- CreateIndex
 CREATE INDEX "Shipment_status_deletedAt_idx" ON "Shipment"("status", "deletedAt");
 
 -- CreateIndex
@@ -14577,6 +14615,12 @@ CREATE INDEX "InboundShipmentItem_lotNumber_idx" ON "InboundShipmentItem"("lotNu
 
 -- CreateIndex
 CREATE INDEX "InboundShipmentItem_workspaceId_idx" ON "InboundShipmentItem"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "InboundQcAction_inboundShipmentItemId_idx" ON "InboundQcAction"("inboundShipmentItemId");
+
+-- CreateIndex
+CREATE INDEX "InboundQcAction_workspaceId_idx" ON "InboundQcAction"("workspaceId");
 
 -- CreateIndex
 CREATE INDEX "InboundReceipt_inboundShipmentItemId_idx" ON "InboundReceipt"("inboundShipmentItemId");
@@ -18263,6 +18307,9 @@ ALTER TABLE "CarrierAccount" ADD CONSTRAINT "CarrierAccount_carrierId_fkey" FORE
 ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_splitFromShipmentId_fkey" FOREIGN KEY ("splitFromShipmentId") REFERENCES "Shipment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_warehouseId_fkey" FOREIGN KEY ("warehouseId") REFERENCES "Warehouse"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -18336,6 +18383,9 @@ ALTER TABLE "InboundShipmentItem" ADD CONSTRAINT "InboundShipmentItem_inboundShi
 
 -- AddForeignKey
 ALTER TABLE "InboundShipmentItem" ADD CONSTRAINT "InboundShipmentItem_purchaseOrderItemId_fkey" FOREIGN KEY ("purchaseOrderItemId") REFERENCES "PurchaseOrderItem"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "InboundQcAction" ADD CONSTRAINT "InboundQcAction_inboundShipmentItemId_fkey" FOREIGN KEY ("inboundShipmentItemId") REFERENCES "InboundShipmentItem"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "InboundReceipt" ADD CONSTRAINT "InboundReceipt_inboundShipmentItemId_fkey" FOREIGN KEY ("inboundShipmentItemId") REFERENCES "InboundShipmentItem"("id") ON DELETE CASCADE ON UPDATE CASCADE;

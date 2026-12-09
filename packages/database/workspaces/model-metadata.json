@@ -4042,6 +4042,21 @@
           "relationOnDelete": "SetNull"
         },
         {
+          "name": "splitFrom",
+          "kind": "object",
+          "type": "Shipment",
+          "relationFromFields": [
+            "splitFromShipmentId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "splitChildren",
+          "kind": "object",
+          "type": "Shipment",
+          "relationFromFields": []
+        },
+        {
           "name": "warehouse",
           "kind": "object",
           "type": "Warehouse",
@@ -4503,10 +4518,30 @@
           "relationFromFields": []
         },
         {
+          "name": "qcActions",
+          "kind": "object",
+          "type": "InboundQcAction",
+          "relationFromFields": []
+        },
+        {
           "name": "discrepancies",
           "kind": "object",
           "type": "InboundDiscrepancy",
           "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "InboundQcAction",
+      "fields": [
+        {
+          "name": "inboundShipmentItem",
+          "kind": "object",
+          "type": "InboundShipmentItem",
+          "relationFromFields": [
+            "inboundShipmentItemId"
+          ],
+          "relationOnDelete": "Cascade"
         }
       ]
     },

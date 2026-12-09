@@ -1,0 +1,84 @@
+/*
+ * The Outbound area (layout.tsx → OutboundShell). AppShell gives this area the edge-to-edge frame (`subheaderShell`), so
+ * the page room is set here: 26 px × 30 px for a page (16 px at the sides on a phone), none for a grid page (full width,
+ * Owner D15). Layout only, DS tokens only.
+ */
+
+/* Heading mode: the subheader band on top, the page below. */
+.shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--nds-bg);
+  color: var(--nds-text);
+}
+
+/* Pinned mode: the sub-sidebar column, then the page's column. */
+.pinnedShell {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  background: var(--nds-bg);
+  color: var(--nds-text);
+}
+
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Pinned mode: the page's header at the top of its column. */
+.pinnedHeader {
+  padding: var(--nds-space-26) var(--nds-space-30) 0;
+}
+
+.page {
+  flex: 1 0 auto;
+  min-width: 0;
+  padding: var(--nds-space-26) var(--nds-space-30);
+}
+
+.column > .page {
+  padding-top: var(--nds-space-14);
+}
+
+/* A grid page runs full width; the page scrolls as one in the app's `main`, so this column grows with its content. */
+.grid {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+}
+
+/* A grid page's band stays at the top of the app's scroll container while the page scrolls. Opaque, above the page. */
+.pinnedBand {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--nds-bg);
+}
+
+/* Pinned mode: the "Outbound" button in the header opens the drawer below 1024 px; from 1024 px the column is on screen. */
+.menuButton {
+  display: contents;
+}
+
+@media (min-width: 1024px) {
+  .menuButton {
+    display: none;
+  }
+}
+
+@media (max-width: 719px) {
+  .page {
+    padding-inline: var(--nds-space-16);
+  }
+
+  .pinnedHeader {
+    padding-inline: var(--nds-space-16);
+  }
+}

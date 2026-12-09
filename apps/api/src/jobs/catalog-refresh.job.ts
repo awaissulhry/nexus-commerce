@@ -4,14 +4,17 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  *
  * Pulls the GET_MERCHANT_LISTINGS_ALL_DATA report and upserts every SKU
  * into the local Product table, then rebuilds the parent/child hierarchy.
- * Mirrors the logic in `routes/amazon.routes.ts:GET /api/amazon/products`
- * so a manual trigger and the cron behave identically.
  *
- * Pattern: node-cron (matches sales-report-ingest.job.ts, forecast.job.ts).
+ * Stock breach #5: this job never writes Product.totalStock from Amazon.
+ * Amazon's report quantity is the FBM number Nexus itself pushed (minus the
+ * buffer); only a stock movement writes the cache (applyStockMovementInTx →
+ * recomputeProductTotalStock). A new SKU starts at the schema default 0.
+ * The old manual twin (GET /api/amazon/products) was removed with that fix.
+ * Known, out of scope: the upsert still overwrites name / basePrice / status
+ * from Amazon.
  *
  * Gated behind NEXUS_ENABLE_CATALOG_SYNC_CRON=1. Without it the cron is
- * dormant and the manual trigger at GET /api/amazon/products is the
- * only entry point.
+ * dormant; a manual run goes through the cron registry.
  *
  * Default schedule: 03:00 UTC daily — runs after the F.3 sales-report
  * cron (02:00 UTC) so both can complete on the same Amazon throttle
@@ -58,7 +61,6 @@ async function runCatalogRefresh(): Promise<void> {
           update: {
             name: item.title || item.sku,
             basePrice: item.price || 0,
-            totalStock: item.quantity || 0,
             amazonAsin: item.asin,
             status: 'ACTIVE',
             ...(item.parentAsin ? { parentAsin: item.parentAsin } : {}),
@@ -68,7 +70,6 @@ async function runCatalogRefresh(): Promise<void> {
             sku: item.sku,
             name: item.title || item.sku,
             basePrice: item.price || 0,
-            totalStock: item.quantity || 0,
             amazonAsin: item.asin,
             status: 'ACTIVE',
             syncChannels: ['AMAZON'],
@@ -87,7 +88,7 @@ async function runCatalogRefresh(): Promise<void> {
       }
     }
 
-    // Hierarchy pass — same algorithm as the manual route
+    // Hierarchy pass
     const childItems = items.filter((i) => i.parentAsin)
     let parentsLinked = 0
     if (childItems.length > 0) {

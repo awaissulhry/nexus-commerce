@@ -3,9 +3,10 @@
  *
  * Polls eBay's Inventory API for each active eBay listing and feeds
  * the observed quantity into the existing recordChannelStockEvent
- * pipeline (CS.1).  That pipeline handles drift classification,
- * ≤1u auto-apply, and REVIEW_NEEDED routing — this service adds
- * NO new healing logic of its own.
+ * pipeline (CS.1).  Stock fix #1 (2026-12-09): an eBay number only
+ * reports. It is compared with what Nexus last sent to the listing
+ * (ChannelListing.quantity), a difference waits for review
+ * (REVIEW_NEEDED), and it never changes stock.
  *
  * Design constraints:
  *   - Read-only: we never write to eBay here.
@@ -95,7 +96,8 @@ export async function readBackEbayInventory(
   // Inventory-API item. Asking for one logged a false error every sweep (6 on production, 2026-09-24).
   const listings = await prisma.channelListing.findMany({
     where: { channel: 'EBAY', listingStatus: 'ACTIVE', product: { isParent: false } },
-    select: CHANNEL_SKU_LISTING_SELECT,
+    // Stock fix #1 — `quantity` is what the cascade last set on the listing: eBay is compared with it, not with on-hand.
+    select: { ...CHANNEL_SKU_LISTING_SELECT, quantity: true },
   })
   // S7 — each listing is read under the SKU eBay knows it by: its own (or its extra listing's own) SKU, else the
   // product SKU exactly as before. A listing with no single SKU is not read (reported), never read under a guess.
@@ -174,6 +176,7 @@ export async function readBackEbayInventory(
         sku,
         productId: listing.productId,
         channelReportedQty: qty,
+        expectedQty: listing.quantity,
         channelEventId: ebayReadbackEventId(sku, now),
         rawPayload: item,
       })
