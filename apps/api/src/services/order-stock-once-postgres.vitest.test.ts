@@ -595,4 +595,123 @@ describe.skipIf(!concurrentDatabaseUrl())(`an order line's stock is taken once (
     expect(await level(p.productId, fbaId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
     expect(await taken(order)).toBe(2)
   })
+
+  // ── K1 (Outbound G2, G3): holds know their side; MCF touches only its own holds; the cap counts import takes ──
+
+  /** A second level of the product, at FBA. */
+  const addFbaLevel = async (productId: string, onHand = 10) => {
+    const id = randomUUID()
+    await q(`INSERT INTO "StockLevel" (id,"workspaceId","locationId","productId",quantity,reserved,available,"lastUpdatedAt") VALUES ($1,$2,$3,$4,$5,0,$5,now())`, [id, WS, fbaId, productId, onHand])
+    return id
+  }
+  /** The eBay writer's old model: the order's units taken from the warehouse when it is recorded (ORDER_PLACED). */
+  const takeAtImport = (orderId: string, productId: string, quantity: number) =>
+    inBusiness(() => movement.applyStockMovement({ productId, locationId: mainId, change: -quantity, reason: 'ORDER_PLACED', referenceType: 'ORDER', referenceId: orderId, orderId, actor: 'test:ebay-import' }))
+  const givenBack = async (orderId: string) => Number((await q(
+    `SELECT COALESCE(SUM(change),0)::text AS s FROM "StockMovement" WHERE "orderId"=$1 AND reason='ORDER_CANCELLED'`, [orderId]))[0].s)
+  const mcfAdapter = (opts: { failCreate?: boolean; status?: string } = {}) => ({
+    createFulfillmentOrder: async () => { if (opts.failCreate) throw new Error('SP-API down'); return { amazonFulfillmentOrderId: `FO-${randomUUID()}`, raw: {} } },
+    getFulfillmentOrder: async () => ({ status: opts.status ?? 'COMPLETE', raw: {} }),
+    cancelFulfillmentOrder: async () => ({ raw: {} }),
+  })
+
+  it('K1-1. a warehouse take ignores FBA holds and an FBA release ignores warehouse holds', async () => {
+    const p = await seedProduct()
+    const fbaLevel = await addFbaLevel(p.productId)
+    const order = await seedOrder([{ ...p, quantity: 2 }])
+    await seedOpenHold(p.stockLevelId, order, 2)
+    await seedOpenHold(fbaLevel, order, 2)
+    expect(await inBusiness(() => levels.consumeOpenOrder({ orderId: order, actor: 'test', side: 'warehouse' }))).toBe(1)
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    expect(await level(p.productId, fbaId)).toEqual({ quantity: 10, reserved: 2, available: 8 })
+    expect(await inBusiness(() => levels.releaseOpenOrder({ orderId: order, actor: 'test', side: 'warehouse' }))).toBe(0)
+    expect(await inBusiness(() => levels.releaseOpenOrder({ orderId: order, actor: 'test', side: 'fba' }))).toBe(1)
+    expect(await level(p.productId, fbaId)).toEqual({ quantity: 10, reserved: 0, available: 10 })
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+  })
+
+  it('K1-2. an FBA hold is never satisfied by the warehouse hold; a warehouse re-read reuses the FBA hold', async () => {
+    const p = await seedProduct()
+    await addFbaLevel(p.productId)
+    const order = await seedOrder([{ ...p, quantity: 2 }])
+    const own = await reserve(order, p.productId, 2)
+    const fba = await reserve(order, p.productId, 2, fbaId)
+    expect(fba.id).not.toBe(own.id)
+    expect(await level(p.productId, fbaId)).toEqual({ quantity: 10, reserved: 2, available: 8 })
+    await inBusiness(() => levels.releaseOpenOrder({ orderId: order, actor: 'test', side: 'warehouse' }))
+    // The order now sits at FBA: a re-read of the channel order holds nothing at the warehouse.
+    expect((await reserve(order, p.productId, 2)).id).toBe(fba.id)
+    expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 0, available: 10 })
+  })
+
+  it('K1-3. MCF for an order the warehouse holds: an FBA hold is made, the warehouse hold given back, COMPLETE takes FBA once', async () => {
+    const p = await seedProduct()
+    await addFbaLevel(p.productId)
+    const order = await seedOrder([{ ...p, quantity: 2 }])
+    await reserve(order, p.productId, 2)
+    const adapter = mcfAdapter()
+    const shipment = await inBusiness(() => mcf.createMCFShipment(adapter, { orderId: order }))
+    expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 0, available: 10 })
+    expect(await level(p.productId, fbaId)).toEqual({ quantity: 10, reserved: 2, available: 8 })
+    await inBusiness(() => mcf.syncMCFStatus(adapter, shipment.amazonFulfillmentOrderId))
+    expect(await level(p.productId, fbaId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 0, available: 10 })
+    expect(await inBusiness(() => levels.consumeOpenOrder({ orderId: order, actor: 'test', side: 'fba' }))).toBe(0)
+    await reconcile()
+    expect(await taken(order)).toBe(2)
+  })
+
+  it('K1-4. an MCF failure releases only its own FBA hold: the warehouse hold stays; an MCF cancel holds the warehouse again', async () => {
+    const p = await seedProduct()
+    await addFbaLevel(p.productId)
+    const order = await seedOrder([{ ...p, quantity: 2 }])
+    await reserve(order, p.productId, 2)
+    await expect(inBusiness(() => mcf.createMCFShipment(mcfAdapter({ failCreate: true }), { orderId: order }))).rejects.toThrow('SP-API down')
+    expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 2, available: 8 })
+    expect(await level(p.productId, fbaId)).toEqual({ quantity: 10, reserved: 0, available: 10 })
+
+    const adapter = mcfAdapter({ status: 'CANCELLED' })
+    const shipment = await inBusiness(() => mcf.createMCFShipment(adapter, { orderId: order }))
+    expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 0, available: 10 })
+    await inBusiness(() => mcf.syncMCFStatus(adapter, shipment.amazonFulfillmentOrderId))
+    expect(await level(p.productId, fbaId)).toEqual({ quantity: 10, reserved: 0, available: 10 })
+    expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 2, available: 8 })
+  })
+
+  it('K1-5. an eBay import take, then MCF: the take is given back once and COMPLETE takes FBA once', async () => {
+    const p = await seedProduct()
+    await addFbaLevel(p.productId)
+    const order = await seedOrder([{ ...p, quantity: 2 }])
+    await takeAtImport(order, p.productId, 2)
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    const adapter = mcfAdapter()
+    const shipment = await inBusiness(() => mcf.createMCFShipment(adapter, { orderId: order }))
+    expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 0, available: 10 })
+    await inBusiness(() => mcf.syncMCFStatus(adapter, shipment.amazonFulfillmentOrderId))
+    expect(await level(p.productId, fbaId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 0, available: 10 })
+    expect(await givenBack(order)).toBe(2)
+    expect(await inBusiness(() => levels.consumeOpenOrder({ orderId: order, actor: 'test', side: 'fba' }))).toBe(0)
+    expect(await taken(order)).toBe(2)
+  })
+
+  it('K1-6. an eBay import take, then a later hold and a "shipped" read: the units are taken once', async () => {
+    const p = await seedProduct()
+    const order = await seedOrder([{ ...p, quantity: 2 }])
+    await takeAtImport(order, p.productId, 2)
+    // A later read holds the line (the old hold check saw no taken hold) and a shipped read consumes it.
+    await seedOpenHold(p.stockLevelId, order, 2)
+    expect(await consume(order)).toBe(0)
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    await seedOpenHold(p.stockLevelId, order, 2)
+    const shipped = await inBusiness(() => database.client.$transaction((tx) => levels.takeShippedUnitsInTx(tx, { orderId: order, shipped: new Map([[p.productId, 2]]), actor: 'test' })))
+    expect(shipped.taken).toBe(0)
+    // The channel says shipped: the hourly reconcile settles the hold, and gives it back (nothing is owed).
+    await q(`UPDATE "Order" SET status='SHIPPED' WHERE id=$1`, [order])
+    await reconcile()
+    expect((await holds(order)).map((h) => h.state)).toEqual(['released', 'released'])
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    expect(await taken(order)).toBe(0)
+    expect(await inBusiness(() => levels.orderStillOwes(order, p.productId))).toBe(0)
+  })
 })
