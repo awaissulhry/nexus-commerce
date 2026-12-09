@@ -510,7 +510,7 @@ const voidShippingLabel: AgentTool = {
     const before: Array<Record<string, unknown>> = []
     const failed: Array<{ id: string; error: string }> = []
     for (const label of (checked.fresh.preview as { labels: Array<{ shipmentId: string; trackingNumber: string | null; parcel: string | null }> }).labels) {
-      const answer = await voidShipmentLabel(label.shipmentId, toolLog)
+      const answer = await voidShipmentLabel(label.shipmentId, toolLog, { userId: ctx.userId })
       if (!answer.ok) { failed.push({ id: label.shipmentId, error: answer.body?.error ?? String(answer.status) }); continue }
       before.push({ shipmentId: label.shipmentId, status: 'LABEL_PRINTED', trackingNumber: label.trackingNumber, parcel: label.parcel })
       voided.push({ shipmentId: label.shipmentId, status: answer.body.status })
