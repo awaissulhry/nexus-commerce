@@ -233,8 +233,8 @@ describe.skipIf(!concurrentDatabaseUrl())('one stock model across channels (real
   }, 60_000)
 
   // R8 — "order written SHIPPED, the process died before its stock work finished". No history reader:
-  // the next poll re-reads the shipped order and holds only what the line still owes (R1), and the
-  // reconcile consumes open holds of shipped orders, capped at what is owed. Exactly once, own and pool.
+  // the next poll re-reads the shipped order, holds only what the line still owes (R1) and takes it (K2);
+  // the reconcile is the backstop, capped at what is owed. Exactly once, own and pool.
   it.each((['fetch', 'hold', 'consume'] as const).flatMap((failure) => (['own', 'pool', 'mixed'] as const).map((mode) => ({ failure, mode }))))(
     'R8 Amazon $failure dies after SHIPPED is written ($mode): the next poll and the reconcile take the line exactly once', async ({ failure, mode }) => {
     const f = await fixture(), channelId = `AMZ-${randomUUID()}`
@@ -266,10 +266,10 @@ describe.skipIf(!concurrentDatabaseUrl())('one stock model across channels (real
         await q('DROP FUNCTION IF EXISTS test_r8_failure()')
       }
     }
-    // The next poll re-reads the shipped order: it holds what is still owed and takes nothing itself.
+    // The next poll re-reads the shipped order: it holds what is still owed and (K2, G8) takes it at once.
     await readAmazon(f.borrower, channelId, twoEach(products), 'shipped')
-    expect(await failingLevel()).toEqual({ quantity: 10, reserved: 2, available: 8 })
-    // The reconcile takes it: exactly once.
+    expect(await failingLevel()).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    // The reconcile takes nothing more: exactly once.
     await reconcile(f.borrower)
     expect(await level(f.own)).toEqual(mode === 'pool' ? { quantity: 10, reserved: 0, available: 10 } : { quantity: 8, reserved: 0, available: 8 })
     expect(await level(f.source)).toEqual(mode === 'own' ? { quantity: 10, reserved: 0, available: 10 } : { quantity: 8, reserved: 0, available: 8 })

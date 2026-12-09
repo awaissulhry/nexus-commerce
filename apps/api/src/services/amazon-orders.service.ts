@@ -715,7 +715,7 @@ export class AmazonOrdersService {
     )
     // Serialize the state decision with its write, including an order not yet inserted.
     // Locks end before vendor item reads and stock work: neither belongs under this row lock.
-    const { order, created, newlyCancelled, newlyShipped, previousStatus } = await prisma.$transaction(async tx => {
+    const { order, created, newlyCancelled, shippedRead, previousStatus } = await prisma.$transaction(async tx => {
       const [scope] = await tx.$queryRaw<Array<{ workspaceId: string | null }>>`SELECT NULLIF(current_setting('nexus.workspace_id', true), '') AS "workspaceId"`
       const workspaceId = scope?.workspaceId
       if (!workspaceId) throw new Error('Amazon orders require a business profile.')
@@ -821,14 +821,13 @@ export class AmazonOrdersService {
         && existing != null
         && existing.status !== 'CANCELLED'
 
-      // S.2: did we just transition to SHIPPED? Only the SHIPPED status
-      // (not PARTIALLY_SHIPPED) consumes reservations — partials stay
-      // reserved until the order completes, since we don't know which
-      // line items shipped from the order-level status alone. Operators
-      // can manually consume via the drawer if a partial drags.
-      const newlyShipped =
-        !preserveStatus && status === 'SHIPPED'
-        && (existing == null || existing.status !== 'SHIPPED')
+      // S.2 → K2 (G8): does Amazon say the order left? Every such read takes the order's open holds, not
+      // only the first move to SHIPPED: a re-read of an order already SHIPPED here (an Orders bulk ship,
+      // or a read whose take failed) used to leave its holds open until the hourly reconcile. Only
+      // SHIPPED or DELIVERED (not PARTIALLY_SHIPPED) takes — partials stay held until the order
+      // completes, since the order-level status does not say which lines shipped. The take is capped at
+      // what the order still owes, so a repeated read never takes twice.
+      const shippedRead = status === 'SHIPPED' || status === 'DELIVERED'
 
       const order = await tx.order.upsert({
         where: {
@@ -846,7 +845,7 @@ export class AmazonOrdersService {
           channelConnectionId: accountId,
         },
       })
-      return { order, created: existing == null, newlyCancelled, newlyShipped, previousStatus: existing?.status ?? null }
+      return { order, created: existing == null, newlyCancelled, shippedRead, previousStatus: existing?.status ?? null }
     }, { isolationLevel: 'ReadCommitted', maxWait: 5_000, timeout: 30_000 })
     // CX A0 — after the state transaction: the link is its own compare-and-set on the global client,
     // which inside the transaction would wait on the row lock that transaction holds.
@@ -972,7 +971,7 @@ export class AmazonOrdersService {
         orderId: order.id,
         rawAmazonOrderId: raw.AmazonOrderId,
         items: createdItems,
-        newlyShipped,
+        shippedRead,
         summary,
         accountId,
         marketplace,
@@ -1023,8 +1022,8 @@ export class AmazonOrdersService {
    * S.2 — FBM reserve-then-consume lifecycle. Tries to reserve on every
    * read that reaches it (idempotent: an open reservation for this
    * orderId+productId is reused, units already consumed are never held
-   * again). If the order has just transitioned to SHIPPED,
-   * consume every open reservation for the order.
+   * again). On every read where Amazon says SHIPPED or DELIVERED,
+   * consume the order's open warehouse holds (K2).
    *
    * Insufficient-stock errors are logged + counted but never throw —
    * Amazon already accepted the order; we can't refuse it. Operator
@@ -1034,7 +1033,8 @@ export class AmazonOrdersService {
     orderId: string
     rawAmazonOrderId: string
     items: Array<{ productId: string | null; quantity: number; sku: string }>
-    newlyShipped: boolean
+    /** K2 — Amazon says SHIPPED or DELIVERED: take the order's open warehouse holds (every such read). */
+    shippedRead: boolean
     summary: SyncSummary
     /** Step 2 — the account and market of the order: its holds follow that market's "Sells from" list. */
     accountId?: string
@@ -1137,15 +1137,19 @@ export class AmazonOrdersService {
       }
     })()
 
-    if (args.newlyShipped) {
+    // K2 (G8) — on every "shipped" read, not only the first: idempotent (no open hold, nothing to do) and
+    // capped by owedToOrder, so a re-read takes exactly once. Warehouse side only: an FBA hold (MCF) is
+    // Amazon's to settle (amazon-mcf.service), never this FBM read's.
+    if (args.shippedRead) {
       try {
         const consumed = await consumeOpenOrder({
           orderId: args.orderId,
           actor: 'amazon-orders-sync',
+          side: 'warehouse',
         })
         args.summary.fbmReservationsConsumed += consumed
         if (consumed > 0) {
-          logger.info('amazon-orders: FBM SHIPPED transition consumed reservations', {
+          logger.info('amazon-orders: FBM shipped read consumed reservations', {
             orderId: args.orderId,
             rawAmazonOrderId: args.rawAmazonOrderId,
             consumed,
