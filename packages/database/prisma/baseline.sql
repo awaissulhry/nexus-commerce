@@ -2853,6 +2853,8 @@ CREATE TABLE "Order" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
+    "shipSnoozedUntil" TIMESTAMP(3),
+    "shipSnoozedBy" TEXT,
     "channelConnectionId" TEXT,
 
     CONSTRAINT "Order_pkey" PRIMARY KEY ("id")
@@ -4835,6 +4837,7 @@ CREATE TABLE "Shipment" (
     "heldReason" TEXT,
     "notes" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
+    "splitFromShipmentId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
@@ -13234,6 +13237,9 @@ CREATE INDEX "Order_fiscalKind_idx" ON "Order"("fiscalKind");
 CREATE INDEX "Order_status_deletedAt_idx" ON "Order"("status", "deletedAt");
 
 -- CreateIndex
+CREATE INDEX "Order_shipSnoozedUntil_idx" ON "Order"("shipSnoozedUntil");
+
+-- CreateIndex
 CREATE INDEX "Order_workspaceId_idx" ON "Order"("workspaceId");
 
 -- CreateIndex
@@ -14366,6 +14372,9 @@ CREATE INDEX "Shipment_trackingNumber_idx" ON "Shipment"("trackingNumber");
 
 -- CreateIndex
 CREATE INDEX "Shipment_createdAt_idx" ON "Shipment"("createdAt");
+
+-- CreateIndex
+CREATE INDEX "Shipment_splitFromShipmentId_idx" ON "Shipment"("splitFromShipmentId");
 
 -- CreateIndex
 CREATE INDEX "Shipment_status_deletedAt_idx" ON "Shipment"("status", "deletedAt");
@@ -18296,6 +18305,9 @@ ALTER TABLE "CarrierAccount" ADD CONSTRAINT "CarrierAccount_carrierId_fkey" FORE
 
 -- AddForeignKey
 ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_splitFromShipmentId_fkey" FOREIGN KEY ("splitFromShipmentId") REFERENCES "Shipment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_warehouseId_fkey" FOREIGN KEY ("warehouseId") REFERENCES "Warehouse"("id") ON DELETE SET NULL ON UPDATE CASCADE;
