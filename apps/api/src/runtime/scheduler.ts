@@ -87,6 +87,7 @@ import { startCarrierServiceSyncCron } from "../jobs/carrier-service-sync.job.js
 import { startPickupDispatchCron } from "../jobs/pickup-dispatch.job.js";
 import { startCarrierMetricsCron } from "../jobs/carrier-metrics.job.js";
 import { startOutboundLateRiskCron } from "../jobs/outbound-late-risk.job.js";
+import { startLabelPurchaseReconcileCron } from "../jobs/label-purchase-reconcile.job.js";
 import { startSavedViewAlertsCron } from "../jobs/saved-view-alerts.job.js";
 import { startSyncDriftDetectionCron } from "../jobs/sync-drift-detection.job.js";
 import { startStockPushHealCron } from "../jobs/stock-push-heal.job.js";
@@ -669,6 +670,13 @@ export async function startScheduler(): Promise<void> {
   // pager hooks. Default-ON; opt out via
   // NEXUS_ENABLE_OUTBOUND_LATE_RISK_CRON=0.
   startOutboundLateRiskCron();
+
+  // Outbound T11 (G12) — label purchase reconcile. Every 10 minutes, a label
+  // claim older than 15 minutes with no label (a lost carrier answer) is checked
+  // with the carrier by its attempt id: found → recorded, never bought again;
+  // none → cleared; Buy Shipping (cannot be searched) → cleared + a notice.
+  // Default-ON; opt out via NEXUS_ENABLE_LABEL_RECONCILE_CRON=0.
+  startLabelPurchaseReconcileCron();
 
   // H.8 — saved-view alerts cron. Every 5 minutes, evaluate every
   // active SavedViewAlert against its filter and fire an in-app
