@@ -25,15 +25,19 @@
  */
 
 import prisma from '../../db.js'
+import { channelCarrierName, resolveTrackingCarrierKey, type ChannelCarrier } from '@nexus/shared/tracking-carriers'
+import { shipmentChannelCarrier } from '../fulfillment/tracking-carrier.js'
 
 // ── Public types ──────────────────────────────────────────────────────
 export interface ShippingConfirmationInput {
   amazonOrderId: string
-  // Amazon-recognized carrier code. We map our Sendcloud carrier code
-  // through CARRIER_MAP below; if no mapping, we fall back to "Other"
-  // and pass the carrier_name through.
+  // Our Shipment.carrierCode (SENDCLOUD / MANUAL / AMAZON_BUY_SHIPPING) or a carrier name. Used only when `carrier`
+  // is absent: mapped through the tracking-carrier registry, else "Other" (the pre-T8 behaviour).
   carrierCode: string
   carrierName?: string | null
+  // T8 — the real carrier from the registry (Shipment.trackingCarrier): a listed Amazon CarrierCode, or free text
+  // sent as <CarrierName>.
+  carrier?: ChannelCarrier | null
   trackingNumber: string
   shippedAt: Date
   shippingMethod?: string | null
@@ -64,24 +68,21 @@ export class AmazonPushbackError extends Error {
   }
 }
 
-// Amazon-recognized carrier codes (subset). Sendcloud's carrier codes
-// map through here when we push the confirmation. Anything not in the
-// map ships under "Other" with carrier_name=our internal code.
-const CARRIER_MAP: Record<string, string> = {
-  BRT: 'BRT', // Amazon recognizes BRT explicitly
-  POSTE: 'Poste Italiane',
-  GLS: 'GLS',
-  SDA: 'SDA',
-  TNT: 'TNT',
-  DHL: 'DHL',
-  UPS: 'UPS',
-  FEDEX: 'FedEx',
-  DPD: 'DPD',
-  CHRONOPOST: 'Chronopost',
-  // Sendcloud-aggregated carriers — Amazon doesn't recognize "Sendcloud"
-  // as a carrier, so we surface the underlying carrier when we know it,
-  // else fall to "Other".
-  SENDCLOUD: 'Other',
+/**
+ * T8 — the carrier elements of FulfillmentData (an xsd:sequence in OrderFulfillment.xsd; CarrierCode is required since
+ * 2021). A carrier on Amazon's list: <CarrierCode> alone, the exact (case-sensitive) enumeration value. Any other
+ * carrier: <CarrierCode>Other</CarrierCode> followed by <CarrierName>. Never CarrierName alone. Nothing known →
+ * <CarrierCode>Other</CarrierCode>, as before T8.
+ */
+function carrierXml(input: ShippingConfirmationInput): string {
+  const carrier = input.carrier
+    ?? channelCarrierName('AMAZON', resolveTrackingCarrierKey(input.carrierCode))
+    ?? (input.carrierName ? channelCarrierName('AMAZON', input.carrierName) : null)
+  if (!carrier) return `<CarrierCode>Other</CarrierCode>`
+  if (carrier.name === 'Other') {
+    return `<CarrierCode>Other</CarrierCode>${carrier.carrierName ? `\n        <CarrierName>${escapeXml(carrier.carrierName)}</CarrierName>` : ''}`
+  }
+  return `<CarrierCode>${escapeXml(carrier.name)}</CarrierCode>`
 }
 
 function isReal(): boolean {
@@ -93,7 +94,6 @@ function isReal(): boolean {
  * UTF-8 XML; we keep it minimal and strict-schema.
  */
 function buildFeedXml(input: ShippingConfirmationInput, merchantToken: string): string {
-  const carrierName = CARRIER_MAP[input.carrierCode.toUpperCase()] ?? input.carrierName ?? 'Other'
   const shippedAt = input.shippedAt.toISOString()
   const itemsXml = input.items?.length
     ? input.items.map((it) => `
@@ -115,7 +115,7 @@ function buildFeedXml(input: ShippingConfirmationInput, merchantToken: string): 
       <AmazonOrderID>${escapeXml(input.amazonOrderId)}</AmazonOrderID>
       <FulfillmentDate>${shippedAt}</FulfillmentDate>
       <FulfillmentData>
-        <CarrierCode>${escapeXml(carrierName)}</CarrierCode>
+        ${carrierXml(input)}
         ${input.shippingMethod ? `<ShippingMethod>${escapeXml(input.shippingMethod)}</ShippingMethod>` : ''}
         <ShipperTrackingNumber>${escapeXml(input.trackingNumber)}</ShipperTrackingNumber>
       </FulfillmentData>${itemsXml}
@@ -223,10 +223,11 @@ export async function buildConfirmationInputForShipment(
   return {
     amazonOrderId: shipment.order.channelOrderId,
     carrierCode: shipment.carrierCode,
+    carrier: shipmentChannelCarrier('AMAZON', shipment),
     trackingNumber: shipment.trackingNumber,
     shippedAt: shipment.shippedAt,
     shippingMethod: shipment.serviceName ?? null,
   }
 }
 
-export const __test = { isReal, buildFeedXml, escapeXml, CARRIER_MAP }
+export const __test = { isReal, buildFeedXml, escapeXml, carrierXml }
