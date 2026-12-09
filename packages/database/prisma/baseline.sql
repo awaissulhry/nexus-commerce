@@ -69,7 +69,7 @@ CREATE TYPE "ImageScope" AS ENUM ('GLOBAL', 'PLATFORM', 'MARKETPLACE');
 CREATE TYPE "ImageRole" AS ENUM ('MAIN', 'GALLERY', 'INFOGRAPHIC', 'LIFESTYLE', 'SIZE_CHART', 'SWATCH');
 
 -- CreateEnum
-CREATE TYPE "StockMovementReason" AS ENUM ('ORDER_PLACED', 'ORDER_CANCELLED', 'ORDER_REFUNDED', 'RETURN_RECEIVED', 'RETURN_RESTOCKED', 'INBOUND_RECEIVED', 'SUPPLIER_DELIVERY', 'MANUFACTURING_OUTPUT', 'FBA_TRANSFER_OUT', 'FBA_TRANSFER_IN', 'MANUAL_ADJUSTMENT', 'INVENTORY_COUNT', 'WRITE_OFF', 'RESERVATION_RELEASED', 'SYNC_RECONCILIATION', 'RESERVATION_CREATED', 'RESERVATION_CONSUMED', 'TRANSFER_OUT', 'TRANSFER_IN', 'PARENT_PRODUCT_CLEANUP', 'STOCKLEVEL_BACKFILL', 'CHANNEL_STOCK_RECONCILIATION');
+CREATE TYPE "StockMovementReason" AS ENUM ('ORDER_PLACED', 'ORDER_CANCELLED', 'ORDER_REFUNDED', 'RETURN_RECEIVED', 'RETURN_RESTOCKED', 'INBOUND_RECEIVED', 'SUPPLIER_DELIVERY', 'MANUFACTURING_OUTPUT', 'FBA_TRANSFER_OUT', 'FBA_TRANSFER_IN', 'MANUAL_ADJUSTMENT', 'INVENTORY_COUNT', 'WRITE_OFF', 'RESERVATION_RELEASED', 'SYNC_RECONCILIATION', 'RESERVATION_CREATED', 'RESERVATION_CONSUMED', 'TRANSFER_OUT', 'TRANSFER_IN', 'PARENT_PRODUCT_CLEANUP', 'STOCKLEVEL_BACKFILL', 'CHANNEL_STOCK_RECONCILIATION', 'TRANSIT_LOST');
 
 -- CreateEnum
 CREATE TYPE "ShipmentStatusFBM" AS ENUM ('DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED', 'LABEL_PRINTED', 'SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED', 'RETURNED', 'ON_HOLD');
@@ -97,6 +97,9 @@ CREATE TYPE "CarrierCode" AS ENUM ('SENDCLOUD', 'AMAZON_BUY_SHIPPING', 'MANUAL')
 
 -- CreateEnum
 CREATE TYPE "ReplenishmentUrgency" AS ENUM ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW');
+
+-- CreateEnum
+CREATE TYPE "StockTransferStatus" AS ENUM ('DRAFT', 'READY', 'IN_TRANSIT', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED');
 
 -- CreateEnum
 CREATE TYPE "TrackingMessageStatus" AS ENUM ('PENDING', 'IN_FLIGHT', 'SUCCESS', 'FAILED', 'DEAD_LETTER');
@@ -4391,6 +4394,45 @@ CREATE TABLE "StockLevel" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "StockLevel_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "StockTransfer" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "number" TEXT NOT NULL,
+    "reference" TEXT,
+    "sourceLocationId" TEXT NOT NULL,
+    "destinationLocationId" TEXT NOT NULL,
+    "status" "StockTransferStatus" NOT NULL DEFAULT 'DRAFT',
+    "notes" TEXT,
+    "createdBy" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "readyAt" TIMESTAMP(3),
+    "shippedAt" TIMESTAMP(3),
+    "receivedAt" TIMESTAMP(3),
+    "closedAt" TIMESTAMP(3),
+    "cancelledAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "StockTransfer_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "StockTransferLine" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "transferId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "quantity" INTEGER NOT NULL,
+    "quantityShipped" INTEGER NOT NULL DEFAULT 0,
+    "quantityReceived" INTEGER NOT NULL DEFAULT 0,
+    "quantityLost" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "StockTransferLine_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -14100,6 +14142,30 @@ CREATE INDEX "StockLevel_workspaceId_idx" ON "StockLevel"("workspaceId");
 CREATE UNIQUE INDEX "StockLevel_locationId_productId_variationId_key" ON "StockLevel"("workspaceId", "locationId", "productId", "variationId");
 
 -- CreateIndex
+CREATE INDEX "StockTransfer_workspaceId_status_idx" ON "StockTransfer"("workspaceId", "status");
+
+-- CreateIndex
+CREATE INDEX "StockTransfer_sourceLocationId_idx" ON "StockTransfer"("sourceLocationId");
+
+-- CreateIndex
+CREATE INDEX "StockTransfer_destinationLocationId_idx" ON "StockTransfer"("destinationLocationId");
+
+-- CreateIndex
+CREATE INDEX "StockTransfer_workspaceId_idx" ON "StockTransfer"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "StockTransfer_workspace_number_key" ON "StockTransfer"("workspaceId", "number");
+
+-- CreateIndex
+CREATE INDEX "StockTransferLine_transferId_idx" ON "StockTransferLine"("transferId");
+
+-- CreateIndex
+CREATE INDEX "StockTransferLine_productId_idx" ON "StockTransferLine"("productId");
+
+-- CreateIndex
+CREATE INDEX "StockTransferLine_workspaceId_idx" ON "StockTransferLine"("workspaceId");
+
+-- CreateIndex
 CREATE INDEX "StockReservation_stockLevelId_idx" ON "StockReservation"("stockLevelId");
 
 -- CreateIndex
@@ -18211,6 +18277,18 @@ ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_productId_fkey" FOREIGN KEY 
 
 -- AddForeignKey
 ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_variationId_fkey" FOREIGN KEY ("variationId") REFERENCES "ProductVariation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "StockTransfer" ADD CONSTRAINT "StockTransfer_sourceLocationId_fkey" FOREIGN KEY ("sourceLocationId") REFERENCES "StockLocation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "StockTransfer" ADD CONSTRAINT "StockTransfer_destinationLocationId_fkey" FOREIGN KEY ("destinationLocationId") REFERENCES "StockLocation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "StockTransferLine" ADD CONSTRAINT "StockTransferLine_transferId_fkey" FOREIGN KEY ("transferId") REFERENCES "StockTransfer"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "StockTransferLine" ADD CONSTRAINT "StockTransferLine_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "StockReservation" ADD CONSTRAINT "StockReservation_stockLevelId_fkey" FOREIGN KEY ("stockLevelId") REFERENCES "StockLevel"("id") ON DELETE CASCADE ON UPDATE CASCADE;

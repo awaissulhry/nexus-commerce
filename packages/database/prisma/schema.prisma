@@ -365,6 +365,7 @@ model Product {
   orderItems                OrderItem[] // Phase 2: Orders & Financials
   outboundSyncQueue         OutboundSyncQueue[] // Phase 8: Outbound Sync Engine
   stockLevels               StockLevel[] // H.1: per-location stock ledger
+  stockTransferLines        StockTransferLine[] // Stock W2-2: lines of transfers between own warehouses
   fbaInventoryDetails       FbaInventoryDetail[] // S.25: per-FC FBA snapshot
   lots                      Lot[] // L.1: lot tracking for recall traceability
   serials                   SerialNumber[] // SR.1: per-unit serial tracking
@@ -9718,6 +9719,8 @@ enum StockMovementReason {
   // adjustment). Operator confirmed → local StockLevel snaps to
   // channel value via this reason; drift is auditable.
   CHANNEL_STOCK_RECONCILIATION
+  // Stock W2-2 — units a transfer shipped that never arrived; closing the transfer writes them off.
+  TRANSIT_LOST
 }
 
 enum ShipmentStatusFBM {
@@ -9909,6 +9912,9 @@ model StockLocation {
   stockoutEvents StockoutEvent[] // R.12
   cycleCounts    CycleCount[]
   costLayers     StockCostLayer[] // S.20
+  // Stock W2-2 — transfers between own warehouses.
+  transfersOut   StockTransfer[]  @relation("StockTransferSource")
+  transfersIn    StockTransfer[]  @relation("StockTransferDestination")
 
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
@@ -9967,6 +9973,80 @@ model StockLevel {
   @@index([locationId])
   @@index([quantity])
   @@index([syncStatus])
+  @@index([workspaceId])
+}
+
+// Stock W2-2 (docs/fulfillment-redesign/stock/plan.md §4) — a transfer of units between two of the
+// business's own warehouses: DRAFT → READY (held at the source) → IN_TRANSIT (out at the source) →
+// PARTLY_RECEIVED / RECEIVED (in at the destination) → CLOSED (rest back, or lost = TRANSIT_LOST);
+// CANCELLED before shipping. Units in transit are held ON THE LINE (shipped − received − lost),
+// never as a fake location: a location would look sellable to every reader that sums locations.
+enum StockTransferStatus {
+  DRAFT
+  READY
+  IN_TRANSIT
+  PARTLY_RECEIVED
+  RECEIVED
+  CLOSED
+  CANCELLED
+}
+
+model StockTransfer {
+  // Business ownership comes from verified database context.
+  workspaceId           String              @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                    String              @id @default(cuid())
+  /// The business's own transfer number (e.g. TR-000123), unique per business.
+  number                String
+  /// Optional outside reference (carrier, pallet, note from the other site).
+  reference             String?
+  sourceLocationId      String
+  destinationLocationId String
+  status                StockTransferStatus @default(DRAFT)
+  notes                 String?
+  createdBy             String? // userId or "system"
+  /// Compare-and-set: every state change bumps it under `WHERE version = <seen>`.
+  version               Int                 @default(1)
+
+  readyAt     DateTime?
+  shippedAt   DateTime?
+  receivedAt  DateTime?
+  closedAt    DateTime?
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  sourceLocation      StockLocation       @relation("StockTransferSource", fields: [sourceLocationId], references: [id])
+  destinationLocation StockLocation       @relation("StockTransferDestination", fields: [destinationLocationId], references: [id])
+  lines               StockTransferLine[]
+
+  @@unique([workspaceId, number], name: "workspace_number", map: "StockTransfer_workspace_number_key")
+  @@index([workspaceId, status])
+  @@index([sourceLocationId])
+  @@index([destinationLocationId])
+  @@index([workspaceId])
+}
+
+// One product on a transfer. In transit = quantityShipped − quantityReceived − quantityLost.
+model StockTransferLine {
+  // Business ownership comes from verified database context.
+  workspaceId      String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id               String   @id @default(cuid())
+  transferId       String
+  productId        String
+  /// Units asked for.
+  quantity         Int
+  quantityShipped  Int      @default(0)
+  quantityReceived Int      @default(0)
+  /// Units written off as lost in transit (TRANSIT_LOST) when the transfer closed.
+  quantityLost     Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product  Product       @relation(fields: [productId], references: [id])
+
+  @@index([transferId])
+  @@index([productId])
   @@index([workspaceId])
 }
 
