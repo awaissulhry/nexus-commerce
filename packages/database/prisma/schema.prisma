@@ -303,28 +303,28 @@ model Product {
 
   // ── PHASE 31: PIM Master Catalog Fields ──────────────────────────
   // True master entity flag (vs. isMasterProduct which is legacy)
-  isMaster          Boolean   @default(false)
+  isMaster            Boolean   @default(false)
   // Internal master SKU (separate from channel SKUs)
-  masterSku         String?
+  masterSku           String?
   // Variation axes for master products: ["Color", "Size", "BodyType"]
-  variationAxes     String[]  @default([])
+  variationAxes       String[]  @default([])
   /// VTR step 1 (docs/variation-theme/STEP1-PLAN.md) — the family's axes as dictionary attribute CODES
   /// (CustomAttribute.code, never renamed), in order. `variationAxes` stays as the label mirror; both are written
   /// only by services/pim/family-variations.service.ts. Empty = not yet moved to the dictionary.
-  variationAxisCodes  String[] @default([])
+  variationAxisCodes  String[]  @default([])
   /// VTR step 1 — a per-family value order: attribute code → option codes. NULL = the dictionary's shared order
   /// (AttributeOption.sortOrder). Per-channel orders stay on the listing.
   variationValueOrder Json?
   // Channels this master is currently linked to (resolved listings)
-  linkedToChannels  String[]  @default([])
+  linkedToChannels    String[]  @default([])
   // Where this product came from
-  importSource      String? // "AMAZON_AUTO_IMPORT" | "MANUAL" | "CSV_UPLOAD"
-  importedAt        DateTime?
+  importSource        String? // "AMAZON_AUTO_IMPORT" | "MANUAL" | "CSV_UPLOAD"
+  importedAt          DateTime?
   // Review workflow state
-  reviewStatus      String? // "PENDING_REVIEW" | "APPROVED" | "MERGED"
+  reviewStatus        String? // "PENDING_REVIEW" | "APPROVED" | "MERGED"
   // For child products: per-variant attribute values
   // Example: {"Color": "Black", "Size": "M", "BodyType": "Men"}
-  variantAttributes Json?
+  variantAttributes   Json?
 
   // IM.1 — Image axis preference for the images tab matrix view.
   // Persisted per product so the operator doesn't re-select each visit.
@@ -452,12 +452,12 @@ model Product {
   updatedAt DateTime @updatedAt
 
   /// PES.6 wave-4 — operator-authored per-cell formulas.
-  cellFormulas      CellFormula[]
+  cellFormulas          CellFormula[]
   /// AE.2 — assortments this product is a member of (source profile only).
-  assortmentMembers AssortmentMember[]
+  assortmentMembers     AssortmentMember[]
   /// Shared stock — this product (in a borrower business) sells from another business's pool.
-  stockPoolLinks    StockPoolLink[]
-  stockPoolTasks    StockPoolTask[]
+  stockPoolLinks        StockPoolLink[]
+  stockPoolTasks        StockPoolTask[]
   /// Shopify colour products of this family (one per value of its split axis, per store).
   shopifyColourProducts ShopifyColourProduct[]
   shopifyColourSyncs    ShopifyColourSync[]
@@ -685,22 +685,22 @@ model CustomAttribute {
   groupId String
   group   AttributeGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
 
-  type         String // text | textarea | number | boolean | select | multiselect | date | reference | asset
-  validation   Json? // { minLength?, maxLength?, min?, max?, step?, unit?, pattern? }
-  defaultValue Json?
-  localizable  Boolean @default(false)
-  scope        String  @default("global") // 'global' | 'per_variant'
-  sortOrder    Int     @default(0)
+  type              String // text | textarea | number | boolean | select | multiselect | date | reference | asset
+  validation        Json? // { minLength?, maxLength?, min?, max?, step?, unit?, pattern? }
+  defaultValue      Json?
+  localizable       Boolean   @default(false)
+  scope             String    @default("global") // 'global' | 'per_variant'
+  sortOrder         Int       @default(0)
   /// P3 (docs/attributes/PLAN.md §4.1) — the concept this attribute IS (`@nexus/shared/attribute-concepts`), e.g.
   /// 'color'. Channel fields bound to the concept link to this attribute with no mapping setup. At most one attribute
   /// per concept per business; NULL = a business-only attribute with no standard meaning.
-  semanticKey  String?
+  semanticKey       String?
   /// P3b S3 (docs/attributes/PLAN.md §10.9) — WHERE the attribute belongs: 'shared' (the Shared scope) or 'channel'
   /// (only the channels in `placementChannels`). A label, not a data move: the value stays where it is, and a channel
   /// scope reads the same key. Not `scope`, which already means per-variant.
-  placement         String   @default("shared")
+  placement         String    @default("shared")
   /// Channel codes ('AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE') when `placement = 'channel'`; empty otherwise.
-  placementChannels String[] @default([])
+  placementChannels String[]  @default([])
   /// Archived = retired instead of deleted: hidden from new work, its values and links kept. NULL = active.
   archivedAt        DateTime?
 
@@ -733,7 +733,7 @@ model AttributeOption {
   label    String // 'Red', 'Leather'
   metadata Json? // { color: '#ff0000' } | { texturePath: '/...' }
 
-  sortOrder Int @default(0)
+  sortOrder  Int       @default(0)
   /// P3 — other spellings of this option ('Nero', 'Schwarz' for 'black'), used to MATCH values to channel lists.
   synonyms   String[]  @default([])
   /// P3 — a retired option: no longer offered, but values already saved with its code stay valid and readable.
@@ -1471,13 +1471,13 @@ model ProductVariation {
   pricingRules PricingRuleVariation[]
 
   // H.1: per-location stock ledger
-  stockLevels StockLevel[]
+  stockLevels        StockLevel[]
   // Stock W2-2: lines of transfers between own warehouses
   stockTransferLines StockTransferLine[]
   // L.1: lot tracking for recall traceability
-  lots        Lot[]
+  lots               Lot[]
   // SR.1: per-unit serial tracking
-  serials     SerialNumber[]
+  serials            SerialNumber[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1570,17 +1570,17 @@ model VariantChannelListing {
 // ── PHASE 9: Channel Listing (Platform-Specific Data) ──────────────────────
 
 model ChannelListing {
-  translations  ChannelListingTranslation[]
-  listingClaims ChannelListingClaim[]
+  translations          ChannelListingTranslation[]
+  listingClaims         ChannelListingClaim[]
   // MCP full control I6 — what a channel account holds, linked to this listing.
-  heldIds ChannelHeldId[]
+  heldIds               ChannelHeldId[]
   /// PLAN Step 3.5a (A-36) — what the channel holds that differs from us, for THIS listing (at most one: `listing_drift`).
-  channelDrifts ChannelDrift[]
+  channelDrifts         ChannelDrift[]
   /// Amazon fulfilment conversions (2026-10-07) — every FBA ⇄ FBM change Nexus sent Amazon for this listing, newest last.
   fulfilmentConversions FulfilmentConversion[]
   // Business ownership comes from verified database context.
-  workspaceId   String                      @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id            String                      @id @default(cuid())
+  workspaceId           String                      @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                    String                      @id @default(cuid())
 
   // ── Master Product Reference ────────────────────────────────────
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -1751,15 +1751,15 @@ model ChannelListing {
   // is the per-listing routing override (empty = all locations routed to
   // this listing's channel+market via StockLocation.servesMarketplaces) —
   // schema-dark until a real case wires it (proposal D4).
-  syncPaused               Boolean  @default(false)
+  syncPaused               Boolean   @default(false)
   /// Shared stock plan step 3 — an optional end for "Fixed number" (followMasterQuantity=false) and for
   /// "Paused" (syncPaused). At that time the listing goes back by itself (the end-time job), audited.
   /// The database clears an end time when its mode ends (listing-end-times.sql): it never outlives it.
   pinnedUntil              DateTime?
   pausedUntil              DateTime?
-  sourceLocationCodes      String[] @default([])
-  followMasterImages       Boolean  @default(true)
-  followMasterBulletPoints Boolean  @default(true)
+  sourceLocationCodes      String[]  @default([])
+  followMasterImages       Boolean   @default(true)
+  followMasterBulletPoints Boolean   @default(true)
 
   // ── PHASE 20: SSOT Master Data References ──────────────────────
   // Store master values for quick comparison and cascade logic
@@ -2621,11 +2621,11 @@ model ProductImage {
 
   // Images rebuild W4a — the Owner marked this row as the same picture as another row at another address (an Amazon
   // copy and ours): the Media library shows one card, the kept one. Null again when the kept photo is deleted.
-  sameAsImageId String?
-  sameAs        ProductImage?  @relation("ProductImageSameAs", fields: [sameAsImageId], references: [id], onDelete: SetNull)
-  sameAsCopies  ProductImage[] @relation("ProductImageSameAs")
+  sameAsImageId   String?
+  sameAs          ProductImage?  @relation("ProductImageSameAs", fields: [sameAsImageId], references: [id], onDelete: SetNull)
+  sameAsCopies    ProductImage[] @relation("ProductImageSameAs")
   // "Not the same" answers: the family photos this one only looks like. The Media page stops suggesting them.
-  distinctFromIds String[] @default([])
+  distinctFromIds String[]       @default([])
 
   /// IR.6 — Gemini Vision analysis results. Populated by
   /// POST /api/products/:id/images/:imageId/analyze. NULL until run.
@@ -2659,11 +2659,11 @@ model ProductImage {
   /// AND videos (+ future 3D/docs). Existing rows default to IMAGE so the
   /// whole image pipeline (matrix, mirror, bulk, cascade) is unaffected.
   /// 'IMAGE' | 'VIDEO' | 'MODEL3D' | 'DOC'
-  mediaType     String  @default("IMAGE")
+  mediaType      String  @default("IMAGE")
   /// MM.1 — Video poster / 3D thumbnail (Cloudinary so_0 frame for video).
-  posterUrl     String?
+  posterUrl      String?
   /// MM.1 — Video length in seconds (Cloudinary durationSeconds).
-  durationSec   Float?
+  durationSec    Float?
   /// MM.1 — Bidirectional link to the DAM DigitalAsset this media came from.
   sourceAssetId  String?
   /// Images rebuild §4.8 — the language of the text IN the photo: `zxx` no text, `mul` several, or a language code.
@@ -3205,32 +3205,32 @@ model Campaign {
   // AD.1 — Trading Desk fields. marketplace + externalCampaignId are
   // additive: null = legacy Phase-1 stub row; non-null = synced from
   // Amazon Ads API (or sandbox fixture). Existing rows keep working.
-  marketplace              String? // 'IT' | 'DE' | 'FR' | 'ES' | 'UK'
-  externalCampaignId       String? // Amazon-issued ID (campaignId in Ads API)
-  portfolioId              String? // Amazon Ads Portfolio grouping
+  marketplace                   String? // 'IT' | 'DE' | 'FR' | 'ES' | 'UK'
+  externalCampaignId            String? // Amazon-issued ID (campaignId in Ads API)
+  portfolioId                   String? // Amazon Ads Portfolio grouping
   // AD.2 — currency for dailyBudget. Defaults EUR; non-EUR marketplaces
   // (e.g. UK GBP) override at sync time from the Ads API profile.
-  dailyBudgetCurrency      String          @default("EUR")
-  biddingStrategy          BiddingStrategy @default(LEGACY_FOR_SALES)
+  dailyBudgetCurrency           String           @default("EUR")
+  biddingStrategy               BiddingStrategy  @default(LEGACY_FOR_SALES)
   // True Profit aggregates (computed by true-profit-rollup.service).
   // acos = spend / sales (Amazon's metric). roas = sales / spend.
   // trueProfit nets COGS + referral + FBA + storage + refunds.
   /// ACR.0.5 — nullable, and today ALWAYS null: measured 2026-08-05, no code path writes
   /// these two columns, so all 216 campaigns carried a hardcoded 0 that the console
   /// rendered as "True profit €0.00" — a claim, not a default. See ProductProfitDaily.
-  acos                     Decimal?        @db.Decimal(8, 4)
-  roas                     Decimal?        @db.Decimal(8, 4)
-  trueProfitCents          Int?            @db.Integer
-  trueProfitMarginPct      Decimal?        @db.Decimal(8, 4)
+  acos                          Decimal?         @db.Decimal(8, 4)
+  roas                          Decimal?         @db.Decimal(8, 4)
+  trueProfitCents               Int?             @db.Integer
+  trueProfitMarginPct           Decimal?         @db.Decimal(8, 4)
   // NP — set while the campaign is bid-suppressed (no-pause: bids at the floor
   // instead of status=PAUSED). Fast "is suppressed" flag + when it started.
-  bidsSuppressedAt         DateTime?
+  bidsSuppressedAt              DateTime?
   // MB.1 — WHICH floor the campaign is currently suppressed at. Before this, the floor
   // was one module constant (2¢) so "already suppressed" implied "suppressed at the right
   // value" and re-flooring was a no-op. With a per-target floor, two Min-bid windows can
   // want different floors back-to-back, and this is how the engine notices. null on rows
   // suppressed before MB.1 → read as the legacy 2¢.
-  bidsSuppressedFloorCents Int?
+  bidsSuppressedFloorCents      Int?
   // ADX A3 — WHICH engine suppressed this campaign, as the actor string that did it.
   // Several engines share `bidsSuppressedAt` (rank Min-bid windows, dayparting, the retail
   // guard, budget stop-over-spend) and none could tell its own suppressions from another's.
@@ -3238,7 +3238,7 @@ model Campaign {
   // without this it lifts the rank engine's Min-bid dayparting suppressions — 33 campaigns
   // were in exactly that state when this was found. null means "suppressed before this
   // column existed, owner unknown", which every engine must read as NOT MINE.
-  bidsSuppressedBy         String?
+  bidsSuppressedBy              String?
   /// ONE BRAIN AB-2 — the stop recipe's memory on a campaign the bid brain owns, beside the keywords'
   /// `suppressedFromBidCents`: the placement % live (Campaign.dynamicBidding.placementBidding) when a stop or a Min-bid
   /// hour set every lane to 0 %, and what the lanes come back to when it ends (the hourly plan's own lanes over it).
@@ -3250,14 +3250,14 @@ model Campaign {
   /// AX2.2 — WRITE truth: when we last pushed to Amazon and how it went.
   /// Stamped by ads-sync.worker. Never stamped by a read, so a successful
   /// settings read can't mask a failed bid write.
-  lastSyncedAt             DateTime?
-  lastSyncStatus           AdSyncStatus?
-  lastSyncError            String?
+  lastSyncedAt                  DateTime?
+  lastSyncStatus                AdSyncStatus?
+  lastSyncError                 String?
   /// AX2.2 — READ freshness: when the 20-minute settings sync last actually
   /// observed this campaign on Amazon. Distinct from lastSyncedAt, which the
   /// console previously displayed as "last synced" while it really meant
   /// "last written" (observed spread: ES 5m, DE/FR ~2h, one IT campaign 34d).
-  settingsSyncedAt         DateTime?
+  settingsSyncedAt              DateTime?
 
   // ── Phase 2: v1 unified API additions ─────────────────────────────────
   // adProduct is the v1 discriminator. The legacy `type` enum stays for
@@ -3407,15 +3407,15 @@ model Campaign {
 // bid + targeting mode; child targets carry per-keyword overrides.
 model AdGroup {
   // Business ownership comes from verified database context.
-  workspaceId            String         @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id                     String         @id @default(cuid())
-  campaignId             String
-  campaign               Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  externalAdGroupId      String?
-  name                   String
-  defaultBidCents        Int            @default(50)
-  suppressedFromBidCents Int? // NP — default bid before no-pause suppression; restored on resume
-  baseBidFromCents       Int? // BL — default bid before a base-bid deltaPct mod; the STABLE baseline (no compounding); reverted when the directive clears
+  workspaceId              String         @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                       String         @id @default(cuid())
+  campaignId               String
+  campaign                 Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  externalAdGroupId        String?
+  name                     String
+  defaultBidCents          Int            @default(50)
+  suppressedFromBidCents   Int? // NP — default bid before no-pause suppression; restored on resume
+  baseBidFromCents         Int? // BL — default bid before a base-bid deltaPct mod; the STABLE baseline (no compounding); reverted when the directive clears
   // ADS AUTONOMY W1-6b — an ad group floored ON ITS OWN (a product over its own monthly cap): the ad-group twin of the
   // campaign's three floor columns — since when, at which floor, and WHICH engine (the actor that floored it). Its
   // default bid and targets remember their bids in `suppressedFromBidCents`, as under a campaign floor. A campaign's
@@ -3424,17 +3424,17 @@ model AdGroup {
   bidsSuppressedAt         DateTime?
   bidsSuppressedFloorCents Int?
   bidsSuppressedBy         String?
-  status                 CampaignStatus @default(ENABLED)
-  targetingType          String         @default("MANUAL") // AUTO | MANUAL
-  impressions            Int            @default(0)
-  clicks                 Int            @default(0)
-  spendCents             Int            @default(0)
-  salesCents             Int            @default(0)
-  lastSyncedAt           DateTime?
-  lastSyncStatus         AdSyncStatus?
-  lastSyncError          String?
-  createdAt              DateTime       @default(now())
-  updatedAt              DateTime       @updatedAt
+  status                   CampaignStatus @default(ENABLED)
+  targetingType            String         @default("MANUAL") // AUTO | MANUAL
+  impressions              Int            @default(0)
+  clicks                   Int            @default(0)
+  spendCents               Int            @default(0)
+  salesCents               Int            @default(0)
+  lastSyncedAt             DateTime?
+  lastSyncStatus           AdSyncStatus?
+  lastSyncError            String?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
 
   // ── Phase 2: v1 unified API additions ─────────────────────────────────
   bidStrategyJson Json?
@@ -4154,31 +4154,31 @@ model AmazonAdsSdPurchasedProduct {
 /// CAMPAIGN grain only (about 20 live campaigns): keyword grain would cost rows for no extra signal. Kept 120 days.
 model AdsDailyVintage {
   // Business ownership comes from verified database context.
-  workspaceId  String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id           String   @id @default(cuid())
-  profileId    String
-  marketplace  String
-  adProduct    String
-  entityType   String
+  workspaceId   String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String   @id @default(cuid())
+  profileId     String
+  marketplace   String
+  adProduct     String
+  entityType    String
   /// Amazon's campaign id.
-  entityId     String
-  date         DateTime @db.Date
+  entityId      String
+  date          DateTime @db.Date
   /// When the numbers were asked of Amazon (the report job's createdAt; for `stored`, the old copy's report time).
-  pulledAt     DateTime
-  ageDays      Int
-  source       String   @default("pull")
+  pulledAt      DateTime
+  ageDays       Int
+  source        String   @default("pull")
   /// AmazonAdsReportJob.id of the pull (null when unknown).
-  reportRunId  String?
-  impressions  Int
-  clicks       Int
-  costMicros   BigInt
-  sales1dCents Int?
-  sales7dCents Int?
+  reportRunId   String?
+  impressions   Int
+  clicks        Int
+  costMicros    BigInt
+  sales1dCents  Int?
+  sales7dCents  Int?
   sales14dCents Int?
-  orders1d     Int?
-  orders7d     Int?
-  orders14d    Int?
-  createdAt    DateTime @default(now())
+  orders1d      Int?
+  orders7d      Int?
+  orders14d     Int?
+  createdAt     DateTime @default(now())
 
   @@unique([workspaceId, profileId, adProduct, entityType, entityId, date, pulledAt], name: "vintage_pull", map: "AdsDailyVintage_pull_key")
   @@index([marketplace, date])
@@ -4193,8 +4193,8 @@ model AdsDailyVintage {
 /// `bid-brain` read tool (view calibration). Nothing else writes it.
 model AdsLagCurve {
   // Business ownership comes from verified database context.
-  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id          String   @id @default(cuid())
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
 
   /// Short market code ('IT', 'DE').
   marketplace String
@@ -4214,8 +4214,8 @@ model AdsLagCurve {
   calibration Json?
   fittedAt    DateTime
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([workspaceId, marketplace, adProduct, scopeId], name: "lag_curve_scope", map: "AdsLagCurve_scope_key")
   @@index([workspaceId])
@@ -4273,37 +4273,37 @@ model AmazonAdsHourlyPerformance {
 /// Rows are bounded (a row-count guard refuses new rows above NEXUS_AMS_GRAIN_MAX_ROWS_PER_DAY a data day) and kept 90 days.
 model AmazonAdsHourlyPlacement {
   // Business ownership comes from verified database context.
-  workspaceId    String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id             String    @id @default(cuid())
+  workspaceId  String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String   @id @default(cuid())
   /// The record's advertiser / profile id, as the stream named it (null when it named none).
-  profileId      String?
+  profileId    String?
   /// Short market code ('IT'), null when the record named no marketplace.
-  marketplace    String?
+  marketplace  String?
   /// Amazon's campaign id.
-  campaignId     String
+  campaignId   String
   /// Amazon's ad group id.
-  adGroupId      String
-  placement      String
-  date           DateTime  @db.Date
+  adGroupId    String
+  placement    String
+  date         DateTime @db.Date
   /// 0-23, UTC.
-  hour           Int
-  currencyCode   String?
+  hour         Int
+  currencyCode String?
 
-  impressions    Int       @default(0)
-  clicks         Int       @default(0)
-  costMicros     BigInt    @default(0)
-  orders1d       Int       @default(0)
-  orders7d       Int       @default(0)
-  units1d        Int       @default(0)
-  units7d        Int       @default(0)
-  sales1dCents   Int       @default(0)
-  sales7dCents   Int       @default(0)
+  impressions  Int    @default(0)
+  clicks       Int    @default(0)
+  costMicros   BigInt @default(0)
+  orders1d     Int    @default(0)
+  orders7d     Int    @default(0)
+  units1d      Int    @default(0)
+  units7d      Int    @default(0)
+  sales1dCents Int    @default(0)
+  sales7dCents Int    @default(0)
 
-  appliedKeys    BigInt[]  @default([])
-  lateStart      Boolean   @default(false)
+  appliedKeys    BigInt[] @default([])
+  lateStart      Boolean  @default(false)
   firstArrivalAt DateTime
   lastArrivalAt  DateTime
-  createdAt      DateTime  @default(now())
+  createdAt      DateTime @default(now())
 
   @@unique([workspaceId, campaignId, adGroupId, placement, date, hour], name: "grain", map: "AmazonAdsHourlyPlacement_grain_key")
   @@index([workspaceId, date])
@@ -4318,26 +4318,26 @@ model AmazonAdsHourlyPlacement {
 /// grainId is AmazonAdsHourlyPlacement.id; `date` is that row's date (both are pruned together, 90 days).
 model AmazonAdsHourlyArrival {
   // Business ownership comes from verified database context.
-  workspaceId  String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id           String   @id @default(cuid())
-  grainId      String
-  date         DateTime @db.Date
-  kind         String
-  ageHours     Int
-  records      Int      @default(0)
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  grainId     String
+  date        DateTime @db.Date
+  kind        String
+  ageHours    Int
+  records     Int      @default(0)
 
-  impressions  Int      @default(0)
-  clicks       Int      @default(0)
-  costMicros   BigInt   @default(0)
-  orders1d     Int      @default(0)
-  orders7d     Int      @default(0)
-  units1d      Int      @default(0)
-  units7d      Int      @default(0)
-  sales1dCents Int      @default(0)
-  sales7dCents Int      @default(0)
+  impressions  Int    @default(0)
+  clicks       Int    @default(0)
+  costMicros   BigInt @default(0)
+  orders1d     Int    @default(0)
+  orders7d     Int    @default(0)
+  units1d      Int    @default(0)
+  units7d      Int    @default(0)
+  sales1dCents Int    @default(0)
+  sales7dCents Int    @default(0)
 
-  firstAt      DateTime
-  lastAt       DateTime
+  firstAt DateTime
+  lastAt  DateTime
 
   @@unique([workspaceId, grainId, kind, ageHours], name: "bucket", map: "AmazonAdsHourlyArrival_bucket_key")
   @@index([workspaceId, date])
@@ -5178,9 +5178,9 @@ model AccountSettings {
   /// Meta consent PR 2 (D8) — "Upload customer lists to Meta": when a person turned it on; null = off (the default).
   /// set-meta-audience-members adds or replaces a customer list's people (consenting Shopify buyers' hashed e-mails) only
   /// while it is on, and the gateway refuses those uploads while it is off.
-  metaCustomerListsOnAt DateTime?
+  metaCustomerListsOnAt  DateTime?
   /// Meta consent PR 2 — the name of the person who turned it on.
-  metaCustomerListsOnBy String?
+  metaCustomerListsOnBy  String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -5685,18 +5685,18 @@ model CommandReceipt {
 model WebhookEvent {
   ebayQuarantine EbayNoticeQuarantine?
   // Business ownership comes from verified database context.
-  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id          String    @id @default(cuid())
-  channel     String // SHOPIFY, WOOCOMMERCE, ETSY
-  eventType   String // product/update, inventory/update, order/create, etc.
-  externalId  String // Unique ID from marketplace (for idempotency)
-  payload     Json // Raw webhook payload
-  signature   String? // Webhook signature for verification
-  isProcessed Boolean   @default(false)
-  processedAt DateTime?
-  error       String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  workspaceId    String                @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String                @id @default(cuid())
+  channel        String // SHOPIFY, WOOCOMMERCE, ETSY
+  eventType      String // product/update, inventory/update, order/create, etc.
+  externalId     String // Unique ID from marketplace (for idempotency)
+  payload        Json // Raw webhook payload
+  signature      String? // Webhook signature for verification
+  isProcessed    Boolean               @default(false)
+  processedAt    DateTime?
+  error          String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
 
   // RT.3 — provider-reported event time. Lets us measure end-to-end
   // push latency as (createdAt - providerTimestamp). Nullable because
@@ -5708,37 +5708,37 @@ model WebhookEvent {
   // ── CX.4a — the inbound ledger ──────────────────────────────────
   // WebhookEvent IS the programme's InboundEvent (§3.4.3), extended rather
   // than replaced so the 5,158 rows already here stay part of the history.
-  connectionId  String?
+  connectionId        String?
   // pending | done | failed | dlq. Derived from isProcessed at migration time
   // so the two can never disagree about the rows that predate this.
-  status        String    @default("pending")
+  status              String    @default("pending")
   // P2.1 — two different counts, kept apart on purpose. `deliveries` is how often the
   // CHANNEL sent this event; `attempts` is how often WE tried to handle it. A replay
   // resets `attempts` and must not erase the delivery history.
-  attempts      Int       @default(0)
-  deliveries    Int       @default(0)
-  nextAttemptAt DateTime?
+  attempts            Int       @default(0)
+  deliveries          Int       @default(0)
+  nextAttemptAt       DateTime?
   // One owner per row type (cx/ingress/claims.ts and ebay-claims.ts). Verified eBay
   // receipts are leased only by the eBay processor (leaseToken/leaseUntil); every
   // other channel is claimed only by the generic claimant (processingToken/Until).
-  leaseToken    String?
-  leaseUntil    DateTime?
-  processingToken String?
-  processingUntil DateTime?
-  rawBody Bytes?
+  leaseToken          String?
+  leaseUntil          DateTime?
+  processingToken     String?
+  processingUntil     DateTime?
+  rawBody             Bytes?
   verificationHeaders Json?
   // Tri-state on purpose: true = checked and passed, false = checked and
   // failed, null = this transport carries no signature. Amazon's SQS
   // notifications are unsigned JSON trusted via the queue's IAM policy, so
   // neither true nor false would be honest about them.
-  signatureOk   Boolean?
+  signatureOk         Boolean?
   // 'ebay_ecdsa' | 'sqs_iam' | 'shopify_hmac' | 'none'
-  verifiedBy    String?
-  payloadDigest String?
-  lastError     String?
+  verifiedBy          String?
+  payloadDigest       String?
+  lastError           String?
   // Decision 9 — archive, never delete.
-  archivedAt    DateTime?
-  archiveUri    String?
+  archivedAt          DateTime?
+  archiveUri          String?
 
   @@unique([workspaceId, channel, externalId], name: "channel_externalId", map: "WebhookEvent_channel_externalId_key")
   @@index([isProcessed])
@@ -5755,9 +5755,9 @@ model WebhookEvent {
 // CAS may rewrap ciphertext. Owner handoff links one business receipt without deleting history.
 model EbayNoticeQuarantine {
   erasureRequests       ErasureRequest[]
-  id                    String    @id @default(uuid())
+  id                    String           @id @default(uuid())
   environment           String
-  signatureOk           Boolean   @default(false)
+  signatureOk           Boolean          @default(false)
   externalId            String
   topic                 String
   subjectHash           String?
@@ -5767,17 +5767,17 @@ model EbayNoticeQuarantine {
   payloadKeyId          String?
   payloadDigest         String
   verificationKeyId     String?
-  receivedAt            DateTime  @default(now())
-  lastReceivedAt        DateTime  @default(now())
-  deliveries            Int       @default(1)
+  receivedAt            DateTime         @default(now())
+  lastReceivedAt        DateTime         @default(now())
+  deliveries            Int              @default(1)
   reason                String
   resolvedWorkspaceId   String?
-  resolvedReceiptId     String?   @unique
-  resolvedReceipt       WebhookEvent? @relation(fields: [resolvedReceiptId], references: [id], onDelete: Restrict)
+  resolvedReceiptId     String?          @unique
+  resolvedReceipt       WebhookEvent?    @relation(fields: [resolvedReceiptId], references: [id], onDelete: Restrict)
   resolvedAt            DateTime?
   // Verified deletion notices only. eBay is acknowledged at storage; the retry worker
   // reviews the stored notice later (lease/backoff here), never inside the HTTP answer.
-  reviewAttempts        Int       @default(0)
+  reviewAttempts        Int              @default(0)
   reviewNextAt          DateTime?
   reviewedAt            DateTime?
   reviewOutcome         String?
@@ -5793,20 +5793,20 @@ model EbayNoticeQuarantine {
 // DISMISSED and COMPLETED are done: the record stays, and deleting its notice or order clears
 // the pointer. An open record keeps both (database guard in workspaces/ebay-erasure-review.sql).
 model ErasureRequest {
-  workspaceId      String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id               String   @id @default(uuid())
-  quarantineId     String?
-  quarantine       EbayNoticeQuarantine? @relation(fields: [quarantineId], references: [id], onDelete: SetNull)
-  evidenceOrderId  String?
-  evidenceOrder    Order?   @relation(fields: [evidenceOrderId], references: [id], onDelete: SetNull)
-  channel          String   @default("EBAY")
-  environment      String
+  workspaceId     String                @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id              String                @id @default(uuid())
+  quarantineId    String?
+  quarantine      EbayNoticeQuarantine? @relation(fields: [quarantineId], references: [id], onDelete: SetNull)
+  evidenceOrderId String?
+  evidenceOrder   Order?                @relation(fields: [evidenceOrderId], references: [id], onDelete: SetNull)
+  channel         String                @default("EBAY")
+  environment     String
   // Which rule matched: 'user_id' (eBay's immutable ID, which eBay also puts in the order's
   // buyer username field for some U.S. buyers) or 'username' (mutable name, fallback only).
-  matchBasis       String
-  status           String   @default("REVIEW_REQUIRED")
-  createdAt        DateTime @default(now())
-  decidedAt        DateTime?
+  matchBasis      String
+  status          String                @default("REVIEW_REQUIRED")
+  createdAt       DateTime              @default(now())
+  decidedAt       DateTime?
 
   @@unique([workspaceId, quarantineId], name: "workspace_quarantine", map: "ErasureRequest_workspace_quarantine_key")
   @@index([workspaceId, status, createdAt])
@@ -6088,8 +6088,8 @@ enum OrderStatus {
 model Order {
   erasureRequests ErasureRequest[]
   // Business ownership comes from verified database context.
-  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id          String @id @default(cuid())
+  workspaceId     String           @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id              String           @id @default(cuid())
 
   // ── Phase 26: Unified Order Command ──────────────────────────────────
   // Cross-channel order ingestion
@@ -7494,28 +7494,28 @@ model ConnectionScope {
 // Never copied into connection rows (the Ads secret was duplicated into 9 rows
 // before CX.1). Seeded once from env at boot; the row wins once it exists.
 model ChannelApp {
-  id              String    @id @default(cuid())
+  id                  String    @id @default(cuid())
   // EBAY | AMAZON_SP | AMAZON_ADS | SHOPIFY | ETSY | …
-  channelKey      String
+  channelKey          String
   // production | sandbox
-  environment     String    @default("production")
-  clientId        String
-  clientSecretEnc String?
-  redirectUris    String[]  @default([])
+  environment         String    @default("production")
+  clientId            String
+  clientSecretEnc     String?
+  redirectUris        String[]  @default([])
   // eBay RuName, Etsy keystring, SP-API application id …
-  extra           Json?
+  extra               Json?
   // eBay Key Management signing key (private key + JWE), envelope-encrypted.
-  signingKeyEnc   String?
-  signingKeyId    String?
+  signingKeyEnc       String?
+  signingKeyId        String?
   // P6.2 — when the eBay signing key expires, and when we last asked eBay.
   // `expirationTime` came back from Key Management on every create and was dropped.
   // `signingKeyCheckedAt` separates "no expiry" from "never looked" (P3.6).
   signingKeyExpiresAt DateTime?
   signingKeyCheckedAt DateTime?
-  secretExpiresAt DateTime?
-  rotatedAt       DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  secretExpiresAt     DateTime?
+  rotatedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   @@unique([channelKey, environment])
 }
@@ -7705,7 +7705,7 @@ model BulkOperation {
    * - `summary`: the result in counts, so a list never reads `changes`.
    * - `submittedAt`: when the send was claimed.
    * - `nextCheckAt` / `checkCount`: when the result sweep should look again and how often it has; null = never
-   *   swept (every publication made before the sweep shipped stays null, so the sweep never settles it unwatched).
+   * swept (every publication made before the sweep shipped stays null, so the sweep never settles it unwatched).
    */
   kind                String?
   productId           String?
@@ -8408,7 +8408,7 @@ model ExportJob {
   /**
    * [{ id, label, format? }] — operator-picked column-spec.
    */
-  columns Json  @default("[]")
+  columns         Json     @default("[]")
   /**
    * The columns the run left out because the person who made the export may not see them (cost and margin columns),
    * as their labels in the file ("Cost price"). Empty when nothing was left out. The Exports page says so on the row.
@@ -8417,7 +8417,7 @@ model ExportJob {
   /**
    * Same shape as BulkActionJob.filters.
    */
-  filters Json?
+  filters         Json?
 
   status String @default("PENDING") // PENDING | RUNNING | COMPLETED | FAILED
 
@@ -8494,15 +8494,15 @@ model ScheduledExport {
   lastError  String?
   runCount   Int       @default(0)
 
-  createdBy String?
+  createdBy   String?
   /**
    * The signed-in person whose rights every run follows (money columns), set from the session only — at save, or by
    * "Save again" (an audit row records the change). Null on schedules saved before 2026-12-08: their runs leave money
    * columns out until someone saves them again. `createdBy` above came from the request body and is never trusted.
    */
   createdById String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([enabled, nextRunAt])
   @@index([workspaceId])
@@ -11340,15 +11340,18 @@ model PurchaseOrder {
 
 model PurchaseOrderItem {
   // Business ownership comes from verified database context.
-  workspaceId      String  @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id               String  @id @default(cuid())
-  purchaseOrderId  String
-  productId        String?
-  supplierSku      String?
-  sku              String
-  quantityOrdered  Int
-  quantityReceived Int     @default(0)
-  unitCostCents    Int     @default(0)
+  workspaceId       String  @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                String  @id @default(cuid())
+  purchaseOrderId   String
+  productId         String?
+  supplierSku       String?
+  sku               String
+  quantityOrdered   Int
+  quantityReceived  Int     @default(0)
+  /// Inbound close short: units the supplier will not send (a shipment closed with units missing). Open on the PO =
+  /// quantityOrdered − quantityReceived − quantityCancelled; Replenishment's on-order count subtracts it.
+  quantityCancelled Int     @default(0)
+  unitCostCents     Int     @default(0)
 
   // PO.1 — per-line operator note (lot code requested, defect spec,
   // colour-match reference). Surfaces in the PO.6 edit-in-place row
@@ -11767,7 +11770,7 @@ model InboundShipmentItem {
 
   // H.0b — append-only event log. quantityReceived above is a cached
   // SUM(receipts.quantity); receipts are source of truth.
-  receipts InboundReceipt[]
+  receipts  InboundReceipt[]
   // Inbound A2 — every QC release and scrap, append-only.
   qcActions InboundQcAction[]
 
@@ -12647,7 +12650,7 @@ model OutboundApiCallLog {
   // requestId, which correlates one process RUN: a cron tick id is shared by
   // every call that tick made (1,243 on the largest measured), which answers
   // "what did this run do" and never "what happened to my change".
-  traceId   String?
+  traceId     String?
   triggeredBy String  @default("api") // 'cron' | 'manual' | 'api' | 'webhook'
 
   // Optional payloads. Heavy by nature — writers should slim them
@@ -13353,19 +13356,19 @@ model BundleComponent {
 
 model SavedView {
   // Business ownership comes from verified database context.
-  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id          String   @id @default(cuid())
-  userId      String
-  surface     String   @default("products")
-  name        String
-  filters     Json
-  isDefault   Boolean  @default(false)
+  workspaceId         String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                  String   @id @default(cuid())
+  userId              String
+  surface             String   @default("products")
+  name                String
+  filters             Json
+  isDefault           Boolean  @default(false)
   /// SHEET-VIEWS P2 (2026-09-26): shown to everyone in the business on the same surface; only the owner changes it.
-  shared      Boolean  @default(false)
+  shared              Boolean  @default(false)
   /// SHEET-VIEWS P2: product types this view opens by default for — the owner's own, or the team's when `shared`.
   defaultProductTypes String[] @default([])
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   // H.8 — saved-view alerts. Cascade delete so deleting a view also
   // tears down its alerts.
@@ -13457,18 +13460,18 @@ model Review {
   // Reviews Inbox (2026-10-26, PR B) — all optional, filled from now on (no backfill).
   // orderId: the Nexus Order this review/feedback is about (eBay feedback: matched from its order line). A plain id, no
   // foreign key: a deleted order leaves the review readable.
-  orderId          String?
+  orderId       String?
   // language: ISO 639-1 code of the body ('de'); bodyEnglish: the body in English, null when the body is English or
   // not translated yet. Both come from the sentiment call at ingest, or POST /reviews/:id/translate.
-  language         String?
-  bodyEnglish      String?
+  language      String?
+  bodyEnglish   String?
   // importBatchId: the file import that created this row (POST /reviews/import/apply), so the import can be undone.
-  importBatchId    String?
+  importBatchId String?
   // Reviews Phase 3 (2026-10-27, PR H): what the row is about — 'SELLER' (feedback about the seller: eBay feedback,
   // Amazon's 1–3 star seller feedback) or 'PRODUCT' (a product review). Null on rows stored before it: they read by the
   // old channel rule (eBay = seller feedback, every other channel = product review; review-visibility.ts). A later
   // contract step may backfill it.
-  kind             String?
+  kind          String?
 
   // Reviews eBay REST (2026-10-27, PR G) — all optional, filled from eBay's REST Feedback API (getFeedback) from now on
   // (no backfill; a row read by the older Trading call keeps them null until eBay is read again by REST).
@@ -13681,14 +13684,14 @@ model ReviewActionItem {
 // path keeps cost low for high-volume ingest.
 model ReviewSentiment {
   // Business ownership comes from verified database context.
-  workspaceId      String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id               String   @id @default(cuid())
-  reviewId         String   @unique
-  review           Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  workspaceId      String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id               String    @id @default(cuid())
+  reviewId         String    @unique
+  review           Review    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
   // 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE'
   label            String
   // Float in [-1, 1]: -1 = strongly negative, +1 = strongly positive.
-  score            Decimal  @db.Decimal(4, 3)
+  score            Decimal   @db.Decimal(4, 3)
   // Closed set:
   //   FIT_SIZING | DURABILITY | SHIPPING | VALUE | DESIGN | QUALITY |
   //   SAFETY | COMFORT | OTHER
@@ -13696,15 +13699,15 @@ model ReviewSentiment {
   categories       String[]
   // 1-3 short verbatims (max 80 chars) for UI surfaces. Reviewer's
   // own words, not paraphrase — protects against AI fabrication.
-  topPhrases       String[] @default([])
+  topPhrases       String[]  @default([])
   // Telemetry — duplicates AiUsageLog for fast joins.
   model            String
-  inputTokens      Int      @default(0)
-  outputTokens     Int      @default(0)
-  cacheHitTokens   Int      @default(0) // Anthropic prompt-cache hit
-  cacheWriteTokens Int      @default(0) // Anthropic prompt-cache write
-  costUSD          Decimal  @default(0) @db.Decimal(10, 6)
-  extractedAt      DateTime @default(now())
+  inputTokens      Int       @default(0)
+  outputTokens     Int       @default(0)
+  cacheHitTokens   Int       @default(0) // Anthropic prompt-cache hit
+  cacheWriteTokens Int       @default(0) // Anthropic prompt-cache write
+  costUSD          Decimal   @default(0) @db.Decimal(10, 6)
+  extractedAt      DateTime  @default(now())
   // Reviews Inbox (2026-10-26) — a person changed the mood or themes (PATCH /reviews/:id/sentiment). Set: label and
   // categories are the person's choice, and a later AI re-read keeps them.
   editedBy         String?
@@ -14575,56 +14578,56 @@ model AgentTool {
 // gate. Carries a dry-run preview of the action's effect.
 model AgentApproval {
   // Business ownership comes from verified database context.
-  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id           String    @id @default(cuid())
-  agentRunId   String
-  agentRun     AgentRun  @relation(fields: [agentRunId], references: [id], onDelete: Cascade)
-  toolName     String
-  riskTier     String
-  args         Json // the proposed action
-  preview      Json? // dry-run diff / preview of effect
-  status       String    @default("pending") // pending | scheduled | approved | rejected | expired | executed
-  requestedAt  DateTime  @default(now())
-  decidedBy    String?
+  workspaceId     String          @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id              String          @id @default(cuid())
+  agentRunId      String
+  agentRun        AgentRun        @relation(fields: [agentRunId], references: [id], onDelete: Cascade)
+  toolName        String
+  riskTier        String
+  args            Json // the proposed action
+  preview         Json? // dry-run diff / preview of effect
+  status          String          @default("pending") // pending | scheduled | approved | rejected | expired | executed
+  requestedAt     DateTime        @default(now())
+  decidedBy       String?
   /// The PERSON behind `decidedBy` (UserProfile.id), set when a person decides; `decidedBy` stays the name shown.
   /// An approve waits out the undo window and the commit re-checks this person's permissions in this business at
   /// run time, so an approval never runs on a permission the approver has since lost. Null for a system decider.
   decidedByUserId String?
-  decidedAt    DateTime?
+  decidedAt       DateTime?
   /// What the SYSTEM recorded: "not run — …", "execution failed: …",
   /// "approved; this tool is preview-only". Never the operator's voice.
-  reason       String?
+  reason          String?
   /// NAF.AQ-S9 — what the OPERATOR actually said, verbatim. Split from
   /// `reason` because the record renders one of them in quotation marks and
   /// quoting a machine sentence attributes it to a person who never said it.
-  operatorNote String?
-  expiresAt    DateTime?
+  operatorNote    String?
+  expiresAt       DateTime?
   /// NAF.AP.4 — an approved action waits here before it runs, so an approve
   /// can be taken back. Set with status='scheduled'; null otherwise. Nothing
   /// reaches Amazon before this instant.
-  executeAfter DateTime?
+  executeAfter    DateTime?
   /// NAF.AQ — "not now". Set aside until this instant; the waiting view hides
   /// it and the counts exclude it, so the queue and the badge agree. Never
   /// later than `expiresAt` — a snooze cannot outlive the request it defers.
-  snoozedUntil DateTime?
+  snoozedUntil    DateTime?
   /// MCP full control C2 — what this approval changed when it ran (one row per executed approval, or per plan
   /// step once plans exist).
-  changes      AgentChange[]
+  changes         AgentChange[]
   /// MCP full control C5 — who took the decision that scheduled it: nexus (a person in Nexus) | auto (the business's
   /// rule for that tool, as the person who asked) | claude-confirm (C7). Null while nobody has decided, and again when
   /// a decision is handed back.
-  decisionVia  String?
+  decisionVia     String?
   /// MCP full control C6 — a change plan (toolName submit-change-plan): the one line Nexus wrote about it, and the
   /// sha256 of its title and steps (what the person approves, and what a confirm in Claude names, C7). Null otherwise.
-  summary      String?
-  planHash     String?
+  summary         String?
+  planHash        String?
   /// C6 — the plan's steps, one per change, run in order after the approval.
-  planSteps    AgentPlanStep[]
+  planSteps       AgentPlanStep[]
   /// ADS AUTONOMY AA-W2-4 — a request Claude asked for at the `watch` level: the verdict of the business's full rule
   /// check when it was asked (would it have run by rule, or which check held it and why; the ads strategy row and
   /// version that set the level; a plan's verdict per step). Recorded only, never acted on: a person decides the
   /// request. Null on every other request. Shape: @nexus/shared/approval-queue `WatchVerdict`.
-  ruleVerdict  Json?
+  ruleVerdict     Json?
 
   @@index([status, requestedAt])
   /// NAF.AP.4/AP.5 — the maintenance sweep's two queries: commit what is due,
@@ -14668,20 +14671,20 @@ model AgentPlanStep {
 /// run by rule in 24 hours. One row per business; no row = not paused, 200 a day.
 model AgentAutonomy {
   // Business ownership comes from verified database context.
-  workspaceId  String    @unique @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id           String    @id @default(cuid())
-  autoPausedAt DateTime?
+  workspaceId        String    @unique @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                 String    @id @default(cuid())
+  autoPausedAt       DateTime?
   /// The person's name, or "Nexus" for an automatic pause.
-  autoPausedBy String?
-  pauseReason  String?
-  dailyAutoCap Int       @default(200)
+  autoPausedBy       String?
+  pauseReason        String?
+  dailyAutoCap       Int       @default(200)
   /// NA — "Claude's changes need no approval": when a person turned it on; null = off (every change follows its kind's level).
   claudeNoApprovalAt DateTime?
   /// NA — the name of the person who turned it on.
   claudeNoApprovalBy String?
-  updatedBy    String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  updatedBy          String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 }
 
 /// MCP full control C2 (plan section 05 §3.4) — what an approved change did, kept so a person or Claude can see
@@ -20359,9 +20362,9 @@ model AdsStrategy {
 
   /// Target group — resolved WHOLE (kind + value). ACOS | TACOS; engines steer by ACoS only (a TACOS row is shown
   /// and read by Claude, and engines fall through to the next ACoS level).
-  targetKind String?
+  targetKind  String?
   /// Integer percent, 1..300.
-  targetPct  Int?
+  targetPct   Int?
   /// BID BRAIN BB-5 — the band around the target, in the target's own kind (integer percent, 1..500): inside it the bid
   /// brain leaves a bid alone, and `targetPct` is the aim inside it (Owner 2026-10-07). Part of the target group, resolved
   /// WHOLE with it. Either side may be empty: −10 % / +15 % around targetPct stands in for it. Read by the bid brain only.
@@ -20855,8 +20858,8 @@ model BidBrainHourFactor {
 /// keyword and start day; ended ones are kept a year. No foreign key: the history outlives a removed keyword.
 model BidProbe {
   // Business ownership comes from verified database context.
-  workspaceId  String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id           String   @id @default(cuid())
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
 
   /// Short market code ('IT').
   marketplace  String
@@ -21026,7 +21029,7 @@ model AdsBrainHourProposal {
   /// SHADOW | PROPOSED | NO_CHANGE | HELD | APPLIED | REJECTED | EXPIRED | NOT_RUN
   status      String
   /// One line: what the brain did, or what holds it.
-  why         String   @db.Text
+  why         String    @db.Text
   /// PROPOSED: the approval request (AgentApproval.id).
   approvalId  String?
   /// The plan's week as it stood when painted (a hash of its windows, baseline, members, on/off and time zone): the
@@ -21060,8 +21063,8 @@ model AdsBrainHourProposal {
 /// rules) are never stored: the code says "could not read" for them; the bidding strategy comes from Campaign.dynamicBidding.
 model AdsNativeRuleSnapshot {
   // Business ownership comes from verified database context.
-  workspaceId        String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id                 String   @id @default(cuid())
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
 
   /// Campaign.id
   campaignId         String
@@ -21073,8 +21076,8 @@ model AdsNativeRuleSnapshot {
   fetchedAt          DateTime
   readings           Json
 
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([workspaceId, campaignId], name: "campaign", map: "AdsNativeRuleSnapshot_workspaceId_campaignId_key")
   @@index([workspaceId])
@@ -21180,15 +21183,15 @@ model AdsBrainAsk {
 /// run checked for 30 days are deleted. No foreign key: the product id is the family root, as AdsBrainEnrollment's.
 model AdsBrainTerm {
   // Business ownership comes from verified database context.
-  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id            String    @id @default(cuid())
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
 
   /// Product.id of the family root; short market code ('IT').
   productId     String
   marketplace   String
   /// The term, normalised (an ASIN in lower case).
   term          String
-  isAsin        Boolean   @default(false)
+  isAsin        Boolean  @default(false)
   /// TARGETED | HARVEST_CANDIDATE | OWNED_BY_SIBLING | PROTECTED | NEGATED | NEGATE_CANDIDATE | WATCH (brain/terms.ts)
   state         String
   previousState String?
@@ -21200,34 +21203,34 @@ model AdsBrainTerm {
   leadProductId String?
   /// Why the brain would not act on it even once the lever writes (lever off or locked, the Owner's lock, past the cap).
   heldBy        String?
-  capped        Boolean   @default(false)
+  capped        Boolean  @default(false)
   /// A negative candidate a person decides (it has an order in the window: §2.7 PROPOSE).
-  askFirst      Boolean   @default(false)
+  askFirst      Boolean  @default(false)
   /// How many clashes this decision removes (evidence.clashes).
-  clashCount    Int       @default(0)
+  clashCount    Int      @default(0)
 
   /// The product's own campaigns over the window (`windowDays`, settled days ending at `dataDay`).
-  impressions   Int       @default(0)
-  clicks        Int       @default(0)
-  orders        Int       @default(0)
-  spendCents    Int       @default(0)
-  salesCents    Int       @default(0)
-  windowDays    Int
-  dataDay       DateTime  @db.Date
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  orders      Int      @default(0)
+  spendCents  Int      @default(0)
+  salesCents  Int      @default(0)
+  windowDays  Int
+  dataDay     DateTime @db.Date
 
   /// One line: the deciding rule with its numbers (no money).
-  why           String    @db.Text
+  why       String   @db.Text
   /// { targets, negatives, destination, lead, wouldLower, clashes, tests } — what the read tool shows.
-  evidence      Json
+  evidence  Json
   /// Hash of the decision: an unchanged decision is not rewritten.
-  digest        String
+  digest    String
   /// The last run that decided it, when it was checked, and when its decision last changed.
-  runId         String
-  checkedAt     DateTime
-  changedAt     DateTime
+  runId     String
+  checkedAt DateTime
+  changedAt DateTime
 
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([workspaceId, productId, marketplace, term], name: "product_market_term", map: "AdsBrainTerm_workspaceId_productId_marketplace_term_key")
   @@index([marketplace, term])
@@ -21242,8 +21245,8 @@ model AdsBrainTerm {
 /// holds; nothing here writes to Amazon. Rows no run checked for 30 days are deleted.
 model AdsBrainTermLead {
   // Business ownership comes from verified database context.
-  workspaceId           String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id                    String   @id @default(cuid())
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
 
   /// Short market code ('IT'); the term, normalised.
   marketplace           String
@@ -21267,8 +21270,8 @@ model AdsBrainTermLead {
   checkedAt             DateTime
   changedAt             DateTime
 
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([workspaceId, marketplace, term], name: "market_term", map: "AdsBrainTermLead_workspaceId_marketplace_term_key")
   @@index([leadProductId])
@@ -21284,8 +21287,8 @@ model AdsBrainTermLead {
 /// Rows no run checked for 30 days are deleted (Neon cost). No foreign key: the log outlives a removed product.
 model AdsBrainNegative {
   // Business ownership comes from verified database context.
-  workspaceId     String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id              String    @id @default(cuid())
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
 
   /// Product.id of the family root; short market code ('IT').
   productId       String
@@ -21334,8 +21337,8 @@ model AdsBrainNegative {
   /// When it was asked for or written (the day's cap counts these).
   actedAt         DateTime?
 
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([workspaceId, productId, marketplace, key], name: "product_market_key", map: "AdsBrainNegative_workspaceId_productId_marketplace_key_key")
   @@index([productId, marketplace, runId])
@@ -21359,32 +21362,32 @@ model AdsBrainStateDecision {
   id          String @id @default(cuid())
 
   /// One run of the state brain (every campaign of a run shares it).
-  runId       String
+  runId         String
   /// SHADOW (decided and logged) | PROPOSE (asked a person) | LIVE (written as the brain).
-  mode        String
+  mode          String
   /// change (the decision differs from the campaign's last one) | snapshot (the UTC day's first, for a pause or a request)
-  kind        String
+  kind          String
   /// Product.id of the family root.
-  productId   String
+  productId     String
   /// Short market code ('IT', 'DE').
-  marketplace String
+  marketplace   String
   /// Campaign.id.
-  campaignId  String
+  campaignId    String
   /// The state lever's effective level on the campaign when decided (OBSERVE, PROPOSE, AUTO, LOCKED, EXCLUDED, OFF).
-  level       String
+  level         String
   /// pause | resume | archive | keep | hold | skip
-  action      String
+  action        String
   /// What happened: shadow | queued | asked | waiting | capped | refused | held | none
-  outcome     String
+  outcome       String
   /// The stop's cause: stock | monthly_cap | playbook | declared | dead | none
-  cause       String
+  cause         String
   /// The campaign's status when decided.
-  status      String
+  status        String
   /// When the stop is expected to end (null: open-ended or no stop), and the hours from the decision to it.
   expectedEndAt DateTime?
   horizonHours  Int?
   /// The approval request a PROPOSE (or an archive) asked for, when one was asked or is waiting.
-  approvalId  String?
+  approvalId    String?
 
   /// The fingerprint of the decision (state.ts stateDecisionHash).
   decisionHash String
@@ -21425,7 +21428,7 @@ model AdsBrainCycle {
   /// Short market code ('IT', 'DE').
   marketplace String
   /// The newest settled Sponsored Products day the cycle decided on (UTC).
-  dataDay     DateTime @db.Date
+  dataDay     DateTime  @db.Date
   /// The change set every write of the cycle carries in its evidence: cyc-<market>-<data day>-<product>.
   changeSetId String
   /// RUNNING | DONE | PARTIAL
@@ -21464,8 +21467,8 @@ model AdsBrainCycle {
 /// pair). No foreign key: the product id is the family root.
 model AdsBrainHarvest {
   // Business ownership comes from verified database context.
-  workspaceId     String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id              String    @id @default(cuid())
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
 
   /// Product.id of the family root; short market code ('IT'); the term, normalised (an ASIN in lower case).
   productId       String
@@ -21518,30 +21521,30 @@ model AdsBrainHarvest {
 
   /// HARVEST ENGINE (2026-10-10, services/advertising/harvest/) — one record for EVERY actor, not only the brain:
   /// BRAIN (the ads brain's harvest) | PERSON (the Keyword Harvest page) | CLAUDE (an MCP request) | RULE (a harvest rule).
-  actorKind       String    @default("BRAIN")
+  actorKind      String    @default("BRAIN")
   /// The person's user id, the rule's id, or null for the brain.
-  actorId         String?
+  actorId        String?
   /// The one approval (AgentApproval.id) of the change set this harvest went out in (apply-harvest); null for the brain's
   /// own AUTO writes and its apply-brain-harvest pairs (those keep `approvalId`).
-  changeSetId     String?
+  changeSetId    String?
   /// The keyword's match type: EXACT (the default, the brain's only one) | PHRASE.
-  match           String    @default("EXACT")
+  match          String    @default("EXACT")
   /// The funnel blocks that came with it (exact → negative exact in the product's phrase / broad / auto ad groups; phrase →
   /// negative phrase in broad / auto): [{ adGroupId, campaignId, match, action, why, negativeTargetId?, result?, error? }].
-  funnel          Json?
+  funnel         Json?
   /// A new campaign (and portfolio) the harvest is built into, stage by stage: { key, name, adGroupName, dailyBudgetCents,
   /// portfolio: { id } | { create: { name, capMonthlyCents? } }, builtPortfolioId?, builtCampaignId?, builtAdGroupId? }.
-  newCampaign     Json?
+  newCampaign    Json?
   /// Where an executing change set stands for this harvest: PORTFOLIO | CAMPAIGN | KEYWORD | NEGATIVES | DONE.
-  stage           String?
+  stage          String?
   /// A person skipped the term: hidden until `skippedUntil`, or for good; the brain does not decide it meanwhile.
-  skippedUntil    DateTime?
-  skippedForGood  Boolean   @default(false)
-  skippedBy       String?
-  skippedAt       DateTime?
+  skippedUntil   DateTime?
+  skippedForGood Boolean   @default(false)
+  skippedBy      String?
+  skippedAt      DateTime?
 
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([workspaceId, productId, marketplace, term], name: "product_market_term", map: "AdsBrainHarvest_workspaceId_productId_marketplace_term_key")
   @@index([marketplace, status])
@@ -21581,8 +21584,8 @@ model AdsHarvestSourcePause {
 /// outlives a removed campaign or product).
 model AdsBrainStructure {
   // Business ownership comes from verified database context.
-  workspaceId      String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id               String   @id @default(cuid())
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
 
   /// Product.id of the family root the proposal is for (a split: the enrolled product whose run decided it first).
   productId        String
@@ -21626,8 +21629,8 @@ model AdsBrainStructure {
   checkedAt        DateTime
   changedAt        DateTime
 
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([workspaceId, marketplace, key], name: "market_key", map: "AdsBrainStructure_workspaceId_marketplace_key_key")
   @@index([productId, marketplace, status])
@@ -21797,29 +21800,29 @@ model AdsBrainRetirement {
   id          String @id @default(cuid())
 
   /// Product.id of the family root.
-  productId   String
+  productId    String
   /// Short market code ('IT', 'DE').
-  marketplace String
-  writer      String
+  marketplace  String
+  writer       String
   /// The row's id (AutomationRule, BudgetSchedule, BudgetPool, AdSchedule, KeywordCoverageSet or AutopilotPlan).
-  targetId    String
-  targetName  String
+  targetId     String
+  targetName   String
   /// The campaigns it reached when it was retired: each one the product's own.
-  campaignIds String[] @default([])
+  campaignIds  String[]  @default([])
   /// The levers it writes: each held by the brain (or the Owner's lock) on every campaign above.
-  levers      String[] @default([])
+  levers       String[]  @default([])
   /// What retirement changed and the row's version then: { field, value, updatedAt } before and after.
-  before      Json
-  after       Json
-  why         String   @db.Text
-  status      String   @default("RETIRED")
+  before       Json
+  after        Json
+  why          String    @db.Text
+  status       String    @default("RETIRED")
   /// The approval it ran under (retire-ads-writers op retire).
-  approvalId  String?
-  retiredBy   String
-  retiredAt   DateTime @default(now())
+  approvalId   String?
+  retiredBy    String
+  retiredAt    DateTime  @default(now())
   givenBackAt  DateTime?
   givenBackBy  String?
-  givenBackWhy String?  @db.Text
+  givenBackWhy String?   @db.Text
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -22227,6 +22230,7 @@ model CellFormula {
   /// Why the last evaluation produced no value (syntax, cap, closed list, required). §1.6(G):
   /// when this is set the previous valid stored value is retained with a visible error.
   /**
+   * /**
    * /**
    * #732 / PES.5 — the SHEET's market this formula was authored in, a DIFFERENT
    * axis from `marketplace` (the listing coordinate, '' on master scope). The
@@ -22658,18 +22662,18 @@ model CatalogLink {
   // ── AE.4 live sync (docs/2026-09-19-shared-stock-build.md §6) ──
   /// Fingerprints of every followed field as last applied, and the image map: {v, fields, sku, media}.
   /// A follower value that no longer matches its fingerprint was edited in the follower (an override).
-  appliedState   Json?
+  appliedState  Json?
   /// Followed fields the follower chose to keep ("Follow again" clears one).
-  overrides      String[]  @default([])
+  overrides     String[]           @default([])
   /// A source SKU rename waiting here: the follower product is live, or the SKU is taken.
-  heldSku        String?
-  heldReason     String?
-  heldAt         DateTime?
+  heldSku       String?
+  heldReason    String?
+  heldAt        DateTime?
   /// The reference marketplace of the copy that made this link (the field contracts the sync uses).
-  syncMarket     String?
-  lastSyncedAt   DateTime?
-  lastSyncError  String?
-  changes        AssortmentChange[]
+  syncMarket    String?
+  lastSyncedAt  DateTime?
+  lastSyncError String?
+  changes       AssortmentChange[]
 
   createdByUserId String?
   createdAt       DateTime  @default(now())
@@ -22897,8 +22901,8 @@ model ShopifyOrderIngest {
 /// a customers/redact notice deletes the customer's row. Nothing here sends anything anywhere.
 model ShopifyMarketingConsent {
   // Business ownership comes from verified database context.
-  workspaceId       String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id                String    @id @default(cuid())
+  workspaceId       String            @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                String            @id @default(cuid())
   /// The SHOPIFY ChannelConnection the consent was read through: an account this business owns (its rows go with it).
   connectionId      String
   connection        ChannelConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
@@ -22912,8 +22916,8 @@ model ShopifyMarketingConsent {
   emailConsentAt    DateTime?
   /// Which path wrote the row last: backfill | webhook | order.
   source            String
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
   @@unique([workspaceId, connectionId, shopifyCustomerId], name: "shopify_marketing_consent")
   @@index([workspaceId, emailSha256])
@@ -23021,10 +23025,10 @@ model ChannelListingTranslation {
 
 // LX.5: materialized readiness; account and alias retain design section 3 coordinates.
 model ReadinessIndex {
-  workspaceId     String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id              String   @id @default(cuid())
+  workspaceId     String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id              String    @id @default(cuid())
   productId       String
-  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product         Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
   // Canonical JSON tuple prevents NULL-distinct duplicate shared/primary rows.
   coordinateKey   String
   channel         String?
@@ -23863,28 +23867,28 @@ model GoogleAdsKeyword {
 
 /// One negative keyword list (shared set) of a Google Ads account, and the campaigns it is attached to.
 model GoogleAdsNegativeList {
-  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id          String    @id @default(cuid())
-  customerId  String
-  sharedSetId String
-  name        String
+  workspaceId      String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id               String    @id @default(cuid())
+  customerId       String
+  sharedSetId      String
+  name             String
   /// ENABLED | REMOVED
-  status      String
-  memberCount Int?
+  status           String
+  memberCount      Int?
   /// Google's shared set type: NEGATIVE_KEYWORDS (attached to campaigns) or ACCOUNT_LEVEL_NEGATIVE_KEYWORDS (meant for
   /// the whole account). Null = not read yet.
-  listType    String?
+  listType         String?
   /// Whether Google applies the list to the whole account: true when a customer_negative_criterion of the account points
   /// at it, false when read and none does. Null = not read yet.
   appliesToAccount Boolean?
   /// The Google campaign ids the list is attached to.
-  campaignIds String[]  @default([])
-  firstSeenAt DateTime  @default(now())
-  lastSeenAt  DateTime
+  campaignIds      String[]  @default([])
+  firstSeenAt      DateTime  @default(now())
+  lastSeenAt       DateTime
   /// Set when a full read no longer returns the list.
-  removedAt   DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  removedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@unique([workspaceId, customerId, sharedSetId], name: "google_ads_negative_list")
   @@index([workspaceId])

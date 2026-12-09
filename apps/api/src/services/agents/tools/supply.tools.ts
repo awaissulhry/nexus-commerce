@@ -692,6 +692,9 @@ interface ReceivePlan {
   description: string | null
 }
 
+/** Units of a PO line still to come: ordered − received − closed short (Inbound close short). */
+const stillOwed = (i: { quantityOrdered: number; quantityReceived: number | null; quantityCancelled?: number | null }) =>
+  Math.max(0, i.quantityOrdered - (i.quantityReceived ?? 0) - (i.quantityCancelled ?? 0))
 const poForReceipt = (id: string) => prisma.purchaseOrder.findFirst({ where: { id, deletedAt: null }, include: { items: { orderBy: { lineOrder: 'asc' } } } })
 
 async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan | Refusal> {
@@ -722,7 +725,7 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
       const line = await receiveLineFor(prisma, i.id)
       return line
         ? { id: line.id, poItemId: i.id, productId: i.productId, sku: i.sku, expected: line.quantityExpected, received: line.quantityReceived, qcStatus: null, waiting: 0 }
-        : { id: null, poItemId: i.id, productId: i.productId, sku: i.sku, expected: Math.max(0, i.quantityOrdered - (i.quantityReceived ?? 0)), received: 0, qcStatus: null, waiting: 0 }
+        : { id: null, poItemId: i.id, productId: i.productId, sku: i.sku, expected: stillOwed(i), received: 0, qcStatus: null, waiting: 0 }
     }))
     warehouseId = po.warehouseId
   } else {
@@ -951,7 +954,7 @@ async function planInbound(args: Record<string, unknown>): Promise<InboundPlan |
     const po = await poForReceipt(String(args.purchaseOrderId))
     if (!po) return { error: PO_NOT_FOUND }
     if (['DRAFT', 'REVIEW', 'APPROVED', 'CANCELLED'].includes(po.status)) return { error: `${po.poNumber} is ${po.status}: a receipt shipment is opened for a purchase order that was sent.` }
-    if (!po.items.some((i) => i.quantityOrdered - (i.quantityReceived ?? 0) > 0)) return { error: `${po.poNumber}: nothing is still expected.` }
+    if (!po.items.some((i) => stillOwed(i) > 0)) return { error: `${po.poNumber}: nothing is still expected.` }
     const changes = Object.fromEntries(asked(DETAIL_FIELDS).map((f) => [f, { from: null, to: args[f] }]))
     return { action, shipment: { id: null, reference: (args.reference as string | undefined) ?? `Receipt for ${po.poNumber}`, status: 'DRAFT', version: null, purchaseOrder: po.poNumber }, po, changes, lineCosts: [], status: null }
   }
@@ -1079,7 +1082,7 @@ const updateInboundShipment: AgentTool = {
         ...(plan.status ? { status: { from: plan.shipment.status, to: plan.status } } : {}),
         ...(Object.keys(plan.changes).length ? { changes: plan.changes } : {}),
         ...(plan.lineCosts.length ? { lineCosts: plan.lineCosts.slice(0, PREVIEW_LINES).map((l) => ({ sku: l.sku, from: l.from, to: l.to })) } : {}),
-        ...(plan.po ? { lines: plan.po.items.filter((i) => i.quantityOrdered - (i.quantityReceived ?? 0) > 0).slice(0, PREVIEW_LINES).map((i) => ({ sku: i.sku, expected: i.quantityOrdered - (i.quantityReceived ?? 0) })) } : {}),
+        ...(plan.po ? { lines: plan.po.items.filter((i) => stillOwed(i) > 0).slice(0, PREVIEW_LINES).map((i) => ({ sku: i.sku, expected: stillOwed(i) })) } : {}),
         note: `${NOT_YET} Nothing here moves stock.${plan.status === 'CANCELLED' ? ' A cancelled shipment cannot be reopened.' : ''}`,
       },
     }

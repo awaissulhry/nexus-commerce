@@ -56,12 +56,13 @@ function fba(marketplaceId: string, raw: Record<string, number>, ageMs = 0, sku 
 
 const DAY = 86_400_000
 
-function poLine(id: string, status: string, ordered: number, received: number, expectedInDays: number | null = null) {
+function poLine(id: string, status: string, ordered: number, received: number, expectedInDays: number | null = null, cancelled = 0) {
   return {
     id,
     sku: P.sku,
     quantityOrdered: ordered,
     quantityReceived: received,
+    quantityCancelled: cancelled,
     purchaseOrder: {
       id: `po-${id}`,
       poNumber: `PO-${id}`,
@@ -166,6 +167,14 @@ describe('resolveAtp — open purchase orders', () => {
   it('a PARTIAL PO of 100 with 40 received is 60 on order', async () => {
     rows.po = [poLine('a', 'PARTIAL', 100, 40)]
     expect((await atpOf()).totalOnOrder).toBe(60)
+  })
+
+  // Inbound close short: the 40 units closed short will not come, so they are not on order.
+  it('a PARTIAL PO of 100 with 60 received and 40 closed short is 0 on order', async () => {
+    rows.po = [poLine('a', 'PARTIAL', 100, 60, null, 40)]
+    expect((await atpOf()).totalOnOrder).toBe(0)
+    rows.po = [poLine('a', 'PARTIAL', 100, 60, null, 30)]
+    expect((await atpOf()).totalOnOrder).toBe(10)
   })
 
   it('a PO with an open receipt counts once', async () => {

@@ -319,6 +319,7 @@ export async function resolveAtp(
       sku: true,
       quantityOrdered: true,
       quantityReceived: true,
+      quantityCancelled: true,
       purchaseOrder: {
         select: { id: true, poNumber: true, status: true, expectedDeliveryDate: true, supplierConfirmedDeliveryDate: true },
       },
@@ -442,7 +443,8 @@ export async function resolveAtp(
     for (const line of poItemsBySku.get(p.sku) ?? []) {
       const po = line.purchaseOrder
       const isDraft = (DRAFT_PO_STATUSES as readonly string[]).includes(po.status)
-      const open = Math.max(0, line.quantityOrdered - line.quantityReceived)
+      // Inbound close short: units closed short (quantityCancelled) will not come, so they are not on order.
+      const open = Math.max(0, line.quantityOrdered - line.quantityReceived - (line.quantityCancelled ?? 0))
       const remaining = isDraft ? open : Math.max(0, open - (inboundRemainingByPoItem.get(line.id) ?? 0))
       if (remaining === 0) continue
       const expectedAt = po.supplierConfirmedDeliveryDate ?? po.expectedDeliveryDate ?? null

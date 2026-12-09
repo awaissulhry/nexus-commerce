@@ -523,13 +523,16 @@ async function syncPoState(shipmentId: string) {
   for (const poId of poIds) {
     const po = await prisma.purchaseOrder.findUnique({
       where: { id: poId },
-      include: { items: { select: { quantityOrdered: true, quantityReceived: true } } },
+      include: { items: { select: { quantityOrdered: true, quantityReceived: true, quantityCancelled: true } } },
     })
     if (!po || po.status === 'CANCELLED') continue
-    let totalOrdered = 0, totalReceived = 0
+    // Inbound close short: units closed short on a line (quantityCancelled) will not come, so a line is done when
+    // received + cancelled reaches ordered.
+    let totalOrdered = 0, totalReceived = 0, totalCancelled = 0
     for (const it of po.items) {
       totalOrdered += it.quantityOrdered
       totalReceived += it.quantityReceived ?? 0
+      totalCancelled += it.quantityCancelled ?? 0
     }
     if (totalReceived === 0) continue
     // PO.10 — auto-close tolerance. When the cumulative shortfall is
@@ -542,7 +545,7 @@ async function syncPoState(shipmentId: string) {
       0,
       Number(process.env.NEXUS_PO_AUTO_CLOSE_TOLERANCE_UNITS) || 0,
     )
-    const shortfall = totalOrdered - totalReceived
+    const shortfall = totalOrdered - totalReceived - totalCancelled
     const next: 'PARTIAL' | 'RECEIVED' =
       shortfall <= tolerance ? 'RECEIVED' : 'PARTIAL'
     if (ORDER[next] <= ORDER[po.status]) continue
@@ -610,6 +613,8 @@ export async function transitionShipmentStatus(args: {
     select: { id: true, status: true },
   })
   if (!ship) throw new NotFoundError('InboundShipment', args.shipmentId)
+  // Every close goes through closeShipment: its locks, its refusals (undecided QC units) and close short.
+  if (args.newStatus === 'CLOSED') return (await closeShipment({ shipmentId: args.shipmentId, actor: args.actor })).shipment
 
   const allowed = ALLOWED_MANUAL_TRANSITIONS[ship.status] ?? []
   if (!allowed.includes(args.newStatus)) {
@@ -620,9 +625,107 @@ export async function transitionShipmentStatus(args: {
     status: args.newStatus,
     version: { increment: 1 },
   }
-  if (args.newStatus === 'CLOSED') data.closedAt = new Date()
 
   return prisma.inboundShipment.update({ where: { id: args.shipmentId }, data })
+}
+
+// ─── Close (and close short) ────────────────────────────────────────
+
+/** Statuses a shipment can be closed from: received in full (as before), or partly received (close short). */
+const CLOSABLE_STATUSES = ['RECEIVED', 'RECONCILED', 'PARTIALLY_RECEIVED', 'RECEIVING'] as const
+
+export class InboundCloseError extends Error {
+  constructor(
+    public code: 'NOTHING_RECEIVED' | 'QC_OPEN' | 'VERSION_MOVED',
+    message: string,
+    public detail?: Record<string, unknown>,
+  ) {
+    super(message)
+    this.name = 'InboundCloseError'
+  }
+}
+
+export interface CloseShipmentResult {
+  shipment: Awaited<ReturnType<typeof prisma.inboundShipment.update>>
+  /** Lines closed with units missing: short = expected − received; cancelledOnPo = units closed on the PO line. */
+  short: Array<{ itemId: string; sku: string; short: number; cancelledOnPo: number }>
+}
+
+/**
+ * Inbound close short (plan.md §4, §7) — close a shipment, received in full or partly. In ONE transaction: the shipment
+ * is locked FOR UPDATE (a receive holds it FOR SHARE, so a receive in flight finishes first and a later one sees CLOSED),
+ * each linked PO line is locked FOR UPDATE (the receive lock) and its units still missing on this shipment are closed on
+ * the PO line too (quantityCancelled, never above what is still open there), so Replenishment stops counting them as on
+ * order. Refused: nothing received (cancel it instead), held or failed units not yet decided (they would be stranded:
+ * a closed shipment takes no QC decision), another version than the screen showed.
+ */
+export async function closeShipment(args: { shipmentId: string; expectedVersion?: number; reason?: string; actor?: string }): Promise<CloseShipmentResult> {
+  const done = await prisma.$transaction(async (tx) => {
+    const [live] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "InboundShipment" WHERE id = ${args.shipmentId} FOR UPDATE`
+    if (!live) throw new NotFoundError('InboundShipment', args.shipmentId)
+    const ship = await tx.inboundShipment.findUniqueOrThrow({
+      where: { id: args.shipmentId },
+      select: {
+        id: true, status: true, version: true, notes: true,
+        items: { select: { id: true, sku: true, purchaseOrderItemId: true, quantityExpected: true, quantityReceived: true, qcStatus: true, quantityPassed: true, quantityHeld: true, quantityFailed: true, quantityScrapped: true } },
+      },
+    })
+    if (!(CLOSABLE_STATUSES as readonly string[]).includes(ship.status)) throw new InvalidTransitionError(ship.status, 'CLOSED')
+    if (args.expectedVersion !== undefined && args.expectedVersion !== ship.version) {
+      throw new InboundCloseError('VERSION_MOVED', 'This shipment changed since you opened it. Reload it and close again.', { version: ship.version })
+    }
+    if (!ship.items.some((i) => i.quantityReceived > 0)) {
+      throw new InboundCloseError('NOTHING_RECEIVED', 'Nothing was received on this shipment. Cancel it instead.')
+    }
+    const undecided = ship.items
+      .map((i) => ({ i, c: healQcCounts(i) }))
+      .filter(({ c }) => c.quantityHeld + c.quantityFailed > 0)
+    if (undecided.length > 0) {
+      throw new InboundCloseError('QC_OPEN', `Decide the held or failed units first: ${undecided.map(({ i }) => i.sku).join(', ')}.`, {
+        lines: undecided.map(({ i, c }) => ({ itemId: i.id, sku: i.sku, held: c.quantityHeld, failed: c.quantityFailed })),
+      })
+    }
+
+    const short: CloseShipmentResult['short'] = []
+    for (const item of ship.items) {
+      const missing = item.quantityExpected - item.quantityReceived
+      if (missing <= 0) continue
+      let cancelledOnPo = 0
+      if (item.purchaseOrderItemId) {
+        await tx.$queryRaw`SELECT id FROM "PurchaseOrderItem" WHERE id = ${item.purchaseOrderItemId} FOR UPDATE`
+        const poi = await tx.purchaseOrderItem.findUnique({
+          where: { id: item.purchaseOrderItemId },
+          select: { quantityOrdered: true, quantityReceived: true, quantityCancelled: true },
+        })
+        if (poi) {
+          cancelledOnPo = Math.min(missing, Math.max(0, poi.quantityOrdered - poi.quantityReceived - poi.quantityCancelled))
+          if (cancelledOnPo > 0) {
+            await tx.purchaseOrderItem.update({ where: { id: item.purchaseOrderItemId }, data: { quantityCancelled: { increment: cancelledOnPo } } })
+          }
+        }
+      }
+      short.push({ itemId: item.id, sku: item.sku, short: missing, cancelledOnPo })
+    }
+
+    const reason = args.reason?.trim()
+    const note = short.length > 0
+      ? `Closed short${reason ? `: ${reason}` : ''} (${short.map((l) => `${l.sku} −${l.short}`).join(', ')})`
+      : reason ? `Closed: ${reason}` : null
+    const shipment = await tx.inboundShipment.update({
+      where: { id: ship.id },
+      data: {
+        status: 'CLOSED',
+        closedAt: new Date(),
+        version: { increment: 1 },
+        ...(note ? { notes: ship.notes ? `${ship.notes}\n${note}` : note } : {}),
+      },
+    })
+    return { shipment, short }
+  })
+
+  await syncPoState(args.shipmentId).catch((err) => logger.warn('[inbound/close] PO status sync failed', { shipmentId: args.shipmentId, err }))
+  publishInboundEvent({ type: 'inbound.updated', shipmentId: args.shipmentId, reason: done.short.length > 0 ? 'closed-short' : 'closed', ts: Date.now() })
+  return done
 }
 
 // ─── QC HOLD release ────────────────────────────────────────────────
