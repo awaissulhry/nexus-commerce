@@ -14,10 +14,14 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  *     local StockLevel, computes drift, classifies into a status:
  *       drift = 0                           → APPLIED   (no-op insert
  *                                              for audit only)
- *       0 < |drift| ≤ AUTO_APPLY_THRESHOLD  → AUTO_APPLIED (small
- *                                              drift, snap silently)
- *       |drift| > AUTO_APPLY_THRESHOLD      → REVIEW_NEEDED (operator
+ *       0 < |drift| ≤ AUTO_APPLY_THRESHOLD  → AUTO_APPLIED, ONLY for a
+ *         and Shopify at its own              Shopify event at its own
+ *         SHOPIFY_LOCATION mirror             mirror (snap silently)
+ *       anything else                       → REVIEW_NEEDED (operator
  *                                              must decide)
+ *     Stock fix #1 (2026-12-09): every other channel only reports. An eBay
+ *     number is compared with what Nexus last sent (`expectedQty`) and never
+ *     changes stock, not even by Apply (Owner D3: Ignore only).
  *     Webhook callers send dupes on retry; the (channel, channelEventId)
  *     unique index turns the second insert into a no-op P2002.
  *
@@ -97,6 +101,26 @@ async function isFbaObservation(channel: string, locationId: string | null): Pro
   return (await prisma.stockLocation.findUnique({ where: { id: locationId }, select: { type: true } }))?.type === 'AMAZON_FBA'
 }
 
+/**
+ * Stock fix #1 — may this event snap stock without a person? Only a Shopify event at its own SHOPIFY_LOCATION
+ * mirror: the webhook keeps that mirror, and Shopify's number IS that location's number. Every other channel
+ * (eBay, WooCommerce, a manual event with no location) shows available − buffer, not on-hand, so its drift is only
+ * reported. Before, an eBay drift of 1 landed on the default warehouse and stock ratcheted down to 0.
+ */
+async function isOwnShopifyMirror(channel: string, locationId: string | null): Promise<boolean> {
+  if (channel !== 'SHOPIFY' || !locationId) return false
+  return (await prisma.stockLocation.findUnique({ where: { id: locationId }, select: { type: true } }))?.type === 'SHOPIFY_LOCATION'
+}
+
+/** Stock fix #1 (Owner D3) — an eBay number never changes Nexus stock, not even by a person's Apply. */
+export class ChannelNumberRefusedError extends Error {
+  readonly code = 'EBAY_NUMBER_REFUSED'
+  constructor() {
+    super('An eBay number never changes Nexus stock. Count the stock in Stock, or ignore this.')
+    this.name = 'ChannelNumberRefusedError'
+  }
+}
+
 function autoApplyThreshold(channel: string): number {
   const envKey = `NEXUS_CS_AUTO_APPLY_${channel.toUpperCase()}`
   const raw = process.env[envKey]
@@ -126,6 +150,9 @@ export interface RecordChannelStockEventInput {
   channelReportedQty: number
   /** Optional StockLocation.id pin for multi-warehouse channels. */
   locationId?: string | null
+  /** Stock fix #1 — what Nexus last set on the channel listing (`ChannelListing.quantity`). When set, the channel's
+   *  number is compared with it (drift = reported − expectedQty), so a buffer or a hold is not reported as drift. */
+  expectedQty?: number | null
   rawPayload?: unknown
 }
 
@@ -219,7 +246,11 @@ export async function recordChannelStockEvent(
   // business's own ledger (the lender counts its own stock).
   const productLedger = product ? (await loadSyncLedgers(prisma, [product.id])).get(product.id) : undefined
   const pooled = productLedger?.source.kind === 'pool'
-  if (product && pooled) {
+  const expected = typeof input.expectedQty === 'number' && Number.isInteger(input.expectedQty) && input.expectedQty >= 0
+    ? input.expectedQty : null
+  if (product && expected !== null) {
+    localQty = expected
+  } else if (product && pooled) {
     localQty = productLedger!.quantity
   } else if (product) {
     const where: Prisma.StockLevelWhereInput = {
@@ -247,10 +278,24 @@ export async function recordChannelStockEvent(
     // 08 S2b (lead decision 2026-10-01) — Amazon's FBA number is Amazon's: nothing in Nexus can apply it, so it is
     // kept on record and settled at once rather than left waiting for a review nobody can act on.
     initialStatus = 'IGNORED'
-  } else if (Math.abs(drift) <= threshold && !pooled && !(await channelEventLocationRefusal(locationId, input.channel))) {
+  } else if (Math.abs(drift) <= threshold && !pooled && (await isOwnShopifyMirror(input.channel, locationId)) && !(await channelEventLocationRefusal(locationId, input.channel))) {
     initialStatus = 'AUTO_APPLIED'
   } else {
     initialStatus = 'REVIEW_NEEDED'
+  }
+
+  // Stock fix #1 — eBay read-back event ids are per hour, so one lasting drift would open 24 rows a day. The same
+  // open drift (same product, variation, location, reported number and drift) already waiting for review is it.
+  if (initialStatus === 'REVIEW_NEEDED' && input.channel === 'EBAY') {
+    const open = await prisma.channelStockEvent.findFirst({
+      where: {
+        channel: input.channel, status: 'REVIEW_NEEDED', productId: product?.id ?? null,
+        variationId: input.variationId ?? null, locationId, channelReportedQty: input.channelReportedQty, drift,
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, status: true, drift: true, channelReportedQty: true, localQtyAtObservation: true, productId: true },
+    })
+    if (open) return { ...open, newlyRecorded: false }
   }
 
   // Insert the row + (optionally) write the auto-apply movement in
@@ -346,6 +391,12 @@ export async function applyChannelStockEvent(
       resultingMovementId: event.resultingMovementId,
       alreadyResolved: true,
     }
+  }
+
+  // Stock fix #1 (Owner D3) — an eBay number is only a report, also for eBay events already open in the queue.
+  // A protected location keeps its own, more specific refusal.
+  if (event.channel === 'EBAY' && event.drift !== 0) {
+    throw (await channelEventLocationRefusal(event.locationId, event.channel)) ?? new ChannelNumberRefusedError()
   }
 
   if (!event.productId) {
