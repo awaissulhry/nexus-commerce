@@ -21,7 +21,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { BulkOperationsFrame } from '../../_shell/BulkOperationsFrame'
 import { readRule, readTemplates, saveRule } from '../automationApi'
-import { PRICE_RIGHT, PRICE_RULE_HELD, conditionWords } from '../automationModel'
+import { PRICE_RIGHT, PRICE_RULE_HELD, conditionWords, triggerHeld } from '../automationModel'
 import { AUTOMATION_HREF, ruleHref } from '../editorHref'
 import {
   NEW_RULE_FORM,
@@ -190,10 +190,12 @@ function RuleEditor({ id }: { id: string }) {
                 key={t.id}
                 name="r-trigger"
                 title={t.title}
-                description={t.desc}
+                description={triggerHeld(t.id) ? <>{t.desc}<br /><span className={s.warn}>{triggerHeld(t.id)}</span></> : t.desc}
                 checked={form.trigger === t.id}
                 selected={form.trigger === t.id}
-                onChange={() => update({ trigger: t.id as Trigger, draft: { combinator: form.draft.combinator, rows: [] }, keptConditions: null, ifMode: fieldsOf(t.id).length ? form.ifMode : 'every' })}
+                aria-disabled={triggerHeld(t.id) ? true : undefined}
+                aria-description={triggerHeld(t.id) ?? undefined}
+                onChange={() => triggerHeld(t.id) ? undefined : update({ trigger: t.id as Trigger, draft: { combinator: form.draft.combinator, rows: [] }, keptConditions: null, ifMode: fieldsOf(t.id).length ? form.ifMode : 'every' })}
               />
             ))}
           </div>
@@ -207,6 +209,7 @@ function RuleEditor({ id }: { id: string }) {
       content: (
         <div className={s.fields}>
           <p className={s.hint}>{ifSubtitle(form.trigger)}</p>
+          {triggerHeld(form.trigger) && <Banner tone="warning">{triggerHeld(form.trigger)} Pick another start under When.</Banner>}
           {form.keptConditions != null ? (
             <Banner tone="neutral" title="Conditions kept as saved">
               {conditionWords(form.keptConditions)}. This page cannot draw them; they stay as they are when you save.

@@ -39,6 +39,9 @@ const TRIGGER_WORDS: Record<string, string> = {
   bulk_cron_tick: 'Every 15 minutes',
 }
 export const triggerWords = (trigger: string) => TRIGGER_WORDS[trigger] ?? trigger
+/** A trigger the API never fires (no emitter for a failure burst yet): held everywhere, said plainly (lead, 100 % honest UI). */
+export const TRIGGER_NOT_CONNECTED = 'This trigger is not connected yet: a rule with it never runs.'
+export const triggerHeld = (trigger: string): string | null => (trigger === 'bulk_job_failed_burst' ? TRIGGER_NOT_CONNECTED : null)
 
 const OP_WORDS: Record<string, string> = {
   eq: 'is', ne: 'is not', lt: 'below', lte: 'at most', gt: 'above', gte: 'at least', contains: 'has', exists: 'is set',

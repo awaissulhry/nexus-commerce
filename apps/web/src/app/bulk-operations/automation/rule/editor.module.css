@@ -27,3 +27,5 @@
 .run { display: grid; grid-template-columns: 6rem auto 1fr; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); }
 .runWhen { color: var(--nds-text-2); font-size: var(--nds-font-size-xs-plus); }
 .runText { min-width: 0; color: var(--nds-text); }
+
+.warn { color: var(--nds-warning-text); font-size: var(--nds-font-size-sm); }

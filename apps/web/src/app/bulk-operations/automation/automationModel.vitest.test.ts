@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ruleDeleteQuestion, PRICE_APPROVE_HELD, PRICE_RULE_HELD, approvalBulk, approvalCause, approvalFirstChange, approvalProducts, automationSubtitle, changeWords,
+  triggerHeld, ruleDeleteQuestion, PRICE_APPROVE_HELD, PRICE_RULE_HELD, approvalBulk, approvalCause, approvalFirstChange, approvalProducts, automationSubtitle, changeWords,
   conditionWords, expiresWords, ruleBulk, runResult, tabOf, thenWords, tookWords, triggerWords, turnOnHeld, type ApprovalRow, type RuleRow,
 } from './automationModel'
 
@@ -98,5 +98,12 @@ describe('the delete question', () => {
     const two = ruleDeleteQuestion([{ name: 'A' }, { name: 'B' }])
     expect(two).toMatchObject({ title: 'Delete 2 rules?', confirmLabel: 'Delete 2', acknowledge: 'I understand their runs are removed with them' })
     expect(two.consequences[1]).toMatch(/^Their runs/)
+  })
+})
+
+describe('a trigger the API never fires', () => {
+  it('is held, said plainly; the others are not', () => {
+    expect(triggerHeld('bulk_job_failed_burst')).toBe('This trigger is not connected yet: a rule with it never runs.')
+    for (const t of ['bulk_job_completed', 'schedule_fired', 'bulk_cron_tick']) expect(triggerHeld(t)).toBeNull()
   })
 })
