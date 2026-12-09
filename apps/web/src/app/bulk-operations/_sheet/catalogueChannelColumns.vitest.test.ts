@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SheetColumn } from '@/app/products/[id]/edit/_studio/sheet/channel/types'
 import {
   LISTING_STATUS_COLUMN, LISTING_STATUS_READ_ONLY, SHOPIFY_FIELD_HELD, boardChannelColumns, channelColumnsToRead, channelDefaultKeys, channelOfferedKeys,
-  channelSubtitleWords, listingStatusValue, pinNoteWords, waitingNoteWords,
+  channelSubtitleWords, listingStatusValue, pinNoteWords, publishFamilies, waitingNoteWords,
 } from './catalogueChannelColumns'
 
 const col = (key: string, extra: Partial<SheetColumn> = {}) => ({ key, label: key, editable: true, writable: true, ...extra }) as unknown as SheetColumn
@@ -47,5 +47,11 @@ describe('a channel view\'s columns (plan §4)', () => {
     expect(pinNoteWords('eBay · IT')).toBe("Saved as this listing's own title. It goes to eBay · IT with Publish.")
     expect(waitingNoteWords(3, 'Amazon · IT')).toBe('Saved · waits for Publish: 3 rows on this page. Publish… sends them to Amazon · IT.')
     expect(waitingNoteWords(0, 'Amazon · IT')).toBeNull()
+  })
+
+  it('Publish… takes the ticked rows\' families, once each, in page order (a ticked variation means its family)', () => {
+    const rows = [{ id: 'v1', parentId: 'f1' }, { id: 'f1', parentId: null }, { id: 'v2', parentId: 'f1' }, { id: 'solo' }, { id: 'v9', parentId: 'f2' }]
+    expect(publishFamilies(rows)).toEqual({ productIds: ['f1', 'solo', 'f2'], familyCount: 3 })
+    expect(publishFamilies([])).toEqual({ productIds: [], familyCount: 0 })
   })
 })

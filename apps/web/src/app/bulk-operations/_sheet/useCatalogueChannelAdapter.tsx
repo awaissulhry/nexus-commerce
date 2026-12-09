@@ -17,6 +17,8 @@
  *     listings."); nothing starts a draft listing from this page;
  *   - formulas are kept in the studio: a cell that follows one is held, and the editor takes no "=";
  *   - Shopify's own fields (their editor is the studio's) and photos are not edited here;
+ *   - Publish… (PAGE-3c) opens the products list's own Publish window for the ticked families, on this channel, market
+ *     and account: it checks, then sends with one counted button (saved Amazon offer drafts included);
  *   - the record drawer, family verbs, import, live reads and alias listings are the studio's (Enter on a product opens
  *     it there).
  */
@@ -66,6 +68,8 @@ import { LOAD_FIELDS_PERMISSION, useMissingFieldsBanner } from '@/app/products/[
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { IDENTITY_SKU_COLUMN } from '@/app/products/[id]/edit/_studio/sheet/identitySkuEdit'
 import { destinationLabel as publishDestinationLabel } from '@/app/products/_publication/dialog/outcome'
+import { ProductsPublishDialog } from '@/app/products/_publication/dialog/ProductsPublishDialog'
+import { publicationScopeKey } from '@/app/products/_publication/dialog/model'
 import type { CellFormulas } from '@/app/products/[id]/edit/_studio/useCellFormulas'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
@@ -73,8 +77,8 @@ import { BulkActions } from '../_bulk/BulkActions'
 import type { CatalogueReadFacts } from './useCatalogueSheetAdapter'
 import { CATALOGUE_ABSENT, FAMILY_VERBS_ELSEWHERE, FORMULA_HELD, SEND_NOTE_MS, catalogueEmptyWords, pageCountOf, sendNoteWords, withheldWords } from './catalogueSheetModel'
 import {
-  LISTING_STATUS_COLUMN, LISTING_STATUS_LABEL, LISTING_STATUS_READ_ONLY, PUBLISH_HELD, TITLE_KEY, boardChannelColumns, channelColumnsToRead, channelDefaultView,
-  listingStatusSheetColumn, listingStatusValue, pinNoteWords, waitingNoteWords,
+  LISTING_STATUS_COLUMN, LISTING_STATUS_LABEL, LISTING_STATUS_READ_ONLY, TITLE_KEY, boardChannelColumns, channelColumnsToRead, channelDefaultView,
+  listingStatusSheetColumn, listingStatusValue, pinNoteWords, publishFamilies, waitingNoteWords,
 } from './catalogueChannelColumns'
 import { DEFAULT_VIEW_ID, DEFAULT_VIEW_LABEL, sameColumns } from './catalogueViews'
 import { useCatalogueChannelSheet } from './useCatalogueChannelSheet'
@@ -167,7 +171,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
       if (titleEditRef.current) { titleEditRef.current = false; setPinNoteAt(Date.now()) }
     },
   })
-  const { data, rows, rowsRef, dataRef, loading, error, reload, tracker, writer, writeSeq, writeInstanceId, sent } = sheet
+  const { data, rows, rowsRef, dataRef, loading, error, reload, quietRefresh, tracker, writer, writeSeq, writeInstanceId, sent } = sheet
   const firstLoad = loading && rows.length === 0
   const reloading = loading && !firstLoad
   const { saveStatus, refused, refusedRowIds } = useSheetSaveStatus(writer, tracker, rows, data?.columns)
@@ -532,6 +536,11 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
     { id: 'family-verbs', label: 'Add variations, classification, delete', disabled: true, description: FAMILY_VERBS_ELSEWHERE, onSelect: () => undefined },
   ]
   const notes = data?.meta.notes ?? []
+  /* PAGE-3c — Publish… opens the Publish window for the ticked families, starting on this view's channel, market and
+     account (the Listings window's own start, `initialKeys`). The families are frozen when it opens; on close the sheet reads
+     its rows again quietly (a sent Status or a started listing shows), edits in flight kept. */
+  const [publishing, setPublishing] = useState<{ productIds: string[]; familyCount: number } | null>(null)
+  const publishStart = accountId ? [publicationScopeKey({ channel, marketplace: market, accountId })] : undefined
   /* The channel's rules for a product type are not loaded yet: the studio's banner (and its Load button). */
   const fieldsBanner = useMissingFieldsBanner({ channel, market, missing: data?.meta.schemaMissing ?? [], ready: !!data && !loading && authState.status !== 'loading',
     canLoad: authState.has(LOAD_FIELDS_PERMISSION), onLoaded: reload })
@@ -552,7 +561,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
       selectionActions: <>
         <BulkActions scope="channel" rows={selectedRows} pageRows={rows} columns={boardColumns} apply={apply}
           onFindReplace={titles ? () => setFindOpen((open) => !open) : undefined} findReplaceOpen={findOpen} />
-        <Button size="sm" heldReason={PUBLISH_HELD}>Publish…</Button>
+        <Button size="sm" onClick={() => setPublishing(publishFamilies(selectedRows))}>Publish…</Button>
       </>,
       onClearSelection: clearSelection,
       descriptor: <span className="nds-cell-muted"> · {scopeLabel}</span>,
@@ -625,6 +634,10 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
     gridOverlay: null,
     drawer: null,
     preferences,
-    beforePreferences: control.element,
+    beforePreferences: <>
+      {control.element}
+      {publishing && <ProductsPublishDialog productIds={publishing.productIds} familyCount={publishing.familyCount} initialKeys={publishStart}
+        onClose={() => { setPublishing(null); void quietRefresh(() => !tracker.hasOpenChanges && (getGridApi()?.getEditingCells().length ?? 0) === 0) }} />}
+    </>,
   }
 }
