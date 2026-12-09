@@ -10762,6 +10762,10 @@ model Shipment {
   // The carrier's own id of the bought label: Amazon Buy Shipping's ShipmentId (needed to void it), the Sendcloud
   // parcel id. Null for MANUAL and for labels bought before T11.
   carrierShipmentId String?
+  // T4 (S4) — the carrier's newest scan: its TrackingEvent code (EXCEPTION, DELIVERY_ATTEMPTED, IN_TRANSIT, …) and
+  // when it happened. The Sendcloud webhook sets both; the Shipments screen's Exceptions tab reads them.
+  lastTrackingCode  String?
+  lastTrackingAt    DateTime?
 
   // Parcel measurements at pack time
   weightGrams Int?
@@ -10828,6 +10832,7 @@ model Shipment {
   @@index([splitFromShipmentId])
   @@index([status, deletedAt])
   @@index([labelAttemptId])
+  @@index([lastTrackingCode])
   @@index([workspaceId])
 }
 
