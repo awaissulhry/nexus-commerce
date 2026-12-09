@@ -1,3 +1,5 @@
+'use client'
+
 /**
  * The sheet's dock under a pinned band (moved from Bulk operations' frame, Stock UI PR 0, 2026-12-09; Owner D16).
  *
