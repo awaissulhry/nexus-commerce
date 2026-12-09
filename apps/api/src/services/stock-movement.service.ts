@@ -1171,6 +1171,19 @@ export async function listStockMovements(opts: {
   })
 }
 
+export type RecascadeOptions = {
+  /** Drives holdUntil + instant-lane delay + priority via ORDER_DRIVEN_REASONS.
+   *  Default SYNC_RECONCILIATION (30s grace). Order paths (RT.2) pass
+   *  ORDER_PLACED / ORDER_CANCELLED → 0-hold, priority-1 instant dispatch. */
+  reason?: MovementReason
+  referenceType?: string
+  referenceId?: string
+  actor?: string
+}
+export type RecascadeOutcome =
+  | { ok: true; cascade: CascadeResult; newTotalStock: number }
+  | { ok: false; reason: 'NO_LEDGER'; totalStock: number }
+
 /**
  * RT.0 — re-run the quantity cascade for a product WITHOUT a stock movement.
  *
@@ -1187,52 +1200,52 @@ export async function listStockMovements(opts: {
  * rows) is REFUSED, because the warehouse-only recompute would zero it.
  * Backfill the ledger first (see _rt0-ledger-backfill.mts).
  */
-export async function recascadeProduct(
-  productId: string,
-  opts?: {
-    /** Drives holdUntil + instant-lane delay + priority via ORDER_DRIVEN_REASONS.
-     *  Default SYNC_RECONCILIATION (30s grace). Order paths (RT.2) pass
-     *  ORDER_PLACED / ORDER_CANCELLED → 0-hold, priority-1 instant dispatch. */
-    reason?: MovementReason
-    referenceType?: string
-    referenceId?: string
-    actor?: string
-  },
-): Promise<
-  | { ok: true; cascade: CascadeResult; newTotalStock: number }
-  | { ok: false; reason: 'NO_LEDGER'; totalStock: number }
-> {
+export async function recascadeProduct(productId: string, opts?: RecascadeOptions): Promise<RecascadeOutcome> {
+  const outcome = await prisma.$transaction((tx) => recascadeProductInTx(tx, productId, opts))
+  if (outcome.ok) await afterRecascadeCommit(productId, outcome, opts?.reason)
+  return outcome
+}
+
+/**
+ * recascadeProduct's work inside a transaction the caller owns (Stock W2-1: a hold lowers `available` with no movement,
+ * so the hold and its listing quantities commit together). The caller runs `afterRecascadeCommit` once it has committed.
+ */
+export async function recascadeProductInTx(tx: Prisma.TransactionClient, productId: string, opts?: RecascadeOptions): Promise<RecascadeOutcome> {
   const reason: MovementReason = opts?.reason ?? 'SYNC_RECONCILIATION'
-  const product = await prisma.product.findUnique({
+  // AE.1 — the cascade reads stock and writes listing quantities; without the lock a
+  // recascade racing a sale can publish the quantity from before the sale.
+  await lockProductStock(tx, [productId])
+  const product = await tx.product.findUnique({
     where: { id: productId },
     select: { totalStock: true },
   })
   // Shared stock — a product that sells from a pool follows the pool's rows, and one that left a
   // pool follows its own stock or 0; neither is the unledgered legacy case this guard protects.
-  const productLedger = (await loadSyncLedgers(prisma, [productId])).get(productId)
+  const productLedger = (await loadSyncLedgers(tx, [productId])).get(productId)
   const ledgerRows = productLedger?.source.kind === 'pool' || productLedger?.uncountedIsZero ? 1 : productLedger?.ledger.length ?? 0
   if ((product?.totalStock ?? 0) > 0 && ledgerRows === 0) {
     return { ok: false, reason: 'NO_LEDGER', totalStock: product?.totalStock ?? 0 }
   }
-
-  const result = await prisma.$transaction(async (tx) => {
-    // AE.1 — the cascade reads stock and writes listing quantities; without the lock a
-    // recascade racing a sale can publish the quantity from before the sale.
-    await lockProductStock(tx, [productId])
-    const newTotalStock = await recomputeProductTotalStock(tx, productId)
-    const cascade = await cascadeQuantityToListings(tx, {
-      productId,
-      newTotalStock,
-      reason,
-      change: 0,
-      referenceType: opts?.referenceType ?? 'RECASCADE',
-      referenceId: opts?.referenceId,
-      actor: opts?.actor ?? 'system:recascade',
-    })
-    return { cascade, newTotalStock }
+  const newTotalStock = await recomputeProductTotalStock(tx, productId)
+  const cascade = await cascadeQuantityToListings(tx, {
+    productId,
+    newTotalStock,
+    reason,
+    change: 0,
+    referenceType: opts?.referenceType ?? 'RECASCADE',
+    referenceId: opts?.referenceId,
+    actor: opts?.actor ?? 'system:recascade',
   })
+  return { ok: true, cascade, newTotalStock }
+}
 
-  // Post-commit: same instant-lane + read-cache pattern as applyStockMovement.
+/** Post-commit work of a recascade: same instant-lane + read-cache pattern as applyStockMovement. */
+export async function afterRecascadeCommit(
+  productId: string,
+  result: { cascade: CascadeResult },
+  reasonIn?: MovementReason,
+): Promise<void> {
+  const reason: MovementReason = reasonIn ?? 'SYNC_RECONCILIATION'
   const enqueueDelay = ORDER_DRIVEN_REASONS.has(reason) ? 0 : DEFAULT_HOLD_MS
   for (const queueId of result.cascade.queuedSyncIds) {
     await addJobSafely(
@@ -1260,6 +1273,4 @@ export async function recascadeProduct(
         err: err instanceof Error ? err.message : String(err),
       }),
     )
-
-  return { ok: true, cascade: result.cascade, newTotalStock: result.newTotalStock }
 }
