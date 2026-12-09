@@ -249,6 +249,7 @@
     "InboundDiscrepancy",
     "InboundShipmentItem",
     "InboundReceipt",
+    "InboundQcAction",
     "WorkOrder",
     "Return",
     "ReturnItem",
