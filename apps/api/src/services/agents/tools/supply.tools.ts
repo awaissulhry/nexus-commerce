@@ -27,7 +27,7 @@ import { publishPoEvent } from '../../po-events.service.js'
 import type { AgentTool, ToolResult, ToolUndo } from '../tool-types.js'
 import { PRODUCT_NOT_FOUND } from './live-product.js'
 import { levelOf, readOnlyLocation, SET_STOCK_UNDO } from './stock.tools.js'
-import { createPoReceipt, setInboundCosts, type InboundCostsInput } from '../../supply/inbound-shipment.service.js'
+import { ensureExpectedShipment, receiveLineFor, setInboundCosts, type InboundCostsInput } from '../../supply/inbound-shipment.service.js'
 import { readPurchaseOrderMatch } from '../../supply/purchase-order.service.js'
 import { receiveItems, recordDiscrepancy, releaseQc, transitionShipmentStatus, TRANSFER_MOVED_MESSAGE } from '../../inbound.service.js'
 import { publishInboundEvent } from '../../inbound-events.service.js'
@@ -715,8 +715,15 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
     if (!po) return { error: PO_NOT_FOUND }
     if (action !== 'receive') return { error: `${po.poNumber}: name the inbound shipment (inbound-shipments lists them) to ${action === 'release-hold' ? 'release a hold' : 'report a discrepancy'}.` }
     if (['DRAFT', 'REVIEW', 'APPROVED', 'CANCELLED'].includes(po.status)) return { error: `${po.poNumber} is ${po.status}: only a purchase order that was sent is received.` }
-    shipment = { id: null, reference: `Receipt for ${po.poNumber}`, status: 'ARRIVED', version: null, type: 'SUPPLIER', purchaseOrder: po.poNumber }
-    items = po.items.map((i) => ({ id: null, poItemId: i.id, productId: i.productId, sku: i.sku, expected: Math.max(0, i.quantityOrdered - (i.quantityReceived ?? 0)), received: 0, qcStatus: null, waiting: 0 }))
+    // Inbound A3 — a sent PO's units are received on its expected lines. A line found here is shown as it stands; a PO
+    // sent before Expected existed has none yet, and the run makes them (ensureExpectedShipment) before it receives.
+    shipment = { id: null, reference: `Expected from ${po.poNumber}`, status: 'SUBMITTED', version: null, type: 'SUPPLIER', purchaseOrder: po.poNumber }
+    items = await Promise.all(po.items.map(async (i) => {
+      const line = await receiveLineFor(prisma, i.id)
+      return line
+        ? { id: line.id, poItemId: i.id, productId: i.productId, sku: i.sku, expected: line.quantityExpected, received: line.quantityReceived, qcStatus: null, waiting: 0 }
+        : { id: null, poItemId: i.id, productId: i.productId, sku: i.sku, expected: Math.max(0, i.quantityOrdered - (i.quantityReceived ?? 0)), received: 0, qcStatus: null, waiting: 0 }
+    }))
     warehouseId = po.warehouseId
   } else {
     return { error: 'shipmentId or purchaseOrderId is required' }
@@ -862,24 +869,37 @@ const receiveStock: AgentTool = {
       // releaseQc publishes inbound.updated itself.
       await releaseQc({ shipmentId: shipmentId!, itemId: line.itemId!, quantity: line.quantity, expectedQuantity: line.waiting, idempotencyKey: `claude:${line.itemId}:release:${line.waiting}->${line.waiting! - line.quantity}`, actor })
     } else {
-      if (!shipmentId) {
-        const receipt = await createPoReceipt(plan.po!, { status: 'ARRIVED', reference: args.reference as string | undefined, carrierCode: args.carrierCode as string | undefined, trackingNumber: args.trackingNumber as string | undefined, arrivedAt: new Date() })
-        shipmentId = receipt.id
-        const itemOf = new Map(receipt.items.map((i) => [i.purchaseOrderItemId, i.id]))
-        for (const line of plan.lines) line.itemId = itemOf.get(line.poItemId) ?? null
-        publishInboundEvent({ type: 'inbound.created', shipmentId, ts: Date.now() })
+      // Lines by shipment: one shipment when it was named; by PO, each line where its PO line is received.
+      const groups = new Map<string, ReceiveLine[]>()
+      if (shipmentId) {
+        groups.set(shipmentId, plan.lines)
+      } else {
+        const ensured = await prisma.$transaction((tx) => ensureExpectedShipment(tx, plan.po!.id))
+        if (ensured.created && ensured.shipmentId) publishInboundEvent({ type: 'inbound.created', shipmentId: ensured.shipmentId, ts: Date.now() })
+        for (const line of plan.lines) {
+          const at = await receiveLineFor(prisma, line.poItemId!)
+          if (!at || (line.itemId && (at.id !== line.itemId || at.quantityReceived !== line.received))) {
+            return { ok: false, error: `${line.sku} changed meanwhile on ${plan.po!.poNumber}: nothing was received. Ask again.` }
+          }
+          line.itemId = at.id
+          line.received = at.quantityReceived
+          groups.set(at.inboundShipmentId, [...(groups.get(at.inboundShipmentId) ?? []), line])
+        }
+        shipmentId = [...groups.keys()][0]
       }
-      await receiveItems({
-        shipmentId,
-        items: plan.lines.map((l) => ({
-          itemId: l.itemId!, quantityReceived: l.received + l.quantity, qcStatus: l.qc,
-          ...(l.lotNumber ? { lotNumber: l.lotNumber, expiresAt: l.expiresAt } : {}),
-          idempotencyKey: `claude:${l.itemId}:${l.received}->${l.received + l.quantity}`,
-        })),
-        actor,
-        receivedById: ctx.userId ?? undefined,
-      })
-      publishInboundEvent({ type: 'inbound.received', shipmentId, ts: Date.now() })
+      for (const [sid, lines] of groups) {
+        await receiveItems({
+          shipmentId: sid,
+          items: lines.map((l) => ({
+            itemId: l.itemId!, quantityReceived: l.received + l.quantity, expectedReceived: l.received, qcStatus: l.qc,
+            ...(l.lotNumber ? { lotNumber: l.lotNumber, expiresAt: l.expiresAt } : {}),
+            idempotencyKey: `claude:${l.itemId}:${l.received}->${l.received + l.quantity}`,
+          })),
+          actor,
+          receivedById: ctx.userId ?? undefined,
+        })
+        publishInboundEvent({ type: 'inbound.received', shipmentId: sid, ts: Date.now() })
+      }
       if (plan.po || plan.shipment.purchaseOrder) {
         const poId = plan.po?.id ?? (await prisma.inboundShipment.findUnique({ where: { id: shipmentId }, select: { purchaseOrderId: true } }))?.purchaseOrderId
         if (poId) publishPoEvent({ type: 'po.received', poId, shipmentId, ts: Date.now() })
@@ -1068,12 +1088,15 @@ const updateInboundShipment: AgentTool = {
     const plan = await planInbound(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     if (plan.action === 'create') {
-      const made = await createPoReceipt(plan.po!, { status: 'DRAFT' })
+      // Inbound A3 — "create" opens the PO's expected shipment (made at send; repaired here); it never makes a second one.
+      const ensured = await prisma.$transaction((tx) => ensureExpectedShipment(tx, plan.po!.id))
+      if (!ensured.shipmentId) return { ok: false, error: `${plan.po!.poNumber}: every unit is already on an inbound shipment (inbound-shipments lists them).` }
       const details = Object.fromEntries(Object.entries(plan.changes).map(([f, c]) => [f, f === 'expectedAt' && c!.to ? new Date(String(c!.to)) : c!.to]))
-      if (Object.keys(details).length) await prisma.inboundShipment.update({ where: { id: made.id }, data: details })
-      publishPoEvent({ type: 'po.received', poId: plan.po!.id, shipmentId: made.id, ts: Date.now() })
-      publishInboundEvent({ type: 'inbound.created', shipmentId: made.id, ts: Date.now() })
-      return { ok: true, data: { shipmentId: made.id }, change: { before: { action: 'create', purchaseOrderId: plan.po!.id }, after: { shipmentId: made.id, status: 'DRAFT' } } }
+      if (Object.keys(details).length) await prisma.inboundShipment.update({ where: { id: ensured.shipmentId }, data: details })
+      publishInboundEvent(ensured.created
+        ? { type: 'inbound.created', shipmentId: ensured.shipmentId, ts: Date.now() }
+        : { type: 'inbound.updated', shipmentId: ensured.shipmentId, reason: 'details', ts: Date.now() })
+      return { ok: true, data: { shipmentId: ensured.shipmentId }, change: { before: { action: 'create', purchaseOrderId: plan.po!.id }, after: { shipmentId: ensured.shipmentId, status: 'SUBMITTED' } } }
     }
     const id = plan.shipment.id!
     if (plan.action === 'status') {
