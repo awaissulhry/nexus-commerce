@@ -13,7 +13,7 @@
 
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
-import { applyStockMovement } from '../stock-movement.service.js'
+import { afterStockMovementCommit, applyStockMovementInTx, type StockMovementInput } from '../stock-movement.service.js'
 import { auditLogService } from '../audit-log.service.js'
 import { AMAZON_FULFILLED_CODE, amazonFulfilledRefusal, isAmazonFulfilledOrder } from '../fulfillment/amazon-fulfilled-order.js'
 import { AnswerReply, RouteAnswer, answered, type RouteLog } from '../../lib/route-answer.js'
@@ -285,76 +285,123 @@ export async function amazonKeepsReturn(ret: { isFbaReturn: boolean; orderId: st
   return isAmazonFulfilledOrder({ channel: ret.channel, fulfillmentMethod: null }) ? refusal : null
 }
 
+/** Stock breach #2: a restock already done, or a return that was scrapped or rejected, never adds its units again. */
+export const ALREADY_RESTOCKED_CODE = 'ALREADY_RESTOCKED'
+export const NOT_RESTOCKABLE_CODE = 'NOT_RESTOCKABLE'
+const NOT_RESTOCKABLE_STATUSES = new Set(['SCRAPPED', 'REJECTED'])
+
+/** A locked refusal inside the restock transaction: nothing was written, the route answers with it. */
+class ReturnRefused extends Error {
+  constructor(public status: number, public body: Record<string, unknown>) {
+    super(String(body.error))
+  }
+}
+
+/** Why this return may not be restocked (409), or null. Status alone is not enough: a later refund overwrites RESTOCKED. */
+function restockRefusal(ret: { restockedAt: Date | null; status: string }): ReturnRefused | null {
+  if (ret.restockedAt) {
+    return new ReturnRefused(409, { code: ALREADY_RESTOCKED_CODE, error: `This return was already restocked on ${ret.restockedAt.toISOString().slice(0, 10)}: its units are in stock once. Nothing was booked.` })
+  }
+  if (NOT_RESTOCKABLE_STATUSES.has(ret.status)) {
+    return new ReturnRefused(409, { code: NOT_RESTOCKABLE_CODE, error: `This return is ${ret.status}: its units are not put back into stock. Nothing was booked.` })
+  }
+  return null
+}
+
+const restockable = (item: { productId: string | null; conditionGrade: string | null }) =>
+  !!item.productId && item.conditionGrade !== 'DAMAGED' && item.conditionGrade !== 'UNUSABLE'
+
 /**
  * Restock: each item graded NEW/LIKE_NEW/GOOD (or not graded) goes back into stock — to the shared stock it came from
  * (shared stock step 4), else to the warehouse named or the default one; DAMAGED/UNUSABLE items and items with no
  * product are skipped. 07 O12: refused for a return Amazon keeps (see the file header).
+ *
+ * Stock breach #2: a return is restocked ONCE. A return with `restockedAt` set answers 409 ALREADY_RESTOCKED, a
+ * SCRAPPED or REJECTED one 409 NOT_RESTOCKABLE. The own-warehouse movements and the status write share ONE transaction
+ * that holds the Return row (SELECT … FOR UPDATE) and checks it again, so of two restocks at once (a double click, a
+ * retry, Claude) one books and the other is refused. That transaction also records `restockWarehouseId`, so a later
+ * scrap writes off the same warehouse. Units that go back to shared stock are put back before it, through the pool
+ * door, which is idempotent per return (putBackRef): a second restock reuses that put-back and never adds again.
  */
 export async function restockReturn(id: string, body: { warehouseId?: string }, who: ReturnWho, log: RouteLog): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   try {
-    const ret = await prisma.return.findUnique({ where: { id }, include: { items: true } })
-    if (!ret) return reply.code(404).send({ error: 'Return not found' })
-    const amazon = await amazonKeepsReturn(ret)
+    const seen = await prisma.return.findUnique({ where: { id }, include: { items: true } })
+    if (!seen) return reply.code(404).send({ error: 'Return not found' })
+    const amazon = await amazonKeepsReturn(seen)
     if (amazon) return reply.code(409).send(amazon)
+    const early = restockRefusal(seen)
+    if (early) return reply.code(early.status).send(early.body)
 
     const warehouseId = body.warehouseId ?? (await prisma.warehouse.findFirst({ where: { isDefault: true } }))?.id
 
+    // Shared stock step 4 — a unit its order took from a pool goes back to the pool (door 5: to the lent warehouse
+    // the order took the most from; once per return; never more than the order took). Decided once per product,
+    // for all of the return's restockable items of that product together. The door runs on its own connection, so it
+    // runs before the locked transaction below; it is idempotent per return.
+    const poolRouteOf = new Map<string, string>()
+    if (seen.orderId) {
+      const { putBackForOrder } = await import('../stock-pool/order-routing.js')
+      for (const item of seen.items) {
+        if (!restockable(item) || poolRouteOf.has(item.productId!)) continue
+        const quantity = seen.items.filter((other) => other.productId === item.productId && restockable(other)).reduce((sum, other) => sum + other.quantity, 0)
+        const pooled = await putBackForOrder({
+          productId: item.productId!, quantity, orderId: seen.orderId, putBackRef: seen.id,
+          reason: 'RETURN_RESTOCKED', actor: 'return-restock',
+        })
+        poolRouteOf.set(item.productId!, pooled.via === 'none' ? `shared-stock: ${pooled.refusal.code}` : pooled.via)
+      }
+    }
+
     const restocked: Array<{ sku: string; productId: string; qty: number; grade: string | null; to?: 'shared-stock' }> = []
     const skipped: Array<{ sku: string; reason: string }> = []
-    const { putBackForOrder } = await import('../stock-pool/order-routing.js')
-    const poolRouteOf = new Map<string, string>()
-    for (const item of ret.items) {
-      if (!item.productId) {
-        skipped.push({ sku: item.sku, reason: 'no-productId' })
-        continue
-      }
-      // Only restock items graded NEW/LIKE_NEW/GOOD; DAMAGED and UNUSABLE go to write-off.
-      const grade = item.conditionGrade
-      if (grade === 'DAMAGED' || grade === 'UNUSABLE') {
-        skipped.push({ sku: item.sku, reason: `grade-${grade}` })
-        continue
-      }
-      // Shared stock step 4 — a unit its order took from a pool goes back to the pool (door 5: to the lent warehouse
-      // the order took the most from; once per return; never more than the order took). Decided once per product,
-      // for all of the return's restockable items of that product together.
-      if (ret.orderId) {
-        let route = poolRouteOf.get(item.productId)
-        if (!route) {
-          const quantity = ret.items
-            .filter((other) => other.productId === item.productId && other.conditionGrade !== 'DAMAGED' && other.conditionGrade !== 'UNUSABLE')
-            .reduce((sum, other) => sum + other.quantity, 0)
-          const pooled = await putBackForOrder({
-            productId: item.productId, quantity, orderId: ret.orderId, putBackRef: ret.id,
-            reason: 'RETURN_RESTOCKED', actor: 'return-restock',
-          })
-          route = pooled.via === 'none' ? `shared-stock: ${pooled.refusal.code}` : pooled.via
-          poolRouteOf.set(item.productId, route)
-        }
-        if (route === 'pool') {
-          restocked.push({ sku: item.sku, productId: item.productId, qty: item.quantity, grade, to: 'shared-stock' })
+    const moved: Array<{ input: StockMovementInput; result: Awaited<ReturnType<typeof applyStockMovementInTx>> }> = []
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Return" WHERE id = ${id} FOR UPDATE`
+      const ret = await tx.return.findUniqueOrThrow({ where: { id }, include: { items: true } })
+      const refusal = restockRefusal(ret)
+      if (refusal) throw refusal
+      for (const item of ret.items) {
+        if (!item.productId) {
+          skipped.push({ sku: item.sku, reason: 'no-productId' })
           continue
         }
-        if (route !== 'own') {
-          skipped.push({ sku: item.sku, reason: route })
+        // Only restock items graded NEW/LIKE_NEW/GOOD; DAMAGED and UNUSABLE go to write-off.
+        const grade = item.conditionGrade
+        if (grade === 'DAMAGED' || grade === 'UNUSABLE') {
+          skipped.push({ sku: item.sku, reason: `grade-${grade}` })
           continue
         }
+        if (ret.orderId) {
+          // A line the pool step above did not see (the return changed meanwhile) is not guessed at: it is skipped.
+          const route = poolRouteOf.get(item.productId) ?? 'shared-stock: changed-meanwhile'
+          if (route === 'pool') {
+            restocked.push({ sku: item.sku, productId: item.productId, qty: item.quantity, grade, to: 'shared-stock' })
+            continue
+          }
+          if (route !== 'own') {
+            skipped.push({ sku: item.sku, reason: route })
+            continue
+          }
+        }
+        const input: StockMovementInput = {
+          productId: item.productId,
+          warehouseId,
+          change: item.quantity,
+          reason: 'RETURN_RESTOCKED',
+          referenceType: 'Return',
+          referenceId: ret.id,
+          actor: 'return-restock',
+        }
+        moved.push({ input, result: await applyStockMovementInTx(tx, input) })
+        restocked.push({ sku: item.sku, productId: item.productId, qty: item.quantity, grade })
       }
-      await applyStockMovement({
-        productId: item.productId,
-        warehouseId,
-        change: item.quantity,
-        reason: 'RETURN_RESTOCKED',
-        referenceType: 'Return',
-        referenceId: ret.id,
-        actor: 'return-restock',
+      return tx.return.update({
+        where: { id },
+        data: { status: 'RESTOCKED', restockedAt: new Date(), restockWarehouseId: warehouseId ?? null, version: { increment: 1 } },
       })
-      restocked.push({ sku: item.sku, productId: item.productId, qty: item.quantity, grade })
-    }
-    const updated = await prisma.return.update({
-      where: { id },
-      data: { status: 'RESTOCKED', restockedAt: new Date(), version: { increment: 1 } },
     })
+    for (const m of moved) await afterStockMovementCommit(m.input, m.result)
     void auditLogService.write({
       ...who,
       entityType: 'Return',
@@ -369,6 +416,7 @@ export async function restockReturn(id: string, body: { warehouseId?: string }, 
     })
     return answered(updated)
   } catch (error: any) {
+    if (error instanceof ReturnRefused) return reply.code(error.status).send(error.body)
     log.error({ err: error }, '[returns/:id/restock] failed')
     return reply.code(500).send({ error: error?.message ?? String(error) })
   }
@@ -376,54 +424,59 @@ export async function restockReturn(id: string, body: { warehouseId?: string }, 
 
 /**
  * B1 — Scrap. The common path (REQUESTED/INSPECTING → SCRAPPED) moves no stock: the items never entered it. When the
- * return was already RESTOCKED, one WRITE_OFF movement per restockable item removes the units again.
+ * return was already RESTOCKED, one WRITE_OFF movement per restockable item removes the units again, from the warehouse
+ * the restock put them in. Stock breach #2: the Return row is locked and re-read in the same transaction as the
+ * write-offs and the status, so two scraps at once (or a scrap racing a restock) write off once.
  */
 export async function scrapReturn(id: string, who: ReturnWho, log: RouteLog): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   try {
-    const ret = await prisma.return.findUnique({
-      where: { id },
-      include: { items: true },
-    })
-    if (!ret) return reply.code(404).send({ error: 'Return not found' })
+    const exists = await prisma.return.findUnique({ where: { id }, select: { id: true } })
+    if (!exists) return reply.code(404).send({ error: 'Return not found' })
+    const defaultWarehouseId = (await prisma.warehouse.findFirst({ where: { isDefault: true } }))?.id
 
     const writeOffs: Array<{ sku: string; qty: number }> = []
-    if (ret.status === 'RESTOCKED') {
-      const warehouseId =
-        ret.restockWarehouseId ??
-        (await prisma.warehouse.findFirst({ where: { isDefault: true } }))?.id
-      for (const item of ret.items) {
-        if (!item.productId) continue
-        const grade = item.conditionGrade
-        if (grade === 'DAMAGED' || grade === 'UNUSABLE') continue
-        await applyStockMovement({
-          productId: item.productId,
-          warehouseId,
-          change: -item.quantity,
-          reason: 'WRITE_OFF',
-          referenceType: 'Return',
-          referenceId: ret.id,
-          actor: 'return-scrap-after-restock',
-          notes: 'Scrapped after prior restock — removing from stock',
-        })
-        writeOffs.push({ sku: item.sku, qty: item.quantity })
+    const moved: Array<{ input: StockMovementInput; result: Awaited<ReturnType<typeof applyStockMovementInTx>> }> = []
+    const { before, updated, itemCount } = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Return" WHERE id = ${id} FOR UPDATE`
+      const ret = await tx.return.findUniqueOrThrow({ where: { id }, include: { items: true } })
+      if (ret.status === 'RESTOCKED') {
+        const warehouseId = ret.restockWarehouseId ?? defaultWarehouseId
+        for (const item of ret.items) {
+          if (!item.productId) continue
+          const grade = item.conditionGrade
+          if (grade === 'DAMAGED' || grade === 'UNUSABLE') continue
+          const input: StockMovementInput = {
+            productId: item.productId,
+            warehouseId,
+            change: -item.quantity,
+            reason: 'WRITE_OFF',
+            referenceType: 'Return',
+            referenceId: ret.id,
+            actor: 'return-scrap-after-restock',
+            notes: 'Scrapped after prior restock — removing from stock',
+          }
+          moved.push({ input, result: await applyStockMovementInTx(tx, input) })
+          writeOffs.push({ sku: item.sku, qty: item.quantity })
+        }
       }
-    }
-
-    const updated = await prisma.return.update({
-      where: { id },
-      data: { status: 'SCRAPPED', version: { increment: 1 } },
+      const updated = await tx.return.update({
+        where: { id },
+        data: { status: 'SCRAPPED', version: { increment: 1 } },
+      })
+      return { before: ret.status, updated, itemCount: ret.items.length }
     })
+    for (const m of moved) await afterStockMovementCommit(m.input, m.result)
     void auditLogService.write({
       ...who,
       entityType: 'Return',
       entityId: id,
       action: 'scrap',
-      before: { status: ret.status },
+      before: { status: before },
       after: {
         status: updated.status,
         writeOffs,
-        itemCount: ret.items.length,
+        itemCount,
       },
     })
     return answered(updated)

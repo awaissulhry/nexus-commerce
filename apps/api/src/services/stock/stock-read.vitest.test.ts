@@ -141,7 +141,9 @@ describe('08 S3 — the stock read routes answer as before', () => {
     expect(body).toMatchObject({ poolSource: null, lentUsage: [], family: null, lots: [], serials: [], serialCounts: {}, channelListings: [], atpPerChannel: [] })
     // Plan §2 (W1-6): available = own WAREHOUSE (MAIN 7 + SECOND 2); the FBA 5 is no longer summed in (was 14).
     expect(body.salesVelocity).toMatchObject({ last30Units: 0, avgDailyUnits: 0, daysOfStock: null, totalAvailable: 9, dailyHistory: [] })
-    expect(body.costing).toMatchObject({ method: 'WAC', layers: [expect.objectContaining({ locationCode: 'TEST-SECOND', unitCostCents: 420, unitsReceived: 2 })] })
+    // Stock breach #21: the transfer MAIN → SECOND no longer makes a cost layer at the destination (layers belong to
+    // the product; a move books no COGS and adds no layer). Before, this pinned a 2-unit TRANSFER_IN layer at SECOND.
+    expect(body.costing).toMatchObject({ method: 'WAC', layers: [] })
     expect((await get('/api/stock/product/nope')).status).toBe(404)
     expect((await get('/api/stock/product/nope')).body).toEqual({ error: 'Product not found' })
   })
