@@ -41,6 +41,7 @@ import {
 import { InsufficientStockError, recascadeProduct } from './stock-movement.service.js'
 import { amazonAccount } from '../lib/amazon-sp-client.js'
 import { matchInboundSku } from './listings/channel-sku-inbound.js'
+import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 
 const amazonService = new AmazonService()
 
@@ -980,6 +981,45 @@ export class AmazonOrdersService {
   }
 
   /**
+   * Stock fix #3 — an FBM sale short of own stock is recorded, nothing is taken, and the Owner is told: the same
+   * `channel-order-stock-shortfall` alert eBay and Etsy raise. What the order owes is kept on the order
+   * (`amazonMetadata.fbmShortfall`); the hourly reservation reconcile takes it once stock is there
+   * (`takeOwedAmazonFbmOrders`), so it no longer waits for Amazon to send the order again. One alert per order and
+   * products, however often the order is read. Best-effort: a failure to tell never fails the order read.
+   */
+  private async reportFbmShortfall(
+    orderId: string,
+    rawAmazonOrderId: string,
+    shortfalls: Array<{ productId: string; sku: string; need: number; have: number; locationId: string }>,
+  ): Promise<void> {
+    try {
+      const current = await prisma.order.findUnique({ where: { id: orderId }, select: { amazonMetadata: true } })
+      const kept = current?.amazonMetadata && typeof current.amazonMetadata === 'object' && !Array.isArray(current.amazonMetadata)
+        ? current.amazonMetadata as Record<string, unknown> : {}
+      await prisma.order.update({ where: { id: orderId }, data: { amazonMetadata: {
+        ...kept, fbmShortfall: shortfalls.map(({ productId, sku, need, have }) => ({ productId, sku, need, have })),
+      } as object } })
+    } catch (err) {
+      logger.warn('amazon-orders: could not record the FBM shortfall on the order', { orderId, error: err instanceof Error ? err.message : String(err) })
+    }
+    try {
+      const codes = new Map((await prisma.stockLocation.findMany({ where: { id: { in: [...new Set(shortfalls.map((s) => s.locationId))] } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
+      const units = shortfalls.map((s) => `${s.need} × ${s.sku} (${s.have} in stock at ${codes.get(s.locationId) ?? 'its warehouse'})`)
+      await raiseChannelAlertInTx(prisma, {
+        kind: 'channel-order-stock-shortfall', severity: 'danger',
+        title: shortfalls.length === 1
+          ? `An Amazon sale of ${shortfalls[0].need} × ${shortfalls[0].sku} was recorded without stock`
+          : `An Amazon sale was recorded without stock for ${shortfalls.length} products`,
+        body: `Amazon order ${rawAmazonOrderId} is saved, but your own stock could not cover ${units.join(', ')}. Nothing was taken from stock for ${shortfalls.length === 1 ? 'this product' : 'these products'}. Nexus takes the units on its own once the stock is there; do not change the stock by hand for this order. Check the stock before it ships.`,
+        entityType: 'Order', entityId: orderId, href: `/orders/${orderId}`,
+        meta: { channelOrderId: rawAmazonOrderId, lines: shortfalls.map(({ productId, sku, need, have, locationId }) => ({ productId, sku, quantity: need, available: have, locationId })) },
+      }, { occurrenceId: `amazon-fbm-shortfall:${orderId}:${shortfalls.map((s) => s.productId).sort().join(',')}` })
+    } catch (err) {
+      logger.warn('amazon-orders: could not raise the FBM shortfall alert', { orderId, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  /**
    * S.2 — FBM reserve-then-consume lifecycle. Tries to reserve on every
    * read that reaches it (idempotent: an open reservation for this
    * orderId+productId is reused, units already consumed are never held
@@ -1009,6 +1049,8 @@ export class AmazonOrdersService {
       return
     }
 
+    // Stock fix #3 — what this read could not hold: told to the Owner below, taken later (never negative stock).
+    const shortfalls: Array<{ productId: string; sku: string; need: number; have: number; locationId: string }> = []
     // R10 — one hold per product, for the units of all its lines.
     for (const { lines, ...it } of unitsPerProduct(args.items)) {
       const sku = lines.map((line) => line.sku).join(',')
@@ -1043,6 +1085,7 @@ export class AmazonOrdersService {
         const msg = err instanceof Error ? err.message : String(err)
         if (err instanceof InsufficientStockError) {
           args.summary.fbmInsufficientStock++
+          shortfalls.push({ productId: it.productId, sku, need: err.need, have: err.have, locationId: err.locationId })
           logger.warn('amazon-orders: FBM oversell — order accepted but insufficient stock to reserve', {
             orderId: args.orderId,
             productId: it.productId,
@@ -1059,6 +1102,8 @@ export class AmazonOrdersService {
         }
       }
     }
+
+    if (shortfalls.length) await this.reportFbmShortfall(args.orderId, args.rawAmazonOrderId, shortfalls)
 
     // IS.2 → RT.2 — after reserving, run the CANONICAL cascade so eBay/Shopify
     // can't oversell the reserved units. Replaces a hand-rolled row loop that
