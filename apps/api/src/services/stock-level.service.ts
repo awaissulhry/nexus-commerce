@@ -694,6 +694,15 @@ async function owedToOrder(tx: Prisma.TransactionClient, orderId: string, produc
 }
 
 /**
+ * Stock fix #3 — what an order still owes of a product (its lines' units minus what its own holds and its pool holds
+ * already took), read the same way the hold guard reads it. The reconcile's owed-order pass asks this before it holds.
+ */
+export async function orderStillOwes(orderId: string, productId: string): Promise<number> {
+  const { owed } = await prisma.$transaction((tx) => owedToOrder(tx, orderId, productId))
+  return owed
+}
+
+/**
  * S.2 — Consume every open reservation tied to an order. Called when
  * the order transitions to SHIPPED. Decrements both reserved and
  * quantity for each reservation. Idempotent — already-consumed and

@@ -477,6 +477,81 @@ describe.skipIf(!concurrentDatabaseUrl())(`an order line's stock is taken once (
     expect((await holds(order.id)).map(({ quantity, state }) => ({ quantity, state }))).toEqual([{ quantity: 2, state: 'consumed' }])
   })
 
+  /** Stock fix #3 — one active owner of the business, so a channel alert reaches someone (created once). */
+  let ownerId = ''
+  const ensureOwner = async () => {
+    if (ownerId) return ownerId
+    ownerId = randomUUID()
+    const role = randomUUID(), membership = randomUUID()
+    await q(`INSERT INTO "Role" (id, key, name, "isSystem", "updatedAt") VALUES ($1,'OWNER','Owner',true,now()) ON CONFLICT DO NOTHING`, [role])
+    const [{ id: roleId }] = await q<{ id: string }>(`SELECT id FROM "Role" WHERE key='OWNER' LIMIT 1`)
+    await q(`INSERT INTO "UserProfile" (id, email, status, "updatedAt") VALUES ($1,$2,'active',now())`, [ownerId, `${ownerId}@example.test`])
+    await q(`INSERT INTO "WorkspaceMembership" (id, "workspaceId", "userId", status, "updatedAt") VALUES ($1,$2,$3,'active',now())`, [membership, WS, ownerId])
+    await q(`INSERT INTO "WorkspaceMemberRole" ("membershipId","roleId") VALUES ($1,$2)`, [membership, roleId])
+    return ownerId
+  }
+  const shortfallNotices = (orderId: string) => q<{ userId: string; title: string; body: string }>(
+    `SELECT "userId", title, body FROM "Notification" WHERE type='channel-order-stock-shortfall' AND "entityId"=$1 ORDER BY "createdAt"`, [orderId])
+  /** The arms below read orders with a fixed LastUpdateDate (September): it marks the order as shipped just now, so the
+   *  reconcile's owed-order pass (last 30 days) looks at it. A re-read writes the old date again, so call it after each. */
+  const shippedNow = (orderId: string) => q(`UPDATE "Order" SET "shippedAt"=now() WHERE id=$1`, [orderId])
+  const fbmShortfall = async (orderId: string) => (await q<{ s: unknown }>(`SELECT "amazonMetadata"->'fbmShortfall' AS s FROM "Order" WHERE id=$1`, [orderId]))[0].s
+
+  it('17. stock fix #3 — Amazon FBM: an order shipped while short is taken by the reconcile alone once stock arrives (no re-read), exactly once, also when reconciles and a poll race', async () => {
+    await ensureOwner()
+    const p = await seedProduct(mainId, 1) // 1 on hand, the order wants 2: no hold at ingest
+    const amazonId = `AMZ-${randomUUID()}`, lines = [{ sku: p.sku, quantity: 2 }]
+    await amazonRead(amazonId, 'unshipped', lines)
+    const order = await amazonRead(amazonId, 'shipped', lines)
+    await shippedNow(order.id)
+    expect(await fbmShortfall(order.id)).toEqual([{ productId: p.productId, sku: p.sku, need: 2, have: 1 }])
+    await reconcile()
+    // Still short: nothing is held or taken, and stock never goes below what is there.
+    expect(await holds(order.id)).toEqual([])
+    expect(await level(p.productId)).toEqual({ quantity: 1, reserved: 0, available: 1 })
+
+    await restock(p.productId, 5)
+    vi.mocked(levels.reserveOpenOrder).mockClear()
+    // No Amazon re-read: only the reconcile. Five at once, and a poll that returns nothing for this order.
+    upstream.orders = []
+    const settled = await Promise.allSettled([...Array.from({ length: 5 }, () => reconcile()), poll()])
+    expect(settled.flatMap((r) => (r.status === 'rejected' ? [String(r.reason)] : []))).toEqual([])
+    expect(vi.mocked(levels.reserveOpenOrder)).toHaveBeenCalled() // positive control: the reconcile held it
+    expect(await level(p.productId)).toEqual({ quantity: 4, reserved: 0, available: 4 })
+    expect(await taken(order.id)).toBe(2)
+    expect((await holds(order.id)).map(({ quantity, state }) => ({ quantity, state }))).toEqual([{ quantity: 2, state: 'consumed' }])
+    expect(await fbmShortfall(order.id)).toBeNull() // what it owed is settled
+
+    // And never again: more reconciles, and a late re-read of the shipped order.
+    await reconcile()
+    await amazonRead(amazonId, 'shipped', lines)
+    await shippedNow(order.id)
+    await reconcile()
+    expect(await level(p.productId)).toEqual({ quantity: 4, reserved: 0, available: 4 })
+    expect(await taken(order.id)).toBe(2)
+    expect(await shortfallNotices(order.id)).toHaveLength(1) // told once, when it was short
+  })
+
+  it('18. stock fix #3 — Amazon FBM still short: nothing is taken, one shortfall alert, and no second alert on the next runs or re-reads', async () => {
+    const owner = await ensureOwner()
+    const p = await seedProduct(mainId, 0)
+    const amazonId = `AMZ-${randomUUID()}`, lines = [{ sku: p.sku, quantity: 2 }]
+    const first = await amazonRead(amazonId, 'unshipped', lines)
+    const notices = await shortfallNotices(first.id)
+    expect(notices).toEqual([{ userId: owner, title: `An Amazon sale of 2 × ${p.sku} was recorded without stock`, body: expect.stringContaining(`could not cover 2 × ${p.sku} (0 in stock at IT-MAIN)`) }])
+    const order = await amazonRead(amazonId, 'shipped', lines)
+    await shippedNow(order.id)
+    for (let run = 0; run < 3; run++) await reconcile()
+    await amazonRead(amazonId, 'shipped', lines)
+    await shippedNow(order.id)
+    await reconcile()
+    expect(await holds(order.id)).toEqual([])
+    expect(await level(p.productId)).toEqual({ quantity: 0, reserved: 0, available: 0 })
+    expect(await taken(order.id)).toBe(0)
+    expect(await shortfallNotices(order.id)).toHaveLength(1)
+    expect(await fbmShortfall(order.id)).toEqual([{ productId: p.productId, sku: p.sku, need: 2, have: 0 }])
+  })
+
   it('9. Shopify — the normal flow takes the line once, and a re-delivered orders/create after fulfilment holds nothing more', async () => {
     const p = await seedProduct()
     const shopifyId = String(Date.now()) + String(Math.floor(Math.random() * 1000))
