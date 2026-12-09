@@ -254,12 +254,13 @@ describe.skipIf(!concurrentDatabaseUrl())(`K5 — Mark shipped takes the held st
     expect(await orderStatus(bare)).toBe('PENDING')
   })
 
-  it('6. refusals: a shipment without a label (state table) and a cancelled order are refused, and nothing is taken', async () => {
+  it('6. refusals: a Sendcloud shipment without a label (state table) and a cancelled order are refused, and nothing is taken', async () => {
     const p = await seedProduct()
     const order = await seedOrder([{ ...p, quantity: 1 }])
     await reserve(order, p.productId, 1)
     const sid = await seedShipment(order, [{ ...p, quantity: 1 }])
-    await q(`UPDATE "Shipment" SET status='PACKED' WHERE id=$1`, [sid])
+    // A Sendcloud shipment without its label (a MANUAL one may ship before its label: test 7).
+    await q(`UPDATE "Shipment" SET status='PACKED', "carrierCode"='SENDCLOUD', "trackingNumber"=NULL WHERE id=$1`, [sid])
     expect(await shipIt(sid)).toMatchObject({ outcome: 'refused', status: 409, refusal: { code: 'SHIPMENT_STATE', from: 'PACKED', to: 'SHIPPED' } })
     await q(`UPDATE "Shipment" SET status='LABEL_PRINTED' WHERE id=$1`, [sid])
     await q(`UPDATE "Order" SET status='CANCELLED' WHERE id=$1`, [order])
