@@ -389,22 +389,21 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
             })()
           }
         }
+      }
 
-        // Enqueue channel pushback (only when an actual ship-out
-        // happened — DELIVERED / IN_TRANSIT updates aren't separately
-        // pushed to Amazon/eBay; their first SHIPPED event is what
-        // they care about). Skip when no order is attached (orphaned
-        // shipment) or when there's no active log entry to retry.
-        if (newStatus === 'SHIPPED' && shipment.order) {
-          // 07 O9 — the one writer of TrackingMessageLog (services/fulfillment/tracking-upload.service.ts); this path
-          // writes exactly the row it wrote before.
-          await enqueueTrackingUpload(shipment.id, {
-            shippedAt: occurredAt,
-            trackingNumber: parcel.tracking_number ?? shipment.trackingNumber,
-            trackingUrl: parcel.tracking_url ?? shipment.trackingUrl,
-            carrierCode: parcel.carrier?.code ?? shipment.carrierCode,
-          })
-        }
+      // T9 (N4) — the channel's tracking upload, on every scan that says the parcel left: the first SHIPPED scan, a first
+      // scan that is already IN_TRANSIT / DELIVERED (no SHIPPED scan ever came), and a scan on a shipment the operator
+      // marked shipped before the carrier's first scan (equal rank, so the status block above skipped it). The upload
+      // writer keeps one row per shipment and channel, so repeated scans queue nothing more.
+      const shippedish = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED']
+      const statusNow = newRank > currentRank ? newStatus : shipment.status
+      if (shipment.order && shippedish.includes(newStatus) && shippedish.includes(statusNow)) {
+        await enqueueTrackingUpload(shipment.id, {
+          shippedAt: shipment.shippedAt ?? occurredAt,
+          trackingNumber: parcel.tracking_number ?? shipment.trackingNumber,
+          trackingUrl: parcel.tracking_url ?? shipment.trackingUrl,
+          carrierCode: parcel.carrier?.code ?? shipment.carrierCode,
+        })
       }
     }
 

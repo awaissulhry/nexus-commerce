@@ -3,8 +3,8 @@
  * (jobs/tracking-pushback.job.ts, every 2 minutes) turns into the channel's ship confirmation with the tracking number.
  *
  * Two kinds of caller:
- *   - the Sendcloud webhook, on a parcel's first SHIPPED scan: exactly as before O9 (moved from
- *     routes/sendcloud-webhooks.routes.ts) — one open (PENDING / IN_FLIGHT) row per shipment and channel;
+ *   - the Sendcloud webhook, on every scan that says the parcel left (SHIPPED, IN_TRANSIT, DELIVERED; T9) — one row
+ *     per shipment and channel, whatever its status;
  *   - an explicit "it shipped" (`explicit: true`): marking a MANUAL-carrier shipment shipped (one, bulk, the Orders
  *     page's legacy bulk) and Claude's confirm-shipment. No webhook ever comes for a MANUAL carrier, so before O9 its
  *     tracking never reached the channel. An explicit upload is refused without a tracking number, for an order Amazon
@@ -50,11 +50,11 @@ export async function enqueueTrackingUpload(shipmentId: string, input: TrackingU
     const any = await prisma.trackingMessageLog.findFirst({ where: { shipmentId, channel: order.channel }, select: { id: true } })
     if (any) return { queued: false, reason: 'its tracking upload is already queued or sent' }
   } else {
-    const open = await prisma.trackingMessageLog.findFirst({
-      where: { shipmentId, channel: order.channel, status: { in: ['PENDING', 'IN_FLIGHT'] } },
-      select: { id: true },
-    })
-    if (open) return { queued: false, reason: 'its tracking upload is already queued' }
+    // T9 (N4): the webhook now calls on every scan that says the parcel left (SHIPPED, IN_TRANSIT, DELIVERED), so any
+    // row (open, sent, failed or dead) means the upload exists: one row per shipment and channel. A failed row is
+    // retried by the job itself; a dead one only by a person.
+    const any = await prisma.trackingMessageLog.findFirst({ where: { shipmentId, channel: order.channel }, select: { id: true } })
+    if (any) return { queued: false, reason: 'its tracking upload is already queued or sent' }
   }
   const row = await prisma.trackingMessageLog.create({
     data: {

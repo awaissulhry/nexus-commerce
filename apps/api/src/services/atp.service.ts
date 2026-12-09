@@ -23,6 +23,18 @@
  *     date (information for the UI; not used in urgency math)
  *   - openShipments: minimal shipment refs so the UI can render
  *     "200 inbound from PO #1234 expected 2026-05-12"
+ *   - fbaInbound: units on their way INTO Amazon FBA (shipped + receiving),
+ *     read from the FBA sweep's FbaInventoryDetail INBOUND rows. They have
+ *     left our warehouse and are not yet in the FBA level, so without this
+ *     they would count nowhere.
+ *
+ * What counts as supply (Replenishment plan R3, 2026-12-09):
+ *   - inbound shipments in OPEN_INBOUND_STATUSES that are not soft-deleted;
+ *   - NOT types TRANSFER and FBA: those units still sit on one of our own
+ *     shelves (inside `available`), so counting them again would double
+ *     count. They stay listed in openShipments with countsAsSupply=false;
+ *   - Amazon inbound only from rows synced in the last FBA_INBOUND_MAX_AGE_MS,
+ *     MAX across marketplaces (Pan-EU reports one pool per marketplace).
  *
  * Lead-time resolution precedence:
  *   1. SupplierProduct.leadTimeDaysOverride
@@ -56,6 +68,8 @@ export interface OpenInboundShipmentRef {
   expectedAt: Date | null
   remainingUnits: number
   reference: string | null
+  /** False for TRANSFER / FBA shipments: listed, never counted as supply. */
+  countsAsSupply: boolean
 }
 
 export interface ProductAtp {
@@ -76,6 +90,11 @@ export interface ProductAtp {
   inboundWithinLeadTime: number
   totalOpenInbound: number
   openShipments: OpenInboundShipmentRef[]
+
+  // Amazon FBA inbound (shipped + receiving), see the file header.
+  fbaInbound: number
+  /** True when the product has Amazon inbound rows that were too old to count. */
+  fbaInboundStale: boolean
 }
 
 interface ResolveAtpArgs {
@@ -85,12 +104,30 @@ interface ResolveAtpArgs {
   products: Array<{ id: string; sku: string; totalStock?: number | null }>
 }
 
-const OPEN_INBOUND_STATUSES: InboundStatus[] = [
+/** Inbound shipment statuses whose remaining units are still to come. */
+export const OPEN_INBOUND_STATUSES: InboundStatus[] = [
   'DRAFT',
+  'SUBMITTED',
   'IN_TRANSIT',
   'ARRIVED',
   'RECEIVING',
+  'PARTIALLY_RECEIVED',
 ]
+
+/** Inbound types whose units are still on one of our own shelves. */
+const NON_SUPPLY_INBOUND_TYPES = new Set(['TRANSFER', 'FBA'])
+
+/** Amazon inbound rows older than this no longer count (the FBA sweep stopped). */
+export const FBA_INBOUND_MAX_AGE_MS = 48 * 60 * 60 * 1000
+
+/** Shipped + receiving units of one FbaInventoryDetail INBOUND row. `working`
+ *  units are still being packed in our warehouse, so they do not count. */
+function fbaInboundUnitsOf(rawData: unknown): number {
+  if (!rawData || typeof rawData !== 'object') return 0
+  const r = rawData as Record<string, unknown>
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+  return n(r.shipped) + n(r.receiving)
+}
 
 export async function resolveAtp(
   args: ResolveAtpArgs,
@@ -196,7 +233,7 @@ export async function resolveAtp(
   const inboundItems = await prisma.inboundShipmentItem.findMany({
     where: {
       sku: { in: skus },
-      inboundShipment: { status: { in: OPEN_INBOUND_STATUSES } },
+      inboundShipment: { status: { in: OPEN_INBOUND_STATUSES }, deletedAt: null },
     },
     select: {
       sku: true,
@@ -223,8 +260,29 @@ export async function resolveAtp(
     inboundBySku.set(item.sku, arr)
   }
 
-  // ── Compose per-product ATP ────────────────────────────────────
+  // ── Amazon FBA inbound ─────────────────────────────────────────
+  // One pooled row per (seller SKU, marketplace), centre 'ALL'. Sum the
+  // seller SKUs inside a marketplace, then take the MAX across
+  // marketplaces: a Pan-EU pool is reported once per marketplace.
   const now = Date.now()
+  const fbaRows = await prisma.fbaInventoryDetail.findMany({
+    where: { productId: { in: productIds }, condition: 'INBOUND', fulfillmentCenterId: 'ALL' },
+    select: { productId: true, marketplaceId: true, rawData: true, lastSyncedAt: true },
+  })
+  const fbaByProduct = new Map<string, { byMarketplace: Map<string, number>; stale: boolean }>()
+  for (const row of fbaRows) {
+    if (!row.productId) continue
+    const entry = fbaByProduct.get(row.productId) ?? { byMarketplace: new Map<string, number>(), stale: false }
+    if (now - row.lastSyncedAt.getTime() > FBA_INBOUND_MAX_AGE_MS) {
+      entry.stale = true
+    } else {
+      const units = fbaInboundUnitsOf(row.rawData)
+      entry.byMarketplace.set(row.marketplaceId, (entry.byMarketplace.get(row.marketplaceId) ?? 0) + units)
+    }
+    fbaByProduct.set(row.productId, entry)
+  }
+
+  // ── Compose per-product ATP ────────────────────────────────────
   for (const p of args.products) {
     const rule = ruleByProductId.get(p.id)
     const supplierId = rule?.preferredSupplierId ?? null
@@ -278,11 +336,14 @@ export async function resolveAtp(
     const openShipments: OpenInboundShipmentRef[] = []
 
     for (const entry of inboundList) {
-      totalOpenInbound += entry.remaining
-      const within =
-        entry.shipment.expectedAt == null ||
-        entry.shipment.expectedAt.getTime() <= leadTimeCutoff
-      if (within) inboundWithinLeadTime += entry.remaining
+      const countsAsSupply = !NON_SUPPLY_INBOUND_TYPES.has(entry.shipment.type)
+      if (countsAsSupply) {
+        totalOpenInbound += entry.remaining
+        const within =
+          entry.shipment.expectedAt == null ||
+          entry.shipment.expectedAt.getTime() <= leadTimeCutoff
+        if (within) inboundWithinLeadTime += entry.remaining
+      }
 
       openShipments.push({
         shipmentId: entry.shipment.id,
@@ -291,8 +352,12 @@ export async function resolveAtp(
         expectedAt: entry.shipment.expectedAt,
         remainingUnits: entry.remaining,
         reference: entry.shipment.reference,
+        countsAsSupply,
       })
     }
+
+    const fba = fbaByProduct.get(p.id)
+    const fbaInbound = fba ? Math.max(0, ...fba.byMarketplace.values()) : 0
 
     out.set(p.id, {
       productId: p.id,
@@ -306,6 +371,8 @@ export async function resolveAtp(
       inboundWithinLeadTime,
       totalOpenInbound,
       openShipments,
+      fbaInbound,
+      fbaInboundStale: fba?.stale ?? false,
     })
   }
 
