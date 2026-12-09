@@ -59,6 +59,7 @@ import flatFileImportRoutes from "./routes/flat-file-import.routes.js";
 import marketplacesRoutes from "./routes/marketplaces.routes.js";
 import fulfillmentRoutes from "./routes/fulfillment.routes.js";
 import trackingUploadsRoutes from "./routes/tracking-uploads.routes.js";
+import shipByBackfillRoutes from "./routes/ship-by-backfill.routes.js";
 import returnsRoutes from "./routes/returns.routes.js";
 import stockRoutes from "./routes/stock.routes.js";
 import stockCasesRoutes from "./routes/stock-cases.routes.js";
@@ -647,6 +648,8 @@ app.register(marketplacesRoutes, { prefix: '/api' });
 app.register(fulfillmentRoutes, { prefix: '/api' });
 // Outbound T10 — Tracking to channels (list, retry, send missing; the paced job sends).
 app.register(trackingUploadsRoutes, { prefix: '/api' });
+// Outbound T13 — ship-by backfill for open orders (the Owner runs it; dry run first).
+app.register(shipByBackfillRoutes, { prefix: '/api' });
 app.register(returnsRoutes, { prefix: '/api' });
 app.register(stockRoutes, { prefix: '/api' });
 app.register(stockCasesRoutes, { prefix: '/api' }); // Step 3 — PUT /api/stock/case-packs (case size, dims, FBA prep/label owner)

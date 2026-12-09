@@ -15,6 +15,7 @@
  */
 import type { OrderStatus } from '@prisma/client'
 import type { EtsyReceipt } from './receipts.service.js'
+import { etsyExpectedShipSeconds } from '../fulfillment/ship-by.js'
 
 /**
  * The most units one Etsy transaction can carry. Etsy refuses a listing or variation quantity
@@ -97,6 +98,8 @@ export interface NormalizedEtsyLine {
   shippingCost: NormalizedMoney | null
   paidAt: number | null
   shippedAt: number | null
+  /** Outbound T13 — Etsy's expected_ship_date (epoch seconds); absent or unreadable = null, never a refusal. */
+  expectedShipDate: number | null
   isDigital: boolean | null
 }
 
@@ -342,6 +345,7 @@ function normalizeLines(raw: unknown, receiptId: string, binding: EtsyReceiptBin
       shippingCost: optionalMoney(t.shipping_cost, `${path}.shipping_cost`, unreadable, LINE_MONEY_LIMIT),
       paidAt: timestamp(t.paid_timestamp, `${path}.paid_timestamp`, true),
       shippedAt: timestamp(t.shipped_timestamp, `${path}.shipped_timestamp`, true),
+      expectedShipDate: etsyExpectedShipSeconds(t),
       isDigital: flag(t.is_digital),
     }
   })

@@ -33,6 +33,7 @@ import { PooledProductError } from './stock-pool/pool-guard.js'
 import { recordOrderItem } from './sales-aggregate.service.js'
 import { orderRestorePending } from './order-cancellation/index.js'
 import { matchInboundSku, type InboundSkuMatch } from './listings/channel-sku-inbound.js'
+import { ebayChannelShipByDate, ebayShipBy, mergeShipBy, EBAY_DEFAULT_HANDLING_DAYS } from './fulfillment/ship-by.js'
 
 type Tx = Prisma.TransactionClient
 
@@ -141,6 +142,8 @@ export interface NormalizedEbayOrder {
   readonly orderId: string
   /** Null: unreadable (R5). A new order takes the time Nexus first read it; a stored one keeps its date. */
   readonly purchaseDate: Date | null
+  /** Outbound T13 — eBay's own ship-by: the earliest line's lineItemFulfillmentInstructions.shipByDate. */
+  readonly channelShipByDate: Date | null
   /** Null: unreadable (R5). A new order records 0; a stored one keeps its total. */
   readonly totalPrice: number | null
   readonly currencyCode: string
@@ -234,6 +237,7 @@ export function normalizeEbayOrder(raw: unknown): NormalizedEbayOrder {
   return Object.freeze({
     orderId,
     purchaseDate,
+    channelShipByDate: ebayChannelShipByDate(order),
     totalPrice,
     currencyCode: ebayAmountCurrency(pricing?.total as EbayAmountLike) ?? text(pricing?.currency) ?? 'EUR',
     status: mapEbayOrderStatus(statusForMap, fulfillmentForMap),
@@ -561,7 +565,7 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
   // which FOR UPDATE would block for no benefit. Any other writer of this row still waits here.
   await tx.$queryRaw`SELECT id FROM "Order" WHERE "workspaceId"=${workspaceId} AND channel='EBAY' AND "channelOrderId"=${order.orderId} FOR NO KEY UPDATE`
   const existing = await tx.order.findFirst({ where: { workspaceId, channel: 'EBAY', channelOrderId: order.orderId },
-    select: { id: true, status: true, shippedAt: true, channelConnectionId: true, purchaseDate: true, totalPrice: true, items: { select: { id: true, externalLineItemId: true, productId: true, sku: true, quantity: true, ebayMetadata: true } } } })
+    select: { id: true, status: true, shippedAt: true, channelConnectionId: true, purchaseDate: true, totalPrice: true, shipByDate: true, shipBySource: true, items: { select: { id: true, externalLineItemId: true, productId: true, sku: true, quantity: true, ebayMetadata: true } } } })
 
   const link = ebayOrderConnectionLink(existing?.channelConnectionId, connectionId)
   const relation = link.conflict ? await ebaySellerRelation(tx, workspaceId, existing!.channelConnectionId!, connectionId) : 'same'
@@ -584,6 +588,9 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
   }
   problems.sort((x, y) => ('index' in x ? x.index : -1) - ('index' in y ? y.index : -1))
   const purchaseDate = order.purchaseDate ?? existing?.purchaseDate ?? new Date()
+  // T13 — eBay's own ship-by when it sends one (CHANNEL), else purchase + handling days (HANDLING_TIME); a stored
+  // CHANNEL date is never replaced by the estimate.
+  const shipBy = mergeShipBy(existing, ebayShipBy({ channelShipByDate: order.channelShipByDate, purchaseDate }))
   const data = {
     channel: 'EBAY' as const,
     // eBay has no per-marketplace order split; EBAY-GLOBAL keeps the column honest.
@@ -598,8 +605,9 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
     purchaseDate,
     fulfillmentMethod: 'MFN',
     // O.1: eBay default handling time = 1 day until the listing-level value is wired.
-    fulfillmentLatency: 1,
-    shipByDate: new Date(purchaseDate.getTime() + 24 * 60 * 60 * 1000),
+    fulfillmentLatency: EBAY_DEFAULT_HANDLING_DAYS,
+    shipByDate: shipBy.shipByDate,
+    shipBySource: shipBy.shipBySource,
     ebayMetadata: { ...order.metadata, ...(problems.length ? { problems } : {}) } as unknown as Prisma.InputJsonValue,
     // R4 — the first shipped read is recorded: a cancellation after it gives nothing back.
     ...(!existing?.shippedAt && (status === 'SHIPPED' || status === 'DELIVERED') ? { shippedAt: shippedTime(order) } : {}),
