@@ -2853,6 +2853,8 @@ CREATE TABLE "Order" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
+    "shipSnoozedUntil" TIMESTAMP(3),
+    "shipSnoozedBy" TEXT,
     "channelConnectionId" TEXT,
 
     CONSTRAINT "Order_pkey" PRIMARY KEY ("id")
@@ -13232,6 +13234,9 @@ CREATE INDEX "Order_fiscalKind_idx" ON "Order"("fiscalKind");
 
 -- CreateIndex
 CREATE INDEX "Order_status_deletedAt_idx" ON "Order"("status", "deletedAt");
+
+-- CreateIndex
+CREATE INDEX "Order_shipSnoozedUntil_idx" ON "Order"("shipSnoozedUntil");
 
 -- CreateIndex
 CREATE INDEX "Order_workspaceId_idx" ON "Order"("workspaceId");

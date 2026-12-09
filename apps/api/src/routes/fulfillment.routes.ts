@@ -7,7 +7,9 @@ import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
-import { pendingOrdersQueue, shipmentById, shipmentRates } from '../services/fulfillment/shipment-read.service.js'
+import { parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
+import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
+import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
 import { bulkCreateShipments, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, schedulePickup, type PickupBody } from '../services/fulfillment/pickup.service.js'
@@ -236,7 +238,7 @@ import {
 import { renderInboundDiscrepancyPdf } from '../services/inbound-discrepancy-pdf.service.js'
 import { isSharedStockAddress, OWN_WAREHOUSES, SHARED_ADDRESS_REFUSED } from '../services/stock-pool/shared-warehouses.js'
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../services/stock-pool/pool-demand.js'
-import { assertRequestPermission } from '../lib/auth/request-permission.js'
+import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 
 // ─────────────────────────────────────────────────────────────────────
@@ -2412,15 +2414,39 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // Filters: channel[], marketplace[], urgency[], warehouse, search.
   // Sort: ship-by-asc (default), value-desc, age-desc.
   // Counts: overdue/today/tomorrow/this-week/later/unknown + per-channel.
+  // Outbound T5 — `tab=ready|waiting|held|snoozed` gives one Ship queue tab with `counts.tabs` and per-order
+  // `stockState` (READY | SHORT, `shortUnits`, `shortLines`); no `tab` = the legacy answer, unchanged.
   fastify.get('/fulfillment/outbound/pending-orders', async (request, reply) => {
     try {
       // 07 O5 — the queue lives in services/fulfillment/shipment-read.service.ts (one read for the page and Claude).
-      return await pendingOrdersQueue(request.query as any)
+      const q = request.query as any
+      const tab = parseShipQueueTab(q?.tab)
+      return tab ? await shipQueueTab(q, tab) : await pendingOrdersQueue(q)
     } catch (error: any) {
+      if (error instanceof ShipQueueTooLargeError) return reply.code(413).send({ error: error.message })
       fastify.log.error({ err: error }, '[outbound/pending-orders] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
+
+  // Outbound T5 — the Ship queue's bulk actions by ORDER id (services/fulfillment/ship-queue-actions.service.ts).
+  // hold / release move each order's live shipments through the state table; an order with no shipment comes back in
+  // `skipped`. snooze / wake set Order.shipSnoozedUntil (until ≤ 30 days ahead). Actor = the signed-in user.
+  const shipQueueAction = (label: string, run: (body: unknown, actor: string) => Promise<{ status: number; body: unknown }>) =>
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const actor = requestUserId(request)
+      try {
+        const answer = await run(request.body ?? {}, actor)
+        return reply.code(answer.status).send(answer.body)
+      } catch (error: any) {
+        fastify.log.error({ err: error }, `[outbound/orders/${label}] failed`)
+        return reply.code(500).send({ error: error?.message ?? String(error) })
+      }
+    }
+  fastify.post('/fulfillment/outbound/orders/hold', shipQueueAction('hold', holdOrders))
+  fastify.post('/fulfillment/outbound/orders/release', shipQueueAction('release', releaseOrders))
+  fastify.post('/fulfillment/outbound/orders/snooze', shipQueueAction('snooze', (body, actor) => snoozeOrders(body, actor)))
+  fastify.post('/fulfillment/outbound/orders/wake', shipQueueAction('wake', (body) => wakeOrders(body)))
 
   // ── O.5: Outbound order detail (drawer) ──────────────────────────────
   // Single-order full detail for the outbound surface drawer. Returns
