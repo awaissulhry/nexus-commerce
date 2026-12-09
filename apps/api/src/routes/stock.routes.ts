@@ -2416,6 +2416,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       let succeeded = 0
       let failed = 0
       const errors: Array<{ productId: string; fromLocationId: string; error: string }> = []
+      // W2-5 — each item is its own move (its own transaction, as before), so each writes its own RECEIVED transfer.
+      const transfers: Array<{ productId: string; fromLocationId: string; transferId: string }> = []
       for (const it of body.items) {
         const qty = Number(it.quantity)
         if (!it.productId || !it.fromLocationId || !Number.isFinite(qty) || qty <= 0) {
@@ -2438,7 +2440,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           continue
         }
         try {
-          await transferStock({
+          const moved = await transferStock({
             productId: it.productId,
             fromLocationId: it.fromLocationId,
             toLocationId: body.toLocationId,
@@ -2446,6 +2448,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             notes: it.notes,
             actor: 'bulk-transfer',
           })
+          transfers.push({ productId: it.productId, fromLocationId: it.fromLocationId, transferId: moved.transferId })
           succeeded++
         } catch (err: any) {
           failed++
@@ -2456,7 +2459,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           })
         }
       }
-      return { succeeded, failed, errors, requested: body.items.length }
+      return { succeeded, failed, errors, requested: body.items.length, transfers }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/bulk-transfer] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })

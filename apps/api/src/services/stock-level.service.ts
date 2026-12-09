@@ -33,6 +33,7 @@ import { consumePoolHolds, releasePoolHolds, reportPoolOrderRefusal } from './st
 import { poolConsume, poolLenderRelease, poolOrderHold, poolOrderTaken, poolPutBack, poolRelease, poolReserve, refusalOf, type PoolRefusal } from './stock-pool/pool-doors.js'
 import { afterPoolChange } from './stock-pool/pool-tasks.js'
 import { saleLocationInTx, type SaleRoute } from './stock/sale-location.service.js'
+import { recordInstantTransferInTx, retryOnTransferNumberClash } from './stock/instant-transfer.js'
 // EV.2 — reservation facts, published inside each reservation's own transaction.
 import { publishEvent } from '../lib/events/publish.js'
 import { logger } from '../utils/logger.js'
@@ -603,7 +604,7 @@ export async function transferStock(args: TransferStockArgs) {
     notes,
     actor,
   }
-  const committed = await prisma.$transaction(async (tx) => {
+  const committed = await retryOnTransferNumberClash(() => prisma.$transaction(async (tx) => {
     const out = await applyStockMovementInTx(tx, outInput)
     const inMv = await applyStockMovementInTx(tx, {
       productId,
@@ -612,21 +613,26 @@ export async function transferStock(args: TransferStockArgs) {
       change: +quantity,
       reason: 'TRANSFER_IN',
       referenceType: 'StockTransfer',
-      referenceId: out.movement.id, // link to the OUT row
       notes,
       actor,
     })
-    // Stitch fromLocationId/toLocationId on both rows for the movement-history UI.
+    // W2-5 — the move is also a transfer order, born RECEIVED, written after both movements (a refused move writes
+    // none). Both movements point at it (referenceType 'StockTransfer', referenceId = the transfer), as the transfer
+    // service's ship and receive movements do.
+    const transfer = await recordInstantTransferInTx(tx, {
+      sourceLocationId: fromLocationId, destinationLocationId: toLocationId, productId, variationId, quantity, notes, actor,
+    })
+    // Stitch fromLocationId/toLocationId on both rows for the movement-history UI, and the transfer link.
     const stamped = await Promise.all([out.movement.id, inMv.movement.id].map((id) =>
-      tx.stockMovement.update({ where: { id }, data: { fromLocationId, toLocationId } })))
-    return { out, inMv, stamped }
-  })
+      tx.stockMovement.update({ where: { id }, data: { fromLocationId, toLocationId, referenceId: transfer.id } })))
+    return { out, inMv, stamped, transfer }
+  }))
 
   // After the commit: the queue push, stockout hook and read-cache refresh of each movement.
   await afterStockMovementCommit({ productId, reason: 'TRANSFER_OUT' }, committed.out)
   await afterStockMovementCommit({ productId, reason: 'TRANSFER_IN' }, committed.inMv)
 
-  return { out: committed.stamped[0], in: committed.stamped[1] }
+  return { out: committed.stamped[0], in: committed.stamped[1], transferId: committed.transfer.id, transferNumber: committed.transfer.number }
 }
 
 /**
