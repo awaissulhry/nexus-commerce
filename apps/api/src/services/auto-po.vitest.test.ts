@@ -4,10 +4,20 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ lines: [] as Array<{ productId: string | null; sku: string }>, where: [] as unknown[] }))
+const state = vi.hoisted(() => ({
+  lines: [] as Array<{ productId: string | null; sku: string }>,
+  where: [] as unknown[],
+  runLogUpdates: [] as Array<{ data: Record<string, unknown> }>,
+  recsAsked: 0,
+}))
 
 vi.mock('../db.js', () => ({
   default: {
+    autoPoRunLog: {
+      create: vi.fn(async () => ({ id: 'run-1' })),
+      update: vi.fn(async (args: { data: Record<string, unknown> }) => { state.runLogUpdates.push(args); return {} }),
+    },
+    replenishmentRecommendation: { findMany: vi.fn(async () => { state.recsAsked++; return [] }) },
     purchaseOrderItem: {
       findMany: vi.fn(async (args: { where: unknown }) => {
         state.where.push(args.where)
@@ -17,7 +27,11 @@ vi.mock('../db.js', () => ({
   },
 }))
 
-import { dropProductsWithDraftPo, productsWithDraftPo } from './auto-po.service.js'
+vi.mock('./replenishment/suggestions.service.js', () => ({
+  recomputeStoredRecommendations: vi.fn(async () => { throw new Error('database gone') }),
+}))
+
+import { dropProductsWithDraftPo, productsWithDraftPo, runAutoPoSweep } from './auto-po.service.js'
 
 const recs = [
   { productId: 'p1', sku: 'SKU-1' },
@@ -42,5 +56,16 @@ describe('auto-PO — a draft PO blocks a second draft', () => {
     const drafting = await productsWithDraftPo(recs)
     expect(drafting.size).toBe(0)
     expect(dropProductsWithDraftPo(recs, drafting)).toHaveLength(3)
+  })
+})
+
+describe('auto-PO — recompute first (Replenishment plan R5, A6)', () => {
+  it('a recompute error stops the sweep: no recommendation is read, no PO is made, the run log says why', async () => {
+    const r = await runAutoPoSweep({ triggeredBy: 'manual', dryRun: false })
+    expect(r.posCreated).toBe(0)
+    expect(state.recsAsked).toBe(0)
+    const notes = String(state.runLogUpdates.at(-1)?.data.notes ?? '')
+    expect(notes).toContain('could not be recomputed')
+    expect(notes).toContain('database gone')
   })
 })

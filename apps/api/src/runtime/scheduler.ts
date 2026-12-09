@@ -95,6 +95,8 @@ import { startFbaStatusPollCron } from "../jobs/fba-status-poll.job.js";
 import { startFbaInboundResumeCron } from "../jobs/fba-inbound-resume.job.js";
 import { startForecastAccuracyCron } from "../jobs/forecast-accuracy.job.js";
 import { startAutoPoCron } from "../jobs/auto-po-replenishment.job.js";
+import { startReplenishmentRecomputeCron } from "../jobs/replenishment-recompute.job.js";
+import { startSalesAggregateRefreshCron } from "../jobs/sales-aggregate-refresh.job.js";
 import { startLeadTimeStatsCron } from "../jobs/lead-time-stats.job.js";
 import { startStockoutDetectorCron } from "../jobs/stockout-detector.job.js";
 import { startAssortmentCopyCron } from "../jobs/assortment-copy.job.js";
@@ -735,6 +737,20 @@ export async function startScheduler(): Promise<void> {
   // NEXUS_ENABLE_AUTO_PO_CRON=0.
   if (process.env.NEXUS_ENABLE_AUTO_PO_CRON !== '0') {
     startAutoPoCron();
+  }
+
+  // Replenishment plan A6 — nightly canonical recompute of the stored
+  // suggestions. Daily 04:30 UTC, after the forecast, before auto-PO.
+  // Default-ON; opt out via NEXUS_ENABLE_REPLENISHMENT_RECOMPUTE_CRON=0.
+  if (process.env.NEXUS_ENABLE_REPLENISHMENT_RECOMPUTE_CRON !== '0') {
+    startReplenishmentRecomputeCron();
+  }
+
+  // Replenishment plan B1 — nightly 35-day sales re-aggregation, so Shopify,
+  // Etsy and cancellations reach the reorder speed. Daily 02:45 UTC.
+  // Default-ON; opt out via NEXUS_ENABLE_SALES_AGGREGATE_REFRESH_CRON=0.
+  if (process.env.NEXUS_ENABLE_SALES_AGGREGATE_REFRESH_CRON !== '0') {
+    startSalesAggregateRefreshCron();
   }
 
   // R.11 — lead-time variance recompute. Daily 06:00 UTC. For each

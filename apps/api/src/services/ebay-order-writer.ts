@@ -15,15 +15,24 @@
  * (queue pushes, the pool worker, events, customer cache, cancellation cascade, MCF) runs only
  * after the commit, best-effort, exactly as before.
  *
- * Stock timing is unchanged: a non-cancelled order takes stock when it is first ingested; an order
- * that arrives already cancelled never shipped and takes none.
+ * Stock timing: a non-cancelled order takes stock when it is first ingested; an order that arrives
+ * already cancelled never shipped and takes none.
+ *
+ * Outbound K6 (G1, Q2) — with NEXUS_EBAY_HOLD_AT_IMPORT=1 (default off) a new eBay sale is HELD at import
+ * instead (reserveOpenOrderInTx, warehouse side: it checks `available`, so a unit another channel holds
+ * is never sold twice; short → the same `shortfall` line and owner notice, never negative stock). The
+ * hold is taken when the parcel leaves: Outbound's Mark shipped (ship-shipment.service.ts, with
+ * NEXUS_SHIP_TAKES_STOCK), else eBay's shipped read here (`takeShippedUnitsInTx`, the backstop) or the
+ * reservation reconcile. All three are capped by `owedToOrder`, which also counts an old order's
+ * ORDER_PLACED take: an order taken at import before the flip ships 0 and its cancellation still gives
+ * that take back once. A held order's cancellation gives the holds back (the cancellation cascade).
  */
 import type { Order, Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { afterStockMovementCommit, InsufficientStockError, type StockMovementTxResult } from './stock-movement.service.js'
-import { takeOrderUnitsInTx } from './stock-level.service.js'
-import { saleLocationInTx } from './stock/sale-location.service.js'
+import { addAfter, afterOrderHoldsCommit, nothingAfter, reserveOpenOrderInTx, StockLevelMissingError, takeOrderUnitsInTx, takeShippedUnitsInTx, type OrderHoldsAfterCommit } from './stock-level.service.js'
+import { fallbackSaleLocationInTx, saleLocationInTx } from './stock/sale-location.service.js'
 import { takeForOrderInTx } from './stock-pool/order-routing.js'
 import { shouldPreserveTerminalStatus } from './order-status-guards.js'
 import { ebaySellerIdentity } from './cx/ebay-identity.js'
@@ -36,6 +45,10 @@ import { matchInboundSku, type InboundSkuMatch } from './listings/channel-sku-in
 import { ebayChannelShipByDate, ebayShipBy, mergeShipBy, EBAY_DEFAULT_HANDLING_DAYS } from './fulfillment/ship-by.js'
 
 type Tx = Prisma.TransactionClient
+
+/** Outbound K6 — NEXUS_EBAY_HOLD_AT_IMPORT=1: an eBay sale is held at import and taken on ship (Owner flips it in
+ *  Railway on every service that writes eBay orders: api, worker, scheduler; default off = taken at import). */
+export const ebayHoldsAtImport = () => process.env.NEXUS_EBAY_HOLD_AT_IMPORT === '1'
 
 /** eBay money fields: the live Fulfillment API sends { value, currency };
  *  older code/fixtures assumed bare strings. */
@@ -260,6 +273,8 @@ export function normalizeEbayOrder(raw: unknown): NormalizedEbayOrder {
 }
 
 export type EbayLineStockEffect = 'own_movement' | 'pool_take' | 'pool_reused' | 'pool_refused' | 'shortfall' | 'stock_blocked' | 'unlinked' | 'arrived_cancelled'
+  /** K6 — held at import (own warehouse / shared stock); taken when it ships. */
+  | 'held' | 'pool_held'
 
 /**
  * Pure. Stable routing order by lender source then borrower id. The scoped stock-lock door must
@@ -288,6 +303,8 @@ export interface EbayOrderWriteResult {
   movements: Array<{ productId: string; result: StockMovementTxResult }>
   /** A pool take moved stock: wake the pool worker after the commit. */
   poolChanged: boolean
+  /** K6 — the post-commit work of holds made, and of held units taken on eBay's shipped read. */
+  after?: OrderHoldsAfterCommit
   stats: { itemsProcessed: number; itemsLinked: number; inventoryDeducted: number }
 }
 
@@ -397,20 +414,22 @@ interface PendingLine {
   line: NormalizedEbayLine; sku: string; productId: string | null; effect: EbayLineStockEffect; poolRefusalCode?: string; stockBlock?: { code: string; reason: string }
   /** S6 — why an unlinked line has no product (its SKU names several), kept on the line. */
   unlinkedReason?: string
-  /** R6 — an existing line recorded stock_blocked, taken again now (its OrderItem id). */
-  retryOf?: { orderItemId: string; metadata: Record<string, unknown> }
+  /** R6 — an existing line recorded stock_blocked (K6: or shortfall, held on a later read), taken again now (its OrderItem id). */
+  retryOf?: { orderItemId: string; metadata: Record<string, unknown>; from: 'stock_blocked' | 'shortfall' }
 }
 
-/** R6 — the order's stock_blocked lines, as pending lines to take again. */
-function blockedLinesOf(items: ReadonlyArray<{ id: string; externalLineItemId: string | null; productId: string | null; sku: string; quantity: number; ebayMetadata: Prisma.JsonValue }>): PendingLine[] {
+/** R6 — the order's stock_blocked lines, as pending lines to take again. K6 `shortfall`: also its short lines (held
+ *  on a later read once stock is there, as Etsy does; only while the order holds at import and has not shipped). */
+function blockedLinesOf(items: ReadonlyArray<{ id: string; externalLineItemId: string | null; productId: string | null; sku: string; quantity: number; ebayMetadata: Prisma.JsonValue }>, opts: { shortfall?: boolean } = {}): PendingLine[] {
   const pending: PendingLine[] = []
   for (const item of items) {
     const metadata = (item.ebayMetadata ?? {}) as Record<string, unknown>
-    if (metadata.stockEffect !== 'stock_blocked' || !item.productId || !(item.quantity > 0) || !item.externalLineItemId) continue
+    const from = metadata.stockEffect === 'stock_blocked' ? 'stock_blocked' : opts.shortfall && metadata.stockEffect === 'shortfall' ? 'shortfall' : null
+    if (!from || !item.productId || !(item.quantity > 0) || !item.externalLineItemId) continue
     pending.push({
       // The item id the line was sold through (kept on the line), so "Sells from" finds the same listing again.
       line: { lineItemId: item.externalLineItemId, sku: item.sku, rawSku: item.sku, legacyItemId: typeof metadata.legacyItemId === 'string' && metadata.legacyItemId ? metadata.legacyItemId : null, title: null, quantity: item.quantity, price: null, rawCost: null, taxAmount: 0, discountAmount: 0, index: -1, fulfillmentStatus: null },
-      sku: item.sku, productId: item.productId, effect: 'own_movement', retryOf: { orderItemId: item.id, metadata },
+      sku: item.sku, productId: item.productId, effect: 'own_movement', retryOf: { orderItemId: item.id, metadata, from },
     })
   }
   return pending
@@ -421,8 +440,9 @@ function blockedLinesOf(items: ReadonlyArray<{ id: string; externalLineItemId: s
  * for its pending lines, records every line's effect, and tells the owners about shortfalls and
  * blocked lines (one notice per order and line set). The caller holds the order's locks.
  */
-async function takePendingLinesInTx(tx: Tx, args: { pending: PendingLine[]; orderId: string; channelOrderId: string; workspaceId: string; actor: string; stats: { inventoryDeducted: number }; connectionId: string | null }): Promise<Pick<EbayOrderWriteResult, 'lines' | 'movements' | 'poolChanged'>> {
-  const { pending, orderId, channelOrderId, workspaceId, actor, stats, connectionId } = args
+async function takePendingLinesInTx(tx: Tx, args: { pending: PendingLine[]; orderId: string; channelOrderId: string; workspaceId: string; actor: string; stats: { inventoryDeducted: number }; connectionId: string | null; hold: boolean }): Promise<Pick<EbayOrderWriteResult, 'lines' | 'movements' | 'poolChanged'> & { after: OrderHoldsAfterCommit }> {
+  const { pending, orderId, channelOrderId, workspaceId, actor, stats, connectionId, hold } = args
+  const after = nothingAfter()
   // Stock leaves once per product for all its new lines: a pool takes ONE sale per order and product
   // (one variant can sit in two eBay listings bought together). Own stock moves line by line.
   const byProduct = new Map<string, PendingLine[]>()
@@ -439,6 +459,42 @@ async function takePendingLinesInTx(tx: Tx, args: { pending: PendingLine[]; orde
   for (const productId of poolTakeOrder([...byProduct.keys()], sources)) {
     const entries = byProduct.get(productId)!
     const quantity = entries.reduce((sum, entry) => sum + entry.line.quantity, 0)
+    if (hold) {
+      // K6 — one hold per product for its new lines (reserveOpenOrderInTx: hold identity, then shared stock's door 2,
+      // else own stock at the first "Sells from" location with enough AVAILABLE; IT-MAIN / the default warehouse when
+      // the lists do not decide). Every refusal below is raised after reads only: the transaction stays intact.
+      try {
+        const sale = { channel: 'EBAY', channelConnectionId: connectionId, externalListingId: entries[0].line.legacyItemId }
+        // The fallback first (IT-MAIN, else the default warehouse); with none, or no single default, the "Sells from"
+        // answer is the fallback, and without one either the line is stock_blocked (R6 retries it), as a take was.
+        let fallback: string | null = null
+        let unresolved: unknown = null
+        try { fallback = await fallbackSaleLocationInTx(tx) } catch (error) { if (!(error instanceof StockLocationUnresolved)) throw error; unresolved = error }
+        const locationId = fallback ?? (await saleLocationInTx(tx, { ...sale, productId, quantity }))?.locationId ?? null
+        if (!locationId) throw unresolved ?? new StockLocationUnresolved('default_location_missing')
+        const held = await reserveOpenOrderInTx(tx, { orderId, productId, locationId, quantity, actor, sale })
+        addAfter(after, held.after)
+        if (held.via === 'refused') {
+          for (const entry of entries) { entry.effect = 'pool_refused'; entry.poolRefusalCode = held.refusal.code }
+        } else {
+          for (const entry of entries) entry.effect = held.via === 'pool' ? 'pool_held' : 'held'
+        }
+      } catch (error) {
+        if (error instanceof InsufficientStockError || error instanceof StockLevelMissingError) {
+          const available = error instanceof InsufficientStockError ? error.have : 0
+          for (const entry of entries) {
+            entry.effect = 'shortfall'
+            // A short line held on a later read that is still short: unchanged, nobody told again.
+            if (entry.retryOf?.from !== 'shortfall') shortfalls.push({ ...entry, available, locationId: error.locationId })
+          }
+          continue
+        }
+        const block = stockBlockOf(error)
+        if (!block) throw error
+        for (const entry of entries) { entry.effect = 'stock_blocked'; entry.stockBlock = block; blocked.push(entry) }
+      }
+      continue
+    }
     const routed = await takeForOrderInTx(tx, { productId, quantity, orderId, actor, workspaceId })
     if (routed.via === 'pool') {
       poolChanged ||= routed.changed
@@ -485,11 +541,11 @@ async function takePendingLinesInTx(tx: Tx, args: { pending: PendingLine[]; orde
   for (const entry of pending) {
     const { line } = entry
     if (entry.retryOf) {
-      // Still blocked: unchanged. Taken (or now short): the line records what happened, and where it came from.
-      if (entry.effect === 'stock_blocked') continue
+      // Still blocked (still short): unchanged. Taken or held (or now short): the line records what happened, and where it came from.
+      if (entry.effect === entry.retryOf.from) continue
       const { stockBlockedCode: _cleared, ...kept } = entry.retryOf.metadata
       await tx.orderItem.update({ where: { id: entry.retryOf.orderItemId }, data: { ebayMetadata: {
-        ...kept, stockEffect: entry.effect, stockRetriedFrom: 'stock_blocked',
+        ...kept, stockEffect: entry.effect, stockRetriedFrom: entry.retryOf.from,
         ...(entry.poolRefusalCode ? { poolRefusalCode: entry.poolRefusalCode } : {}),
       } as Prisma.InputJsonValue } })
       continue
@@ -537,7 +593,25 @@ async function takePendingLinesInTx(tx: Tx, args: { pending: PendingLine[]; orde
     }, { workspaceId, actorUserId: null, occurrenceId: `ebay-order-blocked:${orderId}:${blocked.map(entry => entry.line.lineItemId).join(',')}` })
   }
 
-  return { lines, movements, poolChanged }
+  return { lines, movements, poolChanged, after }
+}
+
+/**
+ * K6 — eBay's shipped read takes the order's held warehouse units for what eBay says shipped: a line FULFILLED, or
+ * every line eBay says nothing about once the order is shipped / delivered. `takeShippedUnitsInTx` is capped by what
+ * the order still owes (`owedToOrder`: consumed holds, shared stock, and an old order's ORDER_PLACED take), so after
+ * Outbound's Mark shipped took them, or for an order taken at import, it takes 0. The caller holds the order's locks.
+ */
+function ebayShippedUnits(status: string, items: ReadonlyArray<{ productId: string | null; quantity: number; externalLineItemId: string | null; ebayMetadata: Prisma.JsonValue }>, read: NormalizedEbayOrder): Map<string, number> {
+  const shipped = new Map<string, number>()
+  for (const item of items) {
+    if (!item.productId || !(item.quantity > 0)) continue
+    const line = read.lines.find((l) => l.lineItemId === item.externalLineItemId)?.fulfillmentStatus
+      ?? (item.ebayMetadata as { fulfillmentStatus?: string } | null)?.fulfillmentStatus ?? null
+    const left = line === 'FULFILLED' || status === 'DELIVERED' || (line === null && status === 'SHIPPED')
+    if (left) shipped.set(item.productId, (shipped.get(item.productId) ?? 0) + item.quantity)
+  }
+  return shipped
 }
 
 /**
@@ -634,7 +708,9 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
   // The owner is never asked to adjust stock by hand: a manual adjustment carries no order, so a
   // cancellation could not give it back, and this retry would then take it a second time.
   // retryBlockedEbayLines does the same from the database for orders eBay no longer returns.
-  const pending: PendingLine[] = status !== 'CANCELLED' ? blockedLinesOf(existing?.items ?? []) : []
+  // K6 — an order that holds at import also holds its short lines on a later read, until it ships.
+  const hold = ebayHoldsAtImport()
+  const pending: PendingLine[] = status !== 'CANCELLED' ? blockedLinesOf(existing?.items ?? [], { shortfall: hold && status !== 'SHIPPED' && status !== 'DELIVERED' }) : []
   const stats = { itemsProcessed: order.lines.length, itemsLinked: 0, inventoryDeducted: 0 }
   for (const line of order.lines) {
     if (seen(existing, line.lineItemId)) continue
@@ -668,7 +744,18 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
     pending.push({ line, sku, productId, effect: !productId ? 'unlinked' : status === 'CANCELLED' ? 'arrived_cancelled' : 'own_movement', ...(unlinkedReason ? { unlinkedReason } : {}) })
   }
 
-  const { lines, movements, poolChanged } = await takePendingLinesInTx(tx, { pending, orderId: dbOrder.id, channelOrderId: order.orderId, workspaceId, actor, stats, connectionId })
+  // K6 — eBay says (part of) it shipped: its held warehouse units are taken in this transaction (below). Runs with the
+  // flag on, and whenever the order still has an open hold (made while the flag was on): an order taken at import holds
+  // nothing, and the cap takes 0 for it. Every product it holds or may hold is locked in ONE sorted set first, with
+  // the order reference (its shared-stock holds), so the stock phase only re-enters locks this transaction holds.
+  const shippedRead = status !== 'CANCELLED' && (status === 'SHIPPED' || status === 'DELIVERED' || order.lines.some((line) => line.fulfillmentStatus === 'FULFILLED'))
+  const openHolds = shippedRead ? await tx.stockReservation.findMany({ where: { orderId: dbOrder.id, releasedAt: null, consumedAt: null }, select: { stockLevel: { select: { productId: true } } } }) : []
+  const takeOnShippedRead = shippedRead && (hold || openHolds.length > 0)
+  if (takeOnShippedRead) {
+    const lockSet = [...new Set([...(existing?.items ?? []).flatMap((item) => item.productId ? [item.productId] : []), ...pending.flatMap((entry) => entry.productId ? [entry.productId] : []), ...openHolds.map((h) => h.stockLevel.productId)])].sort()
+    if (lockSet.length) await tx.$executeRaw`SELECT nexus_lock_order_stock(${lockSet}::text[], ${dbOrder.id})`
+  }
+  const { lines, movements, poolChanged, after } = await takePendingLinesInTx(tx, { pending, orderId: dbOrder.id, channelOrderId: order.orderId, workspaceId, actor, stats, connectionId, hold })
   // C1 — each recorded line keeps eBay's latest word on whether it shipped: a cancellation after a
   // partial shipment gives back only the lines that did not. Merged into the line's metadata (after
   // the stock phase, which rewrites a retried line's metadata from its earlier read).
@@ -677,8 +764,13 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
     if (!status || (item.ebayMetadata as { fulfillmentStatus?: unknown } | null)?.fulfillmentStatus === status) continue
     await tx.$executeRaw`UPDATE "OrderItem" SET "ebayMetadata" = COALESCE("ebayMetadata", '{}'::jsonb) || jsonb_build_object('fulfillmentStatus', ${status}::text) WHERE id = ${item.id}`
   }
+  if (takeOnShippedRead) {
+    const items = await tx.orderItem.findMany({ where: { orderId: dbOrder.id }, select: { productId: true, quantity: true, externalLineItemId: true, ebayMetadata: true } })
+    const shipped = ebayShippedUnits(status, items, order)
+    if (shipped.size) addAfter(after, (await takeShippedUnitsInTx(tx, { orderId: dbOrder.id, shipped, actor, side: 'warehouse' })).after)
+  }
   if (problems.length) await noticeUnreadableParts(tx, { problems, orderId: dbOrder.id, channelOrderId: order.orderId, workspaceId, created: existing == null })
-  return { order: dbOrder, created: existing == null, newlyCancelled, restorePending, lines, movements, poolChanged, stats }
+  return { order: dbOrder, created: existing == null, newlyCancelled, restorePending, lines, movements, poolChanged, after, stats }
 }
 
 /**
@@ -690,6 +782,11 @@ export async function afterEbayOrderCommit(result: EbayOrderWriteResult): Promis
   for (const movement of result.movements) {
     try { await afterStockMovementCommit({ productId: movement.productId, reason: 'ORDER_PLACED' }, movement.result) }
     catch (error) { logger.warn('ebay-orders: post-commit stock hook failed', { orderId, productId: movement.productId, error: error instanceof Error ? error.message : String(error) }) }
+  }
+  // K6 — holds made, held units taken on the shipped read: listings re-pushed, shared stock woken, refusals told.
+  if (result.after) {
+    try { await afterOrderHoldsCommit(result.after) }
+    catch (error) { logger.warn('ebay-orders: post-commit hold hook failed', { orderId, error: error instanceof Error ? error.message : String(error) }) }
   }
   if (result.poolChanged) {
     void import('./stock-pool/pool-tasks.js').then(({ afterPoolChange }) => afterPoolChange()).catch(() => { /* the poller is the backstop */ })
@@ -823,6 +920,8 @@ export interface EbayBlockedRetryResult {
   stillBlocked: number
   movements: EbayOrderWriteResult['movements']
   poolChanged: boolean
+  /** K6 — the post-commit work of lines held (not taken) on the retry. */
+  after?: OrderHoldsAfterCommit
 }
 
 /**
@@ -845,9 +944,9 @@ export async function retryBlockedEbayOrderInTx(tx: Tx, input: { orderId: string
   if (!order || order.status === 'CANCELLED') return none
   const pending = blockedLinesOf(order.items)
   if (!pending.length) return none
-  const { movements, poolChanged } = await takePendingLinesInTx(tx, { pending, orderId: input.orderId, channelOrderId: head.channelOrderId, workspaceId, actor: input.actor, stats: { inventoryDeducted: 0 }, connectionId: head.channelConnectionId })
+  const { movements, poolChanged, after } = await takePendingLinesInTx(tx, { pending, orderId: input.orderId, channelOrderId: head.channelOrderId, workspaceId, actor: input.actor, stats: { inventoryDeducted: 0 }, connectionId: head.channelConnectionId, hold: ebayHoldsAtImport() })
   const stillBlocked = pending.filter(entry => entry.effect === 'stock_blocked').length
-  return { resolved: pending.length - stillBlocked, stillBlocked, movements, poolChanged }
+  return { resolved: pending.length - stillBlocked, stillBlocked, movements, poolChanged, after }
 }
 
 /**
@@ -877,6 +976,7 @@ export async function retryBlockedEbayLines(options: { actor?: string } = {}): P
           catch (error) { logger.warn('ebay-orders: post-commit stock hook failed', { orderId: id, productId: movement.productId, error: error instanceof Error ? error.message : String(error) }) }
         }
         if (result.poolChanged) void import('./stock-pool/pool-tasks.js').then(({ afterPoolChange }) => afterPoolChange()).catch(() => { /* the poller is the backstop */ })
+        if (result.after) await afterOrderHoldsCommit(result.after).catch((error) => logger.warn('ebay-orders: post-commit hold hook failed', { orderId: id, error: error instanceof Error ? error.message : String(error) }))
       } catch (error) {
         totals.failed++
         logger.warn('ebay-orders: blocked-line retry failed; the next run retries it', { orderId: id, errorClass: failureClass(error) })

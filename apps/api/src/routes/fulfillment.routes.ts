@@ -47,6 +47,7 @@ import { resolveAtp, DEFAULT_LEAD_TIME_DAYS } from '../services/atp.service.js'
 import { resolveStockForChannel, type ChannelLocationSource } from '../services/atp-channel.service.js'
 import {
   bulkPersistRecommendationsIfChanged,
+  getActiveRecommendations,
   attachPoToRecommendation,
   dismissRecommendation,
   bulkDismissRecommendations,
@@ -194,6 +195,8 @@ import {
   addAttachment as inboundAddAttachment,
   appendItemPhoto as inboundAppendItemPhoto,
   transitionShipmentStatus as inboundTransitionStatus,
+  closeShipment as closeInboundShipment,
+  InboundCloseError,
   InvalidTransitionError,
   NotFoundError,
   ReceiveConflictError,
@@ -238,7 +241,7 @@ import {
 } from '../services/carriers.service.js'
 import { renderInboundDiscrepancyPdf } from '../services/inbound-discrepancy-pdf.service.js'
 import { isSharedStockAddress, OWN_WAREHOUSES, SHARED_ADDRESS_REFUSED } from '../services/stock-pool/shared-warehouses.js'
-import { computeReplenishmentSuggestions } from '../services/replenishment/suggestions.service.js'
+import { computeReplenishmentSuggestions, isCanonicalSuggestionParams } from '../services/replenishment/suggestions.service.js'
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../services/stock-pool/pool-demand.js'
 import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
@@ -3759,6 +3762,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       if (error instanceof InvalidTransitionError) return reply.code(409).send({ error: error.message })
+      if (error instanceof InboundCloseError) return reply.code(409).send({ error: error.message, code: error.code, ...(error.detail ?? {}) })
       fastify.log.error({ err: error }, '[inbound/:id/transition] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -3955,17 +3959,27 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // /close kept as a convenience alias for transition→CLOSED.
+  // Inbound close short: closes a shipment received in full or partly; units still missing are closed on the PO line
+  // too (closeShipment). Body (all optional): expectedVersion (the version the screen showed), reason.
+  // Answers the shipment, plus `short`: the lines closed with units missing.
   fastify.post('/fulfillment/inbound/:id/close', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const updated = await inboundTransitionStatus({
+      const body = (request.body ?? {}) as { expectedVersion?: unknown; reason?: unknown }
+      const expectedVersion = body.expectedVersion === undefined || body.expectedVersion === null ? undefined : Number(body.expectedVersion)
+      if (expectedVersion !== undefined && !Number.isInteger(expectedVersion)) return reply.code(400).send({ error: 'expectedVersion must be a whole number' })
+      if (body.reason !== undefined && body.reason !== null && typeof body.reason !== 'string') return reply.code(400).send({ error: 'reason must be text' })
+      const closed = await closeInboundShipment({
         shipmentId: id,
-        newStatus: 'CLOSED' as any,
+        expectedVersion,
+        reason: typeof body.reason === 'string' ? body.reason.slice(0, 500) : undefined,
+        actor: (request as { authUser?: { id?: string } }).authUser?.id,
       })
-      return updated
+      return { ...closed.shipment, short: closed.short }
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       if (error instanceof InvalidTransitionError) return reply.code(409).send({ error: error.message })
+      if (error instanceof InboundCloseError) return reply.code(409).send({ error: error.message, code: error.code, ...(error.detail ?? {}) })
       fastify.log.error({ err: error }, '[inbound/:id/close] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -6262,6 +6276,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             where: { purchaseOrderItem: { purchaseOrderId: id } },
             select: { id: true, quantityReceived: true, purchaseOrderItem: { select: { sku: true } } },
           })
+          // Inbound close short — units closed short per SKU stay closed on the new line of that SKU.
+          const cancelledBySku = new Map<string, number>()
+          for (const c of await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id, quantityCancelled: { gt: 0 } }, select: { sku: true, quantityCancelled: true } })) {
+            cancelledBySku.set(c.sku, (cancelledBySku.get(c.sku) ?? 0) + c.quantityCancelled)
+          }
           await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id } })
           await tx.purchaseOrderItem.createMany({
             data: after.map((it, idx) => ({
@@ -6288,6 +6307,18 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
               receivedByNew.set(to, (receivedByNew.get(to) ?? 0) + l.quantityReceived)
             }
             for (const [to, n] of receivedByNew) await tx.purchaseOrderItem.update({ where: { id: to }, data: { quantityReceived: n } })
+          }
+          if (cancelledBySku.size) {
+            // On the first new line of the SKU, never above what it still has open (a revision may have cut the order).
+            const fresh = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id }, orderBy: { lineOrder: 'asc' }, select: { id: true, sku: true, quantityOrdered: true, quantityReceived: true } })
+            const seen = new Set<string>()
+            for (const f of fresh) {
+              const n = cancelledBySku.get(f.sku)
+              if (!n || seen.has(f.sku)) continue
+              seen.add(f.sku)
+              const keep = Math.min(n, Math.max(0, f.quantityOrdered - f.quantityReceived))
+              if (keep > 0) await tx.purchaseOrderItem.update({ where: { id: f.id }, data: { quantityCancelled: keep } })
+            }
           }
           await tx.purchaseOrder.update({
             where: { id },
@@ -8475,15 +8506,23 @@ Return ONLY valid JSON, no prose:
         typeof q.channel === 'string' && q.channel.length > 0
           ? q.channel.toUpperCase()
           : null
+      const params = { window, recBasis, upliftPct, channelFilter, marketplaceFilter }
       const { suggestions, recommendationInputs, containerFill, pooledHere } =
-        await computeReplenishmentSuggestions({ window, recBasis, upliftPct, channelFilter, marketplaceFilter })
+        await computeReplenishmentSuggestions(params)
 
-      const recIdsByProduct = await bulkPersistRecommendationsIfChanged(
-        recommendationInputs,
-      ).catch((err) => {
-        fastify.log.warn({ err }, '[replenishment] persist failed — continuing without ids')
-        return new Map<string, string>()
-      })
+      // Replenishment plan R5: only the canonical inputs may write a stored
+      // recommendation (auto-PO and ads read it). A filtered or what-if view
+      // reads the stored ids and writes nothing.
+      const recIdsByProduct: Map<string, string> = isCanonicalSuggestionParams(params)
+        ? await bulkPersistRecommendationsIfChanged(recommendationInputs).catch((err) => {
+            fastify.log.warn({ err }, '[replenishment] persist failed — continuing without ids')
+            return new Map<string, string>()
+          })
+        : new Map(
+            [...(await getActiveRecommendations(suggestions.map((s) => s.productId))).entries()].map(
+              ([productId, rec]) => [productId, rec.id] as const,
+            ),
+          )
 
       // Attach recommendationId to each suggestion so the UI can
       // round-trip it back when creating a PO.

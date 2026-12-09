@@ -367,7 +367,9 @@ export async function readPurchaseOrderMatch(id: string) {
       note: it.note,
       orderedQty: it.quantityOrdered,
       receivedQty,
-      openQty: Math.max(0, it.quantityOrdered - receivedQty),
+      // Inbound close short: units closed short will not come.
+      cancelledQty: it.quantityCancelled ?? 0,
+      openQty: Math.max(0, it.quantityOrdered - receivedQty - (it.quantityCancelled ?? 0)),
       orderedUnitCostCents: it.unitCostCents,
       receivedAvgUnitCostCents,
       orderedSubtotalCents: orderedSubtotal,

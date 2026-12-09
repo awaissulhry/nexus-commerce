@@ -150,7 +150,7 @@ export async function datedArrivals(productIds: readonly string[]): Promise<Map<
     }),
     prisma.purchaseOrderItem.findMany({
       where: { productId: { in: ids }, purchaseOrder: { status: { in: [...OPEN_PO_STATUSES] } } },
-      select: { productId: true, quantityOrdered: true, quantityReceived: true, purchaseOrder: { select: { expectedDeliveryDate: true, supplierConfirmedDeliveryDate: true } } },
+      select: { productId: true, quantityOrdered: true, quantityReceived: true, quantityCancelled: true, purchaseOrder: { select: { expectedDeliveryDate: true, supplierConfirmedDeliveryDate: true } } },
     }),
   ])
   const keep = (productId: string | null, at: Date | null | undefined, from: 'inbound' | 'purchase_order') => {
@@ -159,7 +159,8 @@ export async function datedArrivals(productIds: readonly string[]): Promise<Map<
     if (!had || at.getTime() < had.at.getTime()) out.set(productId, { at, from })
   }
   for (const i of inbound) if (i.quantityExpected > i.quantityReceived) keep(i.productId, i.inboundShipment.expectedAt, 'inbound')
-  for (const o of orders) if (o.quantityOrdered > o.quantityReceived) keep(o.productId, o.purchaseOrder.supplierConfirmedDeliveryDate ?? o.purchaseOrder.expectedDeliveryDate, 'purchase_order')
+  // Units closed short (quantityCancelled) will not come.
+  for (const o of orders) if (o.quantityOrdered > o.quantityReceived + o.quantityCancelled) keep(o.productId, o.purchaseOrder.supplierConfirmedDeliveryDate ?? o.purchaseOrder.expectedDeliveryDate, 'purchase_order')
   return out
 }
 

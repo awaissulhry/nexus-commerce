@@ -223,4 +223,19 @@ describe('Stock W2-7 — the readers', () => {
     expect(await inside(() => inTransitByProduct(prisma, [ids.a, ids.b]))).toEqual([{ productId: ids.a, variationId: null, units: 5 }])
     expect(await inside(() => inTransitTotals(prisma))).toEqual({ units: 10, transfers: 3 })
   })
+
+  it('Replenishment B8: resolveAtp counts the in-transit units as incoming at their destination, never as on hand; the FBA-forced one not at all', async () => {
+    const { resolveAtp } = await import('../atp.service.js')
+    const { default: prisma } = await import('../../db.js')
+    const products = await inside(() => prisma.product.findMany({ where: { id: { in: [ids.a, ids.fbaOnly] } }, select: { id: true, sku: true } }))
+    const atp = await inside(() => resolveAtp({ products }))
+    const a = atp.get(ids.a)!
+    expect(a.transferInTransit).toBe(5)
+    expect([...a.transfersInTransit].sort((x, y) => x.destinationLocationId.localeCompare(y.destinationLocationId)))
+      .toEqual([{ destinationLocationId: loc.second, units: 3 }, { destinationLocationId: loc.third, units: 2 }].sort((x, y) => x.destinationLocationId.localeCompare(y.destinationLocationId)))
+    expect(a.inboundWithinLeadTime).toBeGreaterThanOrEqual(5)
+    const levels = await inside(() => prisma.stockLevel.findMany({ where: { productId: ids.a, location: { type: { in: ['WAREHOUSE', 'AMAZON_FBA'] } } }, select: { quantity: true } }))
+    expect(a.totalQuantity, 'on hand is the StockLevel sum; the units on the road are in none').toBe(levels.reduce((sum, l) => sum + l.quantity, 0))
+    expect(atp.get(ids.fbaOnly)!.transferInTransit).toBe(0)
+  })
 })
