@@ -157,5 +157,13 @@ export function waitingNoteWords(rows: number, scopeLabel: string): string | nul
   return `Saved · waits for Publish: ${rows.toLocaleString('en')} ${rows === 1 ? 'row' : 'rows'} on this page. Publish… sends ${rows === 1 ? 'it' : 'them'} to ${scopeLabel}.`
 }
 
-/** Publish… for the ticked families comes in the next step (PAGE-3c); until then the button is held with this reason. */
-export const PUBLISH_HELD = 'Publish… comes in the next step. Until then, open a product in the studio to publish it.'
+/**
+ * PAGE-3c — Publish… for the ticked rows: their FAMILIES (a ticked variation means its family, as the Publish window reads
+ * it), once each, in page order, for the products list's own Publish window (`ProductsPublishDialog`). Verified by code and
+ * tests (12-09): that window's batch reviews each family with the studio's own preview, so a saved Amazon offer draft
+ * ("Saved · waits for Publish") is among what it sends, and is made live when Amazon accepts it.
+ */
+export function publishFamilies(rows: ReadonlyArray<{ id: string; parentId?: string | null }>): { productIds: string[]; familyCount: number } {
+  const families = [...new Set(rows.map((row) => row.parentId ?? row.id))]
+  return { productIds: families, familyCount: families.length }
+}
