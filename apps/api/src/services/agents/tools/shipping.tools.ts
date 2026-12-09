@@ -29,6 +29,7 @@ import {
   UNLABELLED_STATUSES,
   voidShipmentLabel,
 } from '../../fulfillment/shipment.service.js'
+import { shipsWithoutLabel, shipTakesStock } from '../../fulfillment/ship-shipment.service.js'
 import { generateReturnLabel } from '../../returns/return-label.service.js'
 import { schedulePickup } from '../../fulfillment/pickup.service.js'
 import { TRACKING_UPLOAD_CHANNELS, trackingUploadMode } from '../../fulfillment/tracking-upload.service.js'
@@ -544,7 +545,7 @@ async function previewConfirm(a: ConfirmArgs): Promise<ToolResult> {
   if (!unique(named)) return { ok: false, error: 'A shipment is named twice. Nothing was queued.' }
   const rows = await prisma.shipment.findMany({
     where: { id: { in: named }, deletedAt: null },
-    select: { id: true, status: true, carrierCode: true, trackingNumber: true, order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true } } },
+    select: { id: true, status: true, carrierCode: true, trackingNumber: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true, order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true } } },
   })
   const missing = named.filter((id) => !rows.some((r) => r.id === id))
   if (missing.length) return { ok: false, error: `Shipment not found: ${missing.join(', ')}. Nothing was queued.` }
@@ -554,7 +555,11 @@ async function previewConfirm(a: ConfirmArgs): Promise<ToolResult> {
     const which = `Shipment ${row.id}${row.order ? ` (order ${row.order.channelOrderId})` : ''}`
     if (!row.order) return { ok: false, error: `${which} has no order. Nothing was queued.` }
     if (await amazonFulfilledRefusal(prisma, row.order)) return { ok: false, error: `${which}: Amazon ships this order (FBA or Multi-Channel Fulfilment); Nexus confirms nothing for it. Nothing was queued.` }
-    if (!['PACKED', 'LABEL_PRINTED'].includes(row.status)) return { ok: false, error: `${which} is ${row.status}: only a packed or labelled shipment is marked shipped. Nothing was queued.` }
+    // K5 — as the one writer ships (ship-shipment.service.ts): a labelled shipment, or one with no paid label that is
+    // MANUAL or has a tracking number (DRAFT…PACKED).
+    if (row.status !== 'LABEL_PRINTED' && !shipsWithoutLabel({ ...row, trackingNumber: item.trackingNumber ?? row.trackingNumber })) {
+      return { ok: false, error: `${which} is ${row.status}: only a labelled shipment, or a MANUAL one before its label, is marked shipped. Nothing was queued.` }
+    }
     if (item.trackingNumber && row.carrierCode !== 'MANUAL') return { ok: false, error: `${which}: a ${row.carrierCode} label carries its own tracking number. Nothing was queued.` }
     const tracking = item.trackingNumber ?? row.trackingNumber
     shipments.push({ shipmentId: row.id, orderNumber: row.order.channelOrderId, channel: row.order.channel, carrier: row.carrierCode, status: row.status, trackingNumber: tracking, upload: uploadPlan(row.carrierCode, row.order.channel, tracking) })
@@ -565,6 +570,9 @@ async function previewConfirm(a: ConfirmArgs): Promise<ToolResult> {
       action: 'confirm-shipment',
       shipments,
       note: 'Marks the shipments shipped and sends each MANUAL tracking number to its channel (the channel tells the buyer). Cannot be undone.',
+      stock: shipTakesStock()
+        ? 'The stock each order holds for these shipments leaves now.'
+        : "No stock moves now: it leaves when the channel reports the order shipped.",
     },
   }
 }
@@ -591,7 +599,7 @@ const confirmShipment: AgentTool = {
     const a = args as ConfirmArgs
     const fresh = await previewConfirm(a)
     if (!fresh.ok) return fresh
-    const stale = staleRefusal(ctx.approvedPreview, fresh.preview, ['shipments'], 'a shipment')
+    const stale = staleRefusal(ctx.approvedPreview, fresh.preview, ['shipments', 'stock'], 'a shipment')
     if (stale) return { ok: false, error: stale }
     const done: Array<{ shipmentId: string; uploaded: boolean }> = []
     const failed: Array<{ id: string; error: string }> = []
@@ -600,7 +608,7 @@ const confirmShipment: AgentTool = {
         const set = await setManualTrackingNumber(item.shipmentId, item)
         if (!set.ok) { failed.push({ id: item.shipmentId, error: set.body?.error ?? String(set.status) }); continue }
       }
-      const shipped = await markShipmentShipped(item.shipmentId, toolLog)
+      const shipped = await markShipmentShipped(item.shipmentId, toolLog, 'agent')
       if (!shipped.ok) { failed.push({ id: item.shipmentId, error: shipped.body?.error ?? String(shipped.status) }); continue }
       const uploads = await prisma.trackingMessageLog.count({ where: { shipmentId: item.shipmentId } })
       done.push({ shipmentId: item.shipmentId, uploaded: uploads > 0 })

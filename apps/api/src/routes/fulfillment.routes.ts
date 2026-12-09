@@ -14,8 +14,8 @@ import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/trackin
 import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, schedulePickup, type PickupBody } from '../services/fulfillment/pickup.service.js'
 import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
+import { shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { isEstimatedCostSource } from '../services/fulfillment/shipment-cost.js'
-import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
 import {
   resolveWarehouseForOrder,
   previewRouting,
@@ -1245,71 +1245,17 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // F1.9 — bulk-mark-shipped. LABEL_PRINTED → SHIPPED in one server
-  // round-trip with partial-success semantics. Mirrors per-row
-  // /:id/mark-shipped: projects shippedAt onto Order when null,
-  // emits per-row outbound events, batch audit log via writeMany.
+  // F1.9 — bulk-mark-shipped, partial success. K5: each shipment through the one writer (ship-shipment.service.ts: the
+  // state table, so only LABEL_PRINTED moves; Order.shippedAt; events; audit; MANUAL tracking upload; with
+  // NEXUS_SHIP_TAKES_STOCK the order's held stock). Anything else is counted as skipped, as before.
   fastify.post('/fulfillment/shipments/bulk-mark-shipped', async (request, reply) => {
     try {
       const body = request.body as { shipmentIds?: string[] }
       const ids = Array.isArray(body.shipmentIds) ? body.shipmentIds : []
       if (ids.length === 0) return reply.code(400).send({ error: 'shipmentIds[] required' })
       if (ids.length > 200) return reply.code(400).send({ error: 'Max 200 shipments per call' })
-
-      // Only LABEL_PRINTED shipments can transition to SHIPPED in
-      // this path. Anything already SHIPPED/IN_TRANSIT/DELIVERED is
-      // skipped (not an error — operator may have multi-selected
-      // mixed statuses; the response carries skipped count).
-      const before = await prisma.shipment.findMany({
-        where: { id: { in: ids }, status: 'LABEL_PRINTED' },
-        select: { id: true, status: true, orderId: true },
-      })
-      const eligibleIds = before.map((s) => s.id)
-      if (eligibleIds.length === 0) {
-        return { shipped: 0, skipped: ids.length }
-      }
-
-      const shippedAt = new Date()
-      const result = await prisma.shipment.updateMany({
-        where: { id: { in: eligibleIds } },
-        data: { status: 'SHIPPED', shippedAt, version: { increment: 1 } },
-      })
-
-      // Project shippedAt onto each parent Order when still null —
-      // mirrors per-row mark-shipped + the multi-shipment SLA rule
-      // (first-ship wins). Done as updateMany per orderId because
-      // the null-guard makes it safe-by-default for late shipments.
-      const orderIds = Array.from(
-        new Set(before.map((s) => s.orderId).filter((id): id is string => Boolean(id))),
-      )
-      if (orderIds.length > 0) {
-        await prisma.order.updateMany({
-          where: { id: { in: orderIds }, shippedAt: null },
-          data: { shippedAt },
-        })
-      }
-
-      const { publishOutboundEvent } = await import('../services/outbound-events.service.js')
-      const { auditLogService } = await import('../services/audit-log.service.js')
-      for (const sid of eligibleIds) {
-        publishOutboundEvent({ type: 'shipment.updated', shipmentId: sid, status: 'SHIPPED', ts: Date.now() })
-      }
-      void auditLogService.writeMany(
-        eligibleIds.map((sid) => ({
-          entityType: 'Shipment',
-          entityId: sid,
-          action: 'mark-shipped',
-          before: { status: 'LABEL_PRINTED' },
-          after: { status: 'SHIPPED', shippedAt },
-          metadata: { bulk: true },
-        })),
-      )
-      // 07 O9 — a MANUAL-carrier shipment gets no carrier webhook: its tracking upload is queued here.
-      for (const manual of await prisma.shipment.findMany({ where: { id: { in: eligibleIds }, carrierCode: 'MANUAL' }, select: { id: true, trackingNumber: true, trackingUrl: true } })) {
-        await enqueueTrackingUpload(manual.id, { shippedAt, trackingNumber: manual.trackingNumber, trackingUrl: manual.trackingUrl, carrierCode: 'MANUAL' }, { explicit: true })
-      }
-
-      return { shipped: result.count, skipped: ids.length - eligibleIds.length }
+      const result = await shipShipments(ids, 'outbound-bulk')
+      return { shipped: result.shipped.length, skipped: ids.length - result.shipped.length, refused: result.refused, untaken: result.untaken }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/bulk-mark-shipped] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
