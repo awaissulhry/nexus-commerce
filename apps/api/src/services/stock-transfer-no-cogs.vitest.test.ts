@@ -1,6 +1,6 @@
 /**
- * Stock breach #21 + Owner D5 (2026-12-09) — moving units between our own locations, or sending them to Amazon FBA,
- * books no COGS and makes no new cost layer.
+ * Stock breach #21 (2026-12-09) — moving units between our own locations books no COGS and makes no new cost layer.
+ * An FBA send still consumes layers (FBA sales reach Nexus as SYNC_RECONCILIATION, which consumes none).
  *
  * Before: TRANSFER_OUT and FBA_TRANSFER_OUT consumed cost layers (COGS on the movement row) and TRANSFER_IN made a
  * fresh layer at Product.costPrice, so one move booked a sale that never happened and counted the units twice in the
@@ -34,7 +34,7 @@ vi.mock('../lib/queue.js', () => {
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 
-describe('#21 / D5 — a move between own locations and an FBA send book no COGS', () => {
+describe('#21 — a move between own locations books no COGS', () => {
   let movement: typeof import('./stock-movement.service.js')
   let levels: typeof import('./stock-level.service.js')
   const loc = { wh: '', wh2: '' }
@@ -83,11 +83,11 @@ describe('#21 / D5 — a move between own locations and an FBA send book no COGS
     expect(rows.map((r) => r.cogsCents)).toEqual([null, null])
   })
 
-  it('an FBA send (FBA_TRANSFER_OUT at the warehouse) consumes no layer and books no COGS', async () => {
+  it('an FBA send (FBA_TRANSFER_OUT) still consumes layers: FBA sales arrive as SYNC_RECONCILIATION, which consumes none', async () => {
     const id = await product()
     await inside(() => movement.applyStockMovement({ productId: id, locationId: loc.wh, change: -4, reason: 'FBA_TRANSFER_OUT' }))
-    expect(await layers(id)).toEqual([{ unitsReceived: 10, unitsRemaining: 10, unitCostCents: 500 }])
-    expect(await moves(id, ['FBA_TRANSFER_OUT'])).toEqual([{ reason: 'FBA_TRANSFER_OUT', change: -4, cogsCents: null }])
+    expect(await layers(id)).toEqual([{ unitsReceived: 10, unitsRemaining: 6, unitCostCents: 500 }])
+    expect(await moves(id, ['FBA_TRANSFER_OUT'])).toEqual([{ reason: 'FBA_TRANSFER_OUT', change: -4, cogsCents: 2000 }])
   })
 
   it('control: a WRITE_OFF still consumes layers and books COGS', async () => {

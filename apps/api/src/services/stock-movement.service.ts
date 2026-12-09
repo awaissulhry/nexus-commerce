@@ -27,13 +27,16 @@ import { isStillDraftListing } from '@nexus/shared/push-lock'
 // S.20 — reasons that consume cost layers (decrease quantity AND
 // realise COGS). Manual-adjustment subtractions also consume; the
 // audit row carries the WRITE_OFF tag in those flows.
-// Stock breach #21 + Owner D5 (2026-12-09): a move between our own locations
-// (TRANSFER_OUT) and a send to Amazon FBA (FBA_TRANSFER_OUT) are NOT here. The
-// units are still ours, and cost layers belong to the product, not to a
-// location (cost-layers.service.ts consumes by productId only), so a move needs
-// no layer work and books no COGS.
+// Stock breach #21 (2026-12-09): a move between our own locations (TRANSFER_OUT)
+// is NOT here. The units are still ours, and cost layers belong to the product,
+// not to a location (cost-layers.service.ts consumes by productId only), so a
+// move needs no layer work and books no COGS.
+// FBA_TRANSFER_OUT stays here on purpose: FBA sales reach Nexus only as the FBA
+// sweep's SYNC_RECONCILIATION, which consumes no layer. Without the consume at the
+// send, units sold through FBA would stay in the layer valuation forever.
 const CONSUME_REASONS = new Set([
   'ORDER_PLACED', 'ORDER_REFUNDED', 'WRITE_OFF', 'RESERVATION_CONSUMED',
+  'FBA_TRANSFER_OUT',
 ])
 // S.20 — reasons that should create a fresh cost layer (a receive
 // event of some kind). RETURN_RESTOCKED uses the original
