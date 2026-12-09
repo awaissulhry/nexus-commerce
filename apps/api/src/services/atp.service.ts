@@ -35,6 +35,13 @@
  *     count. They stay listed in openShipments with countsAsSupply=false;
  *   - Amazon inbound only from rows synced in the last FBA_INBOUND_MAX_AGE_MS,
  *     MAX across marketplaces (Pan-EU reports one pool per marketplace).
+ *   - open purchase orders (plan R2): per PO line
+ *     max(0, ordered − received − remaining on its linked counted inbound line)
+ *     over POs in ON_ORDER_PO_STATUSES, not deleted. The subtraction stops a PO
+ *     and its receipt counting twice. DRAFT / REVIEW lines are reported as
+ *     draftOnOrder and never counted (a draft may never be sent).
+ *     PO date = supplierConfirmedDeliveryDate ?? expectedDeliveryDate; null
+ *     counts as within the lead time (the same rule as inbound).
  *
  * Lead-time resolution precedence:
  *   1. SupplierProduct.leadTimeDaysOverride
@@ -72,6 +79,16 @@ export interface OpenInboundShipmentRef {
   countsAsSupply: boolean
 }
 
+export interface OpenPurchaseOrderRef {
+  purchaseOrderId: string
+  poNumber: string
+  status: string
+  expectedAt: Date | null
+  remainingUnits: number
+  /** False for DRAFT / REVIEW: shown, never counted as supply. */
+  countsAsSupply: boolean
+}
+
 export interface ProductAtp {
   productId: string
   sku: string
@@ -95,6 +112,12 @@ export interface ProductAtp {
   fbaInbound: number
   /** True when the product has Amazon inbound rows that were too old to count. */
   fbaInboundStale: boolean
+
+  // Open purchase orders, see the file header.
+  onOrderWithinLeadTime: number
+  totalOnOrder: number
+  draftOnOrder: number
+  openPurchaseOrders: OpenPurchaseOrderRef[]
 }
 
 interface ResolveAtpArgs {
@@ -113,6 +136,11 @@ export const OPEN_INBOUND_STATUSES: InboundStatus[] = [
   'RECEIVING',
   'PARTIALLY_RECEIVED',
 ]
+
+/** PO statuses whose open lines count as on order (the spend is decided). */
+export const ON_ORDER_PO_STATUSES = ['APPROVED', 'SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED', 'PARTIAL'] as const
+/** PO statuses that are still drafts: shown, never counted, they block a second draft. */
+export const DRAFT_PO_STATUSES = ['DRAFT', 'REVIEW'] as const
 
 /** Inbound types whose units are still on one of our own shelves. */
 const NON_SUPPLY_INBOUND_TYPES = new Set(['TRANSFER', 'FBA'])
@@ -239,6 +267,7 @@ export async function resolveAtp(
       sku: true,
       quantityExpected: true,
       quantityReceived: true,
+      purchaseOrderItemId: true,
       inboundShipment: {
         select: { id: true, type: true, status: true, expectedAt: true, reference: true },
       },
@@ -252,12 +281,43 @@ export async function resolveAtp(
       shipment: { id: string; type: string; status: string; expectedAt: Date | null; reference: string | null }
     }>
   >()
+  // Remaining units on counted inbound lines, per PO line they came from.
+  const inboundRemainingByPoItem = new Map<string, number>()
   for (const item of inboundItems) {
     const remaining = Math.max(0, item.quantityExpected - item.quantityReceived)
     if (remaining === 0) continue
+    if (item.purchaseOrderItemId && !NON_SUPPLY_INBOUND_TYPES.has(item.inboundShipment.type)) {
+      inboundRemainingByPoItem.set(
+        item.purchaseOrderItemId,
+        (inboundRemainingByPoItem.get(item.purchaseOrderItemId) ?? 0) + remaining,
+      )
+    }
     const arr = inboundBySku.get(item.sku) ?? []
     arr.push({ remaining, shipment: item.inboundShipment })
     inboundBySku.set(item.sku, arr)
+  }
+
+  // ── Open purchase orders ───────────────────────────────────────
+  const poItems = await prisma.purchaseOrderItem.findMany({
+    where: {
+      sku: { in: skus },
+      purchaseOrder: { status: { in: [...ON_ORDER_PO_STATUSES, ...DRAFT_PO_STATUSES] }, deletedAt: null },
+    },
+    select: {
+      id: true,
+      sku: true,
+      quantityOrdered: true,
+      quantityReceived: true,
+      purchaseOrder: {
+        select: { id: true, poNumber: true, status: true, expectedDeliveryDate: true, supplierConfirmedDeliveryDate: true },
+      },
+    },
+  })
+  const poItemsBySku = new Map<string, typeof poItems>()
+  for (const item of poItems) {
+    const arr = poItemsBySku.get(item.sku) ?? []
+    arr.push(item)
+    poItemsBySku.set(item.sku, arr)
   }
 
   // ── Amazon FBA inbound ─────────────────────────────────────────
@@ -359,6 +419,36 @@ export async function resolveAtp(
     const fba = fbaByProduct.get(p.id)
     const fbaInbound = fba ? Math.max(0, ...fba.byMarketplace.values()) : 0
 
+    // Open purchase orders
+    let onOrderWithinLeadTime = 0
+    let totalOnOrder = 0
+    let draftOnOrder = 0
+    const poRefs = new Map<string, OpenPurchaseOrderRef>()
+    for (const line of poItemsBySku.get(p.sku) ?? []) {
+      const po = line.purchaseOrder
+      const isDraft = (DRAFT_PO_STATUSES as readonly string[]).includes(po.status)
+      const open = Math.max(0, line.quantityOrdered - line.quantityReceived)
+      const remaining = isDraft ? open : Math.max(0, open - (inboundRemainingByPoItem.get(line.id) ?? 0))
+      if (remaining === 0) continue
+      const expectedAt = po.supplierConfirmedDeliveryDate ?? po.expectedDeliveryDate ?? null
+      if (isDraft) {
+        draftOnOrder += remaining
+      } else {
+        totalOnOrder += remaining
+        if (expectedAt == null || expectedAt.getTime() <= leadTimeCutoff) onOrderWithinLeadTime += remaining
+      }
+      const ref = poRefs.get(po.id) ?? {
+        purchaseOrderId: po.id,
+        poNumber: po.poNumber,
+        status: po.status,
+        expectedAt,
+        remainingUnits: 0,
+        countsAsSupply: !isDraft,
+      }
+      ref.remainingUnits += remaining
+      poRefs.set(po.id, ref)
+    }
+
     out.set(p.id, {
       productId: p.id,
       sku: p.sku,
@@ -373,6 +463,10 @@ export async function resolveAtp(
       openShipments,
       fbaInbound,
       fbaInboundStale: fba?.stale ?? false,
+      onOrderWithinLeadTime,
+      totalOnOrder,
+      draftOnOrder,
+      openPurchaseOrders: [...poRefs.values()],
     })
   }
 

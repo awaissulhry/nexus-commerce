@@ -23,6 +23,7 @@
 import { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { pooledProductIds } from './stock-pool/pool-demand.js'
+import { DRAFT_PO_STATUSES } from './atp.service.js'
 import { logger } from '../utils/logger.js'
 import {
   attachPoToRecommendation,
@@ -119,6 +120,27 @@ export function fitsCeilings(args: {
 
 // ─── Main entry point ─────────────────────────────────────────────
 
+/** Products with an undeleted PO line in a draft status (DRAFT / REVIEW),
+ *  matched by productId or, for lines without one, by SKU. */
+export async function productsWithDraftPo(recs: Array<{ productId: string; sku: string }>): Promise<Set<string>> {
+  if (recs.length === 0) return new Set()
+  const lines = await prisma.purchaseOrderItem.findMany({
+    where: {
+      OR: [{ productId: { in: recs.map((r) => r.productId) } }, { sku: { in: recs.map((r) => r.sku) } }],
+      purchaseOrder: { status: { in: [...DRAFT_PO_STATUSES] }, deletedAt: null },
+    },
+    select: { productId: true, sku: true },
+  })
+  const ids = new Set(lines.map((l) => l.productId).filter((id): id is string => id != null))
+  const skus = new Set(lines.map((l) => l.sku))
+  return new Set(recs.filter((r) => ids.has(r.productId) || skus.has(r.sku)).map((r) => r.productId))
+}
+
+/** The recommendations whose product has no draft PO. */
+export function dropProductsWithDraftPo<T extends { productId: string }>(recs: T[], drafting: Set<string>): T[] {
+  return recs.filter((r) => !drafting.has(r.productId))
+}
+
 export async function runAutoPoSweep(args: {
   triggeredBy: 'cron' | 'manual'
   dryRun?: boolean
@@ -205,6 +227,16 @@ export async function runAutoPoSweep(args: {
       const skipped = afterProductOptOut.filter((r) => pooled.ids.has(r.productId))
       notes.push(`${skipped.length} recommendation(s) skipped: the product sells from shared stock of ${pooled.lenders.join(', ')}, who restocks it (${skipped.map((r) => r.sku).join(', ')})`)
       afterProductOptOut.splice(0, afterProductOptOut.length, ...afterProductOptOut.filter((r) => !pooled.ids.has(r.productId)))
+    }
+
+    // Replenishment plan R2 — a product with a PO still in DRAFT or REVIEW is
+    // already being ordered: the robot never drafts a second one. Noted, not
+    // counted, like the pool skip above.
+    const drafting = await productsWithDraftPo(afterProductOptOut)
+    if (drafting.size > 0) {
+      const skipped = afterProductOptOut.filter((r) => drafting.has(r.productId))
+      notes.push(`${skipped.length} recommendation(s) skipped: a draft PO already exists (${skipped.map((r) => r.sku).join(', ')})`)
+      afterProductOptOut.splice(0, afterProductOptOut.length, ...dropProductsWithDraftPo(afterProductOptOut, drafting))
     }
 
     // 3. Group by supplier.

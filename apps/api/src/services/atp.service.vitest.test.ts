@@ -7,7 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const rows = vi.hoisted(() => ({
   inbound: [] as unknown[],
   fba: [] as unknown[],
+  po: [] as unknown[],
   inboundWhere: [] as unknown[],
+  poWhere: [] as unknown[],
 }))
 
 vi.mock('../db.js', () => ({
@@ -24,24 +26,49 @@ vi.mock('../db.js', () => ({
       }),
     },
     fbaInventoryDetail: { findMany: vi.fn(async () => rows.fba) },
+    purchaseOrderItem: {
+      findMany: vi.fn(async (args: { where: unknown }) => {
+        rows.poWhere.push(args.where)
+        return rows.po
+      }),
+    },
   },
 }))
 
-import { FBA_INBOUND_MAX_AGE_MS, OPEN_INBOUND_STATUSES, resolveAtp } from './atp.service.js'
+import { DRAFT_PO_STATUSES, FBA_INBOUND_MAX_AGE_MS, ON_ORDER_PO_STATUSES, OPEN_INBOUND_STATUSES, resolveAtp } from './atp.service.js'
 
 const P = { id: 'p1', sku: 'SKU-1' }
 
-function inbound(type: string, status: string, expected: number, received: number) {
+function inbound(type: string, status: string, expected: number, received: number, purchaseOrderItemId: string | null = null) {
   return {
     sku: P.sku,
     quantityExpected: expected,
     quantityReceived: received,
+    purchaseOrderItemId,
     inboundShipment: { id: `s-${type}-${status}`, type, status, expectedAt: null, reference: null },
   }
 }
 
 function fba(marketplaceId: string, raw: Record<string, number>, ageMs = 0, sku = P.sku) {
   return { productId: P.id, sku, marketplaceId, rawData: raw, lastSyncedAt: new Date(Date.now() - ageMs) }
+}
+
+const DAY = 86_400_000
+
+function poLine(id: string, status: string, ordered: number, received: number, expectedInDays: number | null = null) {
+  return {
+    id,
+    sku: P.sku,
+    quantityOrdered: ordered,
+    quantityReceived: received,
+    purchaseOrder: {
+      id: `po-${id}`,
+      poNumber: `PO-${id}`,
+      status,
+      expectedDeliveryDate: expectedInDays == null ? null : new Date(Date.now() + expectedInDays * DAY),
+      supplierConfirmedDeliveryDate: null,
+    },
+  }
 }
 
 async function atpOf() {
@@ -53,7 +80,9 @@ async function atpOf() {
 beforeEach(() => {
   rows.inbound = []
   rows.fba = []
+  rows.po = []
   rows.inboundWhere = []
+  rows.poWhere = []
 })
 
 describe('resolveAtp — inbound supply', () => {
@@ -111,5 +140,53 @@ describe('resolveAtp — Amazon FBA inbound', () => {
     const atp = await atpOf()
     expect(atp.fbaInbound).toBe(0)
     expect(atp.fbaInboundStale).toBe(false)
+  })
+})
+
+describe('resolveAtp — open purchase orders', () => {
+  it('asks only for open, undeleted POs', async () => {
+    await atpOf()
+    expect(rows.poWhere[0]).toMatchObject({
+      purchaseOrder: { status: { in: [...ON_ORDER_PO_STATUSES, ...DRAFT_PO_STATUSES] }, deletedAt: null },
+    })
+    expect(ON_ORDER_PO_STATUSES).not.toContain('RECEIVED')
+    expect(ON_ORDER_PO_STATUSES).not.toContain('CANCELLED')
+  })
+
+  it('a SUBMITTED PO of 100 with nothing received is 100 on order', async () => {
+    rows.po = [poLine('a', 'SUBMITTED', 100, 0)]
+    const atp = await atpOf()
+    expect(atp.onOrderWithinLeadTime).toBe(100)
+    expect(atp.totalOnOrder).toBe(100)
+    expect(atp.openPurchaseOrders).toEqual([expect.objectContaining({ poNumber: 'PO-a', remainingUnits: 100, countsAsSupply: true })])
+  })
+
+  it('a PARTIAL PO of 100 with 40 received is 60 on order', async () => {
+    rows.po = [poLine('a', 'PARTIAL', 100, 40)]
+    expect((await atpOf()).totalOnOrder).toBe(60)
+  })
+
+  it('a PO with an open receipt counts once', async () => {
+    rows.po = [poLine('a', 'SUBMITTED', 100, 0)]
+    rows.inbound = [inbound('SUPPLIER', 'DRAFT', 100, 0, 'a')]
+    const atp = await atpOf()
+    expect(atp.inboundWithinLeadTime + atp.onOrderWithinLeadTime).toBe(100)
+    expect(atp.totalOnOrder).toBe(0)
+  })
+
+  it('a DRAFT or REVIEW PO is shown as draftOnOrder, never counted', async () => {
+    rows.po = [poLine('a', 'DRAFT', 30, 0), poLine('b', 'REVIEW', 20, 0)]
+    const atp = await atpOf()
+    expect(atp.draftOnOrder).toBe(50)
+    expect(atp.totalOnOrder).toBe(0)
+    expect(atp.onOrderWithinLeadTime).toBe(0)
+    expect(atp.openPurchaseOrders.every((r) => !r.countsAsSupply)).toBe(true)
+  })
+
+  it('a PO due after the lead time is in the total, not within the lead time', async () => {
+    rows.po = [poLine('a', 'APPROVED', 50, 0, 60)]
+    const atp = await atpOf()
+    expect(atp.totalOnOrder).toBe(50)
+    expect(atp.onOrderWithinLeadTime).toBe(0)
   })
 })
