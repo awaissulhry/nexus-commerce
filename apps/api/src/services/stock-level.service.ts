@@ -69,7 +69,9 @@ export interface ReserveStockArgs {
    *  is marked Shipped (or the plan is cancelled). Never swept by `sweepExpiredReservations` (PENDING_ORDER only). */
   /** QUARANTINE / DAMAGED / QC_HOLD — Stock W2-1: units on the shelf that may not be sold (stock-hold.service.ts
    *  placeHold). On hand, out of available, never swept. */
-  reason?: 'PENDING_ORDER' | 'MANUAL_HOLD' | 'PROMOTION' | 'OPEN_ORDER' | 'CART_HOLD' | 'FBA_SEND' | 'QUARANTINE' | 'DAMAGED' | 'QC_HOLD'
+  /** TRANSFER — Stock W2-3: the units of a transfer order held at its source from Ready until it ships or is cancelled
+   *  (stock/stock-transfer.service.ts). Never swept. */
+  reason?: 'PENDING_ORDER' | 'MANUAL_HOLD' | 'PROMOTION' | 'OPEN_ORDER' | 'CART_HOLD' | 'FBA_SEND' | 'QUARANTINE' | 'DAMAGED' | 'QC_HOLD' | 'TRANSFER'
   /** RV.1 — HARD decrements StockLevel.reserved (default, all
    *  existing callers). SOFT is advisory: row exists but doesn't
    *  decrement available. Used for cart hold / payment-pending so
@@ -80,6 +82,10 @@ export interface ReserveStockArgs {
   actor?: string
   /** A person's words for the hold (why the units are quarantined), kept on the RESERVATION_CREATED movement. */
   note?: string
+  /** What the hold is for (Stock W2-3: `{ type: 'StockTransferLine', id }`), written as the RESERVATION_CREATED
+   *  movement's referenceType / referenceId, so the owner finds its holds again; `reservationId` still names the hold.
+   *  Default: the hold itself ('StockReservation'). */
+  reference?: { type: string; id: string }
 }
 
 /**
@@ -115,6 +121,7 @@ export async function reserveStockInTx(tx: Prisma.TransactionClient, args: Reser
     ttlMs = PENDING_ORDER_TTL_MS,
     actor,
     note,
+    reference,
   } = args
   if (quantity <= 0) throw new Error('reserveStock: quantity must be positive')
 
@@ -176,8 +183,8 @@ export async function reserveStockInTx(tx: Prisma.TransactionClient, args: Reser
       balanceAfter: sl.quantity,
       quantityBefore: sl.quantity,
       reason: 'RESERVATION_CREATED',
-      referenceType: 'StockReservation',
-      referenceId: reservation.id,
+      referenceType: reference?.type ?? 'StockReservation',
+      referenceId: reference?.id ?? reservation.id,
       orderId: orderId ?? null,
       reservationId: reservation.id,
       notes: `Reserved ${quantity} for ${reason}${orderId ? ` (order ${orderId})` : ''}${note ? ` · ${note}` : ''}`,

@@ -300,6 +300,14 @@ describe('the API’s command receipts', () => {
       '/api/reviews/inbox/bulk',
       '/api/reviews/spikes/bulk',
       '/api/reviews/spotlight/generate',
+      // Stock W2-3 — transfer orders (create, Ready, Ship, receive, close, cancel). No web caller yet: the Transfers page
+      // (wave 3, PR 8) sends them through sendCommand.
+      '/api/stock/transfer-orders',
+      '/api/stock/transfer-orders/:id/cancel',
+      '/api/stock/transfer-orders/:id/close',
+      '/api/stock/transfer-orders/:id/ready',
+      '/api/stock/transfer-orders/:id/receive',
+      '/api/stock/transfer-orders/:id/ship',
     ])
   })
 
