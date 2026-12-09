@@ -3236,6 +3236,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         const msg = error?.message ?? String(error)
         // 08 S2 (F7) — a channel's number never changes the FBA mirror; a Shopify location takes only Shopify's.
         if (error instanceof ProtectedLocationError) return reply.code(400).send({ error: msg, code: error.code })
+        // Stock fix #1 (Owner D3) — an eBay number never changes stock: Ignore it, or count the stock.
+        if (error?.name === 'ChannelNumberRefusedError') return reply.code(400).send({ error: msg, code: error.code })
         const status = msg.includes('not found') ? 404 : msg.includes('no resolved productId') ? 409 : 500
         fastify.log.error({ err: error }, '[stock/channel-events/:id/apply] failed')
         return reply.code(status).send({ error: msg })

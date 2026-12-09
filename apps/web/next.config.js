@@ -362,6 +362,11 @@ const nextConfig = {
       // /dashboard/bulk-actions was dead (every call 404'd) — its live equivalent is History's Runs tab.
       { source: '/catalog/matrix', destination: '/bulk-operations', permanent: true },
       { source: '/dashboard/bulk-actions', destination: '/bulk-operations/history', permanent: true },
+
+      // ── Outbound redesign U-A (2026-12-09) — the legacy /outbound page is gone ──
+      // It was a broken copy of the listing push queue (its relative /api calls and a Next handler proxying to
+      // localhost:3001 never reached the API). The push queue's own page does the job.
+      { source: '/outbound', destination: '/sync-logs/outbound-queue', permanent: true },
     ];
     // Config redirects run before the workspace rewrite. Keep legacy bookmarks
     // and routed tabs working with their original business context.

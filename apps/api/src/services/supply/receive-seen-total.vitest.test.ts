@@ -135,7 +135,8 @@ describe('inbound receive — the line must still stand at the total the screen 
     expect(qcOnly.status).toBe(409)
 
     expect(await stock(gloves.productId)).toBe(5)
-    expect(await line(gloves.itemId)).toEqual({ quantityReceived: 5, qcStatus: null })
+    // Inbound A2: the label is the summary of the QC counts, so 5 passed units read PASS (the refused change did not land).
+    expect(await line(gloves.itemId)).toEqual({ quantityReceived: 5, qcStatus: 'PASS' })
     expect(await receipts(gloves.itemId)).toEqual([5])
     expect(await movements(gloves.productId)).toEqual([5])
   })

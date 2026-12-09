@@ -56,6 +56,8 @@ import {
   buildFulfillmentInputForShipment as ebayBuild,
   EbayPushbackError,
 } from '../services/ebay-pushback/index.js'
+import { shipmentChannelCarrier } from '../services/fulfillment/tracking-carrier.js'
+import { resolveTrackingCarrierKey, trackingUrlFor } from '@nexus/shared/tracking-carriers'
 
 const STALENESS_MINUTES = 10
 const MAX_BACKOFF_HOURS = 12
@@ -112,6 +114,28 @@ function failureFrom(e: any): Extract<Outcome, { success: false }> {
   if (wait != null) return { success: false, error, code: 'RATE_LIMITED_LOCAL', retryAfterMs: wait }
   if (e instanceof AmazonPushbackError || e instanceof EbayPushbackError) return { success: false, error, code: e.code ?? null }
   return { success: false, error, code: e?.code ?? null }
+}
+
+type CarrierShipment = { id: string; trackingCarrier: string | null; carrierCode: string; serviceName: string | null }
+
+/** T8 — Shopify's tracking company for the shipment's real carrier; nothing known → carrierCode, as before T8. */
+export function shopifyCompany(shipment: CarrierShipment): string {
+  return shipmentChannelCarrier('SHOPIFY', shipment)?.name ?? shipment.carrierCode
+}
+
+/**
+ * T8 — the tracking URL sent with the Shopify fulfillment: the shipment's own, else the carrier's tracking page from the
+ * registry. Shopify builds no link for a company outside its supported list (SDA, free text), so the URL must go.
+ */
+export function shopifyTrackingUrl(shipment: CarrierShipment & { trackingUrl: string | null; trackingNumber: string | null }): string | null {
+  if (shipment.trackingUrl) return shipment.trackingUrl
+  if (!shipment.trackingNumber) return null
+  return trackingUrlFor(shipment.trackingCarrier ?? resolveTrackingCarrierKey(shipment.serviceName), shipment.trackingNumber)
+}
+
+/** T8 — Etsy's carrier_name for the shipment's real carrier; nothing known → the pre-T8 lower-cased name. */
+export function etsyCarrierName(shipment: CarrierShipment): string {
+  return shipmentChannelCarrier('ETSY', shipment)?.name ?? (shipment.serviceName ?? shipment.carrierCode).toLowerCase()
 }
 
 function backoffMs(attemptCount: number): number {
@@ -259,7 +283,8 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
           const result = await fulfilShopifyOrder({
             accountId,
             channelOrderId: shipment.order.channelOrderId,
-            tracking: { number: shipment.trackingNumber, company: shipment.carrierCode, url: shipment.trackingUrl },
+            // T8 (N2) — the real carrier's Shopify company (was 'SENDCLOUD'/'MANUAL'); unknown → the old value.
+            tracking: { number: shipment.trackingNumber, company: shopifyCompany(shipment), url: shopifyTrackingUrl(shipment) },
           })
           outcome = { success: true, response: result }
         } catch (e: any) {
@@ -287,7 +312,7 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
             method: 'POST',
             kind: 'action',
             operation: 'receipts.createReceiptShipment',
-            form: { tracking_code: shipment.trackingNumber, carrier_name: (shipment.serviceName ?? shipment.carrierCode).toLowerCase() },
+            form: { tracking_code: shipment.trackingNumber, carrier_name: etsyCarrierName(shipment) },
           })
           outcome = { success: true, response: result }
         } catch (e: any) {

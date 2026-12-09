@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   Truck, Clock, AlertTriangle, TrendingUp, RefreshCw, DollarSign, Lightbulb, Users,
 } from 'lucide-react'
-import PageHeader from '@/components/layout/PageHeader'
+import { OutboundFrame } from '../_shell/OutboundShell'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { useTranslations } from '@/lib/i18n/use-translations'
@@ -138,14 +138,9 @@ export default function AnalyticsClient() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      <OutboundFrame
         title={t('analytics.title')}
-        description={t('analytics.description')}
-        breadcrumbs={[
-          { label: t('nav.fulfillment'), href: '/fulfillment' },
-          { label: t('nav.outbound'), href: '/fulfillment/outbound' },
-          { label: t('analytics.title') },
-        ]}
+        subtitle={t('analytics.description')}
         actions={
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1 border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 p-0.5">
