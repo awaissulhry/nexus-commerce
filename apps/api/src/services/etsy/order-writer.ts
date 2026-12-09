@@ -47,6 +47,7 @@ import { PooledProductError } from '../stock-pool/pool-guard.js'
 import { raiseChannelAlertInTx } from '../cx/channel-alerts.service.js'
 import { noticeCancelledAfterShipment, settleCancelledOrderHoldsInTx } from '../order-cancellation/index.js'
 import { matchInboundSku, type InboundSkuMatch } from '../listings/channel-sku-inbound.js'
+import { etsyShipBy, mergeShipBy } from '../fulfillment/ship-by.js'
 
 export const etsyLineKey = (transactionId: string): string => `etsy:transaction:${transactionId}`
 
@@ -196,9 +197,9 @@ export async function writeEtsyReceipt(input: EtsyReceiptWrite): Promise<EtsyWri
       }],
     })
     // NO KEY UPDATE, like the stock lock: rows that reference the order (lines, holds) take KEY SHARE.
-    const [order] = await tx.$queryRaw<Array<{ id: string; workspaceId: string; status: OrderStatus; channelConnectionId: string | null; stored: string | null; paidAt: Date | null; shippedAt: Date | null; cancelledAt: Date | null; deliveredAt: Date | null; customerEmail: string }>>`
+    const [order] = await tx.$queryRaw<Array<{ id: string; workspaceId: string; status: OrderStatus; channelConnectionId: string | null; stored: string | null; paidAt: Date | null; shippedAt: Date | null; cancelledAt: Date | null; deliveredAt: Date | null; customerEmail: string; shipByDate: Date | null; shipBySource: string | null }>>`
       SELECT id, "workspaceId", status::text AS status, "channelConnectionId", "etsyMetadata"->'receipt'->>'updatedTimestamp' AS stored,
-             "paidAt", "shippedAt", "cancelledAt", "deliveredAt", "customerEmail"
+             "paidAt", "shippedAt", "cancelledAt", "deliveredAt", "customerEmail", "shipByDate", "shipBySource"
       FROM "Order" WHERE channel = 'ETSY' AND "channelOrderId" = ${receipt.receiptId} FOR NO KEY UPDATE`
     if (!order) throw new Error(`Etsy receipt ${receipt.receiptId}: the order row could not be read back after its insert.`)
     const created = inserted.count === 1
@@ -219,6 +220,8 @@ export async function writeEtsyReceipt(input: EtsyReceiptWrite): Promise<EtsyWri
     const now = await databaseNow(tx)
     const paidTimes = receipt.lines.map((line) => line.paidAt).filter((t): t is number => t !== null)
     const shippedTimes = receipt.lines.map((line) => line.shippedAt).filter((t): t is number => t !== null)
+    // T13 — Etsy's expected ship date (CHANNEL); a read without one never clears a stored date.
+    const shipBy = mergeShipBy(order, etsyShipBy(receipt.lines.map((line) => line.expectedShipDate)))
     await tx.order.update({
       where: { id: order.id },
       data: {
@@ -234,6 +237,8 @@ export async function writeEtsyReceipt(input: EtsyReceiptWrite): Promise<EtsyWri
           country: receipt.shippingAddress.countryIso, formatted: receipt.shippingAddress.formatted,
         },
         purchaseDate: at(receipt.createdAt),
+        shipByDate: shipBy.shipByDate,
+        shipBySource: shipBy.shipBySource,
         ...(order.paidAt === null && (receipt.isPaid || paidTimes.length > 0) ? { paidAt: at(paidTimes.length ? Math.min(...paidTimes) : receipt.createdAt) } : {}),
         // R4 — any shipment, a partial one included, is recorded: a cancellation after it gives nothing back.
         ...(order.shippedAt === null && (SHIPPED.has(status) || status === 'PARTIALLY_SHIPPED' || shippedTimes.length > 0)
