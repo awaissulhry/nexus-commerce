@@ -46,6 +46,7 @@ import { loadPagePoolSources, loadPoolSources, pooledStockRisk, summarizePoolSou
 import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
 import { isStockStatus, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
 import { readStockKpis } from '../services/stock/stock-kpis.service.js'
+import { inTransitForRows } from '../services/stock/stock-transfer.service.js'
 import { listLayers, recomputeWac } from '../services/cost-layers.service.js'
 import {
   computeYearEndValuation,
@@ -327,6 +328,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // Shared stock step 5 — the pool a product sells from, beside its own numbers (never added to
       // them). A parent row sums its pooled variations.
       const { sources: poolSources, childrenOf } = await loadPagePoolSources(prisma, pageProductIds, parentProductIds)
+      // W2-7 — units a Stock transfer shipped and nobody received yet; its own number (plan §2), never added to the
+      // row's on hand / available. A parent sums its variations.
+      const inTransit = await inTransitForRows(prisma, pageProductIds)
 
       return {
         items: products.map((p) => {
@@ -372,6 +376,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             totalStock:     buckets.own.onHand,
             totalReserved:  buckets.own.reserved,
             totalAvailable: buckets.own.available,
+            inTransit: inTransit.get(p.id) ?? 0,
             fba: buckets.fba,
             mirror: buckets.mirror,
             fbaStock: fbaQty,

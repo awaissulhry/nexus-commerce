@@ -101,7 +101,7 @@ function present<T extends { status: string; lines: LineRow[] }>(transfer: T) {
 // ── checks ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Both ends must be the business's own warehouses, and not the same one. */
-async function refuseUnlessOwnWarehouses(db: Prisma.TransactionClient, sourceLocationId: string, destinationLocationId: string) {
+export async function refuseUnlessOwnWarehouses(db: Prisma.TransactionClient, sourceLocationId: string, destinationLocationId: string) {
   if (sourceLocationId === destinationLocationId) throw new TransferRefusal('SAME_LOCATION', 400, 'The source and the destination must be two different warehouses.')
   const found = await db.stockLocation.findMany({ where: { id: { in: [sourceLocationId, destinationLocationId] } }, select: { id: true, type: true } })
   for (const id of [sourceLocationId, destinationLocationId]) {
@@ -508,4 +508,138 @@ export async function cancelTransfer(id: string, opts: { version?: unknown; acto
     }
     await publishStatus(tx, id)
   })
+}
+
+// ── in-transit readers (Stock W2-7) ───────────────────────────────────────────────────────────────────────────────
+//
+// "In transit" is its own number (plan §2): units a Stock transfer shipped and the destination has not received or
+// written off yet. It counts in value (the cost layers belong to the product) but it is never sellable, so these readers
+// are the ONLY place it is summed, and nothing here is ever added to on hand, available, totalStock or a listing.
+// Per line: quantityShipped − quantityReceived − quantityLost, only while the transfer is IN_TRANSIT / PARTLY_RECEIVED
+// (the same rule as `inTransitUnits`).
+//
+// Stock transfers run only between own warehouses (stock-transfer.service refuses FBA/Shopify ends). Units bound for
+// Amazon FBA travel as an FBA inbound shipment (Send to FBA), which Replenishment counts as fbaInbound; they are never
+// here, so the two never double count. Every reader below also keeps only transfers whose destination is a WAREHOUSE,
+// so a row that reached the table some other way cannot leak in.
+//
+// Each reader is one grouped SQL statement on the client it is given: the workspace-scoped `prisma` (row-level
+// security keeps it to the business in context, as for every other stock read) or a transaction client.
+
+type InTransitDb = Prisma.TransactionClient | typeof prisma
+
+const IN_TRANSIT_REST = Prisma.sql`GREATEST(l."quantityShipped" - l."quantityReceived" - l."quantityLost", 0)`
+const IN_TRANSIT_JOINS = Prisma.sql`
+  FROM "StockTransferLine" l
+  JOIN "StockTransfer" t ON t.id = l."transferId"
+  JOIN "StockLocation" d ON d.id = t."destinationLocationId"`
+const IN_TRANSIT_WHERE = Prisma.sql`
+  WHERE t.status IN ('IN_TRANSIT', 'PARTLY_RECEIVED') AND d.type = 'WAREHOUSE'
+    AND l."quantityShipped" - l."quantityReceived" - l."quantityLost" > 0`
+const IN_TRANSIT_FROM = Prisma.sql`${IN_TRANSIT_JOINS} ${IN_TRANSIT_WHERE}`
+const anyOf = (column: Prisma.Sql, ids: string[] | undefined) => (ids ? Prisma.sql`AND ${column} = ANY(${ids}::text[])` : Prisma.empty)
+const distinct = (ids: string[] | undefined) => (ids ? [...new Set(ids.filter(Boolean))] : undefined)
+
+export interface InTransitByProductRow { productId: string; variationId: string | null; units: number }
+
+/** Units in transit per product (and variation; null = the product itself). `productIds` omitted = every product. */
+export async function inTransitByProduct(db: InTransitDb, productIds?: string[]): Promise<InTransitByProductRow[]> {
+  const ids = distinct(productIds)
+  if (ids?.length === 0) return []
+  return db.$queryRaw<InTransitByProductRow[]>`
+    SELECT l."productId" AS "productId", l."variationId" AS "variationId", sum(${IN_TRANSIT_REST})::int AS units
+    ${IN_TRANSIT_FROM} ${anyOf(Prisma.sql`l."productId"`, ids)}
+    GROUP BY l."productId", l."variationId"`
+}
+
+export interface InTransitByDestinationRow { destinationLocationId: string; productId: string; variationId: string | null; units: number }
+
+/**
+ * Units in transit per DESTINATION warehouse, product and variation: what each own warehouse will receive from Stock
+ * transfers already on the way. Built for Replenishment's ATP / Incoming (atp.service, which Replenishment owns):
+ *
+ *   import { inTransitByDestination } from './stock/stock-transfer.service.js'
+ *   const rows = await inTransitByDestination(prisma, { productIds, locationIds })   // or a transaction client
+ *   // rows: [{ destinationLocationId, productId, variationId, units }] (only units > 0)
+ *
+ * Add these units to a warehouse's INCOMING, never to its on hand or available: the units already left the source
+ * (TRANSFER_OUT), so they are in no StockLevel and nothing else counts them. FBA-bound units are not here (see above).
+ */
+export async function inTransitByDestination(
+  db: InTransitDb,
+  opts: { productIds?: string[]; locationIds?: string[] } = {},
+): Promise<InTransitByDestinationRow[]> {
+  const productIds = distinct(opts.productIds)
+  const locationIds = distinct(opts.locationIds)
+  if (productIds?.length === 0 || locationIds?.length === 0) return []
+  return db.$queryRaw<InTransitByDestinationRow[]>`
+    SELECT t."destinationLocationId" AS "destinationLocationId", l."productId" AS "productId", l."variationId" AS "variationId",
+      sum(${IN_TRANSIT_REST})::int AS units
+    ${IN_TRANSIT_FROM} ${anyOf(Prisma.sql`l."productId"`, productIds)} ${anyOf(Prisma.sql`t."destinationLocationId"`, locationIds)}
+    GROUP BY t."destinationLocationId", l."productId", l."variationId"`
+}
+
+/**
+ * The stock page's rows: units in transit for each id asked for. A product counts its own lines (every variation); a
+ * parent counts its children's and grandchildren's, the same two levels the rows add up for on hand. Ids with nothing
+ * in transit are 0.
+ */
+export async function inTransitForRows(db: InTransitDb, productIds: string[]): Promise<Map<string, number>> {
+  const ids = distinct(productIds) ?? []
+  const out = new Map<string, number>(ids.map((id) => [id, 0]))
+  if (ids.length === 0) return out
+  const rows = await db.$queryRaw<Array<{ id: string; units: number }>>`
+    SELECT k.id AS id, sum(${IN_TRANSIT_REST})::int AS units
+    ${IN_TRANSIT_JOINS}
+    JOIN "Product" p ON p.id = l."productId"
+    LEFT JOIN "Product" pp ON pp.id = p."parentId"
+    CROSS JOIN LATERAL (SELECT DISTINCT x.id FROM (VALUES (p.id), (p."parentId"), (pp."parentId")) AS x(id) WHERE x.id IS NOT NULL) k
+    ${IN_TRANSIT_WHERE} AND k.id = ANY(${ids}::text[])
+    GROUP BY k.id`
+  for (const row of rows) out.set(row.id, row.units)
+  return out
+}
+
+/** The KPI strip: every unit in transit, and how many open transfers carry them. */
+export async function inTransitTotals(db: InTransitDb): Promise<{ units: number; transfers: number }> {
+  const [row] = await db.$queryRaw<Array<{ units: number; transfers: number }>>`
+    SELECT COALESCE(sum(${IN_TRANSIT_REST}), 0)::int AS units, count(DISTINCT t.id)::int AS transfers
+    ${IN_TRANSIT_FROM}`
+  return { units: row?.units ?? 0, transfers: row?.transfers ?? 0 }
+}
+
+export interface InTransitLine {
+  transferId: string
+  number: string
+  status: TransferStatus
+  destination: { id: string; code: string; name: string }
+  units: number
+  shippedAt: Date | null
+}
+
+/**
+ * The product drawer: one line per open transfer carrying any of `productIds` or a variation (child product) of one of
+ * them, oldest shipment first.
+ */
+export async function inTransitLinesFor(db: InTransitDb, productIds: string[]): Promise<{ units: number; lines: InTransitLine[] }> {
+  const ids = distinct(productIds) ?? []
+  if (ids.length === 0) return { units: 0, lines: [] }
+  const rows = await db.$queryRaw<Array<{ transferId: string; number: string; status: TransferStatus; destinationId: string; destinationCode: string; destinationName: string; units: number; shippedAt: Date | null }>>`
+    SELECT t.id AS "transferId", t.number AS number, t.status::text AS status,
+      d.id AS "destinationId", d.code AS "destinationCode", d.name AS "destinationName",
+      sum(${IN_TRANSIT_REST})::int AS units, t."shippedAt" AS "shippedAt"
+    ${IN_TRANSIT_JOINS}
+    JOIN "Product" p ON p.id = l."productId"
+    ${IN_TRANSIT_WHERE} AND (l."productId" = ANY(${ids}::text[]) OR p."parentId" = ANY(${ids}::text[]))
+    GROUP BY t.id, d.id
+    ORDER BY t."shippedAt" ASC NULLS LAST, t.number ASC`
+  const lines = rows.map((r) => ({
+    transferId: r.transferId,
+    number: r.number,
+    status: r.status,
+    destination: { id: r.destinationId, code: r.destinationCode, name: r.destinationName },
+    units: r.units,
+    shippedAt: r.shippedAt,
+  }))
+  return { units: lines.reduce((sum, line) => sum + line.units, 0), lines }
 }
