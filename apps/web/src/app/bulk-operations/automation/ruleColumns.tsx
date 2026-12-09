@@ -23,7 +23,7 @@ export interface RuleCellHandlers {
   /** Ids being changed now (their switch is held). */
   busy: ReadonlySet<string>
   canPrice: boolean
-  editHref: string
+  editHref: (id: string) => string
 }
 export interface RuleCellContext { readonly current: RuleCellHandlers }
 type Cell = ICellRendererParams<RuleRow> & { context?: RuleCellContext }
@@ -87,7 +87,7 @@ const ActionsCell = memo(function ActionsCell({ data, context }: Cell) {
   if (!data || !context) return null
   return (
     <span className={s.rowActions}>
-      <Button asChild size="sm" variant="quiet"><Link href={context.current.editHref} aria-label={`Edit ${data.name}`}>Edit</Link></Button>
+      <Button asChild size="sm" variant="quiet"><Link href={context.current.editHref(data.id)} aria-label={`Edit ${data.name}`}>Edit</Link></Button>
       <Menu
         align="right"
         label={<MoreHorizontal size={14} aria-hidden />}

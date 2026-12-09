@@ -85,8 +85,8 @@ export function OrderedList({ label, items, onChange, renderItem, itemLabel = it
             ? <span className="nds-ordered-list-handle" data-nds-sort-handle="" aria-hidden><GripVertical size={16} /></span>
             : <span draggable={!disabled} onDragStart={event => { dragged.current = item; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item) }} onDragEnd={() => { dragged.current = null }} aria-hidden><GripVertical size={16} /></span>)}
         <span className="nds-ordered-list-content">{renderItem ? renderItem(item) : item}</span>
-        {items.length > 1 && !keyboardGrip && <><ToolbarButton label={words.moveUp(itemLabel(item))} icon={<ArrowUp size={16} />} {...endProps(index === 0, words.firstHeld)} onClick={() => move(index, index - 1)} />
-        <ToolbarButton label={words.moveDown(itemLabel(item))} icon={<ArrowDown size={16} />} {...endProps(index === items.length - 1, words.lastHeld)} onClick={() => move(index, index + 1)} /></>}
+        {items.length > 1 && !keyboardGrip && <><ToolbarButton label={words.moveUp(itemLabel(item))} icon={<ArrowUp size={16} />} {...endProps(index === 0, words.firstHeld ?? ORDERED_LIST_LABELS.firstHeld!)} onClick={() => move(index, index - 1)} />
+        <ToolbarButton label={words.moveDown(itemLabel(item))} icon={<ArrowDown size={16} />} {...endProps(index === items.length - 1, words.lastHeld ?? ORDERED_LIST_LABELS.lastHeld!)} onClick={() => move(index, index + 1)} /></>}
         {renderTrailing?.(item, index)}
       </li>})}
     </ol>

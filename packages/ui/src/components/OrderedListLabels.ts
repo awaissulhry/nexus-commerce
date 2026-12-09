@@ -14,9 +14,9 @@ export interface OrderedListLabels {
   /** While a live drag runs (`liveDrag`): "Sewing, moving to position 2 of 5". */
   moving: (item: string, place: number, total: number) => string
   /** `holdEnds`: why the first item's Move up is held ("It is first already"). */
-  firstHeld: string
+  firstHeld?: string
   /** `holdEnds`: why the last item's Move down is held ("It is last already"). */
-  lastHeld: string
+  lastHeld?: string
 }
 
 export const ORDERED_LIST_LABELS: OrderedListLabels = {
@@ -27,4 +27,4 @@ export const ORDERED_LIST_LABELS: OrderedListLabels = {
   moving: (item, place, total) => `${item}, moving to position ${place} of ${total}`,
   firstHeld: 'It is first already',
   lastHeld: 'It is last already',
-}
+} satisfies Required<OrderedListLabels>
