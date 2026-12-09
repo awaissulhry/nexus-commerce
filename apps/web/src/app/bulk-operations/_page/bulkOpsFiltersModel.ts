@@ -10,7 +10,10 @@ import type { BulkOpsQuery, BulkOpsFilterKey } from './bulkOpsQuery'
 /** The Shared product tiles' counts (`totals` of the read, `scope: 'master'`). */
 export interface SharedTotals { families: number; variants: number; missingRequired: number; noBasePrice: number; inactive: number }
 
-export type TileKey = 'products' | 'missing' | 'nobase' | 'inactive'
+/** A channel × market view's tile counts (`totals` of the read, `scope: 'channel'`, API-3). */
+export interface ChannelTotals { families: number; variants: number; listedHere: number; notListedHere: number; waitingForPublish: number; blocked: number }
+
+export type TileKey = 'products' | 'missing' | 'nobase' | 'inactive' | 'listed' | 'notlisted' | 'waiting' | 'blocked'
 
 export interface TileModel {
   key: TileKey
@@ -23,8 +26,8 @@ export interface TileModel {
   active: boolean
   /** The tile's tip: what a press does. */
   title: string
-  /** The address after a press: the tile on, or off again. */
-  next: (query: BulkOpsQuery) => Partial<Pick<BulkOpsQuery, BulkOpsFilterKey>>
+  /** The address after a press: the tile on, or off again. `null`: the tile is a count only (its filter comes later). */
+  next: ((query: BulkOpsQuery) => Partial<Pick<BulkOpsQuery, BulkOpsFilterKey>>) | null
 }
 
 const n = (value: number) => value.toLocaleString('en')
@@ -59,6 +62,34 @@ export function sharedTiles(query: BulkOpsQuery, read: { loading: boolean; faile
   ]
 }
 
+/** A tile whose filter comes in the next step: a count, not a button. */
+export const TILE_FILTER_LATER = 'Filtering by this count comes in the next step.'
+
+/**
+ * A channel view's four tiles (plan §3.3, board "Amazon IT"): Listed here · Not listed here (each a filter, `listed=`) ·
+ * Waiting for Publish · Blocked (counts; their filters come later).
+ */
+export function channelTiles(query: BulkOpsQuery, read: { loading: boolean; failed: boolean; totals: ChannelTotals | null }): TileModel[] {
+  const show = (count: (t: ChannelTotals) => number) => read.failed ? '—' : read.loading || !read.totals ? null : n(count(read.totals))
+  const of = read.totals && !read.failed && !read.loading ? `of ${n(read.totals.families)} ${read.totals.families === 1 ? 'product' : 'products'}` : 'products'
+  return [
+    {
+      key: 'listed', label: 'Listed here', value: show((t) => t.listedHere), hint: of,
+      active: query.listed === 'yes', title: query.listed === 'yes' ? 'Show every product again' : 'Show only the products listed here',
+      next: (q) => ({ listed: q.listed === 'yes' ? null : 'yes' }),
+    },
+    {
+      key: 'notlisted', label: 'Not listed here', value: show((t) => t.notListedHere), hint: 'start them with Publish…',
+      active: query.listed === 'no', title: query.listed === 'no' ? 'Show every product again' : 'Show only the products not listed here',
+      next: (q) => ({ listed: q.listed === 'no' ? null : 'no' }),
+    },
+    { key: 'waiting', label: 'Waiting for Publish', value: show((t) => t.waitingForPublish), hint: 'saved in Nexus, not sent', accent: 'var(--nds-info)', active: false, title: TILE_FILTER_LATER, next: null },
+    { key: 'blocked', label: 'Blocked', value: show((t) => t.blocked), hint: 'cannot be published yet', accent: 'var(--nds-danger)', active: false, title: TILE_FILTER_LATER, next: null },
+  ]
+}
+
+/** "Listing here" in words. */
+export const LISTED_WORDS: Record<'yes' | 'no', string> = { yes: 'Listed', no: 'Not listed' }
 
 export interface FilterChipModel {
   key: string
@@ -96,6 +127,7 @@ export function filterChips(query: BulkOpsQuery, typeLabel: (code: string) => st
     ...(query.status ? [{ key: 'status', words: `Status: ${STATUS_WORDS[query.status] ?? query.status}`, remove: { status: null } }] : []),
     ...query.listedOn.map((c) => ({ key: `listed:${c}`, words: `Listed on: ${coordinateLabel(c)}`, remove: { listedOn: query.listedOn.filter((x) => x !== c) } })),
     ...query.stock.map((level) => ({ key: `stock:${level}`, words: `Stock: ${STOCK_WORDS[level]}`, remove: { stock: query.stock.filter((x) => x !== level) } })),
+    ...(query.listed ? [{ key: 'listed-here', words: `Listing here: ${LISTED_WORDS[query.listed]}`, remove: { listed: null } }] : []),
     ...(query.missing ? [{ key: 'missing', words: 'Missing required', remove: { missing: false } }] : []),
     ...(price ? [{ key: 'price', words: `Base price: ${price}`, remove: { priceMin: null, priceMax: null } }] : []),
     ...(query.noBase ? [{ key: 'nobase', words: 'No base price', remove: { noBase: false } }] : []),
@@ -105,7 +137,7 @@ export function filterChips(query: BulkOpsQuery, typeLabel: (code: string) => st
 /** How many of the bar's own fields filter (its Clear is held at 0). The tiles' filters count: they are the same fields. */
 export function fieldFilterCount(query: BulkOpsQuery): number {
   return (query.brands.length ? 1 : 0) + (query.types.length ? 1 : 0) + (query.status ? 1 : 0) + (query.missing ? 1 : 0) + (query.noBase ? 1 : 0)
-    + (query.listedOn.length ? 1 : 0) + (query.stock.length ? 1 : 0) + (query.priceMin !== null || query.priceMax !== null ? 1 : 0)
+    + (query.listedOn.length ? 1 : 0) + (query.listed ? 1 : 0) + (query.stock.length ? 1 : 0) + (query.priceMin !== null || query.priceMax !== null ? 1 : 0)
 }
 
 /**

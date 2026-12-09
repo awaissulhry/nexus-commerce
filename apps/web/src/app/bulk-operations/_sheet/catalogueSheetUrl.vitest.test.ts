@@ -50,4 +50,19 @@ describe('catalogueSheetUrl (contract C2)', () => {
     const p = paramsOf(catalogueSheetUrl({ ...address, search: '', status: null, productTypes: [], brands: [] }))
     expect([...p.keys()]).toEqual(['market', 'locale', 'page', 'limit', 'columns'])
   })
+
+  it('PAGE-3, a channel view: channel= and accountId= on the page AND the read-back; listed= only on a channel, the Shared filters never', () => {
+    const channel: CatalogueSheetAddress = { ...address, channel: 'EBAY', accountId: 'acc-1', listed: 'no', missing: true, noBase: true, listedOn: ['AMAZON:DE'], columns: ['name', 'price'] }
+    const page = paramsOf(catalogueSheetUrl(channel))
+    expect(page.get('channel')).toBe('EBAY')
+    expect(page.get('accountId')).toBe('acc-1')
+    expect(page.get('market')).toBe('IT')
+    expect(page.get('listed')).toBe('no')
+    for (const key of ['readiness', 'basePrice', 'listedOn']) expect(page.has(key)).toBe(false)
+    const back = paramsOf(catalogueSheetUrl(channel, ['p1']))
+    expect(Object.fromEntries(back)).toEqual({ channel: 'EBAY', accountId: 'acc-1', market: 'IT', locale: 'it', rootIds: 'p1', columns: 'name,price' })
+    // No account chosen: the API's primary; the Shared scope never sends listed=.
+    expect(paramsOf(catalogueSheetUrl({ ...channel, accountId: null })).has('accountId')).toBe(false)
+    expect(paramsOf(catalogueSheetUrl({ ...address, listed: 'yes' })).has('listed')).toBe(false)
+  })
 })

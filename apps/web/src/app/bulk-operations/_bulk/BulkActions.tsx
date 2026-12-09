@@ -9,15 +9,20 @@
 import { Button } from '@/design-system/primitives'
 import type { SheetCellChange } from '@/design-system/grid/sheet/sheetUndo'
 import type { SheetColumn, StudioRow } from '@/app/products/[id]/edit/_studio/sheet/master/types'
+import type { ChannelSheetRow, SheetColumn as ChannelColumn } from '@/app/products/[id]/edit/_studio/sheet/channel/types'
+
+/** A row of the sheet on screen: the Shared product's, or a channel view's (PAGE-3). */
+export type BulkRow = StudioRow | ChannelSheetRow
+export type BulkColumn = SheetColumn | ChannelColumn
 
 export interface BulkActionsProps {
   scope: 'master' | 'channel'
   /** The ticked rows (rows on this page only: the words say so). */
-  rows: readonly StudioRow[]
+  rows: readonly BulkRow[]
   /** Every row on this page, for "Set 9 of 12". */
-  pageRows: readonly StudioRow[]
+  pageRows: readonly BulkRow[]
   /** The sheet's columns: the Edit window's fields come from these. */
-  columns: readonly SheetColumn[]
+  columns: readonly BulkColumn[]
   /** Writes a set of cells as ONE operation (one save, one ⌘Z): the path find and replace writes through. */
   apply: (changes: SheetCellChange[]) => void
   /** Opens or closes the find and replace panel under the bar. */
