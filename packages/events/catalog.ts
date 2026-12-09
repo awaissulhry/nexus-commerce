@@ -526,8 +526,22 @@ export const EVENTS = {
   'shipment.created': defineEvent({
     type: 'shipment.created',
     context: 'fulfillment',
-    description: 'An outbound shipment was created.',
-    schema: z.strictObject({ shipmentId: z.string().min(1), orderId: z.string().min(1).nullable().optional() }),
+    // Outbound T7 — written by createOrderShipmentInTx (the one shipment creator: single, bulk, Buy Shipping, split,
+    // create-and-ship) in the creating transaction, through the outbox: a rolled-back create publishes nothing.
+    // The added fields are optional so an older event still parses (version 1 kept).
+    description: 'An outbound shipment was created (a root shipment or a split child).',
+    schema: z.strictObject({
+      shipmentId: z.string().min(1),
+      orderId: z.string().min(1).nullable().optional(),
+      /** Warehouse it ships from; null when none resolved. */
+      warehouseId: z.string().min(1).nullable().optional(),
+      /** SENDCLOUD, AMAZON_BUY_SHIPPING, MANUAL … */
+      carrierCode: z.string().min(1).max(40).optional(),
+      /** The parcel set's root for a split child; null for a root shipment. */
+      splitFromShipmentId: z.string().min(1).nullable().optional(),
+      /** Which path created it: outbound, bulk, buy-shipping, split, ship. */
+      source: z.string().min(1).max(40).optional(),
+    }),
     subject: (p) => p.shipmentId,
   }),
   'shipment.updated': defineEvent({
@@ -554,11 +568,19 @@ export const EVENTS = {
   'order.shipped': defineEvent({
     type: 'order.shipped',
     context: 'fulfillment',
-    description: 'An order was shipped. Partitioned by order so it stays ordered against the order lifecycle.',
+    // Outbound T7 — once per order: written by ship-shipment.service.ts (the one SHIPPED writer, also the carrier's
+    // first scan) in the transaction whose set-once write of Order.shippedAt changed the row (the order row is locked,
+    // so two parcels shipped at once give one event). Through the outbox. Added fields optional (version 1 kept).
+    description: 'An order was shipped (its first shipment left). Partitioned by order so it stays ordered against the order lifecycle.',
     schema: z.strictObject({
       orderId: z.string().min(1),
+      /** The shipment whose leaving shipped the order. */
       shipmentId: z.string().min(1).optional(),
       channel: z.string().optional(),
+      /** ISO time it left (Order.shippedAt). */
+      shippedAt: z.iso.datetime().optional(),
+      /** The order's shipments that had left at that moment. */
+      shipmentIds: z.array(z.string().min(1)).max(200).optional(),
     }),
     subject: (p) => p.orderId,
   }),

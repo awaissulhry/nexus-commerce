@@ -34,6 +34,7 @@ import {
   sendcloudLabelData,
 } from './label-attempt.js'
 import { sendcloudCostEstimate, sendcloudMethodsForEstimate, type ShipmentCostSource } from './shipment-cost.js'
+import { publishEvent } from '../../lib/events/publish.js'
 
 // ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
 //
@@ -45,6 +46,9 @@ import { sendcloudCostEstimate, sendcloudMethodsForEstimate, type ShipmentCostSo
 
 /** Order statuses that never get a new shipment. */
 export const CLOSED_ORDER_STATUSES = ['CANCELLED', 'SHIPPED', 'DELIVERED', 'REFUNDED', 'RETURNED'] as const
+
+/** Which path created a shipment (the `source` of `shipment.created`). */
+export type ShipmentCreateSource = 'outbound' | 'bulk' | 'buy-shipping' | 'split' | 'ship'
 
 export type ShipmentCreateRefusalCode = 'ORDER_NOT_FOUND' | 'AMAZON_FULFILLED' | 'ORDER_CLOSED' | 'SHIPMENT_EXISTS'
 export interface ShipmentCreateRefusal {
@@ -103,7 +107,9 @@ export async function resolveShipmentWarehouse(
  *   the root, order-status and Amazon checks do not apply (the parent already passed them).
  * - `warehouseId`: resolve it before the transaction with resolveShipmentWarehouse (the routing engine reads through
  *   the request's client); missing, it is resolved here.
- * Publishes nothing.
+ * - `source`: which path creates it, carried on the event (default: split / buy-shipping / outbound from the args).
+ * Outbound T7 — writes `shipment.created` to the outbox in the caller's transaction (publishEvent): it is relayed
+ * only once the create commits, and a rolled-back create publishes nothing.
  */
 export async function createOrderShipmentInTx(tx: Db, args: {
   order: { id: string }
@@ -115,6 +121,7 @@ export async function createOrderShipmentInTx(tx: Db, args: {
   label?: { trackingNumber: string | null; labelUrl: string | null; labelPrintedAt: Date; costCents: number | null; currencyCode: string | null; costSource?: ShipmentCostSource | null }
   splitFrom?: { id: string; splitFromShipmentId: string | null }
   items?: Array<{ orderItemId: string | null; productId: string | null; sku: string; quantity: number }>
+  source?: ShipmentCreateSource
 }): Promise<{ ok: true; shipment: any; refusal?: undefined } | { ok: false; shipment?: undefined; refusal: ShipmentCreateRefusal }> {
   const [scope] = await tx.$queryRaw`SELECT COALESCE(NULLIF(current_setting('nexus.workspace_id', true), ''), '') AS "workspaceId"` as Array<{ workspaceId: string }>
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['nexus-shipment-create', scope?.workspaceId ?? '', args.order.id])}, 0))`
@@ -154,6 +161,14 @@ export async function createOrderShipmentInTx(tx: Db, args: {
       items: { create: items },
     },
     include: { items: true },
+  })
+  await publishEvent(tx, 'shipment.created', {
+    shipmentId: shipment.id,
+    orderId: order.id,
+    warehouseId: shipment.warehouseId ?? null,
+    carrierCode: String(shipment.carrierCode),
+    splitFromShipmentId: shipment.splitFromShipmentId ?? null,
+    source: args.source ?? (args.splitFrom ? 'split' : args.carrierCode === 'AMAZON_BUY_SHIPPING' ? 'buy-shipping' : 'outbound'),
   })
   return { ok: true, shipment }
 }
@@ -964,6 +979,7 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
             serviceCode: resolvedService,
             status: holdForReview ? 'ON_HOLD' : 'DRAFT',
             held: holdForReview ? { reason: holdReason } : null,
+            source: 'bulk',
           }))
         } catch (error) {
           if (!isOneRootViolation(error)) throw error

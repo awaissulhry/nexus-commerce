@@ -14,10 +14,10 @@
 // rather than apply deltas.
 
 export type OutboundEvent =
-  | { type: 'shipment.created'; shipmentId: string; orderId?: string | null; ts: number }
+  | { type: 'shipment.created'; shipmentId: string; orderId?: string | null; warehouseId?: string | null; carrierCode?: string; splitFromShipmentId?: string | null; source?: string; ts: number }
   | { type: 'shipment.updated'; shipmentId: string; status?: string; ts: number }
   | { type: 'shipment.deleted'; shipmentId: string; ts: number }
-  | { type: 'order.shipped'; orderId: string; shipmentId?: string; channel?: string; ts: number }
+  | { type: 'order.shipped'; orderId: string; shipmentId?: string; channel?: string; shippedAt?: string; shipmentIds?: string[]; ts: number }
   | { type: 'tracking.event'; shipmentId: string; code: string; ts: number }
   | { type: 'ping'; ts: number }
 
