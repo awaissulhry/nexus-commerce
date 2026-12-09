@@ -4042,6 +4042,21 @@
           "relationOnDelete": "SetNull"
         },
         {
+          "name": "splitFrom",
+          "kind": "object",
+          "type": "Shipment",
+          "relationFromFields": [
+            "splitFromShipmentId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "splitChildren",
+          "kind": "object",
+          "type": "Shipment",
+          "relationFromFields": []
+        },
+        {
           "name": "warehouse",
           "kind": "object",
           "type": "Warehouse",
