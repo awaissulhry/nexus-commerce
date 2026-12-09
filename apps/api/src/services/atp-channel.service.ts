@@ -32,6 +32,8 @@ export type ChannelLocationSource =
   | 'NO_LOCATION'
   /** Shared stock: the listing follows another business's lent warehouses (plan step 5). */
   | 'SHARED_POOL'
+  /** The drawer: an FBA listing, whose number Amazon owns (read-only). */
+  | 'AMAZON_FBA'
 
 export interface ChannelStockResult {
   locationId: string | null
@@ -88,16 +90,19 @@ function summarize(rows: AtpLocationRow[]): { available: number; locationId: str
   return { available, locationId: null, locationCode: rows.map((r) => r.locationCode).join('+') }
 }
 
-// S.26 — per-channel ATP rollup for the drawer.
+// S.26 — per-channel quantity for the drawer (`atpPerChannel` of GET /api/stock/product/:id).
 //
-// For a product, walk every ChannelListing row and compute:
-//   ATP per channel = on-hand-at-relevant-locations
-//                   - reservations attributed to that channel
-//                   - ChannelListing.stockBuffer
-//
-// Exposed via /api/stock/product/:id bundle as `atpPerChannel`.
+// W1-7 (breach #6): each listing's line is the SAME verdict the push sends (`listingQuantityVerdict`, the Matrix
+// and the cascade's rule): the routed ledger rows (own WAREHOUSE, or the pool the product sells from), already net
+// of HARD holds (`StockLevel.available`), less the buffer; pinned, paused, closed and FBA listings as the push sees
+// them. Before, the drawer subtracted every open order hold a second time (any kind, any location) and read every
+// Amazon listing as FBA.
 
 import prisma from '../db.js'
+import { listingQuantityVerdict } from './pim/listing-quantity-verdict.js'
+import { loadSyncLedgers } from './stock-pool/sync-ledgers.js'
+import { loadChannelPolicies, policyFor } from './sync-control-policy.service.js'
+import type { IntendedResolution } from './sync-control-core.js'
 
 export interface ChannelAtpRow {
   channelListingId: string
@@ -112,34 +117,29 @@ export interface ChannelAtpRow {
   source: ChannelLocationSource
   /** The lending business, when `source` is SHARED_POOL. */
   poolLenderName?: string
-  // On-hand at the resolved location(s) before any subtraction.
+  /** The verdict's kind: FOLLOW, PINNED, PAUSED, CLOSED, UNCOUNTED or FBA_EXCLUDED (Amazon owns the number). */
+  state: IntendedResolution['kind']
+  /** Available at the routed location(s), already net of HARD holds (FBA: this business's FBA units). */
   onHand: number
+  /** Always 0: holds are already out of `onHand` (kept in the shape for the current page; drop in the redesign). */
   reservedForChannel: number
-  // Final number we'd push to the channel = max(0, onHand − reserved − buffer).
+  /** What the push sends: the verdict's quantity (0 when nothing is sent; FBA: Amazon's units, read-only). */
   available: number
   // Drift signal: what the listing currently reports vs. what we'd push.
   channelQuantity: number | null
+  /** null when Nexus sends nothing for this listing (FBA, paused, closed, uncounted). */
   drift: number | null
 }
 
 /**
- * Per-product per-channel ATP. Pulls every ChannelListing row, resolves
- * the channel-relevant location(s), counts reservations attributed to
- * the channel via Order.channel match, applies stockBuffer.
- *
- * `byLocation` is supplied by the caller (already computed by the
- * /api/stock/product/:id handler) to avoid re-walking StockLevels.
+ * Per-product, per-listing quantity for the drawer, from the verdict the push uses. The inputs are built as the
+ * Matrix builds them: the product's sync ledger (`loadSyncLedgers`: own WAREHOUSE rows or the pool), its FBA bucket,
+ * the listings with an active FBA offer and the channel policies.
  */
 export async function resolveAtpAcrossChannels(args: {
   productId: string
-  byLocation: AtpLocationRow[]
-  /**
-   * Shared stock: the pool this product sells from (loadPoolSources), or null. Its non-FBA listings
-   * follow the pool, not this business's own WAREHOUSE rows, so their on-hand is the pool's available
-   * (every hold, this business's orders included, is already taken from it) — never the own rows,
-   * which would show a false drift. FBA stays own: Amazon's stock is never pooled.
-   */
-  pool?: { lenderName: string; available: number } | null
+  /** The pool this product sells from (loadPoolSources), or null: only its lender's name is read here. */
+  pool?: { lenderName: string } | null
 }): Promise<ChannelAtpRow[]> {
   const listings = await prisma.channelListing.findMany({
     where: { productId: args.productId },
@@ -152,96 +152,78 @@ export async function resolveAtpAcrossChannels(args: {
       stockBuffer: true,
       followMasterQuantity: true,
       quantity: true,
+      // The verdict's inputs (MATRIX_LISTING_SELECT's quantity columns).
+      fulfillmentMethod: true,
+      platformAttributes: true,
+      offerClosedAt: true,
+      syncPaused: true,
+      sourceLocationCodes: true,
+      channelConnectionId: true,
     },
     orderBy: [{ channel: 'asc' }, { marketplace: 'asc' }],
   })
   if (listings.length === 0) return []
 
-  // Reservations attributed to each channel — via the StockReservation
-  // → Order link. Active (not released, not consumed) reservations only.
-  // Group by Order.channel so we can fold per-channel below.
-  const activeReservations = await prisma.stockReservation.findMany({
-    where: {
-      releasedAt: null,
-      consumedAt: null,
-      stockLevel: { productId: args.productId },
-      orderId: { not: null },
-    },
-    select: {
-      quantity: true,
-      orderId: true,
-    },
-  })
-  let reservedByChannel = new Map<string, number>()
-  if (activeReservations.length > 0) {
-    const orderIds = activeReservations.map((r) => r.orderId!).filter(Boolean)
-    const orders = await prisma.order.findMany({
-      where: { id: { in: orderIds } },
-      select: { id: true, channel: true },
-    })
-    const channelByOrderId = new Map(orders.map((o) => [o.id, String(o.channel)]))
-    for (const r of activeReservations) {
-      const ch = channelByOrderId.get(r.orderId!) ?? 'UNKNOWN'
-      reservedByChannel.set(ch, (reservedByChannel.get(ch) ?? 0) + r.quantity)
-    }
-  }
+  const [product, ledgers, policies, fbaOffers] = await Promise.all([
+    prisma.product.findUnique({ where: { id: args.productId }, select: { fulfillmentMethod: true } }),
+    loadSyncLedgers(prisma, [args.productId]),
+    loadChannelPolicies(),
+    prisma.offer.findMany({
+      where: { channelListingId: { in: listings.map((l) => l.id) }, fulfillmentMethod: 'FBA', isActive: true },
+      select: { channelListingId: true },
+    }),
+  ])
+  const ledger = ledgers.get(args.productId)
+  const fbaBucket = ledger?.fbaBucket ?? 0
+  const fbaOfferOn = new Set(fbaOffers.map((o) => o.channelListingId))
+  const pooled = ledger?.source.kind === 'pool'
 
   return listings.map((l) => {
-    // S.26 MVP — Amazon channel uses FBA-pool location (AMAZON_FBA);
-    // every other channel uses warehouse fallback. A future commit
-    // can tighten this when ChannelListing carries a per-listing
-    // fulfillment-method override.
-    const isAmazon = l.channel === 'AMAZON'
-    if (args.pool && !isAmazon) {
-      const buffer = l.stockBuffer ?? 0
-      const available = Math.max(0, args.pool.available - buffer)
-      return {
-        channelListingId: l.id,
-        channel: l.channel,
-        marketplace: l.marketplace,
-        fulfillmentMethod: null,
-        externalListingId: l.externalListingId,
-        listingStatus: l.listingStatus,
-        stockBuffer: buffer,
-        followMasterQuantity: l.followMasterQuantity,
-        resolvedLocationCode: null,
-        source: 'SHARED_POOL' as const,
-        poolLenderName: args.pool.lenderName,
-        onHand: args.pool.available,
-        reservedForChannel: 0,
-        available,
-        channelQuantity: l.quantity,
-        drift: l.quantity == null ? null : available - l.quantity,
-      }
-    }
-    const r = resolveStockForChannel({
-      byLocation: args.byLocation,
-      channel: l.channel,
-      marketplace: l.marketplace,
-      fulfillmentMethod: isAmazon ? 'FBA' : null,
+    const verdict = listingQuantityVerdict({
+      listing: l,
+      productFulfillmentMethod: product?.fulfillmentMethod ?? null,
+      ledger,
+      fbaStockQty: fbaBucket,
+      hasActiveFbaOffer: fbaOfferOn.has(l.id),
+      channelPolicy: policyFor(policies, l.channel, l.marketplace, l.channelConnectionId),
     })
-    const onHand = r.available
-    const reservedForChannel = reservedByChannel.get(l.channel) ?? 0
+    const r = verdict.resolution
     const buffer = l.stockBuffer ?? 0
-    const available = Math.max(0, onHand - reservedForChannel - buffer)
-    const drift = l.quantity == null ? null : available - l.quantity
-    return {
+    const isAmazon = String(l.channel).toUpperCase() === 'AMAZON'
+    const routedCodes = verdict.routed.map((row) => row.locationCode)
+    const base = {
       channelListingId: l.id,
       channel: l.channel,
       marketplace: l.marketplace,
-      fulfillmentMethod: isAmazon ? 'FBA' : null,
+      fulfillmentMethod: verdict.isFba ? 'FBA' : isAmazon ? 'FBM' : null,
       externalListingId: l.externalListingId,
       listingStatus: l.listingStatus,
       stockBuffer: buffer,
       followMasterQuantity: l.followMasterQuantity,
-      resolvedLocationCode: r.locationCode,
-      source: r.source,
-      onHand,
-      reservedForChannel,
-      available,
+      state: r.kind,
+      reservedForChannel: 0,
       channelQuantity: l.quantity,
-      drift,
     }
+    // FBA: Amazon owns the number. Shown read-only (this business's FBA units); Nexus sends nothing, so no drift.
+    if (r.kind === 'FBA_EXCLUDED') {
+      return { ...base, resolvedLocationCode: null, source: 'AMAZON_FBA' as const, onHand: fbaBucket, available: fbaBucket, drift: null }
+    }
+    const source: ChannelLocationSource = pooled ? 'SHARED_POOL' : routedCodes.length > 0 ? 'EXACT_MATCH' : 'NO_LOCATION'
+    const where = {
+      resolvedLocationCode: routedCodes.length > 0 ? routedCodes.join('+') : null,
+      source,
+      ...(pooled ? { poolLenderName: args.pool?.lenderName ?? 'another business' } : {}),
+      onHand: verdict.warehouseAvailable,
+    }
+    if (r.kind === 'FOLLOW') {
+      return { ...base, ...where, available: r.quantity, drift: l.quantity == null ? null : r.quantity - l.quantity }
+    }
+    if (r.kind === 'PINNED') {
+      // A fixed number: what the listing holds is what is sent.
+      return { ...base, ...where, available: r.quantity ?? 0, drift: l.quantity == null ? null : 0 }
+    }
+    // PAUSED, CLOSED, UNCOUNTED: nothing is sent.
+    return { ...base, ...where, available: 0, drift: null }
   })
 }
 

@@ -449,13 +449,10 @@ export async function readProductStock(productId: string, opts: { family: boolea
       dailyHistory,
     },
     atp: atp ?? null,
-    // S.26 — per-channel ATP rollup. byLocation comes from the
-    // resolveAtp call above (it computes the per-row breakdown
-    // we feed back here). Empty when the product has no
-    // ChannelListings.
+    // S.26 / W1-7 — per listing, the quantity the push sends (listingQuantityVerdict). Empty when the product has
+    // no ChannelListings.
     atpPerChannel: atp ? await resolveAtpAcrossChannels({
       productId: product.id,
-      byLocation: atp.byLocation as any,
       // A parent's poolSource is its variations added up; its own listings are not sent stock from it.
       pool: product.isParent ? null : poolSource,
     }) : [],
