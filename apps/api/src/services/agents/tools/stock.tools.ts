@@ -626,10 +626,11 @@ async function planReconcile(args: Record<string, unknown>): Promise<{ countId: 
   for (const item of items) {
     if (item.status !== 'COUNTED' || item.countedQuantity == null) { problems.push(`${item.sku} is ${item.status === 'PENDING' ? 'not counted yet' : item.status}`); continue }
     if (item.variationId) { problems.push(`${item.sku} is a variation row: reconcile it in Nexus`); continue }
-    const variance = item.countedQuantity - item.expectedQuantity
+    // Stock breach #13 — the counted number is the truth when the count is applied: the item moves by counted − on hand
+    // now (reconcileItem reads it again under the stock lock), never by counted − the snapshot.
     const stockNow = (await levelOf(item.productId, location.id)).quantity
-    if (stockNow + variance < 0) { problems.push(`${item.sku}: ${stockNow} on hand now, so ${variance} would go below 0`); continue }
-    lines.push({ itemId: item.id, productId: item.productId, sku: item.sku, expected: item.expectedQuantity, counted: item.countedQuantity, variance, stockNow, after: stockNow + variance })
+    const variance = item.countedQuantity - stockNow
+    lines.push({ itemId: item.id, productId: item.productId, sku: item.sku, expected: item.expectedQuantity, counted: item.countedQuantity, variance, stockNow, after: item.countedQuantity })
   }
   if (problems.length) return { error: `Not reconciled: ${listed(problems)}` }
   return { countId: count.id, location, lines }
@@ -667,7 +668,7 @@ const reconcileStockCount: AgentTool = {
   withinLimits: reconcileWithinLimits,
   undo: RECONCILE_UNDO,
   description:
-    'Apply a count: for each counted item, stock at the count\'s warehouse moves by counted − expected (one audited '
+    'Apply a count: for each counted item, stock at the count\'s warehouse moves by counted − on hand now (one audited '
     + 'movement), and the listings that follow stock show the new number. The preview shows each item\'s stock now and '
     + 'after; a sale between the approval and the run stops it (ask again). Undo sets the old numbers back; the items '
     + 'stay reconciled. Waits for a person: approved in Nexus, or confirmed in Claude with the asker\'s authenticator code when the business set it so.',
@@ -686,7 +687,7 @@ const reconcileStockCount: AgentTool = {
         ...(plan.lines.length > PREVIEW_LINES ? { moreItems: plan.lines.length - PREVIEW_LINES } : {}),
         totals: { items: plan.lines.length, unitsUp: up, unitsDown: down },
         basis: basisOf(plan.lines.map((l) => [l.itemId, l.counted, l.expected, l.stockNow])),
-        note: `${NOT_YET} Each item moves by counted − expected. A count expects the stock it saw when it was created: units sold since then are counted again, so check them before you approve.`,
+        note: `${NOT_YET} Each item moves by counted − on hand now: the counted number becomes the stock. Units sold or received since the count was created are already in on hand, so they are never booked twice.`,
       },
     }
   },

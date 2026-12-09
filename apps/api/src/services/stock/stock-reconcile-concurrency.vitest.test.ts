@@ -2,9 +2,10 @@
  * MCP full control 08 S6 — a stock count reconciled by Claude's reconcile-stock-count while sales land, on a REAL
  * multi-connection PostgreSQL.
  *
- * The reconcile moves stock by counted − expected (one INVENTORY_COUNT movement per item) through the same writer as
- * a sale, which locks the product first: whichever comes first, the other reads the level after it. Nothing is lost
- * and nothing goes below zero: on hand + units sold − the variance = the start, always.
+ * The reconcile moves stock by counted − on hand at its moment (Stock breach #13: the counted number is the truth when
+ * the count is applied; one INVENTORY_COUNT movement per item) through the same writer as a sale, which locks the
+ * product first: whichever comes first, the other reads the level after it. Nothing is lost and nothing goes below
+ * zero: on hand + units sold − the variance = the start, always.
  *
  * 🔴 Needs a MULTI-CONNECTION PostgreSQL (NEXUS_TEST_CONCURRENT_PG_URL; scripts/run-real-postgres-tests.mjs supplies
  * one). PGlite serialises every transaction, so nothing could race there. Without a server the suite SKIPS with that
@@ -101,13 +102,20 @@ describe.skipIf(!serverUrl)(`08 S6 — a count reconciled while sales land (need
     expect(await snapshot(productId)).toEqual({ onHand: 7, sold: 1, counted: -2, countMoves: 1 })
   }, 60_000)
 
-  it('R1 — a reconcile while 6 sales land: the variance is applied once, every sale counts, nothing is lost', async () => {
+  it('R1 — a reconcile while 6 sales land: the count is applied once, every sale counts, nothing is lost', async () => {
     const { productId, countId } = await seed(20, 17)
     const sales = (async () => { for (let i = 0; i < 6; i++) await sell(productId) })()
     const [, ran] = await Promise.all([sales, runReconcile(countId)])
     expect(ran).toMatchObject({ ok: true })
     const after = await snapshot(productId)
-    expect(after).toEqual({ onHand: 20 - 3 - 6, sold: 6, counted: -3, countMoves: 1 })
+    // Breach #13: the count books counted − on hand at its moment, so the shelf ends at 17 − the sales after it.
+    expect(after.sold).toBe(6)
+    expect(after.countMoves).toBeLessThanOrEqual(1)
+    expect(after.onHand + after.sold - after.counted).toBe(20)
+    const salesBefore = after.counted + 3 // change = 17 − (20 − before)
+    expect(salesBefore).toBeGreaterThanOrEqual(0)
+    expect(salesBefore).toBeLessThanOrEqual(6)
+    expect(after.onHand).toBe(17 - (6 - salesBefore))
   }, 120_000)
 
   it('R2 — the last units: a reconcile of −2 and 3 sales on 3 units at the same moment never go below zero, and the ledger adds up', async () => {
