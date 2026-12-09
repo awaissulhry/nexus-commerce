@@ -467,6 +467,7 @@ model Product {
   caseSizes             ProductCaseSize[]
   /// Step 4 — this SKU's lines in Send to FBA plans.
   fbaPlanLines          FbaInboundPlanLine[]
+  fbaRemovalLines       FbaRemovalLine[]
 
   @@unique([workspaceId, sku], name: "workspace_sku", map: "Product_workspace_sku_key")
   @@index([gtin])
@@ -9858,6 +9859,8 @@ model Warehouse {
   shipments         Shipment[]
   // Outbound B1 — pick batches picked in this warehouse.
   pickBatches       PickBatch[]
+  // Outbound R1 — FBA removals coming back to this warehouse.
+  fbaRemovalOrders  FbaRemovalOrder[]
   inboundShipments  InboundShipment[]
   purchaseOrders    PurchaseOrder[]
   poTemplates       PoTemplate[]
@@ -11703,7 +11706,9 @@ model InboundShipment {
 
   // F.2 — back-relation to v2024-03-20 inbound plans. Optional on the
   // child side (a plan can be created standalone via the wizard).
-  fbaInboundPlansV2 FbaInboundPlanV2[]
+  fbaInboundPlansV2   FbaInboundPlanV2[]
+  // Outbound R1 — FBA removal parcels this inbound receives.
+  fbaRemovalShipments FbaRemovalShipment[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -13302,6 +13307,122 @@ model FbaInboundPlanLine {
   @@unique([workspaceId, planRowId, productId], name: "planRowId_productId", map: "FbaInboundPlanLine_planRowId_productId_key")
   @@index([workspaceId])
   @@index([productId])
+}
+
+// Outbound R1 (docs/fulfillment-redesign/outbound/notes/P4-removals-batches-plan.md §A) — an FBA removal order: units
+// Amazon sends back to one of our warehouses (RETURN) or disposes of at the fulfilment centre (DISPOSE).
+// Made in Nexus (source NEXUS: DRAFT → a person sends → SENDING → SENT | REJECTED) or found in Amazon's removal reports
+// (source SELLER_CENTRAL). Amazon's own status then moves it PENDING → IN_PROGRESS → COMPLETED | CANCELLED.
+// Nexus NEVER writes FBA stock for a removal: the FBA number moves only through the inventory sweep, and units that
+// arrive at our warehouse become stock only through Inbound's receive. Words, limits, the flat file and the report
+// parsers: @nexus/shared/fba-removal.
+model FbaRemovalOrder {
+  // Business ownership comes from verified database context.
+  workspaceId       String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                String    @id @default(cuid())
+  /// The Amazon account (ChannelConnection.id). Scalar, no FK (like FbaInboundPlanV2.channelConnectionId).
+  connectionId      String
+  /// The Amazon marketplace id the removal is made in.
+  marketplaceId     String
+  /// Ours, sent as MerchantRemovalOrderID (NX-…); for a removal made in Seller Central, Amazon's order-id.
+  merchantOrderId   String
+  /// NEXUS | SELLER_CENTRAL (CHECK in the migration).
+  source            String    @default("NEXUS")
+  /// RETURN | DISPOSE (CHECK in the migration).
+  disposition       String
+  /// DRAFT | SENDING | SENT | REJECTED | PENDING | IN_PROGRESS | COMPLETED | CANCELLED | FAILED (CHECK in the migration).
+  status            String    @default("DRAFT")
+  /// Amazon's order-status exactly as the report gives it.
+  amazonStatus      String?
+  /// RETURN only: the warehouse the units come back to.
+  shipToWarehouseId String?
+  /// The address sent to Amazon (a snapshot; the warehouse may change later).
+  shipTo            Json?
+  /// Amazon's feed id once the flat file is sent.
+  feedId            String?
+  /// The feed's processing report: Amazon's errors per SKU.
+  feedResult        Json?
+  /// Σ removal-fee of the lines, in cents of `currency` (from Amazon's report).
+  feeCents          Int?
+  currency          String?
+  createdById       String?
+  /// The person whose click sent it to Amazon.
+  submittedById     String?
+  submittedAt       DateTime?
+  /// When Amazon's removal report last said something about this order.
+  lastReportAt      DateTime?
+  notes             String?
+  /// Compare-and-set: every change bumps it under `WHERE version = <seen>`.
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  /// Soft delete (DRAFT / REJECTED only).
+  deletedAt         DateTime?
+
+  shipToWarehouse Warehouse?           @relation(fields: [shipToWarehouseId], references: [id], onDelete: SetNull)
+  lines           FbaRemovalLine[]
+  shipments       FbaRemovalShipment[]
+
+  @@unique([workspaceId, connectionId, merchantOrderId], name: "connectionId_merchantOrderId", map: "FbaRemovalOrder_connectionId_merchantOrderId_key")
+  @@index([workspaceId, status])
+  @@index([connectionId])
+  @@index([shipToWarehouseId])
+  @@index([workspaceId])
+}
+
+/// Outbound R1 — one SKU of a removal: what was asked (sellable / unsellable units) and what Amazon reports
+/// (requested, cancelled, disposed, shipped, in process).
+model FbaRemovalLine {
+  // Business ownership comes from verified database context.
+  workspaceId   String          @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String          @id @default(cuid())
+  removalId     String
+  removal       FbaRemovalOrder @relation(fields: [removalId], references: [id], onDelete: Cascade)
+  productId     String?
+  product       Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// The Amazon seller SKU (MerchantSKU).
+  sku           String
+  fnsku         String?
+  sellableQty   Int             @default(0)
+  unsellableQty Int             @default(0)
+  requestedQty  Int             @default(0)
+  cancelledQty  Int             @default(0)
+  disposedQty   Int             @default(0)
+  shippedQty    Int             @default(0)
+  inProcessQty  Int             @default(0)
+  feeCents      Int?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([workspaceId, removalId, sku], name: "removalId_sku", map: "FbaRemovalLine_removalId_sku_key")
+  @@index([productId])
+  @@index([workspaceId])
+}
+
+/// Outbound R1 — one parcel Amazon shipped for a RETURN removal (from the removal shipment report). The report has no
+/// shipment id, so `amazonShipmentKey` is a hash of order-id + carrier + tracking + shipment-date
+/// (@nexus/shared/fba-removal removalShipmentKey). Inbound links its InboundShipment when it takes the parcel.
+model FbaRemovalShipment {
+  // Business ownership comes from verified database context.
+  workspaceId       String           @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                String           @id @default(cuid())
+  removalId         String
+  removal           FbaRemovalOrder  @relation(fields: [removalId], references: [id], onDelete: Cascade)
+  amazonShipmentKey String
+  carrier           String?
+  trackingNumber    String?
+  shippedAt         DateTime?
+  /// [{ sku, fnsku, condition, qty }] (`FbaRemovalShipmentLine[]`, @nexus/shared/fba-removal).
+  lines             Json             @default("[]")
+  /// Set by Inbound when it takes this parcel (its InboundShipment).
+  inboundShipmentId String?
+  inboundShipment   InboundShipment? @relation(fields: [inboundShipmentId], references: [id], onDelete: SetNull)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([workspaceId, removalId, amazonShipmentKey], name: "removalId_amazonShipmentKey", map: "FbaRemovalShipment_removalId_amazonShipmentKey_key")
+  @@index([inboundShipmentId])
+  @@index([workspaceId])
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -22281,6 +22402,7 @@ model CellFormula {
   /// Why the last evaluation produced no value (syntax, cap, closed list, required). §1.6(G):
   /// when this is set the previous valid stored value is retained with a visible error.
   /**
+   * /**
    * /**
    * /**
    * #732 / PES.5 — the SHEET's market this formula was authored in, a DIFFERENT

@@ -5970,6 +5970,75 @@ CREATE TABLE "FbaInboundPlanLine" (
 );
 
 -- CreateTable
+CREATE TABLE "FbaRemovalOrder" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "connectionId" TEXT NOT NULL,
+    "marketplaceId" TEXT NOT NULL,
+    "merchantOrderId" TEXT NOT NULL,
+    "source" TEXT NOT NULL DEFAULT 'NEXUS',
+    "disposition" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'DRAFT',
+    "amazonStatus" TEXT,
+    "shipToWarehouseId" TEXT,
+    "shipTo" JSONB,
+    "feedId" TEXT,
+    "feedResult" JSONB,
+    "feeCents" INTEGER,
+    "currency" TEXT,
+    "createdById" TEXT,
+    "submittedById" TEXT,
+    "submittedAt" TIMESTAMP(3),
+    "lastReportAt" TIMESTAMP(3),
+    "notes" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+
+    CONSTRAINT "FbaRemovalOrder_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaRemovalLine" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "removalId" TEXT NOT NULL,
+    "productId" TEXT,
+    "sku" TEXT NOT NULL,
+    "fnsku" TEXT,
+    "sellableQty" INTEGER NOT NULL DEFAULT 0,
+    "unsellableQty" INTEGER NOT NULL DEFAULT 0,
+    "requestedQty" INTEGER NOT NULL DEFAULT 0,
+    "cancelledQty" INTEGER NOT NULL DEFAULT 0,
+    "disposedQty" INTEGER NOT NULL DEFAULT 0,
+    "shippedQty" INTEGER NOT NULL DEFAULT 0,
+    "inProcessQty" INTEGER NOT NULL DEFAULT 0,
+    "feeCents" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaRemovalLine_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaRemovalShipment" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "removalId" TEXT NOT NULL,
+    "amazonShipmentKey" TEXT NOT NULL,
+    "carrier" TEXT,
+    "trackingNumber" TEXT,
+    "shippedAt" TIMESTAMP(3),
+    "lines" JSONB NOT NULL DEFAULT '[]',
+    "inboundShipmentId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaRemovalShipment_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "Tag" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -15066,6 +15135,39 @@ CREATE INDEX "FbaInboundPlanLine_productId_idx" ON "FbaInboundPlanLine"("product
 CREATE UNIQUE INDEX "FbaInboundPlanLine_planRowId_productId_key" ON "FbaInboundPlanLine"("workspaceId", "planRowId", "productId");
 
 -- CreateIndex
+CREATE INDEX "FbaRemovalOrder_workspaceId_status_idx" ON "FbaRemovalOrder"("workspaceId", "status");
+
+-- CreateIndex
+CREATE INDEX "FbaRemovalOrder_connectionId_idx" ON "FbaRemovalOrder"("connectionId");
+
+-- CreateIndex
+CREATE INDEX "FbaRemovalOrder_shipToWarehouseId_idx" ON "FbaRemovalOrder"("shipToWarehouseId");
+
+-- CreateIndex
+CREATE INDEX "FbaRemovalOrder_workspaceId_idx" ON "FbaRemovalOrder"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaRemovalOrder_connectionId_merchantOrderId_key" ON "FbaRemovalOrder"("workspaceId", "connectionId", "merchantOrderId");
+
+-- CreateIndex
+CREATE INDEX "FbaRemovalLine_productId_idx" ON "FbaRemovalLine"("productId");
+
+-- CreateIndex
+CREATE INDEX "FbaRemovalLine_workspaceId_idx" ON "FbaRemovalLine"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaRemovalLine_removalId_sku_key" ON "FbaRemovalLine"("workspaceId", "removalId", "sku");
+
+-- CreateIndex
+CREATE INDEX "FbaRemovalShipment_inboundShipmentId_idx" ON "FbaRemovalShipment"("inboundShipmentId");
+
+-- CreateIndex
+CREATE INDEX "FbaRemovalShipment_workspaceId_idx" ON "FbaRemovalShipment"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaRemovalShipment_removalId_amazonShipmentKey_key" ON "FbaRemovalShipment"("workspaceId", "removalId", "amazonShipmentKey");
+
+-- CreateIndex
 CREATE INDEX "Tag_workspaceId_idx" ON "Tag"("workspaceId");
 
 -- CreateIndex
@@ -18583,6 +18685,21 @@ ALTER TABLE "FbaInboundPlanLine" ADD CONSTRAINT "FbaInboundPlanLine_planRowId_fk
 
 -- AddForeignKey
 ALTER TABLE "FbaInboundPlanLine" ADD CONSTRAINT "FbaInboundPlanLine_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FbaRemovalOrder" ADD CONSTRAINT "FbaRemovalOrder_shipToWarehouseId_fkey" FOREIGN KEY ("shipToWarehouseId") REFERENCES "Warehouse"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FbaRemovalLine" ADD CONSTRAINT "FbaRemovalLine_removalId_fkey" FOREIGN KEY ("removalId") REFERENCES "FbaRemovalOrder"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FbaRemovalLine" ADD CONSTRAINT "FbaRemovalLine_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FbaRemovalShipment" ADD CONSTRAINT "FbaRemovalShipment_removalId_fkey" FOREIGN KEY ("removalId") REFERENCES "FbaRemovalOrder"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FbaRemovalShipment" ADD CONSTRAINT "FbaRemovalShipment_inboundShipmentId_fkey" FOREIGN KEY ("inboundShipmentId") REFERENCES "InboundShipment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "AssetTag" ADD CONSTRAINT "AssetTag_assetId_fkey" FOREIGN KEY ("assetId") REFERENCES "DigitalAsset"("id") ON DELETE CASCADE ON UPDATE CASCADE;

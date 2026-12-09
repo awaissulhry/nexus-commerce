@@ -522,6 +522,36 @@ export const EVENTS = {
     }),
     subject: (p) => p.planId,
   }),
+  // Outbound R1 (notes/P4-removals-batches-plan.md §A6). Published in the transaction that changes an FBA removal
+  // (publishEvent(tx, …), outbox): created, edited, sent, Amazon's feed result, a report sync changed it. `status` is
+  // @nexus/shared/fba-removal's FBA_REMOVAL_STATUSES word. No publisher yet: R2 (send) and R3 (sync) add them.
+  'fba.removal_changed': defineEvent({
+    type: 'fba.removal_changed',
+    context: 'fulfillment',
+    description: 'An FBA removal order changed (created, edited, sent, accepted or rejected by Amazon, status from Amazon\'s report).',
+    schema: z.strictObject({
+      /** FbaRemovalOrder.id */
+      removalId: z.string().min(1),
+      status: z.enum(['DRAFT', 'SENDING', 'SENT', 'REJECTED', 'PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'FAILED']),
+      /** The SKUs (product ids) on the removal, so pages showing them re-read. */
+      productIds: z.array(z.string().min(1)).max(200),
+    }),
+    subject: (p) => p.removalId,
+  }),
+  // Outbound R1 (§A5–A6). Published by the report sync (R3) when a removal parcel is new or changed. Inbound subscribes
+  // and makes or updates ONE InboundShipment per removalShipmentId; stock rises only at Inbound's receive.
+  'fba.removal_shipment': defineEvent({
+    type: 'fba.removal_shipment',
+    context: 'fulfillment',
+    description: 'Amazon shipped (or updated) a parcel of an FBA removal back to one of our warehouses.',
+    schema: z.strictObject({
+      /** FbaRemovalOrder.id */
+      removalId: z.string().min(1),
+      /** FbaRemovalShipment.id */
+      removalShipmentId: z.string().min(1),
+    }),
+    subject: (p) => p.removalShipmentId,
+  }),
   // Source: outbound-events.service.ts
   'shipment.created': defineEvent({
     type: 'shipment.created',

@@ -476,6 +476,12 @@
           "kind": "object",
           "type": "FbaInboundPlanLine",
           "relationFromFields": []
+        },
+        {
+          "name": "fbaRemovalLines",
+          "kind": "object",
+          "type": "FbaRemovalLine",
+          "relationFromFields": []
         }
       ]
     },
@@ -3399,6 +3405,12 @@
           "relationFromFields": []
         },
         {
+          "name": "fbaRemovalOrders",
+          "kind": "object",
+          "type": "FbaRemovalOrder",
+          "relationFromFields": []
+        },
+        {
           "name": "inboundShipments",
           "kind": "object",
           "type": "InboundShipment",
@@ -4566,6 +4578,12 @@
           "kind": "object",
           "type": "FbaInboundPlanV2",
           "relationFromFields": []
+        },
+        {
+          "name": "fbaRemovalShipments",
+          "kind": "object",
+          "type": "FbaRemovalShipment",
+          "relationFromFields": []
         }
       ]
     },
@@ -5003,6 +5021,78 @@
             "productId"
           ],
           "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "FbaRemovalOrder",
+      "fields": [
+        {
+          "name": "shipToWarehouse",
+          "kind": "object",
+          "type": "Warehouse",
+          "relationFromFields": [
+            "shipToWarehouseId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "lines",
+          "kind": "object",
+          "type": "FbaRemovalLine",
+          "relationFromFields": []
+        },
+        {
+          "name": "shipments",
+          "kind": "object",
+          "type": "FbaRemovalShipment",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "FbaRemovalLine",
+      "fields": [
+        {
+          "name": "removal",
+          "kind": "object",
+          "type": "FbaRemovalOrder",
+          "relationFromFields": [
+            "removalId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "product",
+          "kind": "object",
+          "type": "Product",
+          "relationFromFields": [
+            "productId"
+          ],
+          "relationOnDelete": "SetNull"
+        }
+      ]
+    },
+    {
+      "name": "FbaRemovalShipment",
+      "fields": [
+        {
+          "name": "removal",
+          "kind": "object",
+          "type": "FbaRemovalOrder",
+          "relationFromFields": [
+            "removalId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "inboundShipment",
+          "kind": "object",
+          "type": "InboundShipment",
+          "relationFromFields": [
+            "inboundShipmentId"
+          ],
+          "relationOnDelete": "SetNull"
         }
       ]
     },
