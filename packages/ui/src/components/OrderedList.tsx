@@ -36,10 +36,16 @@ export interface OrderedListProps {
    * take out); a button in it never starts a live drag. Absent: every row is exactly as before.
    */
   renderTrailing?: (item: string, index: number) => ReactNode
+  /**
+   * BO-AUTO AUTO-2: the first item's Move up and the last item's Move down stay focusable and HELD with their reason
+   * (`firstHeld` / `lastHeld`: on hover, focus and to a screen reader), not greyed out. Off by default: every current list
+   * is exactly as before.
+   */
+  holdEnds?: boolean
 }
 
 /** Controlled ordering with equivalent pointer and keyboard actions; identities remain stable. */
-export function OrderedList({ label, items, onChange, renderItem, itemLabel = item => item, disabled = false, draggable = true, keyboardGrip = false, compact = false, liveDrag = false, labels, renderTrailing }: OrderedListProps) {
+export function OrderedList({ label, items, onChange, renderItem, itemLabel = item => item, disabled = false, draggable = true, keyboardGrip = false, compact = false, liveDrag = false, labels, renderTrailing, holdEnds = false }: OrderedListProps) {
   const words = mergeLabels(ORDERED_LIST_LABELS, labels)
   const dragged = useRef<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -48,6 +54,11 @@ export function OrderedList({ label, items, onChange, renderItem, itemLabel = it
     const next = [...items]; const [item] = next.splice(from, 1); next.splice(to, 0, item)
     onChange(next); setAnnouncement(words.position(itemLabel(item), to + 1, items.length))
   }
+  /** An end button: greyed out as before, or (`holdEnds`) held with its reason; `move` ignores the click either way. */
+  const endProps = (atEnd: boolean, reason: string) =>
+    holdEnds && atEnd && !disabled
+      ? { 'aria-disabled': true as const, 'aria-description': reason, description: reason }
+      : { disabled: disabled || atEnd }
   const pointer = usePointerReorder({ disabled, onMove: move })
   const live = liveDrag && draggable && items.length > 1
   const sort = useSortableDrag({
@@ -74,8 +85,8 @@ export function OrderedList({ label, items, onChange, renderItem, itemLabel = it
             ? <span className="nds-ordered-list-handle" data-nds-sort-handle="" aria-hidden><GripVertical size={16} /></span>
             : <span draggable={!disabled} onDragStart={event => { dragged.current = item; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item) }} onDragEnd={() => { dragged.current = null }} aria-hidden><GripVertical size={16} /></span>)}
         <span className="nds-ordered-list-content">{renderItem ? renderItem(item) : item}</span>
-        {items.length > 1 && !keyboardGrip && <><ToolbarButton label={words.moveUp(itemLabel(item))} icon={<ArrowUp size={16} />} disabled={disabled || index === 0} onClick={() => move(index, index - 1)} />
-        <ToolbarButton label={words.moveDown(itemLabel(item))} icon={<ArrowDown size={16} />} disabled={disabled || index === items.length - 1} onClick={() => move(index, index + 1)} /></>}
+        {items.length > 1 && !keyboardGrip && <><ToolbarButton label={words.moveUp(itemLabel(item))} icon={<ArrowUp size={16} />} {...endProps(index === 0, words.firstHeld)} onClick={() => move(index, index - 1)} />
+        <ToolbarButton label={words.moveDown(itemLabel(item))} icon={<ArrowDown size={16} />} {...endProps(index === items.length - 1, words.lastHeld)} onClick={() => move(index, index + 1)} /></>}
         {renderTrailing?.(item, index)}
       </li>})}
     </ol>

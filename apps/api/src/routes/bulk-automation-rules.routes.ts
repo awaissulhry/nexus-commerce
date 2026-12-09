@@ -27,6 +27,8 @@ import {
 } from '../services/automation/bulk-ops-actions.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
 import { listBulkRuleRuns, RULE_RUN_STATUSES } from '../services/automation/bulk-rule-runs.js'
+import { createBulkRule, updateBulkRule } from '../services/automation/bulk-rule-save.js'
+import { tryBulkRule, tryContext, trySources } from '../services/automation/bulk-rule-try.js'
 import { PRICE_EDIT_PERMISSION, PRICE_EDIT_REFUSAL } from '../services/master-price.service.js'
 import {
   validateConditions,
@@ -181,8 +183,7 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(403).send({ success: false, error: PRICE_EDIT_REFUSAL, code: 'PRICE_PERMISSION' })
       }
       try {
-        const rule = await prisma.automationRule.create({
-          data: {
+        const rule = await createBulkRule({
             name: body.name.trim(),
             description: body.description ?? null,
             domain: DOMAIN,
@@ -198,8 +199,7 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
             maxValueCentsEur: body.maxValueCentsEur ?? null,
             // The signed-in person, never a name from the body (bulk-action-actor.ts). The rule's jobs act as automation:<rule id>.
             createdBy: bulkActorOf(request),
-          },
-        })
+        }, bulkActorOf(request))
         return reply.code(201).send({ success: true, rule })
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
@@ -260,7 +260,8 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
       data.maxExecutionsPerDay = body.maxExecutionsPerDay
     if (body.maxValueCentsEur !== undefined)
       data.maxValueCentsEur = body.maxValueCentsEur
-    const rule = await prisma.automationRule.update({ where: { id }, data })
+    // AUTO-2 — turning approval off on a price / stock step writes an audit row in the same transaction.
+    const rule = await updateBulkRule(id, data, existing.actions, bulkActorOf(request))
     return reply.send({ success: true, rule })
   })
 
@@ -352,6 +353,36 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.send({ success: true, executions })
     },
   )
+
+  /**
+   * GET /api/bulk-automation-rules/try-sources?trigger=… — AUTO-2 "Test against": the last finished bulk jobs (or the
+   * schedules that ran last, for a schedule rule). (A static path beats `/:id` in Fastify.)
+   */
+  fastify.get<{ Querystring: { trigger?: string } }>('/bulk-automation-rules/try-sources', async (request, reply) => {
+    const trigger = request.query.trigger ?? 'bulk_job_completed'
+    if (!TRIGGER_SET.has(trigger)) return reply.code(400).send({ success: false, error: 'Unknown trigger' })
+    return reply.send({ success: true, sources: await trySources(trigger) })
+  })
+
+  /**
+   * POST /api/bulk-automation-rules/try — AUTO-2 "Try it": the rule as edited (saved or not) against one source. Says
+   * whether it matches and what each step would change (a job's preview). Writes nothing.
+   */
+  fastify.post<{ Body: DryRunBody & { sourceId?: string | null } }>('/bulk-automation-rules/try', async (request, reply) => {
+    const body = request.body ?? {}
+    if (!body.trigger || !TRIGGER_SET.has(body.trigger)) return reply.code(400).send({ success: false, error: 'Unknown trigger' })
+    const condCheck = validateConditions((body.conditions ?? null) as ConditionsPayload)
+    if (!condCheck.ok) return reply.code(400).send({ success: false, error: `conditions: ${condCheck.error}` })
+    const actCheck = validateActions(body.actions ?? [])
+    if (!actCheck.ok) return reply.code(400).send({ success: false, error: actCheck.error })
+    const context = await tryContext(body.trigger, body.sourceId ?? null)
+    if (!context) return reply.code(400).send({ success: false, error: 'Pick what to test against' })
+    try {
+      return reply.send({ success: true, ...(await tryBulkRule({ conditions: body.conditions ?? null, actions: body.actions ?? [], context })) })
+    } catch (e) {
+      return reply.code(400).send({ success: false, error: e instanceof Error ? e.message : String(e) })
+    }
+  })
 
   /**
    * POST /api/bulk-automation-rules/dry-run-inline
