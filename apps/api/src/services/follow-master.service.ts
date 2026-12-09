@@ -129,6 +129,11 @@ export interface FollowMasterOpts {
    * legacy flat-file save flow, `POST /api/listings/follow-master-quantity`).
    */
   bumpVersion?: boolean
+  /**
+   * PIN only (`follow: false`): the number to pin at, written with the pin and its QUANTITY_UPDATE row in the same
+   * transaction. Without it a PIN keeps the number the listing shows now. A whole number, 0 or more.
+   */
+  pinQuantity?: number
 }
 
 /**
@@ -176,6 +181,8 @@ export async function amazonManagedListingIds(listingIds: readonly string[]): Pr
 export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<FollowMasterResult> {
   const { productIds, channel, follow, actor } = opts
   const bump = opts.bumpVersion !== false
+  const pinAt = !follow && opts.pinQuantity !== undefined ? opts.pinQuantity : undefined
+  if (pinAt !== undefined && (!Number.isSafeInteger(pinAt) || pinAt < 0)) throw new Error('A pinned quantity is a whole number, zero or more')
   const result: FollowMasterResult = { updated: 0, skippedFba: 0, unchanged: 0, matched: 0, results: [] }
   const coordinateWhere = opts.coordinates?.map(whereCoordinate)
   if (productIds.length === 0 || coordinateWhere?.length === 0) return result
@@ -267,7 +274,8 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
             fbaSellable: 0,
             stockBuffer: freshBuffer,
           }).available
-          const write = computeFollowMasterWrite(cl, follow, poolAvailable)
+          // Stock #19 — a PIN at a given number pins at it (the snapshot rule reads it as the listing's number).
+          const write = computeFollowMasterWrite(pinAt !== undefined ? { quantity: pinAt, quantityOverride: null } : cl, follow, poolAvailable)
           return { cl, write, noOp: isNoOp(cl, write) }
         })
         const writeIds = plans.filter((p) => !p.noOp).map((p) => p.cl.id)

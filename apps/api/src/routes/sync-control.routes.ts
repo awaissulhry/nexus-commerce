@@ -724,12 +724,10 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
             // Shared stock step 3 — a fixed number for a shared variant (the preview required the number).
             await setMembershipModeByCoordinate({ itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, c.pinnedQty ?? 0)
           } else if (c.target === 'PINNED') {
-            await setFollowMasterQuantity({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], follow: false, actor, coordinates: await writableCoordinates(c) })
-            if (c.pinnedQty != null) {
-              const ids = await writableIds(c)
-              await prisma.channelListing.updateMany({ where: { id: { in: ids } }, data: { quantity: c.pinnedQty, quantityOverride: c.pinnedQty, followMasterQuantity: false, version: { increment: 1 } } })
-              announceListingValues(ids, ['quantityMode', 'quantity'], 'sync-control')
-            }
+            // Stock #19 — the sheet's number goes through the PIN primitive itself, so the pin and its QUANTITY_UPDATE
+            // row commit together (FBA skipped fail-closed). A bare write after the primitive never reached the channel.
+            await setFollowMasterQuantity({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], follow: false, actor,
+              coordinates: await writableCoordinates(c), ...(c.pinnedQty != null ? { pinQuantity: c.pinnedQty } : {}) })
           } else if (c.target === 'PAUSED') {
             const ids = await writableIds(c)
             const paused = await prisma.channelListing.updateMany({ where: { id: { in: ids }, syncPaused: false }, data: { syncPaused: true, version: { increment: 1 } } })
