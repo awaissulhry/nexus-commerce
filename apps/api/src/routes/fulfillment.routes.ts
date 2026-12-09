@@ -25,6 +25,7 @@ import {
   startCycleCount,
   recordCount,
   reconcileItem,
+  CycleCountConflictError,
   ignoreItem,
   completeCycleCount,
   cancelCycleCount,
@@ -742,6 +743,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const msg = err instanceof Error ? err.message : String(err)
       // 08 S2 (F7) — a count never changes the FBA mirror or a Shopify location.
       if (err instanceof ProtectedLocationError) return reply.code(400).send({ error: msg, code: err.code })
+      // Stock breach #13 — a second apply of the same item books nothing.
+      if (err instanceof CycleCountConflictError) return reply.code(409).send({ error: msg, code: err.code })
       if (msg.includes('not found')) return reply.code(404).send({ error: msg })
       if (msg.includes('Can only reconcile') || msg.includes('no counted') || msg.includes('not IN_PROGRESS')) {
         return reply.code(409).send({ error: msg })

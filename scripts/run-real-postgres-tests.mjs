@@ -11,6 +11,8 @@
  *     commits both movements together: no reader sees units in flight, and a failed arrival loses nothing.
  *   · `stock/stock-reconcile-concurrency.vitest.test.ts` (MCP full control 08 S6, 2026-10-01) — Claude's count
  *     reconcile racing sales: the variance is applied once, every sale counts, nothing goes below zero.
+ *   · `stock/cycle-count-apply-once-postgres.vitest.test.ts` (Stock breach #13, 2026-12-09) — a count applies counted − live
+ *     on hand under the stock lock; two applies of one item at once book once (compare-and-swap), a racing sale once.
  *   · `stock/stock-source-tool-postgres.vitest.test.ts` (MCP full control 08 S8, 2026-10-02) — Claude's switch to
  *     another business's lent stock by SKU: owner only, the listing follows the pool, undo switches back.
  *   · `supply/receive-concurrency.vitest.test.ts` (MCP full control 08 S10, 2026-10-02) — two identical receives through
@@ -300,6 +302,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'a transfer racing sales is one transaction (08 S2 F8: no units in flight, a failed arrival loses nothing; W2-5: each move writes exactly one RECEIVED transfer, concurrent moves too)', file: 'src/services/stock-transfer-concurrency.vitest.test.ts', expect: 5 },
   { name: 'transfer orders race themselves (Stock W2-3: two and five Ship presses ship once; a receive racing a close counts every unit once; a cancel racing a ship leaves no hold)', file: 'src/services/stock/stock-transfer-concurrency.vitest.test.ts', expect: 5 },
   { name: 'a stock count reconciled by Claude while sales land (08 S6: the variance once, every sale counted, never below zero)', file: 'src/services/stock/stock-reconcile-concurrency.vitest.test.ts', expect: 3 },
+  { name: 'a stock count applied once (Stock breach #13: counted − live on hand under the stock lock; two applies of one item at once book once, the second refused; a sale racing the apply never booked twice)', file: 'src/services/stock/cycle-count-apply-once-postgres.vitest.test.ts', expect: 3 },
   { name: 'set-stock-source end to end (08 S8: preview per listing, a non-owner refused, the owner switches to the lent stock and undo switches back, other business not found)', file: 'src/services/stock/stock-source-tool-postgres.vitest.test.ts', expect: 4 },
   { name: 'a purchase order moves once (08 S9: five sends at once, one e-mail; a send racing a cancel, one wins)', file: 'src/services/supply/po-transition-concurrency.vitest.test.ts', expect: 3 },
   { name: 'one receive per arrival through the route (08 S10: five identical receives add the stock once; two different ones end at one; two receivers who saw the same total both count)', file: 'src/services/supply/receive-concurrency.vitest.test.ts', expect: 4 },
