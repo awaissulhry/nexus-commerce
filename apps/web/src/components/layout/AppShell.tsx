@@ -95,10 +95,11 @@ export default function AppShell({
     readinessLockFromPath(pathname) !== undefined ||
     NO_RAIL_PREFIXES.some((p) => pathname.startsWith(p)) ||
     NO_RAIL_PATTERNS.some((r) => r.test(pathname))
-  // Settings, Reviews and Bulk operations own their edge-to-edge subheader and padding (Reviews: the pinned sub-sidebar
-  // column; Bulk operations: the band with its toggle before the page title).
+  // Settings, Reviews, Bulk operations and Outbound own their edge-to-edge subheader and padding (Reviews: the pinned
+  // sub-sidebar column; Bulk operations and Outbound: the band with its toggle before the page title).
   const subheaderShell =
-    hrefMatchesPath('/settings', pathname) || hrefMatchesPath('/marketing/reviews', pathname) || hrefMatchesPath('/bulk-operations', pathname)
+    hrefMatchesPath('/settings', pathname) || hrefMatchesPath('/marketing/reviews', pathname) || hrefMatchesPath('/bulk-operations', pathname) ||
+    hrefMatchesPath('/fulfillment/outbound', pathname)
 
   if (noChrome) {
     // Full-bleed: no bar, no rail, no banners, no command palette. Byte-identical to the
