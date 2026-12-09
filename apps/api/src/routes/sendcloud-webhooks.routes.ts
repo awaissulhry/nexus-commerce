@@ -282,6 +282,8 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
     // event arriving out of order (Sendcloud's history-replay can produce these) is ignored.
     if (mapped.shipmentStatus) {
       const newStatus = mapped.shipmentStatus
+      // The shipment's status after this scan: the new one when the state table moved it, else unchanged.
+      let statusNow: string = shipment.status
       if (canTransition(shipment.status, newStatus)) {
         const updateData: any = {
           version: { increment: 1 },
@@ -303,6 +305,7 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
           request.log.warn({ shipmentId: shipment.id, refusal: moved.refusal }, '[sendcloud-webhook] status move refused')
           return { ok: true, statusSkipped: true }
         }
+        statusNow = newStatus
         // O.32: push the status transition.
         publishOutboundEvent({
           type: 'shipment.updated',
@@ -393,10 +396,9 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
 
       // T9 (N4) — the channel's tracking upload, on every scan that says the parcel left: the first SHIPPED scan, a first
       // scan that is already IN_TRANSIT / DELIVERED (no SHIPPED scan ever came), and a scan on a shipment the operator
-      // marked shipped before the carrier's first scan (equal rank, so the status block above skipped it). The upload
+      // marked shipped before the carrier's first scan (the state table refuses SHIPPED → SHIPPED, so the status block above skipped it). The upload
       // writer keeps one row per shipment and channel, so repeated scans queue nothing more.
       const shippedish = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED']
-      const statusNow = newRank > currentRank ? newStatus : shipment.status
       if (shipment.order && shippedish.includes(newStatus) && shippedish.includes(statusNow)) {
         await enqueueTrackingUpload(shipment.id, {
           shippedAt: shipment.shippedAt ?? occurredAt,
