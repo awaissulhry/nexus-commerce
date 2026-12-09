@@ -1,30 +1,12 @@
-import { OutboundFrame } from '../_shell/OutboundShell'
-import PickListClient from './PickListClient'
+import PickListScreen from '../_pick/PickListScreen'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 /**
- * Pick list — operator-facing surface for warehouse picking.
- *
- * Pre-this page, pickers walked the warehouse with printed order
- * summaries, looked up SKU locations from memory, and the process
- * didn't scale past one or two warehouses. Audit (Operations agent
- * #2) flagged this as critical: 40-50% labor reduction in pick+pack
- * is the standard win for adopting a structured pick list.
- *
- * This page is the foundation. Future commits will add zone-aware
- * wave picking, mobile barcode scanning, and consolidated
- * cross-shipment pick paths.
+ * Outbound › Pick lists (plan U4): one walk list of every shipment still to pick, in bin order. The screen lives in
+ * `../_pick/` with its pure model (`pickModel.ts`, tested).
  */
 export default function PickListPage() {
-  return (
-    <div className="space-y-3">
-      <OutboundFrame
-        title="Pick List"
-        subtitle="Pickable shipments grouped by warehouse · click a row to mark picked · print for paper-based ops"
-      />
-      <PickListClient />
-    </div>
-  )
+  return <PickListScreen />
 }
