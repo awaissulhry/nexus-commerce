@@ -64,9 +64,10 @@ export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 
     // shipments don't count — operator may have voided + needs to
     // re-create from scratch.
     // Outbound T5 — `shipments: 'onHold'` gives instead the orders whose shipment is ON_HOLD (the On hold tab).
+    // Outbound T2 — a shipment in the bin does not count: an order whose only shipment is binned is back in the queue.
     shipments: options.shipments === 'onHold'
-      ? { some: { status: 'ON_HOLD' as any } }
-      : { none: { status: { not: 'CANCELLED' as any } } },
+      ? { some: { status: 'ON_HOLD' as any, deletedAt: null } }
+      : { none: { status: { not: 'CANCELLED' as any }, deletedAt: null } },
     deletedAt: null,
     ...(options.amazonShips === 'only' ? {} : { NOT: AMAZON_SHIPS_WHERE }),
   }
@@ -311,7 +312,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
           select: { id: true, sku: true, quantity: true, productId: true, price: true },
         },
         ...(tab === 'held'
-          ? { shipments: { where: { status: 'ON_HOLD' as any }, select: { id: true, heldAt: true, heldReason: true }, orderBy: { heldAt: 'desc' as const }, take: 1 } }
+          ? { shipments: { where: { status: 'ON_HOLD' as any, deletedAt: null }, select: { id: true, heldAt: true, heldReason: true }, orderBy: { heldAt: 'desc' as const }, take: 1 } }
           : {}),
       },
     }),

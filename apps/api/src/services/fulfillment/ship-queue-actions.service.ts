@@ -48,12 +48,12 @@ async function sideEffects(rows: Array<{ shipmentId: string; orderId: string; be
   })))
 }
 
-/** Every live (not CANCELLED) shipment of these orders, grouped by order; orders that do not exist are listed apart. */
+/** Every live (not CANCELLED, not in the bin) shipment of these orders, grouped by order; orders that do not exist are listed apart. */
 async function liveShipmentsByOrder(orderIds: string[]) {
   const [orders, shipments] = await Promise.all([
     prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true } }),
     prisma.shipment.findMany({
-      where: { orderId: { in: orderIds }, status: { not: 'CANCELLED' as any } },
+      where: { orderId: { in: orderIds }, status: { not: 'CANCELLED' as any }, deletedAt: null },
       select: { id: true, orderId: true, status: true, heldReason: true },
     }),
   ])
