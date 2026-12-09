@@ -36,7 +36,7 @@ describe('outbound navigation — the panel', () => {
   it('keeps the business in native links', () => {
     const r = rows(`${W}${O}/analytics`)
     expect(r.map(i => i.href)).toEqual([
-      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}?tab=shipments`, `${W}${O}/fba`, `${W}${O}/analytics`, `${W}${O}/rules`,
+      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/shipments`, `${W}${O}/fba`, `${W}${O}/analytics`, `${W}${O}/rules`,
     ])
   })
 
@@ -48,8 +48,9 @@ describe('outbound navigation — the panel', () => {
     expect(active(`${W}${O}`)).toEqual(['Ship queue'])
     expect(active(`${W}${O}?tab=pending&urgency=late`)).toEqual(['Ship queue'])
     expect(active(`${W}${O}?drawer=o1`)).toEqual(['Ship queue'])
-    expect(active(`${W}${O}?tab=shipments`)).toEqual(['Shipments'])
-    expect(active(`${W}${O}?search=x&tab=shipments`)).toEqual(['Shipments'])
+    expect(active(`${W}${O}?tab=waiting&urgency=overdue`)).toEqual(['Ship queue'])
+    expect(active(`${W}${O}/shipments`)).toEqual(['Shipments'])
+    expect(active(`${W}${O}/shipments?search=x&drawer=o1`)).toEqual(['Shipments'])
     expect(active(`${W}${O}/pack/s1`)).toEqual(['Shipments'])
     expect(active(`${W}${O}/pick-list`)).toEqual(['Pick lists'])
     expect(active(`${W}${O}/fba?view=open`)).toEqual(['FBA shipments'])
@@ -95,7 +96,8 @@ describe('outbound navigation — crumbs and titles', () => {
 
   it('Fulfillment › Outbound › the row', () => {
     expect(trail(O)).toEqual(['Fulfillment', 'Outbound', 'Ship queue*'])
-    expect(trail(`${O}?tab=shipments`)).toEqual(['Fulfillment', 'Outbound', 'Shipments*'])
+    expect(trail(`${O}/shipments`)).toEqual(['Fulfillment', 'Outbound', 'Shipments*'])
+    expect(trail(`${O}?tab=held`)).toEqual(['Fulfillment', 'Outbound', 'Ship queue*'])
     expect(trail(`${O}/fba`)).toEqual(['Fulfillment', 'Outbound', 'FBA shipments*'])
     expect(trail(`${O}/rules`)).toEqual(['Fulfillment', 'Outbound', 'Shipping rules*'])
   })
@@ -103,7 +105,7 @@ describe('outbound navigation — crumbs and titles', () => {
   it('the pack page ends on Shipments (a link) and Pack', () => {
     const crumbs = model.outboundCrumbTrail(`${O}/pack/s1`)
     expect(crumbs.map(c => [c.label, c.href, c.current])).toEqual([
-      ['Fulfillment', '/fulfillment', false], ['Outbound', O, false], ['Shipments', `${O}?tab=shipments`, false], ['Pack', `${O}/pack/s1`, true],
+      ['Fulfillment', '/fulfillment', false], ['Outbound', O, false], ['Shipments', `${O}/shipments`, false], ['Pack', `${O}/pack/s1`, true],
     ])
   })
 
@@ -113,7 +115,7 @@ describe('outbound navigation — crumbs and titles', () => {
 
   it('a page that names no title shows its row', () => {
     expect(model.outboundTitle(O)).toBe('Ship queue')
-    expect(model.outboundTitle(`${O}?tab=shipments`)).toBe('Shipments')
+    expect(model.outboundTitle(`${O}/shipments`)).toBe('Shipments')
     expect(model.outboundTitle(`${O}/pick-list`)).toBe('Pick lists')
     expect(model.outboundTitle(`${O}/pack/s1`)).toBe('Pack')
     expect(model.outboundTitle(`${O}/unknown`)).toBe('Outbound')

@@ -79,7 +79,8 @@ export const COMMANDS: Command[] = [
   { id: 'pos-drafts', label: 'PO drafts', icon: FileEdit, href: '/fulfillment/purchase-orders?status=DRAFT', group: 'Replenishment', keywords: 'po draft bozza' },
   { id: 'pos-received', label: 'Recently received POs', icon: Activity, href: '/fulfillment/purchase-orders?status=RECEIVED', group: 'Replenishment', keywords: 'po received ricevuto' },
   { id: 'goto-pick-list', label: 'Go to Pick List (warehouse picking)', icon: ClipboardList, href: '/fulfillment/outbound/pick-list', group: 'Navigation', chord: 'g k' },
-  { id: 'goto-outbound', label: 'Go to Outbound (pending shipments)', icon: ClipboardList, href: '/fulfillment/outbound', group: 'Navigation', chord: 'g f' },
+  { id: 'goto-outbound', label: 'Go to Outbound (ship queue)', icon: ClipboardList, href: '/fulfillment/outbound', group: 'Navigation', chord: 'g f' },
+  { id: 'goto-shipments', label: 'Go to Shipments', icon: Truck, href: '/fulfillment/outbound/shipments', group: 'Navigation', keywords: 'shipments parcels labels tracking spedizioni etichette' },
   { id: 'goto-shipping-rules', label: 'Go to Shipping Rules', icon: FileEdit, href: '/fulfillment/outbound/rules', group: 'Navigation' },
   { id: 'goto-outbound-analytics', label: 'Go to Outbound Analytics (cycle time, late rate, carrier perf)', icon: Activity, href: '/fulfillment/outbound/analytics', group: 'Navigation' },
   { id: 'goto-carriers', label: 'Go to Carriers (Sendcloud, Buy Shipping, BRT, Poste, GLS, DHL, UPS, FedEx)', icon: Truck, href: '/fulfillment/carriers', group: 'Navigation', keywords: 'shipping providers integrations sendcloud brt poste gls dhl ups fedex amazon buy shipping spedizioni corrieri' },
@@ -919,11 +920,11 @@ export default function CommandPalette() {
           ? ` · ${s.order.channel}${s.order.marketplace ? `:${s.order.marketplace}` : ''}`
           : ''
         // Order-attached shipments → drawer-on-load. Order-less
-        // manual shipments fall back to the shipments tab pre-
+        // manual shipments fall back to the Shipments page pre-
         // filtered to the tracking number (O.63 wires the param).
         const href = s.orderId
           ? `/fulfillment/outbound?drawer=${s.orderId}`
-          : `/fulfillment/outbound?tab=shipments&search=${encodeURIComponent(
+          : `/fulfillment/outbound/shipments?search=${encodeURIComponent(
               s.trackingNumber ?? '',
             )}`
         return {

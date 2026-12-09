@@ -25,6 +25,14 @@ import {
 } from '@nexus/shared/tracking-carriers'
 import { AnswerReply, answered, RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { UNLABELLED_STATUSES, moveShipment, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
+import {
+  claimLabelAttempt,
+  isDefiniteBuyShippingRefusal,
+  isDefiniteSendcloudRefusal,
+  recordLabel,
+  releaseLabelAttempt,
+  sendcloudLabelData,
+} from './label-attempt.js'
 
 // ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
 //
@@ -343,7 +351,11 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       })
 
       const buyShipping = await import('../amazon-pushback/buy-shipping.js')
-      let purchased
+      // T11 (G12) — claim the shipment and write the awaited audit row before any carrier call.
+      const claim = await claimLabelAttempt(id, 'AMAZON_BUY_SHIPPING', log)
+      if (!claim.ok) return reply.code(409).send(claim.refusal)
+      const attemptId = claim.attemptId
+      let chosen
       try {
         // For Buy Shipping we go straight to createShipment with the
         // cheapest-eligible service. Caller-driven service selection
@@ -364,15 +376,29 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
           weightGrams: Math.round(weightKg * 1000),
         })
         if (eligibility.length === 0) {
+          await releaseLabelAttempt(id, attemptId)
           return reply.code(400).send({
             error: 'No eligible Amazon Buy Shipping services for this order.',
             code: 'NO_ELIGIBLE_SERVICES',
           })
         }
         // Honor pre-bound serviceCode if present, else cheapest.
-        const chosen = shipment.serviceCode
+        chosen = shipment.serviceCode
           ? eligibility.find((s) => s.shippingServiceOfferId === shipment.serviceCode) ?? eligibility[0]
           : eligibility.reduce((a, b) => (a.rate.amount <= b.rate.amount ? a : b))
+      } catch (e: any) {
+        // The rate lookup buys nothing: whatever went wrong, the claim is released.
+        await releaseLabelAttempt(id, attemptId)
+        log.warn({ err: e, shipmentId: id }, '[print-label] Buy Shipping rejected')
+        return reply.code(502).send({
+          error: `Amazon Buy Shipping: ${e?.message ?? String(e)}`,
+          code: 'BUY_SHIPPING_FAILED',
+        })
+      }
+      let purchased
+      try {
+        // Merchant Fulfillment v0 createShipment takes no client reference / idempotency key (T11): the claim above
+        // is what keeps a second purchase out.
         purchased = await buyShipping.createShipment(
           {
             amazonOrderId: order.channelOrderId,
@@ -390,39 +416,55 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
           chosen.shippingServiceOfferId,
         )
       } catch (e: any) {
-        log.warn({ err: e, shipmentId: id }, '[print-label] Buy Shipping rejected')
+        if (isDefiniteBuyShippingRefusal(e)) {
+          await releaseLabelAttempt(id, attemptId)
+          log.warn({ err: e, shipmentId: id }, '[print-label] Buy Shipping rejected')
+          return reply.code(502).send({
+            error: `Amazon Buy Shipping: ${e?.message ?? String(e)}`,
+            code: 'BUY_SHIPPING_FAILED',
+          })
+        }
+        // No answer / timeout: Amazon may have bought the label. The claim stays (a retry is refused for 15 minutes);
+        // the reconcile job then raises a "check Seller Central" notice.
+        log.error({ err: e, shipmentId: id, attemptId }, '[print-label] Buy Shipping outcome unknown; claim kept')
+        void (await import('../audit-log.service.js')).auditLogService.write({
+          entityType: 'Shipment', entityId: id, action: 'label-purchase-unknown',
+          metadata: { attemptId, carrier: 'AMAZON_BUY_SHIPPING', error: String(e?.message ?? e).slice(0, 300) },
+        })
         return reply.code(502).send({
-          error: `Amazon Buy Shipping: ${e?.message ?? String(e)}`,
-          code: 'BUY_SHIPPING_FAILED',
+          error: 'Amazon Buy Shipping did not answer. The label may have been bought: check Seller Central before printing again.',
+          code: 'LABEL_STATE_UNKNOWN',
         })
       }
 
-      const updated = await prisma.shipment.update({
-        where: { id },
-        data: {
-          status: 'LABEL_PRINTED',
-          trackingNumber: purchased.trackingId,
-          // Amazon doesn't expose a public tracking URL for Buy
-          // Shipping pre-pickup; the tracking page on Seller Central
-          // requires auth. Leave trackingUrl null until carrier
-          // status returns a public deeplink.
-          trackingUrl: null,
-          // Buy Shipping returns base64 PDF, not a hosted URL. We
-          // store a data: URL so the existing print flow can stream
-          // it; CR.16 will move this to S3 with a presigned URL.
-          labelUrl: purchased.labelData
-            ? `data:application/pdf;base64,${purchased.labelData}`
-            : null,
-          serviceCode: purchased.shippingServiceId,
-          serviceName: purchased.carrierName,
-          // T8 (N2) — the real carrier, for the channel's tracking upload.
-          trackingCarrier: trackingCarrierFrom('buy-shipping', id, purchased.carrierName),
-          costCents: Math.round(purchased.rate.amount * 100),
-          currencyCode: purchased.rate.currencyCode,
-          labelPrintedAt: new Date(),
-          version: { increment: 1 },
-        },
+      const recorded = await recordLabel(id, attemptId, {
+        trackingNumber: purchased.trackingId,
+        // Amazon doesn't expose a public tracking URL for Buy
+        // Shipping pre-pickup; the tracking page on Seller Central
+        // requires auth. Leave trackingUrl null until carrier
+        // status returns a public deeplink.
+        trackingUrl: null,
+        // Buy Shipping returns base64 PDF, not a hosted URL. We
+        // store a data: URL so the existing print flow can stream
+        // it; CR.16 will move this to S3 with a presigned URL.
+        labelUrl: purchased.labelData
+          ? `data:application/pdf;base64,${purchased.labelData}`
+          : null,
+        serviceCode: purchased.shippingServiceId,
+        serviceName: purchased.carrierName,
+        // T8 (N2) — the real carrier, for the channel's tracking upload.
+        trackingCarrier: trackingCarrierFrom('buy-shipping', id, purchased.carrierName),
+        // T11 (N6) — Amazon's ShipmentId of the label, needed to void it.
+        carrierShipmentId: purchased.amazonShipmentId ?? null,
+        costCents: Math.round(purchased.rate.amount * 100),
+        currencyCode: purchased.rate.currencyCode,
+        labelPrintedAt: new Date(),
       })
+      if (!recorded.ok) {
+        log.error({ shipmentId: id, attemptId, amazonShipmentId: purchased.amazonShipmentId }, '[print-label] Buy Shipping label bought but the claim was lost; not recorded')
+        return reply.code(409).send(shipmentStateRefusal(shipment.status, 'LABEL_PRINTED', `A label was bought (Amazon shipment ${purchased.amazonShipmentId}) but the shipment changed meanwhile; check it in Seller Central.`))
+      }
+      const updated = recorded.row
 
       await prisma.trackingEvent.create({
         data: {
@@ -509,6 +551,11 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     // ID lets multi-warehouse operators ship from the right origin.
     const senderId = shipment.warehouse?.sendcloudSenderId ?? undefined
 
+    // T11 (G12) — claim the shipment and write the awaited audit row before the charge.
+    const claim = await claimLabelAttempt(id, 'SENDCLOUD', log)
+    if (!claim.ok) return reply.code(409).send(claim.refusal)
+    const attemptId = claim.attemptId
+
     const input = {
       ...addr,
       weight: weightKg.toFixed(3),
@@ -518,7 +565,9 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       shipment: serviceId ? { id: serviceId } : undefined,
       sender_address: senderId,
       parcel_items: parcelItems.length > 0 ? parcelItems : undefined,
-      external_reference: shipment.id,
+      // T11 — the attempt id: Sendcloud keeps external_reference unique, so this attempt makes one parcel at most, and
+      // the reconcile job finds it by this id after a lost answer.
+      external_reference: attemptId,
       request_label: true,
     }
 
@@ -526,34 +575,33 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     try {
       parcel = await sendcloud.createParcel(creds, input)
     } catch (e: any) {
-      if (e instanceof sendcloud.SendcloudError) {
+      if (isDefiniteSendcloudRefusal(e)) {
+        await releaseLabelAttempt(id, attemptId)
         log.warn({ err: e, shipmentId: id }, '[print-label] Sendcloud rejected')
         return reply.code(502).send({
           error: `Sendcloud: ${e.message}`,
           code: e.code,
         })
       }
-      throw e
+      // 5xx, no answer, timeout: Sendcloud may have made the parcel. The claim stays (a retry is refused for 15
+      // minutes); the reconcile job then looks the parcel up by the attempt id.
+      log.error({ err: e, shipmentId: id, attemptId }, '[print-label] Sendcloud outcome unknown; claim kept')
+      void (await import('../audit-log.service.js')).auditLogService.write({
+        entityType: 'Shipment', entityId: id, action: 'label-purchase-unknown',
+        metadata: { attemptId, carrier: 'SENDCLOUD', error: String(e?.message ?? e).slice(0, 300) },
+      })
+      return reply.code(502).send({
+        error: 'Sendcloud did not answer. The label may have been made; Nexus checks with Sendcloud within 25 minutes. Do not print again before then.',
+        code: 'LABEL_STATE_UNKNOWN',
+      })
     }
 
-    const labelUrl = parcel.label?.normal_printer?.[0] ?? null
-
-    const updated = await prisma.shipment.update({
-      where: { id },
-      data: {
-        status: 'LABEL_PRINTED',
-        sendcloudParcelId: String(parcel.id),
-        trackingNumber: parcel.tracking_number,
-        trackingUrl: parcel.tracking_url,
-        labelUrl,
-        serviceCode: parcel.shipment?.name ?? null,
-        serviceName: parcel.shipment?.name ?? null,
-        // T8 (N2) — the real carrier (Sendcloud's carrier.code, else its method name), for the tracking upload.
-        trackingCarrier: trackingCarrierFrom('sendcloud-label', id, parcel.carrier?.code, parcel.shipment?.name),
-        labelPrintedAt: new Date(),
-        version: { increment: 1 },
-      },
-    })
+    const recorded = await recordLabel(id, attemptId, sendcloudLabelData(id, parcel))
+    if (!recorded.ok) {
+      log.error({ shipmentId: id, attemptId, parcelId: parcel.id }, '[print-label] Sendcloud label made but the claim was lost; not recorded')
+      return reply.code(409).send(shipmentStateRefusal(shipment.status, 'LABEL_PRINTED', `A Sendcloud parcel was made (${parcel.id}) but the shipment changed meanwhile; check it in Sendcloud.`))
+    }
+    const updated = recorded.row
 
     // CR.3: bump Carrier.lastUsedAt so the marketplace UI's "active"
     // sort surfaces recently-used carriers first. Fire-and-forget;

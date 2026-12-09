@@ -58,6 +58,7 @@ import { runRetrySweep as runRefundRetry } from './refund-retry.job.js'
 import { runRefundDeadlineScan } from './refund-deadline-tracker.job.js'
 import { runReservationSweep } from './reservation-sweep.job.js'
 import { runLateShipmentFlagSweep } from './late-shipment-flag.job.js'
+import { runLabelPurchaseReconcile } from './label-purchase-reconcile.job.js'
 import { runTrackingPushbackSweep } from './tracking-pushback.job.js'
 import { runOutboundLateRiskSweep } from './outbound-late-risk.job.js'
 import { runCarrierServiceSync } from './carrier-service-sync.job.js'
@@ -218,6 +219,7 @@ export const CRON_REGISTRY: Record<string, () => Promise<unknown>> = {
   'late-shipment-flag': () => runLateShipmentFlagSweep(),
   'tracking-pushback': () => runTrackingPushbackSweep(),
   'outbound-late-risk': () => runOutboundLateRiskSweep(),
+  'label-purchase-reconcile': () => runLabelPurchaseReconcile(),
   'carrier-service-sync': () => runCarrierServiceSync(),
   'carrier-metrics': () => runCarrierMetricsSweep(),
   'pickup-dispatch': () => runPickupDispatchSweep(),
