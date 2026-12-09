@@ -190,6 +190,9 @@ import {
   InvalidTransitionError,
   NotFoundError,
   ReceiveConflictError,
+  TransferInboundRetiredError,
+  TRANSFER_MOVED_CODE,
+  TRANSFER_MOVED_MESSAGE,
 } from '../services/inbound.service.js'
 import {
   isCloudinaryConfigured,
@@ -3641,6 +3644,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         }>
       }
       if (!body.type) return reply.code(400).send({ error: 'type is required' })
+      // Stock breach #4: a TRANSFER inbound added at the destination and took nothing at a source. Transfers live in Stock.
+      if (body.type === 'TRANSFER') return reply.code(400).send({ error: TRANSFER_MOVED_MESSAGE, code: TRANSFER_MOVED_CODE })
       const items = Array.isArray(body.items) ? body.items : []
 
       const warehouseId = body.warehouseId ?? (await prisma.warehouse.findFirst({ where: { isDefault: true } }))?.id
@@ -3803,6 +3808,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       return updated
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
+      if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof ReceiveConflictError) {
         // The lines that still stood where the screen saw them were booked; other screens re-read too.
         publishInboundEvent({ type: 'inbound.received', shipmentId: (request.params as { id: string }).id, ts: Date.now() })
@@ -3906,6 +3912,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       return { ok: true, movement: mv }
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
+      if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[inbound/:id/items/:id/release-hold] failed')
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
