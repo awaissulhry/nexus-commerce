@@ -44,14 +44,23 @@
 
 /* The bulk sheet (Owner D15, 12-08, beats the boards): FULL WIDTH, exactly like the product studio's sheet — no space at
    the sides or above, at every width (measured on the studio at 1440 and 390 px: the sheet runs from the rail to the
-   window's edge, right under the band). A column that fills the height: the sheet scrolls inside its own box. */
+   window's edge, right under the band). Owner D16 (12-09): the page scrolls as one (in the app's `main`), so this column
+   grows with its content and never shrinks under it: the band above stays pinned for the whole scroll. */
 .sheet {
   display: flex;
-  flex: 1;
+  flex: 1 0 auto;
   flex-direction: column;
   min-width: 0;
-  min-height: 0;
   padding: 0;
+}
+
+/* The bulk sheet's band stays at the top of the app's scroll container while the page scrolls (Owner D16): the page's
+   head scrolls away under it, and the sheet docks right below it. Opaque, and above the page it covers. */
+.pinnedBand {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--nds-bg);
 }
 
 @media (max-width: 719px) {
