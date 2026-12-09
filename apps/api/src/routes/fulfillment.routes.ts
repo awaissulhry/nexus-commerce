@@ -1263,11 +1263,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // F1.9 — bulk-void-label. Sendcloud's voidParcel is per-parcel
-  // (no batch endpoint), so this serializes the carrier calls and
-  // returns per-row outcomes. DB writes happen one-at-a-time so a
-  // mid-batch carrier rejection doesn't roll back successfully-
-  // voided rows. Capped at 50 to keep tail latency bounded.
+  // F1.9 / T12 — bulk-void-label: one code path with the single void
+  // (voidShipmentLabel, every carrier on its own account), serialized,
+  // per-row outcomes. A mid-batch refusal does not roll back the rows
+  // already voided. Capped at 50 to keep tail latency bounded.
   fastify.post('/fulfillment/shipments/bulk-void-label', async (request, reply) => {
     try {
       const body = request.body as { shipmentIds?: string[] }
@@ -1278,38 +1277,18 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           error: 'Max 50 shipments per bulk-void (carrier API is per-parcel; large batches block the worker).',
         })
       }
+      const userId = request.authUser?.id ?? null
+      if (!userId) return reply.code(403).send({ error: 'A signed-in user is required to void a label.', code: 'forbidden' })
 
       const before = await prisma.shipment.findMany({
         where: { id: { in: ids } },
-        select: {
-          id: true,
-          status: true,
-          sendcloudParcelId: true,
-          weightGrams: true,
-          trackingNumber: true,
-        },
+        select: { id: true, status: true },
       })
-      const eligible = before.filter(
-        (s) => s.status === 'LABEL_PRINTED' && s.sendcloudParcelId,
-      )
+      const eligible = before.filter((s) => s.status === 'LABEL_PRINTED')
 
       if (eligible.length === 0) {
         return { voided: 0, failed: 0, skipped: ids.length, results: [] }
       }
-
-      const sendcloud = await import('../services/sendcloud/index.js')
-      let creds
-      try {
-        creds = await sendcloud.resolveCredentials()
-      } catch (e: any) {
-        if (e instanceof sendcloud.SendcloudError) {
-          return reply.code(e.status).send({ error: e.message, code: e.code })
-        }
-        throw e
-      }
-
-      const { publishOutboundEvent } = await import('../services/outbound-events.service.js')
-      const { auditLogService } = await import('../services/audit-log.service.js')
 
       const results: Array<{ id: string; ok: boolean; reason?: string }> = []
       let voided = 0
@@ -1317,62 +1296,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       for (const s of eligible) {
         try {
-          const result = await sendcloud.voidParcel(creds, Number(s.sendcloudParcelId))
-          if (result.ok === false) {
-            const reason = (result as { ok: false; reason: string }).reason
-            results.push({ id: s.id, ok: false, reason })
+          const answer = await voidShipmentLabel(s.id, fastify.log, { userId }, { bulk: true })
+          if (answer.ok) {
+            results.push({ id: s.id, ok: true })
+            voided += 1
+          } else {
+            const answerBody = answer.body as { reason?: string; error?: string } | null
+            results.push({ id: s.id, ok: false, reason: answerBody?.reason ?? answerBody?.error ?? `HTTP ${answer.status}` })
             failed += 1
-            void auditLogService.write({
-              entityType: 'Shipment',
-              entityId: s.id,
-              action: 'void-label-failed',
-              metadata: { reason, bulk: true },
-            })
-            continue
           }
-          const to = s.weightGrams ? 'PACKED' : 'DRAFT'
-          const moved = await moveShipment({
-            id: s.id,
-            from: s.status,
-            to,
-            where: { sendcloudParcelId: s.sendcloudParcelId },
-            data: {
-              sendcloudParcelId: null,
-              trackingNumber: null,
-              trackingUrl: null,
-              labelUrl: null,
-              labelPrintedAt: null,
-              serviceCode: null,
-              serviceName: null,
-              version: { increment: 1 },
-            },
-          })
-          if (!moved.ok) {
-            results.push({ id: s.id, ok: false, reason: moved.refusal.error })
-            failed += 1
-            continue
-          }
-          const updated = { status: to }
-          publishOutboundEvent({
-            type: 'shipment.updated',
-            shipmentId: s.id,
-            status: updated.status,
-            ts: Date.now(),
-          })
-          void auditLogService.write({
-            entityType: 'Shipment',
-            entityId: s.id,
-            action: 'void-label',
-            before: {
-              status: 'LABEL_PRINTED',
-              sendcloudParcelId: s.sendcloudParcelId,
-              trackingNumber: s.trackingNumber,
-            },
-            after: { status: updated.status },
-            metadata: { bulk: true },
-          })
-          results.push({ id: s.id, ok: true })
-          voided += 1
         } catch (e: any) {
           results.push({ id: s.id, ok: false, reason: e?.message ?? String(e) })
           failed += 1
@@ -2242,15 +2174,16 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // ── O.34: void label ────────────────────────────────────────────────
-  // POST /api/fulfillment/shipments/:id/void-label — cancels the
-  // Sendcloud parcel + resets the Shipment to PACKED so operator can
-  // re-pack / re-rate / re-print. Refused after the carrier has
-  // accepted the parcel (Sendcloud rejects with a clear reason).
+  // ── O.34 / T12: void label ──────────────────────────────────────────
+  // POST /api/fulfillment/shipments/:id/void-label — voids the label on
+  // the carrier and account that printed it (Sendcloud, Amazon Buy
+  // Shipping, MANUAL) + resets the Shipment to PACKED/DRAFT so the
+  // operator can re-pack / re-rate / re-print. The signed-in user is
+  // the audit actor (403 without one).
   fastify.post('/fulfillment/shipments/:id/void-label', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const answer = await voidShipmentLabel(id, fastify.log)
+      const answer = await voidShipmentLabel(id, fastify.log, { userId: request.authUser?.id ?? null })
       return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/void-label] failed')

@@ -6,7 +6,7 @@ const callAPI = vi.fn(async () => ({ ShippingServiceList: [] }))
 const getAmazonSpClient = vi.fn(async () => ({ callAPI }))
 vi.mock('../connection-resolver.service.js', () => ({ resolveConnection }))
 vi.mock('../../lib/amazon-sp-client.js', () => ({ getAmazonSpClient }))
-const { getEligibleShippingServices, createShipment } = await import('./buy-shipping.js')
+const { getEligibleShippingServices, createShipment, cancelBuyShippingShipment } = await import('./buy-shipping.js')
 
 const details: ShipmentRequestDetails = {
   amazonOrderId: '123-4567890-1234567',
@@ -38,6 +38,28 @@ describe('Buy Shipping account routing', () => {
   it('never falls back to another account when the order owner is disconnected', async () => {
     resolveConnection.mockRejectedValueOnce(new Error('Order owner is not active'))
     await expect(createShipment(details, 'offer')).rejects.toThrow('not active')
+    expect(getAmazonSpClient).not.toHaveBeenCalled()
+    expect(callAPI).not.toHaveBeenCalled()
+  })
+
+  // T12 (N6) — the void runs on the account that bought the label (resolved from the order, as the purchase), through
+  // the SP client (whose every call goes through the channel gateway), with Amazon's ShipmentId.
+  it('cancels with the account attributed to the order and the stored ShipmentId', async () => {
+    callAPI.mockResolvedValueOnce({} as never)
+    expect(await cancelBuyShippingShipment('TEST-AMZ-SHIP-1', details.amazonOrderId)).toEqual({ ok: true })
+    expect(resolveConnection).toHaveBeenCalledWith({ channel: 'AMAZON', channelOrderId: details.amazonOrderId })
+    expect(getAmazonSpClient).toHaveBeenCalledWith('order-owner-not-primary')
+    expect(callAPI).toHaveBeenCalledWith({ operation: 'cancelShipment', endpoint: 'merchantFulfillment', path: { shipmentId: 'TEST-AMZ-SHIP-1' } })
+  })
+
+  it('a cancel Amazon refuses is definite; no answer is not; a disconnected order owner never falls back', async () => {
+    callAPI.mockRejectedValueOnce(Object.assign(new Error('Shipment already picked up'), { statusCode: 400 }) as never)
+    expect(await cancelBuyShippingShipment('TEST-AMZ-SHIP-2', details.amazonOrderId)).toEqual({ ok: false, reason: 'Shipment already picked up', definite: true })
+    callAPI.mockRejectedValueOnce(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }) as never)
+    expect(await cancelBuyShippingShipment('TEST-AMZ-SHIP-3', details.amazonOrderId)).toMatchObject({ ok: false, definite: false })
+    vi.clearAllMocks()
+    resolveConnection.mockRejectedValueOnce(new Error('Order owner is not active'))
+    expect(await cancelBuyShippingShipment('TEST-AMZ-SHIP-4', details.amazonOrderId)).toMatchObject({ ok: false, reason: 'Order owner is not active' })
     expect(getAmazonSpClient).not.toHaveBeenCalled()
     expect(callAPI).not.toHaveBeenCalled()
   })
