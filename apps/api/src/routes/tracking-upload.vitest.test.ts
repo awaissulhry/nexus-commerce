@@ -75,6 +75,7 @@ describe('07 O9 — tracking uploads', () => {
       ids.woo = await shipment(await order('WOO', { channel: 'WOOCOMMERCE', fulfillmentMethod: null }), { carrierCode: 'MANUAL', trackingNumber: 'TEST-WOO-TRACK' })
       ids.earlyShipped = await shipment(await order('EARLY-SHIPPED'), { status: 'SHIPPED', shippedAt: new Date('2026-04-01T08:00:00Z'), carrierCode: 'SENDCLOUD', sendcloudParcelId: '515151', trackingNumber: 'TEST-SC-EARLY' })
       ids.firstTransit = await shipment(await order('FIRST-TRANSIT'), { carrierCode: 'SENDCLOUD', sendcloudParcelId: '616161', trackingNumber: 'TEST-SC-TRANSIT' })
+      ids.t4Scan = await shipment(await order('T4-SCAN'), { carrierCode: 'SENDCLOUD', sendcloudParcelId: '717171', trackingNumber: 'TEST-SC-T4' })
       ids.t8Amazon = await shipment(await order('T8-AMAZON', { channel: 'AMAZON' }), { carrierCode: 'MANUAL' })
       ids.t8Other = await shipment(await order('T8-OTHER', { channel: 'ETSY' }), { carrierCode: 'MANUAL' })
       ids.t8Legacy = await shipment(await order('T8-LEGACY'), { carrierCode: 'MANUAL' })
@@ -159,6 +160,17 @@ describe('07 O9 — tracking uploads', () => {
     expect((await call('PATCH', `/fulfillment/shipments/${ids.manual}/tracking`, { trackingNumber: 'X1' })).statusCode).toBe(400)
     expect((await call('PATCH', `/fulfillment/shipments/${ids.noTracking}/tracking`, { trackingNumber: '' })).statusCode).toBe(400)
     expect((await call('PATCH', '/fulfillment/shipments/test-shipment-none/tracking', { trackingNumber: 'X1' })).statusCode).toBe(404)
+  })
+
+  it('T4: the webhook keeps the newest scan on the shipment (lastTrackingCode / lastTrackingAt); an older replay leaves it', async () => {
+    const last = () => inside(() => database.client.shipment.findUniqueOrThrow({ where: { id: ids.t4Scan }, select: { lastTrackingCode: true, lastTrackingAt: true } }))
+    expect(await last()).toEqual({ lastTrackingCode: null, lastTrackingAt: null })
+    expect((await scanOf(717171, 80, 1775400000)).statusCode).toBe(200)
+    expect(await last()).toEqual({ lastTrackingCode: 'EXCEPTION', lastTrackingAt: new Date(1775400000 * 1000) })
+    expect((await scanOf(717171, 4, 1775300000)).statusCode).toBe(200)
+    expect(await last()).toEqual({ lastTrackingCode: 'EXCEPTION', lastTrackingAt: new Date(1775400000 * 1000) })
+    expect((await scanOf(717171, 11, 1775500000)).statusCode).toBe(200)
+    expect(await last()).toEqual({ lastTrackingCode: 'DELIVERED', lastTrackingAt: new Date(1775500000 * 1000) })
   })
 
   // ── T8 (N2, G9, G23) — the real carrier ─────────────────────────────────────────────────────────────────────
