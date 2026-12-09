@@ -230,6 +230,7 @@
     "PickupSchedule",
     "CarrierAccount",
     "Shipment",
+    "PickBatch",
     "TrackingEvent",
     "TrackingMessageLog",
     "ShipmentItem",

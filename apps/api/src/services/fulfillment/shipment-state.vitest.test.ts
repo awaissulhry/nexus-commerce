@@ -106,6 +106,16 @@ describe('moveShipment — the conditional write', () => {
     expect(updateMany).toHaveBeenCalledWith({ where: { id: 'test-shp-1', status: 'DRAFT' }, data: { pickedBy: 'tester', status: 'PICKED' } })
   })
 
+  it('B1 — a move to ON_HOLD or CANCELLED takes the shipment out of its pick batch; other moves leave it there', async () => {
+    const { client, updateMany } = fakeClient(1)
+    await moveShipment({ id: 'test-shp-4', from: 'DRAFT', to: 'ON_HOLD', data: { heldReason: 'test' }, client })
+    expect(updateMany).toHaveBeenLastCalledWith({ where: { id: 'test-shp-4', status: 'DRAFT' }, data: { heldReason: 'test', pickBatchId: null, status: 'ON_HOLD' } })
+    await moveShipment({ id: 'test-shp-4', from: 'READY_TO_PICK', to: 'CANCELLED', client })
+    expect(updateMany).toHaveBeenLastCalledWith({ where: { id: 'test-shp-4', status: 'READY_TO_PICK' }, data: { pickBatchId: null, status: 'CANCELLED' } })
+    await moveShipment({ id: 'test-shp-4', from: 'PICKED', to: 'PACKED', client })
+    expect(updateMany.mock.lastCall![0].data).not.toHaveProperty('pickBatchId')
+  })
+
   it('refuses an illegal move without writing', async () => {
     const { client, updateMany } = fakeClient(1)
     const result = await moveShipment({ id: 'test-shp-2', from: 'SHIPPED', to: 'PICKED', client })

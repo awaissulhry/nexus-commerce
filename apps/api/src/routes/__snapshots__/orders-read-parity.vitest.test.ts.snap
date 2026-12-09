@@ -188,6 +188,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "latestDeliveryDate": null,
   "fulfillmentLatency": null,
   "isPrime": true,
+  "shipBySource": null,
   "amazonMetadata": {
     "IsBusinessOrder": false
   },
@@ -316,6 +317,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "notes": null,
       "version": 1,
       "splitFromShipmentId": null,
+      "pickBatchId": null,
       "createdAt": "<clock>",
       "updatedAt": "<clock>",
       "deletedAt": null,
@@ -490,6 +492,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "latestDeliveryDate": null,
   "fulfillmentLatency": null,
   "isPrime": null,
+  "shipBySource": null,
   "amazonMetadata": null,
   "ebayMetadata": null,
   "shopifyMetadata": null,
@@ -603,6 +606,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "latestDeliveryDate": null,
   "fulfillmentLatency": null,
   "isPrime": null,
+  "shipBySource": null,
   "amazonMetadata": null,
   "ebayMetadata": null,
   "shopifyMetadata": null,

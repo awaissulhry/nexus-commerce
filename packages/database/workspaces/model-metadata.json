@@ -3393,6 +3393,12 @@
           "relationFromFields": []
         },
         {
+          "name": "pickBatches",
+          "kind": "object",
+          "type": "PickBatch",
+          "relationFromFields": []
+        },
+        {
           "name": "inboundShipments",
           "kind": "object",
           "type": "InboundShipment",
@@ -4153,6 +4159,15 @@
           "relationFromFields": []
         },
         {
+          "name": "pickBatch",
+          "kind": "object",
+          "type": "PickBatch",
+          "relationFromFields": [
+            "pickBatchId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
           "name": "trackingEvents",
           "kind": "object",
           "type": "TrackingEvent",
@@ -4162,6 +4177,25 @@
           "name": "trackingMessageLogs",
           "kind": "object",
           "type": "TrackingMessageLog",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "PickBatch",
+      "fields": [
+        {
+          "name": "warehouse",
+          "kind": "object",
+          "type": "Warehouse",
+          "relationFromFields": [
+            "warehouseId"
+          ]
+        },
+        {
+          "name": "shipments",
+          "kind": "object",
+          "type": "Shipment",
           "relationFromFields": []
         }
       ]

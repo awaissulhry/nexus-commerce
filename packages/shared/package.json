@@ -238,6 +238,10 @@
       "types": "./dist/tracking-carriers.d.ts",
       "import": "./dist/tracking-carriers.js"
     },
+    "./pick-batch": {
+      "types": "./dist/pick-batch.d.ts",
+      "import": "./dist/pick-batch.js"
+    },
     "./channel-label": {
       "types": "./dist/channel-label.d.ts",
       "import": "./dist/channel-label.js"

@@ -940,6 +940,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
   "notes": null,
   "version": 1,
   "splitFromShipmentId": null,
+  "pickBatchId": null,
   "createdAt": "<clock>",
   "updatedAt": "<clock>",
   "deletedAt": null,
