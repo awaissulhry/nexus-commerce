@@ -46,6 +46,7 @@ import { loadPagePoolSources, loadPoolSources, pooledStockRisk, summarizePoolSou
 import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
 import { isStockStatus, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
 import { readStockKpis } from '../services/stock/stock-kpis.service.js'
+import { inTransitForRows } from '../services/stock/stock-transfer.service.js'
 import { listLayers, recomputeWac } from '../services/cost-layers.service.js'
 import {
   computeYearEndValuation,
@@ -327,6 +328,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // Shared stock step 5 — the pool a product sells from, beside its own numbers (never added to
       // them). A parent row sums its pooled variations.
       const { sources: poolSources, childrenOf } = await loadPagePoolSources(prisma, pageProductIds, parentProductIds)
+      // W2-7 — units a Stock transfer shipped and nobody received yet; its own number (plan §2), never added to the
+      // row's on hand / available. A parent sums its variations.
+      const inTransit = await inTransitForRows(prisma, pageProductIds)
 
       return {
         items: products.map((p) => {
@@ -372,6 +376,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             totalStock:     buckets.own.onHand,
             totalReserved:  buckets.own.reserved,
             totalAvailable: buckets.own.available,
+            inTransit: inTransit.get(p.id) ?? 0,
             fba: buckets.fba,
             mirror: buckets.mirror,
             fbaStock: fbaQty,
@@ -2416,6 +2421,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       let succeeded = 0
       let failed = 0
       const errors: Array<{ productId: string; fromLocationId: string; error: string }> = []
+      // W2-5 — each item is its own move (its own transaction, as before), so each writes its own RECEIVED transfer.
+      const transfers: Array<{ productId: string; fromLocationId: string; transferId: string }> = []
       for (const it of body.items) {
         const qty = Number(it.quantity)
         if (!it.productId || !it.fromLocationId || !Number.isFinite(qty) || qty <= 0) {
@@ -2438,7 +2445,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           continue
         }
         try {
-          await transferStock({
+          const moved = await transferStock({
             productId: it.productId,
             fromLocationId: it.fromLocationId,
             toLocationId: body.toLocationId,
@@ -2446,6 +2453,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             notes: it.notes,
             actor: 'bulk-transfer',
           })
+          transfers.push({ productId: it.productId, fromLocationId: it.fromLocationId, transferId: moved.transferId })
           succeeded++
         } catch (err: any) {
           failed++
@@ -2456,7 +2464,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           })
         }
       }
-      return { succeeded, failed, errors, requested: body.items.length }
+      return { succeeded, failed, errors, requested: body.items.length, transfers }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/bulk-transfer] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })

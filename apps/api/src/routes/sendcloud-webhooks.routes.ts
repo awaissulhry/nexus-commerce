@@ -36,6 +36,10 @@ import { publishOutboundEvent } from '../services/outbound-events.service.js'
 import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
 import { resolveTrackingCarrierKey } from '@nexus/shared/tracking-carriers'
 import { canTransition, moveShipment } from '../services/fulfillment/shipment-state.js'
+import { shipShipment } from '../services/fulfillment/ship-shipment.service.js'
+
+/** K5 — the statuses that say a parcel left; the first scan into one of them is the shipment's "shipped". */
+const LEFT_BY_SCAN: readonly string[] = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED']
 
 // ── Sendcloud parcel-status code → our normalized TrackingEvent code ──
 // Subset; full list at https://api.sendcloud.dev. Anything not in the
@@ -318,20 +322,34 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
         if (parcel.tracking_url && !shipment.trackingUrl) {
           updateData.trackingUrl = parcel.tracking_url
         }
-        // Conditional: only if no other writer moved the shipment since it was read.
-        const moved = await moveShipment({ id: shipment.id, from: shipment.status, to: newStatus, data: updateData })
-        if (!moved.ok) {
-          request.log.warn({ shipmentId: shipment.id, refusal: moved.refusal }, '[sendcloud-webhook] status move refused')
-          return { ok: true, statusSkipped: true }
+        if (LEFT_BY_SCAN.includes(newStatus) && !LEFT_BY_SCAN.includes(shipment.status)) {
+          // K5 (G4) — the first scan that says the parcel left goes through the one writer of "shipped"
+          // (ship-shipment.service.ts): the state table, Order.shippedAt, the event, and with NEXUS_SHIP_TAKES_STOCK
+          // the order's held stock. A scan is a physical fact: recorded even for a cancelled order.
+          const { shippedAt: _set, version: _v, ...scanData } = updateData
+          const shipped = await shipShipment({ id: shipment.id, source: 'carrier-scan', to: newStatus as 'SHIPPED' | 'IN_TRANSIT' | 'DELIVERED', occurredAt, data: scanData })
+          if (shipped.outcome !== 'shipped') {
+            // Another writer moved it since it was read (as a refused conditional move before K5).
+            request.log.warn({ shipmentId: shipment.id, outcome: shipped.outcome }, '[sendcloud-webhook] status move refused')
+            return { ok: true, statusSkipped: true }
+          }
+          statusNow = newStatus
+        } else {
+          // Conditional: only if no other writer moved the shipment since it was read.
+          const moved = await moveShipment({ id: shipment.id, from: shipment.status, to: newStatus, data: updateData })
+          if (!moved.ok) {
+            request.log.warn({ shipmentId: shipment.id, refusal: moved.refusal }, '[sendcloud-webhook] status move refused')
+            return { ok: true, statusSkipped: true }
+          }
+          statusNow = newStatus
+          // O.32: push the status transition.
+          publishOutboundEvent({
+            type: 'shipment.updated',
+            shipmentId: shipment.id,
+            status: newStatus,
+            ts: Date.now(),
+          })
         }
-        statusNow = newStatus
-        // O.32: push the status transition.
-        publishOutboundEvent({
-          type: 'shipment.updated',
-          shipmentId: shipment.id,
-          status: newStatus,
-          ts: Date.now(),
-        })
 
         // O.4: project shipment terminal timestamps onto the parent
         // Order so audit / list views aren't dependent on a Shipment
@@ -340,13 +358,8 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
         // populated the field — for split-package orders, Order.
         // shippedAt = first ship-out (the SLA milestone). Same shape
         // for delivery: first DELIVERED scan owns the timestamp.
+        // (The first ship-out's Order.shippedAt is set by ship-shipment.service.ts, K5.)
         if (shipment.order) {
-          if (newStatus === 'SHIPPED') {
-            await prisma.order.updateMany({
-              where: { id: shipment.order.id, shippedAt: null },
-              data: { shippedAt: occurredAt },
-            })
-          }
           if (newStatus === 'DELIVERED') {
             // RRL.4 — stamp source=CARRIER_WEBHOOK. This is a REAL delivery
             // confirmation (a carrier "delivered" scan), so it must be marked

@@ -69,7 +69,7 @@ describe('a well-formed paid receipt', () => {
       transactionId: '9001', listingId: '1234', etsyProductId: '5678', sku: 'WALLET-BRN', title: 'Leather wallet',
       quantity: 2, unitPrice: { decimal: '19.99', cents: 1999n, amount: 1999, divisor: 100, currencyCode: 'EUR' },
       lineTotal: '39.98', shippingCost: { decimal: '5.00', cents: 500n, amount: 500, divisor: 100, currencyCode: 'EUR' },
-      paidAt: 1_758_000_100, shippedAt: null, isDigital: false, stockEligible: true,
+      paidAt: 1_758_000_100, shippedAt: null, expectedShipDate: null, isDigital: false, stockEligible: true,
     }])
   })
 
@@ -157,6 +157,15 @@ describe('a real Etsy receipt (discussion #1356)', () => {
     })
     expect(r.grandTotal.decimal).toBe('21.27')
     expect(r.lines.map((line) => [line.transactionId, line.unitPrice.decimal, line.lineTotal])).toEqual([['1000000001', '7.00', '7.00'], ['1000000002', '6.50', '6.50']])
+  })
+
+  it('T13: keeps each transaction\'s expected_ship_date; an unreadable one is null, never a refusal', () => {
+    const binding = { shopId: SHOP, sellerUserId: SELLER, expectedReceiptId: String(REAL_RECEIPT_ID) }
+    expect(receiptOf(realReceipt(), binding).lines.map((line) => line.expectedShipDate)).toEqual([1728489600, 1728489600])
+    const odd = realReceipt()
+    odd.transactions[0].expected_ship_date = 'soon'
+    delete odd.transactions[1].expected_ship_date
+    expect(receiptOf(odd, binding).lines.map((line) => line.expectedShipDate)).toEqual([null, null])
   })
 
   it('is refused when bound to another seller (the binding still holds on a real shape)', () => {

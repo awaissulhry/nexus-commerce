@@ -123,3 +123,34 @@ export async function moveShipment<Row = any>(args: {
   const row = client.shipment.findUnique ? await client.shipment.findUnique({ where: { id } }) : null
   return { ok: true, row: row as Row }
 }
+
+/**
+ * Outbound T2 (S2, G13) — the bin takes only a shipment that never got a label: no label file, no Sendcloud parcel,
+ * no carrier shipment id, no label purchase in flight (labelAttemptId), and a status before a label (or CANCELLED).
+ * A labelled one is voided first; a parcel that moves is never binned. Hard delete applies the same rule.
+ */
+export const BINNABLE_STATUSES = [...UNLABELLED_STATUSES, 'CANCELLED'] as const
+
+export type BinRefusalReason = 'LABELLED' | 'LABEL_IN_PROGRESS' | 'STATUS'
+
+export function binRefusalReason(shipment: {
+  status: string
+  labelUrl?: string | null
+  sendcloudParcelId?: string | null
+  carrierShipmentId?: string | null
+  labelAttemptId?: string | null
+}): BinRefusalReason | null {
+  if (shipment.labelUrl || shipment.sendcloudParcelId || shipment.carrierShipmentId) return 'LABELLED'
+  if (shipment.labelAttemptId) return 'LABEL_IN_PROGRESS'
+  if (!(BINNABLE_STATUSES as readonly string[]).includes(shipment.status)) return 'STATUS'
+  return null
+}
+
+/** The same rule as a where clause, for the conditional write (a label bought in between makes the count fall short). */
+export const BINNABLE_WHERE = {
+  labelUrl: null,
+  sendcloudParcelId: null,
+  carrierShipmentId: null,
+  labelAttemptId: null,
+  status: { in: [...BINNABLE_STATUSES] },
+}

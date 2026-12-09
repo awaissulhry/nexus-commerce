@@ -1,3 +1,12 @@
+## An area page's frame, with the sheet dock (Stock UI PR 0) — 2026-12-09
+
+- **`AreaFrame`** (`kind="page" | "sheet"`, `subheader`): the area's band, then the page — moved from Bulk operations'
+  frame with the same markup and CSS (`.nds-area-frame`, `-content`, `-sheet`, `-band`; root `[data-area-frame]`). `sheet`
+  pins the band at the top of the app's scroll container and docks the DS sheet under it. App-free: the app passes the
+  subheader (its `chrome` and plain-click navigation come from the web's `useAreaChrome` / `useAreaNavigate`).
+- **`useSheetDock(band, enabled)`** (the band's measured bottom) and pure **`sheetDockStyle(dock)`** (stamps
+  `--nds-grid-sheet-dock`). Bulk operations renders `AreaFrame`; its screens are unchanged. Catalog: AreaFrame example.
+
 ## ⌘Z puts a reset back (Bulk operations BULK-1d) — 2026-12-09
 
 - **`useSheetUndo().operation.recordReset`** (`SheetOperation`, `SheetResetRecord`): a reset made inside the undo's

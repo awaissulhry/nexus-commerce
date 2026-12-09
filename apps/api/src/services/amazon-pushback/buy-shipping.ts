@@ -218,14 +218,18 @@ export async function createShipment(
 }
 
 /**
- * Cancel a previously-purchased Buy Shipping shipment. Only works
- * before carrier pickup; afterwards Amazon rejects with a clear error.
+ * Cancel a previously-purchased Buy Shipping shipment (Merchant Fulfillment v0 cancelShipment). Only works before
+ * carrier pickup; afterwards Amazon rejects with a clear error.
+ *
+ * T12 (N6) — on the seller account that bought it: the account is resolved from the Amazon order id exactly as
+ * createShipment resolved it, never the business's default account. The call goes through the channel gateway (the
+ * SP client routes every call there). `definite: false` = no answer / timeout / 5xx: Amazon may have cancelled it.
  */
-export async function cancelBuyShippingShipment(amazonShipmentId: string):
-  Promise<{ ok: true } | { ok: false; reason: string }> {
+export async function cancelBuyShippingShipment(amazonShipmentId: string, amazonOrderId: string):
+  Promise<{ ok: true } | { ok: false; reason: string; definite: boolean }> {
   if (!isReal()) return { ok: true }
   try {
-    const sp = await getSpClient()
+    const sp = await getSpClient(amazonOrderId)
     await sp.callAPI({
       operation: 'cancelShipment',
       endpoint: 'merchantFulfillment',
@@ -233,7 +237,8 @@ export async function cancelBuyShippingShipment(amazonShipmentId: string):
     })
     return { ok: true }
   } catch (err: any) {
-    return { ok: false, reason: err?.message ?? String(err) }
+    const { isDefiniteBuyShippingRefusal } = await import('../fulfillment/label-attempt.js')
+    return { ok: false, reason: err?.message ?? String(err), definite: isDefiniteBuyShippingRefusal(err) }
   }
 }
 

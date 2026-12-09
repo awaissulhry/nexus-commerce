@@ -1,6 +1,7 @@
 import prisma from '../../db.js'
 import { loadPoolSources, unitsForState } from '../stock-pool/pool-sources.js'
 import { stockStateOf } from './stock-status.js'
+import { inTransitTotals } from './stock-transfer.service.js'
 
 /**
  * The KPI strip of the stock page (GET /api/stock/kpis). Product-level counts ("how many SKUs are in trouble"),
@@ -28,10 +29,11 @@ export async function readStockKpis() {
     states[stockStateOf(unitsForState(p.id, p.totalStock, pools), p.lowStockThreshold)]++
   }
 
-  const [own, fba, activeLocations] = await Promise.all([
+  const [own, fba, activeLocations, inTransit] = await Promise.all([
     prisma.stockLevel.aggregate({ where: { location: { type: 'WAREHOUSE' } }, _sum: { reserved: true, available: true } }),
     prisma.stockLevel.aggregate({ where: { location: { type: 'AMAZON_FBA' } }, _sum: { quantity: true, available: true } }),
     prisma.stockLocation.count({ where: { isActive: true } }),
+    inTransitTotals(prisma),
   ])
 
   return {
@@ -42,6 +44,10 @@ export async function readStockKpis() {
     /** Amazon's number at FBA: shown apart, never added to the own numbers above. */
     fbaOnHand: fba._sum.quantity ?? 0,
     fbaAvailable: fba._sum.available ?? 0,
+    /** W2-7 — units on open Stock transfers (shipped, not received): its own number, never in the units above. */
+    inTransitUnits: inTransit.units,
+    /** Open transfers carrying them. */
+    inTransitTransfers: inTransit.transfers,
     stockouts: states.OUT_OF_STOCK,
     critical: states.CRITICAL,
     low: states.LOW,

@@ -66,7 +66,7 @@ export async function runCarrierMetricsSweep(): Promise<{
       try {
         const since = new Date(Date.now() - windowDays * 86400000)
         const shipments = await prisma.shipment.findMany({
-          where: { carrierCode: carrier.code as any, createdAt: { gte: since } },
+          where: { carrierCode: carrier.code as any, createdAt: { gte: since }, deletedAt: null },
           select: {
             costCents: true,
             shippedAt: true,

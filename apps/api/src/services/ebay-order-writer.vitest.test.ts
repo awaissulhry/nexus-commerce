@@ -27,6 +27,13 @@ describe('normalizeEbayOrder', () => {
     expect(normalizeEbayOrder(order({ orderFulfillmentStatus: 'FULFILLED' })).status).toBe('DELIVERED')
   })
 
+  it('T13: eBay\'s own ship-by is the earliest line\'s lineItemFulfillmentInstructions.shipByDate; none → null', () => {
+    const lines = [line({ lineItemFulfillmentInstructions: { shipByDate: '2026-09-26T21:59:59.000Z' } }), line({ lineItemId: '10002', lineItemFulfillmentInstructions: { shipByDate: '2026-09-25T21:59:59.000Z' } })]
+    expect(normalizeEbayOrder(order({ lineItems: lines })).channelShipByDate).toEqual(new Date('2026-09-25T21:59:59.000Z'))
+    expect(normalizeEbayOrder(order()).channelShipByDate).toBeNull()
+    expect(normalizeEbayOrder(order({ lineItems: [line({ lineItemFulfillmentInstructions: { shipByDate: 'soon' } })] })).channelShipByDate).toBeNull()
+  })
+
   it.each([undefined, '', ' 12-3', '12-3 ', '12\u00003', 12345, 'x'.repeat(1025)])('refuses order id %j', orderId => {
     expect(reason(order({ orderId }))).toBe('order_id')
   })
