@@ -48,7 +48,6 @@ export function reachUnits(changes: readonly SheetCellChange[], rows: readonly S
   return [...units.values()]
 }
 
-/** The error words of a refused answer (CASCADE_PART_TOO_BIG, LIVE_PUSH_CAP, a 4xx), else null. */
 /** The channel view's coordinate, as its save names it. */
 export interface ChannelCoord { channel: string; market: string; accountId?: string | null; locale?: string | null }
 
@@ -77,6 +76,7 @@ export function channelReachUnits(changes: readonly SheetCellChange[], rows: rea
   return [...units.values()]
 }
 
+/** The error words of a refused answer (CASCADE_PART_TOO_BIG, LIVE_PUSH_CAP, a 4xx), else null. */
 const errorOf = (body: unknown): string | null => {
   const error = (body as { error?: unknown } | null)?.error
   return typeof error === 'string' && error.trim() ? error : null
