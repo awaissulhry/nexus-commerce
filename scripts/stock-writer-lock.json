@@ -11,11 +11,6 @@
       "lock": true,
       "why": "reserveStockInTx, releaseReservation and consumeReservation: each locks the product before reading the level."
     },
-    "apps/api/src/services/stock-import.service.ts": {
-      "writes": 2,
-      "lock": true,
-      "why": "Bulk import chunk: applyProducts locks the chunk's products, then plans and writes in the same transaction."
-    },
     "apps/api/src/routes/stock.routes.ts": {
       "writes": 2,
       "lock": false,

@@ -1,7 +1,7 @@
 import { WorkspaceCache } from '../lib/workspace-cache.js'
 import { createOutboundRow, createOutboundRows } from './outbound-rows.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
-import { isStillDraftListing, sellingPaused } from '@nexus/shared/push-lock'
+import { sellingPaused } from '@nexus/shared/push-lock'
 /**
  * Stock Import Service — IM.1
  *
@@ -24,7 +24,7 @@ import { isStillDraftListing, sellingPaused } from '@nexus/shared/push-lock'
  *   SET    — set absolute quantity
  *
  * Targets:
- *   WAREHOUSE — update StockLevel (calls applyStockMovement)
+ *   WAREHOUSE — every quantity through the one stock writer, applyStockMovementInTx (Stock breach #16)
  *   CHANNEL   — update ChannelListing.quantityOverride for FBM listings
  *   BOTH      — warehouse + channel
  */
@@ -32,18 +32,16 @@ import { isStillDraftListing, sellingPaused } from '@nexus/shared/push-lock'
 import { randomUUID } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
-import { resolveListingFulfillmentMethod, resolveCascadePushMethod } from './stock-movement.service.js'
-import { QUANTITY_PUSH_CHANNELS, resolveIntendedQuantity, resolveMembershipIntended, syncLedgerOf } from './sync-control-core.js'
-import { loadSyncLedgers } from './stock-pool/sync-ledgers.js'
-import { loadChannelPolicies, policyFor } from './sync-control-policy.service.js'
+import {
+  afterStockMovementCommit,
+  applyStockMovementInTx,
+  protectedLocationRefusal,
+  resolveListingFulfillmentMethod,
+  type StockMovementTxResult,
+} from './stock-movement.service.js'
 import { coalescePendingQuantityRows } from './sync-coalesce.js'
-import { computeAvailableToPublish } from './available-to-publish.service.js'
-import { buildSharedFanoutRows, type SharedMembershipRow } from './ebay-shared-fanout.service.js'
-import { handleMovementStockoutTransition } from './stockout-detector.service.js'
-import { productReadCacheService } from './product-read-cache.service.js'
 import { announceListingValues } from './listing-values-events.js'
 import { lockProductStock } from './stock-lock.js'
-import { keepCasesInTx } from './stock/stock-cases.service.js'
 import { outboundSyncQueue, addJobSafely } from '../lib/queue.js'
 import { withOutboundPriority } from './sync-priority.js'
 import { logger } from '../utils/logger.js'
@@ -76,6 +74,9 @@ export interface ImportRow {
    *  FBM. FBA always skipped. */
   follow?: string
   buffer?: number
+  /** Stock breach #16 — optional unit cost (business currency, e.g. 12.50). A row that ADDS units and carries one
+   *  creates a cost layer at that cost through the stock writer's own layer path; without it no layer is made. */
+  unitCost?: number
 }
 
 /** SC.4 — pure: normalize a follow-cell value; null = empty, undefined = invalid. */
@@ -391,6 +392,8 @@ export async function previewImport(opts: {
   })
   if (!location) throw new Error(`Location ${locationCode} not found`)
   if (location.type === 'AMAZON_FBA') throw new Error('FBA locations are read-only')
+  // Breach #16 — preview = apply: the stock writer's guard refuses a manual change at a Shopify location.
+  const warehouseRefusal = target !== 'CHANNEL' ? protectedLocationRefusal('MANUAL_ADJUSTMENT', location.id, location.type)?.message ?? null : null
 
   const resolved = await resolveRows(rows)
 
@@ -472,7 +475,10 @@ export async function previewImport(opts: {
     const currentWarehouseQty = sl?.quantity ?? (r.productId ? 0 : null)
 
     let wouldBeWarehouseQty: number | null = null
-    if (baseWarehouseQty !== null && r.productId && target !== 'CHANNEL') {
+    if (warehouseRefusal && r.productId && !error) {
+      error = warehouseRefusal
+      errorCount++
+    } else if (baseWarehouseQty !== null && r.productId && target !== 'CHANNEL') {
       wouldBeWarehouseQty = mode === 'SET' ? r.quantity : baseWarehouseQty + r.quantity
       if (wouldBeWarehouseQty < 0) {
         error = `Would go negative (${baseWarehouseQty} + ${r.quantity} = ${wouldBeWarehouseQty})`
@@ -629,16 +635,22 @@ export async function ensureDraftImportJob(opts: {
 // (quantityBefore/balanceAfter per row), SET-as-delta vs live base, ADJUST
 // cumulative with the same negative-guard error text, channel clamp at 0,
 // pinOverride, ENDED exclusion, coalesce-before-insert, hold windows and
-// payload shapes. Deliberate improvements: BOTH-target listings are written
-// ONCE (the explicit channel value wins — the old engine wrote them twice
-// and the second write won), and only the FINAL queue row per listing is
-// inserted (the old engine inserted N and cancelled N−1 via coalesce).
+// payload shapes. The explicit channel value wins on BOTH-target listings.
+//
+// Stock breach #16 (2026-12-09) — ONE write engine. Every warehouse quantity
+// this import writes goes through applyStockMovementInTx, one movement per
+// row, inside the chunk's transaction (the chunk boundaries are unchanged).
+// So the import publishes inventory.stock_changed, recomputes
+// Product.totalStock, cascades the listings (and the shared-SKU fan-out),
+// keeps sealed cases, and is refused at an AMAZON_FBA or SHOPIFY_LOCATION
+// location by the writer's own guard (protectedLocationRefusal — each row
+// says why). A row that adds units and carries a unit cost creates a cost
+// layer through the writer's layer path. The import keeps no StockLevel,
+// Product.totalStock or cascade code of its own.
 
-// Mirrors stock-movement.service DEFAULT_HOLD_MS for cascade-sourced rows.
-const CASCADE_HOLD_MS = 30 * 1000
-// The cascade queues a quantity row for QUANTITY_PUSH_CHANNELS (sync-control-core.ts), the one set every producer
-// shares. Channels the explicit CHANNEL/BOTH writer targets (parity with IM.2) — Etsy is deliberately NOT one of
-// them yet (Owner, 2026-10-01): an import names Etsy only through the cascade.
+// The writer's cascade queues a quantity row for QUANTITY_PUSH_CHANNELS (sync-control-core.ts), the one set every
+// producer shares. Channels the explicit CHANNEL/BOTH writer targets (parity with IM.2) — Etsy is deliberately NOT one
+// of them yet (Owner, 2026-10-01): an import names Etsy only through the cascade.
 const EXPLICIT_CHANNELS = new Set(['AMAZON', 'EBAY', 'SHOPIFY'])
 
 export interface ApplyProgress {
@@ -662,13 +674,13 @@ interface PlannedMovement {
   quantityBefore: number
   balanceAfter: number
   notes: string
+  /** Breach #16 — a receive row's unit cost in cents: the writer makes a cost layer at it. */
+  unitCostCents?: number
 }
 
+/** An explicit CHANNEL/BOTH quantity row (source STOCK_IMPORT). Cascade rows are the writer's own. */
 interface PlannedQueueRow {
   id: string
-  /** IMPORT rows enqueue with source STOCK_IMPORT; CASCADE rows (incl.
-   *  shared-SKU fanout) with source STOCK_MOVEMENT — parity with IM.2. */
-  kind: 'IMPORT' | 'CASCADE'
   productId: string
   data: Prisma.OutboundSyncQueueCreateManyInput
 }
@@ -678,16 +690,16 @@ interface ProductPlan {
   sku: string
   rowSlots: RowSlot[]
   movements: PlannedMovement[]
-  stockLevelId: string | null
   baseQty: number
-  reserved: number
   /** Effective warehouse qty as the movement chain advances (= final qty). */
   finalQty: number
+  /** Product.totalStock after this chunk's movements (read back from the writer's recompute). */
   newTotalStock: number | null
-  cascadeWrites: Array<{ listingId: string; masterQuantity: number; quantity: number }>
-  snapshotWrites: Array<{ listingId: string; masterQuantity: number }>
-  explicitWrites: Array<{ listingId: string; quantity: number; masterQuantity: number | null }>
+  /** BOTH folds the post-import totalStock into the explicit write; CHANNEL-only never touches masterQuantity. */
+  explicitWrites: Array<{ listingId: string; quantity: number; withMasterQuantity: boolean }>
   queueRows: PlannedQueueRow[]
+  /** What the writer returned for each movement, in order — for the post-commit pass. */
+  movementResults: StockMovementTxResult[]
 }
 
 export interface ApplyImportOptions {
@@ -845,9 +857,13 @@ async function executeApplyImport(args: {
   const wantsWarehouse = target !== 'CHANNEL'
   const wantsChannel = target !== 'WAREHOUSE'
 
-  // SC.1b — channel policies once per apply run. The hold window is fixed at apply start.
-  const scPoliciesImport = await loadChannelPolicies()
+  // The hold window is fixed at apply start.
   const holdUntil = new Date(Date.now() + IMPORT_HOLD_MS)
+
+  // Breach #16 — the stock writer's own guard, asked once for the import's location (one location per import). A
+  // warehouse row at an AMAZON_FBA or SHOPIFY_LOCATION location is refused with this reason; the writer would refuse it
+  // too (it re-checks every movement), so the guard is the writer's, not a second copy.
+  const warehouseRefusal = wantsWarehouse ? protectedLocationRefusal('MANUAL_ADJUSTMENT', location.id, location.type)?.message ?? null : null
 
   // AE.1 — applicable row slots per product, in file order.
   const slotsByProduct = new Map<string, RowSlot[]>()
@@ -877,23 +893,18 @@ async function executeApplyImport(args: {
     }
 
     // ── Batched pre-reads (fixed query count regardless of row count) ───────────
-    const [locLevels, allLevels, productMeta, allListings, memberships] = await Promise.all([
+    const [locLevels, allLevels, productMeta, allListings] = await Promise.all([
       wantsWarehouse && chunkProductIds.length > 0
         ? db.stockLevel.findMany({
             where: { locationId: location.id, productId: { in: chunkProductIds }, variationId: null },
-            select: { id: true, productId: true, quantity: true, reserved: true },
+            select: { id: true, productId: true, quantity: true },
           })
         : [],
-      // IM.3.3 — loaded for CHANNEL targets too: the explicit writer needs the
-      // per-product FBA bucket to resolve (and exclude) FBA-backed listings.
-      chunkProductIds.length > 0
+      // IM.3.3 — the explicit writer needs the per-product FBA bucket to resolve (and exclude) FBA-backed listings.
+      wantsChannel && chunkProductIds.length > 0
         ? db.stockLevel.findMany({
-            where: { productId: { in: chunkProductIds } },
-            select: {
-              id: true, productId: true, locationId: true, variationId: true,
-              quantity: true, available: true,
-              location: { select: { type: true, code: true, syncRoutes: true, isActive: true } },
-            },
+            where: { productId: { in: chunkProductIds }, location: { type: 'AMAZON_FBA' } },
+            select: { productId: true, quantity: true },
           })
         : [],
       chunkProductIds.length > 0
@@ -913,46 +924,21 @@ async function executeApplyImport(args: {
             },
           })
         : [],
-      wantsWarehouse && chunkProductIds.length > 0
-        ? db.sharedListingMembership.findMany({
-            where: { productId: { in: chunkProductIds }, status: 'ACTIVE' },
-            select: { sku: true, itemId: true, marketplace: true, productId: true, lastQtyPushed: true, followPool: true, stockBuffer: true, pinnedQuantity: true, channelConnectionId: true },
-          })
-        : [],
     ])
 
     const locLevelByProduct = new Map(locLevels.map((l) => [l.productId, l] as const))
     const metaByProduct = new Map(productMeta.map((p) => [p.id, p] as const))
-    const levelsByProduct = new Map<string, typeof allLevels>()
-    for (const lvl of allLevels) {
-      const arr = levelsByProduct.get(lvl.productId)
-      if (arr) arr.push(lvl)
-      else levelsByProduct.set(lvl.productId, [lvl])
-    }
     const listingsByProduct = new Map<string, typeof allListings>()
     for (const cl of allListings) {
       const arr = listingsByProduct.get(cl.productId)
       if (arr) arr.push(cl)
       else listingsByProduct.set(cl.productId, [cl])
     }
-    const membershipsByProduct = new Map<string, typeof memberships>()
-    for (const m of memberships) {
-      if (!m.productId) continue
-      const arr = membershipsByProduct.get(m.productId)
-      if (arr) arr.push(m)
-      else membershipsByProduct.set(m.productId, [m])
-    }
-    // Shared stock — which of the chunk's products sell from another business's pool (their listings
-    // follow the pool, whatever this import does to this business's own rows), and which left one
-    // (an uncounted own stock then means 0). Read in the chunk's transaction, under its lock.
-    const stockSources = await loadSyncLedgers(db, chunkProductIds)
     // IM.3.3 — per-product FBA bucket for listing-method resolution in the
     // explicit channel path (cascade computes its own inline, unchanged).
     const fbaBucketByProduct = new Map<string, number>()
     for (const lvl of allLevels) {
-      if (lvl.location?.type === 'AMAZON_FBA') {
-        fbaBucketByProduct.set(lvl.productId, (fbaBucketByProduct.get(lvl.productId) ?? 0) + lvl.quantity)
-      }
+      fbaBucketByProduct.set(lvl.productId, (fbaBucketByProduct.get(lvl.productId) ?? 0) + lvl.quantity)
     }
 
     // ── Plan: per-product movement chains + channel arithmetic (in memory) ──────
@@ -966,15 +952,12 @@ async function executeApplyImport(args: {
           sku: metaByProduct.get(productId)?.sku ?? '?',
           rowSlots: [],
           movements: [],
-          stockLevelId: lvl?.id ?? null,
           baseQty: lvl?.quantity ?? 0,
-          reserved: lvl?.reserved ?? 0,
           finalQty: lvl?.quantity ?? 0,
           newTotalStock: null,
-          cascadeWrites: [],
-          snapshotWrites: [],
           explicitWrites: [],
           queueRows: [],
+          movementResults: [],
         }
         plans.set(productId, plan)
       }
@@ -1010,6 +993,16 @@ async function executeApplyImport(args: {
 
       // ── Warehouse chain (dup-SKU rows stay sequentially correct) ──
       if (wantsWarehouse) {
+        // Breach #16 — the writer's own guard: a manual change never lands on an FBA or Shopify location.
+        if (warehouseRefusal) {
+          slot.error = warehouseRefusal
+          continue
+        }
+        const unitCostCents = row.unitCost === undefined || row.unitCost === null ? undefined : Math.round(Number(row.unitCost) * 100)
+        if (unitCostCents !== undefined && !(Number.isFinite(unitCostCents) && unitCostCents >= 0)) {
+          slot.error = `Unit cost must be a number of 0 or more (got ${row.unitCost})`
+          continue
+        }
         if (mode === 'SET') {
           const delta = row.quantity - plan.finalQty
           if (row.quantity < 0) {
@@ -1025,6 +1018,7 @@ async function executeApplyImport(args: {
               quantityBefore: plan.finalQty,
               balanceAfter: row.quantity,
               notes: row.notes ?? `[SET ${row.quantity}] ${row.raw}`,
+              ...(delta > 0 && unitCostCents !== undefined ? { unitCostCents } : {}),
             })
             plan.finalQty = row.quantity
           }
@@ -1043,6 +1037,7 @@ async function executeApplyImport(args: {
             quantityBefore: plan.finalQty,
             balanceAfter: next,
             notes: row.notes ?? `[ADJUST ${row.quantity > 0 ? '+' : ''}${row.quantity}] ${row.raw}`,
+            ...(row.quantity > 0 && unitCostCents !== undefined ? { unitCostCents } : {}),
           })
           plan.finalQty = next
           slot.warehouseApplied = true
@@ -1083,194 +1078,15 @@ async function executeApplyImport(args: {
       }
     }
 
-    // Per-product explicit-listing id set (the cascade must not double-write
-    // these — the explicit channel value wins, exactly like the old engine's
-    // channel block overwriting the cascade's value).
-    const explicitIdsByProduct = new Map<string, Set<string>>()
-    for (const [listingId, t] of explicitTargets) {
-      const set = explicitIdsByProduct.get(t.plan.productId) ?? new Set<string>()
-      set.add(listingId)
-      explicitIdsByProduct.set(t.plan.productId, set)
-    }
-
-
-
-    // ── Plan: ONE cascade per product at FINAL state ────────────────────────────
-    for (const plan of plans.values()) {
-      if (!wantsWarehouse || plan.movements.length === 0) continue
-      const { productId } = plan
-      const meta = metaByProduct.get(productId)
-      const explicitIds = explicitIdsByProduct.get(productId) ?? new Set<string>()
-
-      // Recompute totalStock + pools in memory, substituting this import's
-      // final qty for the import-location row (recomputeProductTotalStock /
-      // cascadeQuantityToListings parity: WAREHOUSE-only pool, FBA bucket).
-      let total = 0
-      let warehouseAvailable = 0
-      let fbaBucket = 0
-      // SC.1b — routed-ledger rows (import-substituted) for the derivation core.
-      const scLedger: { locationCode: string; available: number; syncRoutes: string[] }[] = []
-      let sawImportRow = false
-      for (const lvl of levelsByProduct.get(productId) ?? []) {
-        const isImportRow = lvl.locationId === location.id && lvl.variationId === null
-        if (isImportRow) sawImportRow = true
-        const qty = isImportRow ? plan.finalQty : lvl.quantity
-        const avail = isImportRow ? plan.finalQty - plan.reserved : lvl.available
-        if (lvl.location?.type === 'WAREHOUSE') {
-          total += qty
-          warehouseAvailable += avail
-          // Step 2 — a switched-off warehouse feeds no listing (loadSyncLedgers' rule).
-          if ((lvl.location as { isActive?: boolean | null }).isActive !== false) {
-            scLedger.push({
-              locationCode: (lvl.location as { code?: string })?.code ?? '?',
-              available: avail,
-              syncRoutes: (lvl.location as { syncRoutes?: string[] })?.syncRoutes ?? [],
-            })
-          }
-        } else if (lvl.location?.type === 'AMAZON_FBA') {
-          fbaBucket += lvl.quantity
-        }
-      }
-      if (!sawImportRow && location.type === 'WAREHOUSE') {
-        // Level row doesn't exist yet — the chunk write will create it.
-        total += plan.finalQty
-        warehouseAvailable += plan.finalQty
-        if (location.isActive !== false) {
-          scLedger.push({
-            locationCode: location.code ?? '?',
-            available: plan.finalQty,
-            syncRoutes: location.syncRoutes ?? [],
-          })
-        }
-      }
-      plan.newTotalStock = total
-      const netChange = plan.finalQty - plan.baseQty
-      // Shared stock — a pooled product's listings follow the pool (door 1), not the rows this import
-      // wrote; any other product follows this import's final rows, exactly as before.
-      const source = stockSources.get(productId)
-      const pooledSource = source?.source.kind === 'pool' ? source : undefined
-      // Step 2 — the business's "Sells from" lists ride on the planned ledger as on the loader's own ledger.
-      const listingLedger = pooledSource ? pooledSource.ledger : syncLedgerOf(scLedger, { marketSources: source?.ledger.marketSources })
-      const uncountedIsZero = source?.uncountedIsZero ?? false
-      const snapshotTotal = pooledSource ? pooledSource.quantity : total
-
-      for (const listing of listingsByProduct.get(productId) ?? []) {
-        if (explicitIds.has(listing.id)) continue // explicit value wins (BOTH)
-        // AS.5 — cascade parity: same dispatch-guard-aligned resolver as
-        // cascadeQuantityToListings (FBA-signal veto for AMAZON listings).
-        const method = resolveCascadePushMethod({
-          listingFulfillmentMethod: listing.fulfillmentMethod,
-          channel: listing.channel,
-          fbaBucket,
-          productFulfillmentMethod: meta?.fulfillmentMethod ?? null,
-        })
-        // SC.1b — the derivation core is the quantity authority here too
-        // (routing + pause + policy + pin + FBA precedence, import-substituted
-        // ledger). PAUSED/UNCOUNTED/PINNED/FBA → no cascade write from import.
-        const scRes = resolveIntendedQuantity({
-          channel: listing.channel,
-          marketplace: listing.marketplace,
-          isFba: method === 'FBA',
-          offerClosed: !!(listing as { offerClosedAt?: Date | null }).offerClosedAt,
-          followMasterQuantity: listing.followMasterQuantity,
-          // Cascade parity: a still-draft is held like a paused listing, as in cascadeQuantityToListings.
-          syncPaused: ((listing as { syncPaused?: boolean }).syncPaused ?? false) || isStillDraftListing(listing),
-          pinnedQuantity: listing.quantity,
-          stockBuffer: listing.stockBuffer ?? 0,
-          sourceLocationCodes: pooledSource ? [] : (listing as { sourceLocationCodes?: string[] }).sourceLocationCodes ?? [],
-          channelPolicy: policyFor(scPoliciesImport, listing.channel, listing.marketplace, (listing as { channelConnectionId?: string | null }).channelConnectionId),
-          ledger: listingLedger,
-          uncountedIsZero,
-        })
-        const newListingQty = scRes.kind === 'FOLLOW' ? scRes.quantity : null
-        if (newListingQty != null && newListingQty !== listing.quantity) {
-          plan.cascadeWrites.push({ listingId: listing.id, masterQuantity: snapshotTotal, quantity: newListingQty })
-          if (QUANTITY_PUSH_CHANNELS.has(listing.channel)) {
-            plan.queueRows.push({
-              id: randomUUID(),
-              kind: 'CASCADE',
-              productId,
-              data: {
-                productId,
-                channelListingId: listing.id,
-                targetChannel: listing.channel as any,
-                targetRegion: listing.region,
-                syncStatus: 'PENDING' as any,
-                syncType: 'QUANTITY_UPDATE',
-                holdUntil,
-                externalListingId: listing.externalListingId,
-                maxRetries: 3,
-                payload: {
-                  source: 'STOCK_MOVEMENT',
-                  productId,
-                  channel: listing.channel,
-                  marketplace: listing.marketplace,
-                  quantity: newListingQty,
-                  oldQuantity: listing.quantity,
-                  masterQuantity: snapshotTotal,
-                  stockBuffer: listing.stockBuffer ?? 0,
-                  reason: 'MANUAL_ADJUSTMENT',
-                  change: netChange,
-                  referenceType: 'BulkImport',
-                  referenceId: jobId,
-                },
-              },
-            })
-          }
-        } else if (listing.masterQuantity !== snapshotTotal) {
-          plan.snapshotWrites.push({ listingId: listing.id, masterQuantity: snapshotTotal })
-        }
-      }
-
-      // Shared-SKU eBay fan-out — once per product at the final pool value (the
-      // per-row engine enqueued one batch per row; the dispatcher's no-op guard
-      // made the extras harmless but wasteful).
-      const shared = membershipsByProduct.get(productId) ?? []
-      if (shared.length > 0) {
-        // SC.1b — per-membership derivation (followPool / routing / buffer /
-        // policy); non-FOLLOW members never fan out from imports either.
-        const scQty = new Map<string, number>()
-        const scEligible = shared.filter((m) => {
-          const r = resolveMembershipIntended({
-            marketplace: (m as { marketplace: string }).marketplace,
-            followPool: (m as { followPool?: boolean }).followPool ?? true,
-            pinnedQuantity: (m as { pinnedQuantity?: number | null }).pinnedQuantity ?? null,
-            stockBuffer: (m as { stockBuffer?: number }).stockBuffer ?? 0,
-            channelPolicy: policyFor(scPoliciesImport, 'EBAY', (m as { marketplace: string }).marketplace, (m as { channelConnectionId?: string | null }).channelConnectionId),
-            ledger: listingLedger,
-            uncountedIsZero,
-          })
-          // A fixed number (shared stock step 3) is sent until the variant shows it; then it is a no-op.
-          if (r.kind === 'PINNED' && r.quantity != null) {
-            scQty.set(`${(m as { itemId: string }).itemId} ${(m as { sku: string }).sku}`, r.quantity)
-            return true
-          }
-          if (r.kind !== 'FOLLOW') return false
-          scQty.set(`${(m as { itemId: string }).itemId} ${(m as { sku: string }).sku}`, r.quantity)
-          return true
-        })
-        for (const fanoutRow of buildSharedFanoutRows(scEligible as Array<SharedMembershipRow & { lastQtyPushed: number | null }>, (m) => scQty.get(`${m.itemId} ${m.sku}`) ?? 0, holdUntil)) {
-          plan.queueRows.push({
-            id: randomUUID(),
-            kind: 'CASCADE',
-            productId,
-            data: { ...fanoutRow, payload: fanoutRow.payload as unknown as Prisma.InputJsonValue } as Prisma.OutboundSyncQueueCreateManyInput,
-          })
-        }
-      }
-    }
-
     // ── Plan: explicit CHANNEL/BOTH writes — final effective value per listing ──
     for (const [listingId, t] of explicitTargets) {
       const finalQty = listingEffectiveQty.get(listingId)
       if (finalQty === undefined) continue
-      // BOTH folds the cascade's masterQuantity snapshot into the explicit
+      // BOTH folds the post-import totalStock (masterQuantity) into the explicit
       // write; CHANNEL-only never touches masterQuantity (parity with IM.2).
-      const masterQuantity = target === 'BOTH' ? t.plan.newTotalStock : null
-      t.plan.explicitWrites.push({ listingId, quantity: finalQty, masterQuantity })
+      t.plan.explicitWrites.push({ listingId, quantity: finalQty, withMasterQuantity: target === 'BOTH' })
       t.plan.queueRows.push({
         id: randomUUID(),
-        kind: 'IMPORT',
         productId: t.plan.productId,
         data: {
           productId: t.plan.productId,
@@ -1313,98 +1129,34 @@ async function executeApplyImport(args: {
   const CHUNK_PRODUCTS = Math.max(1, Math.min(200, Number(process.env.NEXUS_IMPORT_CHUNK_PRODUCTS) || 50))
 
   const writeChunk = async (tx: Prisma.TransactionClient, chunk: ProductPlan[]) => {
-    // 1. StockLevel — set-based update for existing rows, createMany for new
-    const slUpdates = chunk.filter((p) => p.movements.length > 0 && p.stockLevelId)
-    if (slUpdates.length > 0) {
-      const ids = slUpdates.map((p) => p.stockLevelId as string)
-      const qtys = slUpdates.map((p) => p.finalQty)
-      await tx.$executeRaw`
-        UPDATE "StockLevel" AS sl
-        SET quantity = u.qty,
-            available = u.qty - sl.reserved,
-            "lastSyncedAt" = now(),
-            "lastUpdatedAt" = now()
-        FROM (SELECT unnest(${ids}::text[]) AS id, unnest(${qtys}::int[]) AS qty) AS u
-        WHERE sl.id = u.id`
-      // Step 3 cases — a sheet that lowered units opens sealed cases (loose first, then a case: the clamp); one that
-      // raised them changes no count. Under the chunk's product lock (applyProducts). New levels have no case row.
-      await keepCasesInTx(tx, slUpdates.map((p) => ({ stockLevelId: p.stockLevelId as string, quantityAfter: p.finalQty })))
-    }
-    const slCreates = chunk.filter((p) => p.movements.length > 0 && !p.stockLevelId)
-    if (slCreates.length > 0) {
-      await tx.stockLevel.createMany({
-        data: slCreates.map((p) => ({
+    // 1. Breach #16 — every warehouse quantity through the one stock writer, one movement per row, in file order:
+    //    level (and sealed cases), audit row, Product.totalStock, cost layer for a receive with a unit cost, the
+    //    cascade to the listings (and the shared-SKU fan-out) and inventory.stock_changed — all in this transaction.
+    for (const plan of chunk) {
+      plan.movementResults = []
+      for (const m of plan.movements) {
+        plan.movementResults.push(await applyStockMovementInTx(tx, {
+          productId: plan.productId,
           locationId: location.id,
-          productId: p.productId,
-          variationId: null,
-          quantity: p.finalQty,
-          reserved: 0,
-          available: p.finalQty,
-          syncStatus: 'SYNCED',
-          lastSyncedAt: new Date(),
-        })),
-      })
+          change: m.change,
+          reason: 'MANUAL_ADJUSTMENT',
+          referenceType: 'BulkImport',
+          referenceId: jobId,
+          notes: m.notes,
+          actor: 'bulk-import',
+          ...(m.unitCostCents !== undefined ? { receiveLayerUnitCostCents: m.unitCostCents } : {}),
+        }))
+      }
+    }
+    const moved = chunk.filter((p) => p.movements.length > 0)
+    if (moved.length > 0) {
+      const totals = await tx.product.findMany({ where: { id: { in: moved.map((p) => p.productId) } }, select: { id: true, totalStock: true } })
+      const totalById = new Map(totals.map((t) => [t.id, t.totalStock] as const))
+      for (const plan of moved) plan.newTotalStock = totalById.get(plan.productId) ?? null
     }
 
-    // 2. StockMovement audit rows — one per applied row, chain preserved
-    const movementRows = chunk.flatMap((p) =>
-      p.movements.map((m) => ({
-        productId: p.productId,
-        variationId: null,
-        warehouseId: null,
-        locationId: location.id,
-        change: m.change,
-        balanceAfter: m.balanceAfter,
-        quantityBefore: m.quantityBefore,
-        reason: 'MANUAL_ADJUSTMENT' as const,
-        referenceType: 'BulkImport',
-        referenceId: jobId,
-        notes: m.notes,
-        actor: 'bulk-import',
-      })),
-    )
-    if (movementRows.length > 0) await tx.stockMovement.createMany({ data: movementRows })
-
-    // 3. Product.totalStock (recomputed in memory — WAREHOUSE-only sum)
-    const totals = chunk.filter((p) => p.movements.length > 0 && p.newTotalStock != null)
-    if (totals.length > 0) {
-      const ids = totals.map((p) => p.productId)
-      const values = totals.map((p) => p.newTotalStock as number)
-      await tx.$executeRaw`
-        UPDATE "Product" AS p
-        SET "totalStock" = u.total, "updatedAt" = now()
-        FROM (SELECT unnest(${ids}::text[]) AS id, unnest(${values}::int[]) AS total) AS u
-        WHERE p.id = u.id`
-    }
-
-    // 4. ChannelListing writes — cascade / snapshot-only / explicit
-    const cascades = chunk.flatMap((p) => p.cascadeWrites)
-    if (cascades.length > 0) {
-      const ids = cascades.map((c) => c.listingId)
-      const mqs = cascades.map((c) => c.masterQuantity)
-      const qtys = cascades.map((c) => c.quantity)
-      await tx.$executeRaw`
-        UPDATE "ChannelListing" AS cl
-        SET "masterQuantity" = u.mq,
-            quantity = u.qty,
-            "lastSyncStatus" = 'PENDING',
-            "lastSyncedAt" = NULL,
-            version = cl.version + 1,
-            "updatedAt" = now()
-        FROM (SELECT unnest(${ids}::text[]) AS id, unnest(${mqs}::int[]) AS mq, unnest(${qtys}::int[]) AS qty) AS u
-        WHERE cl.id = u.id`
-    }
-    const snapshots = chunk.flatMap((p) => p.snapshotWrites)
-    if (snapshots.length > 0) {
-      const ids = snapshots.map((s) => s.listingId)
-      const mqs = snapshots.map((s) => s.masterQuantity)
-      await tx.$executeRaw`
-        UPDATE "ChannelListing" AS cl
-        SET "masterQuantity" = u.mq, "updatedAt" = now()
-        FROM (SELECT unnest(${ids}::text[]) AS id, unnest(${mqs}::int[]) AS mq) AS u
-        WHERE cl.id = u.id`
-    }
-    const explicits = chunk.flatMap((p) => p.explicitWrites)
+    // 2. ChannelListing — the explicit CHANNEL/BOTH value, written after the writer's cascade so it wins.
+    const explicits = chunk.flatMap((p) => p.explicitWrites.map((e) => ({ ...e, masterQuantity: e.withMasterQuantity ? p.newTotalStock : null })))
     if (explicits.length > 0) {
       const ids = explicits.map((e) => e.listingId)
       const qtys = explicits.map((e) => e.quantity)
@@ -1436,8 +1188,8 @@ async function executeApplyImport(args: {
       }
     }
 
-    // 5. Coalesce superseded PENDING quantity pushes, then insert fresh rows.
-    // Queue-row ids are pre-generated so no read-back query is needed.
+    // 3. Coalesce superseded PENDING quantity pushes (the cascade's row for an explicit listing too), then insert
+    // the explicit rows. Queue-row ids are pre-generated so no read-back query is needed.
     const queueRows = chunk.flatMap((p) => p.queueRows)
     const coalesceIds = queueRows
       .map((q) => q.data.channelListingId)
@@ -1552,28 +1304,35 @@ async function executeApplyImport(args: {
     }
   }
 
-  // ── After: BullMQ enqueue (bounded + circuit-broken adds; DB rows stay
+  // ── After: the writer's post-commit pass, ONCE per product (Breach #16). Its cascade queue rows get their BullMQ
+  // push (the grace hold of a manual change), the stockout check sees the product's first → last available (a
+  // momentary mid-file dip opens no phantom stockout), the shared-stock worker is woken, the read cache refreshed. ──
+  const written = committedPlans.filter((p) => !failedProducts.has(p.productId))
+  for (const plan of written) {
+    const results = plan.movementResults
+    if (results.length === 0) continue
+    const first = results[0]
+    const last = results[results.length - 1]
+    await afterStockMovementCommit({ productId: plan.productId, reason: 'MANUAL_ADJUSTMENT' }, {
+      movement: last.movement,
+      cascade: { ...last.cascade, queuedSyncIds: [...new Set(results.flatMap((r) => r.cascade.queuedSyncIds))] },
+      stockout: { resolvedLocationId: last.stockout.resolvedLocationId, prevAvailable: first.stockout.prevAvailable, nextAvailable: last.stockout.nextAvailable },
+    })
+  }
+
+  // ── After: BullMQ enqueue of the explicit CHANNEL/BOTH rows (bounded + circuit-broken adds; DB rows stay
   // PENDING for the drain cron when Redis is down — work is never lost) ──────
-  const enqueueable = committedPlans
-    .filter((p) => !failedProducts.has(p.productId))
-    .flatMap((p) => p.queueRows)
+  const enqueueable = written.flatMap((p) => p.queueRows)
   const ENQUEUE_BATCH = 25
   for (let i = 0; i < enqueueable.length; i += ENQUEUE_BATCH) {
     await Promise.all(
       enqueueable.slice(i, i + ENQUEUE_BATCH).map((q) =>
-        q.kind === 'IMPORT'
-          ? addJobSafely(
-              outboundSyncQueue,
-              'sync-job',
-              { queueId: q.id, productId: q.productId, syncType: 'QUANTITY_UPDATE', source: 'STOCK_IMPORT' },
-              withOutboundPriority({ delay: IMPORT_HOLD_MS, jobId: q.id }, 'QUANTITY_UPDATE'),
-            )
-          : addJobSafely(
-              outboundSyncQueue,
-              'sync-job',
-              { queueId: q.id, productId: q.productId, syncType: 'QUANTITY_UPDATE', source: 'STOCK_MOVEMENT', reason: 'MANUAL_ADJUSTMENT' },
-              withOutboundPriority({ delay: CASCADE_HOLD_MS, jobId: q.id }, 'QUANTITY_UPDATE', 'MANUAL_ADJUSTMENT'),
-            ),
+        addJobSafely(
+          outboundSyncQueue,
+          'sync-job',
+          { queueId: q.id, productId: q.productId, syncType: 'QUANTITY_UPDATE', source: 'STOCK_IMPORT' },
+          withOutboundPriority({ delay: IMPORT_HOLD_MS, jobId: q.id }, 'QUANTITY_UPDATE'),
+        ),
       ),
     )
   }
@@ -1581,54 +1340,10 @@ async function executeApplyImport(args: {
   // ── After: 1.8 (2026-10-13) — the listings the import wrote moved their version (each write bumps it): open screens
   // are told, so an open Matrix re-reads them instead of writing over them on its old read. ─────────────────────────
   {
-    const written = committedPlans.filter((p) => !failedProducts.has(p.productId))
-    const followed = written.flatMap((p) => p.cascadeWrites.map((w) => w.listingId))
+    const followed = [...new Set(written.flatMap((p) => p.movementResults.flatMap((r) => r.cascade.cascadedListingIds)))]
     const explicit = written.flatMap((p) => p.explicitWrites.map((w) => w.listingId))
     if (followed.length) announceListingValues(followed, ['quantity'], 'stock-import')
     if (explicit.length) announceListingValues(explicit, pinOverride ? ['quantityMode', 'quantity'] : ['quantity'], 'stock-import')
-  }
-
-  // ── After: stockout transitions — once per product (initial → final
-  // available); a momentary mid-file dip no longer opens a phantom stockout.
-  for (const plan of committedPlans) {
-    if (failedProducts.has(plan.productId) || plan.movements.length === 0) continue
-    try {
-      await handleMovementStockoutTransition({
-        productId: plan.productId,
-        sku: plan.sku,
-        locationId: location.id,
-        prevAvailable: plan.baseQty - plan.reserved,
-        nextAvailable: plan.finalQty - plan.reserved,
-      })
-    } catch (err) {
-      logger.warn('stock-import: stockout hook failed', {
-        productId: plan.productId,
-        err: err instanceof Error ? err.message : String(err),
-      })
-    }
-  }
-
-  // ── After: read-cache refresh — once per product, bounded concurrency,
-  // fire-and-forget (ES.4 parity: the reconcile cron heals any miss). ────────
-  const refreshIds = committedPlans
-    .filter((p) => !failedProducts.has(p.productId) && p.movements.length > 0)
-    .map((p) => p.productId)
-  if (refreshIds.length > 0) {
-    void (async () => {
-      const pending = [...refreshIds]
-      await Promise.all(
-        Array.from({ length: Math.min(4, pending.length) }, async () => {
-          for (let id = pending.shift(); id !== undefined; id = pending.shift()) {
-            await productReadCacheService.refresh(id).catch((err) =>
-              logger.warn('stock-import: read-cache refresh failed (reconcile cron will heal)', {
-                productId: id,
-                err: err instanceof Error ? err.message : String(err),
-              }),
-            )
-          }
-        }),
-      )
-    })()
   }
 
   // ── Finalize ────────────────────────────────────────────────────────────────
