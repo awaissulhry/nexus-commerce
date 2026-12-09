@@ -690,12 +690,6 @@ export const ENTRIES: Entry[] = [
   RW(F.pimManage, F.pimManage, pfx('/api/value-map')),
   RW(F.pimManage, F.pimManage, pfx('/api/mapping-propagation')),
   RW(F.pimManage, F.pimManage, pfx('/api/field-links')),
-  // `/api/catalog-matrix` must precede `/api/catalog` for the same first-match
-  // reason as the products-ai case below. Both currently resolve to the same
-  // pair, so nothing is mis-permissioned TODAY — but the shadowed rule is dead
-  // code that would silently fail to apply the moment either side's permissions
-  // diverge. Found by the order-sensitivity test, not by reading.
-  RW(F.productsView, F.productsEdit, pfx('/api/catalog-matrix')),
   RW(F.productsView, F.productsEdit, pfx('/api/catalog')),
   RW(F.productsView, F.productsEdit, pfx('/api/matrix')),
   // ⚠ ORDER-SENSITIVE. `pfx` is `startsWith` and `permissionForRoute` is
