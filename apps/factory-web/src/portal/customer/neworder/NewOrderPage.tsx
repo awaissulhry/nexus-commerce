@@ -1068,7 +1068,8 @@ function NewOrderContainer() {
     if (!current || current.request.status !== 'DRAFT') return
     port.read(current.request.id)
       .then((next) => {
-        if (next.request.version === recordRef.current?.request.version) return
+        // owr-s1-r5-fix: a read that left before this page's own save and came back after it holds an OLDER version — it changes nothing.
+        if (next.request.version <= (recordRef.current?.request.version ?? -1)) return
         if (dirty) setStale(true)
         else {
           apply(next)

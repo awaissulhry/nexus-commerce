@@ -13,7 +13,7 @@ import type { CoordinateKey } from '../contract'
 import { tierDraft, type TierDraft } from '../businessPricing'
 import type {
   BulkAdjustUnit, BulkChoiceOption, BulkEditSource, BulkFieldId, BulkFieldSpec, BulkGroup, BulkInitial, BulkInput, BulkInputKind,
-  BulkLine, BulkMarketOption, BulkModeId, BulkModeSpec, BulkNotice, BulkPreview, BulkRequest,
+  BulkLine, BulkMarketOption, BulkModeId, BulkModeSpec, BulkNotice, BulkPreview, BulkRequest, BulkRoundId,
 } from './types'
 
 /** The preview is asked again this long after the last change. */
@@ -41,10 +41,12 @@ export interface BulkRaw {
   tierType: BusinessTierType
   /** B2B tiers: the quantity discounts as typed, in order (`key` keeps a row while rows are added and removed). */
   tiers: readonly TierDraft[]
+  /** "Then round to" (a mode with `rounds` only): `none` = no rounding. */
+  round: BulkRoundId
 }
 export const EMPTY_RAW: BulkRaw = Object.freeze({
   text: '', unit: 'percent', choice: '', start: '', end: '', codes: Object.freeze([]) as readonly string[],
-  tierType: 'percent', tiers: Object.freeze([]) as readonly TierDraft[],
+  tierType: 'percent', tiers: Object.freeze([]) as readonly TierDraft[], round: 'none',
 })
 
 // ── Dates ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -212,6 +214,34 @@ function readTiers(raw: BulkRaw): ParseResult {
   return problem ? fail('invalid', problem) : ok({ tiers })
 }
 
+/** "Then round to": the words of each choice and the sentence it adds to the mode's hint (Bulk operations, BULK-1). */
+export const ROUND_WORDS: Readonly<Record<BulkRoundId, { label: string; hint: string }>> = {
+  none: { label: 'No rounding', hint: '' },
+  '99': { label: '.99', hint: 'Rounded to the nearest price ending in .99.' },
+  '90': { label: '.90', hint: 'Rounded to the nearest price ending in .90.' },
+  whole: { label: 'Whole', hint: 'Rounded to the nearest whole amount.' },
+}
+/** Every rounding choice, `none` first: what a source lists on a price mode that offers the step. */
+export const ROUNDS: readonly BulkRoundId[] = ['none', '99', '90', 'whole']
+
+/** The mode's hint, then the rounding's sentence when one is chosen and the mode offers it. */
+export function hintWithRound(mode: Pick<BulkModeSpec, 'hint'> & Partial<Pick<BulkModeSpec, 'rounds'>> | null | undefined, round: BulkRoundId): string {
+  if (!mode) return ''
+  const extra = round !== 'none' && mode.rounds?.includes(round) ? ROUND_WORDS[round].hint : ''
+  return extra ? `${mode.hint} ${extra}` : mode.hint
+}
+
+/** The longest text a `text` entry takes (Brand: `Product.brand` has no tighter limit the page knows of). */
+export const TEXT_MAX = 200
+
+/** A short text: trimmed, not empty, at most `TEXT_MAX` characters. */
+function readText(raw: string): ParseResult {
+  const t = raw.trim()
+  if (t === '') return fail('empty', 'Enter a value.')
+  if (t.length > TEXT_MAX) return fail('invalid', `Use at most ${TEXT_MAX} characters.`)
+  return ok({ text: t })
+}
+
 /** The sign a mode gives an `adjust` entry: Lower takes it down, everything else up. */
 export const adjustSign = (mode: BulkModeId | null | undefined): 1 | -1 => (mode === 'lower' ? -1 : 1)
 
@@ -220,6 +250,8 @@ export interface ParseOptions {
   choices?: readonly BulkChoiceOption[]
   /** The mode: Lower is the minus sign of an `adjust` entry. */
   mode?: BulkModeId | null
+  /** The mode's "Then round to" choices (`BulkModeSpec.rounds`): a rounding chosen among them goes with the input. */
+  rounds?: readonly BulkRoundId[]
 }
 
 /**
@@ -232,9 +264,18 @@ export interface ParseOptions {
  *   locations  at least one warehouse ticked (as `codes`, in sale order)
  *   percent    0 to 99, up to 2 decimals, no sign (as `percent`)
  *   tiers      1 to 5 quantity discounts of the shape Amazon takes (as `tiers`)
+ *   text       trimmed, not empty, at most `TEXT_MAX` characters (as `text`)
  *   none · handoff  always read (nothing to enter)
+ * A read entry of a mode that offers "Then round to" carries the rounding chosen (`round`, never `none`).
  */
 export function parseInput(kind: BulkInputKind, raw: BulkRaw, opts: ParseOptions = {}): ParseResult {
+  const parsed = readEntry(kind, raw, opts)
+  const round = raw.round ?? 'none'
+  if (!parsed.input || round === 'none' || !opts.rounds?.includes(round)) return parsed
+  return { ...parsed, input: { ...parsed.input, round } }
+}
+
+function readEntry(kind: BulkInputKind, raw: BulkRaw, opts: ParseOptions): ParseResult {
   switch (kind) {
     case 'none': case 'handoff': return ok({})
     case 'money': return readMoney(raw.text, 'Enter a price.')
@@ -249,10 +290,11 @@ export function parseInput(kind: BulkInputKind, raw: BulkRaw, opts: ParseOptions
     case 'locations': return raw.codes.length === 0 ? fail('empty', 'Tick at least one warehouse.') : ok({ codes: [...raw.codes] })
     case 'percent': return readPercent(raw.text)
     case 'tiers': return readTiers(raw)
+    case 'text': return readText(raw.text)
   }
 }
 
-type ModeShape = Pick<BulkModeSpec, 'input' | 'units'>
+type ModeShape = Pick<BulkModeSpec, 'input' | 'units'> & Partial<Pick<BulkModeSpec, 'rounds'>>
 
 /**
  * What a mode starts with: nothing typed, its first unit, and — for a sale — today and a week from today. Quantity
@@ -265,8 +307,9 @@ export function modeRaw(mode: ModeShape | null | undefined, today: string): Bulk
 
 /** An opening value (`initial.input`) back on screen, in the mode's own controls. */
 export function rawFromInput(mode: ModeShape, input: BulkInput | undefined, today: string): BulkRaw {
-  const base = modeRaw(mode, today)
-  if (!input) return base
+  const opening = modeRaw(mode, today)
+  if (!input) return opening
+  const base = input.round && mode.rounds?.includes(input.round) ? { ...opening, round: input.round } : opening
   switch (mode.input) {
     case 'money': case 'integer': return { ...base, text: input.amount != null ? String(input.amount) : '' }
     case 'adjust':
@@ -280,6 +323,7 @@ export function rawFromInput(mode: ModeShape, input: BulkInput | undefined, toda
     case 'tiers': return input.tiers
       ? { ...base, tierType: input.tiers.type, tiers: input.tiers.levels.map((l) => tierDraft(String(l.minQty), String(l.value))) }
       : base
+    case 'text': return { ...base, text: input.text ?? '' }
     case 'none': case 'handoff': return base
   }
 }
@@ -291,7 +335,7 @@ export const currencySymbol = (code: string): string => SYMBOLS[code.trim().toUp
 /** An input's label when its mode names none. */
 export const DEFAULT_INPUT_LABEL: Readonly<Record<BulkInputKind, string>> = {
   none: '', money: 'New price', adjust: 'By', integer: 'Number', choice: 'Choose', sale: 'Sale price', locations: 'Warehouses',
-  percent: 'Percent', tiers: 'Quantity discounts', handoff: 'Open',
+  percent: 'Percent', tiers: 'Quantity discounts', handoff: 'Open', text: 'New value',
 }
 
 // ── The field list ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -431,6 +475,8 @@ export function requestKey(r: BulkRequest | null): string | null {
     // B2B tiers: the type and each level in order.
     i.tiers ? [i.tiers.type, ...i.tiers.levels.map((l) => [l.minQty, l.value])] : null,
     [...r.coordinateKeys].sort(),
+    // Bulk operations: "Then round to" and a text entry — only when present, so every other request's key is as before.
+    ...(i.round || i.text !== undefined ? [i.round ?? null, i.text ?? null] : []),
   ])
 }
 
@@ -472,7 +518,7 @@ const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 function stepWords(mode: StepMode | null, parsed: ParseResult): string {
   const label = mode?.inputLabel ? lowerFirst(mode.inputLabel) : null
   switch (mode?.input) {
-    case 'money': case 'integer': case 'percent': return label ? `Enter the ${label}` : 'Enter a value'
+    case 'money': case 'integer': case 'percent': case 'text': return label ? `Enter the ${label}` : 'Enter a value'
     case 'tiers': return parsed.reason === TIERS_EMPTY ? 'Add a quantity discount' : 'Fill in every quantity discount'
     case 'adjust': return 'Enter how much'
     case 'choice': return mode.id === 'copy' ? 'Choose a market to copy from' : label ? `Choose the ${label}` : 'Choose a value'

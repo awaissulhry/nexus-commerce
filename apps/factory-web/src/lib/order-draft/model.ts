@@ -51,9 +51,13 @@ export const headerDraftOf = (request: (Pick<DraftRequest, 'customerRef' | 'ship
  * when a draft arrives. OPENED (read on arrival, the newest draft taking an Add from the catalogue or an order, read again): what the
  * draft holds. MADE by the person's own first input: what they typed — its first save answers with the words of that moment (the
  * subject so far) while they type on, and taking the answer threw their newer keys away.
+ * owr-s1-r5-fix (END RUN 94937576a8, cp-portal-draft): Ship to is not typed at the start: a MADE draft shows the delivery address the
+ * server chose for it (the brand's default) when none was picked, as an OPENED one does. Kept blank, the header differed from the draft
+ * from its first moment: the next save wrote "no address" over it unasked, and a re-read said "This draft changed elsewhere".
  */
 export function headerOnDraft(typed: HeaderDraft, request: Parameters<typeof headerDraftOf>[0], how: 'opened' | 'made'): HeaderDraft {
-  return how === 'opened' ? headerDraftOf(request) : typed
+  if (how === 'opened') return headerDraftOf(request)
+  return typed.shipToAddressId === '' ? { ...typed, shipToAddressId: headerDraftOf(request).shipToAddressId } : typed
 }
 
 const blank = (value: string): string | null => (value.trim() === '' ? null : value.trim())

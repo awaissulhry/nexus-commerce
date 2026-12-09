@@ -35,9 +35,12 @@ export type BulkFieldId =
   | 'quantity' | 'buffer' | 'stockSync' | 'stockSource'
   // Hand-offs: listed so every bulk change is found in ONE list; each opens its own dialog on the same rows.
   | 'casePack' | 'stockPool'
+  // Bulk operations (BULK-1): the Shared product's own Status (Nexus only) and Brand. Offered only by a source that lists
+  // them (the catalogue's); the Matrix source does not.
+  | 'status' | 'brand'
 
-/** The headings the field list is grouped under. */
-export type BulkGroup = 'Prices' | 'Amazon Business' | 'Listing' | 'Stock'
+/** The headings the field list is grouped under. `Product` = the Shared product's own fields (Bulk operations). */
+export type BulkGroup = 'Prices' | 'Amazon Business' | 'Listing' | 'Stock' | 'Product'
 
 export type BulkModeId =
   | 'set' | 'raise' | 'lower' // Base price, Market price; B2B price: Raise · Lower an exact business price by %
@@ -52,6 +55,7 @@ export type BulkModeId =
   | 'hold' | 'release' | 'push' | 'retry' // Stock sync
   | 'sources' | 'default' // Sells from: the warehouses ticked, or the market default again
   | 'open' // Case size, Stock source: opens the field's own dialog on the same rows
+  | 'choose' // Bulk operations: Status (a choice) · Brand (a text)
 
 /**
  * What a mode needs from the operator:
@@ -65,8 +69,16 @@ export type BulkModeId =
  *   percent     a percentage from 0 to 99, unsigned (B2B price: how far below the price)
  *   tiers       up to 5 quantity discounts: from N units, a percent off or a price per unit (`BusinessTiersInput`)
  *   handoff     nothing here: the primary button opens the field's own dialog (`openElsewhere`)
+ *   text        a short text, trimmed, not empty (Bulk operations: Brand)
  */
-export type BulkInputKind = 'none' | 'money' | 'adjust' | 'integer' | 'choice' | 'sale' | 'locations' | 'percent' | 'tiers' | 'handoff'
+export type BulkInputKind = 'none' | 'money' | 'adjust' | 'integer' | 'choice' | 'sale' | 'locations' | 'percent' | 'tiers' | 'handoff' | 'text'
+
+/**
+ * "Then round to" (Bulk operations, BULK-1): after Set to · Raise · Lower, each new price is rounded to the nearest price
+ * ending in .99 or .90, or to a whole amount. `none` = no rounding (the default). Offered only by a mode that lists it
+ * (`BulkModeSpec.rounds`): the Matrix's modes do not, so the studio is unchanged.
+ */
+export type BulkRoundId = 'none' | '99' | '90' | 'whole'
 
 /** The units an `adjust` input offers: a percentage, or an amount in the markets' currency. */
 export type BulkAdjustUnit = 'percent' | 'money'
@@ -85,6 +97,8 @@ export interface BulkModeSpec {
   units?: readonly BulkAdjustUnit[]
   /** One plain sentence under the controls: what this mode does and where it lands. */
   hint: string
+  /** The "Then round to" choices this mode offers, `none` first; absent = no rounding step (every Matrix mode). */
+  rounds?: readonly BulkRoundId[]
 }
 
 export interface BulkFieldSpec {
@@ -126,6 +140,10 @@ export interface BulkInput {
   codes?: string[]
   /** B2B tiers: the quantity discounts, read (`businessTiersProblems` holds). */
   tiers?: { type: 'percent' | 'fixed'; levels: Array<{ minQty: number; value: number }> }
+  /** "Then round to" (a mode with `rounds` only); absent = no rounding. Never `none`. */
+  round?: Exclude<BulkRoundId, 'none'>
+  /** A `text` entry, trimmed (Brand). */
+  text?: string
 }
 
 /** One change the operator asked for. The rows are the page's (the ticked rows, bound when the dialog opened). */
