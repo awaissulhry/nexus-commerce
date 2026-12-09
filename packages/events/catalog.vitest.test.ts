@@ -154,6 +154,16 @@ describe('inventory.transfer_changed (Stock W2-2)', () => {
   })
 })
 
+describe('pick_batch.changed (Outbound B1)', () => {
+  it('carries the batch, its status, warehouse and shipments, partitioned by batch; refuses an unknown status or more than 500 shipments', () => {
+    const valid = { batchId: 'b1', status: 'PICKED', warehouseId: 'wh1', shipmentIds: ['s1', 's2'] }
+    expect(deriveSubject('pick_batch.changed', parseEventPayload('pick_batch.changed', valid))).toBe('b1')
+    expect(getEventDefinition('pick_batch.changed').context).toBe('fulfillment')
+    expect(() => parseEventPayload('pick_batch.changed', { ...valid, status: 'DONE' })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('pick_batch.changed', { ...valid, shipmentIds: Array.from({ length: 501 }, (_, i) => `s${i}`) })).toThrow(/Invalid payload/)
+  })
+})
+
 describe('fba.plan_changed (Step 4 Send to FBA)', () => {
   it('carries the plan, its status and step and its SKUs, partitioned by plan', () => {
     const changed = parseEventPayload('fba.plan_changed', { planId: 'pl1', status: 'CREATING', step: 'CREATE', productIds: ['p1'] })
@@ -250,6 +260,7 @@ describe('subject derivation', () => {
       'shipment.created': { shipmentId: 's1' },
       'shipment.updated': { shipmentId: 's1' },
       'shipment.deleted': { shipmentId: 's1' },
+      'pick_batch.changed': { batchId: 'b1', status: 'OPEN', warehouseId: 'wh1', shipmentIds: ['s1'] },
       'tracking.event': { shipmentId: 's1', code: 'IN_TRANSIT' },
       'order.shipped': { orderId: 'o1' },
       'order.created': { orderId: 'o1', channel: 'SHOPIFY' },

@@ -3265,6 +3265,34 @@
         "to": [
           "id"
         ]
+      },
+      {
+        "field": "pickBatch",
+        "model": "PickBatch",
+        "from": [
+          "pickBatchId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "PickBatch": {
+    "scalar": {
+      "code": "workspace_code"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "warehouse",
+        "model": "Warehouse",
+        "from": [
+          "warehouseId"
+        ],
+        "to": [
+          "id"
+        ]
       }
     ]
   },

@@ -9856,6 +9856,8 @@ model Warehouse {
 
   stockMovements    StockMovement[]
   shipments         Shipment[]
+  // Outbound B1 — pick batches picked in this warehouse.
+  pickBatches       PickBatch[]
   inboundShipments  InboundShipment[]
   purchaseOrders    PurchaseOrder[]
   poTemplates       PoTemplate[]
@@ -10905,6 +10907,12 @@ model Shipment {
   warehouse Warehouse?     @relation(fields: [warehouseId], references: [id])
   items     ShipmentItem[]
 
+  // Outbound B1 — the pick batch this shipment is picked in. Set when a batch takes it (one warehouse, DRAFT /
+  // READY_TO_PICK, not held, not binned, no label, in no other open batch); cleared when it goes ON_HOLD or CANCELLED,
+  // goes to the bin, is taken out, or the batch is cancelled. A picked shipment keeps it (which batch it was picked in).
+  pickBatchId String?
+  pickBatch   PickBatch? @relation(fields: [pickBatchId], references: [id], onDelete: SetNull)
+
   // O.2: carrier scan log + channel-pushback retry queue. Cascades on
   // shipment delete since both are meaningless without their parent.
   trackingEvents      TrackingEvent[]
@@ -10926,6 +10934,45 @@ model Shipment {
   @@index([status, deletedAt])
   @@index([labelAttemptId])
   @@index([lastTrackingCode])
+  @@index([pickBatchId])
+  @@index([workspaceId])
+}
+
+// Outbound B1 (docs/fulfillment-redesign/outbound/notes/P4-removals-batches-plan.md §B) — a pick batch (wave): up to
+// 500 shipments of ONE warehouse picked in one walk, as one pile per SKU (PILE) or order by order (ORDER).
+// OPEN → PICKING (started) → PICKED (Mark picked: its DRAFT / READY_TO_PICK shipments → PICKED, no stock change);
+// OPEN / PICKING → CANCELLED (its unpicked shipments are freed). Pick lines are computed, never stored
+// (services/fulfillment/pick-lines.ts). Words, limits and rules: @nexus/shared/pick-batch.
+model PickBatch {
+  // Business ownership comes from verified database context.
+  workspaceId      String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id               String    @id @default(cuid())
+  /// Human code B-YYMMDD-NN (Rome day), unique per business; a create that loses the number race takes the next.
+  code             String
+  warehouseId      String
+  /// OPEN | PICKING | PICKED | CANCELLED (CHECK in the migration).
+  status           String    @default("OPEN")
+  /// PILE (one line per SKU, summed) | ORDER (shipment by shipment) (CHECK in the migration).
+  mode             String    @default("PILE")
+  assignedToUserId String?
+  /// The picker's name when assigned (a snapshot; the user may be renamed later).
+  assignedToName   String?
+  createdById      String?
+  startedAt        DateTime?
+  pickedAt         DateTime?
+  cancelledAt      DateTime?
+  notes            String?
+  /// Compare-and-set: every change bumps it under `WHERE version = <seen>`.
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  warehouse Warehouse  @relation(fields: [warehouseId], references: [id])
+  shipments Shipment[]
+
+  @@unique([workspaceId, code], name: "workspace_code", map: "PickBatch_workspace_code_key")
+  @@index([warehouseId, status])
+  @@index([workspaceId, status])
   @@index([workspaceId])
 }
 

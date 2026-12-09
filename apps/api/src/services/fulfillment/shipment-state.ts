@@ -98,9 +98,16 @@ type ShipmentClient = {
 export type MoveResult<Row> = { ok: true; row: Row; refusal?: undefined } | { ok: false; row?: undefined; refusal: ShipmentStateRefusal }
 
 /**
+ * Outbound B1 (P4 §B3) — a shipment that goes ON_HOLD or CANCELLED leaves its pick batch: the batch never picks it, and
+ * a released shipment goes back to the queue, free for a new batch. moveShipment writes it with the move.
+ */
+export const LEAVES_PICK_BATCH: readonly ShipmentState[] = ['ON_HOLD', 'CANCELLED']
+
+/**
  * Moves one shipment `from` (the status the caller read) `to`, writing `data` with it — only if the table allows it
  * and the row is still in `from` (plus any extra `where`). `client` defaults to the request's prisma; pass a
- * transaction client inside `$transaction`. The updated row comes back when the client can read it.
+ * transaction client inside `$transaction`. The updated row comes back when the client can read it. A move to ON_HOLD
+ * or CANCELLED also takes the shipment out of its pick batch (LEAVES_PICK_BATCH).
  */
 export async function moveShipment<Row = any>(args: {
   id: string
@@ -115,7 +122,7 @@ export async function moveShipment<Row = any>(args: {
   const client = args.client ?? (prisma as unknown as ShipmentClient)
   const { count } = await client.shipment.updateMany({
     where: { ...(args.where ?? {}), id, status: from },
-    data: { ...(args.data ?? {}), status: to },
+    data: { ...(args.data ?? {}), ...(LEAVES_PICK_BATCH.includes(to as ShipmentState) ? { pickBatchId: null } : {}), status: to },
   })
   if (count !== 1) {
     return { ok: false, refusal: shipmentStateRefusal(from, to, `The shipment changed while moving it from ${from} to ${to}; reload and try again.`) }

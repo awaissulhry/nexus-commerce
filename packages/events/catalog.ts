@@ -558,6 +558,23 @@ export const EVENTS = {
     schema: z.strictObject({ shipmentId: z.string().min(1) }),
     subject: (p) => p.shipmentId,
   }),
+  // Outbound B1 (notes/P4-removals-batches-plan.md §B5). Published in the transaction that changes a pick batch
+  // (publishEvent(tx, …), outbox): created, started, picker / mode changed, shipments taken out, picked, cancelled.
+  // `status` is @nexus/shared/pick-batch's PICK_BATCH_STATUSES word; `shipmentIds` are the shipments the change touched
+  // (all of the batch's on create, pick and cancel), so pages showing them re-read.
+  'pick_batch.changed': defineEvent({
+    type: 'pick_batch.changed',
+    context: 'fulfillment',
+    description: 'A pick batch changed (created, started, assigned, shipments taken out, picked, cancelled).',
+    schema: z.strictObject({
+      /** PickBatch.id */
+      batchId: z.string().min(1),
+      status: z.enum(['OPEN', 'PICKING', 'PICKED', 'CANCELLED']),
+      warehouseId: z.string().min(1),
+      shipmentIds: z.array(z.string().min(1)).max(500),
+    }),
+    subject: (p) => p.batchId,
+  }),
   'tracking.event': defineEvent({
     type: 'tracking.event',
     context: 'fulfillment',

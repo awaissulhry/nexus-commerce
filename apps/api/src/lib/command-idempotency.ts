@@ -93,6 +93,12 @@ const COMMAND_SCOPES: Record<string, string> = {
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
   '/api/fulfillment/outbound/tracking-uploads/send-missing': 'tracking-upload-send-missing',
+  // Outbound B1 — one batch create, one Mark picked, one take-out and one cancel per press: a resend replays the answer,
+  // so a double click never makes a second batch (the shipment row lock refuses it anyway) or re-stamps pickedAt.
+  '/api/fulfillment/pick-batches': 'pick-batch-create',
+  '/api/fulfillment/pick-batches/:id/picked': 'pick-batch-picked',
+  '/api/fulfillment/pick-batches/:id/remove': 'pick-batch-remove',
+  '/api/fulfillment/pick-batches/:id/cancel': 'pick-batch-cancel',
   // Ads brain page A5 — one request (or one decision) per press on the brain page, even when the answer is lost and the
   // page sends it again: a double click never asks twice, kills twice or approves twice.
   '/api/advertising/automation/brain/control': 'brain-control',

@@ -276,6 +276,12 @@ describe('the API’s command receipts', () => {
       // holds the first one to sendCommand.
       '/api/fulfillment/outbound/tracking-uploads/retry',
       '/api/fulfillment/outbound/tracking-uploads/send-missing',
+      // Outbound B1 — pick batches: create, Mark picked, take out, cancel. No web caller yet (the screen is B2); the walk below
+      // holds the first one to sendCommand.
+      '/api/fulfillment/pick-batches',
+      '/api/fulfillment/pick-batches/:id/cancel',
+      '/api/fulfillment/pick-batches/:id/picked',
+      '/api/fulfillment/pick-batches/:id/remove',
       // Stock breach #2 — a return's Restock (ReturnsWorkspace.tsx `action('restock')`).
       '/api/fulfillment/returns/:id/restock',
       '/api/listing-wizard/:id/submit',

@@ -481,6 +481,8 @@ export async function handleOrderCancelled(
           status: 'CANCELLED',
           cancelledAt: new Date(),
           version: { increment: 1 },
+          // Outbound B1 — a cancelled shipment leaves its pick batch (as moveShipment does).
+          pickBatchId: null,
         },
       })
       result.shipmentsCancelled++

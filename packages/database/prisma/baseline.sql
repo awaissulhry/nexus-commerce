@@ -4888,11 +4888,34 @@ CREATE TABLE "Shipment" (
     "notes" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
     "splitFromShipmentId" TEXT,
+    "pickBatchId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
 
     CONSTRAINT "Shipment_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PickBatch" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "warehouseId" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'OPEN',
+    "mode" TEXT NOT NULL DEFAULT 'PILE',
+    "assignedToUserId" TEXT,
+    "assignedToName" TEXT,
+    "createdById" TEXT,
+    "startedAt" TIMESTAMP(3),
+    "pickedAt" TIMESTAMP(3),
+    "cancelledAt" TIMESTAMP(3),
+    "notes" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "PickBatch_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -14461,10 +14484,25 @@ CREATE INDEX "Shipment_labelAttemptId_idx" ON "Shipment"("labelAttemptId");
 CREATE INDEX "Shipment_lastTrackingCode_idx" ON "Shipment"("lastTrackingCode");
 
 -- CreateIndex
+CREATE INDEX "Shipment_pickBatchId_idx" ON "Shipment"("pickBatchId");
+
+-- CreateIndex
 CREATE INDEX "Shipment_workspaceId_idx" ON "Shipment"("workspaceId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Shipment_workspace_sendcloudParcelId_key" ON "Shipment"("workspaceId", "sendcloudParcelId");
+
+-- CreateIndex
+CREATE INDEX "PickBatch_warehouseId_status_idx" ON "PickBatch"("warehouseId", "status");
+
+-- CreateIndex
+CREATE INDEX "PickBatch_workspaceId_status_idx" ON "PickBatch"("workspaceId", "status");
+
+-- CreateIndex
+CREATE INDEX "PickBatch_workspaceId_idx" ON "PickBatch"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "PickBatch_workspace_code_key" ON "PickBatch"("workspaceId", "code");
 
 -- CreateIndex
 CREATE INDEX "TrackingEvent_shipmentId_occurredAt_idx" ON "TrackingEvent"("shipmentId", "occurredAt");
@@ -18407,6 +18445,12 @@ ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_splitFromShipmentId_fkey" FOREIG
 
 -- AddForeignKey
 ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_warehouseId_fkey" FOREIGN KEY ("warehouseId") REFERENCES "Warehouse"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_pickBatchId_fkey" FOREIGN KEY ("pickBatchId") REFERENCES "PickBatch"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PickBatch" ADD CONSTRAINT "PickBatch_warehouseId_fkey" FOREIGN KEY ("warehouseId") REFERENCES "Warehouse"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "TrackingEvent" ADD CONSTRAINT "TrackingEvent_shipmentId_fkey" FOREIGN KEY ("shipmentId") REFERENCES "Shipment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
