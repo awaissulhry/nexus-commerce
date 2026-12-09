@@ -61,6 +61,7 @@ import fulfillmentRoutes from "./routes/fulfillment.routes.js";
 import returnsRoutes from "./routes/returns.routes.js";
 import stockRoutes from "./routes/stock.routes.js";
 import stockCasesRoutes from "./routes/stock-cases.routes.js";
+import stockHoldsRoutes from "./routes/stock-holds.routes.js";
 import brandSettingsRoutes from "./routes/brand-settings.routes.js";
 import settingsAuditRoutes from "./routes/settings-audit.routes.js";
 import profileRoutes from "./routes/profile.routes.js";
@@ -645,6 +646,7 @@ app.register(fulfillmentRoutes, { prefix: '/api' });
 app.register(returnsRoutes, { prefix: '/api' });
 app.register(stockRoutes, { prefix: '/api' });
 app.register(stockCasesRoutes, { prefix: '/api' }); // Step 3 — PUT /api/stock/case-packs (case size, dims, FBA prep/label owner)
+app.register(stockHoldsRoutes, { prefix: '/api' }); // Stock W2-1 — POST /api/stock/holds, /holds/:id/release, /holds/:id/write-off (non-sellable holds)
 app.register(brandSettingsRoutes, { prefix: '/api' });
 app.register(settingsAuditRoutes, { prefix: '/api' });
 app.register(profileRoutes, { prefix: '/api' });

@@ -33,6 +33,7 @@ import {
   releaseLabelAttempt,
   sendcloudLabelData,
 } from './label-attempt.js'
+import { sendcloudCostEstimate, sendcloudMethodsForEstimate, type ShipmentCostSource } from './shipment-cost.js'
 
 // ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
 //
@@ -111,7 +112,7 @@ export async function createOrderShipmentInTx(tx: Db, args: {
   status?: 'DRAFT' | 'ON_HOLD' | 'LABEL_PRINTED'
   serviceCode?: string | null
   held?: { reason: string | null } | null
-  label?: { trackingNumber: string | null; labelUrl: string | null; labelPrintedAt: Date; costCents: number | null; currencyCode: string | null }
+  label?: { trackingNumber: string | null; labelUrl: string | null; labelPrintedAt: Date; costCents: number | null; currencyCode: string | null; costSource?: ShipmentCostSource | null }
   splitFrom?: { id: string; splitFromShipmentId: string | null }
   items?: Array<{ orderItemId: string | null; productId: string | null; sku: string; quantity: number }>
 }): Promise<{ ok: true; shipment: any; refusal?: undefined } | { ok: false; shipment?: undefined; refusal: ShipmentCreateRefusal }> {
@@ -458,6 +459,8 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
         carrierShipmentId: purchased.amazonShipmentId ?? null,
         costCents: Math.round(purchased.rate.amount * 100),
         currencyCode: purchased.rate.currencyCode,
+        // T3 (S3) — the charge Amazon returned at purchase.
+        costSource: 'BUY_SHIPPING_QUOTE' satisfies ShipmentCostSource,
         labelPrintedAt: new Date(),
       })
       if (!recorded.ok) {
@@ -551,6 +554,10 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     // ID lets multi-warehouse operators ship from the right origin.
     const senderId = shipment.warehouse?.sendcloudSenderId ?? undefined
 
+    // T3 (S3 / D6) — the method prices for the label's cost estimate. Read before the claim (it buys nothing); a
+    // failure or a slow answer only leaves the cost unknown.
+    const methods = await sendcloudMethodsForEstimate(() => sendcloud.listShippingMethods(creds, { weightKg, toCountry: addr.country }))
+
     // T11 (G12) — claim the shipment and write the awaited audit row before the charge.
     const claim = await claimLabelAttempt(id, 'SENDCLOUD', log)
     if (!claim.ok) return reply.code(409).send(claim.refusal)
@@ -596,7 +603,8 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       })
     }
 
-    const recorded = await recordLabel(id, attemptId, sendcloudLabelData(id, parcel))
+    const estimate = sendcloudCostEstimate(methods, parcel)
+    const recorded = await recordLabel(id, attemptId, { ...sendcloudLabelData(id, parcel), ...(estimate ?? {}) })
     if (!recorded.ok) {
       log.error({ shipmentId: id, attemptId, parcelId: parcel.id }, '[print-label] Sendcloud label made but the claim was lost; not recorded')
       return reply.code(409).send(shipmentStateRefusal(shipment.status, 'LABEL_PRINTED', `A Sendcloud parcel was made (${parcel.id}) but the shipment changed meanwhile; check it in Sendcloud.`))
@@ -792,6 +800,9 @@ export async function voidShipmentLabel(id: string, log: RouteLog): Promise<Rout
         labelPrintedAt: null,
         serviceCode: null,
         serviceName: null,
+        // T3 — the voided parcel's cost estimate goes with it.
+        costCents: null,
+        costSource: null,
         version: { increment: 1 },
       },
     })

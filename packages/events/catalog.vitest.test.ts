@@ -144,6 +144,16 @@ describe('inventory.cases_changed (Step 3 cases)', () => {
   })
 })
 
+describe('inventory.transfer_changed (Stock W2-2)', () => {
+  it('carries the transfer, its status and the business, partitioned by transfer; refuses an unknown status or key', () => {
+    const valid = { transferId: 't1', status: 'IN_TRANSIT', workspaceId: 'w1' }
+    expect(deriveSubject('inventory.transfer_changed', parseEventPayload('inventory.transfer_changed', valid))).toBe('t1')
+    expect(getEventDefinition('inventory.transfer_changed').context).toBe('inventory')
+    expect(() => parseEventPayload('inventory.transfer_changed', { ...valid, status: 'SHIPPED' })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('inventory.transfer_changed', { ...valid, productId: 'p1' })).toThrow(/Invalid payload/)
+  })
+})
+
 describe('fba.plan_changed (Step 4 Send to FBA)', () => {
   it('carries the plan, its status and step and its SKUs, partitioned by plan', () => {
     const changed = parseEventPayload('fba.plan_changed', { planId: 'pl1', status: 'CREATING', step: 'CREATE', productIds: ['p1'] })
@@ -213,6 +223,7 @@ describe('subject derivation', () => {
         quantityBefore: 5, quantityAfter: 4, available: 4, poolTotal: 4, reason: 'ORDER_PLACED',
       },
       'inventory.cases_changed': { productId: 'p1', locationId: 'loc1', counts: [{ unitsPerCase: 12, before: 4, after: 3 }], sizes: [12], reason: 'count' },
+      'inventory.transfer_changed': { transferId: 't1', status: 'READY', workspaceId: 'w1' },
       'inventory.reserved': {
         productId: 'p1', reservationId: 'rs1', locationId: 'loc1', quantity: 2, kind: 'HARD', availableAfter: 2,
       },

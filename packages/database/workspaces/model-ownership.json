@@ -209,6 +209,8 @@
     "StockLevel",
     "StockReservation",
     "StockMovement",
+    "StockTransfer",
+    "StockTransferLine",
     "StockCostLayer",
     "Lot",
     "SerialNumber",

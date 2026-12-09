@@ -8,7 +8,8 @@
  * own their transactions; it runs in the background, so a caller never waits on another writer's lock). These arms hold it to the real ledger, the real cascade and the real queue rows:
  * a hold made, re-read, given back, settled by a cancellation, given back by a capped consume, and a person's
  * hold on the stock page; several holds in one transaction re-push each product once; a rolled-back hold
- * re-pushes nothing; an Amazon FBA listing is never pushed.
+ * re-pushes nothing; an Amazon FBA listing is never pushed; a person's hold that Stock W2-1 re-advertises in its own
+ * transaction is not pushed a second time.
  *
  * 🔴 Needs a MULTI-CONNECTION PostgreSQL ("after the commit" is checked from a second connection). Without one
  * the suite SKIPS. From the repo root: `node scripts/run-real-postgres-tests.mjs` (registered). Only the BullMQ
@@ -245,14 +246,23 @@ describe.skipIf(!concurrentDatabaseUrl())(`K3 — every hold change re-pushes it
     expect(await pushes(p.productId)).toEqual({ EBAY: 8, ETSY: 8, SHOPIFY: 8 })
   })
 
-  it('8. a person\'s hold on the stock page re-pushes on place and on release, with the manual grace', async () => {
+  it('8. a person\'s hold: placed and partly released in-transaction (Stock W2-1), released whole after commit (K3); each pushed once', async () => {
     const p = await seedProduct()
+    // Stock W2-1 places the hold and re-advertises in the hold's own transaction: no second, after-commit re-push.
     const hold = await act(() => holdsPage.placeHold({ productId: p.productId, locationId: mainId, quantity: 4, reason: 'MANUAL_HOLD', actor: 'person' }))
-    expect(callsFor(p.productId)).toEqual([{ productId: p.productId, reason: 'MANUAL_ADJUSTMENT', committedHolds: 1 }])
+    expect(callsFor(p.productId)).toEqual([])
     expect(await pushes(p.productId)).toEqual({ EBAY: 6, ETSY: 6, SHOPIFY: 6 })
-    seen.calls.length = 0
-    await act(() => holdsPage.releaseHold(hold.id, { actor: 'person' }))
+    expect(enqueued(p.productId)).toHaveLength(3)
+    vi.mocked(queue.addJobSafely).mockClear()
+    const part = await act(() => holdsPage.releaseHoldUnits(hold.id, { quantity: 1, actor: 'person' }))
+    expect(callsFor(p.productId)).toEqual([])
+    expect(await pushes(p.productId)).toEqual({ EBAY: 7, ETSY: 7, SHOPIFY: 7 })
+    expect(enqueued(p.productId)).toHaveLength(3)
+    vi.mocked(queue.addJobSafely).mockClear()
+    // The stock page's whole release goes through releaseReservation: one re-push after its commit, manual grace.
+    await act(() => holdsPage.releaseHold(part.remaining!.id, { actor: 'person' }))
     expect(callsFor(p.productId)).toEqual([{ productId: p.productId, reason: 'MANUAL_ADJUSTMENT', committedHolds: 0 }])
     expect(await pushes(p.productId)).toEqual({ EBAY: 10, ETSY: 10, SHOPIFY: 10 })
+    expect(enqueued(p.productId)).toHaveLength(3)
   })
 })
