@@ -14,8 +14,8 @@
  * `syncLedgerOf(` and a cast to `SyncLedger` may appear only in the files listed below (and in tests).
  *   sync-control-core.ts      defines it
  *   stock-pool/sync-ledgers.ts the loader
- *   stock-import.service.ts   the import's own rows as planned inside its transaction — used only for a
- *                             product that does NOT sell from a pool (it asks the loader first)
+ *   (stock-import.service.ts left this list on 2026-12-09, Stock breach #16: the import books through the one stock
+ *   writer, whose cascade takes its ledger from the loader.)
  *
  *   node scripts/check-sync-ledger-source.mjs [--root <dir>]
  */
@@ -29,7 +29,6 @@ const ROOT = rootFlag >= 0 ? args[rootFlag + 1] : fileURLToPath(new URL('..', im
 const ALLOWED = new Set([
   'apps/api/src/services/sync-control-core.ts',
   'apps/api/src/services/stock-pool/sync-ledgers.ts',
-  'apps/api/src/services/stock-import.service.ts',
 ])
 const PATTERN = /\bsyncLedgerOf\s*\(|\bas\s+(?:unknown\s+as\s+)?SyncLedger\b/g
 const NOT_RUNTIME = /(\.test\.|\.spec\.|[\\/]__tests__[\\/]|[\\/]test-support[\\/]|\.d\.ts$)/

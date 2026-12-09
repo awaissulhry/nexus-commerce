@@ -267,6 +267,13 @@ export type StockMovementInput = {
    */
   casesChange?: CaseChange[]
   /**
+   * Stock breach #16 — a receive whose unit cost the caller knows (the stock import's unit-cost column), in cents.
+   * When set on an increase, the movement creates a cost layer at this cost through the same receive-layer path as
+   * the receive reasons below, whatever the reason (the import books MANUAL_ADJUSTMENT, so the manual-reason guard
+   * still applies). Unset: only the receive reasons make a layer, at Product.costPrice, as before.
+   */
+  receiveLayerUnitCostCents?: number
+  /**
    * P0/B4 — caller's outer transaction. When set, the stock write,
    * StockLevel ledger update, totalStock recompute, ChannelListing
    * cascade, audit row, and OutboundSyncQueue inserts all run in
@@ -630,15 +637,18 @@ export async function applyStockMovementInTx(
   // S.20 — receive auto-layer. Fires after the movement row
   // exists so the layer can carry the stockMovementId backref.
   // Cost source: Product.costPrice snapshot at receive time.
-  if (change > 0 && RECEIVE_AUTO_LAYER_REASONS.has(reason as string)) {
+  const statedUnitCostCents = input.receiveLayerUnitCostCents
+  if (change > 0 && (RECEIVE_AUTO_LAYER_REASONS.has(reason as string) || statedUnitCostCents !== undefined)) {
     try {
-      const product = await tx.product.findUnique({
+      const product = statedUnitCostCents !== undefined ? null : await tx.product.findUnique({
         where: { id: productId },
         select: { costPrice: true },
       })
-      const unitCostCents = product?.costPrice == null
-        ? 0
-        : Math.round(Number(product.costPrice) * 100)
+      const unitCostCents = statedUnitCostCents !== undefined
+        ? statedUnitCostCents
+        : product?.costPrice == null
+          ? 0
+          : Math.round(Number(product.costPrice) * 100)
       await receiveLayerInTx(tx, {
         productId,
         variationId: variationId ?? undefined,
