@@ -354,6 +354,12 @@ const nextConfig = {
       { source: '/marketing/reviews/actions', destination: '/marketing/reviews/insights/fixes', permanent: true },
       { source: '/marketing/reviews/spotlight', destination: '/marketing/reviews/insights/brief', permanent: true },
       { source: '/marketing/reviews/insights', destination: '/marketing/reviews/insights/themes', permanent: true },
+
+      // ── Bulk Operations build (2026-12-09) — the old Matrix grid and the dead bulk-actions dashboard retire into Bulk Operations ──
+      // /catalog/matrix is replaced by the Bulk Operations sheet (same job: many products, title/price/status columns, bulk apply).
+      // /dashboard/bulk-actions was dead (every call 404'd) — its live equivalent is History's Runs tab.
+      { source: '/catalog/matrix', destination: '/bulk-operations', permanent: true },
+      { source: '/dashboard/bulk-actions', destination: '/bulk-operations/history', permanent: true },
     ];
     // Config redirects run before the workspace rewrite. Keep legacy bookmarks
     // and routed tabs working with their original business context.

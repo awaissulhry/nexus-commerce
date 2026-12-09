@@ -39,26 +39,6 @@ export interface PaginatedResponse<T = any> extends ApiResponse<T[]> {
 }
 
 // ============================================================================
-// Bulk Action Types
-// ============================================================================
-
-export interface BulkActionJob {
-  id: string;
-  jobName: string;
-  actionType: string;
-  channel?: string;
-  status: 'PENDING' | 'QUEUED' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'PARTIALLY_COMPLETED' | 'CANCELLED';
-  totalItems: number;
-  processedItems: number;
-  failedItems: number;
-  skippedItems: number;
-  progressPercent: number;
-  createdAt: string;
-  startedAt?: string;
-  completedAt?: string;
-}
-
-// ============================================================================
 // Pricing Rule Types
 // ============================================================================
 
@@ -157,52 +137,6 @@ class ApiClient {
   async delete<T>(url: string): Promise<T> {
     const response = await this.client.delete<ApiResponse<T>>(url);
     return response.data as T;
-  }
-
-  // ========================================================================
-  // Bulk Actions Endpoints
-  // ========================================================================
-
-  /**
-   * Create a new bulk action job
-   */
-  async createBulkJob(data: {
-    jobName: string;
-    actionType: string;
-    channel?: string;
-    targetProductIds?: string[];
-    targetVariationIds?: string[];
-    actionPayload: Record<string, any>;
-  }): Promise<BulkActionJob> {
-    return this.post<BulkActionJob>('/bulk-actions', data);
-  }
-
-  /**
-   * Get bulk job status
-   */
-  async getBulkJobStatus(jobId: string): Promise<BulkActionJob> {
-    return this.get<BulkActionJob>(`/bulk-actions/${jobId}`);
-  }
-
-  /**
-   * Start processing a bulk job
-   */
-  async processBulkJob(jobId: string): Promise<{ jobId: string; status: string; message: string }> {
-    return this.post(`/bulk-actions/${jobId}/process`, {});
-  }
-
-  /**
-   * Get all pending bulk jobs
-   */
-  async getPendingBulkJobs(): Promise<BulkActionJob[]> {
-    return this.get<BulkActionJob[]>('/bulk-actions');
-  }
-
-  /**
-   * Cancel a bulk job
-   */
-  async cancelBulkJob(jobId: string): Promise<BulkActionJob> {
-    return this.post<BulkActionJob>(`/bulk-actions/${jobId}/cancel`, {});
   }
 
   // ========================================================================
