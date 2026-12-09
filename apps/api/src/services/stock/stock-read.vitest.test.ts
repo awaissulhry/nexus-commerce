@@ -139,7 +139,8 @@ describe('08 S3 — the stock read routes answer as before', () => {
     expect(body.movements.map((m: Json) => [m.reason, m.change])).toEqual(expect.arrayContaining([['TRANSFER_OUT', -2], ['TRANSFER_IN', 2]]))
     expect(body.reservations).toEqual([expect.objectContaining({ id: ids.reservation, quantity: 1, reason: 'MANUAL_HOLD', location: { id: ids.main, code: 'TEST-MAIN' }, usedBy: null })])
     expect(body).toMatchObject({ poolSource: null, lentUsage: [], family: null, lots: [], serials: [], serialCounts: {}, channelListings: [], atpPerChannel: [] })
-    expect(body.salesVelocity).toMatchObject({ last30Units: 0, avgDailyUnits: 0, daysOfStock: null, totalAvailable: 14, dailyHistory: [] })
+    // Plan §2 (W1-6): available = own WAREHOUSE (MAIN 7 + SECOND 2); the FBA 5 is no longer summed in (was 14).
+    expect(body.salesVelocity).toMatchObject({ last30Units: 0, avgDailyUnits: 0, daysOfStock: null, totalAvailable: 9, dailyHistory: [] })
     expect(body.costing).toMatchObject({ method: 'WAC', layers: [expect.objectContaining({ locationCode: 'TEST-SECOND', unitCostCents: 420, unitsReceived: 2 })] })
     expect((await get('/api/stock/product/nope')).status).toBe(404)
     expect((await get('/api/stock/product/nope')).body).toEqual({ error: 'Product not found' })

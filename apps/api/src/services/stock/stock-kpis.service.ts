@@ -1,0 +1,54 @@
+import prisma from '../../db.js'
+import { loadPoolSources, unitsForState } from '../stock-pool/pool-sources.js'
+import { stockStateOf } from './stock-status.js'
+
+/**
+ * The KPI strip of the stock page (GET /api/stock/kpis). Product-level counts ("how many SKUs are in trouble"),
+ * and the numbers contract of plan §2: units, value, reserved and available are own WAREHOUSE shelves only.
+ * Amazon FBA is returned apart (`fbaOnHand`, `fbaAvailable`) and never added in; before, reserved and available
+ * summed every StockLevel, FBA and the Shopify mirrors included, while units counted the warehouse alone.
+ */
+export async function readStockKpis() {
+  const buyables = await prisma.product.findMany({
+    where: { isParent: false },
+    select: { id: true, totalStock: true, lowStockThreshold: true, costPrice: true },
+  })
+
+  // Shared stock: units and value are this business's own; the state of a product that sells from a
+  // pool is judged by the pool's free units (unitsForState), so it is not a stockout while the pool has stock.
+  const pools = await loadPoolSources(prisma, buyables.map((p) => p.id))
+  let totalStockUnits = 0
+  let totalStockValueCents = 0
+  const states = { OUT_OF_STOCK: 0, CRITICAL: 0, LOW: 0, IN_STOCK: 0 }
+  for (const p of buyables) {
+    totalStockUnits += p.totalStock
+    if (p.costPrice != null) {
+      totalStockValueCents += p.totalStock * Math.round(Number(p.costPrice) * 100)
+    }
+    states[stockStateOf(unitsForState(p.id, p.totalStock, pools), p.lowStockThreshold)]++
+  }
+
+  const [own, fba, activeLocations] = await Promise.all([
+    prisma.stockLevel.aggregate({ where: { location: { type: 'WAREHOUSE' } }, _sum: { reserved: true, available: true } }),
+    prisma.stockLevel.aggregate({ where: { location: { type: 'AMAZON_FBA' } }, _sum: { quantity: true, available: true } }),
+    prisma.stockLocation.count({ where: { isActive: true } }),
+  ])
+
+  return {
+    totalStockUnits,
+    totalStockValue: Math.round(totalStockValueCents) / 100,
+    totalReserved: own._sum.reserved ?? 0,
+    totalAvailable: own._sum.available ?? 0,
+    /** Amazon's number at FBA: shown apart, never added to the own numbers above. */
+    fbaOnHand: fba._sum.quantity ?? 0,
+    fbaAvailable: fba._sum.available ?? 0,
+    stockouts: states.OUT_OF_STOCK,
+    critical: states.CRITICAL,
+    low: states.LOW,
+    healthy: states.IN_STOCK,
+    totalSkus: buyables.length,
+    /** Products whose state above is the pool's, not their own shelf. */
+    sharedSkus: pools.size,
+    activeLocations,
+  }
+}
