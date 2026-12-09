@@ -32,6 +32,7 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
         inboxWarn,
         approvalsNeedYou,
         reviewsNeedReply,
+        shipQueue,
       ] = await Promise.all([
         prisma.product.count({ where: { parentId: null } }),
         prisma.product.count({ where: { reviewStatus: 'PENDING_REVIEW' } }),
@@ -64,6 +65,9 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
         // Reviews area — the nav badge: reviews that need a reply (fixture rows never count). Imported on use, like
         // approvals above.
         import('../services/reviews/review-counts.service.js').then((m) => m.reviewsNeedReplyCount()).catch(() => 0),
+        // Outbound T6 — the Outbound badge: the Ship queue's Ready + Waiting for stock tabs, the queue's own filter
+        // (shipment-read.service.ts). `pendingOrders` above stays the Orders badge.
+        import('../services/fulfillment/shipment-read.service.js').then((m) => m.shipQueueToShipCount()).catch(() => 0),
       ])
 
       // Group listings by channel + per-marketplace breakdown
@@ -83,7 +87,7 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
       return {
         catalog: { products: totalProducts, pimPending },
         listings: { total: totalListings, byChannel: channelCounts },
-        operations: { pendingOrders },
+        operations: { pendingOrders, shipQueue },
         monitoring: { syncIssues },
         system: { connectedChannels },
         inbox: { critical: inboxCritical, warn: inboxWarn, total: inboxCritical + inboxWarn },

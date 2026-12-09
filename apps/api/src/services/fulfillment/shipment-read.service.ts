@@ -6,6 +6,7 @@
  *   pendingOrdersWhere(q)       the ship queue's filters (orders to ship, no live shipment), as the page reads them
  *   pendingOrdersQueue(q)       GET /fulfillment/outbound/pending-orders (no `tab`: the legacy answer, unchanged)
  *   shipQueueTab(q, tab)        GET /fulfillment/outbound/pending-orders?tab=ready|waiting|held|snoozed (Outbound T5)
+ *   shipQueueToShipCount()      the Outbound nav badge: Ready + Waiting for stock, one count (Outbound T6)
  *   shipmentsTab(q, tab)        GET /fulfillment/shipments?tab=label_to_buy|label_printed|in_transit|delivered|exceptions|bin
  *                               (Outbound T4; no `tab`: the route's legacy answer, unchanged)
  *   shipmentById(id)            GET /fulfillment/shipments/:id (null = not found)
@@ -238,6 +239,15 @@ export function parseShipQueueTab(value: unknown): ShipQueueTab | null {
 }
 
 const notSnoozed = (now: Date) => ({ OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }] })
+
+/**
+ * Outbound T6 — the Outbound nav badge (GET /sidebar/counts → operations.shipQueue): the orders on the Ready and
+ * Waiting for stock tabs, one count. Ready and Waiting split the not-snoozed queue by stock, so together they are the
+ * queue's base (no filters) minus the snoozed: one COUNT, no readiness read. On hold and Snoozed are left out.
+ */
+export function shipQueueToShipCount(now: Date = new Date()): Promise<number> {
+  return prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notSnoozed(now)] } })
+}
 
 /**
  * GET /fulfillment/outbound/pending-orders?tab=… — one tab of the Ship queue, under the same filters, sort and paging
