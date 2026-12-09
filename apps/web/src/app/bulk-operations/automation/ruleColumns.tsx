@@ -13,7 +13,7 @@ import type { ColDef, ICellRendererParams } from '@/design-system/grid'
 import { Button, Pill, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { dayAndTime } from '../history/historyModel'
-import { capWords, changeWords, conditionWords, thenWords, triggerWords, turnOnHeld, type RuleRow } from './automationModel'
+import { capWords, changeWords, conditionWords, thenWords, triggerWords, turnOnHeld, type RuleRow, triggerHeld } from './automationModel'
 import s from './automation.module.css'
 
 export interface RuleCellHandlers {
@@ -23,7 +23,7 @@ export interface RuleCellHandlers {
   /** Ids being changed now (their switch is held). */
   busy: ReadonlySet<string>
   canPrice: boolean
-  editHref: string
+  editHref: (id: string) => string
 }
 export interface RuleCellContext { readonly current: RuleCellHandlers }
 type Cell = ICellRendererParams<RuleRow> & { context?: RuleCellContext }
@@ -57,11 +57,12 @@ const NameCell = memo(function NameCell({ data }: Cell) {
 
 const WhenCell = memo(function WhenCell({ data }: Cell) {
   if (!data) return null
-  const sub = conditionWords(data.conditions)
+  const held = triggerHeld(data.trigger)
+  const sub = held ?? conditionWords(data.conditions)
   return (
     <span className={s.stack}>
       <span className={s.text}>{triggerWords(data.trigger)}</span>
-      <span className={s.sub} title={sub}>{sub}</span>
+      <span className={held ? s.warn : s.sub} title={sub}>{sub}</span>
     </span>
   )
 })
@@ -87,7 +88,7 @@ const ActionsCell = memo(function ActionsCell({ data, context }: Cell) {
   if (!data || !context) return null
   return (
     <span className={s.rowActions}>
-      <Button asChild size="sm" variant="quiet"><Link href={context.current.editHref} aria-label={`Edit ${data.name}`}>Edit</Link></Button>
+      <Button asChild size="sm" variant="quiet"><Link href={context.current.editHref(data.id)} aria-label={`Edit ${data.name}`}>Edit</Link></Button>
       <Menu
         align="right"
         label={<MoreHorizontal size={14} aria-hidden />}

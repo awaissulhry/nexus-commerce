@@ -52,12 +52,29 @@ export interface BulkCronTickContext {
   tickAt: string
 }
 
-/**
- * Fire the `bulk_job_completed` trigger. Called from
- * BulkActionService.processJob after the terminal status update.
- * Emits in the background — the caller doesn't await.
- */
-export function emitBulkJobCompleted(args: {
+/** The context a finished job gives its rules — also what AUTO-2's "Try it" tests a rule against (bulk-rule-try.ts). */
+export function bulkJobCompletedContext(args: BulkJobFinished): BulkJobCompletedContext {
+  const total = Math.max(args.totalItems, 1)
+  return {
+    job: {
+      id: args.jobId,
+      jobName: args.jobName,
+      actionType: args.actionType,
+      channel: args.channel,
+      status: args.status,
+      totalItems: args.totalItems,
+      processedItems: args.processedItems,
+      failedItems: args.failedItems,
+      skippedItems: args.skippedItems,
+      progressPercent: args.progressPercent,
+      failureRate: args.failedItems / total,
+      durationMs: args.startedAt && args.completedAt ? args.completedAt.getTime() - args.startedAt.getTime() : null,
+      createdBy: args.createdBy,
+    },
+  }
+}
+
+export interface BulkJobFinished {
   jobId: string
   jobName: string
   actionType: string
@@ -71,30 +88,15 @@ export function emitBulkJobCompleted(args: {
   startedAt: Date | null
   completedAt: Date | null
   createdBy: string | null
-}): void {
-  const total = Math.max(args.totalItems, 1)
-  const failureRate = args.failedItems / total
-  const durationMs =
-    args.startedAt && args.completedAt
-      ? args.completedAt.getTime() - args.startedAt.getTime()
-      : null
-  const ctx: BulkJobCompletedContext = {
-    job: {
-      id: args.jobId,
-      jobName: args.jobName,
-      actionType: args.actionType,
-      channel: args.channel,
-      status: args.status,
-      totalItems: args.totalItems,
-      processedItems: args.processedItems,
-      failedItems: args.failedItems,
-      skippedItems: args.skippedItems,
-      progressPercent: args.progressPercent,
-      failureRate,
-      durationMs,
-      createdBy: args.createdBy,
-    },
-  }
+}
+
+/**
+ * Fire the `bulk_job_completed` trigger. Called from
+ * BulkActionService.processJob after the terminal status update.
+ * Emits in the background — the caller doesn't await.
+ */
+export function emitBulkJobCompleted(args: BulkJobFinished): void {
+  const ctx = bulkJobCompletedContext(args)
   void evaluateAllRulesForTrigger({
     domain: DOMAIN,
     trigger: 'bulk_job_completed',

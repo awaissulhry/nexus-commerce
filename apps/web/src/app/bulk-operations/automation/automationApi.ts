@@ -8,7 +8,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
-import type { ApprovalRow, RuleRow, RunChip, RunRow, SampleItem } from './automationModel'
+import type { ApprovalRow, LiveChanges, RuleRow, RunChip, RunRow, SampleItem } from './automationModel'
+import type { StoredRule, TemplateRow, TrySource } from './rule/ruleForm'
 
 async function readError(res: Response): Promise<string> {
   const body = (await res.json().catch(() => null)) as { message?: unknown; error?: unknown } | null
@@ -151,4 +152,36 @@ export interface ApprovalPreview {
 export async function readApprovalPreview(id: string): Promise<{ ok: true; preview: ApprovalPreview } | { ok: false; error: string }> {
   const r = await call<ApprovalPreview>(`/api/bulk-automation-approvals/${encodeURIComponent(id)}/preview`)
   return r.ok ? { ok: true, preview: { steps: arr(r.body.steps) } } : { ok: false, error: r.error }
+}
+
+// ── AUTO-2: the rule editor ──────────────────────────────────────────────────────────────────────────────────────────
+type Result<T> = { ok: true; value: T } | { ok: false; error: string; status: number }
+const as = <A, T>(r: { ok: true; body: A } | { ok: false; error: string; status: number }, pick: (body: A) => T): Result<T> =>
+  r.ok ? { ok: true, value: pick(r.body) } : r
+
+export async function readRule(id: string): Promise<Result<StoredRule>> {
+  return as(await call<{ rule: StoredRule }>(`/api/bulk-automation-rules/${encodeURIComponent(id)}`), (b) => b.rule)
+}
+export async function readTemplates(): Promise<Result<TemplateRow[]>> {
+  return as(await call<{ templates?: TemplateRow[] }>('/api/bulk-action-templates'), (b) => arr<TemplateRow>(b.templates))
+}
+export async function readTrySources(trigger: string): Promise<Result<TrySource[]>> {
+  return as(await call<{ sources?: TrySource[] }>(`/api/bulk-automation-rules/try-sources?trigger=${encodeURIComponent(trigger)}`), (b) => arr<TrySource>(b.sources))
+}
+export interface TryStep {
+  type: string; actionType?: string; templateName?: string; changes?: LiveChanges; wouldWaitForApproval?: boolean
+  affectedCount?: number; sampleItems?: SampleItem[]; wouldPause?: number; error?: string
+}
+export interface TryResult { matched: boolean; steps: TryStep[] }
+export async function tryRule(body: { trigger: string; conditions: unknown; actions: unknown; sourceId: string | null }): Promise<Result<TryResult>> {
+  return as(await call<TryResult>('/api/bulk-automation-rules/try', json('POST', body)), (b) => ({ matched: !!b.matched, steps: arr<TryStep>(b.steps) }))
+}
+export async function saveRule(id: string | null, body: unknown): Promise<Result<StoredRule>> {
+  const r = id
+    ? await call<{ rule: StoredRule }>(`/api/bulk-automation-rules/${encodeURIComponent(id)}`, json('PATCH', body))
+    : await call<{ rule: StoredRule }>('/api/bulk-automation-rules', json('POST', body))
+  return as(r, (b) => b.rule)
+}
+export async function readLastRuns(ruleId: string): Promise<Result<RunRow[]>> {
+  return as(await call<{ executions?: RunRow[] }>(`/api/bulk-automation-rules/executions?ruleId=${encodeURIComponent(ruleId)}&limit=4`), (b) => arr<RunRow>(b.executions))
 }

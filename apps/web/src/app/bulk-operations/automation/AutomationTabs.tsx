@@ -6,8 +6,7 @@
  * "New rule"), then DS Tabs Rules · Runs · Waiting for approval. The address keeps the tab (`?tab=runs|approvals`) and a
  * Runs filter on one rule (`?rule=<id>`).
  *
- * The rule editor is AUTO-2: until it lands, New rule and Edit open today's editor at `/bulk-operations/automation/editor`
- * (lead ruling, 2026-12-09).
+ * New rule and Edit open the rule editor (AUTO-2): `/bulk-operations/automation/new` and `/bulk-operations/automation/<id>`.
  */
 import { useCallback, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -22,7 +21,7 @@ import RulesPanel from './RulesPanel'
 import RunsPanel from './RunsPanel'
 import ApprovalsPanel from './ApprovalsPanel'
 import { useApprovals, useRules } from './automationApi'
-import { EDITOR_HREF } from './editorHref'
+import { NEW_RULE_HREF } from './editorHref'
 import { PRICE_RIGHT, automationSubtitle, tabOf, type AutomationTab } from './automationModel'
 import s from './automation.module.css'
 
@@ -77,7 +76,7 @@ function AutomationPage() {
       subtitle={automationSubtitle(rules.rows)}
       actions={(
         <div className={s.headerActions}>
-          <Button asChild size="sm" variant="primary"><Link href={EDITOR_HREF}><Plus size={13} aria-hidden /> New rule</Link></Button>
+          <Button asChild size="sm" variant="primary"><Link href={NEW_RULE_HREF}><Plus size={13} aria-hidden /> New rule</Link></Button>
         </div>
       )}
     >

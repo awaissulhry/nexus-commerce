@@ -19,7 +19,7 @@ import Link from '@/lib/workspaces/Link'
 import { RULE_COLUMNS, type RuleCellContext, type RuleCellHandlers } from './ruleColumns'
 import { deleteRules, setRulesEnabled, type ListState } from './automationApi'
 import { RULES_NOTE, resultWords, ruleBulk, ruleCountWords, ruleDeleteQuestion, type RuleRow } from './automationModel'
-import { EDITOR_HREF } from './editorHref'
+import { NEW_RULE_HREF, ruleHref } from './editorHref'
 import s from './automation.module.css'
 
 export interface RulesPanelProps {
@@ -68,14 +68,14 @@ export default function RulesPanel({ rules, canPrice, onShowRuns }: RulesPanelPr
     await rules.refresh()
   }, [confirm, toast, clear, rules])
 
-  const handlers = useRef<RuleCellHandlers>({ setOn: () => {}, showRuns: () => {}, remove: () => {}, busy: new Set(), canPrice, editHref: EDITOR_HREF })
+  const handlers = useRef<RuleCellHandlers>({ setOn: () => {}, showRuns: () => {}, remove: () => {}, busy: new Set(), canPrice, editHref: ruleHref })
   handlers.current = {
     setOn: (row, on) => { void setOn([row.id], on) },
     showRuns: (row) => onShowRuns(row.id),
     remove: (row) => { void remove([row]) },
     busy,
     canPrice,
-    editHref: EDITOR_HREF,
+    editHref: ruleHref,
   }
   const context = useMemo<RuleCellContext>(() => ({ get current() { return handlers.current } }), [])
 
@@ -106,7 +106,7 @@ export default function RulesPanel({ rules, canPrice, onShowRuns }: RulesPanelPr
           icon={<Workflow size={24} aria-hidden />}
           title="No rules yet"
           description="A rule runs bulk changes on its own when a bulk job finishes, a schedule runs or every 15 minutes."
-          action={<Button asChild size="sm" variant="primary"><Link href={EDITOR_HREF}><Plus size={13} aria-hidden /> New rule</Link></Button>}
+          action={<Button asChild size="sm" variant="primary"><Link href={NEW_RULE_HREF}><Plus size={13} aria-hidden /> New rule</Link></Button>}
         />
       </GridCard>
     )

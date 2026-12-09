@@ -169,3 +169,6 @@
   color: var(--nds-text-2);
   white-space: nowrap;
 }
+
+/* AUTO-2: a trigger the API never fires, said under its name. */
+.warn { color: var(--nds-warning-text); font-size: var(--nds-font-size-xs-plus); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

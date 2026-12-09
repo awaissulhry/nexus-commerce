@@ -1,0 +1,33 @@
+/* Bulk operations › Automation › the rule editor (AUTO-2). DS tokens only. */
+.fields { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.hint { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.radios { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--nds-space-8); }
+.inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-12); }
+.switchRow { display: inline-flex; align-items: center; gap: var(--nds-space-8); margin-top: var(--nds-space-8); font-size: var(--nds-font-size-sm); color: var(--nds-text); }
+.headerActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.headerActions .switchRow { margin-top: 0; }
+.loading { display: flex; flex-direction: column; gap: var(--nds-space-12); padding: var(--nds-space-16); }
+
+.step { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; flex: 1; }
+.stepHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.stepName { font-weight: 600; font-size: var(--nds-font-size-sm); color: var(--nds-text); }
+.stepFields { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+/* A segmented control keeps its words on one line: on a phone it scrolls sideways in place of pushing the row wide. */
+.segScroll { max-width: 100%; overflow-x: auto; }
+.which { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.whichLegend { padding: 0; font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text); }
+
+.aside { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.tryBody { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.tryStep { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.tryLead { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text); }
+.product { display: flex; flex-direction: column; min-width: 0; }
+.productName { color: var(--nds-text-2); font-size: var(--nds-font-size-xs-plus); }
+.mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs-plus); }
+
+.runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.run { display: grid; grid-template-columns: 6rem auto 1fr; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); }
+.runWhen { color: var(--nds-text-2); font-size: var(--nds-font-size-xs-plus); }
+.runText { min-width: 0; color: var(--nds-text); }
+
+.warn { color: var(--nds-warning-text); font-size: var(--nds-font-size-sm); }
