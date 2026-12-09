@@ -219,6 +219,34 @@ export function effectiveLeadTimeDays(args: {
   }
 }
 
+// ─── Zero-filled daily series ─────────────────────────────────────
+/**
+ * Replenishment plan R4 (PR A4). DailySalesAggregate has rows only for days
+ * with sales, so a σ over those rows alone ignores every quiet day and is far
+ * too small for lumpy sellers (5 units on 3 of 30 days gave σ = 0, safety
+ * stock 0). This returns one value per full UTC day of [since, since + days):
+ * the units of that day, or 0. Rows of the same day are summed; days outside
+ * the window (today's partial day included) are left out.
+ */
+export function zeroFillDailySeries(
+  series: ReadonlyArray<{ day: string; units: number }>,
+  since: Date,
+  days: number,
+): number[] {
+  const start = Date.UTC(since.getUTCFullYear(), since.getUTCMonth(), since.getUTCDate())
+  const index = new Map<string, number>()
+  const out: number[] = []
+  for (let i = 0; i < Math.max(0, Math.floor(days)); i++) {
+    index.set(new Date(start + i * 86_400_000).toISOString().slice(0, 10), i)
+    out.push(0)
+  }
+  for (const p of series) {
+    const i = index.get(p.day.slice(0, 10))
+    if (i != null && Number.isFinite(p.units)) out[i] += p.units
+  }
+  return out
+}
+
 // ─── Daily demand standard deviation ──────────────────────────────
 export function dailyDemandStdDev(dailyUnits: number[]): number {
   if (!Array.isArray(dailyUnits) || dailyUnits.length < 2) return 0

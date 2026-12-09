@@ -1,4 +1,4 @@
-import PageHeader from '@/components/layout/PageHeader'
+import { OutboundFrame } from '../_shell/OutboundShell'
 import PickListClient from './PickListClient'
 
 export const dynamic = 'force-dynamic'
@@ -20,14 +20,9 @@ export const revalidate = 0
 export default function PickListPage() {
   return (
     <div className="space-y-3">
-      <PageHeader
+      <OutboundFrame
         title="Pick List"
-        description="Pickable shipments grouped by warehouse · click a row to mark picked · print for paper-based ops"
-        breadcrumbs={[
-          { label: 'Fulfillment', href: '/fulfillment' },
-          { label: 'Outbound', href: '/fulfillment/outbound' },
-          { label: 'Pick List' },
-        ]}
+        subtitle="Pickable shipments grouped by warehouse · click a row to mark picked · print for paper-based ops"
       />
       <PickListClient />
     </div>

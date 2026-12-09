@@ -3530,6 +3530,8 @@ CREATE TABLE "BulkOperation" (
     "submittedAt" TIMESTAMP(3),
     "nextCheckAt" TIMESTAMP(3),
     "checkCount" INTEGER,
+    "operationId" TEXT,
+    "source" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "BulkOperation_pkey" PRIMARY KEY ("id")
@@ -3745,6 +3747,7 @@ CREATE TABLE "ExportJob" (
     "format" TEXT NOT NULL,
     "targetEntity" TEXT NOT NULL,
     "columns" JSONB NOT NULL DEFAULT '[]',
+    "withheldColumns" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "filters" JSONB,
     "status" TEXT NOT NULL DEFAULT 'PENDING',
     "rowCount" INTEGER NOT NULL DEFAULT 0,
@@ -3787,6 +3790,7 @@ CREATE TABLE "ScheduledExport" (
     "lastError" TEXT,
     "runCount" INTEGER NOT NULL DEFAULT 0,
     "createdBy" TEXT,
+    "createdById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -4810,6 +4814,7 @@ CREATE TABLE "Shipment" (
     "labelUrl" TEXT,
     "serviceCode" TEXT,
     "serviceName" TEXT,
+    "trackingCarrier" TEXT,
     "weightGrams" INTEGER,
     "lengthCm" DECIMAL(10,2),
     "widthCm" DECIMAL(10,2),
@@ -13614,6 +13619,9 @@ CREATE INDEX "BulkOperation_workspaceId_kind_productId_createdAt_idx" ON "BulkOp
 
 -- CreateIndex
 CREATE INDEX "BulkOperation_workspaceId_batchId_idx" ON "BulkOperation"("workspaceId", "batchId");
+
+-- CreateIndex
+CREATE INDEX "BulkOperation_workspaceId_operationId_idx" ON "BulkOperation"("workspaceId", "operationId");
 
 -- CreateIndex
 CREATE INDEX "BulkOperation_kind_status_nextCheckAt_idx" ON "BulkOperation"("kind", "status", "nextCheckAt");

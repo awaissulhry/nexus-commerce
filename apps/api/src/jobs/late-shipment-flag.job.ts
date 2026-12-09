@@ -47,6 +47,7 @@ export async function runLateShipmentFlagSweep(): Promise<{
     where: {
       status: { in: NON_TERMINAL_STATUSES as any },
       expectedAt: { lt: cutoff },
+      deletedAt: null,
     },
     select: { id: true, expectedAt: true },
   })
