@@ -22,6 +22,7 @@ import { loadPoolSources, summarizePoolSources, type PoolSource } from '../stock
 import { lentUsage } from '../stock-pool/lent-usage.js'
 import { stockBuckets } from '../stock-summary.js'
 import { caseSizesOf, sealedByLevel } from './stock-cases.service.js'
+import { inTransitForRows, inTransitLinesFor } from './stock-transfer.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 
 /** A query number: the fallback when absent or not a number (as the stock routes read them). */
@@ -318,6 +319,8 @@ export async function readProductStock(productId: string, opts: { family: boolea
       thumbnailUrl: string | null; abcClass: string | null
       lowStockThreshold: number
       totalStock: number; totalReserved: number; totalAvailable: number
+      /** W2-7 — units of this variation on open Stock transfers; never in the numbers above. */
+      inTransit: number
       /** Shared stock step 5 — the pool this variation sells from, or null (own stock). */
       poolSource: PoolSource | null
       /** Step 3 — the case sizes (units per case, biggest first; [] = no case size). */
@@ -364,6 +367,7 @@ export async function readProductStock(productId: string, opts: { family: boolea
   if (familyRead) {
     const [children, activeLocations] = familyRead
     const childPools = await loadPoolSources(prisma, children.map((c) => c.id))
+    const childInTransit = await inTransitForRows(prisma, children.map((c) => c.id))
     const familyOwn = ownOf(children.flatMap((c) => c.stockLevels))
     family = {
       totalStock:     familyOwn.onHand,
@@ -380,6 +384,7 @@ export async function readProductStock(productId: string, opts: { family: boolea
         totalStock:     ownOf(c.stockLevels).onHand,
         totalReserved:  ownOf(c.stockLevels).reserved,
         totalAvailable: ownOf(c.stockLevels).available,
+        inTransit: childInTransit.get(c.id) ?? 0,
         poolSource: childPools.get(c.id) ?? null,
         caseSizes: caseSizes.caseSizes.get(c.id) ?? [],
         stockLevels: c.stockLevels.map((sl) => ({
@@ -406,6 +411,9 @@ export async function readProductStock(productId: string, opts: { family: boolea
   // Shared stock step 5 — "who sold what": for a LENDER, what each borrowing business holds and sold
   // from this product (a parent: with its variations). Each movement made for another business names it.
   const lent = await lentUsage(prisma, [product.id, ...(family?.children ?? []).map((c) => c.id)])
+  // W2-7 — what open Stock transfers carry of this product (a parent: with its variations), per transfer and
+  // destination. Its own number (plan §2): never added to on hand, available or days of stock.
+  const inTransit = await inTransitLinesFor(prisma, [product.id])
   // Days of stock: a product that sells from a pool is covered by the pool's free units, not by its own
   // shelf (empty by design in a borrowing business) — step 7: the drawer said "0 days of stock" in red.
   const coverUnits = !product.isParent && poolSource ? poolSource.available : totalAvailable
@@ -417,6 +425,7 @@ export async function readProductStock(productId: string, opts: { family: boolea
   return {
     poolSource,
     lentUsage: lent.usage,
+    inTransit,
     product: {
       ...product,
       basePrice: product.basePrice == null ? null : Number(product.basePrice),
