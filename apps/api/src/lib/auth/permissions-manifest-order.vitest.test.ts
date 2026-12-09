@@ -227,7 +227,7 @@ describe('permission manifest ordering', () => {
     // first-match-wins then silently hands the route the broader permission.
     const samples = [
       '/api/products', '/api/products-ai', '/api/products/bulk',
-      '/api/products-ai/bulk-generate', '/api/catalog', '/api/catalog-matrix',
+      '/api/products-ai/bulk-generate', '/api/catalog',
       '/api/matrix', '/api/agents', '/api/ai-usage', '/ai',
       '/api/field-links', '/api/mapping', '/api/mapping-propagation',
       '/api/terminology',

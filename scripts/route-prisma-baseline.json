@@ -30,7 +30,6 @@
     "apps/api/src/routes/bulk-automation-rules.routes.ts": 10,
     "apps/api/src/routes/bulk-image-publish.routes.ts": 1,
     "apps/api/src/routes/bulk-operations.routes.ts": 4,
-    "apps/api/src/routes/catalog-matrix.routes.ts": 4,
     "apps/api/src/routes/catalog-organize.routes.ts": 25,
     "apps/api/src/routes/catalog-safe.routes.ts": 1,
     "apps/api/src/routes/catalog.routes.ts": 56,

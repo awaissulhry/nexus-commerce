@@ -90,7 +90,6 @@ export const ROUTE_COVERAGE: Readonly<Record<string, RouteCoverage>> = {
   'bulk-automation-rules': { part: '06', feature: 43 },
   'bulk-image-publish': { part: '02', feature: 3 },
   'bulk-operations': { part: '09', feature: 70 },
-  'catalog-matrix': { part: '02', feature: 2 },
   'catalog-organize': { part: '03', feature: 7 },
   'catalog-safe': { part: '04', feature: 9 },
   'catalog-transfer': { part: '09', feature: 68, also: 'imports and exports (#68, #69); AI translate inside a transfer stays excluded (#16)' },
