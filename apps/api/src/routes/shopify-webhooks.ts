@@ -382,34 +382,8 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
       }
     }
 
-    // IS.1 → RT.2 — run the CANONICAL cascade after reserving (the old
-    // hand-rolled row loop missed shared-eBay fan-out, Follow/FBA filtering,
-    // coalescing, and the ChannelListing.quantity write, and carried a 30s
-    // hold). reason ORDER_PLACED ⇒ 0-hold, priority-1 instant dispatch (~2s).
-    void (async () => {
-      try {
-        const { recascadeProduct } = await import('../services/stock-movement.service.js');
-        for (const it of createdItems) {
-          if (!it.productId) continue;
-          const res = await recascadeProduct(it.productId, {
-            reason: 'ORDER_PLACED',
-            referenceType: 'ORDER',
-            referenceId: order?.id ? String(order.id) : undefined,
-            actor: 'shopify-webhooks:IS.1',
-          });
-          if (res.ok === false) {
-            logger.warn('[ShopifyWebhooks] IS.1 recascade refused (NO_LEDGER) — backfill needed', {
-              productId: it.productId,
-              totalStock: res.totalStock,
-            });
-          }
-        }
-      } catch (err) {
-        logger.warn('[ShopifyWebhooks] IS.1 cascade failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    })();
+    // K3 (G6) — a new hold re-pushes its product's listing quantities itself, after its commit
+    // (stock-level.service `recascadeHeldProducts`).
 
     // Created partly fulfilled: its fulfilled units are taken, the rest stays held.
     if (status === 'PARTIALLY_SHIPPED') {
