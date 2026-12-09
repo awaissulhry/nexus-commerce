@@ -42,6 +42,8 @@ const NAV_PERMS: Array<[string, string]> = [
   ['/bulk-operations', 'pages.bulkOperations'],
   ['/sync-logs', 'pages.syncLogs'],
   ['/inbox', 'pages.syncLogs'],
+  // The /outbound page is gone (it redirects to /sync-logs/outbound-queue), but the rail entry still links to
+  // /outbound until the rail PR moves it; this row keeps that link gated like the page it lands on.
   ['/outbound', 'pages.syncLogs'],
   ['/performance', 'pages.performance'],
   ['/admin', 'pages.admin'],
