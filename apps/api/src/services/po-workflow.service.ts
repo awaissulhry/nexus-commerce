@@ -195,9 +195,17 @@ export async function transitionPo(args: {
   // one PO at the same moment cannot both land. Before, both read APPROVED, both wrote SUBMITTED and both e-mailed the
   // supplier; a send and a cancel could both "succeed". The loser finds the PO already where it wanted it (the same
   // idempotent answer as above) or is told it moved on.
-  const claimed = await prisma.purchaseOrder.updateMany({
-    where: { id: po.id, status: po.status },
-    data: { ...data, version: { increment: 1 } },
+  // Inbound A3 — in the same transaction, a send makes the PO's units Expected on Inbound (ensureExpectedShipment):
+  // either both land or neither does. (A sent PO is not cancelled here; the supplier's decline link does that.)
+  const { ensureExpectedShipment } = await import('./supply/inbound-shipment.service.js')
+  const { claimed, expected } = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.purchaseOrder.updateMany({
+      where: { id: po.id, status: po.status },
+      data: { ...data, version: { increment: 1 } },
+    })
+    if (claimed.count === 0) return { claimed, expected: null }
+    const expected = result.next === 'SUBMITTED' ? await ensureExpectedShipment(tx, po.id) : null
+    return { claimed, expected }
   })
   if (claimed.count === 0) {
     const now = await prisma.purchaseOrder.findUnique({ where: { id: po.id }, select: { status: true } })
@@ -210,6 +218,12 @@ export async function transitionPo(args: {
     where: { id: po.id },
     select: { id: true, poNumber: true, status: true },
   })
+  if (expected?.shipmentId) {
+    const { publishInboundEvent } = await import('./inbound-events.service.js')
+    publishInboundEvent(expected.created
+      ? { type: 'inbound.created', shipmentId: expected.shipmentId, ts: Date.now() }
+      : { type: 'inbound.updated', shipmentId: expected.shipmentId, reason: 'po-sent', ts: Date.now() })
+  }
 
   // PO.9 — when the operator hits 'send' (APPROVED → SUBMITTED), mint
   // a fresh supplier ack token + email the supplier. The result is
