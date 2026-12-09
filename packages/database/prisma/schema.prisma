@@ -6183,6 +6183,11 @@ model Order {
   // deletedAt is purely a UI hide. They coexist independently.
   deletedAt DateTime?
 
+  // Outbound T5 — the Ship queue's server snooze: the order leaves Ready / Waiting for stock until this time and shows
+  // under Snoozed. Set and cleared only by POST /fulfillment/outbound/orders/snooze|wake; By = the signed-in user.
+  shipSnoozedUntil DateTime?
+  shipSnoozedBy    String?
+
   // MAP.2a — which connected account this row belongs to.
   channelConnection   ChannelConnection? @relation(fields: [channelConnectionId], references: [id], onDelete: SetNull)
   channelConnectionId String?
@@ -6204,6 +6209,7 @@ model Order {
   @@index([customerId])
   @@index([fiscalKind]) // F.1 — batch SDI submission filters by B2B
   @@index([status, deletedAt]) // RB.1 — hot-path filter: live vs bin
+  @@index([shipSnoozedUntil]) // Outbound T5 — Ship queue snooze
   @@index([workspaceId])
 }
 

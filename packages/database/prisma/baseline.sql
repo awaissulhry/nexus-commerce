@@ -2853,6 +2853,8 @@ CREATE TABLE "Order" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
+    "shipSnoozedUntil" TIMESTAMP(3),
+    "shipSnoozedBy" TEXT,
     "channelConnectionId" TEXT,
 
     CONSTRAINT "Order_pkey" PRIMARY KEY ("id")
@@ -3530,6 +3532,8 @@ CREATE TABLE "BulkOperation" (
     "submittedAt" TIMESTAMP(3),
     "nextCheckAt" TIMESTAMP(3),
     "checkCount" INTEGER,
+    "operationId" TEXT,
+    "source" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "BulkOperation_pkey" PRIMARY KEY ("id")
@@ -3745,6 +3749,7 @@ CREATE TABLE "ExportJob" (
     "format" TEXT NOT NULL,
     "targetEntity" TEXT NOT NULL,
     "columns" JSONB NOT NULL DEFAULT '[]',
+    "withheldColumns" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "filters" JSONB,
     "status" TEXT NOT NULL DEFAULT 'PENDING',
     "rowCount" INTEGER NOT NULL DEFAULT 0,
@@ -3787,6 +3792,7 @@ CREATE TABLE "ScheduledExport" (
     "lastError" TEXT,
     "runCount" INTEGER NOT NULL DEFAULT 0,
     "createdBy" TEXT,
+    "createdById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -13208,6 +13214,9 @@ CREATE INDEX "Order_fiscalKind_idx" ON "Order"("fiscalKind");
 CREATE INDEX "Order_status_deletedAt_idx" ON "Order"("status", "deletedAt");
 
 -- CreateIndex
+CREATE INDEX "Order_shipSnoozedUntil_idx" ON "Order"("shipSnoozedUntil");
+
+-- CreateIndex
 CREATE INDEX "Order_workspaceId_idx" ON "Order"("workspaceId");
 
 -- CreateIndex
@@ -13614,6 +13623,9 @@ CREATE INDEX "BulkOperation_workspaceId_kind_productId_createdAt_idx" ON "BulkOp
 
 -- CreateIndex
 CREATE INDEX "BulkOperation_workspaceId_batchId_idx" ON "BulkOperation"("workspaceId", "batchId");
+
+-- CreateIndex
+CREATE INDEX "BulkOperation_workspaceId_operationId_idx" ON "BulkOperation"("workspaceId", "operationId");
 
 -- CreateIndex
 CREATE INDEX "BulkOperation_kind_status_nextCheckAt_idx" ON "BulkOperation"("kind", "status", "nextCheckAt");
