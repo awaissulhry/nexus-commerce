@@ -234,6 +234,10 @@
       "types": "./dist/product-media.d.ts",
       "default": "./dist/product-media.js"
     },
+    "./tracking-carriers": {
+      "types": "./dist/tracking-carriers.d.ts",
+      "import": "./dist/tracking-carriers.js"
+    },
     "./channel-label": {
       "types": "./dist/channel-label.d.ts",
       "import": "./dist/channel-label.js"

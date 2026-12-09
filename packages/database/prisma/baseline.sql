@@ -4816,6 +4816,7 @@ CREATE TABLE "Shipment" (
     "labelUrl" TEXT,
     "serviceCode" TEXT,
     "serviceName" TEXT,
+    "trackingCarrier" TEXT,
     "weightGrams" INTEGER,
     "lengthCm" DECIMAL(10,2),
     "widthCm" DECIMAL(10,2),

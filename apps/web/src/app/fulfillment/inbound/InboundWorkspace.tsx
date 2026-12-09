@@ -1945,7 +1945,7 @@ function parseItemsCsv(text: string): ItemRow[] {
 function CreateInboundModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { toast } = useToast()
   const [source, setSource] = useState<'MANUAL' | 'PO' | 'CSV'>('MANUAL')
-  const [type, setType] = useState<'SUPPLIER' | 'MANUFACTURING' | 'TRANSFER'>('SUPPLIER')
+  const [type, setType] = useState<'SUPPLIER' | 'MANUFACTURING'>('SUPPLIER')
   const [reference, setReference] = useState('')
   const [asnNumber, setAsnNumber] = useState('')
   // ASN file upload UI lands when Cloudinary direct-upload is wired
@@ -2127,7 +2127,7 @@ function CreateInboundModal({ onClose, onCreated }: { onClose: () => void; onCre
             <div>
               <div className="text-sm uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-1">Type</div>
               <div className="flex items-center gap-2">
-                {(['SUPPLIER', 'MANUFACTURING', 'TRANSFER'] as const).map((t) => (
+                {(['SUPPLIER', 'MANUFACTURING'] as const).map((t) => (
                   <button
                     key={t}
                     onClick={() => setType(t)}

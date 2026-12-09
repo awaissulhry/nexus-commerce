@@ -152,6 +152,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   // Reviews › eBay (PR G) — one approval request (one sale, or ONE change plan for the ticked sales) per "Send for
   // approval" press of "Leave feedback for buyers", even when the answer is lost and the page sends it again.
   '/api/reviews/area/ebay/buyer-feedback/send': 'review-ebay-buyer-feedback-send',
+  // Stock breach #2 — one Restock press, one restock: a resend with the same key replays its answer (the Return row lock
+  // answers a second, keyless press with 409 ALREADY_RESTOCKED).
+  '/api/fulfillment/returns/:id/restock': 'return-restock',
 }
 
 /** The POST routes whose Idempotency-Key is honoured (for the tests that hold a route to it). */
