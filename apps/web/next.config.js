@@ -134,6 +134,8 @@ const nextConfig = {
       { source: '/listings/legacy', destination: '/listings', permanent: true },
       { source: '/listings/legacy/:store', destination: '/listings/:store', permanent: true },
       { source: '/listings/legacy/:store/:market', destination: '/listings/:store/:market', permanent: true },
+      // ── 2026-12-09 — Bulk operations › Automation (AUTO-2): the old rule editor page is gone; New rule is /automation/new.
+      { source: '/bulk-operations/automation/editor', destination: '/bulk-operations/automation/new', permanent: true },
       // ── 2026-10-26 — Reviews › Requests (Reviews rebuild, PR C) ──────────────────────────────────────────────────────
       // Package inserts and the e-mail preview are windows of the Queue now; the review-request rules and their timing
       // pages moved from Orders into Reviews › Requests. Exact paths, so their order among themselves does not matter;

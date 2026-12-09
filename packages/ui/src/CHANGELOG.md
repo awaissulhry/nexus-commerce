@@ -6,6 +6,14 @@
   reset was undone. A reset the server did not store leaves the history. The studio's `useSheetControl.reset` (cell menu,
   Delete → Reset, the bulk page's "Use base price") records each plain reset; a formula cell and a whole list stay out.
 
+## OrderedList can hold its end buttons with a reason (Bulk operations AUTO-2) — 2026-12-09
+
+- **`OrderedList`** `holdEnds`: the first item's Move up and the last item's Move down stay focusable and held with their
+  reason (`firstHeld` "It is first already" / `lastHeld` "It is last already", optional words), never greyed out — the
+  automation rule editor's ordered "Then" steps. Off by default: every list is unchanged. Catalog: OrderedList example.
+- **`.nds-ordered-list`** has one column that may shrink (`minmax(0, 1fr)`): a wide item no longer pushes the row past its
+  box, so the trailing buttons stay on screen at phone width.
+
 ## A sheet can dock under a pinned page header (Bulk operations PAGE-2d) — 2026-12-09
 
 - **`--nds-grid-sheet-dock`** on `.nds-grid-sheet` (`GridSheet`, `SheetSurface`): when a page sets it (inherited) to the bottom

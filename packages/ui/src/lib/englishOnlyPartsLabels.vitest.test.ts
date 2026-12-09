@@ -196,7 +196,7 @@ describe('MultiSelect, OptionList, Listbox words', () => {
 
 describe('OrderedList and TagInput words', () => {
   it('OrderedList: the move buttons and the grip', () => {
-    const IT: OrderedListLabels = { moveUp: (i) => `Sposta ${i} su`, moveDown: (i) => `Sposta ${i} giù`, reorder: (i) => `Riordina ${i}; usa le frecce`, position: (i, p, t) => `${i}, posizione ${p} di ${t}`, moving: (i, p, t) => `${i}, verso la posizione ${p} di ${t}` }
+    const IT: OrderedListLabels = { moveUp: (i) => `Sposta ${i} su`, moveDown: (i) => `Sposta ${i} giù`, reorder: (i) => `Riordina ${i}; usa le frecce`, position: (i, p, t) => `${i}, posizione ${p} di ${t}`, moving: (i, p, t) => `${i}, verso la posizione ${p} di ${t}`, firstHeld: 'È già la prima', lastHeld: 'È già l’ultima' }
     const html = render(h(OrderedList, { label: 'Fasi', items: ['Taglio', 'Cucito'], onChange: noop, labels: IT }))
     expect(html).toContain('Sposta Taglio su')
     expect(html).toContain('Sposta Cucito giù')
