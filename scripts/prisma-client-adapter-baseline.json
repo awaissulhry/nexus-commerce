@@ -395,7 +395,6 @@
   "scripts/pg-2-backfill-cache-images.mjs": 1,
   "scripts/reconcile-master-drift.mjs": 1,
   "scripts/reset-and-fix-parents.ts": 1,
-  "scripts/run-amazon-sync.ts": 1,
   "scripts/rv2-backfill-deliveredat.mjs": 1,
   "scripts/um2-amazon-backfill.mjs": 1,
   "scripts/verify-budget-templates.mjs": 1,
