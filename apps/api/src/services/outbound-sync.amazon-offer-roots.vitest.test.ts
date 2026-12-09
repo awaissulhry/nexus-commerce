@@ -283,6 +283,44 @@ describe('the stock job sends THE send quantity (`amazon/send-quantity.ts`), wit
   })
 })
 
+describe('#11 — ONE number for the ONE Amazon EU quantity, buffers included', () => {
+  const both = () => m.ledger.mockImplementation(async (_db: unknown, ids: string[]) => new Map(ids.map((id) => [id, {
+    productId: id, source: { kind: 'own' }, ledger: syncLedgerOf([{ locationCode: 'WH', available: 50, syncRoutes: ['AMAZON:IT', 'AMAZON:DE'] }]),
+    quantity: 50, available: 50, uncountedIsZero: false, fbaBucket: 0,
+  }])))
+  const siblings = [
+    { marketplace: 'IT', followMasterQuantity: true, quantityOverride: null, quantity: 47, stockBuffer: 3, syncPaused: false, fulfillmentMethod: 'FBM' },
+    { marketplace: 'DE', followMasterQuantity: true, quantityOverride: null, quantity: 45, stockBuffer: 5, syncPaused: false, fulfillmentMethod: 'FBM' },
+  ]
+
+  it('IT (buffer 3) and DE (buffer 5) both send 45, the lowest, and the disagreement is logged', async () => {
+    both(); m.many.mockResolvedValue(siblings)
+    m.read.mockResolvedValue(listing({ marketplace: 'IT', quantity: 47, stockBuffer: 3 }))
+    const it1 = await service.syncToAmazon(stockPush(47))
+    expect(it1).toMatchObject({ success: true })
+    expect(patchAt('fulfillment_availability').value).toEqual([{ fulfillment_channel_code: 'DEFAULT', quantity: 45 }])
+    expect(m.conflict).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      channel: 'AMAZON', conflictType: 'EU_SHARED_QTY_ALIGNED', productId: 'p',
+      localData: { numbers: [{ marketplace: 'IT', quantity: 47 }, { marketplace: 'DE', quantity: 45 }] }, remoteData: { sentQuantity: 45, marketplace: 'IT' },
+    }))
+
+    vi.clearAllMocks(); both(); m.many.mockResolvedValue(siblings); m.seller.mockResolvedValue('seller'); m.windows.mockResolvedValue(new Map())
+    m.fbaStock.mockResolvedValue({ _sum: { quantity: null } }); m.fbaOffer.mockResolvedValue(null)
+    m.get.mockResolvedValue({ success: true, sku: SKU, asin: null, status: null })
+    m.read.mockResolvedValue(listing({ marketplace: 'DE', quantity: 45, stockBuffer: 5 }))
+    await service.syncToAmazon({ ...stockPush(45), targetRegion: 'DE' })
+    expect(patchAt('fulfillment_availability').value).toEqual([{ fulfillment_channel_code: 'DEFAULT', quantity: 45 }])
+  })
+
+  it('markets that agree send their number and log nothing', async () => {
+    both(); m.many.mockResolvedValue(siblings.map((s) => ({ ...s, quantity: 47, stockBuffer: 3 })))
+    m.read.mockResolvedValue(listing({ marketplace: 'IT', quantity: 47, stockBuffer: 3 }))
+    await service.syncToAmazon(stockPush(47))
+    expect(patchAt('fulfillment_availability').value).toEqual([{ fulfillment_channel_code: 'DEFAULT', quantity: 47 }])
+    expect(m.conflict).not.toHaveBeenCalled()
+  })
+})
+
 describe('a parent has no offer of its own', () => {
   it('a price push to a parent sends no offer root (never one that clears Amazon\'s price)', async () => {
     const result = await service.syncToAmazon(row('PRICE_UPDATE', { price: 49.9, productType: 'OUTERWEAR' }, { isParent: true }))
