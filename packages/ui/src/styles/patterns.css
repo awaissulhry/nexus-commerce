@@ -2245,3 +2245,40 @@
 .nds-lightbox-count { font-size: var(--nds-font-size-base); font-weight: 600; color: var(--nds-text); font-variant-numeric: tabular-nums; }
 .nds-lightbox-keys { display: inline-flex; align-items: center; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 @media (max-width: 759px) { .nds-lightbox-keys { display: none; } }
+
+/* AreaFrame (patterns/AreaFrame.tsx; moved from Bulk operations' frame, Stock UI PR 0): the area's band, then the page.
+   `page`: 26 px top, 54 px sides and bottom (16 px on a phone). `sheet`: full width, no space at the sides or above (Owner
+   D15); the page scrolls as one in the app's `main`, so the slot grows with its content and never shrinks under it, and the
+   band stays pinned for the whole scroll (Owner D16): opaque, and above the page it covers. */
+.nds-area-frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nds-area-frame-content {
+  min-width: 0;
+  padding: var(--nds-space-26) calc(var(--nds-space-24) + var(--nds-space-30)) calc(var(--nds-space-24) + var(--nds-space-30));
+}
+
+.nds-area-frame-sheet {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+}
+
+.nds-area-frame-band {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--nds-bg);
+}
+
+@media (max-width: 719px) {
+  .nds-area-frame-content {
+    padding: var(--nds-space-16) var(--nds-space-16) calc(var(--nds-space-24) + var(--nds-space-30));
+  }
+}
