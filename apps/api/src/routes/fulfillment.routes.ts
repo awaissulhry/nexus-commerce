@@ -8910,8 +8910,13 @@ Return ONLY valid JSON, no prose:
           legacyLeadTimeDays,
         })
         const leadTimeDays = leadTimeParts.leadTimeDays
-        const inboundWithinLeadTime = atp?.inboundWithinLeadTime ?? 0
-        const totalOpenInbound = atp?.totalOpenInbound ?? 0
+        // Incoming = open inbound shipments within the lead time + units
+        // already on their way into Amazon FBA (atp.service.ts header).
+        // One number, so the urgency maths, the response and the stored
+        // recommendation (read by ads stock risk) all count it once.
+        const fbaInbound = atp?.fbaInbound ?? 0
+        const inboundWithinLeadTime = (atp?.inboundWithinLeadTime ?? 0) + fbaInbound
+        const totalOpenInbound = (atp?.totalOpenInbound ?? 0) + fbaInbound
         // R.18 — reservation-aware ATP. Pre-R.18 the math used
         // p.totalStock (Product-level cached total from FBA sync)
         // which did NOT subtract StockLevel.reserved; pending orders
@@ -9169,6 +9174,8 @@ Return ONLY valid JSON, no prose:
           // time = effective stock the urgency math actually used.
           inboundWithinLeadTime,
           totalOpenInbound,
+          fbaInbound,
+          fbaInboundStale: atp?.fbaInboundStale ?? false,
           effectiveStock,
           openShipments: atp?.openShipments ?? [],
           // R.2 — multi-location stock breakdown (replaces the implicit
