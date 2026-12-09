@@ -2709,6 +2709,16 @@
         "to": [
           "id"
         ]
+      },
+      {
+        "field": "variation",
+        "model": "ProductVariation",
+        "from": [
+          "variationId"
+        ],
+        "to": [
+          "id"
+        ]
       }
     ]
   },

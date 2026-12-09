@@ -1472,6 +1472,8 @@ model ProductVariation {
 
   // H.1: per-location stock ledger
   stockLevels StockLevel[]
+  // Stock W2-2: lines of transfers between own warehouses
+  stockTransferLines StockTransferLine[]
   // L.1: lot tracking for recall traceability
   lots        Lot[]
   // SR.1: per-unit serial tracking
@@ -10033,6 +10035,8 @@ model StockTransferLine {
   id               String   @id @default(cuid())
   transferId       String
   productId        String
+  /// Same key as StockLevel (location, product, variation); null = the product itself.
+  variationId      String?
   /// Units asked for.
   quantity         Int
   quantityShipped  Int      @default(0)
@@ -10042,11 +10046,12 @@ model StockTransferLine {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
-  product  Product       @relation(fields: [productId], references: [id])
+  transfer  StockTransfer     @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product   Product           @relation(fields: [productId], references: [id])
+  variation ProductVariation? @relation(fields: [variationId], references: [id], onDelete: Restrict)
 
   @@index([transferId])
-  @@index([productId])
+  @@index([productId, variationId])
   @@index([workspaceId])
 }
 

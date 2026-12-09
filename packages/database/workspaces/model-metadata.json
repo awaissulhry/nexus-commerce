@@ -958,6 +958,12 @@
           "relationFromFields": []
         },
         {
+          "name": "stockTransferLines",
+          "kind": "object",
+          "type": "StockTransferLine",
+          "relationFromFields": []
+        },
+        {
           "name": "lots",
           "kind": "object",
           "type": "Lot",
@@ -3593,6 +3599,15 @@
           "relationFromFields": [
             "productId"
           ]
+        },
+        {
+          "name": "variation",
+          "kind": "object",
+          "type": "ProductVariation",
+          "relationFromFields": [
+            "variationId"
+          ],
+          "relationOnDelete": "Restrict"
         }
       ]
     },

@@ -4425,6 +4425,7 @@ CREATE TABLE "StockTransferLine" (
     "id" TEXT NOT NULL,
     "transferId" TEXT NOT NULL,
     "productId" TEXT NOT NULL,
+    "variationId" TEXT,
     "quantity" INTEGER NOT NULL,
     "quantityShipped" INTEGER NOT NULL DEFAULT 0,
     "quantityReceived" INTEGER NOT NULL DEFAULT 0,
@@ -14160,7 +14161,7 @@ CREATE UNIQUE INDEX "StockTransfer_workspace_number_key" ON "StockTransfer"("wor
 CREATE INDEX "StockTransferLine_transferId_idx" ON "StockTransferLine"("transferId");
 
 -- CreateIndex
-CREATE INDEX "StockTransferLine_productId_idx" ON "StockTransferLine"("productId");
+CREATE INDEX "StockTransferLine_productId_variationId_idx" ON "StockTransferLine"("productId", "variationId");
 
 -- CreateIndex
 CREATE INDEX "StockTransferLine_workspaceId_idx" ON "StockTransferLine"("workspaceId");
@@ -18289,6 +18290,9 @@ ALTER TABLE "StockTransferLine" ADD CONSTRAINT "StockTransferLine_transferId_fke
 
 -- AddForeignKey
 ALTER TABLE "StockTransferLine" ADD CONSTRAINT "StockTransferLine_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "StockTransferLine" ADD CONSTRAINT "StockTransferLine_variationId_fkey" FOREIGN KEY ("variationId") REFERENCES "ProductVariation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "StockReservation" ADD CONSTRAINT "StockReservation_stockLevelId_fkey" FOREIGN KEY ("stockLevelId") REFERENCES "StockLevel"("id") ON DELETE CASCADE ON UPDATE CASCADE;
