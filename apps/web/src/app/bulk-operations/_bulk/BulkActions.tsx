@@ -23,8 +23,11 @@ import { BulkEditDialog } from '@/app/products/[id]/edit/_studio/matrix/bulk/Bul
 import type { BulkFieldId, BulkResult } from '@/app/products/[id]/edit/_studio/matrix/bulk/types'
 import type { SentNote } from '../_sheet/useCatalogueSheet'
 import { countReach } from '../_sheet/catalogueSenders'
+import type { ResetTarget } from '@/app/products/[id]/edit/_studio/sheet/sheetReset'
+import { destinationLabel as publishDestinationLabel } from '@/app/products/_publication/dialog/outcome'
 import { catalogueBulkSource, type RunReport } from './catalogueBulkSource'
-import { ReachRefused, confirmImpact, countChange, needsConfirm, overCapWords, reachUnits } from './bulkReach'
+import { channelBulkSource } from './channelBulkSource'
+import { ReachRefused, channelReachUnits, confirmImpact, countChange, needsConfirm, overCapWords, reachUnits } from './bulkReach'
 import { runAndWait } from './runAndWait'
 
 /** A row of the sheet on screen: the Shared product's, or a channel view's (PAGE-3). */
@@ -57,15 +60,19 @@ export type BulkActionsProps = BulkActionsScope & {
   tracker?: Pick<CellSaveTracker, 'get' | 'subscribe'>
   /** What the last operation sent (the page's send note): the window's result repeats it. */
   sent?: SentNote
-  /** The Shared product's market and language (the reach count names them like the save). */
+  /** The scope's market and language (the reach count names them like the save). */
   market?: string
   locale?: string
+  /** A channel view's channel and account (BULK-1b): the reach names the same marketplace context as its save. */
+  channel?: string
+  accountId?: string | null
+  /** A channel view's one-save reset (the sheet control's): "Use base price". */
+  reset?: (targets: ResetTarget[]) => Promise<void>
 }
 
 /** The Shared product's prices carry no currency; the studio shows them in euros (`bulkCurrency`'s own fallback). */
 export const SHARED_CURRENCY = 'EUR'
 export const EDIT_HELD_NO_TRACKER = 'The Edit window needs the sheet to finish loading.'
-export const EDIT_HELD_CHANNEL = 'The Edit window comes to channel views with the next step. Type, fill or paste in the cells.'
 export const NOTHING_TICKED = 'Tick rows first'
 export const EDIT_PERMISSION = 'You need "Edit products" to change products'
 export const CANCELLED = 'You cancelled. Nothing was saved.'
@@ -73,11 +80,13 @@ export const CANCELLED = 'You cancelled. Nothing was saved.'
 const nextTick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 const NO_ROWS: readonly StudioRow[] = []
 const NO_COLUMNS: readonly SheetColumn[] = []
+const NO_CHANNEL_ROWS: readonly ChannelSheetRow[] = []
+const NO_CHANNEL_COLUMNS: readonly ChannelColumn[] = []
 
 export function BulkActions(props: BulkActionsProps) {
-  const { scope, rows, apply, onFindReplace, findReplaceOpen, tracker, sent, market, locale } = props
-  // The Edit window works on the Shared product's rows (on a channel view it is held below).
+  const { scope, rows, apply, onFindReplace, findReplaceOpen, tracker, sent, market, locale, channel, accountId, reset } = props
   const shared = props.scope === 'master' ? props : null
+  const onChannel = props.scope === 'channel' ? props : null
   const pageRows = shared?.pageRows ?? NO_ROWS
   const columns = shared?.columns ?? NO_COLUMNS
   const { has } = useAuth()
@@ -90,11 +99,14 @@ export function BulkActions(props: BulkActionsProps) {
   // The rows and columns as they are now, for the open window (a save's quiet re-read lands while it is open).
   const liveRef = useRef({ pageRows, columns })
   liveRef.current = { pageRows, columns }
+  const channelRef = useRef({ pageRows: onChannel?.pageRows ?? NO_CHANNEL_ROWS, columns: onChannel?.columns ?? NO_CHANNEL_COLUMNS })
+  channelRef.current = { pageRows: onChannel?.pageRows ?? NO_CHANNEL_ROWS, columns: onChannel?.columns ?? NO_CHANNEL_COLUMNS }
 
   const canEdit = has('products.edit')
   const canPrice = canEdit && has('products.price.edit')
   // Held in the Inbox order: no right → nothing ticked → none can take it (the window's own fields say why).
-  const held = !canEdit ? EDIT_PERMISSION : rows.length === 0 ? NOTHING_TICKED : scope === 'channel' ? EDIT_HELD_CHANNEL : !tracker || !market || !locale ? EDIT_HELD_NO_TRACKER : null
+  const held = !canEdit ? EDIT_PERMISSION : rows.length === 0 ? NOTHING_TICKED
+    : !tracker || !market || (scope === 'channel' ? !channel || !reset : !locale) ? EDIT_HELD_NO_TRACKER : null
 
   const gate = useCallback(async (field: BulkFieldId, changes: SheetCellChange[]) => {
     const { pageRows: rowsNow, columns: columnsNow } = liveRef.current
@@ -106,6 +118,18 @@ export function BulkActions(props: BulkActionsProps) {
     if (!(await confirm.ask(confirmImpact(field, products, answer, new Date().toISOString())))) throw new Error(CANCELLED)
   }, [market, locale, confirm])
 
+  /* A channel view: the reach always runs and the count is always shown; the > 200 confirm only for cells that push
+     (eBay, Shopify). Amazon offer cells wait for Publish: no confirm, and the cap (queued live rows) never counts them. */
+  const channelGate = useCallback(async (field: BulkFieldId, changes: SheetCellChange[], resets: boolean) => {
+    const { pageRows: rowsNow, columns: columnsNow } = channelRef.current
+    const units = channelReachUnits(changes, rowsNow, columnsNow, { channel: channel!, market: market!, accountId, locale }, resets)
+    const answer = await countChange(units, rowsNow, countReach, `edit-${Date.now()}`)
+    if (answer.overCap) throw new ReachRefused(overCapWords(answer))
+    if (channel!.toUpperCase() === 'AMAZON' || !needsConfirm(answer.sends)) return
+    const products = new Set(changes.map((c) => c.rowId)).size
+    if (!(await confirm.ask(confirmImpact(field, products, answer, new Date().toISOString())))) throw new Error(CANCELLED)
+  }, [channel, market, accountId, locale, confirm])
+
   const run = useCallback(async (changes: SheetCellChange[]): Promise<RunReport> => {
     const startedAt = Date.now()
     const sendsSince = (since: number) => { const note = sentRef.current; return note && note.at >= since ? note.sends : null }
@@ -115,8 +139,26 @@ export function BulkActions(props: BulkActionsProps) {
     return { ...report, sends: report.sends ?? sendsSince(startedAt) }
   }, [apply, tracker])
 
-  const source = useMemo(() => (open && held === null && shared
-    ? catalogueBulkSource({ ticked: shared.rows, pageRows, columns, currency: SHARED_CURRENCY, canEdit, canPrice, run, gate, live: () => liveRef.current })
+  /* "Use base price": the cells' own reset, ONE save; each cell's answer as for a value. */
+  const runReset = useCallback(async (targets: ResetTarget[]): Promise<RunReport> => {
+    const startedAt = Date.now()
+    const sendsSince = (since: number) => { const note = sentRef.current; return note && note.at >= since ? note.sends : null }
+    const cells = targets.map((t) => ({ rowId: t.rowId, colId: t.colId, before: null, after: null }))
+    const report = await runAndWait(cells, () => { void reset!(targets) }, tracker!, sendsSince)
+    await nextTick()
+    return { ...report, sends: report.sends ?? sendsSince(startedAt) }
+  }, [reset, tracker])
+
+  const source = useMemo(() => (open && held === null
+    ? shared
+      ? catalogueBulkSource({ ticked: shared.rows, pageRows, columns, currency: SHARED_CURRENCY, canEdit, canPrice, run, gate, live: () => liveRef.current })
+      : onChannel
+        ? channelBulkSource({
+          channel: channel!, market: market!, where: publishDestinationLabel(channel!, market!), ticked: onChannel.rows, pageRows: onChannel.pageRows, columns: onChannel.columns,
+          canEdit, canPrice, run, runReset, live: () => channelRef.current,
+          gate: channelGate,
+        })
+        : null
     : null
   // The window keeps the rows it opened on: a re-read while it is open must not start it again.
   // eslint-disable-next-line react-hooks/exhaustive-deps

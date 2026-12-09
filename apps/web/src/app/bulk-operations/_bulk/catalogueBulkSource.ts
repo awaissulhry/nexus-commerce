@@ -115,7 +115,7 @@ const asPrice = (v: unknown): number | null => { const n = asNumber(v); return n
 const asText = (v: unknown): string => (v == null ? '' : String(v))
 
 /** `Black · M` — the variant's axis values, as the grid's Product cell says them under the SKU; null for none. */
-export function variantName(row: Pick<StudioRow, 'axisValues'>): string | null {
+export function variantName(row: { axisValues?: Readonly<Record<string, unknown>> | null }): string | null {
   const words = Object.values(row.axisValues ?? {}).filter((v) => typeof v === 'string' && v.trim() !== '')
   return words.length ? words.join(' · ') : null
 }
