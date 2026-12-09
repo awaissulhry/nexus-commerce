@@ -10776,6 +10776,10 @@ model Shipment {
   // Cost tracking (cents to avoid float drift)
   costCents    Int?
   currencyCode String? @default("EUR")
+  // T3 (S3) — where costCents came from: BUY_SHIPPING_QUOTE (the charge Amazon Buy Shipping returned at purchase),
+  // SENDCLOUD_ESTIMATE (the price of the chosen Sendcloud method for the destination; not an invoice), CARRIER_INVOICE
+  // (a carrier invoice import; none yet) or MANUAL (typed by an operator; none yet). Null = unknown.
+  costSource   String?
 
   // Lifecycle timestamps
   pickedAt       DateTime?

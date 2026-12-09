@@ -242,6 +242,8 @@ export async function purchaseBuyShippingLabel(args: {
         labelPrintedAt: new Date(),
         costCents: Math.round(response.totalCharge.amount * 100),
         currencyCode: response.totalCharge.currencyCode,
+        // T3 (S3) — the charge Amazon returned at purchase.
+        costSource: 'BUY_SHIPPING_QUOTE',
       },
     }))
   } catch (error) {

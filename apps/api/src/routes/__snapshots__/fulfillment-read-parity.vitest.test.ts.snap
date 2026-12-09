@@ -924,6 +924,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
   "heightCm": null,
   "costCents": null,
   "currencyCode": "EUR",
+  "costSource": null,
   "pickedAt": null,
   "packedAt": null,
   "labelPrintedAt": null,

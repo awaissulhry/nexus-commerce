@@ -14,6 +14,7 @@ import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/trackin
 import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, schedulePickup, type PickupBody } from '../services/fulfillment/pickup.service.js'
 import { canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES } from '../services/fulfillment/shipment-state.js'
+import { isEstimatedCostSource } from '../services/fulfillment/shipment-cost.js'
 import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
 import {
   resolveWarehouseForOrder,
@@ -1542,16 +1543,18 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const days = Math.min(365, Math.max(1, Number(q.days) || 30))
       const since = new Date(Date.now() - days * 86_400_000)
 
-      // Pull shipped shipments in window with the fields we need.
+      // Pull shipped shipments in window with the fields we need. T3 (S3): a shipment in the bin does not count.
       const shipments = await prisma.shipment.findMany({
         where: {
           shippedAt: { gte: since },
+          deletedAt: null,
         },
         select: {
           id: true,
           carrierCode: true,
           status: true,
           costCents: true,
+          costSource: true,
           currencyCode: true,
           weightGrams: true,
           shippedAt: true,
@@ -1575,7 +1578,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       let onTimeCount = 0
       let totalCostCents = 0
       let costsCounted = 0
-      const byCarrier: Record<string, { count: number; totalCostCents: number; lateCount: number }> = {}
+      const byCarrier: Record<string, { count: number; totalCostCents: number; lateCount: number; estimatedCostCents: number }> = {}
+      // T3 (S3 / D6) — cost totals by where the cost came from (Shipment.costSource; null = UNKNOWN). A Sendcloud cost
+      // is the method price, an estimate, not an invoice.
+      const bySource: Record<string, { count: number; totalCostCents: number }> = {}
+      let estimatedCostCents = 0
       const byChannel: Record<string, number> = {}
       // O.72: per-channel + per-marketplace SLA. Channel-level alone
       // misses that Amazon-IT-Prime is much stricter than Shopify;
@@ -1619,14 +1626,24 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) lateCount++
           else onTimeCount++
         }
-        if (s.costCents != null) {
-          totalCostCents += toEurCents(s.costCents, s.currencyCode)
+        const costEur = s.costCents != null ? toEurCents(s.costCents, s.currencyCode) : null
+        const estimated = isEstimatedCostSource(s.costSource)
+        if (costEur != null) {
+          totalCostCents += costEur
           costsCounted++
+          const source = s.costSource ?? 'UNKNOWN'
+          if (!bySource[source]) bySource[source] = { count: 0, totalCostCents: 0 }
+          bySource[source].count++
+          bySource[source].totalCostCents += costEur
+          if (estimated) estimatedCostCents += costEur
         }
         const cc = s.carrierCode as string
-        if (!byCarrier[cc]) byCarrier[cc] = { count: 0, totalCostCents: 0, lateCount: 0 }
+        if (!byCarrier[cc]) byCarrier[cc] = { count: 0, totalCostCents: 0, lateCount: 0, estimatedCostCents: 0 }
         byCarrier[cc].count++
-        if (s.costCents != null) byCarrier[cc].totalCostCents += toEurCents(s.costCents, s.currencyCode)
+        if (costEur != null) {
+          byCarrier[cc].totalCostCents += costEur
+          if (estimated) byCarrier[cc].estimatedCostCents += costEur
+        }
         if (s.shippedAt && s.order?.shipByDate && s.shippedAt > s.order.shipByDate) {
           byCarrier[cc].lateCount++
         }
@@ -1707,11 +1724,20 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           }
         }
       }
+      // T3 (S3) — pickedBy / packedBy hold the signed-in user's id: the leaderboard shows the person's name (null for
+      // an old free-text value that names no user).
+      const pickerIds = Object.keys(byPicker)
+      const pickerNames = new Map<string, string>()
+      if (pickerIds.length > 0) {
+        const users = await prisma.userProfile.findMany({ where: { id: { in: pickerIds } }, select: { id: true, displayName: true, email: true } })
+        for (const u of users) pickerNames.set(u.id, u.displayName || u.email)
+      }
       const pickersOut = Object.entries(byPicker).map(([who, v]) => {
         const sorted = [...v.cycleMinutes].sort((a, b) => a - b)
         const median = sorted.length === 0 ? null : sorted[Math.floor(sorted.length / 2)]
         return {
           operator: who,
+          name: pickerNames.get(who) ?? null,
           count: v.count,
           medianCycleMinutes: median,
           samples: sorted.length,
@@ -1725,6 +1751,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         avgCostCents: v.count > 0 ? Math.round(v.totalCostCents / v.count) : null,
         lateCount: v.lateCount,
         lateRate: v.count > 0 ? v.lateCount / v.count : null,
+        // T3 (D6) — part of this carrier's cost is an estimate (Sendcloud method price).
+        estimated: v.estimatedCostCents > 0,
       })).sort((a, b) => b.count - a.count)
 
       // O.38: cost-savings + reliability insights. Compares carriers
@@ -1793,6 +1821,16 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           shipped: shipments.length,
           totalCostCents,
           avgCostCents: costsCounted > 0 ? Math.round(totalCostCents / costsCounted) : null,
+        },
+        // T3 (S3 / D6) — where the cost totals come from. `estimated`: part of totalCostCents is an estimate (Sendcloud
+        // method price), so the screen labels it "estimated". `coverage`: how many shipped shipments carry a cost.
+        cost: {
+          bySource: Object.entries(bySource)
+            .map(([source, v]) => ({ source, count: v.count, totalCostCents: v.totalCostCents, estimated: isEstimatedCostSource(source) }))
+            .sort((a, b) => b.totalCostCents - a.totalCostCents || a.source.localeCompare(b.source)),
+          estimatedCostCents,
+          estimated: estimatedCostCents > 0,
+          coverage: { withCost: costsCounted, total: shipments.length },
         },
         timeToShipHours: {
           median: pct(0.5),
@@ -2139,15 +2177,16 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // result and transition the shipment from PICKED/READY_TO_PICK/DRAFT
   // to PACKED. The pack-station page (apps/web/src/app/fulfillment/
   // outbound/pack/[shipmentId]) calls this on save.
+  // T3 (S3) — packedBy is the signed-in user (403 without one); a `packedBy` in the body is ignored.
   fastify.post('/fulfillment/shipments/:id/pack', async (request, reply) => {
+    const packedBy = requestUserId(request)
     try {
       const { id } = request.params as { id: string }
-      const body = request.body as {
+      const body = (request.body ?? {}) as {
         weightGrams?: number
         lengthCm?: number
         widthCm?: number
         heightCm?: number
-        packedBy?: string
         notes?: string
         // Scan-verify result. UI sends one entry per OrderItem and we
         // record nothing here — the verification gate is enforced
@@ -2173,6 +2212,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const data: any = {
         status: 'PACKED',
         packedAt: shipment.packedAt ?? new Date(),
+        packedBy,
         version: { increment: 1 },
       }
       if (typeof body.weightGrams === 'number' && body.weightGrams > 0) {
@@ -2181,7 +2221,6 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (typeof body.lengthCm === 'number' && body.lengthCm > 0) data.lengthCm = body.lengthCm
       if (typeof body.widthCm === 'number' && body.widthCm > 0) data.widthCm = body.widthCm
       if (typeof body.heightCm === 'number' && body.heightCm > 0) data.heightCm = body.heightCm
-      if (body.packedBy) data.packedBy = body.packedBy
       if (body.notes != null) data.notes = body.notes
 
       delete data.status
@@ -3165,13 +3204,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // T3 (S3) — pickedBy is the signed-in user (403 without one); a `pickedBy` in the body is ignored.
   fastify.post<{
     Params: { id: string }
-    Body: { pickedBy?: string }
   }>('/fulfillment/pick-list/:id/picked', async (request, reply) => {
+    const pickedBy = requestUserId(request)
     try {
       const { id } = request.params
-      const body = request.body ?? {}
       // Outbound T1 (G14) — Picked moves only DRAFT / READY_TO_PICK / PICKED; it can never undo a label or a ship.
       const current = await prisma.shipment.findUnique({ where: { id }, select: { status: true } })
       if (!current) return reply.code(404).send({ success: false, error: 'Shipment not found' })
@@ -3179,7 +3218,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         id,
         from: current.status,
         to: 'PICKED',
-        data: { pickedAt: new Date(), pickedBy: body.pickedBy ?? null, version: { increment: 1 } },
+        data: { pickedAt: new Date(), pickedBy, version: { increment: 1 } },
       })
       if (!moved.ok) return reply.code(409).send({ success: false, ...moved.refusal })
       const updated = moved.row

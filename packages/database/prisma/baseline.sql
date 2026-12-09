@@ -4828,6 +4828,7 @@ CREATE TABLE "Shipment" (
     "heightCm" DECIMAL(10,2),
     "costCents" INTEGER,
     "currencyCode" TEXT DEFAULT 'EUR',
+    "costSource" TEXT,
     "pickedAt" TIMESTAMP(3),
     "packedAt" TIMESTAMP(3),
     "labelPrintedAt" TIMESTAMP(3),

@@ -46,6 +46,8 @@ interface Analytics {
   }>
   byPicker: Array<{
     operator: string
+    // T3 — operator is the signed-in user's id; name is that user's display name (null for an old free-text value).
+    name?: string | null
     count: number
     medianCycleMinutes: number | null
     samples: number
@@ -334,7 +336,7 @@ export default function AnalyticsClient() {
                     <tr key={p.operator} className="border-b border-subtle dark:border-slate-800">
                       <td className="px-3 py-2 text-base text-slate-900 dark:text-slate-100 font-medium">
                         {idx === 0 && <span className="mr-1 text-amber-500">★</span>}
-                        {p.operator}
+                        {p.name ?? p.operator}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums text-base text-slate-700 dark:text-slate-300">{p.count}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-base text-slate-700 dark:text-slate-300">
