@@ -344,6 +344,8 @@ describe('the API’s command receipts', () => {
       '/api/stock/transfer-orders/:id/ready',
       '/api/stock/transfer-orders/:id/receive',
       '/api/stock/transfer-orders/:id/ship',
+      // Stock W2-4 — convert an old Inbound TRANSFER shipment. No web caller yet: the Transfers page will call it.
+      '/api/stock/transfer-orders/inbound-cutover/:inboundId',
     ])
   })
 
