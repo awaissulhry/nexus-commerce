@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { ArrowLeft, Package, CheckCircle2, AlertTriangle, Loader2, Scale, Globe, Boxes, Split, FileText } from 'lucide-react'
-import PageHeader from '@/components/layout/PageHeader'
+import { OutboundFrame } from '../../_shell/OutboundShell'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
@@ -238,14 +238,7 @@ export default function PackStationClient({ shipmentId }: Props) {
   if (loading) {
     return (
       <div className="space-y-5">
-        <PageHeader
-          title={t('pack.title')}
-          breadcrumbs={[
-            { label: t('nav.fulfillment'), href: '/fulfillment' },
-            { label: t('nav.outbound'), href: '/fulfillment/outbound' },
-            { label: t('pack.title') },
-          ]}
-        />
+        <OutboundFrame title={t('pack.title')} />
         <Card>
           <div className="text-md text-slate-500 dark:text-slate-400 py-8 text-center">
             <Loader2 size={20} className="inline animate-spin mr-2" />
@@ -259,7 +252,7 @@ export default function PackStationClient({ shipmentId }: Props) {
   if (!shipment) {
     return (
       <div className="space-y-5">
-        <PageHeader title={t('pack.title')} />
+        <OutboundFrame title={t('pack.title')} />
         <Card>
           <div className="text-md text-rose-700 dark:text-rose-300 py-8 text-center">
             {t('pack.notFound')}{' '}
@@ -274,14 +267,9 @@ export default function PackStationClient({ shipmentId }: Props) {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      <OutboundFrame
         title={t('pack.title')}
-        description={`Shipment ${shipment.id.slice(0, 8)}… · ${shipment.carrierCode}${shipment.warehouse ? ` · ${shipment.warehouse.code}` : ''}`}
-        breadcrumbs={[
-          { label: t('nav.fulfillment'), href: '/fulfillment' },
-          { label: t('nav.outbound'), href: '/fulfillment/outbound' },
-          { label: t('pack.title') },
-        ]}
+        subtitle={`Shipment ${shipment.id.slice(0, 8)}… · ${shipment.carrierCode}${shipment.warehouse ? ` · ${shipment.warehouse.code}` : ''}`}
         actions={
           <div className="flex items-center gap-2">
             <button

@@ -137,12 +137,12 @@ describe('08 S2b — an FBA stock event never moves an own warehouse', () => {
     expect(await quantities(p.id)).toEqual({ main: 5, fba: 0, movements: 0 })
   })
 
-  it('control: an eBay event with no location still auto-applies a drift of 1 to the own warehouse (unchanged)', async () => {
+  it('stock fix #1: an eBay event with no location is not auto-applied any more — a drift of 1 waits for review, the own warehouse is unchanged', async () => {
     const p = await product(3, 0)
     const out = await inside(() => channelEvents.recordChannelStockEvent({
       channel: 'EBAY', channelEventId: `TEST-EVT-${randomUUID()}`, sku: p.sku, channelReportedQty: 4,
     }))
-    expect(out).toMatchObject({ status: 'AUTO_APPLIED', drift: 1 })
-    expect(await quantities(p.id)).toEqual({ main: 4, fba: 0, movements: 1 })
+    expect(out).toMatchObject({ status: 'REVIEW_NEEDED', drift: 1 })
+    expect(await quantities(p.id)).toEqual({ main: 3, fba: 0, movements: 0 })
   })
 })

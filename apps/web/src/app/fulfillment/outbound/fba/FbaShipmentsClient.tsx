@@ -21,7 +21,6 @@ import { FBA_PLAN_VIEWS, FBA_SEND_COPY, type FbaPlanListView, type FbaPlanView }
 import { Banner, EmptyState, ProgressBar, ResourcePickerDialog, Tabs, ToastProvider, tabPanelProps, useToast } from '@/design-system/components'
 import type { MediaChoice } from '@/design-system/lib/media-choice'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
-import { PageHeader } from '@/design-system/patterns'
 import { Button, Pill } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -31,6 +30,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { SendToFbaDialog, type SendToFbaAdded } from '@/app/products/[id]/edit/_studio/matrix/fba/SendToFbaDialog'
 import { FBA_ROUTES, isFbaPlanEvent, isRunning, readPlanListAnswer, statusTone } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { DONE_COPY } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
+import { OutboundFrame } from '../_shell/OutboundShell'
 import { FbaShipmentPanel } from './FbaShipmentPanel'
 import { PAGE_COPY, defaultView, pageQuery, productChoices, productSearchUrl, shipmentRow, tabLabel, viewOf, type ShipmentRow } from './fbaShipments'
 import styles from './fbaShipments.module.css'
@@ -175,7 +175,7 @@ function FbaShipments() {
 
   return (
     <div className={styles.page}>
-      <PageHeader
+      <OutboundFrame
         title={FBA_SEND_COPY.pageTitle}
         subtitle={PAGE_COPY.subtitle}
         actions={(
