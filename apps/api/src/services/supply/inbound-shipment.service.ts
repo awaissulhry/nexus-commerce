@@ -198,6 +198,8 @@ export async function setInboundCosts(id: string, body: InboundCostsInput): Prom
 type Tx = Prisma.TransactionClient
 
 /** PO statuses after the send and before the end: the units still owed are expected on Inbound. */
+/** A line on a shipment in one of these is done: it covers what it received, nothing more (close short). */
+const CLOSED_LINE_STATUSES = ['CLOSED', 'RECONCILED'] as const
 export const SENT_PO_STATUSES = ['SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED', 'PARTIAL'] as const
 /** The PO's open expected shipment: not yet on its way, so a revision may still change its lines. */
 const OPEN_EXPECTED_STATUSES = ['DRAFT', 'SUBMITTED'] as const
@@ -216,7 +218,9 @@ export interface EnsuredExpected {
  * transaction: every unit of a sent, live PO line still owed sits on exactly one live inbound line (not cancelled, not
  * in the bin), so stock-to-come is counted once, from inbound lines only.
  *
- * Locks the PO (FOR UPDATE), then per PO line: covered = Σ quantityExpected of its live inbound lines. Units not covered
+ * Locks the PO (FOR UPDATE), then per PO line: owed = ordered − closed short (quantityCancelled); covered = Σ
+ * quantityExpected of its live inbound lines, where a closed line (CLOSED / RECONCILED) covers only what it received
+ * (its missing units were closed short, or never owed). Units not covered
  * are added to the PO's open expected shipment (type SUPPLIER, status SUBMITTED; made when there is none). A line
  * ordered lower than covered (a revision) lowers its lines with units still to come, never below what they received. A PO that is
  * not sent (or is deleted) is left alone. Idempotent: a second call finds everything covered and writes nothing.
@@ -230,8 +234,9 @@ export async function ensureExpectedShipment(tx: Tx, poId: string): Promise<Ensu
 
   const lines = await tx.inboundShipmentItem.findMany({
     where: { purchaseOrderItemId: { in: po.items.map((i) => i.id) }, inboundShipment: { status: { not: 'CANCELLED' }, deletedAt: null } },
-    select: { id: true, purchaseOrderItemId: true, quantityExpected: true, quantityReceived: true, inboundShipmentId: true },
+    select: { id: true, purchaseOrderItemId: true, quantityExpected: true, quantityReceived: true, inboundShipmentId: true, inboundShipment: { select: { status: true } } },
   })
+  const closed = (l: (typeof lines)[number]) => (CLOSED_LINE_STATUSES as readonly string[]).includes(l.inboundShipment.status)
   let open = await tx.inboundShipment.findFirst({
     where: { purchaseOrderId: po.id, type: 'SUPPLIER', status: { in: [...OPEN_EXPECTED_STATUSES] }, deletedAt: null },
     orderBy: { createdAt: 'asc' },
@@ -241,8 +246,8 @@ export async function ensureExpectedShipment(tx: Tx, poId: string): Promise<Ensu
   let changed = false
   for (const item of po.items) {
     const mine = lines.filter((l) => l.purchaseOrderItemId === item.id)
-    const covered = mine.reduce((n, l) => n + l.quantityExpected, 0)
-    const uncovered = item.quantityOrdered - covered
+    const covered = mine.reduce((n, l) => n + (closed(l) ? l.quantityReceived : l.quantityExpected), 0)
+    const uncovered = item.quantityOrdered - (item.quantityCancelled ?? 0) - covered
     if (uncovered === 0) continue
     const onOpen = open ? mine.find((l) => l.inboundShipmentId === open!.id) : undefined
     if (uncovered > 0) {
@@ -274,6 +279,7 @@ export async function ensureExpectedShipment(tx: Tx, poId: string): Promise<Ensu
       let cut = -uncovered
       const order = [...mine].sort((a, b) => Number(b.inboundShipmentId === open?.id) - Number(a.inboundShipmentId === open?.id) || b.id.localeCompare(a.id))
       for (const l of order) {
+        if (closed(l)) continue
         const take = Math.min(cut, l.quantityExpected - l.quantityReceived)
         if (take <= 0) continue
         await tx.inboundShipmentItem.update({ where: { id: l.id }, data: { quantityExpected: l.quantityExpected - take } })

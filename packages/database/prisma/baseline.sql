@@ -5096,6 +5096,7 @@ CREATE TABLE "PurchaseOrderItem" (
     "sku" TEXT NOT NULL,
     "quantityOrdered" INTEGER NOT NULL,
     "quantityReceived" INTEGER NOT NULL DEFAULT 0,
+    "quantityCancelled" INTEGER NOT NULL DEFAULT 0,
     "unitCostCents" INTEGER NOT NULL DEFAULT 0,
     "note" TEXT,
     "lineOrder" INTEGER NOT NULL DEFAULT 0,
