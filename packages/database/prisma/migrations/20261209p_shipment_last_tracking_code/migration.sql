@@ -17,6 +17,14 @@ ALTER TABLE "Shipment" ADD COLUMN IF NOT EXISTS "lastTrackingAt" TIMESTAMP(3);
 CREATE INDEX IF NOT EXISTS "Shipment_lastTrackingCode_idx" ON "Shipment"("lastTrackingCode");
 
 -- Backfill from the newest TrackingEvent per shipment
+-- The cross-business reference trigger is switched off for this backfill only (same pattern as 20261209k): it
+-- re-checks every relation of a row on UPDATE, so one old row with a stale reference would fail the migration
+-- (P3009 blocks every deploy). Only the two new columns are written. It is switched back on right after.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = '"Shipment"'::regclass AND tgname = 'nexus_workspace_references') THEN
+    ALTER TABLE "Shipment" DISABLE TRIGGER nexus_workspace_references;
+  END IF;
+END $$;
 UPDATE "Shipment" AS s
 SET "lastTrackingCode" = e."code",
     "lastTrackingAt" = e."occurredAt"
@@ -27,3 +35,9 @@ FROM (
 ) AS e
 WHERE s."id" = e."shipmentId"
   AND s."lastTrackingCode" IS NULL;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = '"Shipment"'::regclass AND tgname = 'nexus_workspace_references') THEN
+    ALTER TABLE "Shipment" ENABLE TRIGGER nexus_workspace_references;
+  END IF;
+END $$;
+
