@@ -19,7 +19,7 @@ import { resolveConnection } from '../services/connection-resolver.service.js'
 import { csvDocument } from '../lib/csv.js'
 import { csvParam, listOrders, orderDetail, orderFinancials, orderTimeline, safeNum } from '../services/orders/order-read.service.js'
 import { addOrderNote, deleteOrderNote, markOrderDelivered, updateOrderNote } from '../services/orders/order-update.service.js'
-import { LEFT_STATUSES, shipShipments } from '../services/fulfillment/ship-shipment.service.js'
+import { LEFT_STATUSES, createAndShipOrder, shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
 
 const ALL_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'MANUAL'] as const
@@ -444,36 +444,41 @@ export async function ordersRoutes(app: FastifyInstance) {
   })
 
   // ── POST /api/orders/bulk-mark-shipped ───────────────────────────
-  // K5 (Q4, D2) — the Orders page's bulk marks the orders' LABELLED shipments shipped, through the one writer
-  // (ship-shipment.service.ts). It no longer writes Order.status: the channel owns it. An order with no shipment, or
-  // none with a label, is refused with where to do it (Outbound). `updated` = orders with a shipment marked shipped.
+  // K5 (D2) — PENDING orders, as before. Each order's shipments that can ship (labelled, or MANUAL / tracked without a
+  // paid label) go through the one writer (ship-shipment.service.ts); an order with no shipment gets a MANUAL one
+  // created and shipped in one transaction (before K5 it was marked shipped with none). Order.status is no longer
+  // written: the channel owns it. `updated` = orders with a shipment that left.
   app.post('/api/orders/bulk-mark-shipped', async (request, reply) => {
     try {
       const body = (request.body ?? {}) as { orderIds?: string[] }
       const ids = Array.isArray(body.orderIds) ? body.orderIds : []
       if (ids.length === 0) return reply.status(400).send({ error: 'orderIds[] required' })
-      if (ids.length > 200) return reply.status(400).send({ error: 'Max 200 orders per call' })
+      const pending = await prisma.order.findMany({ where: { id: { in: ids }, status: { in: ['PENDING'] } }, select: { id: true } })
       const shipments = await prisma.shipment.findMany({
-        where: { orderId: { in: ids }, deletedAt: null, status: { not: 'CANCELLED' } },
+        where: { orderId: { in: pending.map((o) => o.id) }, deletedAt: null, status: { not: 'CANCELLED' } },
         select: { id: true, orderId: true, status: true },
       })
       const refused: Array<{ orderId: string; reason: string }> = []
-      const labelled: string[] = []
-      for (const orderId of [...new Set(ids)]) {
+      const untaken: Array<{ id: string; productId: string; units: number }> = []
+      let updated = 0
+      let shipped = 0
+      for (const { id: orderId } of pending) {
         const own = shipments.filter((s) => s.orderId === orderId)
-        if (own.length === 0) { refused.push({ orderId, reason: 'No shipment yet: create it in Outbound.' }); continue }
-        const ready = own.filter((s) => s.status === 'LABEL_PRINTED')
-        if (ready.length === 0 && !own.some((s) => (LEFT_STATUSES as readonly string[]).includes(s.status))) {
-          refused.push({ orderId, reason: 'Its shipment has no label yet: print it in Outbound.' })
-          continue
+        let left = own.some((s) => (LEFT_STATUSES as readonly string[]).includes(s.status))
+        if (own.length === 0) {
+          const r = await createAndShipOrder(orderId, 'orders-bulk')
+          if (r.outcome === 'shipped') { shipped++; left = true; for (const u of r.untaken) untaken.push({ id: r.shipmentId!, ...u }) }
+          else if (r.outcome === 'refused') refused.push({ orderId, reason: r.refusal.error })
+        } else {
+          const result = await shipShipments(own.map((s) => s.id).filter((sid) => !(LEFT_STATUSES as readonly string[]).includes(own.find((s) => s.id === sid)!.status)), 'orders-bulk')
+          shipped += result.shipped.length
+          untaken.push(...result.untaken)
+          if (result.shipped.length > 0) left = true
+          for (const r of result.refused) refused.push({ orderId, reason: r.error })
         }
-        labelled.push(...ready.map((s) => s.id))
+        if (left) updated++
       }
-      const result = await shipShipments(labelled, 'orders-bulk')
-      const shippedIds = new Set(result.shipped.map((s) => s.id))
-      const updated = new Set(shipments.filter((s) => shippedIds.has(s.id)).map((s) => s.orderId)).size
-      for (const r of result.refused) refused.push({ orderId: shipments.find((s) => s.id === r.id)?.orderId ?? r.id, reason: r.error })
-      return { ok: true, updated, shipped: result.shipped.length, refused, untaken: result.untaken }
+      return { ok: true, updated, shipped, refused, untaken }
     } catch (error: any) {
       return reply.status(500).send({ error: error.message })
     }

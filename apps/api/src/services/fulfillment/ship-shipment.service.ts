@@ -9,7 +9,8 @@
  *
  * One shipment per transaction: the order's row is locked (FOR NO KEY UPDATE) and the shipment re-read under it, so
  * a second Mark shipped of the same shipment waits, sees it left and is skipped: no second take, no second tracking
- * row. The status moves through the state table (shipment-state.ts moveShipment, T1); only LABEL_PRINTED may move.
+ * row. The status moves through the state table (shipment-state.ts moveShipment, T1): from LABEL_PRINTED, or — a shipment
+ * with no paid label that is MANUAL or has a tracking number (`shipsWithoutLabel`) — DRAFT…PACKED → LABEL_PRINTED → SHIPPED.
  *
  * Stock (Q1) — only with NEXUS_SHIP_TAKES_STOCK=1 (default off). Then the order's held warehouse stock is taken for
  * what left: per product, the units of ALL the order's shipments that left (a running total, so split parcels and
@@ -70,72 +71,92 @@ async function leftUnitsInTx(tx: any, orderId: string): Promise<Map<string, numb
   return units
 }
 
-/** Move one shipment to SHIPPED (the one writer); with the flag, take the order's held stock for what left. */
-export async function shipShipment(input: ShipInput): Promise<ShipOutcome> {
+/** States a shipment without a paid label may be marked shipped from (a MANUAL carrier buys none). */
+const PROMOTE_FROM = ['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED']
+
+/**
+ * K5 review — a shipment with no paid label (no label URL, no Sendcloud parcel, no carrier shipment id) that is a MANUAL
+ * carrier or already carries a tracking number may be marked shipped before LABEL_PRINTED, as before K5. It is moved
+ * DRAFT…PACKED → LABEL_PRINTED → SHIPPED through the state table, in one transaction (no new transition).
+ */
+export function shipsWithoutLabel(s: { status: string; carrierCode?: string | null; trackingNumber?: string | null; labelUrl?: string | null; sendcloudParcelId?: string | null; carrierShipmentId?: string | null }): boolean {
+  return PROMOTE_FROM.includes(s.status) && !s.labelUrl && !s.sendcloudParcelId && !s.carrierShipmentId && (s.carrierCode === 'MANUAL' || !!s.trackingNumber)
+}
+
+type Done = { result: ShipOutcome; after: OrderHoldsAfterCommit; from?: string; orderId?: string | null }
+
+/** The ship inside the caller's transaction. Call `finishShip` with its answer after the commit. */
+export async function shipShipmentInTx(tx: any, input: ShipInput): Promise<Done> {
   const to = input.to ?? 'SHIPPED'
+  const after = nothingAfter()
   if (to !== 'SHIPPED' && input.source !== 'carrier-scan') {
-    return { outcome: 'refused', status: 409, refusal: shipmentStateRefusal('?', to, 'Only a carrier scan moves a shipment straight to ' + to + '.') }
+    return { result: { outcome: 'refused', status: 409, refusal: shipmentStateRefusal('?', to, 'Only a carrier scan moves a shipment straight to ' + to + '.') }, after }
   }
   const occurredAt = input.occurredAt ?? new Date()
-  const takes = shipTakesStock()
   const actor = `ship:${input.source}`
+  const head = await tx.shipment.findFirst({ where: { id: input.id, deletedAt: null }, select: { orderId: true } })
+  if (!head) return { result: { outcome: 'not_found' }, after }
+  let orderStatus: string | null = null
+  if (head.orderId) {
+    // The channel writers' order: the order's row, then its products (nexus_lock_order_stock) — no deadlock with them.
+    const rows = await tx.$queryRaw`SELECT status::text AS status FROM "Order" WHERE id = ${head.orderId} FOR NO KEY UPDATE` as Array<{ status: string }>
+    orderStatus = rows[0]?.status ?? null
+  }
+  const shipment = await tx.shipment.findFirst({ where: { id: input.id, deletedAt: null } })
+  if (!shipment) return { result: { outcome: 'not_found' }, after }
+  if (LEFT.includes(shipment.status)) return { result: { outcome: 'skipped', shipment }, after }
+  const promote = to === 'SHIPPED' && input.source !== 'carrier-scan' && shipsWithoutLabel(shipment)
+  if (!promote && !canTransition(shipment.status, to)) {
+    const error = shipment.status === 'ON_HOLD'
+      ? 'This shipment is on hold: release it first.'
+      : `A ${shipment.status} shipment cannot be marked shipped: print its label first.`
+    return { result: { outcome: 'refused', status: 409, refusal: shipmentStateRefusal(shipment.status, to, error) }, after }
+  }
+  if (orderStatus && CLOSED_ORDER.includes(orderStatus) && input.source !== 'carrier-scan') {
+    return { result: { outcome: 'refused', status: 409, refusal: { error: `The order is ${orderStatus}: its shipment is not marked shipped.`, code: 'ORDER_CLOSED' } }, after }
+  }
 
-  const head = await prisma.shipment.findFirst({ where: { id: input.id, deletedAt: null }, select: { orderId: true } })
-  if (!head) return { outcome: 'not_found' }
+  let from: string = shipment.status
+  if (promote) {
+    const labelled = await moveShipment({ id: shipment.id, from, to: 'LABEL_PRINTED', data: { version: { increment: 1 } }, client: tx })
+    if (!labelled.ok) return { result: { outcome: 'refused', status: 409, refusal: labelled.refusal }, after }
+    from = 'LABEL_PRINTED'
+  }
+  const data: Record<string, unknown> = { ...(input.data ?? {}), version: { increment: 1 } }
+  if (!shipment.shippedAt) data.shippedAt = occurredAt
+  const moved = await moveShipment({ id: shipment.id, from, to, data, client: tx })
+  if (!moved.ok) return { result: { outcome: 'refused', status: 409, refusal: moved.refusal }, after }
 
-  type Done = { result: ShipOutcome; after: OrderHoldsAfterCommit; from?: string; orderId?: string | null }
-  const done: Done = await prisma.$transaction(async (tx) => {
-    const after = nothingAfter()
-    let orderStatus: string | null = null
-    if (head.orderId) {
-      // The channel writers' order: the order's row, then its products (nexus_lock_order_stock) — no deadlock with them.
-      const rows = await tx.$queryRaw<Array<{ status: string }>>`SELECT status::text AS status FROM "Order" WHERE id = ${head.orderId} FOR NO KEY UPDATE`
-      orderStatus = rows[0]?.status ?? null
-    }
-    const shipment = await tx.shipment.findFirst({ where: { id: input.id, deletedAt: null } })
-    if (!shipment) return { result: { outcome: 'not_found' } as ShipOutcome, after }
-    if (LEFT.includes(shipment.status)) return { result: { outcome: 'skipped', shipment } as ShipOutcome, after }
-    if (!canTransition(shipment.status, to)) {
-      const error = shipment.status === 'ON_HOLD'
-        ? 'This shipment is on hold: release it first.'
-        : `A ${shipment.status} shipment cannot be marked shipped: print its label first.`
-      return { result: { outcome: 'refused', status: 409, refusal: shipmentStateRefusal(shipment.status, to, error) } as ShipOutcome, after }
-    }
-    if (orderStatus && CLOSED_ORDER.includes(orderStatus) && input.source !== 'carrier-scan') {
-      return { result: { outcome: 'refused', status: 409, refusal: { error: `The order is ${orderStatus}: its shipment is not marked shipped.`, code: 'ORDER_CLOSED' } } as ShipOutcome, after }
-    }
-
-    const data: Record<string, unknown> = { ...(input.data ?? {}), version: { increment: 1 } }
-    if (!shipment.shippedAt) data.shippedAt = occurredAt
-    const moved = await moveShipment({ id: shipment.id, from: shipment.status, to, data, client: tx as never })
-    if (!moved.ok) return { result: { outcome: 'refused', status: 409, refusal: moved.refusal } as ShipOutcome, after }
-
-    let taken = 0
-    const untaken: Array<{ productId: string; units: number }> = []
-    if (shipment.orderId) {
-      // O.4 — the order's first ship-out (SLA milestone); later shipments leave it.
-      await tx.order.updateMany({ where: { id: shipment.orderId, shippedAt: null }, data: { shippedAt: occurredAt } })
-      if (takes) {
-        const left = await leftUnitsInTx(tx, shipment.orderId)
-        const products = [...left.keys()].sort()
-        if (products.length > 0) {
-          await tx.$executeRaw`SELECT nexus_lock_order_stock(${products}::text[], ${shipment.orderId})`
-          const out = await takeShippedUnitsInTx(tx, { orderId: shipment.orderId, shipped: left, actor, side: 'warehouse' })
-          taken = out.taken
-          Object.assign(after, out.after)
-          for (const productId of products) {
-            const due = await owedToOrder(tx, shipment.orderId, productId)
-            const units = Math.max(0, Math.min(left.get(productId)!, due.ordered ?? left.get(productId)!) - due.taken)
-            if (units > 0) untaken.push({ productId, units })
-          }
+  let taken = 0
+  const untaken: Array<{ productId: string; units: number }> = []
+  if (shipment.orderId) {
+    // O.4 — the order's first ship-out (SLA milestone); later shipments leave it.
+    await tx.order.updateMany({ where: { id: shipment.orderId, shippedAt: null }, data: { shippedAt: occurredAt } })
+    if (shipTakesStock()) {
+      const left = await leftUnitsInTx(tx, shipment.orderId)
+      const products = [...left.keys()].sort()
+      if (products.length > 0) {
+        await tx.$executeRaw`SELECT nexus_lock_order_stock(${products}::text[], ${shipment.orderId})`
+        const out = await takeShippedUnitsInTx(tx, { orderId: shipment.orderId, shipped: left, actor, side: 'warehouse' })
+        taken = out.taken
+        Object.assign(after, out.after)
+        for (const productId of products) {
+          const due = await owedToOrder(tx, shipment.orderId, productId)
+          const units = Math.max(0, Math.min(left.get(productId)!, due.ordered ?? left.get(productId)!) - due.taken)
+          if (units > 0) untaken.push({ productId, units })
         }
       }
     }
-    return { result: { outcome: 'shipped', shipment: moved.row, taken, untaken } as ShipOutcome, after, from: shipment.status, orderId: shipment.orderId }
-  }, { isolationLevel: 'ReadCommitted', maxWait: 5_000, timeout: 30_000 })
+  }
+  return { result: { outcome: 'shipped', shipment: moved.row, taken, untaken }, after, from: shipment.status, orderId: shipment.orderId }
+}
 
+/** After the commit: stock follow-up, the event, the audit row and the MANUAL tracking upload. */
+export async function finishShip(input: ShipInput, done: Done): Promise<ShipOutcome> {
   const result = done.result
   if (result.outcome !== 'shipped') return result
+  const to = input.to ?? 'SHIPPED'
+  const occurredAt = input.occurredAt ?? new Date()
   await afterOrderHoldsCommit(done.after)
   if (result.untaken.length > 0) {
     logger.warn('[ship-shipment] shipped units the order holds no stock for (left to the shortfall path)', { shipmentId: input.id, orderId: done.orderId, untaken: result.untaken })
@@ -150,7 +171,7 @@ export async function shipShipment(input: ShipInput): Promise<ShipOutcome> {
       action: 'mark-shipped',
       before: { status: done.from },
       after: { status: to, shippedAt: result.shipment?.shippedAt ?? occurredAt },
-      metadata: { source: input.source, stockTaken: takes ? result.taken : null, untaken: result.untaken.length ? result.untaken : undefined },
+      metadata: { source: input.source, stockTaken: shipTakesStock() ? result.taken : null, untaken: result.untaken.length ? result.untaken : undefined },
     })
   }
   // 07 O9 — a MANUAL-carrier shipment gets no carrier webhook: its tracking upload is queued here (one per shipment
@@ -161,6 +182,38 @@ export async function shipShipment(input: ShipInput): Promise<ShipOutcome> {
     }, { explicit: true })
   }
   return result
+}
+
+const TX_OPTIONS = { isolationLevel: 'ReadCommitted' as const, maxWait: 5_000, timeout: 30_000 }
+
+/** Move one shipment to SHIPPED (the one writer); with the flag, take the order's held stock for what left. */
+export async function shipShipment(input: ShipInput): Promise<ShipOutcome> {
+  const done = await prisma.$transaction((tx) => shipShipmentInTx(tx, input), TX_OPTIONS)
+  return finishShip(input, done)
+}
+
+/**
+ * K5 review — the Orders page's bulk for an order with no shipment (before K5 it marked the order shipped with none):
+ * one transaction creates its MANUAL shipment (createOrderShipmentInTx: the lock, the closed-order and Amazon-ships
+ * checks) and ships it through the one writer.
+ */
+export async function createAndShipOrder(orderId: string, source: ShipSource): Promise<ShipOutcome & { shipmentId?: string }> {
+  const { createOrderShipmentInTx, resolveShipmentWarehouse } = await import('./shipment.service.js')
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true, channel: true, marketplace: true, shippingAddress: true } })
+  if (!order) return { outcome: 'refused', status: 404, refusal: { error: 'Order not found', code: 'ORDER_NOT_FOUND' } }
+  // Resolved before the transaction, as bulk-create does (the routing engine reads through the request's client).
+  const { warehouseId } = await resolveShipmentWarehouse(prisma as never, order, null)
+  let input: ShipInput | null = null
+  const done = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR NO KEY UPDATE`
+    const made = await createOrderShipmentInTx(tx as never, { order: { id: orderId }, carrierCode: 'MANUAL', warehouseId })
+    if (!made.ok) return { result: { outcome: 'refused', status: made.refusal.status === 404 ? 404 : 409, refusal: made.refusal.body } as ShipOutcome, after: nothingAfter() }
+    input = { id: made.shipment.id, source }
+    return shipShipmentInTx(tx, input)
+  }, TX_OPTIONS)
+  if (!input) return done.result
+  const out = await finishShip(input, done)
+  return { ...out, shipmentId: (input as ShipInput).id }
 }
 
 export interface ShipManyResult {

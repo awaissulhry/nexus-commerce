@@ -81,6 +81,11 @@ describe('07 O9 — tracking uploads', () => {
       ids.t8Legacy = await shipment(await order('T8-LEGACY'), { carrierCode: 'MANUAL' })
       ids.t8Sent = await shipment(await order('T8-SENT'), { carrierCode: 'MANUAL' })
       await database.client.trackingMessageLog.create({ data: { shipmentId: ids.t8Sent, channel: 'EBAY', marketplace: 'IT', status: 'SUCCESS', requestPayload: {} } as never })
+      // K5 review — a MANUAL shipment before any label (PACKED), and a PENDING order with no shipment at all.
+      ids.manualPacked = await shipment(await order('K5-PACKED'), { carrierCode: 'MANUAL', status: 'PACKED', trackingNumber: 'TEST-K5-PACKED' })
+      ids.sendcloudPacked = await shipment(await order('K5-SC-PACKED'), { carrierCode: 'SENDCLOUD', status: 'PACKED' })
+      ids.noShipmentOrder = await order('K5-NO-SHIPMENT', { status: 'PENDING' })
+      ids.processingOrder = await order('K5-PROCESSING', { status: 'PROCESSING' })
     })
     app = Fastify()
     app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
@@ -146,6 +151,28 @@ describe('07 O9 — tracking uploads', () => {
     expect(await uploadsOf(ids.manualBulk)).toEqual([expect.objectContaining({ status: 'PENDING', requestPayload: expect.objectContaining({ trackingNumber: 'TEST-MANUAL-BULK' }) })])
     expect((await call('POST', '/orders/bulk-mark-shipped', { orderIds: [ids.legacyOrder] })).statusCode).toBe(200)
     expect(await uploadsOf(ids.legacy)).toEqual([expect.objectContaining({ status: 'PENDING', requestPayload: expect.objectContaining({ trackingNumber: 'TEST-MANUAL-LEGACY' }) })])
+  })
+
+  it('K5: a MANUAL shipment before its label (PACKED, tracked) is marked shipped through the state table and queues one upload; a Sendcloud one without a label is refused 409', async () => {
+    const one = await call('POST', `/fulfillment/shipments/${ids.manualPacked}/mark-shipped`)
+    expect(one.statusCode, one.body).toBe(200)
+    expect(one.json()).toMatchObject({ status: 'SHIPPED' })
+    expect((await call('POST', `/fulfillment/shipments/${ids.manualPacked}/mark-shipped`)).statusCode).toBe(200)
+    expect(await uploadsOf(ids.manualPacked)).toEqual([expect.objectContaining({ status: 'PENDING', requestPayload: expect.objectContaining({ trackingNumber: 'TEST-K5-PACKED' }) })])
+    const sc = await call('POST', `/fulfillment/shipments/${ids.sendcloudPacked}/mark-shipped`)
+    expect(sc.statusCode).toBe(409)
+    expect(sc.json()).toMatchObject({ code: 'SHIPMENT_STATE', from: 'PACKED' })
+  })
+
+  it('K5: the Orders bulk on a PENDING order with no shipment creates a MANUAL shipment and ships it; Order.status stays (D2); a non-PENDING order is left, as before', async () => {
+    const r = await call('POST', '/orders/bulk-mark-shipped', { orderIds: [ids.noShipmentOrder, ids.processingOrder] })
+    expect(r.statusCode, r.body).toBe(200)
+    expect(r.json()).toMatchObject({ ok: true, updated: 1, shipped: 1, refused: [] })
+    const made = await inside(() => database.client.shipment.findMany({ where: { orderId: { in: [ids.noShipmentOrder, ids.processingOrder] } }, select: { orderId: true, carrierCode: true, status: true, shippedAt: true } }))
+    expect(made).toEqual([{ orderId: ids.noShipmentOrder, carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: expect.any(Date) }])
+    const order = await inside(() => database.client.order.findUniqueOrThrow({ where: { id: ids.noShipmentOrder }, select: { status: true, shippedAt: true } }))
+    expect(order).toEqual({ status: 'PENDING', shippedAt: expect.any(Date) })
+    expect((await call('POST', '/orders/bulk-mark-shipped', { orderIds: [ids.noShipmentOrder] })).json()).toMatchObject({ updated: 1, shipped: 0 })
   })
 
   it('no upload without a tracking number, for an order Amazon ships, or for a channel the job cannot serve', async () => {

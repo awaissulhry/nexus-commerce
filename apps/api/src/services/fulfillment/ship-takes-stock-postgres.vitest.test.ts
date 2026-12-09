@@ -230,6 +230,30 @@ describe.skipIf(!concurrentDatabaseUrl())(`K5 — Mark shipped takes the held st
     expect(await taken(order.id)).toBe(2)
   })
 
+  it('7. flag on, K5 review: a MANUAL shipment before its label (PACKED) ships and takes once; an order with no shipment (Orders bulk) gets a MANUAL one created and shipped in one transaction, taken once', async () => {
+    const p = await seedProduct()
+    const order = await seedOrder([{ ...p, quantity: 2 }])
+    await reserve(order, p.productId, 2)
+    const sid = await seedShipment(order, [{ ...p, quantity: 2 }])
+    await q(`UPDATE "Shipment" SET status='PACKED' WHERE id=$1`, [sid])
+    expect(await shipIt(sid)).toMatchObject({ outcome: 'shipped', taken: 2 })
+    expect(await shipIt(sid)).toMatchObject({ outcome: 'skipped' })
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    expect(await uploads(sid)).toBe(1)
+
+    const q2 = await seedProduct()
+    const bare = await seedOrder([{ ...q2, quantity: 1 }])
+    await q(`UPDATE "Order" SET status='PENDING' WHERE id=$1`, [bare])
+    await reserve(bare, q2.productId, 1)
+    const made = await inBusiness(() => ship.createAndShipOrder(bare, 'orders-bulk'))
+    expect(made).toMatchObject({ outcome: 'shipped', taken: 1 })
+    expect(await q(`SELECT "carrierCode"::text AS c, status::text AS s FROM "Shipment" WHERE "orderId"=$1`, [bare])).toEqual([{ c: 'MANUAL', s: 'SHIPPED' }])
+    expect(await inBusiness(() => ship.createAndShipOrder(bare, 'orders-bulk'))).toMatchObject({ outcome: 'refused', refusal: { code: 'SHIPMENT_EXISTS' } })
+    expect(await level(q2.productId)).toEqual({ quantity: 9, reserved: 0, available: 9 })
+    expect(await taken(bare)).toBe(1)
+    expect(await orderStatus(bare)).toBe('PENDING')
+  })
+
   it('6. refusals: a shipment without a label (state table) and a cancelled order are refused, and nothing is taken', async () => {
     const p = await seedProduct()
     const order = await seedOrder([{ ...p, quantity: 1 }])
