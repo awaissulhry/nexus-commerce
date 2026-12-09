@@ -8,6 +8,7 @@
  *   snoozeUntil(choice, now)        Snooze 1 hour · 4 hours · Tomorrow 9:00 · 3 days
  *   SHIP_QUEUE_CSV_COLUMNS          Export CSV (the DS `toCsv` writes the file)
  *   *Words                          the toasts, in words, from the server's own counts
+ *   carrierBanner(carrier, amazon)  which carrier onboarding banner shows above the grid, if any
  */
 import type { ShipQueueParams, ShipQueueTab, Urgency } from '../_lib/outboundParams'
 
@@ -300,3 +301,15 @@ export const SHIP_QUEUE_CSV_COLUMNS: ReadonlyArray<{ header: string; value: (o: 
   { header: 'Snoozed until', value: (o) => o.snoozedUntil ?? '' },
   { header: 'Hold reason', value: (o) => o.hold?.reason ?? '' },
 ]
+
+/**
+ * Which carrier onboarding banner shows above the grid. `carrierConnected`: an active row in `GET /api/fulfillment/carriers`
+ * (Sendcloud-type carriers only); `amazonConnected`: an active AMAZON account in `GET /api/connections`, which Amazon Buy
+ * Shipping buys labels through (it is not a Carrier row). `null` = the read failed or has not answered: say nothing rather
+ * than something that may be untrue.
+ */
+export type CarrierBanner = 'none' | 'no-carrier' | 'no-sendcloud-amazon-ok'
+export function carrierBanner(carrierConnected: boolean | null, amazonConnected: boolean | null): CarrierBanner {
+  if (carrierConnected !== false || amazonConnected === null) return 'none'
+  return amazonConnected ? 'no-sendcloud-amazon-ok' : 'no-carrier'
+}

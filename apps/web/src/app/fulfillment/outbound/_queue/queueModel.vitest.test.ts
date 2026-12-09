@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SHIP_QUEUE_PARAMS, parseShipQueueParams } from '../_lib/outboundParams'
 import {
-  SHIP_QUEUE_CSV_COLUMNS, TAB_DEFS, URGENCY_DEFS, countryOf, createResultWords, shipByWords, shipQueueApiQuery, skipWords,
+  SHIP_QUEUE_CSV_COLUMNS, TAB_DEFS, URGENCY_DEFS, carrierBanner, countryOf, createResultWords, shipByWords, shipQueueApiQuery, skipWords,
   snoozeUntil, stockWords, tabActions, tabCount, toggleUrgency, urgencyCount, urgencyOfRow, verbResultWords,
   type QueueAnswer, type QueueOrder,
 } from './queueModel'
@@ -121,5 +121,22 @@ describe('Export CSV', () => {
       Urgency: 'This week', Prime: 'yes', 'Snoozed until': '2026-12-10T09:00:00.000Z', 'Hold reason': 'Check address',
     })
     expect(SHIP_QUEUE_CSV_COLUMNS.find((c) => c.header === 'Stock')!.value(order({ stockState: 'SHORT', shortUnits: 4 }))).toBe('Short 4')
+  })
+})
+
+describe('carrierBanner', () => {
+  it('shows no banner while a carrier is active, whatever Amazon says', () => {
+    expect(carrierBanner(true, true)).toBe('none')
+    expect(carrierBanner(true, false)).toBe('none')
+    expect(carrierBanner(true, null)).toBe('none')
+  })
+  it('says nothing when either read failed or has not answered', () => {
+    expect(carrierBanner(null, true)).toBe('none')
+    expect(carrierBanner(null, false)).toBe('none')
+    expect(carrierBanner(false, null)).toBe('none')
+  })
+  it('no carrier: Amazon Buy Shipping still works when Amazon is connected, else the onboarding banner', () => {
+    expect(carrierBanner(false, true)).toBe('no-sendcloud-amazon-ok')
+    expect(carrierBanner(false, false)).toBe('no-carrier')
   })
 })

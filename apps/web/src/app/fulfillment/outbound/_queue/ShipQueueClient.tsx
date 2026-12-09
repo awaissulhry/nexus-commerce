@@ -45,7 +45,7 @@ import {
 } from '../_lib/outboundParams'
 import { shipQueueColumns, type RowVerbs } from './queueColumns'
 import {
-  CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, createResultWords,
+  CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords,
   shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
   type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
@@ -146,14 +146,23 @@ function ShipQueue() {
 
   // ── Carriers: the onboarding banner when none is connected ──
   const [carrierConnected, setCarrierConnected] = useState<boolean | null>(null)
+  const [amazonConnected, setAmazonConnected] = useState<boolean | null>(null)
   useEffect(() => {
     let live = true
     fetch(`${getBackendUrl()}/api/fulfillment/carriers`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((body: { items?: { isActive: boolean }[] } | null) => { if (live && body) setCarrierConnected((body.items ?? []).some((c) => c.isActive)) })
       .catch(() => {})
+    // Amazon Buy Shipping is not a Carrier row: it buys labels through the business's Amazon account (same read as the nav rail).
+    fetch(`${getBackendUrl()}/api/connections`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { connections?: { channel: string; isActive: boolean }[] } | null) => {
+        if (live && body) setAmazonConnected((body.connections ?? []).some((c) => c.channel === 'AMAZON' && c.isActive))
+      })
+      .catch(() => {})
     return () => { live = false }
   }, [])
+  const banner = carrierBanner(carrierConnected, amazonConnected)
 
   // ── Search (debounced into the address) ──
   const [searchDraft, setSearchDraft] = useState(state.q)
@@ -434,9 +443,15 @@ function ShipQueue() {
     >
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
-          {carrierConnected === false && (
+          {banner === 'no-carrier' && (
             <Banner tone="info" title="No carrier is connected yet">
               Shipments can be created, but labels need a carrier. Set up <Link href="/fulfillment/carriers">Carriers</Link>,{' '}
+              <Link href="/fulfillment/outbound/rules">Shipping rules</Link> and <Link href="/fulfillment/routing-rules">Warehouse routing</Link>.
+            </Banner>
+          )}
+          {banner === 'no-sendcloud-amazon-ok' && (
+            <Banner tone="info" title="Sendcloud is not connected">
+              Amazon orders can still buy labels with Amazon Buy Shipping. For other orders, set up <Link href="/fulfillment/carriers">Carriers</Link>,{' '}
               <Link href="/fulfillment/outbound/rules">Shipping rules</Link> and <Link href="/fulfillment/routing-rules">Warehouse routing</Link>.
             </Banner>
           )}
