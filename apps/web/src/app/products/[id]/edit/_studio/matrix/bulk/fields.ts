@@ -8,6 +8,7 @@
  * Nothing here writes; the runner (`bulkSource.ts`) reaches the page's doors (`MatrixSurface.tsx`). Every number shown
  * comes from the read (a cell, a row) or from the server's preview — never from a guess here.
  */
+import { roundCents } from '@nexus/shared/listing-price'
 import type { PublishActionCell } from '@nexus/shared/publish-actions'
 import type { StatusTarget } from '@nexus/shared/listing-actions'
 
@@ -28,7 +29,7 @@ import {
 import { PREVIEW_WORDS } from '../preview'
 import { activeWarehouses, fromCellText } from '../sellsFrom'
 import { statusCellText, statusCellValue } from '../../sheet/channel/statusColumn'
-import type { BulkChoiceOption, BulkFieldId, BulkFieldSpec, BulkInput, BulkLine, BulkMarketOption, BulkModeId, BulkModeSpec, BulkNotice } from './types'
+import type { BulkChoiceOption, BulkFieldId, BulkFieldSpec, BulkInput, BulkLine, BulkMarketOption, BulkModeId, BulkModeSpec, BulkNotice, BulkRoundId } from './types'
 
 /* ── words ────────────────────────────────────────────────────────────────────────────────── */
 
@@ -136,7 +137,15 @@ const MODES: Record<BulkFieldId, readonly BulkModeSpec[]> = {
   stockPool: [
     { id: 'open', label: 'Open', input: 'handoff', inputLabel: 'Open stock source…', hint: 'Stock source has its own editor. It opens for these variants.' },
   ],
+  /* Bulk operations (BULK-1): the Shared product's own fields. The Matrix's field list (`FIELDS`) does not list them. */
+  status: [
+    { id: 'choose', label: 'Set to', input: 'choice', inputLabel: 'New status', hint: 'Nexus only — it does not stop selling. The listings change with Publish.' },
+  ],
+  brand: [
+    { id: 'choose', label: 'Set to', input: 'text', inputLabel: 'New brand', hint: 'Each product gets this brand. A variant that follows its product gets it from the product.' },
+  ],
 }
+
 
 const FIELDS: ReadonlyArray<Omit<BulkFieldSpec, 'modes' | 'held'>> = [
   { id: 'basePrice', label: 'Base price', description: 'The price every market uses by default', group: 'Prices', perMarket: false },
@@ -595,6 +604,19 @@ export function saleNotices(ctx: Pick<BulkContext, 'coordinates'>, mode: BulkMod
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+/**
+ * "Then round to" (Bulk operations, BULK-1): the nearest price ending in .99 or .90, or the nearest whole amount; `none`
+ * leaves the price as it is. In cents (`roundCents`), so the float error of `x + 0.01` never decides the cent:
+ * 198.45 → 197.99 (.99) · 198.45 → 198.90 (.90) · 198.50 → 199 (whole). May give 0 or less (−0.01 for 0.30 at .99): the
+ * caller refuses a price that is not more than 0.
+ */
+export function roundPrice(value: number, round: BulkRoundId | undefined): number {
+  if (round === '99') return roundCents(Math.round(value + 0.01) - 0.01)
+  if (round === '90') return roundCents(Math.round(value + 0.1) - 0.1)
+  if (round === 'whole') return Math.round(value)
+  return value
+}
+
 /** The type-to-confirm word a large change asks for — the verbs' own rule (100 changes, or −30 % or more). */
 export function largeChangeWord(changes: number, percent?: number): string | null {
   return changes >= 100 || (percent != null && percent <= -30) ? 'APPLY' : null
@@ -736,6 +758,7 @@ export function bulkNoun(field: BulkFieldId, n: number): string {
     fulfilment: ['fulfilment method', 'fulfilment methods'], quantity: ['quantity', 'quantities'], buffer: ['buffer', 'buffers'], stockSync: ['listing', 'listings'],
     stockSource: ['listing', 'listings'], casePack: ['case size', 'case sizes'], stockPool: ['SKU', 'SKUs'],
     businessPrice: ['business price', 'business prices'], businessTiers: ['listing', 'listings'],
+    status: ['status', 'statuses'], brand: ['brand', 'brands'],
   }
   return `${n} ${one[field][n === 1 ? 0 : 1]}`
 }

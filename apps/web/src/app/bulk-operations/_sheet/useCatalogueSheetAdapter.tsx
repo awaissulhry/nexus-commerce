@@ -425,7 +425,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
       visible: visibleRows.length,
       total: rows.length,
       selected: selectedRows.length,
-      selectionActions: <BulkActions scope="master" rows={selectedRows} pageRows={rows} columns={schemaColumns} apply={apply}
+      selectionActions: <BulkActions scope="master" rows={selectedRows} pageRows={rows} columns={schemaColumns} apply={apply} tracker={tracker} sent={sent} market={market} locale={locale}
         onFindReplace={titles ? () => setFindOpen((open) => !open) : undefined} findReplaceOpen={findOpen} />,
       onClearSelection: clearSelection,
       descriptor: <span className="nds-cell-muted"> · {SHARED_SCOPE_LABEL}</span>,

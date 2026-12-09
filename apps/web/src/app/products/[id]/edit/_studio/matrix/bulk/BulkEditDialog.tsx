@@ -30,13 +30,13 @@ import type { CoordinateKey } from '../contract'
 import { nextTier } from '../businessPricing'
 import { BusinessTiersInput } from '../BusinessTiersInput'
 import {
-  ALL_NONE_MIN, DEFAULT_INPUT_LABEL, PREVIEW_DELAY_MS, SEGMENT_CHOICES_MAX, applyHeldReason, applyLabel, buildRequest, copySource, tierFieldProblems,
+  ALL_NONE_MIN, DEFAULT_INPUT_LABEL, PREVIEW_DELAY_MS, ROUND_WORDS, SEGMENT_CHOICES_MAX, applyHeldReason, applyLabel, buildRequest, copySource, hintWithRound, tierFieldProblems,
   createTableKeys, currencySymbol, effectiveFilter, errorText, fieldDefaults, fieldGroups, fieldListOptions, filterRows, footerStatus,
   groupSkipped, heldMarketsLine, lineFilterOptions, localIsoDate, marketsShown, modeRaw, nextStep, noChoiceText, noticesFor, parseInput,
   requestKey, requestMarkets, resolveInitial, skipGroupLine, skippedSummary, skippedText, tableRows, type BulkFormState, type BulkPhase,
   type BulkRaw, type LineFilter, type TableRow,
 } from './dialogModel'
-import type { BulkAdjustUnit, BulkEditSource, BulkInitial, BulkLine, BulkPreview, BulkResult } from './types'
+import type { BulkAdjustUnit, BulkEditSource, BulkInitial, BulkLine, BulkPreview, BulkResult, BulkRoundId } from './types'
 import { SellsFromPicker } from '../SellsFromPicker'
 import styles from './bulkEdit.module.css'
 import dialogs from '../dialogs.module.css'
@@ -232,7 +232,7 @@ export function BulkEditDialog(p: BulkEditDialogProps) {
     [source, field, kind, reqMarketsKey],
   )
   const parsed = useMemo(
-    () => parseInput(kind, form.raw, { choices: kind === 'choice' ? choices : undefined, mode: mode?.id }),
+    () => parseInput(kind, form.raw, { choices: kind === 'choice' ? choices : undefined, mode: mode?.id, rounds: mode?.rounds }),
     [kind, form.raw, choices, mode],
   )
   const request = useMemo(() => buildRequest(field, mode, parsed, reqMarkets), [field, mode, parsed, reqMarkets])
@@ -341,8 +341,11 @@ export function BulkEditDialog(p: BulkEditDialogProps) {
   const chooseMode = (id: string) => {
     const next = field?.modes.find((m) => m.id === id)
     if (!next || locked || next.id === form.mode) return
-    // Raise ↔ Lower keeps the number and its unit: only the direction changed.
-    setForm((f) => ({ ...f, mode: next.id, raw: kind === 'adjust' && next.input === 'adjust' ? f.raw : modeRaw(next, todayIso()) })); setTyped('')
+    // Raise ↔ Lower keeps the number and its unit: only the direction changed. "Then round to" stays when the next mode offers it.
+    setForm((f) => {
+      const raw = kind === 'adjust' && next.input === 'adjust' ? f.raw : modeRaw(next, todayIso())
+      return { ...f, mode: next.id, raw: { ...raw, round: next.rounds?.includes(f.raw.round) ? f.raw.round : 'none' } }
+    }); setTyped('')
   }
   const setRaw = (patch: Partial<BulkRaw>) => { if (!locked) setForm((f) => ({ ...f, raw: { ...f.raw, ...patch } })) }
   const toggleMarket = (k: CoordinateKey) => {
@@ -399,22 +402,35 @@ export function BulkEditDialog(p: BulkEditDialogProps) {
 
   const errorAt = (at: 'value' | 'start' | 'end') => (parsed.state === 'invalid' && parsed.at === at ? parsed.reason : undefined)
   const tierProblems = useMemo(() => tierFieldProblems(form.raw), [form.raw])
-  const describedBy = mode?.hint ? hintId : undefined
+  const hint = hintWithRound(mode, form.raw.round)
+  const describedBy = hint ? hintId : undefined
   const inputLabel = mode ? mode.inputLabel ?? DEFAULT_INPUT_LABEL[kind] : ''
   const choiceOptions = choices.map((c) => ({ value: c.value, label: c.label, title: c.title }))
   const units = mode?.units ?? []
   const unitOptions = units.map((u) => ({ value: u, label: u === 'percent' ? '%' : currency }))
+  /* "Then round to" (Bulk operations): only a mode that lists it shows it — no Matrix mode does. */
+  const rounds = mode?.rounds ?? []
+  const roundControl = rounds.length > 0 ? (
+    <div className="nds-field-w">
+      <span className="nds-field-lbl" aria-hidden="true">Then round to</span>
+      <SegmentedControl ariaLabel="Then round to" size="sm" className={dialogs.seg} value={form.raw.round}
+        onChange={(v) => setRaw({ round: v as BulkRoundId })} options={rounds.map((r) => ({ value: r, label: ROUND_WORDS[r].label }))} />
+    </div>
+  ) : null
 
   const valueControl = (() => {
     switch (kind) {
-      case 'money': return (
-        <div className={styles.value}>
-          <Field label={inputLabel} error={errorAt('value')}>
-            <Input size="sm" type="text" inputMode="decimal" autoComplete="off" prefix={currency} placeholder="0.00"
-              value={form.raw.text} onChange={(e) => setRaw({ text: e.target.value })} aria-describedby={describedBy} data-autofocus />
-          </Field>
-        </div>
-      )
+      case 'money': {
+        const price = (
+          <div className={styles.value}>
+            <Field label={inputLabel} error={errorAt('value')}>
+              <Input size="sm" type="text" inputMode="decimal" autoComplete="off" prefix={currency} placeholder="0.00"
+                value={form.raw.text} onChange={(e) => setRaw({ text: e.target.value })} aria-describedby={describedBy} data-autofocus />
+            </Field>
+          </div>
+        )
+        return roundControl ? <div className={styles.adjust}>{price}{roundControl}</div> : price
+      }
       // Raise · Lower: an unsigned number (the mode is the direction) and, beside it, what the number is: % or the currency.
       case 'adjust': return (
         <div className={styles.adjust}>
@@ -432,6 +448,7 @@ export function BulkEditDialog(p: BulkEditDialogProps) {
                 onChange={(v) => setRaw({ unit: v as BulkAdjustUnit })} options={unitOptions} />
             </div>
           )}
+          {roundControl}
         </div>
       )
       // B2B price: how far below the price, unsigned (the mode says "below").
@@ -457,6 +474,15 @@ export function BulkEditDialog(p: BulkEditDialogProps) {
           />
           {/* A row that is no number says so on its row; the shape Amazon takes (order, 1 to 5) is said once, here. */}
           {tierProblems.size === 0 && errorAt('value') && <span className="nds-field-error" role="alert">{errorAt('value')}</span>}
+        </div>
+      )
+      // Bulk operations: a short text (Brand).
+      case 'text': return (
+        <div className={styles.choice}>
+          <Field label={inputLabel} error={errorAt('value')}>
+            <Input size="sm" type="text" autoComplete="off" value={form.raw.text} onChange={(e) => setRaw({ text: e.target.value })}
+              aria-describedby={describedBy} data-autofocus />
+          </Field>
         </div>
       )
       case 'integer': return (
@@ -552,7 +578,7 @@ export function BulkEditDialog(p: BulkEditDialogProps) {
         </div>
       )}
       {valueControl}
-      {mode.hint && <p className={styles.hint} id={hintId}>{mode.hint}</p>}
+      {hint && <p className={styles.hint} id={hintId}>{hint}</p>}
     </div>
   )
 
