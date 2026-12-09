@@ -89,6 +89,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',
   '/api/fba/inbound/plans/:id/retry': 'fba-plan-retry',
   '/api/fba/inbound/shipments/:id/shipped': 'fba-shipment-shipped',
+  // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
+  // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
+  '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
+  '/api/fulfillment/outbound/tracking-uploads/send-missing': 'tracking-upload-send-missing',
   // Ads brain page A5 — one request (or one decision) per press on the brain page, even when the answer is lost and the
   // page sends it again: a double click never asks twice, kills twice or approves twice.
   '/api/advertising/automation/brain/control': 'brain-control',
