@@ -1,0 +1,37 @@
+/*
+ * Outbound › Pick lists — layout only (the parts are the design system's). The frame's grid slot is full width
+ * (Owner D15); the band above stays pinned while the page scrolls (D16). Above the grid: the notices, the tabs and the
+ * warehouse switch at the band's 16 px inner edge, 10 px apart. Print keeps the list and drops the controls.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+/* The line that marks a printed sheet: on paper only. */
+.printOnly {
+  display: none;
+  margin: 0;
+}
+
+@media print {
+  .noPrint {
+    display: none;
+  }
+
+  .printOnly {
+    display: block;
+  }
+}

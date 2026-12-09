@@ -270,7 +270,11 @@ describe.skipIf(!serverUrl)(`Shared stock step 2 — the switches end to end (ne
     const channelEvents = await import('../channel-stock-event.service.js')
     const observed = await as(B, null, () => channelEvents.recordChannelStockEvent({ channel: 'EBAY', channelEventId: 'ebay-obs-1', productId: id.bJacket, channelReportedQty: 4 }))
     expect(observed).toMatchObject({ status: 'REVIEW_NEEDED', localQtyAtObservation: 5, drift: -1 })
-    await expect(as(B, user.ownerB, () => channelEvents.applyChannelStockEvent(observed.id, user.ownerB))).rejects.toThrow(/shared stock owned by another business profile/)
+    // Since stock fix #1 (#3097) an eBay number is refused first, for every product.
+    await expect(as(B, user.ownerB, () => channelEvents.applyChannelStockEvent(observed.id, user.ownerB))).rejects.toThrow(/An eBay number never changes Nexus stock/)
+    // Another channel's number still meets the pool refusal.
+    const woo = await as(B, null, () => channelEvents.recordChannelStockEvent({ channel: 'WOOCOMMERCE', channelEventId: 'woo-obs-1', productId: id.bJacket, channelReportedQty: 4 }))
+    await expect(as(B, user.ownerB, () => channelEvents.applyChannelStockEvent(woo.id, user.ownerB))).rejects.toThrow(/shared stock owned by another business profile/)
     expect(await q(`SELECT count(*)::int AS n FROM "StockLevel" WHERE "productId" = $1`, [id.bJacket])).toEqual([{ n: 0 }])
     // Settling twice changes nothing.
     await as(A, null, () => tasks.settlePoolMovement(m.id))

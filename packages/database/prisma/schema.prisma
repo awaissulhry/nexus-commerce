@@ -365,6 +365,7 @@ model Product {
   orderItems                OrderItem[] // Phase 2: Orders & Financials
   outboundSyncQueue         OutboundSyncQueue[] // Phase 8: Outbound Sync Engine
   stockLevels               StockLevel[] // H.1: per-location stock ledger
+  stockTransferLines        StockTransferLine[] // Stock W2-2: lines of transfers between own warehouses
   fbaInventoryDetails       FbaInventoryDetail[] // S.25: per-FC FBA snapshot
   lots                      Lot[] // L.1: lot tracking for recall traceability
   serials                   SerialNumber[] // SR.1: per-unit serial tracking
@@ -1471,6 +1472,8 @@ model ProductVariation {
 
   // H.1: per-location stock ledger
   stockLevels StockLevel[]
+  // Stock W2-2: lines of transfers between own warehouses
+  stockTransferLines StockTransferLine[]
   // L.1: lot tracking for recall traceability
   lots        Lot[]
   // SR.1: per-unit serial tracking
@@ -6183,6 +6186,11 @@ model Order {
   // deletedAt is purely a UI hide. They coexist independently.
   deletedAt DateTime?
 
+  // Outbound T5 — the Ship queue's server snooze: the order leaves Ready / Waiting for stock until this time and shows
+  // under Snoozed. Set and cleared only by POST /fulfillment/outbound/orders/snooze|wake; By = the signed-in user.
+  shipSnoozedUntil DateTime?
+  shipSnoozedBy    String?
+
   // MAP.2a — which connected account this row belongs to.
   channelConnection   ChannelConnection? @relation(fields: [channelConnectionId], references: [id], onDelete: SetNull)
   channelConnectionId String?
@@ -6204,6 +6212,7 @@ model Order {
   @@index([customerId])
   @@index([fiscalKind]) // F.1 — batch SDI submission filters by B2B
   @@index([status, deletedAt]) // RB.1 — hot-path filter: live vs bin
+  @@index([shipSnoozedUntil]) // Outbound T5 — Ship queue snooze
   @@index([workspaceId])
 }
 
@@ -9712,6 +9721,8 @@ enum StockMovementReason {
   // adjustment). Operator confirmed → local StockLevel snaps to
   // channel value via this reason; drift is auditable.
   CHANNEL_STOCK_RECONCILIATION
+  // Stock W2-2 — units a transfer shipped that never arrived; closing the transfer writes them off.
+  TRANSIT_LOST
 }
 
 enum ShipmentStatusFBM {
@@ -9903,6 +9914,9 @@ model StockLocation {
   stockoutEvents StockoutEvent[] // R.12
   cycleCounts    CycleCount[]
   costLayers     StockCostLayer[] // S.20
+  // Stock W2-2 — transfers between own warehouses.
+  transfersOut   StockTransfer[]  @relation("StockTransferSource")
+  transfersIn    StockTransfer[]  @relation("StockTransferDestination")
 
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
@@ -9961,6 +9975,83 @@ model StockLevel {
   @@index([locationId])
   @@index([quantity])
   @@index([syncStatus])
+  @@index([workspaceId])
+}
+
+// Stock W2-2 (docs/fulfillment-redesign/stock/plan.md §4) — a transfer of units between two of the
+// business's own warehouses: DRAFT → READY (held at the source) → IN_TRANSIT (out at the source) →
+// PARTLY_RECEIVED / RECEIVED (in at the destination) → CLOSED (rest back, or lost = TRANSIT_LOST);
+// CANCELLED before shipping. Units in transit are held ON THE LINE (shipped − received − lost),
+// never as a fake location: a location would look sellable to every reader that sums locations.
+enum StockTransferStatus {
+  DRAFT
+  READY
+  IN_TRANSIT
+  PARTLY_RECEIVED
+  RECEIVED
+  CLOSED
+  CANCELLED
+}
+
+model StockTransfer {
+  // Business ownership comes from verified database context.
+  workspaceId           String              @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                    String              @id @default(cuid())
+  /// The business's own transfer number (e.g. TR-000123), unique per business.
+  number                String
+  /// Optional outside reference (carrier, pallet, note from the other site).
+  reference             String?
+  sourceLocationId      String
+  destinationLocationId String
+  status                StockTransferStatus @default(DRAFT)
+  notes                 String?
+  createdBy             String? // userId or "system"
+  /// Compare-and-set: every state change bumps it under `WHERE version = <seen>`.
+  version               Int                 @default(1)
+
+  readyAt     DateTime?
+  shippedAt   DateTime?
+  receivedAt  DateTime?
+  closedAt    DateTime?
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  sourceLocation      StockLocation       @relation("StockTransferSource", fields: [sourceLocationId], references: [id])
+  destinationLocation StockLocation       @relation("StockTransferDestination", fields: [destinationLocationId], references: [id])
+  lines               StockTransferLine[]
+
+  @@unique([workspaceId, number], name: "workspace_number", map: "StockTransfer_workspace_number_key")
+  @@index([workspaceId, status])
+  @@index([sourceLocationId])
+  @@index([destinationLocationId])
+  @@index([workspaceId])
+}
+
+// One product on a transfer. In transit = quantityShipped − quantityReceived − quantityLost.
+model StockTransferLine {
+  // Business ownership comes from verified database context.
+  workspaceId      String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id               String   @id @default(cuid())
+  transferId       String
+  productId        String
+  /// Same key as StockLevel (location, product, variation); null = the product itself.
+  variationId      String?
+  /// Units asked for.
+  quantity         Int
+  quantityShipped  Int      @default(0)
+  quantityReceived Int      @default(0)
+  /// Units written off as lost in transit (TRANSIT_LOST) when the transfer closed.
+  quantityLost     Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  transfer  StockTransfer     @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product   Product           @relation(fields: [productId], references: [id])
+  variation ProductVariation? @relation(fields: [variationId], references: [id], onDelete: Restrict)
+
+  @@index([transferId])
+  @@index([productId, variationId])
   @@index([workspaceId])
 }
 
@@ -10747,6 +10838,19 @@ model Shipment {
   // registry (@nexus/shared/tracking-carriers, e.g. "BRT", "POSTE_ITALIANE"), or the carrier's own name as free text
   // when the registry does not list it. Null → the upload falls back to carrierCode/serviceName (the old behaviour).
   trackingCarrier   String?
+  // T11 (G12) — one paid label per shipment. print-label claims the shipment (labelAttemptId = a fresh id,
+  // labelAttemptAt = now) before any carrier call and clears both when the label is recorded or the carrier refused.
+  // A claim left by a timeout stays, so a retry is refused for 15 minutes; jobs/label-purchase-reconcile.job.ts asks
+  // the carrier by the attempt id and records the label it finds (never buys again) or clears the claim.
+  labelAttemptId    String?
+  labelAttemptAt    DateTime?
+  // The carrier's own id of the bought label: Amazon Buy Shipping's ShipmentId (needed to void it), the Sendcloud
+  // parcel id. Null for MANUAL and for labels bought before T11.
+  carrierShipmentId String?
+  // T4 (S4) — the carrier's newest scan: its TrackingEvent code (EXCEPTION, DELIVERY_ATTEMPTED, IN_TRANSIT, …) and
+  // when it happened. The Sendcloud webhook sets both; the Shipments screen's Exceptions tab reads them.
+  lastTrackingCode  String?
+  lastTrackingAt    DateTime?
 
   // Parcel measurements at pack time
   weightGrams Int?
@@ -10757,6 +10861,10 @@ model Shipment {
   // Cost tracking (cents to avoid float drift)
   costCents    Int?
   currencyCode String? @default("EUR")
+  // T3 (S3) — where costCents came from: BUY_SHIPPING_QUOTE (the charge Amazon Buy Shipping returned at purchase),
+  // SENDCLOUD_ESTIMATE (the price of the chosen Sendcloud method for the destination; not an invoice), CARRIER_INVOICE
+  // (a carrier invoice import; none yet) or MANUAL (typed by an operator; none yet). Null = unknown.
+  costSource   String?
 
   // Lifecycle timestamps
   pickedAt       DateTime?
@@ -10783,6 +10891,13 @@ model Shipment {
   notes   String?
   version Int     @default(1)
 
+  // Outbound K4 (G5) — set on a split child: the root shipment of its parcel set. An order has at most one ROOT
+  // shipment (null here) that is not CANCELLED and not deleted: partial unique index "Shipment_one_root_per_order"
+  // (SQL only, migration 20261209k_shipment_one_root).
+  splitFromShipmentId String?
+  splitFrom           Shipment?  @relation("ShipmentSplit", fields: [splitFromShipmentId], references: [id], onDelete: SetNull)
+  splitChildren       Shipment[] @relation("ShipmentSplit")
+
   warehouse Warehouse?     @relation(fields: [warehouseId], references: [id])
   items     ShipmentItem[]
 
@@ -10803,7 +10918,10 @@ model Shipment {
   @@index([carrierCode])
   @@index([trackingNumber])
   @@index([createdAt])
+  @@index([splitFromShipmentId])
   @@index([status, deletedAt])
+  @@index([labelAttemptId])
+  @@index([lastTrackingCode])
   @@index([workspaceId])
 }
 
@@ -11627,7 +11745,14 @@ model InboundShipmentItem {
   sku               String
   quantityExpected  Int
   quantityReceived  Int     @default(0)
-  qcStatus          String? // PASS | FAIL | HOLD
+  // Inbound A2 — what QC decided for the received units. quantityReceived = passed + held + failed + scrapped.
+  // Only passed units were ever put into stock; held and failed wait for a decision; scrapped are written off.
+  quantityPassed    Int     @default(0)
+  quantityHeld      Int     @default(0)
+  quantityFailed    Int     @default(0)
+  quantityScrapped  Int     @default(0)
+  // Summary of the four counts above, written with them: HOLD, FAIL, PASS, SCRAPPED or null.
+  qcStatus          String? // PASS | FAIL | HOLD | SCRAPPED
   qcNotes           String?
 
   // H.0a — direct link to the PO line this inbound row receives
@@ -11643,6 +11768,8 @@ model InboundShipmentItem {
   // H.0b — append-only event log. quantityReceived above is a cached
   // SUM(receipts.quantity); receipts are source of truth.
   receipts InboundReceipt[]
+  // Inbound A2 — every QC release and scrap, append-only.
+  qcActions InboundQcAction[]
 
   // ── H.1: Per-item cost (in shipment currency) ──────────────────────
   // unitCostCents overrides PurchaseOrderItem.unitCostCents when set;
@@ -11679,6 +11806,29 @@ model InboundShipmentItem {
 // `idempotencyKey` lets clients dedupe explicit retries; without a
 // key, cumulative-target semantics in the receive route handle the
 // double-click case naturally (delta=0 ⇒ no event).
+/// Inbound A2 — one QC decision on received units: release (held or failed → passed, stock in) or scrap (held,
+/// failed or passed → scrapped; from passed the stock is written off). Append-only; a repeated idempotency key on one
+/// line returns the first result (partial unique index in the migration).
+model InboundQcAction {
+  // Business ownership comes from verified database context.
+  workspaceId           String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                    String   @id @default(cuid())
+  inboundShipmentItemId String
+  action                String // RELEASE | SCRAP
+  fromBucket            String // HELD | FAILED | PASSED
+  quantity              Int // > 0 (CHECK in the migration)
+  reason                String?
+  idempotencyKey        String?
+  stockMovementId       String?
+  actor                 String?
+  createdAt             DateTime @default(now())
+
+  inboundShipmentItem InboundShipmentItem @relation(fields: [inboundShipmentItemId], references: [id], onDelete: Cascade)
+
+  @@index([inboundShipmentItemId])
+  @@index([workspaceId])
+}
+
 model InboundReceipt {
   // Business ownership comes from verified database context.
   workspaceId           String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))

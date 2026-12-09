@@ -7,11 +7,14 @@ import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
-import { pendingOrdersQueue, shipmentById, shipmentRates } from '../services/fulfillment/shipment-read.service.js'
+import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
+import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
+import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
-import { bulkCreateShipments, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
+import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, schedulePickup, type PickupBody } from '../services/fulfillment/pickup.service.js'
 import { canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES } from '../services/fulfillment/shipment-state.js'
+import { isEstimatedCostSource } from '../services/fulfillment/shipment-cost.js'
 import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
 import {
   resolveWarehouseForOrder,
@@ -29,7 +32,7 @@ import {
 import { listCycleCounts, readCycleCount } from '../services/stock/stock-read.service.js'
 import { listSuppliers, readSupplier } from '../services/supply/supplier.service.js'
 import { listPurchaseOrders, readPurchaseOrder, readPurchaseOrderMatch } from '../services/supply/purchase-order.service.js'
-import { createPoReceipt, listInboundShipments, readInboundShipment, setInboundCosts, type InboundCostsInput } from '../services/supply/inbound-shipment.service.js'
+import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, setInboundCosts, type InboundCostsInput } from '../services/supply/inbound-shipment.service.js'
 import { withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../services/supply/supplier.service.js'
 import { createPurchaseOrder, generatePoNumber, type CreatePurchaseOrderInput } from '../services/supply/purchase-order.service.js'
@@ -183,7 +186,9 @@ import {
 } from '../services/factory-po-pdf.service.js'
 import {
   receiveItems as inboundReceiveItems,
-  releaseQcHold as inboundReleaseQcHold,
+  releaseQc as inboundReleaseQc,
+  scrapQc as inboundScrapQc,
+  InboundQcError,
   recordDiscrepancy as inboundRecordDiscrepancy,
   updateDiscrepancyStatus as inboundUpdateDiscrepancyStatus,
   addAttachment as inboundAddAttachment,
@@ -235,7 +240,7 @@ import { renderInboundDiscrepancyPdf } from '../services/inbound-discrepancy-pdf
 import { isSharedStockAddress, OWN_WAREHOUSES, SHARED_ADDRESS_REFUSED } from '../services/stock-pool/shared-warehouses.js'
 import { computeReplenishmentSuggestions } from '../services/replenishment/suggestions.service.js'
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../services/stock-pool/pool-demand.js'
-import { assertRequestPermission } from '../lib/auth/request-permission.js'
+import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 
 // ─────────────────────────────────────────────────────────────────────
@@ -246,7 +251,7 @@ import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename
 //               GET  /fulfillment/stock/:productId/movements  (audit log)
 //               POST /fulfillment/stock/:productId/adjust     (manual +/-)
 //
-// Outbound      GET  /fulfillment/shipments
+// Outbound      GET  /fulfillment/shipments                   (?tab=label_to_buy|label_printed|in_transit|delivered|exceptions|bin)
 //               POST /fulfillment/shipments                   (create from order)
 //               GET  /fulfillment/shipments/:id
 //               POST /fulfillment/shipments/:id/print-label   (Sendcloud stub)
@@ -804,6 +809,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/fulfillment/shipments', async (request, reply) => {
     try {
       const q = request.query as any
+      // Outbound T4 — `tab` gives the Shipments screen's tabs with counts.tabs (shipment-read.service.ts); without it,
+      // the answer below is unchanged (routes/shipments-tabs.vitest.test.ts holds it byte for byte).
+      const tab = parseShipmentsTab(q?.tab)
+      if (tab) return await shipmentsTab(q, tab)
       const page = Math.max(1, safeNum(q.page, 1) ?? 1)
       const pageSize = Math.min(200, safeNum(q.pageSize, 50) ?? 50)
       // RB.1 — recycle-bin scope. Default = live-only.
@@ -1535,16 +1544,18 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const days = Math.min(365, Math.max(1, Number(q.days) || 30))
       const since = new Date(Date.now() - days * 86_400_000)
 
-      // Pull shipped shipments in window with the fields we need.
+      // Pull shipped shipments in window with the fields we need. T3 (S3): a shipment in the bin does not count.
       const shipments = await prisma.shipment.findMany({
         where: {
           shippedAt: { gte: since },
+          deletedAt: null,
         },
         select: {
           id: true,
           carrierCode: true,
           status: true,
           costCents: true,
+          costSource: true,
           currencyCode: true,
           weightGrams: true,
           shippedAt: true,
@@ -1568,7 +1579,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       let onTimeCount = 0
       let totalCostCents = 0
       let costsCounted = 0
-      const byCarrier: Record<string, { count: number; totalCostCents: number; lateCount: number }> = {}
+      const byCarrier: Record<string, { count: number; totalCostCents: number; lateCount: number; estimatedCostCents: number }> = {}
+      // T3 (S3 / D6) — cost totals by where the cost came from (Shipment.costSource; null = UNKNOWN). A Sendcloud cost
+      // is the method price, an estimate, not an invoice.
+      const bySource: Record<string, { count: number; totalCostCents: number }> = {}
+      let estimatedCostCents = 0
       const byChannel: Record<string, number> = {}
       // O.72: per-channel + per-marketplace SLA. Channel-level alone
       // misses that Amazon-IT-Prime is much stricter than Shopify;
@@ -1612,14 +1627,24 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) lateCount++
           else onTimeCount++
         }
-        if (s.costCents != null) {
-          totalCostCents += toEurCents(s.costCents, s.currencyCode)
+        const costEur = s.costCents != null ? toEurCents(s.costCents, s.currencyCode) : null
+        const estimated = isEstimatedCostSource(s.costSource)
+        if (costEur != null) {
+          totalCostCents += costEur
           costsCounted++
+          const source = s.costSource ?? 'UNKNOWN'
+          if (!bySource[source]) bySource[source] = { count: 0, totalCostCents: 0 }
+          bySource[source].count++
+          bySource[source].totalCostCents += costEur
+          if (estimated) estimatedCostCents += costEur
         }
         const cc = s.carrierCode as string
-        if (!byCarrier[cc]) byCarrier[cc] = { count: 0, totalCostCents: 0, lateCount: 0 }
+        if (!byCarrier[cc]) byCarrier[cc] = { count: 0, totalCostCents: 0, lateCount: 0, estimatedCostCents: 0 }
         byCarrier[cc].count++
-        if (s.costCents != null) byCarrier[cc].totalCostCents += toEurCents(s.costCents, s.currencyCode)
+        if (costEur != null) {
+          byCarrier[cc].totalCostCents += costEur
+          if (estimated) byCarrier[cc].estimatedCostCents += costEur
+        }
         if (s.shippedAt && s.order?.shipByDate && s.shippedAt > s.order.shipByDate) {
           byCarrier[cc].lateCount++
         }
@@ -1700,11 +1725,20 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           }
         }
       }
+      // T3 (S3) — pickedBy / packedBy hold the signed-in user's id: the leaderboard shows the person's name (null for
+      // an old free-text value that names no user).
+      const pickerIds = Object.keys(byPicker)
+      const pickerNames = new Map<string, string>()
+      if (pickerIds.length > 0) {
+        const users = await prisma.userProfile.findMany({ where: { id: { in: pickerIds } }, select: { id: true, displayName: true, email: true } })
+        for (const u of users) pickerNames.set(u.id, u.displayName || u.email)
+      }
       const pickersOut = Object.entries(byPicker).map(([who, v]) => {
         const sorted = [...v.cycleMinutes].sort((a, b) => a - b)
         const median = sorted.length === 0 ? null : sorted[Math.floor(sorted.length / 2)]
         return {
           operator: who,
+          name: pickerNames.get(who) ?? null,
           count: v.count,
           medianCycleMinutes: median,
           samples: sorted.length,
@@ -1718,6 +1752,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         avgCostCents: v.count > 0 ? Math.round(v.totalCostCents / v.count) : null,
         lateCount: v.lateCount,
         lateRate: v.count > 0 ? v.lateCount / v.count : null,
+        // T3 (D6) — part of this carrier's cost is an estimate (Sendcloud method price).
+        estimated: v.estimatedCostCents > 0,
       })).sort((a, b) => b.count - a.count)
 
       // O.38: cost-savings + reliability insights. Compares carriers
@@ -1786,6 +1822,16 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           shipped: shipments.length,
           totalCostCents,
           avgCostCents: costsCounted > 0 ? Math.round(totalCostCents / costsCounted) : null,
+        },
+        // T3 (S3 / D6) — where the cost totals come from. `estimated`: part of totalCostCents is an estimate (Sendcloud
+        // method price), so the screen labels it "estimated". `coverage`: how many shipped shipments carry a cost.
+        cost: {
+          bySource: Object.entries(bySource)
+            .map(([source, v]) => ({ source, count: v.count, totalCostCents: v.totalCostCents, estimated: isEstimatedCostSource(source) }))
+            .sort((a, b) => b.totalCostCents - a.totalCostCents || a.source.localeCompare(b.source)),
+          estimatedCostCents,
+          estimated: estimatedCostCents > 0,
+          coverage: { withCost: costsCounted, total: shipments.length },
         },
         timeToShipHours: {
           median: pct(0.5),
@@ -1886,23 +1932,22 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Atomic split: create new sibling + decrement / delete source items.
       const newShipment = await prisma.$transaction(async (tx) => {
-        const created = await tx.shipment.create({
-          data: {
-            orderId: shipment.orderId,
-            warehouseId: shipment.warehouseId,
-            carrierCode: shipment.carrierCode,
-            status: 'DRAFT',
-            items: {
-              create: moves.map((m) => ({
-                orderItemId: m.source.orderItemId,
-                productId: m.source.productId,
-                sku: m.source.sku,
-                quantity: m.takeQty,
-              })),
-            },
-          },
-          include: { items: true },
+        // Outbound K4 — the one shipment creator; a split child is not a root (splitFromShipmentId = the set's root).
+        const made = await createOrderShipmentInTx(tx, {
+          order: { id: shipment.orderId! },
+          warehouseId: shipment.warehouseId,
+          carrierCode: shipment.carrierCode,
+          status: 'DRAFT',
+          splitFrom: { id: shipment.id, splitFromShipmentId: shipment.splitFromShipmentId },
+          items: moves.map((m) => ({
+            orderItemId: m.source.orderItemId,
+            productId: m.source.productId,
+            sku: m.source.sku,
+            quantity: m.takeQty,
+          })),
         })
+        if (!made.ok) throw new ShipmentStateError(shipment.status, shipment.status, made.refusal.body.error)
+        const created = made.shipment
         for (const m of moves) {
           if (m.takeQty === m.source.quantity) {
             // Full take — remove the source line entirely.
@@ -2133,15 +2178,16 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // result and transition the shipment from PICKED/READY_TO_PICK/DRAFT
   // to PACKED. The pack-station page (apps/web/src/app/fulfillment/
   // outbound/pack/[shipmentId]) calls this on save.
+  // T3 (S3) — packedBy is the signed-in user (403 without one); a `packedBy` in the body is ignored.
   fastify.post('/fulfillment/shipments/:id/pack', async (request, reply) => {
+    const packedBy = requestUserId(request)
     try {
       const { id } = request.params as { id: string }
-      const body = request.body as {
+      const body = (request.body ?? {}) as {
         weightGrams?: number
         lengthCm?: number
         widthCm?: number
         heightCm?: number
-        packedBy?: string
         notes?: string
         // Scan-verify result. UI sends one entry per OrderItem and we
         // record nothing here — the verification gate is enforced
@@ -2167,6 +2213,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const data: any = {
         status: 'PACKED',
         packedAt: shipment.packedAt ?? new Date(),
+        packedBy,
         version: { increment: 1 },
       }
       if (typeof body.weightGrams === 'number' && body.weightGrams > 0) {
@@ -2175,7 +2222,6 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (typeof body.lengthCm === 'number' && body.lengthCm > 0) data.lengthCm = body.lengthCm
       if (typeof body.widthCm === 'number' && body.widthCm > 0) data.widthCm = body.widthCm
       if (typeof body.heightCm === 'number' && body.heightCm > 0) data.heightCm = body.heightCm
-      if (body.packedBy) data.packedBy = body.packedBy
       if (body.notes != null) data.notes = body.notes
 
       delete data.status
@@ -2411,15 +2457,39 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // Filters: channel[], marketplace[], urgency[], warehouse, search.
   // Sort: ship-by-asc (default), value-desc, age-desc.
   // Counts: overdue/today/tomorrow/this-week/later/unknown + per-channel.
+  // Outbound T5 — `tab=ready|waiting|held|snoozed` gives one Ship queue tab with `counts.tabs` and per-order
+  // `stockState` (READY | SHORT, `shortUnits`, `shortLines`); no `tab` = the legacy answer, unchanged.
   fastify.get('/fulfillment/outbound/pending-orders', async (request, reply) => {
     try {
       // 07 O5 — the queue lives in services/fulfillment/shipment-read.service.ts (one read for the page and Claude).
-      return await pendingOrdersQueue(request.query as any)
+      const q = request.query as any
+      const tab = parseShipQueueTab(q?.tab)
+      return tab ? await shipQueueTab(q, tab) : await pendingOrdersQueue(q)
     } catch (error: any) {
+      if (error instanceof ShipQueueTooLargeError) return reply.code(413).send({ error: error.message })
       fastify.log.error({ err: error }, '[outbound/pending-orders] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
+
+  // Outbound T5 — the Ship queue's bulk actions by ORDER id (services/fulfillment/ship-queue-actions.service.ts).
+  // hold / release move each order's live shipments through the state table; an order with no shipment comes back in
+  // `skipped`. snooze / wake set Order.shipSnoozedUntil (until ≤ 30 days ahead). Actor = the signed-in user.
+  const shipQueueAction = (label: string, run: (body: unknown, actor: string) => Promise<{ status: number; body: unknown }>) =>
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const actor = requestUserId(request)
+      try {
+        const answer = await run(request.body ?? {}, actor)
+        return reply.code(answer.status).send(answer.body)
+      } catch (error: any) {
+        fastify.log.error({ err: error }, `[outbound/orders/${label}] failed`)
+        return reply.code(500).send({ error: error?.message ?? String(error) })
+      }
+    }
+  fastify.post('/fulfillment/outbound/orders/hold', shipQueueAction('hold', holdOrders))
+  fastify.post('/fulfillment/outbound/orders/release', shipQueueAction('release', releaseOrders))
+  fastify.post('/fulfillment/outbound/orders/snooze', shipQueueAction('snooze', (body, actor) => snoozeOrders(body, actor)))
+  fastify.post('/fulfillment/outbound/orders/wake', shipQueueAction('wake', (body) => wakeOrders(body)))
 
   // ── O.5: Outbound order detail (drawer) ──────────────────────────────
   // Single-order full detail for the outbound surface drawer. Returns
@@ -3135,13 +3205,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // T3 (S3) — pickedBy is the signed-in user (403 without one); a `pickedBy` in the body is ignored.
   fastify.post<{
     Params: { id: string }
-    Body: { pickedBy?: string }
   }>('/fulfillment/pick-list/:id/picked', async (request, reply) => {
+    const pickedBy = requestUserId(request)
     try {
       const { id } = request.params
-      const body = request.body ?? {}
       // Outbound T1 (G14) — Picked moves only DRAFT / READY_TO_PICK / PICKED; it can never undo a label or a ship.
       const current = await prisma.shipment.findUnique({ where: { id }, select: { status: true } })
       if (!current) return reply.code(404).send({ success: false, error: 'Shipment not found' })
@@ -3149,7 +3219,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         id,
         from: current.status,
         to: 'PICKED',
-        data: { pickedAt: new Date(), pickedBy: body.pickedBy ?? null, version: { increment: 1 } },
+        data: { pickedAt: new Date(), pickedBy, version: { increment: 1 } },
       })
       if (!moved.ok) return reply.code(409).send({ success: false, ...moved.refusal })
       const updated = moved.row
@@ -3347,6 +3417,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           productName: it.productId ? (nameById.get(it.productId) ?? null) : null,
           quantityExpected: it.quantityExpected,
           quantityReceived: it.quantityReceived,
+          // Inbound A2 — what waits for a decision, and what is already decided.
+          quantityPassed: it.quantityPassed,
+          quantityHeld: it.quantityHeld,
+          quantityFailed: it.quantityFailed,
+          quantityScrapped: it.quantityScrapped,
           qcStatus: it.qcStatus,
           qcNotes: it.qcNotes,
           // Photos uploaded during the receive flow — surfaced so the
@@ -3773,6 +3848,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
+      if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
       if (error instanceof ReceiveConflictError) {
         // The lines that still stood where the screen saw them were booked; other screens re-read too.
         publishInboundEvent({ type: 'inbound.received', shipmentId: (request.params as { id: string }).id, ts: Date.now() })
@@ -3805,79 +3881,60 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // H.2 — release QC HOLD/FAIL units to stock. Default releases the
-  // full held quantity; pass `quantity` for a partial release (rest
-  // stays excluded from inventory).
-  // QC scrap — terminal disposition for items that failed inspection
-  // and will NOT be received into stock. Distinct from FAIL (transient)
-  // and HOLD (pending decision). Sets qcStatus=SCRAPPED + appends a
-  // reason to qcNotes. Does NOT mutate stock — the item was never
-  // received via release-hold, so there's nothing to deduct.
-  //
-  // Use case: supplier sent damaged goods, supplier credit requested,
-  // line item is dead. Photos uploaded earlier remain on photoUrls
-  // for supplier-claim audit.
+  // Inbound A2 — QC scrap: units written off at QC. Body { reason?, from?, quantity?, expectedQuantity?,
+  // idempotencyKey?, reportToSupplier? }. Without `from`: every held and failed unit (never passed; the old body
+  // { reason } means exactly that). from PASSED takes the units back off the shelf with a WRITE_OFF. A QUALITY_ISSUE
+  // discrepancy is recorded for the supplier claim unless reportToSupplier is false. 409 + code when the counts refuse.
   fastify.post<{
     Params: { id: string; itemId: string }
-    Body: { reason?: string; actor?: string }
+    Body: { reason?: string; actor?: string; from?: 'HELD' | 'FAILED' | 'PASSED'; quantity?: number; expectedQuantity?: number; idempotencyKey?: string; reportToSupplier?: boolean }
   }>('/fulfillment/inbound/:id/items/:itemId/scrap', async (request, reply) => {
     try {
       const { id, itemId } = request.params
       const body = request.body ?? {}
-      const item = await prisma.inboundShipmentItem.findUnique({
-        where: { id: itemId },
-        select: { id: true, inboundShipmentId: true, qcStatus: true, qcNotes: true },
-      })
-      if (!item) {
-        return reply.code(404).send({ error: 'Item not found' })
-      }
-      if (item.inboundShipmentId !== id) {
-        return reply
-          .code(400)
-          .send({ error: 'Item does not belong to this shipment' })
-      }
-      if (item.qcStatus === 'SCRAPPED') {
-        // Idempotent: already scrapped, return current state
-        return reply.send({ success: true, item, alreadyScrapped: true })
-      }
-
-      const reason = body.reason?.trim() ?? null
-      const actor = body.actor?.trim() ?? null
-      const noteSuffix = reason
-        ? `\n[SCRAPPED ${new Date().toISOString()}${actor ? ` by ${actor}` : ''}] ${reason}`
-        : `\n[SCRAPPED ${new Date().toISOString()}${actor ? ` by ${actor}` : ''}]`
-      const newNotes = item.qcNotes ? item.qcNotes + noteSuffix : noteSuffix.trim()
-
-      const updated = await prisma.inboundShipmentItem.update({
-        where: { id: itemId },
-        data: {
-          qcStatus: 'SCRAPPED',
-          qcNotes: newNotes,
-        },
-      })
-      return reply.send({ success: true, item: updated })
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      fastify.log.error({ err }, '[inbound/:id/items/:id/scrap] failed')
-      return reply.code(500).send({ error: message })
-    }
-  })
-
-  fastify.post('/fulfillment/inbound/:id/items/:itemId/release-hold', async (request, reply) => {
-    try {
-      const { id, itemId } = request.params as { id: string; itemId: string }
-      const body = request.body as { quantity?: number; actor?: string }
-      const mv = await inboundReleaseQcHold({
+      const result = await inboundScrapQc({
         shipmentId: id,
         itemId,
+        reason: body.reason?.trim() || undefined,
+        actor: body.actor?.trim() || undefined,
+        from: body.from,
         quantity: body.quantity,
-        actor: body.actor,
+        expectedQuantity: body.expectedQuantity,
+        idempotencyKey: body.idempotencyKey,
+        reportToSupplier: body.reportToSupplier,
       })
-      return { ok: true, movement: mv }
+      return reply.send({ success: true, ...result })
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
+      if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
+      fastify.log.error({ err: error }, '[inbound/:id/items/:id/scrap] failed')
+      return reply.code(400).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // Inbound A2 — release held / failed units into stock. Body { quantity?, from?, expectedQuantity?, idempotencyKey? }.
+  // Without `from`: held first, then failed; without `quantity`: all of them.
+  fastify.post('/fulfillment/inbound/:id/items/:itemId/release-hold', async (request, reply) => {
+    try {
+      const { id, itemId } = request.params as { id: string; itemId: string }
+      const body = (request.body ?? {}) as { quantity?: number; actor?: string; from?: 'HELD' | 'FAILED'; expectedQuantity?: number; idempotencyKey?: string }
+      const result = await inboundReleaseQc({
+        shipmentId: id,
+        itemId,
+        quantity: body.quantity,
+        from: body.from,
+        expectedQuantity: body.expectedQuantity,
+        idempotencyKey: body.idempotencyKey,
+        actor: body.actor,
+      })
+      return { ok: true, ...result }
+    } catch (error: any) {
+      if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
+      if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
+      if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
+      if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
       fastify.log.error({ err: error }, '[inbound/:id/items/:id/release-hold] failed')
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
@@ -6316,6 +6373,12 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             select: { sku: true, factoryName: true, factorySize: true, factorySpec: true },
           })
           const factoryNaming = keepFactoryNaming(after, stored)
+          // Inbound A3 — deleting the PO lines would cut every inbound line loose (SetNull) and reset the PO's received
+          // count. Remember which SKU each linked inbound line received for, and link it to the new line of that SKU.
+          const linked = await tx.inboundShipmentItem.findMany({
+            where: { purchaseOrderItem: { purchaseOrderId: id } },
+            select: { id: true, quantityReceived: true, purchaseOrderItem: { select: { sku: true } } },
+          })
           await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id } })
           await tx.purchaseOrderItem.createMany({
             data: after.map((it, idx) => ({
@@ -6330,6 +6393,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
               ...factoryNaming[idx],
             })),
           })
+          if (linked.length) {
+            const fresh = await tx.purchaseOrderItem.findMany({ where: { purchaseOrderId: id }, orderBy: { lineOrder: 'asc' }, select: { id: true, sku: true } })
+            const newBySku = new Map<string, string>()
+            for (const f of fresh) if (!newBySku.has(f.sku)) newBySku.set(f.sku, f.id)
+            const receivedByNew = new Map<string, number>()
+            for (const l of linked) {
+              const to = l.purchaseOrderItem ? newBySku.get(l.purchaseOrderItem.sku) : undefined
+              if (!to) continue
+              await tx.inboundShipmentItem.update({ where: { id: l.id }, data: { purchaseOrderItemId: to } })
+              receivedByNew.set(to, (receivedByNew.get(to) ?? 0) + l.quantityReceived)
+            }
+            for (const [to, n] of receivedByNew) await tx.purchaseOrderItem.update({ where: { id: to }, data: { quantityReceived: n } })
+          }
           await tx.purchaseOrder.update({
             where: { id },
             data: {
@@ -6346,6 +6422,14 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             },
             data: { status: 'SUPERSEDED' },
           })
+          // The expected shipment follows the new quantities (added, or lowered where nothing is on its way yet).
+          return ensureExpectedShipment(tx, id)
+        }).then((ensured) => {
+          if (ensured.shipmentId && (ensured.created || ensured.changed)) {
+            publishInboundEvent(ensured.created
+              ? { type: 'inbound.created', shipmentId: ensured.shipmentId, ts: Date.now() }
+              : { type: 'inbound.updated', shipmentId: ensured.shipmentId, reason: 'po-revised', ts: Date.now() })
+          }
         })
 
         publishPoEvent({ type: 'po.updated', poId: id, reason: 'revision-applied', ts: Date.now() })
@@ -6741,32 +6825,31 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     })
   })
 
+  // Inbound A3 — "Receive" on a PO opens its expected shipment; it never makes a second one. A sent PO is already
+  // Expected on Inbound (ensureExpectedShipment at send); this call repairs a PO sent before that and returns the
+  // shipment to receive on. An unsent PO is refused: it is not owed yet.
   fastify.post('/fulfillment/purchase-orders/:id/receive', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const po = await prisma.purchaseOrder.findUnique({
-        where: { id },
-        include: { items: true },
-      })
+      const po = await prisma.purchaseOrder.findUnique({ where: { id }, select: { id: true, status: true, deletedAt: true } })
       if (!po) return reply.code(404).send({ error: 'PO not found' })
-
-      // 08 S10 — the receipt shipment is built in services/supply/inbound-shipment.service.ts (createPoReceipt).
-      const inbound = await createPoReceipt(po, { status: 'DRAFT' })
-      // PO.4 — both events fire so subscribers can choose granularity:
-      //   po.received  → PO-aware pages (this list, detail page)
-      //   inbound.created → inbound/stock/replenishment pages
-      publishPoEvent({
-        type: 'po.received',
-        poId: po.id,
-        shipmentId: inbound.id,
-        ts: Date.now(),
-      })
-      publishInboundEvent({
-        type: 'inbound.created',
-        shipmentId: inbound.id,
-        ts: Date.now(),
-      })
-      return { inboundShipmentId: inbound.id, items: inbound.items }
+      if (po.deletedAt || !(SENT_PO_STATUSES as readonly string[]).includes(po.status)) {
+        return reply.code(409).send({ error: `This purchase order is ${po.deletedAt ? 'in the bin' : po.status.toLowerCase()}: send it first, then its units are expected on Inbound.`, code: 'PO_NOT_SENT' })
+      }
+      const ensured = await prisma.$transaction((tx) => ensureExpectedShipment(tx, po.id))
+      const shipmentId = ensured.shipmentId ?? (await prisma.inboundShipment.findFirst({
+        where: { purchaseOrderId: po.id, deletedAt: null, status: { notIn: ['CANCELLED', 'CLOSED', 'RECONCILED', 'RECEIVED'] } },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      }))?.id ?? null
+      if (ensured.shipmentId) {
+        publishInboundEvent(ensured.created
+          ? { type: 'inbound.created', shipmentId: ensured.shipmentId, ts: Date.now() }
+          : { type: 'inbound.updated', shipmentId: ensured.shipmentId, reason: 'po-expected', ts: Date.now() })
+      }
+      if (!shipmentId) return reply.code(409).send({ error: 'Every unit of this purchase order is already received.', code: 'PO_FULLY_RECEIVED' })
+      const items = await prisma.inboundShipmentItem.findMany({ where: { inboundShipmentId: shipmentId } })
+      return { inboundShipmentId: shipmentId, items }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[po/:id/receive] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -6792,7 +6875,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const { id } = request.params as { id: string }
       const body = (request.body ?? {}) as {
-        items?: Array<{ purchaseOrderItemId: string; quantityReceived: number }>
+        items?: Array<{ purchaseOrderItemId: string; quantityReceived: number; expectedReceived?: number }>
+        idempotencyKey?: string
         reference?: string
         carrierCode?: string
         trackingNumber?: string
@@ -6813,68 +6897,65 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(409).send({ error: 'This purchase order is cancelled or deleted.', code: 'PO_CANCELLED' })
       }
 
+      if (!(SENT_PO_STATUSES as readonly string[]).includes(po.status)) {
+        return reply.code(409).send({ error: `This purchase order is ${po.status.toLowerCase()}: send it first.`, code: 'PO_NOT_SENT' })
+      }
       const arrivedAt = body.arrivedAt ? new Date(body.arrivedAt) : new Date()
 
-      // 08 S10 — the shipment (quantityExpected = open qty per line) is built in
-      // services/supply/inbound-shipment.service.ts (createPoReceipt); receive quantities are fed to receiveItems below.
-      const inbound = await createPoReceipt(po, {
-        status: 'ARRIVED', reference: body.reference, carrierCode: body.carrierCode, trackingNumber: body.trackingNumber, arrivedAt, notes: body.notes,
-      })
-
-      // Map purchaseOrderItemId → freshly-created InboundShipmentItem.id
-      // so we can feed receiveItems() with item ids.
-      const shipmentItemByPoi = new Map(
-        inbound.items
-          .filter((it) => it.purchaseOrderItemId)
-          .map((it) => [it.purchaseOrderItemId as string, it.id]),
-      )
-
-      const receiveInputs = reqItems
-        .map((row) => {
-          const shipmentItemId = shipmentItemByPoi.get(row.purchaseOrderItemId)
-          const qty = Math.max(0, Math.floor(Number(row.quantityReceived) || 0))
-          if (!shipmentItemId || qty <= 0) return null
-          return { itemId: shipmentItemId, quantityReceived: qty }
-        })
-        .filter((x): x is { itemId: string; quantityReceived: number } => x !== null)
-
-      if (receiveInputs.length === 0) {
+      // Inbound A3 — the units are received on the PO's expected lines (made at send; repaired here for an older PO),
+      // never on a new receipt shipment. Each line's total = what it holds + this receive; `expectedReceived` (the
+      // count the screen showed) refuses a stale screen, and the key makes a retried click do nothing twice.
+      const ensured = await prisma.$transaction((tx) => ensureExpectedShipment(tx, po.id))
+      const byShipment = new Map<string, Array<{ itemId: string; quantityReceived: number; expectedReceived: number; idempotencyKey?: string }>>()
+      for (const row of reqItems) {
+        const qty = Math.max(0, Math.floor(Number(row.quantityReceived) || 0))
+        if (qty <= 0) continue
+        const line = await receiveLineFor(prisma, row.purchaseOrderItemId)
+        if (!line) continue
+        const seen = row.expectedReceived == null ? line.quantityReceived : Number(row.expectedReceived)
+        const list = byShipment.get(line.inboundShipmentId) ?? []
+        list.push({ itemId: line.id, quantityReceived: seen + qty, expectedReceived: seen, ...(body.idempotencyKey ? { idempotencyKey: `${body.idempotencyKey}:${row.purchaseOrderItemId}` } : {}) })
+        byShipment.set(line.inboundShipmentId, list)
+      }
+      if (byShipment.size === 0) {
         return reply.code(400).send({
           error: 'No valid receive lines (every quantityReceived was 0 or the POI ids did not match)',
         })
       }
+      // The paperwork of this delivery lands on the shipment(s) it was received on, without overwriting what is there.
+      for (const shipmentId of byShipment.keys()) {
+        const current = await prisma.inboundShipment.findUniqueOrThrow({ where: { id: shipmentId }, select: { arrivedAt: true, carrierCode: true, trackingNumber: true, notes: true } })
+        await prisma.inboundShipment.update({
+          where: { id: shipmentId },
+          data: {
+            arrivedAt: current.arrivedAt ?? arrivedAt,
+            ...(!current.carrierCode && body.carrierCode?.trim() ? { carrierCode: body.carrierCode.trim() } : {}),
+            ...(!current.trackingNumber && body.trackingNumber?.trim() ? { trackingNumber: body.trackingNumber.trim() } : {}),
+            ...(!current.notes && body.notes?.trim() ? { notes: body.notes.trim() } : {}),
+          },
+        })
+      }
 
       const { receiveItems } = await import('../services/inbound.service.js')
-      const receiveResult = await receiveItems({
-        shipmentId: inbound.id,
-        items: receiveInputs,
-        actor: 'po-quick-receive',
-      })
-
-      publishPoEvent({
-        type: 'po.received',
-        poId: po.id,
-        shipmentId: inbound.id,
-        ts: Date.now(),
-      })
-      publishInboundEvent({
-        type: 'inbound.created',
-        shipmentId: inbound.id,
-        ts: Date.now(),
-      })
-      publishInboundEvent({
-        type: 'inbound.received',
-        shipmentId: inbound.id,
-        ts: Date.now(),
-      })
-
+      if (ensured.created && ensured.shipmentId) publishInboundEvent({ type: 'inbound.created', shipmentId: ensured.shipmentId, ts: Date.now() })
+      const results: Array<{ shipmentId: string; receiveResult: unknown }> = []
+      for (const [shipmentId, items] of byShipment) {
+        const receiveResult = await receiveItems({ shipmentId, items, actor: 'po-quick-receive' })
+        results.push({ shipmentId, receiveResult })
+        publishPoEvent({ type: 'po.received', poId: po.id, shipmentId, ts: Date.now() })
+        publishInboundEvent({ type: 'inbound.received', shipmentId, ts: Date.now() })
+      }
       return {
         ok: true,
-        inboundShipmentId: inbound.id,
-        receiveResult,
+        inboundShipmentId: results[0].shipmentId,
+        receiveResult: results[0].receiveResult,
+        ...(results.length > 1 ? { shipments: results } : {}),
       }
     } catch (error: any) {
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
+      if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
+      // A line moved since the screen read it (another receiver, a retried click): nothing booked for that line.
+      if (error instanceof ReceiveConflictError) return reply.code(409).send({ error: error.message, conflicts: error.conflicts })
       fastify.log.error({ err: error }, '[po/:id/quick-receive] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -8181,6 +8262,15 @@ Return ONLY valid JSON, no prose:
             acknowledgedAt: po.status === 'SUBMITTED' ? confirmedAt : undefined,
           },
         })
+        // Inbound A3 — the expected shipment's ETA follows the supplier's date, unless a person already set another.
+        const was = po.supplierConfirmedDeliveryDate ?? po.expectedDeliveryDate ?? null
+        await tx.inboundShipment.updateMany({
+          where: {
+            purchaseOrderId: po.id, status: { in: ['DRAFT', 'SUBMITTED'] }, deletedAt: null,
+            OR: [{ expectedAt: null }, ...(was ? [{ expectedAt: was }] : [])],
+          },
+          data: { expectedAt: confirmedEta },
+        })
         // PO.8 — if there's an outstanding revision in
         // SUPPLIER_NOTIFIED, the supplier confirming the PO body
         // implicitly acks that revision too. Mark it as such.
@@ -8226,19 +8316,25 @@ Return ONLY valid JSON, no prose:
       // dedicated supplierDeclineReason column lands in PO.18 polish if
       // operator demand surfaces). Status flips to CANCELLED so the
       // operator sees it immediately in the list.
-      await prisma.purchaseOrder.update({
-        where: { id: po.id },
-        data: {
-          status: 'CANCELLED',
-          cancelledAt: new Date(),
-          cancelledReason: body.reason?.trim()
-            ? `Supplier declined: ${body.reason.trim()}`
-            : 'Supplier declined via ack link',
-          // Invalidate the token so re-clicks are no-ops.
-          supplierAckToken: null,
-          supplierAckExpiresAt: null,
-        },
+      // Inbound A3 — a declined PO delivers nothing: in the same transaction its expected shipments that received
+      // nothing are cancelled, so Inbound and stock-to-come stop counting them.
+      const retired = await prisma.$transaction(async (tx) => {
+        await tx.purchaseOrder.update({
+          where: { id: po.id },
+          data: {
+            status: 'CANCELLED',
+            cancelledAt: new Date(),
+            cancelledReason: body.reason?.trim()
+              ? `Supplier declined: ${body.reason.trim()}`
+              : 'Supplier declined via ack link',
+            // Invalidate the token so re-clicks are no-ops.
+            supplierAckToken: null,
+            supplierAckExpiresAt: null,
+          },
+        })
+        return retireExpectedShipments(tx, po.id, { bin: false })
       })
+      for (const shipmentId of retired) publishInboundEvent({ type: 'inbound.cancelled', shipmentId, ts: Date.now() })
       publishPoEvent({
         type: 'po.transitioned',
         poId: po.id,
@@ -13562,6 +13658,12 @@ Return ONLY valid JSON, no prose:
         where: { id: { in: eligible.map((r) => r.id) } },
         data: { deletedAt: target },
       })
+      // Inbound A3 — a PO in the bin owes nothing: its expected shipments that received nothing go to the bin too. A
+      // restored PO is Expected again.
+      for (const r of eligible) {
+        if (target) await retireExpectedShipments(tx, r.id, { bin: true })
+        else await ensureExpectedShipment(tx, r.id)
+      }
       await tx.auditLog.createMany({
         data: eligible.map((r) => ({
           userId: actor,

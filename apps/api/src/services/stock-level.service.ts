@@ -26,7 +26,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import prisma from '../db.js'
 import type { Prisma } from '@prisma/client'
-import { afterStockMovementCommit, applyStockMovementInTx, InsufficientStockError, type StockMovementTxResult } from './stock-movement.service.js'
+import { afterStockMovementCommit, applyStockMovementInTx, InsufficientStockError, recascadeProduct, type StockMovementTxResult } from './stock-movement.service.js'
 import { lockProductStock } from './stock-lock.js'
 import { pooledNow, PoolHoldError, PooledProductError } from './stock-pool/pool-guard.js'
 import { consumePoolHolds, releasePoolHolds, reportPoolOrderRefusal } from './stock-pool/order-routing.js'
@@ -67,7 +67,9 @@ export interface ReserveStockArgs {
   orderId?: string
   /** FBA_SEND — Step 4 Send to FBA: the units of a plan, held at the From warehouse from "Create plan" until each shipment
    *  is marked Shipped (or the plan is cancelled). Never swept by `sweepExpiredReservations` (PENDING_ORDER only). */
-  reason?: 'PENDING_ORDER' | 'MANUAL_HOLD' | 'PROMOTION' | 'OPEN_ORDER' | 'CART_HOLD' | 'FBA_SEND'
+  /** QUARANTINE / DAMAGED / QC_HOLD — Stock W2-1: units on the shelf that may not be sold (stock-hold.service.ts
+   *  placeHold). On hand, out of available, never swept. */
+  reason?: 'PENDING_ORDER' | 'MANUAL_HOLD' | 'PROMOTION' | 'OPEN_ORDER' | 'CART_HOLD' | 'FBA_SEND' | 'QUARANTINE' | 'DAMAGED' | 'QC_HOLD'
   /** RV.1 — HARD decrements StockLevel.reserved (default, all
    *  existing callers). SOFT is advisory: row exists but doesn't
    *  decrement available. Used for cart hold / payment-pending so
@@ -76,6 +78,8 @@ export interface ReserveStockArgs {
   kind?: 'SOFT' | 'HARD'
   ttlMs?: number
   actor?: string
+  /** A person's words for the hold (why the units are quarantined), kept on the RESERVATION_CREATED movement. */
+  note?: string
 }
 
 /**
@@ -94,7 +98,9 @@ export class StockLevelMissingError extends Error {
 /** Reserve N units. Throws if available < quantity. */
 export async function reserveStock(args: ReserveStockArgs) {
   if (args.quantity <= 0) throw new Error('reserveStock: quantity must be positive')
-  return await prisma.$transaction((tx) => reserveStockInTx(tx, args))
+  const reservation = await prisma.$transaction((tx) => reserveStockInTx(tx, args))
+  recascadeHeldProducts([args.productId], { reason: holdReason(reservation.orderId), referenceId: reservation.id, actor: args.actor })
+  return reservation
 }
 
 /** reserveStock inside a transaction the caller owns. Takes the product stock lock first. Step 4's Send to FBA
@@ -110,6 +116,7 @@ export async function reserveStockInTx(tx: Prisma.TransactionClient, args: Reser
     kind = 'HARD',
     ttlMs = PENDING_ORDER_TTL_MS,
     actor,
+    note,
   } = args
   if (quantity <= 0) throw new Error('reserveStock: quantity must be positive')
 
@@ -175,7 +182,7 @@ export async function reserveStockInTx(tx: Prisma.TransactionClient, args: Reser
       referenceId: reservation.id,
       orderId: orderId ?? null,
       reservationId: reservation.id,
-      notes: `Reserved ${quantity} for ${reason}${orderId ? ` (order ${orderId})` : ''}`,
+      notes: `Reserved ${quantity} for ${reason}${orderId ? ` (order ${orderId})` : ''}${note ? ` · ${note}` : ''}`,
       actor: actor ?? null,
     },
   })
@@ -200,8 +207,66 @@ export async function releaseReservation(
   opts: { actor?: string; reason?: string; tx?: Prisma.TransactionClient } = {},
 ) {
   // In the caller's transaction when it passes one (a capped consume gives back a surplus hold under
-  // the lock it already holds); otherwise in its own.
-  return opts.tx ? await releaseReservationInTx(opts.tx, reservationId, opts) : await prisma.$transaction(async (tx) => releaseReservationInTx(tx, reservationId, opts))
+  // the lock it already holds); otherwise in its own, and then its product's listings are re-pushed.
+  if (opts.tx) return await releaseReservationInTx(opts.tx, reservationId, opts)
+  const released = await prisma.$transaction(async (tx) => releaseOwnHoldInTx(tx, reservationId, opts))
+  recascadeHeldProducts(released.changed ? [released.productId] : [], { reason: holdReason(released.hold.orderId), referenceId: reservationId, actor: opts.actor })
+  return released.hold
+}
+
+/** releaseReservationInTx, and whether this call gave the hold back (not already settled) and its product. */
+async function releaseOwnHoldInTx(tx: Prisma.TransactionClient, reservationId: string, opts: { actor?: string; reason?: string }) {
+  // Read before the release takes the lock: a hold settled meanwhile is seen as changed, which costs one
+  // extra (harmless) recascade, never a missed one.
+  const before = await tx.stockReservation.findUnique({ where: { id: reservationId }, select: { releasedAt: true, consumedAt: true, stockLevel: { select: { productId: true } } } })
+  const hold = await releaseReservationInTx(tx, reservationId, opts)
+  return { hold, productId: before!.stockLevel.productId, changed: !before!.releasedAt && !before!.consumedAt }
+}
+
+// ── K3 (G6) — every hold change re-pushes the listing quantities of its products, after the commit ─
+//
+// A hold changes `available`, which following listings advertise, but runs no stock movement, so no
+// cascade: without this, eBay/Shopify/Etsy kept advertising held units (and hid released ones) until
+// the next movement or the drift heal. Called ONLY after the transaction that changed the holds
+// committed (a rolled-back hold re-pushes nothing): by `afterOrderHoldsCommit` (the in-transaction
+// order functions hand their products back in `after.heldProducts`) and by the wrappers below that
+// own their transactions. Each product once per call. A hold whose units left by a movement needs
+// none: the movement's own cascade ran on the settled numbers. Shared-stock holds are re-pushed by
+// the pool worker (StockPoolTask, queued in the door's transaction). Best effort: the drift job is
+// the backstop. Only enqueues: the outbound push job calls the channel gateway.
+
+/** The instant lane for an order's hold; a person's hold keeps the manual grace. */
+function holdReason(orderId: string | null | undefined): 'ORDER_PLACED' | 'MANUAL_ADJUSTMENT' {
+  return orderId ? 'ORDER_PLACED' : 'MANUAL_ADJUSTMENT'
+}
+
+/**
+ * Re-run the quantity cascade once per product, sequentially, in the background (as the per-caller loops it
+ * replaces did): the caller never waits on a product lock another writer holds. Never throws. Call it only
+ * after a commit.
+ */
+export function recascadeHeldProducts(
+  productIds: Iterable<string>,
+  opts: { reason?: 'ORDER_PLACED' | 'MANUAL_ADJUSTMENT'; referenceId?: string; actor?: string } = {},
+): void {
+  const products = [...new Set(productIds)].filter(Boolean).sort()
+  if (products.length > 0) void recascadeEach(products, opts)
+}
+
+async function recascadeEach(products: string[], opts: { reason?: 'ORDER_PLACED' | 'MANUAL_ADJUSTMENT'; referenceId?: string; actor?: string }) {
+  for (const productId of products) {
+    try {
+      const res = await recascadeProduct(productId, {
+        reason: opts.reason ?? 'ORDER_PLACED',
+        referenceType: 'RESERVATION',
+        referenceId: opts.referenceId,
+        actor: opts.actor ?? 'system:hold-change',
+      })
+      if (res.ok === false) logger.warn('stock: hold-change recascade refused (NO_LEDGER) — backfill needed', { productId, totalStock: res.totalStock })
+    } catch (err) {
+      logger.warn('stock: hold-change recascade failed (the drift job heals it)', { productId, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
 }
 
 /**
@@ -334,7 +399,9 @@ async function consumeReservationInTx(
   reservationId: string,
   /** `takeAtMost` (C1, a cancellation after a partial shipment): take no more than the units the
    *  channel says shipped; the rest of the hold is given back in the same split. */
-  opts: { actor?: string; capToOrder?: boolean; takeAtMost?: number; reason?: string },
+  /** `writeOff` (Stock W2-1, writeOffHeldUnitsInTx): the units leave as a WRITE_OFF (COGS booked, cost layers consumed)
+   *  instead of RESERVATION_CONSUMED; `reason` is then the person's note, kept on the movement. */
+  opts: { actor?: string; capToOrder?: boolean; takeAtMost?: number; reason?: string; writeOff?: boolean },
 ) {
   const target = await tx.stockReservation.findUnique({
     where: { id: reservationId },
@@ -365,10 +432,12 @@ async function consumeReservationInTx(
     take = Math.max(0, cap)
     const surplus = r.quantity - take
     const surplusHold = due !== null && due.owed <= (opts.takeAtMost ?? Infinity)
-    const reason = surplusHold
-      ? `surplus hold: the order still owes ${take} of this product, the hold is ${r.quantity}`
-      : `${opts.reason ?? 'order cancelled'} after a partial shipment: ${take} shipped, the hold is ${r.quantity}`
-    logger.warn(surplusHold ? 'stock: surplus order hold released, not consumed' : 'stock: cancelled order hold split at what shipped', {
+    const reason = opts.writeOff
+      ? `write-off of ${take} held units, the hold is ${r.quantity}`
+      : surplusHold
+        ? `surplus hold: the order still owes ${take} of this product, the hold is ${r.quantity}`
+        : `${opts.reason ?? 'order cancelled'} after a partial shipment: ${take} shipped, the hold is ${r.quantity}`
+    if (!opts.writeOff) logger.warn(surplusHold ? 'stock: surplus order hold released, not consumed' : 'stock: cancelled order hold split at what shipped', {
       reservationId, orderId: r.orderId, productId: r.stockLevel.productId, quantity: r.quantity, ordered: due?.ordered, taken: due?.taken, owed: due?.owed, takeAtMost: opts.takeAtMost, released: surplus,
     })
     if (take === 0) {
@@ -429,12 +498,11 @@ async function consumeReservationInTx(
   // For untracked products, the wrapper degrades to a single
   // movement — identical to the prior code path.
   const { consumeWithFefo } = await import('./lot.service.js')
-  const fefo = await consumeWithFefo({
+  const consumeArgs = {
     productId: r.stockLevel.productId,
     variationId: r.stockLevel.variationId ?? undefined,
     locationId: r.stockLevel.locationId,
     quantity: take,
-    reason: 'RESERVATION_CONSUMED',
     referenceType: 'StockReservation',
     referenceId: reservationId,
     orderId: r.orderId ?? undefined,
@@ -442,7 +510,12 @@ async function consumeReservationInTx(
     actor: opts.actor,
     allowShortfall: true,
     tx,
-  })
+  }
+  // Stock W2-1 — held units written off leave as WRITE_OFF through the same FEFO wrapper (applyStockMovementInTx books
+  // the COGS and consumes the cost layers; the FBA/Shopify guard there refuses a protected location).
+  const fefo = opts.writeOff
+    ? await consumeWithFefo({ ...consumeArgs, reason: 'WRITE_OFF', notes: opts.reason ? `Held units written off · ${opts.reason}` : 'Held units written off' })
+    : await consumeWithFefo({ ...consumeArgs, reason: 'RESERVATION_CONSUMED' })
 
   // A split hold keeps only what it took: "taken" is read from consumed holds' quantities.
   const consumed = await tx.stockReservation.update({
@@ -462,6 +535,22 @@ async function consumeReservationInTx(
   })
 
   return { consumed, committed: fefo.committed }
+}
+
+/**
+ * Stock W2-1 — write off `units` of a hold (damaged or quarantined units that will never be sold), inside a transaction
+ * the caller owns. The hold leaves `reserved` whole, `units` leave `quantity` as one WRITE_OFF (COGS, cost layers), and
+ * the row is marked consumed with `quantity = units`; the caller re-holds any rest. Same split as a partial shipment
+ * (consumeReservationInTx). The caller has checked the hold is open, HARD and at an own warehouse; `committed` is the
+ * post-commit work (afterStockMovementCommit) for after its commit.
+ */
+export async function writeOffHeldUnitsInTx(
+  tx: Prisma.TransactionClient,
+  reservationId: string,
+  opts: { units: number; actor?: string; note?: string },
+) {
+  if (!Number.isInteger(opts.units) || opts.units <= 0) throw new Error('writeOffHeldUnits: units must be a positive whole number')
+  return consumeReservationInTx(tx, reservationId, { actor: opts.actor, takeAtMost: opts.units, reason: opts.note, writeOff: true })
 }
 
 export interface TransferStockArgs {
@@ -597,6 +686,16 @@ export async function reserveOpenOrder(args: {
   return { id: outcome.reservationId, quantity: outcome.quantity }
 }
 
+/** K1 — the side of an order's hold: Amazon's FBA stock, or everything else (own warehouses; pool holds count here). */
+export type HoldSide = 'warehouse' | 'fba'
+const FBA_LOCATION_TYPE = 'AMAZON_FBA'
+
+/** K1 — the StockReservation filter for one side; none for an omitted side. */
+function holdSideWhere(side?: HoldSide) {
+  if (!side) return {}
+  return { stockLevel: { location: { type: side === 'fba' ? FBA_LOCATION_TYPE : { not: FBA_LOCATION_TYPE } } } }
+}
+
 /**
  * Hold identity — an order's hold for a product stays on the side it was first made. Door 2 answers
  * "not pooled" before it looks for the order's hold, and the own path never asked the pool: a re-read
@@ -635,8 +734,17 @@ async function reserveOwnOpenOrderInTx(tx: Prisma.TransactionClient, args: {
   // reserved (measured: two reservations for one order).
   await lockProductStock(tx, [args.productId])
   const line = { orderId: args.orderId, stockLevel: { productId: args.productId, variationId: args.variationId ?? null } }
+  // K1 (G3) — a hold knows its side. An FBA hold (MCF) is never satisfied by the order's warehouse hold:
+  // reusing it made no FBA hold, so Amazon's shipment took own-warehouse units and an MCF failure gave
+  // the channel's hold back. An FBA request looks only at FBA holds. A warehouse request still reuses a
+  // hold on either side: an order already held at FBA (sent to MCF) is held, and a re-read of it must not
+  // hold the warehouse a second time.
+  const location = await tx.stockLocation.findUnique({ where: { id: args.locationId }, select: { type: true } })
   const existing = await tx.stockReservation.findFirst({
-    where: { ...line, releasedAt: null, consumedAt: null },
+    where: {
+      orderId: args.orderId, releasedAt: null, consumedAt: null,
+      stockLevel: { productId: args.productId, variationId: args.variationId ?? null, ...(location?.type === FBA_LOCATION_TYPE ? { location: { type: FBA_LOCATION_TYPE } } : {}) },
+    },
     select: { id: true, quantity: true },
   })
   if (existing) return { reservation: existing, reused: true }
@@ -688,9 +796,34 @@ async function owedToOrder(tx: Prisma.TransactionClient, orderId: string, produc
   // And what the order took of it from shared stock (review B1): a product taken from both ledgers is
   // taken at most ordered once. Asked only for a product that was ever linked to a pool.
   const pooled = (await tx.stockPoolLink.findFirst({ where: { productId }, select: { id: true } })) ? await poolOrderTaken(tx, { orderRef: orderId, productId }) : 0
-  const taken = (took._sum.quantity ?? 0) + pooled
+  const taken = (took._sum.quantity ?? 0) + pooled + await takenAtImport(tx, orderId, productId)
   const ordered = lines._count._all > 0 ? (lines._sum.quantity ?? 0) : null
   return { ordered, taken, owed: ordered === null ? (taken > 0 ? 0 : Infinity) : ordered - taken }
+}
+
+/**
+ * K1 (G2) — units of a product the order took at import (eBay's writer, the mock ingest: negative
+ * ORDER_PLACED movements that carry the order), net of the ORDER_CANCELLED give-backs that name those
+ * movements. Counted in the cap, so a later "shipped" read, the reconcile or an MCF completion never
+ * takes the same units a second time. A return's restock is not a give-back here: those units shipped.
+ */
+async function takenAtImport(tx: Pick<Prisma.TransactionClient, 'stockMovement'>, orderId: string, productId: string): Promise<number> {
+  const taken = await tx.stockMovement.findMany({ where: { orderId, productId, reason: 'ORDER_PLACED', change: { lt: 0 } }, select: { id: true, change: true } })
+  if (taken.length === 0) return 0
+  const given = await tx.stockMovement.aggregate({
+    where: { orderId, productId, reason: 'ORDER_CANCELLED', change: { gt: 0 }, referenceType: 'StockMovement', referenceId: { in: taken.map((row) => row.id) } },
+    _sum: { change: true },
+  })
+  return Math.max(0, taken.reduce((sum, row) => sum - row.change, 0) - (given._sum.change ?? 0))
+}
+
+/**
+ * Stock fix #3 — what an order still owes of a product (its lines' units minus what its own holds and its pool holds
+ * already took), read the same way the hold guard reads it. The reconcile's owed-order pass asks this before it holds.
+ */
+export async function orderStillOwes(orderId: string, productId: string): Promise<number> {
+  const { owed } = await prisma.$transaction((tx) => owedToOrder(tx, orderId, productId))
+  return owed
 }
 
 /**
@@ -706,32 +839,41 @@ async function owedToOrder(tx: Prisma.TransactionClient, orderId: string, produc
 export async function consumeOpenOrder(args: {
   orderId: string
   actor?: string
+  /** K1 — only the holds on this side (MCF: 'fba'). Pool holds are warehouse-side. Omitted: every hold. */
+  side?: HoldSide
 }): Promise<number> {
   let consumed = 0
   // Shared stock step 4 — the order's holds in a pool first (door 4a finds only this order's own), so
   // the own-stock cap below counts what the pool already took (review B1).
-  try {
-    consumed += await consumePoolHolds({ orderId: args.orderId, actor: args.actor })
-  } catch {
-    // best-effort, like the own holds below; the reconcile job retries.
+  if (args.side !== 'fba') {
+    try {
+      consumed += await consumePoolHolds({ orderId: args.orderId, actor: args.actor })
+    } catch {
+      // best-effort, like the own holds below; the reconcile job retries.
+    }
   }
   const open = await prisma.stockReservation.findMany({
     where: {
       orderId: args.orderId,
       releasedAt: null,
       consumedAt: null,
+      ...holdSideWhere(args.side),
     },
-    select: { id: true },
+    select: { id: true, stockLevel: { select: { productId: true } } },
   })
+  // K3 — a hold given back instead of taken (nothing owed) ran no movement: its product is re-pushed.
+  const givenBack = new Set<string>()
   for (const r of open) {
     try {
       const settled = await consumeReservation(r.id, { actor: args.actor, capToOrder: true })
       if (settled.consumedAt) consumed++
+      else if (settled.releasedAt) givenBack.add(r.stockLevel.productId)
     } catch {
       // continue — best-effort. A consume failure (e.g. concurrent
       // release) doesn't block the remainder.
     }
   }
+  recascadeHeldProducts(givenBack, { referenceId: args.orderId, actor: args.actor })
   return consumed
 }
 
@@ -746,32 +888,38 @@ export async function releaseOpenOrder(args: {
   orderId: string
   actor?: string
   reason?: string
+  /** K1 — only the holds on this side (MCF: 'fba' on a cancel, 'warehouse' once Amazon has it). Omitted: every hold. */
+  side?: HoldSide
 }): Promise<number> {
   const open = await prisma.stockReservation.findMany({
     where: {
       orderId: args.orderId,
       releasedAt: null,
       consumedAt: null,
+      ...holdSideWhere(args.side),
     },
     select: { id: true },
   })
   let released = 0
+  const changed = new Set<string>()
   for (const r of open) {
     try {
-      await releaseReservation(r.id, {
-        actor: args.actor,
-        reason: args.reason ?? 'order cancelled',
-      })
+      // Each hold in its own transaction, as before; the products are re-pushed once, after the loop (K3).
+      const out = await prisma.$transaction(async (tx) => releaseOwnHoldInTx(tx, r.id, { actor: args.actor, reason: args.reason ?? 'order cancelled' }))
+      if (out.changed) changed.add(out.productId)
       released++
     } catch {
       // continue — best-effort.
     }
   }
+  recascadeHeldProducts(changed, { referenceId: args.orderId, actor: args.actor })
   // Shared stock step 4 — and the order's holds in a pool (door 3 finds only this order's own).
-  try {
-    released += await releasePoolHolds({ orderId: args.orderId, actor: args.actor, reason: args.reason ?? 'order cancelled' })
-  } catch {
-    // best-effort, like the own holds above; the reconcile job retries.
+  if (args.side !== 'fba') {
+    try {
+      released += await releasePoolHolds({ orderId: args.orderId, actor: args.actor, reason: args.reason ?? 'order cancelled' })
+    } catch {
+      // best-effort, like the own holds above; the reconcile job retries.
+    }
   }
   return released
 }
@@ -932,15 +1080,18 @@ export interface OrderHoldsAfterCommit {
   poolChanged: boolean
   /** A pool door refused: the owners are told — never for an attempt that rolled back. */
   refusals: Array<{ orderId: string; productId: string; quantity: number; what: string; refusal: PoolRefusal }>
+  /** K3 — products whose own holds changed without a movement (made, given back): re-pushed once each. */
+  heldProducts: Set<string>
 }
 
-export const nothingAfter = (): OrderHoldsAfterCommit => ({ committed: [], poolChanged: false, refusals: [] })
+export const nothingAfter = (): OrderHoldsAfterCommit => ({ committed: [], poolChanged: false, refusals: [], heldProducts: new Set() })
 
 /** Merge `more` into `into` (the post-commit work of several in-transaction calls). */
 export function addAfter(into: OrderHoldsAfterCommit, more: OrderHoldsAfterCommit): OrderHoldsAfterCommit {
   into.committed.push(...more.committed)
   into.poolChanged ||= more.poolChanged
   into.refusals.push(...more.refusals)
+  for (const productId of more.heldProducts) into.heldProducts.add(productId)
   return into
 }
 
@@ -987,6 +1138,7 @@ export async function reserveOpenOrderInTx(tx: Prisma.TransactionClient, args: {
   }
   // Only a warehouse hold follows "Sells from"; an FBA hold (MCF) stays where the caller put it.
   const own = await reserveOwnOpenOrderInTx(tx, { ...args, sale: location?.type === 'WAREHOUSE' ? args.sale : undefined })
+  if (!own.reused) after.heldProducts.add(args.productId)
   return { via: 'own', reservationId: own.reservation.id, quantity: own.reservation.quantity, reused: own.reused, after }
 }
 
@@ -1004,11 +1156,12 @@ export async function consumeOpenOrderInTx(tx: Prisma.TransactionClient, args: {
   const poolConsumed = (pool as Extract<typeof pool, { ok: true }>).consumed
   after.poolChanged = poolConsumed > 0
   let consumed = poolConsumed
-  const open = await tx.stockReservation.findMany({ where: { orderId: args.orderId, releasedAt: null, consumedAt: null }, select: { id: true }, orderBy: { id: 'asc' } })
+  const open = await tx.stockReservation.findMany({ where: { orderId: args.orderId, releasedAt: null, consumedAt: null }, select: { id: true, stockLevel: { select: { productId: true } } }, orderBy: { id: 'asc' } })
   for (const r of open) {
     const settled = await consumeReservationInTx(tx, r.id, { actor: args.actor, capToOrder: true })
     after.committed.push(...settled.committed)
     if (settled.consumed.consumedAt) consumed++
+    else after.heldProducts.add(r.stockLevel.productId) // given back (nothing owed): no movement cascaded it
   }
   return { consumed, after }
 }
@@ -1018,9 +1171,10 @@ export async function releaseOpenOrderInTx(tx: Prisma.TransactionClient, args: {
   const after = nothingAfter()
   const reason = args.reason ?? 'order cancelled'
   let released = 0
-  const open = await tx.stockReservation.findMany({ where: { orderId: args.orderId, releasedAt: null, consumedAt: null }, select: { id: true }, orderBy: { id: 'asc' } })
+  const open = await tx.stockReservation.findMany({ where: { orderId: args.orderId, releasedAt: null, consumedAt: null }, select: { id: true, stockLevel: { select: { productId: true } } }, orderBy: { id: 'asc' } })
   for (const r of open) {
     await releaseReservationInTx(tx, r.id, { actor: args.actor, reason })
+    after.heldProducts.add(r.stockLevel.productId)
     released++
   }
   const pool = await poolRelease(tx, { orderRef: args.orderId, actor: args.actor ?? null, reason })
@@ -1081,6 +1235,7 @@ export async function settleOrderHoldsInTx(tx: Prisma.TransactionClient, args: {
       select: { id: true, quantity: true, stockLevel: { select: { productId: true } } }, orderBy: { id: 'asc' } })
     for (const r of open) {
       await releaseReservationInTx(tx, r.id, { actor: args.actor, reason })
+      after.heldProducts.add(r.stockLevel.productId)
       out.released++
       out.releasedUnits += r.quantity
       note(r.stockLevel.productId, { released: r.quantity })
@@ -1122,6 +1277,7 @@ export async function settleOrderHoldsInTx(tx: Prisma.TransactionClient, args: {
     const take = Math.min(r.quantity, await stillToTake(productId, shipped))
     if (take === 0) {
       await releaseReservationInTx(tx, r.id, { actor: args.actor, reason })
+      after.heldProducts.add(productId)
       out.released++
       out.releasedUnits += r.quantity
       note(productId, { released: r.quantity })
@@ -1130,6 +1286,7 @@ export async function settleOrderHoldsInTx(tx: Prisma.TransactionClient, args: {
     const settled = await consumeReservationInTx(tx, r.id, { actor: args.actor, capToOrder: true, takeAtMost: take, reason })
     after.committed.push(...settled.committed)
     const took = settled.consumed.consumedAt ? settled.consumed.quantity : 0
+    if (took === 0) after.heldProducts.add(productId) // given back whole: no movement cascaded it
     toTake.set(productId, toTake.get(productId)! - took)
     if (took > 0) out.consumed++
     else out.released++
@@ -1203,6 +1360,7 @@ export async function takeShippedUnitsInTx(tx: Prisma.TransactionClient, args: {
       if (toTake <= 0) break
       const settled = await takeFromHoldInTx(tx, hold.id, Math.min(toTake, hold.quantity), { actor: args.actor })
       after.committed.push(...settled.committed)
+      if (settled.took === 0) after.heldProducts.add(productId) // the cap gave the hold back: no movement cascaded it
       toTake -= settled.took
       taken += settled.took
     }
@@ -1253,6 +1411,8 @@ export async function afterOrderHoldsCommit(after: OrderHoldsAfterCommit): Promi
   for (const committed of after.committed) {
     await afterStockMovementCommit({ productId: committed.movement.productId, reason: committed.movement.reason }, committed)
   }
+  // K3 — the holds made or given back without a movement: their listings follow the new `available`.
+  recascadeHeldProducts(after.heldProducts)
   if (after.poolChanged) afterPoolChange()
   for (const refused of after.refusals) await reportPoolOrderRefusal(refused)
 }

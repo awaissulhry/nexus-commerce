@@ -198,6 +198,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "createdAt": "<clock>",
   "updatedAt": "<clock>",
   "deletedAt": null,
+  "shipSnoozedUntil": null,
+  "shipSnoozedBy": null,
   "channelConnectionId": null,
   "items": [
     {
@@ -286,12 +288,19 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "labelUrl": null,
       "serviceCode": null,
       "serviceName": null,
+      "trackingCarrier": null,
+      "labelAttemptId": null,
+      "labelAttemptAt": null,
+      "carrierShipmentId": null,
+      "lastTrackingCode": null,
+      "lastTrackingAt": null,
       "weightGrams": null,
       "lengthCm": null,
       "widthCm": null,
       "heightCm": null,
       "costCents": null,
       "currencyCode": "EUR",
+      "costSource": null,
       "pickedAt": null,
       "packedAt": null,
       "labelPrintedAt": null,
@@ -306,6 +315,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "heldReason": null,
       "notes": null,
       "version": 1,
+      "splitFromShipmentId": null,
       "createdAt": "<clock>",
       "updatedAt": "<clock>",
       "deletedAt": null,
@@ -488,6 +498,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "createdAt": "<clock>",
   "updatedAt": "<clock>",
   "deletedAt": null,
+  "shipSnoozedUntil": null,
+  "shipSnoozedBy": null,
   "channelConnectionId": null,
   "items": [
     {
@@ -599,6 +611,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "createdAt": "<clock>",
   "updatedAt": "<clock>",
   "deletedAt": null,
+  "shipSnoozedUntil": null,
+  "shipSnoozedBy": null,
   "channelConnectionId": null,
   "items": [
     {

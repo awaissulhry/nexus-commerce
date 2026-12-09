@@ -125,7 +125,8 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
   // Used to surface FBA/FBM/BOTH chips on the replenishment grid.
   const pageProductIds = products.map((p) => p.id)
   const offerMethodsByProduct = new Map<string, Set<'FBA' | 'FBM'>>()
-  const stockByProduct = new Map<string, { fba: number; non: number }>()
+  // fba / non feed the method derivation; fbm = own WAREHOUSE only, the FBM number shown (W1-9, Owner D2).
+  const stockByProduct = new Map<string, { fba: number; non: number; fbm: number }>()
   if (pageProductIds.length > 0) {
     const [offerRows, stockRows] = await Promise.all([
       prisma.offer.findMany({
@@ -154,9 +155,10 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
       offerMethodsByProduct.set(pid, s)
     }
     for (const s of stockRows) {
-      const cur = stockByProduct.get(s.productId) ?? { fba: 0, non: 0 }
+      const cur = stockByProduct.get(s.productId) ?? { fba: 0, non: 0, fbm: 0 }
       if (s.location.type === 'AMAZON_FBA') cur.fba += s.quantity
       else cur.non += s.quantity
+      if (s.location.type === 'WAREHOUSE') cur.fbm += s.quantity
       stockByProduct.set(s.productId, cur)
     }
   }
@@ -839,7 +841,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
         fallback: ((p as any).fulfillmentMethod ?? null) as 'FBA' | 'FBM' | null,
       }),
       fbaStock: stockByProduct.get(p.id)?.fba ?? 0,
-      fbmStock: stockByProduct.get(p.id)?.non ?? 0,
+      fbmStock: stockByProduct.get(p.id)?.fbm ?? 0,
     }
   })
 

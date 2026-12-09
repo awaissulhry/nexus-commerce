@@ -1,25 +1,14 @@
-import PackStationClient from './PackStationClient'
+import PackStation from '../../_pack/PackStation'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 /**
- * O.13 — Pack station page. Operator weighs + measures + scan-verifies
- * a shipment, then advances it to PACKED. Reached via the "Pack &
- * ready" CTA in the outbound order drawer (O.5) or directly from the
- * Shipments tab.
- *
- * Designed for warehouse-floor hardware: large input fields, scanner
- * autofocus, single-screen flow. The scan-verify panel ensures every
- * line item in the shipment is physically picked up + scanned before
- * the PACKED transition is allowed (client-side gate; server trusts
- * the operator).
+ * Outbound › Shipments › Pack (plan U4): scan every unit, weigh the box, Mark packed. Opened in context (the order, a
+ * shipment, a pick-list row, Returns), never from the sub-sidebar. The screen lives in `../../_pack/` with its pure
+ * model (`packModel.ts`, tested).
  */
-export default async function PackPage({
-  params,
-}: {
-  params: Promise<{ shipmentId: string }>
-}) {
+export default async function PackPage({ params }: { params: Promise<{ shipmentId: string }> }) {
   const { shipmentId } = await params
-  return <PackStationClient shipmentId={shipmentId} />
+  return <PackStation shipmentId={shipmentId} />
 }

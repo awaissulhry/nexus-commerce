@@ -377,18 +377,18 @@ describe('the routes', () => {
       .toEqual([{ productId: 'a', cases: [{ unitsPerCase: 12, cases: 2 }, { unitsPerCase: 6, cases: 1 }], looseUnits: 3 }, { productId: 'b', cases: [], looseUnits: 0 }])
   })
 
-  it('POST drafts: the request as JSON; 200 → the draft id; 400 → the server\'s reasons', async () => {
-    const calls: Array<{ url: string; method: string; body: unknown }> = []
+  it('POST drafts: the request as JSON with an Idempotency-Key; 200 → the draft id; 400 → the server\'s reasons', async () => {
+    const calls: Array<{ url: string; method: string; body: unknown; key: string | null }> = []
     let answer: Response = new Response(JSON.stringify({ planId: 'd1' }), { status: 200 })
-    const fetchImpl = (async (url: string, init: RequestInit) => {
-      calls.push({ url, method: String(init.method), body: init.body ? JSON.parse(String(init.body)) : null })
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url, method: String(init.method), body: init.body ? JSON.parse(String(init.body)) : null, key: new Headers(init.headers).get(IDEMPOTENCY_KEY_HEADER) })
       return answer
-    }) as unknown as typeof fetch
+    })
     const req = draftAddRequest(draftOf(), withLines(startForm(draftOf()), { 'p-l': { looseUnits: 2 } }))!
-    expect(await postDraftAdd(req, { baseUrl: '', fetchImpl })).toEqual({ ok: true, planId: 'd1' })
-    expect(calls).toEqual([{ url: '/api/fba/inbound/drafts', method: 'POST', body: req }])
+    expect(await postDraftAdd(req, { baseUrl: '' })).toEqual({ ok: true, planId: 'd1' })
+    expect(calls).toEqual([{ url: '/api/fba/inbound/drafts', method: 'POST', body: req, key: expect.any(String) }])
     answer = new Response(JSON.stringify({ ok: false, code: 'REFUSED', error: 'Not saved', problems: [{ code: 'UNKNOWN_SKU', message: 'x: not one of the SKUs', productId: 'x', blocking: true }] }), { status: 400 })
-    expect(await postDraftAdd(req, { baseUrl: '', fetchImpl })).toEqual({
+    expect(await postDraftAdd(req, { baseUrl: '' })).toEqual({
       ok: false, message: 'Not saved', problems: [{ code: 'UNKNOWN_SKU', message: 'x: not one of the SKUs', productId: 'x', blocking: true }],
     })
   })

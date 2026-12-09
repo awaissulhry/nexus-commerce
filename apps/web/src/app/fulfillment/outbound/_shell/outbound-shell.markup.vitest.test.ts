@@ -39,9 +39,10 @@ describe('Outbound frame — markup', () => {
     expect(html).not.toContain('aria-label="Outbound menu"')
   })
 
-  it('the Shipments tab of the root page is titled Shipments', () => {
-    expect(render('/fulfillment/outbound', 'tab=shipments')).toMatch(/<h1>Shipments<\/h1>/)
+  it('the Shipments page is titled Shipments; the root page, with any tab, is the Ship queue', () => {
+    expect(render('/fulfillment/outbound/shipments')).toMatch(/<h1>Shipments<\/h1>/)
     expect(render('/fulfillment/outbound')).toMatch(/<h1>Ship queue<\/h1>/)
+    expect(render('/fulfillment/outbound', 'tab=snoozed')).toMatch(/<h1>Ship queue<\/h1>/)
   })
 
   it('pinned mode: the header sits in the page column with the drawer button for narrow screens', () => {

@@ -87,6 +87,7 @@ import { startCarrierServiceSyncCron } from "../jobs/carrier-service-sync.job.js
 import { startPickupDispatchCron } from "../jobs/pickup-dispatch.job.js";
 import { startCarrierMetricsCron } from "../jobs/carrier-metrics.job.js";
 import { startOutboundLateRiskCron } from "../jobs/outbound-late-risk.job.js";
+import { startLabelPurchaseReconcileCron } from "../jobs/label-purchase-reconcile.job.js";
 import { startSavedViewAlertsCron } from "../jobs/saved-view-alerts.job.js";
 import { startSyncDriftDetectionCron } from "../jobs/sync-drift-detection.job.js";
 import { startStockPushHealCron } from "../jobs/stock-push-heal.job.js";
@@ -293,8 +294,8 @@ export async function startScheduler(): Promise<void> {
     startRepricerCron();
   }
 
-  // Nightly Amazon catalog refresh. Mirrors GET /api/amazon/products
-  // upsert + parent/child hierarchy logic on a 03:00 UTC schedule
+  // Nightly Amazon catalog refresh: upsert (never totalStock, stock
+  // breach #5) + parent/child hierarchy on a 03:00 UTC schedule
   // (one hour after sales-report cron, to avoid SP-API throttle
   // collision). Gated behind NEXUS_ENABLE_CATALOG_SYNC_CRON=1.
   if (process.env.NEXUS_ENABLE_CATALOG_SYNC_CRON === '1') {
@@ -669,6 +670,13 @@ export async function startScheduler(): Promise<void> {
   // pager hooks. Default-ON; opt out via
   // NEXUS_ENABLE_OUTBOUND_LATE_RISK_CRON=0.
   startOutboundLateRiskCron();
+
+  // Outbound T11 (G12) — label purchase reconcile. Every 10 minutes, a label
+  // claim older than 15 minutes with no label (a lost carrier answer) is checked
+  // with the carrier by its attempt id: found → recorded, never bought again;
+  // none → cleared; Buy Shipping (cannot be searched) → cleared + a notice.
+  // Default-ON; opt out via NEXUS_ENABLE_LABEL_RECONCILE_CRON=0.
+  startLabelPurchaseReconcileCron();
 
   // H.8 — saved-view alerts cron. Every 5 minutes, evaluate every
   // active SavedViewAlert against its filter and fire an in-app

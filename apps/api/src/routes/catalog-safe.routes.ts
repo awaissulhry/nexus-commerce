@@ -12,7 +12,7 @@ export async function catalogSafeRoutes(app: FastifyInstance) {
   /**
    * POST /api/catalog/amazon/import
    * Returns the current count of Amazon-synced products already in the DB.
-   * Full SP-API re-sync is handled separately via GET /api/amazon/products.
+   * The full SP-API re-sync is the nightly catalog-refresh cron (jobs/catalog-refresh.job.ts).
    */
   app.post("/amazon/import", async (_request, reply) => {
     try {

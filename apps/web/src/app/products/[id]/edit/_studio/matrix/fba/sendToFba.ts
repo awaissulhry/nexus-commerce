@@ -30,7 +30,7 @@ import {
 import type { CaseCount, CaseOwner } from '@nexus/shared/stock-cases'
 
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandConflictMessage, sendCommand, type CommandKey } from '@/lib/command-key'
+import { commandConflictMessage, commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
 
 import type { MatrixFbaInbound, MatrixFbaPlan, MatrixRead } from '../contract'
 
@@ -535,17 +535,19 @@ export async function fetchSendDraft(q: DraftQuery, opts: RouteOptions = {}): Pr
 
 export type CreateOutcome = { ok: true; planId: string } | { ok: false; message: string; problems: FbaSendProblem[] }
 
-/** POST /api/fba/inbound/drafts — "Add to draft" (and its Undo): the draft's planId, or the server's sentence. */
-export async function postDraftAdd(req: FbaDraftAddRequest, opts: Pick<RouteOptions, 'baseUrl' | 'fetchImpl'> = {}): Promise<CreateOutcome> {
-  const doFetch = opts.fetchImpl ?? fetch
-  const res = await doFetch(`${opts.baseUrl ?? getBackendUrl()}/api/fba/inbound/drafts`, {
+/**
+ * POST /api/fba/inbound/drafts with the intent's Idempotency-Key — "Add to draft" (and its Undo): the draft's planId, or the
+ * server's sentence. One press, one change of the draft, even when the answer is lost and the press repeats.
+ */
+export async function postDraftAdd(req: FbaDraftAddRequest, opts: Pick<RouteOptions, 'baseUrl'> = {}): Promise<CreateOutcome> {
+  const { response, body, conflict } = await sendCommand<Record<string, unknown>>(commandKeyFor(`fba-draft-add:${req.from}:${req.market}`), `${opts.baseUrl ?? getBackendUrl()}/api/fba/inbound/drafts`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(req),
   })
-  const body = await res.json().catch(() => null) as Record<string, unknown> | null
-  if (res.ok && body && typeof body.planId === 'string') return { ok: true, planId: body.planId }
-  return { ok: false, message: errorSentence(body, res.status, 'The draft was not saved'), problems: problemsOf(body) }
+  if (conflict) return { ok: false, message: commandConflictMessage(conflict, 'draft request'), problems: [] }
+  if (response.ok && body && typeof body.planId === 'string') return { ok: true, planId: body.planId }
+  return { ok: false, message: errorSentence(body, response.status, 'The draft was not saved'), problems: problemsOf(body) }
 }
 
 export type DraftSaveOutcome = { ok: true; plan: FbaPlanView | null } | { ok: false; message: string; code: string | null; problems: FbaSendProblem[] }

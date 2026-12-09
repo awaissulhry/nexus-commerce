@@ -4,8 +4,8 @@
  * Add or move a page here and the panel and the crumbs follow.
  *
  * Rows only for pages that exist and work today (honest UI: no row leads to an empty page). Each later screen PR adds its
- * own row. Until U3 builds `/fulfillment/outbound/shipments`, Shipments is the root page's `?tab=shipments`: the row is the
- * current page exactly when that tab is open, and the pack page (`/pack/<shipment>`) belongs to it.
+ * own row. Shipments has its own page (`/fulfillment/outbound/shipments`, plan U2; the old `?tab=shipments` address
+ * redirects there), and the pack page (`/pack/<shipment>`) belongs to it.
  *
  * `permission` = what the API checks for the page's own read (apps/api permissions-manifest.ts):
  * shipments and outbound analytics `outbound.manage`; the pick list and shipping rules sit under the `/api/fulfillment`
@@ -21,13 +21,11 @@ export const OUTBOUND_SUBTITLE = 'Orders we ship, stock we send'
 
 export interface OutboundNavItem {
   label: string
-  /** Where the row goes (workspace-free; may carry a query while a page is still a tab of the root page). */
+  /** Where the row goes (workspace-free). */
   href: string
   icon: LucideIcon
   /** The row owns its own address only, never the pages under it (Ship queue at the root). */
   exact?: boolean
-  /** The root page's `?tab=` this row is (Shipments until its own page exists). */
-  tab?: string
   /** More addresses the row owns (the pack page belongs to Shipments). */
   match?: readonly string[]
   /** The permission the API checks for this page's read. */
@@ -51,10 +49,7 @@ export const OUTBOUND_NAV: readonly OutboundNavGroup[] = [
     items: [
       { label: 'Ship queue', href: OUTBOUND_ROOT, icon: ListTodo, exact: true, permission: 'outbound.manage' },
       { label: 'Pick lists', href: `${OUTBOUND_ROOT}/pick-list`, icon: ClipboardList, permission: 'inventory.view' },
-      {
-        label: 'Shipments', href: `${OUTBOUND_ROOT}?tab=shipments`, icon: Package, exact: true, tab: 'shipments',
-        match: [`${OUTBOUND_ROOT}/pack`], permission: 'outbound.manage',
-      },
+      { label: 'Shipments', href: `${OUTBOUND_ROOT}/shipments`, icon: Package, match: [`${OUTBOUND_ROOT}/pack`], permission: 'outbound.manage' },
     ],
   },
   {
@@ -86,12 +81,6 @@ export function outboundPath(address: string): string {
   return address.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
 }
 
-/** The `?tab=` of an address, or null. */
-function tabOf(address: string): string | null {
-  const query = address.split('#')[0].split('?')[1]
-  return query === undefined ? null : new URLSearchParams(query).get('tab')
-}
-
 /** `path` is `prefix` or a page under it. Never a bare prefix: `/fulfillment/outbound` does not own `/fulfillment/outboundx`. */
 function under(prefix: string, path: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`)
@@ -102,12 +91,7 @@ function claim(item: OutboundNavItem, address: string): number {
   const at = outboundPath(address)
   const own = outboundPath(item.href)
   let best = 0
-  if (item.exact ? at === own : under(own, at)) {
-    // A row of the root page: Shipments owns the root only with its tab, Ship queue only without it.
-    const tab = tabOf(address)
-    const tabMatches = item.tab ? tab === item.tab : !OUTBOUND_NAV.some(g => g.items.some(i => i.tab && i.tab === tab))
-    if (tabMatches) best = own.length + (item.tab ? 1 : 0)
-  }
+  if (item.exact ? at === own : under(own, at)) best = own.length
   for (const extra of item.match ?? []) if (under(extra, at)) best = Math.max(best, extra.length)
   return best
 }
@@ -142,7 +126,7 @@ export function outboundCrumbTrail(address: string): OutboundCrumb[] {
     { label: OUTBOUND_TITLE, href: OUTBOUND_ROOT, current: !item && at === OUTBOUND_ROOT },
   ]
   if (!item) return trail
-  const onRow = item.exact ? at === outboundPath(item.href) : at === item.href
+  const onRow = at === outboundPath(item.href)
   trail.push({ label: item.label, href: item.href, current: onRow })
   if (!onRow && under(`${OUTBOUND_ROOT}/pack`, at)) trail.push({ label: 'Pack', href: at, current: true })
   return trail
