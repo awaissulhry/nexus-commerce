@@ -419,10 +419,11 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     try {
       const drawer = (await app.inject({ method: 'GET', url: `/api/stock/product/${id.bJacket}` })).json() as { poolSource: unknown; atpPerChannel: Array<Record<string, unknown>> }
       expect(drawer.poolSource).toMatchObject({ lenderName: 'Lender A', available: 4 })
-      expect(drawer.atpPerChannel.find((row) => row.channelListingId === ebayListing)).toMatchObject({ source: 'SHARED_POOL', poolLenderName: 'Lender A', onHand: 4, reservedForChannel: 0, stockBuffer: 1, available: 3, channelQuantity: 3, drift: 0 })
-      // Amazon keeps the own path unchanged: B-FBA serves no marketplace in this seed, so the S.26 rule
-      // falls back to B's own warehouse (B-MAIN 2). Never the pool.
-      expect(drawer.atpPerChannel.find((row) => row.channelListingId === amazonListing)).toMatchObject({ fulfillmentMethod: 'FBA', source: 'WAREHOUSE_DEFAULT', onHand: 2 })
+      expect(drawer.atpPerChannel.find((row) => row.channelListingId === ebayListing)).toMatchObject({ state: 'FOLLOW', source: 'SHARED_POOL', poolLenderName: 'Lender A', onHand: 4, reservedForChannel: 0, stockBuffer: 1, available: 3, channelQuantity: 3, drift: 0 })
+      // W1-7 (breach #6): the Amazon line is the push's verdict, not "every Amazon listing is FBA". This product holds
+      // FBA units (B-FBA 5), so the fail-closed guard makes its Amazon listing FBA, as the push does: Amazon owns the
+      // number, shown read-only with no drift. Never the pool. (Before: forced 'FBA', then read B-MAIN 2 as a fallback.)
+      expect(drawer.atpPerChannel.find((row) => row.channelListingId === amazonListing)).toMatchObject({ state: 'FBA_EXCLUDED', fulfillmentMethod: 'FBA', source: 'AMAZON_FBA', onHand: 5, available: 5, drift: null })
       // The cap sells from its own stock: its listings still read the own rows.
       const capDrawer = (await app.inject({ method: 'GET', url: `/api/stock/product/${id.bCap}` })).json() as { poolSource: unknown; atpPerChannel: unknown[] }
       expect(capDrawer.poolSource).toBeNull()
