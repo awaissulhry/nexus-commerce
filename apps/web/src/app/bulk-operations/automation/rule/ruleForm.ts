@@ -361,6 +361,14 @@ export function saveHeld(form: RuleForm, ctx: { canPrice: boolean; conditionHeld
 // ── Words ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const unsavedWords = (n: number) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`
 
+/** The question a link asks while the editor has unsaved changes. */
+export const leaveQuestion = (n: number) => ({
+  level: 'confirm' as const,
+  title: 'Leave without saving?',
+  consequences: [`Your ${unsavedWords(n)} will be lost`],
+  confirmLabel: 'Leave without saving',
+})
+
 export function liveWords(c: { prices: boolean; stock: boolean }): string | null {
   if (c.prices && c.stock) return 'Changes live prices and stock'
   if (c.prices) return 'Changes live prices'

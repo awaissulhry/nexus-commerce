@@ -3067,7 +3067,7 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
 @media (prefers-reduced-motion: reduce) { .nds-drawer { animation: none; } }
 
 /* OrderedList: shared axis, value and priority ordering. */
-.nds-ordered-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--nds-space-6); }
+.nds-ordered-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-6); }
 .nds-ordered-list-item { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-6); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-sm); color: var(--nds-text); background: var(--nds-surface); }
 .nds-ordered-list-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .nds-ordered-list-item [draggable='true'] { cursor: grab; }

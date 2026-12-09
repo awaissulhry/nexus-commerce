@@ -3,6 +3,8 @@
 - **`OrderedList`** `holdEnds`: the first item's Move up and the last item's Move down stay focusable and held with their
   reason (`firstHeld` "It is first already" / `lastHeld` "It is last already", optional words), never greyed out — the
   automation rule editor's ordered "Then" steps. Off by default: every list is unchanged. Catalog: OrderedList example.
+- **`.nds-ordered-list`** has one column that may shrink (`minmax(0, 1fr)`): a wide item no longer pushes the row past its
+  box, so the trailing buttons stay on screen at phone width.
 
 ## A sheet can dock under a pinned page header (Bulk operations PAGE-2d) — 2026-12-09
 

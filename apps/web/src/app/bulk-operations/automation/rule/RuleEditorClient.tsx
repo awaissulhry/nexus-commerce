@@ -10,7 +10,7 @@
  *   "Wait for approval" off asks first and the server records who did it (bulk-rule-save.ts).
  * - Save and "Wait for approval" need 'Price edit' for a rule that changes prices (held, with the reason).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, FlaskConical, Plus, Trash2 } from 'lucide-react'
 import { Banner, EmptyState, Field, Menu, OrderedList, ToastProvider, useActionConfirm, useToast } from '@/design-system/components'
 import { Builder, EditModeBar, type BuilderSection } from '@/design-system/patterns'
@@ -44,6 +44,7 @@ import {
   saveHeld,
   triggerOf,
   unsavedWords,
+  leaveQuestion,
   type RuleForm,
   type StepForm,
   type StoredRule,
@@ -129,6 +130,30 @@ function RuleEditor({ id }: { id: string }) {
     setForm(next)
   }, [form, canPrice, conditionHeld, templates, isNew, id, toast, router])
   const discard = useCallback(() => { if (initial) setForm(initial) }, [initial])
+
+  // A link on this page (Back to rules, breadcrumb, sidebar) asks first while there are unsaved
+  // changes. The save bar's own `beforeunload` covers closing the tab and typing a new address.
+  const leaving = useRef(false)
+  useEffect(() => {
+    if (count === 0) return
+    const onClick = (event: MouseEvent) => {
+      if (leaving.current || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const anchor = (event.target as Element | null)?.closest('a')
+      const href = anchor?.getAttribute('href')
+      if (!anchor || !href || href.startsWith('#') || (anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return
+      if (new URL(anchor.href, window.location.href).origin !== window.location.origin) return
+      event.preventDefault()
+      event.stopPropagation()
+      void (async () => {
+        if (!(await confirm.ask(leaveQuestion(count)))) return
+        leaving.current = true
+        anchor.click()
+        leaving.current = false
+      })()
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [count, confirm])
 
   // "Wait for approval": off asks first (the server records who turned it off).
   const setApproval = useCallback(async (on: boolean) => {
@@ -216,7 +241,7 @@ function RuleEditor({ id }: { id: string }) {
               <div><Button size="sm" variant="link" inline onClick={() => update({ keptConditions: null, ifMode: 'every' })}>Start the conditions again</Button></div>
             </Banner>
           ) : fields.length === 0 ? (
-            <p>{everyTimeWords(form.trigger)}</p>
+            triggerHeld(form.trigger) ? null : <p>{everyTimeWords(form.trigger)}</p>
           ) : (
             <>
               <Field label="Run">

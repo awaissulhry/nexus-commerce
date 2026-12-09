@@ -12,7 +12,7 @@ import { ChangeValue } from '@/design-system/grid'
 import { Button, Pill, Skeleton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { readLastRuns, readTrySources, tryRule, type TryResult, type TryStep } from '../automationApi'
-import { runResult, valueText, type RunRow } from '../automationModel'
+import { runResult, triggerHeld, valueText, type RunRow } from '../automationModel'
 import { runType } from '../../history/historyModel'
 import { agoWords, sourceLabel, stepKindOf, tryAfterWords, type RuleForm, type StepType, type Trigger, type TrySource } from './ruleForm'
 import s from './editor.module.css'
@@ -51,7 +51,7 @@ export function TryCard({ form, body, live, ruleId, tryTick }: Props) {
     return () => { alive = false }
   }, [form.trigger])
 
-  const held = busy ? 'Trying…' : needsSource(form.trigger) && !sourceId ? (sources?.length === 0 ? 'No finished bulk job to test against yet' : 'Pick what to test against') : null
+  const held = busy ? 'Trying…' : triggerHeld(form.trigger) ?? (needsSource(form.trigger) && !sourceId ? (sources?.length === 0 ? 'No finished bulk job to test against yet' : 'Pick what to test against') : null)
   const run = useCallback(async () => {
     if (held) return
     setBusy(true)
@@ -88,6 +88,7 @@ export function TryCard({ form, body, live, ruleId, tryTick }: Props) {
                   />}
             </Field>
           )}
+          {!needsSource(form.trigger) && !result && <p className={s.hint}>{triggerHeld(form.trigger) ?? 'Tries the rule as if it started now.'}</p>}
           {stale && <Banner tone="neutral">Ran before your changes — try it again to see the new result.</Banner>}
           {result?.error && <Banner tone="danger" title="Try it did not run">{result.error}</Banner>}
           {result?.value && !result.value.matched && <p className={s.hint}>The rule does not match this {form.trigger === 'schedule_fired' ? 'schedule' : 'job'}: it would not run.</p>}

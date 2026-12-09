@@ -7,6 +7,7 @@ import {
   draftOf,
   editorSubtitle,
   formFromRule,
+  leaveQuestion,
   newStep,
   ruleBody,
   saveHeld,
@@ -92,5 +93,10 @@ describe('the subtitle', () => {
     const form = formFromRule(stored(), templates)
     expect(editorSubtitle(form, { prices: true, stock: false }, false, '2 days ago')).toBe('Changes live prices · price changes wait for approval · last saved 2 days ago')
     expect(editorSubtitle({ ...NEW_RULE_FORM }, { prices: false, stock: false }, true, null)).toBe('dry run only · not saved yet')
+  })
+
+  it('a link asks before it drops unsaved changes', () => {
+    expect(leaveQuestion(1)).toEqual({ level: 'confirm', title: 'Leave without saving?', consequences: ['Your 1 unsaved change will be lost'], confirmLabel: 'Leave without saving' })
+    expect(leaveQuestion(3).consequences).toEqual(['Your 3 unsaved changes will be lost'])
   })
 })

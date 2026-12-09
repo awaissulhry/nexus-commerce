@@ -73,11 +73,11 @@ export function StepBody({ step, index, templates, onChange }: Props) {
             return (
               <Field key={p.name} label={p.label} required={p.required} hint={p.helpText ?? "The template's own value"}>
                 {p.type === 'select' && options.length <= 4 ? (
-                  <SegmentedControl size="sm" ariaLabel={p.label} options={options} value={value} onChange={put} />
+                  <div className={s.segScroll}><SegmentedControl size="sm" ariaLabel={p.label} options={options} value={value} onChange={put} /></div>
                 ) : p.type === 'select' ? (
                   <Select size="sm" aria-label={p.label} value={value} onChange={(e) => put(e.target.value)}>{optionsOf2([{ value: '', label: 'Pick one' }, ...options])}</Select>
                 ) : p.type === 'boolean' ? (
-                  <SegmentedControl size="sm" ariaLabel={p.label} options={[{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }]} value={value || 'false'} onChange={put} />
+                  <div className={s.segScroll}><SegmentedControl size="sm" ariaLabel={p.label} options={[{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }]} value={value || 'false'} onChange={put} /></div>
                 ) : (
                   <Input size="sm" inputMode={p.type === 'number' ? 'decimal' : undefined} value={value} onChange={(e) => put(e.target.value)} />
                 )}
@@ -93,17 +93,19 @@ export function StepBody({ step, index, templates, onChange }: Props) {
           {step.jobKind ? (
             <>
               <Field label="Kind of job">
-                <SegmentedControl
-                  size="sm"
-                  ariaLabel={`Action ${index + 1}: kind of job`}
-                  options={MAKE_KINDS.map((k) => ({ value: k, label: MAKE_LABEL[k] }))}
-                  value={step.jobKind}
-                  onChange={(k) => set({ jobKind: k as MakeKind, how: k === 'INVENTORY_UPDATE' ? 'ABSOLUTE' : 'PERCENT', value: '' })}
-                />
+                <div className={s.segScroll}>
+                  <SegmentedControl
+                    size="sm"
+                    ariaLabel={`Action ${index + 1}: kind of job`}
+                    options={MAKE_KINDS.map((k) => ({ value: k, label: MAKE_LABEL[k] }))}
+                    value={step.jobKind}
+                    onChange={(k) => set({ jobKind: k as MakeKind, how: k === 'INVENTORY_UPDATE' ? 'ABSOLUTE' : 'PERCENT', value: '' })}
+                  />
+                </div>
               </Field>
               {step.jobKind === 'STATUS_UPDATE' ? (
                 <Field label="Set the status to">
-                  <SegmentedControl size="sm" ariaLabel="Set the status to" options={STATUSES} value={step.status} onChange={(v) => set({ status: v })} />
+                  <div className={s.segScroll}><SegmentedControl size="sm" ariaLabel="Set the status to" options={STATUSES} value={step.status} onChange={(v) => set({ status: v })} /></div>
                 </Field>
               ) : (
                 <div className={s.inline}>
