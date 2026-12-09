@@ -1213,6 +1213,26 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
     // there for the first time. The two pull in opposite directions on one call.
     ...(wantChannel ? { onlyChannels: [wantChannel], includeEmptyChannels: true } : {}),
   })
+  /* Bulk operations PAGE-3b2 (12-09) — a family with NO category on this channel, read beside families that have one: the
+     columns above are built for those families' categories, so each carries their product types and none applied to it
+     ("Not applicable to this category."), while read alone the same family gets the channel's generic columns, which apply
+     to it. Its rows are judged against that generic set — the one its own read builds (cached) — so a family's writable
+     cells are the same alone and on a page of many. Families with a category are judged as before. */
+  /** No row of these products (any listing of theirs) has a category on this channel: their own read builds the generic set. */
+  const withoutCategory = (productIds: ReadonlyArray<string>) => {
+    const ids = new Set(productIds)
+    return ![...(context?.byRow ?? new Map<string, { channelCategoryId?: string | null }>()).entries()]
+      .some(([key, category]) => ids.has(key.slice(0, key.indexOf(':'))) && !!category.channelCategoryId)
+  }
+  const genericColumns = wantChannel && context && context.categories.length > 0 && families.some((f) => withoutCategory(f.family.map((p) => p.id)))
+    ? new Map((await getStudioColumns({
+      accountId: context.connectionId, locale: input.locale, market, productTypes: wantChannel === 'AMAZON' ? [] : productTypes,
+      familyIds: [...new Set(allMembers.map(p => p.familyId).filter((v): v is string => !!v))],
+      savedFields: savedAttributeFields(allMembers.map(p => p.categoryAttributes)), savedFieldsFor: 'shared', variationAxes,
+      ebayCategoryIds: [], etsyCategoryIds: [], ...(wantChannel === 'SHOPIFY' ? { shopifyCategoryIds: [] } : {}),
+      scopeKind: 'channel', onlyChannels: [wantChannel], includeEmptyChannels: true,
+    })).columns.map((c) => [c.key, c] as const))
+    : null
   mark('columns')
   const { coordinates, locale: marketLocale, droppedKeys, schemaMissing, schemaAge, availableMarkets, coverage } = columnSet
   // P1 — widened below by the eBay item specifics the family stores outside its category (a copy: the set is cached).
@@ -1460,6 +1480,8 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
     const withAxis = <C extends { key: string; scope: string }>(col: C) => ({ ...col, axis: col.scope === 'per_variant' && variationAxisKeys.has(canonicalVariantAxis(col.key)) })
     const rows: StudioRow[] = []
     const mediaPlan = mediaPlans.get(rootId) ?? null
+    /* PAGE-3b2 — this family has no category on this channel while others on the page have: its rows read the generic set. */
+    const familyGeneric = genericColumns && withoutCategory(family.map((p) => p.id)) ? genericColumns : null
 
     for (const projection of projections) {
       mark('preRows')
@@ -1472,6 +1494,14 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
         const rowCategory = coordinate ? categoryForListing(context?.defaults[product.id], coordinate.channel, listingRow?.platformAttributes) : null
         const effectiveCategory = rowCategory ? rowCategory.channelCategoryId : product.productType
         const rowShape = { isParent, productType: effectiveCategory, familyId: product.familyId ?? root.familyId }
+        /* PAGE-3b2 — a row of a family with no category here is judged against the channel's generic columns (see
+           `genericColumns`): a column the generic set does not hold does not apply to it, as it would not exist on its own read. */
+        const genericRule = familyGeneric
+        const appliesHere = (col: Parameters<typeof columnApplies>[0] & { key: string }) => {
+          if (!genericRule) return columnApplies(col, rowShape)
+          const own = genericRule.get(col.key)
+          return !!own && columnApplies(own, rowShape)
+        }
         const resolved: ResolvedAttributes = resolveAttributes({
           localizableKeys: columns.filter(c => c.storage === 'localizedContent').map(c => c.slot?.of ?? (c.key === 'name' ? 'title' : c.key)),
           product: product as unknown as ProductLike,
@@ -1666,7 +1696,7 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
             externalListingId: listingRow?.externalListingId, fieldKey: channelFacts?.key, editableOnExisting: channelFacts?.editableOnExisting,
             rootImmutable: !!channelFacts?.attribute && immutableAmazonRoots?.has(channelFacts.attribute) })
           const immutableListingField = !!listingRow?.externalListingId && channelFacts?.editableOnExisting === false && !immutableDraftWarning
-          const cellEditable = col.editable && !immutableListingField && shopifyOwnerApplies && !shopifyApplicability && (familyHolds ? columnEditableOnRow(axisColumn, rowShape) : columnApplies(col, rowShape))
+          const cellEditable = col.editable && !immutableListingField && shopifyOwnerApplies && !shopifyApplicability && (familyHolds ? columnEditableOnRow(axisColumn, rowShape) : appliesHere(col))
           if (immutableDraftWarning && cellEditable) draftWarnings.push({ key: col.key, label: col.label, message: immutableDraftWarning, severity: 'warn' })
           // The COLUMN's own refusal speaks first, because it applies on every row.
           // Measured while verifying this: `sku` is both per-variant scoped AND
@@ -1688,7 +1718,7 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
             : immutableListingField ? 'The channel marks this field read-only on an existing listing.'
             : !shopifyOwnerApplies ? `This Shopify field belongs to ${col.shopifyField?.owner === 'PRODUCT' ? 'the product row' : 'a variant row'}.`
             : shopifyApplicability ? shopifyApplicability
-            : !(familyHolds ? columnEditableOnRow(axisColumn, rowShape) : columnApplies(col, rowShape)) && !blockedByAxis
+            : !(familyHolds ? columnEditableOnRow(axisColumn, rowShape) : appliesHere(col)) && !blockedByAxis
               ? 'Not applicable to this category.'
             : blockedByAxis
               ? IDENTITY_CODE_KEYS.has(col.key)
@@ -1890,7 +1920,7 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
         }))
         issues.push(...draftWarnings)
         for (const column of columns) {
-          if (!columnApplies(column, rowShape)) continue
+          if (!appliesHere(column)) continue
           const localized = values[column.key]
           if (localized?.language && translationMissing({ language: localized.language }, locale)) {
             const message = `${locale} content ${localized.translation?.outdated ? 'is outdated' : 'is missing'}${localized.language ? `; showing ${localized.language} fallback` : ''}.`
@@ -2187,6 +2217,8 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
   const summarise = (groups: ReturnType<typeof groupsOf>, rows: StudioRow[]): AliasGroup[] => coordinate
     ? groups.map((g) => {
         const mine = rows.filter((r) => r.aliasId === g.id)
+        // PAGE-3b2 — a family with no category here (beside families that have one) counts against the generic columns.
+        const genericForRows = genericColumns && withoutCategory(rows.map((r) => r.id)) ? genericColumns : null
         const errors = mine.reduce((n, r) => n + r.readiness.issues.filter((i) => i.severity === 'error').length, 0)
         const warnings = mine.reduce((n, r) => n + r.readiness.issues.filter((i) => i.severity === 'warn').length, 0)
         const rowsMissingRequired = mine.filter((r) => r.readiness.issues.some((i) => i.severity === 'error')).length
@@ -2202,7 +2234,8 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
         const withMain = mine.some(r => r.parentId === null)
         for (const r of mine) {
           for (const c of columns) {
-            if (!columnApplies(c, { isParent: r.isParent, productType: r.productType, familyId: r.familyId })) continue
+            const rule = genericForRows ? genericForRows.get(c.key) : c
+            if (!rule || !columnApplies(rule, { isParent: r.isParent, productType: r.productType, familyId: r.familyId })) continue
             if (itemLevelColumn && withMain && r.parentId !== null && itemLevelColumn(c, coordinate.label)) continue
             if (!r.values[c.key]?.mapped?.requiredByRule && !columnRequiredHere(c, coordinate.label, r.productType, r.familyId, r.values)) continue
             total++
