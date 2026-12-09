@@ -164,6 +164,14 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/holds': 'stock-hold-place',
   '/api/stock/holds/:id/release': 'stock-hold-release',
   '/api/stock/holds/:id/write-off': 'stock-hold-write-off',
+  // Stock W2-3 — transfer orders: one create, one Ready (one set of holds), one Ship (one TRANSFER_OUT per line), one
+  // receive, one close and one cancel per press. A resent receive replays its answer, never receives twice.
+  '/api/stock/transfer-orders': 'stock-transfer-create',
+  '/api/stock/transfer-orders/:id/ready': 'stock-transfer-ready',
+  '/api/stock/transfer-orders/:id/ship': 'stock-transfer-ship',
+  '/api/stock/transfer-orders/:id/receive': 'stock-transfer-receive',
+  '/api/stock/transfer-orders/:id/close': 'stock-transfer-close',
+  '/api/stock/transfer-orders/:id/cancel': 'stock-transfer-cancel',
 }
 
 /** The POST routes whose Idempotency-Key is honoured (for the tests that hold a route to it). */
