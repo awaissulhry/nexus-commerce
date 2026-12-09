@@ -89,6 +89,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',
   '/api/fba/inbound/plans/:id/retry': 'fba-plan-retry',
   '/api/fba/inbound/shipments/:id/shipped': 'fba-shipment-shipped',
+  // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
+  // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
+  '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
+  '/api/fulfillment/outbound/tracking-uploads/send-missing': 'tracking-upload-send-missing',
   // Ads brain page A5 — one request (or one decision) per press on the brain page, even when the answer is lost and the
   // page sends it again: a double click never asks twice, kills twice or approves twice.
   '/api/advertising/automation/brain/control': 'brain-control',
@@ -160,6 +164,14 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/holds': 'stock-hold-place',
   '/api/stock/holds/:id/release': 'stock-hold-release',
   '/api/stock/holds/:id/write-off': 'stock-hold-write-off',
+  // Stock W2-3 — transfer orders: one create, one Ready (one set of holds), one Ship (one TRANSFER_OUT per line), one
+  // receive, one close and one cancel per press. A resent receive replays its answer, never receives twice.
+  '/api/stock/transfer-orders': 'stock-transfer-create',
+  '/api/stock/transfer-orders/:id/ready': 'stock-transfer-ready',
+  '/api/stock/transfer-orders/:id/ship': 'stock-transfer-ship',
+  '/api/stock/transfer-orders/:id/receive': 'stock-transfer-receive',
+  '/api/stock/transfer-orders/:id/close': 'stock-transfer-close',
+  '/api/stock/transfer-orders/:id/cancel': 'stock-transfer-cancel',
 }
 
 /** The POST routes whose Idempotency-Key is honoured (for the tests that hold a route to it). */

@@ -272,6 +272,10 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
       '/api/fba/inbound/shipments/:id/shipped',
+      // Outbound T10 — Retry and "Send missing" on Tracking to channels. No web caller yet (the screen is U8); the walk below
+      // holds the first one to sendCommand.
+      '/api/fulfillment/outbound/tracking-uploads/retry',
+      '/api/fulfillment/outbound/tracking-uploads/send-missing',
       // Stock breach #2 — a return's Restock (ReturnsWorkspace.tsx `action('restock')`).
       '/api/fulfillment/returns/:id/restock',
       '/api/listing-wizard/:id/submit',
@@ -332,6 +336,14 @@ describe('the API’s command receipts', () => {
       '/api/stock/holds',
       '/api/stock/holds/:id/release',
       '/api/stock/holds/:id/write-off',
+      // Stock W2-3 — transfer orders (create, Ready, Ship, receive, close, cancel). No web caller yet: the Transfers page
+      // (wave 3, PR 8) sends them through sendCommand.
+      '/api/stock/transfer-orders',
+      '/api/stock/transfer-orders/:id/cancel',
+      '/api/stock/transfer-orders/:id/close',
+      '/api/stock/transfer-orders/:id/ready',
+      '/api/stock/transfer-orders/:id/receive',
+      '/api/stock/transfer-orders/:id/ship',
     ])
   })
 
