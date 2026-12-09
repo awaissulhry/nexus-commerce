@@ -36,8 +36,13 @@ import {
   unitsPerProduct,
   consumeOpenOrder,
   releaseOpenOrder,
+  releaseReservation,
+  giveBackOrderTakes,
+  orderStillOwes,
   resolveLocationByCode,
 } from './stock-level.service.js'
+import { InsufficientStockError } from './stock-movement.service.js'
+import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 import { amazonAccountIdFor, amazonMarketCode, amazonSkusInMarket, type AmazonSkuInMarket } from './listings/reported-sku.js'
 
 // Minimal slice of the SP-API client the MCF adapter needs — keeps the adapter
@@ -215,8 +220,8 @@ export async function createMCFShipment(
       reservations.push(r.id)
     }
   } catch (err) {
-    // Release whatever we managed to reserve before the failure.
-    await releaseOpenOrder({ orderId, actor: 'amazon-mcf:create-rollback', reason: 'reservation failure' })
+    // Release whatever we managed to reserve before the failure — only those FBA holds (K1).
+    await releaseOwnHolds(reservations, 'amazon-mcf:create-rollback', 'reservation failure')
     throw err
   }
 
@@ -240,7 +245,7 @@ export async function createMCFShipment(
     email: order.customerEmail || undefined,
   }
   if (!destination.addressLine1 || !destination.city || !destination.postalCode) {
-    await releaseOpenOrder({ orderId, actor: 'amazon-mcf:create-rollback', reason: 'invalid address' })
+    await releaseOwnHolds(reservations, 'amazon-mcf:create-rollback', 'invalid address')
     throw new Error('createMCFShipment: shipping address missing required fields (line1/city/postalCode)')
   }
 
@@ -261,7 +266,7 @@ export async function createMCFShipment(
       })),
     })
   } catch (err) {
-    await releaseOpenOrder({ orderId, actor: 'amazon-mcf:create-rollback', reason: 'SP-API failure' })
+    await releaseOwnHolds(reservations, 'amazon-mcf:create-rollback', 'SP-API failure')
     throw err
   }
 
@@ -287,7 +292,95 @@ export async function createMCFShipment(
   logger.info('amazon-mcf: shipment created', {
     orderId, mcfId: created.id, fulfillmentOrderId: created.amazonFulfillmentOrderId,
   })
+  await handOverFromWarehouse(orderId)
   return created
+}
+
+/**
+ * K1 (G3) — release only the holds this MCF call made (by id). The order's warehouse hold, made by the
+ * channel import, is not MCF's to give back. Best effort: the reconcile is the backstop.
+ */
+async function releaseOwnHolds(ids: string[], actor: string, reason: string): Promise<void> {
+  for (const id of ids) {
+    try {
+      await releaseReservation(id, { actor, reason })
+    } catch (err) {
+      logger.warn('amazon-mcf: rollback release failed (continuing)', { reservationId: id, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+}
+
+/**
+ * K1 (G3, G2) — Amazon has the order: the order's own-warehouse holds are given back (Amazon ships from
+ * FBA), and so are the units an eBay import took at once (the old model: ORDER_PLACED), so one sale is
+ * never taken from both the warehouse and FBA. Best effort; a failure is logged and the reconcile and the
+ * cap (the import take counts in it) keep it from being taken twice.
+ */
+async function handOverFromWarehouse(orderId: string): Promise<void> {
+  try {
+    await releaseOpenOrder({ orderId, actor: 'amazon-mcf:routed', reason: 'sent to Amazon MCF', side: 'warehouse' })
+  } catch (err) {
+    logger.warn('amazon-mcf: releasing the warehouse hold failed (continuing)', { orderId, error: err instanceof Error ? err.message : String(err) })
+  }
+  try {
+    const back = await giveBackOrderTakes(orderId, 'amazon-mcf:routed')
+    if (back.errors.length) logger.warn('amazon-mcf: giving back the import take failed in part', { orderId, errors: back.errors })
+  } catch (err) {
+    logger.warn('amazon-mcf: giving back the import take failed (continuing)', { orderId, error: err instanceof Error ? err.message : String(err) })
+  }
+}
+
+/**
+ * K1 (G3) — an MCF order cancelled at Amazon (or by the operator): only its FBA holds are given back,
+ * and the order is held on the warehouse again (best effort, one hold per product, from the market's
+ * "Sells from" list) unless it is over (cancelled, refunded, returned, shipped). A product the warehouse
+ * cannot cover raises the owner's shortfall alert; nothing goes negative.
+ */
+async function handBackToWarehouse(orderId: string, actor: string, reason: string): Promise<number> {
+  const released = await releaseOpenOrder({ orderId, actor, reason, side: 'fba' })
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, status: true, channel: true, channelOrderId: true, marketplace: true, channelConnectionId: true, items: { select: { productId: true, sku: true, quantity: true } } },
+    })
+    if (!order || ['CANCELLED', 'REFUNDED', 'RETURNED', 'SHIPPED', 'DELIVERED'].includes(order.status)) return released
+    const warehouseId = await resolveLocationByCode('IT-MAIN')
+    if (!warehouseId) {
+      logger.warn('amazon-mcf: IT-MAIN location missing — the warehouse hold was not made again', { orderId })
+      return released
+    }
+    const lines = order.items.filter((it): it is { productId: string; sku: string; quantity: number } => !!it.productId && it.quantity > 0)
+    const skuOf = new Map(lines.map((it) => [it.productId, it.sku]))
+    const short: Array<{ productId: string; sku: string; quantity: number }> = []
+    for (const it of unitsPerProduct(lines)) {
+      try {
+        // Only what the order still owes: units it already took (an import take never given back) are not held again.
+        const owes = Math.min(it.quantity, await orderStillOwes(orderId, it.productId))
+        if (!(owes > 0)) continue
+        await reserveOpenOrder({
+          orderId, productId: it.productId, locationId: warehouseId, quantity: owes, actor,
+          sale: { channel: order.channel, marketplace: order.marketplace ?? null, channelConnectionId: order.channelConnectionId ?? null },
+        })
+      } catch (err) {
+        if (err instanceof InsufficientStockError) short.push({ productId: it.productId, sku: skuOf.get(it.productId) ?? it.productId, quantity: it.quantity })
+        else logger.warn('amazon-mcf: warehouse hold after the MCF cancel failed (continuing)', { orderId, productId: it.productId, error: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    if (short.length) {
+      await raiseChannelAlertInTx(prisma, {
+        kind: 'channel-order-stock-shortfall', severity: 'danger',
+        title: short.length === 1
+          ? `An order of ${short[0].quantity} × ${short[0].sku} came back from Amazon MCF without stock`
+          : `An order came back from Amazon MCF without stock for ${short.length} products`,
+        body: `Amazon MCF did not ship order ${order.channelOrderId} (${reason}). Your own warehouse could not hold ${short.map((s) => `${s.quantity} × ${s.sku}`).join(', ')}. Nothing was taken from stock. Check the stock before you ship it yourself.`,
+        entityType: 'Order', entityId: orderId, href: `/orders/${orderId}`,
+        meta: { channelOrderId: order.channelOrderId, lines: short },
+      }, { occurrenceId: `amazon-mcf-unrouted:${orderId}:${short.map((s) => s.productId).sort().join(',')}` })
+    }
+  } catch (err) {
+    logger.warn('amazon-mcf: putting the order back on the warehouse failed (continuing)', { orderId, error: err instanceof Error ? err.message : String(err) })
+  }
+  return released
 }
 
 /**
@@ -355,7 +448,13 @@ export async function syncMCFStatus(
   // Reconcile inventory on first observation of a terminal status.
   if (justCompleted) {
     try {
-      const consumed = await consumeOpenOrder({ orderId: shipment.orderId, actor: 'amazon-mcf:complete' })
+      // K1 — Amazon shipped FBA units: only the FBA holds are taken. What the warehouse still holds or took
+      // at import for this order (an MCF order made before holds knew their side) is given back first, so
+      // the cap lets the FBA take through and the sale is taken once. Both are idempotent.
+      const back = await giveBackOrderTakes(shipment.orderId, 'amazon-mcf:complete')
+      if (back.errors.length) logger.warn('amazon-mcf: giving back the import take failed in part', { orderId: shipment.orderId, errors: back.errors })
+      const consumed = await consumeOpenOrder({ orderId: shipment.orderId, actor: 'amazon-mcf:complete', side: 'fba' })
+      await releaseOpenOrder({ orderId: shipment.orderId, actor: 'amazon-mcf:complete', reason: 'shipped by Amazon MCF', side: 'warehouse' })
       logger.info('amazon-mcf: consumed reservations on COMPLETE', { orderId: shipment.orderId, consumed })
     } catch (err) {
       logger.warn('amazon-mcf: consumeOpenOrder failed (continuing)', {
@@ -364,9 +463,7 @@ export async function syncMCFStatus(
     }
   } else if (justCancelled) {
     try {
-      const released = await releaseOpenOrder({
-        orderId: shipment.orderId, actor: 'amazon-mcf:cancelled', reason: `MCF status ${newStatus}`,
-      })
+      const released = await handBackToWarehouse(shipment.orderId, 'amazon-mcf:cancelled', `MCF status ${newStatus}`)
       logger.info('amazon-mcf: released reservations on CANCELLED/UNFULFILLABLE/INVALID', {
         orderId: shipment.orderId, released, status: newStatus,
       })
@@ -412,11 +509,7 @@ export async function cancelMCFShipment(
       lastError: null,
     },
   })
-  await releaseOpenOrder({
-    orderId: shipment.orderId,
-    actor: 'amazon-mcf:operator-cancel',
-    reason: reason ?? 'operator cancelled',
-  })
+  await handBackToWarehouse(shipment.orderId, 'amazon-mcf:operator-cancel', reason ?? 'operator cancelled')
   logger.info('amazon-mcf: shipment cancelled by operator', {
     orderId: shipment.orderId, mcfId: shipment.id, reason,
   })
