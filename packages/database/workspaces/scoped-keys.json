@@ -4049,6 +4049,89 @@
       }
     ]
   },
+  "FbaRemovalOrder": {
+    "scalar": {},
+    "compound": {
+      "connectionId_merchantOrderId": [
+        "connectionId",
+        "merchantOrderId"
+      ]
+    },
+    "relations": [
+      {
+        "field": "shipToWarehouse",
+        "model": "Warehouse",
+        "from": [
+          "shipToWarehouseId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "FbaRemovalLine": {
+    "scalar": {},
+    "compound": {
+      "removalId_sku": [
+        "removalId",
+        "sku"
+      ]
+    },
+    "relations": [
+      {
+        "field": "removal",
+        "model": "FbaRemovalOrder",
+        "from": [
+          "removalId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "product",
+        "model": "Product",
+        "from": [
+          "productId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "FbaRemovalShipment": {
+    "scalar": {},
+    "compound": {
+      "removalId_amazonShipmentKey": [
+        "removalId",
+        "amazonShipmentKey"
+      ]
+    },
+    "relations": [
+      {
+        "field": "removal",
+        "model": "FbaRemovalOrder",
+        "from": [
+          "removalId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "inboundShipment",
+        "model": "InboundShipment",
+        "from": [
+          "inboundShipmentId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
   "Tag": {
     "scalar": {
       "name": "workspace_name"

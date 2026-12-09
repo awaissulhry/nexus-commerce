@@ -242,6 +242,10 @@
       "types": "./dist/pick-batch.d.ts",
       "import": "./dist/pick-batch.js"
     },
+    "./fba-removal": {
+      "types": "./dist/fba-removal.d.ts",
+      "import": "./dist/fba-removal.js"
+    },
     "./channel-label": {
       "types": "./dist/channel-label.d.ts",
       "import": "./dist/channel-label.js"

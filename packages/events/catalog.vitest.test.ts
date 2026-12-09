@@ -164,6 +164,21 @@ describe('pick_batch.changed (Outbound B1)', () => {
   })
 })
 
+describe('fba.removal_changed + fba.removal_shipment (Outbound R1)', () => {
+  it('carry the removal, its status and SKUs, or the parcel; refuse an unknown status, extra keys or more than 200 SKUs', () => {
+    const valid = { removalId: 'r1', status: 'SENT', productIds: ['p1'] }
+    expect(deriveSubject('fba.removal_changed', parseEventPayload('fba.removal_changed', valid))).toBe('r1')
+    expect(getEventDefinition('fba.removal_changed').context).toBe('fulfillment')
+    expect(() => parseEventPayload('fba.removal_changed', { ...valid, status: 'DONE' })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('fba.removal_changed', { ...valid, sku: 'S' })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('fba.removal_changed', { ...valid, productIds: Array.from({ length: 201 }, (_, i) => `p${i}`) })).toThrow(/Invalid payload/)
+    const parcel = parseEventPayload('fba.removal_shipment', { removalId: 'r1', removalShipmentId: 'rs1' })
+    expect(deriveSubject('fba.removal_shipment', parcel)).toBe('rs1')
+    expect(getEventDefinition('fba.removal_shipment').context).toBe('fulfillment')
+    expect(() => parseEventPayload('fba.removal_shipment', { removalId: 'r1', removalShipmentId: '' })).toThrow(/Invalid payload/)
+  })
+})
+
 describe('fba.plan_changed (Step 4 Send to FBA)', () => {
   it('carries the plan, its status and step and its SKUs, partitioned by plan', () => {
     const changed = parseEventPayload('fba.plan_changed', { planId: 'pl1', status: 'CREATING', step: 'CREATE', productIds: ['p1'] })
@@ -257,6 +272,8 @@ describe('subject derivation', () => {
       'inbound.discrepancy': { shipmentId: 's1' },
       'inbound.cancelled': { shipmentId: 's1' },
       'fba.plan_changed': { planId: 'pl1', status: 'WAITING_FOR_CHOICE', step: 'CONFIRM', productIds: ['p1', 'p2'] },
+      'fba.removal_changed': { removalId: 'r1', status: 'DRAFT', productIds: ['p1'] },
+      'fba.removal_shipment': { removalId: 'r1', removalShipmentId: 'rs1' },
       'shipment.created': { shipmentId: 's1' },
       'shipment.updated': { shipmentId: 's1' },
       'shipment.deleted': { shipmentId: 's1' },
