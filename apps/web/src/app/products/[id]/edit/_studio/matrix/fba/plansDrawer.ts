@@ -545,7 +545,10 @@ export const FBA_ROUTES = {
   shipped: (shipmentId: string) => `/api/fba/inbound/shipments/${enc(shipmentId)}/shipped`,
 } as const
 
-/** The key slot of one click (`commandKeyFor`): a retry of the same verb on the same plan / shipment reuses its key. */
+/**
+ * The key slot of one click (`commandKeyFor`): a retry of the same verb on the same plan / shipment reuses its key. The
+ * write routes above are sent only through sendCommand with this slot (FbaPlanDetail.tsx `send`).
+ */
 export const commandSlot = (verb: 'choice' | 'cancel' | 'retry' | 'shipped', id: string): string => `fba-${verb}:${id}`
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
