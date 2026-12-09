@@ -3591,6 +3591,22 @@
       }
     ]
   },
+  "InboundQcAction": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "inboundShipmentItem",
+        "model": "InboundShipmentItem",
+        "from": [
+          "inboundShipmentItemId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
   "WorkOrder": {
     "scalar": {},
     "compound": {},

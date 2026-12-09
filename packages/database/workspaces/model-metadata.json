@@ -4503,10 +4503,30 @@
           "relationFromFields": []
         },
         {
+          "name": "qcActions",
+          "kind": "object",
+          "type": "InboundQcAction",
+          "relationFromFields": []
+        },
+        {
           "name": "discrepancies",
           "kind": "object",
           "type": "InboundDiscrepancy",
           "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "InboundQcAction",
+      "fields": [
+        {
+          "name": "inboundShipmentItem",
+          "kind": "object",
+          "type": "InboundShipmentItem",
+          "relationFromFields": [
+            "inboundShipmentItemId"
+          ],
+          "relationOnDelete": "Cascade"
         }
       ]
     },

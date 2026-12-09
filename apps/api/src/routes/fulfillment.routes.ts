@@ -180,7 +180,9 @@ import {
 } from '../services/factory-po-pdf.service.js'
 import {
   receiveItems as inboundReceiveItems,
-  releaseQcHold as inboundReleaseQcHold,
+  releaseQc as inboundReleaseQc,
+  scrapQc as inboundScrapQc,
+  InboundQcError,
   recordDiscrepancy as inboundRecordDiscrepancy,
   updateDiscrepancyStatus as inboundUpdateDiscrepancyStatus,
   addAttachment as inboundAddAttachment,
@@ -3302,6 +3304,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           productName: it.productId ? (nameById.get(it.productId) ?? null) : null,
           quantityExpected: it.quantityExpected,
           quantityReceived: it.quantityReceived,
+          // Inbound A2 — what waits for a decision, and what is already decided.
+          quantityPassed: it.quantityPassed,
+          quantityHeld: it.quantityHeld,
+          quantityFailed: it.quantityFailed,
+          quantityScrapped: it.quantityScrapped,
           qcStatus: it.qcStatus,
           qcNotes: it.qcNotes,
           // Photos uploaded during the receive flow — surfaced so the
@@ -3725,6 +3732,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
+      if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
       if (error instanceof ReceiveConflictError) {
         // The lines that still stood where the screen saw them were booked; other screens re-read too.
         publishInboundEvent({ type: 'inbound.received', shipmentId: (request.params as { id: string }).id, ts: Date.now() })
@@ -3757,78 +3765,58 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // H.2 — release QC HOLD/FAIL units to stock. Default releases the
-  // full held quantity; pass `quantity` for a partial release (rest
-  // stays excluded from inventory).
-  // QC scrap — terminal disposition for items that failed inspection
-  // and will NOT be received into stock. Distinct from FAIL (transient)
-  // and HOLD (pending decision). Sets qcStatus=SCRAPPED + appends a
-  // reason to qcNotes. Does NOT mutate stock — the item was never
-  // received via release-hold, so there's nothing to deduct.
-  //
-  // Use case: supplier sent damaged goods, supplier credit requested,
-  // line item is dead. Photos uploaded earlier remain on photoUrls
-  // for supplier-claim audit.
+  // Inbound A2 — QC scrap: units written off at QC. Body { reason?, from?, quantity?, expectedQuantity?,
+  // idempotencyKey?, reportToSupplier? }. Without `from`: every held and failed unit (never passed; the old body
+  // { reason } means exactly that). from PASSED takes the units back off the shelf with a WRITE_OFF. A QUALITY_ISSUE
+  // discrepancy is recorded for the supplier claim unless reportToSupplier is false. 409 + code when the counts refuse.
   fastify.post<{
     Params: { id: string; itemId: string }
-    Body: { reason?: string; actor?: string }
+    Body: { reason?: string; actor?: string; from?: 'HELD' | 'FAILED' | 'PASSED'; quantity?: number; expectedQuantity?: number; idempotencyKey?: string; reportToSupplier?: boolean }
   }>('/fulfillment/inbound/:id/items/:itemId/scrap', async (request, reply) => {
     try {
       const { id, itemId } = request.params
       const body = request.body ?? {}
-      const item = await prisma.inboundShipmentItem.findUnique({
-        where: { id: itemId },
-        select: { id: true, inboundShipmentId: true, qcStatus: true, qcNotes: true },
-      })
-      if (!item) {
-        return reply.code(404).send({ error: 'Item not found' })
-      }
-      if (item.inboundShipmentId !== id) {
-        return reply
-          .code(400)
-          .send({ error: 'Item does not belong to this shipment' })
-      }
-      if (item.qcStatus === 'SCRAPPED') {
-        // Idempotent: already scrapped, return current state
-        return reply.send({ success: true, item, alreadyScrapped: true })
-      }
-
-      const reason = body.reason?.trim() ?? null
-      const actor = body.actor?.trim() ?? null
-      const noteSuffix = reason
-        ? `\n[SCRAPPED ${new Date().toISOString()}${actor ? ` by ${actor}` : ''}] ${reason}`
-        : `\n[SCRAPPED ${new Date().toISOString()}${actor ? ` by ${actor}` : ''}]`
-      const newNotes = item.qcNotes ? item.qcNotes + noteSuffix : noteSuffix.trim()
-
-      const updated = await prisma.inboundShipmentItem.update({
-        where: { id: itemId },
-        data: {
-          qcStatus: 'SCRAPPED',
-          qcNotes: newNotes,
-        },
-      })
-      return reply.send({ success: true, item: updated })
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      fastify.log.error({ err }, '[inbound/:id/items/:id/scrap] failed')
-      return reply.code(500).send({ error: message })
-    }
-  })
-
-  fastify.post('/fulfillment/inbound/:id/items/:itemId/release-hold', async (request, reply) => {
-    try {
-      const { id, itemId } = request.params as { id: string; itemId: string }
-      const body = request.body as { quantity?: number; actor?: string }
-      const mv = await inboundReleaseQcHold({
+      const result = await inboundScrapQc({
         shipmentId: id,
         itemId,
+        reason: body.reason?.trim() || undefined,
+        actor: body.actor?.trim() || undefined,
+        from: body.from,
         quantity: body.quantity,
-        actor: body.actor,
+        expectedQuantity: body.expectedQuantity,
+        idempotencyKey: body.idempotencyKey,
+        reportToSupplier: body.reportToSupplier,
       })
-      return { ok: true, movement: mv }
+      return reply.send({ success: true, ...result })
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
+      if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
+      fastify.log.error({ err: error }, '[inbound/:id/items/:id/scrap] failed')
+      return reply.code(400).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // Inbound A2 — release held / failed units into stock. Body { quantity?, from?, expectedQuantity?, idempotencyKey? }.
+  // Without `from`: held first, then failed; without `quantity`: all of them.
+  fastify.post('/fulfillment/inbound/:id/items/:itemId/release-hold', async (request, reply) => {
+    try {
+      const { id, itemId } = request.params as { id: string; itemId: string }
+      const body = (request.body ?? {}) as { quantity?: number; actor?: string; from?: 'HELD' | 'FAILED'; expectedQuantity?: number; idempotencyKey?: string }
+      const result = await inboundReleaseQc({
+        shipmentId: id,
+        itemId,
+        quantity: body.quantity,
+        from: body.from,
+        expectedQuantity: body.expectedQuantity,
+        idempotencyKey: body.idempotencyKey,
+        actor: body.actor,
+      })
+      return { ok: true, ...result }
+    } catch (error: any) {
+      if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
+      if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
+      if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
       fastify.log.error({ err: error }, '[inbound/:id/items/:id/release-hold] failed')
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
@@ -6826,6 +6814,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       }
     } catch (error: any) {
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
+      if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
       fastify.log.error({ err: error }, '[po/:id/quick-receive] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }

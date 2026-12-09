@@ -3530,6 +3530,8 @@ CREATE TABLE "BulkOperation" (
     "submittedAt" TIMESTAMP(3),
     "nextCheckAt" TIMESTAMP(3),
     "checkCount" INTEGER,
+    "operationId" TEXT,
+    "source" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "BulkOperation_pkey" PRIMARY KEY ("id")
@@ -3745,6 +3747,7 @@ CREATE TABLE "ExportJob" (
     "format" TEXT NOT NULL,
     "targetEntity" TEXT NOT NULL,
     "columns" JSONB NOT NULL DEFAULT '[]',
+    "withheldColumns" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "filters" JSONB,
     "status" TEXT NOT NULL DEFAULT 'PENDING',
     "rowCount" INTEGER NOT NULL DEFAULT 0,
@@ -3787,6 +3790,7 @@ CREATE TABLE "ScheduledExport" (
     "lastError" TEXT,
     "runCount" INTEGER NOT NULL DEFAULT 0,
     "createdBy" TEXT,
+    "createdById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -5248,6 +5252,10 @@ CREATE TABLE "InboundShipmentItem" (
     "sku" TEXT NOT NULL,
     "quantityExpected" INTEGER NOT NULL,
     "quantityReceived" INTEGER NOT NULL DEFAULT 0,
+    "quantityPassed" INTEGER NOT NULL DEFAULT 0,
+    "quantityHeld" INTEGER NOT NULL DEFAULT 0,
+    "quantityFailed" INTEGER NOT NULL DEFAULT 0,
+    "quantityScrapped" INTEGER NOT NULL DEFAULT 0,
     "qcStatus" TEXT,
     "qcNotes" TEXT,
     "purchaseOrderItemId" TEXT,
@@ -5258,6 +5266,23 @@ CREATE TABLE "InboundShipmentItem" (
     "expiryDate" TIMESTAMP(3),
 
     CONSTRAINT "InboundShipmentItem_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "InboundQcAction" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "inboundShipmentItemId" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "fromBucket" TEXT NOT NULL,
+    "quantity" INTEGER NOT NULL,
+    "reason" TEXT,
+    "idempotencyKey" TEXT,
+    "stockMovementId" TEXT,
+    "actor" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "InboundQcAction_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -13616,6 +13641,9 @@ CREATE INDEX "BulkOperation_workspaceId_kind_productId_createdAt_idx" ON "BulkOp
 CREATE INDEX "BulkOperation_workspaceId_batchId_idx" ON "BulkOperation"("workspaceId", "batchId");
 
 -- CreateIndex
+CREATE INDEX "BulkOperation_workspaceId_operationId_idx" ON "BulkOperation"("workspaceId", "operationId");
+
+-- CreateIndex
 CREATE INDEX "BulkOperation_kind_status_nextCheckAt_idx" ON "BulkOperation"("kind", "status", "nextCheckAt");
 
 -- CreateIndex
@@ -14577,6 +14605,12 @@ CREATE INDEX "InboundShipmentItem_lotNumber_idx" ON "InboundShipmentItem"("lotNu
 
 -- CreateIndex
 CREATE INDEX "InboundShipmentItem_workspaceId_idx" ON "InboundShipmentItem"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "InboundQcAction_inboundShipmentItemId_idx" ON "InboundQcAction"("inboundShipmentItemId");
+
+-- CreateIndex
+CREATE INDEX "InboundQcAction_workspaceId_idx" ON "InboundQcAction"("workspaceId");
 
 -- CreateIndex
 CREATE INDEX "InboundReceipt_inboundShipmentItemId_idx" ON "InboundReceipt"("inboundShipmentItemId");
@@ -18336,6 +18370,9 @@ ALTER TABLE "InboundShipmentItem" ADD CONSTRAINT "InboundShipmentItem_inboundShi
 
 -- AddForeignKey
 ALTER TABLE "InboundShipmentItem" ADD CONSTRAINT "InboundShipmentItem_purchaseOrderItemId_fkey" FOREIGN KEY ("purchaseOrderItemId") REFERENCES "PurchaseOrderItem"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "InboundQcAction" ADD CONSTRAINT "InboundQcAction_inboundShipmentItemId_fkey" FOREIGN KEY ("inboundShipmentItemId") REFERENCES "InboundShipmentItem"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "InboundReceipt" ADD CONSTRAINT "InboundReceipt_inboundShipmentItemId_fkey" FOREIGN KEY ("inboundShipmentItemId") REFERENCES "InboundShipmentItem"("id") ON DELETE CASCADE ON UPDATE CASCADE;
