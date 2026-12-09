@@ -172,6 +172,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/transfer-orders/:id/receive': 'stock-transfer-receive',
   '/api/stock/transfer-orders/:id/close': 'stock-transfer-close',
   '/api/stock/transfer-orders/:id/cancel': 'stock-transfer-cancel',
+  // Stock W2-4 — one conversion of an old Inbound TRANSFER shipment per press: a resent one replays its answer.
+  '/api/stock/transfer-orders/inbound-cutover/:inboundId': 'stock-transfer-inbound-cutover',
 }
 
 /** The POST routes whose Idempotency-Key is honoured (for the tests that hold a route to it). */

@@ -15,6 +15,10 @@
  *   POST  /api/stock/transfer-orders/:id/close    { version?, mode: 'return' | 'lost', note? } — the rest back to the
  *         source, or written off as TRANSIT_LOST (COGS); CLOSED.
  *   POST  /api/stock/transfer-orders/:id/cancel   { version?, note? } — from DRAFT or READY (holds released).
+ *   GET   /api/stock/transfer-orders/inbound-cutover → { ok, items } — W2-4: the open Inbound TRANSFER shipments.
+ *   POST  /api/stock/transfer-orders/inbound-cutover/:inboundId { sourceLocationId, version? } → 201 { ok, transfer,
+ *         inbound, skipped } — closes the inbound row and makes a DRAFT transfer of what is left (409 NOT_A_TRANSFER /
+ *         NOT_OPEN / STALE_VERSION / NO_DESTINATION / NOTHING_LEFT; stock/inbound-transfer-cutover.service.ts).
  *
  * Errors: 400 BAD_INPUT / NO_LINES / BAD_QUANTITY / DUPLICATE_LINE / UNKNOWN_PRODUCT / UNKNOWN_LOCATION / SAME_LOCATION /
  * UNKNOWN_LINE / BAD_MODE · 404 NOT_FOUND · 409 STALE_VERSION { version, status } / WRONG_STATUS / NOT_OWN_WAREHOUSE /
@@ -41,6 +45,7 @@ import {
   TransferRefusal,
   type TransferStatus,
 } from '../services/stock/stock-transfer.service.js'
+import { convertInboundTransfer, CutoverRefusal, listOpenInboundTransfers } from '../services/stock/inbound-transfer-cutover.service.js'
 import { InsufficientStockError, ProtectedLocationError } from '../services/stock-movement.service.js'
 import { StockLevelMissingError } from '../services/stock-level.service.js'
 
@@ -51,6 +56,7 @@ function actorOf(req: FastifyRequest): string {
 const text = (raw: unknown): string | undefined => (typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, 500) : undefined)
 
 function answerError(request: FastifyRequest, reply: FastifyReply, error: unknown, what: string) {
+  if (error instanceof CutoverRefusal) return reply.code(error.status).send({ ok: false, code: error.code, error: error.message, ...(error.details ?? {}) })
   if (error instanceof TransferRefusal) return reply.code(error.status).send({ ok: false, code: error.code, error: error.message, ...(error.details ?? {}) })
   if (error instanceof ProtectedLocationError) return reply.code(409).send({ ok: false, code: error.code, error: error.message })
   if (error instanceof InsufficientStockError) {
@@ -83,6 +89,26 @@ export default async function stockTransfersRoutes(app: FastifyInstance) {
       return { ok: true, ...page }
     } catch (error) {
       return answerError(request, reply, error, 'list')
+    }
+  })
+
+  // W2-4 — static paths: matched before `/:id`.
+  app.get('/stock/transfer-orders/inbound-cutover', async (request, reply) => {
+    try {
+      return { ok: true, ...(await listOpenInboundTransfers()) }
+    } catch (error) {
+      return answerError(request, reply, error, 'inbound cutover list')
+    }
+  })
+
+  app.post('/stock/transfer-orders/inbound-cutover/:inboundId', async (request, reply) => {
+    const { inboundId } = request.params as { inboundId: string }
+    const b = (request.body ?? {}) as Record<string, unknown>
+    try {
+      const done = await convertInboundTransfer(inboundId, { sourceLocationId: b.sourceLocationId, version: b.version, actor: actorOf(request) })
+      return reply.code(201).send({ ok: true, ...done })
+    } catch (error) {
+      return answerError(request, reply, error, 'inbound cutover')
     }
   })
 

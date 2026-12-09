@@ -101,7 +101,7 @@ function present<T extends { status: string; lines: LineRow[] }>(transfer: T) {
 // ── checks ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Both ends must be the business's own warehouses, and not the same one. */
-async function refuseUnlessOwnWarehouses(db: Prisma.TransactionClient, sourceLocationId: string, destinationLocationId: string) {
+export async function refuseUnlessOwnWarehouses(db: Prisma.TransactionClient, sourceLocationId: string, destinationLocationId: string) {
   if (sourceLocationId === destinationLocationId) throw new TransferRefusal('SAME_LOCATION', 400, 'The source and the destination must be two different warehouses.')
   const found = await db.stockLocation.findMany({ where: { id: { in: [sourceLocationId, destinationLocationId] } }, select: { id: true, type: true } })
   for (const id of [sourceLocationId, destinationLocationId]) {
@@ -169,7 +169,7 @@ export async function listTransfers(opts: { status?: TransferStatus[]; locationI
 // ── create and edit (DRAFT) ───────────────────────────────────────────────────────────────────────────────────────
 
 /** The next number of the business's series, TR-000001 onward (zero-padded, so the text order is the number order). */
-async function nextNumber(tx: Prisma.TransactionClient) {
+export async function nextNumber(tx: Prisma.TransactionClient) {
   const last = await tx.stockTransfer.findFirst({ where: { number: { startsWith: 'TR-' } }, orderBy: { number: 'desc' }, select: { number: true } })
   const n = last ? Number.parseInt(last.number.slice(3), 10) : 0
   return `TR-${String((Number.isFinite(n) ? n : 0) + 1).padStart(6, '0')}`
