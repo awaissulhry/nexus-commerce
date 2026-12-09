@@ -114,6 +114,12 @@ describe('close short', () => {
     const r = await close(s.id, { reason: 'TEST supplier out of stock', expectedVersion: s.version })
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(r.body).toMatchObject({ status: 'CLOSED', short: [{ sku: po.items[0].sku, short: 2, cancelledOnPo: 2 }] })
+    // R-6: one SHORT_SHIP problem for the short line, with the units and their cost (2 × 5.00).
+    const problems = await inside(() => database.client.inboundDiscrepancy.findMany({ where: { inboundShipmentId: s.id } }))
+    expect(problems.map((p) => ({ reasonCode: p.reasonCode, item: p.inboundShipmentItemId, qty: p.quantityImpact, cost: p.costImpactCents, status: p.status, expected: p.expectedValue, actual: p.actualValue })))
+      .toEqual([{ reasonCode: 'SHORT_SHIP', item: s.items.find((i) => i.purchaseOrderItemId === po.items[0].id)!.id, qty: 2, cost: 1000, status: 'REPORTED', expected: '6', actual: '4' }])
+    expect(problems[0].description).toBe('Closed short: TEST supplier out of stock')
+    expect(r.body.short[0].problemId).toBe(problems[0].id)
     expect(r.body.closedAt).toBeTruthy()
     expect(r.body.notes).toContain('Closed short: TEST supplier out of stock')
     expect((await poItems(po.id)).map((i) => [i.quantityReceived, i.quantityCancelled])).toEqual([[4, 2], [4, 0]])
@@ -124,6 +130,21 @@ describe('close short', () => {
     expect(await shipmentsOf(po.id)).toHaveLength(1)
   })
 
+  it('a short line that already has a SHORT_SHIP problem keeps it: never two', async () => {
+    const po = await purchaseOrder()
+    await send(po.id)
+    await quick(po.id, [[po.items[0].id, 4], [po.items[1].id, 4]])
+    const [s] = await shipmentsOf(po.id)
+    const lineA = s.items.find((i) => i.purchaseOrderItemId === po.items[0].id)!
+    const before = await call('POST', `/fulfillment/inbound/${s.id}/discrepancies`, { itemId: lineA.id, reasonCode: 'SHORT_SHIP', quantityImpact: 2, description: 'TEST reported by hand' })
+    expect(before.status, JSON.stringify(before.body)).toBeLessThan(300)
+    const r = await close(s.id)
+    expect(r.status).toBe(200)
+    const problems = await inside(() => database.client.inboundDiscrepancy.findMany({ where: { inboundShipmentId: s.id } }))
+    expect(problems.map((p) => p.description)).toEqual(['TEST reported by hand'])
+    expect(r.body.short[0].problemId).toBe(problems[0].id)
+  })
+
   it('a shipment received in full closes as before, with nothing closed short', async () => {
     const po = await purchaseOrder()
     await send(po.id)
@@ -132,6 +153,7 @@ describe('close short', () => {
     const r = await close(s.id)
     expect(r.status).toBe(200)
     expect(r.body).toMatchObject({ status: 'CLOSED', short: [] })
+    expect(await inside(() => database.client.inboundDiscrepancy.count({ where: { inboundShipmentId: s.id } }))).toBe(0)
     expect((await poItems(po.id)).map((i) => i.quantityCancelled)).toEqual([0, 0])
   })
 
