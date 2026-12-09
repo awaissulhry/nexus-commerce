@@ -270,6 +270,13 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
       },
     })
 
+    // T4 (S4) — the shipment keeps the carrier's newest scan for the Shipments screen's Exceptions tab. Conditional, so
+    // an older scan replayed out of order never overwrites a newer one.
+    await prisma.shipment.updateMany({
+      where: { id: shipment.id, OR: [{ lastTrackingAt: null }, { lastTrackingAt: { lte: occurredAt } }] },
+      data: { lastTrackingCode: mapped.trackingCode, lastTrackingAt: occurredAt },
+    })
+
     // T8 (N2) — the real carrier (Sendcloud's carrier.code → a tracking-carrier key) for the channel's tracking upload,
     // when the label step did not record it. An unknown code leaves it empty: the upload keeps its old value.
     if (!shipment.trackingCarrier) {

@@ -7,7 +7,7 @@ import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
-import { parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
+import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
 import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
@@ -249,7 +249,7 @@ import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename
 //               GET  /fulfillment/stock/:productId/movements  (audit log)
 //               POST /fulfillment/stock/:productId/adjust     (manual +/-)
 //
-// Outbound      GET  /fulfillment/shipments
+// Outbound      GET  /fulfillment/shipments                   (?tab=label_to_buy|label_printed|in_transit|delivered|exceptions|bin)
 //               POST /fulfillment/shipments                   (create from order)
 //               GET  /fulfillment/shipments/:id
 //               POST /fulfillment/shipments/:id/print-label   (Sendcloud stub)
@@ -807,6 +807,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/fulfillment/shipments', async (request, reply) => {
     try {
       const q = request.query as any
+      // Outbound T4 — `tab` gives the Shipments screen's tabs with counts.tabs (shipment-read.service.ts); without it,
+      // the answer below is unchanged (routes/shipments-tabs.vitest.test.ts holds it byte for byte).
+      const tab = parseShipmentsTab(q?.tab)
+      if (tab) return await shipmentsTab(q, tab)
       const page = Math.max(1, safeNum(q.page, 1) ?? 1)
       const pageSize = Math.min(200, safeNum(q.pageSize, 50) ?? 50)
       // RB.1 — recycle-bin scope. Default = live-only.
