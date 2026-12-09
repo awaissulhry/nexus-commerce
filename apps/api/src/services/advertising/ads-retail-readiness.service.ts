@@ -68,7 +68,9 @@ export async function productReadinessReader(productIds: readonly string[]): Pro
   return function readiness(productId: string, marketplace: string | null): ProductReadiness {
     const p = pMap.get(productId)
     if (!p) return { productId, sku: null, asin: null, name: null, inStock: true, availableQty: 0, hasBuyBox: null, priceCompetitive: null }
-    const held = p.stockLevels.filter((sl) => sl.location?.type !== 'WAREHOUSE')
+    // Replenishment plan R1: only Amazon FBA units are held outside our ledger. A Shopify-location row
+    // is the echo of what Nexus pushed and a channel-reserved row is a warehouse slice, so neither adds units.
+    const held = p.stockLevels.filter((sl) => sl.location?.type === 'AMAZON_FBA')
     const ledger = ledgers.get(p.id)
     const warehouse = ledger?.available ?? 0
     const available = held.reduce((s, sl) => s + (sl.available ?? 0), 0) + warehouse
@@ -77,7 +79,7 @@ export async function productReadinessReader(productIds: readonly string[]): Pro
     const priceCompetitive = cl?.price != null && cl?.lowestCompetitorPrice != null ? Number(cl.price) <= Number(cl.lowestCompetitorPrice) * 1.02 : null
     const bb = p.buyBoxHistory.find((x) => x.channel === 'AMAZON' && (!marketplace || x.marketplace === marketplace)) ?? p.buyBoxHistory[0]
     const hasBuyBox = bb ? bb.isOurOffer : null
-    const amazonFbaQty = held.filter((sl) => sl.location?.type === 'AMAZON_FBA').reduce((s, sl) => s + (sl.available ?? 0), 0)
+    const amazonFbaQty = held.reduce((s, sl) => s + (sl.available ?? 0), 0)
     return { productId, sku: p.sku, asin: null, name: p.name, inStock, availableQty: available || (p.totalStock ?? 0), hasBuyBox, priceCompetitive, amazonFbaQty, warehouseQty: warehouse, pooled: ledger?.source.kind === 'pool' }
   }
 }
