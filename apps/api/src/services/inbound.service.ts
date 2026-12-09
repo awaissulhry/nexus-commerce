@@ -182,6 +182,21 @@ function notReceivableReason(s: {
   return null
 }
 
+/** Stock breach #4: an Inbound TRANSFER added units at the destination and took none from a source (the shipment has no
+ *  source), so every unit was counted twice. Moves between own warehouses now live in Stock › Transfers. New TRANSFER
+ *  shipments are refused at create (400); receiving or releasing a QC hold on an old one is refused (409) before anything
+ *  moves. Old rows stay visible and may still be cancelled or closed. */
+export const TRANSFER_MOVED_CODE = 'TRANSFER_MOVED'
+export const TRANSFER_MOVED_MESSAGE = 'Transfers between warehouses now live in Stock › Transfers. Nothing was booked here: move the stock there and cancel this inbound shipment.'
+
+export class TransferInboundRetiredError extends Error {
+  readonly code = TRANSFER_MOVED_CODE
+  constructor() {
+    super(TRANSFER_MOVED_MESSAGE)
+    this.name = 'TransferInboundRetiredError'
+  }
+}
+
 // ─── Receive ────────────────────────────────────────────────────────
 
 interface ReceiveItemInput {
@@ -233,6 +248,7 @@ export async function receiveItems(args: ReceiveArgs) {
     },
   })
   if (!shipment) throw new NotFoundError('InboundShipment', shipmentId)
+  if (shipment.type === 'TRANSFER') throw new TransferInboundRetiredError()
   const refusal = notReceivableReason(shipment)
   if (refusal) throw refusal
 
@@ -654,6 +670,7 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
   if (!item) throw new NotFoundError('InboundShipmentItem', args.itemId)
   if (item.inboundShipmentId !== args.shipmentId) throw new Error('Item does not belong to this shipment')
   const shipment = item.inboundShipment
+  if (shipment.type === 'TRANSFER') throw new TransferInboundRetiredError()
   const refusal = notReceivableReason(shipment)
   if (refusal) throw refusal
   if (action === 'RELEASE' && args.from && args.from !== 'HELD' && args.from !== 'FAILED') throw new InboundQcError('NOTHING_TO_TAKE', 'Only held or failed units can be released.')

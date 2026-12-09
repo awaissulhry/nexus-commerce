@@ -23,5 +23,5 @@ The historical local apply and verification are recorded in `docs/audits/2026-09
 
 ## Inbound QC counts — inbound_qc_counts_check.sql
 
-Inbound A2 (`20261209a_inbound_qc_quantities`) adds the four QC counts. The CHECK that they add up to
+Inbound A2 (`20261209i_inbound_qc_quantities`) adds the four QC counts. The CHECK that they add up to
 `quantityReceived` ships one release later; the file holds the query that must return 0 first.

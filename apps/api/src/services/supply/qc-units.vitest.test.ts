@@ -257,8 +257,8 @@ describe('the QC queue shows the counts', () => {
   })
 })
 
-describe('the migration fill (20261209a_inbound_qc_quantities, part 4)', () => {
-  const fill = readFileSync(new URL('../../../../../packages/database/prisma/migrations/20261209a_inbound_qc_quantities/migration.sql', import.meta.url), 'utf8')
+describe('the migration fill (20261209i_inbound_qc_quantities, part 4)', () => {
+  const fill = readFileSync(new URL('../../../../../packages/database/prisma/migrations/20261209i_inbound_qc_quantities/migration.sql', import.meta.url), 'utf8')
     .split('-- (4) The fill')[1]
   // As the migration runs: as the owner, outside any business (PGlite itself, no row-level security).
   const runFill = () => database.db.exec(fill.slice(fill.indexOf('\n') + 1))

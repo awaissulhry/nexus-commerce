@@ -29,7 +29,7 @@ import { PRODUCT_NOT_FOUND } from './live-product.js'
 import { levelOf, readOnlyLocation, SET_STOCK_UNDO } from './stock.tools.js'
 import { createPoReceipt, setInboundCosts, type InboundCostsInput } from '../../supply/inbound-shipment.service.js'
 import { readPurchaseOrderMatch } from '../../supply/purchase-order.service.js'
-import { receiveItems, recordDiscrepancy, releaseQc, transitionShipmentStatus } from '../../inbound.service.js'
+import { receiveItems, recordDiscrepancy, releaseQc, transitionShipmentStatus, TRANSFER_MOVED_MESSAGE } from '../../inbound.service.js'
 import { publishInboundEvent } from '../../inbound-events.service.js'
 import { defaultStockLocation, StockLocationUnresolved } from '../../default-stock-location.js'
 import { bulkSetCosts } from '../../product-costs.service.js'
@@ -724,6 +724,8 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
   const name = shipment.reference ? `shipment "${shipment.reference}"` : `this shipment`
   // FBA quantity is Amazon's: an FBA shipment leaves this business's warehouse; Amazon receives it, not Nexus.
   if (shipment.type === 'FBA') return { error: `${name} goes to Amazon FBA: Amazon receives it and owns that number.` }
+  // Stock breach #4: an old TRANSFER shipment is never received or released here (receiveItems / releaseQc refuse it).
+  if (shipment.type === 'TRANSFER' && action !== 'report-discrepancy') return { error: `${name}: ${TRANSFER_MOVED_MESSAGE}` }
   if (CLOSED_INBOUND.includes(shipment.status)) return { error: `${name} is ${shipment.status}: nothing is received on it any more.` }
   const location = await receiveLocation(warehouseId)
   if (!location) return { error: `${name}: this business has no default warehouse to receive into. Choose one in Nexus.` }

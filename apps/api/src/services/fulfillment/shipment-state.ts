@@ -1,0 +1,125 @@
+/**
+ * Outbound T1 (G14, N5) — the one Shipment status transition table. Every writer that moves `Shipment.status` asks
+ * this table first and then writes with a CONDITIONAL update: `updateMany({ where: { id, status: <the status it
+ * read> } })`. A count of 0 means another writer moved the shipment in between; the move is refused, never forced.
+ *
+ * A refused move answers `409 { error, code: 'SHIPMENT_STATE', from, to }`.
+ *
+ * Self-moves PICKED → PICKED, PACKED → PACKED (re-weigh) and ON_HOLD → ON_HOLD (a new hold reason) are allowed:
+ * they were allowed before this table and a repeated click must stay harmless. CANCELLED and RETURNED are terminal.
+ */
+import prisma from '../../db.js'
+
+export const SHIPMENT_STATES = [
+  'DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED', 'ON_HOLD', 'LABEL_PRINTED', 'SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED', 'RETURNED',
+] as const
+export type ShipmentState = (typeof SHIPMENT_STATES)[number]
+
+/** From → the states a shipment may move to. Anything not listed is refused. */
+export const SHIPMENT_TRANSITIONS: Readonly<Record<ShipmentState, readonly ShipmentState[]>> = {
+  DRAFT: ['READY_TO_PICK', 'PICKED', 'PACKED', 'LABEL_PRINTED', 'ON_HOLD', 'CANCELLED'],
+  READY_TO_PICK: ['PICKED', 'PACKED', 'LABEL_PRINTED', 'ON_HOLD', 'CANCELLED'],
+  PICKED: ['PICKED', 'PACKED', 'LABEL_PRINTED', 'ON_HOLD', 'CANCELLED'],
+  PACKED: ['PACKED', 'LABEL_PRINTED', 'ON_HOLD', 'CANCELLED'],
+  ON_HOLD: ['ON_HOLD', 'DRAFT', 'CANCELLED'],
+  // void → PACKED / DRAFT; carrier scans → SHIPPED / IN_TRANSIT / DELIVERED; carrier cancel → CANCELLED
+  LABEL_PRINTED: ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'PACKED', 'DRAFT', 'CANCELLED'],
+  SHIPPED: ['IN_TRANSIT', 'DELIVERED', 'RETURNED'],
+  IN_TRANSIT: ['DELIVERED', 'RETURNED'],
+  DELIVERED: ['RETURNED'],
+  CANCELLED: [],
+  RETURNED: [],
+}
+
+/** States before a label: a shipment can be held, cancelled, split or re-routed in these. */
+export const UNLABELLED_STATUSES = ['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED', 'ON_HOLD'] as const
+
+/** States print-label accepts (ON_HOLD must be released first). */
+export const PRINTABLE_STATUSES = ['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED'] as const
+
+export function canTransition(from: string, to: string): boolean {
+  const allowed = SHIPMENT_TRANSITIONS[from as ShipmentState]
+  return !!allowed && allowed.includes(to as ShipmentState)
+}
+
+/** Every state a shipment may come from to reach `to`. */
+export function fromStatesFor(to: string): ShipmentState[] {
+  return SHIPMENT_STATES.filter((from) => canTransition(from, to))
+}
+
+export interface ShipmentStateRefusal {
+  error: string
+  code: 'SHIPMENT_STATE'
+  from: string
+  to: string
+}
+
+export function shipmentStateRefusal(from: string, to: string, error?: string): ShipmentStateRefusal {
+  return { error: error ?? `A shipment cannot move from ${from} to ${to}.`, code: 'SHIPMENT_STATE', from, to }
+}
+
+/** Thrown inside a transaction to roll it back; the caller answers 409 with `refusal`. */
+export class ShipmentStateError extends Error {
+  readonly code = 'SHIPMENT_STATE'
+  constructor(readonly from: string, readonly to: string, message?: string) {
+    super(message ?? `A shipment cannot move from ${from} to ${to}.`)
+  }
+  get refusal(): ShipmentStateRefusal {
+    return shipmentStateRefusal(this.from, this.to, this.message)
+  }
+}
+
+export function assertTransition(from: string, to: string): void {
+  if (!canTransition(from, to)) throw new ShipmentStateError(from, to)
+}
+
+/**
+ * print-label (N5): a label is bought only for a shipment in DRAFT…PACKED that has no label yet. A second click, or a
+ * retry after the first label landed, is refused before any carrier call — it must never buy a second label.
+ */
+export function printLabelRefusal(shipment: { status: string; labelUrl?: string | null; sendcloudParcelId?: string | null }): ShipmentStateRefusal | null {
+  if (shipment.labelUrl || shipment.sendcloudParcelId) {
+    return shipmentStateRefusal(shipment.status, 'LABEL_PRINTED', 'This shipment already has a label. Void it first to buy a new one.')
+  }
+  if (!(PRINTABLE_STATUSES as readonly string[]).includes(shipment.status)) {
+    return shipmentStateRefusal(shipment.status, 'LABEL_PRINTED', `Cannot print a label for a shipment in status ${shipment.status}.`)
+  }
+  return null
+}
+
+type ShipmentClient = {
+  shipment: {
+    updateMany: (args: any) => Promise<{ count: number }>
+    findUnique?: (args: any) => Promise<any>
+  }
+}
+
+// Both arms name both fields: apps/api is not strict, so `if (!r.ok) r.refusal` must type-check without narrowing.
+export type MoveResult<Row> = { ok: true; row: Row; refusal?: undefined } | { ok: false; row?: undefined; refusal: ShipmentStateRefusal }
+
+/**
+ * Moves one shipment `from` (the status the caller read) `to`, writing `data` with it — only if the table allows it
+ * and the row is still in `from` (plus any extra `where`). `client` defaults to the request's prisma; pass a
+ * transaction client inside `$transaction`. The updated row comes back when the client can read it.
+ */
+export async function moveShipment<Row = any>(args: {
+  id: string
+  from: string
+  to: string
+  data?: Record<string, unknown>
+  where?: Record<string, unknown>
+  client?: ShipmentClient
+}): Promise<MoveResult<Row>> {
+  const { id, from, to } = args
+  if (!canTransition(from, to)) return { ok: false, refusal: shipmentStateRefusal(from, to) }
+  const client = args.client ?? (prisma as unknown as ShipmentClient)
+  const { count } = await client.shipment.updateMany({
+    where: { ...(args.where ?? {}), id, status: from },
+    data: { ...(args.data ?? {}), status: to },
+  })
+  if (count !== 1) {
+    return { ok: false, refusal: shipmentStateRefusal(from, to, `The shipment changed while moving it from ${from} to ${to}; reload and try again.`) }
+  }
+  const row = client.shipment.findUnique ? await client.shipment.findUnique({ where: { id } }) : null
+  return { ok: true, row: row as Row }
+}
