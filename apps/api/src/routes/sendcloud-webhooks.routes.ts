@@ -34,6 +34,7 @@ import { registerRawJsonParser } from '../utils/webhook.js'
 import type { RawBodyRequest } from '../utils/webhook.js'
 import { publishOutboundEvent } from '../services/outbound-events.service.js'
 import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
+import { resolveTrackingCarrierKey } from '@nexus/shared/tracking-carriers'
 
 // ── Sendcloud parcel-status code → our normalized TrackingEvent code ──
 // Subset; full list at https://api.sendcloud.dev. Anything not in the
@@ -267,6 +268,17 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
         carrierRawPayload: parcel as any,
       },
     })
+
+    // T8 (N2) — the real carrier (Sendcloud's carrier.code → a tracking-carrier key) for the channel's tracking upload,
+    // when the label step did not record it. An unknown code leaves it empty: the upload keeps its old value.
+    if (!shipment.trackingCarrier) {
+      const carrierKey = resolveTrackingCarrierKey(parcel.carrier?.code)
+      if (carrierKey) {
+        await prisma.shipment.update({ where: { id: shipment.id }, data: { trackingCarrier: carrierKey } })
+      } else if (parcel.carrier?.code) {
+        app.log.warn({ shipmentId: shipment.id, carrier: parcel.carrier.code }, '[sendcloud-webhook] carrier not in the tracking-carrier registry')
+      }
+    }
 
     // O.32: push to SSE subscribers so open browsers refresh in real time.
     publishOutboundEvent({

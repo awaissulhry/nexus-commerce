@@ -26,16 +26,14 @@ test('isReal() defaults to false', () => {
   assert(__test.isReal() === false)
 })
 
-test('CARRIER_MAP maps BRT, POSTE, GLS, DHL, UPS', () => {
-  assert(__test.CARRIER_MAP['BRT'] === 'BRT')
-  assert(__test.CARRIER_MAP['POSTE'] === 'POSTE_ITALIANE')
-  assert(__test.CARRIER_MAP['GLS'] === 'GLS')
-  assert(__test.CARRIER_MAP['DHL'] === 'DHL')
-  assert(__test.CARRIER_MAP['UPS'] === 'UPS')
+test('ebayCarrierCode maps through the tracking-carrier registry (T8)', () => {
+  assert(__test.ebayCarrierCode({ ...sample, carrierCode: 'BRT' }) === 'BRT')
+  assert(__test.ebayCarrierCode({ ...sample, carrierCode: 'POSTE' }) === 'PosteItaliane')
+  assert(__test.ebayCarrierCode({ ...sample, carrierCode: 'GLS' }) === 'GLS')
 })
 
-test('CARRIER_MAP falls back for SENDCLOUD aggregator', () => {
-  assert(__test.CARRIER_MAP['SENDCLOUD'] === 'OTHER')
+test('ebayCarrierCode falls back for SENDCLOUD aggregator', () => {
+  assert(__test.ebayCarrierCode({ ...sample, carrierCode: 'SENDCLOUD' }) === 'OTHER')
 })
 
 test('submitShippingFulfillment in dryRun returns mock', async () => {

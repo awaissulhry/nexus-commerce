@@ -8,6 +8,7 @@ import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
 import { pendingOrdersQueue, shipmentById, shipmentRates } from '../services/fulfillment/shipment-read.service.js'
+import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
 import { bulkCreateShipments, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, schedulePickup, type PickupBody } from '../services/fulfillment/pickup.service.js'
 import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
@@ -2246,13 +2247,25 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/fulfillment/shipments/:id/tracking', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const body = (request.body ?? {}) as { trackingNumber?: string; trackingUrl?: string; carrierName?: string }
+      // T8 — `{ trackingNumber, carrier (a tracking-carrier key), carrierOther? }`; the old `carrierName` still works.
+      const body = (request.body ?? {}) as { trackingNumber?: string; trackingUrl?: string; carrierName?: string; carrier?: string; carrierOther?: string }
       const answer = await setManualTrackingNumber(id, body)
       return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/tracking] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
+  })
+
+  // ── T8: the carriers a channel's tracking upload accepts (for the MANUAL tracking form) ─────────
+  // GET /fulfillment/carriers/tracking-options?channel=AMAZON|EBAY|SHOPIFY|ETSY → { channel, carriers:[{key,label,
+  // channelName,trackingUrlTemplate}] }. OTHER (free text) is last; on Amazon it lowers the Valid Tracking Rate.
+  fastify.get('/fulfillment/carriers/tracking-options', async (request, reply) => {
+    const channel = String((request.query as { channel?: string } | undefined)?.channel ?? '').toUpperCase()
+    if (!isTrackingChannel(channel)) {
+      return reply.code(400).send({ error: 'channel must be one of AMAZON, EBAY, SHOPIFY, ETSY', code: 'CHANNEL_REQUIRED' })
+    }
+    return { channel, carriers: trackingCarrierOptions(channel) }
   })
 
   fastify.patch('/fulfillment/shipments/:id/service', async (request, reply) => {

@@ -28,6 +28,15 @@ const mocks = vi.hoisted(() => ({
   amazon: [] as Array<{ orderId: string; marketplaceIds: string[] }>,
   ebay: [] as string[],
   ebayThrow: null as unknown,
+  shopify: [] as Array<{ number: string; company: string; url: string | null }>,
+  etsy: [] as Array<Record<string, string>>,
+}))
+vi.mock('../services/shopify/order-actions.service.js', () => ({
+  shopifyOrderAccount: vi.fn(async () => 'test-shopify-account'),
+  fulfilShopifyOrder: vi.fn(async (args: { tracking: { number: string; company: string; url: string | null } }) => { mocks.shopify.push(args.tracking); return { ok: true } }),
+}))
+vi.mock('../services/etsy/write-client.js', () => ({
+  etsyWriter: vi.fn(async () => ({ shopId: '424242', send: vi.fn(async (req: { form: Record<string, string> }) => { mocks.etsy.push(req.form); return { ok: true } }) })),
 }))
 vi.mock('../services/amazon-pushback/index.js', () => {
   class AmazonPushbackError extends Error { constructor(message: string, readonly statusCode: number, readonly code: string | null) { super(message) } }
@@ -90,7 +99,7 @@ beforeAll(async () => {
 }, 180_000)
 afterAll(async () => { await database?.close() }, 30_000)
 beforeEach(async () => {
-  mocks.amazon = []; mocks.ebay = []; mocks.ebayThrow = null
+  mocks.amazon = []; mocks.ebay = []; mocks.ebayThrow = null; mocks.shopify = []; mocks.etsy = []
   await inside(() => database.client.trackingMessageLog.deleteMany({}))
 })
 
@@ -168,5 +177,48 @@ describe('T9 — tracking pushback job', () => {
     expect(await logOf(young)).toMatchObject({ status: 'SUCCESS' })
     expect(await logOf(retriedSince)).toMatchObject({ status: 'FAILED' })
     expect(mocks.ebay).toEqual(['test-t9-shipment-' + String(seq - 1)])
+  })
+})
+
+/** T8 — one Shopify or Etsy order + shipment + its tracking row. */
+async function carrierRow(channel: 'SHOPIFY' | 'ETSY', shipment: Record<string, unknown>) {
+  seq += 1
+  return inside(async () => {
+    const order = await database.client.order.create({ data: {
+      channel, channelOrderId: `TEST-T8-${seq}`, marketplace: 'IT', status: 'SHIPPED', currencyCode: 'EUR', totalPrice: '10.00',
+      customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: { city: 'Testville' }, fulfillmentMethod: 'MFN',
+      channelConnectionId: channel === 'ETSY' ? ids.etsy : ids.shopify,
+    } as never })
+    const created = await database.client.shipment.create({ data: { id: `test-t8-shipment-${seq}`, orderId: order.id, status: 'SHIPPED', trackingNumber: `TEST-TRK-${seq}`, ...shipment } as never })
+    await database.client.trackingMessageLog.create({ data: { shipmentId: created.id, channel, marketplace: 'IT', status: 'PENDING', nextAttemptAt: new Date(Date.now() - 1_000), requestPayload: {} } as never })
+  })
+}
+
+describe('T8 — each channel is sent the real carrier, not SENDCLOUD / MANUAL', () => {
+  beforeAll(async () => {
+    vi.stubEnv('NEXUS_ENABLE_SHOPIFY_SHIP_CONFIRM', 'true')
+    vi.stubEnv('NEXUS_ENABLE_ETSY_SHIP_CONFIRM', 'true')
+    await inside(async () => {
+      ids.shopify = (await database.client.channelConnection.create({ data: { channelType: 'SHOPIFY', isActive: true, externalAccountId: 'test-shop' } as never })).id
+      ids.etsy = (await database.client.channelConnection.create({ data: { channelType: 'ETSY', isActive: true, externalAccountId: 'test-etsy' } as never })).id
+    })
+  })
+  afterAll(() => { vi.unstubAllEnvs() })
+
+  it('Shopify: the registry company for a Sendcloud label (BRT), free text for an unlisted MANUAL carrier, the old value when nothing is known', async () => {
+    await carrierRow('SHOPIFY', { carrierCode: 'SENDCLOUD', trackingCarrier: 'BRT', trackingUrl: 'https://track.example.test/1' })
+    await carrierRow('SHOPIFY', { carrierCode: 'MANUAL', trackingCarrier: 'Fercam' })
+    await carrierRow('SHOPIFY', { carrierCode: 'SENDCLOUD' })
+    await sweep()
+    expect(mocks.shopify.map((t) => t.company)).toEqual(['BRT', 'Fercam', 'SENDCLOUD'])
+    expect(mocks.shopify[0]).toMatchObject({ url: 'https://track.example.test/1' })
+  })
+
+  it('Etsy: the registry carrier_name (Poste Italiane → poste-italiane); an older MANUAL row by its service name; free text → other', async () => {
+    await carrierRow('ETSY', { carrierCode: 'SENDCLOUD', trackingCarrier: 'POSTE_ITALIANE' })
+    await carrierRow('ETSY', { carrierCode: 'MANUAL', serviceName: 'GLS' })
+    await carrierRow('ETSY', { carrierCode: 'MANUAL', trackingCarrier: 'Fercam' })
+    await sweep()
+    expect(mocks.etsy.map((f) => f.carrier_name)).toEqual(['poste-italiane', 'gls', 'other'])
   })
 })

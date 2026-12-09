@@ -14,8 +14,8 @@
  *   NEXUS_ENABLE_EBAY_SHIP_CONFIRM=true|false  default 'false'
  *
  * eBay carrier codes: see https://developer.ebay.com/api-docs/sell/fulfillment/types/sel:ShippingCarrierEnum
- * (subset mapped below; everything else falls to 'OTHER' with a
- * carrier_name passthrough — eBay tolerates unknown carriers and
+ * (mapped by @nexus/shared/tracking-carriers; a carrier it does not list goes as its own name, as
+ * free text — eBay tolerates unknown carriers and
  * surfaces the operator-provided name to the buyer).
  */
 
@@ -23,13 +23,17 @@ import { ebaySend } from '../gateway/ebay.js'
 import prisma from '../../db.js'
 import { recordApiCall } from '../outbound-api-call-log.service.js'
 import { resolveConnection } from '../connection-resolver.service.js'
+import { channelCarrierName, resolveTrackingCarrierKey, type ChannelCarrier } from '@nexus/shared/tracking-carriers'
+import { shipmentChannelCarrier } from '../fulfillment/tracking-carrier.js'
 
 // ── Public types ──────────────────────────────────────────────────────
 export interface ShippingFulfillmentInput {
   /** eBay's per-order ID, e.g. "27-12345-67890". */
   ebayOrderId: string
-  /** Internal carrier code from carriers.service.ts. */
+  /** Our Shipment.carrierCode or a carrier name; used only when `carrier` is absent (registry, else 'OTHER'). */
   carrierCode: string
+  /** T8 — the real carrier from the registry (Shipment.trackingCarrier). */
+  carrier?: ChannelCarrier | null
   /** Tracking number issued by the carrier. */
   trackingNumber: string
   shippedAt: Date
@@ -62,23 +66,13 @@ export class EbayPushbackError extends Error {
   }
 }
 
-// Internal carrier code → eBay's ShippingCarrierEnum value. Anything
-// not in the map maps to 'OTHER' with shippingCarrierCode set verbatim.
-const CARRIER_MAP: Record<string, string> = {
-  BRT: 'BRT',
-  POSTE: 'POSTE_ITALIANE',
-  GLS: 'GLS',
-  SDA: 'SDA_ITALY',
-  TNT: 'TNT',
-  DHL: 'DHL',
-  UPS: 'UPS',
-  FEDEX: 'FedEx',
-  DPD: 'DPD',
-  CHRONOPOST: 'CHRONOPOST',
-  // Sendcloud aggregates many — eBay doesn't recognize "Sendcloud" so
-  // we surface 'OTHER'. Operator should ideally configure the
-  // shipment.carrierCode to the underlying carrier when known.
-  SENDCLOUD: 'OTHER',
+/**
+ * T8 — eBay's shippingCarrierCode for the shipment: the registry's eBay name for a listed carrier, the carrier's own
+ * name for one the registry does not list, else 'OTHER' (the pre-T8 behaviour).
+ */
+function ebayCarrierCode(input: ShippingFulfillmentInput): string {
+  const carrier = input.carrier ?? channelCarrierName('EBAY', resolveTrackingCarrierKey(input.carrierCode))
+  return carrier?.name ?? 'OTHER'
 }
 
 function isReal(): boolean {
@@ -114,7 +108,7 @@ export async function submitShippingFulfillment(
   const auth = new EbayAuthService()
   const accessToken = await auth.getValidToken(connectionId)
 
-  const carrierMapped = CARRIER_MAP[input.carrierCode.toUpperCase()] ?? 'OTHER'
+  const carrierMapped = ebayCarrierCode(input)
 
   const body: any = {
     shippedDate: input.shippedAt.toISOString(),
@@ -244,6 +238,7 @@ export async function buildFulfillmentInputForShipment(
     input: {
       ebayOrderId: shipment.order.channelOrderId,
       carrierCode: shipment.carrierCode,
+      carrier: shipmentChannelCarrier('EBAY', shipment),
       trackingNumber: shipment.trackingNumber,
       shippedAt: shipment.shippedAt,
       lineItems: lineItems.length > 0 ? lineItems : undefined,
@@ -252,4 +247,4 @@ export async function buildFulfillmentInputForShipment(
   }
 }
 
-export const __test = { isReal, CARRIER_MAP }
+export const __test = { isReal, ebayCarrierCode }
