@@ -18,6 +18,7 @@ import type { CellSaveTracker } from '@/design-system/grid/editors/roundTrip'
 import type { SheetCellChange } from '@/design-system/grid/sheet/sheetUndo'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import type { SheetColumn, StudioRow } from '@/app/products/[id]/edit/_studio/sheet/master/types'
+import type { ChannelSheetRow, SheetColumn as ChannelColumn } from '@/app/products/[id]/edit/_studio/sheet/channel/types'
 import { BulkEditDialog } from '@/app/products/[id]/edit/_studio/matrix/bulk/BulkEditDialog'
 import type { BulkFieldId, BulkResult } from '@/app/products/[id]/edit/_studio/matrix/bulk/types'
 import type { SentNote } from '../_sheet/useCatalogueSheet'
@@ -26,14 +27,27 @@ import { catalogueBulkSource, type RunReport } from './catalogueBulkSource'
 import { ReachRefused, confirmImpact, countChange, needsConfirm, overCapWords, reachUnits } from './bulkReach'
 import { runAndWait } from './runAndWait'
 
-export interface BulkActionsProps {
-  scope: 'master' | 'channel'
-  /** The ticked rows (rows on this page only: the words say so). */
-  rows: readonly StudioRow[]
-  /** Every row on this page, for "Set 9 of 12". */
-  pageRows: readonly StudioRow[]
-  /** The sheet's columns: the Edit window's fields come from these. */
-  columns: readonly SheetColumn[]
+/** A row of the sheet on screen: the Shared product's, or a channel view's (PAGE-3). */
+export type BulkRow = StudioRow | ChannelSheetRow
+export type BulkColumn = SheetColumn | ChannelColumn
+
+/**
+ * The scope's own rows and columns (PAGE-3): the Shared product's, or a channel view's — never mixed, so each side keeps
+ * its exact types (the Edit window reads the Shared product's; on a channel view it is held).
+ */
+export type BulkActionsScope =
+  | {
+      scope: 'master'
+      /** The ticked rows (rows on this page only: the words say so). */
+      rows: readonly StudioRow[]
+      /** Every row on this page, for "Set 9 of 12". */
+      pageRows: readonly StudioRow[]
+      /** The sheet's columns: the Edit window's fields come from these. */
+      columns: readonly SheetColumn[]
+    }
+  | { scope: 'channel'; rows: readonly ChannelSheetRow[]; pageRows: readonly ChannelSheetRow[]; columns: readonly ChannelColumn[] }
+
+export type BulkActionsProps = BulkActionsScope & {
   /** Writes a set of cells as ONE operation (one save, one ⌘Z): the path find and replace writes through. */
   apply: (changes: SheetCellChange[]) => void
   /** Opens or closes the find and replace panel under the bar. */
@@ -57,9 +71,15 @@ export const EDIT_PERMISSION = 'You need "Edit products" to change products'
 export const CANCELLED = 'You cancelled. Nothing was saved.'
 
 const nextTick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+const NO_ROWS: readonly StudioRow[] = []
+const NO_COLUMNS: readonly SheetColumn[] = []
 
 export function BulkActions(props: BulkActionsProps) {
-  const { scope, rows, pageRows, columns, apply, onFindReplace, findReplaceOpen, tracker, sent, market, locale } = props
+  const { scope, rows, apply, onFindReplace, findReplaceOpen, tracker, sent, market, locale } = props
+  // The Edit window works on the Shared product's rows (on a channel view it is held below).
+  const shared = props.scope === 'master' ? props : null
+  const pageRows = shared?.pageRows ?? NO_ROWS
+  const columns = shared?.columns ?? NO_COLUMNS
   const { has } = useAuth()
   const { toast } = useToast()
   const confirm = useActionConfirm()
@@ -95,8 +115,8 @@ export function BulkActions(props: BulkActionsProps) {
     return { ...report, sends: report.sends ?? sendsSince(startedAt) }
   }, [apply, tracker])
 
-  const source = useMemo(() => (open && held === null
-    ? catalogueBulkSource({ ticked: rows, pageRows, columns, currency: SHARED_CURRENCY, canEdit, canPrice, run, gate, live: () => liveRef.current })
+  const source = useMemo(() => (open && held === null && shared
+    ? catalogueBulkSource({ ticked: shared.rows, pageRows, columns, currency: SHARED_CURRENCY, canEdit, canPrice, run, gate, live: () => liveRef.current })
     : null
   // The window keeps the rows it opened on: a re-read while it is open must not start it again.
   // eslint-disable-next-line react-hooks/exhaustive-deps

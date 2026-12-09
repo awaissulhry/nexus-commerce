@@ -8,11 +8,20 @@
  *     studio's does;
  *   - the read-back (`rootIds`) carries the SAME scope and the SAME `columns=` as the page (contract C3): a read-back
  *     without `columns=` would return every column. Page and filters are left out there: the read ignores them.
+ *
+ * PAGE-3: a channel view adds `channel=` (and `accountId=` when one is chosen) to the scope, on the page and on the
+ * read-back alike (API-3 #3052).
  */
 
 export interface CatalogueSheetAddress {
   /** The API's base address (`getBackendUrl()`). */
   base: string
+  /** PAGE-3: one channel × market (`EBAY`); absent = the Shared product scope. `market` is then the channel's market. */
+  channel?: string | null
+  /** PAGE-3: the channel's account; absent = its primary (the API's own default). */
+  accountId?: string | null
+  /** PAGE-3, channel view: families with (`yes`) or without (`no`) a main listing here. */
+  listed?: 'yes' | 'no' | null
   market: string
   locale: string
   page: number
@@ -38,6 +47,8 @@ export interface CatalogueSheetAddress {
 
 function scopeParams(a: CatalogueSheetAddress): URLSearchParams {
   const params = new URLSearchParams()
+  if (a.channel) params.set('channel', a.channel)
+  if (a.channel && a.accountId) params.set('accountId', a.accountId)
   params.set('market', a.market)
   params.set('locale', a.locale)
   return params
@@ -55,9 +66,14 @@ export function catalogueSheetUrl(a: CatalogueSheetAddress, rootIds?: readonly s
     if (a.status) params.set('status', a.status)
     if (a.productTypes?.length) params.set('productTypes', a.productTypes.join(','))
     if (a.brands?.length) params.set('brands', a.brands.join(','))
-    if (a.missing) params.set('readiness', 'missing')
-    if (a.noBase) params.set('basePrice', 'none')
-    if (a.listedOn?.length) params.set('listedOn', a.listedOn.join(','))
+    // The Shared product's own filters; a channel view takes `listed=` instead (the read refuses the others there).
+    if (a.channel) {
+      if (a.listed) params.set('listed', a.listed)
+    } else {
+      if (a.missing) params.set('readiness', 'missing')
+      if (a.noBase) params.set('basePrice', 'none')
+      if (a.listedOn?.length) params.set('listedOn', a.listedOn.join(','))
+    }
     if (a.priceMin != null) params.set('priceMin', String(a.priceMin))
     if (a.priceMax != null) params.set('priceMax', String(a.priceMax))
     if (a.stock?.length) params.set('stock', a.stock.join(','))

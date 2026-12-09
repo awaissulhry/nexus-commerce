@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BULK_OPS_QUERY, type BulkOpsQuery } from './bulkOpsQuery'
-import { coordinateLabel, fieldFilterCount, filterChips, priceRangeWords, reachBanner, sharedTiles, type SharedTotals } from './bulkOpsFiltersModel'
+import { TILE_FILTER_LATER, channelTiles, coordinateLabel, fieldFilterCount, filterChips, priceRangeWords, reachBanner, sharedTiles, type SharedTotals } from './bulkOpsFiltersModel'
 
 const totals: SharedTotals = { families: 340, variants: 2104, missingRequired: 27, noBasePrice: 4, inactive: 18 }
 const ready = { loading: false, failed: false, totals }
@@ -20,15 +20,15 @@ describe('sharedTiles (board Edit in bulk)', () => {
   })
   it('each tile is a filter: on, then off again; Products takes the tiles\' filters off', () => {
     const [products, missing, nobase, inactive] = sharedTiles(DEFAULT_BULK_OPS_QUERY, ready)
-    expect(missing.next(DEFAULT_BULK_OPS_QUERY)).toEqual({ missing: true })
-    expect(nobase.next(DEFAULT_BULK_OPS_QUERY)).toEqual({ noBase: true })
-    expect(inactive.next(DEFAULT_BULK_OPS_QUERY)).toEqual({ status: 'INACTIVE' })
+    expect(missing.next!(DEFAULT_BULK_OPS_QUERY)).toEqual({ missing: true })
+    expect(nobase.next!(DEFAULT_BULK_OPS_QUERY)).toEqual({ noBase: true })
+    expect(inactive.next!(DEFAULT_BULK_OPS_QUERY)).toEqual({ status: 'INACTIVE' })
     const on: BulkOpsQuery = { ...DEFAULT_BULK_OPS_QUERY, missing: true, noBase: true, status: 'INACTIVE' }
     const tiles = sharedTiles(on, ready)
     expect(tiles.map((t) => t.active)).toEqual([false, true, true, true])
-    expect(tiles[3].next(on)).toEqual({ status: null })
-    expect(products.next(on)).toEqual({ missing: false, noBase: false, status: null })
-    expect(sharedTiles({ ...DEFAULT_BULK_OPS_QUERY, status: 'DRAFT' }, ready)[0].next({ ...DEFAULT_BULK_OPS_QUERY, status: 'DRAFT' })).toEqual({ missing: false, noBase: false })
+    expect(tiles[3].next!(on)).toEqual({ status: null })
+    expect(products.next!(on)).toEqual({ missing: false, noBase: false, status: null })
+    expect(sharedTiles({ ...DEFAULT_BULK_OPS_QUERY, status: 'DRAFT' }, ready)[0].next!({ ...DEFAULT_BULK_OPS_QUERY, status: 'DRAFT' })).toEqual({ missing: false, noBase: false })
   })
 })
 
@@ -74,3 +74,26 @@ describe('PAGE-2b chips', () => {
     expect(coordinateLabel('AMAZON:DE')).toBe('Amazon · DE')
   })
 })
+
+describe('a channel view\'s tiles (PAGE-3, board "Amazon IT")', () => {
+  const channelTotals = { families: 340, variants: 2104, listedHere: 298, notListedHere: 42, waitingForPublish: 6, blocked: 11 }
+  const channel: BulkOpsQuery = { ...DEFAULT_BULK_OPS_QUERY, scope: { kind: 'channel', channel: 'AMAZON', market: 'IT', accountId: null } }
+  it('Listed here · Not listed here (filters) · Waiting for Publish · Blocked (counts); "—" on a failed read', () => {
+    const tiles = channelTiles(channel, { loading: false, failed: false, totals: channelTotals })
+    expect(tiles.map((t) => [t.label, t.value, t.hint])).toEqual([
+      ['Listed here', '298', 'of 340 products'], ['Not listed here', '42', 'start them with Publish…'],
+      ['Waiting for Publish', '6', 'saved in Nexus, not sent'], ['Blocked', '11', 'cannot be published yet'],
+    ])
+    expect(tiles[0].next!(channel)).toEqual({ listed: 'yes' })
+    expect(tiles[1].next!({ ...channel, listed: 'no' })).toEqual({ listed: null })
+    expect(tiles[1].active).toBe(false)
+    expect([tiles[2].next, tiles[3].next, tiles[2].title]).toEqual([null, null, TILE_FILTER_LATER])
+    expect(channelTiles(channel, { loading: false, failed: true, totals: null }).map((t) => t.value)).toEqual(['—', '—', '—', '—'])
+  })
+  it('"Listing here" is a chip and counts as a filter', () => {
+    const on: BulkOpsQuery = { ...channel, listed: 'no' }
+    expect(filterChips(on)).toEqual([{ key: 'listed-here', words: 'Listing here: Not listed', remove: { listed: null } }])
+    expect(fieldFilterCount(on)).toBe(1)
+  })
+})
+

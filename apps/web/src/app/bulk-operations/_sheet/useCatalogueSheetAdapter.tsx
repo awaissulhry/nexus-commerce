@@ -57,9 +57,8 @@ import { FAMILY_VERBS_ELSEWHERE, FORMULA_HELD, SEND_NOTE_MS, SHARED_SCOPE_LABEL,
 import Link from '@/lib/workspaces/Link'
 import styles from './catalogueSheet.module.css'
 import { DEFAULT_VIEW_ID, OFFERED_COLUMN_KEYS, columnsToRead, defaultView, sameColumns, unreadHiddenColumns } from './catalogueViews'
-import type { SharedTotals } from '../_page/bulkOpsFiltersModel'
 import { useCatalogueSheet } from './useCatalogueSheet'
-import type { CatalogueRead } from './catalogueRead'
+import type { CatalogueRead, CatalogueTotals } from './catalogueRead'
 import { getBackendUrl } from '@/lib/backend-url'
 
 /** The views keep no page state here: the page's search, filters and page live in its address (contract C5). */
@@ -111,8 +110,8 @@ export interface CatalogueSheetAdapterProps {
 export interface CatalogueReadFacts {
   loading: boolean
   failed: boolean
-  /** Over every page of the current filters (the Shared product scope's counts). */
-  totals: SharedTotals | null
+  /** Over every page of the current filters (the scope's counts: `scope` says which). */
+  totals: CatalogueTotals | null
   /** The families on this page. */
   familiesOnPage: number
 }
