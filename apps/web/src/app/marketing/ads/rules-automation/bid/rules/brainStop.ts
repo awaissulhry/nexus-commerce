@@ -1,6 +1,8 @@
 /**
  * Bid page, Rules view — the Brain's "Stop the brain" and "Start again" (Owner 2026-10-12), pure and tested in Node.
  *
+ * This file only builds the bodies; ruleApi.ts `askBrainKill` sends them with a key through sendCommand.
+ *
  * Stop: POST /api/advertising/automation/brain/kill `{ op: 'kill', lever: 'bids', market }` — the brain's kill switch on its
  * `bids` lever for EVERY product of the market in view (All markets: no market, so every market). That is the narrowest
  * stop of the brain's bid writes there: one lever (its keyword bids), every product, one market. The door runs it at once on

@@ -6,7 +6,9 @@
  *                  reserves through reserveStockInTx and re-advertises the product in the SAME transaction (Stock W2-1;
  *                  before, the recascade ran after the commit, fire-and-forget, so a failed one left listings showing
  *                  the held units until the next movement or the 30-minute drift heal).
- *   releaseHold    releases through releaseReservationFromStockPage, then re-advertises the freed units.
+ *   releaseHold    releases through releaseReservationFromStockPage, whose release re-advertises the freed units once,
+ *                  after its commit (K3: stock-level.service `recascadeHeldProducts`, the one place for hold changes
+ *                  made outside these in-transaction recascades).
  *
  * Stock W2-1 — non-sellable holds (plan docs/fulfillment-redesign/stock/plan.md §4): QUARANTINE, DAMAGED and QC_HOLD
  * are hold reasons on the existing StockReservation (`reason` is a free string: no migration). The units stay on hand
@@ -18,7 +20,6 @@
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
-import { logger } from '../../utils/logger.js'
 import { lockProductStock } from '../stock-lock.js'
 import { afterRecascadeCommit, afterStockMovementCommit, ProtectedLocationError, recascadeProductInTx, type StockMovementTxResult } from '../stock-movement.service.js'
 import { releaseReservationFromStockPage, releaseReservationInTx, reserveStockInTx, writeOffHeldUnitsInTx, type ReserveStockArgs } from '../stock-level.service.js'
@@ -55,18 +56,6 @@ export class HoldRefusal extends Error {
   }
 }
 
-/** Re-advertise a product after a hold changed its available units. Fire-and-forget, as the routes did. */
-function recascadeAfterHold(productId: string, reservationId: string, actor: string, what: string) {
-  void (async () => {
-    try {
-      const { recascadeProduct } = await import('../stock-movement.service.js')
-      await recascadeProduct(productId, { reason: 'MANUAL_ADJUSTMENT', referenceType: 'RESERVATION', referenceId: reservationId, actor })
-    } catch (err) {
-      logger.warn(`[stock/${what}] recascade failed (non-fatal)`, { error: err instanceof Error ? err.message : String(err) })
-    }
-  })()
-}
-
 /** A non-sellable hold is placed at an own warehouse only: FBA and Shopify locations hold another system's number. */
 async function refuseUnlessOwnWarehouse(tx: Prisma.TransactionClient, locationId: string) {
   const location = await tx.stockLocation.findUnique({ where: { id: locationId }, select: { type: true } })
@@ -97,12 +86,7 @@ export async function placeHold(input: ReserveStockArgs & { actor: string }) {
 }
 
 export async function releaseHold(reservationId: string, opts: { actor: string }) {
-  const updated = await releaseReservationFromStockPage(reservationId, { actor: opts.actor })
-  void (async () => {
-    const sl = await prisma.stockLevel.findUnique({ where: { id: (updated as { stockLevelId: string }).stockLevelId }, select: { productId: true } }).catch(() => null)
-    if (sl?.productId) recascadeAfterHold(sl.productId, reservationId, opts.actor, 'release')
-  })()
-  return updated
+  return await releaseReservationFromStockPage(reservationId, { actor: opts.actor })
 }
 
 /** Lock the hold's product, then read the hold (a concurrent release or write-off may have settled it meanwhile). */
