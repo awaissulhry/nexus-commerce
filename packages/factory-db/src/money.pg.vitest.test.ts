@@ -780,7 +780,12 @@ describe('an order line with its price to follow (owr-s4-ov4c, A19)', () => {
       [a.tenantId, A.P1],
     )
     const id = randomUUID()
-    const seq = 900 + Math.floor(Math.random() * 90) * 10
+    // The order's next free place (a random one met an earlier copy's: 23505 on SalesOrderLine's place, end run 12-08 48180132220).
+    const [place] = await admin(
+      'SELECT COALESCE(MAX(seq), 0) + 10 AS seq FROM "SalesOrderLine" WHERE "tenantId" = $1::uuid AND "orderId" = (SELECT "orderId" FROM "SalesOrderLine" WHERE id = $2::uuid)',
+      [a.tenantId, source!.id],
+    )
+    const seq = Number(place!.seq)
     await as(office(), (client) =>
       client.$transaction(async (tx) => {
         if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], '${REASON}') AS ok`)
