@@ -611,9 +611,46 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     }
     const autoPo = await import('../auto-po.service.js')
     const run = await as(B, user.ownerB, () => autoPo.runAutoPoSweep({ triggeredBy: 'manual', dryRun: true }))
-    expect([run.eligibleCount, run.posCreated, run.totalUnitsCreated]).toEqual([2, 1, 5])
+    // Replenishment plan R5 (A6): the sweep recomputes first with the canonical inputs. The cap's hand-made CRITICAL
+    // row is replaced by its real numbers (B holds caps), so no PO comes from it; the pooled jacket is not recomputed
+    // (its lender restocks it), so its old row is still found and skipped.
+    expect([run.eligibleCount, run.posCreated, run.totalUnitsCreated]).toEqual([1, 0, 0])
     const [log] = await q<{ notes: string }>(`SELECT notes FROM "AutoPoRunLog" WHERE id = $1`, [run.runLogId])
+    expect(log.notes).toContain('recomputed')
     expect(log.notes).toContain('1 recommendation(s) skipped: the product sells from shared stock of Lender A, who restocks it (JACKET)')
+    const [cap] = await q<{ status: string }>(`SELECT status FROM "ReplenishmentRecommendation" WHERE "workspaceId" = $1 AND "productId" = $2 AND "reorderQuantity" = 5 AND urgency = 'CRITICAL'`, [B, id.bCap])
+    expect(cap?.status, 'the hand-made row is superseded by the recompute').not.toBe('ACTIVE')
+  })
+
+  it('12g. a filtered or what-if view stores nothing; only the canonical inputs write a stored suggestion (Replenishment A6)', async () => {
+    const rows = async () => (await q<{ id: string; qty: number; status: string }>(
+      `SELECT id, "reorderQuantity" AS qty, status FROM "ReplenishmentRecommendation" WHERE "workspaceId" = $1 ORDER BY id`, [A]))
+    const get = async (query: string) => {
+      const response = await app.inject({ method: 'GET', url: `/api/fulfillment/replenishment${query}`, headers: { 'x-test-business': 'A' } })
+      expect(response.statusCode, response.body.slice(0, 300)).toBe(200)
+      return response.json() as { suggestions: Array<{ sku: string; recommendationId: string | null }> }
+    }
+    await get('')
+    const before = await rows()
+    expect(before.length).toBeGreaterThan(0)
+    const whatIf = await get('?upliftPct=500&recBasis=period&channel=AMAZON&window=7')
+    expect(await rows(), 'a what-if view writes no row').toEqual(before)
+    const jacket = whatIf.suggestions.find((s) => s.sku === 'JACKET')
+    expect(jacket?.recommendationId, 'it still returns the stored ACTIVE id').toBe(before.find((r) => r.status === 'ACTIVE' && r.id === jacket?.recommendationId)?.id)
+    const { recomputeStoredRecommendations } = await import('../replenishment/suggestions.service.js')
+    const again = await as(A, null, () => recomputeStoredRecommendations())
+    expect(again.products).toBeGreaterThan(0)
+    expect(await rows(), 'a recompute with nothing changed writes nothing').toEqual(before)
+
+    // Replenishment A7: a dismissed suggestion stays dismissed on the next load and the next recompute.
+    const svc = await import('../replenishment-recommendation.service.js')
+    const active = before.find((r) => r.status === 'ACTIVE')!
+    await as(A, user.ownerA, () => svc.dismissRecommendation({ recommendationId: active.id, userId: null, reason: 'test' }))
+    await get('')
+    await as(A, null, () => recomputeStoredRecommendations())
+    const after = await rows()
+    expect(after.length, 'no new row comes back for the dismissed product').toBe(before.length)
+    expect(after.find((r) => r.id === active.id)?.status).toBe('DISMISSED')
   })
 
   describe('the ship-from: B ships a pool order from its own copy of the lender\'s warehouse address', () => {

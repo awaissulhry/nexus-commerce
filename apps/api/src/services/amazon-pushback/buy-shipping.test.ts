@@ -92,7 +92,7 @@ test('createShipment in dryRun returns a Purchased mock with base64 label', asyn
 })
 
 test('cancelBuyShippingShipment in dryRun returns ok=true', async () => {
-  const out = await cancelBuyShippingShipment('MOCK-SHIP-1')
+  const out = await cancelBuyShippingShipment('MOCK-SHIP-1', 'TEST-ORDER-1')
   assert(out.ok === true)
 })
 

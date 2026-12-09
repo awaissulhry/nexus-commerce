@@ -11,6 +11,11 @@ const rows = vi.hoisted(() => ({
   levels: [] as unknown[],
   inboundWhere: [] as unknown[],
   poWhere: [] as unknown[],
+  transit: [] as Array<{ destinationLocationId: string; productId: string; variationId: string | null; units: number }>,
+}))
+
+vi.mock('./stock/stock-transfer.service.js', () => ({
+  inTransitByDestination: vi.fn(async () => rows.transit),
 }))
 
 vi.mock('../db.js', () => ({
@@ -86,6 +91,7 @@ beforeEach(() => {
   rows.levels = []
   rows.inboundWhere = []
   rows.poWhere = []
+  rows.transit = []
 })
 
 describe('resolveAtp — inbound supply', () => {
@@ -221,5 +227,30 @@ describe('resolveAtp — on hand', () => {
     expect(atp.totalQuantity).toBe(15)
     expect(atp.mirrorAvailable).toBe(13)
     expect(atp.byLocation).toHaveLength(4)
+  })
+})
+
+describe('resolveAtp — stock transfers in transit (Replenishment plan B8)', () => {
+  it('counts shipped, unreceived transfer units as incoming per destination, never as on hand', async () => {
+    const without = await atpOf()
+    rows.transit = [
+      { destinationLocationId: 'wh-b', productId: P.id, variationId: null, units: 6 },
+      { destinationLocationId: 'wh-c', productId: P.id, variationId: null, units: 4 },
+      { destinationLocationId: 'wh-b', productId: 'other', variationId: null, units: 50 },
+    ]
+    const atp = await atpOf()
+    expect(atp.transferInTransit).toBe(10)
+    expect(atp.transfersInTransit).toEqual([
+      { destinationLocationId: 'wh-b', units: 6 },
+      { destinationLocationId: 'wh-c', units: 4 },
+    ])
+    expect(atp.inboundWithinLeadTime).toBe(without.inboundWithinLeadTime + 10)
+    expect(atp.totalOpenInbound).toBe(without.totalOpenInbound + 10)
+    expect([atp.totalQuantity, atp.totalAvailable], 'on hand and available stay as they are').toEqual([without.totalQuantity, without.totalAvailable])
+  })
+
+  it('no transfer → zero and an empty list', async () => {
+    const atp = await atpOf()
+    expect([atp.transferInTransit, atp.transfersInTransit]).toEqual([0, []])
   })
 })

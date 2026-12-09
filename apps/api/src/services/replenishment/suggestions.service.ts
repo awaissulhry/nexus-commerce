@@ -18,6 +18,7 @@ import { loadLatestRowsForCohort, compareRecommendations as compareFbaRestock, D
 import { amazonMarketplaceId } from '../categories/marketplace-ids.js'
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../stock-pool/pool-demand.js'
 import prisma from '../../db.js'
+import { bulkPersistRecommendationsIfChanged } from '../replenishment-recommendation.service.js'
 import { logger } from '../../utils/logger.js'
 
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -1047,4 +1048,38 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
 
 
   return { suggestions, recommendationInputs, containerFill, pooledHere }
+}
+
+/**
+ * Replenishment plan R5 (PR A6). The ONE set of inputs that may write a stored
+ * recommendation: all channels and markets, the forecast basis, no uplift, a
+ * 30-day window. Auto-PO, ads stock risk, the automation rules and Claude's
+ * tools all read the stored rows, so a viewer's filter or what-if (a +500 %
+ * uplift, "Amazon DE only") must never become one.
+ */
+export const CANONICAL_SUGGESTION_PARAMS: Readonly<ReplenishmentSuggestionParams> = Object.freeze({
+  window: 30,
+  recBasis: 'forecast',
+  upliftPct: 0,
+  channelFilter: null,
+  marketplaceFilter: null,
+})
+
+/** True when a request's inputs are exactly the canonical ones. */
+export function isCanonicalSuggestionParams(p: ReplenishmentSuggestionParams): boolean {
+  const c = CANONICAL_SUGGESTION_PARAMS
+  return p.window === c.window && p.recBasis === c.recBasis && p.upliftPct === c.upliftPct
+    && p.channelFilter == null && p.marketplaceFilter == null
+}
+
+/**
+ * Recompute every suggestion with the canonical inputs and store the changed
+ * ones. Run by the nightly cron (jobs/replenishment-recompute.job.ts) and by
+ * the auto-PO sweep before it orders, so the robot never orders from stale or
+ * viewer-made numbers.
+ */
+export async function recomputeStoredRecommendations(): Promise<{ products: number; stored: number }> {
+  const { recommendationInputs } = await computeReplenishmentSuggestions({ ...CANONICAL_SUGGESTION_PARAMS })
+  const ids = await bulkPersistRecommendationsIfChanged(recommendationInputs)
+  return { products: recommendationInputs.length, stored: ids.size }
 }

@@ -125,13 +125,15 @@ export async function createParcel(
 export async function voidParcel(
   creds: SendcloudCredentials,
   parcelId: number,
-): Promise<{ ok: true; status: string } | { ok: false; reason: string }> {
+): Promise<{ ok: true; status: string } | { ok: false; reason: string; httpStatus: number }> {
   if (!isReal()) {
     return { ok: true, status: 'Cancelled (mock)' }
   }
+  // T12 — a void that hangs is an unknown outcome (the caller keeps the label); it never waits forever.
   const res = await fetch(`${baseUrl()}/parcels/${parcelId}/cancel`, {
     method: 'POST',
     headers: { Authorization: authHeader(creds) },
+    signal: AbortSignal.timeout(20_000),
   })
   const text = await res.text()
   let body: any = null
@@ -141,7 +143,7 @@ export async function voidParcel(
     /* */
   }
   if (!res.ok) {
-    return { ok: false, reason: body?.error?.message ?? `HTTP ${res.status}` }
+    return { ok: false, reason: body?.error?.message ?? `HTTP ${res.status}`, httpStatus: res.status }
   }
   return { ok: true, status: body?.status?.message ?? 'Cancelled' }
 }

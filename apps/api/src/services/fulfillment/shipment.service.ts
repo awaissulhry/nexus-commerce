@@ -744,91 +744,155 @@ export async function setShipmentService(id: string, body: { carrierCode?: strin
   })())
 }
 
-/** POST /fulfillment/shipments/:id/void-label — cancels the Sendcloud parcel, back to PACKED or DRAFT. */
-export async function voidShipmentLabel(id: string, log: RouteLog): Promise<RouteAnswer> {
+/**
+ * Outbound T12 (G17, N6) — POST /fulfillment/shipments/:id/void-label: voids the label on the carrier and account that
+ * printed it, then the shipment goes back to PACKED (it has a weight) or DRAFT through the state table (T1).
+ *
+ *   - SENDCLOUD: cancels the parcel with the Sendcloud account of the shipment's warehouse (the one print-label used).
+ *   - AMAZON_BUY_SHIPPING: Merchant Fulfillment cancelShipment with `carrierShipmentId`, on the seller account of the
+ *     order (as createShipment), through the channel gateway. A label bought before T11 has no `carrierShipmentId`:
+ *     409 VOID_IN_SELLER_CENTRAL — never a guess.
+ *   - MANUAL: no carrier call; the label and tracking fields are cleared.
+ *
+ * Only a LABEL_PRINTED shipment (not shipped) can be voided (409 otherwise). A carrier refusal → 502 CARRIER_REFUSED
+ * with the carrier's reason and nothing changed. No answer / timeout → 502 VOID_STATE_UNKNOWN, the label is KEPT
+ * ("check the carrier"). The audit row names the signed-in user; without one, 403 and nothing happens.
+ */
+export async function voidShipmentLabel(
+  id: string,
+  log: RouteLog,
+  actor: { userId: string | null | undefined },
+  options: { bulk?: boolean } = {},
+): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   return answered(await (async () => {
-    const shipment = await prisma.shipment.findUnique({ where: { id } })
+    const userId = actor.userId
+    if (!userId) return reply.code(403).send({ error: 'A signed-in user is required to void a label.', code: 'forbidden' })
+    const shipment = await prisma.shipment.findUnique({ where: { id }, include: { order: { select: { channel: true, channelOrderId: true } } } })
     if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
-    if (!['LABEL_PRINTED'].includes(shipment.status)) {
-      return reply.code(400).send({
-        error: `Cannot void from status ${shipment.status}. Only LABEL_PRINTED labels can be voided.`,
-      })
+    const to = shipment.weightGrams ? 'PACKED' : 'DRAFT'
+    if (shipment.status !== 'LABEL_PRINTED') {
+      return reply.code(409).send(shipmentStateRefusal(shipment.status, to, `Cannot void from status ${shipment.status}. Only LABEL_PRINTED labels can be voided.`))
     }
-    if (!shipment.sendcloudParcelId) {
-      return reply.code(400).send({ error: 'No Sendcloud parcel to void.' })
+    const carrier = shipment.carrierCode ?? 'SENDCLOUD'
+    const { auditLogService } = await import('../audit-log.service.js')
+    const bulk = options.bulk ? { bulk: true } : {}
+    const labelBefore = {
+      status: 'LABEL_PRINTED',
+      carrierCode: carrier,
+      sendcloudParcelId: shipment.sendcloudParcelId,
+      carrierShipmentId: shipment.carrierShipmentId,
+      trackingNumber: shipment.trackingNumber,
     }
 
-    const sendcloud = await import('../sendcloud/index.js')
-    let creds
-    try {
-      creds = await sendcloud.resolveCredentials()
-    } catch (e: any) {
-      if (e instanceof sendcloud.SendcloudError) {
-        return reply.code(e.status).send({ error: e.message, code: e.code })
+    // The carrier's answer: refused (nothing changed anywhere) or unknown (the label is kept).
+    const refused = (reason: string) => {
+      void auditLogService.write({ entityType: 'Shipment', entityId: id, action: 'void-label-failed', userId, metadata: { carrier, reason, ...bulk } })
+      return reply.code(502).send({ error: `${carrierName(carrier)} refused: ${reason}`, code: 'CARRIER_REFUSED', carrier, reason })
+    }
+    const unknown = (reason: string) => {
+      log.warn({ shipmentId: id, carrier, reason }, '[void-label] carrier did not answer; label kept')
+      void auditLogService.write({ entityType: 'Shipment', entityId: id, action: 'void-label-unknown', userId, metadata: { carrier, reason: reason.slice(0, 300), ...bulk } })
+      return reply.code(502).send({
+        error: `${carrierName(carrier)} did not answer, so it is unknown whether the label was voided. The label is kept: check it with the carrier before voiding again.`,
+        code: 'VOID_STATE_UNKNOWN',
+        carrier,
+      })
+    }
+
+    if (carrier === 'SENDCLOUD') {
+      if (!shipment.sendcloudParcelId) {
+        return reply.code(409).send({ error: 'No Sendcloud parcel to void: void it in the Sendcloud panel.', code: 'NO_CARRIER_LABEL' })
       }
-      throw e
+      const sendcloud = await import('../sendcloud/index.js')
+      let creds
+      try {
+        creds = await sendcloud.resolveCredentials(shipment.warehouseId)
+      } catch (e: any) {
+        if (e instanceof sendcloud.SendcloudError) return reply.code(e.status).send({ error: e.message, code: e.code })
+        throw e
+      }
+      let result: Awaited<ReturnType<typeof sendcloud.voidParcel>>
+      try {
+        result = await sendcloud.voidParcel(creds, Number(shipment.sendcloudParcelId))
+      } catch (e: any) {
+        return unknown(e?.message ?? String(e))
+      }
+      if (result.ok === false) {
+        const failure = result as { ok: false; reason: string; httpStatus?: number }
+        // A 4xx is Sendcloud's own no; a 5xx says nothing about whether the parcel was cancelled.
+        if (typeof failure.httpStatus === 'number' && failure.httpStatus >= 500) return unknown(failure.reason)
+        return refused(failure.reason)
+      }
+    } else if (carrier === 'AMAZON_BUY_SHIPPING') {
+      if (!shipment.carrierShipmentId) {
+        return reply.code(409).send({
+          error: 'This Buy Shipping label was bought before Nexus kept Amazon\'s shipment id, so Nexus cannot void it. Void it in Seller Central › Manage Orders.',
+          code: 'VOID_IN_SELLER_CENTRAL',
+        })
+      }
+      const amazonOrderId = shipment.order?.channel === 'AMAZON' ? shipment.order.channelOrderId : null
+      if (!amazonOrderId) {
+        return reply.code(409).send({ error: 'The shipment\'s order is not an Amazon order: void it in Seller Central.', code: 'VOID_IN_SELLER_CENTRAL' })
+      }
+      const buyShipping = await import('../amazon-pushback/buy-shipping.js')
+      const result = await buyShipping.cancelBuyShippingShipment(shipment.carrierShipmentId, amazonOrderId)
+      if (result.ok === false) {
+        const failure = result as { ok: false; reason: string; definite: boolean }
+        return failure.definite ? refused(failure.reason) : unknown(failure.reason)
+      }
     }
+    // MANUAL: no carrier holds a label; only the local fields go.
 
-    const result = await sendcloud.voidParcel(creds, Number(shipment.sendcloudParcelId))
-    if (result.ok === false) {
-      const reason = (result as { ok: false; reason: string }).reason
-      // Audit the failed attempt — operator may want to see the
-      // history of "we tried to void, Sendcloud said no".
-      const { auditLogService } = await import('../audit-log.service.js')
-      void auditLogService.write({
-        entityType: 'Shipment',
-        entityId: id,
-        action: 'void-label-failed',
-        metadata: { reason },
-      })
-      return reply.code(502).send({ error: `Sendcloud refused: ${reason}` })
-    }
-
-    // Reset shipment for a fresh print. Keep the order link, items,
-    // weight + dimensions; clear the parcel-specific fields.
+    // Reset the shipment for a fresh print: keep the order link, items, weight + dimensions; clear the label's fields.
+    // Guarded by the label read above, so a label printed meanwhile is never wiped.
     const moved = await moveShipment({
       id,
       from: shipment.status,
-      to: shipment.weightGrams ? 'PACKED' : 'DRAFT',
-      where: { sendcloudParcelId: shipment.sendcloudParcelId },
+      to,
+      where: { sendcloudParcelId: shipment.sendcloudParcelId, carrierShipmentId: shipment.carrierShipmentId },
       data: {
         sendcloudParcelId: null,
+        carrierShipmentId: null,
         trackingNumber: null,
         trackingUrl: null,
+        trackingCarrier: null,
         labelUrl: null,
         labelPrintedAt: null,
         serviceCode: null,
         serviceName: null,
-        // T3 — the voided parcel's cost estimate goes with it.
+        // T3 — the voided label's cost goes with it.
         costCents: null,
         costSource: null,
+        labelAttemptId: null,
+        labelAttemptAt: null,
         version: { increment: 1 },
       },
     })
     if (!moved.ok) {
-      log.warn({ shipmentId: id, refusal: moved.refusal }, '[void-label] parcel voided at Sendcloud but the shipment moved meanwhile')
+      log.warn({ shipmentId: id, carrier, refusal: moved.refusal }, '[void-label] label voided at the carrier but the shipment moved meanwhile')
       return reply.code(409).send(moved.refusal)
     }
     const updated = moved.row
 
     const { publishOutboundEvent } = await import('../outbound-events.service.js')
     publishOutboundEvent({ type: 'shipment.updated', shipmentId: id, status: updated.status, ts: Date.now() })
-    const { auditLogService } = await import('../audit-log.service.js')
     void auditLogService.write({
       entityType: 'Shipment',
       entityId: id,
       action: 'void-label',
-      before: {
-        status: 'LABEL_PRINTED',
-        sendcloudParcelId: shipment.sendcloudParcelId,
-        trackingNumber: shipment.trackingNumber,
-      },
+      userId,
+      before: labelBefore,
       after: { status: updated.status },
+      ...(options.bulk ? { metadata: bulk } : {}),
     })
 
     return updated
   })())
+}
+
+function carrierName(carrier: string): string {
+  return carrier === 'AMAZON_BUY_SHIPPING' ? 'Amazon Buy Shipping' : carrier === 'SENDCLOUD' ? 'Sendcloud' : carrier
 }
 
 /** POST /fulfillment/shipments/bulk-create — one shipment per order, by the routing and shipping rules. */

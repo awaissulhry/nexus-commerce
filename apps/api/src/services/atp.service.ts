@@ -48,6 +48,13 @@
  *     draftOnOrder and never counted (a draft may never be sent).
  *     PO date = supplierConfirmedDeliveryDate ?? expectedDeliveryDate; null
  *     counts as within the lead time (the same rule as inbound).
+ *   - stock transfers in transit (Replenishment plan B8): units shipped from
+ *     one of our warehouses to another and not yet received
+ *     (inTransitByDestination, stock/stock-transfer.service.ts). They already
+ *     left the source's StockLevel, so they are in no on-hand number: they
+ *     count as incoming within the lead time, never as on hand or available.
+ *     Destinations are WAREHOUSE only; FBA-bound units go through Send to FBA
+ *     and count as fbaInbound. A transfer never changes the product's supply.
  *
  * Lead-time resolution precedence:
  *   1. SupplierProduct.leadTimeDaysOverride
@@ -64,6 +71,7 @@
 import prisma from '../db.js'
 import type { InboundStatus } from '@prisma/client'
 import type { AtpLocationRow } from './atp-channel.service.js'
+import { inTransitByDestination } from './stock/stock-transfer.service.js'
 
 export const DEFAULT_LEAD_TIME_DAYS = 14
 
@@ -115,6 +123,11 @@ export interface ProductAtp {
   inboundWithinLeadTime: number
   totalOpenInbound: number
   openShipments: OpenInboundShipmentRef[]
+
+  // Stock transfers between our warehouses, shipped and not yet received
+  // (plan B8). Included in inboundWithinLeadTime and totalOpenInbound.
+  transferInTransit: number
+  transfersInTransit: Array<{ destinationLocationId: string; units: number }>
 
   // Amazon FBA inbound (shipped + receiving), see the file header.
   fbaInbound: number
@@ -308,6 +321,15 @@ export async function resolveAtp(
     inboundBySku.set(item.sku, arr)
   }
 
+  // ── Stock transfers in transit (plan B8) ────────────────────────
+  const transitByProduct = new Map<string, Map<string, number>>()
+  for (const row of await inTransitByDestination(prisma, { productIds })) {
+    if (row.units <= 0) continue
+    const byDestination = transitByProduct.get(row.productId) ?? new Map<string, number>()
+    byDestination.set(row.destinationLocationId, (byDestination.get(row.destinationLocationId) ?? 0) + row.units)
+    transitByProduct.set(row.productId, byDestination)
+  }
+
   // ── Open purchase orders ───────────────────────────────────────
   const poItems = await prisma.purchaseOrderItem.findMany({
     where: {
@@ -432,6 +454,14 @@ export async function resolveAtp(
       })
     }
 
+    const transit = transitByProduct.get(p.id)
+    const transfersInTransit = transit
+      ? [...transit.entries()].map(([destinationLocationId, units]) => ({ destinationLocationId, units }))
+      : []
+    const transferInTransit = transfersInTransit.reduce((sum, t) => sum + t.units, 0)
+    inboundWithinLeadTime += transferInTransit
+    totalOpenInbound += transferInTransit
+
     const fba = fbaByProduct.get(p.id)
     const fbaInbound = fba ? Math.max(0, ...fba.byMarketplace.values()) : 0
 
@@ -479,6 +509,8 @@ export async function resolveAtp(
       inboundWithinLeadTime,
       totalOpenInbound,
       openShipments,
+      transferInTransit,
+      transfersInTransit,
       fbaInbound,
       fbaInboundStale: fba?.stale ?? false,
       onOrderWithinLeadTime,
