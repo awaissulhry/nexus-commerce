@@ -10789,6 +10789,13 @@ model Shipment {
   notes   String?
   version Int     @default(1)
 
+  // Outbound K4 (G5) — set on a split child: the root shipment of its parcel set. An order has at most one ROOT
+  // shipment (null here) that is not CANCELLED and not deleted: partial unique index "Shipment_one_root_per_order"
+  // (SQL only, migration 20261209k_shipment_one_root).
+  splitFromShipmentId String?
+  splitFrom           Shipment?  @relation("ShipmentSplit", fields: [splitFromShipmentId], references: [id], onDelete: SetNull)
+  splitChildren       Shipment[] @relation("ShipmentSplit")
+
   warehouse Warehouse?     @relation(fields: [warehouseId], references: [id])
   items     ShipmentItem[]
 
@@ -10809,6 +10816,7 @@ model Shipment {
   @@index([carrierCode])
   @@index([trackingNumber])
   @@index([createdAt])
+  @@index([splitFromShipmentId])
   @@index([status, deletedAt])
   @@index([workspaceId])
 }
