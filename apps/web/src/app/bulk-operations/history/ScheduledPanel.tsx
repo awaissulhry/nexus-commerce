@@ -12,6 +12,7 @@
 import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { CalendarClock, Info, Pause, Play, Search, Trash2 } from 'lucide-react'
 import { Banner, EmptyState, useActionConfirm, useToast } from '@/design-system/components'
+import type { ActionImpact } from '@/design-system/grid'
 import {
   GridCard, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry, type GridApi,
 } from '@/design-system/grid'
@@ -28,6 +29,20 @@ export interface ScheduledPanelProps {
   schedules: ListState<ScheduleRow>
   /** Open a run under Runs (a schedule's last run). */
   onOpenRun: (jobId: string) => void
+}
+
+/**
+ * What Delete asks (the DS confirm's impact) for these schedules. A deleted schedule is gone for good from this page
+ * (there is no form to make one); Claude or the API can schedule it again, without its run count: a lossy reversal,
+ * so the confirm asks for a tick as well as the click. Without a reversal the DS confirm refuses and holds Delete.
+ */
+export function scheduleDeleteImpact(rows: readonly ScheduleRow[]): ActionImpact {
+  const q = scheduleDeleteQuestion(rows)
+  return {
+    level: 'confirm', title: q.title, reach: 'local-destructive', consequences: [q.body], confirmLabel: q.confirmLabel,
+    reversal: { verb: 'Schedule it again through Claude or the API', fidelity: 'lossy' },
+    acknowledge: rows.length === 1 ? 'I understand this schedule stops for good' : 'I understand these schedules stop for good',
+  }
 }
 
 export default function ScheduledPanel({ schedules, onOpenRun }: ScheduledPanelProps) {
@@ -58,8 +73,7 @@ export default function ScheduledPanel({ schedules, onOpenRun }: ScheduledPanelP
 
   const remove = useCallback(async (rows: readonly ScheduleRow[]) => {
     if (rows.length === 0) return
-    const q = scheduleDeleteQuestion(rows)
-    const ok = await confirm.ask({ level: 'confirm', title: q.title, reach: 'local-destructive', consequences: [q.body], confirmLabel: q.confirmLabel })
+    const ok = await confirm.ask(scheduleDeleteImpact(rows))
     if (!ok) return
     setBusy(new Set(rows.map((r) => r.id)))
     const { done, failed } = await deleteSchedules(rows.map((r) => r.id))
