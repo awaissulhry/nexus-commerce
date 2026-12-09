@@ -125,6 +125,25 @@ describe.skipIf(!concurrentDatabaseUrl())('eBay mixed own and pool stock on real
     await database?.close()
   }, 60_000)
 
+  // Outbound K6 — the flag-on twin: with NEXUS_EBAY_HOLD_AT_IMPORT a mixed order holds its own product in its warehouse
+  // and its pooled product in the lender's (door 2), takes nothing at import; eBay's shipped read takes both once.
+  it('K6: with NEXUS_EBAY_HOLD_AT_IMPORT a mixed order holds own and pooled stock; eBay\'s shipped read takes both once', async () => {
+    vi.stubEnv('NEXUS_EBAY_HOLD_AT_IMPORT', '1')
+    try {
+      const f = await fixture()
+      const order = payload(`K6-POOL-${randomUUID()}`, [f.x, f.ay])
+      await (await writer(f.a, f.accountA, order)).done
+      const effectsOf = async () => (await q<{ e: string }>(`SELECT i."ebayMetadata"->>'stockEffect' AS e FROM "OrderItem" i JOIN "Order" o ON o.id=i."orderId" WHERE o."channelOrderId"=$1 ORDER BY i."externalLineItemId"`, [order.orderId])).map(r => r.e)
+      expect(await effectsOf()).toEqual(['held', 'pool_held'])
+      expect((await levels([f.x, f.y])).map(r => [r.productId, r.quantity, r.reserved])).toEqual([[f.x, 10, 1], [f.y, 10, 1]].sort((m, n) => String(m[0]).localeCompare(String(n[0]))))
+      expect(await q(`SELECT 1 FROM "StockMovement" WHERE "orderId" IN (SELECT id FROM "Order" WHERE "channelOrderId"=$1) AND change <> 0`, [order.orderId])).toHaveLength(0)
+      const shipped = { ...order, orderFulfillmentStatus: 'FULFILLED', lineItems: order.lineItems.map(l => ({ ...l, lineItemFulfillmentStatus: 'FULFILLED' })) }
+      await (await writer(f.a, f.accountA, shipped as never)).done
+      await (await writer(f.a, f.accountA, shipped as never)).done
+      expect((await levels([f.x, f.y])).map(r => [r.productId, r.quantity, r.reserved])).toEqual([[f.x, 9, 0], [f.y, 9, 0]].sort((m, n) => String(m[0]).localeCompare(String(n[0]))))
+    } finally { vi.unstubAllEnvs() }
+  })
+
   it('commits both mixed orders during reciprocal lending without a Product lock cycle', async () => {
     const f = await fixture()
     const holderX = await database.pool.connect(), holderY = await database.pool.connect()
