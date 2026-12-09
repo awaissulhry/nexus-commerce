@@ -1401,7 +1401,13 @@
    restyles the host alone. */
 @property --nds-grid-sheet-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
 /* The sheet's floor is a variable (Bulk operations PAGE-2c): 360 px unless a page with a tall head on a phone sets more. */
-.nds-grid-sheet { display: flex; flex-direction: column; height: calc(100dvh - var(--nds-grid-sheet-top, 0px) - var(--nds-grid-sheet-gutter, 8px)); min-height: var(--nds-grid-sheet-min, 360px); }
+/* Docking (Bulk operations PAGE-2d, Owner D16, 2026-12-09): a page whose content scrolls ABOVE its sheet and whose header
+   stays pinned sets --nds-grid-sheet-dock on its own wrapper (inherited) to the pinned header's bottom, measured. The box
+   is then exactly the viewport below that header, with no gutter: scrolled down to it, its toolbar and column headers sit
+   under the header and its rows fill the rest. Unset (every other sheet), the height is today's: viewport − own top −
+   gutter. Deliberately NOT registered with @property: a registered <length> always has a value (its initial 0px), so the
+   fallback below would never apply. */
+.nds-grid-sheet { display: flex; flex-direction: column; height: calc(100dvh - var(--nds-grid-sheet-dock, calc(var(--nds-grid-sheet-top, 0px) + var(--nds-grid-sheet-gutter, 8px)))); min-height: var(--nds-grid-sheet-min, 360px); }
 /* 36px, not the base 40 — SCOPED to the sheet on purpose. The 4px is a layout-v2 budget line, and
    layout v2 is this host; the GridCard pages have no such budget and no reason to inherit a
    tighter footer from it. This is the opposite call to the 16px inset above, and for the opposite

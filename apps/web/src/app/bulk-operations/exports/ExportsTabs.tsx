@@ -5,9 +5,10 @@
  * (crumbs "Products › Bulk operations › Exports", the title, the subtitle and the header's actions: how fresh the list
  * is, Refresh now, New export), then DS Tabs Recent · Scheduled (`?tab=scheduled` keeps the tab in the address).
  *
- * Recent is the list of files (ExportsClient). Scheduled keeps today's panel until EXP-2 rebuilds it on the design
- * system. Everything here needs the Export right (`products.export`): without it the page says so and New export is
- * held with the reason. Money columns follow people's rights on the server (making and downloading a file).
+ * Recent is the list of files (ExportsClient); Scheduled the schedules (ScheduledExports, EXP-2), with "New export" and
+ * "New scheduled export" in the header (board Exports-scheduled). Everything here needs the Export right
+ * (`products.export`): without it the page says so and the buttons are held with the reason. Money columns follow
+ * people's rights on the server (making, sending and downloading a file).
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -18,9 +19,9 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { usePathname, useRouter } from '@/lib/workspaces/navigation'
 import { BulkOperationsFrame } from '../_shell/BulkOperationsFrame'
 import ExportsClient from './ExportsClient'
-import ScheduledExportsPanel from './ScheduledExportsPanel'
+import ScheduledExports from './ScheduledExports'
 import { NewExportModal } from './NewExportModal'
-import { downloadExport, useExportJobs, useScheduledCount } from './exportsApi'
+import { downloadExport, useExportJobs, useSchedules } from './exportsApi'
 import {
   EXPORT_RIGHT_HELD, FINANCIALS_VIEW, PRODUCTS_EXPORT, downloadHeld, freshnessOf, startResultWords, tabOf, type ExportJobRow, type ExportTab,
 } from './exportsModel'
@@ -50,10 +51,11 @@ function ExportsPage() {
   const mayExport = can(PRODUCTS_EXPORT)
 
   const [tab, setTab] = useState<ExportTab>(() => tabOf(params.get('tab')))
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<'export' | 'schedule' | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const jobs = useExportJobs(mayExport)
-  const scheduledCount = useScheduledCount(mayExport)
+  const schedules = useSchedules(mayExport)
+  const scheduledCount = schedules.rows ? schedules.rows.length : null
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), TICK_MS)
@@ -70,11 +72,18 @@ function ExportsPage() {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
   }, [params, pathname, router])
 
-  const openNew = useCallback(() => setCreating(true), [])
+  const openNew = useCallback(() => setCreating('export'), [])
+  const openNewSchedule = useCallback(() => setCreating('schedule'), [])
   const newHeld = mayExport ? undefined : EXPORT_RIGHT_HELD
 
+  const saved = useCallback(async (name: string) => {
+    setCreating(null)
+    toast(`“${name}” saved. It runs when it is next due; each file shows under Recent.`, 'success')
+    await schedules.refresh()
+  }, [toast, schedules])
+
   const done = useCallback(async (job: ExportJobRow) => {
-    setCreating(false)
+    setCreating(null)
     const { words, tone } = startResultWords(job)
     toast(words, tone)
     if (job.status === 'COMPLETED' && !downloadHeld(job)) {
@@ -84,7 +93,8 @@ function ExportsPage() {
     await jobs.refresh()
   }, [toast, jobs])
 
-  const pill = freshnessOf({ lastFetchedAt: jobs.lastFetchedAt, error: !!jobs.error, loading: jobs.loading }, now)
+  const list = tab === 'recent' ? jobs : schedules
+  const pill = freshnessOf({ lastFetchedAt: list.lastFetchedAt, error: !!list.error, loading: list.loading }, now)
   const actions = tab === 'recent' ? (
     <div className={s.headerActions}>
       {mayExport && <Pill tone={pill.tone} dot size="md">{pill.words}</Pill>}
@@ -97,7 +107,15 @@ function ExportsPage() {
         <Plus size={13} aria-hidden /> New export
       </Button>
     </div>
-  ) : undefined
+  ) : (
+    <div className={s.headerActions}>
+      {mayExport && <Pill tone={pill.tone} dot size="md">{pill.words}</Pill>}
+      <Button size="sm" onClick={openNew} heldReason={newHeld}>New export</Button>
+      <Button size="sm" variant="primary" onClick={openNewSchedule} heldReason={newHeld}>
+        <Plus size={13} aria-hidden /> New scheduled export
+      </Button>
+    </div>
+  )
 
   return (
     <BulkOperationsFrame title="Exports" subtitle="Files of products, listings and stock" actions={actions}>
@@ -119,11 +137,12 @@ function ExportsPage() {
           ) : tab === 'recent' ? (
             <ExportsClient jobs={jobs} deleteHeld={null} onNew={openNew} newHeld={newHeld} />
           ) : (
-            <ScheduledExportsPanel />
+            <ScheduledExports schedules={schedules} onNew={openNewSchedule} />
           )}
         </div>
       </div>
-      {creating && <NewExportModal onClose={() => setCreating(false)} sees={sees} onDone={(job) => void done(job)} />}
+      {creating === 'export' && <NewExportModal kind="export" onClose={() => setCreating(null)} sees={sees} onDone={(job) => void done(job)} />}
+      {creating === 'schedule' && <NewExportModal kind="schedule" onClose={() => setCreating(null)} sees={sees} onSaved={(name) => void saved(name)} />}
     </BulkOperationsFrame>
   )
 }

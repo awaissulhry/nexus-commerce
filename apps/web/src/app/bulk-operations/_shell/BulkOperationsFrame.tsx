@@ -9,10 +9,13 @@
  *
  *   <BulkOperationsFrame title="History" subtitle="Bulk runs, sheet edits and what is scheduled" actions={…}>…</BulkOperationsFrame>
  *
- * `kind`: `page` (History, Exports, Automation: the boards' 26 px top) or `sheet` (the bulk sheet: 24 px top, and the
- * content is a column that fills the height, for a sheet that scrolls inside its box).
+ * `kind`: `page` (History, Exports, Automation: the boards' 26 px top) or `sheet` (the bulk sheet: the band stays pinned at
+ * the top while the page scrolls, and the sheet docks under it — Owner D16, 12-09: the page's head (tiles, filters) scrolls
+ * away, and once the sheet's toolbar meets the band both stay in view and the sheet has the whole height below the band).
+ * The dock is measured: the band's bottom inside the app's scroll container (`main`), stamped as the DS's
+ * `--nds-grid-sheet-dock` on the sheet's slot, so the DS sheet is exactly the viewport below the band.
  */
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 // The address WITH its /w/<business> prefix: the panel's native links must keep the business when copied or opened in a
 // new tab (as the Reviews and Settings shells). Everything else uses @/lib/workspaces/*.
 import { usePathname as useAddressPathname } from 'next/navigation'
@@ -37,13 +40,37 @@ export interface BulkOperationsFrameProps {
   children?: ReactNode
 }
 
+/**
+ * The pinned band's bottom, from the top of the viewport: the top of the app's scroll container (under the top bar) plus
+ * the band's height. Measured again whenever the band, the scroll container or the window changes size. `null` until
+ * measured (the DS sheet then keeps its own height).
+ */
+function useDock(band: { current: HTMLElement | null }, enabled: boolean): number | null {
+  const [dock, setDock] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const element = band.current
+    const scroller = element?.closest('main')
+    if (!enabled || !element || !scroller) return
+    const measure = () => setDock(Math.round(scroller.getBoundingClientRect().top + element.getBoundingClientRect().height))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    observer.observe(scroller)
+    window.addEventListener('resize', measure)
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
+  }, [band, enabled])
+  return dock
+}
+
 export function BulkOperationsFrame({ title, subtitle, actions, kind = 'page', children }: BulkOperationsFrameProps) {
   const address = useAddressPathname() ?? BULK_OPERATIONS_ROOT
   const path = withoutWorkspace(address)
   const router = useRouter()
   const { status, has } = useAuth()
   const root = useRef<HTMLDivElement>(null)
+  const band = useRef<HTMLDivElement>(null)
   const [chrome, setChrome] = useState<WorkspaceSubheaderProps['chrome']>()
+  const dock = useDock(band, kind === 'sheet')
 
   useEffect(() => {
     setChrome({
@@ -59,8 +86,7 @@ export function BulkOperationsFrame({ title, subtitle, actions, kind = 'page', c
     router.push(destination.href)
   }
 
-  return (
-    <div ref={root} className={styles.frame} data-bo-frame="">
+  const subheader = (
       <WorkspaceSubheader
         chrome={chrome}
         navigationLabel="Bulk operations navigation"
@@ -77,7 +103,12 @@ export function BulkOperationsFrame({ title, subtitle, actions, kind = 'page', c
           />
         }
       />
-      <div className={kind === 'sheet' ? styles.sheet : styles.content}>{children}</div>
+  )
+  return (
+    <div ref={root} className={styles.frame} data-bo-frame="">
+      {kind === 'sheet' ? <div ref={band} className={styles.pinnedBand}>{subheader}</div> : subheader}
+      <div className={kind === 'sheet' ? styles.sheet : styles.content}
+        style={kind === 'sheet' && dock !== null ? { ['--nds-grid-sheet-dock' as string]: `${dock}px` } as CSSProperties : undefined}>{children}</div>
     </div>
   )
 }

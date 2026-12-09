@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { downloadName, type ExportJobRow } from './exportsModel'
+import type { ScheduleRow } from './scheduledModel'
 
 const LIST_LIMIT = 200
 
@@ -70,25 +71,108 @@ export function useExportJobs(enabled: boolean): ExportJobsState {
   return { rows, error, loading, lastFetchedAt, refresh, everyMinutes, setEveryMinutes }
 }
 
-/** How many scheduled exports there are, for the Scheduled tab's count (null = not known: no pill, never a false 0). */
-export function useScheduledCount(enabled: boolean): number | null {
-  const [count, setCount] = useState<number | null>(null)
-  useEffect(() => {
+export interface SchedulesState {
+  rows: ScheduleRow[] | null
+  error: string | null
+  loading: boolean
+  lastFetchedAt: number | null
+  refresh: () => Promise<void>
+}
+
+/** The scheduled exports (EXP-2). A failed read keeps the last good list and says so; the tab count is null until read. */
+export function useSchedules(enabled: boolean): SchedulesState {
+  const [rows, setRows] = useState<ScheduleRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null)
+  const live = useRef(true)
+
+  const refresh = useCallback(async () => {
     if (!enabled) return
-    let live = true
-    void (async () => {
-      try {
-        const res = await fetch(`${getBackendUrl()}/api/scheduled-exports?limit=500`, { cache: 'no-store' })
-        if (!res.ok) return
-        const body = (await res.json()) as { schedules?: unknown[] }
-        if (live && Array.isArray(body.schedules)) setCount(body.schedules.length)
-      } catch {
-        // No count rather than a wrong one.
-      }
-    })()
-    return () => { live = false }
+    setLoading(true)
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/scheduled-exports?limit=500`, { cache: 'no-store' })
+      if (!res.ok) throw new Error(await readError(res))
+      const body = (await res.json()) as { schedules?: ScheduleRow[] }
+      if (!live.current) return
+      setRows(Array.isArray(body.schedules) ? body.schedules : [])
+      setError(null)
+      setLastFetchedAt(Date.now())
+    } catch (err) {
+      if (live.current) setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      if (live.current) setLoading(false)
+    }
   }, [enabled])
-  return count
+
+  useEffect(() => {
+    live.current = true
+    void refresh()
+    return () => { live.current = false }
+  }, [refresh])
+
+  return { rows, error, loading, lastFetchedAt, refresh }
+}
+
+/** Save a new scheduled export (the server sets its person from the session and checks a webhook address). */
+export async function saveSchedule(body: Record<string, unknown>): Promise<{ ok: true } | { error: string }> {
+  try {
+    const res = await fetch(`${getBackendUrl()}/api/scheduled-exports`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) return { error: await readError(res) }
+    return { ok: true }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** Pause or resume schedules one by one; the counts come from the server's answers. */
+export async function setSchedulesEnabled(ids: readonly string[], enabled: boolean): Promise<{ done: number; failed: number }> {
+  let done = 0
+  let failed = 0
+  for (const id of ids) {
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/scheduled-exports/${encodeURIComponent(id)}/enabled`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      })
+      if (res.ok) done++
+      else failed++
+    } catch {
+      failed++
+    }
+  }
+  return { done, failed }
+}
+
+export async function deleteSchedules(ids: readonly string[]): Promise<{ done: number; failed: number }> {
+  let done = 0
+  let failed = 0
+  for (const id of ids) {
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/scheduled-exports/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      if (res.ok) done++
+      else failed++
+    } catch {
+      failed++
+    }
+  }
+  return { done, failed }
+}
+
+/** "Save again": the signed-in person becomes the one the runs follow (the server writes an audit row). */
+export async function saveScheduleAgain(id: string): Promise<{ ok: true } | { error: string }> {
+  try {
+    const res = await fetch(`${getBackendUrl()}/api/scheduled-exports/${encodeURIComponent(id)}/person`, { method: 'PATCH' })
+    if (!res.ok) return { error: await readError(res) }
+    return { ok: true }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) }
+  }
 }
 
 /** Start an export: the server makes it at once and answers with the finished (or failed) row. */

@@ -1,38 +1,49 @@
 'use client'
 
 /**
- * Bulk operations › Exports › New export (EXP-1, board Exports-new): a DS Modal with a Stepper —
- *   1 What        Products · Listings · Stock · Catalogue workbook
- *   2 Columns     the What's own columns (Products: Cost price only for a person who may see costs) · a workbook's
- *                 channel sheets
- *   3 Which rows  status (a Listings file: the listing's own status) · brand
- *   4 Format      CSV · XLSX · JSON · PDF (a workbook is always XLSX)
- *   5 Name        the name, and what the file will hold
- * then "Start export" (`POST /api/export-jobs`). The server makes the file at once with the rights of the person who
- * made it, and the file downloads when it is ready. Nothing is made before the last step.
+ * Bulk operations › Exports › New export (EXP-1, board Exports-new) and New scheduled export (EXP-2: "the same Stepper
+ * + cadence + delivery") — ONE window; `kind` picks the set:
+ *   What        Products · Listings · Stock · Catalogue workbook
+ *   Columns     the What's own columns (Products: Cost price only for a person who may see costs) · a workbook's
+ *               channel sheets
+ *   Which rows  status (a Listings file: the listing's own status) · brand
+ *   Format      CSV · XLSX · JSON · PDF (a workbook is always XLSX)
+ *   When        (schedule) every day / week / month at a time, or once
+ *   Delivery    (schedule) a webhook on the allowed list, or a notification (exports are never e-mailed)
+ *   Name        the name, and a summary
+ * then "Start export" (`POST /api/export-jobs`: the file is made at once and downloads) or "Save schedule"
+ * (`POST /api/scheduled-exports`: the server checks a webhook address and records the signed-in person, whose rights
+ * every run follows). Nothing is made or saved before the last step.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { Lock } from 'lucide-react'
-import { Banner, Combobox, Field, KeyValue, Listbox, Modal, Stepper } from '@/design-system/components'
+import { Banner, Combobox, DateTimeField, Field, KeyValue, Listbox, Modal, Stepper } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import {
-  FORMATS, NEXT_WORDS, STEP_COUNT, STEP_LABELS, STEP_NOTES, WHATS, WHAT_WORD, WORKBOOK_CHANNELS, WORKBOOK_FORMAT_NOTE,
-  exportBody, formatHeld, newDraft, offeredColumns, pickedColumns, statusChoices, stepHeld, whichRowsWords, withWhat, type ExportDraft,
-  type ExportJobRow, type WorkbookChannel,
+  FORMATS, WHATS, WHAT_WORD, WORKBOOK_CHANNELS, WORKBOOK_FORMAT_NOTE, exportBody, formatHeld, newDraft, nextWord, offeredColumns,
+  pickedColumns, statusChoices, stepHeld, stepNote, stepsFor, whichRowsWords, withWhat, type ExportDraft, type ExportJobRow,
+  type WorkbookChannel,
 } from './exportsModel'
-import { startExport } from './exportsApi'
+import {
+  CADENCES, HOUR_CHOICES, MINUTE_CHOICES, MONTH_DAY_CHOICES, TIME_ZONE_NOTE, WEEKDAY_CHOICES, deliveryFields, newScheduleDraft,
+  saveErrorWords, scheduleStepHeld, scheduleSummary, whenFields, type ScheduleDraft,
+} from './scheduledModel'
+import { saveSchedule, startExport } from './exportsApi'
 import s from './exports.module.css'
 
-export interface NewExportModalProps {
+interface CommonProps {
   onClose: () => void
   /** Whether this person may see a money column of this permission (the server checks again on every run). */
   sees: (permission: string) => boolean
-  /** The finished (or failed) export, from the server. */
-  onDone: (job: ExportJobRow) => void
 }
 
-const STEPS = STEP_LABELS.map((label) => ({ key: label, label }))
+export type NewExportModalProps = CommonProps & (
+  /** A one-off file: the finished (or failed) export, from the server. */
+  | { kind: 'export'; onDone: (job: ExportJobRow) => void }
+  /** A schedule: saved (the list reads itself again). */
+  | { kind: 'schedule'; onSaved: (name: string) => void }
+)
 
 /** The brands Nexus knows (`GET /api/products/facets`); null while unknown or when the read fails (then: type a brand). */
 function useBrands(): { value: string; label: string }[] | null {
@@ -56,10 +67,13 @@ function useBrands(): { value: string; label: string }[] | null {
   return brands
 }
 
-export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
+export function NewExportModal(props: NewExportModalProps) {
+  const { kind, onClose, sees } = props
   const today = useMemo(() => new Date(), [])
+  const steps = useMemo(() => stepsFor(kind), [kind])
   const [step, setStep] = useState(0)
-  const [draft, setDraft] = useState<ExportDraft>(() => newDraft(today))
+  const [draft, setDraft] = useState<ExportDraft>(() => newDraft(today, kind))
+  const [plan, setPlan] = useState<ScheduleDraft>(newScheduleDraft)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const brands = useBrands()
@@ -68,25 +82,38 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
   // Only the Products file has a money column (Cost price); the note shows where one could be.
   const hasMoney = offeredColumns(draft.what, () => true).some((c) => c.permission)
   const seesCost = offered.some((c) => c.permission)
-  const held = busy ? 'Making the file… this takes a few seconds.' : stepHeld(step, draft, offered)
+  const key = steps[step].key
+  const working = kind === 'schedule' ? 'Saving the schedule…' : 'Making the file… this takes a few seconds.'
+  const held = busy
+    ? working
+    : key === 'when' || key === 'delivery' ? scheduleStepHeld(key, plan) : stepHeld(key, draft, offered)
   const set = (patch: Partial<ExportDraft>) => setDraft((d) => ({ ...d, ...patch }))
+  const setWhen = (patch: Partial<ScheduleDraft>) => setPlan((p) => ({ ...p, ...patch }))
 
-  const start = async () => {
+  const finish = async () => {
     setBusy(true)
     setError(null)
-    const res = await startExport(exportBody(draft, offered))
-    setBusy(false)
-    if ('error' in res) {
-      setError(res.error)
+    if (props.kind === 'export') {
+      const res = await startExport(exportBody(draft, offered))
+      setBusy(false)
+      if ('error' in res) setError(res.error)
+      else props.onDone(res.job)
       return
     }
-    onDone(res.job)
+    const body = exportBody(draft, offered)
+    const res = await saveSchedule({
+      name: body.jobName, format: body.format, targetEntity: body.targetEntity, columns: body.columns, filters: body.filters,
+      ...whenFields(plan), ...deliveryFields(plan),
+    })
+    setBusy(false)
+    if ('error' in res) setError(saveErrorWords(res.error))
+    else props.onSaved(draft.name.trim())
   }
 
   const next = () => {
     if (held) return
-    if (step < STEP_COUNT - 1) setStep(step + 1)
-    else void start()
+    if (step < steps.length - 1) setStep(step + 1)
+    else void finish()
   }
 
   const columnsWord = draft.what === 'workbook'
@@ -98,20 +125,20 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
       open
       onClose={busy ? () => undefined : onClose}
       size="lg"
-      title="New export"
-      subtitle="A file you can download, made from what is in Nexus now"
-      subheader={<Stepper steps={STEPS} current={step} onSelect={(i) => setStep(i)} />}
+      title={kind === 'schedule' ? 'New scheduled export' : 'New export'}
+      subtitle={kind === 'schedule' ? 'The same file, made again and again, delivered where you say' : 'A file you can download, made from what is in Nexus now'}
+      subheader={<Stepper steps={steps} current={step} onSelect={(i) => setStep(i)} />}
       footer={(
         <div className={s.foot}>
-          <Button onClick={onClose} heldReason={busy ? 'Wait for the file to be made.' : undefined}>Cancel</Button>
-          <span className={s.footNote}>{STEP_NOTES[step]}</span>
-          {step > 0 && <Button onClick={() => setStep(step - 1)} heldReason={busy ? 'Wait for the file to be made.' : undefined}>Back</Button>}
-          <Button variant="primary" onClick={next} heldReason={held}>{NEXT_WORDS[step]}</Button>
+          <Button onClick={onClose} heldReason={busy ? working : undefined}>Cancel</Button>
+          <span className={s.footNote}>{stepNote(kind, step)}</span>
+          {step > 0 && <Button onClick={() => setStep(step - 1)} heldReason={busy ? working : undefined}>Back</Button>}
+          <Button variant="primary" onClick={next} heldReason={held}>{nextWord(kind, step)}</Button>
         </div>
       )}
     >
       <div className={s.body}>
-        {step === 0 && (
+        {key === 'what' && (
           <div role="radiogroup" aria-label="What goes in the file" className={s.cards}>
             {WHATS.map((w) => (
               <RadioCard
@@ -121,13 +148,13 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
                 description={w.description}
                 checked={draft.what === w.key}
                 selected={draft.what === w.key}
-                onChange={() => setDraft((d) => withWhat(d, w.key, today))}
+                onChange={() => setDraft((d) => withWhat(d, w.key, today, kind))}
               />
             ))}
           </div>
         )}
 
-        {step === 1 && draft.what !== 'workbook' && (
+        {key === 'columns' && draft.what !== 'workbook' && (
           <>
             <div className={s.columnsHead}>
               <span className={s.columnsCount}>{picked.length} of {offered.length} columns</span>
@@ -157,7 +184,7 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
           </>
         )}
 
-        {step === 1 && draft.what === 'workbook' && (
+        {key === 'columns' && draft.what === 'workbook' && (
           <>
             <div className={s.columnsHead}>
               <span className={s.columnsCount}>Sheets in the workbook</span>
@@ -184,7 +211,7 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
           </>
         )}
 
-        {step === 2 && (
+        {key === 'rows' && (
           <>
             <div className={s.fields}>
               <Field label={draft.what === 'listings' ? 'Listing status' : 'Status'}>
@@ -202,7 +229,7 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
           </>
         )}
 
-        {step === 3 && (
+        {key === 'format' && (
           <>
             <div role="radiogroup" aria-label="Format" className={s.cards}>
               {FORMATS.map((f) => {
@@ -226,9 +253,84 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
           </>
         )}
 
-        {step === 4 && (
+        {key === 'when' && (
           <>
-            <Field label="Name" required hint="Shown under Recent and used as the file name.">
+            <div role="radiogroup" aria-label="How often" className={s.cards}>
+              {CADENCES.map((c) => (
+                <RadioCard
+                  key={c.key}
+                  name="schedule-cadence"
+                  title={c.title}
+                  description={c.description}
+                  checked={plan.cadence === c.key}
+                  selected={plan.cadence === c.key}
+                  onChange={() => setWhen({ cadence: c.key })}
+                />
+              ))}
+            </div>
+            {plan.cadence === 'once' ? (
+              <Field label="Day and time">
+                <DateTimeField value={plan.onceAt} onChange={(v) => setWhen({ onceAt: v })} min={new Date().toISOString()} stepMinutes={15} ariaLabel="Day and time" />
+              </Field>
+            ) : (
+              <div className={s.fields}>
+                {plan.cadence === 'weekly' && (
+                  <Field label="Day">
+                    <Listbox ariaLabel="Day" options={WEEKDAY_CHOICES} value={String(plan.weekday)} onChange={(v) => setWhen({ weekday: Number(v) })} width="100%" />
+                  </Field>
+                )}
+                {plan.cadence === 'monthly' && (
+                  <Field label="Day of the month">
+                    <Listbox ariaLabel="Day of the month" options={MONTH_DAY_CHOICES} value={String(plan.monthDay)} onChange={(v) => setWhen({ monthDay: Number(v) })} width="100%" />
+                  </Field>
+                )}
+                <Field label="Time">
+                  <span className={s.timePair}>
+                    <Listbox ariaLabel="Hour" options={HOUR_CHOICES} value={String(plan.hour)} onChange={(v) => setWhen({ hour: Number(v) })} width="100%" />
+                    <Listbox ariaLabel="Minute" options={MINUTE_CHOICES} value={String(plan.minute)} onChange={(v) => setWhen({ minute: Number(v) })} width="100%" />
+                  </span>
+                </Field>
+              </div>
+            )}
+            <p className={s.hint}>{TIME_ZONE_NOTE}</p>
+          </>
+        )}
+
+        {key === 'delivery' && (
+          <>
+            <div role="radiogroup" aria-label="Delivery" className={s.cards}>
+              <RadioCard
+                name="schedule-delivery"
+                title="Webhook"
+                description="Sends the file to another system, at an https address on the allowed list."
+                checked={plan.delivery === 'webhook'}
+                selected={plan.delivery === 'webhook'}
+                onChange={() => setWhen({ delivery: 'webhook' })}
+              />
+              <RadioCard
+                name="schedule-delivery"
+                title="E-mail"
+                description="Saved as a notification for you: exports are not e-mailed."
+                checked={plan.delivery === 'email'}
+                selected={plan.delivery === 'email'}
+                onChange={() => setWhen({ delivery: 'email' })}
+              />
+            </div>
+            {plan.delivery === 'webhook' ? (
+              <Field label="Webhook address" required hint="Only hosts on the allowed list. Private network addresses are always refused. Nexus checks the address when you save, and again before every send.">
+                <Input value={plan.webhook} onChange={(e) => setWhen({ webhook: e.target.value })} placeholder="https://…" aria-label="Webhook address" />
+              </Field>
+            ) : (
+              <Field label="E-mail address (optional)" hint="Kept with the schedule. Nobody gets an e-mail: each file is saved as a notification for you.">
+                <Input value={plan.email} onChange={(e) => setWhen({ email: e.target.value })} placeholder="name@example.com" aria-label="E-mail address" />
+              </Field>
+            )}
+          </>
+        )}
+
+        {key === 'name' && (
+          <>
+            <Field label="Name" required hint={kind === 'schedule' ? 'Shown on the Scheduled list and on each file under Recent.' : 'Shown under Recent and used as the file name.'}>
               <Input value={draft.name} onChange={(e) => set({ name: e.target.value })} aria-label="Name" />
             </Field>
             <KeyValue
@@ -239,12 +341,15 @@ export function NewExportModal({ onClose, sees, onDone }: NewExportModalProps) {
                 { label: draft.what === 'workbook' ? 'Sheets' : 'Columns', value: columnsWord },
                 { label: 'Which rows', value: whichRowsWords(draft.status, draft.brand, draft.what) },
                 { label: 'Format', value: draft.what === 'workbook' ? 'XLSX workbook' : draft.format.toUpperCase() },
+                ...(kind === 'schedule'
+                  ? [{ label: 'When', value: scheduleSummary(plan).when }, { label: 'Delivery', value: scheduleSummary(plan).delivery }]
+                  : []),
               ]}
             />
           </>
         )}
 
-        {error && <Banner tone="danger" title="The export did not start">{error}</Banner>}
+        {error && <Banner tone="danger" title={kind === 'schedule' ? 'The schedule was not saved' : 'The export did not start'}>{error}</Banner>}
       </div>
     </Modal>
   )

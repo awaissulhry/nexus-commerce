@@ -4556,3 +4556,4 @@ The approved accessibility follow-up is complete: held ScopeBar wrapper/ring is 
 - 2026-12-08 OPEN (Bulk operations EXP-1): Stepper labels touch at 390 px inside a lg Modal: Columns + Which rows run together; seen on Exports › New export — packages/ui/src/components/Stepper.tsx
 - 2026-12-08 CLOSED (Bulk operations HIST-1): no compact JobProgress for a running run in a grid cell — `JobProgress size="compact"` — packages/ui/src/components/JobProgress.tsx
 - 2026-12-08 CLOSED (Bulk operations PAGE-2c): the sheet box's floor was a fixed 360 px, so under a tall page head on a phone the rows got 52 px — `--nds-grid-sheet-min` (default 360 px) — packages/ui/src/grid/theme/grid.css
+- 2026-12-09 CLOSED (Bulk operations PAGE-2d): GridSheet height measured against the window, not the app's scroll container; pinned-header pages had no way to dock — `--nds-grid-sheet-dock` — packages/ui/src/grid/theme/grid.css

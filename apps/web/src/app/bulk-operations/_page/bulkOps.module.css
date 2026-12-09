@@ -1,24 +1,17 @@
 /*
- * Bulk operations › Edit in bulk — layout only (the parts are the design system's). The frame's sheet slot is a column
- * that fills the height, full width like the studio's sheet (`bulk-operations-shell.module.css` `.sheet`, Owner D15);
- * this page fills it: its page notes on top (they keep the band's inner edge), then the sheet's bounded box, which
- * scrolls inside itself (plan D2).
+ * Bulk operations › Edit in bulk — layout only (the parts are the design system's). The frame's sheet slot is a column,
+ * full width like the studio's sheet (`bulk-operations-shell.module.css` `.sheet`, Owner D15); this page fills it: its
+ * page notes and head on top (they keep the band's inner edge), then the sheet's bounded box, which scrolls inside itself
+ * (plan D2). Owner D16 (12-09): the page scrolls as one; the head scrolls away and the sheet docks under the pinned band,
+ * as tall as the viewport below it at every width (the frame stamps `--nds-grid-sheet-dock`). That replaces PAGE-2c's
+ * phone floor: the DS floor (`--nds-grid-sheet-min`, 360 px) is kept as it is.
  */
 .page {
   display: flex;
-  flex: 1;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: var(--nds-space-10);
   min-width: 0;
-  min-height: 0;
-}
-
-/* A phone: the tiles, the filters and the chips take most of the screen, so the sheet keeps the board's 620 px (less on a
-   short screen) and the page scrolls (board Grid-phone; the DS sheet's floor, `--nds-grid-sheet-min`, is 360 px). */
-@media (max-width: 719px) {
-  .page {
-    --nds-grid-sheet-min: min(620px, calc(100dvh - 56px));
-  }
 }
 
 /* A page note above the sheet (a channel view not here yet, the markets read failed): the band's 16 px inner edge. */
