@@ -1,3 +1,10 @@
+## A sheet can dock under a pinned page header (Bulk operations PAGE-2d) — 2026-12-09
+
+- **`--nds-grid-sheet-dock`** on `.nds-grid-sheet` (`GridSheet`, `SheetSurface`): when a page sets it (inherited) to the bottom
+  of its pinned header, the box is exactly the viewport below that header, with no gutter — the page scrolls its head away
+  and the sheet's toolbar and column headers then sit under the pinned header (Owner D16). Unset, every sheet keeps today's
+  height (viewport − its own top − gutter).
+
 ## The sheet's lowest height is a variable (Bulk operations PAGE-2c) — 2026-12-08
 
 - **`--nds-grid-sheet-min`** on `.nds-grid-sheet` (`GridSheet`, `SheetSurface`): the box's floor, 360 px by default, so every
