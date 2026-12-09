@@ -55,6 +55,7 @@ import {
 import {
   computeRecommendation,
   dailyDemandStdDev,
+  zeroFillDailySeries,
   effectiveLeadTimeDays,
   type ConstraintCode,
 } from '../services/replenishment-math.service.js'
@@ -9030,7 +9031,9 @@ Return ONLY valid JSON, no prose:
                 now: today,
               })
             : datedSeriesRaw
-        const dailySeries = datedSeriesAdjusted.map((p) => p.units)
+        // Replenishment plan R4: σ over every full day of the window, 0 for
+        // a day with no sales (zeroFillDailySeries explains why).
+        const dailySeries = zeroFillDailySeries(datedSeriesAdjusted, since, window)
         const demandStdDev = dailyDemandStdDev(dailySeries)
         // R.17 — capture rawVelocity (pre-substitution trailing) for
         // the audit drawer + fall-back-to-adjusted velocity if there's
