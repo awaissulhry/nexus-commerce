@@ -87,6 +87,32 @@ describe('turning "Wait for approval" off is recorded', () => {
     expect(await audits(rule.id)).toHaveLength(1)
   }, 60_000)
 
+  it('🔴 deleting one off step and adding a new off step writes one row (compared by content, not place)', async () => {
+    const a = { ...priceJob, actionPayload: { adjustmentType: 'PERCENT', value: 5 }, requireApproval: false }
+    const b = { ...priceJob, actionPayload: { adjustmentType: 'PERCENT', value: 7 }, requireApproval: false }
+    const c = { ...priceJob, actionPayload: { adjustmentType: 'PERCENT', value: 9 }, requireApproval: false }
+    const rule = (await send('POST', '/api/bulk-automation-rules', [...OPS, PRICE], { name: 'swap a step', trigger: 'bulk_cron_tick', actions: [a, b] })).json().rule
+    expect(await audits(rule.id)).toHaveLength(1)
+    const res = await send('PATCH', `/api/bulk-automation-rules/${rule.id}`, [...OPS, PRICE], { actions: [b, c] })
+    expect(res.statusCode, res.body).toBe(200)
+    const rows = await audits(rule.id)
+    expect(rows).toHaveLength(2)
+    expect(rows.map((r) => (r.metadata as { steps: number[] }).steps)).toContainEqual([2])
+  }, 60_000)
+
+  it('🔴 moving an off step only writes no row; a second equal off step writes one', async () => {
+    const off = { ...priceJob, requireApproval: false }
+    const rule = (await send('POST', '/api/bulk-automation-rules', [...OPS, PRICE], { name: 'reorder', trigger: 'bulk_cron_tick', actions: [{ type: 'log_only' }, off] })).json().rule
+    expect(await audits(rule.id)).toHaveLength(1)
+    const moved = await send('PATCH', `/api/bulk-automation-rules/${rule.id}`, [...OPS, PRICE], { actions: [off, { type: 'log_only' }] })
+    expect(moved.statusCode, moved.body).toBe(200)
+    expect(await audits(rule.id)).toHaveLength(1)
+    await send('PATCH', `/api/bulk-automation-rules/${rule.id}`, [...OPS, PRICE], { actions: [off, { type: 'log_only' }, off] })
+    const rows = await audits(rule.id)
+    expect(rows).toHaveLength(2)
+    expect(rows.map((r) => (r.metadata as { steps: number[] }).steps)).toContainEqual([3])
+  }, 60_000)
+
   it('a step that changes nothing live writes no row, whatever its switch says', async () => {
     const res = await send('POST', '/api/bulk-automation-rules', OPS, { name: 'status only', trigger: 'bulk_cron_tick', actions: [{ type: 'create_bulk_job', actionType: 'STATUS_UPDATE', actionPayload: { status: 'ACTIVE' }, targetProductIds: ['auto-p1'], requireApproval: false }] })
     expect(res.statusCode, res.body).toBe(201)

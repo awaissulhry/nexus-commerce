@@ -20,10 +20,35 @@ export async function stepsWithoutApproval(actions: unknown): Promise<number[]> 
   return out
 }
 
-/** Steps that run without approval after the save and did not before (a new rule: every such step). */
+/** The stored step as JSON with its keys in a fixed order, so equal steps give equal text. */
+export function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
+  if (value && typeof value === 'object') {
+    const entries = Object.keys(value as Json).sort().filter((k) => (value as Json)[k] !== undefined)
+    return `{${entries.map((k) => `${JSON.stringify(k)}:${stableJson((value as Json)[k])}`).join(',')}}`
+  }
+  return JSON.stringify(value ?? null)
+}
+
+/**
+ * Steps that run without approval after the save and did not before, compared by CONTENT, not by place: moving a step
+ * is no change, and deleting one off-step while adding another off-step is a new one. Duplicates count (a multiset):
+ * two equal off-steps where there was one gives one new step. Returns places after the save (from 0).
+ */
 export async function newlyWithoutApproval(before: unknown, after: unknown): Promise<number[]> {
-  const was = new Set(await stepsWithoutApproval(before))
-  return (await stepsWithoutApproval(after)).filter((index) => !was.has(index))
+  const was = new Map<string, number>()
+  for (const index of await stepsWithoutApproval(before)) {
+    const key = stableJson((before as unknown[])[index])
+    was.set(key, (was.get(key) ?? 0) + 1)
+  }
+  const out: number[] = []
+  for (const index of await stepsWithoutApproval(after)) {
+    const key = stableJson((after as unknown[])[index])
+    const left = was.get(key) ?? 0
+    if (left > 0) was.set(key, left - 1)
+    else out.push(index)
+  }
+  return out
 }
 
 function auditRow(ruleId: string, userId: string | null, steps: number[], name: string) {
