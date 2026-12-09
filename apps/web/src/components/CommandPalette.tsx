@@ -125,7 +125,7 @@ export const COMMANDS: Command[] = [
   // Catalog actions
   { id: 'catalog-organize', label: 'Organize catalog (group orphans, promote standalones)', icon: Layers, href: '/catalog/organize', group: 'Catalog', chord: 'g c' },
   { id: 'wizard-drafts', label: 'Resume a listing wizard draft', icon: FileEdit, href: '/products/drafts', group: 'Catalog', chord: 'g d' },
-  { id: 'bulk-upload', label: 'Bulk upload products', icon: Upload, href: '/bulk-operations', group: 'Catalog', chord: 'g b' },
+  { id: 'bulk-upload', label: 'Edit products in bulk', icon: Upload, href: '/bulk-operations', group: 'Catalog', chord: 'g b' },
   { id: 'bulk-history', label: 'View bulk operations history', icon: History, href: '/bulk-operations/history', group: 'Catalog', chord: 'g j' },
   // W14.4 — palette entries for the W9-W13 bulk surfaces.
   {
@@ -159,36 +159,6 @@ export const COMMANDS: Command[] = [
     href: '/bulk-operations/schedules',
     group: 'Catalog',
     keywords: 'schedule cron recurring scheduled bulk action pianificazione',
-  },
-  {
-    id: 'bulk-ai-translate',
-    label: 'AI · Translate selected products',
-    icon: FileEdit,
-    group: 'Action',
-    keywords: 'ai translate translation locale language product description traduci traduzione',
-    run: () =>
-      window.dispatchEvent(new CustomEvent('nexus:bulk-operations:ai-translate')),
-    contextPath: /^\/bulk-operations(\?|$)/,
-  },
-  {
-    id: 'bulk-ai-seo',
-    label: 'AI · Regenerate SEO for selected products',
-    icon: FileEdit,
-    group: 'Action',
-    keywords: 'ai seo metaTitle metaDescription og rigenera seo serp',
-    run: () =>
-      window.dispatchEvent(new CustomEvent('nexus:bulk-operations:ai-seo')),
-    contextPath: /^\/bulk-operations(\?|$)/,
-  },
-  {
-    id: 'bulk-ai-alt-text',
-    label: 'AI · Generate alt text for product images',
-    icon: FileEdit,
-    group: 'Action',
-    keywords: 'ai alt text accessibility a11y image descrizione immagine accessibilità',
-    run: () =>
-      window.dispatchEvent(new CustomEvent('nexus:bulk-operations:ai-alt-text')),
-    contextPath: /^\/bulk-operations(\?|$)/,
   },
   // ── MC.14.1 — Marketing surfaces ─────────────────────────────
   {
@@ -298,7 +268,7 @@ export const COMMANDS: Command[] = [
     id: 'action-upload-csv',
     label: 'Upload products via CSV',
     icon: Upload,
-    href: '/bulk-operations',
+    href: '/products/catalog-transfer?tab=sources',
     group: 'Action',
     keywords: 'import bulk spreadsheet',
   },
@@ -358,24 +328,6 @@ export const PAGE_COMMANDS: Command[] = [
     group: 'On this page',
     contextPath: /^\/products(\?|$)/,
     keywords: 'sidebar facets',
-  },
-  {
-    id: 'page-bulk-save',
-    label: 'Save pending changes',
-    icon: Plus,
-    run: () => window.dispatchEvent(new CustomEvent('nexus:bulk-operations:save')),
-    group: 'On this page',
-    contextPath: /^\/bulk-operations(\?|$)/,
-    keywords: 'commit persist',
-  },
-  {
-    id: 'page-bulk-undo',
-    label: 'Undo last edit',
-    icon: History,
-    run: () => window.dispatchEvent(new CustomEvent('nexus:bulk-operations:undo')),
-    group: 'On this page',
-    contextPath: /^\/bulk-operations(\?|$)/,
-    keywords: 'revert',
   },
   // R1.3 — returns commands. Surface only when we're on the returns
   // workspace; the page listens for these events and handles them
