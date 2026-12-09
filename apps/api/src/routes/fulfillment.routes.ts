@@ -8911,12 +8911,14 @@ Return ONLY valid JSON, no prose:
         })
         const leadTimeDays = leadTimeParts.leadTimeDays
         // Incoming = open inbound shipments within the lead time + units
-        // already on their way into Amazon FBA (atp.service.ts header).
-        // One number, so the urgency maths, the response and the stored
-        // recommendation (read by ads stock risk) all count it once.
+        // already on their way into Amazon FBA + open purchase orders not
+        // yet on an inbound shipment (atp.service.ts header). One number,
+        // so the urgency maths, the response and the stored recommendation
+        // (read by ads stock risk) all count it once.
         const fbaInbound = atp?.fbaInbound ?? 0
-        const inboundWithinLeadTime = (atp?.inboundWithinLeadTime ?? 0) + fbaInbound
-        const totalOpenInbound = (atp?.totalOpenInbound ?? 0) + fbaInbound
+        const onOrder = atp?.onOrderWithinLeadTime ?? 0
+        const inboundWithinLeadTime = (atp?.inboundWithinLeadTime ?? 0) + fbaInbound + onOrder
+        const totalOpenInbound = (atp?.totalOpenInbound ?? 0) + fbaInbound + (atp?.totalOnOrder ?? 0)
         // R.18 — reservation-aware ATP. Pre-R.18 the math used
         // p.totalStock (Product-level cached total from FBA sync)
         // which did NOT subtract StockLevel.reserved; pending orders
@@ -9176,6 +9178,10 @@ Return ONLY valid JSON, no prose:
           totalOpenInbound,
           fbaInbound,
           fbaInboundStale: atp?.fbaInboundStale ?? false,
+          onOrder,
+          totalOnOrder: atp?.totalOnOrder ?? 0,
+          draftOnOrder: atp?.draftOnOrder ?? 0,
+          openPurchaseOrders: atp?.openPurchaseOrders ?? [],
           effectiveStock,
           openShipments: atp?.openShipments ?? [],
           // R.2 — multi-location stock breakdown (replaces the implicit
