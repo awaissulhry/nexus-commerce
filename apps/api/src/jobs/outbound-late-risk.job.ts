@@ -40,7 +40,7 @@ export async function runOutboundLateRiskSweep(): Promise<LateRiskStats> {
 
   const baseWhere = {
     status: { in: ['PENDING', 'PROCESSING'] as any[] },
-    shipments: { none: { status: { not: 'CANCELLED' as any } } },
+    shipments: { none: { status: { not: 'CANCELLED' as any }, deletedAt: null } }, // T2: a binned shipment = none
   }
 
   const [overdue, today, last24h] = await Promise.all([
