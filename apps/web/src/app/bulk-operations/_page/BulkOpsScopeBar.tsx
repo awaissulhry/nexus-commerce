@@ -43,5 +43,6 @@ export function BulkOpsScopeBar({ world, query, onQuery }: BulkOpsScopeBarProps)
       )}
     </>
   )
-  return <ScopeBar variant="menu" label="Editing" items={items} active={activeScopeId(query)} onChange={(id) => onQuery(withScope(query, id, world))} right={right} />
+  // The studio's workspace scope bar (`nds-workspace-scope`): its controls wrap to a line of their own on a narrow screen.
+  return <ScopeBar variant="menu" className="nds-workspace-scope" label="Editing" items={items} active={activeScopeId(query)} onChange={(id) => onQuery(withScope(query, id, world))} right={right} />
 }
