@@ -15,6 +15,7 @@ import { amazonFulfilledRefusal } from './amazon-fulfilled-order.js'
 import { resolveWarehouseForOrder } from '../order-routing.service.js'
 import { enqueueTrackingUpload } from './tracking-upload.service.js'
 import { AnswerReply, answered, RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
+import { UNLABELLED_STATUSES, moveShipment, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
 
 /** POST /fulfillment/shipments — one DRAFT shipment for an order (07 O1: never for an order Amazon ships). */
 export async function createShipmentForOrder(body: { orderId: string; warehouseId?: string; carrierCode?: string }, log: RouteLog): Promise<RouteAnswer> {
@@ -87,6 +88,9 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       },
     })
     if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
+    // Outbound T1 (N5) — never a second label: refused before any carrier call.
+    const labelRefused = printLabelRefusal(shipment)
+    if (labelRefused) return reply.code(409).send(labelRefused)
     if (!shipment.order) {
       return reply.code(400).send({ error: 'Shipment has no order; cannot print label.' })
     }
@@ -162,14 +166,15 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     // number is set manually) treats this shipment as ready to ship.
     // No Sendcloud / Amazon round-trip; no labelUrl set.
     if (carrierCode === 'MANUAL') {
-      const updated = await prisma.shipment.update({
-        where: { id },
-        data: {
-          status: 'LABEL_PRINTED',
-          labelPrintedAt: new Date(),
-          version: { increment: 1 },
-        },
+      const moved = await moveShipment({
+        id,
+        from: shipment.status,
+        to: 'LABEL_PRINTED',
+        where: { labelUrl: null, sendcloudParcelId: null },
+        data: { labelPrintedAt: new Date(), version: { increment: 1 } },
       })
+      if (!moved.ok) return reply.code(409).send(moved.refusal)
+      const updated = moved.row
       await prisma.trackingEvent.create({
         data: {
           shipmentId: id,
@@ -481,15 +486,9 @@ export async function releaseShipment(id: string, log: RouteLog): Promise<RouteA
     if (shipment.status !== ('ON_HOLD' as any)) {
       return reply.code(400).send({ error: `Shipment is not on hold (status: ${shipment.status})` })
     }
-    const updated = await prisma.shipment.update({
-      where: { id },
-      data: {
-        status: 'DRAFT',
-        heldAt: null,
-        heldReason: null,
-        version: { increment: 1 },
-      },
-    })
+    const moved = await moveShipment({ id, from: shipment.status, to: 'DRAFT', data: { heldAt: null, heldReason: null, version: { increment: 1 } } })
+    if (!moved.ok) return reply.code(409).send(moved.refusal)
+    const updated = moved.row
     const { publishOutboundEvent } = await import('../outbound-events.service.js')
     publishOutboundEvent({ type: 'shipment.updated', shipmentId: id, status: 'DRAFT', ts: Date.now() })
     // O.39: audit log — fail-open per the service contract.
@@ -517,15 +516,9 @@ export async function holdShipment(id: string, body: { reason?: string }, log: R
       })
     }
     const heldReason = body.reason?.trim() || 'Manually held by operator'
-    const updated = await prisma.shipment.update({
-      where: { id },
-      data: {
-        status: 'ON_HOLD' as any,
-        heldAt: new Date(),
-        heldReason,
-        version: { increment: 1 },
-      },
-    })
+    const moved = await moveShipment({ id, from: shipment.status, to: 'ON_HOLD', data: { heldAt: new Date(), heldReason, version: { increment: 1 } } })
+    if (!moved.ok) return reply.code(409).send(moved.refusal)
+    const updated = moved.row
     const { publishOutboundEvent } = await import('../outbound-events.service.js')
     publishOutboundEvent({ type: 'shipment.updated', shipmentId: id, status: 'ON_HOLD', ts: Date.now() })
     const { auditLogService } = await import('../audit-log.service.js')
@@ -551,8 +544,12 @@ export async function setShipmentService(id: string, body: { carrierCode?: strin
         error: 'Cannot change service after label printed. Void the label first.',
       })
     }
-    const updated = await prisma.shipment.update({
-      where: { id },
+    // Outbound T1 — the carrier and service change only before a label, and only if no writer moved the shipment.
+    if (!(UNLABELLED_STATUSES as readonly string[]).includes(shipment.status)) {
+      return reply.code(409).send(shipmentStateRefusal(shipment.status, shipment.status, `Cannot change the service of a ${shipment.status} shipment.`))
+    }
+    const { count } = await prisma.shipment.updateMany({
+      where: { id, status: shipment.status, labelUrl: null, sendcloudParcelId: null },
       data: {
         ...(body.carrierCode ? { carrierCode: body.carrierCode as any } : {}),
         ...(body.serviceCode != null ? { serviceCode: body.serviceCode } : {}),
@@ -560,7 +557,10 @@ export async function setShipmentService(id: string, body: { carrierCode?: strin
         version: { increment: 1 },
       },
     })
-    return updated
+    if (count !== 1) {
+      return reply.code(409).send(shipmentStateRefusal(shipment.status, shipment.status, 'The shipment changed (or got a label) meanwhile; reload and try again.'))
+    }
+    return await prisma.shipment.findUnique({ where: { id } })
   })())
 }
 
@@ -607,10 +607,12 @@ export async function voidShipmentLabel(id: string, log: RouteLog): Promise<Rout
 
     // Reset shipment for a fresh print. Keep the order link, items,
     // weight + dimensions; clear the parcel-specific fields.
-    const updated = await prisma.shipment.update({
-      where: { id },
+    const moved = await moveShipment({
+      id,
+      from: shipment.status,
+      to: shipment.weightGrams ? 'PACKED' : 'DRAFT',
+      where: { sendcloudParcelId: shipment.sendcloudParcelId },
       data: {
-        status: shipment.weightGrams ? 'PACKED' : 'DRAFT',
         sendcloudParcelId: null,
         trackingNumber: null,
         trackingUrl: null,
@@ -621,6 +623,11 @@ export async function voidShipmentLabel(id: string, log: RouteLog): Promise<Rout
         version: { increment: 1 },
       },
     })
+    if (!moved.ok) {
+      log.warn({ shipmentId: id, refusal: moved.refusal }, '[void-label] parcel voided at Sendcloud but the shipment moved meanwhile')
+      return reply.code(409).send(moved.refusal)
+    }
+    const updated = moved.row
 
     const { publishOutboundEvent } = await import('../outbound-events.service.js')
     publishOutboundEvent({ type: 'shipment.updated', shipmentId: id, status: updated.status, ts: Date.now() })
@@ -749,8 +756,8 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
   })())
 }
 
-/** Shipment states before a label: the ones a shipment can be held, cancelled or re-routed in. */
-export const UNLABELLED_STATUSES = ['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED', 'ON_HOLD'] as const
+/** Shipment states before a label: the ones a shipment can be held, cancelled or re-routed in (shipment-state.ts). */
+export { UNLABELLED_STATUSES }
 
 /**
  * 07 O8 — cancel a shipment that has no label yet (status CANCELLED, cancelledAt now): what undoing a created shipment
@@ -762,10 +769,15 @@ export async function cancelUnlabelledShipment(id: string): Promise<RouteAnswer>
   if (!(UNLABELLED_STATUSES as readonly string[]).includes(shipment.status) || shipment.labelUrl || shipment.sendcloudParcelId) {
     return new RouteAnswer(400, { error: `Cannot cancel a shipment in status ${shipment.status} or with a label. Void the label first.` })
   }
-  const updated = await prisma.shipment.update({
-    where: { id },
-    data: { status: 'CANCELLED', cancelledAt: new Date(), version: { increment: 1 } },
+  const moved = await moveShipment({
+    id,
+    from: shipment.status,
+    to: 'CANCELLED',
+    where: { deletedAt: null, labelUrl: null, sendcloudParcelId: null },
+    data: { cancelledAt: new Date(), version: { increment: 1 } },
   })
+  if (!moved.ok) return new RouteAnswer(409, moved.refusal)
+  const updated = moved.row
   const { publishOutboundEvent } = await import('../outbound-events.service.js')
   publishOutboundEvent({ type: 'shipment.updated', shipmentId: id, status: 'CANCELLED', ts: Date.now() })
   return new RouteAnswer(200, updated)
