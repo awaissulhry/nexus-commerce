@@ -8,6 +8,7 @@ const rows = vi.hoisted(() => ({
   inbound: [] as unknown[],
   fba: [] as unknown[],
   po: [] as unknown[],
+  levels: [] as unknown[],
   inboundWhere: [] as unknown[],
   poWhere: [] as unknown[],
 }))
@@ -17,7 +18,7 @@ vi.mock('../db.js', () => ({
     replenishmentRule: { findMany: vi.fn(async () => []) },
     supplierProduct: { findMany: vi.fn(async () => []) },
     supplier: { findMany: vi.fn(async () => []) },
-    stockLevel: { findMany: vi.fn(async () => []) },
+    stockLevel: { findMany: vi.fn(async () => rows.levels) },
     stockLocation: { findFirst: vi.fn(async () => null) },
     inboundShipmentItem: {
       findMany: vi.fn(async (args: { where: unknown }) => {
@@ -81,6 +82,7 @@ beforeEach(() => {
   rows.inbound = []
   rows.fba = []
   rows.po = []
+  rows.levels = []
   rows.inboundWhere = []
   rows.poWhere = []
 })
@@ -188,5 +190,27 @@ describe('resolveAtp — open purchase orders', () => {
     const atp = await atpOf()
     expect(atp.totalOnOrder).toBe(50)
     expect(atp.onOrderWithinLeadTime).toBe(0)
+  })
+})
+
+describe('resolveAtp — on hand', () => {
+  const level = (type: string, available: number) => ({
+    locationId: `l-${type}`,
+    productId: P.id,
+    quantity: available,
+    reserved: 0,
+    available,
+    reorderThreshold: null,
+    reorderQuantity: null,
+    location: { id: `l-${type}`, code: type, name: type, type, servesMarketplaces: [], isActive: true },
+  })
+
+  it('counts warehouses and Amazon FBA; Shopify-location and channel-reserved rows are mirrors only', async () => {
+    rows.levels = [level('WAREHOUSE', 10), level('AMAZON_FBA', 5), level('SHOPIFY_LOCATION', 10), level('CHANNEL_RESERVED', 3)]
+    const atp = await atpOf()
+    expect(atp.totalAvailable).toBe(15)
+    expect(atp.totalQuantity).toBe(15)
+    expect(atp.mirrorAvailable).toBe(13)
+    expect(atp.byLocation).toHaveLength(4)
   })
 })

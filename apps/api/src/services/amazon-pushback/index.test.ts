@@ -27,10 +27,10 @@ test('isReal() defaults to false', () => {
   assert(__test.isReal() === false, 'expected dryRun default')
 })
 
-test('CARRIER_MAP maps Sendcloud-aggregated carriers correctly', () => {
-  assert(__test.CARRIER_MAP['BRT'] === 'BRT', 'BRT direct')
-  assert(__test.CARRIER_MAP['SENDCLOUD'] === 'Other', 'Sendcloud → Other')
-  assert(__test.CARRIER_MAP['UPS'] === 'UPS', 'UPS direct')
+test('carrierXml maps carriers through the tracking-carrier registry (T8)', () => {
+  assert(__test.carrierXml({ ...sample, carrierCode: 'BRT' }) === '<CarrierCode>BRT</CarrierCode>', 'BRT direct')
+  assert(__test.carrierXml({ ...sample, carrierCode: 'SENDCLOUD' }) === '<CarrierCode>Other</CarrierCode>', 'Sendcloud → Other')
+  assert(__test.carrierXml({ ...sample, carrierCode: 'UPS' }) === '<CarrierCode>UPS</CarrierCode>', 'UPS direct')
 })
 
 test('buildFeedXml produces well-formed AmazonEnvelope', () => {
