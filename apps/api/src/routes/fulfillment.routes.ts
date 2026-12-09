@@ -8,7 +8,7 @@ import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
 import { pendingOrdersQueue, shipmentById, shipmentRates } from '../services/fulfillment/shipment-read.service.js'
-import { bulkCreateShipments, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
+import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, schedulePickup, type PickupBody } from '../services/fulfillment/pickup.service.js'
 import { canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES } from '../services/fulfillment/shipment-state.js'
 import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
@@ -1945,23 +1945,22 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Atomic split: create new sibling + decrement / delete source items.
       const newShipment = await prisma.$transaction(async (tx) => {
-        const created = await tx.shipment.create({
-          data: {
-            orderId: shipment.orderId,
-            warehouseId: shipment.warehouseId,
-            carrierCode: shipment.carrierCode,
-            status: 'DRAFT',
-            items: {
-              create: moves.map((m) => ({
-                orderItemId: m.source.orderItemId,
-                productId: m.source.productId,
-                sku: m.source.sku,
-                quantity: m.takeQty,
-              })),
-            },
-          },
-          include: { items: true },
+        // Outbound K4 — the one shipment creator; a split child is not a root (splitFromShipmentId = the set's root).
+        const made = await createOrderShipmentInTx(tx, {
+          order: { id: shipment.orderId! },
+          warehouseId: shipment.warehouseId,
+          carrierCode: shipment.carrierCode,
+          status: 'DRAFT',
+          splitFrom: { id: shipment.id, splitFromShipmentId: shipment.splitFromShipmentId },
+          items: moves.map((m) => ({
+            orderItemId: m.source.orderItemId,
+            productId: m.source.productId,
+            sku: m.source.sku,
+            quantity: m.takeQty,
+          })),
         })
+        if (!made.ok) throw new ShipmentStateError(shipment.status, shipment.status, made.refusal.body.error)
+        const created = made.shipment
         for (const m of moves) {
           if (m.takeQty === m.source.quantity) {
             // Full take — remove the source line entirely.

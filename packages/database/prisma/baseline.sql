@@ -3530,6 +3530,8 @@ CREATE TABLE "BulkOperation" (
     "submittedAt" TIMESTAMP(3),
     "nextCheckAt" TIMESTAMP(3),
     "checkCount" INTEGER,
+    "operationId" TEXT,
+    "source" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "BulkOperation_pkey" PRIMARY KEY ("id")
@@ -3745,6 +3747,7 @@ CREATE TABLE "ExportJob" (
     "format" TEXT NOT NULL,
     "targetEntity" TEXT NOT NULL,
     "columns" JSONB NOT NULL DEFAULT '[]',
+    "withheldColumns" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "filters" JSONB,
     "status" TEXT NOT NULL DEFAULT 'PENDING',
     "rowCount" INTEGER NOT NULL DEFAULT 0,
@@ -3787,6 +3790,7 @@ CREATE TABLE "ScheduledExport" (
     "lastError" TEXT,
     "runCount" INTEGER NOT NULL DEFAULT 0,
     "createdBy" TEXT,
+    "createdById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -4830,6 +4834,7 @@ CREATE TABLE "Shipment" (
     "heldReason" TEXT,
     "notes" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
+    "splitFromShipmentId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
@@ -13616,6 +13621,9 @@ CREATE INDEX "BulkOperation_workspaceId_kind_productId_createdAt_idx" ON "BulkOp
 CREATE INDEX "BulkOperation_workspaceId_batchId_idx" ON "BulkOperation"("workspaceId", "batchId");
 
 -- CreateIndex
+CREATE INDEX "BulkOperation_workspaceId_operationId_idx" ON "BulkOperation"("workspaceId", "operationId");
+
+-- CreateIndex
 CREATE INDEX "BulkOperation_kind_status_nextCheckAt_idx" ON "BulkOperation"("kind", "status", "nextCheckAt");
 
 -- CreateIndex
@@ -14337,6 +14345,9 @@ CREATE INDEX "Shipment_trackingNumber_idx" ON "Shipment"("trackingNumber");
 
 -- CreateIndex
 CREATE INDEX "Shipment_createdAt_idx" ON "Shipment"("createdAt");
+
+-- CreateIndex
+CREATE INDEX "Shipment_splitFromShipmentId_idx" ON "Shipment"("splitFromShipmentId");
 
 -- CreateIndex
 CREATE INDEX "Shipment_status_deletedAt_idx" ON "Shipment"("status", "deletedAt");
@@ -18261,6 +18272,9 @@ ALTER TABLE "CarrierAccount" ADD CONSTRAINT "CarrierAccount_carrierId_fkey" FORE
 
 -- AddForeignKey
 ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_splitFromShipmentId_fkey" FOREIGN KEY ("splitFromShipmentId") REFERENCES "Shipment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_warehouseId_fkey" FOREIGN KEY ("warehouseId") REFERENCES "Warehouse"("id") ON DELETE SET NULL ON UPDATE CASCADE;
