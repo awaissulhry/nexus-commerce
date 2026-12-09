@@ -406,7 +406,9 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     const page = (await app.inject({ method: 'GET', url: '/api/stock/products?pageSize=50' })).json() as { items: Array<{ id: string; totalAvailable: number; poolSource: unknown }> }
     const jacket = page.items.find((row) => row.id === id.bJacket)
     const cap = page.items.find((row) => row.id === id.bCap)
-    expect(jacket).toMatchObject({ totalAvailable: 6, poolSource: { lenderName: 'Lender A', quantity: 4, reserved: 0, available: 4 } }) // own: B-MAIN 2 + FBA 4 · pool 4, apart
+    // Plan §2 (W1-6, breach #7): the row's available is own WAREHOUSE only (B-MAIN 2). B-FBA's 4 is Amazon's number,
+    // returned apart in `fba`, never summed in (it was 6 = B-MAIN 2 + FBA 4). The pool (4) stays apart as before.
+    expect(jacket).toMatchObject({ totalAvailable: 2, fba: { available: 4 }, poolSource: { lenderName: 'Lender A', quantity: 4, reserved: 0, available: 4 } })
     expect(cap?.poolSource).toBeNull()
     // The drawer's per-channel breakdown: B's eBay listing follows the pool (4, less its buffer 1 = 3,
     // what it shows: no drift). Its own B-MAIN (2) would have read as a false drift of -2. Amazon stays own.

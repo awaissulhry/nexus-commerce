@@ -20,6 +20,7 @@ import { resolveAtpAcrossChannels } from '../atp-channel.service.js'
 import { listLayers } from '../cost-layers.service.js'
 import { loadPoolSources, summarizePoolSources, type PoolSource } from '../stock-pool/pool-sources.js'
 import { lentUsage } from '../stock-pool/lent-usage.js'
+import { stockBuckets } from '../stock-summary.js'
 import { caseSizesOf, sealedByLevel } from './stock-cases.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 
@@ -299,7 +300,11 @@ export async function readProductStock(productId: string, opts: { family: boolea
   const last30Units = last30.reduce((acc, s) => acc + s.unitsSold, 0)
   const last30Revenue = last30.reduce((acc, s) => acc + Number(s.grossRevenue), 0)
   const avgDailyUnits = last30Units / 30
-  const totalAvailable = stockLevels.reduce((acc, sl) => acc + sl.available, 0)
+  // Plan §2: the drawer's available (and days of stock) are own WAREHOUSE shelves, like its on hand
+  // (`product.totalStock`); FBA and the channel mirrors stay in their own location rows.
+  const ownOf = (levels: ReadonlyArray<{ quantity: number; reserved: number; available: number; location: { type: string } }>) =>
+    stockBuckets(levels.map((sl) => ({ locationType: sl.location.type, quantity: sl.quantity, reserved: sl.reserved, available: sl.available }))).own
+  const totalAvailable = ownOf(stockLevels).available
 
   const atp = atpMap.get(product.id)
 
@@ -359,10 +364,11 @@ export async function readProductStock(productId: string, opts: { family: boolea
   if (familyRead) {
     const [children, activeLocations] = familyRead
     const childPools = await loadPoolSources(prisma, children.map((c) => c.id))
+    const familyOwn = ownOf(children.flatMap((c) => c.stockLevels))
     family = {
-      totalStock:     children.reduce((s, c) => s + c.stockLevels.reduce((ss, sl) => ss + sl.quantity, 0), 0),
-      totalReserved:  children.reduce((s, c) => s + c.stockLevels.reduce((ss, sl) => ss + sl.reserved, 0), 0),
-      totalAvailable: children.reduce((s, c) => s + c.stockLevels.reduce((ss, sl) => ss + sl.available, 0), 0),
+      totalStock:     familyOwn.onHand,
+      totalReserved:  familyOwn.reserved,
+      totalAvailable: familyOwn.available,
       locations: activeLocations,
       children: children.map((c) => ({
         id: c.id,
@@ -371,9 +377,9 @@ export async function readProductStock(productId: string, opts: { family: boolea
         thumbnailUrl: c.images?.[0]?.url ?? null,
         abcClass: c.abcClass,
         lowStockThreshold: c.lowStockThreshold,
-        totalStock:     c.stockLevels.reduce((s, sl) => s + sl.quantity, 0),
-        totalReserved:  c.stockLevels.reduce((s, sl) => s + sl.reserved, 0),
-        totalAvailable: c.stockLevels.reduce((s, sl) => s + sl.available, 0),
+        totalStock:     ownOf(c.stockLevels).onHand,
+        totalReserved:  ownOf(c.stockLevels).reserved,
+        totalAvailable: ownOf(c.stockLevels).available,
         poolSource: childPools.get(c.id) ?? null,
         caseSizes: caseSizes.caseSizes.get(c.id) ?? [],
         stockLevels: c.stockLevels.map((sl) => ({

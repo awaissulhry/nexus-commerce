@@ -40,7 +40,10 @@ import { amazonInventoryService } from '../services/amazon-inventory.service.js'
 import { CRON_JOBS, readCronCard, summaryCount } from '../services/runtime-status/cron-status.service.js'
 import * as abcService from '../services/abc-classification.service.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
-import { loadPagePoolSources, loadPoolSources, pooledStockRisk, summarizePoolSources, unitsForState } from '../services/stock-pool/pool-sources.js'
+import { loadPagePoolSources, loadPoolSources, pooledStockRisk, summarizePoolSources } from '../services/stock-pool/pool-sources.js'
+import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
+import { isStockStatus, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
+import { readStockKpis } from '../services/stock/stock-kpis.service.js'
 import { listLayers, recomputeWac } from '../services/cost-layers.service.js'
 import {
   computeYearEndValuation,
@@ -177,18 +180,11 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         ]
       }
 
-      // Status filter applies to leaf rows. For parent rows, always include
-      // (operators need to see the parent to navigate to its children).
-      if (q.status) {
-        const stockWhere: any = {}
-        if (q.status === 'OUT_OF_STOCK') stockWhere.quantity = 0
-        else if (q.status === 'CRITICAL') stockWhere.quantity = { gt: 0, lte: 5 }
-        else if (q.status === 'LOW') stockWhere.quantity = { gt: 5, lte: 15 }
-        else if (q.status === 'IN_STOCK') stockWhere.quantity = { gt: 15 }
-        where.AND = [
-          ...(where.AND ?? []),
-          { OR: [{ isParent: true }, { stockLevels: { some: stockWhere } }] },
-        ]
+      // Status filter (breach #8): judged per PRODUCT on its own WAREHOUSE on hand (or its pool), never per
+      // location — before, any location at 0 (an empty FBA row) made a product with 50 on the shelf "out of
+      // stock". A parent shows only when a child or grandchild is in that status.
+      if (isStockStatus(q.status)) {
+        where.AND = [...(where.AND ?? []), withParentsOf(await stockStatusWhere(prisma, q.status))]
       }
 
       // Location filters: include parent rows always; filter leaf rows by location.
@@ -281,11 +277,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // Aggregate stock for parent products from all leaf descendants.
       // Handles up to 3-level hierarchy (grandparent → intermediate → leaf).
       const parentProductIds = products.filter((p) => p.isParent).map((p) => p.id)
-      const parentAgg = new Map<string, {
-        qty: number; reserved: number; available: number
-        byType: Record<string, number>
-        lastUpdatedAt: Date | null
-      }>()
+      const parentAgg = new Map<string, { levels: BucketLevel[]; lastUpdatedAt: Date | null }>()
       // Unique locations per parent — for location badge display in the table.
       const parentLocations = new Map<string, Map<string, { id: string; code: string; name: string; type: string }>>()
 
@@ -317,11 +309,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
               ? sl.product.parentId!
               : sl.product.parent?.parentId ?? null
           if (!topId) continue
-          const cur = parentAgg.get(topId) ?? { qty: 0, reserved: 0, available: 0, byType: {}, lastUpdatedAt: null }
-          cur.qty += sl.quantity
-          cur.reserved += sl.reserved
-          cur.available += sl.available
-          cur.byType[sl.location.type] = (cur.byType[sl.location.type] ?? 0) + sl.quantity
+          const cur = parentAgg.get(topId) ?? { levels: [], lastUpdatedAt: null }
+          cur.levels.push({ locationType: sl.location.type, quantity: sl.quantity, reserved: sl.reserved, available: sl.available })
           if (!cur.lastUpdatedAt || sl.lastUpdatedAt > cur.lastUpdatedAt) {
             cur.lastUpdatedAt = sl.lastUpdatedAt
           }
@@ -339,17 +328,17 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       return {
         items: products.map((p) => {
           const agg = parentAgg.get(p.id)
-          const ownQty       = p.stockLevels.reduce((s, sl) => s + sl.quantity, 0)
-          const ownReserved  = p.stockLevels.reduce((s, sl) => s + sl.reserved, 0)
-          const ownAvailable = p.stockLevels.reduce((s, sl) => s + sl.available, 0)
           const lastUpdated  = agg?.lastUpdatedAt
             ?? (p.stockLevels[0]?.lastUpdatedAt ?? null)
-          const totalQty = agg?.qty ?? ownQty
-          const fbaQty = agg?.byType['AMAZON_FBA']
-            ?? p.stockLevels.filter((sl) => sl.location.type === 'AMAZON_FBA').reduce((s, sl) => s + sl.quantity, 0)
-          const nonFbaQty = totalQty - fbaQty  // covers WAREHOUSE + SHOPIFY_LOCATION + CHANNEL_RESERVED
-          const ownWHQty = agg?.byType['WAREHOUSE']
-            ?? p.stockLevels.filter((sl) => sl.location.type === 'WAREHOUSE').reduce((s, sl) => s + sl.quantity, 0)
+          // Plan §2 (breach #7): the row's on hand / reserved / available are own WAREHOUSE shelves only;
+          // FBA and the channel mirrors come back apart and are never summed in (a parent: its leaves).
+          const buckets = stockBuckets(agg?.levels ?? p.stockLevels.map((sl) => ({
+            locationType: sl.location.type, quantity: sl.quantity, reserved: sl.reserved, available: sl.available,
+          })))
+          const fbaQty = buckets.fba.onHand
+          // FBM stays "everything that is not FBA" here: it is the compare-and-swap base of the shared FBM cell
+          // (setFbmOnHand), produced the same way on the Products page. W1-9 makes it own WAREHOUSE everywhere.
+          const nonFbaQty = buckets.own.onHand + buckets.mirror.onHand
 
           // Derive fulfillment method: offers > stock locations > raw field.
           // Matches /products and /api/products. nonFbaQty covers WAREHOUSE +
@@ -377,12 +366,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             thumbnailUrl: p.images?.[0]?.url ?? null,
             childCount: p._count.children,
             fulfillmentMethod,
-            totalStock:     agg?.qty      ?? ownQty,
-            totalReserved:  agg?.reserved ?? ownReserved,
-            totalAvailable: agg?.available ?? ownAvailable,
+            totalStock:     buckets.own.onHand,
+            totalReserved:  buckets.own.reserved,
+            totalAvailable: buckets.own.available,
+            fba: buckets.fba,
+            mirror: buckets.mirror,
             fbaStock: fbaQty,
             fbmStock: nonFbaQty,
-            ownStock: ownWHQty,
             poolSource: p.isParent ? summarizePoolSources(childrenOf.get(p.id) ?? [], poolSources) : (poolSources.get(p.id) ?? null),
             lastUpdatedAt: lastUpdated ? lastUpdated.toISOString() : null,
             // Parent rows carry location stubs for badge rendering (no qty detail).
@@ -715,10 +705,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
 
       const where: any = { isParent: false }
 
-      if (q.status === 'OUT_OF_STOCK') where.totalStock = 0
-      else if (q.status === 'CRITICAL') where.totalStock = { gt: 0, lte: 5 }
-      else if (q.status === 'LOW') where.totalStock = { gt: 5, lte: 15 }
-      else if (q.status === 'IN_STOCK') where.totalStock = { gt: 15 }
+      // Status per product, pool-aware, LOW against the product's own threshold (stock-status.ts).
+      if (isStockStatus(q.status)) where.AND = [await stockStatusWhere(prisma, q.status)]
 
       if (q.search?.trim()) {
         const s = q.search.trim()
@@ -793,57 +781,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── GET /api/stock/kpis ──────────────────────────────────────────
-  // Roll-ups for the KPI strip on /fulfillment/stock. All numbers are
-  // product-level (not per-StockLevel) for the "how many SKUs are in
-  // trouble" framing — Riccione + FBA together count once per product.
+  // Roll-ups for the KPI strip on /fulfillment/stock: own WAREHOUSE numbers, FBA apart (plan §2).
   fastify.get('/stock/kpis', async (_request, reply) => {
     try {
-      const buyables = await prisma.product.findMany({
-        where: { isParent: false },
-        select: { id: true, totalStock: true, lowStockThreshold: true, costPrice: true },
-      })
-
-      // Shared stock: units and value are this business's own; the state of a product that sells from a
-      // pool is judged by the pool's free units (unitsForState), so it is not a stockout while the pool has stock.
-      const pools = await loadPoolSources(prisma, buyables.map((p) => p.id))
-      let totalStockUnits = 0
-      let totalStockValueCents = 0
-      let stockouts = 0
-      let critical = 0
-      let low = 0
-      let healthy = 0
-      for (const p of buyables) {
-        totalStockUnits += p.totalStock
-        if (p.costPrice != null) {
-          totalStockValueCents += p.totalStock * Math.round(Number(p.costPrice) * 100)
-        }
-        const units = unitsForState(p.id, p.totalStock, pools)
-        if (units === 0) stockouts++
-        else if (units <= 5) critical++
-        else if (units <= p.lowStockThreshold) low++
-        else healthy++
-      }
-
-      const reservedAgg = await prisma.stockLevel.aggregate({
-        _sum: { reserved: true, available: true },
-      })
-
-      const activeLocations = await prisma.stockLocation.count({ where: { isActive: true } })
-
-      return {
-        totalStockUnits,
-        totalStockValue: Math.round(totalStockValueCents) / 100,
-        totalReserved: reservedAgg._sum.reserved ?? 0,
-        totalAvailable: reservedAgg._sum.available ?? 0,
-        stockouts,
-        critical,
-        low,
-        healthy,
-        totalSkus: buyables.length,
-        /** Products whose state above is the pool's, not their own shelf. */
-        sharedSkus: pools.size,
-        activeLocations,
-      }
+      return await readStockKpis()
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/kpis] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })

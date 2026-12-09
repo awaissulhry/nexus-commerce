@@ -83,7 +83,6 @@ type StockRow = {
   totalAvailable: number
   fbaStock: number
   fbmStock: number
-  ownStock: number
   /** Shared stock step 5 — the pool this product sells from (a parent: its pooled variations), or null. */
   poolSource?: PoolSourceView | null
   lastUpdatedAt: string | null
