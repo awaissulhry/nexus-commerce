@@ -36,10 +36,10 @@ vi.mock('./marketplaces/amazon.service.js', () => ({
     async fetchOrderById() { return null }
   },
 }))
-// Pass-through: lets an arm see whether an Amazon read even ASKED for a hold.
+// Pass-through: lets an arm see whether an Amazon read even ASKED for a hold (or make one take fail).
 vi.mock('./stock-level.service.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./stock-level.service.js')>()
-  return { ...real, reserveOpenOrder: vi.fn(real.reserveOpenOrder) }
+  return { ...real, reserveOpenOrder: vi.fn(real.reserveOpenOrder), consumeOpenOrder: vi.fn(real.consumeOpenOrder) }
 })
 // Post-commit BullMQ adds must not reach a real Redis (a local .env may name the shared one).
 vi.mock('../lib/queue.js', () => {
@@ -344,7 +344,8 @@ describe.skipIf(!concurrentDatabaseUrl())(`an order line's stock is taken once (
     await restock(p.productId, 5)
     expect(await level(p.productId)).toEqual({ quantity: 6, reserved: 0, available: 6 })
     await amazonRead(amazonId, later, lines) // the next poll re-reads the shipped order
-    expect(await level(p.productId)).toEqual({ quantity: 6, reserved: 2, available: 4 })
+    // K2 (G8): that read holds AND takes the line; it no longer waits for the hourly reconcile.
+    expect(await level(p.productId)).toEqual({ quantity: 4, reserved: 0, available: 4 })
     await reconcile()
     expect(await level(p.productId)).toEqual({ quantity: 4, reserved: 0, available: 4 })
 
@@ -713,5 +714,74 @@ describe.skipIf(!concurrentDatabaseUrl())(`an order line's stock is taken once (
     expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
     expect(await taken(order)).toBe(0)
     expect(await inBusiness(() => levels.orderStillOwes(order, p.productId))).toBe(0)
+  })
+
+  // K2 (G8) — the Amazon FBM take runs on EVERY "shipped" read that still finds open holds, not only on the first move
+  // to SHIPPED. No reconcile runs in these arms: the read alone must settle the holds.
+  it('K2-1. an order already SHIPPED here (Orders bulk): the next Amazon "shipped" read takes its hold, and re-reads take nothing more', async () => {
+    const p = await seedProduct()
+    const amazonId = `AMZ-${randomUUID()}`, lines = [{ sku: p.sku, quantity: 2 }]
+    const order = await amazonRead(amazonId, 'unshipped', lines)
+    expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 2, available: 8 })
+    await q(`UPDATE "Order" SET status='SHIPPED' WHERE id=$1`, [order.id]) // marked shipped locally first
+    await amazonRead(amazonId, 'shipped', lines)
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    await amazonRead(amazonId, 'shipped', lines)
+    await amazonRead(amazonId, 'delivered', lines)
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    expect(await taken(order.id)).toBe(2)
+    expect((await holds(order.id)).map(({ quantity, state }) => ({ quantity, state }))).toEqual([{ quantity: 2, state: 'consumed' }])
+  })
+
+  it('K2-2. the first "shipped" read fails to take: the next read takes it, and two more re-reads take it once', async () => {
+    const p = await seedProduct()
+    const amazonId = `AMZ-${randomUUID()}`, lines = [{ sku: p.sku, quantity: 2 }]
+    await amazonRead(amazonId, 'unshipped', lines)
+    vi.mocked(levels.consumeOpenOrder).mockRejectedValueOnce(new Error('connection reset'))
+    const order = await amazonRead(amazonId, 'shipped', lines)
+    expect(vi.mocked(levels.consumeOpenOrder)).toHaveBeenCalledTimes(1) // positive control: the take was tried and failed
+    expect(order.status).toBe('SHIPPED')
+    expect(await level(p.productId)).toEqual({ quantity: 10, reserved: 2, available: 8 })
+    await amazonRead(amazonId, 'shipped', lines)
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    await amazonRead(amazonId, 'shipped', lines)
+    await amazonRead(amazonId, 'shipped', lines)
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    expect(await taken(order.id)).toBe(2)
+    expect(vi.mocked(levels.consumeOpenOrder).mock.calls.every(([args]) => args.side === 'warehouse')).toBe(true)
+  })
+
+  it('K2-3. a "shipped" FBM read takes only warehouse holds: an FBA hold of the order is left for MCF', async () => {
+    const p = await seedProduct()
+    const fbaLevel = await addFbaLevel(p.productId)
+    const amazonId = `AMZ-${randomUUID()}`, lines = [{ sku: p.sku, quantity: 2 }]
+    const order = await amazonRead(amazonId, 'unshipped', lines)
+    await seedOpenHold(fbaLevel, order.id, 1)
+    await q(`UPDATE "Order" SET status='SHIPPED' WHERE id=$1`, [order.id])
+    await amazonRead(amazonId, 'shipped', lines)
+    await amazonRead(amazonId, 'shipped', lines)
+    expect(await level(p.productId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
+    expect(await level(p.productId, fbaId)).toEqual({ quantity: 10, reserved: 1, available: 9 })
+    expect((await holds(order.id)).map((h) => h.state).sort()).toEqual(['consumed', 'open'])
+    expect(await taken(order.id)).toBe(2)
+  })
+
+  it('K2-4. imported SHIPPED while short: nothing taken, never negative; once stock arrives the next "shipped" read takes it once', async () => {
+    await ensureOwner()
+    const p = await seedProduct(mainId, 1)
+    const amazonId = `AMZ-${randomUUID()}`, lines = [{ sku: p.sku, quantity: 2 }]
+    const order = await amazonRead(amazonId, 'shipped', lines)
+    await amazonRead(amazonId, 'shipped', lines)
+    expect(await holds(order.id)).toEqual([])
+    expect(await level(p.productId)).toEqual({ quantity: 1, reserved: 0, available: 1 })
+    expect(await fbmShortfall(order.id)).toEqual([{ productId: p.productId, sku: p.sku, need: 2, have: 1 }])
+    await restock(p.productId, 5)
+    await amazonRead(amazonId, 'shipped', lines)
+    expect(await level(p.productId)).toEqual({ quantity: 4, reserved: 0, available: 4 })
+    await amazonRead(amazonId, 'shipped', lines)
+    await amazonRead(amazonId, 'delivered', lines)
+    expect(await level(p.productId)).toEqual({ quantity: 4, reserved: 0, available: 4 })
+    expect(await taken(order.id)).toBe(2)
+    expect(await shortfallNotices(order.id)).toHaveLength(1)
   })
 })
