@@ -105,7 +105,10 @@ async function sheetFor(productId: string, scope: StampScope, context: ProductBu
     // In a savepoint: a read that fails must not leave this transaction unusable for the refusal that follows.
     const outcome = await inSavepoint(() => getStudioSheet({ productId: rootId, scope: scope.channel ? 'channel' : 'master', market: scope.marketplace,
       ...(scope.channel ? { channel: scope.channel } : {}), ...(scope.accountId ? { accountId: scope.accountId } : {}),
-      ...(scope.locale ? { locale: scope.locale } : {}), canEditPrice }))
+      ...(scope.locale ? { locale: scope.locale } : {}), canEditPrice,
+      // The Shared scope's catalog Status column, which the studio's read drops: the bulk page writes it with a stamp, so
+      // the door compares that stamp with the stored status (not with a missing cell, which would refuse every such edit).
+      ...(scope.channel ? {} : { catalogStatus: true }) }))
     if ('error' in outcome) { context.logger.warn({ err: outcome.error, productId }, '[products/bulk] the sheet read for a stamped write failed; the write is refused'); return null }
     return outcome.value
   })()
