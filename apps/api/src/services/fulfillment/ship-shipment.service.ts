@@ -21,13 +21,15 @@
  * takes it as before.
  *
  * D2 — Order.status is NOT written (the channel owns it; a local SHIPPED would be flipped back by the next poll).
- * Order.shippedAt is still set on the first shipment that leaves (the SLA milestone), as before.
+ * Order.shippedAt is still set on the first shipment that leaves (the SLA milestone), as before; the transaction whose
+ * set-once write changed it also writes `order.shipped` to the outbox (Outbound T7: once per order).
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { afterOrderHoldsCommit, nothingAfter, owedToOrder, takeShippedUnitsInTx, type OrderHoldsAfterCommit } from '../stock-level.service.js'
 import { canTransition, moveShipment, shipmentStateRefusal, type ShipmentStateRefusal } from './shipment-state.js'
 import { enqueueTrackingUpload } from './tracking-upload.service.js'
+import { publishEvent } from '../../lib/events/publish.js'
 
 /** NEXUS_SHIP_TAKES_STOCK=1 — Mark shipped takes the order's held stock (Owner flips it in Railway; default off). */
 export const shipTakesStock = () => process.env.NEXUS_SHIP_TAKES_STOCK === '1'
@@ -97,10 +99,12 @@ export async function shipShipmentInTx(tx: any, input: ShipInput): Promise<Done>
   const head = await tx.shipment.findFirst({ where: { id: input.id, deletedAt: null }, select: { orderId: true } })
   if (!head) return { result: { outcome: 'not_found' }, after }
   let orderStatus: string | null = null
+  let orderChannel: string | null = null
   if (head.orderId) {
     // The channel writers' order: the order's row, then its products (nexus_lock_order_stock) — no deadlock with them.
-    const rows = await tx.$queryRaw`SELECT status::text AS status FROM "Order" WHERE id = ${head.orderId} FOR NO KEY UPDATE` as Array<{ status: string }>
+    const rows = await tx.$queryRaw`SELECT status::text AS status, channel::text AS channel FROM "Order" WHERE id = ${head.orderId} FOR NO KEY UPDATE` as Array<{ status: string; channel: string | null }>
     orderStatus = rows[0]?.status ?? null
+    orderChannel = rows[0]?.channel ?? null
   }
   const shipment = await tx.shipment.findFirst({ where: { id: input.id, deletedAt: null } })
   if (!shipment) return { result: { outcome: 'not_found' }, after }
@@ -131,7 +135,26 @@ export async function shipShipmentInTx(tx: any, input: ShipInput): Promise<Done>
   const untaken: Array<{ productId: string; units: number }> = []
   if (shipment.orderId) {
     // O.4 — the order's first ship-out (SLA milestone); later shipments leave it.
-    await tx.order.updateMany({ where: { id: shipment.orderId, shippedAt: null }, data: { shippedAt: occurredAt } })
+    const first = await tx.order.updateMany({ where: { id: shipment.orderId, shippedAt: null }, data: { shippedAt: occurredAt } })
+    // Outbound T7 — `order.shipped` once per order: only the write that set Order.shippedAt publishes it. The order's
+    // row is locked above, so of two parcels shipped at once the second waits, finds shippedAt set (count 0) and
+    // publishes nothing. In this transaction, through the outbox: a rolled-back ship publishes nothing.
+    if (first.count === 1) {
+      const left = await tx.shipment.findMany({
+        where: { orderId: shipment.orderId, deletedAt: null, status: { in: [...LEFT_STATUSES] } },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+        take: 200,
+      }) as Array<{ id: string }>
+      const shipmentIds = [...new Set([shipment.id, ...left.map((r) => r.id)])].slice(0, 200)
+      await publishEvent(tx, 'order.shipped', {
+        orderId: shipment.orderId,
+        shipmentId: shipment.id,
+        ...(orderChannel ? { channel: orderChannel } : {}),
+        shippedAt: occurredAt.toISOString(),
+        shipmentIds,
+      })
+    }
     if (shipTakesStock()) {
       const left = await leftUnitsInTx(tx, shipment.orderId)
       const products = [...left.keys()].sort()
@@ -206,7 +229,7 @@ export async function createAndShipOrder(orderId: string, source: ShipSource): P
   let input: ShipInput | null = null
   const done = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR NO KEY UPDATE`
-    const made = await createOrderShipmentInTx(tx as never, { order: { id: orderId }, carrierCode: 'MANUAL', warehouseId })
+    const made = await createOrderShipmentInTx(tx as never, { order: { id: orderId }, carrierCode: 'MANUAL', warehouseId, source: 'ship' })
     if (!made.ok) return { result: { outcome: 'refused', status: made.refusal.status === 404 ? 404 : 409, refusal: made.refusal.body } as ShipOutcome, after: nothingAfter() }
     input = { id: made.shipment.id, source }
     return shipShipmentInTx(tx, input)

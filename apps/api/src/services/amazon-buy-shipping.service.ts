@@ -235,6 +235,7 @@ export async function purchaseBuyShippingLabel(args: {
       warehouseId: warehouse.warehouseId,
       carrierCode: 'AMAZON_BUY_SHIPPING',
       status: 'LABEL_PRINTED',
+      source: 'buy-shipping',
       serviceCode: args.serviceId,
       label: {
         trackingNumber: response.trackingNumber,

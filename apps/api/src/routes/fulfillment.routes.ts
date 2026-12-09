@@ -1822,6 +1822,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           carrierCode: shipment.carrierCode,
           status: 'DRAFT',
           splitFrom: { id: shipment.id, splitFromShipmentId: shipment.splitFromShipmentId },
+          source: 'split',
           items: moves.map((m) => ({
             orderItemId: m.source.orderItemId,
             productId: m.source.productId,
