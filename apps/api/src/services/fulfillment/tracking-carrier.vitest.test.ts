@@ -41,10 +41,16 @@ describe('T8 — Amazon builder', () => {
     const xml = await xmlFor({ carrierCode: 'SENDCLOUD', trackingCarrier: 'POSTE_ITALIANE', serviceName: 'Poste Delivery Business' })
     expect(xml).toContain('<CarrierCode>Poste Italiane</CarrierCode>')
     expect(xml).not.toContain('<CarrierCode>Other</CarrierCode>')
+    expect(xml).not.toContain('<CarrierName>')
   })
 
-  it('a MANUAL shipment with an unlisted carrier goes as <CarrierName>; an older Buy Shipping row by its service name', async () => {
-    expect(await xmlFor({ carrierCode: 'MANUAL', trackingCarrier: 'Fercam', serviceName: 'Fercam' })).toContain('<CarrierName>Fercam</CarrierName>')
+  it('SEUR goes as Amazon\'s case-sensitive "Seur"', async () => {
+    expect(await xmlFor({ carrierCode: 'SENDCLOUD', trackingCarrier: 'SEUR' })).toContain('<CarrierCode>Seur</CarrierCode>')
+  })
+
+  it('a MANUAL shipment with an unlisted carrier goes as CarrierCode Other followed by CarrierName (never CarrierName alone); an older Buy Shipping row by its service name', async () => {
+    const other = await xmlFor({ carrierCode: 'MANUAL', trackingCarrier: 'Fercam', serviceName: 'Fercam' })
+    expect(other).toMatch(/<CarrierCode>Other<\/CarrierCode>\s*<CarrierName>Fercam<\/CarrierName>/)
     expect(await xmlFor({ carrierCode: 'AMAZON_BUY_SHIPPING', serviceName: 'BRT' })).toContain('<CarrierCode>BRT</CarrierCode>')
   })
 
@@ -60,10 +66,12 @@ describe('T8 — eBay builder', () => {
     return __test.ebayCarrierCode(built!.input)
   }
 
-  it('the registry eBay code for a listed carrier, the name for an unlisted one, OTHER when nothing is known', async () => {
+  it('the registry eBay code for a listed carrier, Other for one eBay does not list, OTHER when nothing is known', async () => {
     expect(await codeFor({ carrierCode: 'SENDCLOUD', trackingCarrier: 'GLS' })).toBe('GLS')
     expect(await codeFor({ carrierCode: 'SENDCLOUD', trackingCarrier: 'POSTE_ITALIANE' })).toBe('PosteItaliane')
-    expect(await codeFor({ carrierCode: 'MANUAL', trackingCarrier: 'Fercam' })).toBe('Fercam')
+    expect(await codeFor({ carrierCode: 'SENDCLOUD', trackingCarrier: 'BRT' })).toBe('Bartolini')
+    expect(await codeFor({ carrierCode: 'SENDCLOUD', trackingCarrier: 'TNT' })).toBe('Other')
+    expect(await codeFor({ carrierCode: 'MANUAL', trackingCarrier: 'Fercam' })).toBe('Other')
     expect(await codeFor({ carrierCode: 'SENDCLOUD' })).toBe('OTHER')
   })
 })

@@ -13,6 +13,11 @@
  * `Shipment.trackingCarrier` holds a key of this registry, or — for a carrier the registry does not know — the
  * carrier's own name as free text. `channelCarrierName` turns either into what a channel is sent.
  *
+ * Every channel value below was checked against the channel's own published list on 2026-12-09
+ * (docs/fulfillment-redesign/outbound/notes/T8-carrier-codes-check.md, each verdict with its URL). Where a channel does
+ * not list a carrier its value is that channel's fallback: eBay `Other`, Etsy `other` (neither API has a separate
+ * free-text carrier field). Shopify's `SDA` is not in Shopify's supported list: it is sent with an explicit tracking URL.
+ *
  * Pure: no I/O. The API and (later) the web read it from `@nexus/shared/tracking-carriers`.
  */
 
@@ -42,13 +47,13 @@ export interface TrackingCarrier {
 export const TRACKING_CARRIERS: readonly TrackingCarrier[] = [
   { key: 'POSTE_ITALIANE', label: 'Poste Italiane', amazon: 'Poste Italiane', ebay: 'PosteItaliane', shopify: 'Poste Italiane', etsy: 'poste-italiane',
     trackingUrlTemplate: 'https://www.poste.it/cerca/index.html#/risultati-spedizioni/{n}', aliases: ['poste', 'poste_italiane', 'posteitaliane', 'poste_delivery', 'poste_delivery_business', 'crono', 'pt_crono'] },
-  { key: 'BRT', label: 'BRT (Bartolini)', amazon: 'BRT', ebay: 'BRT', shopify: 'BRT', etsy: 'brt-it',
+  { key: 'BRT', label: 'BRT (Bartolini)', amazon: 'BRT', ebay: 'Bartolini', shopify: 'BRT', etsy: 'other',
     trackingUrlTemplate: 'https://www.brt.it/it/myBRT/Home/SpedizioniInArrivo?numericSearch={n}', aliases: ['bartolini', 'brt_it', 'brt_bartolini'] },
   { key: 'GLS', label: 'GLS', amazon: 'GLS', ebay: 'GLS', shopify: 'GLS', etsy: 'gls',
     trackingUrlTemplate: 'https://gls-group.com/track/{n}', aliases: ['gls_it', 'gls_italy', 'gls_de', 'gls_nl', 'gls_fr', 'gls_es', 'gls_eu', 'gls_group'] },
-  { key: 'SDA', label: 'SDA', amazon: 'SDA', ebay: 'SDA', shopify: 'SDA', etsy: 'sda-it',
+  { key: 'SDA', label: 'SDA', amazon: 'SDA', ebay: 'SDA', shopify: 'SDA', etsy: 'italy-sda',
     trackingUrlTemplate: 'https://www.sda.it/wps/portal/Servizi_online/RicercaSpedizioni?locale=it&tracing.letteraVettura={n}', aliases: ['sda_it', 'sda_italy'] },
-  { key: 'TNT', label: 'TNT', amazon: 'TNT', ebay: 'TNT', shopify: 'TNT', etsy: 'tnt',
+  { key: 'TNT', label: 'TNT', amazon: 'TNT', ebay: 'Other', shopify: 'TNT', etsy: 'tnt',
     trackingUrlTemplate: 'https://www.tnt.com/express/it_it/site/shipping-tools/tracking.html?searchType=con&cons={n}', aliases: ['tnt_it', 'tnt_express'] },
   { key: 'DHL', label: 'DHL', amazon: 'DHL', ebay: 'DHL', shopify: 'DHL Express', etsy: 'dhl',
     trackingUrlTemplate: 'https://www.dhl.com/it-it/home/tracking.html?submit=1&tracking-id={n}', aliases: ['dhl_express', 'dhl_de', 'dhl_parcel', 'dhl_paket', 'dhl_ecommerce', 'dhlexpress'] },
@@ -60,11 +65,11 @@ export const TRACKING_CARRIERS: readonly TrackingCarrier[] = [
     trackingUrlTemplate: 'https://tracking.dpd.de/parcelstatus?query={n}', aliases: ['dpd_de', 'dpd_it', 'dpd_nl', 'dpd_fr', 'dpd_uk', 'dpd_local'] },
   { key: 'HERMES', label: 'Hermes (DE)', amazon: 'Hermes', ebay: 'Hermes', shopify: 'Hermes', etsy: 'hermes-de',
     trackingUrlTemplate: 'https://www.myhermes.de/empfangen/sendungsverfolgung/sendungsinformation/#{n}', aliases: ['hermes_de', 'hermes_germany'] },
-  { key: 'EVRI', label: 'Evri (Hermes UK)', amazon: 'Evri', ebay: 'Evri', shopify: 'Evri', etsy: 'evri',
+  { key: 'EVRI', label: 'Evri (Hermes UK)', amazon: 'Evri', ebay: 'Other', shopify: 'Evri', etsy: 'other',
     trackingUrlTemplate: 'https://www.evri.com/track/parcel/{n}', aliases: ['hermes_uk', 'myhermes', 'myhermes_uk'] },
   { key: 'ROYAL_MAIL', label: 'Royal Mail', amazon: 'Royal Mail', ebay: 'RoyalMail', shopify: 'Royal Mail', etsy: 'royal-mail',
     trackingUrlTemplate: 'https://www.royalmail.com/track-your-item#/tracking-results/{n}', aliases: ['royalmail', 'royal_mail_v2'] },
-  { key: 'CORREOS', label: 'Correos', amazon: 'Correos', ebay: 'Correos', shopify: 'Correos', etsy: 'correos-spain',
+  { key: 'CORREOS', label: 'Correos', amazon: 'Correos', ebay: 'Correos', shopify: 'Correos', etsy: 'spain-correos-es',
     trackingUrlTemplate: 'https://www.correos.es/es/es/herramientas/localizador/envios/detalle?tracking-number={n}', aliases: ['correos_es', 'correos_spain'] },
   { key: 'COLISSIMO', label: 'Colissimo', amazon: 'Colissimo', ebay: 'Colissimo', shopify: 'Colissimo', etsy: 'colissimo',
     trackingUrlTemplate: 'https://www.laposte.fr/outils/suivre-vos-envois?code={n}', aliases: ['la_poste', 'laposte', 'la_poste_colissimo'] },
@@ -72,9 +77,9 @@ export const TRACKING_CARRIERS: readonly TrackingCarrier[] = [
     trackingUrlTemplate: 'https://www.chronopost.fr/fr/chrono-tracing/suivi-colis?listeNumeros={n}', aliases: ['chronopost_fr'] },
   { key: 'POSTNL', label: 'PostNL', amazon: 'PostNL', ebay: 'PostNL', shopify: 'PostNL', etsy: 'postnl',
     trackingUrlTemplate: 'https://jouw.postnl.nl/track-and-trace/{n}', aliases: ['post_nl', 'postnl_international'] },
-  { key: 'INPOST', label: 'InPost', amazon: 'InPost', ebay: 'InPost', shopify: 'InPost', etsy: 'inpost-paczkomaty',
+  { key: 'INPOST', label: 'InPost', amazon: 'InPost', ebay: 'Other', shopify: 'Inpost', etsy: 'other',
     trackingUrlTemplate: 'https://inpost.it/trova-il-tuo-pacco?number={n}', aliases: ['inpost_it', 'inpost_pl', 'inpost_uk', 'inpost_es', 'paczkomaty'] },
-  { key: 'SEUR', label: 'SEUR', amazon: 'SEUR', ebay: 'SEUR', shopify: 'SEUR', etsy: 'spanish-seur',
+  { key: 'SEUR', label: 'SEUR', amazon: 'Seur', ebay: 'Other', shopify: 'SEUR', etsy: 'spanish-seur',
     trackingUrlTemplate: null, aliases: ['seur_es'] },
   { key: 'MONDIAL_RELAY', label: 'Mondial Relay', amazon: 'Mondial Relay', ebay: 'MondialRelay', shopify: 'Mondial Relay', etsy: 'mondialrelay',
     trackingUrlTemplate: null, aliases: ['mondialrelay', 'mondial_relay_fr'] },
@@ -90,6 +95,7 @@ function norm(s: string): string {
 const BY_NAME = new Map<string, string>()
 for (const c of TRACKING_CARRIERS) {
   for (const n of [c.key, c.label, c.amazon, c.ebay, c.shopify, c.etsy, ...c.aliases]) {
+    if (norm(n) === 'other') continue
     if (!BY_NAME.has(norm(n))) BY_NAME.set(norm(n), c.key)
   }
 }
@@ -122,12 +128,14 @@ export function resolveTrackingCarrierKey(raw: string | null | undefined): strin
 }
 
 export interface ChannelCarrier {
-  /** The value the channel is sent as its carrier. */
+  /** The value the channel is sent as its carrier (Amazon CarrierCode, eBay shippingCarrierCode, Shopify company, Etsy carrier_name). */
   name: string
   /** The registry key, or OTHER for a carrier the registry does not list. */
   key: string
-  /** Amazon only: "Other" goes as <CarrierName> with this text, not as a <CarrierCode>. */
+  /** True for a carrier the registry does not list (free text). */
   freeText: boolean
+  /** The carrier's human name. Amazon: sent as <CarrierName> after <CarrierCode>Other</CarrierCode> (never alone). */
+  carrierName: string
 }
 
 /**
@@ -135,7 +143,8 @@ export interface ChannelCarrier {
  * (empty, or OTHER with no name): the caller keeps its old behaviour.
  *
  *   key        → the channel's name for it
- *   free text  → Amazon <CarrierName>text</CarrierName> · eBay the text · Shopify the text · Etsy "other"
+ *   free text  → Amazon <CarrierCode>Other</CarrierCode><CarrierName>text</CarrierName> · eBay "Other" · Shopify the
+ *                text (with the tracking URL) · Etsy "other"
  */
 export function channelCarrierName(channel: TrackingChannel, stored: string | null | undefined, otherName?: string | null): ChannelCarrier | null {
   const value = typeof stored === 'string' ? stored.trim() : ''
@@ -143,12 +152,12 @@ export function channelCarrierName(channel: TrackingChannel, stored: string | nu
   const known = trackingCarrierByKey(value) ?? trackingCarrierByKey(resolveTrackingCarrierKey(value))
   if (known) {
     const name = channel === 'AMAZON' ? known.amazon : channel === 'EBAY' ? known.ebay : channel === 'SHOPIFY' ? known.shopify : known.etsy
-    return { name, key: known.key, freeText: false }
+    return { name, key: known.key, freeText: false, carrierName: known.label }
   }
   const text = value.toUpperCase() === OTHER_CARRIER_KEY ? (otherName ?? '').trim() : value
   if (!text) return null
-  if (channel === 'ETSY') return { name: 'other', key: OTHER_CARRIER_KEY, freeText: true }
-  return { name: text, key: OTHER_CARRIER_KEY, freeText: true }
+  const name = channel === 'AMAZON' ? 'Other' : channel === 'EBAY' ? 'Other' : channel === 'ETSY' ? 'other' : text
+  return { name, key: OTHER_CARRIER_KEY, freeText: true, carrierName: text }
 }
 
 /** The public tracking page of a carrier for a tracking number, or null. */
@@ -179,6 +188,6 @@ export function trackingCarrierOptions(channel: TrackingChannel): TrackingCarrie
     channelName: channel === 'AMAZON' ? c.amazon : channel === 'EBAY' ? c.ebay : channel === 'SHOPIFY' ? c.shopify : c.etsy,
     trackingUrlTemplate: c.trackingUrlTemplate,
   }))
-  list.push({ key: OTHER_CARRIER_KEY, label: 'Other (type the name)', channelName: channel === 'ETSY' ? 'other' : channel === 'AMAZON' ? 'Other' : '(the name typed)', trackingUrlTemplate: null })
+  list.push({ key: OTHER_CARRIER_KEY, label: 'Other (type the name)', channelName: channel === 'ETSY' ? 'other' : channel === 'SHOPIFY' ? '(the name typed)' : 'Other', trackingUrlTemplate: null })
   return list
 }

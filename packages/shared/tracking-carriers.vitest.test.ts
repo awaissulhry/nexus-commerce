@@ -18,7 +18,6 @@ describe('tracking-carriers registry (T8)', () => {
         expect(sent!.freeText).toBe(false)
       }
       expect(c.amazon.toLowerCase()).not.toBe('other')
-      expect(c.ebay.toUpperCase()).not.toBe('OTHER')
     }
   })
 
@@ -46,16 +45,16 @@ describe('tracking-carriers registry (T8)', () => {
   })
 
   it('each channel gets its own name', () => {
-    expect(channelCarrierName('AMAZON', 'POSTE_ITALIANE')).toEqual({ name: 'Poste Italiane', key: 'POSTE_ITALIANE', freeText: false })
+    expect(channelCarrierName('AMAZON', 'POSTE_ITALIANE')).toEqual({ name: 'Poste Italiane', key: 'POSTE_ITALIANE', freeText: false, carrierName: 'Poste Italiane' })
     expect(channelCarrierName('EBAY', 'POSTE_ITALIANE')?.name).toBe('PosteItaliane')
     expect(channelCarrierName('SHOPIFY', 'POSTE_ITALIANE')?.name).toBe('Poste Italiane')
     expect(channelCarrierName('ETSY', 'POSTE_ITALIANE')?.name).toBe('poste-italiane')
     expect(channelCarrierName('ETSY', 'GLS')?.name).toBe('gls')
   })
 
-  it('free text and OTHER fall back: Amazon <CarrierName>, Etsy "other"; nothing to send → null', () => {
-    expect(channelCarrierName('AMAZON', 'Fercam')).toEqual({ name: 'Fercam', key: 'OTHER', freeText: true })
-    expect(channelCarrierName('EBAY', 'Fercam')?.name).toBe('Fercam')
+  it('free text and OTHER fall back: Amazon Other + the name, eBay Other, Etsy "other", Shopify the name; nothing to send → null', () => {
+    expect(channelCarrierName('AMAZON', 'Fercam')).toEqual({ name: 'Other', key: 'OTHER', freeText: true, carrierName: 'Fercam' })
+    expect(channelCarrierName('EBAY', 'Fercam')?.name).toBe('Other')
     expect(channelCarrierName('SHOPIFY', 'OTHER', 'Fercam')?.name).toBe('Fercam')
     expect(channelCarrierName('ETSY', 'Fercam')?.name).toBe('other')
     expect(channelCarrierName('AMAZON', 'OTHER')).toBeNull()
@@ -72,4 +71,40 @@ describe('tracking-carriers registry (T8)', () => {
     expect(trackingUrlFor('BRT', 'AB 1')).toBe('https://www.brt.it/it/myBRT/Home/SpedizioniInArrivo?numericSearch=AB%201')
     expect(trackingUrlFor('Fercam', 'X')).toBeNull()
   })
+
+  // Every value checked against the channel's own published list, 2026-12-09:
+  // docs/fulfillment-redesign/outbound/notes/T8-carrier-codes-check.md (a verdict with its URL per row).
+  const CHECKED: Record<string, [amazon: string, ebay: string, shopify: string, etsy: string]> = {
+    POSTE_ITALIANE: ['Poste Italiane', 'PosteItaliane', 'Poste Italiane', 'poste-italiane'],
+    BRT: ['BRT', 'Bartolini', 'BRT', 'other'],
+    GLS: ['GLS', 'GLS', 'GLS', 'gls'],
+    SDA: ['SDA', 'SDA', 'SDA', 'italy-sda'],
+    TNT: ['TNT', 'Other', 'TNT', 'tnt'],
+    DHL: ['DHL', 'DHL', 'DHL Express', 'dhl'],
+    UPS: ['UPS', 'UPS', 'UPS', 'ups'],
+    FEDEX: ['FedEx', 'FedEx', 'FedEx', 'fedex'],
+    DPD: ['DPD', 'DPD', 'DPD', 'dpd'],
+    HERMES: ['Hermes', 'Hermes', 'Hermes', 'hermes-de'],
+    EVRI: ['Evri', 'Other', 'Evri', 'other'],
+    ROYAL_MAIL: ['Royal Mail', 'RoyalMail', 'Royal Mail', 'royal-mail'],
+    CORREOS: ['Correos', 'Correos', 'Correos', 'spain-correos-es'],
+    COLISSIMO: ['Colissimo', 'Colissimo', 'Colissimo', 'colissimo'],
+    CHRONOPOST: ['Chronopost', 'Chronopost', 'Chronopost', 'chronopost-france'],
+    POSTNL: ['PostNL', 'PostNL', 'PostNL', 'postnl'],
+    INPOST: ['InPost', 'Other', 'Inpost', 'other'],
+    SEUR: ['Seur', 'Other', 'SEUR', 'spanish-seur'],
+    MONDIAL_RELAY: ['Mondial Relay', 'MondialRelay', 'Mondial Relay', 'mondialrelay'],
+  }
+
+  it('the registry holds exactly the 19 checked carriers', () => {
+    expect(TRACKING_CARRIERS.map((c) => c.key).sort()).toEqual(Object.keys(CHECKED).sort())
+  })
+
+  for (const [key, values] of Object.entries(CHECKED)) {
+    TRACKING_CHANNELS.forEach((channel, i) => {
+      it(`${key} on ${channel} is sent as "${values[i]}"`, () => {
+        expect(channelCarrierName(channel, key)?.name).toBe(values[i])
+      })
+    })
+  }
 })

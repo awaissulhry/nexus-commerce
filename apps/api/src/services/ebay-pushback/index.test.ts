@@ -27,7 +27,7 @@ test('isReal() defaults to false', () => {
 })
 
 test('ebayCarrierCode maps through the tracking-carrier registry (T8)', () => {
-  assert(__test.ebayCarrierCode({ ...sample, carrierCode: 'BRT' }) === 'BRT')
+  assert(__test.ebayCarrierCode({ ...sample, carrierCode: 'BRT' }) === 'Bartolini')
   assert(__test.ebayCarrierCode({ ...sample, carrierCode: 'POSTE' }) === 'PosteItaliane')
   assert(__test.ebayCarrierCode({ ...sample, carrierCode: 'GLS' }) === 'GLS')
 })

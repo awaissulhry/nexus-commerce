@@ -69,17 +69,20 @@ export class AmazonPushbackError extends Error {
 }
 
 /**
- * T8 — the carrier element of FulfillmentData. A carrier on Amazon's list goes as <CarrierCode>; one that is not goes
- * as <CarrierName> (the schema takes one or the other). Nothing known → <CarrierCode>Other</CarrierCode>, as before T8.
+ * T8 — the carrier elements of FulfillmentData (an xsd:sequence in OrderFulfillment.xsd; CarrierCode is required since
+ * 2021). A carrier on Amazon's list: <CarrierCode> alone, the exact (case-sensitive) enumeration value. Any other
+ * carrier: <CarrierCode>Other</CarrierCode> followed by <CarrierName>. Never CarrierName alone. Nothing known →
+ * <CarrierCode>Other</CarrierCode>, as before T8.
  */
 function carrierXml(input: ShippingConfirmationInput): string {
   const carrier = input.carrier
     ?? channelCarrierName('AMAZON', resolveTrackingCarrierKey(input.carrierCode))
     ?? (input.carrierName ? channelCarrierName('AMAZON', input.carrierName) : null)
   if (!carrier) return `<CarrierCode>Other</CarrierCode>`
-  return carrier.freeText
-    ? `<CarrierName>${escapeXml(carrier.name)}</CarrierName>`
-    : `<CarrierCode>${escapeXml(carrier.name)}</CarrierCode>`
+  if (carrier.name === 'Other') {
+    return `<CarrierCode>Other</CarrierCode>${carrier.carrierName ? `\n        <CarrierName>${escapeXml(carrier.carrierName)}</CarrierName>` : ''}`
+  }
+  return `<CarrierCode>${escapeXml(carrier.name)}</CarrierCode>`
 }
 
 function isReal(): boolean {

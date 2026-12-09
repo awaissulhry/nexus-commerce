@@ -14,9 +14,8 @@
  *   NEXUS_ENABLE_EBAY_SHIP_CONFIRM=true|false  default 'false'
  *
  * eBay carrier codes: see https://developer.ebay.com/api-docs/sell/fulfillment/types/sel:ShippingCarrierEnum
- * (mapped by @nexus/shared/tracking-carriers; a carrier it does not list goes as its own name, as
- * free text — eBay tolerates unknown carriers and
- * surfaces the operator-provided name to the buyer).
+ * (mapped by @nexus/shared/tracking-carriers; a carrier eBay does not list goes as 'Other', which the enum says
+ * to use "for any carrier not listed here").
  */
 
 import { ebaySend } from '../gateway/ebay.js'
@@ -67,8 +66,9 @@ export class EbayPushbackError extends Error {
 }
 
 /**
- * T8 — eBay's shippingCarrierCode for the shipment: the registry's eBay name for a listed carrier, the carrier's own
- * name for one the registry does not list, else 'OTHER' (the pre-T8 behaviour).
+ * T8 — eBay's shippingCarrierCode for the shipment: the registry's eBay code (ShippingCarrierCodeType) for a listed
+ * carrier, 'Other' for one eBay or the registry does not list (the Fulfillment API has no separate free-text carrier
+ * field), else 'OTHER' when nothing is known (the pre-T8 behaviour).
  */
 function ebayCarrierCode(input: ShippingFulfillmentInput): string {
   const carrier = input.carrier ?? channelCarrierName('EBAY', resolveTrackingCarrierKey(input.carrierCode))

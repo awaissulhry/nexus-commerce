@@ -57,6 +57,7 @@ import {
   EbayPushbackError,
 } from '../services/ebay-pushback/index.js'
 import { shipmentChannelCarrier } from '../services/fulfillment/tracking-carrier.js'
+import { resolveTrackingCarrierKey, trackingUrlFor } from '@nexus/shared/tracking-carriers'
 
 const STALENESS_MINUTES = 10
 const MAX_BACKOFF_HOURS = 12
@@ -120,6 +121,16 @@ type CarrierShipment = { id: string; trackingCarrier: string | null; carrierCode
 /** T8 — Shopify's tracking company for the shipment's real carrier; nothing known → carrierCode, as before T8. */
 export function shopifyCompany(shipment: CarrierShipment): string {
   return shipmentChannelCarrier('SHOPIFY', shipment)?.name ?? shipment.carrierCode
+}
+
+/**
+ * T8 — the tracking URL sent with the Shopify fulfillment: the shipment's own, else the carrier's tracking page from the
+ * registry. Shopify builds no link for a company outside its supported list (SDA, free text), so the URL must go.
+ */
+export function shopifyTrackingUrl(shipment: CarrierShipment & { trackingUrl: string | null; trackingNumber: string | null }): string | null {
+  if (shipment.trackingUrl) return shipment.trackingUrl
+  if (!shipment.trackingNumber) return null
+  return trackingUrlFor(shipment.trackingCarrier ?? resolveTrackingCarrierKey(shipment.serviceName), shipment.trackingNumber)
 }
 
 /** T8 — Etsy's carrier_name for the shipment's real carrier; nothing known → the pre-T8 lower-cased name. */
@@ -273,7 +284,7 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
             accountId,
             channelOrderId: shipment.order.channelOrderId,
             // T8 (N2) — the real carrier's Shopify company (was 'SENDCLOUD'/'MANUAL'); unknown → the old value.
-            tracking: { number: shipment.trackingNumber, company: shopifyCompany(shipment), url: shipment.trackingUrl },
+            tracking: { number: shipment.trackingNumber, company: shopifyCompany(shipment), url: shopifyTrackingUrl(shipment) },
           })
           outcome = { success: true, response: result }
         } catch (e: any) {
