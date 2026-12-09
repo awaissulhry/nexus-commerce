@@ -40,6 +40,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { useToast } from '@/components/ui/Toast'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
@@ -1006,11 +1007,23 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
   }
 
   const action = async (path: string, body?: any) => {
-    const res = await fetch(`${getBackendUrl()}/api/fulfillment/returns/${id}/${path}`, {
+    const init: RequestInit = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
-    })
+    }
+    // Restock is a stock movement: one press, one restock, even when the answer is lost and the press repeats.
+    if (path === 'restock') {
+      const { response, body: answer, conflict } = await sendCommand<{ error?: string }>(commandKeyFor(`return-restock:${id}`), `${getBackendUrl()}/api/fulfillment/returns/${id}/restock`, init)
+      if (!response.ok) {
+        toast.error(conflict ? commandConflictMessage(conflict, 'restock request') : answer?.error ?? `${path} failed`)
+        return
+      }
+      await fetchOne()
+      onChanged()
+      return
+    }
+    const res = await fetch(`${getBackendUrl()}/api/fulfillment/returns/${id}/${path}`, init)
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
       toast.error(err.error ?? `${path} failed`)

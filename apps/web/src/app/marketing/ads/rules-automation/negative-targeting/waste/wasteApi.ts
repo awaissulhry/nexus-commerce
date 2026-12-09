@@ -19,6 +19,7 @@
  *   POST /api/advertising/changes/:id/undo                                            Undo of one history row
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
 import { listSearch, type ListQuery } from './wasteModel'
 import type { ApplyAnswer, DecideResult, FollowUpView, IdsAnswer, PreviewAnswer, RowDetail, RowsAnswer, StoppedAnswer, StoppedRow, WaitingSteps, WasteItem, WasteRow } from './wasteTypes'
 
@@ -37,8 +38,14 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await r.json()) as T
 }
 
-async function post(path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  const r = await fetch(`${getBackendUrl()}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+/** `slot`: the press's key for a route that keeps command receipts — sent through sendCommand, so a resend runs once. */
+async function post(path: string, body: unknown, slot?: CommandKey): Promise<{ status: number; body: Record<string, unknown> }> {
+  const init: RequestInit = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) }
+  if (slot) {
+    const { response, body: answer } = await sendCommand<Record<string, unknown>>(slot, `${getBackendUrl()}${path}`, init)
+    return { status: response.status, body: answer ?? {} }
+  }
+  const r = await fetch(`${getBackendUrl()}${path}`, init)
   return { status: r.status, body: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, unknown> }
 }
 
@@ -82,7 +89,7 @@ export async function previewWaste(items: readonly WasteItem[]): Promise<Preview
 /** Apply what was previewed: 200 applied · 202 queued / waiting · 409 the preview moved · 400 refused. Never throws. */
 export async function applyWaste(planHash: string, items: readonly WasteItem[], code?: string): Promise<{ status: number; body: ApplyAnswer }> {
   try {
-    const r = await post(`${WASTE}/apply`, { planHash, items, ...(code ? { code } : {}) })
+    const r = await post(`${WASTE}/apply`, { planHash, items, ...(code ? { code } : {}) }, commandKeyFor(`waste-apply:${planHash}`))
     return { status: r.status, body: r.body as ApplyAnswer }
   } catch (e) {
     return { status: 0, body: { error: e instanceof Error ? e.message : 'No answer from the server.' } }
@@ -95,7 +102,8 @@ export interface SkipAnswer { ok: boolean; error?: string; skipped?: Array<{ row
  *  the same start, person, end and reason). */
 export async function skipRows(ids: readonly string[], args: { days: 7 | 30; reason?: string } | { until: string } | { reopen: string[] }): Promise<SkipAnswer> {
   try {
-    const r = await post(`${WASTE}/skip`, 'reopen' in args ? { reopen: args.reopen } : { ids, ...args })
+    const payload = 'reopen' in args ? { reopen: args.reopen } : { ids, ...args }
+    const r = await post(`${WASTE}/skip`, payload, commandKeyFor(`waste-skip:${JSON.stringify(payload)}`))
     return r.status === 200 ? { ok: true, ...(r.body as object) } : { ok: false, error: errorOf(r.body, r.status) }
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'No answer from the server.' } }
 }
@@ -104,7 +112,7 @@ export interface UnskipAnswer { ok: boolean; error?: string; unskipped?: number;
 
 export async function unskipRows(ids: readonly string[]): Promise<UnskipAnswer> {
   try {
-    const r = await post(`${WASTE}/unskip`, { ids })
+    const r = await post(`${WASTE}/unskip`, { ids }, commandKeyFor(`waste-unskip:${ids.join(',')}`))
     return r.status === 200 ? { ok: true, ...(r.body as object) } : { ok: false, error: errorOf(r.body, r.status) }
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'No answer from the server.' } }
 }
@@ -117,7 +125,7 @@ export function readWaitingSteps(approvalId: string, signal?: AbortSignal): Prom
 /** Approve or reject waiting requests, each through the Approvals page's path. Never throws: a result per request. */
 export async function decideWaiting(decisions: ReadonlyArray<{ approvalId: string; decide: 'approve' | 'reject'; code?: string }>): Promise<DecideResult[]> {
   try {
-    const r = await post(`${WASTE}/waiting/decide`, { decisions })
+    const r = await post(`${WASTE}/waiting/decide`, { decisions }, commandKeyFor(`waste-waiting-decide:${decisions.map((d) => `${d.approvalId}:${d.decide}`).join(',')}`))
     const results = (r.body as { results?: DecideResult[] }).results
     if (Array.isArray(results)) return results
     return decisions.map((d) => ({ approvalId: d.approvalId, decide: d.decide, ok: false, error: errorOf(r.body, r.status) }))

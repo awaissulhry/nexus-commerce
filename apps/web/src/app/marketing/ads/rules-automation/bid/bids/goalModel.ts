@@ -2,7 +2,8 @@
  * Bid page, Bids view — a keyword's own goal and max bid (KEYWORD-AUTO.md). Pure, tested in Node (`goalModel.vitest.test.ts`).
  *
  * One source of truth: the brain's settings store, a VALUE override with ref `target:<AdTarget.id>` (keyword > campaign >
- * product). Saved through the brain's control route, one setting per call:
+ * product). Saved through the brain's control route, one setting per call, sent with a key through sendCommand
+ * (bidsApi.ts `saveGoalSetting`; this file only builds the body):
  *   POST /api/advertising/automation/brain/control
  *     { op: 'set-value', productId, market, campaignId, ref: 'target:<id>', key, value | reset: true, why, approve: true }
  * `approve: true` is the person's own one-click approval (a bid matter: no authenticator code). The brain obeys it on its
