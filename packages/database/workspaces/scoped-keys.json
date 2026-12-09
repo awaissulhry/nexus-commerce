@@ -2658,6 +2658,70 @@
       }
     ]
   },
+  "StockTransfer": {
+    "scalar": {
+      "number": "workspace_number"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "sourceLocation",
+        "model": "StockLocation",
+        "from": [
+          "sourceLocationId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "destinationLocation",
+        "model": "StockLocation",
+        "from": [
+          "destinationLocationId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "StockTransferLine": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "transfer",
+        "model": "StockTransfer",
+        "from": [
+          "transferId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "product",
+        "model": "Product",
+        "from": [
+          "productId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "variation",
+        "model": "ProductVariation",
+        "from": [
+          "variationId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
   "StockReservation": {
     "scalar": {},
     "compound": {},

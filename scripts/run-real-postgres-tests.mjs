@@ -288,7 +288,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'Etsy receipt ingest (one writer: S1 per-product holds, whole-receipt take, partial notice, R5 dispositions, H1 activation, webhook defer/refusals, fair polling, lease, freshness)', file: 'src/services/etsy/etsy-order-ingest-postgres.vitest.test.ts', expect: 61 },
   { name: 'guarded connection delete (fresh counts and FK race)', file: 'src/services/connection-delete-concurrency.vitest.test.ts', expect: 2 },
   { name: 'Amazon Finances dry run and order attribution on the base schema (A2, A5; A3/A4 held)', file: 'src/services/amazon-finances-base-postgres.vitest.test.ts', expect: 9 },
-  { name: 'stock race test (AE.1)', file: 'src/services/stock-concurrency.vitest.test.ts', expect: 10 },
+  { name: 'stock race test (AE.1; W2-1 non-sellable holds: a write-off settles once, a quarantine and an order hold race for the last units)', file: 'src/services/stock-concurrency.vitest.test.ts', expect: 12 },
   { name: 'a transfer racing sales is one transaction (08 S2 F8: no units in flight, a failed arrival loses nothing)', file: 'src/services/stock-transfer-concurrency.vitest.test.ts', expect: 4 },
   { name: 'a stock count reconciled by Claude while sales land (08 S6: the variance once, every sale counted, never below zero)', file: 'src/services/stock/stock-reconcile-concurrency.vitest.test.ts', expect: 3 },
   { name: 'set-stock-source end to end (08 S8: preview per listing, a non-owner refused, the owner switches to the lent stock and undo switches back, other business not found)', file: 'src/services/stock/stock-source-tool-postgres.vitest.test.ts', expect: 4 },

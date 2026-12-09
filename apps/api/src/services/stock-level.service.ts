@@ -67,7 +67,9 @@ export interface ReserveStockArgs {
   orderId?: string
   /** FBA_SEND — Step 4 Send to FBA: the units of a plan, held at the From warehouse from "Create plan" until each shipment
    *  is marked Shipped (or the plan is cancelled). Never swept by `sweepExpiredReservations` (PENDING_ORDER only). */
-  reason?: 'PENDING_ORDER' | 'MANUAL_HOLD' | 'PROMOTION' | 'OPEN_ORDER' | 'CART_HOLD' | 'FBA_SEND'
+  /** QUARANTINE / DAMAGED / QC_HOLD — Stock W2-1: units on the shelf that may not be sold (stock-hold.service.ts
+   *  placeHold). On hand, out of available, never swept. */
+  reason?: 'PENDING_ORDER' | 'MANUAL_HOLD' | 'PROMOTION' | 'OPEN_ORDER' | 'CART_HOLD' | 'FBA_SEND' | 'QUARANTINE' | 'DAMAGED' | 'QC_HOLD'
   /** RV.1 — HARD decrements StockLevel.reserved (default, all
    *  existing callers). SOFT is advisory: row exists but doesn't
    *  decrement available. Used for cart hold / payment-pending so
@@ -76,6 +78,8 @@ export interface ReserveStockArgs {
   kind?: 'SOFT' | 'HARD'
   ttlMs?: number
   actor?: string
+  /** A person's words for the hold (why the units are quarantined), kept on the RESERVATION_CREATED movement. */
+  note?: string
 }
 
 /**
@@ -110,6 +114,7 @@ export async function reserveStockInTx(tx: Prisma.TransactionClient, args: Reser
     kind = 'HARD',
     ttlMs = PENDING_ORDER_TTL_MS,
     actor,
+    note,
   } = args
   if (quantity <= 0) throw new Error('reserveStock: quantity must be positive')
 
@@ -175,7 +180,7 @@ export async function reserveStockInTx(tx: Prisma.TransactionClient, args: Reser
       referenceId: reservation.id,
       orderId: orderId ?? null,
       reservationId: reservation.id,
-      notes: `Reserved ${quantity} for ${reason}${orderId ? ` (order ${orderId})` : ''}`,
+      notes: `Reserved ${quantity} for ${reason}${orderId ? ` (order ${orderId})` : ''}${note ? ` · ${note}` : ''}`,
       actor: actor ?? null,
     },
   })
@@ -334,7 +339,9 @@ async function consumeReservationInTx(
   reservationId: string,
   /** `takeAtMost` (C1, a cancellation after a partial shipment): take no more than the units the
    *  channel says shipped; the rest of the hold is given back in the same split. */
-  opts: { actor?: string; capToOrder?: boolean; takeAtMost?: number; reason?: string },
+  /** `writeOff` (Stock W2-1, writeOffHeldUnitsInTx): the units leave as a WRITE_OFF (COGS booked, cost layers consumed)
+   *  instead of RESERVATION_CONSUMED; `reason` is then the person's note, kept on the movement. */
+  opts: { actor?: string; capToOrder?: boolean; takeAtMost?: number; reason?: string; writeOff?: boolean },
 ) {
   const target = await tx.stockReservation.findUnique({
     where: { id: reservationId },
@@ -365,10 +372,12 @@ async function consumeReservationInTx(
     take = Math.max(0, cap)
     const surplus = r.quantity - take
     const surplusHold = due !== null && due.owed <= (opts.takeAtMost ?? Infinity)
-    const reason = surplusHold
-      ? `surplus hold: the order still owes ${take} of this product, the hold is ${r.quantity}`
-      : `${opts.reason ?? 'order cancelled'} after a partial shipment: ${take} shipped, the hold is ${r.quantity}`
-    logger.warn(surplusHold ? 'stock: surplus order hold released, not consumed' : 'stock: cancelled order hold split at what shipped', {
+    const reason = opts.writeOff
+      ? `write-off of ${take} held units, the hold is ${r.quantity}`
+      : surplusHold
+        ? `surplus hold: the order still owes ${take} of this product, the hold is ${r.quantity}`
+        : `${opts.reason ?? 'order cancelled'} after a partial shipment: ${take} shipped, the hold is ${r.quantity}`
+    if (!opts.writeOff) logger.warn(surplusHold ? 'stock: surplus order hold released, not consumed' : 'stock: cancelled order hold split at what shipped', {
       reservationId, orderId: r.orderId, productId: r.stockLevel.productId, quantity: r.quantity, ordered: due?.ordered, taken: due?.taken, owed: due?.owed, takeAtMost: opts.takeAtMost, released: surplus,
     })
     if (take === 0) {
@@ -429,12 +438,11 @@ async function consumeReservationInTx(
   // For untracked products, the wrapper degrades to a single
   // movement — identical to the prior code path.
   const { consumeWithFefo } = await import('./lot.service.js')
-  const fefo = await consumeWithFefo({
+  const consumeArgs = {
     productId: r.stockLevel.productId,
     variationId: r.stockLevel.variationId ?? undefined,
     locationId: r.stockLevel.locationId,
     quantity: take,
-    reason: 'RESERVATION_CONSUMED',
     referenceType: 'StockReservation',
     referenceId: reservationId,
     orderId: r.orderId ?? undefined,
@@ -442,7 +450,12 @@ async function consumeReservationInTx(
     actor: opts.actor,
     allowShortfall: true,
     tx,
-  })
+  }
+  // Stock W2-1 — held units written off leave as WRITE_OFF through the same FEFO wrapper (applyStockMovementInTx books
+  // the COGS and consumes the cost layers; the FBA/Shopify guard there refuses a protected location).
+  const fefo = opts.writeOff
+    ? await consumeWithFefo({ ...consumeArgs, reason: 'WRITE_OFF', notes: opts.reason ? `Held units written off · ${opts.reason}` : 'Held units written off' })
+    : await consumeWithFefo({ ...consumeArgs, reason: 'RESERVATION_CONSUMED' })
 
   // A split hold keeps only what it took: "taken" is read from consumed holds' quantities.
   const consumed = await tx.stockReservation.update({
@@ -462,6 +475,22 @@ async function consumeReservationInTx(
   })
 
   return { consumed, committed: fefo.committed }
+}
+
+/**
+ * Stock W2-1 — write off `units` of a hold (damaged or quarantined units that will never be sold), inside a transaction
+ * the caller owns. The hold leaves `reserved` whole, `units` leave `quantity` as one WRITE_OFF (COGS, cost layers), and
+ * the row is marked consumed with `quantity = units`; the caller re-holds any rest. Same split as a partial shipment
+ * (consumeReservationInTx). The caller has checked the hold is open, HARD and at an own warehouse; `committed` is the
+ * post-commit work (afterStockMovementCommit) for after its commit.
+ */
+export async function writeOffHeldUnitsInTx(
+  tx: Prisma.TransactionClient,
+  reservationId: string,
+  opts: { units: number; actor?: string; note?: string },
+) {
+  if (!Number.isInteger(opts.units) || opts.units <= 0) throw new Error('writeOffHeldUnits: units must be a positive whole number')
+  return consumeReservationInTx(tx, reservationId, { actor: opts.actor, takeAtMost: opts.units, reason: opts.note, writeOff: true })
 }
 
 export interface TransferStockArgs {

@@ -285,4 +285,38 @@ describe.skipIf(!serverUrl)(`AE.1 — concurrent stock writes (needs ${CONCURREN
     expect(await level(a.stockLevelId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
     expect(await level(b.stockLevelId)).toEqual({ quantity: 8, reserved: 0, available: 8 })
   }, 60_000)
+
+  it('A10 — Stock W2-1: one DAMAGED hold written off twice, and written off while released, at once: it settles ONCE', async () => {
+    const holds = await import('./stock/stock-hold.service.js')
+    const p = await seedProduct(10)
+    const hold = await inBusiness(() => holds.placeHold({ productId: p.productId, locationId, quantity: 3, reason: 'DAMAGED', actor: 'test' }))
+    const twice = await race([() => holds.writeOffHold(hold.id, { actor: 'test' }), () => holds.writeOffHold(hold.id, { actor: 'test' })])
+    expect(twice.ok).toBe(1)
+    expect(twice.errors).toEqual(['This hold was already released or written off.'])
+    expect(await level(p.stockLevelId)).toEqual({ quantity: 7, reserved: 0, available: 7 })
+    expect(await movedSum(p.productId)).toBe(-3)
+
+    const second = await inBusiness(() => holds.placeHold({ productId: p.productId, locationId, quantity: 2, reason: 'QUARANTINE', actor: 'test' }))
+    const mixed = await race([() => holds.writeOffHold(second.id, { quantity: 1, actor: 'test' }), () => holds.releaseHoldUnits(second.id, { actor: 'test' })])
+    expect(mixed.ok).toBe(1)
+    const after = await level(p.stockLevelId)
+    // Either the write-off won (1 written off, 1 still held) or the release did (nothing written off, nothing held).
+    expect([{ quantity: 6, reserved: 1, available: 5 }, { quantity: 7, reserved: 0, available: 7 }]).toContainEqual(after)
+    expect(await openHardReserved(p.stockLevelId)).toBe(after.reserved)
+    expect(await movedSum(p.productId)).toBe(after.quantity - 10)
+  }, 60_000)
+
+  it('A11 — Stock W2-1: a QUARANTINE hold and an order hold race for the last units: exactly one wins, reserved never overshoots', async () => {
+    const holds = await import('./stock/stock-hold.service.js')
+    const p = await seedProduct(2)
+    const r = await race([
+      () => holds.placeHold({ productId: p.productId, locationId, quantity: 2, reason: 'QUARANTINE', actor: 'test' }),
+      () => levels.reserveStock({ productId: p.productId, locationId, quantity: 2, reason: 'OPEN_ORDER', orderId: 'order-a11' }),
+    ])
+    expect(r.ok).toBe(1)
+    expect(r.errors).toHaveLength(1)
+    expect(r.errors[0]).toMatch(/insufficient available/)
+    expect(await level(p.stockLevelId)).toEqual({ quantity: 2, reserved: 2, available: 0 })
+    expect(await openHardReserved(p.stockLevelId)).toBe(2)
+  }, 60_000)
 })

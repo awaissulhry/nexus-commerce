@@ -282,6 +282,20 @@ export const EVENTS = {
     }),
     subject: (p) => p.productId,
   }),
+  // Stock W2-2 (docs/fulfillment-redesign/stock/plan.md §4). Declared with the StockTransfer table; the transfer
+  // service (W2-3) publishes it in the transaction (outbox) on every status change of a transfer between two own
+  // warehouses. The units themselves still move through inventory.stock_changed.
+  'inventory.transfer_changed': defineEvent({
+    type: 'inventory.transfer_changed',
+    context: 'inventory',
+    description: 'A stock transfer between two own warehouses changed status (ready, shipped, received, closed, cancelled).',
+    schema: z.strictObject({
+      transferId: z.string().min(1),
+      status: z.enum(['DRAFT', 'READY', 'IN_TRANSIT', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED']),
+      workspaceId: z.string().min(1),
+    }),
+    subject: (p) => p.transferId,
+  }),
   'inventory.reserved': defineEvent({
     type: 'inventory.reserved',
     context: 'inventory',

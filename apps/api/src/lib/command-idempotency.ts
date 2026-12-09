@@ -155,6 +155,11 @@ const COMMAND_SCOPES: Record<string, string> = {
   // Stock breach #2 — one Restock press, one restock: a resend with the same key replays its answer (the Return row lock
   // answers a second, keyless press with 409 ALREADY_RESTOCKED).
   '/api/fulfillment/returns/:id/restock': 'return-restock',
+  // Stock W2-1 — one hold, one release and one write-off per press: a resent write-off replays its answer, never writes off
+  // twice.
+  '/api/stock/holds': 'stock-hold-place',
+  '/api/stock/holds/:id/release': 'stock-hold-release',
+  '/api/stock/holds/:id/write-off': 'stock-hold-write-off',
 }
 
 /** The POST routes whose Idempotency-Key is honoured (for the tests that hold a route to it). */
