@@ -4817,6 +4817,9 @@ CREATE TABLE "Shipment" (
     "serviceCode" TEXT,
     "serviceName" TEXT,
     "trackingCarrier" TEXT,
+    "labelAttemptId" TEXT,
+    "labelAttemptAt" TIMESTAMP(3),
+    "carrierShipmentId" TEXT,
     "weightGrams" INTEGER,
     "lengthCm" DECIMAL(10,2),
     "widthCm" DECIMAL(10,2),
@@ -14378,6 +14381,9 @@ CREATE INDEX "Shipment_splitFromShipmentId_idx" ON "Shipment"("splitFromShipment
 
 -- CreateIndex
 CREATE INDEX "Shipment_status_deletedAt_idx" ON "Shipment"("status", "deletedAt");
+
+-- CreateIndex
+CREATE INDEX "Shipment_labelAttemptId_idx" ON "Shipment"("labelAttemptId");
 
 -- CreateIndex
 CREATE INDEX "Shipment_workspaceId_idx" ON "Shipment"("workspaceId");

@@ -189,6 +189,41 @@ export async function fetchParcel(
 }
 
 /**
+ * T11 (G12) — the parcels created with this `external_reference` (print-label sends its attempt id there).
+ * `GET /api/v2/parcels?external_reference=` (Sendcloud v2 "Retrieve parcels": "Returns parcels that match a specified
+ * external reference"; the field "must be unique across parcels"). Used by the label reconcile job to learn whether an
+ * attempt that timed out bought a label. Dry run (no real Sendcloud): none.
+ */
+export async function findParcelsByReference(
+  creds: SendcloudCredentials,
+  externalReference: string,
+): Promise<SendcloudParcelOutput[]> {
+  if (!isReal()) return []
+  const res = await fetch(`${baseUrl()}/parcels?external_reference=${encodeURIComponent(externalReference)}`, {
+    headers: { Authorization: authHeader(creds) },
+  })
+  const text = await res.text()
+  let body: any = null
+  try {
+    body = text ? JSON.parse(text) : null
+  } catch {
+    /* */
+  }
+  if (res.status === 404) return []
+  if (!res.ok) {
+    throw new SendcloudError(
+      body?.error?.message ?? `HTTP ${res.status}`,
+      res.status,
+      body?.error?.code ?? null,
+      body,
+    )
+  }
+  const parcels = Array.isArray(body?.parcels) ? (body.parcels as SendcloudParcelOutput[]) : []
+  // The filter is exact on Sendcloud's side; keep only exact matches in case it is ever loosened.
+  return parcels.filter((p: any) => p?.external_reference == null || p.external_reference === externalReference)
+}
+
+/**
  * O.28 — Fetch eligible Sendcloud shipping methods for a parcel
  * weight + destination. Used by the rate-compare UI to show options.
  * In dryRun returns three plausible mock services.
