@@ -30,6 +30,8 @@ interface PoLine {
   sku: string
   quantityOrdered: number
   quantityReceived: number
+  /** Units closed short on Inbound: they will not come. */
+  quantityCancelled?: number
   unitCostCents: number
   note: string | null
 }
@@ -63,7 +65,7 @@ export function QuickReceiveModal({
   const [rows, setRows] = useState<DraftRow[]>(() =>
     items
       .map((it) => {
-        const openQty = Math.max(0, it.quantityOrdered - it.quantityReceived)
+        const openQty = Math.max(0, it.quantityOrdered - it.quantityReceived - (it.quantityCancelled ?? 0))
         return {
           purchaseOrderItemId: it.id,
           sku: it.sku,

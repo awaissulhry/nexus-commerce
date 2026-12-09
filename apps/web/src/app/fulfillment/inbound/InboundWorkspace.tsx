@@ -1887,6 +1887,8 @@ type PurchaseOrderLite = {
     productId: string | null
     quantityOrdered: number
     quantityReceived: number
+    /** Units closed short on Inbound: they will not come. */
+    quantityCancelled?: number
     unitCostCents: number
   }>
 }
@@ -2021,7 +2023,7 @@ function CreateInboundModal({ onClose, onCreated }: { onClose: () => void; onCre
     setCurrencyCode(po.currencyCode || 'EUR')
     const remaining = po.items.map<ItemRow>((it) => ({
       sku: it.sku,
-      quantityExpected: Math.max(0, it.quantityOrdered - (it.quantityReceived ?? 0)),
+      quantityExpected: Math.max(0, it.quantityOrdered - (it.quantityReceived ?? 0) - (it.quantityCancelled ?? 0)),
       unitCostCents: it.unitCostCents,
       productId: it.productId,
       purchaseOrderItemId: it.id,
@@ -2415,7 +2417,7 @@ function PoPicker({
       ) : (
         <ul className="max-h-48 overflow-y-auto space-y-1">
           {poList.map((po) => {
-            const totalRemaining = po.items.reduce((a, it) => a + Math.max(0, it.quantityOrdered - (it.quantityReceived ?? 0)), 0)
+            const totalRemaining = po.items.reduce((a, it) => a + Math.max(0, it.quantityOrdered - (it.quantityReceived ?? 0) - (it.quantityCancelled ?? 0)), 0)
             const selected = linkedPoId === po.id
             return (
               <li key={po.id}>

@@ -417,7 +417,7 @@ const productCosts: AgentTool = {
           where: { productId: p.id, purchaseOrder: { deletedAt: null } },
           orderBy: { purchaseOrder: { createdAt: 'desc' } },
           take: 5,
-          select: { quantityOrdered: true, quantityReceived: true, unitCostCents: true, purchaseOrder: { select: { id: true, poNumber: true, status: true, currencyCode: true, createdAt: true } } },
+          select: { quantityOrdered: true, quantityReceived: true, quantityCancelled: true, unitCostCents: true, purchaseOrder: { select: { id: true, poNumber: true, status: true, currencyCode: true, createdAt: true } } },
         }),
       ])
       return {
@@ -442,7 +442,7 @@ const productCosts: AgentTool = {
           })),
           recentPurchaseLines: poLines.map((l) => ({
             purchaseOrderId: l.purchaseOrder.id, poNumber: l.purchaseOrder.poNumber, status: l.purchaseOrder.status, at: iso(l.purchaseOrder.createdAt),
-            ordered: l.quantityOrdered, received: l.quantityReceived, unitCostCents: l.unitCostCents, currencyCode: l.purchaseOrder.currencyCode,
+            ordered: l.quantityOrdered, received: l.quantityReceived, closedShort: l.quantityCancelled, unitCostCents: l.unitCostCents, currencyCode: l.purchaseOrder.currencyCode,
           })),
         },
       }
