@@ -13,7 +13,6 @@
 import prisma from '../../db.js'
 import { amazonFulfilledRefusal } from './amazon-fulfilled-order.js'
 import { resolveWarehouseForOrder } from '../order-routing.service.js'
-import { enqueueTrackingUpload } from './tracking-upload.service.js'
 import { trackingCarrierFrom } from './tracking-carrier.js'
 import {
   OTHER_CARRIER_KEY,
@@ -25,6 +24,7 @@ import {
 } from '@nexus/shared/tracking-carriers'
 import { AnswerReply, answered, RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { UNLABELLED_STATUSES, moveShipment, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
+import { shipShipment, type ShipSource } from './ship-shipment.service.js'
 import {
   claimLabelAttempt,
   isDefiniteBuyShippingRefusal,
@@ -965,49 +965,15 @@ export async function restoreShipmentService(id: string, service: { carrierCode:
 }
 
 /**
- * POST /fulfillment/shipments/:id/mark-shipped — the operator marks a shipment shipped; for a MANUAL carrier this also
- * queues its tracking upload (07 O9).
+ * POST /fulfillment/shipments/:id/mark-shipped — the operator (or Claude's confirm-shipment) marks a shipment shipped.
+ * K5: the one writer, ship-shipment.service.ts (state table, MANUAL tracking upload, and with NEXUS_SHIP_TAKES_STOCK the
+ * order's held stock). A shipment that left already answers 200 with itself, unchanged.
  */
-export async function markShipmentShipped(id: string, log: RouteLog): Promise<RouteAnswer> {
-  const reply = new AnswerReply()
-  return answered(await (async () => {
-    const before = await prisma.shipment.findUnique({
-      where: { id },
-      select: { status: true, trackingNumber: true, orderId: true },
-    })
-    if (!before) return reply.code(404).send({ error: 'Shipment not found' })
-    const shippedAt = new Date()
-    const updated = await prisma.shipment.update({
-      where: { id },
-      data: { status: 'SHIPPED', shippedAt, version: { increment: 1 } },
-    })
-    // O.4: project Shipment.shippedAt onto the parent Order when
-    // Order.shippedAt is still null. Multi-shipment orders keep the
-    // first ship-out (SLA milestone) — updateMany with the null
-    // guard makes this a no-op for later shipments.
-    if (before.orderId) {
-      await prisma.order.updateMany({
-        where: { id: before.orderId, shippedAt: null },
-        data: { shippedAt },
-      })
-    }
-    // O.39: audit.
-    const { auditLogService } = await import('../audit-log.service.js')
-    void auditLogService.write({
-      entityType: 'Shipment',
-      entityId: id,
-      action: 'mark-shipped',
-      before: { status: before.status },
-      after: { status: 'SHIPPED', shippedAt: updated.shippedAt },
-    })
-    // Channel pushback for a Sendcloud parcel fires from the O.7 webhook when the carrier scans it. A MANUAL-carrier
-    // shipment gets no webhook: its tracking upload is queued here (07 O9; one per shipment, never for an order
-    // Amazon ships, only with a tracking number).
-    if (updated.carrierCode === 'MANUAL') {
-      await enqueueTrackingUpload(id, { shippedAt, trackingNumber: updated.trackingNumber, trackingUrl: updated.trackingUrl, carrierCode: 'MANUAL' }, { explicit: true })
-    }
-    return updated
-  })())
+export async function markShipmentShipped(id: string, _log: RouteLog, source: ShipSource = 'outbound'): Promise<RouteAnswer> {
+  const r = await shipShipment({ id, source })
+  if (r.outcome === 'not_found') return new RouteAnswer(404, { error: 'Shipment not found' })
+  if (r.outcome === 'refused') return new RouteAnswer(r.status, r.refusal)
+  return new RouteAnswer(200, r.shipment)
 }
 
 /**

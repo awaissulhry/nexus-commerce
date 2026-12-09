@@ -787,7 +787,7 @@ async function reserveOwnOpenOrderInTx(tx: Prisma.TransactionClient, args: {
  * product (an unlinked SKU, a hold for an item not on the order) the ordered quantity is unknown:
  * the first hold may be taken, and none after one was — a later one is the re-read pattern.
  */
-async function owedToOrder(tx: Prisma.TransactionClient, orderId: string, productId: string) {
+export async function owedToOrder(tx: Prisma.TransactionClient, orderId: string, productId: string) {
   const lines = await tx.orderItem.aggregate({ where: { orderId, productId }, _sum: { quantity: true }, _count: { _all: true } })
   const took = await tx.stockReservation.aggregate({
     where: { orderId, consumedAt: { not: null }, stockLevel: { productId } },
@@ -1346,7 +1346,13 @@ export async function settleOrderHoldsInTx(tx: Prisma.TransactionClient, args: {
  * then it stays held, and a cancellation settles it by what shipped). The caller has locked the order's
  * products (nexus_lock_order_stock with the order reference).
  */
-export async function takeShippedUnitsInTx(tx: Prisma.TransactionClient, args: { orderId: string; shipped: Map<string, number>; actor?: string }): Promise<{ taken: number; after: OrderHoldsAfterCommit }> {
+export async function takeShippedUnitsInTx(tx: Prisma.TransactionClient, args: {
+  orderId: string
+  shipped: Map<string, number>
+  actor?: string
+  /** K5 — only the holds on this side (Outbound's Mark shipped: 'warehouse'; pool holds are warehouse-side). Omitted: every hold. */
+  side?: HoldSide
+}): Promise<{ taken: number; after: OrderHoldsAfterCommit }> {
   const after = nothingAfter()
   let taken = 0
   for (const productId of [...args.shipped.keys()].sort()) {
@@ -1354,7 +1360,7 @@ export async function takeShippedUnitsInTx(tx: Prisma.TransactionClient, args: {
     if (!(units > 0)) continue
     const due = await owedToOrder(tx, args.orderId, productId)
     let toTake = Math.max(0, Math.min(units, due.ordered ?? units) - due.taken)
-    const open = toTake > 0 ? await tx.stockReservation.findMany({ where: { orderId: args.orderId, releasedAt: null, consumedAt: null, stockLevel: { productId } },
+    const open = toTake > 0 ? await tx.stockReservation.findMany({ where: { orderId: args.orderId, releasedAt: null, consumedAt: null, stockLevel: { productId, ...(args.side ? { location: { type: args.side === 'fba' ? FBA_LOCATION_TYPE : { not: FBA_LOCATION_TYPE } } } : {}) } },
       select: { id: true, quantity: true }, orderBy: { id: 'asc' } }) : []
     for (const hold of open) {
       if (toTake <= 0) break
@@ -1365,7 +1371,7 @@ export async function takeShippedUnitsInTx(tx: Prisma.TransactionClient, args: {
       taken += settled.took
     }
     // Shared stock: its hold is taken whole, once every unit of the product shipped.
-    if (due.ordered !== null && units >= due.ordered && (await tx.stockPoolLink.findFirst({ where: { productId }, select: { id: true } }))) {
+    if (args.side !== 'fba' && due.ordered !== null && units >= due.ordered && (await tx.stockPoolLink.findFirst({ where: { productId }, select: { id: true } }))) {
       const pooled = await poolOrderHold(tx, { orderRef: args.orderId, productId })
       if (pooled?.state === 'open') {
         const out = await poolConsume(tx, { orderRef: args.orderId, productId, actor: args.actor ?? null })

@@ -33,6 +33,8 @@
  *     re-reads of shipped orders, an oversold line taken once stock arrives, surplus holds, the reconcile, races.
  *   · `stock-pool-orders.vitest.test.ts` (shared stock step 4) — orders through the doors: the real eBay
  *     ingest, holds / take out / give back, cancellations, the returns route, the guard and the repair job.
+ *   · `fulfillment/ship-takes-stock-postgres.vitest.test.ts` (Outbound K5, 2026-12-09) — Mark shipped is the one writer of
+ *     SHIPPED; with NEXUS_SHIP_TAKES_STOCK it takes the held stock once (double ship, split parcels, short stock, flag off).
  *   · `stock/hold-change-recascade-postgres.vitest.test.ts` (Outbound K3, 2026-12-09) — every hold change re-pushes the
  *     listing quantities of its products once, after the commit (checked from a second connection); none on a rollback.
  *   · `stock-model-postgres.vitest.test.ts` (stock model 2026-09-26) — one stock model across channels: a
@@ -301,6 +303,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'held units released once (inbound A2: four releases racing over 5 held units book 3; a double click moves once; a receive racing a release adds up)', file: 'src/services/supply/qc-release-concurrency.vitest.test.ts', expect: 3 },
   { name: 'one expected line per unit owed (inbound A3: five Receive clicks on an older PO make one shipment; a send racing two clicks too)', file: 'src/services/supply/po-expected-inbound-concurrency.vitest.test.ts', expect: 2 },
   { name: 'a return is restocked once (stock breach #2: five restocks at once add the units once; five scraps write off once; a restock racing a scrap ends where it started)', file: 'src/services/returns/return-restock-once-postgres.vitest.test.ts', expect: 3 },
+  { name: 'Mark shipped takes the held stock once (Outbound K5: flag on takes held units and a later channel shipped read takes 0; a double ship, also at once, takes once and queues one tracking row; split parcels; short stock left to the #3100 path; flag off takes nothing; refusals)', file: 'src/services/fulfillment/ship-takes-stock-postgres.vitest.test.ts', expect: 6 },
   { name: 'shipment-create race (Outbound K4: five bulk creates and a single vs bulk create of one order leave one root; split children allowed; a cancelled order refused; the hold\'s warehouse; the one-root migration on seeded duplicates)', file: 'src/services/fulfillment/shipment-create-race-postgres.vitest.test.ts', expect: 6 },
   { name: 'an order line is taken once (re-reads, oversold lines, surplus holds and splits, reconcile, races; Amazon FBM, Shopify, MCF; an owed FBM order taken by the reconcile alone, and its one shortfall alert; K1: holds know their side, MCF touches only its own holds, an import take counts in the cap; K2: every Amazon FBM shipped read takes open warehouse holds, once)', file: 'src/services/order-stock-once-postgres.vitest.test.ts', expect: 33 },
   { name: 'one stock model across channels (crash heal, multi-line totals, cancellation after shipment, races)', file: 'src/services/stock-model-postgres.vitest.test.ts', expect: 51 },
