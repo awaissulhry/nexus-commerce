@@ -46,6 +46,9 @@ export type ConflictType =
   // from "we checked and found a conflict", and an operator must be able to tell
   // them apart. The first is ours to fix; the second is theirs.
   | 'EU_SHARED_QTY_GUARD_UNAVAILABLE'
+  // #11 — the Amazon EU rows agree on the intent but would send different numbers (their buffers differ); the lowest
+  // was sent for every EU market. A warning, not a refusal: the push went out.
+  | 'EU_SHARED_QTY_ALIGNED'
   // P0c — per-channel publish failure-rate breach (last hour)
   | 'PUBLISH_FAILURE_RATE'
   // CX (review 2026-09-26) — the master-price cascade refused a listing whose market does not sell in the

@@ -1446,10 +1446,12 @@ export class OutboundSyncService {
       const requested = typeof payload.quantity === 'number' ? payload.quantity : typeof cl?.quantity === 'number' ? cl.quantity : undefined;
       if (requested === undefined) payload.quantity = undefined;
       else {
-        const ledger = process.env.NEXUS_OVERSELL_CLAMP !== '0' && product?.id ? (await loadSyncLedgers(prisma, [product.id])).get(product.id) : undefined;
+        const euGuardRuns = process.env.NEXUS_EU_SHARED_QTY_GUARD !== '0' && !!product?.id && AMAZON_EU_SHARED_MARKETS.has(String(cl?.marketplace ?? '').toUpperCase());
+        // #11 — the EU guard needs the ledger too: it works out the number each EU sibling would send (buffer included).
+        const ledger = (process.env.NEXUS_OVERSELL_CLAMP !== '0' || euGuardRuns) && product?.id ? (await loadSyncLedgers(prisma, [product.id])).get(product.id) : undefined;
         let euRows: Awaited<ReturnType<typeof readEuIntentRows>> | null = null;
         let euRowsError: string | null = null;
-        if (process.env.NEXUS_EU_SHARED_QTY_GUARD !== '0' && product?.id && AMAZON_EU_SHARED_MARKETS.has(String(cl?.marketplace ?? '').toUpperCase())) {
+        if (euGuardRuns) {
           try { euRows = await readEuIntentRows(prisma, product.id, sku); } catch (guardErr) { euRowsError = guardErr instanceof Error ? guardErr.message : String(guardErr); }
         }
         const sent = amazonSendQuantity({
@@ -1493,6 +1495,19 @@ export class OutboundSyncService {
           return { success: false, queueId, channel: "AMAZON", status: "SKIPPED", message: sent.refusal, error: "eu-shared-qty-guard-unavailable" };
         }
         if (sent.refusal) return { success: false, queueId, channel: "AMAZON", status: "FAILED", message: sent.refusal, error: sent.refusal, errorCode: sent.code ?? 'NO_QUANTITY', retryable: false };
+        if (sent.euAligned) {
+          // #11 — the EU markets would have sent different numbers (buffers); the lowest is sent for all of them. The
+          // push goes on (never refused: the number is safe in every market), and the disagreement is logged so a person
+          // can line the buffers up.
+          logger.warn('[outbound-sync] EU markets disagree on the one quantity; the lowest is sent', { sku, detail: sent.euAligned.detail });
+          try {
+            const { syncHealthService } = await import('./sync-health.service.js');
+            await syncHealthService.logConflict({
+              channel: 'AMAZON', conflictType: 'EU_SHARED_QTY_ALIGNED', message: sent.euAligned.detail, productId: product.id,
+              localData: { numbers: sent.euAligned.numbers }, remoteData: { sentQuantity: sent.quantity, marketplace: cl?.marketplace ?? marketplaceId },
+            });
+          } catch { /* observability best-effort — it must not decide the push */ }
+        }
         // Fail closed: the shared function's FBA verdict wins too.
         if (sent.fba) isFba = true;
         else payload.quantity = sent.quantity ?? undefined;

@@ -123,6 +123,60 @@ describe('equals the stock job', () => {
   })
 })
 
+describe('#11 — every EU push sends ONE number: the lowest the markets would send (buffers, pins, pauses)', () => {
+  const SHARED = ledger([{ locationCode: 'WH', available: 50, syncRoutes: ['AMAZON:IT', 'AMAZON:DE', 'AMAZON:FR', 'AMAZON:UK'] }])
+  const follow = (marketplace: string, buffer: number) => listing({ marketplace, followMasterQuantity: true, quantity: 50 - buffer, stockBuffer: buffer })
+  const sib = (marketplace: string, buffer: number, over: Record<string, unknown> = {}) =>
+    ({ marketplace, followMasterQuantity: true, quantityOverride: null, quantity: 50 - buffer, stockBuffer: buffer, ...over })
+  const rows = [sib('IT', 3), sib('DE', 5)]
+
+  it('two EU listings with buffers 3 and 5 → both pushes send 45, and say why', () => {
+    const it1 = amazonSendQuantity(input({ ledger: SHARED, listing: follow('IT', 3) as never, euRows: rows }))
+    const de = amazonSendQuantity(input({ ledger: SHARED, listing: follow('DE', 5) as never, euRows: rows }))
+    expect(it1).toMatchObject({ quantity: 45, refusal: null, code: null })
+    expect(de).toMatchObject({ quantity: 45, refusal: null, code: null })
+    expect(it1.euAligned?.numbers).toEqual([{ marketplace: 'IT', quantity: 47 }, { marketplace: 'DE', quantity: 45 }])
+    expect(it1.euAligned?.detail).toMatch(/IT=47, DE=45; their buffers or stock ceilings differ\) .* 45, the lowest, was sent for all of them$/)
+  })
+
+  it('agreeing markets: their number, nothing to say', () => {
+    const r = amazonSendQuantity(input({ ledger: SHARED, listing: follow('IT', 3) as never, euRows: [sib('IT', 3), sib('DE', 3)] }))
+    expect(r).toMatchObject({ quantity: 47, euAligned: null })
+  })
+
+  it('a sibling with no say (FBA, paused, closed) never lowers the number; the FBA listing itself sends none', () => {
+    const quiet = [sib('IT', 3), sib('DE', 0, { isFba: true, quantity: 0 }), sib('FR', 40, { syncPaused: true }), sib('ES', 40, { offerClosed: true })]
+    expect(amazonSendQuantity(input({ ledger: SHARED, listing: follow('IT', 3) as never, euRows: quiet }))).toMatchObject({ quantity: 47, euAligned: null })
+    // FBA untouched: Amazon owns the number, whatever the EU siblings say.
+    expect(amazonSendQuantity(input({ ledger: SHARED, listing: follow('IT', 3) as never, euRows: rows, evidence: { fbaStockQty: 0, hasActiveFbaOffer: true } })))
+      .toMatchObject({ quantity: null, fba: true, euAligned: null })
+  })
+
+  it('a non-EU market (UK) is unchanged, whatever the EU markets hold', () => {
+    expect(amazonSendQuantity(input({ ledger: SHARED, listing: follow('UK', 3) as never, euRows: [sib('IT', 10), sib('DE', 20)] }))).toMatchObject({ quantity: 47, euAligned: null })
+  })
+
+  it('pinned siblings count with their pin, held to their own ceiling', () => {
+    const r = amazonSendQuantity(input({ ledger: SHARED, listing: follow('IT', 3) as never, euRows: [sib('IT', 3), sib('DE', 0, { followMasterQuantity: false, quantityOverride: 47 })] }))
+    // A Follow next to a pin is still a refusal (SCT.4); the lowest rule is for markets whose intents agree.
+    expect(r.code).toBe('EU_SHARED_QTY_CONFLICT')
+    const pins = amazonSendQuantity(input({ ledger: SHARED, listing: listing({ quantity: 49, stockBuffer: 0 }) as never,
+      euRows: [sib('IT', 0, { followMasterQuantity: false, quantityOverride: 49 }), sib('DE', 4, { followMasterQuantity: false, quantityOverride: 49 })] }))
+    // Both pinned at 49; DE's ceiling is 50 − 4 = 46, so its push would send 46: 46 for both.
+    expect(pins).toMatchObject({ quantity: 46, code: null })
+  })
+
+  it('the sibling read carries each market\'s buffer', async () => {
+    const LIVE = { listingStatus: 'ACTIVE', isPublished: true, externalListingId: 'B0TEST' }
+    const raw = (marketplace: string, stockBuffer: number) => ({
+      marketplace, followMasterQuantity: true, quantityOverride: null, quantity: 5, syncPaused: false, fulfillmentMethod: 'FBM', offerClosedAt: null, sourceLocationCodes: [], stockBuffer,
+      aliasKey: '', channelSku: null, liveChannelSku: null, platformAttributes: {}, flatFileSnapshot: null, offers: [], product: { sku: 'SKU-1' }, ...LIVE,
+    })
+    const read = await readEuIntentRows({ channelListing: { findMany: async () => [raw('IT', 3), raw('DE', 5)] } } as never, 'p1')
+    expect(read.map((r) => [r.marketplace, r.stockBuffer])).toEqual([['IT', 3], ['DE', 5]])
+  })
+})
+
 describe('Step 2 "Sells from" — the EU guard compares what each Follow market sells from', () => {
   const rows2 = (over: Record<string, unknown> = {}) => [
     { marketplace: 'IT', followMasterQuantity: true, quantityOverride: null, quantity: 10 },
@@ -206,9 +260,9 @@ describe('S3 — the EU sibling read, per seller SKU', () => {
     expect(markets(await readEuIntentRows(reader(rows), 'p1', 'SKU-1'))).toEqual(['IT', 'DE'])
   })
 
-  it('the shape the guard reads is unchanged', async () => {
-    expect(await readEuIntentRows(reader([sib('DE', { followMasterQuantity: false, quantityOverride: 0, fulfillmentMethod: 'FBA' })]), 'p1', 'SKU-1'))
-      .toEqual([{ marketplace: 'DE', followMasterQuantity: false, quantityOverride: 0, quantity: 5, syncPaused: false, isFba: true, offerClosed: false }])
+  it('the shape the guard reads is unchanged (#11 adds the buffer and the Amazon facts)', async () => {
+    expect(await readEuIntentRows(reader([sib('DE', { followMasterQuantity: false, quantityOverride: 0, fulfillmentMethod: 'FBA', stockBuffer: 2 })]), 'p1', 'SKU-1'))
+      .toEqual([{ marketplace: 'DE', followMasterQuantity: false, quantityOverride: 0, quantity: 5, syncPaused: false, isFba: true, offerClosed: false, stockBuffer: 2, platformAttributes: {} }])
   })
 
   it('a closed market offer expresses no intent: a live Follow next to a closed pinned market is no conflict (SCT.6)', async () => {

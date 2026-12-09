@@ -49,6 +49,10 @@ export interface EuIntentRow {
    * product's ledger; absent/null = not known, not compared. Order is ignored: the quantity is a sum.
    */
   sources?: readonly string[] | null
+  /** #11 — the row's buffer (`ChannelListing.stockBuffer`): a Follow row publishes pool − buffer on the ONE EU number. */
+  stockBuffer?: number | null
+  /** #11 — the row's Amazon facts, so the push reads its FBA verdict the way the listings do (`listingQuantityVerdict`). */
+  platformAttributes?: unknown
 }
 
 export interface EuIntent {
