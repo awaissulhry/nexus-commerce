@@ -35,6 +35,7 @@ import type { RawBodyRequest } from '../utils/webhook.js'
 import { publishOutboundEvent } from '../services/outbound-events.service.js'
 import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
 import { resolveTrackingCarrierKey } from '@nexus/shared/tracking-carriers'
+import { canTransition, moveShipment } from '../services/fulfillment/shipment-state.js'
 
 // ── Sendcloud parcel-status code → our normalized TrackingEvent code ──
 // Subset; full list at https://api.sendcloud.dev. Anything not in the
@@ -288,27 +289,15 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
       ts: Date.now(),
     })
 
-    // Advance Shipment.status when terminal. Don't downgrade — if the
-    // shipment is already DELIVERED, ignore an IN_TRANSIT event arriving
-    // out of order (Sendcloud's history-replay can produce these).
-    const ORDER: Record<string, number> = {
-      DRAFT: 0, READY_TO_PICK: 1, PICKED: 2, PACKED: 3, LABEL_PRINTED: 4,
-      SHIPPED: 5, IN_TRANSIT: 6, DELIVERED: 7, RETURNED: 8, CANCELLED: 9,
-    }
+    // Advance Shipment.status by the one state table (Outbound T1, shipment-state.ts). It only
+    // moves forward, so it never downgrades — if the shipment is already DELIVERED, an IN_TRANSIT
+    // event arriving out of order (Sendcloud's history-replay can produce these) is ignored.
     if (mapped.shipmentStatus) {
       const newStatus = mapped.shipmentStatus
-      const currentRank = ORDER[shipment.status] ?? -1
-      const newRank = ORDER[newStatus] ?? -1
-      if (newRank > currentRank) {
-        // O.32: push the status transition.
-        publishOutboundEvent({
-          type: 'shipment.updated',
-          shipmentId: shipment.id,
-          status: newStatus,
-          ts: Date.now(),
-        })
+      // The shipment's status after this scan: the new one when the state table moved it, else unchanged.
+      let statusNow: string = shipment.status
+      if (canTransition(shipment.status, newStatus)) {
         const updateData: any = {
-          status: newStatus,
           version: { increment: 1 },
         }
         if (newStatus === 'SHIPPED' && !shipment.shippedAt) updateData.shippedAt = occurredAt
@@ -322,9 +311,19 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
         if (parcel.tracking_url && !shipment.trackingUrl) {
           updateData.trackingUrl = parcel.tracking_url
         }
-        await prisma.shipment.update({
-          where: { id: shipment.id },
-          data: updateData,
+        // Conditional: only if no other writer moved the shipment since it was read.
+        const moved = await moveShipment({ id: shipment.id, from: shipment.status, to: newStatus, data: updateData })
+        if (!moved.ok) {
+          request.log.warn({ shipmentId: shipment.id, refusal: moved.refusal }, '[sendcloud-webhook] status move refused')
+          return { ok: true, statusSkipped: true }
+        }
+        statusNow = newStatus
+        // O.32: push the status transition.
+        publishOutboundEvent({
+          type: 'shipment.updated',
+          shipmentId: shipment.id,
+          status: newStatus,
+          ts: Date.now(),
         })
 
         // O.4: project shipment terminal timestamps onto the parent
@@ -409,10 +408,9 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
 
       // T9 (N4) — the channel's tracking upload, on every scan that says the parcel left: the first SHIPPED scan, a first
       // scan that is already IN_TRANSIT / DELIVERED (no SHIPPED scan ever came), and a scan on a shipment the operator
-      // marked shipped before the carrier's first scan (equal rank, so the status block above skipped it). The upload
+      // marked shipped before the carrier's first scan (the state table refuses SHIPPED → SHIPPED, so the status block above skipped it). The upload
       // writer keeps one row per shipment and channel, so repeated scans queue nothing more.
       const shippedish = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED']
-      const statusNow = newRank > currentRank ? newStatus : shipment.status
       if (shipment.order && shippedish.includes(newStatus) && shippedish.includes(statusNow)) {
         await enqueueTrackingUpload(shipment.id, {
           shippedAt: shipment.shippedAt ?? occurredAt,
