@@ -24,6 +24,7 @@ import { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { pooledProductIds } from './stock-pool/pool-demand.js'
 import { DRAFT_PO_STATUSES } from './atp.service.js'
+import { recomputeStoredRecommendations } from './replenishment/suggestions.service.js'
 import { logger } from '../utils/logger.js'
 import {
   attachPoToRecommendation,
@@ -173,6 +174,19 @@ export async function runAutoPoSweep(args: {
   const notes: string[] = []
 
   try {
+    // Replenishment plan R5 — order only from numbers computed this minute,
+    // with the canonical inputs. If the recompute fails, no PO is made.
+    try {
+      const r = await recomputeStoredRecommendations()
+      notes.push(`recomputed ${r.products} suggestion(s) first; ${r.stored} stored`)
+    } catch (err) {
+      counters.errorCount++
+      notes.push(`stopped: the suggestions could not be recomputed (${err instanceof Error ? err.message : String(err)}); no PO made`)
+      logger.error('auto-po: recompute failed, sweep stopped', { error: err instanceof Error ? err.message : String(err) })
+      await finalizeRun(runLog.id, counters, createdPoIds, notes)
+      return summary(runLog.id, args.triggeredBy, dryRun, counters, createdPoIds)
+    }
+
     // 1. Fetch ACTIVE recommendations matching basic shape.
     const recs = await prisma.replenishmentRecommendation.findMany({
       where: {

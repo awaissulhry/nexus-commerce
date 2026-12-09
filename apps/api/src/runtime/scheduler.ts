@@ -94,6 +94,7 @@ import { startFbaStatusPollCron } from "../jobs/fba-status-poll.job.js";
 import { startFbaInboundResumeCron } from "../jobs/fba-inbound-resume.job.js";
 import { startForecastAccuracyCron } from "../jobs/forecast-accuracy.job.js";
 import { startAutoPoCron } from "../jobs/auto-po-replenishment.job.js";
+import { startReplenishmentRecomputeCron } from "../jobs/replenishment-recompute.job.js";
 import { startLeadTimeStatsCron } from "../jobs/lead-time-stats.job.js";
 import { startStockoutDetectorCron } from "../jobs/stockout-detector.job.js";
 import { startAssortmentCopyCron } from "../jobs/assortment-copy.job.js";
@@ -727,6 +728,13 @@ export async function startScheduler(): Promise<void> {
   // NEXUS_ENABLE_AUTO_PO_CRON=0.
   if (process.env.NEXUS_ENABLE_AUTO_PO_CRON !== '0') {
     startAutoPoCron();
+  }
+
+  // Replenishment plan A6 — nightly canonical recompute of the stored
+  // suggestions. Daily 04:30 UTC, after the forecast, before auto-PO.
+  // Default-ON; opt out via NEXUS_ENABLE_REPLENISHMENT_RECOMPUTE_CRON=0.
+  if (process.env.NEXUS_ENABLE_REPLENISHMENT_RECOMPUTE_CRON !== '0') {
+    startReplenishmentRecomputeCron();
   }
 
   // R.11 — lead-time variance recompute. Daily 06:00 UTC. For each
