@@ -119,10 +119,10 @@ describe('apply: the grid\'s own doors, one operation', () => {
     const gate = vi.fn(async () => undefined)
     const src = channelBulkSource(ctx({ channel: 'EBAY', columns: [column('price')], ticked: [e], pageRows: [e], run, runReset, gate }))
     const preview = await src.preview(ask({ mode: 'follow-base', input: {} }))
-    // The sheet's ⌘Z does not put a reset back yet: no undo promise, before or after.
-    expect(preview.undoable).toBe(false)
+    // The sheet's ⌘Z puts a reset back (bulk-1d): the same undo promise as a value, before and after.
+    expect(preview.undoable).toBe(true)
     const result = await src.apply(preview)
-    expect(result.sentence).toBe('Saved 1 price.')
+    expect(result.sentence).toBe('Saved 1 price. Press ⌘Z in the sheet to put it back.')
     expect(run).not.toHaveBeenCalled()
     expect(runReset).toHaveBeenCalledWith([{ rowId: 'primary:a', colId: 'price', intent: 'reset', formula: false }])
     expect(gate).toHaveBeenCalledWith('price', [{ rowId: 'primary:a', colId: 'price', before: null, after: null }], true)
@@ -132,6 +132,5 @@ describe('apply: the grid\'s own doors, one operation', () => {
     const sends = { queued: 3, held: 0, refused: 0, listings: 3, markets: 1 }
     expect(channelResultSentence('AMAZON', 'price', 3, 0, sends)).toBe(`Saved 3 prices. ${SENDS_WITH_PUBLISH} Press ⌘Z in the sheet to put it back.`)
     expect(channelResultSentence('EBAY', 'price', 3, 0, sends)).toBe('Saved 3 prices. Sends to 3 live listings in about 30 seconds. Press ⌘Z in the sheet to put it back.')
-    expect(channelResultSentence('EBAY', 'price', 3, 0, sends, false)).toBe('Saved 3 prices. Sends to 3 live listings in about 30 seconds.')
   })
 })
