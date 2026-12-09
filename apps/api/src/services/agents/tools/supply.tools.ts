@@ -27,9 +27,9 @@ import { publishPoEvent } from '../../po-events.service.js'
 import type { AgentTool, ToolResult, ToolUndo } from '../tool-types.js'
 import { PRODUCT_NOT_FOUND } from './live-product.js'
 import { levelOf, readOnlyLocation, SET_STOCK_UNDO } from './stock.tools.js'
-import { createPoReceipt, setInboundCosts, type InboundCostsInput } from '../../supply/inbound-shipment.service.js'
+import { ensureExpectedShipment, receiveLineFor, setInboundCosts, type InboundCostsInput } from '../../supply/inbound-shipment.service.js'
 import { readPurchaseOrderMatch } from '../../supply/purchase-order.service.js'
-import { receiveItems, recordDiscrepancy, releaseQcHold, transitionShipmentStatus, TRANSFER_MOVED_MESSAGE } from '../../inbound.service.js'
+import { receiveItems, recordDiscrepancy, releaseQc, transitionShipmentStatus, TRANSFER_MOVED_MESSAGE } from '../../inbound.service.js'
 import { publishInboundEvent } from '../../inbound-events.service.js'
 import { defaultStockLocation, StockLocationUnresolved } from '../../default-stock-location.js'
 import { bulkSetCosts } from '../../product-costs.service.js'
@@ -681,7 +681,7 @@ async function receiveLocation(warehouseId: string | null) {
   }
 }
 
-interface ReceiveLine { itemId: string | null; poItemId: string | null; productId: string; sku: string; expected: number; received: number; quantity: number; qc: string; stockNow: number; lotNumber?: string; expiresAt?: string }
+interface ReceiveLine { itemId: string | null; poItemId: string | null; productId: string; sku: string; expected: number; received: number; quantity: number; qc: string; stockNow: number; lotNumber?: string; expiresAt?: string; /** Held + failed units: what a release can take. */ waiting?: number }
 interface ReceivePlan {
   action: (typeof RECEIVE_ACTIONS)[number]
   shipment: { id: string | null; reference: string | null; status: string; version: number | null; type: string; purchaseOrder: string | null }
@@ -698,25 +698,32 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
   const action = (args.action ?? 'receive') as ReceivePlan['action']
   const asked = (args.lines ?? []) as Array<{ productId: string; quantity?: number; qc?: string; lotNumber?: string; expiresAt?: string }>
   let shipment: ReceivePlan['shipment']
-  let items: Array<{ id: string | null; poItemId: string | null; productId: string | null; sku: string; expected: number; received: number; qcStatus: string | null }>
+  let items: Array<{ id: string | null; poItemId: string | null; productId: string | null; sku: string; expected: number; received: number; qcStatus: string | null; waiting: number }>
   let po: ReceivePlan['po'] = null
   let warehouseId: string | null
   if (args.shipmentId) {
     const found = await prisma.inboundShipment.findFirst({
       where: { id: String(args.shipmentId), deletedAt: null },
-      select: { id: true, reference: true, status: true, version: true, type: true, warehouseId: true, purchaseOrder: { select: { poNumber: true } }, items: { select: { id: true, purchaseOrderItemId: true, productId: true, sku: true, quantityExpected: true, quantityReceived: true, qcStatus: true } } },
+      select: { id: true, reference: true, status: true, version: true, type: true, warehouseId: true, purchaseOrder: { select: { poNumber: true } }, items: { select: { id: true, purchaseOrderItemId: true, productId: true, sku: true, quantityExpected: true, quantityReceived: true, qcStatus: true, quantityHeld: true, quantityFailed: true } } },
     })
     if (!found) return { error: INBOUND_NOT_FOUND }
     shipment = { id: found.id, reference: found.reference, status: found.status, version: found.version, type: found.type, purchaseOrder: found.purchaseOrder?.poNumber ?? null }
-    items = found.items.map((i) => ({ id: i.id, poItemId: i.purchaseOrderItemId, productId: i.productId, sku: i.sku, expected: i.quantityExpected, received: i.quantityReceived, qcStatus: i.qcStatus }))
+    items = found.items.map((i) => ({ id: i.id, poItemId: i.purchaseOrderItemId, productId: i.productId, sku: i.sku, expected: i.quantityExpected, received: i.quantityReceived, qcStatus: i.qcStatus, waiting: i.quantityHeld + i.quantityFailed }))
     warehouseId = found.warehouseId
   } else if (args.purchaseOrderId) {
     po = await poForReceipt(String(args.purchaseOrderId))
     if (!po) return { error: PO_NOT_FOUND }
     if (action !== 'receive') return { error: `${po.poNumber}: name the inbound shipment (inbound-shipments lists them) to ${action === 'release-hold' ? 'release a hold' : 'report a discrepancy'}.` }
     if (['DRAFT', 'REVIEW', 'APPROVED', 'CANCELLED'].includes(po.status)) return { error: `${po.poNumber} is ${po.status}: only a purchase order that was sent is received.` }
-    shipment = { id: null, reference: `Receipt for ${po.poNumber}`, status: 'ARRIVED', version: null, type: 'SUPPLIER', purchaseOrder: po.poNumber }
-    items = po.items.map((i) => ({ id: null, poItemId: i.id, productId: i.productId, sku: i.sku, expected: Math.max(0, i.quantityOrdered - (i.quantityReceived ?? 0)), received: 0, qcStatus: null }))
+    // Inbound A3 — a sent PO's units are received on its expected lines. A line found here is shown as it stands; a PO
+    // sent before Expected existed has none yet, and the run makes them (ensureExpectedShipment) before it receives.
+    shipment = { id: null, reference: `Expected from ${po.poNumber}`, status: 'SUBMITTED', version: null, type: 'SUPPLIER', purchaseOrder: po.poNumber }
+    items = await Promise.all(po.items.map(async (i) => {
+      const line = await receiveLineFor(prisma, i.id)
+      return line
+        ? { id: line.id, poItemId: i.id, productId: i.productId, sku: i.sku, expected: line.quantityExpected, received: line.quantityReceived, qcStatus: null, waiting: 0 }
+        : { id: null, poItemId: i.id, productId: i.productId, sku: i.sku, expected: Math.max(0, i.quantityOrdered - (i.quantityReceived ?? 0)), received: 0, qcStatus: null, waiting: 0 }
+    }))
     warehouseId = po.warehouseId
   } else {
     return { error: 'shipmentId or purchaseOrderId is required' }
@@ -724,7 +731,7 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
   const name = shipment.reference ? `shipment "${shipment.reference}"` : `this shipment`
   // FBA quantity is Amazon's: an FBA shipment leaves this business's warehouse; Amazon receives it, not Nexus.
   if (shipment.type === 'FBA') return { error: `${name} goes to Amazon FBA: Amazon receives it and owns that number.` }
-  // Stock breach #4: an old TRANSFER shipment is never received or released here (receiveItems / releaseQcHold refuse it).
+  // Stock breach #4: an old TRANSFER shipment is never received or released here (receiveItems / releaseQc refuse it).
   if (shipment.type === 'TRANSFER' && action !== 'report-discrepancy') return { error: `${name}: ${TRANSFER_MOVED_MESSAGE}` }
   if (CLOSED_INBOUND.includes(shipment.status)) return { error: `${name} is ${shipment.status}: nothing is received on it any more.` }
   const location = await receiveLocation(warehouseId)
@@ -753,10 +760,10 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
       if (line.quantity! > open) { problems.push(`${sku}: ${open} still expected, ${line.quantity} is more (record an over-delivery with report-discrepancy)`); continue }
       lines.push({ itemId: item.id, poItemId: item.poItemId, productId: line.productId, sku, expected: item.expected, received: item.received, quantity: line.quantity!, qc: line.qc ?? 'PASS', stockNow, lotNumber: line.lotNumber, expiresAt: line.expiresAt })
     } else if (action === 'release-hold') {
-      if (item.qcStatus !== 'HOLD' && item.qcStatus !== 'FAIL') { problems.push(`${sku} is not held (quality check ${item.qcStatus ?? 'not set'})`); continue }
-      const release = line.quantity ? Math.min(line.quantity, item.received) : item.received
-      if (release <= 0) { problems.push(`${sku}: nothing received to release`); continue }
-      lines.push({ itemId: item.id, poItemId: item.poItemId, productId: line.productId, sku, expected: item.expected, received: item.received, quantity: release, qc: item.qcStatus, stockNow })
+      // Inbound A2 — only held and failed units can be released, never the whole received count.
+      if (item.waiting <= 0) { problems.push(`${sku} is not held (quality check ${item.qcStatus ?? 'not set'})`); continue }
+      const release = line.quantity ? Math.min(line.quantity, item.waiting) : item.waiting
+      lines.push({ itemId: item.id, poItemId: item.poItemId, productId: line.productId, sku, expected: item.expected, received: item.received, quantity: release, qc: item.qcStatus ?? 'HOLD', stockNow, waiting: item.waiting })
     } else {
       lines.push({ itemId: item.id, poItemId: item.poItemId, productId: line.productId, sku, expected: item.expected, received: item.received, quantity: line.quantity ?? 0, qc: item.qcStatus ?? '', stockNow })
     }
@@ -858,27 +865,41 @@ const receiveStock: AgentTool = {
     }
     if (plan.action === 'release-hold') {
       const line = plan.lines[0]
-      await releaseQcHold({ shipmentId: shipmentId!, itemId: line.itemId!, quantity: line.quantity, actor })
-      publishInboundEvent({ type: 'inbound.updated', shipmentId: shipmentId!, reason: 'qc-release', ts: Date.now() })
+      // The held + failed count seen in the preview must still stand; the key makes a retried run do nothing twice.
+      // releaseQc publishes inbound.updated itself.
+      await releaseQc({ shipmentId: shipmentId!, itemId: line.itemId!, quantity: line.quantity, expectedQuantity: line.waiting, idempotencyKey: `claude:${line.itemId}:release:${line.waiting}->${line.waiting! - line.quantity}`, actor })
     } else {
-      if (!shipmentId) {
-        const receipt = await createPoReceipt(plan.po!, { status: 'ARRIVED', reference: args.reference as string | undefined, carrierCode: args.carrierCode as string | undefined, trackingNumber: args.trackingNumber as string | undefined, arrivedAt: new Date() })
-        shipmentId = receipt.id
-        const itemOf = new Map(receipt.items.map((i) => [i.purchaseOrderItemId, i.id]))
-        for (const line of plan.lines) line.itemId = itemOf.get(line.poItemId) ?? null
-        publishInboundEvent({ type: 'inbound.created', shipmentId, ts: Date.now() })
+      // Lines by shipment: one shipment when it was named; by PO, each line where its PO line is received.
+      const groups = new Map<string, ReceiveLine[]>()
+      if (shipmentId) {
+        groups.set(shipmentId, plan.lines)
+      } else {
+        const ensured = await prisma.$transaction((tx) => ensureExpectedShipment(tx, plan.po!.id))
+        if (ensured.created && ensured.shipmentId) publishInboundEvent({ type: 'inbound.created', shipmentId: ensured.shipmentId, ts: Date.now() })
+        for (const line of plan.lines) {
+          const at = await receiveLineFor(prisma, line.poItemId!)
+          if (!at || (line.itemId && (at.id !== line.itemId || at.quantityReceived !== line.received))) {
+            return { ok: false, error: `${line.sku} changed meanwhile on ${plan.po!.poNumber}: nothing was received. Ask again.` }
+          }
+          line.itemId = at.id
+          line.received = at.quantityReceived
+          groups.set(at.inboundShipmentId, [...(groups.get(at.inboundShipmentId) ?? []), line])
+        }
+        shipmentId = [...groups.keys()][0]
       }
-      await receiveItems({
-        shipmentId,
-        items: plan.lines.map((l) => ({
-          itemId: l.itemId!, quantityReceived: l.received + l.quantity, qcStatus: l.qc,
-          ...(l.lotNumber ? { lotNumber: l.lotNumber, expiresAt: l.expiresAt } : {}),
-          idempotencyKey: `claude:${l.itemId}:${l.received}->${l.received + l.quantity}`,
-        })),
-        actor,
-        receivedById: ctx.userId ?? undefined,
-      })
-      publishInboundEvent({ type: 'inbound.received', shipmentId, ts: Date.now() })
+      for (const [sid, lines] of groups) {
+        await receiveItems({
+          shipmentId: sid,
+          items: lines.map((l) => ({
+            itemId: l.itemId!, quantityReceived: l.received + l.quantity, expectedReceived: l.received, qcStatus: l.qc,
+            ...(l.lotNumber ? { lotNumber: l.lotNumber, expiresAt: l.expiresAt } : {}),
+            idempotencyKey: `claude:${l.itemId}:${l.received}->${l.received + l.quantity}`,
+          })),
+          actor,
+          receivedById: ctx.userId ?? undefined,
+        })
+        publishInboundEvent({ type: 'inbound.received', shipmentId: sid, ts: Date.now() })
+      }
       if (plan.po || plan.shipment.purchaseOrder) {
         const poId = plan.po?.id ?? (await prisma.inboundShipment.findUnique({ where: { id: shipmentId }, select: { purchaseOrderId: true } }))?.purchaseOrderId
         if (poId) publishPoEvent({ type: 'po.received', poId, shipmentId, ts: Date.now() })
@@ -1067,12 +1088,15 @@ const updateInboundShipment: AgentTool = {
     const plan = await planInbound(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     if (plan.action === 'create') {
-      const made = await createPoReceipt(plan.po!, { status: 'DRAFT' })
+      // Inbound A3 — "create" opens the PO's expected shipment (made at send; repaired here); it never makes a second one.
+      const ensured = await prisma.$transaction((tx) => ensureExpectedShipment(tx, plan.po!.id))
+      if (!ensured.shipmentId) return { ok: false, error: `${plan.po!.poNumber}: every unit is already on an inbound shipment (inbound-shipments lists them).` }
       const details = Object.fromEntries(Object.entries(plan.changes).map(([f, c]) => [f, f === 'expectedAt' && c!.to ? new Date(String(c!.to)) : c!.to]))
-      if (Object.keys(details).length) await prisma.inboundShipment.update({ where: { id: made.id }, data: details })
-      publishPoEvent({ type: 'po.received', poId: plan.po!.id, shipmentId: made.id, ts: Date.now() })
-      publishInboundEvent({ type: 'inbound.created', shipmentId: made.id, ts: Date.now() })
-      return { ok: true, data: { shipmentId: made.id }, change: { before: { action: 'create', purchaseOrderId: plan.po!.id }, after: { shipmentId: made.id, status: 'DRAFT' } } }
+      if (Object.keys(details).length) await prisma.inboundShipment.update({ where: { id: ensured.shipmentId }, data: details })
+      publishInboundEvent(ensured.created
+        ? { type: 'inbound.created', shipmentId: ensured.shipmentId, ts: Date.now() }
+        : { type: 'inbound.updated', shipmentId: ensured.shipmentId, reason: 'details', ts: Date.now() })
+      return { ok: true, data: { shipmentId: ensured.shipmentId }, change: { before: { action: 'create', purchaseOrderId: plan.po!.id }, after: { shipmentId: ensured.shipmentId, status: 'SUBMITTED' } } }
     }
     const id = plan.shipment.id!
     if (plan.action === 'status') {

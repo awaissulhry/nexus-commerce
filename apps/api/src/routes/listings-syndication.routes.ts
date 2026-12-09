@@ -263,7 +263,8 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
       // Matches /products + /api/stock so all four grids agree.
       const pageProductIds = [...new Set(listings.map((l) => l.productId))]
       const offerMethodsByProduct = new Map<string, Set<'FBA' | 'FBM'>>()
-      const stockByProduct = new Map<string, { fba: number; non: number }>()
+      // fba / non feed the method derivation; fbm = own WAREHOUSE only, the FBM number shown (W1-9, Owner D2).
+      const stockByProduct = new Map<string, { fba: number; non: number; fbm: number }>()
       const fallbackByProduct = new Map<string, 'FBA' | 'FBM' | null>()
       const contentByProduct = new Map<string, Record<string, any>>()
       if (pageProductIds.length > 0) {
@@ -298,9 +299,10 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
           offerMethodsByProduct.set(pid, s)
         }
         for (const s of stockRows) {
-          const cur = stockByProduct.get(s.productId) ?? { fba: 0, non: 0 }
+          const cur = stockByProduct.get(s.productId) ?? { fba: 0, non: 0, fbm: 0 }
           if (s.location.type === 'AMAZON_FBA') cur.fba += s.quantity
           else cur.non += s.quantity
+          if (s.location.type === 'WAREHOUSE') cur.fbm += s.quantity
           stockByProduct.set(s.productId, cur)
         }
         for (const p of productRows) {
@@ -356,7 +358,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
           ebayCategoryId: (l.platformAttributes as any)?.categoryId ?? null,
           localeTitle: l.channel === 'AMAZON' && m?.language ? extractLocaleTitle(contentByProduct.get(l.productId)!, l, m.languages, m.language) : null,
           product: (() => {
-            const buckets = stockByProduct.get(l.productId) ?? { fba: 0, non: 0 }
+            const buckets = stockByProduct.get(l.productId) ?? { fba: 0, non: 0, fbm: 0 }
             return {
               id: l.product.id,
               sku: l.product.sku,
@@ -373,7 +375,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
                 fallback: fallbackByProduct.get(l.productId) ?? null,
               }),
               fbaStock: buckets.fba,
-              fbmStock: buckets.non,
+              fbmStock: buckets.fbm,
               thumbnailUrl: l.product.images?.[0]?.url ?? null,
               // Actual parent product data — present when this product is a variant.
               // The frontend uses this to build correct parent row (real name/sku/thumb).

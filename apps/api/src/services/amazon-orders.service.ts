@@ -38,9 +38,10 @@ import {
   consumeOpenOrder,
   resolveLocationByCode,
 } from './stock-level.service.js'
-import { InsufficientStockError, recascadeProduct } from './stock-movement.service.js'
+import { InsufficientStockError } from './stock-movement.service.js'
 import { amazonAccount } from '../lib/amazon-sp-client.js'
 import { matchInboundSku } from './listings/channel-sku-inbound.js'
+import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 
 const amazonService = new AmazonService()
 
@@ -714,7 +715,7 @@ export class AmazonOrdersService {
     )
     // Serialize the state decision with its write, including an order not yet inserted.
     // Locks end before vendor item reads and stock work: neither belongs under this row lock.
-    const { order, created, newlyCancelled, newlyShipped, previousStatus } = await prisma.$transaction(async tx => {
+    const { order, created, newlyCancelled, shippedRead, previousStatus } = await prisma.$transaction(async tx => {
       const [scope] = await tx.$queryRaw<Array<{ workspaceId: string | null }>>`SELECT NULLIF(current_setting('nexus.workspace_id', true), '') AS "workspaceId"`
       const workspaceId = scope?.workspaceId
       if (!workspaceId) throw new Error('Amazon orders require a business profile.')
@@ -820,14 +821,13 @@ export class AmazonOrdersService {
         && existing != null
         && existing.status !== 'CANCELLED'
 
-      // S.2: did we just transition to SHIPPED? Only the SHIPPED status
-      // (not PARTIALLY_SHIPPED) consumes reservations — partials stay
-      // reserved until the order completes, since we don't know which
-      // line items shipped from the order-level status alone. Operators
-      // can manually consume via the drawer if a partial drags.
-      const newlyShipped =
-        !preserveStatus && status === 'SHIPPED'
-        && (existing == null || existing.status !== 'SHIPPED')
+      // S.2 → K2 (G8): does Amazon say the order left? Every such read takes the order's open holds, not
+      // only the first move to SHIPPED: a re-read of an order already SHIPPED here (an Orders bulk ship,
+      // or a read whose take failed) used to leave its holds open until the hourly reconcile. Only
+      // SHIPPED or DELIVERED (not PARTIALLY_SHIPPED) takes — partials stay held until the order
+      // completes, since the order-level status does not say which lines shipped. The take is capped at
+      // what the order still owes, so a repeated read never takes twice.
+      const shippedRead = status === 'SHIPPED' || status === 'DELIVERED'
 
       const order = await tx.order.upsert({
         where: {
@@ -845,7 +845,7 @@ export class AmazonOrdersService {
           channelConnectionId: accountId,
         },
       })
-      return { order, created: existing == null, newlyCancelled, newlyShipped, previousStatus: existing?.status ?? null }
+      return { order, created: existing == null, newlyCancelled, shippedRead, previousStatus: existing?.status ?? null }
     }, { isolationLevel: 'ReadCommitted', maxWait: 5_000, timeout: 30_000 })
     // CX A0 — after the state transaction: the link is its own compare-and-set on the global client,
     // which inside the transaction would wait on the row lock that transaction holds.
@@ -971,7 +971,7 @@ export class AmazonOrdersService {
         orderId: order.id,
         rawAmazonOrderId: raw.AmazonOrderId,
         items: createdItems,
-        newlyShipped,
+        shippedRead,
         summary,
         accountId,
         marketplace,
@@ -980,11 +980,50 @@ export class AmazonOrdersService {
   }
 
   /**
+   * Stock fix #3 — an FBM sale short of own stock is recorded, nothing is taken, and the Owner is told: the same
+   * `channel-order-stock-shortfall` alert eBay and Etsy raise. What the order owes is kept on the order
+   * (`amazonMetadata.fbmShortfall`); the hourly reservation reconcile takes it once stock is there
+   * (`takeOwedAmazonFbmOrders`), so it no longer waits for Amazon to send the order again. One alert per order and
+   * products, however often the order is read. Best-effort: a failure to tell never fails the order read.
+   */
+  private async reportFbmShortfall(
+    orderId: string,
+    rawAmazonOrderId: string,
+    shortfalls: Array<{ productId: string; sku: string; need: number; have: number; locationId: string }>,
+  ): Promise<void> {
+    try {
+      const current = await prisma.order.findUnique({ where: { id: orderId }, select: { amazonMetadata: true } })
+      const kept = current?.amazonMetadata && typeof current.amazonMetadata === 'object' && !Array.isArray(current.amazonMetadata)
+        ? current.amazonMetadata as Record<string, unknown> : {}
+      await prisma.order.update({ where: { id: orderId }, data: { amazonMetadata: {
+        ...kept, fbmShortfall: shortfalls.map(({ productId, sku, need, have }) => ({ productId, sku, need, have })),
+      } as object } })
+    } catch (err) {
+      logger.warn('amazon-orders: could not record the FBM shortfall on the order', { orderId, error: err instanceof Error ? err.message : String(err) })
+    }
+    try {
+      const codes = new Map((await prisma.stockLocation.findMany({ where: { id: { in: [...new Set(shortfalls.map((s) => s.locationId))] } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
+      const units = shortfalls.map((s) => `${s.need} × ${s.sku} (${s.have} in stock at ${codes.get(s.locationId) ?? 'its warehouse'})`)
+      await raiseChannelAlertInTx(prisma, {
+        kind: 'channel-order-stock-shortfall', severity: 'danger',
+        title: shortfalls.length === 1
+          ? `An Amazon sale of ${shortfalls[0].need} × ${shortfalls[0].sku} was recorded without stock`
+          : `An Amazon sale was recorded without stock for ${shortfalls.length} products`,
+        body: `Amazon order ${rawAmazonOrderId} is saved, but your own stock could not cover ${units.join(', ')}. Nothing was taken from stock for ${shortfalls.length === 1 ? 'this product' : 'these products'}. Nexus takes the units on its own once the stock is there; do not change the stock by hand for this order. Check the stock before it ships.`,
+        entityType: 'Order', entityId: orderId, href: `/orders/${orderId}`,
+        meta: { channelOrderId: rawAmazonOrderId, lines: shortfalls.map(({ productId, sku, need, have, locationId }) => ({ productId, sku, quantity: need, available: have, locationId })) },
+      }, { occurrenceId: `amazon-fbm-shortfall:${orderId}:${shortfalls.map((s) => s.productId).sort().join(',')}` })
+    } catch (err) {
+      logger.warn('amazon-orders: could not raise the FBM shortfall alert', { orderId, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  /**
    * S.2 — FBM reserve-then-consume lifecycle. Tries to reserve on every
    * read that reaches it (idempotent: an open reservation for this
    * orderId+productId is reused, units already consumed are never held
-   * again). If the order has just transitioned to SHIPPED,
-   * consume every open reservation for the order.
+   * again). On every read where Amazon says SHIPPED or DELIVERED,
+   * consume the order's open warehouse holds (K2).
    *
    * Insufficient-stock errors are logged + counted but never throw —
    * Amazon already accepted the order; we can't refuse it. Operator
@@ -994,7 +1033,8 @@ export class AmazonOrdersService {
     orderId: string
     rawAmazonOrderId: string
     items: Array<{ productId: string | null; quantity: number; sku: string }>
-    newlyShipped: boolean
+    /** K2 — Amazon says SHIPPED or DELIVERED: take the order's open warehouse holds (every such read). */
+    shippedRead: boolean
     summary: SyncSummary
     /** Step 2 — the account and market of the order: its holds follow that market's "Sells from" list. */
     accountId?: string
@@ -1009,6 +1049,8 @@ export class AmazonOrdersService {
       return
     }
 
+    // Stock fix #3 — what this read could not hold: told to the Owner below, taken later (never negative stock).
+    const shortfalls: Array<{ productId: string; sku: string; need: number; have: number; locationId: string }> = []
     // R10 — one hold per product, for the units of all its lines.
     for (const { lines, ...it } of unitsPerProduct(args.items)) {
       const sku = lines.map((line) => line.sku).join(',')
@@ -1043,6 +1085,7 @@ export class AmazonOrdersService {
         const msg = err instanceof Error ? err.message : String(err)
         if (err instanceof InsufficientStockError) {
           args.summary.fbmInsufficientStock++
+          shortfalls.push({ productId: it.productId, sku, need: err.need, have: err.have, locationId: err.locationId })
           logger.warn('amazon-orders: FBM oversell — order accepted but insufficient stock to reserve', {
             orderId: args.orderId,
             productId: it.productId,
@@ -1060,47 +1103,24 @@ export class AmazonOrdersService {
       }
     }
 
-    // IS.2 → RT.2 — after reserving, run the CANONICAL cascade so eBay/Shopify
-    // can't oversell the reserved units. Replaces a hand-rolled row loop that
-    // missed shared-eBay fan-out, FBA/Follow filtering, coalescing, and the
-    // ChannelListing.quantity write (dispatch re-reads it), and carried a 30s
-    // hold. reason ORDER_PLACED ⇒ 0-hold, priority-1 instant dispatch (~2s).
-    // Fire-and-forget; a cascade failure must not roll back the order ingestion.
-    void (async () => {
-      try {
-        for (const it of args.items) {
-          if (!it.productId) continue
-          const res = await recascadeProduct(it.productId, {
-            reason: 'ORDER_PLACED',
-            referenceType: 'ORDER',
-            referenceId: args.orderId,
-            actor: 'amazon-orders:IS.2',
-          })
-          if (res.ok === false) {
-            logger.warn('amazon-orders: IS.2 recascade refused (NO_LEDGER) — backfill needed', {
-              orderId: args.orderId,
-              productId: it.productId,
-              totalStock: res.totalStock,
-            })
-          }
-        }
-      } catch (err) {
-        logger.warn('amazon-orders: IS.2 cascade failed', {
-          orderId: args.orderId,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      }
-    })()
+    if (shortfalls.length) await this.reportFbmShortfall(args.orderId, args.rawAmazonOrderId, shortfalls)
 
-    if (args.newlyShipped) {
+    // K3 (G6) — a new hold re-pushes its product's listing quantities itself, after its commit
+    // (stock-level.service `recascadeHeldProducts`), so eBay/Shopify/Etsy cannot oversell the held units.
+
+    // K2 (G8) — on every "shipped" read, not only the first: idempotent (no open hold, nothing to do) and
+    // capped by owedToOrder, so a re-read takes exactly once. Warehouse side only: an FBA hold (MCF) is
+    // Amazon's to settle (amazon-mcf.service), never this FBM read's.
+    if (args.shippedRead) {
       try {
         const consumed = await consumeOpenOrder({
           orderId: args.orderId,
           actor: 'amazon-orders-sync',
+          side: 'warehouse',
         })
         args.summary.fbmReservationsConsumed += consumed
         if (consumed > 0) {
-          logger.info('amazon-orders: FBM SHIPPED transition consumed reservations', {
+          logger.info('amazon-orders: FBM shipped read consumed reservations', {
             orderId: args.orderId,
             rawAmazonOrderId: args.rawAmazonOrderId,
             consumed,

@@ -1023,7 +1023,8 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
   // on top of whatever raw value the cache or direct path returned.
   const pageProductIds = sortedRawProducts.map((p) => p.id)
   const offersByProduct = new Map<string, Set<'FBA' | 'FBM'>>()
-  const stockByProduct = new Map<string, { fba: number; non: number }>()
+  /** fba / non: the fulfilment-method derivation's inputs; fbm: own WAREHOUSE only, the FBM number shown (W1-9). */
+  const stockByProduct = new Map<string, { fba: number; non: number; fbm: number }>()
   /** Available per row: the product's own StockLevels plus every variation's. */
   let rollupByProduct = new Map<string, number>()
   const salesByProduct = new Map<string, { units: number; revenueCents: number | null }>()
@@ -1076,9 +1077,11 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
       // A child's stock rolls up to its parent's row; a standalone /
       // top-level product's own stock stays on itself.
       const ownerId = childToParent.get(s.productId) ?? s.productId
-      const cur = stockByProduct.get(ownerId) ?? { fba: 0, non: 0 }
+      const cur = stockByProduct.get(ownerId) ?? { fba: 0, non: 0, fbm: 0 }
       if (s.location.type === 'AMAZON_FBA') cur.fba += s.available
       else cur.non += s.available
+      // Owner D2 (W1-9): FBM = own WAREHOUSE; a channel mirror (Shopify location) is the channel's number.
+      if (s.location.type === 'WAREHOUSE') cur.fbm += s.available
       stockByProduct.set(ownerId, cur)
     }
     rollupByProduct = foldStockRollup(stockRows, childToParent)
@@ -1211,7 +1214,7 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
   const products = sortedRawProducts.map((p: any) => {
     let coverage: Record<string, { live: number; draft: number; error: number; total: number }> | null = null
 
-    const stockBuckets = stockByProduct.get(p.id) ?? { fba: 0, non: 0 }
+    const stockBuckets = stockByProduct.get(p.id) ?? { fba: 0, non: 0, fbm: 0 }
     const derivedFulfillment = deriveFulfillmentMethod({
       offerMethods: offersByProduct.get(p.id),
       stock: stockBuckets,
@@ -1245,7 +1248,7 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
         productType: p.productType,
         fulfillmentMethod: derivedFulfillment,
         fbaStock: stockBuckets.fba,
-        fbmStock: stockBuckets.non,
+        fbmStock: stockBuckets.fbm,
         poolSource: poolByProduct.get(p.id) ?? null,
         sharing: sharingByProduct.get(p.id) ?? null,
         family: (p.familyJson as any) ?? null,
@@ -1314,7 +1317,7 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
       productType: p.productType,
       fulfillmentMethod: derivedFulfillment,
       fbaStock: stockBuckets.fba,
-      fbmStock: stockBuckets.non,
+      fbmStock: stockBuckets.fbm,
       poolSource: poolByProduct.get(p.id) ?? null,
       sharing: sharingByProduct.get(p.id) ?? null,
       family: p.family ?? null,

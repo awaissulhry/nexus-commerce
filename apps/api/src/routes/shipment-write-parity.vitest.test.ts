@@ -46,9 +46,14 @@ vi.mock('../services/sendcloud/index.js', async (importOriginal) => ({
     const n = ++carrier.next
     return {
       id: n, tracking_number: `TEST-SC-${n}`, tracking_url: `https://track.example.test/${n}`,
-      label: { normal_printer: [`https://label.example.test/${n}.pdf`] }, shipment: { name: 'Test Standard' }, status: { id: 1000 },
+      label: { normal_printer: [`https://label.example.test/${n}.pdf`] }, shipment: { id: 2001, name: 'Test Standard' }, status: { id: 1000 },
     }
   }),
+  // T3 (D6) — the method prices the label's cost estimate reads (Sendcloud's parcel answer carries no price).
+  listShippingMethods: vi.fn(async () => [
+    { id: 2001, name: 'Test Standard', carrier: 'TEST', price: 4.9, minWeightKg: 0, maxWeightKg: 30 },
+    { id: 2002, name: 'Test Express', carrier: 'TEST', price: 12.5, minWeightKg: 0, maxWeightKg: 30 },
+  ]),
   voidParcel: vi.fn(async (_creds: unknown, parcelId: number) => {
     carrier.voided.push(parcelId)
     return { ok: true }
@@ -77,9 +82,10 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
     return { status: response.statusCode, body: stable(JSON.parse(response.body || '{}')) }
   }
   const shipmentOf = async (orderId: string) => stable(await inside(() => database.client.shipment.findMany({
-    where: { orderId }, select: { id: true, status: true, carrierCode: true, serviceCode: true, serviceName: true, trackingNumber: true, labelUrl: true, sendcloudParcelId: true, costCents: true, heldReason: true },
+    where: { orderId }, select: { id: true, status: true, carrierCode: true, serviceCode: true, serviceName: true, trackingNumber: true, labelUrl: true, sendcloudParcelId: true, costCents: true, costSource: true, heldReason: true },
   })))
   const ids: Record<string, string> = {}
+  let signedIn: string | null = 'test-user-picker'
 
   beforeAll(async () => {
     database = await formulaDatabase()
@@ -98,7 +104,11 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
       ids.ret = (await database.client.return.create({ data: { id: 'test-return-1', orderId: ids.returned, channel: 'EBAY', rmaNumber: 'TEST-RMA-1' } as never })).id
     })
     app = Fastify()
-    app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
+    app.addHook('preHandler', (request, _reply, done) => {
+      // T3 — the signed-in user (pick/pack attribute it); `signedIn = null` makes an anonymous request.
+      if (signedIn) (request as unknown as { authUser: { id: string } }).authUser = { id: signedIn }
+      withWorkspace(business, done)
+    })
     const { default: fulfillmentRoutes } = await import('./fulfillment.routes.js')
     const { default: returnsRoutes } = await import('./returns.routes.js')
     await app.register(fulfillmentRoutes, { prefix: '/api' })
@@ -197,7 +207,61 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
     const draft = await make('DRAFT')
     const picked = await post(`/fulfillment/pick-list/${draft.id}/picked`, { pickedBy: 'tester' })
     expect(picked.status).toBe(200)
-    expect(picked.body.shipment).toMatchObject({ status: 'PICKED', pickedBy: 'tester' })
+    expect(picked.body.shipment).toMatchObject({ status: 'PICKED', pickedBy: 'test-user-picker' })
     expect((await post('/fulfillment/pick-list/test-shipment-none/picked', {})).status).toBe(404)
+  })
+  // Outbound T3 (S3) — who picked and packed is the signed-in user, never a body value; no user, no write.
+  it('T3: picked and pack record the signed-in user; the body value is ignored; anonymous is refused', async () => {
+    const make = (status: string) =>
+      inside(() => database.client.shipment.create({ data: { orderId: ids.service, warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status } as never }))
+    const row = (id: string) => inside(() => database.client.shipment.findUnique({ where: { id }, select: { status: true, pickedBy: true, packedBy: true, pickedAt: true, packedAt: true } }))
+    const draft = await make('DRAFT')
+    signedIn = null
+    try {
+      expect((await post(`/fulfillment/pick-list/${draft.id}/picked`, { pickedBy: 'someone-else' })).status).toBe(403)
+      expect((await post(`/fulfillment/shipments/${draft.id}/pack`, { packedBy: 'someone-else', weightGrams: 800 })).status).toBe(403)
+      expect(await row(draft.id)).toEqual({ status: 'DRAFT', pickedBy: null, packedBy: null, pickedAt: null, packedAt: null })
+    } finally {
+      signedIn = 'test-user-picker'
+    }
+    const picked = await post(`/fulfillment/pick-list/${draft.id}/picked`, { pickedBy: 'someone-else' })
+    expect(picked.status).toBe(200)
+    expect(picked.body.shipment).toMatchObject({ status: 'PICKED', pickedBy: 'test-user-picker' })
+    signedIn = 'test-user-packer'
+    try {
+      const packed = await post(`/fulfillment/shipments/${draft.id}/pack`, { packedBy: 'someone-else', weightGrams: 800 })
+      expect(packed.status).toBe(200)
+      expect(packed.body).toMatchObject({ status: 'PACKED', packedBy: 'test-user-packer', pickedBy: 'test-user-picker', weightGrams: 800 })
+    } finally {
+      signedIn = 'test-user-picker'
+    }
+  })
+
+  // Outbound T3 (S3 / D6) — every label writer says where its cost came from.
+  it('T3: costSource per label writer — Buy Shipping quote, Sendcloud estimate, MANUAL none; void clears the estimate', async () => {
+    const amazon = await inside(() => database.client.shipment.findFirst({ where: { orderId: ids.amazon }, select: { costCents: true, currencyCode: true, costSource: true } }))
+    expect(amazon).toEqual({ costCents: 550, currencyCode: 'EUR', costSource: 'BUY_SHIPPING_QUOTE' })
+    const manual = await inside(() => database.client.shipment.findFirst({ where: { orderId: ids.manual }, select: { costCents: true, costSource: true } }))
+    expect(manual).toEqual({ costCents: null, costSource: null })
+
+    const sendcloud = await inside(() => database.client.shipment.create({ data: { orderId: ids.service, warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status: 'PACKED', weightGrams: 900 } as never }))
+    const printed = await post(`/fulfillment/shipments/${sendcloud.id}/print-label`)
+    expect(printed.status).toBe(200)
+    expect(printed.body).toMatchObject({ status: 'LABEL_PRINTED', costCents: 490, currencyCode: 'EUR', costSource: 'SENDCLOUD_ESTIMATE' })
+    const voided = await post(`/fulfillment/shipments/${sendcloud.id}/void-label`)
+    expect(voided.status).toBe(200)
+    expect(voided.body).toMatchObject({ costCents: null, costSource: null, sendcloudParcelId: null })
+  })
+
+  it('T3: the Sendcloud estimate — matched by method id, else name; unknown when unlisted or unpriced', async () => {
+    const { sendcloudCostEstimate, sendcloudMethodsForEstimate } = await import('../services/fulfillment/shipment-cost.js')
+    const methods = [{ id: 1, name: 'A', price: 4.5 }, { id: 2, name: 'B', price: 0 }]
+    expect(sendcloudCostEstimate(methods, { shipment: { id: 1, name: 'zzz' } })).toEqual({ costCents: 450, currencyCode: 'EUR', costSource: 'SENDCLOUD_ESTIMATE' })
+    expect(sendcloudCostEstimate(methods, { shipment: { name: 'A' } })).toMatchObject({ costCents: 450 })
+    expect(sendcloudCostEstimate(methods, { shipment: { id: 2 } })).toBeNull()
+    expect(sendcloudCostEstimate(methods, { shipment: { id: 9, name: 'none' } })).toBeNull()
+    expect(sendcloudCostEstimate([], null)).toBeNull()
+    expect(await sendcloudMethodsForEstimate(async () => { throw new Error('down') })).toEqual([])
+    expect(await sendcloudMethodsForEstimate(() => new Promise(() => {}), 10)).toEqual([])
   })
 })

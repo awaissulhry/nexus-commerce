@@ -83,7 +83,6 @@ type StockRow = {
   totalAvailable: number
   fbaStock: number
   fbmStock: number
-  ownStock: number
   /** Shared stock step 5 — the pool this product sells from (a parent: its pooled variations), or null. */
   poolSource?: PoolSourceView | null
   lastUpdatedAt: string | null
@@ -2304,6 +2303,8 @@ type DrawerBundle = {
     source: string
     /** Shared stock: the lending business when source is SHARED_POOL. */
     poolLenderName?: string
+    /** W1-7 — the push verdict's kind (FOLLOW, PINNED, PAUSED, CLOSED, UNCOUNTED, FBA_EXCLUDED). */
+    state?: string
     onHand: number
     reservedForChannel: number
     available: number
@@ -2748,7 +2749,7 @@ function StockDrawer({ productId, isParentRow = false, onClose, onChanged }: {
                               <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                                 {atp.source === 'SHARED_POOL' ? t('stock.atpPerChannel.shared', { name: atp.poolLenderName ?? '' }) : t('stock.atpPerChannel.onHand')} <span className="text-slate-700 dark:text-slate-300 font-semibold">{atp.onHand}</span>
                                 {atp.reservedForChannel > 0 && <> · −<span className="text-violet-700 dark:text-violet-300">{atp.reservedForChannel}</span> {t('stock.atpPerChannel.reserved')}</>}
-                                {atp.stockBuffer > 0 && <> · −<span className="text-amber-700">{atp.stockBuffer}</span> {t('stock.atpPerChannel.buffer')}</>}
+                                {atp.stockBuffer > 0 && (atp.state ?? 'FOLLOW') === 'FOLLOW' && <> · −<span className="text-amber-700">{atp.stockBuffer}</span> {t('stock.atpPerChannel.buffer')}</>}
                                 <> = <span className="text-emerald-700 font-semibold">{atp.available}</span> {t('stock.atpPerChannel.available')}</>
                                 {atp.drift != null && atp.drift !== 0 && (
                                   <span className={cn('ml-1.5', atp.drift > 0 ? 'text-emerald-600' : 'text-rose-600')}>

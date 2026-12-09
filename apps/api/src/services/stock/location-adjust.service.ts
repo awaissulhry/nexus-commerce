@@ -14,7 +14,7 @@
  * Expected base: a caller sends the on-hand it SAW (`expected`) with the new value, and the fresh read inside the
  * lock is checked against it (checkSeenOnHand, location-adjustment.ts): a sale that landed while the person typed
  * refuses the save (STALE_ON_HAND, with the current number) instead of being overwritten. The Stock page's FBM cell
- * (`setFbmOnHand`) follows the same rule over the product's non-FBA total.
+ * (`setFbmOnHand`) follows the same rule over the product's own-warehouse (FBM) total.
  */
 import prisma from '../../db.js'
 import { afterStockMovementCommit, applyStockMovementInTx, recordFirstZeroCountInTx, type StockMovementTxResult } from '../stock-movement.service.js'
@@ -98,7 +98,7 @@ export async function adjustOneLocation(input: AdjustOneLocationInput) {
   }
 }
 
-/** The FBA / FBM split the Stock page shows: on-hand units, FBA = Amazon's mirror (read-only), FBM = every other location. */
+/** The FBA / FBM split the Stock page shows: on-hand units, FBA = Amazon's mirror (read-only), FBM = own WAREHOUSE (W1-9). */
 function splitOf(levels: Array<{ quantity: number; location: { type: string } }>) {
   const { fbaStock, fbmStock } = summarizeProductStock(levels.map((l) => ({ locationType: l.location.type, quantity: l.quantity })))
   return { fbaStock, fbmStock }
@@ -114,14 +114,14 @@ export class FbmOnHandError extends Error {
   }
 }
 
-/** The bucket a non-FBA total change lands on: WAREHOUSE first, then SHOPIFY_LOCATION, then CHANNEL_RESERVED; the biggest of a type. */
-const FBM_BUCKET_PRIORITY: Record<string, number> = { WAREHOUSE: 0, SHOPIFY_LOCATION: 1, CHANNEL_RESERVED: 2 }
-
 /**
- * M.3 — the Stock page's FBM cell (`PATCH /api/products/:id/fbm-stock`): the new non-FBA on-hand TOTAL (`value`, with
- * the total the person saw as `expected` — the same rule as adjustOneLocation, checkSeenOnHand), or a signed `change`.
- * Moved here from products.routes.ts so the read sits inside the stock lock with the write. The delta lands on one
- * bucket (FBM_BUCKET_PRIORITY); a decrease bigger than that bucket is refused (INSUFFICIENT_BUCKET). FBA is never written.
+ * M.3 — the Stock page's FBM cell (`PATCH /api/products/:id/fbm-stock`): the new own-WAREHOUSE on-hand TOTAL (`value`,
+ * with the total the person saw as `expected` — the same rule as adjustOneLocation, checkSeenOnHand), or a signed
+ * `change`. Moved here from products.routes.ts so the read sits inside the stock lock with the write. The delta lands
+ * on the biggest WAREHOUSE level; a decrease bigger than that level is refused (INSUFFICIENT_BUCKET). FBA is never written.
+ * W1-9 (Owner D2): FBM = own WAREHOUSE, the number every page shows as FBM. Before, the base was "every non-FBA
+ * location", so a product with a Shopify mirror compared a different total than the cell showed and refused with 409;
+ * the old fallback onto a SHOPIFY_LOCATION / CHANNEL_RESERVED bucket is gone (a manual movement there is refused anyway).
  */
 export async function setFbmOnHand(input: { productId: string; value?: number; change?: number; expected?: number; reason: string; notes?: string; actor: string }) {
   const { productId, notes, actor } = input
@@ -132,8 +132,8 @@ export async function setFbmOnHand(input: { productId: string; value?: number; c
       where: { productId },
       select: { quantity: true, location: { select: { id: true, type: true, code: true } } },
     })
-    const fbmLevels = levels.filter((sl) => sl.location.type !== 'AMAZON_FBA')
-    if (fbmLevels.length === 0) throw new FbmOnHandError('NO_FBM_BUCKET', 'This product has no FBM StockLevel. Add a warehouse bucket first.')
+    const fbmLevels = levels.filter((sl) => sl.location.type === 'WAREHOUSE')
+    if (fbmLevels.length === 0) throw new FbmOnHandError('NO_FBM_BUCKET', 'This product has no own warehouse StockLevel. Add a warehouse bucket first.')
     const before = splitOf(levels)
     let change: number
     if (input.value !== undefined) {
@@ -149,8 +149,7 @@ export async function setFbmOnHand(input: { productId: string; value?: number; c
       change = Math.floor(input.change as number)
     }
     if (change === 0) return { moved: null, before }
-    const bucket = [...fbmLevels].sort((a, b) =>
-      (FBM_BUCKET_PRIORITY[a.location.type] ?? 99) - (FBM_BUCKET_PRIORITY[b.location.type] ?? 99) || b.quantity - a.quantity)[0]
+    const bucket = [...fbmLevels].sort((a, b) => b.quantity - a.quantity)[0]
     // Removing more than the bucket holds is refused: the person spreads the decrease per location on the Stock page.
     if (change < 0 && bucket.quantity + change < 0) {
       throw new FbmOnHandError('INSUFFICIENT_BUCKET', `Cannot reduce ${bucket.location.code} below 0 — currently ${bucket.quantity}. Adjust per-location on /fulfillment/stock.`)

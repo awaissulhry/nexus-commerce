@@ -222,8 +222,16 @@ describe('the API’s command receipts', () => {
       // W2-B (CC-24) — AI Goal: the goal and the building of its campaigns (builder and dashboard, sendLaunch).
       '/api/advertising/ai-goals',
       '/api/advertising/ai-goals/:id/materialize',
+      // Ads brain page A5 — a keyword's goal (bidsApi saveGoalSetting), a campaign to Auto / Watch, the Brain's Stop / Start
+      // again and a waiting brain request's decision (bid/rules/ruleApi.ts `send` with a slot).
+      '/api/advertising/automation/brain/bid-brain/enrollment',
+      '/api/advertising/automation/brain/control',
+      '/api/advertising/automation/brain/kill',
+      '/api/advertising/automation/brain/requests/:approvalId/decide',
       // R16 — an engine's switch in the Control Room lever drawer.
       '/api/advertising/automation/engine-switch/:key',
+      // Bid page R4 — Undo of approved asks (ruleApi undoAsks).
+      '/api/advertising/bid-rules/:id/asks/undo',
       // W2-B (CC-24) — Replicate's run, and the launch of every builder (sendLaunch).
       '/api/advertising/blueprints/replicate',
       '/api/advertising/campaign-builder/single/launch',
@@ -231,12 +239,21 @@ describe('the API’s command receipts', () => {
       '/api/advertising/campaigns/create',
       // Ads wave 4a — "Read this market's data" / "Stop reading" in Settings → Advertising.
       '/api/advertising/connection/set-active',
+      // Keyword Harvest page — a harvest change set and its undo (keyword-harvest/_shared/harvestApi.ts `send` with a slot).
+      '/api/advertising/harvest/apply',
+      '/api/advertising/harvest/undo',
       '/api/advertising/keywords/create',
       '/api/advertising/negative-keywords',
       '/api/advertising/negative-targets/create',
       '/api/advertising/product-ads/create',
       '/api/advertising/sb-creatives/create',
       '/api/advertising/targets/create',
+      // Negative Targeting page — apply, skip, unskip and the waiting decisions (negative-targeting/waste/wasteApi.ts `post`
+      // with a slot).
+      '/api/advertising/waste/apply',
+      '/api/advertising/waste/skip',
+      '/api/advertising/waste/unskip',
+      '/api/advertising/waste/waiting/decide',
       // MCP full control C6 — "Keep only these N steps" on a plan, in the approvals drawer (grid/PlanSteps.tsx).
       '/api/agent/fleet/approvals/:id/plan-amend',
       // Add rows (R2) — the SKU typed into an empty product-sheet row creates a variation (also the studio's "Add child",
@@ -247,6 +264,16 @@ describe('the API’s command receipts', () => {
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // Send to FBA (step 4) — "Add to draft" (sendToFba postDraftAdd), "Send to Amazon" (postSendDraft), and the plan
+      // drawer's confirm, cancel, "Try again" and "Mark shipped" (FbaPlanDetail.tsx `send`, routes in plansDrawer.ts).
+      '/api/fba/inbound/drafts',
+      '/api/fba/inbound/plans/:id/cancel',
+      '/api/fba/inbound/plans/:id/choice',
+      '/api/fba/inbound/plans/:id/retry',
+      '/api/fba/inbound/plans/:id/send',
+      '/api/fba/inbound/shipments/:id/shipped',
+      // Stock breach #2 — a return's Restock (ReturnsWorkspace.tsx `action('restock')`).
+      '/api/fulfillment/returns/:id/restock',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',
@@ -300,6 +327,11 @@ describe('the API’s command receipts', () => {
       '/api/reviews/inbox/bulk',
       '/api/reviews/spikes/bulk',
       '/api/reviews/spotlight/generate',
+      // Stock W2-1 — place, release and write off a non-sellable hold. No web caller yet (the API route only); the walk below
+      // holds the first one to sendCommand.
+      '/api/stock/holds',
+      '/api/stock/holds/:id/release',
+      '/api/stock/holds/:id/write-off',
     ])
   })
 

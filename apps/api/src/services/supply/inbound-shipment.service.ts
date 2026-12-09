@@ -6,8 +6,11 @@
  *   listInboundShipments  GET /api/fulfillment/inbound      shipments with items, filtered and paged
  *   readInboundShipment   GET /api/fulfillment/inbound/:id  one shipment with its landed cost (null: not found)
  *
- * 08 S10 — and the writes Claude's update-inbound-shipment and receive-stock share with the pages (setInboundCosts,
- * createPoReceipt), moved as they were (supply-receive.vitest.test.ts holds the routes' answers).
+ * 08 S10 — and the writes Claude's update-inbound-shipment and receive-stock share with the pages (setInboundCosts),
+ * moved as they were (supply-receive.vitest.test.ts holds the routes' answers).
+ *
+ * Inbound A3 — a sent PO's expected shipment: ensureExpectedShipment (send, revision, restore, "Receive"),
+ * retireExpectedShipments (supplier decline, bin) and receiveLineFor (where a PO line is received).
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
@@ -192,74 +195,133 @@ export async function setInboundCosts(id: string, body: InboundCostsInput): Prom
 }
 
 /** A PO with its lines, as the receive routes read it. */
-type PoForReceipt = Prisma.PurchaseOrderGetPayload<{ include: { items: true } }>
+type Tx = Prisma.TransactionClient
+
+/** PO statuses after the send and before the end: the units still owed are expected on Inbound. */
+export const SENT_PO_STATUSES = ['SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED', 'PARTIAL'] as const
+/** The PO's open expected shipment: not yet on its way, so a revision may still change its lines. */
+const OPEN_EXPECTED_STATUSES = ['DRAFT', 'SUBMITTED'] as const
+
+export interface EnsuredExpected {
+  /** The PO's open expected shipment after the call, or null (PO not sent, or every unit already on its way). */
+  shipmentId: string | null
+  /** A new shipment was made: announce it with inbound.created after the commit. */
+  created: boolean
+  /** Lines were added or lowered. */
+  changed: boolean
+}
 
 /**
- * A supplier shipment for a PO, one line per PO line expecting what is still open. `DRAFT` is the receipt the PO page
- * opens (POST /purchase-orders/:id/receive: open = ordered − received); `ARRIVED` is the one-shot receive
- * (POST /purchase-orders/:id/quick-receive: open never below 0). Publishes nothing: each caller announces its own.
+ * Inbound A3 — a sent purchase order is Expected on Inbound at once. One place keeps this rule, inside the caller's
+ * transaction: every unit of a sent, live PO line still owed sits on exactly one live inbound line (not cancelled, not
+ * in the bin), so stock-to-come is counted once, from inbound lines only.
+ *
+ * Locks the PO (FOR UPDATE), then per PO line: covered = Σ quantityExpected of its live inbound lines. Units not covered
+ * are added to the PO's open expected shipment (type SUPPLIER, status SUBMITTED; made when there is none). A line
+ * ordered lower than covered (a revision) lowers its lines with units still to come, never below what they received. A PO that is
+ * not sent (or is deleted) is left alone. Idempotent: a second call finds everything covered and writes nothing.
  */
-export async function createPoReceipt(
-  po: PoForReceipt,
-  opts: { status: 'DRAFT' } | { status: 'ARRIVED'; reference?: string; carrierCode?: string; trackingNumber?: string; arrivedAt: Date; notes?: string },
-) {
-  if (opts.status === 'DRAFT') {
-    // Create an InboundShipment (type=SUPPLIER) tied to this PO.
-    // H.0a — thread purchaseOrderItemId per row so the receive flow
-    // can propagate quantities back to the PO without a sku rematch.
-    return prisma.inboundShipment.create({
-      data: {
-        type: 'SUPPLIER',
-        status: 'DRAFT',
-        warehouseId: po.warehouseId,
-        purchaseOrderId: po.id,
-        reference: `Receipt for ${po.poNumber}`,
-        items: {
-          create: po.items.map((it) => ({
-            productId: it.productId,
-            sku: it.sku,
-            quantityExpected: it.quantityOrdered - (it.quantityReceived ?? 0),
-            purchaseOrderItemId: it.id,
-            // H.1 — thread expected per-unit cost from the PO line so
-            // landed-cost variance can be computed at receive time.
-            unitCostCents: it.unitCostCents ?? null,
-          })),
-        },
-        // H.1 — propagate the PO's currency to the inbound. PO defaults
-        // to EUR; if the operator set USD/GBP/CNY there, the inbound
-        // mirrors so cost columns are interpreted consistently.
-        currencyCode: po.currencyCode ?? 'EUR',
-      },
-      include: { items: true },
+export async function ensureExpectedShipment(tx: Tx, poId: string): Promise<EnsuredExpected> {
+  const none: EnsuredExpected = { shipmentId: null, created: false, changed: false }
+  const [locked] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "PurchaseOrder" WHERE id = ${poId} FOR UPDATE`
+  if (!locked) return none
+  const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, include: { items: { orderBy: [{ lineOrder: 'asc' }, { id: 'asc' }] } } })
+  if (!(SENT_PO_STATUSES as readonly string[]).includes(po.status) || po.deletedAt) return none
+
+  const lines = await tx.inboundShipmentItem.findMany({
+    where: { purchaseOrderItemId: { in: po.items.map((i) => i.id) }, inboundShipment: { status: { not: 'CANCELLED' }, deletedAt: null } },
+    select: { id: true, purchaseOrderItemId: true, quantityExpected: true, quantityReceived: true, inboundShipmentId: true },
+  })
+  let open = await tx.inboundShipment.findFirst({
+    where: { purchaseOrderId: po.id, type: 'SUPPLIER', status: { in: [...OPEN_EXPECTED_STATUSES] }, deletedAt: null },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  })
+  let created = false
+  let changed = false
+  for (const item of po.items) {
+    const mine = lines.filter((l) => l.purchaseOrderItemId === item.id)
+    const covered = mine.reduce((n, l) => n + l.quantityExpected, 0)
+    const uncovered = item.quantityOrdered - covered
+    if (uncovered === 0) continue
+    const onOpen = open ? mine.find((l) => l.inboundShipmentId === open!.id) : undefined
+    if (uncovered > 0) {
+      if (!open) {
+        open = await tx.inboundShipment.create({
+          data: {
+            type: 'SUPPLIER', status: 'SUBMITTED', workspaceId: po.workspaceId, warehouseId: po.warehouseId, purchaseOrderId: po.id,
+            reference: `Expected from ${po.poNumber}`, currencyCode: po.currencyCode ?? 'EUR',
+            expectedAt: po.supplierConfirmedDeliveryDate ?? po.expectedDeliveryDate ?? null,
+          } as never,
+          select: { id: true },
+        })
+        created = true
+      }
+      if (onOpen) {
+        await tx.inboundShipmentItem.update({ where: { id: onOpen.id }, data: { quantityExpected: { increment: uncovered } } })
+      } else {
+        await tx.inboundShipmentItem.create({
+          data: {
+            workspaceId: po.workspaceId, inboundShipmentId: open!.id, productId: item.productId, sku: item.sku,
+            quantityExpected: uncovered, purchaseOrderItemId: item.id, unitCostCents: item.unitCostCents ?? null,
+          } as never,
+        })
+      }
+      changed = true
+    } else {
+      // Ordered less than is expected: lower the lines with units still to come, the open shipment's first, then the
+      // newest; never below what a line received (those units are here).
+      let cut = -uncovered
+      const order = [...mine].sort((a, b) => Number(b.inboundShipmentId === open?.id) - Number(a.inboundShipmentId === open?.id) || b.id.localeCompare(a.id))
+      for (const l of order) {
+        const take = Math.min(cut, l.quantityExpected - l.quantityReceived)
+        if (take <= 0) continue
+        await tx.inboundShipmentItem.update({ where: { id: l.id }, data: { quantityExpected: l.quantityExpected - take } })
+        changed = true
+        cut -= take
+        if (cut === 0) break
+      }
+    }
+  }
+  return { shipmentId: open?.id ?? null, created, changed }
+}
+
+/**
+ * Inbound A3 — a PO that will deliver nothing more (cancelled, or moved to the bin) takes its expected shipments off
+ * Inbound: those not on their way yet (DRAFT / SUBMITTED) with nothing received are cancelled (`bin: false`) or put in
+ * the bin (`bin: true`). A shipment that received units stays: it is history. Returns the shipments it changed.
+ */
+export async function retireExpectedShipments(tx: Tx, poId: string, opts: { bin: boolean }): Promise<string[]> {
+  const idle = await tx.inboundShipment.findMany({
+    where: {
+      purchaseOrderId: poId, status: { in: [...OPEN_EXPECTED_STATUSES] }, deletedAt: null,
+      items: { none: { quantityReceived: { not: 0 } } },
+    },
+    select: { id: true },
+  })
+  const ids = idle.map((s) => s.id)
+  if (ids.length) {
+    await tx.inboundShipment.updateMany({
+      where: { id: { in: ids } },
+      data: opts.bin ? { deletedAt: new Date(), version: { increment: 1 } } : { status: 'CANCELLED', version: { increment: 1 } },
     })
   }
-  // Build the InboundShipment with quantityExpected = open qty
-  // (ordered − received) per line.
-  const openByPoi = new Map(
-    po.items.map((it) => [it.id, Math.max(0, it.quantityOrdered - (it.quantityReceived ?? 0))]),
-  )
-  return prisma.inboundShipment.create({
-    data: {
-      type: 'SUPPLIER',
-      status: 'ARRIVED', // receiveItems() handles RECEIVING/RECEIVED transitions
-      warehouseId: po.warehouseId,
-      purchaseOrderId: po.id,
-      reference: opts.reference?.trim() || `Receipt for ${po.poNumber}`,
-      carrierCode: opts.carrierCode?.trim() || null,
-      trackingNumber: opts.trackingNumber?.trim() || null,
-      arrivedAt: opts.arrivedAt,
-      notes: opts.notes?.trim() || null,
-      currencyCode: po.currencyCode ?? 'EUR',
-      items: {
-        create: po.items.map((it) => ({
-          productId: it.productId,
-          sku: it.sku,
-          quantityExpected: openByPoi.get(it.id) ?? 0,
-          purchaseOrderItemId: it.id,
-          unitCostCents: it.unitCostCents ?? null,
-        })),
-      },
+  return ids
+}
+
+/**
+ * Where a PO's line is received: a live line on a supplier shipment of the PO that is still receiving, the one with
+ * units still to come first, then the oldest. Null when the PO line has none.
+ */
+export async function receiveLineFor(tx: Tx | typeof prisma, poItemId: string) {
+  const lines = await tx.inboundShipmentItem.findMany({
+    where: {
+      purchaseOrderItemId: poItemId,
+      inboundShipment: { deletedAt: null, status: { notIn: ['CANCELLED', 'CLOSED', 'RECONCILED'] }, type: 'SUPPLIER' },
     },
-    include: { items: true },
+    select: { id: true, inboundShipmentId: true, quantityExpected: true, quantityReceived: true, inboundShipment: { select: { status: true, createdAt: true } } },
   })
+  const open = (l: (typeof lines)[number]) => (l.quantityExpected > l.quantityReceived ? 1 : 0)
+  lines.sort((a, b) => open(b) - open(a) || a.inboundShipment.createdAt.getTime() - b.inboundShipment.createdAt.getTime())
+  return lines[0] ?? null
 }
