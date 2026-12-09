@@ -339,15 +339,18 @@ exports[`07 O8 — shipment writes: the routes answer exactly as before the move
   },
   {
     "body": {
+      "code": "SHIPMENT_STATE",
       "error": "Cannot void from status DRAFT. Only LABEL_PRINTED labels can be voided.",
+      "from": "DRAFT",
+      "to": "DRAFT",
     },
-    "status": 400,
+    "status": 409,
   },
   {
     "body": {
       "cancelledAt": null,
       "carrierCode": "SENDCLOUD",
-      "carrierShipmentId": "7001",
+      "carrierShipmentId": null,
       "costCents": null,
       "costSource": null,
       "createdAt": "<made>",

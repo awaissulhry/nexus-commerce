@@ -182,6 +182,104 @@ export async function getActiveRecommendations(
  * this product (either the newly-inserted one or the existing one
  * we left alone).
  */
+// ─── Decisions stick (Replenishment plan R6, PR A7) ─────────────────
+/** A dismiss holds this long, unless urgency rises a tier first. */
+export const DISMISS_SNOOZE_DAYS = 14
+const URGENCY_TIER: Record<string, number> = { LOW: 0, MEDIUM: 1, HIGH: 2, CRITICAL: 3 }
+const DRAFT_PO = new Set(['DRAFT', 'REVIEW'])
+const OPEN_WORK_ORDER = new Set(['PLANNED', 'IN_PROGRESS'])
+
+export interface DecidedRecommendation {
+  id: string
+  productId: string
+  status: string // DISMISSED | ACTED
+  urgency: string
+  dismissedAt: Date | null
+  resultingPoId: string | null
+  resultingWorkOrderId: string | null
+}
+
+/**
+ * Does a person's decision on a product's last suggestion still hold, so no
+ * new ACTIVE suggestion should appear? Pure.
+ *  - DISMISSED holds until the urgency rises a tier above the dismissed one,
+ *    or DISMISS_SNOOZE_DAYS pass.
+ *  - ACTED holds while its PO is still a draft (DRAFT / REVIEW, not deleted)
+ *    or its work order is open. Once the PO is approved its units count as on
+ *    order (atp.service.ts), so the suggestion may come back with true numbers;
+ *    a received, cancelled or deleted PO releases it too.
+ */
+export function decisionStillHolds(
+  decided: DecidedRecommendation,
+  nextUrgency: string,
+  now: Date,
+  linked: { poStatus?: string | null; poDeleted?: boolean; workOrderStatus?: string | null },
+): boolean {
+  if (decided.status === 'DISMISSED') {
+    if (!decided.dismissedAt) return false
+    if (now.getTime() - decided.dismissedAt.getTime() >= DISMISS_SNOOZE_DAYS * 86_400_000) return false
+    return (URGENCY_TIER[nextUrgency] ?? 0) <= (URGENCY_TIER[decided.urgency] ?? 0)
+  }
+  if (decided.status === 'ACTED') {
+    if (decided.resultingPoId) {
+      return !linked.poDeleted && linked.poStatus != null && DRAFT_PO.has(linked.poStatus)
+    }
+    if (decided.resultingWorkOrderId) {
+      return linked.workOrderStatus != null && OPEN_WORK_ORDER.has(linked.workOrderStatus)
+    }
+  }
+  return false
+}
+
+/**
+ * For products with no ACTIVE suggestion: the id of the latest decided row
+ * whose decision still holds, keyed by productId. Three batched reads.
+ */
+export async function holdingDecisions(
+  inputs: ReadonlyArray<Pick<RecommendationInput, 'productId' | 'urgency'>>,
+  now = new Date(),
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  if (inputs.length === 0) return out
+  const rows = await prisma.replenishmentRecommendation.findMany({
+    where: { productId: { in: inputs.map((i) => i.productId) }, status: { in: ['DISMISSED', 'ACTED'] } },
+    orderBy: { generatedAt: 'desc' },
+    select: { id: true, productId: true, status: true, urgency: true, dismissedAt: true, actedAt: true, generatedAt: true, resultingPoId: true, resultingWorkOrderId: true },
+  })
+  const latest = new Map<string, (typeof rows)[number]>()
+  const when = (r: (typeof rows)[number]) => (r.dismissedAt ?? r.actedAt ?? r.generatedAt).getTime()
+  for (const r of rows) {
+    const seen = latest.get(r.productId)
+    if (!seen || when(r) > when(seen)) latest.set(r.productId, r)
+  }
+  if (latest.size === 0) return out
+  const poIds = [...latest.values()].map((r) => r.resultingPoId).filter((id): id is string => !!id)
+  const woIds = [...latest.values()].map((r) => r.resultingWorkOrderId).filter((id): id is string => !!id)
+  const [pos, wos] = await Promise.all([
+    poIds.length
+      ? prisma.purchaseOrder.findMany({ where: { id: { in: poIds } }, select: { id: true, status: true, deletedAt: true } })
+      : Promise.resolve([] as Array<{ id: string; status: string; deletedAt: Date | null }>),
+    woIds.length
+      ? prisma.workOrder.findMany({ where: { id: { in: woIds } }, select: { id: true, status: true } })
+      : Promise.resolve([] as Array<{ id: string; status: string }>),
+  ])
+  const poById = new Map(pos.map((p) => [p.id, p]))
+  const woById = new Map(wos.map((w) => [w.id, w]))
+  for (const input of inputs) {
+    const d = latest.get(input.productId)
+    if (!d) continue
+    const po = d.resultingPoId ? poById.get(d.resultingPoId) : undefined
+    const wo = d.resultingWorkOrderId ? woById.get(d.resultingWorkOrderId) : undefined
+    const holds = decisionStillHolds(d, input.urgency, now, {
+      poStatus: po?.status ?? null,
+      poDeleted: d.resultingPoId ? !po || po.deletedAt != null : false,
+      workOrderStatus: wo?.status ?? null,
+    })
+    if (holds) out.set(input.productId, d.id)
+  }
+  return out
+}
+
 export async function persistRecommendationIfChanged(
   rawInput: RecommendationInput,
   prev?: ActiveRecommendationLite | null,
@@ -197,6 +295,14 @@ export async function persistRecommendationIfChanged(
 
   if (!recommendationChanged(current, input)) {
     return { recommendationId: current!.id, persisted: false }
+  }
+
+  // Replenishment plan R6: no ACTIVE row and a decision that still holds →
+  // keep the decision, insert nothing. (The bulk path checks this in one
+  // batch and passes prev = null only for products it has cleared.)
+  if (!current && prev === undefined) {
+    const held = (await holdingDecisions([input])).get(input.productId)
+    if (held) return { recommendationId: held, persisted: false }
   }
 
   // Transaction: supersede old, insert new, link old.supersededById.
@@ -300,9 +406,16 @@ export async function bulkPersistRecommendationsIfChanged(
   if (inputs.length === 0) return out
   const productIds = inputs.map((i) => i.productId)
   const current = await getActiveRecommendations(productIds)
+  // Replenishment plan R6: a dismissed or ordered suggestion stays decided.
+  const held = await holdingDecisions(inputs.filter((i) => !current.has(i.productId)))
 
   let persisted = 0
   for (const input of inputs) {
+    const heldId = held.get(input.productId)
+    if (heldId) {
+      out.set(input.productId, heldId)
+      continue
+    }
     const prev = current.get(input.productId) ?? null
     try {
       const r = await persistRecommendationIfChanged(input, prev)

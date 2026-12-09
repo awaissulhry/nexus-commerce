@@ -184,6 +184,7 @@ describe('the cron modules the API reports are the ones the scheduler registers'
     stockoutDetector: async () => (await import('../../jobs/stockout-detector.job.js')).startStockoutDetectorCron(),
     fbaRestock: async () => (await import('../../jobs/fba-restock-ingestion.job.js')).startFbaRestockCron(),
     autoPo: async () => (await import('../../jobs/auto-po-replenishment.job.js')).startAutoPoCron(),
+    replenishmentRecompute: async () => (await import('../../jobs/replenishment-recompute.job.js')).startReplenishmentRecomputeCron(),
     salesAggregateRefresh: async () => (await import('../../jobs/sales-aggregate-refresh.job.js')).startSalesAggregateRefreshCron(),
     forecastAccuracy: async () => (await import('../../jobs/forecast-accuracy.job.js')).startForecastAccuracyCron(),
     abcClassification: async () => (await import('../../jobs/abc-classification.job.js')).startAbcClassificationCron(),

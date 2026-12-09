@@ -67,6 +67,8 @@ vi.mock('../services/amazon-pushback/buy-shipping.js', () => ({
     amazonShipmentId: 'TEST-AMZ-SHIP-1', shippingServiceId: 'TEST-SVC', carrierName: 'DPD', trackingId: 'TEST-BS-TRACK-1',
     labelData: 'JVBERi0xLjQ=', labelFormat: 'PDF', rate: { currencyCode: 'EUR', amount: 5.5 }, dryRun: true,
   })),
+  // T12 — the void of a Buy Shipping label (its account routing is pinned in buy-shipping.vitest.test.ts).
+  cancelBuyShippingShipment: vi.fn(async () => ({ ok: true })),
 }))
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
@@ -251,6 +253,172 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
     const voided = await post(`/fulfillment/shipments/${sendcloud.id}/void-label`)
     expect(voided.status).toBe(200)
     expect(voided.body).toMatchObject({ costCents: null, costSource: null, sendcloudParcelId: null })
+  })
+
+  // Outbound T12 (G17, N6) — a label is voided on the carrier and account that printed it; a refusal or a lost answer
+  // changes nothing locally; only LABEL_PRINTED; the signed-in user is the actor.
+  describe('T12: void any label on the account that printed it', () => {
+    let n = 0
+    const LABEL_FIELDS = { status: true, sendcloudParcelId: true, carrierShipmentId: true, trackingNumber: true, trackingUrl: true, trackingCarrier: true, labelUrl: true, labelPrintedAt: true, costCents: true, costSource: true, labelAttemptId: true }
+    const row = (id: string) => inside(() => database.client.shipment.findUnique({ where: { id }, select: LABEL_FIELDS }))
+    const labelled = async (carrierCode: string, data: Record<string, unknown> = {}, orderData: Record<string, unknown> = {}) => {
+      const key = `t12-${++n}`
+      const order = await inside(() => database.client.order.create({
+        data: {
+          id: `test-order-${key}`, channel: 'EBAY', channelOrderId: `TEST-${key}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR',
+          totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: ADDRESS, purchaseDate: new Date('2026-04-01T10:00:00Z'), ...orderData,
+        } as never,
+      }))
+      return inside(() => database.client.shipment.create({
+        data: {
+          orderId: order.id, warehouseId: ids.warehouse, carrierCode, status: 'LABEL_PRINTED', weightGrams: 900, trackingNumber: `TEST-TRK-${key}`,
+          trackingUrl: 'https://track.example.test/x', trackingCarrier: 'BRT', labelUrl: 'https://label.example.test/x.pdf', labelPrintedAt: new Date('2026-04-02T10:00:00Z'),
+          costCents: 490, costSource: carrierCode === 'AMAZON_BUY_SHIPPING' ? 'BUY_SHIPPING_QUOTE' : carrierCode === 'SENDCLOUD' ? 'SENDCLOUD_ESTIMATE' : null, ...data,
+        } as never,
+      }))
+    }
+    const amazonOrder = (key: string) => ({ channel: 'AMAZON', fulfillmentMethod: 'FBM', channelOrderId: `TEST-AMZ-${key}` })
+    const mocks = async () => ({
+      sendcloud: vi.mocked(await import('../services/sendcloud/index.js')),
+      amazon: vi.mocked(await import('../services/amazon-pushback/buy-shipping.js')),
+    })
+    const auditOf = (id: string, action: string) => vi.waitFor(async () => {
+      const found = await inside(() => database.client.auditLog.findFirst({ where: { entityId: id, action }, select: { userId: true, before: true, metadata: true } }))
+      if (!found) throw new Error(`no ${action} audit row yet`)
+      return found
+    })
+    const CLEARED = { sendcloudParcelId: null, carrierShipmentId: null, trackingNumber: null, trackingUrl: null, trackingCarrier: null, labelUrl: null, labelPrintedAt: null, costCents: null, costSource: null, labelAttemptId: null }
+
+    it('Sendcloud: the parcel is cancelled with the warehouse account; label fields, cost and claim cleared; audit names the user', async () => {
+      const { sendcloud } = await mocks()
+      const s = await labelled('SENDCLOUD', { sendcloudParcelId: '7101', carrierShipmentId: '7101' })
+      vi.mocked(sendcloud.resolveCredentials).mockClear()
+      carrier.voided.length = 0
+      const answer = await post(`/fulfillment/shipments/${s.id}/void-label`)
+      expect(answer.status).toBe(200)
+      expect(carrier.voided).toEqual([7101])
+      expect(sendcloud.resolveCredentials).toHaveBeenCalledWith(ids.warehouse)
+      expect(await row(s.id)).toEqual({ status: 'PACKED', ...CLEARED })
+      const audit = await auditOf(s.id, 'void-label')
+      expect(audit).toMatchObject({ userId: 'test-user-picker', before: { carrierCode: 'SENDCLOUD', sendcloudParcelId: '7101' } })
+    })
+
+    it('Buy Shipping: cancelShipment with carrierShipmentId and the order id (its account); back to PACKED', async () => {
+      const { amazon } = await mocks()
+      const s = await labelled('AMAZON_BUY_SHIPPING', { carrierShipmentId: 'TEST-AMZ-SHIP-9' }, amazonOrder('9'))
+      amazon.cancelBuyShippingShipment.mockClear()
+      const answer = await post(`/fulfillment/shipments/${s.id}/void-label`)
+      expect(answer.status).toBe(200)
+      expect(amazon.cancelBuyShippingShipment).toHaveBeenCalledTimes(1)
+      expect(amazon.cancelBuyShippingShipment).toHaveBeenCalledWith('TEST-AMZ-SHIP-9', 'TEST-AMZ-9')
+      expect(await row(s.id)).toEqual({ status: 'PACKED', ...CLEARED })
+      expect(await auditOf(s.id, 'void-label')).toMatchObject({ userId: 'test-user-picker', before: { carrierCode: 'AMAZON_BUY_SHIPPING', carrierShipmentId: 'TEST-AMZ-SHIP-9' } })
+    })
+
+    it('Buy Shipping bought before T11 (no carrierShipmentId): 409 VOID_IN_SELLER_CENTRAL, no call, nothing changed', async () => {
+      const { amazon } = await mocks()
+      const s = await labelled('AMAZON_BUY_SHIPPING', {}, amazonOrder('old'))
+      amazon.cancelBuyShippingShipment.mockClear()
+      const before = await row(s.id)
+      const answer = await post(`/fulfillment/shipments/${s.id}/void-label`)
+      expect(answer.status).toBe(409)
+      expect(answer.body).toMatchObject({ code: 'VOID_IN_SELLER_CENTRAL' })
+      expect(answer.body.error).toMatch(/Seller Central/)
+      expect(amazon.cancelBuyShippingShipment).not.toHaveBeenCalled()
+      expect(await row(s.id)).toEqual(before)
+    })
+
+    it('MANUAL: no carrier call; label and tracking cleared; no weight → DRAFT', async () => {
+      const { amazon } = await mocks()
+      const s = await labelled('MANUAL', { weightGrams: null, labelUrl: null, costCents: null })
+      amazon.cancelBuyShippingShipment.mockClear()
+      carrier.voided.length = 0
+      const answer = await post(`/fulfillment/shipments/${s.id}/void-label`)
+      expect(answer.status).toBe(200)
+      expect(carrier.voided).toEqual([])
+      expect(amazon.cancelBuyShippingShipment).not.toHaveBeenCalled()
+      expect(await row(s.id)).toEqual({ status: 'DRAFT', ...CLEARED })
+    })
+
+    it('a carrier refusal: 502 with the reason, nothing changed locally (Sendcloud 4xx, Buy Shipping definite)', async () => {
+      const { sendcloud, amazon } = await mocks()
+      const sc = await labelled('SENDCLOUD', { sendcloudParcelId: '7102', carrierShipmentId: '7102' })
+      const bs = await labelled('AMAZON_BUY_SHIPPING', { carrierShipmentId: 'TEST-AMZ-SHIP-10' }, amazonOrder('10'))
+      const scBefore = await row(sc.id)
+      const bsBefore = await row(bs.id)
+      sendcloud.voidParcel.mockResolvedValueOnce({ ok: false, reason: 'Parcel is already in transit', httpStatus: 400 } as never)
+      amazon.cancelBuyShippingShipment.mockResolvedValueOnce({ ok: false, reason: 'Shipment already picked up', definite: true } as never)
+      const a = await post(`/fulfillment/shipments/${sc.id}/void-label`)
+      const b = await post(`/fulfillment/shipments/${bs.id}/void-label`)
+      expect(a).toMatchObject({ status: 502, body: { code: 'CARRIER_REFUSED', reason: 'Parcel is already in transit' } })
+      expect(b).toMatchObject({ status: 502, body: { code: 'CARRIER_REFUSED', reason: 'Shipment already picked up' } })
+      expect(await row(sc.id)).toEqual(scBefore)
+      expect(await row(bs.id)).toEqual(bsBefore)
+      expect(await auditOf(sc.id, 'void-label-failed')).toMatchObject({ userId: 'test-user-picker' })
+    })
+
+    it('no answer / timeout / 5xx: the label is kept and the answer says unknown — check the carrier', async () => {
+      const { sendcloud, amazon } = await mocks()
+      const timeout = await labelled('SENDCLOUD', { sendcloudParcelId: '7103', carrierShipmentId: '7103' })
+      const fiveHundred = await labelled('SENDCLOUD', { sendcloudParcelId: '7104', carrierShipmentId: '7104' })
+      const bs = await labelled('AMAZON_BUY_SHIPPING', { carrierShipmentId: 'TEST-AMZ-SHIP-11' }, amazonOrder('11'))
+      const before = [await row(timeout.id), await row(fiveHundred.id), await row(bs.id)]
+      sendcloud.voidParcel.mockRejectedValueOnce(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }))
+      sendcloud.voidParcel.mockResolvedValueOnce({ ok: false, reason: 'HTTP 503', httpStatus: 503 } as never)
+      amazon.cancelBuyShippingShipment.mockResolvedValueOnce({ ok: false, reason: 'socket hang up', definite: false } as never)
+      for (const s of [timeout, fiveHundred, bs]) {
+        const answer = await post(`/fulfillment/shipments/${s.id}/void-label`)
+        expect(answer.status).toBe(502)
+        expect(answer.body.code).toBe('VOID_STATE_UNKNOWN')
+        expect(answer.body.error).toMatch(/unknown.*check it with the carrier/i)
+      }
+      expect([await row(timeout.id), await row(fiveHundred.id), await row(bs.id)]).toEqual(before)
+      expect(await auditOf(timeout.id, 'void-label-unknown')).toMatchObject({ userId: 'test-user-picker' })
+    })
+
+    it('only LABEL_PRINTED: a shipped label is refused 409; no carrier call', async () => {
+      const s = await labelled('SENDCLOUD', { status: 'SHIPPED', sendcloudParcelId: '7105', carrierShipmentId: '7105' })
+      carrier.voided.length = 0
+      const answer = await post(`/fulfillment/shipments/${s.id}/void-label`)
+      expect(answer.status).toBe(409)
+      expect(answer.body).toMatchObject({ code: 'SHIPMENT_STATE', from: 'SHIPPED' })
+      expect(carrier.voided).toEqual([])
+      expect((await row(s.id))?.status).toBe('SHIPPED')
+    })
+
+    it('no signed-in user: 403 (single and bulk), no carrier call, nothing changed', async () => {
+      const s = await labelled('SENDCLOUD', { sendcloudParcelId: '7106', carrierShipmentId: '7106' })
+      const before = await row(s.id)
+      carrier.voided.length = 0
+      signedIn = null
+      try {
+        expect((await post(`/fulfillment/shipments/${s.id}/void-label`)).status).toBe(403)
+        expect((await post('/fulfillment/shipments/bulk-void-label', { shipmentIds: [s.id] })).status).toBe(403)
+      } finally {
+        signedIn = 'test-user-picker'
+      }
+      expect(carrier.voided).toEqual([])
+      expect(await row(s.id)).toEqual(before)
+    })
+
+    it('bulk void: the same path per carrier; unlabelled skipped; pre-T11 Buy Shipping fails with its reason', async () => {
+      const { amazon } = await mocks()
+      const sc = await labelled('SENDCLOUD', { sendcloudParcelId: '7107', carrierShipmentId: '7107' })
+      const bs = await labelled('AMAZON_BUY_SHIPPING', { carrierShipmentId: 'TEST-AMZ-SHIP-12' }, amazonOrder('12'))
+      const old = await labelled('AMAZON_BUY_SHIPPING', {}, amazonOrder('12old'))
+      const draft = await labelled('MANUAL', { status: 'DRAFT', labelUrl: null, trackingNumber: null })
+      amazon.cancelBuyShippingShipment.mockClear()
+      carrier.voided.length = 0
+      const answer = await post('/fulfillment/shipments/bulk-void-label', { shipmentIds: [sc.id, bs.id, old.id, draft.id] })
+      expect(answer.status).toBe(200)
+      expect(answer.body).toMatchObject({ voided: 2, failed: 1, skipped: 1 })
+      expect(answer.body.results.filter((r: { ok: boolean }) => !r.ok)).toEqual([{ id: '<made>', ok: false, reason: expect.stringMatching(/Seller Central/) }])
+      expect(carrier.voided).toEqual([7107])
+      expect(amazon.cancelBuyShippingShipment).toHaveBeenCalledWith('TEST-AMZ-SHIP-12', 'TEST-AMZ-12')
+      expect((await row(sc.id))?.status).toBe('PACKED')
+      expect((await row(bs.id))?.status).toBe('PACKED')
+      expect(await auditOf(bs.id, 'void-label')).toMatchObject({ userId: 'test-user-picker', metadata: { bulk: true } })
+    })
   })
 
   it('T3: the Sendcloud estimate — matched by method id, else name; unknown when unlisted or unpriced', async () => {

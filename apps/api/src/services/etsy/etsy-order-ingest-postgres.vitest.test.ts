@@ -221,6 +221,25 @@ describe.skipIf(!serverUrl)(`Etsy receipt ingest — writer, webhook, poller (ne
       expect([await level(wallet), await level(belt)]).toEqual([[10, 2, 8], [10, 1, 9]])
     })
 
+    // Outbound T13 — Etsy's expected_ship_date is the order's ship-by (earliest line, CHANNEL); a newer read keeps it
+    // fresh, a read without one never clears it; a receipt that never had one is UNKNOWN with no date.
+    it('T13: ship-by = earliest expected_ship_date (CHANNEL) on create and update; a read without it keeps the date', async () => {
+      await product('SB-1', 10)
+      const shipBy = async (receiptId: unknown) => (await q<{ shipByDate: string | null; shipBySource: string | null }>(`SELECT to_char("shipByDate", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "shipByDate", "shipBySource" FROM "Order" WHERE channel = 'ETSY' AND "channelOrderId" = $1`, [String(receiptId)]))[0]
+      const r = receipt([line({ sku: 'SB-1', expected_ship_date: nowSec + 3 * 86400 }), line({ sku: 'SB-1', expected_ship_date: nowSec + 2 * 86400 })])
+      await write(id.shop, r)
+      expect(await shipBy(r.receipt_id)).toEqual({ shipByDate: new Date((nowSec + 2 * 86400) * 1000).toISOString(), shipBySource: 'CHANNEL' })
+      const later = { ...r, updated_timestamp: r.updated_timestamp + 5, transactions: r.transactions.map((t: Json) => ({ ...t, expected_ship_date: nowSec + 4 * 86400 })) }
+      await write(id.shop, later)
+      expect(await shipBy(r.receipt_id)).toEqual({ shipByDate: new Date((nowSec + 4 * 86400) * 1000).toISOString(), shipBySource: 'CHANNEL' })
+      const without = { ...later, updated_timestamp: later.updated_timestamp + 5, transactions: later.transactions.map((t: Json) => { const { expected_ship_date: _drop, ...rest } = t; return rest }) }
+      await write(id.shop, without)
+      expect(await shipBy(r.receipt_id)).toEqual({ shipByDate: new Date((nowSec + 4 * 86400) * 1000).toISOString(), shipBySource: 'CHANNEL' })
+      const none = receipt([line({ sku: 'SB-1' })])
+      await write(id.shop, none)
+      expect(await shipBy(none.receipt_id)).toEqual({ shipByDate: null, shipBySource: 'UNKNOWN' })
+    })
+
     it('the same receipt delivered again, and five times at once (webhook, replay, poll): one order, one item per line and one hold per product', async () => {
       const pid = await product('W-2', 10)
       const r = receipt([line({ sku: 'W-2', quantity: 3 })])

@@ -802,4 +802,28 @@ describe.skipIf(!serverUrl)('transactional eBay order writer on real PostgreSQL'
     expect(await movementRows(`S6-EBAY-T-${tag}`)).toEqual([{ productId: trashed.id, change: -2, reason: 'ORDER_PLACED' }])
     expect(await levelOf(trashed.id)).toBe(3)
   })
+
+  // Outbound T13 — eBay's own ship-by (CHANNEL) on create AND update; a read without it keeps the CHANNEL date, never
+  // the +24 h estimate; an order eBay sends without one gets purchase + 1 day as HANDLING_TIME (the old behaviour).
+  it('T13: ship-by from lineItemFulfillmentInstructions (earliest line, CHANNEL); a later read without it keeps it; a newer channel date replaces it', async () => {
+    const a = await product('SHIPBY-A', 10)
+    const id = `SHIPBY-${randomUUID().slice(0, 6)}`
+    const shipByRow = async () => (await q<{ shipByDate: string | null; shipBySource: string | null }>(`SELECT to_char("shipByDate", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "shipByDate", "shipBySource" FROM "Order" WHERE channel='EBAY' AND "channelOrderId"=$1`, [id]))[0]
+    const withShipBy = (dates: string[]) => {
+      const base = ebayOrder(id, dates.map((_d, i) => ({ sku: a.sku, quantity: 1, lineItemId: `${id}-L${i + 1}` })))
+      base.lineItems.forEach((line: any, i: number) => { line.lineItemFulfillmentInstructions = { shipByDate: dates[i] } })
+      return base
+    }
+    await ingest(withShipBy(['2026-09-26T21:59:59.000Z', '2026-09-25T21:59:59.000Z']), conn.x)
+    expect(await shipByRow()).toEqual({ shipByDate: '2026-09-25T21:59:59.000Z', shipBySource: 'CHANNEL' })
+    await ingest(ebayOrder(id, [{ sku: a.sku, quantity: 1, lineItemId: `${id}-L1` }, { sku: a.sku, quantity: 1, lineItemId: `${id}-L2` }]), conn.x)
+    expect(await shipByRow()).toEqual({ shipByDate: '2026-09-25T21:59:59.000Z', shipBySource: 'CHANNEL' })
+    await ingest(withShipBy(['2026-09-28T21:59:59.000Z', '2026-09-28T21:59:59.000Z']), conn.x)
+    expect(await shipByRow()).toEqual({ shipByDate: '2026-09-28T21:59:59.000Z', shipBySource: 'CHANNEL' })
+
+    const plain = `SHIPBY-P-${randomUUID().slice(0, 6)}`
+    await ingest(ebayOrder(plain, [{ sku: a.sku, quantity: 1 }]), conn.x)
+    const [row] = await q<{ shipByDate: string; shipBySource: string }>(`SELECT to_char("shipByDate", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "shipByDate", "shipBySource" FROM "Order" WHERE channel='EBAY' AND "channelOrderId"=$1`, [plain])
+    expect(row).toEqual({ shipByDate: '2026-09-24T10:00:00.000Z', shipBySource: 'HANDLING_TIME' })
+  })
 })
