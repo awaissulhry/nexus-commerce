@@ -294,6 +294,42 @@ describe('Stock W2-3 — transfer orders', () => {
     expect(await call('GET', '/api/stock/transfer-orders/nope')).toMatchObject({ status: 404, body: { code: 'NOT_FOUND' } })
   })
 
+  it('each line names its product (sku, title, variant, photo) on create, list, detail and after receive', async () => {
+    const variant = await aProduct(5)
+    const plain = await aProduct(5)
+    const { sku, parentPhoto } = await inside(async () => {
+      const parent = await db().product.create({ data: { sku: `TEST-W23-P-${randomUUID().slice(0, 8)}`, name: 'Test parent jacket', basePrice: '10.00' } as never })
+      const child = await db().product.update({ where: { id: variant.productId }, data: { parentId: parent.id, variantAttributes: { Size: 'M', Color: 'Black' } } as never, select: { sku: true } })
+      const url = 'https://img.test/w23-parent.jpg'
+      await db().productImage.create({ data: { productId: parent.id, url, type: 'MAIN', sortOrder: 0 } as never })
+      return { sku: child.sku, parentPhoto: url }
+    })
+    const plainSku = await inside(async () => (await db().product.findUniqueOrThrow({ where: { id: plain.productId }, select: { sku: true } })).sku)
+    const expected = { sku, title: 'Test jacket', variant: 'Black · M', thumbnailUrl: parentPhoto }
+    const expectedPlain = { sku: plainSku, title: 'Test jacket', variant: null, thumbnailUrl: null }
+    const productOfLine = (transfer: Json, productId: string) => (transfer.lines as Json[]).find((l) => l.productId === productId)?.product
+
+    const draft = await aDraft([{ productId: variant.productId, quantity: 2 }, { productId: plain.productId, quantity: 1 }])
+    expect(productOfLine(draft, variant.productId)).toEqual(expected)
+    expect(productOfLine(draft, plain.productId)).toEqual(expectedPlain)
+
+    const detail = await call('GET', `/api/stock/transfer-orders/${draft.id}`)
+    expect(productOfLine(detail.body.transfer, variant.productId)).toEqual(expected)
+
+    const list = await call('GET', '/api/stock/transfer-orders?status=DRAFT&limit=200')
+    const listed = (list.body.items as Json[]).find((t) => t.id === draft.id)
+    expect(productOfLine(listed, variant.productId)).toEqual(expected)
+    expect(productOfLine(listed, plain.productId)).toEqual(expectedPlain)
+
+    expect((await post(`/api/stock/transfer-orders/${draft.id}/ready`)).status).toBe(200)
+    expect((await post(`/api/stock/transfer-orders/${draft.id}/ship`)).status).toBe(200)
+    const lineId = (draft.lines as Json[]).find((l) => l.productId === variant.productId).id
+    const received = await post(`/api/stock/transfer-orders/${draft.id}/receive`, { lines: [{ lineId, quantity: 2 }] })
+    expect(received.status, JSON.stringify(received.body)).toBe(200)
+    const line = (received.body.transfer.lines as Json[]).find((l) => l.id === lineId)
+    expect(line).toMatchObject({ quantityReceived: 2, inTransit: 0, product: expected })
+  })
+
   it('the list pages newest first with a cursor', async () => {
     const a = await aProduct(5)
     const made = [await aDraft([{ productId: a.productId, quantity: 1 }]), await aDraft([{ productId: a.productId, quantity: 1 }]), await aDraft([{ productId: a.productId, quantity: 1 }])]

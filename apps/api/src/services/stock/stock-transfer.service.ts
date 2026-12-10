@@ -45,6 +45,7 @@ import {
   type StockMovementTxResult,
 } from '../stock-movement.service.js'
 import { releaseReservationInTx, reserveStockInTx } from '../stock-level.service.js'
+import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 
 export type TransferStatus = 'DRAFT' | 'READY' | 'IN_TRANSIT' | 'PARTLY_RECEIVED' | 'RECEIVED' | 'CLOSED' | 'CANCELLED'
 export const TRANSFER_STATUSES: readonly TransferStatus[] = ['DRAFT', 'READY', 'IN_TRANSIT', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED']
@@ -87,7 +88,7 @@ const restOf = (line: LineRow) => Math.max(0, line.quantityShipped - line.quanti
 const wholeAbove0 = (value: unknown) => Number.isInteger(value) && (value as number) > 0
 
 const transferInclude = {
-  lines: { orderBy: { createdAt: 'asc' as const } },
+  lines: { orderBy: { createdAt: 'asc' as const }, include: { product: { select: { sku: true } } } },
   sourceLocation: { select: { id: true, code: true, name: true, type: true } },
   destinationLocation: { select: { id: true, code: true, name: true, type: true } },
 }
@@ -96,6 +97,24 @@ const transferInclude = {
 function present<T extends { status: string; lines: LineRow[] }>(transfer: T) {
   const lines = transfer.lines.map((line) => ({ ...line, inTransit: inTransitUnits(line, transfer.status) }))
   return { ...transfer, lines, inTransit: lines.reduce((sum, line) => sum + line.inTransit, 0) }
+}
+
+export interface TransferLineProduct { sku: string; title: string | null; variant: string | null; thumbnailUrl: string | null }
+
+/**
+ * Each line names its product: `product: { sku, title, variant, thumbnailUrl }`, or null when the product is gone.
+ * The sku comes from the line's own relation (transferInclude); title, variant and photo from one lineProducts() call
+ * for every line of every transfer given. Runs outside any transaction (lineProducts reads on the shared client).
+ */
+async function withLineProducts<L extends { productId: string; product?: { sku: string } | null }, T extends { lines: L[] }>(transfers: T[]) {
+  const map = await lineProducts(transfers.flatMap((t) => t.lines.map((line) => line.productId)))
+  return transfers.map((t) => ({
+    ...t,
+    lines: t.lines.map(({ product, ...line }) => ({
+      ...line,
+      product: product ? ({ sku: product.sku, ...productOf(map, line.productId) } as TransferLineProduct) : null,
+    })),
+  }))
 }
 
 // ── checks ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -143,7 +162,7 @@ const text = (raw: unknown, max = 2000): string | null | undefined =>
 export async function getTransfer(id: string) {
   const transfer = await prisma.stockTransfer.findUnique({ where: { id }, include: transferInclude })
   if (!transfer) throw new TransferRefusal('NOT_FOUND', 404, 'This transfer does not exist.')
-  return present(transfer)
+  return (await withLineProducts([present(transfer)]))[0]!
 }
 
 /** Newest first, cursor paging on id. `locationId` matches either end. */
@@ -163,7 +182,7 @@ export async function listTransfers(opts: { status?: TransferStatus[]; locationI
     ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
   })
   const page = rows.slice(0, take)
-  return { items: page.map(present), nextCursor: rows.length > take ? page[page.length - 1]!.id : null }
+  return { items: await withLineProducts(page.map(present)), nextCursor: rows.length > take ? page[page.length - 1]!.id : null }
 }
 
 // ── create and edit (DRAFT) ───────────────────────────────────────────────────────────────────────────────────────
@@ -182,7 +201,7 @@ export async function createTransfer(input: { sourceLocationId?: unknown; destin
   // Two creates at once may pick the same number: the unique key refuses one, which then takes the next.
   for (let attempt = 0; ; attempt++) {
     try {
-      return await prisma.$transaction(async (tx) => {
+      const made = await prisma.$transaction(async (tx) => {
         await refuseUnlessOwnWarehouses(tx, sourceLocationId, destinationLocationId)
         const lines = await checkedLines(tx, input.lines)
         const created = await tx.stockTransfer.create({
@@ -200,6 +219,7 @@ export async function createTransfer(input: { sourceLocationId?: unknown; destin
         await publishEvent(tx, 'inventory.transfer_changed', { transferId: created.id, status: 'DRAFT', workspaceId: created.workspaceId })
         return present(created)
       })
+      return (await withLineProducts([made]))[0]!
     } catch (error) {
       if (attempt < 4 && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') continue
       throw error
@@ -237,7 +257,7 @@ async function claim(tx: Prisma.TransactionClient, id: string, opts: { version?:
 /** Lines, notes, reference or the two warehouses of a DRAFT transfer. `lines`, when sent, replace all the lines. */
 export async function editTransfer(id: string, input: { version?: unknown; lines?: unknown; notes?: unknown; reference?: unknown; sourceLocationId?: unknown; destinationLocationId?: unknown; actor: string }) {
   const version = input.version === undefined ? undefined : wholeVersion(input.version)
-  return prisma.$transaction(async (tx) => {
+  const edited = await prisma.$transaction(async (tx) => {
     const transfer = await claim(tx, id, { version, from: ['DRAFT'], what: 'edited (only a draft can be edited)' })
     const sourceLocationId = typeof input.sourceLocationId === 'string' && input.sourceLocationId.trim() ? input.sourceLocationId.trim() : transfer.sourceLocationId
     const destinationLocationId = typeof input.destinationLocationId === 'string' && input.destinationLocationId.trim() ? input.destinationLocationId.trim() : transfer.destinationLocationId
@@ -257,6 +277,7 @@ export async function editTransfer(id: string, input: { version?: unknown; lines
     })
     return present(await tx.stockTransfer.findUniqueOrThrow({ where: { id }, include: transferInclude }))
   })
+  return (await withLineProducts([edited]))[0]!
 }
 
 function wholeVersion(raw: unknown): number {

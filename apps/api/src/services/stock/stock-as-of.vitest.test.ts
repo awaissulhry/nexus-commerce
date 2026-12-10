@@ -221,4 +221,31 @@ describe('GET /api/stock/movements', () => {
     await get('/api/stock/movements?from=2026-13-01', 400)
     await get('/api/stock/movements?cursor=bm9wZQ', 400)
   })
+
+  // Seeds its own product (runs last, so the counts above stay as they are). The rows carry what the writers store:
+  // consumeWithFefo puts lotId on an outbound row; inbound receive points the new Lot back at its movement
+  // (originStockMovementId) and leaves lotId null; moveStockBetweenBins writes binId.
+  it('each row names its lot and bin: own lot, the lot a receive created, a bin code, or both null', async () => {
+    const seeded = await inside(async () => {
+      const db = database.client
+      const productId = (await db.product.create({ data: { sku: 'ASOF-LOT', name: 'Lot jacket', basePrice: '10.00', totalStock: 0 } })).id
+      const bin = await db.stockBin.create({ data: { locationId: ids.main, code: 'A-01-03' } })
+      const row = (change: number, at: string, reason: string, extra: Record<string, unknown> = {}) =>
+        db.stockMovement.create({ data: { productId, locationId: ids.main, change, balanceAfter: 0, reason: reason as any, createdAt: new Date(at), ...extra } })
+      const receive = await row(10, '2026-11-03T09:00:00Z', 'INBOUND_RECEIVED')
+      const lot = await db.lot.create({ data: { productId, lotNumber: 'LOT-2026-11', expiresAt: new Date('2027-05-31T00:00:00Z'), unitsReceived: 10, unitsRemaining: 8, originStockMovementId: receive.id } })
+      const outbound = await row(-2, '2026-11-04T09:00:00Z', 'ORDER_PLACED', { lotId: lot.id })
+      const binMove = await row(0, '2026-11-05T09:00:00Z', 'TRANSFER_OUT', { binId: bin.id })
+      const plain = await row(1, '2026-11-06T09:00:00Z', 'MANUAL_ADJUSTMENT')
+      return { productId, lot, bin, receive: receive.id, outbound: outbound.id, binMove: binMove.id, plain: plain.id }
+    })
+    const body = await get(`/api/stock/movements?productId=${seeded.productId}`)
+    const row = (id: string) => body.movements.find((m: Json) => m.id === id)
+    const lot = { id: seeded.lot.id, lotNumber: 'LOT-2026-11', expiresAt: '2027-05-31T00:00:00.000Z' }
+    expect(row(seeded.outbound)).toMatchObject({ lotId: seeded.lot.id, lot, bin: null })
+    expect(row(seeded.receive)).toMatchObject({ lotId: null, lot, bin: null })
+    expect(row(seeded.binMove)).toMatchObject({ lot: null, bin: { id: seeded.bin.id, code: 'A-01-03' } })
+    expect(row(seeded.plain)).toMatchObject({ lot: null, bin: null })
+    expect(row(seeded.plain)).not.toHaveProperty('lotsOriginated')
+  })
 })
