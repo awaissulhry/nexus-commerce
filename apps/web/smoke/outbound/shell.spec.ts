@@ -5,7 +5,7 @@
  */
 import { DESKTOP, PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
 
-const ROWS = ['Ship queue', 'Pick lists', 'Shipments', 'FBA shipments', 'Analytics', 'Shipping rules']
+const ROWS = ['Ship queue', 'Pick lists', 'Shipments', 'Tracking to channels', 'FBA shipments', 'Analytics', 'Shipping rules']
 
 test.describe('Outbound shell @outbound', () => {
   test('the menu: live rows in order, the Ship queue count, a click navigates, Esc gives focus back', async ({ page }) => {
