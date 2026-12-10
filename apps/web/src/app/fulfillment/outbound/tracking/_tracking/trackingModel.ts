@@ -275,12 +275,12 @@ export function missingQuery(state: TrackingParams): string {
   return p.toString()
 }
 
-/** The "Pending > 24 h" tile's count: one row, its `total` is the number. */
+/**
+ * The "Pending > 24 h" tile's count: the very query of the list its press opens (Pending, the same channel, dates and
+ * search, queued before `oldBefore`), one row; its `total` is the number. So the number and the list always agree.
+ */
 export function oldPendingQuery(state: TrackingParams, oldBefore: string): string {
-  const p = new URLSearchParams()
-  if (state.channel.length) p.set('channel', state.channel.join(','))
-  p.set('status', 'PENDING,IN_FLIGHT')
-  p.set('to', oldBefore)
+  const p = new URLSearchParams(uploadsQuery({ ...state, tab: 'pending', old: true, page: 1 }, oldBefore))
   p.set('pageSize', '1')
   return p.toString()
 }

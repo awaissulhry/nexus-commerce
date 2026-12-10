@@ -82,7 +82,16 @@ describe('API queries', () => {
     const q = new URLSearchParams(uploadsQuery({ ...DEFAULT_PARAMS, tab: 'pending', old: true }, before))
     expect(q.get('status')).toBe('PENDING,IN_FLIGHT')
     expect(q.get('to')).toBe(before)
-    expect(Object.fromEntries(new URLSearchParams(oldPendingQuery(DEFAULT_PARAMS, before)))).toEqual({ status: 'PENDING,IN_FLIGHT', to: before, pageSize: '1' })
+    expect(Object.fromEntries(new URLSearchParams(oldPendingQuery(DEFAULT_PARAMS, before)))).toEqual({ status: 'PENDING,IN_FLIGHT', to: before, page: '1', pageSize: '1' })
+    // The same filters as the list the press opens: the count and the list agree.
+    const filtered = { ...DEFAULT_PARAMS, tab: 'failed' as const, channel: ['EBAY'], q: 'abc', from: '2026-12-01', page: 3 }
+    const countQ = new URLSearchParams(oldPendingQuery(filtered, before))
+    const listQ = new URLSearchParams(uploadsQuery(pressTile('old', filtered), before))
+    for (const key of ['status', 'channel', 'search', 'from', 'to']) expect(countQ.get(key), key).toBe(listQ.get(key))
+    expect(countQ.get('pageSize')).toBe('1')
+    // A user "to" earlier than the cut-off wins in both.
+    const early = { ...filtered, to: '2020-01-01' }
+    expect(new URLSearchParams(oldPendingQuery(early, before)).get('to')).toBe(new URLSearchParams(uploadsQuery(pressTile('old', early), before)).get('to'))
   })
 })
 
