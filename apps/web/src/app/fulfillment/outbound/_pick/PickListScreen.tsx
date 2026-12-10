@@ -2,16 +2,19 @@
 
 /**
  * Outbound › Pick lists (`/fulfillment/outbound/pick-list`, plan U4; boards O11PickLists, O11PickListsPhone, O12Batches,
- * O14EmptyCap).
+ * O13Batch, O13BatchPhone, O13bAutoGroup, O14EmptyCap).
  * A floor screen: one walk list, big rows, as few taps as possible.
  *
  *   Above the card   a refresh error, the "oldest 500" notice, the tabs To pick · Picked · Batches (each with its count
  *                    once read), and — with more than one warehouse — the warehouse switch
  *   Card (GridCard)  the count and the search, or the ticked rows' count, "Mark n shipments picked" and Clear;
- *                    "Mark all N picked" on the right; a row per warehouse · bin · SKU in walk order, its chevron opens
+ *                    "Batches by order shape" and "Mark all N picked" on the right; a row per warehouse · bin · SKU in walk order, its chevron opens
  *                    the shipments behind it; the pager with the ONE key hint
- *   Batches tab      the batch list with its status chips and New batch (BatchesTab, NewBatchModal)
- *   Phone            the floor walk (PickFloor): next bin, scan to tick, every bin a floor row, Mark all
+ *   Batches tab      the batch list with its status chips, Batches by order shape and New batch (BatchesTab,
+ *                    ShapeBatchesModal, NewBatchModal)
+ *   One batch        `?batch=<id>` opens it over the page (BatchDetail: a DetailModal; J / K walk the open batches)
+ *   Phone            the floor walk (PickFloor): next bin, scan to tick, every bin a floor row, Mark all; with `?batch=`
+ *                    that batch's pile instead (O13BatchPhone)
  *
  * Tick rows (tap a row, its box, or x); "Mark picked" sends every shipment whose rows are all ticked, one call each.
  * Who picked is the signed-in person (the API reads the session). The page reads itself again every minute, when the
@@ -19,7 +22,7 @@
  * `?order=` opens the order popup. The Batches tab reads its list each time the page reads (`readTick`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Inbox, ListChecks, Printer, RefreshCw, Search } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Inbox, ListChecks, PackagePlus, Printer, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
@@ -39,6 +42,10 @@ import { outboundHref, outboundRoute } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
 import { ScanBox } from '../_ui/ScanBox'
 import { batchListPath } from './batchApi'
+import { BatchDetail } from './BatchDetail'
+import { parseBatchParam, withBatch, type FrozenShapes } from './batchDetailModel'
+import { BATCH_PERMISSION } from './batchModel'
+import { ShapeBatchesModal } from './ShapeBatchesModal'
 import { pickScan } from './pickScan'
 import { BatchesTab } from './BatchesTab'
 import { PickFloor } from './PickFloor'
@@ -153,6 +160,24 @@ function PickList() {
     return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); abort.current?.abort() }
   }, [load])
   useInvalidationChannel(['shipment.created', 'shipment.updated', 'shipment.deleted'], () => { void load() })
+
+  // ── One batch (`?batch=<id>`) and Batches by order shape ──
+  const batchId = parseBatchParam(query)
+  const showBatch = useCallback((id: string | null) => {
+    const next = withBatch(queryRef.current, id)
+    router.replace(`${PICK_PATH}${next ? `?${next}` : ''}`, { scroll: false })
+  }, [router])
+  const closeBatch = useCallback(() => showBatch(null), [showBatch])
+  const [shaping, setShaping] = useState(false)
+  // Batches by order shape: a group whose Create was not sure, kept for the page session (never two batches).
+  const [shapeFrozen, setShapeFrozen] = useState<FrozenShapes>({})
+  const shapesMade = useCallback((made: { code: string }[]) => {
+    setShaping(false)
+    toast(`${made.map((b) => b.code).join(' and ')} created`, 'success')
+    setState((q) => ({ ...q, tab: 'batches' }))
+    void load()
+  }, [toast, setState, load])
+  const shapesHeld = canPick ? undefined : BATCH_PERMISSION
 
   const listTab = state.tab === 'picked' ? 'picked' : 'to-pick'
   const onBatches = state.tab === 'batches'
@@ -378,6 +403,32 @@ function PickList() {
   const loadingCard = <GridCard><GridLoadingOverlay rows={5} /></GridCard>
 
   // ── Phone: the floor walk (To pick) ──
+  const batchView = batchId ? (
+    <BatchDetail
+      batchId={batchId}
+      narrow={narrow}
+      canAdjust={canPick}
+      me={user ? { id: user.id, displayName: user.displayName } : null}
+      readTick={readTick}
+      onGo={showBatch}
+      onClose={closeBatch}
+      onChanged={() => void load()}
+      orderLink={(orderId) => orderHref(`${PICK_PATH}${query ? `?${query}` : ''}`, orderId)}
+      packHref={packHomeHref()}
+    />
+  ) : null
+  const shapes = (
+    <ShapeBatchesModal open={shaping} onClose={() => setShaping(false)} toPick={reads.toPick.data} pageWarehouse={state.warehouse} canCreate={canPick}
+      frozen={shapeFrozen} onFrozen={setShapeFrozen} onCreated={shapesMade} onReread={load} />
+  )
+
+  if (narrow && batchView) {
+    return (
+      <OutboundFrame kind="sheet" title="Pick lists">
+        <div className={s.phone}>{batchView}</div>
+      </OutboundFrame>
+    )
+  }
   if (narrow) {
     const floorLines = allRows
     const onScan = (code: string) => {
@@ -403,10 +454,10 @@ function PickList() {
               note={scanNote}
               onScan={onScan}
               onToggle={(key) => toggleFloor(key)}
-              markAllLabel={markAllWord(everyShipment.length)}
-              markAllHeld={allHeld}
-              onMarkAll={markAll}
-              onPack={() => router.push(packHomeHref())}
+              actions={[
+                { id: 'pack', label: 'Pack', onPress: () => router.push(packHomeHref()) },
+                { id: 'all', label: markAllWord(everyShipment.length), icon: <ListChecks aria-hidden />, onPress: markAll, heldReason: allHeld ?? null },
+              ]}
             />
           )}
         </div>
@@ -428,6 +479,14 @@ function PickList() {
       <ListChecks size={13} aria-hidden /> {markAllWord(everyShipment.length)}
     </Button>
   ) : null
+  const toolbarRight = onToPick ? (
+    <>
+      <Button size="sm" onClick={() => setShaping(true)} heldReason={shapesHeld}>
+        <PackagePlus size={13} aria-hidden /> Batches by order shape
+      </Button>
+      {markAllButton}
+    </>
+  ) : markAllButton
 
   let card
   if (onBatches) {
@@ -439,6 +498,8 @@ function PickList() {
         readTick={readTick}
         onChanged={() => void load()}
         keyHint={<GridKeyHint placement="pager" hints={keyHints} />}
+        onOpen={showBatch}
+        onShapes={() => setShaping(true)}
       />
     )
   } else if (failed) {
@@ -455,7 +516,7 @@ function PickList() {
     card = (
       <GridCard
         toolbar={(
-          <GridToolbar count={count} right={markAllButton}>
+          <GridToolbar count={count} right={toolbarRight}>
             {bulk ?? (
               <GridSearchSlot>
                 <Input
@@ -550,6 +611,8 @@ function PickList() {
         <p className={s.printOnly}>{def.label} · {listWords} · printed {new Date().toLocaleString('en-GB')}</p>
         {card}
       </div>
+      {batchView}
+      {shapes}
     </OutboundFrame>
   )
 }

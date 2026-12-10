@@ -7,6 +7,9 @@
  * grid's `context`. The list is a walk order (sorted by the model), so no column sorts: PICK_DEFAULT_COLDEF turns
  * NexusGrid's default sorting off. The Warehouse column shows only when rows of several warehouses are on screen.
  *
+ * A batch's Pile tab (board O13Batch) shows the same rows with fewer columns (`pileColumns`): Bin · Item · Qty · On hand ·
+ * For (the order numbers it is for).
+ *
  * The chevron opens the row's shipments under it (AG master / detail, one detail row per walk row): order number (opens
  * the order popup), channel + market · buyer, the order's tags, its batch, the units and a Pack button.
  */
@@ -18,7 +21,7 @@ import Link from '@/lib/workspaces/Link'
 import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
 import { crossLinkHref } from '../_lib/outboundLinks'
 import { OrderTags } from '../_ui/OrderTags'
-import { itemWords, lineShipmentsWords, stockWords, type PickLine, type PickLineShipment } from './pickModel'
+import { itemWords, lineForWords, lineShipmentsWords, stockWords, type PickLine, type PickLineShipment } from './pickModel'
 import s from './pick.module.css'
 
 /** What a cell needs from the page now. */
@@ -157,5 +160,22 @@ export function pickColumns(showWarehouse: boolean): ColDef<PickLine>[] {
     { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 110, width: 130 },
     { colId: 'warehouse', headerName: 'Warehouse', field: 'warehouseCode', minWidth: 110, width: 130, hide: !showWarehouse },
     { colId: 'shipments', headerName: 'Shipments', valueGetter: (p) => (p.data ? lineShipmentsWords(p.data) : ''), cellRenderer: ShipmentsCell, minWidth: 180, flex: 1.2 },
+  ]
+}
+
+const ForCell = memo(function ForCell({ data }: Cell) {
+  if (!data) return null
+  const words = lineForWords(data)
+  return <span className="nds-cell-muted" title={words}>{words}</span>
+})
+
+/** A batch's Pile tab (board O13Batch): the same cells, no chevron, the orders it is for as words. */
+export function pileColumns(): ColDef<PickLine>[] {
+  return [
+    { colId: 'bin', headerName: 'Bin', valueGetter: (p) => p.data?.bin ?? '', cellRenderer: BinCell, minWidth: 90, width: 110 },
+    { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 1.6 },
+    { colId: 'quantity', headerName: 'Qty', field: 'quantity', cellRenderer: QtyCell, minWidth: 70, width: 90, type: 'rightAligned' },
+    { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 110, width: 130 },
+    { colId: 'for', headerName: 'For', valueGetter: (p) => (p.data ? lineForWords(p.data) : ''), cellRenderer: ForCell, minWidth: 160, flex: 1.2 },
   ]
 }
