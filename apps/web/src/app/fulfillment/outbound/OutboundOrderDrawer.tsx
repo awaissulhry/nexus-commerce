@@ -27,6 +27,7 @@ import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidatio
 import { getBackendUrl } from '@/lib/backend-url'
 import { ParcelFacts } from './_parcels/ParcelFacts'
 import { ShipToSection } from './_shipto/ShipToSection'
+import { drawerClosesOnEscape } from './_drawer/drawerEscape'
 import type { ShipTo } from './_shipto/shipToModel'
 
 type DrawerOrder = {
@@ -447,10 +448,11 @@ export default function OutboundOrderDrawer({ orderId, onClose }: Props) {
   useEffect(() => {
     if (!orderId) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (drawerClosesOnEscape(e)) {
         onClose()
         return
       }
+      if (e.key === 'Escape') return // a dialog opened from the drawer took it
       if (e.key === 'p' || e.key === 'P') {
         const target = e.target as HTMLElement | null
         if (target) {
