@@ -4,10 +4,10 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  chosenRateIndex, parcelEvents, parcelList, parcelView, rateCards, serviceBody, sizeWords, splitWords, uploadWords, voidWords, weightWords,
-  SPLIT_NO_LINES, SPLIT_ONE_UNIT, type ParcelShipment, type Rate,
+  boughtWords, chosenRateIndex, labelBody, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody, sizeWords, splitWords,
+  uploadWords, voidedWords, voidWords, weightWords, SPLIT_NO_LINES, SPLIT_ONE_UNIT, type ParcelShipment, type Rate,
 } from './parcelsModel'
-import { unknownOutcome } from './refusals'
+import { refusalBanner, unknownOutcome } from './refusals'
 import { buyAnswer } from './ParcelsTab'
 
 const RATES: Rate[] = [
@@ -75,7 +75,7 @@ describe('parcelView', () => {
   it('a picked rate says so; with no rates the cost asks to compare', () => {
     const p = parcel({ serviceCode: '101' })
     const o = order([p])
-    expect(parcelView(o, { p, n: 1 }, { channel: 'Amazon', total: 1, rates: { state: 'read', rates: RATES }, picked: 0 }).carrierHint).toBe('You picked this rate')
+    expect(parcelView(o, { p, n: 1 }, { channel: 'Amazon', total: 1, rates: { state: 'read', rates: RATES }, picked: rateKey(RATES[0]) }).carrierHint).toBe('You picked this rate')
     const none = parcelView(o, { p, n: 1 }, { channel: 'Amazon', total: 1, rates: { state: 'read', rates: [] } })
     expect(none.cost).toBe('—')
     expect(none.costHint).toBe('Compare rates to see the price')
@@ -174,12 +174,57 @@ describe('not sure answers never say failed', () => {
     for (const s of [500, 502, 503, 504]) expect(unknownOutcome(s, { error: 'x' })).toBe(true)
     expect(unknownOutcome(502, { code: 'CARRIER_REFUSED' })).toBe(false)
     expect(unknownOutcome(409, null)).toBe(false)
+    // The key layer: the same keyed step still runs, or its key already ran another attempt → not known.
+    expect(unknownOutcome(409, { error: 'The same request is still running. Wait for its result before sending it again.' })).toBe(true)
+    expect(unknownOutcome(422, { error: 'This Idempotency-Key was already used for a different request.' })).toBe(true)
   })
-  it('buyAnswer: bought · not sure · refused', () => {
-    expect(buyAnswer({ ok: true, status: 200, body: {} }, 2, RATES[0], 'Amazon')).toMatchObject({ tone: 'success', title: 'Label bought: BRT Express · €5.90' })
-    const unsure = buyAnswer({ ok: false, status: 503, body: null }, 1, RATES[0], 'Amazon')
+  it('buyAnswer: bought (the server\'s service and price, not the screen\'s) · not sure · refused', () => {
+    const bought = { status: 'LABEL_PRINTED', serviceName: 'BRT Express Plus', costCents: 640, currencyCode: 'EUR', trackingNumber: 'BRT123' }
+    expect(buyAnswer({ ok: true, status: 200, body: bought }, 2, 'Amazon')).toMatchObject({ tone: 'success', title: 'Label bought: BRT Express Plus · €6.40' })
+    expect(buyAnswer({ ok: true, status: 200, body: {} }, 2, 'Amazon').title).toBe('Label bought')
+    const unsure = buyAnswer({ ok: false, status: 503, body: null }, 1, 'Amazon')
     expect(unsure.title).toBe('Not sure if the label was bought')
     expect(unsure.title + (unsure.desc ?? '')).not.toMatch(/fail/i)
-    expect(buyAnswer({ ok: false, status: 409, body: { code: 'ADDRESS_INVALID' } }, 1, null, 'Amazon').title).toBe('The address did not pass the check')
+    expect(buyAnswer({ ok: false, status: 409, body: { code: 'ADDRESS_INVALID' } }, 1, 'Amazon').title).toBe('The address did not pass the check')
+  })
+})
+
+describe('lead FIX ov2/order-parcels: the picked rate, the guard answers, words from the answer', () => {
+  it('a pick is kept by key (source:carrier:service), never by list position; gone from a new list → no pick', () => {
+    expect(rateKey(RATES[1])).toBe('SENDCLOUD:GLS:GLS Business Parcel 0-2 kg')
+    const reordered = [RATES[2], RATES[1], RATES[0]]
+    expect(pickedIndex(reordered, rateKey(RATES[1]))).toBe(1)
+    expect(pickedIndex(reordered, rateKey(RATES[0]))).toBe(2)
+    expect(pickedIndex([RATES[0]], rateKey(RATES[2]))).toBeNull()
+    expect(pickedIndex(RATES, null)).toBeNull()
+    const p = parcel({})
+    const v = parcelView(order([p]), { p, n: 1 }, { channel: 'Amazon', total: 1, rates: { state: 'read', rates: reordered }, picked: rateKey(RATES[0]) })
+    expect(v.rateIndex).toBe(2)
+    expect(v.buyPrice).toBe(5.9)
+    expect(rateCards(reordered, 2, { index: 0, named: false }).map((c) => c.key)).toEqual(reordered.map(rateKey))
+  })
+  it('the buy body names the rate the person saw: source, service, carrier, price in cents', () => {
+    expect(labelBody(RATES[0])).toEqual({ source: 'AMAZON_BUY_SHIPPING', serviceName: 'BRT Express', carrier: 'BRT', priceCents: 590, currencyCode: 'EUR' })
+    expect(labelBody({ ...RATES[1], priceEur: 6.2000001 }).priceCents).toBe(620)
+  })
+  it('bought and voided words come from the answer', () => {
+    expect(boughtWords({ serviceName: 'GLS', costCents: 620, currencyCode: 'EUR', trackingNumber: 'T1' }, 3))
+      .toEqual({ title: 'Label bought: GLS · €6.20', desc: 'Parcel 3 has its tracking number T1. Print the label, then mark it shipped.' })
+    expect(voidedWords({ status: 'PACKED' }, 2).desc).toMatch(/^Parcel 2 is Packed again\./)
+    expect(voidedWords({ status: 'DRAFT' }, 2).desc).toMatch(/^Parcel 2 is Not packed again\./)
+    expect(voidedWords(null, 2).desc).toMatch(/^Parcel 2 has no label now\./)
+  })
+  it('the guard codes: nothing bought (RATE_GONE, PRICE_CHANGED) vs money moved (server words, never "Nothing was done twice")', () => {
+    expect(refusalBanner(409, { code: 'RATE_GONE' }).desc).toMatch(/Nothing was bought/)
+    expect(refusalBanner(409, { code: 'PRICE_CHANGED', now: { priceCents: 710 } }).title).toBe('The price changed to €7.10')
+    expect(refusalBanner(409, { code: 'PRICE_CHANGED', now: { priceCents: 710, currencyCode: 'GBP' } }).title).toBe('The price changed to £7.10')
+    const bought = refusalBanner(409, { code: 'LABEL_BOUGHT_STATE_CHANGED', error: 'A label was bought (Amazon shipment X) but the shipment changed meanwhile; check it in Seller Central.' })
+    expect(bought).toMatchObject({ tone: 'danger', desc: 'A label was bought (Amazon shipment X) but the shipment changed meanwhile; check it in Seller Central.', reload: true })
+    const voided = refusalBanner(409, { code: 'VOIDED_STATE_CHANGED', error: 'Voided at Sendcloud; the shipment changed meanwhile.' })
+    expect(voided.desc).toBe('Voided at Sendcloud; the shipment changed meanwhile.')
+    for (const b of [bought, voided]) expect(JSON.stringify(b)).not.toMatch(/Nothing was done twice|Nothing was changed/)
+    for (const code of ['RATE_GONE', 'PRICE_CHANGED', 'LABEL_BOUGHT_STATE_CHANGED', 'VOIDED_STATE_CHANGED']) {
+      expect(JSON.stringify(refusalBanner(409, { code }))).not.toContain(code)
+    }
   })
 })

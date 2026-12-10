@@ -32,7 +32,7 @@ import {
   type OrderTabId, type OutboundOrder, type Primary,
 } from './orderModalModel'
 import { refusalBanner, type RefusalBody } from './refusals'
-import { ParcelsTab, useParcels, type Flash, type ParcelOrder } from './ParcelsTab'
+import { ParcelsTab, PriceChangedModal, useParcels, type Flash, type ParcelOrder } from './ParcelsTab'
 import { OverviewTab } from './OverviewTab'
 import type { OverviewOrder } from './overviewModel'
 import { moneyButtonHeld } from '../_ui/moneyButtonWords'
@@ -255,7 +255,8 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   const buyPrice = buyRate ? { value: buyRate.rate.priceEur, currency: 'EUR' } : null
   const buyRead = buyParcel ? parcelsCtl.rates[buyParcel.id] : undefined
   const buyHeld = buyRead?.state === 'failed' ? `No rate: ${buyRead.why}`
-    : buyRead?.state === 'read' && !buyRead.rates.length ? 'No rate for this parcel: open Parcels to see why' : null
+    : buyRead?.state === 'read' && !buyRead.rates.length ? 'No rate for this parcel: open Parcels to see why'
+      : buyParcel ? parcelsCtl.heldFor(buyParcel.id) : null
   const footer = (
     <>
       <Button asChild><Link href={ordersHref} title="Opens Orders in Nexus">Open in Orders</Link></Button>
@@ -327,6 +328,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
       >
         {body}
       </DetailModal>
+      <PriceChangedModal ctl={parcelsCtl} busy={busy} />
       {data && (
         <Modal open={askCancel} onClose={() => setAskCancel(false)} size="md" title={`Cancel order ${data.channelOrderId}?`}
           subtitle={`Nexus cancels it now; ${channelName} is told only when its cancel switch is on.`}
