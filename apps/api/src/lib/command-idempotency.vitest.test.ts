@@ -353,3 +353,16 @@ describe('Reviews commands the pages send a key for (audit A11)', () => {
     ]) expect(COMMAND_SCOPE_ROUTES).toContain(route)
   })
 })
+
+describe('Outbound v2 Carriers commands the carrier window sends a key for', () => {
+  it('honours the key on Save account, an account\'s Test, Sync services and Save mapping', async () => {
+    const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+    for (const route of [
+      '/api/fulfillment/carriers/:code/accounts', '/api/fulfillment/carriers/:code/accounts/:id/test',
+      '/api/fulfillment/carriers/:code/services/sync', '/api/fulfillment/carriers/:code/mappings',
+      '/api/fulfillment/carriers/metrics/refresh',
+    ]) expect(COMMAND_SCOPE_ROUTES).toContain(route)
+    // Never the webhook secret's rotate: its answer is the new secret in plain text, and a receipt keeps the answer.
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/carriers/:code/webhook-secret/rotate')
+  })
+})

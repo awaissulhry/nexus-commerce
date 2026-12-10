@@ -274,6 +274,12 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/shipments/:id/shipped',
       // Outbound v2 Carriers — "Refresh carrier numbers" (fulfillment/outbound/carriers/_carriers/CarriersClient.tsx, through
       // sendCommand).
+      // Outbound v2 Carriers — the window's Save account, an account's Test, Sync services and Save mapping
+      // (fulfillment/outbound/carriers/_carriers/CarrierWindow.tsx, through sendCommand).
+      '/api/fulfillment/carriers/:code/accounts',
+      '/api/fulfillment/carriers/:code/accounts/:id/test',
+      '/api/fulfillment/carriers/:code/mappings',
+      '/api/fulfillment/carriers/:code/services/sync',
       '/api/fulfillment/carriers/metrics/refresh',
       // Outbound T10 — Retry and "Send missing" on Tracking to channels (fulfillment/outbound/tracking/_tracking/TrackingClient.tsx
       // `confirmAsk`, through sendCommand).
@@ -387,7 +393,14 @@ describe('the API’s command receipts', () => {
     ]))
     // W2-B — the ads doors that key every call through sendCommand: a builder's launch (sendLaunch), an add (adsAdd,
     // adsKeyedPost). Each is held to sendCommand itself below.
+    // The old Carriers drawer (app/fulfillment/carriers, which Outbound › Carriers replaces) posts its accounts, mappings
+    // and Sync services without a key: the API runs a keyless command as it did before the scope. Only that file, and
+    // only the carrier routes: it leaves this list when the old page goes.
+    const legacyKeyless = path.join('app', 'fulfillment', 'carriers', 'CarrierConfigDrawer.tsx')
+    const otherRoutes = patterns.filter((_, i) => !routes[i]!.startsWith('/api/fulfillment/carriers/'))
+    expect(otherRoutes.some((p) => p.test(readFileSync(path.join(src, legacyKeyless), 'utf8')))).toBe(false)
     for (const file of callers) {
+      if (file === legacyKeyless) continue
       expect(readFileSync(path.join(src, file), 'utf8'), file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/)
     }
     for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts')]) {

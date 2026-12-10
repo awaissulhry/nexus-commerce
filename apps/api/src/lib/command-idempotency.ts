@@ -97,6 +97,13 @@ const COMMAND_SCOPES: Record<string, string> = {
   // rebuilds the numbers twice. Never the webhook secret's rotate: a receipt stores its answer, and that answer is the new
   // secret in plain text.
   '/api/fulfillment/carriers/metrics/refresh': 'carrier-metrics-refresh',
+  // The carrier window's Accounts and Services tabs — one Save account (one account, never a second with the same keys),
+  // one account Test, one Sync services and one Save mapping per press. The stored answer of Save account is the new
+  // account's id, label and mode only; its keys are in the request, of which a receipt keeps a hash.
+  '/api/fulfillment/carriers/:code/accounts': 'carrier-account-create',
+  '/api/fulfillment/carriers/:code/accounts/:id/test': 'carrier-account-test',
+  '/api/fulfillment/carriers/:code/services/sync': 'carrier-services-sync',
+  '/api/fulfillment/carriers/:code/mappings': 'carrier-mapping-save',
   // Outbound B1 — one batch create, one Mark picked, one take-out and one cancel per press: a resend replays the answer,
   // so a double click never makes a second batch (the shipment row lock refuses it anyway) or re-stamps pickedAt.
   '/api/fulfillment/pick-batches': 'pick-batch-create',

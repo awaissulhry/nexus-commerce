@@ -5,12 +5,15 @@
  *   address     `?carrier=<code>&tab=<tab>` opens a carrier's window on a tab (parseCarrierParams / withCarrierParams);
  *               other keys of the address are kept
  *   tabs        per carrier as the board draws them (Sendcloud 8, Amazon Buy Shipping 3, Manual 2); this build draws
- *               Connect, Sender, Preferences and Webhook (BUILT_TABS) — Accounts and Services come with
- *               ov2/carriers-accounts-services, Pickups and Metrics with ov2/carriers-pickups-metrics
+ *               Connect, Accounts, Services, Sender, Preferences and Webhook (BUILT_TABS) — Pickups and Metrics come
+ *               with ov2/carriers-pickups-metrics
  *   list        a connection card per carrier (status, mode, last check, last label, its button) and the carriers that
  *               print through Sendcloud (8 of 11, "Show all 11")
- *   window      the Connect tab's facts, the preferences' rows, the sender table's rows and options, the webhook's facts
- *   notices     what a press answered (test, connect, disconnect, new secret, numbers rebuilt)
+ *   window      the Connect tab's facts, the accounts' rows (mode, used by, last test, why Test is held), the services
+ *               and the default service per channel and warehouse, the preferences' rows, the sender table's rows and
+ *               options, the webhook's facts
+ *   notices     what a press answered (test, connect, disconnect, account added or tested, services synced, mapping
+ *               saved, new secret, numbers rebuilt)
  *
  * Every word is a real reading of GET /fulfillment/carriers (rows + modes, keys, webhook) or says it is not known.
  */
@@ -36,7 +39,7 @@ const BOARD_TABS: Record<CarrierCode, readonly CarrierTab[]> = {
 }
 
 /** The tabs this build draws; the others join with the next two Carriers PRs (left out until then, never empty). */
-export const BUILT_TABS: ReadonlySet<CarrierTab> = new Set<CarrierTab>(['connect', 'sender', 'prefs', 'webhook'])
+export const BUILT_TABS: ReadonlySet<CarrierTab> = new Set<CarrierTab>(['connect', 'accounts', 'services', 'sender', 'prefs', 'webhook'])
 
 export function carrierTabs(code: CarrierCode): { id: CarrierTab; label: string }[] {
   return BOARD_TABS[code].filter((t) => BUILT_TABS.has(t)).map((id) => ({ id, label: TAB_LABEL[id] }))
@@ -408,7 +411,18 @@ export interface Warehouse {
 
 export interface SenderAddress { id: number; contactName: string; companyName: string | null; city: string; isDefault?: boolean }
 
-export interface CarrierAccount { id: string; accountLabel: string; mode: string; isActive: boolean; hasCredentials: boolean }
+/** A secondary Sendcloud account (GET /carriers/SENDCLOUD/accounts); the main account is the carrier itself. */
+export interface CarrierAccount {
+  id: string
+  accountLabel: string
+  /** 'sandbox' | 'production': a label only, the server's NEXUS_SENDCLOUD_ENV decides real or test labels. */
+  mode: string
+  isActive: boolean
+  hasCredentials: boolean
+  lastVerifiedAt?: string | null
+  lastErrorAt?: string | null
+  lastError?: string | null
+}
 
 export interface Option { value: string; label: string; disabled?: boolean }
 
@@ -468,4 +482,240 @@ export function webhookView(answer: CarriersAnswer | null, now: number): { secre
       : w.secret === 'none' ? 'None: Sendcloud\'s updates are refused' : 'Set in Nexus'
   const last = w.lastUpdateAt ? `${whenWords(w.lastUpdateAt, now)}${w.lastUpdate ? ` · ${w.lastUpdate}` : ''}` : 'None received yet'
   return { secret, secretMono: w.secret === 'nexus' && !!w.secretEnd, last }
+}
+
+// ── The window: Accounts ────────────────────────────────────────────────────────────────────────────────────────────
+
+export const ACCOUNTS_INTRO = 'Each warehouse can print with its own Sendcloud account. Labels, voids and pickups use the account of the parcel\'s warehouse; a warehouse without one uses the main account.'
+export const ACCOUNT_MODE_HINT = 'A label on the account. Real or test labels is a server setting'
+export const MAIN_ACCOUNT = 'Main account'
+export const NOT_CONNECTED_HELD = 'Connect Sendcloud first on the Connect tab: its accounts and services come from that connection.'
+export const ACCOUNT_MODE_OPTIONS: Option[] = [
+  { value: 'sandbox', label: 'Test (no real labels)' },
+  { value: 'production', label: 'Live' },
+]
+
+export interface AccountRow {
+  /** 'main' for the carrier itself, else the CarrierAccount id. */
+  id: string
+  main: boolean
+  name: string
+  mode: ModeWords | null
+  usedBy: string
+  lastTest: string
+  /** The last failed test, in full (the cell's title). */
+  lastTestTitle: string | null
+  /** Why Test cannot be pressed (not the busy state, which the screen adds). */
+  testHeld: string | null
+}
+
+const warehouseWords = (w: Warehouse) => `${w.name && w.name !== w.code ? `${w.code} · ${w.name}` : w.code}${w.isDefault ? ' (default)' : ''}`
+
+/** The main account's mode is the server's switch; a secondary account's mode is only its label. */
+function accountMode(mode: string): ModeWords {
+  const label = 'A label on the account: real or test labels is a server setting (NEXUS_SENDCLOUD_ENV).'
+  return mode === 'production'
+    ? { label: 'Live', tone: 'success', title: label }
+    : { label: 'Test', tone: 'warning', title: label }
+}
+
+function lastTestWords(verifiedAt: string | null | undefined, error: string | null | undefined, errorAt: string | null | undefined, now: number) {
+  const failedLast = !!error && (!verifiedAt || (!!errorAt && new Date(errorAt).getTime() >= new Date(verifiedAt).getTime()))
+  if (failedLast) return { lastTest: `Failed${errorAt ? ` ${whenWords(errorAt, now)}` : ''}`, lastTestTitle: error ?? null }
+  return { lastTest: verifiedAt ? whenWords(verifiedAt, now) : 'Not yet', lastTestTitle: null }
+}
+
+/**
+ * The main account (the Sendcloud connection itself) first, then the secondary accounts. "Used by" reads the
+ * warehouses' defaultCarrierAccountId: none = the main account; an account no warehouse picked = "No warehouse".
+ */
+export function accountRows(answer: CarriersAnswer | null, accounts: readonly CarrierAccount[], warehouses: readonly Warehouse[], now: number): AccountRow[] {
+  const row = rowOf(answer, 'SENDCLOUD')
+  const on = isOn(answer, 'SENDCLOUD')
+  const used = (id: string | null) => {
+    const list = warehouses.filter((w) => (w.defaultCarrierAccountId ?? null) === id).map(warehouseWords)
+    return list.length ? list.join(', ') : 'No warehouse'
+  }
+  const modes = answer?.modes?.SENDCLOUD
+  const mainMode: ModeWords | null = !on || !modes ? null
+    : modes === 'live' ? { label: 'Live', tone: 'success', title: 'This server prints real Sendcloud labels.' }
+      : modeWords(answer, 'SENDCLOUD')
+  const main: AccountRow = {
+    id: 'main',
+    main: true,
+    name: MAIN_ACCOUNT,
+    mode: mainMode,
+    usedBy: used(null),
+    ...(on ? lastTestWords(row?.lastVerifiedAt, row?.lastError, row?.lastErrorAt, now) : { lastTest: '—', lastTestTitle: null }),
+    testHeld: on ? null : NOT_CONNECTED_HELD,
+  }
+  return [main, ...accounts.map((a): AccountRow => ({
+    id: a.id,
+    main: false,
+    name: a.accountLabel,
+    mode: accountMode(a.mode),
+    usedBy: used(a.id),
+    ...lastTestWords(a.lastVerifiedAt, a.lastError, a.lastErrorAt, now),
+    testHeld: !on ? NOT_CONNECTED_HELD
+      : !a.isActive ? 'This account is switched off.'
+        : !a.hasCredentials ? 'No keys saved on this account' : null,
+  }))]
+}
+
+export interface NewAccount { accountLabel: string; mode: string; publicKey: string; privateKey: string }
+export const EMPTY_ACCOUNT: NewAccount = { accountLabel: '', mode: 'sandbox', publicKey: '', privateKey: '' }
+
+/** Why Save account cannot be pressed yet; null when it can. */
+export function newAccountHeld(form: NewAccount, accounts: readonly CarrierAccount[]): string | null {
+  const name = form.accountLabel.trim()
+  if (!name) return 'Type a name first.'
+  if (name.toLowerCase() === MAIN_ACCOUNT.toLowerCase() || accounts.some((a) => a.accountLabel.trim().toLowerCase() === name.toLowerCase())) {
+    return 'An account with this name already exists.'
+  }
+  if (!form.publicKey.trim() || !form.privateKey.trim()) return 'Paste the public key and the secret key first.'
+  return null
+}
+
+/** The body of POST /carriers/SENDCLOUD/accounts. */
+export const newAccountBody = (form: NewAccount) => ({
+  accountLabel: form.accountLabel.trim(),
+  publicKey: form.publicKey.trim(),
+  privateKey: form.privateKey.trim(),
+  mode: form.mode === 'production' ? 'production' : 'sandbox',
+})
+
+/** The answer of POST /carriers/SENDCLOUD/accounts. Never repeats a key. */
+export function addAccountNotice(httpOk: boolean, body: { error?: string } | null): Notice {
+  if (!httpOk) return { tone: 'danger', title: 'The account was not added', description: body?.error ?? 'Nexus did not answer. Nothing was saved.' }
+  return { tone: 'success', title: 'Account added', description: 'Pick it for a warehouse on the Sender tab; that warehouse\'s labels then use it.' }
+}
+
+/** The answer of POST /carriers/SENDCLOUD/test (main) or …/accounts/:id/test ({ ok, error?, reason?, dryRun, env }). */
+export function accountTestNotice(name: string, httpOk: boolean, body: { ok?: boolean; error?: string; reason?: string; dryRun?: boolean; env?: string } | null): Notice {
+  if (!httpOk || !body?.ok) {
+    return { tone: 'danger', title: `${name}: the connection failed`, description: body?.error ?? body?.reason ?? 'Nexus could not check the keys. Nothing was changed.' }
+  }
+  const how = body.dryRun ? 'this server does not call Sendcloud (dry run).'
+    : body.env === 'production' ? 'live on this server.' : 'a Sendcloud test environment on this server.'
+  return { tone: 'success', title: `${name}: connection works`, description: `Checked just now. The keys answer. Real or test labels is a server setting: ${how}` }
+}
+
+// ── The window: Services ────────────────────────────────────────────────────────────────────────────────────────────
+
+/** GET /carriers/SENDCLOUD/services?toCountry=IT — read live from Sendcloud on every call (no synced time). */
+export interface Service { externalId: string; name: string; carrier: string; basePriceEur: number | null }
+
+export interface ServiceRow { id: string; carrier: string; name: string; price: number | null }
+
+export const SERVICES_TITLE = 'Services for Italy · read live from Sendcloud'
+export const MAPPINGS_TITLE = 'Default service per channel and warehouse'
+export const MAPPINGS_NOTE = 'A shipping rule that names a service wins over these defaults.'
+
+export const serviceRows = (services: readonly Service[]): ServiceRow[] =>
+  services.map((v) => ({ id: v.externalId, carrier: v.carrier, name: v.name, price: Number.isFinite(v.basePriceEur) ? v.basePriceEur : null }))
+
+/** €6.20 — the board's money, two decimals; '—' when Sendcloud gave none. */
+export const eur = (n: number | null) => (n == null ? '—' : `€${n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+
+/** The answer of POST /carriers/SENDCLOUD/services/sync (carrier-service-sync.job: carriersScanned, servicesSynced, servicesDeactivated). */
+export function syncNotice(httpOk: boolean, body: { carriersScanned?: number; servicesSynced?: number; servicesDeactivated?: number; error?: string } | null): Notice {
+  if (!httpOk) return { tone: 'danger', title: 'Services were not synced', description: body?.error ?? 'Nexus did not answer. The services kept before stay as they were.' }
+  const synced = body?.servicesSynced ?? 0
+  const off = body?.servicesDeactivated ?? 0
+  const offWords = off ? ` ${off} ${off === 1 ? 'service' : 'services'} Sendcloud no longer offers ${off === 1 ? 'was' : 'were'} switched off; mappings that use them keep working.` : ''
+  if (!body?.carriersScanned) return { tone: 'warning', title: 'Nothing was synced', description: 'Sendcloud is not connected here, so no service was read.' }
+  if (!synced) return { tone: 'warning', title: 'No service came back from Sendcloud', description: `Nexus asked Sendcloud and read no service.${offWords}` }
+  return {
+    tone: 'success',
+    title: 'Services synced from Sendcloud',
+    description: `${synced} ${synced === 1 ? 'service' : 'services'} kept in Nexus for parcels to Italy, Germany, France and the UK.${offWords} Rules and the destination pick can use them now.`,
+  }
+}
+
+// ── The window: default service per channel and warehouse ──────────────────────────────────────────────────────────
+
+/** GET /carriers/SENDCLOUD/mappings. marketplace 'GLOBAL' = any market; warehouseId null = any warehouse. */
+export interface Mapping { id: string; channel: string; marketplace: string; warehouseId: string | null; service: { name: string; externalId?: string } | null }
+
+export interface MappingRow { id: string; ordersFrom: string; warehouse: string; service: string }
+
+const CHANNEL_NAME: Record<string, string> = {
+  AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce', MANUAL: 'Manual orders',
+}
+export const CHANNEL_OPTIONS: Option[] = Object.entries(CHANNEL_NAME).map(([value, label]) => ({ value, label }))
+export const MARKET_OPTIONS: Option[] = [
+  { value: 'GLOBAL', label: 'Any market' },
+  ...['IT', 'DE', 'FR', 'ES', 'UK', 'NL'].map((m) => ({ value: m, label: m })),
+]
+
+/** "Amazon IT" · "eBay · any market". */
+export function ordersFromWords(channel: string, marketplace: string | null | undefined): string {
+  const name = CHANNEL_NAME[channel] ?? channel
+  return !marketplace || marketplace === 'GLOBAL' ? `${name} · any market` : `${name} ${marketplace}`
+}
+
+export function mappingRows(mappings: readonly Mapping[], warehouses: readonly Warehouse[]): MappingRow[] {
+  return mappings.map((m) => {
+    const w = m.warehouseId ? warehouses.find((x) => x.id === m.warehouseId) : null
+    return {
+      id: m.id,
+      ordersFrom: ordersFromWords(m.channel, m.marketplace),
+      warehouse: !m.warehouseId ? 'Any' : w ? (w.name && w.name !== w.code ? `${w.code} · ${w.name}` : w.code) : 'A warehouse that no longer exists',
+      service: m.service?.name ?? '—',
+    }
+  })
+}
+
+export interface NewMapping { channel: string; marketplace: string; warehouseId: string; serviceId: string }
+export const EMPTY_MAPPING: NewMapping = { channel: 'AMAZON', marketplace: 'IT', warehouseId: '', serviceId: '' }
+
+export function serviceOptions(services: readonly Service[]): Option[] {
+  return [{ value: '', label: 'Pick a service' }, ...services.map((v) => ({ value: v.externalId, label: `${v.carrier} · ${v.name} · ${eur(v.basePriceEur)}` }))]
+}
+
+/** Why Save mapping cannot be pressed yet; null when it can. */
+export function newMappingHeld(form: NewMapping, services: readonly Service[] | null): string | null {
+  if (!services) return 'The services could not be read from Sendcloud.'
+  if (!form.serviceId || !services.some((v) => v.externalId === form.serviceId)) return 'Pick a service first.'
+  return null
+}
+
+/** The mapping the form would replace (the API saves one service per channel, market and warehouse). */
+export function replacedMapping(form: NewMapping, mappings: readonly Mapping[]): Mapping | null {
+  return mappings.find((m) => m.channel === form.channel && m.marketplace === form.marketplace && (m.warehouseId ?? '') === form.warehouseId) ?? null
+}
+
+/**
+ * A warning under the form, or null. The label lookup (sendcloud resolveServiceMap) asks a warehouse's mapping with the
+ * order's own market only: a warehouse with "Any market" then fits only orders that carry no market.
+ */
+export function mappingHint(form: NewMapping, mappings: readonly Mapping[]): string | null {
+  const replaced = replacedMapping(form, mappings)
+  const words: string[] = []
+  if (replaced) words.push(`This replaces the service saved for these orders (${replaced.service?.name ?? 'none'}).`)
+  if (form.warehouseId && form.marketplace === 'GLOBAL') words.push('With a warehouse, "Any market" fits only orders that carry no market: pick the market for the others.')
+  return words.length ? words.join(' ') : null
+}
+
+/** The body of POST /carriers/SENDCLOUD/mappings. */
+export function newMappingBody(form: NewMapping, services: readonly Service[]) {
+  const v = services.find((x) => x.externalId === form.serviceId)
+  return {
+    channel: form.channel,
+    marketplace: form.marketplace,
+    warehouseId: form.warehouseId || null,
+    service: { externalId: form.serviceId, name: v?.name ?? '', carrierSubName: v?.carrier },
+  }
+}
+
+export function mappingNotice(httpOk: boolean, body: { error?: string } | null, form: NewMapping, services: readonly Service[], warehouses: readonly Warehouse[]): Notice {
+  if (!httpOk) return { tone: 'danger', title: 'The mapping was not saved', description: body?.error ?? 'Nexus did not answer. Nothing was changed.' }
+  const w = form.warehouseId ? warehouses.find((x) => x.id === form.warehouseId) : null
+  const where = w ? ` shipped from ${w.code}` : ''
+  const service = services.find((x) => x.externalId === form.serviceId)?.name ?? 'this service'
+  return {
+    tone: 'success',
+    title: 'Mapping saved',
+    description: `Orders from ${ordersFromWords(form.channel, form.marketplace)}${where} now get ${service}, unless a shipping rule names a service.`,
+  }
 }
