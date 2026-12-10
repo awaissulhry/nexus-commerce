@@ -193,6 +193,8 @@ import {
   InboundQcError,
   recordDiscrepancy as inboundRecordDiscrepancy,
   updateDiscrepancyStatus as inboundUpdateDiscrepancyStatus,
+  bulkUpdateDiscrepancyStatus as inboundBulkUpdateDiscrepancyStatus,
+  DiscrepancyStatusChangedError,
   addAttachment as inboundAddAttachment,
   appendItemPhoto as inboundAppendItemPhoto,
   transitionShipmentStatus as inboundTransitionStatus,
@@ -254,6 +256,8 @@ import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename
  * Who did an Inbound action: always the signed-in user, never a name the caller sends in the body.
  * Without a session (coarse API key) it is undefined and the service uses its own system label.
  */
+const DISCREPANCY_STATUSES: string[] = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
+
 function sessionActor(request: { authUser?: { id?: string } | null }): string | undefined {
   return request.authUser?.id || undefined
 }
@@ -3794,23 +3798,58 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
   // H.2 — update discrepancy status. Triggers maybeAutoTransition so
   // RECEIVED → RECONCILED happens once everything's resolved.
+  // Body { status, fromStatus?, resolutionNotes? }. With fromStatus (the status the screen showed) a problem that moved
+  // since answers 409 STATUS_CHANGED with `current`, and nothing is written.
   fastify.patch('/fulfillment/inbound/discrepancies/:did', async (request, reply) => {
     try {
       const { did } = request.params as { did: string }
-      const body = request.body as { status?: string; resolutionNotes?: string; actor?: string }
+      const body = (request.body ?? {}) as { status?: string; fromStatus?: unknown; resolutionNotes?: string; actor?: string }
       if (!body.status) return reply.code(400).send({ error: 'status required' })
-      const valid = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
-      if (!valid.includes(body.status)) return reply.code(400).send({ error: `status must be one of ${valid.join(', ')}` })
+      if (!DISCREPANCY_STATUSES.includes(body.status)) return reply.code(400).send({ error: `status must be one of ${DISCREPANCY_STATUSES.join(', ')}` })
+      if (body.fromStatus !== undefined && (typeof body.fromStatus !== 'string' || !DISCREPANCY_STATUSES.includes(body.fromStatus))) {
+        return reply.code(400).send({ error: `fromStatus must be one of ${DISCREPANCY_STATUSES.join(', ')}` })
+      }
       const updated = await inboundUpdateDiscrepancyStatus({
         discrepancyId: did,
         status: body.status as any,
+        fromStatus: body.fromStatus as string | undefined,
         resolutionNotes: body.resolutionNotes,
         actor: sessionActor(request),
       })
       return updated
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
+      if (error instanceof DiscrepancyStatusChangedError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current })
       fastify.log.error({ err: error }, '[inbound/discrepancies/:id PATCH] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // N8 — bulk status. Body { status, resolutionNotes?, rows: [{ id, fromStatus }] } (1–200 rows). A row whose status moved
+  // since the list was read is skipped with its current status; the answer is { changed: ids, skipped: [{ id, current }] }.
+  fastify.post('/fulfillment/inbound/discrepancies/bulk-status', async (request, reply) => {
+    try {
+      const body = (request.body ?? {}) as { status?: unknown; resolutionNotes?: unknown; rows?: unknown }
+      if (typeof body.status !== 'string' || !DISCREPANCY_STATUSES.includes(body.status)) {
+        return reply.code(400).send({ error: `status must be one of ${DISCREPANCY_STATUSES.join(', ')}` })
+      }
+      if (body.resolutionNotes !== undefined && body.resolutionNotes !== null && typeof body.resolutionNotes !== 'string') {
+        return reply.code(400).send({ error: 'resolutionNotes must be text' })
+      }
+      const rows = Array.isArray(body.rows) ? body.rows : []
+      if (rows.length === 0 || rows.length > 200) return reply.code(400).send({ error: 'rows: 1 to 200 problems' })
+      for (const row of rows as Array<{ id?: unknown; fromStatus?: unknown }>) {
+        if (!row || typeof row.id !== 'string' || typeof row.fromStatus !== 'string' || !DISCREPANCY_STATUSES.includes(row.fromStatus)) {
+          return reply.code(400).send({ error: 'every row needs id and fromStatus (the status the screen showed)' })
+        }
+      }
+      return await inboundBulkUpdateDiscrepancyStatus({
+        status: body.status as any,
+        resolutionNotes: typeof body.resolutionNotes === 'string' ? body.resolutionNotes.slice(0, 2000) : undefined,
+        rows: rows as Array<{ id: string; fromStatus: string }>,
+      })
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[inbound/discrepancies/bulk-status] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })

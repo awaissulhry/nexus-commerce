@@ -988,16 +988,18 @@ function InboundDrawer({ id, onClose, onChanged }: { id: string; onClose: () => 
     } finally { setBusy(false) }
   }
 
-  const updateDiscrepancyStatus = async (did: string, status: string) => {
+  // fromStatus = the status this screen shows; a problem someone else changed meanwhile answers 409 (shown as the error).
+  const updateDiscrepancyStatus = async (did: string, status: string, fromStatus: string) => {
     setBusy(true)
     try {
       const res = await fetch(`${getBackendUrl()}/api/fulfillment/inbound/discrepancies/${did}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, fromStatus }),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
+        if (res.status === 409) fetchOne()
         throw new Error(err.error ?? 'Update failed')
       }
       fetchOne()
@@ -1160,7 +1162,7 @@ function InboundDrawer({ id, onClose, onChanged }: { id: string; onClose: () => 
                 ) : (
                   <ul className="space-y-1.5">
                     {shipment.discrepancies.map((d: any) => (
-                      <DiscrepancyRow key={d.id} d={d} onUpdateStatus={(s) => updateDiscrepancyStatus(d.id, s)} />
+                      <DiscrepancyRow key={d.id} d={d} onUpdateStatus={(s) => updateDiscrepancyStatus(d.id, s, d.status)} />
                     ))}
                   </ul>
                 )}
