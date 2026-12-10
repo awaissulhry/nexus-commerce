@@ -37,13 +37,15 @@ export interface GridPagerProps {
    * family and never splits one. Picks the size control's words.
    */
   unit?: 'rows' | 'families'
+  /** Leave out "Rows per page" (Outbound v2 pick lists, board O11: the page buttons alone). Default: shown. */
+  hidePageSize?: boolean
   /** The page cannot change now: page buttons and other sizes are HELD with this reason, never disabled. */
   heldReason?: string | null
 }
 
 const PER_PAGE: Record<NonNullable<GridPagerProps['unit']>, string> = { rows: 'Rows per page', families: 'Families per page' }
 
-export const GridPager = memo(function GridPager({ page, pageCount, pageSize, onPage, onPageSize, pageSizes = GRID_PAGE_SIZES, left, count, unit = 'rows', heldReason }: GridPagerProps) {
+export const GridPager = memo(function GridPager({ page, pageCount, pageSize, onPage, onPageSize, pageSizes = GRID_PAGE_SIZES, left, count, unit = 'rows', heldReason, hidePageSize }: GridPagerProps) {
   const perPage = PER_PAGE[unit]
   return (
     <div className="nds-grid-pager">
@@ -51,7 +53,7 @@ export const GridPager = memo(function GridPager({ page, pageCount, pageSize, on
       <span className="nds-grid-pager-grow" />
       {count != null && <span className="nds-grid-pager-count">{count}</span>}
       <Pagination page={page} pageCount={pageCount} onPage={onPage} heldReason={heldReason} />
-      <div className="nds-grid-pager-rpp">
+      {!hidePageSize && <div className="nds-grid-pager-rpp">
         {`${perPage}:`}
         <Listbox
           width={84}
@@ -60,7 +62,7 @@ export const GridPager = memo(function GridPager({ page, pageCount, pageSize, on
           onChange={(v) => onPageSize(Number(v))}
           ariaLabel={perPage}
         />
-      </div>
+      </div>}
     </div>
   )
 })

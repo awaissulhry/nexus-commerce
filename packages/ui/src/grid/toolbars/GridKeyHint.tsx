@@ -30,13 +30,34 @@ export interface GridKeyHintProps {
   labels?: Partial<GridKeyHintLabels>
 }
 
+/**
+ * The pager glyph: hover or focus shows the keys; Esc hides them while the glyph keeps focus (WCAG 1.4.13 — a tip must
+ * be dismissable without moving focus), until the next hover or focus. The keydown bubbles up from InfoTip's own glyph.
+ */
+function PagerKeyHint({ words }: { words: string }) {
+  const [near, setNear] = useState({ hover: false, focus: false })
+  const [dismissed, setDismissed] = useState(false)
+  const shown = (near.hover || near.focus) && !dismissed
+  return (
+    <span
+      onMouseEnter={() => { setNear(n => ({ ...n, hover: true })); setDismissed(false) }}
+      onMouseLeave={() => setNear(n => ({ ...n, hover: false }))}
+      onFocus={() => { setNear(n => ({ ...n, focus: true })); setDismissed(false) }}
+      onBlur={() => setNear(n => ({ ...n, focus: false }))}
+      onKeyDown={e => { if (e.key === 'Escape' && shown) { e.stopPropagation(); setDismissed(true) } }}
+    >
+      <InfoTip tip={words} shown={shown} />
+    </span>
+  )
+}
+
 export const GridKeyHint = memo(function GridKeyHint({ hints, placement, labels }: GridKeyHintProps) {
   const [near, setNear] = useState({ hover: false, focus: false })
   const [pinned, setPinned] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const words = keyHintWords(hints)
   if (!words) return null
-  if (placement === 'pager') return <InfoTip tip={words} />
+  if (placement === 'pager') return <PagerKeyHint words={words} />
   const l = { ...GRID_KEY_HINT_LABELS, ...labels }
   const shown = keyHintShown({ ...near, pinned, dismissed })
   const close = () => { setPinned(false); setDismissed(true) }

@@ -1,3 +1,9 @@
+## GridPager `hidePageSize`; GridKeyHint pager Esc — 2026-12-10
+
+- **`GridPager`** `hidePageSize` (Outbound v2 pick lists, board O11): the page buttons alone, no "Rows per page".
+- **`GridKeyHint`** `placement="pager"`: Esc hides the keys while the glyph keeps focus (WCAG 1.4.13); the next hover or
+  focus shows them again. Markup: the glyph now sits in one plain `<span>`.
+
 ## GridPager `count` — 2026-12-10
 
 - **`GridPager`** `count` (Outbound v2 tracking, board O23): words between the grow and the page buttons ("5 uploads"),
