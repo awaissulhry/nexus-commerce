@@ -659,6 +659,20 @@
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-muted);
 }
+/* `aside` (Outbound v2 O08): the figure the options are compared by, at the end, centred on the card's height. */
+.nds-radiocard:has(> .rc-aside) .rc-body {
+  flex: 1;
+  min-width: 0;
+}
+.nds-radiocard .rc-aside {
+  margin-left: auto;
+  align-self: center;
+  font-size: var(--nds-font-size-base);
+  font-weight: 600;
+  color: var(--nds-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 
 /* ── The DS's native tick boxes and radios, UNCHECKED (glitch hunt gh-b-20, VS8) ──────────────────
    On a dark page the browser draws an unchecked box or radio as a FILLED grey square / disc (#3b3b3b), which reads as
