@@ -174,6 +174,12 @@ export type ActionHandler = (
      * stays the rule's own: the rule writes it, and the rule's checks answer.
      */
     approval?: { changeSetId: string; reason: string; negatives: string[] }
+    /**
+     * Replenishment PR 2 — what is left of the rule's per-execution value cap (`maxValueCentsEur` minus what earlier
+     * actions of this run spent), in EUR cents; absent when the rule has no cap. The engine checks the cap only BEFORE an
+     * action, against value already spent, so an action that spends (`create_po`) checks its own value against this.
+     */
+    valueCapRemainingCentsEur?: number
   },
 ) => Promise<ActionResult>
 
@@ -451,6 +457,16 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
         totalCents,
       },
     }
+  },
+
+  /**
+   * Replenishment PR 2 — a DRAFT purchase order from the recommendation in the context (the Stockout emergency
+   * template's action, with `supplierStrategy: 'fastest'`). Draft only, never sent; no second draft for the product or
+   * the recommendation; checks its own value against the cap. See replenishment/automation-create-po.service.ts.
+   */
+  create_po: async (action, context, meta) => {
+    const { createPoAction } = await import('./replenishment/automation-create-po.service.js')
+    return createPoAction(action, context, meta)
   },
 }
 
@@ -1120,7 +1136,10 @@ export async function evaluateRule(args: EvaluateRuleArgs): Promise<EvaluateRule
     }
 
     try {
-      const result = await handler(action, args.context, { dryRun, ruleId: rule.id, ...(args.noPersist ? { preview: true } : {}) })
+      const result = await handler(action, args.context, {
+        dryRun, ruleId: rule.id, ...(args.noPersist ? { preview: true } : {}),
+        ...(rule.maxValueCentsEur != null ? { valueCapRemainingCentsEur: rule.maxValueCentsEur - valueSpentCentsEur } : {}),
+      })
       actionResults.push(result)
       if (result.ok) anyOk = true
       else anyFailed = true
