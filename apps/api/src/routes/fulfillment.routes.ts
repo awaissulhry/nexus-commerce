@@ -340,6 +340,9 @@ async function poApprovalGate(request: FastifyRequest, reply: FastifyReply) {
   }
 }
 
+// Carrier.preferences keys PATCH /fulfillment/carriers/:code/preferences saves.
+const CARRIER_PREFERENCE_KEYS = ['includeInRateShop', 'autoTierEnabled', 'requireSignature'] as const
+
 const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // A PO's acknowledgement link tokens are secrets: no fulfillment answer carries them (services/supply/po-secrets.ts).
   fastify.addHook('preSerialization', async (_request, _reply, payload) => withoutPoSecrets(payload))
@@ -12710,11 +12713,18 @@ Return ONLY valid JSON, no prose:
   // PATCH /carriers/:code/preferences
   // Body: partial preferences object. Merges with existing rather
   // than replacing so a single-key update doesn't clobber other
-  // toggles.
+  // toggles. Only the keys the drawer edits are saved: includeInRateShop
+  // (rate shop), autoTierEnabled (Sendcloud service pick) and
+  // requireSignature (still a drawer toggle). Any other key — e.g. the
+  // removed preferCheapest / preferFastest, which nothing read — is
+  // dropped; values already stored are left as they are.
   fastify.patch('/fulfillment/carriers/:code/preferences', async (request, reply) => {
     try {
       const { code } = request.params as { code: string }
-      const patch = (request.body ?? {}) as Record<string, unknown>
+      const body = (request.body ?? {}) as Record<string, unknown>
+      const patch = Object.fromEntries(
+        CARRIER_PREFERENCE_KEYS.filter((key) => key in body).map((key) => [key, body[key]]),
+      )
       const existing = await prisma.carrier.findUnique({
         where: { workspace_code: workspaceKey({ code: code as any }) },
         select: { preferences: true },
