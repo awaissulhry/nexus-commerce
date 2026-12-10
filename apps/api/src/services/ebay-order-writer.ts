@@ -34,7 +34,7 @@ import { afterStockMovementCommit, InsufficientStockError, type StockMovementTxR
 import { addAfter, afterOrderHoldsCommit, nothingAfter, reserveOpenOrderInTx, StockLevelMissingError, takeOrderUnitsInTx, takeShippedUnitsInTx, type OrderHoldsAfterCommit } from './stock-level.service.js'
 import { fallbackSaleLocationInTx, saleLocationInTx } from './stock/sale-location.service.js'
 import { takeForOrderInTx } from './stock-pool/order-routing.js'
-import { shouldPreserveTerminalStatus } from './order-status-guards.js'
+import { shouldPreserveShippedStatus, shouldPreserveTerminalStatus } from './order-status-guards.js'
 import { ebaySellerIdentity } from './cx/ebay-identity.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 import { StockLocationUnresolved } from './default-stock-location.js'
@@ -651,6 +651,10 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
     logger.info('ebay-orders: preserving local terminal status (channel still reports non-terminal)', { orderId: order.orderId, localStatus: existing!.status, channelStatus: status })
     status = existing!.status
   }
+  // A stale read never walks a (part-)shipped order back to "not shipped": the STORED status is kept; the stock and
+  // shippedAt decisions below still follow what eBay read.
+  const keepShipped = shouldPreserveShippedStatus(existing?.status, status)
+  if (keepShipped) logger.info('ebay-orders: preserving local shipped status (channel still reports not shipped)', { orderId: order.orderId, localStatus: existing!.status, channelStatus: status })
   const newlyCancelled = status === 'CANCELLED' && existing != null && existing.status !== 'CANCELLED'
   // The durable marker (E3): a cancelled order whose taking movements are not all given back.
   const restorePending = status === 'CANCELLED' && existing?.status === 'CANCELLED' && await orderRestorePending(tx, existing.id)
@@ -670,7 +674,7 @@ export async function writeEbayOrderInTx(tx: Tx, input: { order: NormalizedEbayO
     // eBay has no per-marketplace order split; EBAY-GLOBAL keeps the column honest.
     marketplace: 'EBAY-GLOBAL',
     channelOrderId: order.orderId,
-    status: status as Order['status'],
+    status: (keepShipped ? existing!.status : status) as Order['status'],
     totalPrice: order.totalPrice ?? existing?.totalPrice ?? 0,
     currencyCode: order.currencyCode,
     customerName: order.customerName,

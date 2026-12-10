@@ -185,7 +185,11 @@ describe('each parcel confirms only its own lines', () => {
     const row = await queueUpload(await aParcel(orderId, [[`${orderId}-L0`, 1]]), 'EBAY')
     await sweep()
     expect(channel.ebay).toHaveLength(0)
-    expect(await uploadRow(row.id)).toMatchObject({ status: 'DEAD_LETTER', lastErrorCode: 'PARCEL_LINES_UNKNOWN' })
+    // The Tracking to channels row says what is wrong and what to do (plan label-address item 5).
+    expect(await uploadRow(row.id)).toMatchObject({
+      status: 'DEAD_LETTER', lastErrorCode: 'PARCEL_LINES_UNKNOWN',
+      lastError: "This parcel's item has no eBay line id, so eBay cannot be told which item shipped. Ship the rest, or mark it sent on eBay by hand.",
+    })
   })
 })
 

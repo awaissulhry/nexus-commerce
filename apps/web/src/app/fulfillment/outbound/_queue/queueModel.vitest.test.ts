@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SHIP_QUEUE_PARAMS, parseShipQueueParams } from '../_lib/outboundParams'
 import {
-  SHIP_QUEUE_CSV_COLUMNS, TAB_DEFS, URGENCY_DEFS, carrierBanner, countryOf, createResultWords, shipByWords, shipQueueApiQuery, skipWords,
+  SHIP_QUEUE_CSV_COLUMNS, TAB_DEFS, URGENCY_DEFS, carrierBanner, countryOf, createResultWords, shipByWords, shipToCountryOfRow, shipQueueApiQuery, skipWords,
   partShipConfirm, partShipResultWords, snoozeUntil, stockWords, tabActions, tabCount, toggleUrgency, urgencyCount, urgencyOfRow, verbResultWords,
   type QueueAnswer, type QueueOrder,
 } from './queueModel'
@@ -122,6 +122,13 @@ describe('words', () => {
     expect(countryOf({ countryCode: 'DE' })).toBe('DE')
     expect(countryOf({ country: 'fr' })).toBe('FR')
     expect(countryOf(null)).toBe('')
+  })
+
+  it('the Ship to column takes the API\'s effective ship-to country (an edited address wins), else the channel\'s', () => {
+    expect(shipToCountryOfRow({ shipToCountry: 'FR', shippingAddress: { CountryCode: 'IT' } })).toBe('FR')
+    expect(shipToCountryOfRow({ shipToCountry: null, shippingAddress: { CountryCode: 'it' } })).toBe('IT')
+    const csv = SHIP_QUEUE_CSV_COLUMNS.find((c) => c.header === 'Country')!
+    expect(csv.value(order({ shipToCountry: 'FR' }))).toBe('FR')
   })
 
   it('create toasts from the server counts', () => {

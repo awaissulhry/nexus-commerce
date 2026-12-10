@@ -7,6 +7,7 @@
 
 import prisma from '../../db.js'
 import { AnswerReply, answered, type RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
+import { shipToOf } from '../orders/ship-to.js'
 
 /** POST /fulfillment/returns/:id/generate-label — a prepaid Sendcloud label for the buyer to send the return back. */
 export async function generateReturnLabel(id: string, log: RouteLog): Promise<RouteAnswer> {
@@ -57,16 +58,17 @@ export async function generateReturnLabel(id: string, log: RouteLog): Promise<Ro
     }
 
     const order = ret.order
-    const ship = order.shippingAddress as any
+    // The buyer's address (the Nexus override, else the channel address in any channel's spelling — ship-to.ts).
+    const shipTo = shipToOf(order)
     const addr = {
-      name: order.customerName || 'Customer',
-      address: ship?.AddressLine1 ?? ship?.addressLine1 ?? ship?.street ?? '',
-      address_2: ship?.AddressLine2 ?? ship?.addressLine2 ?? undefined,
-      city: ship?.City ?? ship?.city ?? '',
-      postal_code: ship?.PostalCode ?? ship?.postalCode ?? '',
-      country: ship?.CountryCode ?? ship?.countryCode ?? ship?.country ?? 'IT',
-      country_state: ship?.StateOrRegion ?? ship?.stateOrProvince ?? ship?.state ?? undefined,
-      telephone: ship?.Phone ?? ship?.phone ?? undefined,
+      name: shipTo.name || 'Customer',
+      address: shipTo.line1 ?? '',
+      address_2: shipTo.line2 ?? undefined,
+      city: shipTo.city ?? '',
+      postal_code: shipTo.postalCode ?? '',
+      country: shipTo.countryCode ?? 'IT',
+      country_state: shipTo.state ?? undefined,
+      telephone: shipTo.phone ?? undefined,
       email: order.customerEmail || undefined,
     }
 

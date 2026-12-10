@@ -410,6 +410,18 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   ],
   "routingDecisions": [],
   "fiscalInvoice": null,
+  "shipTo": {
+    "name": "Mario Rossi",
+    "company": null,
+    "line1": null,
+    "line2": null,
+    "city": "Testville",
+    "state": null,
+    "postalCode": null,
+    "countryCode": "IT",
+    "phone": null,
+    "edited": false
+  },
   "customerHistory": [
     {
       "id": "test-order-c",
@@ -531,6 +543,18 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "tags": [],
   "routingDecisions": [],
   "fiscalInvoice": null,
+  "shipTo": {
+    "name": "Anna Bianchi",
+    "company": null,
+    "line1": null,
+    "line2": null,
+    "city": "Testville",
+    "state": null,
+    "postalCode": null,
+    "countryCode": "IT",
+    "phone": null,
+    "edited": false
+  },
   "customerHistory": [],
   "feedback": {
     "channel": "EBAY",
@@ -653,6 +677,18 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "tags": [],
   "routingDecisions": [],
   "fiscalInvoice": null,
+  "shipTo": {
+    "name": "Luc Martin",
+    "company": null,
+    "line1": null,
+    "line2": null,
+    "city": "Testville",
+    "state": null,
+    "postalCode": null,
+    "countryCode": "IT",
+    "phone": null,
+    "edited": false
+  },
   "customerHistory": [],
   "feedback": {
     "channel": "AMAZON",

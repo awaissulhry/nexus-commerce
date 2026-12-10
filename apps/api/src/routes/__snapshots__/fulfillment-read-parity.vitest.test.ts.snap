@@ -78,6 +78,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 30
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "OVERDUE"
@@ -113,6 +114,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 80
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "TODAY"
@@ -148,6 +150,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 15
         }
       ],
+      "shipToCountry": "DE",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "TOMORROW"
@@ -183,6 +186,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 22
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "THIS_WEEK"
@@ -218,6 +222,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 9
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "LATER"
@@ -253,6 +258,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 41
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "UNKNOWN"
@@ -312,6 +318,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 30
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "OVERDUE"
@@ -347,6 +354,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 22
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "THIS_WEEK"
@@ -382,6 +390,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 9
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "LATER"
@@ -439,6 +448,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 30
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "OVERDUE"
@@ -474,6 +484,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 80
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "TODAY"
@@ -509,6 +520,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 15
         }
       ],
+      "shipToCountry": "DE",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "TOMORROW"
@@ -544,6 +556,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 22
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "THIS_WEEK"
@@ -579,6 +592,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 9
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "LATER"
@@ -614,6 +628,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 41
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "UNKNOWN"
@@ -673,6 +688,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 30
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "OVERDUE"
@@ -708,6 +724,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 80
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "TODAY"
@@ -743,6 +760,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 41
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "UNKNOWN"
@@ -802,6 +820,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 22
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "THIS_WEEK"
@@ -837,6 +856,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 15
         }
       ],
+      "shipToCountry": "DE",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "TOMORROW"
@@ -872,6 +892,7 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
           "price": 9
         }
       ],
+      "shipToCountry": "IT",
       "itemCount": 1,
       "totalQuantity": 1,
       "urgency": "LATER"

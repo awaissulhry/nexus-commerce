@@ -394,11 +394,12 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
                     channelOrderId: true,
                     latestDeliveryDate: true,
                     shippingAddress: true,
+                    shippingAddressOverride: true,
                   },
                 })
                 if (!fullOrder?.customerEmail) return
-                const ship = fullOrder.shippingAddress as any
-                const destCity = ship?.City ?? ship?.city ?? null
+                const { shipToOf } = await import('../services/orders/ship-to.js')
+                const destCity = shipToOf(fullOrder).city
                 const baseUrl = process.env.NEXUS_BRANDED_TRACKING_BASE_URL ?? ''
                 await sendShipmentEmail(newStatus === 'SHIPPED' ? 'shipped' : 'delivered', {
                   to: fullOrder.customerEmail,

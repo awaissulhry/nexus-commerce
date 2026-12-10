@@ -22,6 +22,8 @@ export interface QueueOrder {
   customerName: string | null
   customerEmail: string | null
   shippingAddress: Record<string, unknown> | null
+  /** The effective ship-to country (ISO-2): the Nexus override's, else the channel's. Null when unknown. */
+  shipToCountry?: string | null
   purchaseDate: string | null
   shipByDate: string | null
   isPrime: boolean | null
@@ -153,6 +155,11 @@ export function countryOf(address: Record<string, unknown> | null | undefined): 
     if (typeof v === 'string' && v.trim()) return v.trim().toUpperCase()
   }
   return ''
+}
+
+/** The country an order ships to: the API's effective ship-to country (an edited address wins), else the channel's. */
+export function shipToCountryOfRow(o: Pick<QueueOrder, 'shipToCountry' | 'shippingAddress'>): string {
+  return o.shipToCountry || countryOf(o.shippingAddress)
 }
 
 /** "in 5h", "2d late", "now"; past two weeks the date. */
@@ -340,7 +347,7 @@ export const SHIP_QUEUE_CSV_COLUMNS: ReadonlyArray<{ header: string; value: (o: 
   { header: 'Market', value: (o) => o.marketplace ?? '' },
   { header: 'Channel order id', value: (o) => o.channelOrderId },
   { header: 'Customer', value: (o) => o.customerName ?? '' },
-  { header: 'Country', value: (o) => countryOf(o.shippingAddress) },
+  { header: 'Country', value: (o) => shipToCountryOfRow(o) },
   { header: 'Lines', value: (o) => o.itemCount },
   { header: 'Units', value: (o) => o.totalQuantity },
   { header: 'First SKU', value: (o) => o.items[0]?.sku ?? '' },

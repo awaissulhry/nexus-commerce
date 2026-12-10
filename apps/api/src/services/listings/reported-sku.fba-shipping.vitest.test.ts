@@ -41,6 +41,7 @@ const s = vi.hoisted(() => ({
   reserved: [] as Array<{ productId: string; quantity: number }>,
   released: 0,
   mcfItems: [] as any[],
+  mcfDestinations: [] as any[],
 }))
 vi.mock('../../lib/amazon-sp-client.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/amazon-sp-client.js')>()),
@@ -211,13 +212,13 @@ describe('FNSKU lookup — read for the seller SKU of the label\'s market', () =
 
 describe('MCF — Amazon is told the seller SKU it holds the item under in the fulfilling market', () => {
   const adapter = {
-    createFulfillmentOrder: vi.fn(async (args: any) => { s.mcfItems.push(args.items.map((i: any) => ({ sellerSku: i.sellerSku, quantity: i.quantity }))); return { amazonFulfillmentOrderId: `FO-${Math.random()}`, raw: {} } }),
+    createFulfillmentOrder: vi.fn(async (args: any) => { s.mcfDestinations.push(args.destinationAddress); s.mcfItems.push(args.items.map((i: any) => ({ sellerSku: i.sellerSku, quantity: i.quantity }))); return { amazonFulfillmentOrderId: `FO-${Math.random()}`, raw: {} } }),
     getFulfillmentOrder: vi.fn(), cancelFulfillmentOrder: vi.fn(),
   }
   let n = 0
-  const order = (lines: Array<{ sku: string; productSku?: string; quantity: number }>) => inside(async () => {
-    const created = await database.client.order.create({ data: { channel: 'EBAY', channelOrderId: `S7-MCF-${++n}`, totalPrice: '20.00', customerName: 'Buyer', customerEmail: 'buyer@example.test',
-      shippingAddress: { name: 'Buyer', addressLine1: 'Via Roma 1', city: 'Rimini', postalCode: '47921', countryCode: 'IT' } } as never })
+  const order = (lines: Array<{ sku: string; productSku?: string; quantity: number }>, address: Record<string, unknown> = { name: 'Buyer', addressLine1: 'Via Roma 1', city: 'Rimini', postalCode: '47921', countryCode: 'IT' }, channel = 'EBAY') => inside(async () => {
+    const created = await database.client.order.create({ data: { channel, channelOrderId: `S7-MCF-${++n}`, totalPrice: '20.00', customerName: 'Buyer', customerEmail: 'buyer@example.test',
+      shippingAddress: address } as never })
     for (const [i, line] of lines.entries()) {
       await database.client.orderItem.create({ data: { orderId: created.id, productId: pid[line.productSku ?? line.sku] ?? null, sku: line.sku, quantity: line.quantity, price: '10.00', externalLineItemId: `${created.id}-${i}` } as never })
     }
@@ -227,7 +228,20 @@ describe('MCF — Amazon is told the seller SKU it holds the item under in the f
     const { createMCFShipment } = await import('../amazon-mcf.service.js')
     return inside(() => createMCFShipment(adapter, { orderId, ...extra }))
   }
-  const reset = () => { s.mcfItems.length = 0; s.reserved.length = 0; s.released = 0 }
+  const reset = () => { s.mcfItems.length = 0; s.mcfDestinations.length = 0; s.reserved.length = 0; s.released = 0 }
+
+  it('the destination is the ship-to in any channel spelling: a Shopify order sends its street, its ISO country (not "GE" from "Germany") and the recipient', async () => {
+    s.account = acc.a; reset()
+    await ship(await order([{ sku: 'PLAIN', quantity: 1 }], { name: 'Test Receiver', address1: 'Teststrasse 1', city: 'Testberg', zip: '10115', province_code: 'BE', country: 'Germany', country_code: 'DE' }, 'SHOPIFY'))
+    expect(s.mcfDestinations).toEqual([expect.objectContaining({ name: 'Test Receiver', addressLine1: 'Teststrasse 1', city: 'Testberg', postalCode: '10115', stateOrRegion: 'BE', countryCode: 'DE' })])
+  })
+
+  it('a ship-to with no ISO country code is refused before Amazon is called, never guessed', async () => {
+    s.account = acc.a; reset()
+    await expect(ship(await order([{ sku: 'PLAIN', quantity: 1 }], { name: 'Test Receiver', address1: 'Teststrasse 1', city: 'Testberg', zip: '10115', country: 'Germany' }, 'SHOPIFY')))
+      .rejects.toThrow('createMCFShipment: shipping address missing required fields (line1/city/postalCode/countryCode)')
+    expect(s.mcfItems).toEqual([])
+  })
 
   it('parity: an order line whose product\'s listing has no own SKU sends that SKU; the FBA holds are the order\'s units, as before', async () => {
     s.account = acc.a; reset()

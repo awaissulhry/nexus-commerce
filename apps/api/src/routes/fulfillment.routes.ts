@@ -261,6 +261,7 @@ import { listQcDecided, QC_DECIDED_ACTIONS, QC_DECIDED_DAYS, QC_DECIDED_FROM } f
 import { listProblems, problemKpis, PROBLEM_SORTS, PROBLEM_TABS } from '../services/supply/inbound-problems.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 import { shipToCountryOf, shipToOf } from '../services/orders/ship-to.js'
+import { preflightAddressIssues, type PreflightAddressIssue } from '../services/address-validation/index.js'
 import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.js'
 
 const DISCREPANCY_STATUSES: string[] = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
@@ -2305,6 +2306,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           select: {
             id: true,
             channelOrderId: true,
+            channel: true,
             shippingAddress: true,
             shippingAddressOverride: true,
             shipments: {
@@ -2323,13 +2325,12 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           const shipTo = shipToOf(o)
           const country = shipTo.countryCode ?? ''
           const isInternational = country !== '' && !EU_COUNTRIES.has(country)
-          const issues: Array<{ severity: 'error' | 'warning'; code: string }> = []
+          const issues: PreflightAddressIssue[] = []
           if (o.shipments.length > 0) {
             issues.push({ severity: 'error', code: 'SHIPMENT_EXISTS' })
           }
-          if (!shipTo.line1) {
-            issues.push({ severity: 'error', code: 'MISSING_ADDRESS' })
-          }
+          // An Amazon order has no street in Nexus: an info note, not an error (postcode + country still required).
+          issues.push(...preflightAddressIssues({ channel: o.channel, shipTo }))
           if (isInternational) {
             const noHs = o.items.filter((it) => !it.product?.hsCode).length
             const noOrigin = o.items.filter((it) => !it.product?.countryOfOrigin).length

@@ -144,4 +144,64 @@ export function extractAddressFromOrder(order: {
   return shipToAddressInput(shipToOf(order), order.customerEmail)
 }
 
+/** The refusal a Sendcloud label gets for an Amazon order whose street Nexus does not hold (Owner wording, 2026-12-10). */
+export const AMAZON_NO_STREET_FOR_SENDCLOUD =
+  'This Amazon order has no street in Nexus yet. Use Amazon Buy Shipping, or wait until Amazon approves the address access.'
+
+export type LabelAddressCheck =
+  | { ok: true; warnings: ValidationIssue[] }
+  | { ok: false; body: { error: string; code: string; issues: ValidationIssue[] } }
+
+/**
+ * The address check before a label buy, per carrier. Errors refuse the buy; warnings only get logged.
+ *
+ * Nexus holds no Amazon street or recipient name (no buyer PII is fetched from Amazon). So for an Amazon order:
+ *   - AMAZON_BUY_SHIPPING: Amazon fills the ship-to itself, and MANUAL buys no label — the street and name checks are
+ *     skipped; city, postcode and country still count (shipping rules read them).
+ *   - SENDCLOUD (or any other carrier) needs the street on the label: refused with a plain sentence when it is missing.
+ * Other channels keep the full check on every carrier.
+ */
+export function checkLabelAddress(
+  order: Parameters<typeof extractAddressFromOrder>[0] & { channel?: string | null },
+  carrierCode: string,
+): LabelAddressCheck {
+  const input = extractAddressFromOrder(order)
+  const validation = validateAddress(input)
+  const amazon = order.channel === 'AMAZON'
+  const amazonFillsOrNoLabel = amazon && (carrierCode === 'AMAZON_BUY_SHIPPING' || carrierCode === 'MANUAL')
+  if (amazon && !amazonFillsOrNoLabel && !input.address?.trim()) {
+    return { ok: false, body: { error: AMAZON_NO_STREET_FOR_SENDCLOUD, code: 'AMAZON_NO_STREET', issues: validation.issues } }
+  }
+  const issues = amazonFillsOrNoLabel
+    ? validation.issues.filter((i) => !(i.code === 'MISSING_REQUIRED' && (i.field === 'name' || i.field === 'address')))
+    : validation.issues
+  if (issues.some((i) => i.severity === 'error')) {
+    return { ok: false, body: { error: 'Address validation failed', code: 'ADDRESS_INVALID', issues } }
+  }
+  return { ok: true, warnings: issues.filter((i) => i.severity === 'warning') }
+}
+
+/** The bulk-create preflight's note for an Amazon order with no street in Nexus (not an error). */
+export const AMAZON_LABEL_ROUTE_NOTE = 'Amazon orders: Buy Shipping or a manual label'
+
+export interface PreflightAddressIssue {
+  severity: 'error' | 'warning' | 'info'
+  code: string
+  message?: string
+}
+
+/**
+ * The bulk-create preflight's address issues. No street is an error (MISSING_ADDRESS) — except on an Amazon order,
+ * where Nexus never holds the street: that is an info note (Buy Shipping or a manual label), and only a missing
+ * postcode or country is an error there.
+ */
+export function preflightAddressIssues(order: { channel?: string | null; shipTo: { line1: string | null; postalCode: string | null; countryCode: string | null } }): PreflightAddressIssue[] {
+  const { shipTo } = order
+  if (order.channel !== 'AMAZON') return shipTo.line1 ? [] : [{ severity: 'error', code: 'MISSING_ADDRESS' }]
+  const issues: PreflightAddressIssue[] = []
+  if (!shipTo.postalCode || !shipTo.countryCode) issues.push({ severity: 'error', code: 'MISSING_ADDRESS' })
+  if (!shipTo.line1) issues.push({ severity: 'info', code: 'AMAZON_LABEL_ROUTE', message: AMAZON_LABEL_ROUTE_NOTE })
+  return issues
+}
+
 export const __test = { POSTAL_RE, ISO2_RE }

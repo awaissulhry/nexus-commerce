@@ -24,7 +24,7 @@ import { recordApiCall } from '../outbound-api-call-log.service.js'
 import { resolveConnection } from '../connection-resolver.service.js'
 import { channelCarrierName, resolveTrackingCarrierKey, type ChannelCarrier } from '@nexus/shared/tracking-carriers'
 import { shipmentChannelCarrier } from '../fulfillment/tracking-carrier.js'
-import { ParcelLinesError, metaId, parcelLines } from '../fulfillment/parcel-lines.js'
+import { ParcelLinesError, metaId, noChannelLineIdSentence, parcelLines } from '../fulfillment/parcel-lines.js'
 
 // ── Public types ──────────────────────────────────────────────────────
 export interface ShippingFulfillmentInput {
@@ -220,7 +220,7 @@ export async function buildFulfillmentInputForShipment(
       quantity: it.quantity,
     }))
     .filter((it): it is { lineItemId: string; quantity: number } => !!it.lineItemId)
-  if (!parcel.whole && lineItems.length !== parcel.lines.length) throw new ParcelLinesError('Nothing was sent: a line of this parcel has no eBay line item id.')
+  if (!parcel.whole && lineItems.length !== parcel.lines.length) throw new ParcelLinesError(noChannelLineIdSentence('eBay'))
 
   // 🔴 This read was BROKEN from 2026-05-07 to 2026-08-19. It filtered on
   // `channel`, which is not a column on ChannelConnection — the column is

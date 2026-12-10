@@ -15,6 +15,7 @@
 import { QUEUE_STATUS_WORDS, queueStatusOf, reasonOf } from '../reviews/review-queue-words.js'
 import { orderFeedback } from '../reviews/review-order-feedback.js'
 import prisma from '../../db.js'
+import { shipToOf } from './ship-to.js'
 
 export function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
@@ -438,6 +439,8 @@ export async function orderDetail(id: string) {
       netRevenue: Number(tx.netRevenue),
     })),
     tags: order.tags.map((t: any) => t.tag),
+    // The effective ship-to (the Nexus override, else the channel address in any channel's spelling) for the page.
+    shipTo: shipToOf(order),
     customerHistory: history.map((h) => ({ ...h, totalPrice: Number(h.totalPrice) })),
     // Audit B10/C7 — the order's review request in the queue's own words (never a raw status, code or setting name).
     reviewRequests: order.reviewRequests.map((rr) => ({

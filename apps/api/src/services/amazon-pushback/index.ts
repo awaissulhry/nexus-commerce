@@ -27,7 +27,7 @@
 import prisma from '../../db.js'
 import { channelCarrierName, resolveTrackingCarrierKey, type ChannelCarrier } from '@nexus/shared/tracking-carriers'
 import { shipmentChannelCarrier } from '../fulfillment/tracking-carrier.js'
-import { ParcelLinesError, metaId, parcelLines } from '../fulfillment/parcel-lines.js'
+import { ParcelLinesError, metaId, noChannelLineIdSentence, parcelLines } from '../fulfillment/parcel-lines.js'
 
 // ── Public types ──────────────────────────────────────────────────────
 export interface ShippingConfirmationInput {
@@ -232,7 +232,7 @@ export async function buildConfirmationInputForShipment(
     if (parcel.unmapped > 0) throw new ParcelLinesError('Nothing was sent: a line of this parcel names no line of the Amazon order.')
     items = parcel.lines.map((line) => {
       const amazonOrderItemId = metaId(line.amazonMetadata, 'OrderItemId', 'orderItemId') ?? line.externalLineItemId
-      if (!amazonOrderItemId) throw new ParcelLinesError('Nothing was sent: a line of this parcel has no Amazon order item id.')
+      if (!amazonOrderItemId) throw new ParcelLinesError(noChannelLineIdSentence('Amazon'))
       return { amazonOrderItemId, quantity: line.quantity }
     })
   }

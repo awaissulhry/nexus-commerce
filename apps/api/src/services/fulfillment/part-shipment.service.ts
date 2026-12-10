@@ -58,7 +58,7 @@ type Answer = { status: number; body: Record<string, unknown> }
 export async function shipWhatWeHave(orderId: string, actor: string | null): Promise<Answer> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    select: { id: true, channel: true, marketplace: true, shippingAddress: true, items: { select: { id: true, productId: true, sku: true, quantity: true }, orderBy: { id: 'asc' } } },
+    select: { id: true, channel: true, marketplace: true, shippingAddress: true, shippingAddressOverride: true, items: { select: { id: true, productId: true, sku: true, quantity: true }, orderBy: { id: 'asc' } } },
   })
   if (!order) return { status: 404, body: { error: 'Order not found', code: 'ORDER_NOT_FOUND' } }
 

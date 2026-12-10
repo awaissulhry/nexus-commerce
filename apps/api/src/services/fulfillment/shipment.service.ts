@@ -265,22 +265,15 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     // MANUAL can reuse the address normalization + weight resolver
     // + customs item map without duplication.
 
-    // O.17: address preflight. Errors block (any carrier rejects on
-    // bad address); warnings logged but don't block.
+    // O.17: address preflight, per carrier (an Amazon order has no street in Nexus: Buy Shipping and MANUAL go on,
+    // Sendcloud is refused in plain words). Errors block; warnings are logged but don't block.
+    const carrierCode = shipment.carrierCode ?? 'SENDCLOUD'
     {
-      const { validateAddress, extractAddressFromOrder } = await import('../address-validation/index.js')
-      const validation = validateAddress(extractAddressFromOrder(order))
-      const errors = validation.issues.filter((i) => i.severity === 'error')
-      if (errors.length > 0) {
-        return reply.code(400).send({
-          error: 'Address validation failed',
-          code: 'ADDRESS_INVALID',
-          issues: validation.issues,
-        })
-      }
-      const warnings = validation.issues.filter((i) => i.severity === 'warning')
-      if (warnings.length > 0) {
-        log.warn({ shipmentId: id, warnings }, '[print-label] address warnings')
+      const { checkLabelAddress } = await import('../address-validation/index.js')
+      const check = checkLabelAddress(order, carrierCode)
+      if ('body' in check) return reply.code(400).send(check.body)
+      if (check.warnings.length > 0) {
+        log.warn({ shipmentId: id, warnings: check.warnings }, '[print-label] address warnings')
       }
     }
 
@@ -314,9 +307,8 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       weightKg = summed > 0 ? summed : 1.5
     }
 
-    // CR.4 — branch on carrierCode. Default fall-through is SENDCLOUD
+    // CR.4 — branch on carrierCode (read above). Default fall-through is SENDCLOUD
     // for backward compat with the O.8 contract.
-    const carrierCode = shipment.carrierCode ?? 'SENDCLOUD'
 
     // ── MANUAL ──────────────────────────────────────────────────
     // No live carrier integration; operator pastes a tracking number
