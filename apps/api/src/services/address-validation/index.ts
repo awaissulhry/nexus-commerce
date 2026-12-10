@@ -181,4 +181,27 @@ export function checkLabelAddress(
   return { ok: true, warnings: issues.filter((i) => i.severity === 'warning') }
 }
 
+/** The bulk-create preflight's note for an Amazon order with no street in Nexus (not an error). */
+export const AMAZON_LABEL_ROUTE_NOTE = 'Amazon orders: Buy Shipping or a manual label'
+
+export interface PreflightAddressIssue {
+  severity: 'error' | 'warning' | 'info'
+  code: string
+  message?: string
+}
+
+/**
+ * The bulk-create preflight's address issues. No street is an error (MISSING_ADDRESS) — except on an Amazon order,
+ * where Nexus never holds the street: that is an info note (Buy Shipping or a manual label), and only a missing
+ * postcode or country is an error there.
+ */
+export function preflightAddressIssues(order: { channel?: string | null; shipTo: { line1: string | null; postalCode: string | null; countryCode: string | null } }): PreflightAddressIssue[] {
+  const { shipTo } = order
+  if (order.channel !== 'AMAZON') return shipTo.line1 ? [] : [{ severity: 'error', code: 'MISSING_ADDRESS' }]
+  const issues: PreflightAddressIssue[] = []
+  if (!shipTo.postalCode || !shipTo.countryCode) issues.push({ severity: 'error', code: 'MISSING_ADDRESS' })
+  if (!shipTo.line1) issues.push({ severity: 'info', code: 'AMAZON_LABEL_ROUTE', message: AMAZON_LABEL_ROUTE_NOTE })
+  return issues
+}
+
 export const __test = { POSTAL_RE, ISO2_RE }

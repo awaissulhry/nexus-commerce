@@ -10,7 +10,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { checkLabelAddress, AMAZON_NO_STREET_FOR_SENDCLOUD } from '../address-validation/index.js'
+import { checkLabelAddress, preflightAddressIssues, AMAZON_NO_STREET_FOR_SENDCLOUD } from '../address-validation/index.js'
+import { shipToOf } from '../orders/ship-to.js'
 import { shouldPreserveShippedStatus } from '../order-status-guards.js'
 import { mergeStatus } from '../etsy/receipt-normalizer.js'
 import { noChannelLineIdSentence } from './parcel-lines.js'
@@ -41,6 +42,31 @@ describe('checkLabelAddress — per carrier', () => {
       expect(checkLabelAddress(ebayNoStreet, carrier)).toMatchObject({ ok: false, body: { code: 'ADDRESS_INVALID' } })
     }
     expect(checkLabelAddress({ ...ebayNoStreet, shippingAddress: { ...ebayNoStreet.shippingAddress, addressLine1: 'Via Test 1' } }, 'SENDCLOUD')).toMatchObject({ ok: true })
+  })
+})
+
+describe('bulk-create preflight — an Amazon order without a street is not an error', () => {
+  const issues = (channel: string, shippingAddress: Record<string, unknown>) => preflightAddressIssues({ channel, shipTo: shipToOf({ shippingAddress }) })
+
+  it('Amazon, no street: only the info note; the order stays ready', () => {
+    const found = issues('AMAZON', { City: 'Testville', PostalCode: '00100', CountryCode: 'IT' })
+    expect(found).toEqual([{ severity: 'info', code: 'AMAZON_LABEL_ROUTE', message: 'Amazon orders: Buy Shipping or a manual label' }])
+    expect(found.every((i) => i.severity !== 'error')).toBe(true)
+  })
+
+  it('Amazon still needs the postcode and the country', () => {
+    expect(issues('AMAZON', { City: 'Testville', CountryCode: 'IT' })).toContainEqual({ severity: 'error', code: 'MISSING_ADDRESS' })
+    expect(issues('AMAZON', { City: 'Testville', PostalCode: '00100' })).toContainEqual({ severity: 'error', code: 'MISSING_ADDRESS' })
+  })
+
+  it('other channels: no street is still MISSING_ADDRESS; a full address has no issue', () => {
+    expect(issues('EBAY', { city: 'Testville', postalCode: '00100', countryCode: 'IT' })).toEqual([{ severity: 'error', code: 'MISSING_ADDRESS' }])
+    expect(issues('EBAY', { addressLine1: 'Via Test 1', city: 'Testville', postalCode: '00100', countryCode: 'IT' })).toEqual([])
+  })
+
+  it('the preflight route uses it and selects the channel', () => {
+    const text = source('routes/fulfillment.routes.ts')
+    expect(text).toMatch(/preflightAddressIssues\(\{ channel: o\.channel, shipTo \}\)/)
   })
 })
 
