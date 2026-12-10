@@ -1,3 +1,9 @@
+## DetailModal `loadingBody` — 2026-12-10
+
+- **`DetailModal`** `loadingBody` (Outbound v2 order popup, board O10a): what the body shows while `loading`, instead of
+  the one "Reading…" line — a skeleton of the record's own layout with its own words ("Reading the order…"). The dialog
+  stays `aria-busy`; left out, nothing changes.
+
 ## GridPager `hidePageSize`; GridKeyHint pager Esc — 2026-12-10
 
 - **`GridPager`** `hidePageSize` (Outbound v2 pick lists, board O11): the page buttons alone, no "Rows per page".

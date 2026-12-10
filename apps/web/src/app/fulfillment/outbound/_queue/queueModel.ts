@@ -12,6 +12,8 @@
  */
 import type { ShipQueueParams, ShipQueueTab, Urgency } from '../_lib/outboundParams'
 import { URGENCY_DEFS, dateTimeWords, urgencyOfRow } from '../_lib/statusWords'
+import { channelWords } from '../_lib/outboundWords'
+import type { OrderList } from '../_lib/orderList'
 
 // Moved to `_lib/` (Outbound v2 ui-kit); re-exported so existing imports keep working.
 export { CHANNEL_LABEL, channelWords } from '../_lib/outboundWords'
@@ -316,4 +318,21 @@ export type CarrierBanner = 'none' | 'no-carrier' | 'no-sendcloud-amazon-ok'
 export function carrierBanner(carrierConnected: boolean | null, amazonConnected: boolean | null): CarrierBanner {
   if (carrierConnected !== false) return 'none'
   return amazonConnected === true ? 'no-sendcloud-amazon-ok' : 'no-carrier'
+}
+
+/**
+ * The list the order popup walks with J / K (U3): this page of the queue in the order shown, named by its tab
+ * ("1 of 12 · Ready to ship"); each row keeps what the popup's header shows if its own read fails (board O10b).
+ */
+export function queueOrderList(answer: QueueAnswer): OrderList {
+  return {
+    name: tabDef(answer.tab).label,
+    page: 'Ship queue',
+    offset: (answer.page - 1) * answer.pageSize,
+    total: answer.total,
+    rows: answer.items.map((r) => {
+      const u = urgencyOfRow(r.urgency)
+      return { id: r.id, ref: r.channelOrderId, who: `${r.customerName || 'No buyer name'} · ${channelWords(r.channel, r.marketplace)}`, shipBy: { tone: u.tone, label: u.label } }
+    }),
+  }
 }
