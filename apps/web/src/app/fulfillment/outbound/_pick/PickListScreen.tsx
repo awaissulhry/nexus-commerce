@@ -419,9 +419,8 @@ function PickList() {
             pageSize={pager.pageSize}
             onPage={(n) => liveApi()?.paginationGoToPage(n - 1)}
             onPageSize={(n) => { liveApi()?.setGridOption('paginationPageSize', n); liveApi()?.paginationGoToPage(0) }}
-            // TODO(ov2/ds-pager-count): the board puts the count right of the grow, before the page buttons; GridPager has
-            // no slot there yet, so it sits after the key hint.
-            left={<><GridKeyHint placement="pager" hints={keyHints} /><span className={s.muted}>{listWords}</span></>}
+            left={<GridKeyHint placement="pager" hints={keyHints} />}
+            count={listWords}
           />
         )}
       >

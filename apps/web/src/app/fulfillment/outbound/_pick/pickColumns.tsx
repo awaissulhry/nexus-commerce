@@ -149,7 +149,7 @@ export const PICK_DEFAULT_COLDEF: ColDef<PickLine> = { suppressHeaderMenuButton:
 /** The columns, built once. The warehouse column shows only when rows of several warehouses are on screen. */
 export function pickColumns(): ColDef<PickLine>[] {
   return [
-    { colId: 'open', headerName: '', headerTooltip: 'Shipments', cellRenderer: ExpandCell, width: 52, minWidth: 52, maxWidth: 52, resizable: false, lockPosition: 'left' },
+    { colId: 'open', headerName: '', headerTooltip: 'Shipments', cellClass: s.chevronCell, cellRenderer: ExpandCell, width: 40, minWidth: 40, maxWidth: 40, resizable: false, lockPosition: 'left' },
     { colId: 'bin', headerName: 'Bin', valueGetter: (p) => p.data?.bin ?? '', cellRenderer: BinCell, minWidth: 90, width: 110 },
     { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 1.6 },
     { colId: 'quantity', headerName: 'Qty to pick', field: 'quantity', cellRenderer: QtyCell, minWidth: 90, width: 110, type: 'rightAligned' },

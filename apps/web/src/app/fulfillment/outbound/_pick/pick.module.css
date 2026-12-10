@@ -29,6 +29,13 @@
   gap: var(--nds-space-10);
 }
 
+/* The chevron column is 40 px with no cell padding (board O11: td width 40, padding 0), so the button keeps its size. */
+.chevronCell {
+  --ag-cell-horizontal-padding: 0px;
+
+  justify-content: center;
+}
+
 /* Bin codes read as codes. */
 .mono {
   font-family: var(--nds-font-mono);
