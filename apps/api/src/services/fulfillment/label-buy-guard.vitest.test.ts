@@ -280,6 +280,36 @@ describe('Buy label buys the picked rate at the price seen, or nothing', () => {
     })
   })
 
+  it('Amazon: a body pick wins over the saved service (saved UPS, body picks DPD → buys DPD, never UPS)', async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING', { serviceCode: 'TEST-SVC-UPS', serviceName: 'TEST STANDARD' })
+    const answer = await buy(id, amazonPick())
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(carrier.buys).toEqual([{ offerId: 'TEST-OFFER-DPD-1' }])
+    expect(answer.body).toMatchObject({ serviceName: 'TEST GROUND', serviceCode: 'TEST-SVC-DPD' })
+  })
+
+  it('Amazon: a body pick is priced on its own service, not the saved one (saved UPS, DPD went up → PRICE_CHANGED about DPD)', async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING', { serviceCode: 'TEST-SVC-UPS', serviceName: 'TEST STANDARD' })
+    const answer = await buy(id, amazonPick({ priceCents: 500 }))
+    expect(answer.status).toBe(409)
+    expect(answer.body).toMatchObject({ code: 'PRICE_CHANGED', now: { priceCents: 550, serviceName: 'TEST GROUND', carrier: 'DPD' } })
+    expect(carrier.buys).toHaveLength(0)
+  })
+
+  it('the rates read gives each rate its currencyCode (Sendcloud EUR, Amazon from its quote)', async () => {
+    vi.stubEnv('NEXUS_ENABLE_AMAZON_BUY_SHIPPING', 'true') // read only; Buy Shipping is the mock here
+    try {
+      carrier.eligibility = [{ ...UPS, rate: { currencyCode: 'GBP', amount: 6.49 } }]
+      const sc = await inside(async () => (await app.inject({ method: 'GET', url: `/api/fulfillment/shipments/${await shipment('SENDCLOUD')}/rates` })).json())
+      expect(sc.rates.length).toBeGreaterThan(0)
+      expect(sc.rates.every((r: Json) => r.currencyCode === 'EUR')).toBe(true)
+      const amz = (await app.inject({ method: 'GET', url: `/api/fulfillment/shipments/${await shipment('AMAZON_BUY_SHIPPING')}/rates` })).json()
+      expect(amz.rates.find((r: Json) => r.source === 'AMAZON_BUY_SHIPPING')).toMatchObject({ serviceName: 'TEST STANDARD', currencyCode: 'GBP' })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('no body (or {}): the old behaviour — Sendcloud by the service map, Amazon the cheapest', async () => {
     const sc = await shipment('SENDCLOUD')
     expect((await buy(sc)).status).toBe(200)
