@@ -13,6 +13,8 @@
  *
  * Each row also carries `product` ({ id, sku, name }) and `location` ({ id, code, name, type }) so a list can show
  * them without another call; `nextCursor` is null on the last page. Reads only.
+ * Each row also carries `lot` ({ id, lotNumber, expiresAt }: the movement's own lot, or for a receive the lot it
+ * created) and `bin` ({ id, code }), each null when there is none.
  */
 import { StockMovementReason, type Prisma } from '@prisma/client'
 import prisma from '../../db.js'
@@ -21,6 +23,8 @@ import { dayBounds, pageSize, StockQueryError } from './stock-as-of.service.js'
 const REASONS = new Set<string>(Object.values(StockMovementReason))
 /** How many products a text search may match; a wider search should be narrowed. */
 const SEARCH_CAP = 500
+/** What a movement row says about its lot. */
+const LOT_SELECT = { id: true, lotNumber: true, expiresAt: true } as const
 
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined)
 
@@ -78,7 +82,13 @@ export async function listStockMovementsPage(query: Record<string, unknown>) {
     where: and.length ? { AND: and } : {},
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
-    include: { location: { select: { id: true, code: true, name: true, type: true } } },
+    include: {
+      location: { select: { id: true, code: true, name: true, type: true } },
+      lot: { select: LOT_SELECT },
+      bin: { select: { id: true, code: true } },
+      // A receive does not set lotId: the lot points back at the movement that created it.
+      lotsOriginated: { select: LOT_SELECT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 1 },
+    },
   })
   const more = rows.length > limit
   const page = rows.slice(0, limit)
@@ -87,7 +97,12 @@ export async function listStockMovementsPage(query: Record<string, unknown>) {
     ? await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, sku: true, name: true } })
     : []
   const productById = new Map(products.map((p: { id: string; sku: string; name: string }) => [p.id, p]))
-  const movements = page.map((m: any) => ({ ...m, product: productById.get(m.productId) ?? null }))
+  const movements = page.map(({ lotsOriginated, ...m }: any) => ({
+    ...m,
+    lot: m.lot ?? lotsOriginated?.[0] ?? null,
+    bin: m.bin ?? null,
+    product: productById.get(m.productId) ?? null,
+  }))
   const last = page[page.length - 1]
   return { movements, count: movements.length, nextCursor: more && last ? encodeCursor(last.createdAt, last.id) : null }
 }
