@@ -16,6 +16,7 @@
  * Every read runs in the caller's business (row-level security).
  */
 
+import { URGENCIES, urgencyOf, urgencyShipByWhere, urgencyWindows, type Urgency } from './ship-by-urgency.js'
 import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
@@ -49,18 +50,10 @@ export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 
     ? String(q.urgency).split(',').map((s: string) => s.trim().toUpperCase()).filter(Boolean)
     : undefined
 
-  // ── Urgency window math (UTC-anchored). Buckets:
-  //   OVERDUE   shipByDate < now
-  //   TODAY     now ≤ shipByDate < now + 24h
-  //   TOMORROW  +24h ≤ shipByDate < +48h
-  //   THIS_WEEK +48h ≤ shipByDate < +7d
-  //   LATER     shipByDate ≥ +7d
-  //   UNKNOWN   shipByDate IS NULL
-  const now = new Date()
-  const inHrs = (h: number) => new Date(now.getTime() + h * 3_600_000)
-  const t24 = inHrs(24)
-  const t48 = inHrs(48)
-  const t7d = inHrs(24 * 7)
+  // ── Urgency windows: CALENDAR DAYS in Europe/Rome (ship-by-urgency.ts, lead ruling B Q1). The edges keep their old
+  // names for the readers of this function: t24 = 00:00 tomorrow, t48 = 00:00 the day after, t7d = 00:00 today + 7 days.
+  const windows = urgencyWindows(new Date())
+  const { now, tomorrowStart: t24, dayAfterStart: t48, weekEnd: t7d } = windows
 
   const where: any = {
     // Part shipments — an order whose held parcel waits for stock stays on the On hold tab after its first parcel left
@@ -92,12 +85,7 @@ export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 
   if (urgencyList?.length) {
     const urgencyClauses: any[] = []
     for (const u of urgencyList) {
-      if (u === 'OVERDUE') urgencyClauses.push({ shipByDate: { lt: now } })
-      else if (u === 'TODAY') urgencyClauses.push({ shipByDate: { gte: now, lt: t24 } })
-      else if (u === 'TOMORROW') urgencyClauses.push({ shipByDate: { gte: t24, lt: t48 } })
-      else if (u === 'THIS_WEEK') urgencyClauses.push({ shipByDate: { gte: t48, lt: t7d } })
-      else if (u === 'LATER') urgencyClauses.push({ shipByDate: { gte: t7d } })
-      else if (u === 'UNKNOWN') urgencyClauses.push({ shipByDate: null })
+      if ((URGENCIES as readonly string[]).includes(u)) urgencyClauses.push(urgencyShipByWhere(u as Urgency, windows))
     }
     // AND with existing search OR (if any) by nesting under AND.
     const prevOR = where.OR
@@ -160,15 +148,6 @@ export async function pendingOrdersQueue(q: any) {
   // Decorate each row with derived urgency + line-item totals, and
   // serialize Decimal → number to keep the wire shape JSON-safe
   // (D.2 lesson — see TECH_DEBT.md on Decimal+gzip).
-  const classifyUrgency = (d: Date | null | undefined): string => {
-    if (!d) return 'UNKNOWN'
-    const t = d.getTime()
-    if (t < now.getTime()) return 'OVERDUE'
-    if (t < t24.getTime()) return 'TODAY'
-    if (t < t48.getTime()) return 'TOMORROW'
-    if (t < t7d.getTime()) return 'THIS_WEEK'
-    return 'LATER'
-  }
   const decorated = items.map(({ shippingAddressOverride, ...o }) => {
     const totalQuantity = o.items.reduce((n, it) => n + it.quantity, 0)
     return {
@@ -179,7 +158,7 @@ export async function pendingOrdersQueue(q: any) {
       items: o.items.map((it) => ({ ...it, price: Number(it.price) })),
       itemCount: o.items.length,
       totalQuantity,
-      urgency: classifyUrgency(o.shipByDate),
+      urgency: urgencyOf(o.shipByDate, { now, tomorrowStart: t24, dayAfterStart: t48, weekEnd: t7d }),
     }
   })
 
@@ -367,7 +346,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
       items: o.items.map((it: any) => ({ ...it, price: Number(it.price), ...display.line(it.productId) })),
       itemCount: o.items.length,
       totalQuantity,
-      urgency: classifyUrgency(o.shipByDate, now, t24, t48, t7d),
+      urgency: urgencyOf(o.shipByDate, { now, tomorrowStart: t24, dayAfterStart: t48, weekEnd: t7d }),
       stockState: r.stockState,
       shortUnits: r.shortUnits,
       shortLines: r.shortLines,
@@ -391,16 +370,6 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
     counts: { overdue, today, tomorrow, thisWeek, later, unknown, byChannel, tabs: { ready, waiting, held, snoozed } },
   }
-}
-
-function classifyUrgency(d: Date | null | undefined, now: Date, t24: Date, t48: Date, t7d: Date): string {
-  if (!d) return 'UNKNOWN'
-  const t = d.getTime()
-  if (t < now.getTime()) return 'OVERDUE'
-  if (t < t24.getTime()) return 'TODAY'
-  if (t < t48.getTime()) return 'TOMORROW'
-  if (t < t7d.getTime()) return 'THIS_WEEK'
-  return 'LATER'
 }
 
 // ── Outbound T4 — the Shipments screen's tabs ───────────────────────────────────────────────────────────────────────
