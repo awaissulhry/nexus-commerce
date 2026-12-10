@@ -55,9 +55,9 @@ async function open(page: Page, query = '') {
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('heading', { name: 'Shipping rules' }).first()).toBeVisible()
 }
-/** The grid row of a rule (AG draws a row per pinned part; the centre one holds the name). */
-const row = (page: Page, name: string): Locator => page.locator('.ag-center-cols-container [role="row"]').filter({ hasText: name })
-const rowNames = async (page: Page) => (await page.locator('.ag-center-cols-container [role="row"] [col-id="rule"] .nds-btn').allTextContents()).map((t) => t.trim())
+/** The grid row of a rule, by the name on its link. */
+const row = (page: Page, name: string): Locator => page.getByRole('row').filter({ has: page.getByRole('button', { name, exact: true }) })
+const rowNames = async (page: Page) => (await page.locator('[role="row"] [col-id="rule"] .nds-btn').allTextContents()).map((t) => t.trim())
 const menu = async (page: Page, name: string, item: string) => {
   await page.getByRole('button', { name: `More for ${name}` }).click()
   await page.getByRole('menuitem', { name: item }).click()
@@ -157,7 +157,7 @@ test.describe('Shipping rules @outbound', () => {
     await expect(page.getByRole('heading', { name: 'Edit rule' })).toBeVisible()
     await page.keyboard.press('Escape').catch(() => undefined)
     await open(page)
-    await row(page, 'Orders over €500').getByRole('button', { name: 'Orders over €500' }).click()
+    await row(page, 'Orders over €500').getByRole('button', { name: 'Orders over €500', exact: true }).click()
     await expect(page).toHaveURL(/[?&]rule=ov2_rule_r1/)
     await open(page)
     await page.getByRole('button', { name: 'New rule' }).click()
@@ -185,7 +185,8 @@ test.describe('Shipping rules @outbound', () => {
     await expect(rerun).toHaveAttribute('aria-disabled', 'true')
     await expect(rerun).toHaveAttribute('aria-description', /^Coming later: rules run once/)
     await expect(rerun).not.toHaveAttribute('disabled', /.*/)
-    await rerun.click()
+    // Held, not disabled: a press reaches it and changes nothing.
+    await rerun.click({ force: true })
     expect((await stored()).length).toBe(7)
   })
 

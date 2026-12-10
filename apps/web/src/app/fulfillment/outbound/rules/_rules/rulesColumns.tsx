@@ -46,9 +46,9 @@ const RuleCell = memo(function RuleCell({ data, context }: Cell) {
     <div className="nds-cell-identity">
       <div className="nds-cell-identity-meta">
         <div className="nds-cell-title-row">
-          <Button variant="link" size="sm" className={s.nameLink} onClick={() => context?.ref.current?.edit(data.rule.id)}>{data.rule.name}</Button>
+          <Button variant="link" size="sm" inline onClick={() => context?.ref.current?.edit(data.rule.id)}>{data.rule.name}</Button>
         </div>
-        {data.rule.description && <div className="nds-cell-sub"><span>{data.rule.description}</span></div>}
+        {data.rule.description && <div className="nds-cell-sub" title={data.rule.description}><span>{data.rule.description}</span></div>}
       </div>
     </div>
   )
@@ -125,11 +125,11 @@ const ActionCell = memo(function ActionCell({ data, context }: Cell) {
 
 export const RULE_COLUMNS: ColDef<RuleRow>[] = [
   { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.n ?? 0, cellRenderer: OrderCell, width: 84, minWidth: 84, resizable: false },
-  { colId: 'rule', headerName: 'Rule', valueGetter: (p) => p.data?.rule.name ?? '', cellRenderer: RuleCell, minWidth: 220, flex: 2 },
+  { colId: 'rule', headerName: 'Rule', valueGetter: (p) => p.data?.rule.name ?? '', cellRenderer: RuleCell, minWidth: 260, flex: 3 },
   { colId: 'when', headerName: 'When the order has', valueGetter: (p) => p.data?.conds.map((c) => c.w).join(' · ') ?? '', cellRenderer: WhenCell, minWidth: 220, flex: 2 },
   { colId: 'then', headerName: 'Then', valueGetter: (p) => p.data?.acts.map((c) => c.w).join(' · ') ?? '', cellRenderer: ThenCell, minWidth: 220, flex: 2 },
   { colId: 'matched', headerName: 'Matched', valueGetter: (p) => p.data?.rule.triggerCount ?? 0, cellRenderer: MatchedCell, minWidth: 150, flex: 1 },
   { colId: 'on', headerName: 'On', valueGetter: (p) => p.data?.rule.isActive ?? false, cellRenderer: OnCell, width: 70, minWidth: 70, resizable: false },
-  { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, width: 130, minWidth: 130, resizable: false },
+  { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, width: 150, minWidth: 150, resizable: false },
 ]
 export const RULE_DEFAULT_COLDEF: ColDef<RuleRow> = { suppressHeaderMenuButton: true, sortable: false }

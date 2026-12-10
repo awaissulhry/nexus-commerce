@@ -171,7 +171,8 @@ export default function RulesScreen() {
     { key: 'Space', label: 'Switch on or off', run: () => { const f = focused(); if (f && !held) toggle(f.row) }, disabled: held ?? false },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !narrow })
-  // Alt+↑ / Alt+↓ move the focused rule (the shortcut hook leaves modifier keys alone).
+  // Alt+↑ / Alt+↓ move the focused rule (the shortcut hook leaves modifier keys alone). Caught on the way down, before
+  // the grid's own ArrowUp / ArrowDown moves the focus to the next row.
   useEffect(() => {
     const el = hostRef.current
     if (!el || narrow) return
@@ -180,12 +181,13 @@ export default function RulesScreen() {
       const f = focused()
       if (!f || (e.target as HTMLElement | null)?.closest('input, textarea, [role="menu"]')) return
       e.preventDefault()
+      e.stopPropagation()
       const dir = e.key === 'ArrowUp' ? -1 : 1
       move(f.row.rule.id, dir)
       window.requestAnimationFrame(() => focusRow(f.index + dir))
     }
-    el.addEventListener('keydown', onKey)
-    return () => el.removeEventListener('keydown', onKey)
+    el.addEventListener('keydown', onKey, true)
+    return () => el.removeEventListener('keydown', onKey, true)
   }, [narrow, held, focused, move, focusRow])
 
   // ── The card ──

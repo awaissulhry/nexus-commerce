@@ -38,11 +38,6 @@
   color: var(--nds-text-2);
 }
 
-/* The rule's name is a link with no side padding (board: padding-inline 0). */
-.nameLink {
-  padding-inline: 0;
-}
-
 .actions {
   display: inline-flex;
   align-items: center;
