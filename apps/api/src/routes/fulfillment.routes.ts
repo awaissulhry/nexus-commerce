@@ -12,7 +12,7 @@ import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
 import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
-import { cancelPickup, schedulePickup, type CancelPickupBody, type PickupBody } from '../services/fulfillment/pickup.service.js'
+import { cancelPickup, listPickups, normalisePhone, normaliseProvinceCode, schedulePickup, type CancelPickupBody, type PickupBody } from '../services/fulfillment/pickup.service.js'
 import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
 import { shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { isEstimatedCostSource } from '../services/fulfillment/shipment-cost.js'
@@ -12695,20 +12695,11 @@ Return ONLY valid JSON, no prose:
   // CR.16 — pickup scheduling. PickupSchedule rows; one-time SENDCLOUD
   // pickups dispatch immediately to /pickups, recurring pickups
   // persist for the dispatch cron (later commit) to fire daily.
+  // Pickup form: Sendcloud's answer also lists the carriers a pickup can be booked with (the account's contracts).
   fastify.get('/fulfillment/carriers/:code/pickups', async (request, reply) => {
-    try {
-      const { code } = request.params as { code: string }
-      const carrier = await prisma.carrier.findUnique({ where: { workspace_code: workspaceKey({ code: code as any }) } })
-      if (!carrier) return { items: [] }
-      const items = await prisma.pickupSchedule.findMany({
-        where: { carrierId: carrier.id },
-        orderBy: [{ status: 'asc' }, { scheduledFor: 'asc' }, { createdAt: 'desc' }],
-      })
-      return { items }
-    } catch (error: any) {
-      fastify.log.error({ err: error }, '[carriers/:code/pickups GET] failed')
-      return reply.code(500).send({ error: error?.message ?? String(error) })
-    }
+    const { code } = request.params as { code: string }
+    const answer = await listPickups(code, fastify.log)
+    return reply.code(answer.status).send(answer.body)
   })
 
   fastify.post('/fulfillment/carriers/:code/pickups', async (request, reply) => {
@@ -12798,19 +12789,36 @@ Return ONLY valid JSON, no prose:
   fastify.patch('/fulfillment/warehouses/:id', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const body = request.body as {
+      const body = (request.body ?? {}) as {
         sendcloudSenderId?: number | null
         defaultCarrierAccountId?: string | null
+        provinceCode?: string | null
+        pickupPhone?: string | null
       }
       const data: {
         sendcloudSenderId?: number | null
         defaultCarrierAccountId?: string | null
+        provinceCode?: string | null
+        pickupPhone?: string | null
       } = {}
       if (Object.prototype.hasOwnProperty.call(body, 'sendcloudSenderId')) {
         data.sendcloudSenderId = body.sendcloudSenderId ?? null
       }
       if (Object.prototype.hasOwnProperty.call(body, 'defaultCarrierAccountId')) {
         data.defaultCarrierAccountId = body.defaultCarrierAccountId ?? null
+      }
+      // Pickup form: the province (ISO 3166-2) and pickup phone (E.164) a carrier needs, checked before saving.
+      if (Object.prototype.hasOwnProperty.call(body, 'provinceCode')) {
+        const current = await prisma.warehouse.findUnique({ where: { id }, select: { country: true } })
+        if (!current) return reply.code(404).send({ error: 'Warehouse not found' })
+        const province = normaliseProvinceCode(body.provinceCode, current.country)
+        if ('error' in province) return reply.code(400).send({ error: province.error, field: 'provinceCode' })
+        data.provinceCode = province.value
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'pickupPhone')) {
+        const phone = normalisePhone(body.pickupPhone)
+        if ('error' in phone) return reply.code(400).send({ error: phone.error, field: 'pickupPhone' })
+        data.pickupPhone = phone.value
       }
       const updated = await prisma.warehouse.update({ where: { id }, data })
       return { ok: true, warehouse: updated }

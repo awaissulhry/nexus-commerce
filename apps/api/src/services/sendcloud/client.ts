@@ -433,12 +433,18 @@ function v3BaseUrl(): string {
   return baseUrl().replace(/\/api\/v2\/?$/, '/api/v3')
 }
 
-/** Sendcloud's error answer in one line (v3 `errors[].detail`, older `error.message`). */
+/** Sendcloud's error answer in one line (v3 `errors[].detail`, older `error.message`). A v3 error that names its field
+ *  (`source.pointer`, e.g. "/data/address/state_province_code") says which field, so the person knows what to fix. */
 function sendcloudReason(body: any, status: number): string {
   const errors = body?.errors
   if (Array.isArray(errors) && errors.length > 0) {
     const text = errors
-      .map((e: any) => e?.detail ?? e?.message ?? e?.code)
+      .map((e: any) => {
+        const said = e?.detail ?? e?.message ?? e?.code
+        if (typeof said !== 'string' || said.trim() === '') return said
+        const pointer = typeof e?.source?.pointer === 'string' ? e.source.pointer.replace(/^\/data\//, '').replace(/\//g, '.') : ''
+        return pointer && !said.includes(pointer.split('.').at(-1)!) ? `${pointer}: ${said}` : said
+      })
       .filter((t: unknown) => typeof t === 'string' && t.trim() !== '')
       .join('; ')
     if (text) return text.slice(0, 500)
@@ -464,6 +470,12 @@ export interface PickupRequestInput {
   pickupDate: string
   /** Sendcloud's carrier code for the pickup (e.g. "brt", "dhl_express"); v3 requires it. */
   carrierCode?: string
+  /** The Sendcloud contract (GET /api/v3/contracts); v3 needs it when the account has several for the carrier. */
+  contractId?: number
+  /** ISO 3166-2 province of the pickup address ("IT-RN"); BRT, GLS Italy and Poste Italiane need it. */
+  stateProvinceCode?: string
+  /** E.164 phone for the pickup address; DHL Express and UPS need it. Default: the Sendcloud sender's phone. */
+  phone?: string
   windowStart?: string
   windowEnd?: string
   parcelCount?: number
@@ -492,8 +504,9 @@ function pickupBody(
       postal_code: sender.postalCode,
       city: sender.city,
       country_code: sender.country,
-      ...(sender.phone ? { phone_number: sender.phone } : {}),
+      ...((input.phone || sender.phone) ? { phone_number: input.phone || sender.phone } : {}),
       ...(sender.email ? { email: sender.email } : {}),
+      ...(input.stateProvinceCode ? { state_province_code: input.stateProvinceCode } : {}),
     },
     time_slots: [{
       start_at: romeDateTime(input.pickupDate, input.windowStart ?? '09:00'),
@@ -502,8 +515,53 @@ function pickupBody(
     items: [{ quantity: parcels, container_type: 'parcel', total_weight: weight }],
     quantity: parcels,
     total_weight: weight,
+    ...(input.contractId ? { contract_id: input.contractId } : {}),
     ...(input.notes ? { special_instructions: input.notes } : {}),
   }
+}
+
+/** One active Sendcloud contract of the account: the carrier it is with, and the id a pickup names. */
+export interface SendcloudContract {
+  id: number
+  carrierCode: string
+  carrierName: string
+}
+
+/** The dry run's fixed answer (NEXUS_ENABLE_SENDCLOUD_REAL off): one BRT contract, nothing is sent. */
+const SAMPLE_CONTRACTS: SendcloudContract[] = [{ id: 1001, carrierCode: 'brt', carrierName: 'BRT (sample)' }]
+
+/**
+ * The account's active Italian contracts — Sendcloud v3 GET /contracts?is_active=true&country_code=IT. Which carriers
+ * can pick up comes from these (Sendcloud has no "pickup carriers" endpoint), and each gives the contract_id a pickup
+ * sends. Dry run: a fixed sample, nothing is sent. Throws a SendcloudError when Sendcloud refuses or cannot be reached.
+ */
+export async function listContracts(creds: SendcloudCredentials): Promise<SendcloudContract[]> {
+  if (!isReal()) return SAMPLE_CONTRACTS.map((c) => ({ ...c }))
+  return listContractsLive(creds)
+}
+
+async function listContractsLive(creds: SendcloudCredentials): Promise<SendcloudContract[]> {
+  let res: Response
+  try {
+    res = await fetch(`${v3BaseUrl()}/contracts?is_active=true&country_code=IT`, {
+      headers: { Authorization: authHeader(creds), Accept: 'application/json' },
+      signal: AbortSignal.timeout(20_000),
+    })
+  } catch (err: any) {
+    throw new SendcloudError(`Sendcloud could not be reached: ${err?.message ?? String(err)}`, 0, null)
+  }
+  let body: any = null
+  try { body = await res.json() } catch { /* */ }
+  if (!res.ok) throw new SendcloudError(sendcloudReason(body, res.status), res.status, null, body)
+  const rows: any[] = Array.isArray(body?.data) ? body.data : Array.isArray(body) ? body : []
+  return rows
+    .filter((c) => c?.is_active !== false)
+    .map((c) => {
+      const code = typeof c?.carrier === 'string' ? c.carrier : c?.carrier?.code ?? c?.carrier_code ?? ''
+      const name = typeof c?.carrier === 'object' ? c?.carrier?.name : undefined
+      return { id: Number(c?.id), carrierCode: String(code).trim().toLowerCase(), carrierName: String(name ?? code) }
+    })
+    .filter((c) => Number.isInteger(c.id) && c.id > 0 && c.carrierCode !== '')
 }
 
 /**
@@ -618,4 +676,4 @@ async function cancelPickupLive(creds: SendcloudCredentials, pickupId: string): 
 }
 
 // ── Internal helpers exposed for tests / debugging ──────────────────────
-export const __test = { isReal, isSandbox, baseUrl, mockParcel, v3BaseUrl, romeDateTime, pickupBody, requestPickupLive, cancelPickupLive }
+export const __test = { isReal, isSandbox, baseUrl, mockParcel, v3BaseUrl, romeDateTime, pickupBody, requestPickupLive, cancelPickupLive, listContractsLive, sendcloudReason }

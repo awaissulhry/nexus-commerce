@@ -693,8 +693,7 @@ const schedulePickupTool: AgentTool = {
       windowStart: a.windowStart ?? null, windowEnd: a.windowEnd ?? null, notes: a.notes ?? null,
     }, toolLog)
     if (!answer.ok) return { ok: false, error: answer.body?.error ?? `not booked (${answer.status})` }
-    const pickup = (answer.body as { pickup: { id: string; externalRef: string | null; lastDispatchErr: string | null } }).pickup
-    if (pickup.lastDispatchErr) return { ok: false, error: `Sendcloud did not book it: ${pickup.lastDispatchErr}. The request is on the Carriers page with that error.` }
+    const pickup = (answer.body as { pickup: { id: string; externalRef: string | null } }).pickup
     return {
       ok: true,
       data: { pickupId: pickup.id, carrier: a.carrier, date: a.date, externalRef: pickup.externalRef },

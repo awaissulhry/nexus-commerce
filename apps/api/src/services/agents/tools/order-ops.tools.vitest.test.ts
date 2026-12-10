@@ -29,6 +29,8 @@ vi.mock('../../sendcloud/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveCredentials: vi.fn(async () => ({ publicKey: 'test', secretKey: 'test' })),
   listSenderAddresses: vi.fn(async () => [{ id: 5, isDefault: true }]),
+  // The account's one pickup contract (pickup form): a carrier that needs no province or phone.
+  listContracts: vi.fn(async () => [{ id: 21, carrierCode: 'dhl', carrierName: 'DHL' }]),
   requestPickup: vi.fn(async (_creds: unknown, input: Record<string, unknown>) => {
     mocks.pickups.push(input)
     return mocks.refusePickup ? { ok: false, reason: 'Test: no pickup that day' } : { ok: true, externalRef: `TEST-PU-${mocks.pickups.length}`, scheduledFor: input.pickupDate, status: 'Scheduled' }
