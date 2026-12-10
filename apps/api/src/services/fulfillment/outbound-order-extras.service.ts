@@ -11,6 +11,8 @@
  *   fulfilment, isBusinessOrder, isPrime — the order's tags, read like every Outbound row (row-display.ts)
  *   per item      title · variant · thumbnailUrl of its product (nulls for an unlinked line)
  *   per shipment  pickedByName / packedByName: the person's display name, else e-mail; an unknown id → null
+ *   activity row  userName (ov2/api-activity-names): the same name for an audit row's userId (`activity(row)`); no user
+ *                 (Nexus or a rule) or an unknown id → null — the screen words it, never the raw id
  *
  * COST (bounded): 7 queries, whatever the number of lines and parcels. READ ONLY.
  */
@@ -39,6 +41,8 @@ export interface OutboundOrderExtras {
   }
   item(productId: string | null | undefined): LineProduct
   shipment(shipment: { pickedBy?: string | null; packedBy?: string | null }): { pickedByName: string | null; packedByName: string | null }
+  /** An audit row with the name of the person who did it (`userName`), from the ids passed as `actorIds`. */
+  activity<T extends { userId?: string | null }>(row: T): T & { userName: string | null }
 }
 
 /** Shopify's order webhook body carries the buyer's note as `note`; blank → none. */
@@ -48,9 +52,10 @@ export function shopifyBuyerNote(channel: string, shopifyMetadata: unknown): Out
   return typeof note === 'string' && note.trim() ? { text: note.trim(), source: 'SHOPIFY_NOTE' } : null
 }
 
-export async function outboundOrderExtras(order: OutboundOrderSource): Promise<OutboundOrderExtras> {
+export async function outboundOrderExtras(order: OutboundOrderSource, opts: { actorIds?: Array<string | null | undefined> } = {}): Promise<OutboundOrderExtras> {
   const email = order.customerEmail?.trim() || null
-  const userIds = Array.from(new Set(order.shipments.flatMap((s) => [s.pickedBy, s.packedBy]).filter((x): x is string => !!x)))
+  // One read for every person the popup names: pickers, packers and the people in the activity rows.
+  const userIds = Array.from(new Set([...order.shipments.flatMap((s) => [s.pickedBy, s.packedBy]), ...(opts.actorIds ?? [])].filter((x): x is string => !!x)))
   const [display, tags, fiscalInvoice, otherOrders, users] = await Promise.all([
     rowDisplay({ productIds: order.items.map((i) => i.productId), orderIds: [order.id] }),
     prisma.orderTag.findMany({ where: { orderId: order.id }, select: { tag: { select: { id: true, name: true, color: true } } } }),
@@ -74,5 +79,6 @@ export async function outboundOrderExtras(order: OutboundOrderSource): Promise<O
     },
     item: (productId) => display.line(productId),
     shipment: (s) => ({ pickedByName: person(s.pickedBy), packedByName: person(s.packedBy) }),
+    activity: (row) => ({ ...row, userName: person(row.userId) }),
   }
 }

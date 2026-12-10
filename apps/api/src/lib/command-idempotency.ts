@@ -120,6 +120,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fulfillment/pick-batches/:id/cancel': 'pick-batch-cancel',
   // Outbound v2 — one "Save draft" per press of Contact buyer: a resend replays its answer, never saves a second draft.
   '/api/orders/:id/buyer-messages/draft': 'buyer-message-draft',
+  // Outbound v2 — one Add note press adds one note: a resend after a lost answer replays it, never a second note.
+  '/api/orders/:id/notes': 'order-note-add',
   // Ads brain page A5 — one request (or one decision) per press on the brain page, even when the answer is lost and the
   // page sends it again: a double click never asks twice, kills twice or approves twice.
   '/api/advertising/automation/brain/control': 'brain-control',

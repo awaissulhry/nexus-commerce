@@ -545,8 +545,12 @@ export async function ordersRoutes(app: FastifyInstance) {
   app.post('/api/orders/:id/notes', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const body = request.body as { body?: string; pinned?: boolean; authorEmail?: string }
-      const added = await addOrderNote(id, body)
+      const body = (request.body ?? {}) as { body?: string; pinned?: boolean }
+      // Outbound v2 (ov2/api-activity-names) — the author is the signed-in person, never a field the client sends; the
+      // POST is keyed (COMMAND_SCOPES 'order-note-add'): a resend after a lost answer replays it, never a second note.
+      const author = request.authUser
+      if (!author?.id) return reply.code(403).send({ error: 'A signed-in user is required to add a note.', code: 'forbidden' })
+      const added = await addOrderNote(id, { body: typeof body.body === 'string' ? body.body : undefined, pinned: body.pinned === true, authorUserId: author.id, authorEmail: author.email ?? null })
       if (added.status === 'invalid') return reply.code(400).send({ error: 'body required' })
       if (added.status === 'not_found') return reply.code(404).send({ error: 'Order not found' })
       return added.note

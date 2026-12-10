@@ -125,6 +125,14 @@ describe('Outbound v2 — the order popup extras', () => {
     expect(shopifyBuyerNote('SHOPIFY', { note: 'Gift wrap' })).toEqual({ text: 'Gift wrap', source: 'SHOPIFY_NOTE' })
   })
 
+  it('activity rows: the actor\'s display name, else e-mail; no user (Nexus, a rule) or an unknown id → null', async () => {
+    const extras = await inside(async () => outboundOrderExtras(await loaded('t-main'), { actorIds: ['test-u-picker', 'test-u-packer', 'test-u-gone', null] }))
+    expect(extras.activity({ id: 'a1', userId: 'test-u-picker' })).toEqual({ id: 'a1', userId: 'test-u-picker', userName: 'Pia Picker' })
+    expect(extras.activity({ id: 'a2', userId: 'test-u-packer' })).toMatchObject({ userName: 'packer@example.test' })
+    expect(extras.activity({ id: 'a3', userId: 'test-u-gone' })).toMatchObject({ userName: null })
+    expect(extras.activity({ id: 'a4', userId: null })).toMatchObject({ userName: null })
+  })
+
   it('7 queries, whatever the number of lines and parcels', async () => {
     const order = await loaded('t-main')
     counter.n = 0
@@ -172,8 +180,55 @@ describe('GET /api/fulfillment/outbound/orders/:id', () => {
     expect(byId['test-ship-2']).toMatchObject({ pickedByName: null, packedByName: null })
   })
 
+  it('activity[] and orderActivity[] rows carry userName (display name, else e-mail; Nexus or an unknown id → null)', async () => {
+    await inside(async () => {
+      const db = database.client
+      await db.shipment.create({ data: { id: 'test-ship-3', orderId: 't-ebay', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'DRAFT' } as never })
+      await db.auditLog.create({ data: { entityType: 'Shipment', entityId: 'test-ship-3', action: 'pack', userId: 'test-u-picker', createdAt: new Date('2026-12-09T10:00:00Z') } as never })
+      await db.auditLog.create({ data: { entityType: 'Shipment', entityId: 'test-ship-3', action: 'hold', userId: null, createdAt: new Date('2026-12-09T09:00:00Z') } as never })
+      await db.auditLog.create({ data: { entityType: 'Order', entityId: 't-ebay', action: 'ship-to-edit', userId: 'test-u-packer', createdAt: new Date('2026-12-09T08:00:00Z') } as never })
+      await db.auditLog.create({ data: { entityType: 'Order', entityId: 't-ebay', action: 'ship-to-revert', userId: 'test-u-gone', createdAt: new Date('2026-12-09T07:00:00Z') } as never })
+    })
+    const body = (await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/orders/t-ebay' })).json()
+    const ship = body.shipments.find((x: any) => x.id === 'test-ship-3')
+    expect(ship.activity.map((a: any) => [a.action, a.userId, a.userName])).toEqual([['pack', 'test-u-picker', 'Pia Picker'], ['hold', null, null]])
+    expect(body.orderActivity.map((a: any) => [a.action, a.userName])).toEqual([['ship-to-edit', 'packer@example.test'], ['ship-to-revert', null]])
+  })
+
   it('an eBay order says no note; an unknown id is 404', async () => {
     expect((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/orders/t-ebay' })).json()).toMatchObject({ buyerNote: null, repeatBuyer: { otherOrders: 0 } })
     expect((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/orders/test-none' })).statusCode).toBe(404)
+  })
+})
+
+describe('POST /api/orders/:id/notes (keyed; the author is the signed-in person)', () => {
+  let app: FastifyInstance
+  beforeAll(async () => {
+    app = Fastify()
+    app.addHook('onRequest', (request, _reply, done) => {
+      ;(request as any).authUser = { id: 'test-u-picker', email: 'picker@example.test' }
+      withWorkspace(business, done)
+    })
+    const { registerCommandIdempotency } = await import('../../lib/command-idempotency.js')
+    registerCommandIdempotency(app)
+    const { ordersRoutes } = await import('../../routes/orders.routes.js')
+    await app.register(ordersRoutes)
+    await app.ready()
+  }, 180_000)
+  afterAll(async () => { await app?.close() })
+
+  it('the same Idempotency-Key twice → one note, the first answer replayed; the author is the signed-in person, not the body', async () => {
+    const send = () => app.inject({ method: 'POST', url: '/api/orders/t-same-1/notes', headers: { 'idempotency-key': 'test-note-key-1' }, payload: { body: ' Call before ', authorEmail: 'not-me@example.test', authorUserId: 'test-u-packer' } })
+    const first = await send()
+    const again = await send()
+    expect(first.statusCode, first.body).toBe(200)
+    expect(again.statusCode).toBe(200)
+    expect(again.json().id).toBe(first.json().id)
+    expect(first.json()).toMatchObject({ body: 'Call before', authorUserId: 'test-u-picker', authorEmail: 'picker@example.test' })
+    expect(await inside(() => database.client.orderNote.count({ where: { orderId: 't-same-1' } }))).toBe(1)
+    // A new key is a new note.
+    const other = await app.inject({ method: 'POST', url: '/api/orders/t-same-1/notes', headers: { 'idempotency-key': 'test-note-key-2' }, payload: { body: 'Second' } })
+    expect(other.json().id).not.toBe(first.json().id)
+    expect(await inside(() => database.client.orderNote.count({ where: { orderId: 't-same-1' } }))).toBe(2)
   })
 })

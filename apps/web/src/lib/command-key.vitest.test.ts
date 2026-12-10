@@ -306,6 +306,8 @@ describe('the API’s command receipts', () => {
       // Outbound v2 — "Save draft" in Contact buyer. No web caller yet (the modal is ov2/ui-kit); the walk below holds the
       // first one to sendCommand.
       '/api/orders/:id/buyer-messages/draft',
+      // Outbound v2 — Add note (the order popup's Activity tab keys it; the old order page is the one keyless caller below).
+      '/api/orders/:id/notes',
       '/api/pim/attach-to-parent',
       '/api/pim/category-workspace/EBAY/site-assignments',
       '/api/pim/promote-to-parent',
@@ -405,8 +407,14 @@ describe('the API’s command receipts', () => {
     const legacyKeyless = path.join('app', 'fulfillment', 'carriers', 'CarrierConfigDrawer.tsx')
     const otherRoutes = patterns.filter((_, i) => !routes[i]!.startsWith('/api/fulfillment/carriers/'))
     expect(otherRoutes.some((p) => p.test(readFileSync(path.join(src, legacyKeyless), 'utf8')))).toBe(false)
+    // The old order page (app/orders, Builder A's) reads and adds notes without a key: a keyless note POST runs as before
+    // the scope. Only that file, and only the notes route: it leaves this list once the page sends it through sendCommand.
+    const legacyNotes = path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx')
+    const notRouteNotes = patterns.filter((_, i) => routes[i] !== '/api/orders/:id/notes')
+    expect(notRouteNotes.some((p) => p.test(readFileSync(path.join(src, legacyNotes), 'utf8')))).toBe(false)
     for (const file of callers) {
       if (file === legacyKeyless) continue
+      if (file === legacyNotes && !/\bsendCommand\b/.test(readFileSync(path.join(src, file), 'utf8'))) continue
       expect(readFileSync(path.join(src, file), 'utf8'), file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/)
     }
     for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts')]) {
