@@ -1,0 +1,78 @@
+/**
+ * Outbound v2 harness — the `test` every @outbound spec imports (instead of @playwright/test's).
+ *
+ *   outbound(path)    the URL of an Outbound page in the seeded business: outbound('/ship-queue') →
+ *                     /w/nexus_legacy_workspace/fulfillment/outbound/ship-queue; outbound('') is the area's home
+ *   noPermission      a page signed in as the no-permission member (products.view only), for the CA10 state
+ *   theme(mode)       light or dark before the first navigation (localStorage 'nexus:theme'), checked on <html> after it
+ *   DESKTOP / PHONE   the measured sizes (P3 CA8): 1440×900 and 390×844; `test.use({ viewport: PHONE })` in a describe
+ *   fences            every test fails on a console error (CA4 "zero console errors") and on any request to a host that is
+ *                     not this Mac (the stack must never reach a marketplace or production)
+ *
+ * Specs live in apps/web/smoke/outbound/<unit>.spec.ts and carry @outbound in the title. Run:
+ *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts [<file>]
+ */
+import { test as base, expect, type Page } from '@playwright/test'
+import { storageStatePath, WORKSPACE } from './env'
+
+export const DESKTOP = { width: 1440, height: 900 } as const
+export const PHONE = { width: 390, height: 844 } as const
+export type ThemeMode = 'light' | 'dark'
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
+
+/** URL path of an Outbound page in the seeded business. */
+export function outbound(path = ''): string {
+  const tail = path && !path.startsWith('/') && !path.startsWith('?') ? `/${path}` : path
+  return `/w/${WORKSPACE}/fulfillment/outbound${tail}`
+}
+
+/** Console errors and off-Mac requests of one page, read at the end of a test. */
+function watch(page: Page) {
+  const consoleErrors: string[] = []
+  const offMac: string[] = []
+  page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+  page.on('pageerror', (error) => consoleErrors.push(`pageerror: ${error.message}`))
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (['data:', 'blob:', 'about:'].includes(url.protocol)) return
+    if (!LOOPBACK.has(url.hostname)) offMac.push(`${request.method()} ${url.origin}${url.pathname}`)
+  })
+  return { consoleErrors, offMac }
+}
+
+/** Sets the theme before the app boots; call it before the first goto. */
+export async function theme(page: Page, mode: ThemeMode) {
+  await page.addInitScript((value) => { window.localStorage.setItem('nexus:theme', value) }, mode)
+}
+
+/** After a goto: the theme class really landed (a light screenshot with a dark label is a defect). */
+export async function expectTheme(page: Page, mode: ThemeMode) {
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(mode === 'dark')
+}
+
+type Fixtures = {
+  fences: { consoleErrors: string[]; offMac: string[]; allowConsoleError: (pattern: RegExp) => void }
+  noPermission: Page
+}
+
+export const test = base.extend<Fixtures>({
+  fences: [async ({ page }, use) => {
+    const seen = watch(page)
+    const allowed: RegExp[] = []
+    await use({ ...seen, allowConsoleError: (pattern) => { allowed.push(pattern) } })
+    expect(seen.offMac, 'requests left this Mac').toEqual([])
+    expect(seen.consoleErrors.filter((text) => !allowed.some((pattern) => pattern.test(text))), 'console errors').toEqual([])
+  }, { auto: true }],
+
+  noPermission: async ({ browser, viewport }, use) => {
+    const context = await browser.newContext({ storageState: storageStatePath('no-permission'), viewport: viewport ?? DESKTOP })
+    const page = await context.newPage()
+    const seen = watch(page)
+    await use(page)
+    await context.close()
+    expect(seen.offMac, 'requests left this Mac (no-permission page)').toEqual([])
+  },
+})
+
+export { expect }
