@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
 import { applyStockMovement, ProtectedLocationError } from '../services/stock-movement.service.js'
 import { readStockAsOf, StockQueryError } from '../services/stock/stock-as-of.service.js'
-import { listStockMovementsPage } from '../services/stock/stock-movement-query.service.js'
+import { exportStockMovements, listStockMovementsPage, MovementsExportTooLarge } from '../services/stock/stock-movement-query.service.js'
 import { LocationAdjustmentError } from '../services/location-adjustment.js'
 import { listStockLocations, listStockReservations, listStockRows, listStockTransfers, readProductStock } from '../services/stock/stock-read.service.js'
 import { adjustOneLocation, adjustReasonOf, NoLocationError, pauseOwnStock, PauseTooLargeError } from '../services/stock/location-adjust.service.js'
@@ -109,6 +109,7 @@ function resolveMCFAdapter(): MCFAdapter {
 //   GET    /api/stock                 — paginated StockLevel list
 //   GET    /api/stock/locations       — every StockLocation + summary
 //   GET    /api/stock/movements       — audit log with filters
+//   GET    /api/stock/movements/export.csv — the same filtered rows as CSV
 //   GET    /api/stock/as-of           — on hand at the end of a past day (ledger)
 //   PATCH  /api/stock/:id             — adjust quantity at a StockLevel
 //   POST   /api/stock/transfer        — between locations
@@ -2195,6 +2196,22 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     } catch (error: any) {
       if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/movements] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // ── GET /api/stock/movements/export.csv ─────────────────────────
+  // The list's filters (cursor and limit ignored) as one CSV, at most 50,000 rows; above it 400 with the count.
+  fastify.get('/stock/movements/export.csv', async (request, reply) => {
+    try {
+      const file = await exportStockMovements(request.query as Record<string, unknown>)
+      reply.header('Content-Type', file.contentType)
+      reply.header('Content-Disposition', `attachment; filename="${file.filename}"`)
+      return reply.send(file.data)
+    } catch (error: any) {
+      if (error instanceof MovementsExportTooLarge) return reply.code(400).send({ error: error.message, code: error.code, count: error.count })
+      if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
+      fastify.log.error({ err: error }, '[stock/movements/export.csv] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
