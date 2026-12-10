@@ -28,6 +28,7 @@ import type { AgentTool, ToolResult, ToolUndo } from '../tool-types.js'
 import { PRODUCT_NOT_FOUND } from './live-product.js'
 import { levelOf, readOnlyLocation, SET_STOCK_UNDO } from './stock.tools.js'
 import { ensureExpectedShipment, receiveLineFor, setInboundCosts, type InboundCostsInput } from '../../supply/inbound-shipment.service.js'
+import { InboundEditError, updateInboundDetails } from '../../supply/inbound-edit.js'
 import { readPurchaseOrderMatch } from '../../supply/purchase-order.service.js'
 import { receiveItems, recordDiscrepancy, releaseQc, transitionShipmentStatus, TRANSFER_MOVED_MESSAGE } from '../../inbound.service.js'
 import { publishInboundEvent } from '../../inbound-events.service.js'
@@ -1087,7 +1088,7 @@ const updateInboundShipment: AgentTool = {
       },
     }
   },
-  async execute(args): Promise<ToolResult> {
+  async execute(args, ctx): Promise<ToolResult> {
     const plan = await planInbound(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     if (plan.action === 'create') {
@@ -1111,15 +1112,22 @@ const updateInboundShipment: AgentTool = {
       publishInboundEvent({ type: plan.status === 'CANCELLED' ? 'inbound.cancelled' : 'inbound.updated', shipmentId: id, ...(plan.status === 'CANCELLED' ? {} : { reason: 'status' }), ts: Date.now() } as never)
       return { ok: true, data: { shipmentId: id, from: plan.shipment.status, to: plan.status }, change: { before: { action: 'status', shipmentId: id, status: plan.shipment.status }, after: { shipmentId: id, status: plan.status } } }
     }
-    // The version seen in the run claims the shipment: a change in between refuses this one.
-    const claimed = await prisma.inboundShipment.updateMany({ where: { id, version: plan.shipment.version! }, data: { version: { increment: 1 } } })
-    if (claimed.count === 0) return { ok: false, error: `${plan.shipment.reference ?? 'The shipment'} changed meanwhile: nothing was written. Ask again.` }
     const to = Object.fromEntries(Object.entries(plan.changes).map(([f, c]) => [f, c!.to]))
     if (plan.action === 'costs') {
+      // The version seen in the run claims the shipment: a change in between refuses this one.
+      const claimed = await prisma.inboundShipment.updateMany({ where: { id, version: plan.shipment.version! }, data: { version: { increment: 1 } } })
+      if (claimed.count === 0) return { ok: false, error: `${plan.shipment.reference ?? 'The shipment'} changed meanwhile: nothing was written. Ask again.` }
       await setInboundCosts(id, { ...to, items: plan.lineCosts.map((l) => ({ id: l.itemId, unitCostCents: l.to })) } as InboundCostsInput)
     } else {
-      await prisma.inboundShipment.update({ where: { id }, data: Object.fromEntries(Object.entries(to).map(([f, v]) => [f, f === 'expectedAt' && v ? new Date(String(v)) : v])) })
-      publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'details', ts: Date.now() })
+      // Inbound A5 — the page's own edit: version check, closed / binned refused, one history row, one live event.
+      try {
+        await updateInboundDetails({ shipmentId: id, expectedVersion: plan.shipment.version!, changes: to, actor: ctx.userId ?? null, source: 'claude' })
+      } catch (error) {
+        if (error instanceof InboundEditError) {
+          return { ok: false, error: error.code === 'VERSION_MOVED' ? `${plan.shipment.reference ?? 'The shipment'} changed meanwhile: nothing was written. Ask again.` : error.message }
+        }
+        throw error
+      }
     }
     return {
       ok: true,

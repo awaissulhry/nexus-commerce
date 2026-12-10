@@ -35,6 +35,7 @@ import {
 import { listCycleCounts, readCycleCount } from '../services/stock/stock-read.service.js'
 import { listSuppliers, readSupplier } from '../services/supply/supplier.service.js'
 import { listPurchaseOrders, readPurchaseOrder, readPurchaseOrderMatch } from '../services/supply/purchase-order.service.js'
+import { InboundEditError, updateExpectedQuantity, updateInboundDetails, type InboundEditCode } from '../services/supply/inbound-edit.js'
 import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, setInboundCosts, type InboundCostsInput } from '../services/supply/inbound-shipment.service.js'
 import { withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../services/supply/supplier.service.js'
@@ -265,6 +266,9 @@ import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.j
  * Without a session (coarse API key) it is undefined and the service uses its own system label.
  */
 const DISCREPANCY_STATUSES: string[] = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
+
+/** Inbound A5 — the HTTP status of an edit refusal. */
+const inboundEditStatus = (code: InboundEditCode) => (code === 'NOT_FOUND' ? 404 : code === 'BAD_INPUT' ? 400 : 409)
 
 function sessionActor(request: { authUser?: { id?: string } | null }): string | undefined {
   return request.authUser?.id || undefined
@@ -3658,6 +3662,41 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // H.2 — explicit state machine transition. Auto-transitions still
   // happen on receive + discrepancy resolution; this endpoint is for
   // operator-driven moves (DRAFT→SUBMITTED, SUBMITTED→IN_TRANSIT, etc.).
+  // Inbound A5 (N1) — edit a shipment's details after create. Body { expectedVersion, reference?, asnNumber?,
+  // carrierCode?, trackingNumber?, trackingUrl?, expectedAt?, notes? } (empty text clears). 409 + code: VERSION_MOVED,
+  // NOT_EDITABLE (closed, cancelled, in the bin). One history row and one live event.
+  fastify.patch('/fulfillment/inbound/:id', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const body = (request.body ?? {}) as Record<string, unknown>
+    const expectedVersion = Number(body.expectedVersion)
+    if (!Number.isInteger(expectedVersion)) return reply.code(400).send({ error: 'expectedVersion (the version the screen showed) is required' })
+    const { expectedVersion: _v, ...changes } = body
+    try {
+      return await updateInboundDetails({ shipmentId: id, expectedVersion, changes, actor: sessionActor(request), source: 'page' })
+    } catch (error: any) {
+      if (error instanceof InboundEditError) return reply.code(inboundEditStatus(error.code)).send({ error: error.message, code: error.code, ...(error.detail ?? {}) })
+      fastify.log.error({ err: error }, '[inbound/:id PATCH] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // Inbound A5 (N2) — a line's expected quantity. Body { expectedVersion, quantityExpected }. 409 + code: BELOW_RECEIVED,
+  // OVER_PO (more than the PO line still has open), VERSION_MOVED, NOT_EDITABLE.
+  fastify.patch('/fulfillment/inbound/:id/items/:itemId', async (request, reply) => {
+    const { id, itemId } = request.params as { id: string; itemId: string }
+    const body = (request.body ?? {}) as { expectedVersion?: unknown; quantityExpected?: unknown }
+    const expectedVersion = Number(body.expectedVersion)
+    if (!Number.isInteger(expectedVersion)) return reply.code(400).send({ error: 'expectedVersion (the version the screen showed) is required' })
+    if (typeof body.quantityExpected !== 'number') return reply.code(400).send({ error: 'quantityExpected must be a number' })
+    try {
+      return await updateExpectedQuantity({ shipmentId: id, itemId, expectedVersion, quantityExpected: body.quantityExpected, actor: sessionActor(request) })
+    } catch (error: any) {
+      if (error instanceof InboundEditError) return reply.code(inboundEditStatus(error.code)).send({ error: error.message, code: error.code, ...(error.detail ?? {}) })
+      fastify.log.error({ err: error }, '[inbound/:id/items/:itemId PATCH] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
   fastify.post('/fulfillment/inbound/:id/transition', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
