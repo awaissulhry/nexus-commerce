@@ -32,6 +32,32 @@ async function requireLocation(locationId: string): Promise<void> {
   if (!(await prisma.stockLocation.findUnique({ where: { id: locationId }, select: { id: true } }))) throw noLocation()
 }
 
+/**
+ * A bin is a shelf in one of the business's own warehouses: a WAREHOUSE location that is not a copy of another
+ * business's warehouse (shared stock). FBA, Shopify and channel-reserved locations count another system's units.
+ */
+async function requireOwnWarehouse(locationId: string): Promise<void> {
+  const location = await prisma.stockLocation.findUnique({
+    where: { id: locationId },
+    select: { type: true, warehouse: { select: { sharedFromLocationId: true } } },
+  })
+  if (!location) throw noLocation()
+  if (location.type !== 'WAREHOUSE' || location.warehouse?.sharedFromLocationId) {
+    throw new LocationWriteError(409, 'Bins are made only in your own warehouses.', 'BIN_LOCATION_NOT_OWN_WAREHOUSE')
+  }
+}
+
+/** A bin's capacity: empty (null) or a whole number of units from 0 up. */
+function checkCapacity(capacity: unknown): void {
+  if (capacity === undefined || capacity === null) return
+  if (!Number.isInteger(capacity) || (capacity as number) < 0) {
+    throw new LocationWriteError(400, 'The capacity must be empty or a whole number from 0 up.', 'INVALID_FIELD')
+  }
+}
+
+/** Who moved units between bins when no one is signed in (a coarse API key): the route never takes a name from the body. */
+export const BIN_MOVE_SYSTEM_ACTOR = 'bin-move'
+
 async function requireBin(id: string) {
   const bin = await prisma.stockBin.findUnique({ where: { id } })
   if (!bin) throw noBin()
@@ -50,7 +76,8 @@ export async function createBin(args: {
 }) {
   const code = typeof args.code === 'string' ? args.code.trim() : ''
   if (!args.locationId || !code) throw new LocationWriteError(400, 'A bin needs a location and a code.', 'MISSING_FIELDS')
-  await requireLocation(args.locationId)
+  checkCapacity(args.capacity)
+  await requireOwnWarehouse(args.locationId)
   const taken = () => new LocationWriteError(409, `Bin code ${code} already exists in this location.`, 'BIN_CODE_TAKEN')
   if (await prisma.stockBin.findUnique({ where: { locationId_code: workspaceKey({ locationId: args.locationId, code }) }, select: { id: true } })) throw taken()
   try {
@@ -81,6 +108,7 @@ export async function updateBin(id: string, patch: {
   if (patch.isActive !== undefined && patch.isActive !== true) {
     throw new LocationWriteError(400, 'A bin is switched off with POST /stock/bins/:id/deactivate.', 'USE_DEACTIVATE')
   }
+  checkCapacity(patch.capacity)
   await requireBin(id)
   return prisma.stockBin.update({
     where: { id },
@@ -263,7 +291,7 @@ export async function moveStockBetweenBins(args: {
         reason: 'TRANSFER_OUT', // bin transfer reuses TRANSFER_OUT for now
         referenceType: 'BinTransfer',
         notes: args.notes ?? `Bin transfer ${fromBin.code} → ${toBin.code} (${args.quantity}u)`,
-        actor: args.actor ?? null,
+        actor: args.actor || BIN_MOVE_SYSTEM_ACTOR,
         binId: args.toBinId,
       },
     })

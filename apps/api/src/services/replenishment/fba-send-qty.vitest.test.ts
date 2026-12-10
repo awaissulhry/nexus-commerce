@@ -1,0 +1,170 @@
+/**
+ * R-14 FBA send quantity — the reader on a fake client. The database client is a plain object handed in; the reused
+ * reads (resolveAtp, openPlanUnits, the draft-lines reader, marked shipped, sealed cases, Amazon's restock rows) are
+ * fakes through the `deps` door. The maths itself is @nexus/shared/fba-send-qty's (tested there). What this proves:
+ * each number comes from the right source and is joined to the right SKU, the pool's markets scope the speed and the
+ * drafts, the From's drafts come off W, settings come from BrandSettings or the defaults, and nothing is written.
+ */
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../db.js', () => ({ default: {} }))
+
+import { FBA_SEND_DEFAULTS } from '@nexus/shared/fba-send-qty'
+import { computeFbaSendQty, FbaSendQtyError, type FbaSendQtyDeps } from './fba-send-qty.service.js'
+
+const NOW = new Date('2026-12-10T10:00:00Z')
+const DE = 'A1PA6795UKMFR9'
+const IT = 'APJ6JRA9NG5V4'
+
+type Over = { brand?: Record<string, unknown> | null; listings?: Array<{ productId: string; marketplace: string; fulfillmentMethod: string | null }>; fbaPools?: Array<{ id: string; code: string; servesMarketplaces: string[] }> }
+
+function setup(over: Over = {}) {
+  const writes: string[] = []
+  const write = (name: string) => vi.fn(async () => { writes.push(name); throw new Error(`write ${name}`) })
+  const products = [
+    { id: 'p-vest', sku: 'AIREON-VEST-YEL-L', name: 'AIREON Hi-Vis Vest', totalStock: 0, fulfillmentMethod: 'FBA', fulfillmentChannel: null },
+    { id: 'p-helm', sku: 'XAVIA-HLM-WHT-S', name: 'XAVIA Carbon Helmet', totalStock: 0, fulfillmentMethod: 'FBA', fulfillmentChannel: null },
+  ]
+  const groupBy = vi.fn(async () => [
+    // vest: 5.4 a day on Amazon in the pool (IT + DE = 162 units / 30 d); 3 on eBay; 99 on Amazon UK (another pool).
+    { sku: 'AIREON-VEST-YEL-L', channel: 'AMAZON', marketplace: 'IT', _sum: { unitsSold: 100 } },
+    { sku: 'AIREON-VEST-YEL-L', channel: 'AMAZON', marketplace: 'DE', _sum: { unitsSold: 62 } },
+    { sku: 'AIREON-VEST-YEL-L', channel: 'AMAZON', marketplace: 'UK', _sum: { unitsSold: 99 } },
+    { sku: 'AIREON-VEST-YEL-L', channel: 'EBAY', marketplace: 'IT', _sum: { unitsSold: 30 } },
+    { sku: 'XAVIA-HLM-WHT-S', channel: 'AMAZON', marketplace: 'IT', _sum: { unitsSold: 81 } },
+  ])
+  const db = {
+    brandSettings: { findFirst: vi.fn(async () => (over.brand === undefined ? null : over.brand)), update: write('brandSettings') },
+    stockLocation: {
+      findFirst: vi.fn(async ({ where }: { where: { code: string } }) => (where.code === 'IT-MAIN' ? { id: 'loc-it', code: 'IT-MAIN' } : null)),
+      findMany: vi.fn(async () => over.fbaPools ?? [{ id: 'loc-fba', code: 'AMAZON-EU-FBA', servesMarketplaces: ['IT', 'DE', 'FR', 'ES', 'NL'] }]),
+    },
+    product: { findMany: vi.fn(async () => products), update: write('product') },
+    dailySalesAggregate: { groupBy },
+    channelListing: { findMany: vi.fn(async () => over.listings ?? []) },
+    stockLevel: {
+      findMany: vi.fn(async () => [
+        { id: 'lvl-vest', productId: 'p-vest', quantity: 75, reserved: 0 },
+        { id: 'lvl-helm', productId: 'p-helm', quantity: 40, reserved: 0 },
+      ]),
+      update: write('stockLevel'),
+    },
+  }
+  const atpRow = (productId: string, sku: string, fba: number, it: number, fbaInbound: number, fbaInboundStale: boolean) => ({
+    productId, sku, fbaInbound, fbaInboundStale,
+    byLocation: [
+      { locationId: 'loc-fba', locationType: 'AMAZON_FBA', available: fba, quantity: fba, reserved: 0 },
+      { locationId: 'loc-it', locationType: 'WAREHOUSE', available: it, quantity: it, reserved: 0 },
+    ],
+  })
+  const deps = {
+    resolveAtp: vi.fn(async () => new Map([
+      ['p-vest', atpRow('p-vest', 'AIREON-VEST-YEL-L', 124, 75, 20, false)],
+      ['p-helm', atpRow('p-helm', 'XAVIA-HLM-WHT-S', 101, 40, 0, true)],
+    ])),
+    openPlanUnits: vi.fn(async () => new Map([['p-vest', 0]])),
+    openDraftLineUnits: vi.fn(async () => new Map([['p-vest', [
+      { planId: 'd-it', sourceLocationId: 'loc-it', marketplaceId: IT, units: 12 },
+      { planId: 'd-de-other-wh', sourceLocationId: 'loc-other', marketplaceId: DE, units: 5 },
+      { planId: 'd-uk', sourceLocationId: 'loc-it', marketplaceId: 'A1F83G8C2ARO7P', units: 7 },
+    ]]])),
+    markedShippedUnits: vi.fn(async () => new Map([['p-vest', 24]])),
+    sealedByLevel: vi.fn(async () => new Map([['lvl-vest', [{ unitsPerCase: 10, cases: 5 }]], ['lvl-helm', []]])),
+    loadLatestRowsForCohort: vi.fn(async () => new Map([[`AIREON-VEST-YEL-L:${DE}`, { sku: 'AIREON-VEST-YEL-L', marketplace: DE, recommendedReplenishmentQty: 60, daysOfSupply: 20, asOf: new Date('2026-12-08T00:00:00Z') }]])),
+    defaultStockLocation: vi.fn(async () => ({ id: 'loc-it', code: 'IT-MAIN' })),
+  }
+  return { db, deps: deps as unknown as FbaSendQtyDeps, writes, groupBy, rawDeps: deps }
+}
+
+describe('computeFbaSendQty — the reader', () => {
+  it('AIREON-VEST-YEL-L: pool numbers, in transit the bigger of Amazon and marked shipped, cover 27 d, R08 columns', async () => {
+    const { db, deps, writes } = setup()
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', market: 'de', now: NOW }, db as never, deps)
+    expect(answer.from).toEqual({ id: 'loc-it', code: 'IT-MAIN' })
+    expect(answer.market).toBe('DE')
+    expect(answer.pool).toEqual({ locationId: 'loc-fba', code: 'AMAZON-EU-FBA', markets: ['IT', 'DE', 'FR', 'ES', 'NL'] })
+    expect(answer.settingsSource).toBe('DEFAULTS')
+    expect(answer.settings).toEqual(FBA_SEND_DEFAULTS)
+    expect(answer.speedWindowDays).toBe(30)
+
+    const vest = answer.rows.find((r) => r.sku === 'AIREON-VEST-YEL-L')!
+    expect(vest.fbaAvailable).toBe(124)
+    expect(vest.amazonInTransit).toBe(20)
+    expect(vest.markedShipped).toBe(24)
+    expect(vest.fbaInTransit).toBe(24) // max(20, 24), never 44
+    expect(vest.speed).toBeCloseTo(5.4, 10) // (100 + 62) / 30; UK is another pool, eBay is not Amazon
+    expect(vest.fbaCover).toBe(27)
+    // Drafts to the pool's markets: 12 (IT) + 5 (DE, another warehouse); the UK draft is another pool.
+    expect(vest.inDrafts).toBe(17)
+    expect(vest.inOpenPlansOrDrafts).toBe(17)
+    // Drafts FROM IT-MAIN, any market: 12 + 7. Keep-back: eBay 1 a day × 14 = 14. W = 75 − 19 − 14 = 42.
+    expect(vest.inOpenDraftsFromHere).toBe(19)
+    expect(vest.ownChannelsPerDay).toBeCloseTo(1, 10)
+    expect(vest.keepBack).toBe(14)
+    expect(vest.warehouseFree).toBe(42)
+    expect(vest.need).toBe(276 - 124 - 24 - 17)
+    expect(vest.ours).toEqual({ cases: [{ unitsPerCase: 10, cases: 4 }], looseUnits: 2, units: 42 })
+    expect(vest.sendQty).toBe(42)
+    expect(vest.limitedBy).toBe('WAREHOUSE')
+    expect(vest.amazonSays).toEqual({ qty: 60, market: 'DE', daysOfSupply: 20, asOf: '2026-12-08T00:00:00.000Z' })
+    expect(vest.fromAvailable).toBe(75)
+    expect(vest.fromFreeSealed).toEqual([{ unitsPerCase: 10, cases: 5 }])
+    expect(writes).toEqual([])
+  })
+
+  it('stale Amazon inbound skips the SKU with a reason; no restock row → Amazon says null', async () => {
+    const { db, deps } = setup()
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', market: 'DE', now: NOW }, db as never, deps)
+    const helm = answer.rows.find((r) => r.sku === 'XAVIA-HLM-WHT-S')!
+    expect(helm.fbaCover).toBe(37) // 101 / 2.7
+    expect(helm.skip?.code).toBe('INBOUND_STALE')
+    expect(helm.ours).toBeNull()
+    expect(helm.sendQty).toBeNull()
+    expect(helm.amazonSays).toBeNull()
+  })
+
+  it('reads the speed window from the suggestions (30 d before now) and asks Amazon says for the picked market only', async () => {
+    const { db, deps, groupBy, rawDeps } = setup()
+    await computeFbaSendQty({ from: 'IT-MAIN', market: 'DE', now: NOW }, db as never, deps)
+    const where = (groupBy.mock.calls[0] as unknown as [{ where: { day: { gte: Date } } }])[0].where
+    expect(where.day.gte.toISOString()).toBe('2026-11-10T10:00:00.000Z')
+    expect(rawDeps.loadLatestRowsForCohort).toHaveBeenCalledWith({ skus: ['AIREON-VEST-YEL-L', 'XAVIA-HLM-WHT-S'], marketplaceIds: [DE] })
+  })
+
+  it('a product listed FBA and FBM on Amazon in the pool is flagged; an FBM listing in another pool is not', async () => {
+    const { db, deps } = setup({
+      listings: [
+        { productId: 'p-vest', marketplace: 'IT', fulfillmentMethod: 'FBA' },
+        { productId: 'p-vest', marketplace: 'DE', fulfillmentMethod: 'FBM' },
+        { productId: 'p-helm', marketplace: 'IT', fulfillmentMethod: null },
+        { productId: 'p-helm', marketplace: 'UK', fulfillmentMethod: 'FBM' },
+      ],
+    })
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)
+    expect(answer.rows.find((r) => r.productId === 'p-vest')!.flags.map((f) => f.code)).toEqual(['SOLD_FBA_AND_FBM'])
+    expect(answer.rows.find((r) => r.productId === 'p-helm')!.flags).toEqual([])
+  })
+
+  it('settings come from BrandSettings (case only) and change the send quantity', async () => {
+    const { db, deps } = setup({ brand: { fbaDaysToAmazon: 9, fbaSafetyDays: 7, fbaTargetCoverDays: 35, fbaKeepBackDays: 0, fbaRounding: 'UP', fbaPackMode: 'CASE_ONLY' } })
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', market: 'IT', now: NOW }, db as never, deps)
+    expect(answer.settingsSource).toBe('BUSINESS')
+    const vest = answer.rows.find((r) => r.productId === 'p-vest')!
+    expect(vest.warehouseFree).toBe(75 - 19)
+    expect(vest.ours).toEqual({ cases: [{ unitsPerCase: 10, cases: 5 }], looseUnits: 0, units: 50 })
+    expect(vest.limitedBy).toBe('WAREHOUSE')
+  })
+
+  it('default From when none is named; refusals in words', async () => {
+    const { db, deps, rawDeps } = setup()
+    const answer = await computeFbaSendQty({ now: NOW }, db as never, deps)
+    expect(answer.from.code).toBe('IT-MAIN')
+    expect(answer.market).toBe('IT')
+    expect(rawDeps.defaultStockLocation).toHaveBeenCalled()
+
+    await expect(computeFbaSendQty({ from: 'NOPE', now: NOW }, db as never, deps)).rejects.toMatchObject({ code: 'UNKNOWN_FROM', status: 404 })
+    await expect(computeFbaSendQty({ market: 'Germany', now: NOW }, db as never, deps)).rejects.toBeInstanceOf(FbaSendQtyError)
+    const none = setup({ fbaPools: [] })
+    await expect(computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, none.db as never, none.deps)).rejects.toMatchObject({ code: 'NO_FBA_POOL' })
+  })
+})

@@ -136,6 +136,7 @@ import {
   setPreferredSupplier,
 } from '../services/supplier-comparison.service.js'
 import { amazonMarketplaceId } from '../services/categories/marketplace-ids.js'
+import { computeFbaSendQty, FbaSendQtyError } from '../services/replenishment/fba-send-qty.service.js'
 import {
   runAutoPoSweep,
   getAutoPoStatus,
@@ -251,7 +252,7 @@ import { renderInboundDiscrepancyPdf } from '../services/inbound-discrepancy-pdf
 import { isSharedStockAddress, OWN_WAREHOUSES, SHARED_ADDRESS_REFUSED } from '../services/stock-pool/shared-warehouses.js'
 import { computeReplenishmentSuggestions, isCanonicalSuggestionParams } from '../services/replenishment/suggestions.service.js'
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../services/stock-pool/pool-demand.js'
-import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
+import { assertRequestPermission, requestUserId, sessionActor } from '../lib/auth/request-permission.js'
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
@@ -262,18 +263,10 @@ import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename
 import { shipToCountryOf, shipToOf } from '../services/orders/ship-to.js'
 import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.js'
 
-/**
- * Who did an Inbound action: always the signed-in user, never a name the caller sends in the body.
- * Without a session (coarse API key) it is undefined and the service uses its own system label.
- */
 const DISCREPANCY_STATUSES: string[] = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
 
 /** Inbound A5 — the HTTP status of an edit refusal. */
 const inboundEditStatus = (code: InboundEditCode) => (code === 'NOT_FOUND' ? 404 : code === 'BAD_INPUT' ? 400 : 409)
-
-function sessionActor(request: { authUser?: { id?: string } | null }): string | undefined {
-  return request.authUser?.id || undefined
-}
 
 // ─────────────────────────────────────────────────────────────────────
 // FULFILLMENT B.3–B.9 — full domain API surface
@@ -11801,6 +11794,21 @@ Return ONLY valid JSON, no prose:
       }
     } catch (err: any) {
       fastify.log.error({ err }, '[fba-restock:by-sku] failed')
+      return reply.code(500).send({ error: err?.message ?? String(err) })
+    }
+  })
+
+  // ─── R-14 — our own FBA send quantity (R08 "Send to FBA") ─────────
+  // Read only. ?from=<warehouse code> (default warehouse when absent) &market=<Amazon code, IT default>.
+  // Rows carry R08's columns: FBA available · FBA in transit · In open plans / drafts · Amazon says · Ours ·
+  // FBA cover · Send qty, plus skip reasons, flags and the steps. Outbound's FBA automation calls the same service.
+  fastify.get('/fulfillment/replenishment/fba', async (request, reply) => {
+    try {
+      const q = (request.query ?? {}) as { from?: string; market?: string }
+      return await computeFbaSendQty({ from: q.from ?? null, market: q.market ?? null })
+    } catch (err: any) {
+      if (err instanceof FbaSendQtyError) return reply.code(err.status).send({ error: err.message, code: err.code })
+      fastify.log.error({ err }, '[replenishment:fba] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
   })

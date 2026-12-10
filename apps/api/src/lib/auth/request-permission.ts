@@ -12,6 +12,14 @@ export function requestUserId(request: FastifyRequest): string {
   return request.authUser.id
 }
 
+/**
+ * Who did an action (Inbound, bin moves): always the signed-in user, never a name the caller sends in the body.
+ * Without a session (coarse API key) it is undefined and the service uses its own system label.
+ */
+export function sessionActor(request: { authUser?: { id?: string } | null }): string | undefined {
+  return request.authUser?.id || undefined
+}
+
 /** Explicit route guards enforce in shadow mode too. Coarse API keys have no session actor. */
 export async function assertRequestPermission(request: FastifyRequest, permission: string): Promise<void> {
   await ensureLoaded(request)

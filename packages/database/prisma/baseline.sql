@@ -3179,6 +3179,12 @@ CREATE TABLE "BrandSettings" (
     "poApprovalApproverEmail" TEXT,
     "cashOnHandCents" INTEGER,
     "userManualUrls" JSONB,
+    "fbaDaysToAmazon" INTEGER NOT NULL DEFAULT 9,
+    "fbaSafetyDays" INTEGER NOT NULL DEFAULT 7,
+    "fbaTargetCoverDays" INTEGER NOT NULL DEFAULT 35,
+    "fbaKeepBackDays" INTEGER NOT NULL DEFAULT 14,
+    "fbaRounding" TEXT NOT NULL DEFAULT 'UP',
+    "fbaPackMode" TEXT NOT NULL DEFAULT 'CASE_AND_LOOSE',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
