@@ -301,14 +301,33 @@ export function shapeGroups(answer: PickListAnswer | null, warehouseId: string):
 
 /**
  * The groups are frozen when the dialog opens (or the warehouse changes): a later read never adds a shipment nobody saw,
- * and drops one that left the list (or joined a batch) — said by `leftWords` in the dialog.
+ * and drops one that left the list (or joined a batch) — said by `leftWords` in the dialog. A group whose Create was
+ * not sure (`hold`) keeps its exact list: a press must resend the same body with the same key.
  */
-export function keepShapes(frozen: ShapeGroups, now: ShapeGroups): { groups: ShapeGroups; left: number } | null {
+export function keepShapes(frozen: ShapeGroups, now: ShapeGroups, hold: Partial<Record<ShapeId, boolean>> = {}): { groups: ShapeGroups; left: number } | null {
   const free = new Set([...now.single, ...now.multi].map((s) => s.shipmentId))
-  const single = frozen.single.filter((s) => free.has(s.shipmentId))
-  const multi = frozen.multi.filter((s) => free.has(s.shipmentId))
+  const single = hold.single ? frozen.single : frozen.single.filter((s) => free.has(s.shipmentId))
+  const multi = hold.multi ? frozen.multi : frozen.multi.filter((s) => free.has(s.shipmentId))
   const left = frozen.single.length + frozen.multi.length - single.length - multi.length
   return left === 0 ? null : { groups: { single, multi }, left }
+}
+
+/** Create stays held with these words after a not-sure Create, until the page's read lands. */
+export const SHAPES_REREAD_WORDS = 'Reading the batches again…'
+
+/**
+ * After a not-sure Create, the re-read decides: every shipment of the frozen group now in ONE batch → it was made (the
+ * group is done). Anything else → a press resends the same body with the same key (the API replays a made batch, or
+ * makes it, or refuses — never a second batch).
+ */
+export function frozenShapeOutcome(
+  list: readonly ShapeShipment[], answer: PickListAnswer | null, warehouseId: string,
+): { kind: 'made'; batch: { id: string; code: string } } | { kind: 'send-again' } {
+  const shipments = answer?.warehouses.find((w) => w.warehouseId === warehouseId)?.shipments ?? []
+  const batches = list.map((x) => shipments.find((s) => s.shipmentId === x.shipmentId)?.pickBatch ?? null)
+  const first = batches[0]
+  if (list.length > 0 && first && batches.every((b) => b?.id === first.id)) return { kind: 'made', batch: { id: first.id, code: first.code } }
+  return { kind: 'send-again' }
 }
 
 export const SHAPE_DEFS: readonly { id: ShapeId; title: string; mode: 'PILE' | 'ORDER'; hint: string }[] = [
@@ -333,13 +352,14 @@ export const BUY_LABELS_LATER = 'Coming later: one label purchase and one PDF fo
 export function shapeView(
   groups: ShapeGroups,
   on: Readonly<Record<ShapeId, boolean>>,
-  opts: { canCreate: boolean; busy: boolean; warehouseGone?: boolean; noWarehouse?: boolean },
+  opts: { canCreate: boolean; busy: boolean; warehouseGone?: boolean; noWarehouse?: boolean; rereading?: boolean },
 ): ShapeView {
   const make = (['single', 'multi'] as const).filter((id) => on[id] && groups[id].length > 0)
   return {
     make,
     createLabel: make.length > 0 ? `Create ${plural(make.length, 'batch', 'batches')}` : 'Create batches',
     createHeld: !opts.canCreate ? needsPermission('Adjust inventory', 'create a pick batch')
+      : opts.rereading ? SHAPES_REREAD_WORDS
       : opts.noWarehouse ? 'Choose a warehouse'
       : opts.warehouseGone ? WAREHOUSE_GONE_HELD
       : make.length === 0 ? 'Tick at least one group'

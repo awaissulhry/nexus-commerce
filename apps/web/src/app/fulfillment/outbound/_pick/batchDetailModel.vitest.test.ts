@@ -9,7 +9,7 @@ import {
 import type { PickBatchRow } from './batchModel'
 import { liveTicks, lineStamp, type PickListAnswer, type PickShipment } from './pickModel'
 import {
-  REREAD_WORDS, batchIntent, modeChoice, modeNote, releaseAfter, shapeKeyName, shapeStartWarehouse,
+  REREAD_WORDS, SHAPES_REREAD_WORDS, batchIntent, frozenShapeOutcome, modeChoice, modeNote, releaseAfter, shapeKeyName, shapeStartWarehouse,
 } from './batchDetailModel'
 
 function ship(id: string, orderRef: string, items: Array<[sku: string, qty: number, bin: string | null]>, extra: Partial<PickShipment> = {}): PickShipment {
@@ -275,5 +275,32 @@ describe('6 · the subtitle says when To pick was read only up to its 500 cap', 
     expect(shapeSubtitle({ id: 'w', label: 'IT-MAIN' }, false)).toBe('The free shipments on To pick (IT-MAIN), split by how many lines they have.')
     expect(shapeSubtitle({ id: 'w', label: 'IT-MAIN' }, true))
       .toBe('The free shipments on To pick (IT-MAIN), split by how many lines they have. To pick was read up to its 500 oldest shipments: newer ones are not in these groups.')
+  })
+})
+
+describe('3b · a group whose Create was not sure is frozen until the batches are read again', () => {
+  const one = (id: string) => ({ shipmentId: id, orderRef: id, words: 'x', units: 1 })
+  const toPickWith = (rows: Array<[id: string, batch: { id: string; code: string } | null]>) => ({
+    warehouses: [{ warehouseId: 'w1', shipments: rows.map(([id, b]) => ({ ...ship(id, id, [['SKU', 1, 'A-1']]), pickBatch: b })) }],
+  }) as unknown as PickListAnswer
+
+  it('keepShapes leaves a frozen group exactly as it was sent', () => {
+    const frozen = { single: [one('s1'), one('s2')], multi: [one('m1')] }
+    const now = { single: [one('s1')], multi: [] }
+    expect(keepShapes(frozen, now, { single: true })).toEqual({ groups: { single: [one('s1'), one('s2')], multi: [] }, left: 1 })
+    expect(keepShapes(frozen, { single: [], multi: [] }, { single: true, multi: true })).toBeNull()
+  })
+  it('Create is held while the batches are read again', () => {
+    const g = { single: [one('s1')], multi: [] }
+    expect(shapeView(g, { single: true, multi: true }, { canCreate: true, busy: false, rereading: true }).createHeld).toBe(SHAPES_REREAD_WORDS)
+    expect(SHAPES_REREAD_WORDS).toBe('Reading the batches again…')
+  })
+  it('the re-read says the batch was made when every frozen shipment is in one batch now; else a press resends', () => {
+    const list = [one('s1'), one('s2')]
+    const b = { id: 'b9', code: 'PL-0950' }
+    expect(frozenShapeOutcome(list, toPickWith([['s1', b], ['s2', b]]), 'w1')).toEqual({ kind: 'made', batch: b })
+    expect(frozenShapeOutcome(list, toPickWith([['s1', null], ['s2', null]]), 'w1')).toEqual({ kind: 'send-again' })
+    expect(frozenShapeOutcome(list, toPickWith([['s1', b], ['s2', null]]), 'w1')).toEqual({ kind: 'send-again' })
+    expect(frozenShapeOutcome(list, toPickWith([['s1', b], ['s2', { id: 'b8', code: 'PL-0949' }]]), 'w1')).toEqual({ kind: 'send-again' })
   })
 })
