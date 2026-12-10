@@ -233,3 +233,39 @@ describe('POST /api/orders/:id/notes (keyed; the author is the signed-in person)
     expect(await inside(() => database.client.orderNote.count({ where: { orderId: 't-same-1' } }))).toBe(2)
   })
 })
+
+describe('POST /api/orders/:id/notes by an API key or by nobody', () => {
+  const build = async (who: 'key' | 'nobody') => {
+    const app = Fastify()
+    app.addHook('onRequest', (request, _reply, done) => {
+      if (who === 'key') (request as any).apiKey = { id: 'test-key-1', label: 'test integration', scopes: [] }
+      withWorkspace(business, done)
+    })
+    const { registerCommandIdempotency } = await import('../../lib/command-idempotency.js')
+    registerCommandIdempotency(app)
+    const { ordersRoutes } = await import('../../routes/orders.routes.js')
+    await app.register(ordersRoutes)
+    await app.ready()
+    return app
+  }
+
+  it('an API-key caller adds the note with no author (the screen shows "Nexus"); the body cannot name one', async () => {
+    const app = await build('key')
+    try {
+      const res = await app.inject({ method: 'POST', url: '/api/orders/t-same-1/notes', headers: { 'idempotency-key': 'test-note-key-api-1' }, payload: { body: 'From the integration', authorUserId: 'test-u-packer', authorEmail: 'not-me@example.test' } })
+      expect(res.statusCode, res.body).toBe(200)
+      expect(res.json()).toMatchObject({ body: 'From the integration', authorUserId: null, authorEmail: null })
+    } finally { await app.close() }
+  }, 180_000)
+
+  it('no signed-in user and no API key → 403 forbidden, no note', async () => {
+    const app = await build('nobody')
+    try {
+      const before = await inside(() => database.client.orderNote.count({ where: { orderId: 't-same-1' } }))
+      const res = await app.inject({ method: 'POST', url: '/api/orders/t-same-1/notes', headers: { 'idempotency-key': 'test-note-key-none-1' }, payload: { body: 'Nobody' } })
+      expect(res.statusCode).toBe(403)
+      expect(res.json()).toMatchObject({ code: 'forbidden' })
+      expect(await inside(() => database.client.orderNote.count({ where: { orderId: 't-same-1' } }))).toBe(before)
+    } finally { await app.close() }
+  }, 180_000)
+})
