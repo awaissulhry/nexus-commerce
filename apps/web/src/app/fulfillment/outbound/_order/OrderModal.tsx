@@ -33,6 +33,8 @@ import {
 } from './orderModalModel'
 import { refusalBanner, type RefusalBody } from './refusals'
 import { ParcelsTab, useParcels, type Flash, type ParcelOrder } from './ParcelsTab'
+import { OverviewTab } from './OverviewTab'
+import type { OverviewOrder } from './overviewModel'
 import { moneyButtonHeld } from '../_ui/moneyButtonWords'
 import styles from './orderModal.module.css'
 
@@ -294,8 +296,11 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
       {tab === 'parcels' && data ? (
         <ParcelsTab order={data as ParcelOrder} channel={channelName ?? data.channel} ctl={parcelsCtl} run={run} busy={busy}
           onCreate={createShipment} createHeld={state?.primary?.kind === 'create' ? state.primary.held ?? null : 'The order already has a shipment'} />
+      ) : tab === 'overview' && data && state ? (
+        <OverviewTab order={data as unknown as OverviewOrder & { status: string }} channel={channelName ?? data.channel}
+          state={{ word: state.word, tone: state.tone }} shipByTag={shipBy} run={run} busy={busy} />
       ) : (
-        // TODO(ov2/order-overview, ov2/order-customs-activity): the other tab bodies.
+        // TODO(ov2/order-customs-activity): the Customs and Activity bodies.
         <p className={styles.note}>This part of the order is being rebuilt. Open the order in Orders meanwhile.</p>
       )}
     </>

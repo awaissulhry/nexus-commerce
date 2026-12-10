@@ -23,6 +23,8 @@
 .line { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--nds-border-subtle); }
 .line:last-child { border-bottom: 0; }
 .actions { margin-top: 14px; }
+.tagRow { margin-top: 6px; }
+.block { display: block; }
 .noteGap { margin-top: 8px; }
 .rates { display: flex; flex-direction: column; gap: 8px; }
 .rate { align-items: center; }
