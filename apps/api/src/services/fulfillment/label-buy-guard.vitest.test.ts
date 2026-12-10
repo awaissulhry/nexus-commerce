@@ -320,6 +320,40 @@ describe('Idempotency-Key: a resend never buys twice', () => {
     expect(carrier.parcels).toHaveLength(1)
   })
 
+  it('money moved (LABEL_BOUGHT_STATE_CHANGED): the same key resent replays that 409, never buys again', async () => {
+    const id = await shipment('SENDCLOUD')
+    carrier.during = meanwhile(id, { labelAttemptId: null, labelAttemptAt: null })
+    const first = await buy(id, sendcloudPick(), 'test-key-moved-1')
+    expect(first.status).toBe(409)
+    expect(first.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED' })
+    carrier.during = null
+    const second = await buy(id, sendcloudPick(), 'test-key-moved-1')
+    expect(second).toEqual(first)
+    expect(carrier.parcels).toHaveLength(1)
+  })
+
+  it('money moved (VOIDED_STATE_CHANGED): the same key resent replays that 409, never voids again', async () => {
+    const id = await shipment('SENDCLOUD', { status: 'LABEL_PRINTED', sendcloudParcelId: '6666', carrierShipmentId: '6666', labelUrl: 'https://label.example.test/6666.pdf' })
+    carrier.during = meanwhile(id, { status: 'SHIPPED' })
+    const first = await post(`/fulfillment/shipments/${id}/void-label`, {}, 'test-key-voided-1')
+    expect(first.body).toMatchObject({ code: 'VOIDED_STATE_CHANGED' })
+    carrier.during = null
+    await inside(() => database.client.shipment.updateMany({ where: { id }, data: { status: 'LABEL_PRINTED' } as never }))
+    const second = await post(`/fulfillment/shipments/${id}/void-label`, {}, 'test-key-voided-1')
+    expect(second).toEqual(first)
+    expect(carrier.voided).toEqual([6666])
+  })
+
+  it('a refusal where nothing happened still releases the key (a resend runs again)', async () => {
+    const id = await shipment('SENDCLOUD')
+    const first = await buy(id, sendcloudPick({ priceCents: 1000 }), 'test-key-refused-1')
+    expect(first.body).toMatchObject({ code: 'PRICE_CHANGED' })
+    carrier.methods[1].price = 10
+    const second = await buy(id, sendcloudPick({ priceCents: 1000 }), 'test-key-refused-1')
+    expect(second.status, JSON.stringify(second.body)).toBe(200)
+    expect(carrier.parcels).toHaveLength(1)
+  })
+
   it('split: the same key twice → one new parcel, the first answer replayed', async () => {
     const id = await shipment('SENDCLOUD')
     const items = await inside(() => database.client.shipmentItem.findMany({ where: { shipmentId: id } }))
