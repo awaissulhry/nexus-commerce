@@ -1,6 +1,7 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
+import { sessionActor } from '../lib/auth/request-permission.js'
 import { applyStockMovement, ProtectedLocationError } from '../services/stock-movement.service.js'
 import { readStockAsOf, StockQueryError } from '../services/stock/stock-as-of.service.js'
 import { exportStockMovements, listStockMovementsPage, MovementsExportTooLarge } from '../services/stock/stock-movement-query.service.js'
@@ -1895,11 +1896,12 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     },
   )
 
-  fastify.post<{ Body: { productId: string; variationId?: string | null; fromBinId: string; toBinId: string; quantity: number; actor?: string | null; notes?: string | null } }>(
+  // Who moved: the signed-in user (sessionActor, as Inbound); a body `actor` is ignored.
+  fastify.post<{ Body: { productId: string; variationId?: string | null; fromBinId: string; toBinId: string; quantity: number; notes?: string | null } }>(
     '/stock/bins/move',
     async (request, reply) => {
       try {
-        const result = await moveStockBetweenBins(request.body ?? ({} as never))
+        const result = await moveStockBetweenBins({ ...(request.body ?? ({} as never)), actor: sessionActor(request) })
         return result
       } catch (error: any) {
         if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())

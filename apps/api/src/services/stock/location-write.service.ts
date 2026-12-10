@@ -171,12 +171,13 @@ export async function updateStockLocation(id: string, input: UpdateLocationInput
 }
 
 /**
- * Soft-delete: isActive = false. A built-in location (the default warehouse, IT-MAIN, the FBA mirror) is refused, and
- * so is a location that still holds units.
+ * Soft-delete: isActive = false. A Shopify location is refused (its own tab switches it, as PATCH says), a built-in
+ * location (the default warehouse, IT-MAIN, the FBA mirror) is refused, and so is a location that still holds units.
  */
 export async function deactivateStockLocation(id: string, actor = 'stock-location'): Promise<void> {
   const loc = await prisma.stockLocation.findUnique({ where: { id } })
   if (!loc) throw new LocationWriteError(404, 'Location not found')
+  if (loc.type === 'SHOPIFY_LOCATION') throw new LocationWriteError(409, SHOPIFY_LOCATION_OWN_TAB, 'SHOPIFY_LOCATION_OWN_TAB')
   if (await isProtectedStockLocation(loc)) {
     throw new LocationWriteError(409, `Built-in location ${loc.code} cannot be deactivated here`)
   }

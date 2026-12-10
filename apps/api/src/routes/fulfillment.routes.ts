@@ -249,7 +249,7 @@ import { renderInboundDiscrepancyPdf } from '../services/inbound-discrepancy-pdf
 import { isSharedStockAddress, OWN_WAREHOUSES, SHARED_ADDRESS_REFUSED } from '../services/stock-pool/shared-warehouses.js'
 import { computeReplenishmentSuggestions, isCanonicalSuggestionParams } from '../services/replenishment/suggestions.service.js'
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../services/stock-pool/pool-demand.js'
-import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
+import { assertRequestPermission, requestUserId, sessionActor } from '../lib/auth/request-permission.js'
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
@@ -260,15 +260,7 @@ import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename
 import { shipToCountryOf, shipToOf } from '../services/orders/ship-to.js'
 import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.js'
 
-/**
- * Who did an Inbound action: always the signed-in user, never a name the caller sends in the body.
- * Without a session (coarse API key) it is undefined and the service uses its own system label.
- */
 const DISCREPANCY_STATUSES: string[] = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
-
-function sessionActor(request: { authUser?: { id?: string } | null }): string | undefined {
-  return request.authUser?.id || undefined
-}
 
 // ─────────────────────────────────────────────────────────────────────
 // FULFILLMENT B.3–B.9 — full domain API surface
