@@ -9,6 +9,7 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
+import { unknownOutcome } from '../_order/refusals'
 import { missingRequired, type ShipToForm } from './shipToModel'
 import styles from './shipTo.module.css'
 
@@ -24,11 +25,13 @@ const FIELDS: Array<{ key: keyof ShipToForm; label: string; required?: boolean; 
   { key: 'phone', label: 'Phone', hint: 'Couriers often need it for delivery.', autoComplete: 'tel' },
 ]
 
-export function ShipToModal({ orderId, initial, onClose, onSaved }: {
+export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
   orderId: string
   initial: ShipToForm
   onClose: () => void
   onSaved: (warnings: string[]) => void
+  /** The answer did not say whether the address was saved (no answer, 502-504, a 500 without a code): read the order again. */
+  onUnsure: () => void
 }) {
   const formId = useId()
   const [form, setForm] = useState<ShipToForm>(initial)
@@ -49,19 +52,20 @@ export function ShipToModal({ orderId, initial, onClose, onSaved }: {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(form),
       })
-      const out = await res.json().catch(() => ({}))
+      const out = await res.json().catch(() => null)
+      if (!res.ok && unknownOutcome(res.status, out)) { onUnsure(); return }
       if (!res.ok) {
-        const issues: Array<{ field: string; severity: string; message: string }> = out.issues ?? []
+        const issues: Array<{ field: string; severity: string; message: string }> = out?.issues ?? []
         const byField: Partial<Record<keyof ShipToForm, string>> = {}
         const map: Record<string, keyof ShipToForm> = { name: 'name', address: 'addressLine1', city: 'city', postalCode: 'postalCode', country: 'countryCode', phone: 'phone' }
         for (const issue of issues) if (issue.severity === 'error' && map[issue.field]) byField[map[issue.field]] = issue.message
         setFieldErrors(byField)
-        setError(out.error ?? 'The address could not be saved.')
+        setError(out?.error ?? 'The address was not saved.')
         return
       }
-      onSaved((out.warnings ?? []).map((w: { message: string }) => w.message))
+      onSaved((out?.warnings ?? []).map((w: { message: string }) => w.message))
     } catch {
-      setError('The address could not be saved.')
+      onUnsure()
     } finally {
       setBusy(false); inFlight.current = false
     }

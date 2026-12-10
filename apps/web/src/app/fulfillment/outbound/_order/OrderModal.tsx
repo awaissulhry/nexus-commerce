@@ -299,7 +299,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
           onCreate={createShipment} createHeld={state?.primary?.kind === 'create' ? state.primary.held ?? null : 'The order already has a shipment'} />
       ) : tab === 'overview' && data && state ? (
         <OverviewTab order={data as unknown as OverviewOrder & { status: string }} channel={channelName ?? data.channel}
-          state={{ word: state.word, tone: state.tone }} shipByTag={shipBy} run={run} busy={busy} />
+          state={{ word: state.word, tone: state.tone }} shipByTag={shipBy} run={run} busy={busy} onAddressChanged={parcelsCtl.forget} />
       ) : (
         // TODO(ov2/order-customs-activity): the Customs and Activity bodies.
         <p className={styles.note}>This part of the order is being rebuilt. Open the order in Orders meanwhile.</p>

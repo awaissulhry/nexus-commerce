@@ -95,6 +95,8 @@ export interface ParcelsControl {
   readRates: (id: string) => void
   /** Why Buy / Void / Split of this parcel waits: an earlier step's outcome is unknown and the order is not read again yet. */
   heldFor: (id: string) => string | null
+  /** The address changed (or may have): drop every parcel's rates and pick; Buy holds until the new rates are read. */
+  forget: () => void
   /** Marks a parcel's outcome unknown: its money steps hold until the order is read again. */
   unsure: (id: string) => void
   priceAsk: PriceAsk | null
@@ -128,17 +130,29 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
     }
   }, [])
 
-  // A parcel's rates are read again only when its weight changes (a new weighing) or it comes back needing a label.
+  // A parcel's rates are read again when its weight changes (a new weighing), the ship-to's country or postcode changes
+  // (an address edit: the price depends on it), after forget(), or when it comes back needing a label.
+  const [round, setRound] = useState(0)
   useEffect(() => {
     if (!order) return
+    const to = (order as { shipTo?: { countryCode?: string | null; postalCode?: string | null } | null }).shipTo
     for (const p of order.shipments) {
       if (!needsLabel(p) || p.status === 'ON_HOLD') { asked.current.delete(p.id); continue }
-      const key = `${p.weightGrams ?? ''}`
+      const key = `${p.weightGrams ?? ''}|${to?.countryCode ?? ''}|${to?.postalCode ?? ''}`
       if (asked.current.get(p.id) === key) continue
       asked.current.set(p.id, key)
       void readRates(p.id)
     }
-  }, [order, readRates])
+  }, [order, readRates, round])
+
+  const forget = useCallback(() => {
+    for (const t of timers.current.values()) clearTimeout(t)
+    timers.current.clear()
+    asked.current.clear()
+    setRates({})
+    setPicked({})
+    setRound((n) => n + 1)
+  }, [])
 
   // An unknown outcome holds the parcel's money steps until a NEW read of the order is back (not the one on screen).
   useEffect(() => {
@@ -220,7 +234,7 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
     purchase(ask.p, ask.n, ask.rate, { priceCents: ask.nowCents, currency: ask.currency })
   }, [priceAsk, purchase])
 
-  return { rates, picked, chosen, pick, saving: (id) => !!inflight[id], buy, readRates: (id) => void readRates(id), heldFor, unsure, priceAsk, answerPriceAsk }
+  return { rates, picked, chosen, pick, saving: (id) => !!inflight[id], buy, readRates: (id) => void readRates(id), heldFor, forget, unsure, priceAsk, answerPriceAsk }
 }
 
 /** The PRICE_CHANGED question: drawn by the popup (the footer's Buy can ask it from any tab). */

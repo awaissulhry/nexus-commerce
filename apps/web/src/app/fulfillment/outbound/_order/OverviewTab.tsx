@@ -30,9 +30,11 @@ export interface OverviewTabProps {
   shipByTag: { tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'; label: string } | null
   run: (step: () => Promise<Flash | null>) => Promise<void>
   busy: boolean
+  /** After an address save (or an unknown answer): the parcels' rates depend on the address, so they are read again. */
+  onAddressChanged?: () => void
 }
 
-export function OverviewTab({ order, channel, state, shipByTag, run, busy }: OverviewTabProps) {
+export function OverviewTab({ order, channel, state, shipByTag, run, busy, onAddressChanged }: OverviewTabProps) {
   const [editing, setEditing] = useState(false)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   const items = itemsCard(order)
@@ -145,7 +147,14 @@ export function OverviewTab({ order, channel, state, shipByTag, run, busy }: Ove
         <ShipToModal orderId={order.id} initial={formFromShipTo(shipTo)} onClose={() => setEditing(false)}
           onSaved={(warnings) => {
             setEditing(false)
-            void run(async () => ({ tone: 'success', title: 'Address saved', desc: warnings.length ? `Check: ${warnings[0]}` : 'Labels use it from now on. Nothing was sent to the channel.' }))
+            onAddressChanged?.()
+            void run(async () => ({ tone: 'success', title: 'Address saved', desc: `${warnings.length ? `Check: ${warnings[0]} ` : ''}Labels use it from now on; the rates are read again. Nothing was sent to the channel.` }))
+          }}
+          onUnsure={() => {
+            setEditing(false)
+            onAddressChanged?.()
+            void run(async () => ({ tone: 'warning', title: 'Not sure if the address was saved', reload: true,
+              desc: 'The server did not say. Nexus reads the order again: check the address shown before you edit it again.' }))
           }} />
       )}
     </div>

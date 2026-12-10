@@ -77,14 +77,22 @@ describe('OverviewTab markup', () => {
     run: async () => undefined, busy: false,
   }))
   const text = (html: string) => html.replace(/<[^>]*>/g, ' ')
+  /** The opening tag of the button whose text is "Edit address" (fails loudly when there is none). */
+  const editButton = (html: string) => {
+    const tag = [...html.matchAll(/<button\b[^>]*>(?:(?!<\/button>)[\s\S])*<\/button>/g)].map((m) => m[0]).find((b) => text(b).trim() === 'Edit address')
+    if (!tag) throw new Error('no Edit address button')
+    return tag.slice(0, tag.indexOf('>') + 1)
+  }
   it('Amazon: Edit address held, its reason shown as text', () => {
     const html = render(order())
-    expect(html).toMatch(/aria-disabled="true"[^>]*>Edit address|Edit address/)
+    expect(editButton(html)).toMatch(/aria-disabled="true"/)
     expect(text(html)).toContain(AMAZON_ADDRESS_REASON)
     expect(text(html)).toContain('Phone not sent by Amazon')
   })
   it('eBay before a label: Edit address runs; after a label it says why not', () => {
-    expect(text(render(order({ channel: 'EBAY' })))).not.toContain(AMAZON_ADDRESS_REASON)
+    const ebay = render(order({ channel: 'EBAY' }))
+    expect(text(ebay)).not.toContain(AMAZON_ADDRESS_REASON)
+    expect(editButton(ebay)).not.toMatch(/aria-disabled/)
     const labelled = render(order({ channel: 'EBAY', shipments: [{ id: 's', status: 'LABEL_PRINTED', carrierCode: 'SENDCLOUD', trackingNumber: 'x', costCents: 1, currencyCode: 'EUR', labelUrl: 'u' }] }))
     expect(text(labelled)).toContain(LABEL_EXISTS_REASON)
   })
