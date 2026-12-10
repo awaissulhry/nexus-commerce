@@ -1,7 +1,7 @@
 /**
  * Outbound v2 — Carriers, the list and the carrier window (ov2/carriers-list-window, ov2/carriers-accounts-services;
- * ov2/carriers-pickups-metrics; boards O31Carriers, O31dCarrierAccounts, O31bCarrierPickups, O31cCarrierMetrics). Real clicks on the local stack. The route is not on the menu yet (`live: false` until ov2/carriers-pickups-metrics): every test opens
- * the page by its address. The writing test reseeds the stack first (`stack.sh reseed`), so Sendcloud is connected and
+ * ov2/carriers-pickups-metrics; boards O31Carriers, O31dCarrierAccounts, O31bCarrierPickups, O31cCarrierMetrics). Real clicks on the local stack. Every test opens
+ * the page by its address (the menu row is pinned in shell.spec.ts). The writing test reseeds the stack first (`stack.sh reseed`), so Sendcloud is connected and
  * the test never passes by skipping; it puts the seed's mock keys back at the end.
  *
  *   stack.sh reseed
