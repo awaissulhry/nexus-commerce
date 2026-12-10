@@ -3,11 +3,13 @@
 /**
  * Outbound › Pick lists › New batch (boards O12Batches, O14EmptyCap O-14c / O-14d). A DS Modal (md):
  *
- *   Warehouse   the To pick read's warehouses ("IT-MAIN · Riccione")
+ *   Warehouse   the To pick read's warehouses ("IT-MAIN · Riccione"); the only one starts chosen, with several the person
+ *               chooses (never a silent first one)
  *   Mode        Pick to pile · Pick by order; the hint says what the shared rule suggests and why
  *   Shipments   that warehouse's To pick shipments, every free one ticked; one in another batch is shown with its code
  *               and cannot be ticked; more than 500 ticked → the field says so and Create is held (O-14c)
- *   Picker      Nobody yet, the signed-in person, the pickers already on the batches (no picker read yet)
+ *   Picker      Nobody yet, then the team by name (GET pick-batches/pickers, `PickerField`): held "Reading the team…" while
+ *               it reads; a failed read says so with Try again and the short list (you + the chosen one)
  *   Notes       optional
  *   Footer      Cancel · Create batch (n shipments), held with its reason
  *
@@ -28,10 +30,11 @@ import { Banner, Field, Modal } from '@/design-system/components'
 import { BulkResultModal } from '@/design-system/patterns'
 import { Button, Checkbox, Input, SegmentedControl, Select, Tag } from '@/design-system/primitives'
 import { useCommandKey } from '@/lib/command-key'
-import { createPickBatch } from './batchApi'
+import { createPickBatch, usePickerRead } from './batchApi'
+import { pickerView, shapeStartWarehouse, type PickerView } from './batchDetailModel'
 import {
   batchCandidates, batchModeWords, batchWarehouses, canTick, createBatchBody, createOutcome, firstTicks, keepTicked,
-  leftWords, newBatchView, notCreatedWords, pickerChoices, warehouseGoneWords,
+  leftWords, newBatchView, notCreatedWords, warehouseGoneWords,
   type BatchCandidate, type CreateOutcome, type PickBatchRefused, type PickBatchRow,
 } from './batchModel'
 import type { PickListAnswer } from './pickModel'
@@ -42,8 +45,6 @@ export interface NewBatchModalProps {
   onClose: () => void
   /** The To pick read: the warehouses and their shipments. */
   toPick: PickListAnswer | null
-  /** The listed batches (their pickers fill the Picker choice). */
-  batches: readonly PickBatchRow[]
   me: { id: string; displayName: string } | null
   canCreate: boolean
   /** A batch was made: the page says so, reads again and shows it. */
@@ -56,13 +57,14 @@ type Notice = Extract<CreateOutcome, { kind: 'unsure' | 'refused' }> & { from: '
 
 const MODES: PickBatchMode[] = ['PILE', 'ORDER']
 
-export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, onCreated, onReread }: NewBatchModalProps) {
+export function NewBatchModal({ open, onClose, toPick, me, canCreate, onCreated, onReread }: NewBatchModalProps) {
   const warehouses = useMemo(() => batchWarehouses(toPick), [toPick])
   const [warehouse, setWarehouse] = useState<{ id: string; label: string } | null>(null)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [left, setLeft] = useState(0)
   const [mode, setMode] = useState<PickBatchMode | null>(null)
-  const [picker, setPicker] = useState('')
+  const [picker, setPicker] = useState<{ id: string; name: string } | null>(null)
+  const pickerRead = usePickerRead(open)
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -73,19 +75,20 @@ export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, o
   useEffect(() => {
     if (!open) return
     setMode(null)
-    setPicker('')
+    setPicker(null)
     setNotes('')
     setNotice(null)
     setRefusal(null)
   }, [open])
-  // … and the first warehouse with every free shipment ticked, once, as soon as the To pick read has one. Later reads
-  // never tick anything.
+  // … and, when the To pick read has exactly one warehouse, that one with every free shipment ticked, once. With several
+  // the person chooses (never a silent first one). Later reads never tick anything.
   const seeded = useRef(false)
   useEffect(() => {
-    if (!open) { seeded.current = false; return }
+    if (!open) { seeded.current = false; setWarehouse(null); return }
     if (seeded.current || warehouses.length === 0) return
     seeded.current = true
-    choose(warehouses[0]!) // seeds once per opening
+    const start = shapeStartWarehouse(warehouses, '')
+    if (start) choose(start)
   }, [open, warehouses])
 
   function choose(w: { id: string; label: string }) {
@@ -108,7 +111,8 @@ export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, o
   }, [open, gone, chosen, candidates, ticked])
 
   const view = newBatchView(candidates, ticked, mode, { canCreate, busy, warehouseGone: gone })
-  const pickers = useMemo(() => pickerChoices(me, batches), [me, batches])
+  const createHeld = !warehouse && canCreate && warehouses.length > 0 ? 'Choose a warehouse' : view.createHeld
+  const pickers = useMemo(() => pickerView(pickerRead.read, me, picker ? [{ id: picker.id, name: picker.name }] : []), [pickerRead.read, me, picker])
   const leftNotice = leftWords(left)
 
   async function create(list: readonly BatchCandidate[], from: Notice['from']) {
@@ -116,7 +120,7 @@ export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, o
     setBusy(true)
     let outcome: CreateOutcome
     try {
-      const { response, body } = await createPickBatch(slot, createBatchBody(chosen, list.map((c) => c.shipmentId), view.mode, picker, notes))
+      const { response, body } = await createPickBatch(slot, createBatchBody(chosen, list.map((c) => c.shipmentId), view.mode, picker?.id ?? '', notes))
       outcome = createOutcome({ ok: response.ok, status: response.status, body })
     } catch {
       outcome = createOutcome(null)
@@ -150,7 +154,7 @@ export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, o
         footer={(
           <>
             <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" heldReason={view.createHeld} onClick={() => void create(view.ticked, 'modal')}>{view.createLabel}</Button>
+            <Button variant="primary" heldReason={createHeld} onClick={() => void create(view.ticked, 'modal')}>{view.createLabel}</Button>
           </>
         )}
       >
@@ -166,6 +170,7 @@ export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, o
               }}
             >
               {!warehouse && warehouses.length === 0 && <option value="">No warehouse has shipments to pick</option>}
+              {!warehouse && warehouses.length > 0 && <option value="">Choose a warehouse</option>}
               {gone && warehouse && <option value={warehouse.id}>{warehouse.label} · nothing to pick now</option>}
               {warehouses.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
             </Select>
@@ -196,11 +201,13 @@ export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, o
               </ul>
             </div>
           </Field>
-          <Field label="Picker">
-            <Select value={picker} onChange={(e) => setPicker(e.target.value)}>
-              {pickers.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-            </Select>
-          </Field>
+          <PickerField
+            view={pickers}
+            value={picker?.id ?? ''}
+            onChange={(id, label) => setPicker(id ? { id, name: label } : null)}
+            onRetry={pickerRead.retry}
+            onShortList={pickerRead.chooseShortList}
+          />
           <Field label="Notes">
             <Input type="text" placeholder="Optional, for the picker" value={notes} maxLength={200} onChange={(e) => setNotes(e.target.value)} />
           </Field>
@@ -218,5 +225,46 @@ export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, o
         />
       )}
     </>
+  )
+}
+
+/**
+ * The Picker field of New batch and of one batch: the select (`pickerView`), held with its reason under it while the
+ * team is read (or `held`: no permission, a write running), and a failed read said beside it with Try again and
+ * "Use the short list".
+ */
+export function PickerField({ view, value, onChange, held, onRetry, onShortList, size }: {
+  view: PickerView
+  value: string
+  onChange: (id: string, label: string) => void
+  /** Held by the caller (no permission, a write running), shown under the select. */
+  held?: string
+  onRetry: () => void
+  onShortList: () => void
+  size?: 'sm' | 'md'
+}) {
+  const why = held ?? view.held
+  return (
+    <div className={s.pickerField}>
+      <Field label="Picker" hint={why ?? view.hint ?? undefined}>
+        <Select size={size} value={value} disabled={!!why} onChange={(e) => onChange(e.target.value, view.choices.find((c) => c.value === e.target.value)?.label ?? '')}>
+          {view.choices.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+        </Select>
+      </Field>
+      {view.failed && (
+        <Banner
+          tone="warning"
+          title={view.failed.words}
+          action={(
+            <span className={s.bannerActions}>
+              <Button size="sm" onClick={onRetry}>Try again</Button>
+              {view.failed.offerShortList && <Button size="sm" onClick={onShortList}>Use the short list</Button>}
+            </span>
+          )}
+        >
+          {view.failed.offerShortList ? 'Try again, or use the short list: you and the picker already chosen.' : undefined}
+        </Banner>
+      )}
+    </div>
   )
 }

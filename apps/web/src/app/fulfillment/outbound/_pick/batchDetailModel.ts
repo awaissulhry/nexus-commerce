@@ -20,8 +20,8 @@ import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command
 import { needsPermission } from '../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { shipmentStatusWords } from '../_lib/statusWords'
-import { WAREHOUSE_GONE_HELD, batchModeWords, batchStatusTag, type BatchWarehouse, type PickBatchRow } from './batchModel'
-import { pickLines, shipmentWord, type PickLine, type PickListAnswer, type PickShipment } from './pickModel'
+import { WAREHOUSE_GONE_HELD, batchModeWords, batchStatusTag, pickerChoices, type BatchWarehouse, type PickBatchRow, type PickerChoice } from './batchModel'
+import { itemWords, pickLines, shipmentWord, type PickLine, type PickListAnswer, type PickShipment } from './pickModel'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -43,10 +43,13 @@ export function withBatch(search: string, id: string | null): string {
 
 // ── The read ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** A shipment of the batch read: the pick list's row, plus whether it is on hold now (Mark picked skips it: HELD). */
+export type BatchShipment = PickShipment & { held?: boolean; heldReason?: string | null }
+
 export interface BatchDetailAnswer {
   batch: PickBatchRow
-  /** Its shipments as the pick list reads them (binned ones left out). */
-  orders: PickShipment[]
+  /** Its shipments as the pick list reads them (binned ones left out), each with held + heldReason. */
+  orders: BatchShipment[]
 }
 
 /** OPEN / PICKING: the batch can still change. */
@@ -104,8 +107,12 @@ export interface BatchHead {
   status: { label: string; tone: 'info' | 'warning' | 'success' | 'neutral' }
   live: boolean
   open: boolean
-  /** The shipments Mark picked would move. */
+  /** The shipments not picked yet. */
   pickable: number
+  /** Of those, the ones on hold: Mark picked skips them. */
+  held: number
+  /** The shipments Mark picked would move (not picked yet, not on hold). */
+  movable: number
   /** The phone header: "Pick to pile · Marco R." */
   phoneTitle: string
 }
@@ -113,13 +120,17 @@ export interface BatchHead {
 export function batchHead(answer: BatchDetailAnswer): BatchHead {
   const { batch, orders } = answer
   const units = orders.reduce((a, s) => a + s.items.reduce((u, i) => u + i.quantity, 0), 0)
+  const pickable = orders.filter(isPickable).length
+  const held = heldOrders(orders).length
   return {
     title: `Batch ${batch.code}`,
-    subtitle: [batch.warehouse?.code, batchModeWords(batch.mode), shipmentWord(orders.length), plural(units, 'unit', 'units')].filter(Boolean).join(' · '),
+    subtitle: [batch.warehouse?.code, batchModeWords(batch.mode), shipmentWord(orders.length), plural(units, 'unit', 'units'), held > 0 ? `${held} on hold` : null].filter(Boolean).join(' · '),
     status: batchStatusTag(batch.status),
     live: isLiveBatch(batch.status),
     open: batch.status === 'OPEN',
-    pickable: orders.filter(isPickable).length,
+    pickable,
+    held,
+    movable: pickable - held,
     phoneTitle: `${batchModeWords(batch.mode)} · ${batch.assignedToName?.trim() || 'Nobody yet'}`,
   }
 }
@@ -137,6 +148,42 @@ export function markBatchLabel(pickable: number): string {
 }
 
 export const NOTHING_TO_MARK = 'No shipment in this batch is left to pick'
+
+export const ALL_HELD = 'Every shipment left in this batch is on hold: release it in Ship queue › On hold first'
+
+/** Why Mark picked is held, or undefined: no permission, a write running, nothing left, everything left on hold. */
+export function markHeldWords(opts: { canAdjust: boolean; busy: string | null }, head: Pick<BatchHead, 'pickable' | 'movable'>): string | undefined {
+  return batchWriteHeld(opts) ?? (head.pickable === 0 ? NOTHING_TO_MARK : head.movable === 0 ? ALL_HELD : undefined)
+}
+
+/** Beside Mark picked: "1 shipment on hold is skipped" / "2 shipments on hold are skipped", or null. */
+export function markSkipWords(held: number): string | null {
+  if (held <= 0) return null
+  return `${shipmentWord(held)} on hold ${held === 1 ? 'is' : 'are'} skipped`
+}
+
+// ── On hold ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The shipments on hold now that Mark picked would otherwise move (it skips them: HELD). */
+export function heldOrders(orders: readonly BatchShipment[]): BatchShipment[] {
+  return orders.filter((o) => o.held === true && isPickable(o))
+}
+
+/** "Hold note: address check" / "No hold note." */
+export function holdNote(o: Pick<BatchShipment, 'heldReason'>): string {
+  const reason = o.heldReason?.trim()
+  return reason ? `Hold note: ${reason}` : 'No hold note.'
+}
+
+/** The batch's warning while some of its shipments are on hold (every view, the phone too), or null. */
+export function heldBanner(orders: readonly BatchShipment[]): { title: string; lines: string[] } | null {
+  const held = heldOrders(orders)
+  if (held.length === 0) return null
+  return {
+    title: `${shipmentWord(held.length)} on hold: Mark picked skips ${held.length === 1 ? 'it' : 'them'}`,
+    lines: [...held.map((o) => `${o.orderRef} — ${holdNote(o)}`), 'Release a hold in Ship queue › On hold; the shipment stays in this batch.'],
+  }
+}
 
 /** Why a write of the batch is held, or undefined: no permission, a write running, nothing left to move. */
 export function batchWriteHeld(opts: { canAdjust: boolean; busy: string | null }, nothingLeft?: boolean): string | undefined {
@@ -170,7 +217,7 @@ export function cancelWords(answer: BatchDetailAnswer): CancelWords {
     subtitle: done === 0
       ? `Its ${shipmentWord(back)} go back to To pick. Nothing is picked or moved.`
       : `Its ${shipmentWord(back)} not picked yet go back to To pick; ${done === 1 ? 'the picked one stays' : `the ${done} picked stay`} picked. Nothing is moved.`,
-    lines: orders.map((s) => [s.orderRef, s.orderChannel ? channelWords(s.orderChannel, s.marketplace) : null].filter(Boolean).join(' · ')),
+    lines: orders.map((s) => [s.orderRef, s.orderChannel ? channelWords(s.orderChannel, s.marketplace) : null, s.held && isPickable(s) ? 'On hold' : null].filter(Boolean).join(' · ')),
     aside: 'A cancelled batch stays in the list as Cancelled. Its shipments can join a new batch.',
   }
 }
@@ -267,6 +314,171 @@ export const STALE_TITLE = 'This batch changed since you opened it'
 export function staleWords(status: string | null): string {
   const now = status ? ` (it is ${batchStatusTag(status as PickBatchStatus).label} now)` : ''
   return `Someone else saved it${now}. Nothing of yours was saved. Read it again, then try once more.`
+}
+
+// ── Picker: the team read (GET pick-batches/pickers) ─────────────────────────────────────────────────────────────
+
+export interface PickerPerson { userId: string; name: string }
+
+export type PickerRead =
+  | { kind: 'reading' }
+  | { kind: 'ready'; pickers: PickerPerson[]; total: number }
+  /** `shortList`: the person chose the short list (the signed-in person + the current picker) instead of waiting. */
+  | { kind: 'failed'; error: string; shortList: boolean }
+
+export const PICKERS_READING = 'Reading the team…'
+export const PICKERS_FAILED = 'The team could not be read'
+
+/** The picker read's answer (null = no answer reached the page). */
+export function pickerReadOutcome(answer: { ok: boolean; status: number; body: unknown } | null): PickerRead {
+  if (!answer) return { kind: 'failed', error: 'No answer reached Nexus.', shortList: false }
+  const body = (answer.body && typeof answer.body === 'object' ? answer.body : null) as { pickers?: unknown; total?: unknown; error?: unknown } | null
+  if (answer.ok && body && Array.isArray(body.pickers)) {
+    const pickers = (body.pickers as unknown[])
+      .filter((p): p is { userId: string; name?: unknown } => !!p && typeof (p as { userId?: unknown }).userId === 'string' && !!(p as { userId: string }).userId)
+      .map((p) => ({ userId: p.userId, name: (typeof p.name === 'string' && p.name.trim()) || 'Unnamed person' }))
+    const total = typeof body.total === 'number' && body.total >= pickers.length ? body.total : pickers.length
+    return { kind: 'ready', pickers, total }
+  }
+  const error = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : `Nexus answered ${answer.status}.`
+  return { kind: 'failed', error, shortList: false }
+}
+
+export interface PickerView {
+  choices: PickerChoice[]
+  /** Why the select is held (shown under it), or undefined. */
+  held: string | undefined
+  /** A line under the select (the list was cut, the short list is in use), or null. */
+  hint: string | null
+  /** The read failed: offer Try again (and the short list while it is not in use). */
+  failed: { words: string; offerShortList: boolean } | null
+}
+
+/**
+ * The Picker select: "Nobody yet", then the team by name. `keep` (the batch's current picker, the person's own choice)
+ * always shows, even when the read does not name it (left the team, past the first 500): a re-read never drops a choice.
+ * While the read runs the select is held; a failed read says so and offers Try again or the short list (the signed-in
+ * person + `keep`) — never a silent empty list.
+ */
+export function pickerView(read: PickerRead, me: { id: string; displayName: string } | null, keep: readonly { id: string | null; name: string | null }[]): PickerView {
+  const kept = keep.filter((k): k is { id: string; name: string | null } => !!k.id).map((k) => ({ assignedToUserId: k.id, assignedToName: k.name }))
+  if (read.kind === 'ready') {
+    const choices: PickerChoice[] = [{ value: '', label: 'Nobody yet' }, ...read.pickers.map((p) => ({ value: p.userId, label: p.name }))]
+    const seen = new Set(read.pickers.map((p) => p.userId))
+    for (const k of kept) {
+      if (seen.has(k.assignedToUserId)) continue
+      seen.add(k.assignedToUserId)
+      choices.push({ value: k.assignedToUserId, label: `${k.assignedToName?.trim() || 'Unnamed person'} (not in the team list)` })
+    }
+    const cut = read.total > read.pickers.length
+    return { choices, held: undefined, hint: cut ? `Showing the first ${read.pickers.length} of ${read.total} people, by name.` : null, failed: null }
+  }
+  if (read.kind === 'reading') return { choices: pickerChoices(null, kept), held: PICKERS_READING, hint: null, failed: null }
+  const words = `${PICKERS_FAILED}: ${read.error}`
+  if (read.shortList) {
+    return { choices: pickerChoices(me, kept), held: undefined, hint: `${PICKERS_FAILED}: only you and the current picker are offered.`, failed: { words, offerShortList: false } }
+  }
+  return { choices: pickerChoices(null, kept), held: PICKERS_FAILED, hint: null, failed: { words, offerShortList: true } }
+}
+
+// ── Notes (PATCH { version, notes }) ─────────────────────────────────────────────────────────────────────────────
+
+export const NOTES_MAX = 200
+
+/** What the person typed, and the saved note when they started (to see someone else's save meanwhile). */
+export interface NotesDraft { text: string; base: string }
+
+export interface NotesView {
+  /** The Input's value: the person's text while they edit, else the saved note. */
+  value: string
+  /** The text differs from the saved note. */
+  dirty: boolean
+  saveHeld: string | undefined
+  /** A line under the field, or null. */
+  hint: string | null
+}
+
+/** The notes field of a live batch the person may change. A re-read never replaces what they typed. */
+export function notesView(o: { saved: string | null; draft: NotesDraft | null; busy: string | null }): NotesView {
+  const saved = o.saved ?? ''
+  const value = o.draft?.text ?? saved
+  const dirty = !!o.draft && o.draft.text.trim() !== saved.trim()
+  const changed = dirty && o.draft!.base.trim() !== saved.trim()
+  return {
+    value,
+    dirty,
+    saveHeld: o.busy ?? (dirty ? undefined : 'Nothing changed in the note'),
+    hint: changed ? `Someone else changed the note meanwhile (now: ${saved.trim() ? `“${saved.trim()}”` : 'empty'}). Saving yours replaces it.`
+      : dirty ? 'Not saved yet.' : null,
+  }
+}
+
+/** After a read: a draft the batch now holds is done (null); else it stays. */
+export function settleNotesDraft(draft: NotesDraft | null, saved: string | null): NotesDraft | null {
+  return draft && draft.text.trim() === (saved ?? '').trim() ? null : draft
+}
+
+/** A typed note left unsaved on a batch that can no longer change, or null. */
+export function notesLostWords(draft: NotesDraft | null, saved: string | null, live: boolean): string | null {
+  if (live || !draft || draft.text.trim() === (saved ?? '').trim()) return null
+  return `Your note “${draft.text.trim() || 'empty'}” was not saved: this batch can no longer change.`
+}
+
+/** The PATCH body's notes: trimmed; '' clears it. */
+export function notesBody(text: string): string {
+  return text.trim()
+}
+
+// ── Print: the batch's own pick sheet ────────────────────────────────────────────────────────────────────────────
+
+export interface PrintLine { bin: string; sku: string; product: string; qty: number }
+
+export interface PrintSheet {
+  title: string
+  facts: { label: string; value: string }[]
+  /** "402-1 — Hold note: address check", one per shipment on hold. */
+  held: string[]
+  /** Pile: the walk in bin order. Null in Per order. */
+  pile: PrintLine[] | null
+  /** Per order: a card per shipment. Null in Pile. */
+  orders: { ref: string; sub: string; hold: string | null; lines: PrintLine[] }[] | null
+}
+
+/** Why Print is held, or undefined. */
+export function printHeld(answer: BatchDetailAnswer | null): string | undefined {
+  if (!answer) return 'Reading the batch…'
+  return answer.orders.length === 0 ? 'Nothing to print' : undefined
+}
+
+/** The sheet Print prints: the batch's facts, then the walk (Pile) or the shipments (Per order) as shown. */
+export function batchPrintSheet(answer: BatchDetailAnswer, view: BatchView, printedAt: string): PrintSheet {
+  const { batch, orders } = answer
+  const w = batch.warehouse
+  const units = orders.reduce((a, s) => a + s.items.reduce((u, i) => u + i.quantity, 0), 0)
+  const facts = [
+    { label: 'Warehouse', value: w ? (w.name && w.name !== w.code ? `${w.code} · ${w.name}` : w.code) : 'Unknown warehouse' },
+    { label: 'Picker', value: batch.assignedToName?.trim() || 'Nobody yet' },
+    { label: 'Mode', value: batchModeWords(batch.mode) },
+    { label: 'Status', value: batchStatusTag(batch.status).label },
+    { label: 'Shipments', value: `${shipmentWord(orders.length)} · ${plural(units, 'unit', 'units')}` },
+    { label: 'Notes', value: batch.notes?.trim() || 'None' },
+    { label: 'Printed', value: printedAt },
+  ]
+  const held = heldOrders(orders).map((o) => `${o.orderRef} — ${holdNote(o)}`)
+  const lineOf = (bin: string | null, sku: string, title: string | null, variant: string | null, qty: number): PrintLine =>
+    ({ bin: bin ?? 'No bin', sku, product: itemWords({ title, variant }), qty })
+  if (view === 'pile') {
+    return { title: `Batch ${batch.code}`, facts, held, orders: null, pile: pileLines(answer).map((l) => lineOf(l.bin, l.sku, l.title, l.variant, l.quantity)) }
+  }
+  return {
+    title: `Batch ${batch.code}`, facts, held, pile: null,
+    orders: orders.map((o) => ({
+      ref: o.orderRef,
+      sub: orderCardWords(o),
+      hold: o.held && isPickable(o) ? `On hold — ${holdNote(o)}` : null,
+      lines: o.items.map((it) => lineOf(it.location?.binCode ?? null, it.sku, it.productName, it.variant ?? null, it.quantity)),
+    })),
+  }
 }
 
 // ── J / K: the open batches ──────────────────────────────────────────────────────────────────────────────────────
