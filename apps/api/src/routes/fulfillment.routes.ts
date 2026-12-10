@@ -7,6 +7,7 @@ import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
+import { carrierListExtras } from '../services/fulfillment/carrier-list.service.js'
 import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentRatesBulk, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
 import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
 import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
@@ -12122,8 +12123,11 @@ Return ONLY valid JSON, no prose:
       const items = await prisma.carrier.findMany({ orderBy: { code: 'asc' } })
       // Don't expose encrypted creds. CR.8: surface health columns so
       // the marketplace card + drawer can render lastVerifiedAt /
-      // lastError without a second API call.
+      // lastError without a second API call. Outbound v2 (O31): the label
+      // modes, the key ends and the webhook's state beside the rows.
+      const extras = await carrierListExtras(items)
       return {
+        ...extras,
         items: items.map((c) => ({
           id: c.id,
           code: c.code,
