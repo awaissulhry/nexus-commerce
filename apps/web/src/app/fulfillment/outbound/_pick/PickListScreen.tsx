@@ -36,7 +36,7 @@ import { orderHref } from '../_lib/orderParam'
 import { outboundHref, outboundRoute } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
 import { PickFloor } from './PickFloor'
-import { ShipmentsDetail, pickColumns, type PickGridContext } from './pickColumns'
+import { PICK_DEFAULT_COLDEF, ShipmentsDetail, pickColumns, type PickGridContext } from './pickColumns'
 import {
   MARK_ALL_TITLE, PICK_BATCH_COUNT_QUERY, PICK_GESTURE_HINTS, PICK_LIMIT, PICK_POLL_MS, PICK_TABS, allShipments, isTruncated,
   markAllHeldReason, markAllWord, markHeldReason, markResultWords, markWord, parsePickParams, phoneTitle, pickApiQuery, pickLines,
@@ -328,12 +328,14 @@ function PickList() {
     }
     return (
       <OutboundFrame kind="sheet" title="Pick lists">
-        <div className={s.page}>
-          {notices}
-          {failed ? errorCard : !answer ? loadingCard : allRows.length === 0 ? (
-            <GridCard>
-              <EmptyState icon={<Inbox size={20} aria-hidden />} title={PICK_TABS[0].empty} description={PICK_TABS[0].emptyHint} action={shipQueueLink} />
-            </GridCard>
+        <div className={s.phone}>
+          {(current.error && answer) || truncated ? <div className={s.phoneNotices}>{notices}</div> : null}
+          {failed ? <div className={s.phoneNotices}>{errorCard}</div> : !answer ? <div className={s.phoneNotices}>{loadingCard}</div> : allRows.length === 0 ? (
+            <div className={s.phoneNotices}>
+              <GridCard>
+                <EmptyState icon={<Inbox size={20} aria-hidden />} title={PICK_TABS[0].empty} description={PICK_TABS[0].emptyHint} action={shipQueueLink} />
+              </GridCard>
+            </div>
           ) : (
             <PickFloor
               title={phoneTitle(warehouses)}
@@ -430,6 +432,7 @@ function PickList() {
           rowData={rows}
           getRowId={ROW_ID}
           columnDefs={columnDefs}
+          defaultColDef={PICK_DEFAULT_COLDEF}
           context={context}
           rowSelection={onToPick ? SELECTION : undefined}
           masterDetail

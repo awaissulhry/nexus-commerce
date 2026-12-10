@@ -14,6 +14,21 @@
   font-size: var(--nds-font-size-base);
 }
 
+/* A phone: the floor frame fills the sheet edge to edge (board O11p); notices and states keep the 16 px inset. */
+.phone {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.phoneNotices {
+  margin: var(--nds-space-10) var(--nds-space-16) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+}
+
 /* Bin codes read as codes. */
 .mono {
   font-family: var(--nds-font-mono);
