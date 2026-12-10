@@ -782,7 +782,9 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
             source: 'AMAZON_BUY_SHIPPING',
             carrier: s.carrierName,
             serviceName: s.shippingServiceName,
-            serviceCode: s.shippingServiceOfferId,
+            // Amazon's stable ShippingServiceId, not the offer id: Amazon issues a new offer id on every eligibility
+            // call, so a saved offer id never matches at print-label (pickBuyShippingService).
+            serviceCode: s.shippingServiceId || s.shippingServiceOfferId,
             priceEur: s.rate.amount,
           })
         }
