@@ -3,7 +3,7 @@
  * through the service and through GET /api/fulfillment/outbound/orders/:id. Invented ids, names and addresses only.
  *
  *   tags A–Z · fiscal invoice or null · Shopify note (eBay: none; blank: none) · repeat buyer by e-mail, case ignored, not
- *   deleted, not itself (no e-mail → null) · picker/packer: display name, else e-mail, unknown → null · line title,
+ *   deleted, not itself (no e-mail → null) · picker/packer + activity userName: display name, never an e-mail, else null · line title,
  *   variant, photo (unlinked line → nulls) · order tags (FBM, Business, Prime) · the raw keys the drawer read stay
  *   · 7 queries whatever the size · route: keys present, unknown id 404
  */
@@ -107,9 +107,9 @@ describe('Outbound v2 — the order popup extras', () => {
     expect(extras.item(null)).toEqual({ title: null, variant: null, thumbnailUrl: null })
   })
 
-  it('picker and packer: display name, else e-mail; an unknown id or none → null', async () => {
+  it('picker and packer: display name; none (never the e-mail), an unknown id or no id → null', async () => {
     const extras = await inside(async () => outboundOrderExtras(await loaded('t-main')))
-    expect(extras.shipment({ pickedBy: 'test-u-picker', packedBy: 'test-u-packer' })).toEqual({ pickedByName: 'Pia Picker', packedByName: 'packer@example.test' })
+    expect(extras.shipment({ pickedBy: 'test-u-picker', packedBy: 'test-u-packer' })).toEqual({ pickedByName: 'Pia Picker', packedByName: null })
     expect(extras.shipment({ pickedBy: 'test-u-gone', packedBy: null })).toEqual({ pickedByName: null, packedByName: null })
   })
 
@@ -125,10 +125,11 @@ describe('Outbound v2 — the order popup extras', () => {
     expect(shopifyBuyerNote('SHOPIFY', { note: 'Gift wrap' })).toEqual({ text: 'Gift wrap', source: 'SHOPIFY_NOTE' })
   })
 
-  it('activity rows: the actor\'s display name, else e-mail; no user (Nexus, a rule) or an unknown id → null', async () => {
+  it('activity rows: the actor\'s display name, never the e-mail; no user (Nexus, a rule) or an unknown id → null', async () => {
     const extras = await inside(async () => outboundOrderExtras(await loaded('t-main'), { actorIds: ['test-u-picker', 'test-u-packer', 'test-u-gone', null] }))
     expect(extras.activity({ id: 'a1', userId: 'test-u-picker' })).toEqual({ id: 'a1', userId: 'test-u-picker', userName: 'Pia Picker' })
-    expect(extras.activity({ id: 'a2', userId: 'test-u-packer' })).toMatchObject({ userName: 'packer@example.test' })
+    // No display name: never the e-mail (privacy ruling).
+    expect(extras.activity({ id: 'a2', userId: 'test-u-packer' })).toMatchObject({ userName: null })
     expect(extras.activity({ id: 'a3', userId: 'test-u-gone' })).toMatchObject({ userName: null })
     expect(extras.activity({ id: 'a4', userId: null })).toMatchObject({ userName: null })
   })
@@ -176,11 +177,11 @@ describe('GET /api/fulfillment/outbound/orders/:id', () => {
       expect.objectContaining({ id: 'item-t-main-1', title: null, variant: null, thumbnailUrl: null, product: null }),
     ])
     const byId = Object.fromEntries(body.shipments.map((s: any) => [s.id, s]))
-    expect(byId['test-ship-1']).toMatchObject({ pickedByName: 'Pia Picker', packedByName: 'packer@example.test', activity: [] })
+    expect(byId['test-ship-1']).toMatchObject({ pickedByName: 'Pia Picker', packedByName: null, activity: [] })
     expect(byId['test-ship-2']).toMatchObject({ pickedByName: null, packedByName: null })
   })
 
-  it('activity[] and orderActivity[] rows carry userName (display name, else e-mail; Nexus or an unknown id → null)', async () => {
+  it('activity[] and orderActivity[] rows carry userName (display name, never an e-mail; Nexus or an unknown id → null)', async () => {
     await inside(async () => {
       const db = database.client
       await db.shipment.create({ data: { id: 'test-ship-3', orderId: 't-ebay', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'DRAFT' } as never })
@@ -192,7 +193,7 @@ describe('GET /api/fulfillment/outbound/orders/:id', () => {
     const body = (await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/orders/t-ebay' })).json()
     const ship = body.shipments.find((x: any) => x.id === 'test-ship-3')
     expect(ship.activity.map((a: any) => [a.action, a.userId, a.userName])).toEqual([['pack', 'test-u-picker', 'Pia Picker'], ['hold', null, null]])
-    expect(body.orderActivity.map((a: any) => [a.action, a.userName])).toEqual([['ship-to-edit', 'packer@example.test'], ['ship-to-revert', null]])
+    expect(body.orderActivity.map((a: any) => [a.action, a.userName])).toEqual([['ship-to-edit', null], ['ship-to-revert', null]])
   })
 
   it('an eBay order says no note; an unknown id is 404', async () => {
