@@ -13,6 +13,9 @@
  *   - The same key with a different request (params, query, body or actor) → 422.
  *   - A non-2xx response releases the key: a failed command may be retried as is,
  *     exactly as with the old cache, which only kept successes.
+ *   - Except a FINAL refusal (FINAL_REFUSAL_CODES): a 409 that says money already moved
+ *     (a label bought, a label voided at the carrier) is stored and replayed like a
+ *     success. Running the command again could buy or void a second time.
  *   - A receipt lasts RECEIPT_WINDOW_MS, the old cache's window. The web builds some
  *     keys from content (`pim-attach:<parent>:<ids>`), so a long window would turn a
  *     deliberate repeat (attach, detach, attach again) into a silent replay. After
@@ -104,6 +107,11 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fulfillment/carriers/:code/accounts/:id/test': 'carrier-account-test',
   '/api/fulfillment/carriers/:code/services/sync': 'carrier-services-sync',
   '/api/fulfillment/carriers/:code/mappings': 'carrier-mapping-save',
+  // Outbound v2 — one Buy label press buys one label (a resend replays its answer); one Split press makes one parcel.
+  '/api/fulfillment/shipments/:id/print-label': 'shipment-print-label',
+  '/api/fulfillment/shipments/:id/split': 'shipment-split',
+  // A void press voids once: a resend after VOIDED_STATE_CHANGED (the carrier voided it) replays, never voids again.
+  '/api/fulfillment/shipments/:id/void-label': 'shipment-void-label',
   // Outbound B1 — one batch create, one Mark picked, one take-out and one cancel per press: a resend replays the answer,
   // so a double click never makes a second batch (the shipment row lock refuses it anyway) or re-stamps pickedAt.
   '/api/fulfillment/pick-batches': 'pick-batch-create',
@@ -193,6 +201,19 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/transfer-orders/:id/cancel': 'stock-transfer-cancel',
   // Stock W2-4 — one conversion of an old Inbound TRANSFER shipment per press: a resent one replays its answer.
   '/api/stock/transfer-orders/inbound-cutover/:inboundId': 'stock-transfer-inbound-cutover',
+}
+
+/**
+ * Outbound v2 — 409 answers whose `code` means money already moved: the key is never released for them, the answer is
+ * stored and replayed (services/fulfillment/picked-rate.ts). Every other non-2xx still releases the key.
+ */
+export const FINAL_REFUSAL_CODES: readonly string[] = Object.freeze(['LABEL_BOUGHT_STATE_CHANGED', 'VOIDED_STATE_CHANGED'])
+
+/** A response the receipt keeps: a success, or a 409 with a final code. */
+export function storesResponse(statusCode: number, payload: unknown): boolean {
+  if (statusCode >= 200 && statusCode < 300) return true
+  const code = statusCode === 409 && payload && typeof payload === 'object' ? (payload as { code?: unknown }).code : undefined
+  return typeof code === 'string' && FINAL_REFUSAL_CODES.includes(code)
 }
 
 /** The POST routes whose Idempotency-Key is honoured (for the tests that hold a route to it). */
@@ -296,7 +317,7 @@ export function registerCommandIdempotency(app: FastifyInstance): void {
   // buffer response is not stored; onResponse releases its key instead.
   app.addHook('preSerialization', async (request, reply, payload) => {
     const receipt = owned.get(request)
-    if (!receipt || reply.statusCode < 200 || reply.statusCode >= 300) return payload
+    if (!receipt || !storesResponse(reply.statusCode, payload)) return payload
     try {
       const stored = await withWorkspace(receipt.context, () => prisma.commandReceipt.updateMany({
         where: { id: receipt.id, status: 'pending' },

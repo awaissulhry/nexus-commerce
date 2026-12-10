@@ -366,3 +366,18 @@ describe('Outbound v2 Carriers commands the carrier window sends a key for', () 
     expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/carriers/:code/webhook-secret/rotate')
   })
 })
+
+describe('storesResponse — what a receipt keeps', () => {
+  it('a success, and only the 409s whose code says money already moved', async () => {
+    const { storesResponse } = await import('./command-idempotency.js')
+    expect(storesResponse(200, {})).toBe(true)
+    expect(storesResponse(201, null)).toBe(true)
+    expect(storesResponse(409, { code: 'LABEL_BOUGHT_STATE_CHANGED' })).toBe(true)
+    expect(storesResponse(409, { code: 'VOIDED_STATE_CHANGED' })).toBe(true)
+    expect(storesResponse(409, { code: 'SHIPMENT_STATE' })).toBe(false)
+    expect(storesResponse(409, { code: 'PRICE_CHANGED' })).toBe(false)
+    expect(storesResponse(502, { code: 'LABEL_BOUGHT_STATE_CHANGED' })).toBe(false)
+    expect(storesResponse(409, 'LABEL_BOUGHT_STATE_CHANGED')).toBe(false)
+    expect(storesResponse(500, null)).toBe(false)
+  })
+})
