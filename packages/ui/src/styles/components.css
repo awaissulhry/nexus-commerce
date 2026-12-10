@@ -1179,9 +1179,14 @@ body.nds-drawer-resizing * {
 /* The list is the menu panel above (`.nds-menu`, role listbox): an option is a link or a button drawn like a menu item, the
    highlighted one (`aria-selected`, moved by ↑/↓ while focus stays in the box) shows the hover tone. The caller sets
    the width on `.nds-suggest` (the board's 300 px, full width on a phone); the field fills it. */
-.nds-suggest { display: inline-flex; min-width: 0; max-width: 100%; }
+.nds-suggest { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
 .nds-suggest > .nds-suggest-field { width: 100%; }
 .nds-suggest-list .nds-menu-item-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The spoken note: in the page for screen readers, drawn nowhere (the visible one is the list's heading). */
+.nds-suggest-status {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
 
 /* ── Toast ───────────────────────────────────────────────────────── */
 .nds-toasts {

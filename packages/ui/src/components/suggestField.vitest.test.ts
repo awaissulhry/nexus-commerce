@@ -30,4 +30,8 @@ describe('SuggestField markup', () => {
     expect(html).not.toContain('aria-controls')
     expect(html).toContain('placeholder="Scan order"')
   })
+  it('has an empty polite status in the page while closed (the note is said there when the list shows)', () => {
+    const html = renderToStaticMarkup(createElement(SuggestField, { value: '', onChange: noop, items: [], ariaLabel: 'Scan', note: 'No order or SKU matches yet' }))
+    expect(html).toContain('<span class="nds-suggest-status" role="status" aria-live="polite"></span>')
+  })
 })

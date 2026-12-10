@@ -29,6 +29,32 @@ test.describe('Scan box @outbound', () => {
     await expect(box(page)).toHaveValue('')
   })
 
+  // A scanner types the whole code with no pause and sends Enter at once — before the 150 ms wait and the read.
+  test('scanner: an order number + Enter at once opens the order popup', async ({ page }) => {
+    await page.goto(outbound())
+    await box(page).click()
+    await page.keyboard.type('13-11903-10288', { delay: 0 })
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/[?&]order=ov2_order_11(&|$)/)
+    await expect(page).not.toHaveURL(/[?&]q=/)
+    await expect(box(page)).toHaveValue('')
+  })
+
+  test('scanner: a tracking number + Enter at once opens the order on that parcel', async ({ page }) => {
+    await page.goto(outbound())
+    await box(page).click()
+    await page.keyboard.type('00009921447233', { delay: 0 })
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/[?&]order=ov2_order_23&parcel=ov2_shipment_6(&|$)/)
+    await expect(page).not.toHaveURL(/[?&]q=/)
+  })
+
+  test('nothing found is said in a polite status', async ({ page }) => {
+    await page.goto(outbound())
+    await box(page).fill('ZZQ-NOTHING-43')
+    await expect(page.getByRole('status').filter({ hasText: 'No order or SKU matches yet' })).toHaveCount(1)
+  })
+
   test('a SKU: "Has SKU × qty"; a click on the hit opens that order', async ({ page }) => {
     await page.goto(outbound())
     await box(page).fill('MOSS-BAG-GRN')

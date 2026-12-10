@@ -8,7 +8,8 @@
  * The box is the DS `Input` (`size="sm"`, a leading icon); the list is the DS menu panel (`.nds-menu`, portaled and placed
  * by `usePopoverPosition`, right edges aligned with `align="end"`). It is an ARIA combobox: focus stays in the box, ↑/↓
  * move the highlight (`aria-activedescendant`), Enter opens the highlighted match (nothing highlighted: the caller's
- * `onEnter`, e.g. a scanner's Enter), Esc closes the list, a second Esc empties the box. A click outside closes it.
+ * `onEnter`, e.g. a scanner's Enter), Esc closes the list, a second Esc empties the box (neither Esc travels further). A
+ * click outside closes it. The `note` is also said through a visually hidden polite status.
  *
  * App-free: the caller owns reading (debounce, abort) and navigation (`onNavigate` for client-side routing).
  */
@@ -116,11 +117,15 @@ export const SuggestField = forwardRef<HTMLInputElement, SuggestFieldProps>(func
           }
           if (e.key === 'Escape') {
             e.preventDefault()
-            if (shown) setDismissed(true)
-            else if (value) onChange('')
+            // An open list (or words to clear) owns this Esc: it must not also close a dialog or popup around the page.
+            if (shown) { e.stopPropagation(); setDismissed(true) }
+            else if (value) { e.stopPropagation(); onChange('') }
           }
         }}
       />
+      {/* The note ("No order or SKU matches yet", a failed read) is also SAID: focus stays in the box, so a screen reader
+          would not reach the list's heading. Always in the page, so the change is announced. */}
+      <span className="nds-suggest-status" role="status" aria-live="polite">{shown && note != null ? note : null}</span>
       {shown && typeof document !== 'undefined' && createPortal(
         <div id={listId} ref={popRef} style={style} className="nds-menu nds-suggest-list" role="listbox" aria-label={ariaLabel}>
           {items.map((it, i) => {
