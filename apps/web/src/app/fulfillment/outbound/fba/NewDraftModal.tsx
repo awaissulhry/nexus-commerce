@@ -48,6 +48,8 @@ export function NewDraftModal({ open, heldReason, onClose, onCreated }: NewDraft
   const [from, setFrom] = useState('')
   const [market, setMarket] = useState('')
   const [busy, setBusy] = useState(false)
+  /** The From / To / ticks re-read is on its way: what "Add" would use is not known yet. */
+  const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Every opening starts empty.
@@ -80,8 +82,9 @@ export function NewDraftModal({ open, heldReason, onClose, onCreated }: NewDraft
   const ids = [...picked.keys()].sort().join(',')
   const seq = useRef(0)
   useEffect(() => {
-    if (!open || !ids) { setFacts(null); return }
+    if (!open || !ids) { seq.current += 1; setFacts(null); setReading(false); return }
     const mine = ++seq.current
+    setReading(true)
     fetchSendDraft({ productIds: ids.split(','), from: from || null, market: market || null })
       .then((next) => {
         if (mine !== seq.current) return
@@ -90,6 +93,7 @@ export function NewDraftModal({ open, heldReason, onClose, onCreated }: NewDraft
         if (!market && next.market) setMarket(next.market)
       })
       .catch((e: unknown) => { if (mine === seq.current) setError(e instanceof Error ? e.message : String(e)) })
+      .finally(() => { if (mine === seq.current) setReading(false) })
   }, [open, ids, from, market])
 
   const toggle = useCallback((choice: MediaChoice) => {
@@ -103,7 +107,7 @@ export function NewDraftModal({ open, heldReason, onClose, onCreated }: NewDraft
   }, [])
 
   const create = useCallback(async () => {
-    if (!facts || !from || !market || picked.size === 0) return
+    if (!facts || reading || !from || !market || picked.size === 0) return
     setBusy(true); setError(null)
     try {
       // The ONE open draft of this From + To (made when there is none); nothing goes to Amazon.
@@ -123,11 +127,11 @@ export function NewDraftModal({ open, heldReason, onClose, onCreated }: NewDraft
     } finally {
       setBusy(false)
     }
-  }, [facts, from, market, picked, onCreated])
+  }, [facts, reading, from, market, picked, onCreated])
 
   const q = query.trim()
   const shown = [...picked.values(), ...choices.filter((c) => !picked.has(c.value))]
-  const addHeld = heldReason ?? (busy ? 'Adding…' : picked.size === 0 ? NEW_DRAFT.noPick : !facts ? 'Reading the warehouse…' : null)
+  const addHeld = heldReason ?? (busy ? 'Adding…' : picked.size === 0 ? NEW_DRAFT.noPick : reading || !facts ? NEW_DRAFT.reading(from || facts?.from?.code || null) : null)
   const selectHeld = picked.size === 0 ? NEW_DRAFT.pickFirst : null
 
   return (

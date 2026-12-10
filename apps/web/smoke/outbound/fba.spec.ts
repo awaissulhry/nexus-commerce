@@ -67,7 +67,7 @@ test.describe('FBA shipments @outbound', () => {
     await expect.poll(() => param(page, 'view')).toBe('drafts')
     await expect(page.getByText('No drafts')).toBeVisible()
     await expect(page.getByText(/Let a rule make drafts/)).toBeVisible()
-    await page.locator('body').click({ position: { x: 5, y: 300 } })
+    // 1–3 work as soon as the page has loaded: nothing has to be clicked or focused first.
     await page.keyboard.press('2')
     await expect.poll(() => param(page, 'view')).toBe('active')
   })
@@ -120,46 +120,61 @@ test.describe('FBA shipments @outbound', () => {
 
   test('New draft (type, then click): pick a SKU, the draft opens on its SKUs tab; Send asks and is kept; Delete deletes', async ({ page }) => {
     const seen = writes(page)
+    // The plan this test makes is deleted through the API at the end, whatever happens: a failed run leaves nothing.
+    let created: { origin: string; id: string } | null = null
+    const draftsRead = page.waitForResponse((r) => /\/api\/fba\/inbound\/plans/.test(r.url()))
     await open(page)
-    await page.getByRole('button', { name: 'New draft' }).click()
-    const modal = page.getByRole('dialog', { name: 'New draft' })
-    await expect(modal).toBeVisible()
-    const add = modal.getByRole('button', { name: /^Add/ })
-    await expect(add).toHaveAttribute('aria-disabled', 'true')
+    const listUrl = (await draftsRead).url()
+    const origin = listUrl.slice(0, listUrl.indexOf('/api/'))
+    try {
+      await page.getByRole('button', { name: 'New draft' }).click()
+      const modal = page.getByRole('dialog', { name: 'New draft' })
+      await expect(modal).toBeVisible()
+      const add = modal.getByRole('button', { name: /^Add/ })
+      await expect(add).toHaveAttribute('aria-disabled', 'true')
 
-    await modal.getByRole('searchbox', { name: 'Search a SKU or a name' }).fill('GALE-JKT')
-    await modal.getByRole('checkbox').first().click()
-    await expect(add).toHaveText('Add 1 SKU')
-    await expect(add).not.toHaveAttribute('aria-disabled', 'true')
-    await add.click()
+      await modal.getByRole('searchbox', { name: 'Search a SKU or a name' }).fill('GALE-JKT')
+      await modal.getByRole('checkbox').first().click()
+      await expect(add).toHaveText('Add 1 SKU')
+      await expect(add).not.toHaveAttribute('aria-disabled', 'true')
+      await add.click()
 
-    await expect(modal).toBeHidden()
-    await expect.poll(() => param(page, 'view')).toBe('drafts')
-    await expect.poll(() => param(page, 'tab')).toBe('skus')
-    await expect(page.getByText(/^Draft started with 1 SKU$/)).toBeVisible()
-    const dialog = page.getByRole('dialog').filter({ has: page.getByRole('tab', { name: /^SKUs/ }) })
-    await expect(dialog).toBeVisible()
+      await expect(modal).toBeHidden()
+      await expect.poll(() => param(page, 'view')).toBe('drafts')
+      await expect.poll(() => param(page, 'tab')).toBe('skus')
+      const planId = param(page, 'plan')
+      if (planId) created = { origin, id: planId }
+      await expect(page.getByText(/^Draft started with 1 SKU$/)).toBeVisible()
+      const dialog = page.getByRole('dialog').filter({ has: page.getByRole('tab', { name: /^SKUs/ }) })
+      await expect(dialog).toBeVisible()
 
-    // Send to Amazon: asked once, then kept — never sent from a test.
-    const send = dialog.getByRole('button', { name: /^Send to Amazon/ })
-    await expect(send).toBeVisible()
-    if ((await send.getAttribute('aria-disabled')) !== 'true') {
-      await send.click()
-      const ask = page.getByRole('dialog', { name: 'Send this draft to Amazon?' })
-      await expect(ask).toBeVisible()
-      await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
-      await expect(ask).toBeHidden()
-    } else {
-      await expect(send).toHaveAttribute('aria-description', /.+/)
+      // Send to Amazon: asked once, then kept — never sent from a test.
+      const send = dialog.getByRole('button', { name: /^Send to Amazon/ })
+      await expect(send).toBeVisible()
+      if ((await send.getAttribute('aria-disabled')) !== 'true') {
+        await send.click()
+        const ask = page.getByRole('dialog', { name: 'Send this draft to Amazon?' })
+        await expect(ask).toBeVisible()
+        await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+        await expect(ask).toBeHidden()
+      } else {
+        await expect(send).toHaveAttribute('aria-description', /.+/)
+      }
+
+      await dialog.getByRole('button', { name: 'Delete draft' }).click()
+      const ask = page.getByRole('dialog', { name: 'Delete this draft?' })
+      await ask.getByRole('button', { name: 'Delete draft' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(page.getByText('Draft deleted', { exact: true })).toBeVisible()
+      expect(seen.some((w) => /\/plans\/[^/]+\/send$/.test(w))).toBe(false)
+      expect(seen.some((w) => w.startsWith('DELETE '))).toBe(true)
+    } finally {
+      // Gone already when Delete worked (404 is fine); else the draft does not outlive the test.
+      if (created) {
+        const { origin: o, id } = created
+        await page.evaluate(async (url) => { await fetch(url, { method: 'DELETE' }).catch(() => null) }, `${o}/api/fba/inbound/plans/${encodeURIComponent(id)}`)
+      }
     }
-
-    await dialog.getByRole('button', { name: 'Delete draft' }).click()
-    const ask = page.getByRole('dialog', { name: 'Delete this draft?' })
-    await ask.getByRole('button', { name: 'Delete draft' }).click()
-    await expect(dialog).toBeHidden()
-    await expect(page.getByText('Draft deleted', { exact: true })).toBeVisible()
-    expect(seen.some((w) => /\/plans\/[^/]+\/send$/.test(w))).toBe(false)
-    expect(seen.some((w) => w.startsWith('DELETE '))).toBe(true)
   })
 
   test('the old saved state: a plan opened by its address on a tab', async ({ page }) => {

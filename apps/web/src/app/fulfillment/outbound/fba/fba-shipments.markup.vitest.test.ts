@@ -18,6 +18,10 @@ vi.mock('@/lib/workspaces/Link', () => ({
 const { FbaAbove } = await import('./FbaShipmentsClient')
 const { PlanOverview, PlanShipments, PlanSkus, PlanTimeline } = await import('./FbaPlanModal')
 
+/** The actors as the plan read carries them today: an e-mail and a user id. Neither may reach the screen. */
+const EMAIL = 'sara.m@example-shop.it'
+const USER_ID = '7f3c2a10-4b8e-4d2a-9c61-0e5b7a9d1f42'
+
 const plan = (over: Partial<FbaPlanView> = {}): FbaPlanView => ({
   id: 'pl1', name: 'DE restock GALE 12-09', status: 'READY_TO_SHIP', step: 'TRACKING', source: 'matrix', amazonPlanId: 'wf1',
   market: 'DE', marketplaceId: 'A1PA6795UKMFR9', from: { locationId: 'loc-1', code: 'IT-MAIN', name: 'Main' }, readyToShipOn: '2026-12-10',
@@ -27,10 +31,10 @@ const plan = (over: Partial<FbaPlanView> = {}): FbaPlanView => ({
   shipments: [{
     id: 's1', amazonShipmentId: 'sh1', shipmentConfirmationId: 'FBA19X7K2M', destinationFc: 'LEJ1', status: 'WORKING', units: 3,
     boxes: [{ boxId: 'b1', kind: 'mixed', lengthCm: null, widthCm: null, heightCm: null, weightKg: null, items: [{ msku: 'GALE-JKT-BLK-L', quantity: 3 }] }],
-    transport: null, tracking: null, shippedAt: null, shippedBy: null,
+    transport: null, tracking: null, shippedAt: '2026-12-11T09:36:00Z', shippedBy: EMAIL,
   }],
-  problems: [], message: null, nextCheckAt: null, createdAt: '2026-12-07T13:10:00Z', createdBy: 'S. Demo', confirmedAt: '2026-12-08T10:02:00Z',
-  confirmedBy: 'S. Demo', cancelledAt: null,
+  problems: [], message: null, nextCheckAt: null, createdAt: '2026-12-07T13:10:00Z', createdBy: EMAIL, confirmedAt: '2026-12-08T10:02:00Z',
+  confirmedBy: USER_ID, cancelledAt: null,
   can: { edit: false, send: false, discard: false, choose: false, newOptions: false, retry: false, cancel: true },
   ...over,
 })
@@ -73,6 +77,27 @@ describe('the plan window', () => {
     expect(out).toContain('Amazon refused the boxes.')
     expect(out).toMatch(/aria-disabled="true"[^>]*aria-description="You need the Manage FBA inbound permission/)
     expect(out).not.toMatch(/<button[^>]* disabled=""/)
+  })
+
+  it('never an e-mail or a user id on screen: "A teammate" in their place', () => {
+    const out = [
+      html(createElement(PlanOverview, { plan: plan(), error: null, heldReason: null, onRetry: noop, retrying: false, choice: null })),
+      html(createElement(PlanShipments, { plan: plan(), heldReason: null, onShip: noop, onLabels: noop, labelsBusy: null, labelsNote: null })),
+      html(createElement(PlanTimeline, { plan: plan() })),
+    ].join('')
+    expect(out).not.toContain(EMAIL)
+    expect(out).not.toContain('example-shop')
+    expect(out).not.toContain(USER_ID)
+    expect(out).toContain('A teammate')
+  })
+
+  it('an unknown outcome reads as one, never "This did not work"', () => {
+    const out = html(createElement(PlanOverview, {
+      plan: plan(), error: { tone: 'warning', title: 'Outcome unknown', description: 'No clear answer from Nexus. Press Cancel plan again: it cannot run twice.' },
+      heldReason: null, onRetry: noop, retrying: false, choice: null,
+    }))
+    expect(out).toContain('Outcome unknown')
+    expect(out).not.toContain('This did not work')
   })
 
   it('SKUs: the lines with Amazon SKU, packing and owners', () => {

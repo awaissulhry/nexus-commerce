@@ -10,6 +10,7 @@
 import { FBA_PLAN_VIEWS, FBA_SEND_COPY, type FbaPlanListView, type FbaPlanView, type FbaSendLine, type FbaSendSku, type FbaShipmentView } from '@nexus/shared/fba-send'
 import type { MediaChoice } from '@/design-system/lib/media-choice'
 import type { Tone } from '@/design-system/primitives'
+import { keepsKey } from '@/lib/command-key'
 
 import {
   amazonWord, canPrintLabels, canShip, clockText, isRunning, packedText, planName, planUpdatedAt, shipmentTransportText, statusText, statusTone,
@@ -250,8 +251,16 @@ export function planHead(plan: FbaPlanView): PlanHead {
   return { title: row.name, subtitle: cardPlace(row), status: row.status, tone: row.tone, dot: row.dot }
 }
 
+/**
+ * Who did it, as a person may see it. The plan read carries the actor's e-mail (`createdBy`, `shippedBy`) or user id
+ * (`confirmedBy`): never shown (lead ruling — an e-mail or an id is not a name). Until the read carries a display name,
+ * a known actor is "A teammate".
+ */
+export const TEAMMATE = 'A teammate'
+const whoWord = (who: string | null | undefined): string | null => (who && who.trim() ? TEAMMATE : null)
+
 const timeOr = (iso: string | null | undefined, opts: TimeOptions, who?: string | null): string =>
-  iso ? [clockText(iso, opts), who].filter(Boolean).join(' · ') : '—'
+  iso ? [clockText(iso, opts), whoWord(who)].filter(Boolean).join(' · ') : '—'
 
 /** The Overview's "Plan" card (board O25: three columns). */
 export function overviewItems(plan: FbaPlanView, opts: TimeOptions = {}): Array<{ label: string; value: string }> {
@@ -409,8 +418,21 @@ export const NOTICES = {
   sent: (): Notice => ({ tone: 'success', title: 'Sent to Amazon', description: 'The units are held at the warehouse. The plan moves to In progress while Amazon\'s steps run.' }),
   cancelled: (plan: FbaPlanView): Notice => ({ tone: 'success', title: 'Plan cancelled at Amazon', description: `${planName(plan)} moved to Done. Its stock holds were released.` }),
   shipped: (s: FbaShipmentView): Notice => ({ tone: 'success', title: `${s.shipmentConfirmationId} marked shipped`, description: `${plural(s.units, 'unit')} left the warehouse: on hand went down, available did not move (they were held for this plan). The tracking goes to Amazon with the next run.` }),
-  unknown: (verb: string): Notice => ({ tone: 'danger', title: 'Outcome unknown', description: `No clear answer from Nexus. Press ${verb} again: it cannot run twice.` }),
+  unknown: (verb: string): Notice => ({ tone: 'warning', title: 'Outcome unknown', description: `No clear answer from Nexus. Press ${verb} again: it cannot run twice.` }),
 } as const
+
+/* ── a write's answer ─────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * What a write's answer means. `unknown`: no answer at all (`status` null), a gateway 502 / 503 / 504, a proxy's bare
+ * 500, or "the same request is still running" — the write may have run; the key is kept, so pressing again cannot run it
+ * twice. The page then says NOTICES.unknown, never "not sent" / "did not work". `refused`: the server answered no.
+ */
+export type WriteOutcome = 'ok' | 'refused' | 'unknown'
+export function writeOutcome(status: number | null, body: unknown): WriteOutcome {
+  if (status === null || keepsKey(status, body)) return 'unknown'
+  return status >= 200 && status < 300 ? 'ok' : 'refused'
+}
 
 /* ── New draft: the catalogue search (`GET /api/products?search=`) ────────────────────────────── */
 
@@ -425,6 +447,7 @@ export const NEW_DRAFT = {
   typeMore: 'Type two letters or more of a SKU or a name.',
   add: (n: number) => (n > 0 ? `Add ${plural(n, 'SKU')}` : 'Add SKUs'),
   noPick: 'Choose at least one SKU',
+  reading: (from: string | null) => (from ? `Reading the stock of ${from}…` : 'Reading the warehouse…'),
   none: (from: string) => `No free units of these SKUs at ${from}`,
 } as const
 

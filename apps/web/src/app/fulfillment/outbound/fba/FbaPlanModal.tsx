@@ -23,7 +23,7 @@ import { Banner, Card, Field, KeyValue, Listbox, Modal, SummaryTable, Timeline, 
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
 import { Button, Input, Pill, RadioCard, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandKeyFor, keepsKey, sendCommand } from '@/lib/command-key'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 
@@ -35,7 +35,7 @@ import {
 import { useFbaDraftEditor } from './FbaDraftEditor'
 import {
   DELETE_ASK, NOTICES, PAGE_COPY, R4, READY_NOTE, SKU_COLUMNS, cancelAsk, fnskuHref, heldBanner, overviewItems, planActions, planHead, planTabs,
-  sendAsk, shipAsk, shipmentCards, skuRows, type Notice, type PlanTab,
+  sendAsk, shipAsk, shipmentCards, skuRows, writeOutcome, type Notice, type PlanTab,
 } from './fbaShipments'
 import s from './fbaShipments.module.css'
 
@@ -72,8 +72,8 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const { open, plan, loading, error, onRetryRead, tab, onTab, nav, onClose, heldReason, onApplied, onChanged, onGone, onNotice, returnFocusTo } = props
   const [ask, setAsk] = useState<Ask | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [askError, setAskError] = useState<string | null>(null)
-  const [planError, setPlanError] = useState<string | null>(null)
+  const [askError, setAskError] = useState<Notice | null>(null)
+  const [planError, setPlanError] = useState<Notice | null>(null)
   const [tracking, setTracking] = useState<Readonly<Record<string, TrackingDraft>>>({})
   const [labels, setLabels] = useState<{ busy: string | null; note: { message: string; url: string | null } | null }>({ busy: null, note: null })
   const [choice, setChoice] = useState<{ key: string; optionId: string; picks: ChoicePicks } | null>(null)
@@ -94,18 +94,19 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const post = useCallback(async (verb: 'choice' | 'cancel' | 'retry' | 'shipped', id: string, url: string, body: unknown, label: string): Promise<FbaPlanView | null> => {
     if (!plan) return null
     setBusy(verb); setAskError(null); setPlanError(null)
-    const fail = (message: string) => (ask ? setAskError(message) : setPlanError(message))
+    const fail = (notice: Notice) => (ask ? setAskError(notice) : setPlanError(notice))
     try {
       const { response, body: answer, conflict } = await sendCommand(commandKeyFor(commandSlot(verb, id)), `${getBackendUrl()}${url}`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}),
       })
-      if (keepsKey(response.status, answer)) {
-        fail(`Outcome unknown: Nexus answered ${response.status}. Press ${label} again: it cannot run twice.`)
+      // A lost answer keeps the key: the write may have run, so the words never say it did not.
+      if (writeOutcome(response.status, answer) === 'unknown') {
+        fail(NOTICES.unknown(label))
         return null
       }
       const result = readPlanAnswer(response.status, answer, conflict)
       if (!result.ok) {
-        fail([result.message, ...result.problems].join(' · '))
+        fail({ tone: 'danger', title: DRAWER_COPY.failedTitle, description: [result.message, ...result.problems].join(' · ') })
         onChanged()
         return null
       }
@@ -116,7 +117,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       }
       return result.plan
     } catch {
-      fail(`Outcome unknown: no answer from Nexus. Press ${label} again: it cannot run twice.`)
+      fail(NOTICES.unknown(label))
       return null
     } finally {
       setBusy(null)
@@ -214,6 +215,8 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       {plan && acts?.draft && (
         <>
           <Button variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>
+          {/* The draft saves as the person types: "Saving…" / "Saved" by the send button. */}
+          <span className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>
           <Button variant="primary" heldReason={writeHeld ?? draft.send.held} onClick={() => { setAskError(null); setAsk({ kind: 'send' }) }}>{draft.send.label}</Button>
         </>
       )}
@@ -306,12 +309,12 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
 /* ── the tabs ─────────────────────────────────────────────────────────────────────────────────── */
 
 export function PlanOverview({ plan, error, heldReason, onRetry, retrying, choice }: {
-  plan: FbaPlanView; error: string | null; heldReason: string | null; onRetry: () => void; retrying: boolean; choice: ReactNode
+  plan: FbaPlanView; error: Notice | null; heldReason: string | null; onRetry: () => void; retrying: boolean; choice: ReactNode
 }) {
   const held = heldBanner(plan)
   return (
     <div className={s.body}>
-      {error && <Banner tone="danger" title={DRAWER_COPY.failedTitle}>{error}</Banner>}
+      {error && <Banner tone={error.tone} title={error.title}>{error.description}</Banner>}
       {held && <Banner tone="warning" title={held.title}>{held.text}</Banner>}
       {plan.status === 'FAILED' && (
         <Banner
@@ -470,7 +473,7 @@ function ChoiceSection({ plan, offered, chosen, picks, heldReason, onChoose, onP
 function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfirm, onCancel }: {
   ask: Ask
   plan: FbaPlanView
-  error: string | null
+  error: Notice | null
   busy: string | null
   tracking: TrackingDraft
   onTracking: (typed: TrackingDraft) => void
@@ -479,7 +482,7 @@ function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfir
   onCancel: () => void
 }) {
   const busyWord = busy ? 'Working…' : null
-  const errorBanner = error ? <Banner tone="danger" title={DRAWER_COPY.failedTitle}>{error}</Banner> : null
+  const errorBanner = error ? <Banner tone={error.tone} title={error.title}>{error.description}</Banner> : null
   let title: string
   let subtitle: string | undefined
   let content: ReactNode = null

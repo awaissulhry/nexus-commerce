@@ -6,6 +6,7 @@ import type { FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 
 import { OUTBOUND_NAV } from '../_shell/outbound-nav'
 import {
+  NEW_DRAFT, TEAMMATE, writeOutcome,
   EMPTY, KEY_HINTS, NOTICES, OLD_FNSKU_PATH, R4, addedSkus, automationLink, cancelAsk, cardPlace, countWords, cursorWalk, dayText,
   defaultView, fnskuHref, heldBanner, linesOfPlan, linesWithAdded, overviewItems, pageCountOf, parseFbaParams, planActions, planHead,
   planTabs, productChoices, productSearchUrl, sendAsk, shipAsk, shipmentCards, shipmentRow, skuRows, statusWord, tabLabel, viewOf,
@@ -16,6 +17,10 @@ import {
  * Outbound › FBA shipments (plan U9, boards O25FbaShipments / O25FbaShipmentsPhone) — the pure model: the address, the
  * rows and cards, the plan's window in words, what may be pressed, the confirms, New draft's picks.
  */
+
+/** What the plan read carries as the actors today: an e-mail and a user id — never shown. */
+const EMAIL = 'sara.m@example-shop.it'
+const USER_ID = '7f3c2a10-4b8e-4d2a-9c61-0e5b7a9d1f42'
 
 type Shipment = FbaPlanView['shipments'][number]
 const shipment = (over: Partial<Shipment> = {}): Shipment => ({
@@ -34,8 +39,8 @@ const plan = (over: Partial<FbaPlanView> = {}): FbaPlanView => ({
     { productId: 'p2', sku: 'XAVIA-HLM-WHT-L', msku: null, quantity: 4, cases: [], looseUnits: 4, prepOwner: null, labelOwner: 'AMAZON', shippedQuantity: 0, held: true },
   ],
   steps: [], options: null, choice: null, shipments: [shipment()],
-  problems: [], message: null, nextCheckAt: null, createdAt: '2026-12-07T13:10:00Z', createdBy: 'S. Demo', confirmedAt: '2026-12-08T10:02:00Z',
-  confirmedBy: 'S. Demo', cancelledAt: null,
+  problems: [], message: null, nextCheckAt: null, createdAt: '2026-12-07T13:10:00Z', createdBy: EMAIL, confirmedAt: '2026-12-08T10:02:00Z',
+  confirmedBy: USER_ID, cancelledAt: null,
   can: { edit: false, send: false, discard: false, choose: false, newOptions: false, retry: false, cancel: true },
   ...over,
 })
@@ -152,7 +157,6 @@ describe('the plan window', () => {
   it('Overview: the plan card in three columns, only what the server sent', () => {
     const items = Object.fromEntries(overviewItems(plan(), UTC).map((i) => [i.label, i.value]))
     expect(items).toMatchObject({ To: 'Amazon DE · LEJ1', From: 'IT-MAIN', 'Ready to ship': 'Thu 10 Dec', SKUs: '2', Units: '7', Boxes: '1', Shipment: 'FBA19X7K2M' })
-    expect(items.Created).toContain('S. Demo')
     const draft = Object.fromEntries(overviewItems(draftPlan(), UTC).map((i) => [i.label, i.value]))
     expect(draft).toMatchObject({ 'Ready to ship': '—', 'Confirmed with Amazon': '—', Shipment: 'Not sent yet', Boxes: '—' })
     expect(dayText('2026-12-10')).toBe('Thu 10 Dec')
@@ -189,6 +193,43 @@ describe('the plan window', () => {
   })
 })
 
+describe('never an e-mail or an id as a name (lead ruling)', () => {
+  it('Created, Confirmed and Shipped show the time and "A teammate" — never the e-mail or the user id', () => {
+    const shipped = plan({ status: 'SHIPPED', shipments: [shipment({ shippedAt: '2026-12-11T09:36:00Z', shippedBy: EMAIL })] })
+    const words = JSON.stringify([overviewItems(shipped, UTC), shipmentCards(shipped, UTC)])
+    expect(words).not.toContain(EMAIL)
+    expect(words).not.toContain(USER_ID)
+    expect(words).not.toContain('example-shop')
+    const items = Object.fromEntries(overviewItems(shipped, UTC).map((i) => [i.label, i.value]))
+    expect(items.Created).toMatch(new RegExp(` · ${TEAMMATE}$`))
+    expect(items['Confirmed with Amazon']).toMatch(new RegExp(` · ${TEAMMATE}$`))
+    expect(shipmentCards(shipped, UTC)[0].items.find((i) => i.label === 'Shipped')?.value).toMatch(new RegExp(` · ${TEAMMATE}$`))
+  })
+
+  it('no actor: the time only', () => {
+    const items = Object.fromEntries(overviewItems(plan({ createdBy: null }), UTC).map((i) => [i.label, i.value]))
+    expect(items.Created).not.toContain(TEAMMATE)
+  })
+})
+
+describe('a write\'s answer', () => {
+  it('no answer, a gateway error, a proxy\'s bare 500 or "still running" is unknown — never "not sent"', () => {
+    expect(writeOutcome(null, null)).toBe('unknown')
+    for (const status of [502, 503, 504]) expect(writeOutcome(status, { error: 'x' })).toBe('unknown')
+    expect(writeOutcome(500, null)).toBe('unknown')
+    expect(writeOutcome(409, { error: 'The same request is still running. Wait.' })).toBe('unknown')
+    expect(NOTICES.unknown('Send to Amazon')).toEqual({ tone: 'warning', title: 'Outcome unknown', description: 'No clear answer from Nexus. Press Send to Amazon again: it cannot run twice.' })
+  })
+
+  it('the server\'s own no is refused; 2xx is ok', () => {
+    expect(writeOutcome(500, { ok: false, error: 'boom' })).toBe('refused')
+    expect(writeOutcome(409, { ok: false, code: 'WRONG_STATE', error: 'Only a draft' })).toBe('refused')
+    expect(writeOutcome(422, { error: 'This Idempotency-Key was already used for a different request.' })).toBe('refused')
+    expect(writeOutcome(200, { id: 'p' })).toBe('ok')
+    expect(writeOutcome(202, { planId: 'p' })).toBe('ok')
+  })
+})
+
 describe('the confirms ask once, with the facts', () => {
   it('Mark shipped: the units leaving, one tracking number per box, the SKUs', () => {
     expect(shipAsk(plan(), shipment())).toEqual({
@@ -221,6 +262,11 @@ describe('the confirms ask once, with the facts', () => {
 })
 
 describe('New draft: the catalogue search and the picks', () => {
+  it('Add waits for the stock of From to be read', () => {
+    expect(NEW_DRAFT.reading('IT-MAIN')).toBe('Reading the stock of IT-MAIN…')
+    expect(NEW_DRAFT.reading(null)).toBe('Reading the warehouse…')
+  })
+
   it('searches by SKU or name, trimmed, 20 at a time', () => {
     expect(productSearchUrl(' gale m ')).toBe('/api/products?search=gale%20m&limit=20')
   })

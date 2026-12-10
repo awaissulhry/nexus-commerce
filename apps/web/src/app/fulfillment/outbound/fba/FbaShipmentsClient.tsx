@@ -285,13 +285,16 @@ export default function FbaShipmentsClient() {
   }
   const close = useCallback(() => go({ plan: null }), [go])
   const returnFocusTo = useCallback(() => (lastOpen.current ? openButton(lastOpen.current) : null), [])
+  // A press's answer wins over any read still on its way: each bumps the read sequence, so an older poll's answer is
+  // dropped instead of painting the plan as it was before the press.
   const applied = useCallback((plan: FbaPlanView) => {
+    detailSeq.current += 1
     setDetail({ id: plan.id, plan, error: null })
     cursors.current = {}
     reload()
   }, [reload])
-  const changed = useCallback(() => { cursors.current = {}; reload() }, [reload])
-  const gone = useCallback(() => { cursors.current = {}; close(); reload() }, [close, reload])
+  const changed = useCallback(() => { detailSeq.current += 1; cursors.current = {}; reload() }, [reload])
+  const gone = useCallback(() => { detailSeq.current += 1; cursors.current = {}; close(); reload() }, [close, reload])
 
   // ── Keys (the ONE info icon by the pager lists them) ──
   const hostRef = useRef<HTMLDivElement>(null)
@@ -320,9 +323,24 @@ export default function FbaShipmentsClient() {
         if (row) open(row.plan.id)
       },
     },
-    ...FBA_PLAN_VIEWS.map((v, i) => ({ key: String(i + 1), label: tabLabel(v), run: () => go({ view: v }) })),
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !state.plan && !newOpen })
+  // 1–3 pick a tab from anywhere on the page, as soon as it has loaded (not only once the grid has the focus): never
+  // while a window is open, while typing, or with a modifier.
+  const tabKeysOn = !state.plan && !newOpen
+  useEffect(() => {
+    if (!tabKeysOn) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      const index = tabKeyIndex(event.key)
+      if (index === null || typingIn(event.target)) return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      event.preventDefault()
+      go({ view: FBA_PLAN_VIEWS[index] })
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [tabKeysOn, go])
 
   // ── Render ──
   const phone = useCardList()
@@ -454,6 +472,15 @@ export default function FbaShipmentsClient() {
       <NewDraftModal open={newOpen} heldReason={held} onClose={() => setNewOpen(false)} onCreated={onCreated} />
     </OutboundFrame>
   )
+}
+
+/** Keys 1–3 → the tab's index; anything else null. */
+const tabKeyIndex = (key: string): number | null => (key === '1' || key === '2' || key === '3' ? Number(key) - 1 : null)
+
+/** The key went to a field (a search box, a select, an editable cell): it is the person's typing, not a command. */
+function typingIn(target: EventTarget | null): boolean {
+  const el = target instanceof HTMLElement ? target : null
+  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
 }
 
 /** The server's sentence of a refused read. */

@@ -87,6 +87,12 @@
   }
 }
 
+/* The draft's "Saving…" / "Saved", by its Send button. */
+.saved {
+  color: var(--nds-text-3);
+  font-size: var(--nds-font-size-sm);
+}
+
 /* ── New draft ── */
 .newDraft {
   display: flex;

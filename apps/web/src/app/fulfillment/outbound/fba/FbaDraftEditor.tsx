@@ -19,14 +19,14 @@ import { Banner, EmptyState, ResourcePickerDialog } from '@/design-system/compon
 import type { MediaChoice } from '@/design-system/lib/media-choice'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { useCommandKey } from '@/lib/command-key'
+import { commandConflictMessage, commandKeyFor, sendCommand, type CommandResponse } from '@/lib/command-key'
 
 import { FbaSendForm } from '@/app/products/[id]/edit/_studio/matrix/fba/FbaSendForm'
 import {
-  deleteDraft, draftSendRequest, draftUpdateRequest, fetchSendDraft, patchDraft, postSendDraft, sendPrimaryOf, startForm, startLines, summarize,
+  draftSendRequest, draftUpdateRequest, errorSentence, fetchSendDraft, patchDraft, problemsOf, sendPrimaryOf, startForm, startLines, summarize,
   type SendForm,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
-import { NEW_DRAFT, addedSkus, productChoices, productSearchUrl } from './fbaShipments'
+import { NEW_DRAFT, NOTICES, addedSkus, productChoices, productSearchUrl, writeOutcome, type Notice } from './fbaShipments'
 
 const PICK_NOUN = { one: 'SKU', other: 'SKUs' }
 import styles from './fbaShipments.module.css'
@@ -52,7 +52,7 @@ export interface FbaDraftEditorParts {
   /** Runs the send (after the window asked); false = it did not go (the body shows why). */
   sendNow: () => Promise<boolean>
   /** Runs the delete (after the window asked); the error sentence, or null when it is gone. */
-  deleteNow: () => Promise<string | null>
+  deleteNow: () => Promise<Notice | null>
   /** Sending or deleting: the window holds its buttons. */
   busy: string | null
   /** "Saving…" / "Saved" / "". */
@@ -63,7 +63,6 @@ type Save = { state: 'idle' | 'saving' | 'saved' } | { state: 'error'; message: 
 
 export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraftEditorOptions): FbaDraftEditorParts {
   const planId = plan?.id ?? null
-  const sendKey = useCommandKey()
 
   const [draft, setDraft] = useState<FbaSendDraft | null>(null)
   const [form, setForm] = useState<SendForm | null>(null)
@@ -71,7 +70,7 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
   const [readError, setReadError] = useState<string | null>(null)
   const [save, setSave] = useState<Save>({ state: 'idle' })
   const [sending, setSending] = useState(false)
-  const [failure, setFailure] = useState<{ message: string; problems: FbaSendProblem[] } | null>(null)
+  const [failure, setFailure] = useState<{ tone: 'danger' | 'warning'; title: string; message: string; problems: FbaSendProblem[] } | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [picking, setPicking] = useState(false)
   const [pickQuery, setPickQuery] = useState('')
@@ -238,33 +237,53 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
   const sendNow = useCallback(async (): Promise<boolean> => {
     if (!planId || !draft || !form || primary.held !== null) return false
     setSending(true); setFailure(null)
+    const unknown = () => {
+      const n = NOTICES.unknown('Send to Amazon')
+      setFailure({ tone: 'warning', title: n.title, message: n.description, problems: [] })
+    }
     try {
       if (!(await flush())) return false
-      const outcome = await postSendDraft(sendKey, planId, draftSendRequest(draft, form))
-      if (!outcome.ok) { setFailure({ message: outcome.message, problems: outcome.problems }); return false }
-      onSent(outcome.planId)
+      // One key per draft: walking to another plan never reuses this one's pending key.
+      const slot = commandKeyFor(`fba-send:${planId}`)
+      let answer: CommandResponse<Record<string, unknown>>
+      try {
+        answer = await sendCommand<Record<string, unknown>>(slot, `${getBackendUrl()}/api/fba/inbound/plans/${encodeURIComponent(planId)}/send`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draftSendRequest(draft, form)),
+        })
+      } catch { unknown(); return false }
+      const { response, body, conflict } = answer
+      const outcome = writeOutcome(response.status, body)
+      if (outcome === 'unknown') { unknown(); return false }
+      if (outcome === 'refused') {
+        setFailure({
+          tone: 'danger', title: 'The plan was not sent',
+          message: conflict ? commandConflictMessage(conflict, 'send request') : errorSentence(body, response.status, 'The plan was not sent'),
+          problems: problemsOf(body),
+        })
+        return false
+      }
+      onSent(body && typeof body.planId === 'string' ? body.planId : planId)
       return true
-    } catch (e) {
-      // No answer: the key is kept, so pressing again cannot send a second plan.
-      setFailure({ message: `${e instanceof Error ? e.message : String(e)} Press Send to Amazon again: it cannot send twice.`, problems: [] })
-      return false
     } finally {
       setSending(false)
     }
-  }, [planId, draft, form, primary.held, flush, sendKey, onSent])
+  }, [planId, draft, form, primary.held, flush, onSent])
 
-  const deleteNow = useCallback(async (): Promise<string | null> => {
+  /** DELETE the draft: null when it is gone; else what to say (refused, or the outcome unknown). */
+  const deleteNow = useCallback(async (): Promise<Notice | null> => {
     if (!planId) return null
     if (timer.current) { clearTimeout(timer.current); timer.current = null }
     pending.current = null
     setDeleting(true)
     try {
-      const outcome = await deleteDraft(planId)
-      if (!outcome.ok) return outcome.message
+      let res: Response
+      try { res = await fetch(`${getBackendUrl()}/api/fba/inbound/plans/${encodeURIComponent(planId)}`, { method: 'DELETE' }) } catch { return NOTICES.unknown('Delete draft') }
+      const body = await res.json().catch(() => null)
+      const outcome = writeOutcome(res.status, body)
+      if (outcome === 'unknown') return NOTICES.unknown('Delete draft')
+      if (outcome === 'refused') return { tone: 'danger', title: 'The draft was not deleted', description: errorSentence(body, res.status, 'The draft was not deleted') }
       onDeleted()
       return null
-    } catch (e) {
-      return e instanceof Error ? e.message : String(e)
     } finally {
       setDeleting(false)
     }
@@ -297,7 +316,7 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
         <Banner tone="danger" title={save.code === 'DRAFT_EXISTS' ? 'Another draft has this From and To' : 'The draft was not saved'}>{save.message}</Banner>
       )}
       {failure && (
-        <Banner tone="danger" title="The plan was not sent">
+        <Banner tone={failure.tone} title={failure.title}>
           {failure.problems.length ? [failure.message, ...failure.problems.map((x) => x.message)].join(' · ') : failure.message}
         </Banner>
       )}
