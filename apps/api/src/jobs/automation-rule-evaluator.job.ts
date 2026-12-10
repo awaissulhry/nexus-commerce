@@ -28,6 +28,11 @@
  * Other triggers — recommendation_approved, demand_spike_detected,
  * imbalance_detected — need event hooks (W4.7) or detector services
  * (W4.9 / W4.10). Today this cron is a no-op for those.
+ *
+ * The facts the templates check (supplier on-time rate, months with the
+ * supplier, backup supplier, velocity trend, days of history, last movement,
+ * 90-day forecast) come from rule-context-facts.service.ts, one query per fact
+ * per batch. Unknown facts are `undefined`, never `null` (see RecommendationContext).
  */
 
 import cron from '../lib/cron/clustered.js'
@@ -37,91 +42,187 @@ import { recordCronRun } from '../utils/cron-observability.js'
 import { evaluateAllRulesForTrigger } from '../services/automation-rule.service.js'
 import { detectDemandSpikes } from '../services/demand-spike-detector.service.js'
 import { detectStockImbalances } from '../services/stock-imbalance-detector.service.js'
+import { workspaceContext, LEGACY_WORKSPACE_ID } from '../lib/workspace-context.js'
+import {
+  loadProductFacts,
+  loadSupplierContexts,
+  type ProductFacts,
+  type SupplierContext,
+} from '../services/replenishment/rule-context-facts.service.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
-let lastRunAt: Date | null = null
-let lastSummary: string | null = null
+// Per business: the clustered cron runs this handler once per active business in a
+// row, so one shared timestamp made every business after the first skip its new recs.
+const lastRunAtByWorkspace = new Map<string, Date>()
+const lastSummaryByWorkspace = new Map<string, string>()
 
-interface RecommendationContext {
+function currentWorkspaceKey(): string {
+  return workspaceContext()?.workspaceId ?? LEGACY_WORKSPACE_ID
+}
+
+/** Test seam: forget every business's last run. */
+export function resetAutomationRuleEvaluatorStateForTests(): void {
+  lastRunAtByWorkspace.clear()
+  lastSummaryByWorkspace.clear()
+}
+
+// Unknown values are `undefined`, never `null`: the condition DSL reads null as 0
+// (Number(null) === 0), so a null passed "less than" checks. undefined fails them all.
+export interface RecommendationContext {
   recommendation: {
     id: string
     sku: string
     urgency: string
     needsReorder: boolean
-    daysOfStockLeft: number | null
+    daysOfStockLeft: number | undefined
     reorderQuantity: number
-    totalCents: number | null
+    totalCents: number | undefined
   }
   product: {
     id: string
     sku: string
-    abcClass: string | null
-    daysOfStockLeft: number | null
+    abcClass: string | undefined
+    daysOfStockLeft: number | undefined
+    velocityTrend: number | undefined
+    daysOfHistory: number | undefined
   }
-  supplier: {
-    id: string | null
-    name: string | null
-    autoTriggerEnabled: boolean
-  } | null
+  supplier: SupplierContext | null
 }
 
-interface ProductCronTickContext {
+export interface ProductCronTickContext {
   product: {
     id: string
     sku: string
-    abcClass: string | null
-    daysOfStockLeft: number | null
-    daysSinceLastMovement: number | null
+    abcClass: string | undefined
+    daysOfStockLeft: number | undefined
+    velocityTrend: number | undefined
+    daysOfHistory: number | undefined
+    daysSinceLastMovement: number | undefined
+    forecastedDemand90d: number | undefined
   }
   recommendation: RecommendationContext['recommendation'] | null
 }
 
+export interface RecRow {
+  id: string
+  productId: string
+  sku: string
+  urgency: string
+  needsReorder: boolean
+  daysOfStockLeft: number | null
+  reorderQuantity: number
+  unitCostCents: number | null
+  landedCostPerUnitCents: number | null
+}
+
+const REC_SELECT = {
+  id: true,
+  productId: true,
+  sku: true,
+  urgency: true,
+  needsReorder: true,
+  daysOfStockLeft: true,
+  reorderQuantity: true,
+  unitCostCents: true,
+  landedCostPerUnitCents: true,
+} as const
+
+const orUndefined = <T>(v: T | null | undefined): T | undefined => (v == null ? undefined : v)
+
 /**
- * Build a recommendation-shaped context bag from a recommendation
- * row + its product + (optional) primary supplier. Pure given inputs.
+ * Build a recommendation-shaped context bag from a recommendation row, its
+ * product, the product's facts and the supplier the PO would go to. Pure given inputs.
  */
-function buildRecContext(args: {
-  rec: {
-    id: string
-    productId: string
-    sku: string
-    urgency: string
-    needsReorder: boolean
-    daysOfStockLeft: number | null
-    reorderQuantity: number
-    unitCostCents: number | null
-    landedCostPerUnitCents: number | null
-  }
+export function buildRecContext(args: {
+  rec: RecRow
   product: { id: string; sku: string; abcClass: string | null }
-  supplier: { id: string; name: string; autoTriggerEnabled: boolean } | null
+  facts?: ProductFacts
+  supplier: SupplierContext | null
 }): RecommendationContext {
   const unitCostCents = args.rec.landedCostPerUnitCents ?? args.rec.unitCostCents ?? null
-  const totalCents =
-    unitCostCents != null ? unitCostCents * args.rec.reorderQuantity : null
+  const totalCents = unitCostCents != null ? unitCostCents * args.rec.reorderQuantity : undefined
   return {
     recommendation: {
       id: args.rec.id,
       sku: args.rec.sku,
       urgency: args.rec.urgency,
       needsReorder: args.rec.needsReorder,
-      daysOfStockLeft: args.rec.daysOfStockLeft,
+      daysOfStockLeft: orUndefined(args.rec.daysOfStockLeft),
       reorderQuantity: args.rec.reorderQuantity,
       totalCents,
     },
     product: {
       id: args.product.id,
       sku: args.product.sku,
-      abcClass: args.product.abcClass,
-      daysOfStockLeft: args.rec.daysOfStockLeft,
+      abcClass: orUndefined(args.product.abcClass),
+      daysOfStockLeft: orUndefined(args.rec.daysOfStockLeft),
+      velocityTrend: args.facts?.velocityTrend,
+      daysOfHistory: args.facts?.daysOfHistory,
     },
-    supplier: args.supplier
-      ? {
-          id: args.supplier.id,
-          name: args.supplier.name,
-          autoTriggerEnabled: args.supplier.autoTriggerEnabled,
-        }
-      : null,
+    supplier: args.supplier,
   }
+}
+
+/** Product cron_tick context: the product, its facts and its open recommendation. Pure given inputs. */
+export function buildCronTickContext(args: {
+  product: { id: string; sku: string; abcClass: string | null }
+  rec: RecRow | undefined
+  facts?: ProductFacts
+}): ProductCronTickContext {
+  const { product, rec, facts } = args
+  return {
+    product: {
+      id: product.id,
+      sku: product.sku,
+      abcClass: orUndefined(product.abcClass),
+      daysOfStockLeft: orUndefined(rec?.daysOfStockLeft),
+      velocityTrend: facts?.velocityTrend,
+      daysOfHistory: facts?.daysOfHistory,
+      daysSinceLastMovement: facts?.daysSinceLastMovement,
+      forecastedDemand90d: facts?.forecastedDemand90d,
+    },
+    recommendation: rec ? buildRecContext({ rec, product, facts, supplier: null }).recommendation : null,
+  }
+}
+
+/** Recommendation contexts for a batch of recs: one query per fact for the whole batch. */
+async function recContextsFor(recs: RecRow[]): Promise<Array<{ rec: RecRow; ctx: RecommendationContext }>> {
+  if (recs.length === 0) return []
+  const productIds = [...new Set(recs.map((r) => r.productId))]
+  const products = await prisma.product.findMany({
+    where: { id: { in: productIds } },
+    select: { id: true, sku: true, abcClass: true },
+  })
+  const [factsByProduct, supplierByProduct] = await Promise.all([
+    loadProductFacts(products),
+    loadSupplierContexts(productIds),
+  ])
+  const productById = new Map(products.map((p) => [p.id, p]))
+  return recs.flatMap((rec) => {
+    const product = productById.get(rec.productId)
+    if (!product) return []
+    const ctx = buildRecContext({
+      rec,
+      product,
+      facts: factsByProduct.get(product.id),
+      supplier: supplierByProduct.get(product.id) ?? null,
+    })
+    return [{ rec, ctx }]
+  })
+}
+
+/** cron_tick contexts for a batch of products, with the disposal facts. */
+async function cronTickContextsFor(products: Array<{ id: string; sku: string; abcClass: string | null }>): Promise<ProductCronTickContext[]> {
+  if (products.length === 0) return []
+  const productIds = products.map((p) => p.id)
+  const [recs, factsByProduct] = await Promise.all([
+    prisma.replenishmentRecommendation.findMany({ where: { status: 'ACTIVE', productId: { in: productIds } }, select: REC_SELECT }),
+    loadProductFacts(products, { withDisposal: true }),
+  ])
+  const recByProduct = new Map(recs.map((r) => [r.productId, r]))
+  return products.map((product) =>
+    buildCronTickContext({ product, rec: recByProduct.get(product.id), facts: factsByProduct.get(product.id) }),
+  )
 }
 
 /**
@@ -130,7 +231,6 @@ function buildRecContext(args: {
  * stockout_imminent, active products for cron_tick. Other triggers come from events: none to build.
  */
 export async function replenishmentContextsFor(trigger: string, limit = 20): Promise<unknown[]> {
-  const REC_SELECT = { id: true, productId: true, sku: true, urgency: true, needsReorder: true, daysOfStockLeft: true, reorderQuantity: true, unitCostCents: true, landedCostPerUnitCents: true } as const
   if (trigger === 'recommendation_generated' || trigger === 'stockout_imminent') {
     const recs = await prisma.replenishmentRecommendation.findMany({
       where: { status: 'ACTIVE', ...(trigger === 'stockout_imminent' ? { urgency: 'CRITICAL', daysOfStockLeft: { lt: 3 } } : {}) },
@@ -138,29 +238,11 @@ export async function replenishmentContextsFor(trigger: string, limit = 20): Pro
       orderBy: { generatedAt: 'desc' },
       take: limit,
     })
-    const productIds = [...new Set(recs.map((r) => r.productId))]
-    const [products, links] = await Promise.all([
-      prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, sku: true, abcClass: true } }),
-      prisma.supplierProduct.findMany({ where: { productId: { in: productIds }, isPrimary: true }, select: { productId: true, supplier: { select: { id: true, name: true, autoTriggerEnabled: true } } } }),
-    ])
-    const productById = new Map(products.map((p) => [p.id, p]))
-    const supplierByProduct = new Map(links.map((l) => [l.productId, l.supplier]))
-    return recs.flatMap((rec) => {
-      const product = productById.get(rec.productId)
-      return product ? [buildRecContext({ rec, product, supplier: supplierByProduct.get(rec.productId) ?? null })] : []
-    })
+    return (await recContextsFor(recs)).map((r) => r.ctx)
   }
   if (trigger === 'cron_tick') {
     const products = await prisma.product.findMany({ where: { isParent: false, status: 'ACTIVE' }, select: { id: true, sku: true, abcClass: true }, take: limit })
-    const recs = await prisma.replenishmentRecommendation.findMany({ where: { status: 'ACTIVE', productId: { in: products.map((p) => p.id) } }, select: REC_SELECT })
-    const recByProduct = new Map(recs.map((r) => [r.productId, r]))
-    return products.map((product): ProductCronTickContext => {
-      const rec = recByProduct.get(product.id)
-      return {
-        product: { id: product.id, sku: product.sku, abcClass: product.abcClass, daysOfStockLeft: rec?.daysOfStockLeft ?? null, daysSinceLastMovement: null },
-        recommendation: rec ? buildRecContext({ rec, product, supplier: null }).recommendation : null,
-      }
-    })
+    return cronTickContextsFor(products)
   }
   return []
 }
@@ -170,7 +252,8 @@ export async function replenishmentContextsFor(trigger: string, limit = 20): Pro
  * trigger payloads. Returns a summary string for the CronRun row.
  */
 export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
-  const since = lastRunAt ?? new Date(Date.now() - 30 * 60 * 1000) // 30m fallback
+  const workspaceKey = currentWorkspaceKey()
+  const since = lastRunAtByWorkspace.get(workspaceKey) ?? new Date(Date.now() - 30 * 60 * 1000) // 30m fallback
   const startedAt = Date.now()
 
   const counts = {
@@ -189,67 +272,32 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
   }
 
   // ── recommendation_generated ────────────────────────────────────
-  // Hydrate rec + product + primary supplier in one shot.
+  // Hydrate rec + product + facts + PO supplier in one batch.
   const newRecs = await prisma.replenishmentRecommendation.findMany({
     where: { status: 'ACTIVE', generatedAt: { gte: since } },
-    select: {
-      id: true,
-      productId: true,
-      sku: true,
-      urgency: true,
-      needsReorder: true,
-      daysOfStockLeft: true,
-      reorderQuantity: true,
-      unitCostCents: true,
-      landedCostPerUnitCents: true,
-    },
+    select: REC_SELECT,
     take: 5000,
   })
 
-  if (newRecs.length > 0) {
-    const productIds = Array.from(new Set(newRecs.map((r) => r.productId)))
-    const products = await prisma.product.findMany({
-      where: { id: { in: productIds } },
-      select: { id: true, sku: true, abcClass: true },
+  for (const { rec, ctx } of await recContextsFor(newRecs)) {
+    const results = await evaluateAllRulesForTrigger({
+      domain: 'replenishment',
+      trigger: 'recommendation_generated',
+      context: ctx,
     })
-    const productById = new Map(products.map((p) => [p.id, p]))
+    counts.recommendation_generated += results.length
+    matched.recommendation_generated += results.filter((r) => r.matched).length
 
-    const supplierLinks = await prisma.supplierProduct.findMany({
-      where: { productId: { in: productIds }, isPrimary: true },
-      select: {
-        productId: true,
-        supplier: { select: { id: true, name: true, autoTriggerEnabled: true } },
-      },
-    })
-    const supplierByProduct = new Map(
-      supplierLinks.map((sl) => [sl.productId, sl.supplier]),
-    )
-
-    for (const rec of newRecs) {
-      const product = productById.get(rec.productId)
-      if (!product) continue
-      const supplier = supplierByProduct.get(rec.productId) ?? null
-      const ctx = buildRecContext({ rec, product, supplier })
-
-      const results = await evaluateAllRulesForTrigger({
+    // Stockout-imminent piggy-backs on the same rec walk so we
+    // don't run the same query twice.
+    if (rec.urgency === 'CRITICAL' && (rec.daysOfStockLeft ?? Infinity) < 3) {
+      const sResults = await evaluateAllRulesForTrigger({
         domain: 'replenishment',
-        trigger: 'recommendation_generated',
+        trigger: 'stockout_imminent',
         context: ctx,
       })
-      counts.recommendation_generated += results.length
-      matched.recommendation_generated += results.filter((r) => r.matched).length
-
-      // Stockout-imminent piggy-backs on the same rec walk so we
-      // don't run the same query twice.
-      if (rec.urgency === 'CRITICAL' && (rec.daysOfStockLeft ?? Infinity) < 3) {
-        const sResults = await evaluateAllRulesForTrigger({
-          domain: 'replenishment',
-          trigger: 'stockout_imminent',
-          context: ctx,
-        })
-        counts.stockout_imminent += sResults.length
-        matched.stockout_imminent += sResults.filter((r) => r.matched).length
-      }
+      counts.stockout_imminent += sResults.length
+      matched.stockout_imminent += sResults.filter((r) => r.matched).length
     }
   }
 
@@ -266,45 +314,7 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
       select: { id: true, sku: true, abcClass: true },
       take: 5000,
     })
-    const productIds = products.map((p) => p.id)
-    const recs = await prisma.replenishmentRecommendation.findMany({
-      where: { status: 'ACTIVE', productId: { in: productIds } },
-      select: {
-        id: true,
-        productId: true,
-        sku: true,
-        urgency: true,
-        needsReorder: true,
-        daysOfStockLeft: true,
-        reorderQuantity: true,
-        unitCostCents: true,
-        landedCostPerUnitCents: true,
-      },
-    })
-    const recByProduct = new Map(recs.map((r) => [r.productId, r]))
-
-    for (const product of products) {
-      const rec = recByProduct.get(product.id)
-      const ctx: ProductCronTickContext = {
-        product: {
-          id: product.id,
-          sku: product.sku,
-          abcClass: product.abcClass,
-          daysOfStockLeft: rec?.daysOfStockLeft ?? null,
-          // daysSinceLastMovement is computed in a follow-up — null
-          // is treated as "unknown" by the operator dsl (op:'gte'
-          // returns false against null, so disposal rule won't fire
-          // against unmovement-unknown SKUs by default).
-          daysSinceLastMovement: null,
-        },
-        recommendation: rec
-          ? buildRecContext({
-              rec,
-              product,
-              supplier: null,
-            }).recommendation
-          : null,
-      }
+    for (const ctx of await cronTickContextsFor(products)) {
       const results = await evaluateAllRulesForTrigger({
         domain: 'replenishment',
         trigger: 'cron_tick',
@@ -354,7 +364,7 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
     }
   }
 
-  lastRunAt = new Date()
+  lastRunAtByWorkspace.set(workspaceKey, new Date())
   const totalEvals =
     counts.recommendation_generated +
     counts.stockout_imminent +
@@ -368,7 +378,7 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
     matched.demand_spike_detected +
     matched.imbalance_detected
   const summary = `evals=${totalEvals} matches=${totalMatches} (rec_gen=${counts.recommendation_generated} stockout=${counts.stockout_imminent} cron_tick=${counts.cron_tick} spike=${counts.demand_spike_detected} imbalance=${counts.imbalance_detected}) durationMs=${Date.now() - startedAt}`
-  lastSummary = summary
+  lastSummaryByWorkspace.set(workspaceKey, summary)
   return summary
 }
 
@@ -409,14 +419,16 @@ export function stopAutomationRuleEvaluatorCron(): void {
   }
 }
 
+/** Status of the cron for the current business. */
 export function getAutomationRuleCronStatus(): {
   scheduled: boolean
   lastRunAt: Date | null
   lastSummary: string | null
 } {
+  const key = currentWorkspaceKey()
   return {
     scheduled: scheduledTask !== null,
-    lastRunAt,
-    lastSummary,
+    lastRunAt: lastRunAtByWorkspace.get(key) ?? null,
+    lastSummary: lastSummaryByWorkspace.get(key) ?? null,
   }
 }
