@@ -36,6 +36,7 @@ import {
 } from './label-attempt.js'
 import { sendcloudCostEstimate, sendcloudMethodsForEstimate, type ShipmentCostSource } from './shipment-cost.js'
 import { parcelLines } from './parcel-lines.js'
+import { pickBuyShippingService } from './buy-shipping-pick.js'
 import { publishEvent } from '../../lib/events/publish.js'
 
 // ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
@@ -380,11 +381,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       const attemptId = claim.attemptId
       let chosen
       try {
-        // For Buy Shipping we go straight to createShipment with the
-        // cheapest-eligible service. Caller-driven service selection
-        // (rate-compare → bind via PATCH /service → print-label) is
-        // wired in CR.13; today the rules engine sets carrierCode +
-        // serviceCode upfront, and we honor serviceCode if present.
+        // The service bound by the rate pick (PATCH /service) or a rule; the cheapest-eligible one when none is bound.
         const eligibility = await buyShipping.getEligibleShippingServices({
           amazonOrderId: order.channelOrderId,
           itemList,
@@ -405,10 +402,17 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
             code: 'NO_ELIGIBLE_SERVICES',
           })
         }
-        // Honor pre-bound serviceCode if present, else cheapest.
-        chosen = shipment.serviceCode
-          ? eligibility.find((s) => s.shippingServiceOfferId === shipment.serviceCode) ?? eligibility[0]
-          : eligibility.reduce((a, b) => (a.rate.amount <= b.rate.amount ? a : b))
+        // The picked service (offer id → ShippingServiceId → name), else the cheapest when none was picked. A pick
+        // Amazon no longer offers buys nothing: never another service in its place.
+        const pick = pickBuyShippingService(eligibility, { serviceCode: shipment.serviceCode, serviceName: shipment.serviceName })
+        if (pick.kind === 'gone') {
+          await releaseLabelAttempt(id, attemptId)
+          return reply.code(409).send({
+            error: `Amazon no longer offers the picked service (${shipment.serviceName ?? shipment.serviceCode}) for this order. Nothing was bought: compare the rates again and pick a service.`,
+            code: 'RATE_GONE',
+          })
+        }
+        chosen = pick.service
       } catch (e: any) {
         // The rate lookup buys nothing: whatever went wrong, the claim is released.
         await releaseLabelAttempt(id, attemptId)
@@ -436,7 +440,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
             },
             weightGrams: Math.round(weightKg * 1000),
           },
-          chosen.shippingServiceOfferId,
+          { shippingServiceId: chosen.shippingServiceId, shippingServiceOfferId: chosen.shippingServiceOfferId },
         )
       } catch (e: any) {
         if (isDefiniteBuyShippingRefusal(e)) {

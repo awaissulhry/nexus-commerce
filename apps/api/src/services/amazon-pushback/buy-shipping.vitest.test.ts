@@ -8,6 +8,7 @@ vi.mock('../connection-resolver.service.js', () => ({ resolveConnection }))
 vi.mock('../../lib/amazon-sp-client.js', () => ({ getAmazonSpClient }))
 const { getEligibleShippingServices, createShipment, cancelBuyShippingShipment } = await import('./buy-shipping.js')
 
+const SERVICE = { shippingServiceId: 'TEST-SVC-ID', shippingServiceOfferId: 'TEST-OFFER-ID' }
 const details: ShipmentRequestDetails = {
   amazonOrderId: '123-4567890-1234567',
   itemList: [{ orderItemId: 'item', quantity: 1 }],
@@ -30,14 +31,20 @@ describe('Buy Shipping account routing', () => {
 
   it('purchases with the account attributed to the order', async () => {
     // The minimal fixture stops after the request; routing must already be correct.
-    await expect(createShipment(details, 'offer')).rejects.toThrow('no Shipment')
+    await expect(createShipment(details, SERVICE)).rejects.toThrow('no Shipment')
     expect(getAmazonSpClient).toHaveBeenCalledWith('order-owner-not-primary')
     expect(callAPI).toHaveBeenCalledWith(expect.objectContaining({ operation: 'createShipment' }))
   })
 
+  it('createShipment sends the service id as ShippingServiceId and the offer id as ShippingServiceOfferId (MFN v0)', async () => {
+    await expect(createShipment(details, SERVICE)).rejects.toThrow('no Shipment')
+    const call = (callAPI.mock.calls as unknown as Array<[{ body: Record<string, unknown> }]>).at(-1)![0]
+    expect(call.body).toMatchObject({ ShippingServiceId: 'TEST-SVC-ID', ShippingServiceOfferId: 'TEST-OFFER-ID' })
+  })
+
   it('never falls back to another account when the order owner is disconnected', async () => {
     resolveConnection.mockRejectedValueOnce(new Error('Order owner is not active'))
-    await expect(createShipment(details, 'offer')).rejects.toThrow('not active')
+    await expect(createShipment(details, SERVICE)).rejects.toThrow('not active')
     expect(getAmazonSpClient).not.toHaveBeenCalled()
     expect(callAPI).not.toHaveBeenCalled()
   })
