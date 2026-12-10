@@ -272,8 +272,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
       '/api/fba/inbound/shipments/:id/shipped',
-      // Outbound T10 — Retry and "Send missing" on Tracking to channels. No web caller yet (the screen is U8); the walk below
-      // holds the first one to sendCommand.
+      // Outbound T10 — Retry and "Send missing" on Tracking to channels (fulfillment/outbound/tracking/_tracking/TrackingClient.tsx
+      // `confirmAsk`, through sendCommand).
       '/api/fulfillment/outbound/tracking-uploads/retry',
       '/api/fulfillment/outbound/tracking-uploads/send-missing',
       // Outbound B1 — pick batches: create, Mark picked, take out, cancel. No web caller yet (the screen is B2); the walk below

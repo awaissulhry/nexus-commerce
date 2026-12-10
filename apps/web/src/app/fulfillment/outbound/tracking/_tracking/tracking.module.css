@@ -1,0 +1,127 @@
+/*
+ * Outbound › Tracking to channels — layout only (the parts are the design system's). Boards O23 / O24: above the card
+ * the notices, the "Sending to" strip, the tiles, the tabs and the filter bar at the band's 16 px inner edge, 10 px apart;
+ * the card 16 px in from the sides and the bottom.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+/* "Sending to  Amazon · live  eBay · live …  · the job runs every 2 minutes" */
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* The order's tags after its number. */
+.tags {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* The tab column's first line (an error can be long: one line, the whole text on hover). */
+.clip {
+  display: block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  white-space: nowrap;
+}
+
+/* A switch's name is one long word: it breaks on a phone instead of running out of its notice. */
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+/* ── The upload's detail (board O24b): the Overview's stack, the Items lines, the small print ── */
+.detailBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.note {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+.dlines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dline {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.dline:last-child {
+  border-bottom: 0;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── Phone cards (board O23TrackingFailedPhone) ── */
+/* One primary per card; the buttons share the row, 44 px tall for a thumb. */
+.phoneActions {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin-top: 6px;
+}
+
+.phoneActions > * {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
