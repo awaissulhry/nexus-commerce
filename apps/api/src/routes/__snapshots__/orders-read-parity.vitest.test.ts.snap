@@ -801,6 +801,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
         "price": 25,
         "subtotal": 25,
         "productName": null,
+        "variant": null,
         "amazonAsin": null,
         "thumbnailUrl": null
       }
@@ -866,6 +867,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
         "price": 60,
         "subtotal": 60,
         "productName": "Test Jacket",
+        "variant": null,
         "amazonAsin": "TESTASIN01",
         "thumbnailUrl": null
       }
@@ -920,6 +922,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
         "price": 25,
         "subtotal": 25,
         "productName": null,
+        "variant": null,
         "amazonAsin": null,
         "thumbnailUrl": null
       }
@@ -992,6 +995,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
         "price": 49.9,
         "subtotal": 99.8,
         "productName": "Test Jacket",
+        "variant": null,
         "amazonAsin": "TESTASIN01",
         "thumbnailUrl": null
       }
@@ -1057,6 +1061,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
         "price": 60,
         "subtotal": 60,
         "productName": "Test Jacket",
+        "variant": null,
         "amazonAsin": "TESTASIN01",
         "thumbnailUrl": null
       }
@@ -1129,6 +1134,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
         "price": 49.9,
         "subtotal": 99.8,
         "productName": "Test Jacket",
+        "variant": null,
         "amazonAsin": "TESTASIN01",
         "thumbnailUrl": null
       }
@@ -1194,6 +1200,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
         "price": 60,
         "subtotal": 60,
         "productName": "Test Jacket",
+        "variant": null,
         "amazonAsin": "TESTASIN01",
         "thumbnailUrl": null
       }
@@ -1277,6 +1284,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
         "price": 49.9,
         "subtotal": 99.8,
         "productName": "Test Jacket",
+        "variant": null,
         "amazonAsin": "TESTASIN01",
         "thumbnailUrl": null
       }
@@ -1360,6 +1368,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
         "price": 49.9,
         "subtotal": 99.8,
         "productName": "Test Jacket",
+        "variant": null,
         "amazonAsin": "TESTASIN01",
         "thumbnailUrl": null
       }

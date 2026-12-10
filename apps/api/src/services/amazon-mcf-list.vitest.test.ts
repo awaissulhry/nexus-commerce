@@ -1,0 +1,57 @@
+/**
+ * Outbound v2 — the MCF list (listMCFShipments, GET behind stock.routes.ts) on real SQL (PGlite, production schema and
+ * policies): every request keeps its old keys and gains the order (id, channel, market, number, buyer, tags) and the
+ * order's lines (title · variant · photo). A live request tags the order MCF. Invented ids and names only.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { formulaDatabase } from '../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../db.js', () => ({
+  default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }),
+}))
+vi.mock('../lib/queue.js', () => {
+  const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
+  return {
+    addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() },
+    getQueueStats: vi.fn(async () => ({})), initializeQueue: vi.fn(async () => true), closeQueue: vi.fn(async () => {}),
+    getRedisRuntimeStatus: () => ({ configured: false, status: 'disabled' }),
+    resolveRedisTarget: vi.fn(), resetEnqueueCircuitForTests: vi.fn(),
+    redis: { connection: null },
+  }
+})
+
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
+const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+
+describe('Outbound v2 — MCF list rows', () => {
+  beforeAll(async () => {
+    database = await formulaDatabase()
+    const db = database.client as any
+    await inside(async () => {
+      await db.product.create({ data: { id: 'test-p-mcf', sku: 'TEST-MCF-SKU', name: 'Test jacket', basePrice: '10.00', variantAttributes: { Color: 'Black', Size: 'L' } } })
+      await db.productImage.create({ data: { productId: 'test-p-mcf', url: 'https://img.example.test/jacket.jpg', type: 'MAIN', isPrimary: true } })
+      await db.order.create({ data: {
+        id: 'test-order-mcf', channel: 'SHOPIFY', channelOrderId: '#TEST-1', marketplace: null, status: 'PROCESSING', currencyCode: 'EUR', totalPrice: '10.00',
+        customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: { countryCode: 'DE' },
+        items: { create: [{ id: 'test-oi-mcf', sku: 'TEST-MCF-SKU', productId: 'test-p-mcf', quantity: 1, price: '10.00' }] },
+      } })
+      await db.mCFShipment.create({ data: { id: 'test-mcf-1', orderId: 'test-order-mcf', amazonFulfillmentOrderId: 'TEST-MCF-1', status: 'PROCESSING' } })
+    })
+  }, 180_000)
+  afterAll(async () => { await database?.close() })
+
+  it('keeps every old key and adds the order with its tags and the order lines', async () => {
+    const { listMCFShipments } = await import('./amazon-mcf.service.js')
+    const [row] = await inside(() => listMCFShipments({ status: 'all' }))
+    expect(row).toMatchObject({
+      id: 'test-mcf-1', orderId: 'test-order-mcf', channelOrderId: '#TEST-1', channel: 'SHOPIFY', amazonFulfillmentOrderId: 'TEST-MCF-1', status: 'PROCESSING',
+      order: { id: 'test-order-mcf', channel: 'SHOPIFY', marketplace: null, channelOrderId: '#TEST-1', customerName: 'Test Buyer', fulfilment: 'MCF', isBusinessOrder: false, isPrime: false },
+      items: [{ sku: 'TEST-MCF-SKU', quantity: 1, title: 'Test jacket', variant: 'Black · L', thumbnailUrl: 'https://img.example.test/jacket.jpg' }],
+    })
+    expect(row.order).not.toHaveProperty('amazonMetadata')
+  })
+})

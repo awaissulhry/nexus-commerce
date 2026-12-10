@@ -15,6 +15,7 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
+import { ORDER_FLAG_SELECT, rowDisplay } from './row-display.js'
 import { ACTIVE_TRACKING_STATUSES, enqueueTrackingUpload, isOneActiveTrackingViolation, trackingUploadMode, TRACKING_UPLOAD_CHANNELS, type TrackingUploadOutcome } from './tracking-upload.service.js'
 
 export const TRACKING_UPLOAD_STATUSES = ['PENDING', 'IN_FLIGHT', 'FAILED', 'DEAD_LETTER', 'SUCCESS'] as const
@@ -125,7 +126,8 @@ export async function listTrackingUploads(q: Record<string, unknown>) {
         shipment: {
           select: {
             trackingNumber: true, trackingCarrier: true, carrierCode: true, serviceName: true, shippedAt: true,
-            order: { select: { id: true, channelOrderId: true, marketplace: true } },
+            order: { select: { id: true, channelOrderId: true, marketplace: true, customerName: true, ...ORDER_FLAG_SELECT } },
+            items: { select: { sku: true, quantity: true, productId: true }, orderBy: { id: 'asc' } },
           },
         },
       },
@@ -135,6 +137,12 @@ export async function listTrackingUploads(q: Record<string, unknown>) {
   ])
   const counts = { pending: 0, inFlight: 0, failed: 0, dead: 0, sent: 0, missing }
   for (const g of grouped) counts[COUNT_KEY[g.status as UploadStatus]] = g._count._all
+  // Outbound v2 — the buyer, the parcel's lines (title · variant · photo) and the order's tags: 3 queries for the page.
+  const display = await rowDisplay({
+    productIds: rows.flatMap((r) => r.shipment?.items.map((it) => it.productId) ?? []),
+    orderIds: rows.map((r) => r.shipment?.order?.id),
+  })
+  const noFlags = { fulfilment: null, isBusinessOrder: false, isPrime: false }
   return {
     items: rows.map((r) => ({
       id: r.id,
@@ -158,6 +166,12 @@ export async function listTrackingUploads(q: Record<string, unknown>) {
       createdAt: r.createdAt,
       // The channel accepted it when the row turned SUCCESS (its last write).
       sentAt: r.status === 'SUCCESS' ? r.updatedAt : null,
+      customerName: r.shipment?.order?.customerName ?? null,
+      items: (r.shipment?.items ?? []).map((it) => {
+        const { title, variant, thumbnailUrl } = display.line(it.productId)
+        return { sku: it.sku, quantity: it.quantity, title, variant, thumbnailUrl }
+      }),
+      ...(r.shipment?.order ? display.flags(r.shipment.order) : noFlags),
     })),
     total,
     page,

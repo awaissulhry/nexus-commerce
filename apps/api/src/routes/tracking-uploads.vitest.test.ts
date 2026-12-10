@@ -160,6 +160,22 @@ describe('Outbound T10 — Tracking to channels API', () => {
     expect(Object.keys(r.mode).sort()).toEqual(['AMAZON', 'EBAY', 'ETSY', 'SHOPIFY'])
   })
 
+  it('Outbound v2 — each row carries the buyer, the parcel\'s lines (title · variant · photo) and the order\'s tags', async () => {
+    await withWorkspace(business, async () => {
+      const db = database.client as any
+      await db.product.create({ data: { id: 'test-p-t10', sku: 'TEST-T10-SKU', name: 'Test helmet', basePrice: '10.00', variantAttributes: { Color: 'White', Size: 'M' } } })
+      await db.productImage.create({ data: { productId: 'test-p-t10', url: 'https://img.example.test/helmet.jpg', type: 'MAIN', isPrimary: true } })
+      await db.shipmentItem.create({ data: { id: 'test-si-t10', shipmentId: 'test-ship-failed', productId: 'test-p-t10', sku: 'TEST-T10-SKU', quantity: 2 } })
+    })
+    const row = (await get('')).items.find((i: { id: string }) => i.id === 'test-log-failed')
+    expect(row).toMatchObject({
+      customerName: 'Test Buyer', fulfilment: expect.any(String), isBusinessOrder: false, isPrime: false,
+      items: [{ sku: 'TEST-T10-SKU', quantity: 2, title: 'Test helmet', variant: 'White · M', thumbnailUrl: 'https://img.example.test/helmet.jpg' }],
+    })
+    expect(row).not.toHaveProperty('amazonMetadata')
+    await withWorkspace(business, () => (database.client as any).shipmentItem.delete({ where: { id: 'test-si-t10' } }))
+  })
+
   it('filters by status, channel, date and search; the counts follow every filter but the status', async () => {
     const failedOrDead = await get('?status=FAILED,DEAD_LETTER')
     expect(failedOrDead.items.map((i: { id: string }) => i.id).sort()).toEqual(['test-log-dead', 'test-log-failed'])
