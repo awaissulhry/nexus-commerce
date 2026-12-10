@@ -35,6 +35,7 @@ import {
 import { listCycleCounts, readCycleCount } from '../services/stock/stock-read.service.js'
 import { listSuppliers, readSupplier } from '../services/supply/supplier.service.js'
 import { listPurchaseOrders, readPurchaseOrder, readPurchaseOrderMatch } from '../services/supply/purchase-order.service.js'
+import { InboundEditError, updateExpectedQuantity, updateInboundDetails, type InboundEditCode } from '../services/supply/inbound-edit.js'
 import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, setInboundCosts, type InboundCostsInput } from '../services/supply/inbound-shipment.service.js'
 import { withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../services/supply/supplier.service.js'
@@ -115,6 +116,7 @@ import {
 } from '../services/container-pack.service.js'
 import {
   projectWeeklyCashFlow,
+  loadOpenPosForCashFlow,
   type OpenPo,
   type SpeculativeRec,
 } from '../services/cash-flow.service.js'
@@ -261,6 +263,9 @@ import { shipToCountryOf, shipToOf } from '../services/orders/ship-to.js'
 import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.js'
 
 const DISCREPANCY_STATUSES: string[] = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
+
+/** Inbound A5 — the HTTP status of an edit refusal. */
+const inboundEditStatus = (code: InboundEditCode) => (code === 'NOT_FOUND' ? 404 : code === 'BAD_INPUT' ? 400 : 409)
 
 // ─────────────────────────────────────────────────────────────────────
 // FULFILLMENT B.3–B.9 — full domain API surface
@@ -3650,6 +3655,41 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // H.2 — explicit state machine transition. Auto-transitions still
   // happen on receive + discrepancy resolution; this endpoint is for
   // operator-driven moves (DRAFT→SUBMITTED, SUBMITTED→IN_TRANSIT, etc.).
+  // Inbound A5 (N1) — edit a shipment's details after create. Body { expectedVersion, reference?, asnNumber?,
+  // carrierCode?, trackingNumber?, trackingUrl?, expectedAt?, notes? } (empty text clears). 409 + code: VERSION_MOVED,
+  // NOT_EDITABLE (closed, cancelled, in the bin). One history row and one live event.
+  fastify.patch('/fulfillment/inbound/:id', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const body = (request.body ?? {}) as Record<string, unknown>
+    const expectedVersion = Number(body.expectedVersion)
+    if (!Number.isInteger(expectedVersion)) return reply.code(400).send({ error: 'expectedVersion (the version the screen showed) is required' })
+    const { expectedVersion: _v, ...changes } = body
+    try {
+      return await updateInboundDetails({ shipmentId: id, expectedVersion, changes, actor: sessionActor(request), source: 'page' })
+    } catch (error: any) {
+      if (error instanceof InboundEditError) return reply.code(inboundEditStatus(error.code)).send({ error: error.message, code: error.code, ...(error.detail ?? {}) })
+      fastify.log.error({ err: error }, '[inbound/:id PATCH] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // Inbound A5 (N2) — a line's expected quantity. Body { expectedVersion, quantityExpected }. 409 + code: BELOW_RECEIVED,
+  // OVER_PO (more than the PO line still has open), VERSION_MOVED, NOT_EDITABLE.
+  fastify.patch('/fulfillment/inbound/:id/items/:itemId', async (request, reply) => {
+    const { id, itemId } = request.params as { id: string; itemId: string }
+    const body = (request.body ?? {}) as { expectedVersion?: unknown; quantityExpected?: unknown }
+    const expectedVersion = Number(body.expectedVersion)
+    if (!Number.isInteger(expectedVersion)) return reply.code(400).send({ error: 'expectedVersion (the version the screen showed) is required' })
+    if (typeof body.quantityExpected !== 'number') return reply.code(400).send({ error: 'quantityExpected must be a number' })
+    try {
+      return await updateExpectedQuantity({ shipmentId: id, itemId, expectedVersion, quantityExpected: body.quantityExpected, actor: sessionActor(request) })
+    } catch (error: any) {
+      if (error instanceof InboundEditError) return reply.code(inboundEditStatus(error.code)).send({ error: error.message, code: error.code, ...(error.detail ?? {}) })
+      fastify.log.error({ err: error }, '[inbound/:id/items/:itemId PATCH] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
   fastify.post('/fulfillment/inbound/:id/transition', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
@@ -11804,50 +11844,10 @@ Return ONLY valid JSON, no prose:
       }
       const dailyRevenueCents = Math.round(revenueCents30d / 30)
 
-      // Open POs we expect to pay during the horizon.
-      const horizonEnd = new Date(today)
-      horizonEnd.setUTCDate(horizonEnd.getUTCDate() + horizonWeeks * 7 + 60) // pad for terms
-      const openPosRaw = await prisma.purchaseOrder.findMany({
-        where: {
-          status: { in: ['DRAFT', 'REVIEW', 'APPROVED', 'SUBMITTED', 'ACKNOWLEDGED'] as any },
-        },
-        select: {
-          id: true,
-          poNumber: true,
-          supplierId: true,
-          totalCents: true,
-          currencyCode: true,
-          expectedDeliveryDate: true,
-          createdAt: true,
-          supplier: { select: { name: true, paymentTerms: true } },
-        },
-      })
-
-      // FX-normalize to EUR cents using the latest fx rates per
-      // currency (reuses R.15 path).
-      const poCurrencies = [...new Set(openPosRaw.map((p) => p.currencyCode).filter((c) => c !== 'EUR'))]
-      const poFxRates = new Map<string, number>()
-      for (const ccy of poCurrencies) {
-        const row = await prisma.fxRate.findFirst({
-          where: { fromCurrency: 'EUR', toCurrency: ccy },
-          orderBy: { asOf: 'desc' },
-          select: { rate: true },
-        })
-        if (row) poFxRates.set(ccy, Number(row.rate))
-      }
-      const openPos: OpenPo[] = openPosRaw.map((p) => {
-        const fx = p.currencyCode === 'EUR' ? 1 : poFxRates.get(p.currencyCode) ?? 1
-        return {
-          id: p.id,
-          poNumber: p.poNumber,
-          supplierId: p.supplierId,
-          supplierName: p.supplier?.name ?? null,
-          totalCentsEur: Math.round(p.totalCents / fx),
-          expectedDeliveryDate: p.expectedDeliveryDate,
-          createdAt: p.createdAt,
-          paymentTerms: p.supplier?.paymentTerms ?? null,
-        }
-      })
+      // Open POs: what is still to pay (open units × unit cost, EUR), due on the
+      // best arrival date we hold + terms. Statuses, deleted POs and FX live in
+      // cash-flow.service (loadOpenPosForCashFlow).
+      const openPos: OpenPo[] = await loadOpenPosForCashFlow(prisma)
 
       // Speculative recs: every active recommendation flagged needsReorder.
       const activeRecs = await prisma.replenishmentRecommendation.findMany({
@@ -11902,6 +11902,7 @@ Return ONLY valid JSON, no prose:
         dailyRevenueCents,
         openPoCount: openPos.length,
         speculativeRecCount: speculativeRecs.length,
+        overdueCents: buckets[0]?.overdueCents ?? 0,
         buckets,
       }
     } catch (err: any) {
