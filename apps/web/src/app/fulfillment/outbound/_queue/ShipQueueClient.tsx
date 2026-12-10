@@ -37,8 +37,10 @@ import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidatio
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { parseOrderParam, withOrder } from '../_lib/orderParam'
+import { orderHref, parseOrderParam, withOrder } from '../_lib/orderParam'
+import { queueScan } from '../_lib/scan'
 import { OutboundFrame } from '../_shell/OutboundShell'
+import { ScanBox } from '../_ui/ScanBox'
 import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
 import {
   SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
@@ -244,6 +246,12 @@ function ShipQueue() {
     const next = withOrder(queryRef.current, id)
     router.replace(`${OUTBOUND_ROOT}?${next}`, { scroll: false })
   }, [router])
+  // The header scan box (P1 §2d): a hit opens the order popup over this view; "Filter the queue by …" sets the search.
+  const scanScope = useMemo(() => queueScan({
+    baseUrl: getBackendUrl(),
+    setQuery: (words) => { setSearchDraft(words); setState((q) => ({ ...q, q: words, page: 1 })) },
+    hrefFor: (orderId, parcel) => orderHref(`${OUTBOUND_ROOT}?${queryRef.current}`, orderId, parcel),
+  }), [setState])
   const orderOpen = parseOrderParam(query).order !== null
   const onRowClicked = useCallback<NonNullable<NexusGridProps<QueueOrder>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
@@ -487,9 +495,12 @@ function ShipQueue() {
       title="Ship queue"
       subtitle="Orders we still have to ship from our own warehouses"
       actions={(
-        <Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : undefined}>
-          <RefreshCw size={13} aria-hidden /> Refresh
-        </Button>
+        <>
+          <ScanBox scope={scanScope} />
+          <Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : undefined}>
+            <RefreshCw size={13} aria-hidden /> Refresh
+          </Button>
+        </>
       )}
     >
       <div ref={hostRef} className={s.page}>

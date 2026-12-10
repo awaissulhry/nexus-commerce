@@ -4,6 +4,17 @@
 - **`GridKeyHint`** `placement="pager"`: Esc hides the keys while the glyph keeps focus (WCAG 1.4.13); the next hover or
   focus shows them again. Markup: the glyph now sits in one plain `<span>`.
 
+## SuggestField — 2026-12-10
+
+- **`SuggestField`** (`components`, Outbound v2 scan box, boards O01/O02): a search box (DS `Input size="sm"`, a leading
+  icon) whose matches open below it in the DS menu panel (portaled, `usePopoverPosition` align end). ARIA combobox:
+  focus stays in the box, ↑/↓ move the highlight (`aria-activedescendant` / `aria-selected`), Enter opens it (nothing
+  highlighted: `onEnter`, a scanner's Enter), Esc closes the list, a second Esc empties the box; a click outside closes
+  it. Items: `{ id, name, desc?, href?, onSelect? }` — a link is a real `<a>` (`onNavigate` for client routing); `note`
+  is a heading row after them ("No order or SKU matches yet"). App-free: the caller reads (debounce, abort). Pure
+  `suggestListShown`. CSS: `.nds-suggest`, `.nds-suggest-field`, `.nds-suggest-list`; `.nds-menu` now also draws
+  `a[role=option]` rows and the highlighted option (`[aria-selected=true]`) like a menu item on hover.
+
 ## GridPager `count` — 2026-12-10
 
 - **`GridPager`** `count` (Outbound v2 tracking, board O23): words between the grow and the page buttons ("5 uploads"),
