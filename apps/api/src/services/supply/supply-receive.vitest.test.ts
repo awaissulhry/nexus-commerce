@@ -173,7 +173,7 @@ describe('08 S10 — the receiving, inbound, cost and replenishment tools', () =
         items: { create: [{ productId: ids.jacket, sku: 'TEST-SKU-S10-JACKET', quantityExpected: 10, unitCostCents: 420 }, { productId: ids.gloves, sku: 'TEST-SKU-S10-GLOVES', quantityExpected: 4, unitCostCents: 400 }] },
       },
     }))).id
-  })
+  }, 60_000) // the first load of the agent tool registry is slow (near 10 s on a busy machine)
 
   it('receive-stock: over-receiving is refused; a dry run writes nothing; units that pass go into stock, held ones do not; undo sets stock back', async () => {
     expect(await run('receive-stock', { shipmentId: ship.partial, lines: [{ productId: ids.jacket, quantity: 5 }] }))

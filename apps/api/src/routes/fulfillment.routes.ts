@@ -247,6 +247,7 @@ import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL,
 import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
+import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 
 /**
@@ -2989,7 +2990,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const now = Date.now()
       const weekFromNow = new Date(now + 7 * 86400_000)
 
-      const [byStatus, byType, openDiscCount, arrivingThisWeek, delayedCount, qcQueueCount] = await Promise.all([
+      const [byStatus, byType, openDiscCount, arrivingThisWeek, delayedCount, qcQueueCount, second] = await Promise.all([
         // A shipment in the bin counts nowhere (it shows only under the bin view).
         prisma.inboundShipment.groupBy({
           by: ['status'],
@@ -3028,6 +3029,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             inboundShipment: { status: { not: 'CLOSED' }, deletedAt: null },
           },
         }),
+        // N12 — the second line under each Arrivals tile.
+        arrivalsSecondLines(new Date(now)),
       ])
 
       const statusCounts: Record<string, number> = {}
@@ -3047,6 +3050,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         qcQueueCount,
         statusCounts,
         typeCounts,
+        second,
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[fulfillment/inbound/kpis] failed')
