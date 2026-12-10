@@ -14,8 +14,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import {
   X, Package, ExternalLink, Truck, Crown, AlertTriangle, Clock,
-  MapPin, User, CreditCard, Plus, Printer, CheckCircle2, Undo2,
-  TrendingDown, Globe, Copy, FileText,
+  User, CreditCard, Plus, Printer, CheckCircle2, Undo2,
+  TrendingDown, Globe, FileText,
 } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -26,6 +26,8 @@ import { useTranslations } from '@/lib/i18n/use-translations'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { getBackendUrl } from '@/lib/backend-url'
 import { ParcelFacts } from './_parcels/ParcelFacts'
+import { ShipToSection } from './_shipto/ShipToSection'
+import type { ShipTo } from './_shipto/shipToModel'
 
 type DrawerOrder = {
   id: string
@@ -36,6 +38,11 @@ type DrawerOrder = {
   customerName: string
   customerEmail: string
   shippingAddress: any
+  /** The address the labels use (the Nexus override, else the channel's), and the channel's own; normalised. */
+  shipTo?: ShipTo | null
+  channelShipTo?: ShipTo | null
+  /** The order's own ship-to edits (no street in them). */
+  orderActivity?: Array<{ action: string; userId: string | null; createdAt: string }>
   purchaseDate: string | null
   paidAt: string | null
   shippedAt: string | null
@@ -72,6 +79,9 @@ type DrawerOrder = {
     trackingNumber: string | null
     trackingUrl: string | null
     labelUrl: string | null
+    sendcloudParcelId?: string | null
+    labelAttemptId?: string | null
+    carrierShipmentId?: string | null
     costCents: number | null
     currencyCode: string | null
     weightGrams: number | null
@@ -504,7 +514,6 @@ export default function OutboundOrderDrawer({ orderId, onClose }: Props) {
     data?.shipments.filter((s) => s.status !== 'CANCELLED') ?? []
   const hasActiveShipment = activeShipments.length > 0
   const urgency = urgencyOf(data?.shipByDate ?? null)
-  const ship = data?.shippingAddress
   const channelMetadata =
     data?.channel === 'AMAZON' ? data.amazonMetadata
     : data?.channel === 'EBAY' ? data.ebayMetadata
@@ -757,45 +766,17 @@ export default function OutboundOrderDrawer({ orderId, onClose }: Props) {
                   </div>
                   <div className="text-md text-slate-900 dark:text-slate-100">{data.customerName || '—'}</div>
                   <div className="text-base text-slate-600 dark:text-slate-400">{data.customerEmail || '—'}</div>
-                  {ship && (() => {
-                    // O.68: copy-address affordance. Operators paste
-                    // shipping addresses into manual carrier portals,
-                    // customer-support emails, and printer dialogs;
-                    // copy-paste from a multi-line div is brittle
-                    // (extra whitespace, missed lines). One-click copy
-                    // gives them a clean newline-joined block.
-                    const addressLines = [
-                      data.customerName,
-                      ship.AddressLine1 ?? ship.addressLine1 ?? ship.street,
-                      ship.AddressLine2 ?? ship.addressLine2,
-                      [ship.PostalCode ?? ship.postalCode, ship.City ?? ship.city].filter(Boolean).join(' '),
-                      [ship.StateOrRegion ?? ship.stateOrProvince ?? ship.state, ship.CountryCode ?? ship.countryCode ?? ship.country].filter(Boolean).join(' · '),
-                    ].filter(Boolean) as string[]
-                    return (
-                      <div className="pt-2 border-t border-subtle dark:border-slate-800">
-                        <div className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                          <MapPin size={12} /> {t('outbound.drawer.shipTo')}
-                          <button
-                            onClick={async () => {
-                              try {
-                                await navigator.clipboard.writeText(addressLines.join('\n'))
-                                toast.success(t('outbound.drawer.copyAddress.toast'))
-                              } catch {
-                                toast.error(t('common.error'))
-                              }
-                            }}
-                            title={t('outbound.drawer.copyAddress.title')}
-                            className="ml-auto h-5 w-5 inline-flex items-center justify-center text-tertiary dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 rounded normal-case"
-                          >
-                            <Copy size={11} />
-                          </button>
-                        </div>
-                        <div className="text-base text-slate-700 dark:text-slate-300 whitespace-pre-line">
-                          {addressLines.slice(1).join('\n')}
-                        </div>
-                      </div>
-                    )
-                  })()}
+                  {/* Ship to: the address the labels use, Copy, Edit address (PR B), Edited in Nexus + revert. */}
+                  <ShipToSection
+                    order={{ id: data.id, channel: data.channel, status: data.status, shipments: data.shipments }}
+                    shipTo={data.shipTo ?? null}
+                    activity={data.orderActivity ?? []}
+                    onChanged={() => {
+                      fetchDetail()
+                      emitInvalidation({ type: 'shipment.updated', meta: { orderId: data.id } })
+                    }}
+                    notify={{ success: (m) => toast.success(m), error: (m) => toast.error(m) }}
+                  />
                 </div>
               </Card>
 

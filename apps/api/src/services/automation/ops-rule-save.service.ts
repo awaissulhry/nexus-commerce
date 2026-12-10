@@ -47,7 +47,7 @@ export const OPS_DOMAIN_SPECS: Record<OpsDomain, OpsDomainSpec> = {
   replenishment: {
     automation: 'N6', name: 'replenishment rule', manage: FEATURES.replenishmentRun,
     triggers: ['recommendation_generated', 'stockout_imminent', 'cron_tick', 'recommendation_approved', 'demand_spike_detected', 'imbalance_detected'],
-    actions: ['auto_approve_recommendation', 'create_po_from_recommendation'],
+    actions: ['auto_approve_recommendation', 'create_po_from_recommendation', 'create_po'],
     born: 'OBSERVE', bornWhy: 'Born OBSERVE: it records what it would approve or draft, and does neither.', needsValueCap: true,
   },
   reviews: {

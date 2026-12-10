@@ -16,6 +16,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
 import { PO_SECRET_OMIT } from './po-secrets.js'
+import { readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
 import { arrivalsRowFlags } from './inbound-arrivals-tiles.js'
 
@@ -146,8 +147,10 @@ export async function readInboundShipment(id: string) {
   const totalCents = goodsCents + shippingCents + customsCents + dutiesCents + insuranceCents
 
   const products = await lineProducts(shipment.items.map((i) => i.productId))
+  const history = await readStatusHistory(shipment.id)
   return {
     ...shipment,
+    history,
     items: shipment.items.map((i) => ({ ...i, product: productOf(products, i.productId) })),
     landedCost: {
       currencyCode: shipment.currencyCode,
@@ -317,7 +320,7 @@ export async function retireExpectedShipments(tx: Tx, poId: string, opts: { bin:
       purchaseOrderId: poId, status: { in: [...OPEN_EXPECTED_STATUSES] }, deletedAt: null,
       items: { none: { quantityReceived: { not: 0 } } },
     },
-    select: { id: true },
+    select: { id: true, status: true },
   })
   const ids = idle.map((s) => s.id)
   if (ids.length) {
@@ -325,6 +328,18 @@ export async function retireExpectedShipments(tx: Tx, poId: string, opts: { bin:
       where: { id: { in: ids } },
       data: opts.bin ? { deletedAt: new Date(), version: { increment: 1 } } : { status: 'CANCELLED', version: { increment: 1 } },
     })
+    // Inbound A4 — history: a cancel is a status row; a move to the bin is a 'soft-delete' row, as the bin routes write.
+    if (opts.bin) {
+      await tx.auditLog.createMany({
+        data: idle.map((s) => ({
+          entityType: 'InboundShipment', entityId: s.id, action: 'soft-delete',
+          before: { deletedAt: null }, after: { deletedAt: new Date().toISOString() },
+          metadata: { status: s.status, source: 'po-retired', reason: 'PO moved to the bin' },
+        })),
+      })
+    } else {
+      await recordStatusChanges(tx, idle.map((s) => ({ shipmentId: s.id, from: s.status, to: 'CANCELLED' })), { source: 'po-retired', reason: 'PO cancelled' })
+    }
   }
   return ids
 }

@@ -14,6 +14,7 @@ import prisma from '../../db.js'
 import { amazonFulfilledRefusal } from './amazon-fulfilled-order.js'
 import { recordRoutingDecision, resolveWarehouseForOrder, type RouteOrderResult } from '../order-routing.service.js'
 import { trackingCarrierFrom } from './tracking-carrier.js'
+import { shipToCountryOf, shipToOf } from '../orders/ship-to.js'
 import {
   OTHER_CARRIER_KEY,
   isTrackingChannel,
@@ -76,7 +77,7 @@ type Db = any // the request's prisma or a transaction client (apps/api is not s
  */
 export async function resolveShipmentWarehouse(
   db: Db,
-  order: { id: string; channel: string; marketplace: string | null; shippingAddress: unknown },
+  order: { id: string; channel: string; marketplace: string | null; customerName?: string | null; shippingAddress: unknown; shippingAddressOverride?: unknown },
   explicitWarehouseId?: string | null,
 ): Promise<ShipmentWarehouseChoice> {
   if (explicitWarehouseId) return { warehouseId: explicitWarehouseId, source: 'EXPLICIT_OVERRIDE', ruleName: null, ruleId: null, scoreSummary: null }
@@ -94,11 +95,10 @@ export async function resolveShipmentWarehouse(
   for (const [wh, n] of units) if (held === null || n > units.get(held)!) held = wh
   if (held) return { warehouseId: held, source: 'HOLD_WAREHOUSE', ruleName: null, ruleId: null, scoreSummary: null }
 
-  const address = order.shippingAddress as any
   const routing = await resolveWarehouseForOrder({
     channel: order.channel as any,
     marketplace: order.marketplace as any,
-    shippingCountry: address?.country ?? address?.CountryCode ?? null,
+    shippingCountry: shipToCountryOf(order),
     orderId: order.id, // shared stock step 4: pool units ship from the lender's address
   })
   if (routing.warehouseId) {
@@ -284,19 +284,18 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       }
     }
 
-    const ship = order.shippingAddress as any
-    // The address blob arrives in two shapes — Amazon-PascalCase
-    // (AddressLine1, City, ...) and generic camelCase (addressLine1,
-    // city, ...). Normalize once for all carriers.
+    // The effective ship-to (the Nexus override, else the channel address in any channel's spelling). The claim
+    // below is taken against the shipment version read here, so an address edit after this read refuses the buy.
+    const shipTo = shipToOf(order)
     const addr = {
-      name: order.customerName || 'Customer',
-      address: ship?.AddressLine1 ?? ship?.addressLine1 ?? ship?.street ?? '',
-      address_2: ship?.AddressLine2 ?? ship?.addressLine2 ?? undefined,
-      city: ship?.City ?? ship?.city ?? '',
-      postal_code: ship?.PostalCode ?? ship?.postalCode ?? '',
-      country: ship?.CountryCode ?? ship?.countryCode ?? ship?.country ?? 'IT',
-      country_state: ship?.StateOrRegion ?? ship?.stateOrProvince ?? ship?.state ?? undefined,
-      telephone: ship?.Phone ?? ship?.phone ?? undefined,
+      name: shipTo.name || 'Customer',
+      address: shipTo.line1 ?? '',
+      address_2: shipTo.line2 ?? undefined,
+      city: shipTo.city ?? '',
+      postal_code: shipTo.postalCode ?? '',
+      country: shipTo.countryCode ?? 'IT',
+      country_state: shipTo.state ?? undefined,
+      telephone: shipTo.phone ?? undefined,
       email: order.customerEmail || undefined,
     }
 
@@ -384,7 +383,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
 
       const buyShipping = await import('../amazon-pushback/buy-shipping.js')
       // T11 (G12) — claim the shipment and write the awaited audit row before any carrier call.
-      const claim = await claimLabelAttempt(id, 'AMAZON_BUY_SHIPPING', log)
+      const claim = await claimLabelAttempt(id, 'AMAZON_BUY_SHIPPING', log, shipment.version)
       if (!claim.ok) return reply.code(409).send(claim.refusal)
       const attemptId = claim.attemptId
       let chosen
@@ -590,7 +589,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     const methods = await sendcloudMethodsForEstimate(() => sendcloud.listShippingMethods(creds, { weightKg, toCountry: addr.country }))
 
     // T11 (G12) — claim the shipment and write the awaited audit row before the charge.
-    const claim = await claimLabelAttempt(id, 'SENDCLOUD', log)
+    const claim = await claimLabelAttempt(id, 'SENDCLOUD', log, shipment.version)
     if (!claim.ok) return reply.code(409).send(claim.refusal)
     const attemptId = claim.attemptId
 
@@ -964,9 +963,7 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
           const { applyShippingRules } = await import('../shipping-rules/applier.js')
           const { loadRuleWeightAndHazmat } = await import('../shipping-rules/order-facts.js')
           const facts = await loadRuleWeightAndHazmat(prisma, order.items)
-          const dest = (order.shippingAddress as any)?.country
-            ?? (order.shippingAddress as any)?.CountryCode
-            ?? null
+          const dest = shipToCountryOf(order)
           const applied = await applyShippingRules({
             channel: order.channel,
             marketplace: order.marketplace,

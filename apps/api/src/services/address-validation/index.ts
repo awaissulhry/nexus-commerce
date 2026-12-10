@@ -12,6 +12,7 @@
  * NEXUS_ENABLE_ADDRESS_VERIFY=true. For now the heuristic catches
  * ~80% of malformed addresses before they cost a Sendcloud round-trip.
  */
+import { shipToAddressInput, shipToOf } from '../orders/ship-to.js'
 
 export interface AddressInput {
   name?: string | null
@@ -132,26 +133,15 @@ export function validateAddress(addr: AddressInput): ValidationResult {
   }
 }
 
-/** Convenience: extract a flat AddressInput from an Order's
- *  shippingAddress JSON (handles both Amazon-PascalCase and generic
- *  camelCase shapes — same normalization as print-label uses). */
+/** Convenience: the flat AddressInput of an order's effective ship-to address (the Nexus override, else the
+ *  channel address in any channel's spelling — see services/orders/ship-to.ts). */
 export function extractAddressFromOrder(order: {
   customerName?: string | null
   customerEmail?: string | null
   shippingAddress: any
+  shippingAddressOverride?: any
 }): AddressInput {
-  const ship = (order.shippingAddress ?? {}) as any
-  return {
-    name: order.customerName,
-    address: ship.AddressLine1 ?? ship.addressLine1 ?? ship.street ?? null,
-    address2: ship.AddressLine2 ?? ship.addressLine2 ?? null,
-    city: ship.City ?? ship.city ?? null,
-    postalCode: ship.PostalCode ?? ship.postalCode ?? null,
-    country: ship.CountryCode ?? ship.countryCode ?? ship.country ?? null,
-    state: ship.StateOrRegion ?? ship.stateOrProvince ?? ship.state ?? null,
-    phone: ship.Phone ?? ship.phone ?? null,
-    email: order.customerEmail,
-  }
+  return shipToAddressInput(shipToOf(order), order.customerEmail)
 }
 
 export const __test = { POSTAL_RE, ISO2_RE }

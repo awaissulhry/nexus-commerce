@@ -43,6 +43,7 @@ import type { InboundStatus, Prisma } from '@prisma/client'
 import { afterStockMovementCommit, applyStockMovementInTx, InsufficientStockError, type StockMovementTxResult } from './stock-movement.service.js'
 import { publishInboundEvent } from './inbound-events.service.js'
 import { logger } from '../utils/logger.js'
+import { recordStatusChanges } from './supply/inbound-status-history.js'
 import { receiveIntoLotInTx } from './lot.service.js'
 import { assignReceivedToBinInTx } from './bin.service.js'
 
@@ -589,9 +590,12 @@ export async function maybeAutoTransition(shipmentId: string) {
   // No-downgrade.
   if (STATUS_ORDER[next] <= STATUS_ORDER[ship.status]) return
 
-  await prisma.inboundShipment.update({
-    where: { id: shipmentId },
-    data: { status: next, version: { increment: 1 } },
+  // Inbound A4 — the move and its history row in one transaction; the status is re-checked under the write, so two
+  // auto moves at once log one change, not two.
+  const from = ship.status
+  await prisma.$transaction(async (tx) => {
+    const moved = await tx.inboundShipment.updateMany({ where: { id: shipmentId, status: from }, data: { status: next!, version: { increment: 1 } } })
+    if (moved.count === 1) await recordStatusChanges(tx, [{ shipmentId, from, to: next! }], { source: 'auto' })
   })
 }
 
@@ -620,7 +624,11 @@ export async function transitionShipmentStatus(args: {
     version: { increment: 1 },
   }
 
-  return prisma.inboundShipment.update({ where: { id: args.shipmentId }, data })
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.inboundShipment.update({ where: { id: args.shipmentId }, data })
+    await recordStatusChanges(tx, [{ shipmentId: args.shipmentId, from: ship.status, to: args.newStatus }], { userId: args.actor, source: 'transition' })
+    return updated
+  })
 }
 
 // ─── Close (and close short) ────────────────────────────────────────
@@ -732,6 +740,7 @@ export async function closeShipment(args: { shipmentId: string; expectedVersion?
         ...(note ? { notes: ship.notes ? `${ship.notes}\n${note}` : note } : {}),
       },
     })
+    await recordStatusChanges(tx, [{ shipmentId: ship.id, from: ship.status, to: 'CLOSED' }], { userId: args.actor, source: 'close', reason: note })
     return { shipment, short }
   })
 

@@ -3082,7 +3082,7 @@
   "replenishment.automation.edit.conditionsHint": "Array of {field, op, value}. All conditions AND together. Operators: eq | ne | lt | lte | gt | gte | in | contains | exists.",
   "replenishment.automation.edit.conditionsExample": "Example: [{ \"field\": \"recommendation.totalCents\", \"op\": \"lt\", \"value\": 50000 }]",
   "replenishment.automation.edit.conditionsAriaLabel": "Rule conditions JSON",
-  "replenishment.automation.edit.actionsHint": "Array of {type, ...args}. Types: log_only | notify | auto_approve_recommendation | create_po_from_recommendation.",
+  "replenishment.automation.edit.actionsHint": "Array of {type, ...args}. Types: log_only | notify | auto_approve_recommendation | create_po_from_recommendation | create_po (draft only, never sent).",
   "replenishment.automation.edit.actionsExample": "Example: [{ \"type\": \"create_po_from_recommendation\" }, { \"type\": \"notify\", \"target\": \"operator\" }]",
   "replenishment.automation.edit.actionsAriaLabel": "Rule actions JSON",
   "replenishment.automation.edit.invalidConditionsJson": "Conditions JSON is invalid",

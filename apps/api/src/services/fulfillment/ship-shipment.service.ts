@@ -247,7 +247,7 @@ export async function shipShipment(input: ShipInput): Promise<ShipOutcome> {
  */
 export async function createAndShipOrder(orderId: string, source: ShipSource): Promise<ShipOutcome & { shipmentId?: string }> {
   const { createOrderShipmentInTx, resolveShipmentWarehouse } = await import('./shipment.service.js')
-  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true, channel: true, marketplace: true, shippingAddress: true } })
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true, channel: true, marketplace: true, shippingAddress: true, shippingAddressOverride: true } })
   if (!order) return { outcome: 'refused', status: 404, refusal: { error: 'Order not found', code: 'ORDER_NOT_FOUND' } }
   // Resolved before the transaction, as bulk-create does (the routing engine reads through the request's client).
   const choice = await resolveShipmentWarehouse(prisma as never, order, null)

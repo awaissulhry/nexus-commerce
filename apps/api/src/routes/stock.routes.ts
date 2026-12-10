@@ -830,7 +830,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const loc = await createStockLocation(request.body ?? {})
       return reply.code(201).send({ location: loc })
     } catch (error: any) {
-      if (error instanceof LocationWriteError) return reply.code(error.status).send({ error: error.message })
+      if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
       fastify.log.error({ err: error }, '[POST /stock/locations] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -852,7 +852,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const updated = await updateStockLocation(id, request.body ?? {})
       return reply.send({ location: updated })
     } catch (error: any) {
-      if (error instanceof LocationWriteError) return reply.code(error.status).send({ error: error.message })
+      if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
       fastify.log.error({ err: error }, '[PATCH /stock/locations/:id] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -869,7 +869,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         await deactivateStockLocation(id)
         return reply.send({ ok: true })
       } catch (error: any) {
-        if (error instanceof LocationWriteError) return reply.code(error.status).send({ error: error.message })
+        if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
         fastify.log.error({ err: error }, '[DELETE /stock/locations/:id] failed')
         return reply.code(500).send({ error: error?.message ?? String(error) })
       }
@@ -1789,17 +1789,20 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── BN.3 — Bins ─────────────────────────────────────────────────
+  // A refusal (unknown bin or location 404, bad input 400, duplicate code / switched-off bin / not enough units /
+  // units still in the bin 409) is a LocationWriteError from bin.service: its status, code and sentence.
   fastify.get<{ Querystring: { locationId?: string; activeOnly?: string } }>(
     '/stock/bins',
     async (request, reply) => {
       try {
         const q = request.query
-        if (!q.locationId) return reply.code(400).send({ error: 'locationId required' })
+        if (!q.locationId) return reply.code(400).send({ error: 'locationId required', code: 'MISSING_FIELDS' })
         const items = await listBinsForLocation(q.locationId, {
           activeOnly: q.activeOnly !== '0' && q.activeOnly !== 'false',
         })
         return { items }
       } catch (error: any) {
+        if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
         fastify.log.error({ err: error }, '[stock/bins] failed')
         return reply.code(500).send({ error: error?.message ?? String(error) })
       }
@@ -1810,14 +1813,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     '/stock/bins',
     async (request, reply) => {
       try {
-        const b = request.body
-        if (!b?.locationId || !b?.code?.trim()) {
-          return reply.code(400).send({ error: 'locationId and code required' })
-        }
-        const bin = await createBin(b)
+        const bin = await createBin(request.body ?? ({} as never))
         return bin
       } catch (error: any) {
-        if (error?.code === 'P2002') return reply.code(409).send({ error: 'Bin code already exists in this location' })
+        if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
         fastify.log.error({ err: error }, '[stock/bins POST] failed')
         return reply.code(500).send({ error: error?.message ?? String(error) })
       }
@@ -1828,9 +1827,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     '/stock/bins/:id',
     async (request, reply) => {
       try {
-        const bin = await updateBin(request.params.id, request.body)
+        const bin = await updateBin(request.params.id, request.body ?? {})
         return bin
       } catch (error: any) {
+        if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
         fastify.log.error({ err: error }, '[stock/bins PATCH] failed')
         return reply.code(500).send({ error: error?.message ?? String(error) })
       }
@@ -1844,10 +1844,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         const bin = await deactivateBin(request.params.id)
         return bin
       } catch (error: any) {
-        const msg = error instanceof Error ? error.message : String(error)
-        if (msg.includes('still holds stock')) return reply.code(409).send({ error: msg })
+        if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
         fastify.log.error({ err: error }, '[stock/bins/:id/deactivate] failed')
-        return reply.code(500).send({ error: msg })
+        return reply.code(500).send({ error: error instanceof Error ? error.message : String(error) })
       }
     },
   )
@@ -1856,9 +1855,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     '/stock/bins/move',
     async (request, reply) => {
       try {
-        const result = await moveStockBetweenBins(request.body)
+        const result = await moveStockBetweenBins(request.body ?? ({} as never))
         return result
       } catch (error: any) {
+        if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
         fastify.log.error({ err: error }, '[stock/bins/move] failed')
         return reply.code(500).send({ error: error?.message ?? String(error) })
       }
@@ -2130,13 +2130,14 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const { id } = request.params
       const body = request.body ?? {}
       if (body.isActive === undefined) {
-        return reply.code(400).send({ error: 'isActive required (boolean)' })
+        return reply.code(400).send({ error: 'isActive required (boolean)', code: 'MISSING_FIELDS' })
       }
       const r = await shopifyLocations.setShopifyLocationActive({ id, isActive: !!body.isActive })
       return r
     } catch (error: any) {
+      if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
       fastify.log.error({ err: error }, '[stock/shopify-locations/:id PATCH] failed')
-      return reply.code(400).send({ error: error?.message ?? String(error) })
+      return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
 
