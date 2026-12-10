@@ -6,7 +6,7 @@
  * (they must send nothing).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { __test, cancelPickup, requestPickup } from './client.js'
+import { __test, cancelPickup, listContracts, requestPickup } from './client.js'
 
 const creds = { publicKey: 'test-public', privateKey: 'test-private' }
 const BASIC = `Basic ${Buffer.from('test-public:test-private').toString('base64')}`
@@ -30,6 +30,11 @@ describe('dry run (the default) sends nothing', () => {
     const result = await requestPickup(creds, { senderAddressId: 1, pickupDate: '2026-11-04', carrierCode: 'brt' })
     expect(result).toMatchObject({ ok: true })
     expect((result as { externalRef: string }).externalRef).toMatch(/^MOCK-PU-/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('listContracts answers the fixed sample and never calls fetch', async () => {
+    expect(await listContracts(creds)).toEqual([{ id: 1001, carrierCode: 'brt', carrierName: 'BRT (sample)' }])
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -120,7 +125,42 @@ describe('booking (v3 POST /pickups)', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('sends the province, the given phone (over the sender\'s) and the contract', async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, sendersV2)).mockResolvedValueOnce(answer(201, { data: { id: 4568, status: 'ANNOUNCING' } }))
+    await __test.requestPickupLive(creds, { ...input, stateProvinceCode: 'IT-RN', phone: '+390541000000', contractId: 1001 })
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body)
+    expect(body.address).toMatchObject({ state_province_code: 'IT-RN', phone_number: '+390541000000' })
+    expect(body.contract_id).toBe(1001)
+  })
+
+  it('a refusal that names its field says which field', async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, sendersV2)).mockResolvedValueOnce(answer(400, { errors: [{ code: 'required', detail: 'This field is required.', source: { pointer: '/data/address/phone_number' } }] }))
+    expect(await __test.requestPickupLive(creds, input)).toEqual({ ok: false, reason: 'address.phone_number: This field is required.' })
+  })
+
   it('summer dates carry the summer offset', () => {
     expect(__test.romeDateTime('2026-07-01', '09:00')).toBe('2026-07-01T09:00:00+02:00')
+  })
+})
+
+describe('contracts (v3 GET /contracts)', () => {
+  it('asks for the active Italian contracts and keeps carrier code, name and id', async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, { data: [
+      { id: 11, carrier: { code: 'BRT', name: 'BRT' }, is_active: true },
+      { id: 12, carrier: { code: 'dhl_express', name: 'DHL Express' }, is_active: true },
+      { id: 13, carrier: { code: 'gls_it', name: 'GLS Italy' }, is_active: false },
+    ] }))
+    expect(await __test.listContractsLive(creds)).toEqual([
+      { id: 11, carrierCode: 'brt', carrierName: 'BRT' },
+      { id: 12, carrierCode: 'dhl_express', carrierName: 'DHL Express' },
+    ])
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://panel.sendcloud.sc/api/v3/contracts?is_active=true&country_code=IT')
+    expect(init.headers.Authorization).toBe(BASIC)
+  })
+
+  it("a refusal throws with Sendcloud's words", async () => {
+    fetchMock.mockResolvedValueOnce(answer(403, { errors: [{ detail: 'You do not have permission to perform this action.' }] }))
+    await expect(__test.listContractsLive(creds)).rejects.toThrow('You do not have permission to perform this action.')
   })
 })

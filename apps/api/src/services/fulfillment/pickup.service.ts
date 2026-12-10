@@ -3,9 +3,11 @@
  * Claude's `schedule-pickup` run the same code. Each answers as the route did (RouteAnswer), proven by
  * routes/pickup-parity.vitest.test.ts.
  *
- * A PickupSchedule row per request. A one-time SENDCLOUD pickup is asked of Sendcloud at once (the warehouse's sender
- * address, else the account's default; a dry run while NEXUS_ENABLE_SENDCLOUD_REAL is off); a failure stays on the row
- * as lastDispatchErr. Other carriers' pickups and recurring ones are recorded only.
+ * A PickupSchedule row per booked request. A one-time SENDCLOUD pickup is asked of Sendcloud at once (the warehouse's
+ * sender address, else the account's default; a dry run while NEXUS_ENABLE_SENDCLOUD_REAL is off), with the carrier
+ * chosen from the account's contracts and the warehouse's province and phone where the carrier needs them. Nexus's own
+ * checks and Sendcloud's refusal answer 400 and write no row (pickup form, 2026-12-10). Other carriers' pickups and
+ * recurring ones are recorded only; a recurring Sendcloud row stores its carrier and contract for the 04:00 run.
  *
  * A cancel asks Sendcloud first when Sendcloud holds the pickup (plain-bugs PR3): Nexus marks it cancelled only once
  * Sendcloud agrees; a refusal keeps the row ACTIVE with Sendcloud's words, and "Cancel in Nexus only" ({ nexusOnly })
@@ -15,6 +17,7 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { AnswerReply, RouteAnswer, answered, type RouteLog } from '../../lib/route-answer.js'
+import type { SendcloudCredentials } from '../sendcloud/types.js'
 
 export interface PickupBody {
   warehouseId?: string | null
@@ -26,14 +29,81 @@ export interface PickupBody {
   contactName?: string | null
   contactPhone?: string | null
   notes?: string | null
-  /** Sendcloud's carrier code for the pickup (e.g. "brt"); default: the one carrier among the synced services. */
+  /** Sendcloud's carrier code for the pickup (e.g. "brt"); default: the one pickup carrier among the account's contracts. */
   carrierCode?: string | null
+  /** The Sendcloud contract; needed only when the account has several contracts with the chosen carrier. */
+  contractId?: number | null
+}
+
+/**
+ * The carriers Sendcloud can book a pickup with for an Italian sender (Sendcloud v3 pickups `carrier_code`; SDA,
+ * InPost and DPD Italy have no pickup API), and what each needs on the pickup address. Keyed by the carrier code a
+ * Sendcloud contract carries; `pickupCode` is the code the pickup sends when it differs.
+ */
+const PICKUP_CARRIERS: Record<string, { name: string; pickupCode?: string; needsProvince?: true; needsPhone?: true }> = {
+  brt: { name: 'BRT', needsProvince: true },
+  gls_it: { name: 'GLS Italy', needsProvince: true },
+  poste_it: { name: 'Poste Italiane', pickupCode: 'poste_it_delivery', needsProvince: true },
+  poste_it_delivery: { name: 'Poste Italiane', needsProvince: true },
+  dhl_express: { name: 'DHL Express', needsPhone: true },
+  ups: { name: 'UPS', needsPhone: true },
+  dhl: { name: 'DHL' },
+}
+
+/** A carrier the pickup form offers: one per active Sendcloud contract with a pickup carrier. */
+export interface PickupCarrierOption {
+  code: string
+  name: string
+  contractId: number
+  needsProvince: boolean
+  needsPhone: boolean
+}
+
+/** The pickup carriers of a Sendcloud account, from its active contracts (dry run: Sendcloud's fixed sample). */
+export async function pickupCarrierOptions(creds: SendcloudCredentials): Promise<PickupCarrierOption[]> {
+  const sendcloud = await import('../sendcloud/index.js')
+  const contracts = await sendcloud.listContracts(creds)
+  return contracts.flatMap((c) => {
+    const known = PICKUP_CARRIERS[c.carrierCode]
+    if (!known) return []
+    return [{ code: known.pickupCode ?? c.carrierCode, name: known.name, contractId: c.id, needsProvince: !!known.needsProvince, needsPhone: !!known.needsPhone }]
+  })
+}
+
+/** ISO 3166-2 province ("IT-RN"); "rn" on an Italian address becomes "IT-RN". Empty → null; not a code → an error. */
+export function normaliseProvinceCode(raw: unknown, country?: string | null): { value: string | null } | { error: string } {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return { value: null }
+  let code = String(raw).trim().toUpperCase().replace(/\s+/g, '')
+  if (/^[A-Z]{2}$/.test(code) && country && /^[A-Z]{2}$/i.test(country)) code = `${country.toUpperCase()}-${code}`
+  if (!/^[A-Z]{2}-[A-Z0-9]{1,3}$/.test(code)) return { error: `"${String(raw).trim()}" is not a province code: write it as ISO 3166-2, for example IT-RN for Rimini.` }
+  return { value: code }
+}
+
+/** E.164 phone ("+390541123456"); spaces, dashes, dots and brackets are dropped and a leading 00 becomes +. */
+export function normalisePhone(raw: unknown): { value: string | null } | { error: string } {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return { value: null }
+  const phone = String(raw).trim().replace(/[\s\-().]/g, '').replace(/^00/, '+')
+  if (!/^\+[1-9]\d{6,14}$/.test(phone)) return { error: `"${String(raw).trim()}" is not a phone number in international form: write it with the country code, for example +39 0541 123456.` }
+  return { value: phone }
+}
+
+/** Working days (Mon–Fri) from today to `date` (YYYY-MM-DD); today itself does not count. */
+function workingDaysAhead(date: string, now = new Date()): number {
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  const target = Date.parse(`${date}T00:00:00Z`)
+  let count = 0
+  for (let t = day(now) + 86_400_000; t <= target; t += 86_400_000) {
+    const dow = new Date(t).getUTCDay()
+    if (dow !== 0 && dow !== 6) count += 1
+  }
+  return count
 }
 
 /**
  * Sendcloud's carrier code for a pickup: the one asked for, else the carrier of the Sendcloud services Nexus synced
  * when they all belong to ONE carrier (CarrierService.carrierSubName holds Sendcloud's `carrier`). Several carriers
- * and none asked for: undefined, and the Sendcloud client refuses in words instead of guessing.
+ * and none asked for: undefined, and the Sendcloud client refuses in words instead of guessing. Used by the
+ * recurring run for rows booked before the pickup form stored their carrier.
  */
 export async function pickupCarrierCode(carrierId: string, asked?: string | null): Promise<string | undefined> {
   if (asked && asked.trim()) return asked.trim()
@@ -46,7 +116,41 @@ export async function pickupCarrierCode(carrierId: string, asked?: string | null
   return codes.length === 1 ? codes[0] : undefined
 }
 
-/** POST /fulfillment/carriers/:code/pickups. */
+/** GET /fulfillment/carriers/:code/pickups: the rows, and for Sendcloud the carriers a pickup can be booked with. */
+export async function listPickups(code: string, log: RouteLog): Promise<RouteAnswer> {
+  const reply = new AnswerReply()
+  try {
+    const carrier = await prisma.carrier.findUnique({ where: { workspace_code: workspaceKey({ code: code as any }) } })
+    if (!carrier) return answered({ items: [] })
+    const items = await prisma.pickupSchedule.findMany({
+      where: { carrierId: carrier.id },
+      orderBy: [{ status: 'asc' }, { scheduledFor: 'asc' }, { createdAt: 'desc' }],
+    })
+    if (code !== 'SENDCLOUD') return answered({ items })
+    try {
+      const sendcloud = await import('../sendcloud/index.js')
+      const carriers = await pickupCarrierOptions(await sendcloud.resolveCredentials())
+      return answered({ items, carriers })
+    } catch (err: any) {
+      return answered({ items, carriers: [], carriersError: `Could not read the Sendcloud contracts: ${err?.message ?? String(err)}` })
+    }
+  } catch (error: any) {
+    log.error({ err: error }, '[carriers/:code/pickups GET] failed')
+    return reply.code(500).send({ error: error?.message ?? String(error) })
+  }
+}
+
+/** Text that ends as a sentence, so another sentence can follow it. */
+const sentence = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`)
+
+type Problem = { field: 'carrierCode' | 'warehouseId' | 'provinceCode' | 'pickupPhone'; message: string }
+const refuse = (reply: AnswerReply, problems: Problem[]) =>
+  reply.code(400).send({ error: `${problems.map((p) => p.message).join(' ')} Nothing was booked.`, problems })
+
+/**
+ * POST /fulfillment/carriers/:code/pickups. Every check runs BEFORE a row is written, and a Sendcloud pickup Sendcloud
+ * refuses writes no row either: a refusal is a 400 with one plain sentence per thing to fix.
+ */
 export async function schedulePickup(code: string, body: PickupBody, log: RouteLog): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   try {
@@ -61,73 +165,127 @@ export async function schedulePickup(code: string, body: PickupBody, log: RouteL
       return reply.code(400).send({ error: 'daysOfWeek bitmap required for recurring pickup' })
     }
 
-    const row = await prisma.pickupSchedule.create({
-      data: {
-        carrierId: carrier.id,
-        warehouseId: body.warehouseId ?? null,
-        isRecurring,
-        daysOfWeek: body.daysOfWeek ?? null,
-        scheduledFor: body.scheduledFor ? new Date(body.scheduledFor) : null,
-        windowStart: body.windowStart ?? null,
-        windowEnd: body.windowEnd ?? null,
-        contactName: body.contactName ?? null,
-        contactPhone: body.contactPhone ?? null,
-        notes: body.notes ?? null,
-        status: 'ACTIVE',
-      },
-    })
-
-    // One-time SENDCLOUD pickups dispatch immediately so the operator sees confirmation. Failures persist as
-    // lastDispatchErr.
-    if (!isRecurring && code === 'SENDCLOUD') {
-      try {
-        const sendcloud = await import('../sendcloud/index.js')
-        const creds = await sendcloud.resolveCredentials()
-        let senderAddressId: number | null = null
-        if (body.warehouseId) {
-          const wh = await prisma.warehouse.findUnique({
-            where: { id: body.warehouseId },
-            select: { sendcloudSenderId: true },
-          })
-          senderAddressId = wh?.sendcloudSenderId ?? null
-        }
-        if (!senderAddressId) {
-          const senders = await sendcloud.listSenderAddresses(creds)
-          senderAddressId = senders.find((s) => s.isDefault)?.id ?? senders[0]?.id ?? null
-        }
-        if (!senderAddressId) {
-          throw new Error('No Sendcloud sender address available')
-        }
-        const carrierCode = await pickupCarrierCode(carrier.id, body.carrierCode)
-        const result = await sendcloud.requestPickup(creds, {
-          senderAddressId,
-          pickupDate: body.scheduledFor!.slice(0, 10),
-          notes: body.notes ?? undefined,
-          ...(carrierCode ? { carrierCode } : {}),
-          ...(body.windowStart ? { windowStart: body.windowStart } : {}),
-          ...(body.windowEnd ? { windowEnd: body.windowEnd } : {}),
-        })
-        if (result.ok === true) {
-          await prisma.pickupSchedule.update({
-            where: { id: row.id },
-            data: { externalRef: result.externalRef, lastDispatchAt: new Date() },
-          })
-        } else {
-          await prisma.pickupSchedule.update({
-            where: { id: row.id },
-            data: { lastDispatchErr: result.reason },
-          })
-        }
-      } catch (err: any) {
-        await prisma.pickupSchedule.update({
-          where: { id: row.id },
-          data: { lastDispatchErr: err?.message ?? String(err) },
-        }).catch(() => { /* */ })
-      }
+    const fields = {
+      carrierId: carrier.id,
+      warehouseId: body.warehouseId ?? null,
+      isRecurring,
+      daysOfWeek: body.daysOfWeek ?? null,
+      scheduledFor: body.scheduledFor ? new Date(body.scheduledFor) : null,
+      windowStart: body.windowStart ?? null,
+      windowEnd: body.windowEnd ?? null,
+      contactName: body.contactName ?? null,
+      contactPhone: body.contactPhone ?? null,
+      notes: body.notes ?? null,
+      status: 'ACTIVE',
+    }
+    if (code !== 'SENDCLOUD') {
+      const row = await prisma.pickupSchedule.create({ data: fields })
+      return answered({ ok: true, pickup: row })
     }
 
-    const fresh = await prisma.pickupSchedule.findUnique({ where: { id: row.id } })
-    return answered({ ok: true, pickup: fresh })
+    // ── Sendcloud: the carrier, the warehouse's province and phone, the sender — all before any row. ──
+    const sendcloud = await import('../sendcloud/index.js')
+    const warehouse = body.warehouseId
+      ? await prisma.warehouse.findUnique({
+        where: { id: body.warehouseId },
+        select: { name: true, sendcloudSenderId: true, provinceCode: true, pickupPhone: true },
+      })
+      : null
+    if (body.warehouseId && !warehouse) {
+      return refuse(reply, [{ field: 'warehouseId', message: `Warehouse ${body.warehouseId} was not found.` }])
+    }
+
+    // One-time bookings use the primary account; the recurring run books on the warehouse's account.
+    let creds: Awaited<ReturnType<typeof sendcloud.resolveCredentials>>
+    let options: PickupCarrierOption[]
+    try {
+      creds = await sendcloud.resolveCredentials(isRecurring ? body.warehouseId : undefined)
+      options = await pickupCarrierOptions(creds)
+    } catch (err: any) {
+      return reply.code(502).send({ error: `Could not read the Sendcloud contracts, so Nexus cannot tell which carrier picks up: ${sentence(err?.message ?? String(err))} Nothing was booked.` })
+    }
+    const names = (list: PickupCarrierOption[]) => [...new Set(list.map((o) => o.name))].join(', ')
+    if (options.length === 0) {
+      return refuse(reply, [{ field: 'carrierCode', message: 'This Sendcloud account has no active contract with a carrier Sendcloud books pickups for (BRT, GLS Italy, Poste Italiane, DHL Express, UPS, DHL).' }])
+    }
+    const asked = body.carrierCode?.trim().toLowerCase()
+    const matching = asked
+      ? options.filter((o) => o.code === (PICKUP_CARRIERS[asked]?.pickupCode ?? asked) && (!body.contractId || o.contractId === body.contractId))
+      : options
+    if (asked && matching.length === 0) {
+      return refuse(reply, [{ field: 'carrierCode', message: `${body.carrierCode}${body.contractId ? ` (contract ${body.contractId})` : ''} has no active Sendcloud contract that books pickups; choose one of: ${names(options)}.` }])
+    }
+    if (matching.length > 1) {
+      return refuse(reply, [{
+        field: 'carrierCode',
+        message: asked
+          ? `This Sendcloud account has ${matching.length} contracts with ${matching[0].name}; choose the contract for this pickup.`
+          : `Choose the carrier for this pickup: ${names(options)}.`,
+      }])
+    }
+    const chosen = matching[0]
+
+    const problems: Problem[] = []
+    if (chosen.needsProvince || chosen.needsPhone) {
+      if (!warehouse) {
+        problems.push({ field: 'warehouseId', message: `Choose the warehouse the carrier collects from: ${chosen.name} needs its ${chosen.needsProvince ? 'province' : 'phone number'}.` })
+      } else {
+        if (chosen.needsProvince) {
+          const province = normaliseProvinceCode(warehouse.provinceCode)
+          if ('error' in province) problems.push({ field: 'provinceCode', message: `The province of ${warehouse.name}: ${province.error}` })
+          else if (!province.value) problems.push({ field: 'provinceCode', message: `${chosen.name} needs the province of ${warehouse.name} (for example IT-RN). Add it to the warehouse.` })
+        }
+        if (chosen.needsPhone) {
+          const phone = normalisePhone(warehouse.pickupPhone)
+          if ('error' in phone) problems.push({ field: 'pickupPhone', message: `The pickup phone of ${warehouse.name}: ${phone.error}` })
+          else if (!phone.value) problems.push({ field: 'pickupPhone', message: `${chosen.name} needs a phone number for pickups at ${warehouse.name} (for example +39 0541 123456). Add it to the warehouse.` })
+        }
+      }
+    }
+    if (problems.length) return refuse(reply, problems)
+
+    const booked = { carrierCode: chosen.code, contractId: chosen.contractId }
+    if (isRecurring) {
+      // Recorded only; the 04:00 run books each day with this carrier and contract.
+      const row = await prisma.pickupSchedule.create({ data: { ...fields, ...booked } })
+      return answered({ ok: true, pickup: row })
+    }
+
+    let senderAddressId: number | null = warehouse?.sendcloudSenderId ?? null
+    let result: Awaited<ReturnType<typeof sendcloud.requestPickup>>
+    try {
+      if (!senderAddressId) {
+        const senders = await sendcloud.listSenderAddresses(creds)
+        senderAddressId = senders.find((s) => s.isDefault)?.id ?? senders[0]?.id ?? null
+      }
+      if (!senderAddressId) {
+        return reply.code(400).send({ error: 'Sendcloud has no sender address to collect from. Add one in the Sendcloud panel. Nothing was booked.' })
+      }
+      result = await sendcloud.requestPickup(creds, {
+        senderAddressId,
+        pickupDate: body.scheduledFor!.slice(0, 10),
+        notes: body.notes ?? undefined,
+        carrierCode: chosen.code,
+        contractId: chosen.contractId,
+        ...(warehouse?.provinceCode ? { stateProvinceCode: warehouse.provinceCode } : {}),
+        ...(warehouse?.pickupPhone ? { phone: warehouse.pickupPhone } : {}),
+        ...(body.windowStart ? { windowStart: body.windowStart } : {}),
+        ...(body.windowEnd ? { windowEnd: body.windowEnd } : {}),
+      })
+    } catch (err: any) {
+      result = { ok: false, reason: err?.message ?? String(err) }
+    }
+    if (result.ok !== true) {
+      return reply.code(400).send({ error: `Sendcloud did not book it: ${sentence(result.reason)} Nothing was booked.`, sendcloudReason: result.reason })
+    }
+    const row = await prisma.pickupSchedule.create({
+      data: { ...fields, ...booked, externalRef: result.externalRef, lastDispatchAt: new Date() },
+    })
+    const ahead = workingDaysAhead(body.scheduledFor!.slice(0, 10))
+    const warnings = ahead < 2
+      ? [`Sendcloud advises booking a pickup at least 2 working days ahead; ${chosen.name} may not come on ${body.scheduledFor!.slice(0, 10)}.`]
+      : []
+    return answered({ ok: true, pickup: row, ...(warnings.length ? { warnings } : {}) })
   } catch (error: any) {
     log.error({ err: error }, '[carriers/:code/pickups POST] failed')
     return reply.code(500).send({ error: error?.message ?? String(error) })

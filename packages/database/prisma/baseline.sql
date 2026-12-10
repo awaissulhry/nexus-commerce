@@ -4348,6 +4348,8 @@ CREATE TABLE "Warehouse" (
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "kind" TEXT,
     "sendcloudSenderId" INTEGER,
+    "provinceCode" TEXT,
+    "pickupPhone" TEXT,
     "sharedFromLocationId" TEXT,
     "defaultCarrierAccountId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -4821,6 +4823,8 @@ CREATE TABLE "PickupSchedule" (
     "status" TEXT NOT NULL DEFAULT 'ACTIVE',
     "lastDispatchAt" TIMESTAMP(3),
     "lastDispatchErr" TEXT,
+    "carrierCode" TEXT,
+    "contractId" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 

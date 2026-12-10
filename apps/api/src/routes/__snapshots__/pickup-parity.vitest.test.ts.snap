@@ -8,9 +8,11 @@ exports[`07 O17 — pickups: the routes answer exactly as before the move > canc
       "message": "Cancelled in Nexus only. Tell the carrier yourself.",
       "ok": true,
       "pickup": {
+        "carrierCode": null,
         "carrierId": "test-carrier-manual",
         "contactName": null,
         "contactPhone": null,
+        "contractId": null,
         "createdAt": "<made>",
         "daysOfWeek": null,
         "externalRef": null,
@@ -68,15 +70,6 @@ exports[`07 O17 — pickups: the routes answer exactly as before the move > canc
       "scheduledFor": "2026-11-05T09:00:00.000Z",
       "status": "ACTIVE",
     },
-    {
-      "carrierId": "test-carrier-sc",
-      "daysOfWeek": null,
-      "externalRef": null,
-      "isRecurring": false,
-      "lastDispatchErr": "Test: no pickup that day",
-      "scheduledFor": "2026-11-06T09:00:00.000Z",
-      "status": "ACTIVE",
-    },
   ],
 ]
 `;
@@ -105,9 +98,11 @@ exports[`07 O17 — pickups: the routes answer exactly as before the move > refu
     "body": {
       "ok": true,
       "pickup": {
+        "carrierCode": null,
         "carrierId": "test-carrier-manual",
         "contactName": null,
         "contactPhone": null,
+        "contractId": null,
         "createdAt": "<made>",
         "daysOfWeek": null,
         "externalRef": null,
@@ -131,9 +126,11 @@ exports[`07 O17 — pickups: the routes answer exactly as before the move > refu
     "body": {
       "ok": true,
       "pickup": {
+        "carrierCode": null,
         "carrierId": "test-carrier-manual",
         "contactName": null,
         "contactPhone": null,
+        "contractId": null,
         "createdAt": "<made>",
         "daysOfWeek": 21,
         "externalRef": null,
@@ -157,9 +154,11 @@ exports[`07 O17 — pickups: the routes answer exactly as before the move > refu
     "body": {
       "ok": true,
       "pickup": {
+        "carrierCode": "dhl",
         "carrierId": "test-carrier-sc",
         "contactName": null,
         "contactPhone": null,
+        "contractId": 21,
         "createdAt": "<made>",
         "daysOfWeek": null,
         "externalRef": "TEST-PU-1",
@@ -176,6 +175,9 @@ exports[`07 O17 — pickups: the routes answer exactly as before the move > refu
         "windowStart": null,
         "workspaceId": "<made>",
       },
+      "warnings": [
+        "Sendcloud advises booking a pickup at least 2 working days ahead; DHL may not come on 2026-11-04.",
+      ],
     },
     "status": 200,
   },
@@ -183,9 +185,11 @@ exports[`07 O17 — pickups: the routes answer exactly as before the move > refu
     "body": {
       "ok": true,
       "pickup": {
+        "carrierCode": "dhl",
         "carrierId": "test-carrier-sc",
         "contactName": null,
         "contactPhone": null,
+        "contractId": 21,
         "createdAt": "<made>",
         "daysOfWeek": null,
         "externalRef": "TEST-PU-2",
@@ -202,47 +206,37 @@ exports[`07 O17 — pickups: the routes answer exactly as before the move > refu
         "windowStart": null,
         "workspaceId": "<made>",
       },
+      "warnings": [
+        "Sendcloud advises booking a pickup at least 2 working days ahead; DHL may not come on 2026-11-05.",
+      ],
     },
     "status": 200,
   },
   {
     "body": {
-      "ok": true,
-      "pickup": {
-        "carrierId": "test-carrier-sc",
-        "contactName": null,
-        "contactPhone": null,
-        "createdAt": "<made>",
-        "daysOfWeek": null,
-        "externalRef": null,
-        "id": "<made>",
-        "isRecurring": false,
-        "lastDispatchAt": null,
-        "lastDispatchErr": "Test: no pickup that day",
-        "notes": null,
-        "scheduledFor": "2026-11-06T09:00:00.000Z",
-        "status": "ACTIVE",
-        "updatedAt": "<made>",
-        "warehouseId": null,
-        "windowEnd": null,
-        "windowStart": null,
-        "workspaceId": "<made>",
-      },
+      "error": "Sendcloud did not book it: Test: no pickup that day. Nothing was booked.",
+      "sendcloudReason": "Test: no pickup that day",
     },
-    "status": 200,
+    "status": 400,
   },
   [
     {
+      "carrierCode": "dhl",
+      "contractId": 21,
       "notes": "Two parcels",
       "pickupDate": "2026-11-04",
       "senderAddressId": 77,
     },
     {
+      "carrierCode": "dhl",
+      "contractId": 21,
       "notes": undefined,
       "pickupDate": "2026-11-05",
       "senderAddressId": 12,
     },
     {
+      "carrierCode": "dhl",
+      "contractId": 21,
       "notes": undefined,
       "pickupDate": "2026-11-06",
       "senderAddressId": 12,
