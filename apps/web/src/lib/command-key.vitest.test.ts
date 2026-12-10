@@ -288,6 +288,9 @@ describe('the API’s command receipts', () => {
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',
       '/api/listings/:id/channel-id/unlink',
+      // Outbound v2 — "Save draft" in Contact buyer. No web caller yet (the modal is ov2/ui-kit); the walk below holds the
+      // first one to sendCommand.
+      '/api/orders/:id/buyer-messages/draft',
       '/api/pim/attach-to-parent',
       '/api/pim/category-workspace/EBAY/site-assignments',
       '/api/pim/promote-to-parent',

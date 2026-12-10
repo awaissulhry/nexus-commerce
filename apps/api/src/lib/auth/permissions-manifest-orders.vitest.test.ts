@@ -17,3 +17,12 @@ describe('07 O1 — corrispettivi permissions', () => {
     expect(permissionForRoute(method, path)).toBe(permission)
   })
 })
+
+describe('Outbound v2 — Contact buyer drafts', () => {
+  it.each([
+    ['POST', '/api/orders/:id/buyer-messages/draft', 'orders.edit'],
+    ['GET', '/api/orders/:id/buyer-messages', 'orders.view'],
+  ])('%s %s requires %s', (method, path, permission) => {
+    expect(permissionForRoute(method, path)).toBe(permission)
+  })
+})

@@ -6525,7 +6525,7 @@ model BuyerMessage {
   language     String
   subject      String?
   body         String
-  /// PENDING | SENT | DRY_RUN | SUPPRESSED | FAILED.
+  /// PENDING | SENT | DRY_RUN | SUPPRESSED | FAILED | DRAFT (saved by a person, not sent; Outbound "Contact buyer").
   status       String    @default("PENDING")
   providerRef  String?
   error        String?
