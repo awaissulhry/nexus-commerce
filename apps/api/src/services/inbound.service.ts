@@ -312,6 +312,7 @@ export async function receiveItems(args: ReceiveArgs) {
   const reason = receiveReason(shipment.type)
   const sign = shipment.type === 'FBA' ? -1 : 1
   const conflicts: ReceiveConflictError['conflicts'] = []
+  const costEstimated: string[] = []
 
   for (const upd of items) {
     const orig = shipment.items.find((it) => it.id === upd.itemId)
@@ -364,6 +365,8 @@ export async function receiveItems(args: ReceiveArgs) {
       counts[field] += delta
       counts.quantityReceived = target
 
+      // Inbound A5 — units into stock carry the line's cost into the cost layer.
+      const cost = isStock && sign > 0 && delta > 0 ? await lineLayerCostInTx(tx, shipment, orig) : { estimated: false as const }
       // QC PASS or unset = stock; FAIL/HOLD = log event but no stock.
       const moved = isStock
         ? await applyStockMovementInTx(tx, {
@@ -374,8 +377,11 @@ export async function receiveItems(args: ReceiveArgs) {
             referenceType: 'InboundShipment',
             referenceId: shipment.id,
             actor: actor ?? 'inbound-receive',
+            ...(cost.unitCostCents !== undefined ? { receiveLayerUnitCostCents: cost.unitCostCents } : {}),
+            ...(cost.note ? { notes: cost.note } : {}),
           })
         : null
+      if (moved && cost.note) await recordCostEstimateInTx(tx, shipment.id, orig, delta, cost.note, actor)
       // Inbound A4 — the lot and bin of units that went into stock are booked here, in this transaction.
       if (moved && sign > 0 && delta > 0) {
         await bookLotAndBinInTx(tx, {
@@ -391,6 +397,8 @@ export async function receiveItems(args: ReceiveArgs) {
         quantityFailed: counts.quantityFailed,
         quantityScrapped: counts.quantityScrapped,
         qcStatus: qcSummary(counts),
+        // Inbound A5 — (line cost − PO line cost) × units received, in the shipment currency; null without both.
+        costVarianceCents: await costVarianceInTx(tx, shipment, orig, target),
       }
       if (upd.qcNotes !== undefined) itemUpdate.qcNotes = upd.qcNotes ?? null
       if (upd.photoUrls && upd.photoUrls.length > 0) {
@@ -402,7 +410,7 @@ export async function receiveItems(args: ReceiveArgs) {
           quantity: delta,
           qcStatus: upd.qcStatus ?? null,
           qcNotes: upd.qcNotes ?? null,
-          notes: upd.notes ?? null,
+          notes: [upd.notes, moved && cost.note ? cost.note : null].filter(Boolean).join('\n') || null,
           idempotencyKey: upd.idempotencyKey ?? null,
           stockMovementId: moved?.movement.id ?? null,
           receivedBy: actor ?? 'inbound-receive',
@@ -430,7 +438,7 @@ export async function receiveItems(args: ReceiveArgs) {
           data: { quantityReceived: sum._sum.quantityReceived ?? 0 },
         })
       }
-      return { delta, moved }
+      return { delta, moved, estimated: !!(moved && cost.note) }
     })
 
     if ('conflict' in settled) {
@@ -466,6 +474,7 @@ export async function receiveItems(args: ReceiveArgs) {
       }
       continue
     }
+    if ('estimated' in settled && settled.estimated) costEstimated.push(orig.id)
     if (!settled.moved || !orig.productId) continue
     // The instant channel push, stockout hook and read-cache refresh, after the commit (as applyStockMovement does).
     await afterStockMovementCommit({ productId: orig.productId, reason }, settled.moved)
@@ -490,9 +499,78 @@ export async function receiveItems(args: ReceiveArgs) {
   // After the lines that did book (and their PO and status follow-ups), the ones that moved meanwhile are refused.
   if (conflicts.length > 0) throw new ReceiveConflictError(conflicts)
 
-  return prisma.inboundShipment.findUnique({
+  const after = await prisma.inboundShipment.findUnique({
     where: { id: shipmentId },
     include: { items: true },
+  })
+  // Inbound A5 — the lines whose cost layer had to be estimated (no exchange rate); the receipt notes say so too.
+  return after ? { ...after, costEstimated } : after
+}
+
+/** (line cost − PO line cost) × units, when the line has its own cost and the PO line has one in the same currency; else null. */
+async function costVarianceInTx(tx: Prisma.TransactionClient, shipment: { currencyCode: string | null }, line: { unitCostCents: number | null; purchaseOrderItemId: string | null }, units: number): Promise<number | null> {
+  if (line.unitCostCents == null) return null
+  const po = await poLineCost(tx, line.purchaseOrderItemId)
+  // Two currencies are never subtracted: no variance when the PO is not in the shipment's currency.
+  if (!po || po.currency !== (shipment.currencyCode ?? 'EUR').toUpperCase()) return null
+  return (line.unitCostCents - po.cents) * units
+}
+
+// ─── Inbound A5 — the line's cost becomes the cost layer's cost ─────
+
+/** The note a receipt / movement gets when its cost had to be estimated (lead 12-10: never silently). */
+export const costEstimateNote = (currency: string) => `Cost estimated: no ${currency} rate to EUR, used the product cost price`
+export const costCurrencyMixNote = (poCurrency: string, shipCurrency: string) => `Cost estimated: PO in ${poCurrency}, shipment in ${shipCurrency}, used the product cost price`
+
+/** The PO line's cost and the PO's currency (a PO has its own currencyCode, Stock review of #3198). */
+async function poLineCost(tx: Prisma.TransactionClient, poItemId: string | null): Promise<{ cents: number; currency: string } | null> {
+  if (!poItemId) return null
+  const poi = await tx.purchaseOrderItem.findUnique({ where: { id: poItemId }, select: { unitCostCents: true, purchaseOrder: { select: { currencyCode: true } } } })
+  if (poi?.unitCostCents == null) return null
+  return { cents: poi.unitCostCents, currency: (poi.purchaseOrder?.currencyCode ?? 'EUR').toUpperCase() }
+}
+
+/**
+ * The EUR unit cost (cents) a receive or release of this line books into the cost layer: the line's own unitCostCents,
+ * else its PO line's, in the shipment currency; EUR as is, another currency × exchangeRate ("rate to EUR").
+ * No cost on the line or the PO → undefined (Stock falls back to Product.costPrice, as before). Another currency with no
+ * rate → undefined AND estimated: the caller marks the receipt / movement and logs it.
+ */
+export async function lineLayerCostInTx(
+  tx: Prisma.TransactionClient,
+  shipment: { id: string; currencyCode: string | null; exchangeRate: Prisma.Decimal | number | null },
+  line: { id: string; unitCostCents: number | null; purchaseOrderItemId: string | null },
+): Promise<{ unitCostCents?: number; estimated: boolean; note?: string }> {
+  const currency = (shipment.currencyCode ?? 'EUR').toUpperCase()
+  let cents = line.unitCostCents
+  if (cents == null) {
+    const po = await poLineCost(tx, line.purchaseOrderItemId)
+    if (!po) return { estimated: false }
+    // The PO cost is in the PO's currency: EUR is used as is; the shipment's currency goes on below; any other mix is
+    // never converted by guess — the product cost price, marked.
+    if (po.currency === 'EUR') return { unitCostCents: po.cents, estimated: false }
+    if (po.currency !== currency) {
+      logger.warn('[inbound] cost estimated: PO and shipment currencies differ, cost layer at Product.costPrice', { shipmentId: shipment.id, itemId: line.id, poCurrency: po.currency, currency })
+      return { estimated: true, note: costCurrencyMixNote(po.currency, currency) }
+    }
+    cents = po.cents
+  }
+  if (currency === 'EUR') return { unitCostCents: cents, estimated: false }
+  const rate = shipment.exchangeRate == null ? null : Number(shipment.exchangeRate)
+  if (rate != null && Number.isFinite(rate) && rate > 0) return { unitCostCents: Math.round(cents * rate), estimated: false }
+  logger.warn('[inbound] cost estimated: no exchange rate, cost layer at Product.costPrice', { shipmentId: shipment.id, itemId: line.id, currency })
+  return { estimated: true, note: costEstimateNote(currency) }
+}
+
+/** One history row per estimated cost (the shipment's history shows it). */
+async function recordCostEstimateInTx(tx: Prisma.TransactionClient, shipmentId: string, line: { id: string; sku: string }, units: number, note: string, actor?: string | null) {
+  await tx.auditLog.create({
+    data: {
+      userId: actor && !actor.startsWith('inbound-') && actor !== 'claude' ? actor : null,
+      entityType: 'InboundShipment', entityId: shipmentId, action: 'cost-estimated',
+      after: { itemId: line.id, sku: line.sku, units },
+      metadata: { reason: note },
+    },
   })
 }
 
@@ -775,7 +853,7 @@ export interface QcActionResult {
   itemId: string
   action: 'RELEASE' | 'SCRAP'
   /** Units taken per bucket, in order. */
-  taken: Array<{ from: QcBucket; quantity: number; stockMovementId: string | null; lotNumber?: string | null; binCode?: string | null }>
+  taken: Array<{ from: QcBucket; quantity: number; stockMovementId: string | null; lotNumber?: string | null; binCode?: string | null; costEstimated?: boolean }>
   counts: QcCounts
   discrepancyId: string | null
   /** True when the key was seen before: nothing new happened. */
@@ -861,12 +939,19 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
       if (n <= 0) continue
       let moved: StockMovementTxResult | null = null
       let applied: { lotNumber: string | null; binCode: string | null } | null = null
+      let estimated = false
       if (action === 'RELEASE') {
+        const cost = sign > 0 ? await lineLayerCostInTx(tx, shipment, item) : { estimated: false as const }
         moved = await applyStockMovementInTx(tx, {
           productId: item.productId!, warehouseId: shipment.warehouseId ?? undefined, change: sign * n,
           reason: receiveReason(shipment.type), referenceType: 'InboundShipment', referenceId: shipment.id, actor,
-          notes: `QC release: ${n} ${BUCKET_WORD[b]} unit(s)`,
+          notes: `QC release: ${n} ${BUCKET_WORD[b]} unit(s)${cost.note ? `. ${cost.note}` : ''}`,
+          ...(cost.unitCostCents !== undefined ? { receiveLayerUnitCostCents: cost.unitCostCents } : {}),
         })
+        if (cost.note) {
+          estimated = true
+          await recordCostEstimateInTx(tx, shipment.id, item, n, cost.note, args.actor)
+        }
         counts.quantityPassed += n
         if (sign > 0) applied = await bookLotAndBinInTx(tx, {
           productId: item.productId!, units: n, moved, input: await releaseLotBin(tx, item.id, b, args),
@@ -896,7 +981,7 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
           stockMovementId: moved?.movement.id ?? null, actor,
         },
       })
-      taken.push({ from: b, quantity: n, stockMovementId: moved?.movement.id ?? null, ...(applied ? applied : {}) })
+      taken.push({ from: b, quantity: n, stockMovementId: moved?.movement.id ?? null, ...(applied ? applied : {}), ...(estimated ? { costEstimated: true } : {}) })
       left -= n
       if (left === 0) break
     }
