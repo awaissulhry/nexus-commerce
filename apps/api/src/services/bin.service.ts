@@ -4,7 +4,8 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  *
  * Public surface:
  *   createBin / updateBin / deactivateBin
- *   listBinsForLocation(locationId, { activeOnly? })
+ *   listBinsForLocation(locationId, { activeOnly? })  — each bin with its units, product count and top products
+ *   listBinUnitsForProduct({ productId, locationId })  — one product's units per active bin (the Move picker)
  *   moveStockBetweenBins(args)
  *     Atomic transfer of N units between two bins WITHIN the same
  *     StockLocation. StockLevel total unchanged; only the per-bin
@@ -74,7 +75,12 @@ export async function updateBin(id: string, patch: {
   zone?: string | null
   binType?: string | null
   capacity?: number | null
+  /** `true` switches a switched-off bin back on. Switching off is its own route (it checks the units first). */
+  isActive?: boolean
 }) {
+  if (patch.isActive !== undefined && patch.isActive !== true) {
+    throw new LocationWriteError(400, 'A bin is switched off with POST /stock/bins/:id/deactivate.', 'USE_DEACTIVATE')
+  }
   await requireBin(id)
   return prisma.stockBin.update({
     where: { id },
@@ -83,6 +89,7 @@ export async function updateBin(id: string, patch: {
       ...(patch.zone !== undefined ? { zone: patch.zone } : {}),
       ...(patch.binType !== undefined ? { binType: patch.binType } : {}),
       ...(patch.capacity !== undefined ? { capacity: patch.capacity } : {}),
+      ...(patch.isActive === true ? { isActive: true } : {}),
     },
   })
 }
@@ -110,7 +117,7 @@ export async function listBinsForLocation(
   args: { activeOnly?: boolean } = {},
 ) {
   await requireLocation(locationId)
-  return prisma.stockBin.findMany({
+  const bins = await prisma.stockBin.findMany({
     where: {
       locationId,
       ...(args.activeOnly !== false ? { isActive: true } : {}),
@@ -120,6 +127,55 @@ export async function listBinsForLocation(
       _count: { select: { quantities: true } },
     },
   })
+  // One read for every bin's units (not one per bin): summed per bin and per product.
+  const rows = bins.length === 0 ? [] : await prisma.stockBinQuantity.findMany({
+    where: { binId: { in: bins.map((bin) => bin.id) }, quantity: { gt: 0 } },
+    select: { binId: true, quantity: true, stockLevel: { select: { productId: true, product: { select: { sku: true, name: true } } } } },
+  })
+  const perBin = new Map<string, Map<string, BinProduct>>()
+  for (const row of rows) {
+    const products = perBin.get(row.binId) ?? new Map<string, BinProduct>()
+    perBin.set(row.binId, products)
+    const { productId, product } = row.stockLevel
+    const seen = products.get(productId)
+    if (seen) seen.units += row.quantity
+    else products.set(productId, { productId, sku: product?.sku ?? null, name: product?.name ?? null, units: row.quantity })
+  }
+  return bins.map((bin) => {
+    const products = [...(perBin.get(bin.id)?.values() ?? [])]
+      .sort((a, b) => b.units - a.units || (a.sku ?? '').localeCompare(b.sku ?? ''))
+    return {
+      ...bin,
+      units: products.reduce((sum, product) => sum + product.units, 0),
+      productCount: products.length,
+      products: products.slice(0, TOP_PRODUCTS_PER_BIN),
+    }
+  })
+}
+
+/** A product in a bin, for the bins list (the top few by units) and the Move picker. */
+type BinProduct = { productId: string; sku: string | null; name: string | null; units: number }
+const TOP_PRODUCTS_PER_BIN = 3
+
+/**
+ * The Move picker: how many units of one product (or one variation of it) each active bin of a location holds. Only
+ * bins that hold some; matched like a move (`variationId` absent = the product's own row, as moveStockBetweenBins).
+ */
+export async function listBinUnitsForProduct(args: { productId?: string; locationId?: string; variationId?: string | null }) {
+  if (!args.productId || !args.locationId) {
+    throw new LocationWriteError(400, 'Choose a product and a location.', 'MISSING_FIELDS')
+  }
+  await requireLocation(args.locationId)
+  const rows = await prisma.stockBinQuantity.findMany({
+    where: {
+      quantity: { gt: 0 },
+      bin: { isActive: true, locationId: args.locationId },
+      stockLevel: { productId: args.productId, variationId: args.variationId ?? null, locationId: args.locationId },
+    },
+    select: { quantity: true, bin: { select: { id: true, code: true, name: true, zone: true } } },
+    orderBy: { bin: { code: 'asc' } },
+  })
+  return rows.map((row) => ({ binId: row.bin.id, code: row.bin.code, name: row.bin.name, zone: row.bin.zone, units: row.quantity }))
 }
 
 /**

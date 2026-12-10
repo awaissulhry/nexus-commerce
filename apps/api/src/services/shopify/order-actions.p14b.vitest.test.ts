@@ -153,4 +153,27 @@ describe('P1.4b — tracking fulfilment', () => {
     await expect(fulfil()).rejects.toThrow(/nothing left to fulfil/)
     expect(mutations()).toHaveLength(0)
   })
+
+  // Part shipments (PR A) — a parcel fulfils only its own lines (fulfillmentOrderLineItems id + quantity); the second
+  // parcel of the order then finds its own lines still open and is accepted.
+  const foLine = (id: string, lineItem: string, remainingQuantity: number) => ({ id, remainingQuantity, lineItem: { id: `gid://shopify/LineItem/${lineItem}` } })
+  const partFulfil = (number: string, lines: Array<{ lineItemId: string; quantity: number }>) =>
+    fulfilShopifyOrder({ accountId: 'shop-B', channelOrderId: '1001', tracking: { number }, lines })
+  it('a part parcel: only its lines and quantities, matched by the Shopify line item id', async () => {
+    h.fulfillmentOrders = [{ id: 'fo-1', status: 'OPEN', supportedActions: [{ action: 'CREATE_FULFILLMENT' }], lineItems: { nodes: [foLine('fol-1', '111', 2), foLine('fol-2', '222', 1)] } }]
+    await partFulfil('TRK-P1', [{ lineItemId: '111', quantity: 1 }])
+    expect(mutations()[0].variables.fulfillment.lineItemsByFulfillmentOrder).toEqual([{ fulfillmentOrderId: 'fo-1', fulfillmentOrderLineItems: [{ id: 'fol-1', quantity: 1 }] }])
+  })
+  it('the second parcel is accepted: its lines are still open (no "nothing left" refusal)', async () => {
+    // After the first parcel: line 111 has 1 left, line 222 has 1 left.
+    h.fulfillmentOrders = [{ id: 'fo-1', status: 'IN_PROGRESS', supportedActions: [{ action: 'CREATE_FULFILLMENT' }], lineItems: { nodes: [foLine('fol-1', '111', 1), foLine('fol-2', '222', 1)] } }]
+    h.fulfillments = [{ id: 'gid://shopify/Fulfillment/4', trackingInfo: [{ number: 'TRK-P1' }] }]
+    expect(await partFulfil('TRK-P2', [{ lineItemId: '111', quantity: 1 }, { lineItemId: '222', quantity: 1 }])).toEqual({ fulfillmentId: 'gid://shopify/Fulfillment/5', alreadyThere: false })
+    expect(mutations()[0].variables.fulfillment.lineItemsByFulfillmentOrder).toEqual([{ fulfillmentOrderId: 'fo-1', fulfillmentOrderLineItems: [{ id: 'fol-1', quantity: 1 }, { id: 'fol-2', quantity: 1 }] }])
+  })
+  it('a part parcel whose units are no longer open: refused, nothing written', async () => {
+    h.fulfillmentOrders = [{ id: 'fo-1', status: 'OPEN', supportedActions: [{ action: 'CREATE_FULFILLMENT' }], lineItems: { nodes: [foLine('fol-1', '111', 0), foLine('fol-2', '222', 1)] } }]
+    await expect(partFulfil('TRK-P3', [{ lineItemId: '111', quantity: 1 }])).rejects.toThrow(/0 of 1 units of line 111/)
+    expect(mutations()).toHaveLength(0)
+  })
 })

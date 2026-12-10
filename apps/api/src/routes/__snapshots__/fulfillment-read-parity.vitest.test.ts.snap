@@ -969,6 +969,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
     "isActive": true,
     "kind": null,
     "sendcloudSenderId": null,
+    "provinceCode": null,
+    "pickupPhone": null,
     "sharedFromLocationId": null,
     "defaultCarrierAccountId": null,
     "createdAt": "<clock>",

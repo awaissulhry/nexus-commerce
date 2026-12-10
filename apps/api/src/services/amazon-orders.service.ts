@@ -53,6 +53,7 @@ const amazonService = new AmazonService()
 const FBM_NO_HOLD_ON_REREAD = new Set(['CANCELLED', 'REFUNDED', 'RETURNED'])
 // A shipped FBM order never goes back to a pre-shipment status on a stale read (status only).
 const FBM_PRE_SHIPMENT_STATUSES = new Set(['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED'])
+const FBM_UNSHIPPED_STATUSES = new Set(['PENDING', 'PROCESSING'])
 
 /**
  * CX A0 — the Amazon account an order was imported through. A new order is created with the
@@ -749,6 +750,9 @@ export class AmazonOrdersService {
         existing?.status,
         status,
       ) || (fulfillmentMethod === 'FBM' && existing?.status === 'SHIPPED' && FBM_PRE_SHIPMENT_STATUSES.has(status))
+        // Part shipments — a parcel left and Nexus set PARTIALLY_SHIPPED; Amazon may still read Unshipped until it
+        // processed the per-item confirmation: keep it (the order never goes back to "nothing shipped").
+        || (fulfillmentMethod === 'FBM' && existing?.status === 'PARTIALLY_SHIPPED' && FBM_UNSHIPPED_STATUSES.has(status))
       if (preserveStatus) {
         logger.info('amazon-orders: preserving local terminal status (channel still reports non-terminal)', {
           orderId: raw.AmazonOrderId,
