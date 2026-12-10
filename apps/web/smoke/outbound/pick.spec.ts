@@ -375,10 +375,10 @@ test.describe('Pick lists @outbound', () => {
       await expect(dialog.getByText('Open', { exact: true })).toBeVisible()
       await expect(dialog.getByRole('tab', { name: /^Pile/ })).toHaveAttribute('aria-selected', 'true')
       await expect(dialog.getByText(/^0 of \d+ rows ticked on this screen \(ticks are a walking aid, not saved\)$/)).toBeVisible()
-      await expect(dialog.getByText('Morning wave')).toBeVisible()
+      await expect(dialog.getByRole('textbox', { name: 'Notes' })).toHaveValue('Morning wave')
       await expect(dialog.getByRole('button', { name: 'Mark 4 shipments picked' })).toBeVisible()
       await expect(dialog.getByRole('button', { name: 'Start picking' })).toBeVisible()
-      await expect(dialog.getByRole('button', { name: 'Print' })).toHaveAttribute('aria-disabled', 'true')
+      await expect(dialog.getByRole('button', { name: 'Print' })).not.toHaveAttribute('aria-disabled', 'true')
       // A tap on a pile row ticks it (a walking aid: nothing is sent).
       await dialog.getByRole('row').nth(1).getByRole('gridcell').nth(2).click()
       await expect(dialog.getByText(/^1 of \d+ rows ticked on this screen/)).toBeVisible()
@@ -451,6 +451,11 @@ test.describe('Pick lists @outbound', () => {
       await page.keyboard.press('Escape')
       await expect(ask).toBeHidden()
       await expect(dialog).toBeVisible()
+      // The confirm's own way back says what it does (board: "Keep the batch").
+      await dialog.getByRole('button', { name: 'Cancel batch' }).click()
+      await ask.getByRole('button', { name: 'Keep the batch' }).click()
+      await expect(ask).toBeHidden()
+      await expect(dialog.getByRole('button', { name: 'Mark 4 shipments picked' })).toBeVisible()
       await dialog.getByRole('button', { name: 'Cancel batch' }).click()
       const post = page.waitForRequest((r) => r.method() === 'POST' && /\/pick-batches\/[^/]+\/cancel$/.test(r.url()))
       await ask.getByRole('button', { name: 'Cancel batch' }).click()
@@ -462,6 +467,115 @@ test.describe('Pick lists @outbound', () => {
       await expect(dialog.getByText('This batch was cancelled. Its shipments went back to To pick.')).toBeVisible()
       await expect(dialog.getByRole('button', { name: 'Close' }).last()).toBeVisible()
       await expect(dialog.getByRole('button', { name: /^Mark \d+ shipments? picked$/ })).toHaveCount(0)
+    })
+
+    test('Picker: the team read fills the list; a failed read says so, Try again or the short list (never an empty list)', async ({ page, fences }) => {
+      fences.allowConsoleError(/status of 503/)
+      let fail = true
+      await page.route(/\/api\/fulfillment\/pick-batches\/pickers$/, async (route) => {
+        if (fail) return route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' })
+        const real = await route.fetch()
+        const body = await real.json() as { pickers: unknown[]; total: number }
+        // The list was cut: the screen says how many it shows of how many.
+        return route.fulfill({ response: real, json: { ...body, total: body.pickers.length + 600 } })
+      })
+      const { dialog } = await openPl0912(page)
+      const picker = dialog.getByRole('combobox', { name: 'Picker' })
+      await expect(dialog.getByText('The team could not be read: Nexus answered 503.')).toBeVisible()
+      await expect(picker).toBeDisabled()
+      await expect(dialog.getByText('The team could not be read', { exact: true })).toBeVisible()
+      await expect(picker.locator('option')).toHaveText(['Nobody yet'])
+
+      // The short list: the signed-in person (and the current picker) without waiting for the team.
+      await dialog.getByRole('button', { name: 'Use the short list' }).click()
+      await expect(picker).toBeEnabled()
+      await expect(dialog.getByText('The team could not be read: only you and the current picker are offered.')).toBeVisible()
+      expect(await picker.locator('option').count()).toBe(2)
+
+      // Try again reads the team: everyone by name, and the cut said.
+      fail = false
+      await dialog.getByRole('button', { name: 'Try again' }).click()
+      await expect(dialog.getByText(/^Showing the first \d+ of \d+ people, by name\.$/)).toBeVisible()
+      await expect(dialog.getByText(/The team could not be read/)).toHaveCount(0)
+      await expect(picker.locator('option').first()).toHaveText('Nobody yet')
+      expect(await picker.locator('option').count()).toBeGreaterThan(1)
+    })
+
+    test('Notes: type then click Save note → PATCH {version, notes}; a 503 says not sure, keeps the text, holds Save until the re-read', async ({ page, fences }) => {
+      fences.allowConsoleError(/status of 503/)
+      const { dialog } = await openPl0912(page)
+      const notes = dialog.getByRole('textbox', { name: 'Notes' })
+      const save = dialog.getByRole('button', { name: 'Save note' })
+      await expect(save).toHaveAttribute('aria-disabled', 'true')
+      await notes.fill('Use the trolley')
+      await expect(dialog.getByText('Not saved yet.')).toBeVisible()
+
+      let first = true
+      await page.route(/\/api\/fulfillment\/pick-batches\/[^/?]+$/, async (route) => {
+        if (route.request().method() !== 'PATCH' || !first) return route.continue()
+        first = false
+        return route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' })
+      })
+      const reread = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/fulfillment\/pick-batches\/[^/?]+$/.test(r.url()))
+      await save.click()
+      await expect(dialog.getByText('Not sure if the change was saved')).toBeVisible()
+      await reread
+      // Nothing was saved (the 503 never reached the API): the text is still there and Save works again.
+      await expect(notes).toHaveValue('Use the trolley')
+      await expect(save).not.toHaveAttribute('aria-disabled', 'true')
+      const patch = page.waitForRequest((r) => r.method() === 'PATCH')
+      await save.click()
+      expect((await patch).postDataJSON()).toEqual({ version: expect.any(Number), notes: 'Use the trolley' })
+      await expect(page.getByText('Note saved')).toBeVisible()
+      await expect(notes).toHaveValue('Use the trolley')
+      await expect(save).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    test('On hold: a held shipment shows its tag and hold note, and Mark picked says it is skipped', async ({ page }) => {
+      let held = ''
+      await page.route(/\/api\/fulfillment\/pick-batches\/[^/?]+$/, async (route) => {
+        if (route.request().method() !== 'GET') return route.continue()
+        const real = await route.fetch()
+        const body = await real.json() as { orders: { orderRef: string; held?: boolean; heldReason?: string | null }[] }
+        if (body.orders?.[0]) { body.orders[0].held = true; body.orders[0].heldReason = 'Address check'; held = body.orders[0].orderRef }
+        return route.fulfill({ response: real, json: body })
+      })
+      const read = page.waitForResponse((r) => /\/api\/fulfillment\/pick-batches\?status=OPEN,PICKING/.test(r.url()))
+      await open(page, '?status=batches')
+      await read
+      await page.getByRole('row').filter({ hasText: 'PL-0912' }).getByRole('button', { name: 'Open PL-0912' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Batch PL-0912' })
+      await expect(dialog.getByText(/^IT-MAIN · Pick to pile · 4 shipments · \d+ units · 1 on hold$/)).toBeVisible()
+      await expect(dialog.getByText('1 shipment on hold: Mark picked skips it')).toBeVisible()
+      await expect(dialog.getByText(`${held} — Hold note: Address check`)).toBeVisible()
+      await expect(dialog.getByText('1 shipment on hold is skipped')).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Mark 3 shipments picked' })).toBeVisible()
+      await dialog.getByRole('tab', { name: /^Per order/ }).click()
+      await expect(dialog.getByText('On hold', { exact: true })).toBeVisible()
+      await expect(dialog.getByText('Hold note: Address check. Mark picked skips it until the hold is released.')).toBeVisible()
+    })
+
+    test('Print prints the batch\'s own sheet (facts, the walk with tick boxes), nothing else of the page', async ({ page }) => {
+      // The browser's print dialog cannot be driven: window.print is replaced by a recorder; the paper is the print media.
+      await page.addInitScript(() => {
+        const w = window as unknown as { printed: number; print: () => void }
+        w.printed = 0
+        w.print = () => { w.printed += 1 }
+      })
+      const { dialog } = await openPl0912(page)
+      await dialog.getByRole('button', { name: 'Print' }).click()
+      await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1)
+      expect(await page.evaluate(() => document.body.hasAttribute('data-print-batch'))).toBe(true)
+      await page.emulateMedia({ media: 'print' })
+      await expect(page.getByRole('heading', { level: 1, name: 'Batch PL-0912' })).toBeVisible()
+      await expect(page.getByText('Morning wave').last()).toBeVisible()
+      await expect(page.getByText('Done', { exact: true })).toBeVisible()
+      await expect(dialog).toBeHidden()
+      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+      await page.emulateMedia({ media: 'screen' })
+      expect(await page.evaluate(() => document.body.hasAttribute('data-print-batch'))).toBe(false)
+      await expect(dialog).toBeVisible()
+      await expect(page.getByText('Done', { exact: true })).toHaveCount(0)
     })
 
     test('O14e: a shipment picked meanwhile is skipped — "PL-0912: 3 shipments picked, 1 skipped" with its reason, the batch shows Picked', async ({ page }) => {
@@ -569,7 +683,7 @@ test.describe('Pick lists @outbound', () => {
         await page.getByRole('button', { name: 'Cancel', exact: true }).click()
         const ask = page.getByRole('dialog', { name: 'Cancel batch PL-0912?' })
         await expect(ask).toBeVisible()
-        await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+        await ask.getByRole('button', { name: 'Keep the batch' }).click()
         await expect(ask).toBeHidden()
         await expect(page.getByText(/^1 of \d+ bins/)).toBeVisible()
       })
