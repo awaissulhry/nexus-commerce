@@ -80,7 +80,7 @@ test('getEligibleShippingServices in dryRun returns 3 mock services', async () =
 })
 
 test('createShipment in dryRun returns a Purchased mock with base64 label', async () => {
-  const out = await createShipment(sample, 'MOCK-OFFER-DPD-1')
+  const out = await createShipment(sample, { shippingServiceId: 'AMZ_PD_GROUND', shippingServiceOfferId: 'MOCK-OFFER-DPD-1' })
   assert(out.dryRun === true, 'dryRun flag')
   assert(out.amazonShipmentId.startsWith('MOCK-AMZ-SHIP-'), 'mock id prefix')
   assert(out.trackingId?.startsWith('MOCK-BS-'), 'mock tracking prefix')

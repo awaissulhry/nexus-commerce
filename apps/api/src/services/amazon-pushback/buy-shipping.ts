@@ -171,13 +171,13 @@ export async function getEligibleShippingServices(
  */
 export async function createShipment(
   details: ShipmentRequestDetails,
-  shippingServiceOfferId: string,
+  service: Pick<EligibleShippingService, 'shippingServiceId' | 'shippingServiceOfferId'>,
 ): Promise<PurchasedShipment> {
   if (!isReal()) {
     const mockId = `MOCK-AMZ-SHIP-${Date.now()}`
     return {
       amazonShipmentId: mockId,
-      shippingServiceId: shippingServiceOfferId,
+      shippingServiceId: service.shippingServiceId,
       carrierName: 'Mock Buy Shipping',
       trackingId: `MOCK-BS-${Math.floor(Math.random() * 1e10)}`,
       labelData: Buffer.from('%PDF-1.4\n%mock-buyshipping-label\n', 'utf8').toString('base64'),
@@ -194,7 +194,11 @@ export async function createShipment(
     endpoint: 'merchantFulfillment',
     body: {
       ShipmentRequestDetails: toAmazonShape(details),
-      ShippingServiceId: shippingServiceOfferId,
+      // Merchant Fulfillment v0 CreateShipmentRequest: ShippingServiceId is the service (from
+      // getEligibleShippingServices), ShippingServiceOfferId the offer of this quote (never the offer id in
+      // ShippingServiceId).
+      ShippingServiceId: service.shippingServiceId,
+      ShippingServiceOfferId: service.shippingServiceOfferId,
     },
   })
   const shipment = res?.Shipment

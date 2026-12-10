@@ -50,9 +50,11 @@ const offers = (): EligibleShippingService[] => {
 }
 vi.mock('../amazon-pushback/buy-shipping.js', () => ({
   getEligibleShippingServices: vi.fn(async () => offers()),
-  createShipment: vi.fn(async (_details: unknown, offerId: string) => {
-    amazon.buys.push(offerId)
-    const id = offerId.replace(/^TEST-OFFER-/, '').replace(/-\d+$/, '')
+  createShipment: vi.fn(async (_details: unknown, service: { shippingServiceId: string; shippingServiceOfferId: string }) => {
+    amazon.buys.push(service.shippingServiceOfferId)
+    const id = service.shippingServiceId
+    // The service id and the offer id sent together belong to the same current offer.
+    expect(service.shippingServiceOfferId).toMatch(new RegExp(`^TEST-OFFER-${id}-\\d+$`))
     const s = amazon.services.find((x) => x.id === id)!
     return {
       amazonShipmentId: `TEST-AMZ-${id}`, shippingServiceId: id, carrierName: s.carrier, trackingId: `TEST-TRACK-${id}`,

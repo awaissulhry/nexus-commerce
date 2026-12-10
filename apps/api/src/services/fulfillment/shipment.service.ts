@@ -440,7 +440,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
             },
             weightGrams: Math.round(weightKg * 1000),
           },
-          chosen.shippingServiceOfferId,
+          { shippingServiceId: chosen.shippingServiceId, shippingServiceOfferId: chosen.shippingServiceOfferId },
         )
       } catch (e: any) {
         if (isDefiniteBuyShippingRefusal(e)) {
