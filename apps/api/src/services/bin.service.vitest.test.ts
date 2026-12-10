@@ -112,4 +112,53 @@ describe('bin routes answer 4xx with a code for every expected refusal', () => {
     expect(await send('POST', `/api/stock/bins/${bins.a}/deactivate`)).toEqual({ status: 409, body: { error: 'Bin A-01 still holds 2 units: move them out first.', code: 'BIN_HOLDS_UNITS' } })
     expect((await send('PATCH', `/api/stock/bins/${bins.a}`, { name: 'Top shelf' })).body).toMatchObject({ id: bins.a, name: 'Top shelf' })
   })
+
+  it('GET /api/stock/bins: each bin carries its units, its product count and its top 3 products by units', async () => {
+    // Bin A: 2 of the jacket (from the move above) + 4 more products; bin B: 3 of the jacket.
+    await inside(async () => {
+      const db = database.client
+      for (const [sku, units] of [['TEST-SKU-BIN-P1', 7], ['TEST-SKU-BIN-P2', 1], ['TEST-SKU-BIN-P3', 4], ['TEST-SKU-BIN-P4', 4]] as const) {
+        const product = await db.product.create({ data: { sku, name: `Product ${sku.slice(-2)}`, basePrice: '10.00', totalStock: units } })
+        const level = await db.stockLevel.create({ data: { productId: product.id, locationId: ids.wh, quantity: units, reserved: 0, available: units } })
+        await db.stockBinQuantity.create({ data: { stockLevelId: level.id, binId: bins.a, quantity: units } })
+      }
+      // An emptied row counts for nothing.
+      const empty = await db.product.create({ data: { sku: 'TEST-SKU-BIN-P5', name: 'Product P5', basePrice: '10.00' } })
+      const level = await db.stockLevel.create({ data: { productId: empty.id, locationId: ids.wh, quantity: 0, reserved: 0, available: 0 } })
+      await db.stockBinQuantity.create({ data: { stockLevelId: level.id, binId: bins.a, quantity: 0 } })
+    })
+    const listed = await send('GET', `/api/stock/bins?locationId=${ids.wh}&activeOnly=0`)
+    expect(listed.status).toBe(200)
+    expect(listed.body.items.map((bin: Json) => [bin.code, bin.units, bin.productCount, bin.products.map((p: Json) => `${p.sku}:${p.units}`)])).toEqual([
+      ['A-01', 18, 5, ['TEST-SKU-BIN-P1:7', 'TEST-SKU-BIN-P3:4', 'TEST-SKU-BIN-P4:4']],
+      ['B-01', 3, 1, ['TEST-SKU-BIN:3']],
+      ['C-01', 0, 0, []],
+    ])
+    expect(listed.body.items[1].products[0]).toEqual({ productId: ids.product, sku: 'TEST-SKU-BIN', name: 'Bin jacket', units: 3 })
+  })
+
+  it('GET /api/stock/bins/by-product: one product\'s units in each active bin of the location (Move picker)', async () => {
+    const picker = (query: string) => send('GET', `/api/stock/bins/by-product?${query}`)
+    const jacket = await picker(`productId=${ids.product}&locationId=${ids.wh}`)
+    expect(jacket).toEqual({ status: 200, body: { items: [
+      { binId: bins.a, code: 'A-01', name: 'Top shelf', zone: 'A', units: 2 },
+      { binId: bins.b, code: 'B-01', name: null, zone: null, units: 3 },
+    ] } })
+    // The other location's bins are not this location's; a product with no bin units gives an empty list.
+    expect((await picker(`productId=${ids.product}&locationId=${ids.other}`)).body).toEqual({ items: [] })
+    expect(await picker(`productId=${ids.product}`)).toEqual({ status: 400, body: { error: 'Choose a product and a location.', code: 'MISSING_FIELDS' } })
+    expect(await picker(`productId=${ids.product}&locationId=nope`)).toEqual({ status: 404, body: { error: 'Location not found', code: 'NO_LOCATION' } })
+  })
+
+  it('PATCH /api/stock/bins/:id { isActive: true } switches a bin back on; isActive false is refused (deactivate has its own route)', async () => {
+    expect(await send('PATCH', `/api/stock/bins/${bins.off}`, { isActive: false })).toEqual({ status: 400, body: { error: 'A bin is switched off with POST /stock/bins/:id/deactivate.', code: 'USE_DEACTIVATE' } })
+    expect(await send('PATCH', '/api/stock/bins/nope', { isActive: true })).toEqual({ status: 404, body: { error: 'Bin not found', code: 'NO_BIN' } })
+    const back = await send('PATCH', `/api/stock/bins/${bins.off}`, { isActive: true })
+    expect(back.status).toBe(200)
+    expect(back.body).toMatchObject({ id: bins.off, code: 'C-01', isActive: true })
+    expect((await send('GET', `/api/stock/bins?locationId=${ids.wh}`)).body.items.map((bin: Json) => bin.code)).toEqual(['A-01', 'B-01', 'C-01'])
+    // An active bin again takes a move.
+    expect((await send('POST', '/api/stock/bins/move', { productId: ids.product, fromBinId: bins.b, toBinId: bins.off, quantity: 1 })).status).toBe(200)
+    expect(await binUnits(bins.off)).toBe(1)
+  })
 })
