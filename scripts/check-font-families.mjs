@@ -11,10 +11,13 @@
  *      So does any value that hands the text back to the BROWSER's font (2026-10-28): `initial` / `revert` /
  *      `revert-layer` on `font-family`, `font` or `all` (on a control that is 13.33 px Arial), and a system-font keyword as
  *      the whole `font` (`menu`, `caption`, `message-box`, `-webkit-small-control`…).
- *   2. Both root layouts' (web, Factory) `next/font` families declare `adjustFontFallback: false` and a fallback stack without Arial.
+ *   2. Both root layouts' (web, Factory) font calls — `next/font/google` families (Inter, Space_Grotesk, JetBrains_Mono) and
+ *      every `next/font/local` call (web, since 2026-12-10) — declare `adjustFontFallback: false` and a fallback stack without
+ *      Arial; a layout with no font call the guard can read fails too, so the rule cannot go quiet.
  *      Measured 2026-09-26 (`/tmp` sweep, 292 pages): next/font's default adds an "Inter Fallback" face that is
  *      `local("Arial")`, so every character the loaded Inter subsets lack (→ ≤ ≥ ✓ ↕ …) was drawn in Arial, and so was
- *      all text until Inter arrived. Without it a missing glyph falls to the system UI font, never to Arial.
+ *      all text until Inter arrived. Without it a missing glyph falls to the system UI font, never to Arial. For
+ *      next/font/local the default is `adjustFontFallback: "Arial"`, so the explicit `false` matters there too.
  *   3. The DS base rule (2026-10-28, Owner: "remove it from everywhere in the design system so that it never gets reused"):
  *      a native <button>, <input>, <select>, <textarea> or <optgroup> does not inherit the page's font — the browser draws
  *      it in 13.33 px Arial (measured in Chromium). Both apps' `design-system/styles/primitives.css` must keep
@@ -145,17 +148,24 @@ function files(dir) {
   return out
 }
 
-/** The root layout's next/font families must not use the Arial metric fallback. */
+/** The root layout's next/font families (Google by name, local by the default import of next/font/local) must not use the
+ *  Arial metric fallback. A layout with no font call the guard can read is a finding too: the rule must never go quiet. */
 export function layoutFindings(text) {
   const out = []
+  const local = [...text.matchAll(/import\s+(\w+)\s+from\s+['"]next\/font\/local['"]/g)].map((m) => m[1])
+  let calls = 0
   for (const m of text.matchAll(/const\s+(\w+)\s*=\s*(\w+)\(\{([\s\S]*?)\}\);?/g)) {
     const [, name, family, body] = m
-    if (!/^(Inter|Space_Grotesk|JetBrains_Mono)$/.test(family)) continue
-    if (!/adjustFontFallback\s*:\s*false/.test(body)) out.push(`${family} (${name}) keeps next/font's "${family.replace(/_/g, ' ')} Fallback" face, which is local("Arial") — set adjustFontFallback: false`)
+    const isLocal = local.includes(family)
+    if (!isLocal && !/^(Inter|Space_Grotesk|JetBrains_Mono)$/.test(family)) continue
+    calls++
+    const face = isLocal ? `next/font/local's fallback face` : `next/font's "${family.replace(/_/g, ' ')} Fallback" face`
+    if (!/adjustFontFallback\s*:\s*false/.test(body)) out.push(`${family} (${name}) keeps ${face}, which is local("Arial") — set adjustFontFallback: false`)
     const fallback = body.match(/fallback\s*:\s*\[([^\]]*)\]/)
     if (!fallback) out.push(`${family} (${name}) declares no fallback stack — name the system UI fonts so a missing glyph never reaches Arial`)
     else if (/Arial|Helvetica/i.test(fallback[1])) out.push(`${family} (${name}) falls back to Arial/Helvetica`)
   }
+  if (calls === 0) out.push('no font call this guard can read (Inter/Space_Grotesk/JetBrains_Mono from next/font/google, or a next/font/local default import called as `const x = fn({ … });`) — the Arial rule would check nothing')
   return out
 }
 
@@ -224,6 +234,21 @@ function selfTest() {
   const layoutGood = 'const inter = Inter({ subsets: ["latin"], adjustFontFallback: false, fallback: ["system-ui", "sans-serif"] });'
   if (layoutFindings(layoutBad).length !== 2) { failed++; console.error('✗ self-test: layout without adjustFontFallback/fallback not caught') }
   if (layoutFindings(layoutGood).length !== 0) { failed++; console.error('✗ self-test: a correct layout was flagged') }
+  // next/font/local (2026-12-10): its default fallback is "Arial", so a call without adjustFontFallback: false must fail.
+  const L = 'import localFont from "next/font/local";\n'
+  const localBad = [
+    L + 'const inter = localFont({ src: "./fonts/inter.woff2", weight: "100 900", fallback: ["system-ui", "sans-serif"] });',
+    L + 'const inter = localFont({ src: "./fonts/inter.woff2", adjustFontFallback: "Arial", fallback: ["system-ui", "sans-serif"] });',
+    L + 'const inter = localFont({ src: [{ path: "./fonts/inter.woff2", weight: "100 900" }], adjustFontFallback: false, fallback: ["Arial", "sans-serif"] });',
+    'import sans from "next/font/local";\nconst inter = sans({ src: "./fonts/inter.woff2", fallback: ["system-ui"] });',
+    'const inter = localFont({ src: "./fonts/inter.woff2", adjustFontFallback: false, fallback: ["system-ui"] });',
+  ]
+  const localGood = [
+    L + 'const inter = localFont({ src: "./fonts/inter.woff2", weight: "100 900", adjustFontFallback: false, fallback: ["system-ui", "sans-serif"] });',
+    L + 'const inter = localFont({\n  src: [{ path: "./fonts/inter.woff2", weight: "100 900" }],\n  adjustFontFallback: false,\n  fallback: ["ui-sans-serif", "system-ui"],\n});',
+  ]
+  for (const t of localBad) if (layoutFindings(t).length !== 1) { failed++; console.error(`✗ self-test: a bad localFont call not caught: ${JSON.stringify(t)} → ${JSON.stringify(layoutFindings(t))}`) }
+  for (const t of localGood) if (layoutFindings(t).length !== 0) { failed++; console.error(`✗ self-test: a correct localFont call was flagged: ${JSON.stringify(t)} → ${JSON.stringify(layoutFindings(t))}`) }
   const baseBad = [
     '.nds-btn { font-family: inherit; }',
     ':where(button, input, select, textarea) { font: inherit; }',
@@ -239,7 +264,7 @@ function selfTest() {
   if (layoutLoadsBaseRule('import "@/design-system/styles/tokens.css";', BASE_RULE[0].css).length !== 1) { failed++; console.error('✗ self-test: a layout without primitives.css not caught') }
   if (layoutLoadsBaseRule('import "@/design-system/styles/primitives.css";', BASE_RULE[0].css).length !== 0) { failed++; console.error('✗ self-test: a layout loading primitives.css was flagged') }
   if (failed) process.exit(1)
-  console.log(`✓ font-family guard self-test: ${bad.length} bad caught, ${good.length} good passed, layout rule both ways, base rule ${baseBad.length} missing caught / ${baseGood.length} present passed, layout import both ways`)
+  console.log(`✓ font-family guard self-test: ${bad.length} bad caught, ${good.length} good passed, layout rule both ways (Google + ${localBad.length} bad / ${localGood.length} good localFont), base rule ${baseBad.length} missing caught / ${baseGood.length} present passed, layout import both ways`)
 }
 
 if (process.argv.includes('--self-test')) { selfTest(); process.exit(0) }
