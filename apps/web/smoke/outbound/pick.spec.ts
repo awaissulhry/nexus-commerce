@@ -110,7 +110,9 @@ test.describe('Pick lists @outbound', () => {
     await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/^1 row · /)
   })
 
-  test('dark: the page is dark, the order popup opens dark; Esc closes it and focus goes back to the order link', async ({ page }) => {
+  // The order view is the DS DetailModal (ov2/order-modal-frame): on open the focus is on the dialog itself (its title is
+  // read first, J / K work at once); Esc closes it and the focus goes back to the link that opened it.
+  test('dark: the page is dark, the order popup opens dark with the focus on it; Esc closes it and focus goes back to the order link', async ({ page }) => {
     await theme(page, 'dark')
     await open(page)
     await expectTheme(page, 'dark')
@@ -118,10 +120,14 @@ test.describe('Pick lists @outbound', () => {
     await expect(page.getByText('Rows per page')).toHaveCount(0)
     await page.getByRole('button', { name: /^Show the shipments for / }).first().click()
     const link = page.getByRole('list', { name: /^Shipments for / }).locator('a[title="Open the order"]').first()
+    const orderRef = (await link.innerText()).trim()
     await link.click()
     await expect(page).toHaveURL(/[?&]order=/)
     const dialog = page.getByRole('dialog').first()
     await expect(dialog).toBeVisible()
+    // The order has been read (its number is in the dialog) before Esc: the close is the same on every run.
+    await expect(dialog.getByText(orderRef).first()).toBeVisible()
+    await expect(dialog).toBeFocused()
     await expectTheme(page, 'dark')
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
