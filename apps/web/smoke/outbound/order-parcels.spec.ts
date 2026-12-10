@@ -11,7 +11,7 @@
  *   Amazon label without its shipment id: "Void in Seller Central" held with its reason; with the id (read stubbed):
  *     Void label… asks; a 503 keeps the confirm open, held until the read is back; the next press (same key) voids, and
  *     the words say the status the answer gives ("Packed again").
- *   Manual carrier (ov2_order_22, eBay): Split parcel… moves one line to a new parcel (real); the footer "Enter tracking"
+ *   Manual carrier (ov2_order_22, eBay): Split parcel… moves one line to a new parcel (real, keyed); the footer "Enter tracking"
  *     focuses the number; typed then clicked Save tracking (real); Mark shipped (real) → "Parcel marked shipped".
  *   Shipped parcel (ov2_order_23): "Marked shipped", the upload tag, Mark one parcel delivered "Coming later".
  *   No parcel (ov2_order_12): "No parcel yet" → Create shipment (real) → the parcel card.
@@ -170,14 +170,17 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
   test('Amazon label: Void in Seller Central held; with its shipment id Void label… asks, VOID_STATE_UNKNOWN holds it until the order is read again', async ({ page, fences }) => {
     fences.allowConsoleError(/502|503|Failed to load resource/)
     await stubRates(page)
+    // The seed's Amazon label has its shipment id (ov2/api-split-fk seed): the read drops it to show the older label.
+    await gateRoute(page, 'ov2_order_21', (body) => {
+      for (const s of body.shipments) if (s.status === 'LABEL_PRINTED') s.carrierShipmentId = null
+    })
     await openParcels(page, 'ov2_order_21')
     const held = dialog(page).getByRole('button', { name: 'Void in Seller Central' })
     await expect(held).toHaveAttribute('aria-disabled', 'true')
     await expect(held).toHaveAttribute('aria-description', /Seller Central, Manage Orders/)
 
-    const reads = await gateRoute(page, 'ov2_order_21', (body) => {
-      for (const s of body.shipments) if (s.status === 'LABEL_PRINTED') { s.carrierShipmentId = 'amzn-ship-1'; s.labelUrl = 'http://localhost/label.pdf' }
-    })
+    await page.unroute(/\/api\/fulfillment\/outbound\/orders\/ov2_order_21$/)
+    const reads = await gateRoute(page, 'ov2_order_21')
     const keys: Array<string | null> = []
     await page.route(/\/void-label$/, (route) => {
       keys.push(route.request().headers()['idempotency-key'] ?? null)
@@ -207,32 +210,18 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
   })
 
   test('manual carrier: split one line off, Enter tracking focuses the number, typed then Save, then Mark shipped', async ({ page }) => {
-    // The split WRITE is stubbed: on the local stack POST /shipments/:id/split answers 500 (Shipment_orderId_fkey,
-    // LEDGER NEED). The stub answers as the API does and adds the child parcel to the next order read.
-    let splitDone = false
-    await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/split$/, (route) => {
-      const sent = route.request().postDataJSON() as { items: Array<{ shipmentItemId: string; quantity: number }> }
-      expect(sent.items).toHaveLength(1)
-      splitDone = true
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' })
-    })
-    await page.route(/\/api\/fulfillment\/outbound\/orders\/ov2_order_22$/, async (route) => {
-      const res = await route.fetch()
-      const body = await res.json()
-      if (splitDone && body.shipments.filter((s: { status: string }) => s.status !== 'CANCELLED').length === 1) {
-        const root = body.shipments.find((s: { status: string }) => s.status !== 'CANCELLED')
-        const moved = root.items.pop()
-        body.shipments.push({ ...root, id: `${root.id}_child`, status: 'DRAFT', splitFromShipmentId: root.id, items: [{ ...moved, id: `${moved.id}_c` }], trackingNumber: null, activity: [] })
-      }
-      await route.fulfill({ response: res, json: body })
-    })
+    // The split is a real keyed write (the FK race is fixed in ov2/api-split-fk); it sends one line and a key.
+    const split = page.waitForRequest((r) => /\/shipments\/[^/]+\/split$/.test(r.url()) && r.method() === 'POST')
     await openParcels(page, 'ov2_order_22')
     await dialog(page).getByRole('button', { name: 'Split parcel…' }).first().click()
-    const split = page.getByRole('dialog', { name: 'Split parcel 1' })
-    await expect(split.getByRole('button', { name: 'Tick some lines, not all' })).toHaveAttribute('aria-disabled', 'true')
-    await split.getByRole('checkbox').first().check()
-    await split.getByRole('button', { name: 'Move 1 line to parcel 2' }).click()
-    await expect(split).toBeHidden()
+    const confirm = page.getByRole('dialog', { name: 'Split parcel 1' })
+    await expect(confirm.getByRole('button', { name: 'Tick some lines, not all' })).toHaveAttribute('aria-disabled', 'true')
+    await confirm.getByRole('checkbox').first().check()
+    await confirm.getByRole('button', { name: 'Move 1 line to parcel 2' }).click()
+    const sent = await split
+    expect((sent.postDataJSON() as { items: unknown[] }).items).toHaveLength(1)
+    expect(sent.headers()['idempotency-key']).toBeTruthy()
+    await expect(confirm).toBeHidden()
     await expect(dialog(page).getByText('Parcel split', { exact: true })).toBeVisible()
     await expect(dialog(page).locator('.nds-card')).toHaveCount(2)
     await expect(dialog(page)).toContainText('Split from parcel 1 · 1 unit')
