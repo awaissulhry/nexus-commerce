@@ -234,8 +234,24 @@ describe('lead FIX ov2/order-parcels: the picked rate, the guard answers, words 
     const voided = refusalBanner(409, { code: 'VOIDED_STATE_CHANGED', error: 'Voided at Sendcloud; the shipment changed meanwhile.' })
     expect(voided.desc).toBe('Voided at Sendcloud; the shipment changed meanwhile.')
     for (const b of [bought, voided]) expect(JSON.stringify(b)).not.toMatch(/Nothing was done twice|Nothing was changed/)
-    for (const code of ['RATE_GONE', 'PRICE_CHANGED', 'LABEL_BOUGHT_STATE_CHANGED', 'VOIDED_STATE_CHANGED']) {
+    const mismatch = refusalBanner(409, { code: 'SOURCE_MISMATCH', error: 'The parcel is set to Sendcloud; the picked rate is Amazon Buy Shipping. Nothing was bought.' })
+    expect(mismatch).toMatchObject({ tone: 'info', desc: 'The parcel is set to Sendcloud; the picked rate is Amazon Buy Shipping. Nothing was bought.' })
+    expect(refusalBanner(409, { code: 'SOURCE_MISMATCH' }).desc).toMatch(/Nothing was bought/)
+    expect(JSON.stringify(mismatch)).not.toMatch(/not offered any more/)
+    for (const code of ['RATE_GONE', 'PRICE_CHANGED', 'LABEL_BOUGHT_STATE_CHANGED', 'VOIDED_STATE_CHANGED', 'SOURCE_MISMATCH']) {
       expect(JSON.stringify(refusalBanner(409, { code }))).not.toContain(code)
     }
+  })
+})
+
+describe('buy answer (lead N2)', () => {
+  it('a coded LABEL_STATE_UNKNOWN shows the server\'s words and keeps Buy held; a bare 503 keeps the generic words', async () => {
+    const { buyAnswer } = await import('./ParcelsTab')
+    const coded = buyAnswer({ ok: false, status: 502, body: { code: 'LABEL_STATE_UNKNOWN', carrier: 'SENDCLOUD', error: 'Sendcloud did not answer the label request; check parcel 123 in Sendcloud.' } }, 1, 'eBay')
+    expect(coded).toMatchObject({ tone: 'warning', title: 'Sendcloud did not answer', reload: true })
+    expect(coded.desc).toBe('Sendcloud did not answer the label request; check parcel 123 in Sendcloud. Buy stays held until the order is read again.')
+    expect(coded.desc).not.toMatch(/if the parcel shows Label printed/)
+    const bare = buyAnswer({ ok: false, status: 503, body: null }, 1, 'eBay')
+    expect(bare.title).toBe('Not sure if the label was bought')
   })
 })

@@ -47,6 +47,8 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
     // ov2/order-parcels (lead FIX, contract ov2/api-label-buy-guard): the label purchase guards.
     case 'RATE_GONE':
       return { tone: 'warning', title: 'This rate is not offered any more', desc: 'Nothing was bought. Pick a rate again from the fresh list.' }
+    case 'SOURCE_MISMATCH':
+      return { tone: 'info', title: 'The picked rate was not saved on the parcel yet', desc: body?.error || 'Nothing was bought. Pick the rate again, then buy.' }
     case 'PRICE_CHANGED':
       return { tone: 'warning', title: `The price changed${body?.now?.priceCents != null ? ` to ${money(body.now.priceCents, body.now.currencyCode)}` : ''}`, desc: 'Nothing was bought. Check the rate, then buy again.' }
     // Money moved: the server's own words say what was bought or voided and where to check it.

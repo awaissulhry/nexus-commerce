@@ -53,7 +53,9 @@ export function OverviewTab({ order, channel, state, shipByTag, run, busy, onAdd
   }
   const revert = () => void run(async () => {
     const r = await send('DELETE', `/orders/${encodeURIComponent(order.id)}/ship-to`)
-    if (r.ok) return { tone: 'success', title: 'Labels use the channel address again' }
+    // The ship-to changed (or may have): the rates priced for the old address are dropped (lead follow-up).
+    if (r.ok) { onAddressChanged?.(); return { tone: 'success', title: 'Labels use the channel address again' } }
+    if (unknownOutcome(r.status, r.body)) onAddressChanged?.()
     if (unknownOutcome(r.status, r.body)) return { tone: 'warning', title: 'Not sure if the address was restored', desc: 'Reload the order to see which address the labels use.', reload: true }
     return refusalBanner(r.status ?? 0, r.body, { channel })
   })

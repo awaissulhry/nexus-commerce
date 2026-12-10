@@ -72,6 +72,11 @@ export const RELOAD_FIRST = 'Reload to check first'
 /** The label purchase's answer in words: bought (the server's service and price), a real refusal, or "not sure". */
 export function buyAnswer(r: Answer, n: number, channel: string | undefined): Flash {
   if (r.ok) return { tone: 'success', ...boughtWords(r.body as ShipmentAnswer | null, n) }
+  // The carrier did not answer (coded): its own words, and Buy stays held until the order is read again (lead N2).
+  if ((r.body as RefusalBody | null)?.code === 'LABEL_STATE_UNKNOWN') {
+    const b = refusalBanner(r.status ?? 0, r.body as RefusalBody, { channel })
+    return { tone: 'warning', title: b.title, desc: `${(r.body as RefusalBody).error || b.desc} Buy stays held until the order is read again.`, reload: true }
+  }
   if (unknownOutcome(r.status, r.body)) {
     return { tone: 'warning', title: 'Not sure if the label was bought', reload: true,
       desc: 'The server did not say. Nexus reads the order again: if the parcel shows Label printed, it was bought. Buy stays held until then.' }
@@ -91,6 +96,8 @@ export interface ParcelsControl {
   pick: (p: ParcelShipment, key: string) => void
   /** The pick's PATCH runs: the radios are held (one PATCH at a time; picks settle first, see PICK_SETTLE_MS). */
   saving: (id: string) => boolean
+  /** The parcel's label purchase runs: its radios hold, so no pick changes the service under the label (lead N1). */
+  buying: (id: string) => boolean
   buy: (p: ParcelShipment, n: number) => void
   readRates: (id: string) => void
   /** Why Buy / Void / Split of this parcel waits: an earlier step's outcome is unknown and the order is not read again yet. */
@@ -115,6 +122,9 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
   const [priceAsk, setPriceAsk] = useState<PriceAsk | null>(null)
   const asked = useRef(new Map<string, string>())
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  /** Parcels whose label purchase runs: no pick may change their service under it (lead N1). */
+  const buying = useRef(new Set<string>())
+  const [buyingIds, setBuyingIds] = useState<Record<string, boolean>>({})
 
   const readRates = useCallback(async (id: string) => {
     // A pick waiting to be saved belongs to the old list: drop it with the list (lead RE-REVIEW A4).
@@ -195,7 +205,7 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
   const pick = useCallback((p: ParcelShipment, key: string) => {
     const read = rates[p.id]
     const rate = read?.state === 'read' ? read.rates.find((r) => rateKey(r) === key) : undefined
-    if (!rate) return
+    if (!rate || buying.current.has(p.id)) return
     setPicked((x) => ({ ...x, [p.id]: key }))
     const t = timers.current.get(p.id)
     if (t) clearTimeout(t)
@@ -207,19 +217,37 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
     const t = timers.current.get(p.id)
     if (t) { clearTimeout(t); timers.current.delete(p.id) }
     const body = { ...labelBody(rate), ...(at ? { priceCents: at.priceCents, currencyCode: at.currency } : {}) }
+    buying.current.add(p.id)
+    setBuyingIds((x) => ({ ...x, [p.id]: true }))
     void run(async () => {
+      try {
       const r = await sendKeyed(`print-label:${p.id}:${parcelStamp(p)}:${rateKey(rate)}:${body.priceCents}:${body.currencyCode}`, 'POST', `${ship(p.id)}/print-label`, body)
       if (unknownOutcome(r.status, r.body)) { unsure(p.id); return buyAnswer(r, n, channel) }
       if (r.ok) { setPicked((x) => { const m = { ...x }; delete m[p.id]; return m }); return buyAnswer(r, n, channel) }
       const code = (r.body as RefusalBody | null)?.code
       const now = (r.body as RefusalBody | null)?.now
       if (code === 'PRICE_CHANGED' && now?.priceCents != null) {
-        setPriceAsk({ p, n, rate, nowCents: now.priceCents, currency: now.currencyCode ?? 'EUR' })
+        setPriceAsk({ p, n, rate, nowCents: now.priceCents, currency: now.currencyCode ?? rate.currencyCode ?? 'EUR' })
         return { tone: 'info', title: 'The price changed: nothing was bought', desc: 'Buy at the new price, or pick another rate.' }
       }
       if (code === 'RATE_GONE') readRates(p.id)
       if (code === 'LABEL_BOUGHT_STATE_CHANGED') unsure(p.id)
+      // The parcel's saved service is from another source than the picked rate (a fast Buy after an other-source pick):
+      // nothing was bought; the pick is saved now, so the next Buy goes to the picked source (lead N3, B's code).
+      // The PATCH runs inside this same step, so Buy stays held until the save's answer is in.
+      if (code === 'SOURCE_MISMATCH') {
+        const named = `${SOURCE_WORD[rate.source] ?? rate.source} · ${rate.serviceName}`
+        const saved = await send('PATCH', `${ship(p.id)}/service`, serviceBody(rate))
+        if (saved.ok) return { tone: 'info', title: 'Nothing was bought: the picked rate is saved now', desc: `The parcel now uses ${named}. Press Buy again to buy it.` }
+        setPicked((x) => { const m = { ...x }; delete m[p.id]; return m })
+        if (unknownOutcome(saved.status, saved.body)) return { tone: 'warning', title: 'Nothing was bought. Not sure if the rate was saved', desc: 'Nexus reads the order again to show the parcel\'s service.', reload: true }
+        return { ...refusalBanner(saved.status ?? 0, saved.body, { channel }), title: `Nothing was bought, and ${named} could not be saved` }
+      }
       return buyAnswer(r, n, channel)
+      } finally {
+        buying.current.delete(p.id)
+        setBuyingIds((x) => { const m = { ...x }; delete m[p.id]; return m })
+      }
     })
   }, [run, channel, unsure, readRates])
 
@@ -237,14 +265,14 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
     purchase(ask.p, ask.n, ask.rate, { priceCents: ask.nowCents, currency: ask.currency })
   }, [priceAsk, purchase])
 
-  return { rates, picked, chosen, pick, saving: (id) => !!inflight[id], buy, readRates: (id) => void readRates(id), heldFor, forget, unsure, priceAsk, answerPriceAsk }
+  return { rates, picked, chosen, pick, saving: (id) => !!inflight[id], buying: (id) => !!buyingIds[id], buy, readRates: (id) => void readRates(id), heldFor, forget, unsure, priceAsk, answerPriceAsk }
 }
 
 /** The PRICE_CHANGED question: drawn by the popup (the footer's Buy can ask it from any tab). */
 export function PriceChangedModal({ ctl, busy }: { ctl: ParcelsControl; busy: boolean }) {
   const ask = ctl.priceAsk
   if (!ask) return null
-  const was = moneyWords(ask.rate.priceEur, 'EUR')
+  const was = moneyWords(ask.rate.priceEur, ask.rate.currencyCode ?? 'EUR')
   const now = moneyWords(ask.nowCents / 100, ask.currency)
   return (
     <Modal open onClose={() => ctl.answerPriceAsk(false)} size="md" title={`The label now costs ${now}`}
@@ -490,18 +518,20 @@ function Rates({ p, v, read, ctl, order, amazon }: { p: ParcelShipment; v: Parce
   }
   const own = chosenRateIndex(p, read.rates)
   // While the pick's PATCH runs the radios hold (one PATCH at a time); they stay focusable and say why.
+  // While the parcel's label is bought they hold too: a pick then would change the service under the label (lead N1).
   const saving = ctl.saving(p.id)
+  const held = saving || ctl.buying(p.id)
   return (
     <div className={styles.rates} role="radiogroup" aria-label={`Rates for parcel ${v.n}`}>
       {head(`${read.rates.length} ${read.rates.length === 1 ? 'rate' : 'rates'}, cheapest first`)}
       {rateCards(read.rates, v.rateIndex ?? 0, own).map((r) => (
         <RadioCard key={r.key} name={`rate-${p.id}`} checked={r.checked} selected={r.checked} aria-label={r.aria} className={styles.rate}
-          aria-disabled={saving || undefined} aria-describedby={saving ? `rate-saving-${p.id}` : undefined}
-          onChange={() => { if (!saving) ctl.pick(p, r.key) }}
+          aria-disabled={held || undefined} aria-describedby={held ? `rate-saving-${p.id}` : undefined}
+          onChange={() => { if (!held) ctl.pick(p, r.key) }}
           title={<span className={styles.row}><span>{r.service}</span>{r.badges.map((b) => <Tag key={b.word} tone={b.tone}>{b.word}</Tag>)}</span>}
           description={r.via} aside={r.price} />
       ))}
-      {saving && <p id={`rate-saving-${p.id}`} className={styles.note} role="status">Saving the rate…</p>}
+      {held && <p id={`rate-saving-${p.id}`} className={styles.note} role="status">{saving ? 'Saving the rate…' : 'Buying the label: the rate is held'}</p>}
       <p className={styles.note}>Picking a rate sets the parcel&apos;s service; you pay only when you buy the label. Weight {v.weight}{country ? `, to ${country}` : ''}.</p>
       {amazon && <p className={styles.note}><Tag tone="neutral">Coming later</Tag> Amazon protection badges per rate (&quot;Protected&quot;, &quot;Late delivery risk&quot;): the rates read does not pass Amazon&apos;s benefits yet.</p>}
     </div>
