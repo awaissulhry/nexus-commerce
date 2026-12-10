@@ -8,11 +8,15 @@
  *    the gateway and every channel pushback stay untouched (the paced job sends; hard rule 4).
  *  - Send missing: one PENDING row per shipment through the one writer; a second press adds none.
  *  - Both POSTs need a signed-in user (403, nothing changes) and write an audit row naming them.
+ *  - T10b: at most one active row (PENDING, IN_FLIGHT, FAILED) per shipment and channel — the migration's partial
+ *    unique index is created here too: two presses at once queue one row, a dead row with an active sibling is refused
+ *    ALREADY_QUEUED, and the writer reads the index's refusal as "already queued".
  *
  * Real SQL (PGlite with the production schema) and the real route plugin; fake ids only.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
+import { readdirSync, readFileSync } from 'node:fs'
 import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
@@ -49,6 +53,12 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const USER = 'test-user-tracking'
 let signedIn: string | null = USER
 const DAY = 86_400_000
+/** The partial unique index from the T10b migration (Prisma's schema cannot carry it, so the test database lacks it). */
+function oneActiveIndexSql() {
+  const migrations = new URL('../../../../packages/database/prisma/migrations/', import.meta.url)
+  const sql = readFileSync(new URL(`${readdirSync(migrations).find((d) => d.endsWith('_tracking_one_active'))}/migration.sql`, migrations), 'utf8')
+  return sql.slice(sql.indexOf('CREATE UNIQUE INDEX'))
+}
 
 async function order(key: string, data: Record<string, unknown> = {}) {
   await database.client.order.create({
@@ -90,6 +100,7 @@ describe('Outbound T10 — Tracking to channels API', () => {
 
   beforeAll(async () => {
     database = await formulaDatabase()
+    await database.db.exec(oneActiveIndexSql())
     await inside(async () => {
       // Upload rows, one per status.
       for (const [key, status, channelName, extra] of [
@@ -257,5 +268,55 @@ describe('Outbound T10 — Tracking to channels API', () => {
     expect(await logsOf('test-ship-miss-ebay')).toHaveLength(1)
     expect((await get('/missing')).total).toBe(0)
     for (const [name, spy] of Object.entries(channel)) expect(spy, name).not.toHaveBeenCalled()
+  })
+
+  it('T10b: send-missing pressed twice at once queues one row; the other press is told it is already queued', async () => {
+    await inside(async () => { await order('race'); await shipment('race', { status: 'IN_TRANSIT' }) })
+    const [a, b] = await Promise.all([post('send-missing', { shipmentIds: ['test-ship-race'] }), post('send-missing', { shipmentIds: ['test-ship-race'] })])
+    expect([a.status, b.status]).toEqual([200, 200])
+    expect(a.body.queued + b.body.queued).toBe(1)
+    expect([a, b].find((x) => x.body.queued === 0)!.body.results[0]).toMatchObject({ queued: false, reason: expect.stringMatching(/^its tracking upload is already queued/) })
+    expect(await logsOf('test-ship-race')).toEqual([expect.objectContaining({ status: 'PENDING' })])
+    expect(await audits('test-ship-race')).toHaveLength(1)
+  })
+
+  it('T10b: three uploads queued at once through the writer leave one row; the index refusal reads as already queued, never a throw', async () => {
+    const { enqueueTrackingUpload, isOneActiveTrackingViolation } = await import('../services/fulfillment/tracking-upload.service.js')
+    await inside(async () => { await order('race3'); await shipment('race3') })
+    const outcomes = await Promise.all([0, 1, 2].map(() => inside(() => enqueueTrackingUpload('test-ship-race3', { shippedAt: new Date(), trackingNumber: 'TEST-TRACK-race3' }))))
+    expect(outcomes.filter((o) => o.queued)).toHaveLength(1)
+    expect(await logsOf('test-ship-race3')).toHaveLength(1)
+    // A second enqueue afterwards: already queued.
+    expect(await inside(() => enqueueTrackingUpload('test-ship-race3', { shippedAt: new Date(), trackingNumber: 'TEST-TRACK-race3' }, { explicit: true })))
+      .toMatchObject({ queued: false, reason: expect.stringMatching(/^its tracking upload is already queued/) })
+    // The database refuses a second ACTIVE row and the writer recognises that refusal; history rows are not limited.
+    const refusal = await inside(() => database.client.trackingMessageLog.create({ data: { shipmentId: 'test-ship-race3', channel: 'EBAY', status: 'FAILED', requestPayload: {} } as never })).catch((e: unknown) => e)
+    expect(isOneActiveTrackingViolation(refusal)).toBe(true)
+    await inside(async () => {
+      await upload('race3', 'EBAY', { id: 'test-log-race3-sent', status: 'SUCCESS' })
+      await upload('race3', 'EBAY', { id: 'test-log-race3-dead', status: 'DEAD_LETTER' })
+    })
+    expect(await logsOf('test-ship-race3')).toHaveLength(3)
+  })
+
+  it('T10b: a DEAD_LETTER retry while its shipment and channel have an active row is refused ALREADY_QUEUED; two dead rows of one shipment wake one', async () => {
+    await inside(async () => {
+      await order('sib'); await shipment('sib')
+      await upload('sib', 'EBAY', { status: 'FAILED' })
+      await upload('sib', 'EBAY', { id: 'test-log-sib-dead', status: 'DEAD_LETTER', attemptCount: 8 })
+      await order('twodead'); await shipment('twodead')
+      await upload('twodead', 'EBAY', { id: 'test-log-twodead-a', status: 'DEAD_LETTER' })
+      await upload('twodead', 'EBAY', { id: 'test-log-twodead-b', status: 'DEAD_LETTER' })
+    })
+    const r = await post('retry', { ids: ['test-log-sib-dead'] })
+    expect(r.status).toBe(200)
+    expect(r.body).toEqual({ requeued: 0, skipped: [{ id: 'test-log-sib-dead', reason: 'ALREADY_QUEUED' }] })
+    expect(await log('test-log-sib-dead')).toMatchObject({ status: 'DEAD_LETTER', attemptCount: 8 })
+    expect(await audits('test-log-sib-dead')).toHaveLength(0)
+
+    const both = await post('retry', { ids: ['test-log-twodead-a', 'test-log-twodead-b'] })
+    expect(both.body).toEqual({ requeued: 1, skipped: [{ id: 'test-log-twodead-b', reason: 'ALREADY_QUEUED' }] })
+    expect((await log('test-log-twodead-a'))?.status).toBe('PENDING')
+    expect((await log('test-log-twodead-b'))?.status).toBe('DEAD_LETTER')
   })
 })
