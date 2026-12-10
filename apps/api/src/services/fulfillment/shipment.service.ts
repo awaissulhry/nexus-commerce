@@ -29,6 +29,7 @@ import { shipShipment, type ShipSource } from './ship-shipment.service.js'
 import {
   claimLabelAttempt,
   isDefiniteBuyShippingRefusal,
+  inProgress as labelInProgress,
   isDefiniteSendcloudRefusal,
   recordLabel,
   releaseLabelAttempt,
@@ -817,8 +818,11 @@ export async function setShipmentService(id: string, body: { carrierCode?: strin
     if (!(UNLABELLED_STATUSES as readonly string[]).includes(shipment.status)) {
       return reply.code(409).send(shipmentStateRefusal(shipment.status, shipment.status, `Cannot change the service of a ${shipment.status} shipment.`))
     }
+    // Outbound v2 (N1, money) — never change the carrier or service under a label being bought: the purchase runs on
+    // the carrier it claimed with, so a change now would record a label of one carrier under another.
+    if (shipment.labelAttemptId) return reply.code(409).send(labelInProgress(shipment.labelAttemptAt))
     const { count } = await prisma.shipment.updateMany({
-      where: { id, status: shipment.status, labelUrl: null, sendcloudParcelId: null },
+      where: { id, status: shipment.status, labelUrl: null, sendcloudParcelId: null, labelAttemptId: null },
       data: {
         ...(body.carrierCode ? { carrierCode: body.carrierCode as any } : {}),
         ...(body.serviceCode != null ? { serviceCode: body.serviceCode } : {}),
@@ -827,6 +831,8 @@ export async function setShipmentService(id: string, body: { carrierCode?: strin
       },
     })
     if (count !== 1) {
+      const now = await prisma.shipment.findUnique({ where: { id }, select: { labelAttemptId: true, labelAttemptAt: true } })
+      if (now?.labelAttemptId) return reply.code(409).send(labelInProgress(now.labelAttemptAt))
       return reply.code(409).send(shipmentStateRefusal(shipment.status, shipment.status, 'The shipment changed (or got a label) meanwhile; reload and try again.'))
     }
     return await prisma.shipment.findUnique({ where: { id } })
