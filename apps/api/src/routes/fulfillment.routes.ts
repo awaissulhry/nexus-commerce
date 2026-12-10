@@ -250,6 +250,7 @@ import { assertRequestPermission, requestUserId } from '../lib/auth/request-perm
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
+import { isOnTimeArrival } from '../services/supply/supplier-on-time.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 
 /**
@@ -4197,9 +4198,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         }
         for (const ship of arrived) {
           totalArrived++
-          if (ship.expectedAt && ship.arrivedAt && ship.arrivedAt.getTime() <= ship.expectedAt.getTime()) {
-            onTimeArrived++
-          }
+          if (isOnTimeArrival(ship)) onTimeArrived++
           for (const it of ship.items) {
             receivedUnits += it.quantityReceived
             if (it.qcStatus === 'FAIL' || it.qcStatus === 'HOLD') {
