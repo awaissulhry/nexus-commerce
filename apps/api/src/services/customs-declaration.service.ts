@@ -24,6 +24,7 @@
  */
 
 import prisma from '../db.js'
+import { parcelLines } from './fulfillment/parcel-lines.js'
 import { requireCompanyIdentity } from './business-identity.service.js'
 import { logger } from '../utils/logger.js'
 
@@ -116,10 +117,13 @@ export async function customsDeclarationHtml(
         },
       },
       warehouse: { select: { code: true, name: true } },
+      items: { select: { orderItemId: true, quantity: true } },
     },
   })
   if (!shipment) throw new Error(`Shipment ${shipmentId} not found`)
   if (!shipment.order) throw new Error(`Shipment ${shipmentId} has no order`)
+  // Part shipments — the declaration is for THIS parcel's lines (the whole order for a whole parcel).
+  const parcelItems = parcelLines(shipment.order.items, shipment.items).lines
   const legal = await requireCompanyIdentity(['name', 'address', 'vat'], 'the customs declaration')
   const sender: CustomsSender = { name: legal.name, lines: legal.postalLines, phone: legal.phone, vatNumber: legal.vatNumber ?? '' }
 
@@ -144,7 +148,7 @@ export async function customsDeclarationHtml(
   let weightGrams = shipment.weightGrams ?? 0
   if (!weightGrams) {
     let summed = 0
-    for (const it of shipment.order.items) {
+    for (const it of parcelItems) {
       const v = it.product?.weightValue
       const u = (it.product?.weightUnit ?? '').toLowerCase()
       if (v != null && UNIT_TO_GRAMS[u]) {
@@ -154,7 +158,7 @@ export async function customsDeclarationHtml(
     weightGrams = summed > 0 ? Math.round(summed) : 1500
   }
 
-  const totalValueEur = shipment.order.items.reduce(
+  const totalValueEur = parcelItems.reduce(
     (sum, it) => sum + Number(it.price) * it.quantity,
     0,
   )
@@ -168,7 +172,7 @@ export async function customsDeclarationHtml(
   // can pass category=RETURNED_GOODS for a returns-related shipment.
   const category: CustomsCategory = opts.category ?? 'COMMERCIAL'
 
-  const lines = shipment.order.items.map((it) => {
+  const lines = parcelItems.map((it) => {
     const v = it.product?.weightValue
     const u = (it.product?.weightUnit ?? '').toLowerCase()
     const lineWeight =

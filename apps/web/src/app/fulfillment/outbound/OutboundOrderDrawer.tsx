@@ -25,6 +25,7 @@ import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { getBackendUrl } from '@/lib/backend-url'
+import { ParcelFacts } from './_parcels/ParcelFacts'
 
 type DrawerOrder = {
   id: string
@@ -83,6 +84,10 @@ type DrawerOrder = {
     // shipment is on hold + offer one-click release.
     heldAt: string | null
     heldReason: string | null
+    // Part shipments — the parcel set and each parcel's own channel upload state.
+    splitFromShipmentId?: string | null
+    trackingPushedAt?: string | null
+    trackingPushError?: string | null
     items: Array<{ id: string; sku: string; quantity: number }>
     warehouse?: { code: string; name: string } | null
     createdAt: string
@@ -958,6 +963,7 @@ export default function OutboundOrderDrawer({ orderId, onClose }: Props) {
                                 <TrendingDown size={9} /> {t('rates.compare')}
                               </button>
                             )}
+                            <ParcelFacts parcel={s} live={activeShipments} channel={data.channel} />
                             {s.trackingNumber && (
                               s.trackingUrl ? (
                                 <a

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_SHIP_QUEUE_PARAMS, parseShipQueueParams } from '../_lib/outboundParams'
 import {
   SHIP_QUEUE_CSV_COLUMNS, TAB_DEFS, URGENCY_DEFS, carrierBanner, countryOf, createResultWords, shipByWords, shipQueueApiQuery, skipWords,
-  snoozeUntil, stockWords, tabActions, tabCount, toggleUrgency, urgencyCount, urgencyOfRow, verbResultWords,
+  partShipConfirm, partShipResultWords, snoozeUntil, stockWords, tabActions, tabCount, toggleUrgency, urgencyCount, urgencyOfRow, verbResultWords,
   type QueueAnswer, type QueueOrder,
 } from './queueModel'
 
@@ -55,10 +55,33 @@ describe('tabs and urgency', () => {
 
 describe('verbs per tab', () => {
   it('queue orders create or snooze; On hold releases; Snoozed creates or wakes', () => {
-    expect(tabActions('ready')).toEqual({ create: true, release: false, snooze: true, wake: false })
-    expect(tabActions('waiting')).toEqual({ create: true, release: false, snooze: true, wake: false })
-    expect(tabActions('held')).toEqual({ create: false, release: true, snooze: false, wake: false })
-    expect(tabActions('snoozed')).toEqual({ create: true, release: false, snooze: false, wake: true })
+    expect(tabActions('ready')).toEqual({ create: true, release: false, snooze: true, wake: false, partShip: false })
+    expect(tabActions('waiting')).toEqual({ create: true, release: false, snooze: true, wake: false, partShip: true })
+    expect(tabActions('held')).toEqual({ create: false, release: true, snooze: false, wake: false, partShip: false })
+    expect(tabActions('snoozed')).toEqual({ create: true, release: false, snooze: false, wake: true, partShip: false })
+  })
+
+  it('"Ship what we have" confirm names each short line: need, have, what ships now and what stays; Etsy is told it hears the tracking once', () => {
+    const short = order({
+      stockState: 'SHORT', shortUnits: 3,
+      shortLines: [
+        { sku: 'GALE-M', productId: 'p1', need: 2, have: 1, reason: 'SHORT' },
+        { sku: 'NOLINK', productId: null, need: 2, have: 0, reason: 'UNLINKED' },
+      ],
+    })
+    const c = partShipConfirm([short, order({ id: 'o2', channelOrderId: 'R-9', channel: 'ETSY', stockState: 'SHORT', shortLines: [{ sku: 'X', productId: 'p9', need: 1, have: 0, reason: 'SHORT' }] })])
+    expect(c.title).toBe('Ship what we have for 2 orders?')
+    expect(c.consequences).toEqual([
+      '402-1 · GALE-M: need 2, have 1 — 1 ship now, 1 stay on the order',
+      '402-1 · NOLINK: no product linked — all 2 stay on the order',
+      'R-9 · X: need 1, have 0 — 0 ship now, 1 stay on the order',
+    ])
+    expect(c.sideEffects.join(' ')).toContain('Waiting for stock')
+    expect(c.sideEffects).toContain('Etsy hears the tracking once, with the last parcel.')
+    expect(partShipConfirm([short]).title).toBe('Ship what we have for 402-1?')
+    expect(partShipResultWords(2, 2, null).tone).toBe('success')
+    expect(partShipResultWords(1, 2, 'Nothing in stock.')).toEqual({ tone: 'warning', words: '1 of 2 part shipments created. Nothing in stock.' })
+    expect(partShipResultWords(0, 1, 'Nothing in stock.')).toEqual({ tone: 'danger', words: 'Nothing in stock.' })
   })
 
   it('snooze ends 1 h, 4 h, 3 days on, or tomorrow at 9:00 in the viewer\'s clock', () => {

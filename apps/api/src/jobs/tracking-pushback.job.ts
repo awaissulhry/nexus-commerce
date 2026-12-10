@@ -57,6 +57,7 @@ import {
   EbayPushbackError,
 } from '../services/ebay-pushback/index.js'
 import { shipmentChannelCarrier } from '../services/fulfillment/tracking-carrier.js'
+import { ParcelLinesError, parcelLines } from '../services/fulfillment/parcel-lines.js'
 import { resolveTrackingCarrierKey, trackingUrlFor } from '@nexus/shared/tracking-carriers'
 
 const STALENESS_MINUTES = 10
@@ -105,13 +106,15 @@ function rateRefusalWaitMs(err: unknown): number | null {
 
 type Outcome =
   | { success: true; response: unknown }
-  | { success: false; error: string; code: string | null; retryAfterMs?: number; dead?: true }
+  | { success: false; error: string; code: string | null; retryAfterMs?: number; dead?: true; waiting?: true }
 
 /** A thrown error as the row's failure; a gateway rate refusal carries its wait. */
 function failureFrom(e: any): Extract<Outcome, { success: false }> {
   const error = e?.message ?? String(e)
   const wait = rateRefusalWaitMs(e)
   if (wait != null) return { success: false, error, code: 'RATE_LIMITED_LOCAL', retryAfterMs: wait }
+  // Part shipments — a parcel whose lines cannot be named to the channel: no retry can mend it.
+  if (e instanceof ParcelLinesError) return { success: false, error, code: e.code, dead: true }
   if (e instanceof AmazonPushbackError || e instanceof EbayPushbackError) return { success: false, error, code: e.code ?? null }
   return { success: false, error, code: e?.code ?? null }
 }
@@ -136,6 +139,56 @@ export function shopifyTrackingUrl(shipment: CarrierShipment & { trackingUrl: st
 /** T8 — Etsy's carrier_name for the shipment's real carrier; nothing known → the pre-T8 lower-cased name. */
 export function etsyCarrierName(shipment: CarrierShipment): string {
   return shipmentChannelCarrier('ETSY', shipment)?.name ?? (shipment.serviceName ?? shipment.carrierCode).toLowerCase()
+}
+
+/**
+ * Part shipments — Shopify order line item ids + quantities of a parcel that is not the whole order; undefined for a
+ * whole parcel (every open fulfillment order, as before). Throws ParcelLinesError when a line cannot be named.
+ */
+export function shopifyParcelLines(
+  orderItems: Array<{ id: string; quantity: number; externalLineItemId: string | null }>,
+  parcelItems: Array<{ orderItemId: string | null; quantity: number }>,
+): Array<{ lineItemId: string; quantity: number }> | undefined {
+  const parcel = parcelLines(orderItems, parcelItems)
+  if (parcel.whole) return undefined
+  if (parcel.unmapped > 0) throw new ParcelLinesError('Nothing was sent: a line of this parcel names no line of the Shopify order.')
+  return parcel.lines.map((line) => {
+    if (!line.externalLineItemId) throw new ParcelLinesError('Nothing was sent: a line of this parcel has no Shopify line item id.')
+    return { lineItemId: line.externalLineItemId, quantity: line.quantity }
+  })
+}
+
+/** How long an Etsy upload waiting for the order's last parcel sleeps before it looks again. */
+const ETSY_WAIT_MS = 30 * 60_000
+export const ETSY_WAITING_CODE = 'WAITING_FOR_LAST_PARCEL'
+
+type EtsyTurn = { send: boolean; outcome?: Outcome }
+/** A parcel in one of these has left (ship-shipment.service.ts LEFT_STATUSES). */
+const PARCEL_LEFT: readonly string[] = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED']
+
+/**
+ * Part shipments, Owner Q1 = A (2026-12-10) — Etsy hears the tracking ONCE, with the order's LAST parcel: its tracking
+ * is receipt-level, and the first upload marks the whole receipt shipped. An order of one parcel sends as before.
+ *   · a parcel of the order (not cancelled, not deleted) has not left yet → wait (nothing sent, no attempt counted);
+ *   · this is the last parcel to leave (latest shippedAt, then id) → send;
+ *   · an earlier parcel → done once the last parcel's upload succeeded ("sent with the last parcel"), else wait.
+ */
+async function etsyLastParcelTurn(shipmentId: string, orderId: string): Promise<EtsyTurn> {
+  const parcels = await prisma.shipment.findMany({
+    where: { orderId, deletedAt: null, status: { not: 'CANCELLED' } },
+    select: { id: true, status: true, shippedAt: true },
+  })
+  if (parcels.length <= 1) return { send: true }
+  const wait = (error: string): EtsyTurn => ({ send: false, outcome: { success: false, error, code: ETSY_WAITING_CODE, waiting: true } })
+  const open = parcels.filter((p) => !PARCEL_LEFT.includes(p.status))
+  if (open.length > 0) {
+    return wait(`Waiting for the last parcel: Etsy hears the tracking once, with the order's last parcel (${open.length} of ${parcels.length} not shipped yet). Nothing was sent.`)
+  }
+  const last = [...parcels].sort((a, b) => (a.shippedAt?.getTime() ?? 0) - (b.shippedAt?.getTime() ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).at(-1)!
+  if (last.id === shipmentId) return { send: true }
+  const lastRow = await prisma.trackingMessageLog.findFirst({ where: { shipmentId: last.id, channel: 'ETSY', status: 'SUCCESS' }, select: { id: true } })
+  if (lastRow) return { send: false, outcome: { success: true, response: { sentWithLastParcel: true, shipmentId: last.id } } }
+  return wait('Waiting for the last parcel\'s upload: Etsy hears the tracking once, with the order\'s last parcel. Nothing was sent for this parcel.')
 }
 
 function backoffMs(attemptCount: number): number {
@@ -196,7 +249,7 @@ async function reapStuck(): Promise<number> {
  * can update lastStats. The row is claimed (status → IN_FLIGHT) before
  * any network call so a sibling worker can't double-process.
  */
-async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_LETTER' | 'RATE_LIMITED' | 'SKIPPED'> {
+async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_LETTER' | 'RATE_LIMITED' | 'WAITING' | 'SKIPPED'> {
   // Claim. Atomic: only the row that's still due (PENDING or FAILED, nextAttemptAt reached) gets claimed.
   const claimed = await prisma.trackingMessageLog.updateMany({
     where: { id: rowId, ...dueWhere(new Date()) },
@@ -225,10 +278,15 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
 
   try {
     let outcome: Outcome
+    let etsyTurn: EtsyTurn | null = null
 
     if (row.channel === 'AMAZON') {
-      const input = await amazonBuild(row.shipmentId)
-      if (!input) {
+      let input: Awaited<ReturnType<typeof amazonBuild>> = null
+      let built: Outcome | null = null
+      try { input = await amazonBuild(row.shipmentId) } catch (e: any) { built = failureFrom(e) }
+      if (built) {
+        outcome = built
+      } else if (!input) {
         outcome = { success: false, error: 'Cannot build Amazon input — missing tracking or order', code: 'INPUT_INCOMPLETE' }
       } else {
         // The order's own market (N9): an unknown market is refused, never sent as Italy.
@@ -247,8 +305,12 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
         }
       }
     } else if (row.channel === 'EBAY') {
-      const built = await ebayBuild(row.shipmentId)
-      if (!built || !built.connectionId) {
+      let built: Awaited<ReturnType<typeof ebayBuild>> = null
+      let buildFailed: Outcome | null = null
+      try { built = await ebayBuild(row.shipmentId) } catch (e: any) { buildFailed = failureFrom(e) }
+      if (buildFailed) {
+        outcome = buildFailed
+      } else if (!built || !built.connectionId) {
         outcome = { success: false, error: 'eBay input or connection unavailable', code: 'INPUT_INCOMPLETE' }
       } else {
         try {
@@ -270,7 +332,10 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
       // the row stays a failure with that reason (never a pretended success).
       const shipment = await prisma.shipment.findUnique({
         where: { id: row.shipmentId },
-        include: { order: { select: { id: true, channelOrderId: true } } },
+        include: {
+          order: { select: { id: true, channelOrderId: true, items: { select: { id: true, quantity: true, externalLineItemId: true } } } },
+          items: { select: { orderItemId: true, quantity: true } },
+        },
       })
       if (!shipment?.order || !shipment.trackingNumber) {
         outcome = { success: false, error: 'Shopify input incomplete', code: 'INPUT_INCOMPLETE' }
@@ -278,6 +343,7 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
         outcome = { success: false, error: 'Shopify tracking push-back is switched off (NEXUS_ENABLE_SHOPIFY_SHIP_CONFIRM). Nothing was sent.', code: 'SHIP_CONFIRM_OFF' }
       } else {
         try {
+          const lines = shopifyParcelLines(shipment.order.items ?? [], shipment.items ?? [])
           const { shopifyOrderAccount, fulfilShopifyOrder } = await import('../services/shopify/order-actions.service.js')
           const accountId = await shopifyOrderAccount({ orderId: shipment.order.id })
           const result = await fulfilShopifyOrder({
@@ -285,6 +351,8 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
             channelOrderId: shipment.order.channelOrderId,
             // T8 (N2) — the real carrier's Shopify company (was 'SENDCLOUD'/'MANUAL'); unknown → the old value.
             tracking: { number: shipment.trackingNumber, company: shopifyCompany(shipment), url: shopifyTrackingUrl(shipment) },
+            // Part shipments — a parcel that is not the whole order fulfils only its own lines.
+            ...(lines ? { lines } : {}),
           })
           outcome = { success: true, response: result }
         } catch (e: any) {
@@ -303,6 +371,8 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
         outcome = { success: false, error: 'Etsy input incomplete (order, tracking number or Etsy account)', code: 'INPUT_INCOMPLETE' }
       } else if (process.env.NEXUS_ENABLE_ETSY_SHIP_CONFIRM !== 'true') {
         outcome = { success: false, error: 'Etsy tracking push-back is switched off (NEXUS_ENABLE_ETSY_SHIP_CONFIRM). Nothing was sent.', code: 'SHIP_CONFIRM_OFF' }
+      } else if (!(etsyTurn = await etsyLastParcelTurn(shipment.id, shipment.order.id)).send) {
+        outcome = etsyTurn.outcome!
       } else {
         try {
           const { etsyWriter } = await import('../services/etsy/write-client.js')
@@ -360,6 +430,22 @@ async function processOne(rowId: string): Promise<'SUCCESS' | 'FAILED' | 'DEAD_L
         ts: Date.now(),
       })
       return 'SUCCESS'
+    }
+
+    // Part shipments (Etsy) — waiting for the order's last parcel: nothing was sent, no attempt is counted, and the row
+    // looks again later (it is not a failure, and never goes to DEAD_LETTER for waiting).
+    if (fail.waiting) {
+      await prisma.trackingMessageLog.update({
+        where: { id: rowId },
+        data: {
+          status: 'PENDING',
+          nextAttemptAt: new Date(Date.now() + (fail.retryAfterMs ?? ETSY_WAIT_MS)),
+          attemptCount: { decrement: 1 },
+          lastError: failureError,
+          lastErrorCode: failureCode,
+        },
+      })
+      return 'WAITING'
     }
 
     // N8 — the gateway refused for its own rate limit: nothing reached the channel. Back to PENDING after the
@@ -450,7 +536,7 @@ export async function runTrackingPushbackSweep(): Promise<SweepStats> {
   for (const group of groups.values()) {
     for (const id of group.ids) {
       const out = await processOne(id)
-      if (out === 'SKIPPED') continue
+      if (out === 'SKIPPED' || out === 'WAITING') continue
       if (out === 'RATE_LIMITED') {
         // The account's bucket is empty: its other rows wait for the next tick.
         stats.rateLimited++

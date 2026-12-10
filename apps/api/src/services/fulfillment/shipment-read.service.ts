@@ -19,6 +19,7 @@
 import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
+import { parcelLines } from './parcel-lines.js'
 
 function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
@@ -60,7 +61,9 @@ export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 
   const t7d = inHrs(24 * 7)
 
   const where: any = {
-    status: { in: ['PENDING', 'PROCESSING'] as any[] },
+    // Part shipments — an order whose held parcel waits for stock stays on the On hold tab after its first parcel left
+    // (Nexus then sets PARTIALLY_SHIPPED).
+    status: { in: (options.shipments === 'onHold' ? ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED'] : ['PENDING', 'PROCESSING']) as any[] },
     // Exclude orders that already have an active shipment. Cancelled
     // shipments don't count — operator may have voided + needs to
     // re-create from scratch.
@@ -565,6 +568,7 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
           items: { select: { id: true, quantity: true, amazonMetadata: true } },
         },
       },
+      items: { select: { orderItemId: true, quantity: true } },
     },
   })
   if (!shipment) return { status: 404 as const, body: { error: 'Shipment not found' } }
@@ -632,7 +636,8 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
     if (wh && wh.addressLine1 && wh.city && wh.postalCode && wh.country) {
       try {
         const buyShipping = await import('../amazon-pushback/buy-shipping.js')
-        const itemList = shipment.order.items.map((it) => {
+        // Part shipments — the parcel's own lines (the whole order for a whole parcel).
+        const itemList = parcelLines(shipment.order.items, shipment.items).lines.map((it) => {
           const meta = it.amazonMetadata as any
           return {
             orderItemId: meta?.OrderItemId ?? meta?.orderItemId ?? it.id,

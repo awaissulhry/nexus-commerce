@@ -9,6 +9,7 @@ import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.serv
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
 import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
 import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
+import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
 import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
@@ -16,6 +17,7 @@ import { cancelPickup, listPickups, normalisePhone, normaliseProvinceCode, sched
 import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
 import { shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { isEstimatedCostSource } from '../services/fulfillment/shipment-cost.js'
+import { parcelLines } from '../services/fulfillment/parcel-lines.js'
 import {
   resolveWarehouseForOrder,
   previewRouting,
@@ -1931,10 +1933,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
               },
             },
           },
+          items: { select: { orderItemId: true, quantity: true } },
         },
       })
       if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
       if (!shipment.order) return reply.code(400).send({ error: 'Shipment has no order' })
+      // Part shipments — the preflight is for THIS parcel's lines (the whole order for a whole parcel).
+      const parcelItems = parcelLines(shipment.order.items, shipment.items).lines
 
       const ship = shipment.order.shippingAddress as any
       const destCountry = (ship?.CountryCode ?? ship?.countryCode ?? ship?.country ?? '')
@@ -1948,7 +1953,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const isIntraEU = EU_COUNTRIES.has(destCountry)
       const isInternational = !isIntraEU
 
-      const lines = shipment.order.items.map((it) => ({
+      const lines = parcelItems.map((it) => ({
         sku: it.sku,
         productSku: it.product?.sku ?? null,
         // O.66: include productId so the drawer can deep-link to the
@@ -2003,7 +2008,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       }
       let expectedGrams = 0
       let anyMissingWeight = false
-      for (const it of shipment.order.items) {
+      for (const it of parcelItems) {
         const v = it.product?.weightValue
         const u = (it.product?.weightUnit ?? '').toLowerCase()
         if (v == null || !UNIT_TO_GRAMS[u]) {
@@ -2409,6 +2414,21 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/outbound/orders/release', shipQueueAction('release', releaseOrders))
   fastify.post('/fulfillment/outbound/orders/snooze', shipQueueAction('snooze', (body, actor) => snoozeOrders(body, actor)))
   fastify.post('/fulfillment/outbound/orders/wake', shipQueueAction('wake', (body) => wakeOrders(body)))
+  // Part shipments (PR A) — "Ship what we have": the root shipment with the units in stock, a held parcel ("Waiting for
+  // stock") with the rest, in one transaction (services/fulfillment/part-shipment.service.ts). A second click is refused
+  // SHIPMENT_EXISTS.
+  fastify.post('/fulfillment/outbound/orders/:id/ship-what-we-have', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const actor = requestUserId(request)
+    try {
+      const answer = await shipWhatWeHave(id, actor)
+      return reply.code(answer.status).send(answer.body)
+    } catch (error: any) {
+      if (error instanceof ShipQueueTooLargeError) return reply.code(413).send({ error: error.message })
+      fastify.log.error({ err: error }, '[outbound/orders/:id/ship-what-we-have] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
 
   // ── O.5: Outbound order detail (drawer) ──────────────────────────────
   // Single-order full detail for the outbound surface drawer. Returns
