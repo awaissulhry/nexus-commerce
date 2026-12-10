@@ -6,20 +6,18 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { sendCommand, type CommandKey, type CommandResponse } from '@/lib/command-key'
-import type { CreateBatchBody, PickBatchRefused, PickBatchRow } from './batchModel'
+import type { CreateAnswerBody, CreateBatchBody } from './batchModel'
 
 const BATCHES = '/api/fulfillment/pick-batches'
 
-/** The list read path (`GET …?status=&limit=`), without the backend's origin. */
+/** The list read path (`GET …?status=&limit=&cursor=`), without the backend's origin. */
 export function batchListPath(query: string): string {
   return query ? `${BATCHES}?${query}` : BATCHES
 }
 
-export interface CreateBatchAnswer { ok?: boolean; batch?: PickBatchRow; code?: string; error?: string; refused?: PickBatchRefused[] }
-
 /** New batch: `POST /api/fulfillment/pick-batches`, keyed. */
-export function createPickBatch(slot: CommandKey, body: CreateBatchBody): Promise<CommandResponse<CreateBatchAnswer>> {
-  return sendCommand<CreateBatchAnswer>(slot, `${getBackendUrl()}${BATCHES}`, {
+export function createPickBatch(slot: CommandKey, body: CreateBatchBody): Promise<CommandResponse<CreateAnswerBody>> {
+  return sendCommand<CreateAnswerBody>(slot, `${getBackendUrl()}${BATCHES}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

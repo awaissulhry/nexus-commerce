@@ -7,7 +7,9 @@
  *             grow · New batch (primary)
  *   Grid      Batch (code, and when it was created / started / picked / cancelled) · Status · Mode · Picker · Shipments ·
  *             Units · Open
- *   Pager     the page's ONE key hint · grow · "Newest first" · pages
+ *   Pager     the page's ONE key hint · grow · "Newest first · 51–100 of 312" · pages. The API is read one page of 50 at
+ *             a time, following its nextCursor; the count and the pages come from the API's own counts (the toolbar's
+ *             "n batches" is that total, never the rows read). A jump past the pages read so far reads the ones before it.
  *   Empty     "No batch here" + New batch
  *
  * The list reads itself whenever the page reads (`readTick`: the minute poll, the window's focus, Refresh, another tab's
@@ -18,7 +20,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { AlertTriangle, ClipboardList, Plus } from 'lucide-react'
 import { Banner, EmptyState, useToast } from '@/design-system/components'
 import {
-  GridCard, GridLoadingOverlay, GridPager, NexusGrid, type ColDef, type GridApi, type ICellRendererParams, type NexusGridProps,
+  GridCard, GridLoadingOverlay, GridPager, NexusGrid, type ColDef, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Tag } from '@/design-system/primitives'
@@ -26,7 +28,8 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { comingLater } from '../_lib/heldWords'
 import { batchListPath } from './batchApi'
 import {
-  BATCH_PERMISSION, batchApiQuery, batchChips, batchModeWords, batchStatusTag, batchWhenWords, batchWord, createdWords,
+  BATCH_PAGE, BATCH_PERMISSION, batchApiQuery, batchChips, batchModeWords, batchPageCount, batchPageWords, batchStatusTag,
+  batchTotal, batchWhenWords, batchWord, createdWords,
   type BatchChip, type PickBatchListAnswer, type PickBatchRow,
 } from './batchModel'
 import { NewBatchModal } from './NewBatchModal'
@@ -89,40 +92,79 @@ const COLUMNS: ColDef<PickBatchRow>[] = [
   { colId: 'open', headerName: '', headerTooltip: 'Open', cellRenderer: OpenCell, minWidth: 90, width: 100, resizable: false },
 ]
 
+async function readBatchPage(chip: BatchChip, cursor: string | null, signal: AbortSignal) {
+  const res = await fetch(`${getBackendUrl()}${batchListPath(batchApiQuery(chip, cursor))}`, { cache: 'no-store', signal })
+  const body = await res.json().catch(() => null) as (PickBatchListAnswer & { error?: unknown }) | null
+  return { res, body }
+}
+
+const WALK_HELD = 'Reading the pages before it…'
+
 export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint }: BatchesTabProps) {
   const { toast } = useToast()
   const [chip, setChip] = useState<BatchChip>('open')
+  const [page, setPage] = useState(1)
+  // Where each page starts (page n = index n − 1; page 1 starts at the top), for the chip read: learnt from nextCursor.
+  const cursors = useRef<{ chip: BatchChip; starts: (string | null)[] }>({ chip: 'open', starts: [null] })
   const [read, setRead] = useState<{ data: PickBatchListAnswer | null; error: string | null; chip: BatchChip | null }>({ data: null, error: null, chip: null })
+  const [walking, setWalking] = useState(false)
+
+  const showChip = useCallback((next: BatchChip) => {
+    cursors.current = { chip: next, starts: [null] }
+    setChip(next)
+    setPage(1)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     void (async () => {
+      const start = cursors.current.chip === chip ? cursors.current.starts[page - 1] : undefined
+      if (start === undefined) { if (page !== 1) setPage(1); return }
       try {
-        const res = await fetch(`${getBackendUrl()}${batchListPath(batchApiQuery(chip))}`, { cache: 'no-store', signal: controller.signal })
-        const body = await res.json().catch(() => null) as (PickBatchListAnswer & { error?: unknown }) | null
+        const { res, body } = await readBatchPage(chip, start, controller.signal)
         if (controller.signal.aborted) return
         // A failed read keeps the rows it had (and says so).
-        if (!res.ok || !body) setRead((r) => ({ data: r.chip === chip ? r.data : null, error: readErrorWords(res.status, body), chip }))
-        else setRead({ data: body, error: null, chip })
+        if (!res.ok || !body) { setRead((r) => ({ data: r.chip === chip ? r.data : null, error: readErrorWords(res.status, body), chip })); return }
+        // A later page that came back empty (its batches moved on): back to the newest.
+        if (page > 1 && body.rows.length === 0) { showChip(chip); return }
+        cursors.current.starts.length = page
+        if (body.nextCursor) cursors.current.starts[page] = body.nextCursor
+        setRead({ data: body, error: null, chip })
       } catch (e) {
         if (controller.signal.aborted) return
         setRead((r) => ({ data: r.chip === chip ? r.data : null, error: e instanceof Error ? e.message : 'No answer.', chip }))
       }
     })()
     return () => controller.abort()
-  }, [chip, readTick])
+  }, [chip, page, readTick, showChip])
 
   const data = read.chip === chip ? read.data : null
   const rows = useMemo(() => data?.rows ?? [], [data])
   const chips = batchChips(data?.counts ?? null, chip)
+  const total = batchTotal(data?.counts ?? null, chip)
+  const pageCount = Math.max(page, batchPageCount(total, page))
 
-  // ── Pager ──
-  const apiRef = useRef<GridApi<PickBatchRow> | null>(null)
-  const [pager, setPager] = useState({ page: 1, pageCount: 1, pageSize: 50 })
-  const readPager = useCallback((api: GridApi<PickBatchRow>) => {
-    setPager({ page: api.paginationGetCurrentPage() + 1, pageCount: Math.max(1, api.paginationGetTotalPages()), pageSize: api.paginationGetPageSize() })
-  }, [])
-  const liveApi = () => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null)
+  // A page whose start is not known yet: read the pages before it (50 at a time) until it is, then show it.
+  const goTo = useCallback(async (target: number) => {
+    const forChip = chip
+    const starts = cursors.current.starts
+    if (starts[target - 1] !== undefined) { setPage(target); return }
+    setWalking(true)
+    try {
+      let at = starts.length
+      while (starts[target - 1] === undefined && at >= 1 && starts[at - 1] !== undefined && cursors.current.chip === forChip) {
+        const { res, body } = await readBatchPage(forChip, starts[at - 1] ?? null, new AbortController().signal)
+        if (!res.ok || !body?.nextCursor) break
+        starts[at] = body.nextCursor
+        at += 1
+      }
+      if (cursors.current.chip === forChip) setPage(Math.min(target, starts.length))
+    } catch {
+      // No answer: stay on this page; the next read says what is wrong.
+    } finally {
+      setWalking(false)
+    }
+  }, [chip])
 
   // ── New batch ──
   const [creating, setCreating] = useState(false)
@@ -130,9 +172,9 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
   const created = useCallback((batch: Pick<PickBatchRow, 'id' | 'code'>, count: number) => {
     setCreating(false)
     toast(createdWords(batch.code, count), 'success')
-    setChip('open')
+    showChip('open')
     onChanged()
-  }, [toast, onChanged])
+  }, [toast, onChanged, showChip])
   const newHeld = canCreate ? undefined : BATCH_PERMISSION
 
   const newButton = (
@@ -171,12 +213,7 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
         getRowId={ROW_ID}
         columnDefs={COLUMNS}
         defaultColDef={DEFAULT_COLDEF}
-        pagination
-        paginationPageSize={pager.pageSize}
-        suppressPaginationPanel
-        onPaginationChanged={(e) => readPager(e.api)}
         suppressCellFocus={false}
-        onGridReady={(e) => { apiRef.current = e.api; readPager(e.api) }}
       />
     )
   }
@@ -190,23 +227,24 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
       )}
       <GridCard
         toolbar={(
-          <GridToolbar count={data ? batchWord(rows.length) : undefined} right={newButton}>
+          <GridToolbar count={total !== null ? batchWord(total) : undefined} right={newButton}>
             <div className={s.chips} role="group" aria-label="Batch status">
               {chips.map((c) => (
-                <FilterChip key={c.id} pressed={c.pressed} count={c.count ?? undefined} onClick={() => setChip(c.id)}>{c.label}</FilterChip>
+                <FilterChip key={c.id} pressed={c.pressed} count={c.count ?? undefined} onClick={() => showChip(c.id)}>{c.label}</FilterChip>
               ))}
             </div>
           </GridToolbar>
         )}
         footer={rows.length > 0 ? (
           <GridPager
-            page={pager.page}
-            pageCount={pager.pageCount}
-            pageSize={pager.pageSize}
-            onPage={(n) => liveApi()?.paginationGoToPage(n - 1)}
-            onPageSize={(n) => { liveApi()?.setGridOption('paginationPageSize', n); liveApi()?.paginationGoToPage(0) }}
+            page={page}
+            pageCount={pageCount}
+            pageSize={BATCH_PAGE}
+            onPage={(n) => void goTo(n)}
+            onPageSize={() => undefined}
             left={keyHint}
-            count="Newest first"
+            count={batchPageWords(page, rows.length, total)}
+            heldReason={walking ? WALK_HELD : null}
             hidePageSize
           />
         ) : undefined}
@@ -221,6 +259,7 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
         me={me}
         canCreate={canCreate}
         onCreated={created}
+        onReread={onChanged}
       />
     </>
   )

@@ -11,20 +11,28 @@
  *   Notes       optional
  *   Footer      Cancel · Create batch (n shipments), held with its reason
  *
- * Create = POST pick-batches through sendCommand (batchApi.createPickBatch, one key per intent). A 409 NOT_ELIGIBLE opens the
- * DS BulkResultModal over this one (O-14d): "The batch was not created", each refused order with the API's reason,
- * Close · "Create with the other N". Any other refusal shows in a Banner here; nothing was created.
+ * The ticks are the person's (batchModel.firstTicks / keepTicked): every free shipment is ticked when the modal opens or
+ * the warehouse changes, and then kept. The page reads again every minute, on focus and after other screens' changes: a
+ * shipment that arrives later comes in unticked; a ticked one that left the list is dropped and said. If the chosen
+ * warehouse has nothing left to pick, the field says so and Create is held — it never falls back to another warehouse.
+ *
+ * Create = POST pick-batches through sendCommand (batchApi.createPickBatch, one key per intent); its answer is read by
+ * batchModel.createOutcome. A 409 NOT_ELIGIBLE opens the DS BulkResultModal over this one (O-14d): "The batch was not
+ * created", each refused order with the API's reason, Close · "Create with the other N" (its own failure is said inside
+ * that dialog). An answer that cannot say whether the batch was made keeps the modal and the key, says so, and reads
+ * the list again; only a real refusal says "Nothing was created."
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PickBatchMode } from '@nexus/shared/pick-batch'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { BulkResultModal } from '@/design-system/patterns'
 import { Button, Checkbox, Input, SegmentedControl, Select, Tag } from '@/design-system/primitives'
-import { commandConflictMessage, useCommandKey } from '@/lib/command-key'
+import { useCommandKey } from '@/lib/command-key'
 import { createPickBatch } from './batchApi'
 import {
-  batchCandidates, batchModeWords, batchWarehouses, createBatchBody, newBatchView, notCreatedWords, pickerChoices,
-  type BatchCandidate, type PickBatchRefused, type PickBatchRow,
+  batchCandidates, batchModeWords, batchWarehouses, canTick, createBatchBody, createOutcome, firstTicks, keepTicked,
+  leftWords, newBatchView, notCreatedWords, pickerChoices, warehouseGoneWords,
+  type BatchCandidate, type CreateOutcome, type PickBatchRefused, type PickBatchRow,
 } from './batchModel'
 import type { PickListAnswer } from './pickModel'
 import s from './batch.module.css'
@@ -40,60 +48,96 @@ export interface NewBatchModalProps {
   canCreate: boolean
   /** A batch was made: the page says so, reads again and shows it. */
   onCreated: (batch: Pick<PickBatchRow, 'id' | 'code'>, count: number) => void
+  /** Not sure the batch was made: the page reads again (the list, To pick's batch tags). */
+  onReread: () => void
 }
+
+type Notice = Extract<CreateOutcome, { kind: 'unsure' | 'refused' }> & { from: 'modal' | 'refusal' }
 
 const MODES: PickBatchMode[] = ['PILE', 'ORDER']
 
-export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, onCreated }: NewBatchModalProps) {
+export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, onCreated, onReread }: NewBatchModalProps) {
   const warehouses = useMemo(() => batchWarehouses(toPick), [toPick])
-  const [warehouseId, setWarehouseId] = useState('')
-  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
+  const [warehouse, setWarehouse] = useState<{ id: string; label: string } | null>(null)
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const [left, setLeft] = useState(0)
   const [mode, setMode] = useState<PickBatchMode | null>(null)
   const [picker, setPicker] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const [refusal, setRefusal] = useState<{ refused: PickBatchRefused[]; sent: BatchCandidate[] } | null>(null)
   const slot = useCommandKey()
 
-  // Every opening starts fresh: the first warehouse, every free shipment ticked, the suggested mode.
+  // Every opening starts fresh: the suggested mode, no picker, no note, nothing said.
   useEffect(() => {
     if (!open) return
-    setUnticked(new Set())
     setMode(null)
     setPicker('')
     setNotes('')
-    setError(null)
+    setNotice(null)
     setRefusal(null)
   }, [open])
-  const chosen = warehouses.some((w) => w.id === warehouseId) ? warehouseId : warehouses[0]?.id ?? ''
+  // … and the first warehouse with every free shipment ticked, once, as soon as the To pick read has one. Later reads
+  // never tick anything.
+  const seeded = useRef(false)
+  useEffect(() => {
+    if (!open) { seeded.current = false; return }
+    if (seeded.current || warehouses.length === 0) return
+    seeded.current = true
+    choose(warehouses[0]!) // seeds once per opening
+  }, [open, warehouses])
 
+  function choose(w: { id: string; label: string }) {
+    setWarehouse(w)
+    setTicked(firstTicks(batchCandidates(toPick, w.id)))
+    setLeft(0)
+    setMode(null)
+  }
+
+  const chosen = warehouse?.id ?? ''
+  const gone = !!warehouse && !warehouses.some((w) => w.id === warehouse.id)
   const candidates = useMemo(() => batchCandidates(toPick, chosen), [toPick, chosen])
-  const view = newBatchView(candidates, unticked, mode, { canCreate, busy })
-  const pickers = useMemo(() => pickerChoices(me, batches), [me, batches])
+  // A ticked shipment that left the list is dropped and said (not while the warehouse itself is gone: the field says that).
+  useEffect(() => {
+    if (!open || gone || !chosen) return
+    const kept = keepTicked(candidates, ticked)
+    if (!kept) return
+    setTicked(kept.ticked)
+    setLeft((n) => n + kept.left)
+  }, [open, gone, chosen, candidates, ticked])
 
-  async function create(list: readonly BatchCandidate[]) {
-    if (busy || list.length === 0) return
+  const view = newBatchView(candidates, ticked, mode, { canCreate, busy, warehouseGone: gone })
+  const pickers = useMemo(() => pickerChoices(me, batches), [me, batches])
+  const leftNotice = leftWords(left)
+
+  async function create(list: readonly BatchCandidate[], from: Notice['from']) {
+    if (busy || list.length === 0 || !chosen) return
     setBusy(true)
-    setError(null)
+    let outcome: CreateOutcome
     try {
-      const { response, body, conflict } = await createPickBatch(slot, createBatchBody(chosen, list.map((c) => c.shipmentId), view.mode, picker, notes))
-      if (response.ok && body?.batch) {
-        setRefusal(null)
-        onCreated(body.batch, list.length)
-        return
-      }
-      if (conflict) setError(commandConflictMessage(conflict, 'batch'))
-      else if (response.status === 409 && body?.code === 'NOT_ELIGIBLE' && body.refused?.length) setRefusal({ refused: body.refused, sent: [...list] })
-      else setError(`${body?.error ?? `Nexus answered ${response.status}.`} Nothing was created.`)
-    } catch (e) {
-      setError(`${e instanceof Error ? e.message : 'No answer.'} Nothing was created.`)
+      const { response, body } = await createPickBatch(slot, createBatchBody(chosen, list.map((c) => c.shipmentId), view.mode, picker, notes))
+      outcome = createOutcome({ ok: response.ok, status: response.status, body })
+    } catch {
+      outcome = createOutcome(null)
     } finally {
       setBusy(false)
+    }
+    if (outcome.kind === 'created') {
+      setNotice(null)
+      setRefusal(null)
+      onCreated(outcome.batch, list.length)
+    } else if (outcome.kind === 'not-eligible') {
+      setNotice(null)
+      setRefusal({ refused: outcome.refused, sent: [...list] })
+    } else {
+      setNotice({ ...outcome, from })
+      if (outcome.kind === 'unsure') onReread()
     }
   }
 
   const refused = refusal ? notCreatedWords(refusal.refused, refusal.sent) : null
+  const banner = (n: Notice) => <Banner tone={n.kind === 'unsure' ? 'warning' : 'danger'} title={n.title}>{n.words}</Banner>
 
   return (
     <>
@@ -106,15 +150,23 @@ export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, o
         footer={(
           <>
             <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" heldReason={view.createHeld} onClick={() => void create(view.ticked)}>{view.createLabel}</Button>
+            <Button variant="primary" heldReason={view.createHeld} onClick={() => void create(view.ticked, 'modal')}>{view.createLabel}</Button>
           </>
         )}
       >
         <div className={s.form}>
-          {error && <Banner tone="danger" title="The batch was not created">{error}</Banner>}
-          <Field label="Warehouse">
-            <Select value={chosen} onChange={(e) => { setWarehouseId(e.target.value); setUnticked(new Set()); setMode(null) }}>
-              {warehouses.length === 0 && <option value="">No warehouse has shipments to pick</option>}
+          {notice && !refusal && banner(notice)}
+          {leftNotice && <Banner tone="info" title={leftNotice} />}
+          <Field label="Warehouse" error={gone && warehouse ? warehouseGoneWords(warehouse.label) : undefined}>
+            <Select
+              value={chosen}
+              onChange={(e) => {
+                const w = warehouses.find((x) => x.id === e.target.value)
+                if (w) choose(w)
+              }}
+            >
+              {!warehouse && warehouses.length === 0 && <option value="">No warehouse has shipments to pick</option>}
+              {gone && warehouse && <option value={warehouse.id}>{warehouse.label} · nothing to pick now</option>}
               {warehouses.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
             </Select>
           </Field>
@@ -132,10 +184,10 @@ export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, o
                 {candidates.map((c) => (
                   <li key={c.shipmentId} className={s.item}>
                     <Checkbox
-                      checked={!c.inBatch && !unticked.has(c.shipmentId)}
-                      disabled={!!c.inBatch}
+                      checked={canTick(c, ticked) && ticked.has(c.shipmentId)}
+                      disabled={!canTick(c, ticked)}
                       aria-description={c.inBatch ? `Already in open batch ${c.inBatch}` : undefined}
-                      onChange={() => setUnticked((u) => { const n = new Set(u); if (n.has(c.shipmentId)) n.delete(c.shipmentId); else n.add(c.shipmentId); return n })}
+                      onChange={() => setTicked((t) => { const n = new Set(t); if (n.has(c.shipmentId)) n.delete(c.shipmentId); else n.add(c.shipmentId); return n })}
                       label={<span><span className={s.mono}>{c.orderRef}</span> <span className={s.muted}>{c.words}</span></span>}
                     />
                     {c.inBatch && <Tag tone="neutral">Already in open batch {c.inBatch}</Tag>}
@@ -157,11 +209,12 @@ export function NewBatchModal({ open, onClose, toPick, batches, me, canCreate, o
       {refused && (
         <BulkResultModal
           open
-          onClose={() => setRefusal(null)}
+          onClose={() => { setRefusal(null); setNotice((n) => (n?.from === 'refusal' ? null : n)) }}
           title={refused.title}
           subtitle={refused.subtitle}
           rows={refused.rows}
-          retry={refused.retryLabel ? { label: refused.retryLabel, heldReason: busy ? 'Creating…' : null, onRetry: () => void create(refused.others) } : undefined}
+          note={notice?.from === 'refusal' ? banner(notice) : undefined}
+          retry={refused.retryLabel ? { label: refused.retryLabel, heldReason: busy ? 'Creating…' : null, onRetry: () => void create(refused.others, 'refusal') } : undefined}
         />
       )}
     </>
