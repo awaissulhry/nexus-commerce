@@ -38,6 +38,7 @@ import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { orderHref, parseOrderParam, withOrder } from '../_lib/orderParam'
+import { usePublishOrderList } from '../_lib/orderList'
 import { queueScan } from '../_lib/scan'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { ScanBox } from '../_ui/ScanBox'
@@ -49,7 +50,7 @@ import {
 import { shipQueueColumns, type RowVerbs } from './queueColumns'
 import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
-  shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
+  queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
   type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
@@ -153,6 +154,8 @@ function ShipQueue() {
   const current = list && list.key === readKey ? list : null
   const answer = current?.data ?? null
   const rows = useMemo(() => answer?.items ?? [], [answer])
+  // The order popup's J / K walk this page of the tab, in the order shown.
+  usePublishOrderList(useMemo(() => (answer ? queueOrderList(answer) : null), [answer]))
   const failed = !!current?.error && !answer
 
   // ── Carriers: the onboarding banner when none is connected ──
