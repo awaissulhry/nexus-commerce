@@ -4,11 +4,33 @@ exports[`07 O17 — pickups: the routes answer exactly as before the move > canc
 [
   {
     "body": {
+      "carrierTold": false,
+      "message": "Cancelled in Nexus only. Tell the carrier yourself.",
       "ok": true,
+      "pickup": {
+        "carrierId": "test-carrier-manual",
+        "contactName": null,
+        "contactPhone": null,
+        "createdAt": "<made>",
+        "daysOfWeek": null,
+        "externalRef": null,
+        "id": "<made>",
+        "isRecurring": false,
+        "lastDispatchAt": null,
+        "lastDispatchErr": null,
+        "notes": "Gate B",
+        "scheduledFor": "2026-11-03T09:00:00.000Z",
+        "status": "CANCELLED",
+        "updatedAt": "<made>",
+        "warehouseId": null,
+        "windowEnd": "12:00",
+        "windowStart": "09:00",
+        "workspaceId": "<made>",
+      },
     },
     "status": 200,
   },
-  500,
+  404,
   [
     {
       "carrierId": "test-carrier-manual",

@@ -372,6 +372,9 @@ export async function listSenderAddresses(
   city: string
   postalCode: string
   country: string
+  houseNumber?: string | null
+  phone?: string | null
+  email?: string | null
   isDefault: boolean
 }>> {
   if (!isReal()) {
@@ -398,6 +401,10 @@ export async function listSenderAddresses(
       },
     ]
   }
+  return listSenderAddressesLive(creds)
+}
+
+async function listSenderAddressesLive(creds: SendcloudCredentials) {
   const res = await fetch(`${baseUrl()}/user/addresses/sender`, {
     headers: { Authorization: authHeader(creds) },
   })
@@ -414,25 +421,99 @@ export async function listSenderAddresses(
     city: a.city ?? '',
     postalCode: a.postal_code ?? '',
     country: a.country ?? 'IT',
+    houseNumber: a.house_number ?? null,
+    phone: a.telephone ?? null,
+    email: a.email ?? null,
     isDefault: a.country_state === 'default' || !!a.is_default,
   }))
 }
 
+/** Sendcloud's public API v3 (pickups live there; v2 has no pickup cancel and is in maintenance mode). */
+function v3BaseUrl(): string {
+  return baseUrl().replace(/\/api\/v2\/?$/, '/api/v3')
+}
+
+/** Sendcloud's error answer in one line (v3 `errors[].detail`, older `error.message`). */
+function sendcloudReason(body: any, status: number): string {
+  const errors = body?.errors
+  if (Array.isArray(errors) && errors.length > 0) {
+    const text = errors
+      .map((e: any) => e?.detail ?? e?.message ?? e?.code)
+      .filter((t: unknown) => typeof t === 'string' && t.trim() !== '')
+      .join('; ')
+    if (text) return text.slice(0, 500)
+  }
+  return body?.detail ?? body?.error?.message ?? body?.message ?? `HTTP ${status}`
+}
+
+/** "2026-11-04" + "09:00" in Europe/Rome → an ISO date-time with its offset (Sendcloud v3 time slots). */
+function romeDateTime(date: string, hhmm: string): string {
+  const [h, m] = hhmm.split(':').map((x) => Number(x))
+  const hh = String(Number.isFinite(h) ? h : 9).padStart(2, '0')
+  const mm = String(Number.isFinite(m) ? m : 0).padStart(2, '0')
+  const noonUtc = new Date(`${date}T12:00:00Z`)
+  const zone = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', timeZoneName: 'longOffset' })
+    .formatToParts(noonUtc)
+    .find((p) => p.type === 'timeZoneName')?.value ?? 'GMT+01:00'
+  const offset = zone === 'GMT' ? '+00:00' : zone.replace('GMT', '')
+  return `${date}T${hh}:${mm}:00${offset}`
+}
+
+export interface PickupRequestInput {
+  senderAddressId: number
+  pickupDate: string
+  /** Sendcloud's carrier code for the pickup (e.g. "brt", "dhl_express"); v3 requires it. */
+  carrierCode?: string
+  windowStart?: string
+  windowEnd?: string
+  parcelCount?: number
+  weightKg?: number
+  notes?: string
+}
+
+/** The v3 pickup request (shape copied from apps/factory-api/src/adapters/sendcloud/pickups.ts `pickupBody`). */
+function pickupBody(
+  input: PickupRequestInput,
+  carrierCode: string,
+  sender: {
+    contactName: string; companyName: string | null; street: string; houseNumber?: string | null; city: string
+    postalCode: string; country: string; phone?: string | null; email?: string | null
+  },
+) {
+  const parcels = input.parcelCount ?? 1
+  const weight = { value: (input.weightKg ?? 1).toFixed(3), unit: 'kg' }
+  return {
+    carrier_code: carrierCode,
+    address: {
+      name: sender.contactName || sender.companyName || 'Shipping',
+      ...(sender.companyName ? { company_name: sender.companyName } : {}),
+      address_line_1: sender.street,
+      ...(sender.houseNumber ? { house_number: sender.houseNumber } : {}),
+      postal_code: sender.postalCode,
+      city: sender.city,
+      country_code: sender.country,
+      ...(sender.phone ? { phone_number: sender.phone } : {}),
+      ...(sender.email ? { email: sender.email } : {}),
+    },
+    time_slots: [{
+      start_at: romeDateTime(input.pickupDate, input.windowStart ?? '09:00'),
+      end_at: romeDateTime(input.pickupDate, input.windowEnd ?? '17:00'),
+    }],
+    items: [{ quantity: parcels, container_type: 'parcel', total_weight: weight }],
+    quantity: parcels,
+    total_weight: weight,
+    ...(input.notes ? { special_instructions: input.notes } : {}),
+  }
+}
+
 /**
- * CR.16 — request a one-time pickup. POST /pickups in real mode;
- * mock in dryRun. Returns ok+externalRef on success or
- * ok=false+reason on failure (no throws — caller renders a clean
- * 400 from the failure shape).
+ * CR.16 — request a one-time pickup. Sendcloud v3 POST /pickups in real mode; mock in dryRun (nothing is sent).
+ * Returns ok+externalRef (Sendcloud's `data.id`) or ok=false+reason (no throws — the caller keeps the reason as
+ * lastDispatchErr). Never answers ok with an empty id: a pickup Nexus cannot name cannot be cancelled later.
  */
 export async function requestPickup(
   creds: SendcloudCredentials,
-  input: {
-    senderAddressId: number
-    pickupDate: string
-    parcelCount?: number
-    weightKg?: number
-    notes?: string
-  },
+  input: PickupRequestInput,
 ): Promise<{
   ok: true
   externalRef: string
@@ -447,23 +528,35 @@ export async function requestPickup(
       status: 'Scheduled (mock)',
     }
   }
+  return requestPickupLive(creds, input)
+}
+
+async function requestPickupLive(
+  creds: SendcloudCredentials,
+  input: PickupRequestInput,
+): Promise<{ ok: true; externalRef: string; scheduledFor: string; status: string } | { ok: false; reason: string }> {
+  const carrierCode = input.carrierCode?.trim()
+  if (!carrierCode) {
+    return { ok: false, reason: 'Sendcloud needs the carrier for a pickup (for example brt or dhl_express), and Nexus could not tell which carrier: sync the Sendcloud services so only one carrier is active, or send carrierCode.' }
+  }
+  let sender: Awaited<ReturnType<typeof listSenderAddressesLive>>[number] | undefined
+  try {
+    sender = (await listSenderAddressesLive(creds)).find((a) => a.id === input.senderAddressId)
+  } catch (err: any) {
+    return { ok: false, reason: `Could not read the Sendcloud sender addresses: ${err?.message ?? String(err)}` }
+  }
+  if (!sender) return { ok: false, reason: `Sendcloud has no sender address ${input.senderAddressId}.` }
   let res: Response
   try {
-    res = await fetch(`${baseUrl()}/pickups`, {
+    res = await fetch(`${v3BaseUrl()}/pickups`, {
       method: 'POST',
       headers: {
         Authorization: authHeader(creds),
+        Accept: 'application/json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        pickup: {
-          sender_address: input.senderAddressId,
-          pickup_date: input.pickupDate,
-          parcel_count: input.parcelCount ?? 1,
-          weight: (input.weightKg ?? 1).toFixed(3),
-          notes: input.notes ?? undefined,
-        },
-      }),
+      body: JSON.stringify(pickupBody(input, carrierCode, sender)),
+      signal: AbortSignal.timeout(20_000),
     })
   } catch (err: any) {
     return { ok: false, reason: `Network error: ${err?.message ?? String(err)}` }
@@ -471,15 +564,58 @@ export async function requestPickup(
   let body: any = null
   try { body = await res.json() } catch { /* */ }
   if (!res.ok) {
-    return { ok: false, reason: body?.error?.message ?? `HTTP ${res.status}` }
+    return { ok: false, reason: sendcloudReason(body, res.status) }
   }
+  const rawId = body?.data?.id ?? body?.id
+  const id = rawId === undefined || rawId === null ? '' : String(rawId).trim()
+  if (!id) return { ok: false, reason: 'Sendcloud answered without the id of the pickup it booked.' }
   return {
     ok: true,
-    externalRef: String(body?.pickup?.id ?? ''),
-    scheduledFor: body?.pickup?.pickup_date ?? input.pickupDate,
-    status: body?.pickup?.status ?? 'Scheduled',
+    externalRef: id,
+    scheduledFor: input.pickupDate,
+    status: body?.data?.status ?? body?.status ?? 'Scheduled',
   }
 }
 
+export type PickupCancelOutcome =
+  | { outcome: 'CANCELLED' | 'ALREADY_CANCELLED' | 'CANCELLATION_REQUESTED'; dryRun?: boolean }
+  | { outcome: 'REFUSED' | 'UNREACHABLE'; reason: string; httpStatus?: number }
+
+/**
+ * Cancel a pickup — Sendcloud v3 POST /pickups/{id}/cancel (no body). Dry run (NEXUS_ENABLE_SENDCLOUD_REAL off):
+ * nothing is sent, the answer says dryRun. 200 → CANCELLED; 202 → CANCELLATION_REQUESTED (Sendcloud Support asks the
+ * carrier; the final word comes later); 409 "already been cancelled" → ALREADY_CANCELLED; any other 4xx → REFUSED
+ * with Sendcloud's words; network error, timeout or 5xx → UNREACHABLE. No retry: it is a write.
+ */
+export async function cancelPickup(
+  creds: SendcloudCredentials,
+  pickupId: string,
+): Promise<PickupCancelOutcome> {
+  if (!isReal()) return { outcome: 'CANCELLED', dryRun: true }
+  return cancelPickupLive(creds, pickupId)
+}
+
+async function cancelPickupLive(creds: SendcloudCredentials, pickupId: string): Promise<PickupCancelOutcome> {
+  let res: Response
+  try {
+    res = await fetch(`${v3BaseUrl()}/pickups/${encodeURIComponent(pickupId)}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: authHeader(creds), Accept: 'application/json' },
+      signal: AbortSignal.timeout(20_000),
+    })
+  } catch (err: any) {
+    return { outcome: 'UNREACHABLE', reason: `Sendcloud could not be reached: ${err?.message ?? String(err)}` }
+  }
+  let body: any = null
+  try { body = await res.json() } catch { /* */ }
+  if (res.status === 200) return { outcome: 'CANCELLED' }
+  if (res.status === 202) return { outcome: 'CANCELLATION_REQUESTED' }
+  const reason = sendcloudReason(body, res.status)
+  if (res.status === 409 && /already been cancelled|already cancelled/i.test(reason)) return { outcome: 'ALREADY_CANCELLED' }
+  if (res.status >= 500) return { outcome: 'UNREACHABLE', reason, httpStatus: res.status }
+  if (res.ok) return { outcome: 'CANCELLED' }
+  return { outcome: 'REFUSED', reason, httpStatus: res.status }
+}
+
 // ── Internal helpers exposed for tests / debugging ──────────────────────
-export const __test = { isReal, isSandbox, baseUrl, mockParcel }
+export const __test = { isReal, isSandbox, baseUrl, mockParcel, v3BaseUrl, romeDateTime, pickupBody, requestPickupLive, cancelPickupLive }

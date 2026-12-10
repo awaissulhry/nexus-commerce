@@ -32,6 +32,7 @@ import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import * as sendcloud from '../services/sendcloud/index.js'
+import { pickupCarrierCode } from '../services/fulfillment/pickup.service.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -122,10 +123,14 @@ export async function runPickupDispatchSweep(): Promise<{
         throw new Error('No Sendcloud sender address available')
       }
 
+      const carrierCode = await pickupCarrierCode(row.carrierId)
       const result = await sendcloud.requestPickup(creds, {
         senderAddressId,
         pickupDate: todayDate,
         notes: row.notes ?? undefined,
+        ...(carrierCode ? { carrierCode } : {}),
+        ...(row.windowStart ? { windowStart: row.windowStart } : {}),
+        ...(row.windowEnd ? { windowEnd: row.windowEnd } : {}),
       })
 
       if (result.ok === true) {
