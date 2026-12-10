@@ -10,7 +10,7 @@
  *   Etsy pushback    — a confirmed Etsy shipment's tracking goes to Etsy's createReceiptShipment on the order's own
  *                      account, as an order action; switched off, nothing is sent and the row says why.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
@@ -99,6 +99,16 @@ beforeAll(async () => {
   })
   ids.otherAccount = await inside(async () => (await database.client.channelConnection.create({ data: { channelType: 'EBAY', isActive: true } as never })).id, SECOND)
 }, 180_000)
+// Every test starts from the same mocks, so the file passes in any order (--sequence.shuffle).
+beforeEach(() => {
+  mocks.contracts = ONE_CONTRACT
+  mocks.pickups.length = 0
+  mocks.refusePickup = false
+  mocks.ebaySyncs.length = 0
+  mocks.amazonSyncs = 0
+  mocks.etsy.length = 0
+  vi.unstubAllEnvs()
+})
 afterAll(async () => {
   vi.unstubAllEnvs()
   await database?.close()
@@ -119,7 +129,7 @@ describe('schedule-pickup (07 O17)', () => {
   it('a MANUAL pickup is recorded only; dates outside today..30 days, an unknown warehouse and Sendcloud\'s refusal are said', async () => {
     const manual = await approved('schedule-pickup', { carrier: 'MANUAL', date: inDays(1) })
     expect(manual.ok, manual.error).toBe(true)
-    expect(mocks.pickups).toHaveLength(1)
+    expect(mocks.pickups).toEqual([]) // recorded only: Sendcloud is not asked
     expect((await dryRun('schedule-pickup', { carrier: 'MANUAL', date: inDays(-1) })).error).toMatch(/today up to 30 days ahead/)
     expect((await dryRun('schedule-pickup', { carrier: 'MANUAL', date: inDays(31) })).error).toMatch(/today up to 30 days ahead/)
     expect((await dryRun('schedule-pickup', { carrier: 'MANUAL', date: inDays(3), warehouseId: 'test-wh-none' })).error).toMatch(/^Warehouse not found: test-wh-none/)

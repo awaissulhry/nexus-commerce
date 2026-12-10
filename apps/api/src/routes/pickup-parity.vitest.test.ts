@@ -11,8 +11,10 @@
  * carrier / province / phone cases below.
  *
  * Real SQL (PGlite with the production schema) and the real route plugin; Sendcloud is mocked. Ids and times masked.
+ * Every test starts from no pickups, the default contract, a warehouse without province or phone and fresh Sendcloud
+ * mocks, and books what it needs itself, so the file passes in any order (--sequence.shuffle).
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
@@ -73,7 +75,24 @@ describe('07 O17 — pickups: the routes answer exactly as before the move', () 
     const response = await app.inject({ method: 'POST', url: `/api${url}`, payload: payload as object })
     return { status: response.statusCode, body: stable(JSON.parse(response.body || '{}')) }
   }
-  let firstId = ''
+  // The first test's bookings: the two refusals, MANUAL one-time and recurring, Sendcloud from the warehouse sender
+  // (TEST-PU-1), the default sender (TEST-PU-2), and refused. The later tests start from the rows these leave.
+  const bookTheFirstPickups = async () => {
+    const answers = [
+      await post('/fulfillment/carriers/AMAZON_BUY_SHIPPING/pickups', { scheduledFor: '2026-11-03' }),
+      await post('/fulfillment/carriers/MANUAL/pickups', {}),
+      await post('/fulfillment/carriers/MANUAL/pickups', { isRecurring: true }),
+      await post('/fulfillment/carriers/MANUAL/pickups', { scheduledFor: '2026-11-03T09:00:00Z', windowStart: '09:00', windowEnd: '12:00', notes: 'Gate B' }),
+      await post('/fulfillment/carriers/MANUAL/pickups', { isRecurring: true, daysOfWeek: 21, windowStart: '14:00' }),
+      await post('/fulfillment/carriers/SENDCLOUD/pickups', { scheduledFor: '2026-11-04T09:00:00Z', warehouseId: 'test-wh', notes: 'Two parcels' }),
+      await post('/fulfillment/carriers/SENDCLOUD/pickups', { scheduledFor: '2026-11-05T09:00:00Z' }),
+    ]
+    carrier.refuse = true
+    answers.push(await post('/fulfillment/carriers/SENDCLOUD/pickups', { scheduledFor: '2026-11-06T09:00:00Z' }))
+    carrier.refuse = false
+    return answers
+  }
+  const firstManualId = async () => (await inside(() => database.client.pickupSchedule.findFirstOrThrow({ where: { carrierId: 'test-carrier-manual', isRecurring: false } }))).id
 
   beforeAll(async () => {
     database = await formulaDatabase()
@@ -89,29 +108,33 @@ describe('07 O17 — pickups: the routes answer exactly as before the move', () 
     await app.ready()
   }, 180_000)
 
+  beforeEach(async () => {
+    carrier.pickups.length = 0
+    carrier.cancels.length = 0
+    carrier.cancelCalls.length = 0
+    carrier.refuse = false
+    carrier.contracts = [{ id: 21, carrierCode: 'dhl', carrierName: 'DHL' }]
+    carrier.contractsDown = false
+    await inside(async () => {
+      await database.client.pickupSchedule.deleteMany({})
+      await database.client.warehouse.update({ where: { id: 'test-wh' }, data: { provinceCode: null, pickupPhone: null } as never })
+    })
+  })
+
   afterAll(async () => {
     await app?.close()
     await database?.close()
   })
 
   it('refusals; MANUAL one-time and recurring; Sendcloud from the warehouse sender, the default sender, and refused', async () => {
-    const answers = [
-      await post('/fulfillment/carriers/AMAZON_BUY_SHIPPING/pickups', { scheduledFor: '2026-11-03' }),
-      await post('/fulfillment/carriers/MANUAL/pickups', {}),
-      await post('/fulfillment/carriers/MANUAL/pickups', { isRecurring: true }),
-      await post('/fulfillment/carriers/MANUAL/pickups', { scheduledFor: '2026-11-03T09:00:00Z', windowStart: '09:00', windowEnd: '12:00', notes: 'Gate B' }),
-      await post('/fulfillment/carriers/MANUAL/pickups', { isRecurring: true, daysOfWeek: 21, windowStart: '14:00' }),
-      await post('/fulfillment/carriers/SENDCLOUD/pickups', { scheduledFor: '2026-11-04T09:00:00Z', warehouseId: 'test-wh', notes: 'Two parcels' }),
-      await post('/fulfillment/carriers/SENDCLOUD/pickups', { scheduledFor: '2026-11-05T09:00:00Z' }),
-    ]
-    carrier.refuse = true
-    answers.push(await post('/fulfillment/carriers/SENDCLOUD/pickups', { scheduledFor: '2026-11-06T09:00:00Z' }))
-    carrier.refuse = false
-    firstId = (await inside(() => database.client.pickupSchedule.findFirstOrThrow({ where: { carrierId: 'test-carrier-manual', isRecurring: false } }))).id
+    const answers = await bookTheFirstPickups()
+    await firstManualId()
     expect([...answers, carrier.pickups]).toMatchSnapshot()
   })
 
   it('cancel, and a cancel of an unknown pickup', async () => {
+    await bookTheFirstPickups()
+    const firstId = await firstManualId()
     const cancelled = await post(`/fulfillment/carriers/MANUAL/pickups/${firstId}/cancel`)
     const unknown = await app.inject({ method: 'POST', url: '/api/fulfillment/carriers/MANUAL/pickups/test-pickup-none/cancel', payload: {} })
     expect([
@@ -124,6 +147,7 @@ describe('07 O17 — pickups: the routes answer exactly as before the move', () 
   it('Sendcloud cancel: asks Sendcloud first, and Nexus follows its answer', async () => {
     const row = (ref: string) => inside(() => database.client.pickupSchedule.findFirstOrThrow({ where: { externalRef: ref } }))
     const cancel = (id: string, payload: unknown = {}) => post(`/fulfillment/carriers/SENDCLOUD/pickups/${id}/cancel`, payload)
+    await bookTheFirstPickups()
 
     // 200 → CANCELLED, Sendcloud asked with the stored id.
     const one = await row('TEST-PU-1')
