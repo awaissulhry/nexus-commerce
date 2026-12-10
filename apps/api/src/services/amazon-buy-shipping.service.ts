@@ -38,6 +38,7 @@
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { createOrderShipmentInTx, isOneRootViolation, resolveShipmentWarehouse } from './fulfillment/shipment.service.js'
+import { recordRoutingDecision } from './order-routing.service.js'
 
 const BUY_SHIPPING_EXISTS = 'This order already has a shipment: buy its label from Outbound.'
 
@@ -227,12 +228,12 @@ export async function purchaseBuyShippingLabel(args: {
   // Outbound K4 (G5) — born through the one shipment creator: under the order's lock, refused when the order already
   // has a shipment (buy its label from Outbound instead) or is closed.
   const full = await prisma.order.findUnique({ where: { id: order.id } })
-  const warehouse = full ? await resolveShipmentWarehouse(prisma, full) : { warehouseId: null }
+  const warehouse = full ? await resolveShipmentWarehouse(prisma, full) : null
   let made: Awaited<ReturnType<typeof createOrderShipmentInTx>>
   try {
     made = await prisma.$transaction((tx) => createOrderShipmentInTx(tx, {
       order: { id: order.id },
-      warehouseId: warehouse.warehouseId,
+      warehouseId: warehouse?.warehouseId ?? null,
       carrierCode: 'AMAZON_BUY_SHIPPING',
       status: 'LABEL_PRINTED',
       source: 'buy-shipping',
@@ -253,6 +254,7 @@ export async function purchaseBuyShippingLabel(args: {
   }
   if (!made.ok) throw new Error(made.refusal.body.code === 'SHIPMENT_EXISTS' ? BUY_SHIPPING_EXISTS : made.refusal.body.error)
   const shipment = made.shipment
+  if (warehouse) await recordRoutingDecision(order.id, warehouse) // after the commit; never throws
 
   // Return the real Shipment.id (not the mock one). Callers who
   // need the carrier-side shipment id can read response.message or

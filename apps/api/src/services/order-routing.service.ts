@@ -136,30 +136,55 @@ export async function resolveWarehouseForOrder(
   return { warehouseId: null, ruleId: null, ruleName: null, source: 'NONE' }
 }
 
+/** What a RoutingDecision row is written from: the engine's result or a shipment's warehouse choice. */
+export interface RoutingDecisionInput {
+  warehouseId: string | null
+  /** RouteOrderResult['source'], or a shipment choice's EXPLICIT_OVERRIDE / HOLD_WAREHOUSE / DEFAULT. */
+  source: string
+  ruleId?: string | null
+  scoreSummary?: RouteOrderResult['scoreSummary'] | null
+}
+
+/** The `method` stored for a decision source. */
+export function routingDecisionMethod(source: string): string {
+  switch (source) {
+    case 'EXPLICIT_OVERRIDE': return 'explicit'
+    case 'HOLD_WAREHOUSE': return 'hold'
+    case 'RULE_MATCH': return 'rule'
+    case 'SCORED': return 'scored'
+    case 'SHARED_STOCK': return 'shared-stock'
+    case 'FALLBACK_OVERRIDE': return 'fallback'
+    case 'DEFAULT':
+    case 'DEFAULT_WAREHOUSE': return 'default'
+    default: return 'none'
+  }
+}
+
 /**
- * CE.4 — Write a RoutingDecision audit row after routing resolves.
- * Non-throwing: if the write fails, the original routing result is unchanged.
+ * CE.4 — Write a RoutingDecision audit row for a shipment that was created (call it after the create committed,
+ * outside its transaction). Non-throwing: a failed write is logged as a warning and never affects the shipment.
  */
 export async function recordRoutingDecision(
   orderId: string,
-  result: RouteOrderResult,
+  result: RoutingDecisionInput,
 ): Promise<void> {
   try {
     await prisma.routingDecision.create({
       data: {
         orderId,
         warehouseId: result.warehouseId,
-        method: result.source === 'RULE_MATCH' ? 'rule'
-          : result.source === 'SCORED' ? 'scored'
-          : result.source === 'SHARED_STOCK' ? 'shared-stock'
-            : result.source === 'FALLBACK_OVERRIDE' ? 'fallback'
-              : 'none',
-        ruleId: result.ruleId,
-        scoreSummary: (result.scoreSummary as never) ?? null,
+        method: routingDecisionMethod(result.source),
+        ruleId: result.ruleId ?? null,
+        // A Json? column refuses a plain null: leave the key out when there is no score.
+        ...(result.scoreSummary ? { scoreSummary: result.scoreSummary as never } : {}),
       },
     })
-  } catch {
-    // Non-fatal: audit failure doesn't affect fulfillment
+  } catch (err) {
+    // Non-fatal: audit failure doesn't affect fulfillment, but it is never silent.
+    logger.warn('[order-routing] routing decision not recorded', {
+      orderId,
+      err: err instanceof Error ? err.message : String(err),
+    })
   }
 }
 
