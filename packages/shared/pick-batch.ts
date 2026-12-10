@@ -52,7 +52,7 @@ export type PickBatchRefusalReason = 'NOT_FOUND' | 'OTHER_WAREHOUSE' | 'BINNED' 
 export const PICK_BATCH_REFUSAL_WORDS: Readonly<Record<PickBatchRefusalReason, string>> = {
   NOT_FOUND: 'This shipment does not exist.',
   OTHER_WAREHOUSE: 'This shipment ships from another warehouse: a batch picks in one warehouse.',
-  BINNED: 'This shipment is in the bin.',
+  BINNED: 'This shipment is in Trash.',
   HELD: 'This shipment is on hold: release it first.',
   LABELLED: 'This shipment already has a label or a label purchase in progress.',
   STATUS: 'Only a shipment that is not picked yet (Draft or Ready to pick) can go in a batch.',
@@ -74,7 +74,7 @@ export interface PickBatchCandidate {
 
 /**
  * Why a batch for `warehouseId` may NOT take this shipment, or null when it may: it must exist, ship from that warehouse,
- * be out of the bin, not held, without a label, DRAFT or READY_TO_PICK, and in no open batch (a picked or cancelled
+ * be out of Trash, not held, without a label, DRAFT or READY_TO_PICK, and in no open batch (a picked or cancelled
  * batch does not hold it). The first reason in that order wins.
  */
 export function pickBatchRefusal(shipment: PickBatchCandidate | null | undefined, warehouseId: string): PickBatchRefusalReason | null {

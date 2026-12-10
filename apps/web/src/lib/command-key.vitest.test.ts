@@ -276,8 +276,8 @@ describe('the API’s command receipts', () => {
       // `confirmAsk`, through sendCommand).
       '/api/fulfillment/outbound/tracking-uploads/retry',
       '/api/fulfillment/outbound/tracking-uploads/send-missing',
-      // Outbound B1 — pick batches: create, Mark picked, take out, cancel. No web caller yet (the screen is B2); the walk below
-      // holds the first one to sendCommand.
+      // Outbound B1 — pick batches: create, Mark picked, take out, cancel. New batch on Pick lists › Batches sends the
+      // create through sendCommand (_pick/batchApi.ts, the one file that names the route); the batch's own view sends the rest.
       '/api/fulfillment/pick-batches',
       '/api/fulfillment/pick-batches/:id/cancel',
       '/api/fulfillment/pick-batches/:id/picked',
@@ -379,6 +379,8 @@ describe('the API’s command receipts', () => {
       // Add rows: the family's add-child call and the listing-alias call.
       path.join('app', 'products', '[id]', 'edit', '_studio', 'sheet', 'master', 'familyOps.ts'),
       path.join('app', 'products', '[id]', 'edit', '_studio', 'sheet', 'channel', 'useChannelSheet.ts'),
+      // Outbound v2 — New batch on Pick lists › Batches.
+      path.join('app', 'fulfillment', 'outbound', '_pick', 'batchApi.ts'),
     ]))
     // W2-B — the ads doors that key every call through sendCommand: a builder's launch (sendLaunch), an add (adsAdd,
     // adsKeyedPost). Each is held to sendCommand itself below.
