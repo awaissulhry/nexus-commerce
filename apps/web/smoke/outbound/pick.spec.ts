@@ -109,17 +109,23 @@ test.describe('Pick lists @outbound', () => {
     await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/^1 row · /)
   })
 
-  test('dark: the page is dark and the rows-per-page menu opens dark; Esc closes it and focus goes back', async ({ page }) => {
+  test('dark: the page is dark, the order popup opens dark; Esc closes it and focus goes back to the order link', async ({ page }) => {
     await theme(page, 'dark')
     await open(page)
     await expectTheme(page, 'dark')
     await toPickRows(page)
-    const trigger = page.getByRole('combobox', { name: 'Rows per page' }).or(page.getByRole('button', { name: /Rows per page/ })).first()
-    await trigger.click()
-    await expect(page.getByRole('option', { name: '100' })).toBeVisible()
+    await expect(page.getByText('Rows per page')).toHaveCount(0)
+    await page.getByRole('button', { name: /^Show the shipments for / }).first().click()
+    const link = page.getByRole('list', { name: /^Shipments for / }).locator('a[title="Open the order"]').first()
+    await link.click()
+    await expect(page).toHaveURL(/[?&]order=/)
+    const dialog = page.getByRole('dialog').first()
+    await expect(dialog).toBeVisible()
+    await expectTheme(page, 'dark')
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('option', { name: '100' })).toBeHidden()
-    await expect(trigger).toBeFocused()
+    await expect(dialog).toBeHidden()
+    await expect(page).not.toHaveURL(/[?&]order=/)
+    await expect(link).toBeFocused()
   })
 
   test.describe('phone', () => {

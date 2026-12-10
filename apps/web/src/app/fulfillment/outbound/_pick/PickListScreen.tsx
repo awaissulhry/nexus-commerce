@@ -453,6 +453,7 @@ function PickList() {
             onPageSize={(n) => { liveApi()?.setGridOption('paginationPageSize', n); liveApi()?.paginationGoToPage(0) }}
             left={<GridKeyHint placement="pager" hints={keyHints} />}
             count={listWords}
+            hidePageSize
           />
         )}
       >
