@@ -33,20 +33,26 @@ describe('outboundWords — channel and market', () => {
 })
 
 describe('outboundWords — fulfilment', () => {
-  it('FBM · FBA · MCF as they are; OWN and Shopify → "Own warehouse"', () => {
-    expect(fulfilmentWord('FBM')).toBe('FBM')
-    expect(fulfilmentWord('FBA')).toBe('FBA')
-    expect(fulfilmentWord('MCF')).toBe('MCF')
-    expect(fulfilmentWord('OWN')).toBe('Own warehouse')
-    expect(fulfilmentWord('Shopify')).toBe('Own warehouse')
-    expect(fulfilmentWord('Own warehouse')).toBe('Own warehouse')
+  it('Amazon: FBM / OWN → FBM; FBA and MCF keep their words; other channels we ship → "Own warehouse"', () => {
+    expect(fulfilmentWord('AMAZON', 'FBM')).toBe('FBM')
+    expect(fulfilmentWord('AMAZON', 'OWN')).toBe('FBM')
+    expect(fulfilmentWord('AMAZON', 'FBA')).toBe('FBA')
+    expect(fulfilmentWord('SHOPIFY', 'MCF')).toBe('MCF')
+    expect(fulfilmentWord('SHOPIFY', 'OWN')).toBe('Own warehouse')
+    expect(fulfilmentWord('SHOPIFY', 'Shopify')).toBe('Own warehouse')
+    expect(fulfilmentWord('ETSY', 'Own warehouse')).toBe('Own warehouse')
+  })
+
+  it('FBM is Amazon\'s word only: another channel\'s own-shipped order is "Own warehouse"', () => {
+    expect(fulfilmentWord('EBAY', 'FBM')).toBe('Own warehouse')
+    expect(fulfilmentWord('SHOPIFY', 'FBM')).toBe('Own warehouse')
   })
 
   it('missing or unknown → null (no tag)', () => {
-    expect(fulfilmentWord(null)).toBeNull()
-    expect(fulfilmentWord(undefined)).toBeNull()
-    expect(fulfilmentWord('')).toBeNull()
-    expect(fulfilmentWord('DROPSHIP')).toBeNull()
+    expect(fulfilmentWord('AMAZON', null)).toBeNull()
+    expect(fulfilmentWord('AMAZON', undefined)).toBeNull()
+    expect(fulfilmentWord('AMAZON', '')).toBeNull()
+    expect(fulfilmentWord('AMAZON', 'DROPSHIP')).toBeNull()
   })
 
   it('every word has a title', () => {

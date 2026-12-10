@@ -10,7 +10,7 @@ vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children?: unknown }) => createElement('a', { href, ...rest }, children as never),
 }))
 
-const { OrderTags } = await import('./OrderTags')
+const { OrderTags, PRIME_TIP, BUSINESS_TIP, GIFT_TIP } = await import('./OrderTags')
 const { ShipByTag, StockTag, ShipmentStatusTag } = await import('./StatusTags')
 const { OrderLine } = await import('./OrderLine')
 
@@ -25,8 +25,18 @@ describe('OrderTags', () => {
     expect(out).toContain('h10-tipwrap')
   })
 
-  it('eBay shows no market; a Shopify order we ship is Own warehouse', () => {
-    expect(text(html(createElement(OrderTags, { channel: 'EBAY', market: 'EBAY-GLOBAL', fulfilment: 'FBM' })))).toBe('eBay FBM')
+  it('Prime, Business and Gift: a focusable host named with its explanation (keyboard + screen reader), no title= alone', () => {
+    const out = html(createElement(OrderTags, { channel: 'AMAZON', market: 'IT', prime: true, business: true }))
+    expect(out).toContain(`<span class="nds-tag-tip" tabindex="0" role="note" aria-label="Prime: ${PRIME_TIP}">`)
+    expect(out).toContain(`<span class="nds-tag-tip" tabindex="0" role="note" aria-label="Business: ${BUSINESS_TIP}">`)
+    const etsy = html(createElement(OrderTags, { channel: 'ETSY', gift: true }))
+    expect(etsy).toContain(`aria-label="Gift: ${GIFT_TIP}"`)
+    expect(out + etsy).not.toContain(`title="${BUSINESS_TIP}"`)
+    expect(etsy).not.toContain(`title="${GIFT_TIP}"`)
+  })
+
+  it('eBay shows no market and no FBM (FBM is Amazon only); a Shopify order we ship is Own warehouse', () => {
+    expect(text(html(createElement(OrderTags, { channel: 'EBAY', market: 'EBAY-GLOBAL', fulfilment: 'FBM' })))).toBe('eBay Own warehouse')
     expect(text(html(createElement(OrderTags, { channel: 'SHOPIFY', fulfilment: 'Shopify' })))).toBe('Shopify Own warehouse')
     expect(text(html(createElement(OrderTags, { channel: 'SHOPIFY', fulfilment: 'OWN' })))).toBe('Shopify Own warehouse')
   })
@@ -70,20 +80,42 @@ describe('OrderLine', () => {
   const gale = { sku: 'GALE-M', title: 'GALE jacket', variant: 'Black / M', qty: 2, image: 'https://img.example/gale.jpg' }
   const boots = { sku: 'BOOT-42', title: 'Boots', qty: 1 }
 
-  it('one line: thumbnail · title · SKU × qty · variant, no "+n more"', () => {
+  it('list form (default, O18/O33): one line → title, sub "SKU · variant · × qty", no "+n more"', () => {
     const out = html(createElement(OrderLine, { lines: [gale] }))
     expect(out).toContain('nds-cell-identity')
-    expect(out).toContain('GALE jacket')
-    expect(out).toContain('<span class="nds-cell-sku" title="GALE-M">GALE-M</span><span>× 2 · Black / M</span>')
+    expect(out).toContain('<span class="nds-cell-value-text" title="GALE jacket">GALE jacket</span>')
+    expect(out).toContain('<span class="nds-cell-sku" title="GALE-M">GALE-M</span><span> · Black / M · × 2</span>')
     expect(out).not.toContain('more')
   })
 
-  it('more lines: a "+n more" trigger (a real button that opens a dialog panel)', () => {
+  it('list form: "+n more" ends the sub-line, not the title (a real button that opens a dialog panel)', () => {
     const out = html(createElement(OrderLine, { lines: [gale, boots] }))
-    expect(out).toContain('+1 more')
+    const titleRow = out.slice(out.indexOf('nds-cell-title-row'), out.indexOf('nds-cell-sub'))
+    const subLine = out.slice(out.indexOf('nds-cell-sub'))
+    expect(titleRow).not.toContain('more')
+    expect(subLine).toContain('<span> · Black / M · × 2 · <span>')
+    expect(text(subLine)).toContain('× 2 · +1 more')
     expect(out).toContain('aria-haspopup="dialog"')
     expect(out).toContain('aria-label="Show all 2 lines of this order"')
     expect(out).toContain('aria-expanded="false"')
+  })
+
+  it('queue form (O02): "+n more" follows the title; sub "SKU × qty · variant"', () => {
+    const out = html(createElement(OrderLine, { lines: [gale, boots], form: 'queue' }))
+    const titleRow = out.slice(out.indexOf('nds-cell-title-row'), out.indexOf('nds-cell-sub'))
+    const subLine = out.slice(out.indexOf('nds-cell-sub'))
+    expect(text(titleRow)).toContain('GALE jacket +1 more')
+    expect(subLine).toContain('<span class="nds-cell-sku" title="GALE-M">GALE-M</span><span>× 2 · Black / M</span>')
+    expect(subLine).not.toContain('more')
+  })
+
+  it('a long first title ellipsises in its own span, so "+n more" stays in the cell', () => {
+    const long = { ...gale, title: 'GALE all-season touring motorcycle jacket with removable thermal liner and CE level 2 armour' }
+    for (const form of ['list', 'queue'] as const) {
+      const out = html(createElement(OrderLine, { lines: [long, boots], form }))
+      expect(out).toContain(`<span class="nds-cell-value-text" title="${long.title}">${long.title}</span>`)
+      expect(out).toContain('+1 more')
+    }
   })
 
   it('card size: the 48 px thumbnail leads; no lines → a dash', () => {
