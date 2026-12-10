@@ -10,7 +10,8 @@ import {
   markAllWord, markHeldReason, markResultWords, markWord, nextLine, openBatchCount,
   parsePickParams, phoneProgress, phoneRowWords, phoneTitle, pickApiQuery, pickLines, pickTabs, readErrorWords, scanTick, searchLines,
   serializePickParams, shipmentsToMark, showsWarehouse, stockWords, tickedWords, totalsWords, visibleWarehouses, warehouseChoices,
-  type PickItem, type PickListAnswer, type PickShipment, type PickWarehouse,
+  lineStamp, liveTicks, ticksToKeep,
+  type PickItem, type PickLine, type PickListAnswer, type PickShipment, type PickWarehouse,
 } from './pickModel'
 
 const item = (sku: string, quantity: number, bin: string | null, onHand = 10, over: Partial<PickItem> = {}): PickItem => ({
@@ -75,6 +76,13 @@ describe('the tab strip', () => {
     const tabs = pickTabs({ toPick: answer([MAIN]), picked: answer([]), batches: { counts: { OPEN: 1, PICKING: 1, PICKED: 3, CANCELLED: 1 } } })
     expect(tabs.map((t) => [t.label, t.count])).toEqual([['To pick', 2], ['Picked', 0], ['Batches', 2]])
     expect(tabs[2].title).toBe('Open + Picking batches')
+  })
+
+  it('says "500+" when the read hit its 500 cap', () => {
+    const full = { ...answer([MAIN]), totals: { ...answer([MAIN]).totals, shipments: PICK_LIMIT } }
+    const [toPick] = pickTabs({ toPick: full, picked: null, batches: null })
+    expect([toPick.label, toPick.count]).toEqual(['To pick · 500+', null])
+    expect(toPick.title).toBe('500 or more shipments: the list shows the oldest 500')
   })
 
   it('reads the batch count from the counts, none when the answer has none', () => {
@@ -222,3 +230,37 @@ describe('the phone walk (O11p)', () => {
     expect(phoneRowWords(lines[0], false)).toEqual({ tone: 'neutral', status: 'To pick' })
   })
 })
+
+describe('ticks across a read (a tick never vouches for a shipment nobody picked)', () => {
+  const line = (key: string, qty: number, ships: [string, number][]): PickLine => ({
+    key, warehouse: 'w', warehouseCode: 'IT-MAIN', bin: 'A-1', sku: key, title: null, variant: null, thumbnailUrl: null,
+    quantity: qty, onHand: 5,
+    shipments: ships.map(([id, q]) => ({ shipmentId: id, orderId: id, orderRef: id, channel: null, market: null, sub: '', fulfilment: null, prime: false, business: false, batch: null, quantity: q })),
+  })
+
+  it('keeps a tick while the row is the same, in any shipment order', () => {
+    const before = line('a', 3, [['s1', 1], ['s2', 2]])
+    const stamps = new Map([['a', lineStamp(before)]])
+    expect([...liveTicks(stamps, [line('a', 3, [['s2', 2], ['s1', 1]])])]).toEqual(['a'])
+  })
+
+  it('drops it when a new shipment joins the row (same key), when a quantity changes, or when the row is gone', () => {
+    const stamps = new Map([['a', lineStamp(line('a', 1, [['s1', 1]]))]])
+    expect(liveTicks(stamps, [line('a', 2, [['s1', 1], ['s9', 1]])]).size).toBe(0)
+    expect(liveTicks(stamps, [line('a', 2, [['s1', 2]])]).size).toBe(0)
+    expect(liveTicks(stamps, []).size).toBe(0)
+  })
+
+  it('a joined row no longer finishes the new shipment: Mark picked cannot send it', () => {
+    const stamps = new Map([['a', lineStamp(line('a', 1, [['s1', 1]]))]])
+    const after = [line('a', 2, [['s1', 1], ['s9', 1]])]
+    expect(liveTicks(stamps, after).has('a')).toBe(false)
+  })
+
+  it('after Mark picked keeps only the rows of refused shipments', () => {
+    const rows = [line('a', 1, [['s1', 1]]), line('b', 1, [['s2', 1]]), line('c', 2, [['s1', 1], ['s3', 1]])]
+    expect([...ticksToKeep(rows, new Set(['a', 'b', 'c']), new Set(['s3']))]).toEqual(['c'])
+    expect(ticksToKeep(rows, new Set(['a']), new Set(['s3'])).size).toBe(0)
+  })
+})
+

@@ -6,8 +6,8 @@ import { GridPager } from './GridPager'
 /** 2026-12-10 — Outbound v2 tracking (board O23): the count right of the grow, before the page buttons ("5 uploads"). */
 
 const noop = () => {}
-const render = (count?: string) =>
-  renderToStaticMarkup(createElement(GridPager, { page: 1, pageCount: 1, pageSize: 50, onPage: noop, onPageSize: noop, count }))
+const render = (count?: string, hidePageSize?: boolean) =>
+  renderToStaticMarkup(createElement(GridPager, { page: 1, pageCount: 1, pageSize: 50, onPage: noop, onPageSize: noop, count, hidePageSize }))
 
 describe('GridPager count', () => {
   it('sits between the grow and the page buttons, in muted words', () => {
@@ -22,5 +22,15 @@ describe('GridPager count', () => {
 
   it('left out, nothing is drawn there', () => {
     expect(render()).not.toContain('nds-grid-pager-count')
+  })
+})
+
+describe('GridPager hidePageSize (board O11: the page buttons alone)', () => {
+  it('leaves out "Rows per page"; by default it is there', () => {
+    expect(render()).toContain('Rows per page:')
+    const html = render(undefined, true)
+    expect(html).not.toContain('nds-grid-pager-rpp')
+    expect(html).not.toContain('Rows per page')
+    expect(html).toContain('class="nds-pager"')
   })
 })
