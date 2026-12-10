@@ -246,6 +246,7 @@ import { computeReplenishmentSuggestions, isCanonicalSuggestionParams } from '..
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../services/stock-pool/pool-demand.js'
 import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
+import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 
 /**
@@ -3126,6 +3127,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
               reference: true,
               expectedAt: true,
               warehouseId: true,
+              purchaseOrder: { select: { supplier: { select: { id: true, name: true } } } },
             },
           },
         },
@@ -3135,14 +3137,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         ],
       })
 
-      const productIds = Array.from(new Set(items.map((i) => i.productId).filter((x): x is string => !!x)))
-      const products = productIds.length > 0
-        ? await prisma.product.findMany({
-            where: { id: { in: productIds } },
-            select: { id: true, name: true },
-          })
-        : []
-      const nameById = new Map(products.map((p) => [p.id, p.name]))
+      const products = await lineProducts(items.map((i) => i.productId))
 
       return {
         count: items.length,
@@ -3150,7 +3145,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           itemId: it.id,
           sku: it.sku,
           productId: it.productId,
-          productName: it.productId ? (nameById.get(it.productId) ?? null) : null,
+          productName: productOf(products, it.productId).title,
+          product: productOf(products, it.productId),
           quantityExpected: it.quantityExpected,
           quantityReceived: it.quantityReceived,
           // Inbound A2 — what waits for a decision, and what is already decided.
@@ -3170,6 +3166,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             status: it.inboundShipment.status,
             reference: it.inboundShipment.reference,
             expectedAt: it.inboundShipment.expectedAt,
+            supplier: it.inboundShipment.purchaseOrder?.supplier ?? null,
           },
         })),
       }
@@ -3513,16 +3510,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
     const open = candidates.filter((c) => c.quantityReceived < c.quantityExpected)
 
-    // Resolve product names in one extra query so the UI can show
-    // "SKU + product name" without a second roundtrip per row.
-    const productIds = Array.from(new Set(open.map((c) => c.productId).filter((x): x is string => !!x)))
-    const products = productIds.length > 0
-      ? await prisma.product.findMany({
-          where: { id: { in: productIds } },
-          select: { id: true, name: true },
-        })
-      : []
-    const nameById = new Map(products.map((p) => [p.id, p.name]))
+    // Title, variant and photo for every row in at most two queries.
+    const products = await lineProducts(open.map((c) => c.productId))
 
     return {
       sku,
@@ -3530,7 +3519,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       candidates: open.map((c) => ({
         itemId: c.id,
         sku: c.sku,
-        productName: c.productId ? (nameById.get(c.productId) ?? null) : null,
+        productName: productOf(products, c.productId).title,
+        product: productOf(products, c.productId),
         productId: c.productId,
         quantityExpected: c.quantityExpected,
         quantityReceived: c.quantityReceived,

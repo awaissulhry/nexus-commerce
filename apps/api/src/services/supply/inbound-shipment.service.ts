@@ -16,6 +16,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
 import { PO_SECRET_OMIT } from './po-secrets.js'
+import { lineProducts, productOf } from './inbound-line-product.js'
 
 /** A query number: the fallback when absent or not a number (as the fulfillment routes read them). */
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -85,7 +86,7 @@ export async function listInboundShipments(q: Record<string, any>) {
       include: {
         items: true,
         warehouse: { select: { code: true, name: true } },
-        purchaseOrder: { select: { poNumber: true, supplierId: true } },
+        purchaseOrder: { select: { poNumber: true, supplierId: true, supplier: { select: { id: true, name: true } } } },
         workOrder: { select: { id: true, productId: true, quantity: true } },
         _count: { select: { attachments: true, discrepancies: true } },
       },
@@ -94,8 +95,10 @@ export async function listInboundShipments(q: Record<string, any>) {
       take: pageSize,
     }),
   ])
+  // Every line carries its product's title, variant and photo; the supplier comes with the PO.
+  const products = await lineProducts(items.flatMap((s) => s.items.map((i) => i.productId)))
   return {
-    items,
+    items: items.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, product: productOf(products, i.productId) })) })),
     total,
     page,
     pageSize,
@@ -133,8 +136,10 @@ export async function readInboundShipment(id: string) {
   const insuranceCents = shipment.insuranceCostCents ?? 0
   const totalCents = goodsCents + shippingCents + customsCents + dutiesCents + insuranceCents
 
+  const products = await lineProducts(shipment.items.map((i) => i.productId))
   return {
     ...shipment,
+    items: shipment.items.map((i) => ({ ...i, product: productOf(products, i.productId) })),
     landedCost: {
       currencyCode: shipment.currencyCode,
       exchangeRate: shipment.exchangeRate,
