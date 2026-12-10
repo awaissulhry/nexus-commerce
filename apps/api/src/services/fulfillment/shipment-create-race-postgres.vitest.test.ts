@@ -173,6 +173,42 @@ describe.skipIf(!serverUrl)(`Outbound K4 — one shipment create, one root per o
     expect(again.json()).toMatchObject({ code: 'SHIPMENT_EXISTS', shipmentId: root.id })
   })
 
+  it('🔴 a split while the order row is deleted and written again (an order purge, or the local stack\'s reseed) is refused, never a 500 FK error', async () => {
+    // Seen on the local stack (ov2_shipment_5, 2026-12-10): the split read the order inside its transaction, then the
+    // insert's foreign-key check waited on the row another transaction was deleting and failed with P2003
+    // Shipment_orderId_fkey once that transaction committed. The creator now reads the order under a row lock, so a
+    // delete either waits for the create or wins and the create is refused as ORDER_NOT_FOUND.
+    const oid = await anOrder('purge')
+    const made = await post('/fulfillment/shipments', { orderId: oid, carrierCode: 'MANUAL' })
+    expect(made.statusCode, made.body).toBe(200)
+    const root = made.json() as { id: string; items: Array<{ id: string }> }
+
+    const purger = await database.pool.connect()
+    try {
+      await purger.query('BEGIN')
+      await purger.query(`DELETE FROM "Order" WHERE id = $1`, [oid])
+      await purger.query(`INSERT INTO "Order" (id, "workspaceId", channel, "channelOrderId", marketplace, status, "totalPrice", "customerName", "customerEmail", "shippingAddress", "updatedAt")
+        VALUES ($1,$2,'EBAY',$3,'IT','PROCESSING',20,'Test Buyer','buyer@example.test','{"CountryCode":"IT"}'::jsonb,now())`, [oid, WS, `TEST-K4-purge-again-${oid.slice(0, 8)}`])
+      const split = post(`/fulfillment/shipments/${root.id}/split`, { items: [{ shipmentItemId: root.items[0].id, quantity: 1 }] })
+      // The split must be waiting on the deleted order row before the delete commits.
+      let waiting = 0
+      for (let i = 0; i < 200 && waiting === 0; i++) {
+        await new Promise((r) => setTimeout(r, 25))
+        waiting = (await q<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'`, [database.name]))[0].n
+      }
+      expect(waiting).toBeGreaterThan(0)
+      await purger.query('COMMIT')
+      const answer = await split
+      expect(answer.statusCode, answer.body).toBe(409)
+      expect(answer.body).toMatch(/Order not found/)
+    } finally {
+      await purger.query('ROLLBACK').catch(() => undefined)
+      purger.release()
+    }
+    // Nothing was written for the order that came back.
+    expect(await shipments(oid)).toEqual([])
+  })
+
   it('a cancelled order is refused (409 ORDER_CLOSED) by single and bulk create; after the shipment is cancelled a new one may be made', async () => {
     const closed = await anOrder('cancelled', 'CANCELLED')
     const single = await post('/fulfillment/shipments', { orderId: closed })
