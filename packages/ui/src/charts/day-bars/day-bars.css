@@ -1,0 +1,52 @@
+/*
+ * DS — DayBars (Outbound v2 analytics, board O29Analytics). One bar per day on the primary fill, the busiest at full
+ * height; the axis words under it; the line naming the day pointed at. The bars share the width: 90 days fit a phone.
+ */
+.nds-daybars {
+  min-width: 0;
+}
+.nds-daybars-track {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--nds-space-2);
+  height: 120px;
+  padding: var(--nds-space-8) 0 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+  min-width: 0;
+  overflow: hidden;
+}
+.nds-daybars-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: var(--nds-radius-xs) var(--nds-radius-xs) 0 0;
+  background: var(--nds-primary);
+  opacity: 0.85;
+}
+.nds-daybars-bar:hover,
+.nds-daybars-bar.is-on {
+  opacity: 1;
+}
+.nds-daybars-bar:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 1px;
+}
+@media (max-width: 719px) {
+  .nds-daybars-track {
+    gap: var(--nds-space-1);
+  }
+}
+.nds-daybars-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  margin-top: var(--nds-space-6);
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
+.nds-daybars-tip {
+  min-height: 20px;
+  margin-top: var(--nds-space-6);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
