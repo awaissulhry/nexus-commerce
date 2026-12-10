@@ -274,3 +274,54 @@ export function publicPlan(plan: MessagePlan) {
   const { internal: _internal, ...visible } = plan
   return visible
 }
+
+/**
+ * Outbound v2 (ov2/api-buyer-draft) — "Contact buyer" on the Outbound screens SAVES a draft; a person sends it later.
+ * The same preparation as a send (route, language, template, suppression, marketplace copy rules: a refusal is the
+ * same sentence), then one BuyerMessage row with status DRAFT (no sentByUserId: nobody sent it) and one AuditLog row
+ * 'buyer-message.draft' naming the person who saved it. Never sends: no e-mail, no marketplace call, no event.
+ */
+export async function saveBuyerMessageDraft(plan: MessagePlan, userId: string) {
+  const row = await prisma.$transaction(async (tx) => {
+    const draft = await tx.buyerMessage.create({
+      data: {
+        orderId: plan.order.id,
+        channel: plan.order.channel,
+        route: plan.route,
+        template: plan.template,
+        language: plan.language,
+        subject: plan.subject,
+        body: plan.body,
+        status: 'DRAFT',
+        sentByUserId: null,
+        via: 'app',
+      },
+      select: { id: true },
+    })
+    await tx.auditLog.create({
+      data: {
+        userId,
+        entityType: 'BuyerMessage',
+        entityId: draft.id,
+        action: 'buyer-message.draft',
+        after: { orderId: plan.order.id, channel: plan.order.channel, route: plan.route, template: plan.template, language: plan.language },
+      },
+    })
+    return draft
+  })
+  return { id: row.id, status: 'DRAFT' as const, ...publicPlan(plan) }
+}
+
+/** One order's buyer messages (drafts and sends), newest first; null when the order is not in this business. */
+export async function listBuyerMessages(orderId: string) {
+  const order = await prisma.order.findFirst({ where: { id: orderId, deletedAt: null }, select: { id: true } })
+  if (!order) return null
+  return prisma.buyerMessage.findMany({
+    where: { orderId },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: {
+      id: true, channel: true, route: true, template: true, language: true, subject: true, body: true, status: true,
+      error: true, sentByUserId: true, via: true, createdAt: true, sentAt: true,
+    },
+  })
+}

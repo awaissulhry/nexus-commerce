@@ -39,6 +39,7 @@ import fbaInboundV2Routes from "./routes/fba-inbound-v2.routes.js";
 import fbaSendRoutes from "./routes/fba-send.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
+import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
 import { customersRoutes } from "./routes/customers.routes.js";
 import { catalogSafeRoutes } from "./routes/catalog-safe.routes.js";
 import catalogOrganizeRoutes from "./routes/catalog-organize.routes.js";
@@ -629,6 +630,7 @@ app.register(fbaInboundV2Routes, { prefix: '/api' });
 app.register(fbaSendRoutes, { prefix: '/api' }); // Step 4 — Send to FBA from the Matrix: /api/fba/inbound/send-draft, /plans…, /shipments/:id/…
 app.register(sendcloudWebhookRoutes);
 app.register(ordersRoutes);
+app.register(orderBuyerMessagesRoutes, { prefix: '/api' }); // Outbound v2 — Contact buyer saves a DRAFT (never sends)
 app.register(customersRoutes);
 app.register(catalogSafeRoutes, { prefix: '/api/catalog' });
 app.register(healthRoutes, { prefix: '/api' });
