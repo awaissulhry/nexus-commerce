@@ -59,7 +59,8 @@ function isStale(at: Date | null | undefined, now = Date.now()): boolean {
   return !at || now - new Date(at).getTime() >= LABEL_ATTEMPT_STALE_MS
 }
 
-function inProgress(at: Date | null | undefined): LabelAttemptRefusal {
+/** 409 LABEL_IN_PROGRESS: a label purchase holds this shipment (also refuses a service change meanwhile). */
+export function inProgress(at: Date | null | undefined): LabelAttemptRefusal {
   return {
     error: 'A label is being bought for this shipment right now. Wait for it to finish, then reload.',
     code: 'LABEL_IN_PROGRESS',

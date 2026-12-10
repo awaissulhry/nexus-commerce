@@ -5,7 +5,9 @@
  *
  *   picked      POST /fulfillment/shipments/:id/print-label { source, carrier, serviceName, priceCents, currencyCode }:
  *               the server re-quotes; a higher price → 409 PRICE_CHANGED { now }, a service no longer offered →
- *               409 RATE_GONE; the carrier is never called then and no claim is left behind
+ *               409 RATE_GONE, a rate of another source than the parcel's carrier → 409 SOURCE_MISMATCH; the carrier
+ *               is never called then and no claim is left behind
+ *   service     PATCH /fulfillment/shipments/:id/service while a purchase holds the claim → 409 LABEL_IN_PROGRESS
  *   no body     the old behaviour (Sendcloud: the service map; Amazon: the cheapest)
  *   money moved the label was bought / voided at the carrier but the row changed meanwhile → 409
  *               LABEL_BOUGHT_STATE_CHANGED / VOIDED_STATE_CHANGED, never SHIPMENT_STATE ("nothing happened")
@@ -150,6 +152,10 @@ async function post(url: string, payload?: unknown, key?: string): Promise<{ sta
   })
   return { status: response.statusCode, body: response.body ? response.json() : null }
 }
+const patchService = async (id: string, payload: Record<string, unknown>) => {
+  const response = await app.inject({ method: 'PATCH', url: `/api/fulfillment/shipments/${id}/service`, payload })
+  return { status: response.statusCode, body: response.body ? response.json() : null } as { status: number; body: Json }
+}
 const buy = (id: string, payload?: unknown, key?: string) => post(`/fulfillment/shipments/${id}/print-label`, payload, key)
 const sendcloudPick = (overrides: Record<string, unknown> = {}) => ({ source: 'SENDCLOUD', carrier: 'gls', serviceName: 'Test Express', priceCents: 1250, currencyCode: 'EUR', ...overrides })
 const amazonPick = (overrides: Record<string, unknown> = {}) => ({ source: 'AMAZON_BUY_SHIPPING', carrier: 'DPD', serviceName: 'TEST GROUND', priceCents: 550, currencyCode: 'EUR', ...overrides })
@@ -231,9 +237,19 @@ describe('Buy label buys the picked rate at the price seen, or nothing', () => {
     expect(await read(id)).toMatchObject({ status: 'PACKED', labelAttemptId: null })
   })
 
-  it('a picked rate of another source than the parcel\'s carrier → RATE_GONE; a malformed pick → 400; nothing bought', async () => {
+  it('a picked rate of another source than the parcel\'s carrier → 409 SOURCE_MISMATCH (never RATE_GONE); a malformed pick → 400; nothing bought', async () => {
     const id = await shipment('SENDCLOUD')
-    expect((await buy(id, amazonPick())).body).toMatchObject({ code: 'RATE_GONE' })
+    const other = await buy(id, amazonPick())
+    expect(other.status).toBe(409)
+    expect(other.body).toMatchObject({ code: 'SOURCE_MISMATCH', carrier: 'SENDCLOUD', picked: 'AMAZON_BUY_SHIPPING' })
+    expect(other.body.error).not.toMatch(/not offered/)
+    expect(await read(id)).toMatchObject({ status: 'PACKED', labelAttemptId: null })
+    // The other way round too: an Amazon parcel, a Sendcloud pick.
+    const amz = await shipment('AMAZON_BUY_SHIPPING')
+    expect((await buy(amz, sendcloudPick())).body).toMatchObject({ code: 'SOURCE_MISMATCH', carrier: 'AMAZON_BUY_SHIPPING', picked: 'SENDCLOUD' })
+    expect(carrier.buys).toHaveLength(0)
+    // No claim was left: the service change (what the web does next) still saves.
+    expect((await patchService(id, { carrierCode: 'AMAZON_BUY_SHIPPING' })).status).toBe(200)
     const bad = await buy(id, sendcloudPick({ priceCents: 'cheap' }))
     expect(bad.status).toBe(400)
     expect(bad.body).toMatchObject({ code: 'RATE_INVALID' })
@@ -318,6 +334,33 @@ describe('Buy label buys the picked rate at the price seen, or nothing', () => {
     carrier.eligibility = [UPS, DPD]
     expect((await buy(amz, {})).status).toBe(200)
     expect(carrier.buys).toEqual([{ offerId: 'TEST-OFFER-DPD-1' }])
+  })
+})
+
+describe('the carrier and service never change under a label being bought (N1)', () => {
+  it('PATCH /service while a purchase holds the claim → 409 LABEL_IN_PROGRESS; carrier and service unchanged', async () => {
+    const id = await shipment('SENDCLOUD', { serviceName: 'Test Express', labelAttemptId: 'test-attempt-1', labelAttemptAt: new Date() })
+    const answer = await patchService(id, { carrierCode: 'AMAZON_BUY_SHIPPING', serviceName: 'TEST GROUND' })
+    expect(answer.status).toBe(409)
+    expect(answer.body).toMatchObject({ code: 'LABEL_IN_PROGRESS' })
+    expect(await read(id)).toMatchObject({ carrierCode: 'SENDCLOUD', serviceName: 'Test Express', labelAttemptId: 'test-attempt-1' })
+  })
+
+  it('a pick during a real Sendcloud purchase is refused; the label is recorded on the carrier that bought it', async () => {
+    const id = await shipment('SENDCLOUD')
+    let during: { status: number; body: Json } | null = null
+    carrier.during = async () => { during = await patchService(id, { carrierCode: 'AMAZON_BUY_SHIPPING', serviceName: 'TEST GROUND' }) }
+    const answer = await buy(id, sendcloudPick())
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(during).toMatchObject({ status: 409, body: { code: 'LABEL_IN_PROGRESS' } })
+    expect(await read(id)).toMatchObject({ status: 'LABEL_PRINTED', carrierCode: 'SENDCLOUD', serviceName: 'Test Express' })
+  })
+
+  it('no purchase running: the service change still saves', async () => {
+    const id = await shipment('SENDCLOUD')
+    const answer = await patchService(id, { carrierCode: 'AMAZON_BUY_SHIPPING', serviceName: 'TEST GROUND' })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(await read(id)).toMatchObject({ carrierCode: 'AMAZON_BUY_SHIPPING', serviceName: 'TEST GROUND' })
   })
 })
 

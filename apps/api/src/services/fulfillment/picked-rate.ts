@@ -3,8 +3,9 @@
  * or nothing. POST /fulfillment/shipments/:id/print-label takes the picked rate as an optional body
  * `{ source, carrier, serviceName, priceCents, currencyCode }`; the server quotes again and compares before any charge:
  *
- *   - the picked service is not offered now (or its source is not the parcel's carrier, or the quote could not be read)
- *     → 409 RATE_GONE, nothing bought;
+ *   - the picked service is not offered now (or the quote could not be read) → 409 RATE_GONE, nothing bought;
+ *   - its source is not where this parcel's label is bought (e.g. an Amazon rate picked and Buy pressed before the
+ *     service change landed) → 409 SOURCE_MISMATCH { carrier, picked }, nothing bought;
  *   - it costs more now, or in another currency → 409 PRICE_CHANGED { now }, nothing bought; a lower price buys.
  *
  * No body (or `{}`) keeps the old behaviour for the callers that send none (Claude's buy tool, the old list).
@@ -97,11 +98,24 @@ export function pickedRateRefusal(picked: PickedRate, now: QuotedRate | null): R
   return null
 }
 
-/** The picked rate's source is not where this parcel's labels are bought. */
-export function sourceRefusal(picked: PickedRate, carrierCode: string): RateGone | null {
-  return picked.source === carrierCode
-    ? null
-    : rateGone(picked, `The picked rate is bought with ${picked.source}, but this parcel's label is bought with ${carrierCode}. Nothing was bought: compare rates again.`)
+/** `carrier`: the parcel's carrierCode now; `picked`: the picked rate's source. */
+export interface SourceMismatch { error: string; code: 'SOURCE_MISMATCH'; carrier: string; picked: string }
+
+const SOURCE_NAMES: Record<string, string> = { SENDCLOUD: 'Sendcloud', AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', MANUAL: 'a manual label' }
+const sourceName = (code: string) => SOURCE_NAMES[code] ?? code
+
+/**
+ * The picked rate's source is not where this parcel's label is bought (yet): the rate may well be offered, so never
+ * RATE_GONE. Nothing is bought; the caller saves the service (PATCH /service) and presses Buy again.
+ */
+export function sourceRefusal(picked: PickedRate, carrierCode: string): SourceMismatch | null {
+  if (picked.source === carrierCode) return null
+  return {
+    error: `The picked rate is bought with ${sourceName(picked.source)}, but this parcel is still set to ${sourceName(carrierCode)}. Nothing was bought: wait until the rate is saved on the parcel, then buy again.`,
+    code: 'SOURCE_MISMATCH',
+    carrier: carrierCode,
+    picked: picked.source,
+  }
 }
 
 /** A label was bought (money moved) but the shipment changed meanwhile, so the label was not recorded on it. */
