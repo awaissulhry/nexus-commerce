@@ -146,6 +146,7 @@ import { LabelPreviewExample } from './labels/LabelPreviewExample'
 import { SignBlockExample } from './sign/SignBlockExample'
 import { GridRowVerbsExample } from './GridRowVerbsExample'
 import { FamilyFooterFrameExample } from './FamilyFooterFrameExample'
+import { OutboundGridPartsExample } from './OutboundGridPartsExample'
 import { SwitchColumnExample } from './SwitchColumnExample'
 import { ModeColumnExample } from './ModeColumnExample'
 import { BidPartsExample } from './BidPartsExample'
@@ -1120,6 +1121,7 @@ export function TokenCatalog() {
         <ChangeValueExample />
         <GridRowVerbsExample />
         <FamilyFooterFrameExample />
+        <OutboundGridPartsExample />
         <SwitchColumnExample />
         <ModeColumnExample />
         <BidPartsExample />

@@ -1445,6 +1445,8 @@
 .nds-grid-confirm-list li { color: var(--nds-text); }
 /* The unasked-for consequences are set apart, never mixed into the list above. */
 .nds-grid-confirm-aside { border-left: 2px solid var(--nds-warning); padding-left: 10px; }
+/* BulkResultModal list="all" (board O19b): the aside sits 12px under the tagged list. */
+.nds-grid-confirm-aside.spaced { margin-top: 12px; }
 .nds-grid-confirm-aside li { color: var(--nds-grid-muted-fg); }
 .nds-grid-confirm-warn { color: var(--nds-warning-text); }
 .nds-grid-confirm-error { color: var(--nds-danger-text); }

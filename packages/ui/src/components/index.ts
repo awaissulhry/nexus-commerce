@@ -70,7 +70,7 @@ export { CoverageSummary } from './CoverageSummary'
 export type { CoverageSummaryProps, CoverageChannel, CoverageState } from './CoverageSummary'
 
 // A product image in a cell, sized by the grid's density (GDS Phase 2 — lifted from grid-lens).
-export { Thumbnail, type ThumbnailProps } from './Thumbnail'
+export { Thumbnail, thumbnailBox, THUMBNAIL_LG_PX, type ThumbnailProps, type ThumbnailSize } from './Thumbnail'
 
 // TB — filed from the top-bar gap: `.nds-tbtn` had no owner, and the DS had no
 // "looks like a field, behaves like a button" control. See DS-GAPS.md.

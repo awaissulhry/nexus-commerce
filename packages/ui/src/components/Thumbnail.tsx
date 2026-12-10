@@ -42,22 +42,39 @@ export interface ThumbnailProps {
   onClick?: () => void
   /** Overrides the button's title / aria-label. */
   title?: string
+  /**
+   * `grid` (default): the grid density's size (32 / 40 / 56). `lg`: 48 px whatever the density — a phone card's order
+   * line (Outbound v2, KIT §T).
+   */
+  size?: ThumbnailSize
+}
+
+export type ThumbnailSize = 'grid' | 'lg'
+
+/** The empty-placeholder icon per density — scaled with the box it sits in. */
+const ICON_PX = { compact: 12, cozy: 14, spacious: 18 } as const
+
+/** The large thumb's box (px) and its placeholder icon. */
+export const THUMBNAIL_LG_PX = 48
+const LG_ICON_PX = 18
+
+/** The box (px) and the placeholder icon (px) for a size at a density. Pure: the tests read it. */
+export function thumbnailBox(size: ThumbnailSize, density: keyof typeof ICON_PX): { px: number; iconPx: number } {
+  if (size === 'lg') return { px: THUMBNAIL_LG_PX, iconPx: LG_ICON_PX }
+  return { px: gridDensity[density].thumb, iconPx: ICON_PX[density] }
 }
 
 const HOVER_DELAY_MS = 400
 const PREVIEW_SIZE_PX = 320
 
-/** The empty-placeholder icon per density — scaled with the box it sits in. */
-const ICON_PX = { compact: 12, cozy: 14, spacious: 18 } as const
 
 const sizedFor = (url: string, px: number): string => cdnSquare(url, px)
 
 const previewFor = (url: string): string => cdnFit(url, PREVIEW_SIZE_PX)
 
-function ThumbnailImpl({ src, photoCount = 0, alt = '', hoverPreview = true, onClick, title }: ThumbnailProps) {
+function ThumbnailImpl({ src, photoCount = 0, alt = '', hoverPreview = true, onClick, title, size = 'grid' }: ThumbnailProps) {
   const density = useGridDensity()
-  const px = gridDensity[density].thumb
-  const iconPx = ICON_PX[density]
+  const { px, iconPx } = thumbnailBox(size, density)
   const [imgFailed, setImgFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
