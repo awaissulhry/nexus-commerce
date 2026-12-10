@@ -12,8 +12,8 @@
  *            the header keeps what the page's row knew · O10c refusals as a banner (refusals.ts)
  *
  * Parcels (ov2/order-parcels): ParcelsTab.tsx; the footer's "Buy label · €x" uses its rates and purchase (useParcels),
- * "Enter tracking" opens Parcels and focuses the parcel's tracking number. The other tab bodies come in their own PRs:
- * ov2/order-overview, ov2/order-customs-activity.
+ * "Enter tracking" opens Parcels and focuses the parcel's tracking number. Overview (ov2/order-overview): OverviewTab.tsx.
+ * Customs and Activity (ov2/order-customs-activity): CustomsTab.tsx, ActivityTab.tsx.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, MoreHorizontal, Printer, RotateCw } from 'lucide-react'
@@ -34,6 +34,8 @@ import {
 import { refusalBanner, type RefusalBody } from './refusals'
 import { ParcelsTab, PriceChangedModal, useParcels, type Flash, type ParcelOrder } from './ParcelsTab'
 import { OverviewTab } from './OverviewTab'
+import { CustomsTab } from './CustomsTab'
+import { ActivityTab } from './ActivityTab'
 import type { OverviewOrder } from './overviewModel'
 import { moneyButtonHeld } from '../_ui/moneyButtonWords'
 import styles from './orderModal.module.css'
@@ -300,10 +302,11 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
       ) : tab === 'overview' && data && state ? (
         <OverviewTab order={data as unknown as OverviewOrder & { status: string }} channel={channelName ?? data.channel}
           state={{ word: state.word, tone: state.tone }} shipByTag={shipBy} run={run} busy={busy} onAddressChanged={parcelsCtl.forget} />
-      ) : (
-        // TODO(ov2/order-customs-activity): the Customs and Activity bodies.
-        <p className={styles.note}>This part of the order is being rebuilt. Open the order in Orders meanwhile.</p>
-      )}
+      ) : tab === 'customs' && data ? (
+        <CustomsTab order={data as ParcelOrder} />
+      ) : tab === 'activity' && data ? (
+        <ActivityTab order={data} channel={channelName ?? data.channel} run={run} busy={busy} />
+      ) : null}
     </>
   )
 

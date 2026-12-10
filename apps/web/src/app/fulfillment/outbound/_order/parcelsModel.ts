@@ -69,7 +69,8 @@ export type RatesRead = { state: 'reading' } | { state: 'read'; rates: Rate[] } 
 
 export const SOURCE_WORD: Record<string, string> = { AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', SENDCLOUD: 'Sendcloud', MANUAL: 'Manual carrier' }
 
-const STATUS: Record<string, [Tone, string]> = {
+/** A parcel status in words (and its tag tone): the Parcels cards and the Activity rows say the same. */
+export const STATUS: Record<string, [Tone, string]> = {
   DRAFT: ['neutral', 'Not packed'], READY_TO_PICK: ['neutral', 'Not packed'], PICKED: ['neutral', 'Picked'], PACKED: ['info', 'Packed'],
   ON_HOLD: ['warning', 'On hold'], LABEL_PRINTED: ['info', 'Label printed'], SHIPPED: ['success', 'Shipped'],
   IN_TRANSIT: ['success', 'In transit'], DELIVERED: ['success', 'Delivered'],
