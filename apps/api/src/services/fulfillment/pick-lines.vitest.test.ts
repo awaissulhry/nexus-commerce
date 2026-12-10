@@ -86,7 +86,7 @@ describe('pick list lines (B1 factoring) — same answer as before the move', ()
     ...body,
     warehouses: body.warehouses.map((w: any) => ({
       ...w,
-      shipments: w.shipments.map(({ marketplace: _m, fulfilment: _f, isBusinessOrder: _b, isPrime: _p, pickBatch: _pb, ...s }: any) => ({
+      shipments: w.shipments.map(({ marketplace: _m, fulfilment: _f, isBusinessOrder: _b, isPrime: _p, pickBatch: _pb, held: _h, heldReason: _hr, ...s }: any) => ({
         ...s,
         items: s.items.map(({ variant: _v, thumbnailUrl: _t, ...it }: any) => ({
           ...it,
@@ -111,7 +111,7 @@ describe('pick list lines (B1 factoring) — same answer as before the move', ()
     const body = (await get('/fulfillment/pick-list')).json()
     const [a, b] = body.warehouses
     const s1 = a.shipments[0]
-    expect(s1).toMatchObject({ marketplace: 'IT', fulfilment: 'Own warehouse', isBusinessOrder: false, isPrime: false, pickBatch: null })
+    expect(s1).toMatchObject({ marketplace: 'IT', fulfilment: 'Own warehouse', isBusinessOrder: false, isPrime: false, pickBatch: null, held: false, heldReason: null })
     expect(s1.items[0]).toMatchObject({ sku: 'TEST-JACKET', variant: 'Black · L', thumbnailUrl: 'https://img.example.test/jacket.jpg', location: { locationCode: 'A-SHELF-1', binCode: 'A-03-2' } })
     expect(s1.items[1]).toMatchObject({ sku: 'TEST-GLOVE', variant: null, thumbnailUrl: null, location: null })
     expect(b.shipments[0].pickBatch).toEqual({ id: 'test-batch-1', code: 'PL-TEST-1' })

@@ -258,4 +258,56 @@ describe('pick batches (Outbound B1)', () => {
     expect(Object.keys(body.counts)).toEqual(['OPEN', 'PICKING', 'PICKED', 'CANCELLED'])
     expect((await call('GET', '/fulfillment/pick-batches?status=DONE')).json().code).toBe('BAD_INPUT')
   })
+
+  // Outbound v2 (api-batch-reads)
+  it('pickers: the active members of this business by name; a member gone inactive is not listed; each listed one can be assigned', async () => {
+    await inside(async () => {
+      await c().userProfile.create({ data: { id: 'test-user-bruno', displayName: '  ', email: 'bruno@example.test' } })
+      await c().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: 'test-user-bruno', status: 'active' } })
+      await c().userProfile.create({ data: { id: 'test-user-gone', displayName: 'Gone Picker', email: 'gone@example.test' } })
+      await c().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: 'test-user-gone', status: 'suspended' } })
+    })
+    const res = await call('GET', '/fulfillment/pick-batches/pickers')
+    expect(res.statusCode, res.body).toBe(200)
+    const body = res.json()
+    expect(body.pickers).toEqual([
+      { userId: 'test-user-anna', name: 'Anna Picker' },
+      { userId: 'test-user-bruno', name: 'bruno@example.test' },
+    ])
+    expect(body.total).toBe(2)
+    const batch = (await create([await shipment()])).json().batch
+    for (const [i, p] of body.pickers.entries()) {
+      const r = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: i + 1, assignedToUserId: p.userId })
+      expect(r.json().batch).toMatchObject({ assignedToUserId: p.userId, assignedToName: p.name })
+    }
+    expect((await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 3, assignedToUserId: 'test-user-gone' })).json().code).toBe('UNKNOWN_PICKER')
+  })
+
+  it('notes: the PATCH saves them, an empty text clears them; a closed batch keeps its notes', async () => {
+    const batch = (await create([await shipment()])).json().batch
+    const set = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 1, notes: '  Fragile first  ' })
+    expect(set.json().batch).toMatchObject({ notes: 'Fragile first', version: 2 })
+    const cleared = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 2, notes: '' })
+    expect(cleared.json().batch).toMatchObject({ notes: null, version: 3 })
+    await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 3, notes: 'Last word' })
+    expect((await call('POST', `/fulfillment/pick-batches/${batch.id}/cancel`, { version: 4 })).statusCode).toBe(200)
+    const closed = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 5, notes: 'too late' })
+    expect(closed.statusCode).toBe(409)
+    expect((await call('GET', `/fulfillment/pick-batches/${batch.id}`)).json().batch.notes).toBe('Last word')
+  })
+
+  it('the batch orders read says held + heldReason per shipment (Mark picked skips it as HELD); others read held: false', async () => {
+    const a = await shipment()
+    const b = await shipment()
+    const batch = (await create([a, b])).json().batch
+    // A hold through the routes takes the shipment out of the batch (state table); a row held in place (an older writer)
+    // must still read as held, so the screen says it before Mark picked does.
+    await inside(() => c().shipment.update({ where: { id: b }, data: { heldAt: new Date(), heldReason: 'Address check' } }))
+    const detail = (await call('GET', `/fulfillment/pick-batches/${batch.id}`)).json()
+    const byId = Object.fromEntries(detail.orders.map((o: any) => [o.shipmentId, o]))
+    expect(byId[a]).toMatchObject({ held: false, heldReason: null })
+    expect(byId[b]).toMatchObject({ held: true, heldReason: 'Address check' })
+    const picked = (await call('POST', `/fulfillment/pick-batches/${batch.id}/picked`, { version: 1 })).json()
+    expect(picked.skipped).toEqual([{ shipmentId: b, status: 'DRAFT', reason: 'HELD' }])
+  })
 })

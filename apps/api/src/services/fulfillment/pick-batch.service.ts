@@ -116,6 +116,30 @@ async function resolvePicker(db: Tx, raw: unknown): Promise<{ assignedToUserId: 
   return { assignedToUserId: member.userId, assignedToName: member.user.displayName.trim() || member.user.email || member.userId }
 }
 
+/** The most pickers the picker read answers (a business has far fewer active members). */
+export const PICKERS_MAX = 500
+
+/**
+ * The people a batch can be given to: the active members of this business (the same rule resolvePicker checks), by
+ * name. `{ pickers: [{ userId, name }], total }`; `total` > the list length means the list was cut at PICKERS_MAX.
+ */
+export async function listPickers() {
+  const where = { workspaceId: workspaceIdForQuery(), status: 'active', user: { status: 'active' } } as const
+  const [members, total] = await Promise.all([
+    prisma.workspaceMembership.findMany({
+      where,
+      select: { userId: true, user: { select: { displayName: true, email: true } } },
+      take: PICKERS_MAX,
+      orderBy: { userId: 'asc' },
+    }),
+    prisma.workspaceMembership.count({ where }),
+  ])
+  const pickers = members
+    .map((m) => ({ userId: m.userId, name: m.user.displayName.trim() || m.user.email || m.userId }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId))
+  return { pickers, total }
+}
+
 /** Shipment and unit counts of these batches (one statement). */
 async function countsOf(db: Tx | typeof prisma, batchIds: string[]) {
   const out = new Map<string, { shipments: number; units: number }>()
