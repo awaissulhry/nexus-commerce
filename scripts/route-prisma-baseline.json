@@ -83,7 +83,7 @@
     "apps/api/src/routes/mfa.routes.ts": 10,
     "apps/api/src/routes/notifications.routes.ts": 5,
     "apps/api/src/routes/orders-reviews.routes.ts": 33,
-    "apps/api/src/routes/orders-routing.routes.ts": 2,
+    "apps/api/src/routes/orders-routing.routes.ts": 1,
     "apps/api/src/routes/orders.routes.ts": 81,
     "apps/api/src/routes/outbound-latency.routes.ts": 1,
     "apps/api/src/routes/outbound-queue.routes.ts": 11,
