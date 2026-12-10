@@ -79,7 +79,6 @@ export const PICK_TABS = [
 export type PickTab = (typeof PICK_TABS)[number]['id']
 /** The tabs that read the pick list (Batches reads pick batches). */
 export type ListTab = Exclude<PickTab, 'batches'>
-export const LIST_TABS: readonly ListTab[] = ['to-pick', 'picked']
 
 /** The API reads at most this many shipments (its own cap); more → the page says it shows the oldest ones. */
 export const PICK_LIMIT = 500

@@ -19,7 +19,7 @@ async function open(page: Page, query = '') {
 
 /** The To pick list answered: its rows, or the empty card. */
 async function toPickRows(page: Page): Promise<number> {
-  const rows = page.locator('.nds-gridcard .ag-center-cols-container .ag-row:not(.ag-full-width-row)')
+  const rows = page.getByRole('button', { name: /^(Show|Hide) the shipments for / })
   await expect(rows.first().or(page.getByText('Nothing to pick'))).toBeVisible()
   return rows.count()
 }
@@ -76,8 +76,8 @@ test.describe('Pick lists @outbound', () => {
 
     await box.fill('B-01-4')
     await expect(page).toHaveURL(/q=B-01-4/)
-    const row = page.locator('.nds-gridcard .ag-center-cols-container .ag-row').first()
-    await expect(row).toContainText('XAVIA-GLV-RED-S')
+    const row = page.getByRole('row').filter({ hasText: 'XAVIA-GLV-RED-S' }).first()
+    await expect(row).toBeVisible()
     await row.getByText('XAVIA Summer Gloves', { exact: false }).click()
     await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/^Ticked 1 of 1 row · \d+ shipments? complete$/)
     const mark = page.getByRole('button', { name: /^Mark (picked|\d+ shipments? picked)$/ })
@@ -141,7 +141,7 @@ test.describe('Pick lists @outbound', () => {
     await expect(page.getByText('New shipments show here once they are created in the ship queue.')).toBeVisible()
     await expect(tab(page, 'To pick').locator('.nds-tab-count')).toHaveText('0')
     await tab(page, 'Picked').click()
-    await expect(page.locator('.nds-gridcard .ag-row').first()).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: 'PL-0912' }).or(page.getByRole('button', { name: /^Show the shipments for / })).first()).toBeVisible()
     await expect(page.getByRole('button', { name: /^Mark all/ })).toHaveCount(0)
   })
 
