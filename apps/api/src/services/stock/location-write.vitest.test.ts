@@ -104,6 +104,29 @@ describe('Step 2 — switching a location on or off', () => {
     expect(stand.recascaded).toEqual([])
   })
 
+  it('creating a WAREHOUSE location makes its Warehouse row, linked, with the address and postcode; FBA makes none', async () => {
+    const { createStockLocation } = await import('./location-write.service.js')
+    const created = await inside(() => createStockLocation({
+      name: ' Bologna ', code: 'test-lw-bo', type: 'WAREHOUSE', servesMarketplaces: ['IT'],
+      address: { street: ' Via Roma 1 ', city: 'Bologna', postcode: '40121', country: 'it' },
+    }))
+    expect(created).toMatchObject({ code: 'TEST-LW-BO', name: 'Bologna', warehouseId: expect.any(String), address: { street: ' Via Roma 1 ', postcode: '40121' } })
+    const warehouse = await inside(() => db().warehouse.findUniqueOrThrow({ where: { id: created.warehouseId! } }))
+    expect(warehouse).toMatchObject({ code: 'TEST-LW-BO', name: 'Bologna', addressLine1: 'Via Roma 1', addressLine2: null, city: 'Bologna', postalCode: '40121', country: 'IT', isDefault: false, isActive: true, sharedFromLocationId: null })
+
+    const fba = await inside(() => createStockLocation({ name: 'FBA two', code: 'TEST-LW-FBA', type: 'AMAZON_FBA', servesMarketplaces: [] }))
+    expect(fba.warehouseId).toBeNull()
+    expect(await inside(() => db().warehouse.count({ where: { code: 'TEST-LW-FBA' } }))).toBe(0)
+  })
+
+  it('a warehouse code already taken is refused (409) and no location is made', async () => {
+    const { createStockLocation } = await import('./location-write.service.js')
+    await inside(() => db().warehouse.create({ data: { code: 'TEST-LW-TAKEN', name: 'Orphan warehouse' } }))
+    await expect(inside(() => createStockLocation({ name: 'Taken', code: 'TEST-LW-TAKEN', type: 'WAREHOUSE', servesMarketplaces: [] })))
+      .rejects.toMatchObject({ status: 409, code: 'WAREHOUSE_CODE_TAKEN', message: 'Warehouse code TEST-LW-TAKEN already exists' })
+    expect(await inside(() => db().stockLocation.count({ where: { code: 'TEST-LW-TAKEN' } }))).toBe(0)
+  })
+
   it('the built-in refusals are unchanged', async () => {
     const { deactivateStockLocation, updateStockLocation } = await import('./location-write.service.js')
     await expect(inside(() => updateStockLocation(ids.main, { isActive: false }))).rejects.toMatchObject({ status: 409, message: 'Choose another default warehouse before deactivating this location.' })

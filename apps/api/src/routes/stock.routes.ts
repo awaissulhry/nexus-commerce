@@ -78,8 +78,10 @@ import {
   updateBin,
   deactivateBin,
   listBinsForLocation,
+  listBinUnitsForProduct,
   moveStockBetweenBins,
 } from '../services/bin.service.js'
+import { updateWarehouse } from '../services/warehouse.service.js'
 import * as shopifyLocations from '../services/shopify-locations.service.js'
 import {
   createMCFShipment,
@@ -823,7 +825,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       type: 'WAREHOUSE' | 'AMAZON_FBA'
       servesMarketplaces: string[]
       isActive?: boolean
-      address?: { street?: string; city?: string; country?: string }
+      // A WAREHOUSE also makes its Warehouse row with this address (location-write.service).
+      address?: { street?: string; street2?: string; city?: string; postcode?: string; country?: string }
     }
   }>('/stock/locations', async (request, reply) => {
     try {
@@ -844,7 +847,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       name?: string
       servesMarketplaces?: string[]
       isActive?: boolean
-      address?: { street?: string; city?: string; country?: string } | null
+      address?: { street?: string; street2?: string; city?: string; postcode?: string; country?: string } | null
     }
   }>('/stock/locations/:id', async (request, reply) => {
     try {
@@ -854,6 +857,32 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     } catch (error: any) {
       if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
       fastify.log.error({ err: error }, '[PATCH /stock/locations/:id] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // ── PATCH /api/stock/warehouses/:id ──────────────────────────────
+  // Settings › Locations › Edit warehouse: name, address, postcode, city, country, default (exactly one default, in
+  // one transaction — warehouse.service). The carrier fields stay on PATCH /fulfillment/warehouses/:id.
+  fastify.patch<{
+    Params: { id: string }
+    Body: {
+      name?: string
+      addressLine1?: string | null
+      addressLine2?: string | null
+      postalCode?: string | null
+      postcode?: string | null
+      city?: string | null
+      country?: string
+      isDefault?: boolean
+    }
+  }>('/stock/warehouses/:id', async (request, reply) => {
+    try {
+      const warehouse = await updateWarehouse(request.params.id, request.body ?? {})
+      return reply.send({ warehouse })
+    } catch (error: any) {
+      if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
+      fastify.log.error({ err: error }, '[PATCH /stock/warehouses/:id] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
@@ -1809,6 +1838,21 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     },
   )
 
+  // The Move picker: one product's units in each active bin of a location (only bins that hold some).
+  fastify.get<{ Querystring: { productId?: string; locationId?: string; variationId?: string } }>(
+    '/stock/bins/by-product',
+    async (request, reply) => {
+      try {
+        const { productId, locationId, variationId } = request.query
+        return { items: await listBinUnitsForProduct({ productId, locationId, variationId: variationId || null }) }
+      } catch (error: any) {
+        if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
+        fastify.log.error({ err: error }, '[stock/bins/by-product] failed')
+        return reply.code(500).send({ error: error?.message ?? String(error) })
+      }
+    },
+  )
+
   fastify.post<{ Body: { locationId: string; code: string; name?: string | null; zone?: string | null; binType?: string | null; capacity?: number | null } }>(
     '/stock/bins',
     async (request, reply) => {
@@ -1823,7 +1867,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     },
   )
 
-  fastify.patch<{ Params: { id: string }; Body: { name?: string | null; zone?: string | null; binType?: string | null; capacity?: number | null } }>(
+  fastify.patch<{ Params: { id: string }; Body: { name?: string | null; zone?: string | null; binType?: string | null; capacity?: number | null; isActive?: boolean } }>(
     '/stock/bins/:id',
     async (request, reply) => {
       try {

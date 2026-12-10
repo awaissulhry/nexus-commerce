@@ -24,6 +24,7 @@ import { recordApiCall } from '../outbound-api-call-log.service.js'
 import { resolveConnection } from '../connection-resolver.service.js'
 import { channelCarrierName, resolveTrackingCarrierKey, type ChannelCarrier } from '@nexus/shared/tracking-carriers'
 import { shipmentChannelCarrier } from '../fulfillment/tracking-carrier.js'
+import { ParcelLinesError, metaId, parcelLines } from '../fulfillment/parcel-lines.js'
 
 // ── Public types ──────────────────────────────────────────────────────
 export interface ShippingFulfillmentInput {
@@ -200,20 +201,26 @@ export async function buildFulfillmentInputForShipment(
     include: {
       order: {
         include: {
-          items: { select: { sku: true, quantity: true, ebayMetadata: true } },
+          items: { select: { id: true, sku: true, quantity: true, externalLineItemId: true, ebayMetadata: true } },
         },
       },
+      items: { select: { orderItemId: true, quantity: true } },
     },
   })
   if (!shipment?.order || shipment.order.channel !== 'EBAY') return null
   if (!shipment.trackingNumber || !shipment.shippedAt) return null
 
-  const lineItems = shipment.order.items
+  // Part shipments — a parcel that is not the whole order sends only its own lines at the parcel's quantity (one
+  // fulfillment per package); a whole parcel sends every line at full quantity, as before.
+  const parcel = parcelLines(shipment.order.items, shipment.items)
+  if (!parcel.whole && parcel.unmapped > 0) throw new ParcelLinesError('Nothing was sent: a line of this parcel names no line of the eBay order.')
+  const lineItems = parcel.lines
     .map((it) => ({
-      lineItemId: (it.ebayMetadata as any)?.lineItemId as string | undefined,
+      lineItemId: (metaId(it.ebayMetadata, 'lineItemId') ?? (parcel.whole ? undefined : it.externalLineItemId)) as string | undefined,
       quantity: it.quantity,
     }))
     .filter((it): it is { lineItemId: string; quantity: number } => !!it.lineItemId)
+  if (!parcel.whole && lineItems.length !== parcel.lines.length) throw new ParcelLinesError('Nothing was sent: a line of this parcel has no eBay line item id.')
 
   // 🔴 This read was BROKEN from 2026-05-07 to 2026-08-19. It filtered on
   // `channel`, which is not a column on ChannelConnection — the column is

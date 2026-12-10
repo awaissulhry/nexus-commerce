@@ -12,6 +12,7 @@
  *   Above the grid (scrolls away)  the carrier onboarding banner, the tabs, the ship-by tiles (filters), the filter bar
  *   Grid (GridCard, autoHeight)    one API page at a time; real multi-select; the bulk bar: Create shipments · Hold
  *                                  (held: it works through a shipment) · Release · Snooze until… · Wake · Clear;
+ *                                  Waiting for stock adds Ship what we have (part shipment: the rest waits on hold);
  *                                  Export CSV at the right; the row's own action; a row (or Enter) opens the order
  *   Footer                         the pager, and ONE info icon with the keys
  *
@@ -20,7 +21,7 @@
  * in a toast. The order still opens in the legacy drawer (`?drawer=`) until U3 brings the order modal.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, BellOff, BellRing, Download, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
+import { AlertTriangle, BellOff, BellRing, Download, PackageCheck, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Menu, MetricStrip, Modal, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
@@ -45,7 +46,7 @@ import {
 } from '../_lib/outboundParams'
 import { shipQueueColumns, type RowVerbs } from './queueColumns'
 import {
-  CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords,
+  CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
   type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
@@ -281,6 +282,35 @@ function ShipQueue() {
     })
   }, [rows, confirm, withBusy, toast, clearSelection, load])
 
+  // Part shipments — "Ship what we have" (Waiting for stock): one call per ticked order; the confirm names every short
+  // line (need, have, what ships now, what stays on the order in a held parcel).
+  const shipWhatWeHave = useCallback(async (ids: string[]) => {
+    const picked = rows.filter((r) => ids.includes(r.id) && r.stockState === 'SHORT')
+    if (picked.length === 0) return
+    const words = partShipConfirm(picked)
+    const ok = await confirm.ask({ level: 'confirm', ...words })
+    if (!ok) return
+    const pickedIds = picked.map((r) => r.id)
+    await withBusy(pickedIds, async () => {
+      let done = 0
+      let firstError: string | null = null
+      for (const id of pickedIds) {
+        try {
+          const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/orders/${encodeURIComponent(id)}/ship-what-we-have`, { method: 'POST' })
+          if (res.ok) done++
+          else firstError ??= `${labelOf(id)}: ${await readError(res)}`
+        } catch (e) {
+          firstError ??= `${labelOf(id)}: ${e instanceof Error ? e.message : 'Nexus could not do this.'}`
+        }
+      }
+      const result = partShipResultWords(done, pickedIds.length, firstError)
+      toast(result.words, result.tone)
+      if (done > 0) emitInvalidation({ type: 'shipment.created', meta: { count: done } })
+      clearSelection()
+      void load()
+    })
+  }, [rows, confirm, withBusy, labelOf, toast, clearSelection, load])
+
   const runVerb = useCallback(async (verb: QueueVerb, ids: string[], choice?: SnoozeChoice) => {
     if (ids.length === 0) return
     const until = verb === 'snooze' && choice ? snoozeUntil(choice, new Date()).toISOString() : undefined
@@ -395,6 +425,11 @@ function ShipQueue() {
       {actions.create && (
         <Button size="sm" variant="primary" onClick={() => void createShipments(ids)} heldReason={held}>
           <PackagePlus size={13} aria-hidden /> <SelectionLabel>Create shipments</SelectionLabel>
+        </Button>
+      )}
+      {actions.partShip && (
+        <Button size="sm" onClick={() => void shipWhatWeHave(ids)} heldReason={held ?? (selected.some((r) => r.stockState === 'SHORT') ? undefined : 'No ticked order is short of stock')}>
+          <PackageCheck size={13} aria-hidden /> <SelectionLabel>Ship what we have</SelectionLabel>
         </Button>
       )}
       {actions.release ? (

@@ -27,6 +27,7 @@
 import prisma from '../../db.js'
 import { channelCarrierName, resolveTrackingCarrierKey, type ChannelCarrier } from '@nexus/shared/tracking-carriers'
 import { shipmentChannelCarrier } from '../fulfillment/tracking-carrier.js'
+import { ParcelLinesError, metaId, parcelLines } from '../fulfillment/parcel-lines.js'
 
 // ── Public types ──────────────────────────────────────────────────────
 export interface ShippingConfirmationInput {
@@ -215,11 +216,26 @@ export async function buildConfirmationInputForShipment(
 ): Promise<ShippingConfirmationInput | null> {
   const shipment = await prisma.shipment.findUnique({
     where: { id: shipmentId },
-    include: { order: { select: { channelOrderId: true, channel: true } } },
+    include: {
+      order: { select: { channelOrderId: true, channel: true, items: { select: { id: true, quantity: true, externalLineItemId: true, amazonMetadata: true } } } },
+      items: { select: { orderItemId: true, quantity: true } },
+    },
   })
   if (!shipment || !shipment.order) return null
   if (shipment.order.channel !== 'AMAZON') return null
   if (!shipment.trackingNumber || !shipment.shippedAt) return null
+  // Part shipments — a parcel that is not the whole order confirms only its own lines (<Item> AmazonOrderItemCode +
+  // Quantity); a whole parcel stays an item-less feed, as before.
+  const parcel = parcelLines(shipment.order.items, shipment.items)
+  let items: ShippingConfirmationInput['items']
+  if (!parcel.whole) {
+    if (parcel.unmapped > 0) throw new ParcelLinesError('Nothing was sent: a line of this parcel names no line of the Amazon order.')
+    items = parcel.lines.map((line) => {
+      const amazonOrderItemId = metaId(line.amazonMetadata, 'OrderItemId', 'orderItemId') ?? line.externalLineItemId
+      if (!amazonOrderItemId) throw new ParcelLinesError('Nothing was sent: a line of this parcel has no Amazon order item id.')
+      return { amazonOrderItemId, quantity: line.quantity }
+    })
+  }
   return {
     amazonOrderId: shipment.order.channelOrderId,
     carrierCode: shipment.carrierCode,
@@ -227,6 +243,7 @@ export async function buildConfirmationInputForShipment(
     trackingNumber: shipment.trackingNumber,
     shippedAt: shipment.shippedAt,
     shippingMethod: shipment.serviceName ?? null,
+    ...(items ? { items } : {}),
   }
 }
 

@@ -171,6 +171,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
     "city": "Testville",
     "countryCode": "IT"
   },
+  "shippingAddressOverride": null,
   "codiceFiscale": null,
   "partitaIva": null,
   "fiscalKind": null,
@@ -475,6 +476,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
     "city": "Testville",
     "countryCode": "IT"
   },
+  "shippingAddressOverride": null,
   "codiceFiscale": null,
   "partitaIva": null,
   "fiscalKind": null,
@@ -589,6 +591,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
     "city": "Testville",
     "countryCode": "IT"
   },
+  "shippingAddressOverride": null,
   "codiceFiscale": null,
   "partitaIva": null,
   "fiscalKind": null,

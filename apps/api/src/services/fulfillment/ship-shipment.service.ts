@@ -20,7 +20,10 @@
  * reported as `untaken` and left to the shortfall path. Flag off: no stock is touched; the channel's shipped read
  * takes it as before.
  *
- * D2 — Order.status is NOT written (the channel owns it; a local SHIPPED would be flipped back by the next poll).
+ * D2 — Order.status is NOT written for an order of one parcel (the channel owns it; a local SHIPPED would be flipped
+ * back by the next poll). Part shipments (PR A, Owner 2026-12-10): an order of SEVERAL live parcels (a part shipment or
+ * a split) is moved by Nexus — PARTIALLY_SHIPPED when a parcel leaves and another has not, SHIPPED when the last one
+ * leaves — only forward (PENDING / PROCESSING → PARTIALLY_SHIPPED → SHIPPED), never over a closed status.
  * Order.shippedAt is still set on the first shipment that leaves (the SLA milestone), as before; the transaction whose
  * set-once write changed it also writes `order.shipped` to the outbox (Outbound T7: once per order).
  */
@@ -72,6 +75,26 @@ async function leftUnitsInTx(tx: any, orderId: string): Promise<Map<string, numb
     if (item.quantity > 0) units.set(item.productId, (units.get(item.productId) ?? 0) + item.quantity)
   }
   return units
+}
+
+/** The statuses Nexus moves an order of several parcels from (never back, never over a closed one). */
+const PARTIAL_FROM = ['PENDING', 'PROCESSING']
+const SHIPPED_FROM = ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED']
+
+/**
+ * Part shipments — after a parcel left (in the ship transaction, the order's row locked): with several live parcels
+ * (not cancelled, not deleted), PARTIALLY_SHIPPED while one has not left, SHIPPED once all have. One parcel: nothing
+ * (D2). Returns the status written, or null.
+ */
+export async function partShipmentStatusInTx(tx: any, orderId: string): Promise<'PARTIALLY_SHIPPED' | 'SHIPPED' | null> {
+  const parcels = await tx.shipment.findMany({ where: { orderId, deletedAt: null, status: { not: 'CANCELLED' } }, select: { status: true } }) as Array<{ status: string }>
+  if (parcels.length < 2) return null
+  const anyLeft = parcels.some((p) => LEFT.includes(p.status))
+  if (!anyLeft) return null
+  const all = parcels.every((p) => LEFT.includes(p.status))
+  const status = all ? 'SHIPPED' : 'PARTIALLY_SHIPPED'
+  const moved = await tx.order.updateMany({ where: { id: orderId, status: { in: all ? SHIPPED_FROM : PARTIAL_FROM } }, data: { status } })
+  return moved.count > 0 ? status : null
 }
 
 /** States a shipment without a paid label may be marked shipped from (a MANUAL carrier buys none). */
@@ -156,6 +179,7 @@ export async function shipShipmentInTx(tx: any, input: ShipInput): Promise<Done>
         shipmentIds,
       })
     }
+    await partShipmentStatusInTx(tx, shipment.orderId)
     if (shipTakesStock()) {
       const left = await leftUnitsInTx(tx, shipment.orderId)
       const products = [...left.keys()].sort()

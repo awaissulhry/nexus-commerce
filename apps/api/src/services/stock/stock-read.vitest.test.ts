@@ -113,14 +113,28 @@ describe('08 S3 — the stock read routes answer as before', () => {
     expect((await get('/api/stock?page=2&pageSize=3')).body).toMatchObject({ total: 4, page: 2, pageSize: 3, totalPages: 2, items: [{ quantity: 8 }] })
   })
 
-  it('GET /api/stock/locations: every location with its totals', async () => {
+  it('GET /api/stock/locations: every location with its totals and the channels and markets it feeds', async () => {
+    // Only for this read (the rows' routes stay empty for the other tests): a channel, a market on any channel, one
+    // channel's market (eBay's own market id), a whole channel written 'CHANNEL:*', a duplicate and a malformed token.
+    await inside(() => database.client.stockLocation.update({ where: { id: ids.second }, data: { syncRoutes: ['shopify', 'DE', 'EBAY:EBAY_IT', 'AMAZON:*', 'de', 'A:B:C'] } }))
     const { status, body } = await get('/api/stock/locations')
+    await inside(() => database.client.stockLocation.update({ where: { id: ids.second }, data: { syncRoutes: [] } }))
     expect(status).toBe(200)
     expect(body).toEqual({
       locations: [
-        { id: ids.fba, code: 'TEST-FBA', name: 'Amazon FBA', type: 'AMAZON_FBA', isActive: true, servesMarketplaces: [], warehouseId: null, skuCount: 1, totalQuantity: 5, totalReserved: 0, totalAvailable: 5 },
-        { id: ids.main, code: 'TEST-MAIN', name: 'Main warehouse', type: 'WAREHOUSE', isActive: true, servesMarketplaces: ['IT'], warehouseId: null, skuCount: 2, totalQuantity: 8, totalReserved: 1, totalAvailable: 7 },
-        { id: ids.second, code: 'TEST-SECOND', name: 'Second warehouse', type: 'WAREHOUSE', isActive: true, servesMarketplaces: [], warehouseId: null, skuCount: 1, totalQuantity: 2, totalReserved: 0, totalAvailable: 2 },
+        { id: ids.fba, code: 'TEST-FBA', name: 'Amazon FBA', type: 'AMAZON_FBA', isActive: true, servesMarketplaces: [], syncRoutes: [], feedsEveryMarket: true, warehouseId: null, skuCount: 1, totalQuantity: 5, totalReserved: 0, totalAvailable: 5 },
+        { id: ids.main, code: 'TEST-MAIN', name: 'Main warehouse', type: 'WAREHOUSE', isActive: true, servesMarketplaces: ['IT'], syncRoutes: [], feedsEveryMarket: true, warehouseId: null, skuCount: 2, totalQuantity: 8, totalReserved: 1, totalAvailable: 7 },
+        {
+          id: ids.second, code: 'TEST-SECOND', name: 'Second warehouse', type: 'WAREHOUSE', isActive: true, servesMarketplaces: [],
+          syncRoutes: [
+            { channel: 'SHOPIFY', marketplace: null },
+            { channel: null, marketplace: 'DE' },
+            { channel: 'EBAY', marketplace: 'IT' },
+            { channel: 'AMAZON', marketplace: null },
+          ],
+          feedsEveryMarket: false,
+          warehouseId: null, skuCount: 1, totalQuantity: 2, totalReserved: 0, totalAvailable: 2,
+        },
       ],
     })
   })

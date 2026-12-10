@@ -90,14 +90,44 @@ export async function cancelShopifyOrder(input: { accountId: string; channelOrde
   return { jobId: result.orderCancel.job?.id ?? null }
 }
 
-const FULFILLMENT_ORDERS = `query NexusFulfillmentOrders($id: ID!) { order(id: $id) { id fulfillmentOrders(first: 20) { nodes { id status supportedActions { action } } } fulfillments(first: 50) { id trackingInfo(first: 10) { number } } } }`
+const FULFILLMENT_ORDERS = `query NexusFulfillmentOrders($id: ID!) { order(id: $id) { id fulfillmentOrders(first: 20) { nodes { id status supportedActions { action } lineItems(first: 100) { nodes { id remainingQuantity lineItem { id } } } } } fulfillments(first: 50) { id trackingInfo(first: 10) { number } } } }`
+
+/** The numeric id of a Shopify gid (`gid://shopify/LineItem/123` → `123`); a plain id unchanged. */
+const shopifyNumericId = (id: unknown) => String(id ?? '').split('/').pop() ?? ''
+
+/**
+ * Part shipments — the fulfillment-order line items for a parcel's lines (Shopify order line item id + quantity),
+ * taken from the open fulfillment orders' remaining quantities. Refused when a line has no units left to fulfil.
+ */
+function parcelFulfillmentLines(open: any[], lines: Array<{ lineItemId: string; quantity: number }>) {
+  const byFo = new Map<string, Array<{ id: string; quantity: number }>>()
+  for (const line of lines) {
+    let left = line.quantity
+    for (const fo of open) {
+      for (const foLine of fo.lineItems?.nodes ?? []) {
+        if (left <= 0) break
+        if (shopifyNumericId(foLine.lineItem?.id) !== shopifyNumericId(line.lineItemId)) continue
+        const take = Math.min(left, Number(foLine.remainingQuantity ?? 0))
+        if (!(take > 0)) continue
+        byFo.set(fo.id, [...(byFo.get(fo.id) ?? []), { id: foLine.id, quantity: take }])
+        left -= take
+      }
+    }
+    if (left > 0) throw new Error(`This Shopify order has ${line.quantity - left} of ${line.quantity} units of line ${shopifyNumericId(line.lineItemId)} left to fulfil, and its fulfilments do not carry this tracking number. Nothing was sent.`)
+  }
+  return [...byFo].map(([fulfillmentOrderId, fulfillmentOrderLineItems]) => ({ fulfillmentOrderId, fulfillmentOrderLineItems }))
+}
 
 /**
  * Mark the order shipped with its tracking: one fulfilment for every fulfilment order Shopify can still
  * fulfil. A retry after a lost answer finds the tracking number already on the order and reports it,
  * instead of failing or fulfilling twice.
+ *
+ * Part shipments — `lines` (Shopify order line item id + quantity): only those units are fulfilled, so a parcel of a
+ * part shipment confirms its own lines and the next parcel still finds its own lines open. Absent: the whole order, as
+ * before.
  */
-export async function fulfilShopifyOrder(input: { accountId: string; channelOrderId: string; tracking: { number: string; company?: string | null; url?: string | null } }): Promise<{ fulfillmentId: string | null; alreadyThere: boolean }> {
+export async function fulfilShopifyOrder(input: { accountId: string; channelOrderId: string; tracking: { number: string; company?: string | null; url?: string | null }; lines?: Array<{ lineItemId: string; quantity: number }> }): Promise<{ fulfillmentId: string | null; alreadyThere: boolean }> {
   const { graphql } = await shopifyAdmin(input.accountId)
   const order = (await graphql(FULFILLMENT_ORDERS, { id: shopifyOrderGid(input.channelOrderId) })).order
   if (!order) throw new Error('Shopify does not know this order on the connected account. Nothing was sent.')
@@ -105,11 +135,14 @@ export async function fulfilShopifyOrder(input: { accountId: string; channelOrde
   if (existing) return { fulfillmentId: existing.id, alreadyThere: true }
   const open = (order.fulfillmentOrders?.nodes ?? []).filter((fo: any) => (fo.supportedActions ?? []).some((a: any) => a.action === 'CREATE_FULFILLMENT'))
   if (!open.length) throw new Error('This Shopify order has nothing left to fulfil, and its fulfilments do not carry this tracking number.')
+  const lineItemsByFulfillmentOrder = input.lines?.length
+    ? parcelFulfillmentLines(open, input.lines)
+    : open.map((fo: any) => ({ fulfillmentOrderId: fo.id }))
   const trackingInfo: Record<string, string> = { number: input.tracking.number }
   if (input.tracking.company) trackingInfo.company = input.tracking.company
   if (input.tracking.url) trackingInfo.url = input.tracking.url
   const result = checked((await graphql(`mutation NexusFulfillmentCreate($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { fulfillment { id status trackingInfo(first: 10) { number company url } } userErrors { field message } } }`, {
-    fulfillment: { notifyCustomer: true, trackingInfo, lineItemsByFulfillmentOrder: open.map((fo: any) => ({ fulfillmentOrderId: fo.id })) },
+    fulfillment: { notifyCustomer: true, trackingInfo, lineItemsByFulfillmentOrder },
   })).fulfillmentCreate, 'Shopify fulfilment')
   return { fulfillmentId: result.fulfillment?.id ?? null, alreadyThere: false }
 }
