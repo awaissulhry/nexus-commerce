@@ -9,7 +9,7 @@
  *   orderMenu(o)              the More menu: Hold · Release · Mark delivered · Cancel (held once a parcel shipped)
  *   orderTabs(o)              Overview · Parcels (n) · Customs · Activity (n); no counts while reading (O10a)
  */
-import { channelWords } from '../_lib/outboundWords'
+import { channelWords, type FulfilmentInput } from '../_lib/outboundWords'
 import { moneyWords } from '../_queue/queueModel'
 
 export interface OrderShipment {
@@ -35,7 +35,7 @@ export interface OutboundOrder {
   cancelledAt: string | null
   isPrime: boolean | null
   isBusinessOrder?: boolean | null
-  fulfilment?: string | null
+  fulfilment?: FulfilmentInput | null
   totalPrice: number
   currencyCode: string | null
   items: ReadonlyArray<{ quantity: number }>
