@@ -248,6 +248,14 @@ import { assertRequestPermission, requestUserId } from '../lib/auth/request-perm
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 
+/**
+ * Who did an Inbound action: always the signed-in user, never a name the caller sends in the body.
+ * Without a session (coarse API key) it is undefined and the service uses its own system label.
+ */
+function sessionActor(request: { authUser?: { id?: string } | null }): string | undefined {
+  return request.authUser?.id || undefined
+}
+
 // ─────────────────────────────────────────────────────────────────────
 // FULFILLMENT B.3–B.9 — full domain API surface
 //
@@ -3565,8 +3573,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const updated = await inboundReceiveItems({
         shipmentId: id,
         items,
-        actor: body.actor ?? 'inbound-receive',
-        receivedById: body.receivedById,
+        actor: sessionActor(request),
+        receivedById: sessionActor(request),
       })
       publishInboundEvent({ type: 'inbound.received', shipmentId: id, ts: Date.now() })
       return updated
@@ -3596,7 +3604,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const updated = await inboundTransitionStatus({
         shipmentId: id,
         newStatus: body.status as any,
-        actor: body.actor,
+        actor: sessionActor(request),
       })
       return updated
     } catch (error: any) {
@@ -3623,7 +3631,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         shipmentId: id,
         itemId,
         reason: body.reason?.trim() || undefined,
-        actor: body.actor?.trim() || undefined,
+        actor: sessionActor(request),
         from: body.from,
         quantity: body.quantity,
         expectedQuantity: body.expectedQuantity,
@@ -3654,7 +3662,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         from: body.from,
         expectedQuantity: body.expectedQuantity,
         idempotencyKey: body.idempotencyKey,
-        actor: body.actor,
+        actor: sessionActor(request),
       })
       return { ok: true, ...result }
     } catch (error: any) {
@@ -3788,7 +3796,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         discrepancyId: did,
         status: body.status as any,
         resolutionNotes: body.resolutionNotes,
-        actor: body.actor,
+        actor: sessionActor(request),
       })
       return updated
     } catch (error: any) {
