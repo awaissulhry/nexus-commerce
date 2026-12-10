@@ -946,6 +946,8 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
         let holdReason: string | null = null
         if (!body.carrierCode) {
           const { applyShippingRules } = await import('../shipping-rules/applier.js')
+          const { loadRuleWeightAndHazmat } = await import('../shipping-rules/order-facts.js')
+          const facts = await loadRuleWeightAndHazmat(prisma, order.items)
           const dest = (order.shippingAddress as any)?.country
             ?? (order.shippingAddress as any)?.CountryCode
             ?? null
@@ -953,11 +955,11 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
             channel: order.channel,
             marketplace: order.marketplace,
             destinationCountry: typeof dest === 'string' ? dest : null,
-            weightGrams: null, // unknown until pack station
+            weightGrams: facts.weightGrams,
             orderTotalCents: Math.round(Number(order.totalPrice) * 100),
             itemCount: order.items.length,
             isPrime: order.isPrime ?? null,
-            hasHazmat: false,
+            hasHazmat: facts.hasHazmat,
             skus: order.items.map((it) => it.sku),
           })
           if (applied?.actions.preferCarrierCode) {

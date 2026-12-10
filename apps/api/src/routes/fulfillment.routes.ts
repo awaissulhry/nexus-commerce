@@ -2635,20 +2635,22 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (body.orderId) {
         const o = await prisma.order.findUnique({
           where: { id: body.orderId },
-          include: { items: { select: { sku: true } } },
+          include: { items: { select: { sku: true, productId: true, quantity: true } } },
         })
         if (!o) return reply.code(404).send({ error: 'Order not found' })
+        const { loadRuleWeightAndHazmat } = await import('../services/shipping-rules/order-facts.js')
+        const facts = await loadRuleWeightAndHazmat(prisma, o.items)
         const ship = (o.shippingAddress ?? {}) as any
         const dest = ship.country ?? ship.CountryCode ?? ship.countryCode ?? null
         ctx = {
           channel: o.channel,
           marketplace: o.marketplace,
           destinationCountry: typeof dest === 'string' ? dest : null,
-          weightGrams: null,
+          weightGrams: facts.weightGrams,
           orderTotalCents: Math.round(Number(o.totalPrice) * 100),
           itemCount: o.items.length,
           isPrime: o.isPrime ?? null,
-          hasHazmat: false,
+          hasHazmat: facts.hasHazmat,
           skus: o.items.map((i) => i.sku),
         }
       } else if (body.context) {
