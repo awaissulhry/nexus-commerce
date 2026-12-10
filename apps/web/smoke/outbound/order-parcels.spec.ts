@@ -147,6 +147,26 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     expect(buys[2].key).not.toBe(buys[0].key)
   })
 
+  test('fast click: a rate picked and Buy pressed at once buys THAT rate (the body names it; no PATCH races the buy)', async ({ page }) => {
+    await stubRates(page)
+    const buys: Array<Record<string, unknown>> = []
+    await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/, (route) => {
+      buys.push(route.request().postDataJSON())
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'x', status: 'LABEL_PRINTED', carrierCode: 'SENDCLOUD',
+        serviceName: 'GLS Business Parcel 0-2 kg', costCents: 620, currencyCode: 'EUR', trackingNumber: 'GLS1' }) })
+    })
+    let patches = 0
+    page.on('request', (r) => { if (/\/shipments\/[^/]+\/service$/.test(r.url()) && r.method() === 'PATCH') patches += 1 })
+    await openParcels(page, 'ov2_order_21')
+    const rates = dialog(page).getByRole('radiogroup', { name: 'Rates for parcel 2' })
+    await rates.getByRole('radio', { name: 'GLS Business Parcel 0-2 kg, €6.20' }).check()
+    await page.getByRole('button', { name: 'Buy label · €6.20 (parcel 2)' }).click()
+    await expect(dialog(page).getByText('Label bought: GLS Business Parcel 0-2 kg · €6.20')).toBeVisible()
+    expect(buys).toEqual([{ source: 'SENDCLOUD', serviceName: 'GLS Business Parcel 0-2 kg', carrier: 'GLS', priceCents: 620, currencyCode: 'EUR' }])
+    await page.waitForTimeout(800)
+    expect(patches).toBe(0)
+  })
+
   test('Amazon label: Void in Seller Central held; with its shipment id Void label… asks, VOID_STATE_UNKNOWN holds it until the order is read again', async ({ page, fences }) => {
     fences.allowConsoleError(/502|503|Failed to load resource/)
     await stubRates(page)
