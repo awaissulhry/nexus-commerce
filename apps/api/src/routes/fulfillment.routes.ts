@@ -250,6 +250,7 @@ import { assertRequestPermission, requestUserId } from '../lib/auth/request-perm
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
+import { listProblems, problemKpis, PROBLEM_SORTS, PROBLEM_TABS } from '../services/supply/inbound-problems.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 
 /**
@@ -3821,6 +3822,35 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       if (error instanceof DiscrepancyStatusChangedError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current })
       fastify.log.error({ err: error }, '[inbound/discrepancies/:id PATCH] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // N7 — the Problems page list. Query: tab (open | ack | disputed | closed | all; default open), reason, supplierId,
+  // warehouseId, q (reference, PO number, SKU, description), sort (age | cost | qty | reported; default age), page, pageSize.
+  // Answer: items (problem + shipment + PO + supplier + line with product + ageDays), total, paging and tabCounts.
+  fastify.get('/fulfillment/inbound/discrepancies', async (request, reply) => {
+    const q = (request.query ?? {}) as Record<string, string | undefined>
+    if (q.tab !== undefined && !(PROBLEM_TABS as readonly string[]).includes(q.tab)) return reply.code(400).send({ error: `tab must be one of ${PROBLEM_TABS.join(', ')}` })
+    if (q.sort !== undefined && !(PROBLEM_SORTS as readonly string[]).includes(q.sort)) return reply.code(400).send({ error: `sort must be one of ${PROBLEM_SORTS.join(', ')}` })
+    try {
+      return await listProblems({
+        tab: q.tab, reason: q.reason, supplierId: q.supplierId, warehouseId: q.warehouseId, q: q.q, sort: q.sort,
+        page: q.page ? Number(q.page) : undefined, pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+      })
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[inbound/discrepancies] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // N7 — the Problems page tiles: open count, money at stake per currency + unpriced count, oldest open age, disputed,
+  // decided in the last 30 days.
+  fastify.get('/fulfillment/inbound/discrepancies/kpis', async (_request, reply) => {
+    try {
+      return await problemKpis()
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[inbound/discrepancies/kpis] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })

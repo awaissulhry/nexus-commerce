@@ -42,7 +42,7 @@ export async function arrivalsSecondLines(now = new Date()): Promise<ArrivalsSec
   const tomorrowStart = dayStart(new Date(todayStart.getTime() + 36 * 3_600_000))
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS)
 
-  const [dueToday, oldestLate, problems, heldLines] = await Promise.all([
+  const [dueToday, oldestLate, stake, heldLines] = await Promise.all([
     prisma.inboundShipment.count({
       where: { deletedAt: null, status: { in: ['SUBMITTED', 'IN_TRANSIT'] }, expectedAt: { gte: todayStart, lt: tomorrowStart } },
     }),
@@ -51,10 +51,7 @@ export async function arrivalsSecondLines(now = new Date()): Promise<ArrivalsSec
       orderBy: { expectedAt: 'asc' },
       select: { expectedAt: true },
     }),
-    prisma.inboundDiscrepancy.findMany({
-      where: { status: { in: OPEN_PROBLEM }, inboundShipment: { deletedAt: null } },
-      select: { costImpactCents: true, inboundShipment: { select: { currencyCode: true } } },
-    }),
+    openProblemStake(),
     prisma.inboundShipmentItem.findMany({
       where: {
         OR: [{ quantityHeld: { gt: 0 } }, { quantityFailed: { gt: 0 } }],
@@ -68,14 +65,6 @@ export async function arrivalsSecondLines(now = new Date()): Promise<ArrivalsSec
     }),
   ])
 
-  const stake = new Map<string, number>()
-  let unpricedProblems = 0
-  for (const p of problems) {
-    if (p.costImpactCents === null || p.costImpactCents === undefined) { unpricedProblems += 1; continue }
-    const currency = p.inboundShipment?.currencyCode ?? 'EUR'
-    stake.set(currency, (stake.get(currency) ?? 0) + Math.abs(p.costImpactCents))
-  }
-
   let heldUnits = 0
   let heldOver7d = 0
   for (const line of heldLines) {
@@ -88,11 +77,31 @@ export async function arrivalsSecondLines(now = new Date()): Promise<ArrivalsSec
   return {
     dueToday,
     oldestLateDays: oldestLate?.expectedAt ? Math.floor((now.getTime() - oldestLate.expectedAt.getTime()) / DAY_MS) : null,
+    openProblems: stake.openProblems,
+    atStake: stake.atStake,
+    unpricedProblems: stake.unpricedProblems,
+    heldUnits,
+    heldOver7d,
+  }
+}
+
+/** Open problems (not on binned shipments): how many, Σ |costImpactCents| per currency, and how many have no amount. */
+export async function openProblemStake(): Promise<{ openProblems: number; atStake: Array<{ currencyCode: string; cents: number }>; unpricedProblems: number }> {
+  const problems = await prisma.inboundDiscrepancy.findMany({
+    where: { status: { in: OPEN_PROBLEM }, inboundShipment: { deletedAt: null } },
+    select: { costImpactCents: true, inboundShipment: { select: { currencyCode: true } } },
+  })
+  const stake = new Map<string, number>()
+  let unpricedProblems = 0
+  for (const p of problems) {
+    if (p.costImpactCents === null || p.costImpactCents === undefined) { unpricedProblems += 1; continue }
+    const currency = p.inboundShipment?.currencyCode ?? 'EUR'
+    stake.set(currency, (stake.get(currency) ?? 0) + Math.abs(p.costImpactCents))
+  }
+  return {
     openProblems: problems.length,
     atStake: [...stake].map(([currencyCode, cents]) => ({ currencyCode, cents })).sort((a, b) => b.cents - a.cents),
     unpricedProblems,
-    heldUnits,
-    heldOver7d,
   }
 }
 
