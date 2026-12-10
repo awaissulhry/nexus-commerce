@@ -1,35 +1,33 @@
 /**
- * Outbound area — the ONE source for its pages (plan U1, P3 §2b): the sub-sidebar the heading button opens
- * (outbound-navigation.tsx) and the crumbs every page shows in the frame's PageHeader eyebrow (`outboundCrumbTrail`).
- * Add or move a page here and the panel and the crumbs follow.
+ * Outbound area — the menu panel's view of the ONE route table (`_lib/outboundRoutes.ts`, P1 §2b). The panel the heading
+ * button opens (outbound-navigation.tsx) draws `OUTBOUND_NAV`; the crumbs and the title come from the route table.
+ * Add or move a page in `outboundRoutes.ts` and the panel, the crumbs and Cmd+K follow.
  *
- * Rows only for pages that exist and work today (honest UI: no row leads to an empty page). Each later screen PR adds its
- * own row. Shipments has its own page (`/fulfillment/outbound/shipments`, plan U2; the old `?tab=shipments` address
- * redirects there), and the pack page (`/pack/<shipment>`) belongs to it.
- *
- * `permission` = what the API checks for the page's own read (apps/api permissions-manifest.ts):
- * shipments and outbound analytics `outbound.manage`; the pick list and shipping rules sit under the `/api/fulfillment`
- * catch-all, `inventory.view`; FBA shipments read `/api/fba/inbound`, `inbound.manage`.
+ * Only `live` rows are drawn (honest UI: no row leads to an empty page).
  *
  * Framework-free (no React): the tests import it in Node.
  */
-import { BarChart3, ClipboardList, ListChecks, ListTodo, Package, Warehouse, type LucideIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import type { NavBadgeTone } from '@/design-system/patterns/navBadgeTone'
+import { OUTBOUND_GROUPS, OUTBOUND_ROUTES, findOutboundRoute, type OutboundRoute, type RouteId } from '../_lib/outboundRoutes'
 
-export const OUTBOUND_ROOT = '/fulfillment/outbound'
-export const OUTBOUND_TITLE = 'Outbound'
-export const OUTBOUND_SUBTITLE = 'Orders we ship, stock we send'
+export {
+  OUTBOUND_ROOT, OUTBOUND_SUBTITLE, OUTBOUND_TITLE, outboundCrumbTrail, outboundPath, outboundTitle,
+  type OutboundCrumb,
+} from '../_lib/outboundRoutes'
 
 export interface OutboundNavItem {
+  id: RouteId
   label: string
   /** Where the row goes (workspace-free). */
   href: string
   icon: LucideIcon
-  /** The row owns its own address only, never the pages under it (Ship queue at the root). */
-  exact?: boolean
-  /** More addresses the row owns (the pack page belongs to Shipments). */
-  match?: readonly string[]
   /** The permission the API checks for this page's read. */
-  permission?: string
+  permission: string
+  /** "Later" on the row. */
+  badge?: 'later'
+  count?: OutboundRoute['count']
+  countTone?: NavBadgeTone
 }
 
 export interface OutboundNavGroup {
@@ -40,100 +38,21 @@ export interface OutboundNavGroup {
   items: readonly OutboundNavItem[]
 }
 
-/** Render order, top to bottom. */
-export const OUTBOUND_NAV: readonly OutboundNavGroup[] = [
-  {
-    id: 'work',
-    label: 'Outbound',
-    hideLabel: true,
-    items: [
-      { label: 'Ship queue', href: OUTBOUND_ROOT, icon: ListTodo, exact: true, permission: 'outbound.manage' },
-      { label: 'Pick lists', href: `${OUTBOUND_ROOT}/pick-list`, icon: ClipboardList, permission: 'inventory.view' },
-      { label: 'Shipments', href: `${OUTBOUND_ROOT}/shipments`, icon: Package, match: [`${OUTBOUND_ROOT}/pack`], permission: 'outbound.manage' },
-    ],
-  },
-  {
-    id: 'amazon',
-    label: 'Amazon ships',
-    items: [
-      { label: 'FBA shipments', href: `${OUTBOUND_ROOT}/fba`, icon: Warehouse, permission: 'inbound.manage' },
-    ],
-  },
-  {
-    id: 'insights',
-    label: 'Insights',
-    hideLabel: true,
-    items: [
-      { label: 'Analytics', href: `${OUTBOUND_ROOT}/analytics`, icon: BarChart3, permission: 'outbound.manage' },
-    ],
-  },
-  {
-    id: 'settings',
-    label: 'Settings',
-    items: [
-      { label: 'Shipping rules', href: `${OUTBOUND_ROOT}/rules`, icon: ListChecks, permission: 'inventory.view' },
-    ],
-  },
-]
+const ITEMS = new Map<RouteId, OutboundNavItem>(OUTBOUND_ROUTES.filter(route => route.live).map(route => [route.id, {
+  id: route.id, label: route.label, href: route.path, icon: route.icon, permission: route.permission,
+  badge: route.badge, count: route.count, countTone: route.countTone,
+}]))
 
-/** The path of a (workspace-free) address without its query, hash and trailing slash. */
-export function outboundPath(address: string): string {
-  return address.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
-}
+/** Render order, top to bottom: the live rows of each group; a group with none is left out. */
+export const OUTBOUND_NAV: readonly OutboundNavGroup[] = OUTBOUND_GROUPS.map(group => ({
+  id: group.id,
+  label: group.label,
+  hideLabel: group.hideLabel,
+  items: OUTBOUND_ROUTES.filter(route => route.group === group.id && route.live).map(route => ITEMS.get(route.id)!),
+})).filter(group => group.items.length > 0)
 
-/** `path` is `prefix` or a page under it. Never a bare prefix: `/fulfillment/outbound` does not own `/fulfillment/outboundx`. */
-function under(prefix: string, path: string): boolean {
-  return path === prefix || path.startsWith(`${prefix}/`)
-}
-
-/** How long the address a row claims `address` with is (0: it does not). The longest claim wins. */
-function claim(item: OutboundNavItem, address: string): number {
-  const at = outboundPath(address)
-  const own = outboundPath(item.href)
-  let best = 0
-  if (item.exact ? at === own : under(own, at)) best = own.length
-  for (const extra of item.match ?? []) if (under(extra, at)) best = Math.max(best, extra.length)
-  return best
-}
-
-/** The ONE area row a (workspace-free) address belongs to, query included. None → undefined. */
+/** The ONE menu row a (workspace-free) address belongs to, query included. None → undefined. */
 export function findOutboundNavItem(address: string): OutboundNavItem | undefined {
-  let best: OutboundNavItem | undefined
-  let bestLength = 0
-  for (const item of OUTBOUND_NAV.flatMap(group => group.items)) {
-    const length = claim(item, address)
-    if (length > bestLength) { best = item; bestLength = length }
-  }
-  return best
-}
-
-export interface OutboundCrumb {
-  label: string
-  href: string
-  /** This crumb is the page shown (aria-current). */
-  current: boolean
-}
-
-/**
- * The crumbs for a (workspace-free) address: "Fulfillment › Outbound › <row>". A page under a row (the pack page under
- * Shipments) ends on that row, which is then a link, and a last "Pack" crumb.
- */
-export function outboundCrumbTrail(address: string): OutboundCrumb[] {
-  const at = outboundPath(address)
-  const item = findOutboundNavItem(address)
-  const trail: OutboundCrumb[] = [
-    { label: 'Fulfillment', href: '/fulfillment', current: false },
-    { label: OUTBOUND_TITLE, href: OUTBOUND_ROOT, current: !item && at === OUTBOUND_ROOT },
-  ]
-  if (!item) return trail
-  const onRow = at === outboundPath(item.href)
-  trail.push({ label: item.label, href: item.href, current: onRow })
-  if (!onRow && under(`${OUTBOUND_ROOT}/pack`, at)) trail.push({ label: 'Pack', href: at, current: true })
-  return trail
-}
-
-/** The page's title when it names none (a loading page): the row's label, "Pack" on the pack page, else "Outbound". */
-export function outboundTitle(address: string): string {
-  if (under(`${OUTBOUND_ROOT}/pack`, outboundPath(address))) return 'Pack'
-  return findOutboundNavItem(address)?.label ?? OUTBOUND_TITLE
+  const route = findOutboundRoute(address)
+  return route ? ITEMS.get(route.id) : undefined
 }
