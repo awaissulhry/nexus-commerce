@@ -180,6 +180,10 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
       warehouse: { code: 'TEST-WH', name: 'Test warehouse' },
       items: [expect.objectContaining({ sku: 'TEST-SKU-S-TRANSIT-EXC', quantity: 1 })],
     })
+    // Outbound v2 — the order's tags and each line's title · variant · photo (an unlinked line → nulls); no raw metadata.
+    expect(row.order).toMatchObject({ fulfilment: 'FBM', isBusinessOrder: false, isPrime: null })
+    expect(row.order).not.toHaveProperty('amazonMetadata')
+    expect(row.items[0]).toMatchObject({ title: null, variant: null, thumbnailUrl: null })
   })
 
   it('filters narrow the list and every count: carrier, channel, warehouse, search (tracking, order, buyer, SKU), dates', async () => {
@@ -199,6 +203,27 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
     expect((await get('/fulfillment/shipments?tab=label-printed')).json().tab).toBe('label_printed')
     expect((await get('/fulfillment/shipments?tab=inTransit')).json().tab).toBe('in_transit')
     expect((await get('/fulfillment/shipments?tab=whatever')).json().tab).toBe('label_to_buy')
+  })
+
+  it('Outbound v2 — GET /fulfillment/shipments/:id (Pack): line title · variant · photo, unit weight, suggested weight', async () => {
+    await inside(async () => {
+      const db = database.client
+      await db.product.create({ data: { id: 'test-p-kg', sku: 'TEST-P-KG', name: 'Test boots', basePrice: '10.00', weightValue: '1.5', weightUnit: 'kg', variantAttributes: { Color: 'Brown', Size: '43' } } as never })
+      await db.productImage.create({ data: { productId: 'test-p-kg', url: 'https://img.example.test/boots.jpg', type: 'MAIN', isPrimary: true } as never })
+      await db.product.create({ data: { id: 'test-p-none', sku: 'TEST-P-NONE', name: 'Test key ring', basePrice: '10.00' } as never })
+      await db.shipment.create({ data: { id: 's-pack-known', orderId: 'o-1', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'PACKED',
+        items: { create: [{ id: 'item-pack-1', sku: 'TEST-P-KG', productId: 'test-p-kg', quantity: 2 }] } } as never })
+      await db.shipment.create({ data: { id: 's-pack-unknown', orderId: 'o-1', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'PACKED',
+        items: { create: [{ id: 'item-pack-2', sku: 'TEST-P-KG', productId: 'test-p-kg', quantity: 1 }, { id: 'item-pack-3', sku: 'TEST-P-NONE', productId: 'test-p-none', quantity: 1 }] } } as never })
+    })
+    const known = (await get('/fulfillment/shipments/s-pack-known')).json()
+    expect(known.items[0]).toMatchObject({ sku: 'TEST-P-KG', title: 'Test boots', variant: 'Brown · 43', thumbnailUrl: 'https://img.example.test/boots.jpg', unitWeightGrams: 1500 })
+    expect(known.suggestedWeightGrams).toBe(3000)
+    const unknown = (await get('/fulfillment/shipments/s-pack-unknown')).json()
+    expect(unknown.items.map((it: any) => it.unitWeightGrams)).toEqual([1500, null])
+    expect(unknown.suggestedWeightGrams).toBeNull()
+    expect((await get('/fulfillment/shipments/s-none')).status).toBe(404)
+    await inside(() => database.client.shipment.deleteMany({ where: { id: { in: ['s-pack-known', 's-pack-unknown'] } } }))
   })
 
   it('no tab: no `tab` and no `counts` keys (the legacy shape)', async () => {

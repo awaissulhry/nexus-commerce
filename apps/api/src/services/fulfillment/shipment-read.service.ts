@@ -21,7 +21,7 @@ import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 import { parcelLines } from './parcel-lines.js'
-import { ORDER_FLAG_SELECT, rowDisplay, withoutOrderMetadata } from './row-display.js'
+import { ORDER_FLAG_SELECT, productWeightGrams, rowDisplay, withoutOrderMetadata } from './row-display.js'
 
 function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
@@ -530,7 +530,7 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
       include: {
         items: true,
         warehouse: { select: { code: true, name: true } },
-        order: { select: { id: true, channel: true, marketplace: true, channelOrderId: true, customerName: true } },
+        order: { select: { id: true, marketplace: true, channelOrderId: true, customerName: true, ...ORDER_FLAG_SELECT } },
       },
       orderBy,
       skip: (page - 1) * pageSize,
@@ -539,9 +539,15 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
     ...SHIPMENT_TABS.map((t) => prisma.shipment.count({ where: tabWhere(t) })),
   ])
 
+  // Outbound v2 — each line's title · variant · photo and the order's tags (3 queries for the page).
+  const display = await rowDisplay({ productIds: items.flatMap((s) => s.items.map((it) => it.productId)), orderIds: items.map((s) => s.orderId) })
   return {
     tab,
-    items,
+    items: items.map((s) => ({
+      ...s,
+      items: s.items.map((it) => ({ ...it, ...display.line(it.productId) })),
+      order: s.order ? { ...withoutOrderMetadata(s.order), ...pickFlags(display.flags(s.order)) } : null,
+    })),
     total,
     page,
     pageSize,
@@ -550,12 +556,29 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
   }
 }
 
-/** GET /fulfillment/shipments/:id — the shipment with its lines and warehouse; null when not found. */
+/** The tags a shipment row shows for its order (isPrime is already the order's own column). */
+function pickFlags(flags: { fulfilment: string; isBusinessOrder: boolean }) {
+  return { fulfilment: flags.fulfilment, isBusinessOrder: flags.isBusinessOrder }
+}
+
+/**
+ * GET /fulfillment/shipments/:id — the shipment with its lines and warehouse; null when not found.
+ * Outbound v2 (Pack): each line also carries title · variant · photo and `unitWeightGrams` (the product's), and the
+ * shipment `suggestedWeightGrams` = Σ unit weight × quantity, null when a line's weight is not known.
+ */
 export async function shipmentById(id: string) {
-  return prisma.shipment.findUnique({
+  const shipment = await prisma.shipment.findUnique({
     where: { id },
     include: { items: true, warehouse: true },
   })
+  if (!shipment) return null
+  const productIds = shipment.items.map((it) => it.productId)
+  const [display, weights] = await Promise.all([rowDisplay({ productIds, orderIds: [] }), productWeightGrams(productIds)])
+  const items = shipment.items.map((it) => ({ ...it, ...display.line(it.productId), unitWeightGrams: (it.productId && weights.get(it.productId)) ?? null }))
+  const suggestedWeightGrams = items.length > 0 && items.every((it) => it.unitWeightGrams != null)
+    ? items.reduce((sum, it) => sum + it.unitWeightGrams! * it.quantity, 0)
+    : null
+  return { ...shipment, items, suggestedWeightGrams }
 }
 
 /** What GET /fulfillment/shipments/:id/rates answers: its status code and body. */

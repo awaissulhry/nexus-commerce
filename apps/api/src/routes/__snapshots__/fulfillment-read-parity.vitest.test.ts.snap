@@ -973,7 +973,11 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
       "orderItemId": null,
       "productId": null,
       "sku": "TEST-SKU-Q-HAS-SHIPMENT",
-      "quantity": 1
+      "quantity": 1,
+      "title": null,
+      "variant": null,
+      "thumbnailUrl": null,
+      "unitWeightGrams": null
     }
   ],
   "warehouse": {
@@ -996,7 +1000,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
     "defaultCarrierAccountId": null,
     "createdAt": "<clock>",
     "updatedAt": "<clock>"
-  }
+  },
+  "suggestedWeightGrams": null
 }",
   "status": 200,
 }
