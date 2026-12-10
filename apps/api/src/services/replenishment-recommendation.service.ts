@@ -545,8 +545,9 @@ export async function attachPoToRecommendation(args: {
   overrideQuantity?: number | null
   overrideNotes?: string | null
   userId?: string | null
-}): Promise<void> {
-  await prisma.replenishmentRecommendation.update({
+}, db: Pick<typeof prisma, 'replenishmentRecommendation'> = prisma): Promise<void> {
+  // `db` — a transaction client when the PO and the link must commit together (the create_po rule action).
+  await db.replenishmentRecommendation.update({
     where: { id: args.recommendationId },
     data: {
       status: 'ACTED',

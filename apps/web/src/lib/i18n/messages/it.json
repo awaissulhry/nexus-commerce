@@ -3070,7 +3070,7 @@
   "replenishment.automation.edit.conditionsHint": "Array di {field, op, value}. Tutte le condizioni AND. Operatori: eq | ne | lt | lte | gt | gte | in | contains | exists.",
   "replenishment.automation.edit.conditionsExample": "Esempio: [{ \"field\": \"recommendation.totalCents\", \"op\": \"lt\", \"value\": 50000 }]",
   "replenishment.automation.edit.conditionsAriaLabel": "JSON condizioni regola",
-  "replenishment.automation.edit.actionsHint": "Array di {type, ...args}. Tipi: log_only | notify | auto_approve_recommendation | create_po_from_recommendation.",
+  "replenishment.automation.edit.actionsHint": "Array di {type, ...args}. Tipi: log_only | notify | auto_approve_recommendation | create_po_from_recommendation | create_po (solo bozza, mai inviato).",
   "replenishment.automation.edit.actionsExample": "Esempio: [{ \"type\": \"create_po_from_recommendation\" }, { \"type\": \"notify\", \"target\": \"operator\" }]",
   "replenishment.automation.edit.actionsAriaLabel": "JSON azioni regola",
   "replenishment.automation.edit.invalidConditionsJson": "JSON condizioni non valido",

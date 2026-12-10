@@ -22,6 +22,7 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { listActiveConnections } from './connection-resolver.service.js'
 import { shopifyAdmin } from './shopify/admin-client.js'
+import { LocationWriteError, refuseSwitchOff } from './stock/location-write.service.js'
 
 export interface ShopifyLocationRaw {
   id: string | number
@@ -111,9 +112,9 @@ export async function upsertShopifyLocation(raw: ShopifyLocationRaw): Promise<{
     return { status: 'created', locationId: created.id }
   }
 
+  // A location Nexus already has keeps the operator's on/off ("Use in Nexus"): only a new one takes Shopify's flag.
   const needsUpdate =
     existing.name !== name ||
-    existing.isActive !== isActive ||
     existing.externalLocationId !== externalLocationId ||
     existing.externalChannel !== 'SHOPIFY'
   if (!needsUpdate) {
@@ -124,10 +125,9 @@ export async function upsertShopifyLocation(raw: ShopifyLocationRaw): Promise<{
     data: {
       name,
       address,
-      isActive,
       externalLocationId,
       externalChannel: 'SHOPIFY',
-      // Don't touch code — operator may have renamed; keep their
+      // Don't touch isActive (the operator's switch) or code — operator may have renamed; keep their
       // nomenclature stable.
     },
   })
@@ -262,11 +262,22 @@ export async function listShopifyLocationsWithStock(): Promise<Array<{
  * Toggle a Shopify location's active flag. Used by the operator
  * settings UI so they can disable a Shopify location without
  * unmapping it (cron will skip inactive rows on the next sync).
+ * Only a SHOPIFY_LOCATION row; switching off passes the same built-in and units-held guards as the Locations tab.
+ * A refusal is a LocationWriteError (status, code, sentence).
  */
 export async function setShopifyLocationActive(args: {
   id: string
   isActive: boolean
 }): Promise<{ id: string; isActive: boolean }> {
+  const loc = await prisma.stockLocation.findUnique({
+    where: { id: args.id },
+    select: { id: true, code: true, type: true, isActive: true, warehouseId: true },
+  })
+  if (!loc) throw new LocationWriteError(404, 'Location not found', 'NO_LOCATION')
+  if (loc.type !== 'SHOPIFY_LOCATION') {
+    throw new LocationWriteError(409, `${loc.code} is not a Shopify location: switch it on the Locations tab.`, 'NOT_SHOPIFY_LOCATION')
+  }
+  if (!args.isActive) await refuseSwitchOff(loc, loc.isActive)
   const updated = await prisma.stockLocation.update({
     where: { id: args.id },
     data: { isActive: args.isActive },

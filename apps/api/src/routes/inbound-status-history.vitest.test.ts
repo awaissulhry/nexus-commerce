@@ -1,0 +1,98 @@
+/**
+ * Inbound A4 PR 2 — every status change of an inbound shipment writes one AuditLog row, and the shipment read shows it.
+ *
+ * 🔴 WHAT THIS GUARDS.
+ *   - A manual transition writes exactly one 'status' row (before / after, the signed-in user, source 'transition').
+ *   - A refused transition writes none.
+ *   - The automatic move after a receive (ARRIVED → RECEIVED) writes one row with source 'auto' and no user.
+ *   - A close writes one row with source 'close' and the close note as the reason.
+ *   - GET /fulfillment/inbound/:id returns `history`, newest first, with the person's display name.
+ *
+ * Real PostgreSQL in-process (PGlite), the real fulfilment routes through Fastify inject. Every id is invented.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import Fastify, { type FastifyInstance } from 'fastify'
+import { formulaDatabase } from '../test-support/formula-database.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
+vi.mock('../lib/queue.js', () => {
+  const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
+  return {
+    addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() }, redis: { connection: null },
+  }
+})
+
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
+
+const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+const scoped = <T>(work: () => Promise<T>) => withWorkspace(BUSINESS, work)
+const db = () => database.client
+let app: FastifyInstance
+const USER = 'sh-user'
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  await db().userProfile.create({ data: { id: USER, displayName: 'Sara M.', email: 'sara-sh@test.invalid' } as never })
+  await scoped(async () => {
+    await db().warehouse.create({ data: { id: 'sh-wh', code: 'SH-MAIN', name: 'Test main', isDefault: true } as never })
+    await db().stockLocation.create({ data: { id: 'sh-loc', code: 'SH-MAIN', name: 'Test main', type: 'WAREHOUSE', warehouseId: 'sh-wh' } as never })
+    await db().product.create({ data: { id: 'sh-p', sku: 'SH-1', name: 'Test product', basePrice: 10 } as never })
+    await db().inboundShipment.create({ data: { id: 'sh-draft', type: 'SUPPLIER', status: 'DRAFT', warehouseId: 'sh-wh', reference: 'TEST-SH-D' } as never })
+    await db().inboundShipment.create({
+      data: {
+        id: 'sh-arr', type: 'SUPPLIER', status: 'ARRIVED', warehouseId: 'sh-wh', reference: 'TEST-SH-A',
+        items: { create: [{ id: 'sh-line', productId: 'sh-p', sku: 'SH-1', quantityExpected: 3 }] },
+      } as never,
+    })
+  })
+  app = Fastify()
+  app.addHook('onRequest', async (request) => {
+    request.authUser = { id: USER, roleKeys: [], permissionsVersion: 1 } as never
+  })
+  app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(BUSINESS, done) })
+  await app.register((await import('./fulfillment.routes.js')).default, { prefix: '/api' })
+  await app.ready()
+}, 180_000)
+afterAll(async () => { await app?.close(); await database?.close() }, 60_000)
+
+const post = (url: string, payload: Record<string, unknown>) => app.inject({ method: 'POST', url, payload })
+const rows = (shipmentId: string) =>
+  scoped(() => db().auditLog.findMany({ where: { entityType: 'InboundShipment', entityId: shipmentId, action: 'status' }, orderBy: { createdAt: 'asc' } }))
+
+describe('Inbound A4 — status history', () => {
+  it('🔴 a manual transition writes one row with the user; a refused one writes none', async () => {
+    const ok = await post('/api/fulfillment/inbound/sh-draft/transition', { status: 'SUBMITTED' })
+    expect(ok.statusCode, ok.body).toBe(200)
+    const refused = await post('/api/fulfillment/inbound/sh-draft/transition', { status: 'CLOSED' })
+    expect(refused.statusCode).toBe(409)
+    const written = await rows('sh-draft')
+    expect(written).toHaveLength(1)
+    expect(written[0]).toMatchObject({ userId: USER, before: { status: 'DRAFT' }, after: { status: 'SUBMITTED' }, metadata: { source: 'transition' } })
+  })
+
+  it('🔴 the automatic move after a receive writes one row with source auto', async () => {
+    const res = await post('/api/fulfillment/inbound/sh-arr/receive', { items: [{ itemId: 'sh-line', quantityReceived: 3, qcStatus: 'PASS' }] })
+    expect(res.statusCode, res.body).toBe(200)
+    const written = await rows('sh-arr')
+    expect(written).toHaveLength(1)
+    expect(written[0]).toMatchObject({ userId: null, before: { status: 'ARRIVED' }, after: { status: 'RECEIVED' }, metadata: { source: 'auto' } })
+  })
+
+  it('🔴 a close writes one row with its note; the read shows the history newest first with the name', async () => {
+    const res = await post('/api/fulfillment/inbound/sh-arr/close', { reason: 'All counted' })
+    expect(res.statusCode, res.body).toBe(200)
+    const written = await rows('sh-arr')
+    expect(written).toHaveLength(2)
+    expect(written[1]).toMatchObject({ userId: USER, before: { status: 'RECEIVED' }, after: { status: 'CLOSED' }, metadata: { source: 'close', reason: 'Closed: All counted' } })
+
+    const read = await app.inject({ method: 'GET', url: '/api/fulfillment/inbound/sh-arr' })
+    expect(read.statusCode, read.body).toBe(200)
+    const history = read.json().history
+    expect(history.map((h: { after: { status: string } }) => h.after.status)).toEqual(['CLOSED', 'RECEIVED'])
+    expect(history[0]).toMatchObject({ action: 'status', source: 'close', reason: 'Closed: All counted', by: { id: USER, name: 'Sara M.' } })
+    expect(history[1].by).toBeNull()
+  })
+})

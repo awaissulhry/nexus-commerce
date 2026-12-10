@@ -18,8 +18,26 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
+import { LocationWriteError } from './stock/location-write.service.js'
 
 type Tx = Prisma.TransactionClient
+
+// A refusal of the bin routes (create, update, deactivate, move, list) is a LocationWriteError: status, code and a
+// plain-English sentence, which the route answers with. assignReceivedToBinInTx keeps its own errors (inbound reads them).
+const noBin = () => new LocationWriteError(404, 'Bin not found', 'NO_BIN')
+const noLocation = () => new LocationWriteError(404, 'Location not found', 'NO_LOCATION')
+
+async function requireLocation(locationId: string): Promise<void> {
+  if (!(await prisma.stockLocation.findUnique({ where: { id: locationId }, select: { id: true } }))) throw noLocation()
+}
+
+async function requireBin(id: string) {
+  const bin = await prisma.stockBin.findUnique({ where: { id } })
+  if (!bin) throw noBin()
+  return bin
+}
+
+const isUniqueClash = (error: unknown) => (error as { code?: string } | null)?.code === 'P2002'
 
 export async function createBin(args: {
   locationId: string
@@ -29,17 +47,26 @@ export async function createBin(args: {
   binType?: string | null
   capacity?: number | null
 }) {
-  if (!args.code?.trim()) throw new Error('createBin: code is required')
-  return prisma.stockBin.create({
-    data: {
-      locationId: args.locationId,
-      code: args.code.trim(),
-      name: args.name ?? null,
-      zone: args.zone ?? null,
-      binType: args.binType ?? null,
-      capacity: args.capacity ?? null,
-    },
-  })
+  const code = typeof args.code === 'string' ? args.code.trim() : ''
+  if (!args.locationId || !code) throw new LocationWriteError(400, 'A bin needs a location and a code.', 'MISSING_FIELDS')
+  await requireLocation(args.locationId)
+  const taken = () => new LocationWriteError(409, `Bin code ${code} already exists in this location.`, 'BIN_CODE_TAKEN')
+  if (await prisma.stockBin.findUnique({ where: { locationId_code: workspaceKey({ locationId: args.locationId, code }) }, select: { id: true } })) throw taken()
+  try {
+    return await prisma.stockBin.create({
+      data: {
+        locationId: args.locationId,
+        code,
+        name: args.name ?? null,
+        zone: args.zone ?? null,
+        binType: args.binType ?? null,
+        capacity: args.capacity ?? null,
+      },
+    })
+  } catch (error) {
+    if (isUniqueClash(error)) throw taken()
+    throw error
+  }
 }
 
 export async function updateBin(id: string, patch: {
@@ -48,6 +75,7 @@ export async function updateBin(id: string, patch: {
   binType?: string | null
   capacity?: number | null
 }) {
+  await requireBin(id)
   return prisma.stockBin.update({
     where: { id },
     data: {
@@ -60,14 +88,16 @@ export async function updateBin(id: string, patch: {
 }
 
 export async function deactivateBin(id: string) {
+  const bin = await requireBin(id)
   // Don't allow deactivating a bin that still has stock; force the
   // operator to move it first.
   const totals = await prisma.stockBinQuantity.aggregate({
     where: { binId: id },
     _sum: { quantity: true },
   })
-  if ((totals._sum.quantity ?? 0) > 0) {
-    throw new Error('deactivateBin: bin still holds stock — move it first')
+  const units = totals._sum.quantity ?? 0
+  if (units > 0) {
+    throw new LocationWriteError(409, `Bin ${bin.code} still holds ${units} units: move them out first.`, 'BIN_HOLDS_UNITS')
   }
   return prisma.stockBin.update({
     where: { id },
@@ -79,6 +109,7 @@ export async function listBinsForLocation(
   locationId: string,
   args: { activeOnly?: boolean } = {},
 ) {
+  await requireLocation(locationId)
   return prisma.stockBin.findMany({
     where: {
       locationId,
@@ -105,18 +136,28 @@ export async function moveStockBetweenBins(args: {
   actor?: string | null
   notes?: string | null
 }) {
-  if (args.quantity <= 0) throw new Error('moveStockBetweenBins: quantity must be > 0')
+  if (!args?.productId || !args.fromBinId || !args.toBinId) {
+    throw new LocationWriteError(400, 'A bin move needs a product, a bin to move from and a bin to move to.', 'MISSING_FIELDS')
+  }
+  if (!Number.isInteger(args.quantity) || args.quantity <= 0) {
+    throw new LocationWriteError(400, 'The quantity must be a whole number above 0.', 'INVALID_QUANTITY')
+  }
   if (args.fromBinId === args.toBinId) {
-    throw new Error('moveStockBetweenBins: from and to bins must differ')
+    throw new LocationWriteError(400, 'Pick a different bin to move to.', 'SAME_BIN')
   }
   const [fromBin, toBin] = await Promise.all([
     prisma.stockBin.findUnique({ where: { id: args.fromBinId } }),
     prisma.stockBin.findUnique({ where: { id: args.toBinId } }),
   ])
-  if (!fromBin || !toBin) throw new Error('moveStockBetweenBins: bin not found')
+  if (!fromBin || !toBin) throw noBin()
   if (fromBin.locationId !== toBin.locationId) {
-    throw new Error('moveStockBetweenBins: bins must be in the same StockLocation')
+    throw new LocationWriteError(400, 'Both bins must be in the same location. Use a transfer to move stock between locations.', 'DIFFERENT_LOCATIONS')
   }
+  if (!toBin.isActive) {
+    throw new LocationWriteError(409, `Bin ${toBin.code} is switched off: pick an active bin.`, 'BIN_INACTIVE')
+  }
+  const notEnough = (has: number) =>
+    new LocationWriteError(409, `Bin ${fromBin.code} holds ${has} units of this product; ${args.quantity} asked.`, 'NOT_ENOUGH_UNITS')
 
   return prisma.$transaction(async (tx) => {
     const sl = await tx.stockLevel.findFirst({
@@ -126,14 +167,12 @@ export async function moveStockBetweenBins(args: {
         locationId: fromBin.locationId,
       },
     })
-    if (!sl) throw new Error('moveStockBetweenBins: no StockLevel for this product at the bins\' location')
+    if (!sl) throw notEnough(0)
 
     const fromQty = await tx.stockBinQuantity.findUnique({
       where: { stockLevelId_binId: workspaceKey({ stockLevelId: sl.id, binId: args.fromBinId }) },
     })
-    if (!fromQty || fromQty.quantity < args.quantity) {
-      throw new Error(`moveStockBetweenBins: source bin has ${fromQty?.quantity ?? 0} units, asked for ${args.quantity}`)
-    }
+    if (!fromQty || fromQty.quantity < args.quantity) throw notEnough(fromQty?.quantity ?? 0)
 
     await tx.stockBinQuantity.update({
       where: { id: fromQty.id },
