@@ -28,14 +28,15 @@ import { GridToolbar } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Select, Toggle, Tooltip } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { CommandKey, sendCommand } from '@/lib/command-key'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../_lib/heldWords'
 import { MatchesTags, ShipsFrom, TestResult } from './RoutingParts'
 import {
   CHANNELS, DELETE_WORDS, FOOT_NOTE, KEY_HINTS, PAGE_SUBTITLE, PAGE_TITLE, PERMISSION, PERMISSION_NAME, TEST_START, TEST_WORDS,
-  blankDraft, channelOptions, countWords, draftBody, draftErrors, draftOf, editorTitle, hasErrors, lostAnswer, ruleRows, testBody,
+  FROZEN_HELD, blankDraft, channelOptions, countWords, createKeyKept, createNotice, draftBody, draftErrors, draftOf, editorTitle, hasErrors, ruleRows, testBody,
   testView, warehouseOptions, writeNotice,
-  type Draft, type Notice, type PreviewAnswer, type RuleRow, type RulesAnswer, type TestInput, type TestView, type Write,
+  type Draft, type Notice, type PreviewAnswer, type RuleRow, type RulesAnswer, type TestInput, type TestView,
 } from './routingModel'
 import s from './routing.module.css'
 
@@ -183,12 +184,17 @@ export default function RoutingClient() {
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
   const [editorNotice, setEditorNotice] = useState<Notice | null>(null)
+  // One key per New rule editor: kept while a Save's outcome is unknown (the editor is then frozen), dropped by Cancel.
+  const createKey = useRef<CommandKey | null>(null)
+  const [frozen, setFrozen] = useState(false)
   const openNew = useCallback(() => {
     setNotice(null)
     setEditing(null)
     setDraft(blankDraft(answer))
     setTried(false)
     setEditorNotice(null)
+    setFrozen(false)
+    createKey.current = new CommandKey()
   }, [answer])
   const openEdit = useCallback((row: GridRow) => {
     setNotice(null)
@@ -196,25 +202,58 @@ export default function RoutingClient() {
     setDraft(draftOf(row.rule))
     setTried(false)
     setEditorNotice(null)
+    setFrozen(false)
+    createKey.current = null
   }, [])
-  const closeEditor = useCallback(() => { if (!saving) setDraft(null) }, [saving])
+  const closeEditor = useCallback(() => {
+    if (saving) return
+    setDraft(null)
+    createKey.current = null
+    // Cancel after an unknown outcome: the rule may be there; the list shows it.
+    if (frozen) { setFrozen(false); void load() }
+  }, [saving, frozen, load])
+  const lock = frozen ? { 'aria-disabled': true as const, 'aria-description': FROZEN_HELD } : {}
   const errors = draft ? draftErrors(draft) : {}
   const shownErrors = tried ? errors : {}
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d))
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => { if (!frozen) setDraft((d) => (d ? { ...d, [k]: v } : d)) }
   const save = useCallback(async () => {
     if (!draft || saving) return
     setTried(true)
     if (hasErrors(draftErrors(draft))) return
     setSaving(true)
     setEditorNotice(null)
-    const write: Write = draft.id ? 'save' : 'add'
-    const { status, body } = draft.id
-      ? await send(`${API}/${encodeURIComponent(draft.id)}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(draftBody(draft)) })
-      : await send(API, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(draftBody(draft)) })
-    const n = writeNotice(write, draft.name.trim(), status, body)
+    const name = draft.name.trim()
+    if (!draft.id) {
+      // A new rule: keyed. Unknown → the editor stays open and frozen with the same key; Save sends it again.
+      const slot = createKey.current ?? (createKey.current = new CommandKey())
+      let status: number | null = null
+      let body: unknown = null
+      try {
+        const r = await sendCommand(slot, `${getBackendUrl()}${API}`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(draftBody(draft)) })
+        status = r.response.status
+        body = r.body
+      } catch { /* no answer: the key stays */ }
+      setSaving(false)
+      const n = createNotice(name, status, body)
+      if (createKeyKept(status, body)) {
+        setFrozen(true)
+        setEditorNotice(n)
+        return
+      }
+      setFrozen(false)
+      if (status !== null && status >= 400) { setEditorNotice(n); return }
+      createKey.current = null
+      setDraft(null)
+      say(n)
+      void load()
+      return
+    }
+    const { status, body } = await send(`${API}/${encodeURIComponent(draft.id)}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(draftBody(draft)) })
     setSaving(false)
-    // A refusal keeps the editor open with its words; a success or a lost answer closes it and reads the list again.
-    if (status !== null && status >= 400 && status !== 404 && !lostAnswer(status)) {
+    const n = writeNotice('save', name, status, body)
+    // A refusal or a lost answer keeps the editor open with its words (a PATCH sent again sets the same values); a gone
+    // rule or a success closes it and reads the list again.
+    if (status === null || (status >= 400 && status !== 404)) {
       setEditorNotice(n)
       return
     }
@@ -374,38 +413,38 @@ export default function RoutingClient() {
       >
         {draft && (
           <div className={s.body}>
-            {editorNotice && <Banner tone={editorNotice.tone} title={editorNotice.title} onDismiss={() => setEditorNotice(null)}>{editorNotice.description}</Banner>}
+            {editorNotice && <Banner tone={editorNotice.tone} title={editorNotice.title} onDismiss={frozen ? undefined : () => setEditorNotice(null)}>{editorNotice.description}</Banner>}
             <div className={s.g2}>
               <Field label="Name" required error={shownErrors.name}>
-                <Input autoFocus value={draft.name} maxLength={120} placeholder="e.g. Italy orders → IT-MAIN" onChange={(e) => set('name', e.target.value)} />
+                <Input {...lock} readOnly={frozen} autoFocus value={draft.name} maxLength={120} placeholder="e.g. Italy orders → IT-MAIN" onChange={(e) => set('name', e.target.value)} />
               </Field>
               <Field label="Priority" hint="Lower is checked first" error={shownErrors.priority}>
-                <Input type="number" inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />
+                <Input {...lock} readOnly={frozen} type="number" inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />
               </Field>
             </div>
             <div className={s.g3}>
               <Field label="Channel">
-                <Select value={draft.channel} onChange={(e) => set('channel', e.target.value)}>
+                <Select {...lock} value={draft.channel} onChange={(e) => set('channel', e.target.value)}>
                   {channelOptions(draft.channel).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </Select>
               </Field>
               <Field label="Market" hint="One market code">
-                <Input value={draft.marketplace} maxLength={20} placeholder="e.g. IT" onChange={(e) => set('marketplace', e.target.value)} />
+                <Input {...lock} readOnly={frozen} value={draft.marketplace} maxLength={20} placeholder="e.g. IT" onChange={(e) => set('marketplace', e.target.value)} />
               </Field>
               <Field label="Ships to" hint="One country code">
-                <Input value={draft.country} maxLength={2} placeholder="e.g. IT" onChange={(e) => set('country', e.target.value)} />
+                <Input {...lock} readOnly={frozen} value={draft.country} maxLength={2} placeholder="e.g. IT" onChange={(e) => set('country', e.target.value)} />
               </Field>
             </div>
             <Field label="Ships from" error={shownErrors.warehouse}>
-              <Select value={draft.warehouseId} onChange={(e) => set('warehouseId', e.target.value)}>
+              <Select {...lock} value={draft.warehouseId} onChange={(e) => set('warehouseId', e.target.value)}>
                 {!draft.warehouseId && <option value="">Pick a warehouse</option>}
                 {draftWarehouses.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </Select>
             </Field>
             <Field label="Note">
-              <Input value={draft.notes} maxLength={200} placeholder="Why this rule exists" onChange={(e) => set('notes', e.target.value)} />
+              <Input {...lock} readOnly={frozen} value={draft.notes} maxLength={200} placeholder="Why this rule exists" onChange={(e) => set('notes', e.target.value)} />
             </Field>
-            <Checkbox checked={draft.active} onChange={(e) => set('active', e.target.checked)} label="Rule is on" />
+            <Checkbox {...lock} checked={draft.active} onChange={(e) => set('active', e.target.checked)} label="Rule is on" />
           </div>
         )}
       </Modal>

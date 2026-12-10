@@ -367,6 +367,15 @@ describe('Outbound v2 Carriers commands the carrier window sends a key for', () 
   })
 })
 
+describe('Outbound v2 Warehouse routing: the rule create the editor sends a key for', () => {
+  it('honours the key on a new rule only; the Test (preview) is a read and is never keyed', async () => {
+    const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+    expect(COMMAND_SCOPE_ROUTES).toContain('/api/fulfillment/routing-rules')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/routing-rules/preview')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/routing-rules/:id')
+  })
+})
+
 describe('storesResponse — what a receipt keeps', () => {
   it('a success, and only the 409s whose code says money already moved', async () => {
     const { storesResponse } = await import('./command-idempotency.js')

@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  blankDraft, channelOptions, countWords, draftBody, draftErrors, draftOf, editorTitle, hasErrors, lostAnswer, matchChips, ruleRows,
+  FROZEN_HELD, blankDraft, channelOptions, countWords, createKeyKept, createNotice, draftBody, draftErrors, draftOf, editorTitle, hasErrors, lostAnswer, matchChips, ruleRows,
   sortRules, testBody, testView, warehouseOptions, writeNotice, type RoutingRule, type RulesAnswer, type Warehouse,
 } from './routingModel'
 
@@ -111,12 +111,12 @@ describe('answers', () => {
     expect(writeNotice('delete', 'W', 404, null)).toEqual({ tone: 'danger', title: '“W” was not deleted', description: 'The rule is gone: someone deleted it. The list is read again.' })
   })
 
-  it('a lost answer is "Outcome unknown" (the routing writes are not keyed), never a success or a failure', () => {
+  it('a lost answer is "Outcome unknown", never a success or a failure', () => {
     expect(lostAnswer(null)).toBe(true)
     expect(lostAnswer(504)).toBe(true)
     expect(lostAnswer(500)).toBe(false)
     const n = writeNotice('add', 'x', null, null)
-    expect(n).toEqual({ tone: 'danger', title: 'Outcome unknown', description: 'No answer from Nexus. The list is read again: check whether the rule is there before you save it again.' })
+    expect(n).toEqual({ tone: 'danger', title: 'Outcome unknown', description: 'No answer from Nexus. Press Save rule again: it sends the same request, so the rule is added once. Cancel leaves it as it is.' })
     expect(writeNotice('switch', 'x', 502, null).description).toMatch(/^Nexus answered 502\. /)
   })
 })
@@ -149,5 +149,33 @@ describe('Test routing', () => {
   it('no warehouse at all: a danger answer, no scores', () => {
     const v = testView({ warehouseId: null, ruleId: null, ruleName: null, source: 'NONE' }, [])
     expect(v).toMatchObject({ tone: 'danger', title: 'No warehouse can ship it', method: { word: 'No warehouse', tone: 'danger' }, scored: false })
+  })
+})
+
+describe('the keyed create (one key per New rule editor)', () => {
+  const RUNNING = { error: 'The same request is still running. Wait for its result before sending it again.' }
+  const REUSED = { error: 'This Idempotency-Key was already used for a different request.' }
+
+  it('keeps the key (editor open and frozen) only while the outcome is unknown', () => {
+    // Unknown: no answer, a gateway's 502–504, the proxy's own plain-text 500, the same request still running.
+    expect(createKeyKept(null, null)).toBe(true)
+    for (const s of [502, 503, 504]) expect(createKeyKept(s, null)).toBe(true)
+    expect(createKeyKept(500, null)).toBe(true)
+    expect(createKeyKept(409, RUNNING)).toBe(true)
+    // Settled: added, refused by the route, refused by the key layer, an API 500 with its own words.
+    expect(createKeyKept(201, { success: true })).toBe(false)
+    expect(createKeyKept(400, { error: 'name required' })).toBe(false)
+    expect(createKeyKept(422, REUSED)).toBe(false)
+    expect(createKeyKept(500, { error: 'boom' })).toBe(false)
+  })
+
+  it('says what a Save of a new rule did, and what to press after an unknown outcome', () => {
+    expect(createNotice('x', 201, { success: true })).toEqual({ tone: 'success', title: 'Routing rule added', description: 'Lower numbers are checked first.' })
+    expect(createNotice('x', 504, null)).toEqual({ tone: 'danger', title: 'Outcome unknown', description: 'Nexus answered 504. Press Save rule again: it sends the same request, so the rule is added once. Cancel leaves it as it is.' })
+    expect(createNotice('x', 500, null).title).toBe('Outcome unknown')
+    expect(createNotice('x', 409, RUNNING)).toMatchObject({ tone: 'warning', title: 'Still saving' })
+    expect(createNotice('x', 422, REUSED)).toMatchObject({ tone: 'danger', title: 'The rule was not added' })
+    expect(createNotice('x', 400, { error: 'warehouseId required' }).description).toBe('warehouseId required Nothing was changed.')
+    expect(FROZEN_HELD).toMatch(/^Outcome unknown: press Save rule again/)
   })
 })

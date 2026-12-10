@@ -2,16 +2,18 @@
  * Outbound › Warehouse routing — the pure part of the Rules view (plan U16, boards O32WarehouseRouting, O32cRoutingTest).
  * Framework-free: the Node tests import it.
  *
- *   rules        GET  /api/fulfillment/routing-rules            → { rules, warehouses } (own, active warehouses)
- *   new / edit   POST /api/fulfillment/routing-rules · PATCH …/:id (name, priority, channel, marketplace,
+ *   rules        GET  fulfillment/routing-rules                 → { rules, warehouses } (own, active warehouses)
+ *   new / edit   POST fulfillment/routing-rules (keyed) · PATCH …/:id (name, priority, channel, marketplace,
  *                shippingCountry, warehouseId, isActive, notes)
  *   delete       DELETE …/:id
- *   test         POST /api/fulfillment/routing-rules/preview   → the same resolve shipment create runs (rules by priority,
+ *   test         POST fulfillment/routing-rules/preview        → the same resolve shipment create runs (rules by priority,
  *                then the score: +10 in the ship-to country, +1 the default warehouse), with its score per warehouse
  *
- * The routing writes are not keyed on the API (no Idempotency-Key scope): a lost answer is said as "Outcome unknown" and
- * the list is read again, so a person sees whether the change landed before pressing again.
+ * Save of a NEW rule is keyed (Idempotency-Key, scope `routing-rule-create`): one key per editor session, kept while the
+ * outcome is unknown, so a second Save replays the first instead of adding a twin (`createKeyKept`). Edit (PATCH), the
+ * switch and Delete repeat safely and carry no key; the Test (POST …/preview) is a read.
  */
+import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command-key'
 
 export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
 
@@ -210,6 +212,28 @@ export function editorTitle(d: Draft | null): string {
 
 // ── Answers ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * After a Save of a NEW rule: keep the editor's key (true) or drop it. Kept while the outcome is unknown — no answer, a
+ * gateway's 502–504, the proxy's own 500, or "the same request is still running" — so the editor stays open and frozen
+ * and the next Save sends the same key (the API replays the first answer, never adds a second rule). Any answer that
+ * settles it drops the key: a success closes the editor, a refusal leaves the form editable for a new attempt.
+ */
+export function createKeyKept(status: number | null, body: unknown): boolean {
+  return status === null || keepsKey(status, body)
+}
+
+/** The frozen editor's reason (its fields and Cancel say it). */
+export const FROZEN_HELD = 'Outcome unknown: press Save rule again to finish this rule (it is added once), or Cancel.'
+
+/** The notice of a new rule's Save, with the idempotency layer's own refusals in its words. */
+export function createNotice(name: string, status: number | null, body: unknown): Notice {
+  const conflict = status === null ? null : commandConflict(status, body)
+  if (conflict === 'running') return { tone: 'warning', title: 'Still saving', description: commandConflictMessage('running', 'save of this rule') }
+  if (conflict === 'reused') return { tone: 'danger', title: 'The rule was not added', description: commandConflictMessage('reused', 'save of this rule') }
+  if (status !== null && keepsKey(status, body)) return { tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${status}. ${UNKNOWN.add}` }
+  return writeNotice('add', name, status, body as { error?: string } | null)
+}
+
 /** The answer was lost (no reply, or a gateway's 502–504): the write may have landed. */
 export const lostAnswer = (status: number | null) => status === null || status === 502 || status === 503 || status === 504
 
@@ -221,8 +245,8 @@ const failWords = (status: number, body: { error?: string } | null) => (status =
 export type Write = 'add' | 'save' | 'switch' | 'delete'
 
 const UNKNOWN: Record<Write, string> = {
-  add: 'The list is read again: check whether the rule is there before you save it again.',
-  save: 'The list is read again. Saving again sets the same values.',
+  add: 'Press Save rule again: it sends the same request, so the rule is added once. Cancel leaves it as it is.',
+  save: 'Press Save rule again: it sets the same values.',
   switch: 'The list is read again: its switch shows what Nexus holds.',
   delete: 'The list is read again: check whether the rule is still there.',
 }
