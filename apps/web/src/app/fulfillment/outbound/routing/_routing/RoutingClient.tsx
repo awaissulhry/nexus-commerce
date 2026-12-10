@@ -34,9 +34,9 @@ import { needsPermission } from '../../_lib/heldWords'
 import { MatchesTags, ShipsFrom, TestResult } from './RoutingParts'
 import {
   CHANNELS, DELETE_WORDS, FOOT_NOTE, KEY_HINTS, PAGE_SUBTITLE, PAGE_TITLE, PERMISSION, PERMISSION_NAME, TEST_START, TEST_WORDS,
-  FROZEN_HELD, blankDraft, channelOptions, countWords, createKeyKept, createNotice, draftBody, draftErrors, draftOf, editorTitle, hasErrors, ruleRows, testBody,
+  FROZEN_HELD, answerFits, blankDraft, channelOptions, countWords, createKeyKept, createNotice, draftBody, draftErrors, draftOf, editorTitle, focusAfterDelete, hasErrors, ruleRows, testBody,
   testView, warehouseOptions, writeNotice,
-  type Draft, type Notice, type PreviewAnswer, type RuleRow, type RulesAnswer, type TestInput, type TestView,
+  type Draft, type Notice, type PreviewAnswer, type RuleRow, type RulesAnswer, type TestInput, type TestRun, type TestView,
 } from './routingModel'
 import s from './routing.module.css'
 
@@ -161,22 +161,25 @@ export default function RoutingClient() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const say = useCallback((n: Notice) => setNotice(n), [])
 
-  // ── The switch (one write per rule at a time) ──
-  const [busyId, setBusyId] = useState<string | null>(null)
+  // ── The switch: every press acts; a row whose switch is saving is held ('Saving…') until its answer ──
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set())
+  const busyRef = useRef(new Set<string>())
   const rows = useMemo<GridRow[]>(
-    () => ruleRows(answer).map((r) => ({ ...r, held: held ?? (busyId === r.id ? 'Saving…' : null) })),
-    [answer, held, busyId],
+    () => ruleRows(answer).map((r) => ({ ...r, held: held ?? (busyIds.has(r.id) ? 'Saving…' : null) })),
+    [answer, held, busyIds],
   )
   const flip = useCallback(async (row: GridRow) => {
-    if (busyId) return
-    setBusyId(row.id)
+    if (busyRef.current.has(row.id)) return // that row's switch is held, and says so
+    busyRef.current.add(row.id)
+    setBusyIds(new Set(busyRef.current))
     setNotice(null)
     const next = !row.on
     const { status, body } = await send(`${API}/${encodeURIComponent(row.id)}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ isActive: next }) })
     say(writeNotice('switch', row.name, status, body, next))
     await load()
-    setBusyId(null)
-  }, [busyId, load, say])
+    busyRef.current.delete(row.id)
+    setBusyIds(new Set(busyRef.current))
+  }, [load, say])
 
   // ── New / Edit ──
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -269,12 +272,16 @@ export default function RoutingClient() {
   const confirmDelete = useCallback(async () => {
     if (!doomed || deleting) return
     setDeleting(true)
+    const ids = rows.map((r) => r.id)
     const { status, body } = await send(`${API}/${encodeURIComponent(doomed.id)}`, { method: 'DELETE' })
     setDeleting(false)
     setDoomed(null)
     say(writeNotice('delete', doomed.name, status, body))
+    // Gone (deleted now, or already): the focus goes to the next row, else the previous one, else New rule.
+    if (status !== null && (status < 400 || status === 404)) refocus.current = { gone: doomed.id, next: focusAfterDelete(ids, doomed.id) }
     void load()
-  }, [doomed, deleting, load, say])
+  }, [doomed, deleting, load, say, rows])
+  const refocus = useRef<{ gone: string; next: string | null } | null>(null)
 
   // ── Test routing ──
   const [testOpen, setTestOpen] = useState(false)
@@ -282,20 +289,28 @@ export default function RoutingClient() {
   const [testing, setTesting] = useState(false)
   const [result, setResult] = useState<TestView | null>(null)
   const [testError, setTestError] = useState<string | null>(null)
-  const setTest = (k: keyof TestInput, v: string) => { setTestIn((t) => ({ ...t, [k]: v })); setResult(null); setTestError(null) }
-  const openTest = useCallback(() => { setNotice(null); setTestOpen(true); setResult(null); setTestError(null) }, [])
+  // An answer counts only for the run and the inputs it was asked for: an edit, a close or a reopen starts a new run.
+  const testSeq = useRef(0)
+  const testInRef = useRef(testIn)
+  testInRef.current = testIn
+  const newRun = () => { testSeq.current += 1; setResult(null); setTestError(null); setTesting(false) }
+  const setTest = (k: keyof TestInput, v: string) => { setTestIn((t) => ({ ...t, [k]: v })); newRun() }
+  const openTest = useCallback(() => { setNotice(null); setTestOpen(true); newRun() }, [])
+  const closeTest = useCallback(() => { setTestOpen(false); newRun() }, [])
   const runTest = useCallback(async () => {
     if (testing) return
+    newRun()
     setTesting(true)
-    setResult(null)
-    setTestError(null)
+    const sent: TestRun = { seq: testSeq.current, input: testIn }
     const { status, body } = await send(`${API}/preview`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(testBody(testIn)) })
+    if (!answerFits(sent, { seq: testSeq.current, input: testInRef.current })) return // a stale answer is dropped
     setTesting(false)
     if (status === null || status >= 400 || !body) {
-      setTestError(status === 403 ? needsPermission(PERMISSION_NAME, 'test warehouse routing') : body?.error ?? (status ? `Nexus answered ${status}.` : 'No answer from Nexus.'))
+      const permission = status === 403 && (!body || body.code === 'forbidden')
+      setTestError(permission ? needsPermission(PERMISSION_NAME, 'test warehouse routing') : body?.error ?? (status ? `Nexus answered ${status}.` : 'No answer from Nexus.'))
       return
     }
-    setResult(testView(body as unknown as PreviewAnswer, answer?.warehouses ?? []))
+    setResult(testView(body as unknown as PreviewAnswer, answer?.warehouses ?? [], answer?.rules ?? []))
   }, [testing, testIn, answer])
 
   // ── The grid, its verbs and keys ──
@@ -320,6 +335,22 @@ export default function RoutingClient() {
     api.setFocusedCell(index, cell?.column ?? 'rule')
   }, [liveApi])
   const hostRef = useRef<HTMLDivElement>(null)
+  // After a delete: once the read no longer has the row, focus the next (or previous) row's Rule cell, else New rule.
+  useEffect(() => {
+    const want = refocus.current
+    if (!want || rows.some((r) => r.id === want.gone)) return
+    refocus.current = null
+    requestAnimationFrame(() => {
+      const api = liveApi()
+      const index = want.next ? api?.getRowNode(want.next)?.rowIndex : null
+      if (api && index != null) {
+        api.ensureIndexVisible(index)
+        api.setFocusedCell(index, 'rule')
+      } else {
+        document.querySelector<HTMLElement>('[data-routing-new]')?.focus()
+      }
+    })
+  }, [rows, liveApi])
   const shortcuts: GridShortcut[] = [
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
     { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
@@ -340,7 +371,7 @@ export default function RoutingClient() {
       actions={(
         <>
           <Button size="sm" onClick={openTest} heldReason={pageHeld}><FlaskConical size={13} aria-hidden /> Test routing</Button>
-          <Button size="sm" variant="primary" onClick={openNew} heldReason={pageHeld}><Plus size={13} aria-hidden /> New rule</Button>
+          <Button size="sm" variant="primary" data-routing-new onClick={openNew} heldReason={pageHeld}><Plus size={13} aria-hidden /> New rule</Button>
         </>
       )}
     >
@@ -470,11 +501,11 @@ export default function RoutingClient() {
       {/* Test routing */}
       <Modal
         open={testOpen}
-        onClose={() => setTestOpen(false)}
+        onClose={closeTest}
         title={TEST_WORDS.title}
         subtitle={TEST_WORDS.subtitle}
         size="lg"
-        footer={<Button variant="primary" onClick={() => setTestOpen(false)}>Done</Button>}
+        footer={<Button variant="primary" onClick={closeTest}>Done</Button>}
       >
         <div className={s.body}>
           <div className={s.g3}>

@@ -1,7 +1,7 @@
 /**
  * Outbound v2 — Warehouse routing, the Rules view (ov2/routing-rules; boards O32WarehouseRouting, O32cRoutingTest). Real
  * clicks on the local stack. The route is not on the menu yet (`live: false` until ov2/routing-log): every test opens the
- * page by its address. The seed has no routing rule; the tests add their own (names start with "E2E routing") and delete
+ * page by its address. The seed has no routing rule; the tests add their own (names start with "E2E routing.spec ·") and delete
  * them by the screen's own Delete… before and after, so a failed run leaves nothing behind for the next.
  *
  *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts smoke/outbound/routing.spec.ts
@@ -10,7 +10,8 @@ import type { Locator, Page } from '@playwright/test'
 import { PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
 
 const PAGE = outbound('/routing')
-const PREFIX = 'E2E routing'
+/** Unique to this spec: the sweep deletes only rules whose name starts with it. */
+const PREFIX = 'E2E routing.spec ·'
 const NAME = `${PREFIX} Germany → IT-MAIN`
 
 async function open(page: Page) {
@@ -21,15 +22,16 @@ async function open(page: Page) {
   await expect(page.getByText(/top to bottom, the first match wins/).or(page.getByText('No routing rules'))).toBeVisible()
 }
 
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const row = (page: Page, name: string): Locator => page.locator('.ag-center-cols-container [role="row"]').filter({ hasText: name })
 const editor = (page: Page) => page.getByRole('dialog', { name: /routing rule$/ })
 
 /** Deletes every rule this spec made, by the row menu's Delete… (real clicks). */
 async function sweep(page: Page) {
   for (;;) {
-    const left = page.locator('.ag-center-cols-container [role="row"]').filter({ hasText: PREFIX })
+    const left = page.locator('.ag-center-cols-container [role="row"]').filter({ has: page.getByRole('button', { name: new RegExp(`^${escape(PREFIX)}`) }) })
     if ((await left.count()) === 0) return
-    const name = (await left.first().getByRole('button', { name: new RegExp(`^${PREFIX}`) }).textContent())!.trim()
+    const name = (await left.first().getByRole('button', { name: new RegExp(`^${escape(PREFIX)}`) }).textContent())!.trim()
     await page.getByRole('button', { name: `More for ${name}` }).first().click()
     await page.getByRole('menuitem', { name: 'Delete…' }).click()
     const ask = page.getByRole('dialog', { name: `Delete “${name}”?` })
@@ -140,9 +142,14 @@ test.describe('Warehouse routing @outbound', () => {
     await dialog.getByRole('button', { name: 'Run the test' }).click()
     await expect(dialog.getByText('Scored', { exact: true })).toBeVisible()
     await expect(dialog.getByText('No rule matched')).toBeVisible()
+    // The seed's one warehouse, IT-MAIN (Italy, the default): not in France (0), the default (+1), total 1 — it ships.
+    await expect(dialog.getByText(/^Ships from .*\(IT-MAIN\)$/)).toBeVisible()
     const table = dialog.getByRole('table', { name: 'Scores per warehouse' })
     await expect(table.getByRole('columnheader')).toHaveText(['Warehouse', 'Same country', 'Default warehouse', 'Total'])
-    await expect(table.getByRole('row').filter({ hasText: 'IT-MAIN' })).toHaveCount(1)
+    const main = table.getByRole('row').filter({ hasText: 'IT-MAIN' })
+    await expect(main).toHaveCount(1)
+    await expect(main.getByText('Ships from here')).toBeVisible()
+    await expect(main.getByRole('cell')).toHaveText([/IT-MAIN/, '0', '1', '1'])
     await dialog.getByRole('button', { name: 'Done' }).click()
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('button', { name: 'Test routing' })).toBeFocused()
@@ -163,6 +170,38 @@ test.describe('Warehouse routing @outbound', () => {
     await page.getByRole('dialog', { name: `Delete “${NAME}”?` }).getByRole('button', { name: 'Delete rule' }).click()
     await expect(page.getByText(`“${NAME}” deleted`)).toBeVisible()
     await expect(row(page, NAME)).toHaveCount(0)
+    // The focus never falls to the page: the next or previous row's cell, or New rule when no rule is left.
+    await expect.poll(() => page.evaluate(() => document.activeElement !== document.body && document.activeElement !== null)).toBe(true)
+  })
+
+  test('old saved state: a rule made elsewhere before the page opens is listed, edited and deleted by clicks', async ({ page }) => {
+    // The API's base as the page reaches it (its own list read), then a rule made through it from inside the page's session,
+    // as another screen would make it.
+    const read = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/fulfillment\/routing-rules$/.test(new URL(r.url()).pathname))
+    await page.goto(PAGE)
+    const url = (await read).url()
+    const origin = url.slice(0, url.indexOf('/api/'))
+    const list = await read.then((r) => r.json()) as { warehouses: { id: string; isDefault: boolean }[] }
+    const wh = list.warehouses.find((w) => w.isDefault) ?? list.warehouses[0]!
+    const OLD = `${PREFIX} saved before`
+    const status = await page.evaluate(async ({ url, body }) => (await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status,
+      { url: `${origin}/api/fulfillment/routing-rules`, body: { name: OLD, priority: 2, channel: 'EBAY', marketplace: null, shippingCountry: 'FR', warehouseId: wh.id, isActive: false, notes: null } })
+    expect(status).toBe(201)
+
+    await open(page)
+    const r = row(page, OLD)
+    await expect(r).toHaveCount(1)
+    await expect(r.getByText('eBay')).toBeVisible()
+    await expect(r.getByText('→ FR')).toBeVisible()
+    await expect(page.getByRole('switch', { name: `${OLD} on` })).toHaveAttribute('aria-checked', 'false')
+    await r.getByRole('button', { name: 'Edit' }).click()
+    const dialog = editor(page)
+    await expect(dialog.getByLabel('Priority')).toHaveValue('2')
+    await expect(dialog.getByLabel('Channel')).toHaveValue('EBAY')
+    await dialog.getByLabel('Note').fill('Typed then saved')
+    await dialog.getByRole('button', { name: 'Save rule' }).click()
+    await expect(page.getByText('Routing rule saved')).toBeVisible()
+    await expect(row(page, OLD).getByText('Typed then saved')).toBeVisible()
   })
 
   test('no permission: the page is refused', async ({ noPermission }) => {

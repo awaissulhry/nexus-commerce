@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  FROZEN_HELD, blankDraft, channelOptions, countWords, createKeyKept, createNotice, draftBody, draftErrors, draftOf, editorTitle, hasErrors, lostAnswer, matchChips, ruleRows,
+  FROZEN_HELD, NOT_LISTED, PRIORITY_MAX, answerFits, blankDraft, channelOptions, countWords, createKeyKept, createNotice, draftBody, draftErrors, draftOf, editorTitle, focusAfterDelete, hasErrors, lostAnswer, matchChips, ruleRows,
   sortRules, testBody, testView, warehouseOptions, writeNotice, type RoutingRule, type RulesAnswer, type Warehouse,
 } from './routingModel'
 
@@ -41,11 +41,11 @@ describe('the list', () => {
     expect(ruleRows(null)).toEqual([])
   })
 
-  it('a rule whose warehouse is no longer active keeps the name its read carries; an unknown one shows its id', () => {
+  it('a rule whose warehouse is no longer active keeps the name its read carries; an unknown one never shows its id', () => {
     const gone = ruleRows({ warehouses: [MAIN], rules: [rule({ warehouseId: 'wh_old', warehouse: { id: 'wh_old', code: 'OLD', name: 'Old shed' } })] })
     expect(gone[0]).toMatchObject({ whCode: 'OLD', whName: 'Old shed' })
     const lost = ruleRows({ warehouses: [MAIN], rules: [rule({ warehouseId: 'wh_x', warehouse: null })] })
-    expect(lost[0]).toMatchObject({ whCode: 'wh_x', whName: 'Warehouse not found' })
+    expect(lost[0]).toMatchObject({ whCode: '—', whName: NOT_LISTED })
   })
 
   it('tags: channel (blue), market, ship-to; nothing set matches every order', () => {
@@ -80,6 +80,10 @@ describe('New / Edit', () => {
     const d = { ...blankDraft(ANSWER), name: '  ', priority: '1.5', warehouseId: '' }
     expect(draftErrors(d)).toEqual({ name: 'Give the rule a name', priority: 'A whole number: lower is checked first', warehouse: 'Pick the warehouse it ships from' })
     expect(hasErrors(draftErrors({ ...d, name: 'x', priority: '-5', warehouseId: MAIN.id }))).toBe(false)
+    // The column is a PostgreSQL integer: past it the save would fail.
+    expect(draftErrors({ ...d, name: 'x', priority: String(PRIORITY_MAX), warehouseId: MAIN.id })).toEqual({})
+    expect(draftErrors({ ...d, name: 'x', priority: '2147483648', warehouseId: MAIN.id }).priority).toBe('Between -2147483648 and 2147483647')
+    expect(draftErrors({ ...d, name: 'x', priority: '-2147483649', warehouseId: MAIN.id }).priority).toBe('Between -2147483648 and 2147483647')
   })
 
   it('sends codes in capitals, empty fields as null (they match every order), the number as a number', () => {
@@ -108,6 +112,10 @@ describe('answers', () => {
   it('a refusal says why and that nothing changed; a gone rule says so', () => {
     expect(writeNotice('add', 'x', 400, { error: 'This address is lent stock.' })).toEqual({ tone: 'danger', title: 'The rule was not added', description: 'This address is lent stock. Nothing was changed.' })
     expect(writeNotice('save', 'x', 403, null).description).toBe('You need the Manage carriers permission to change warehouse routing. Nothing was changed.')
+    expect(writeNotice('save', 'x', 403, { error: 'missing carriers.manage', code: 'forbidden' }).description).toMatch(/^You need the Manage carriers permission/)
+    // A 403 that is not a permission says its own words.
+    expect(writeNotice('save', 'x', 403, { error: 'Refresh this page and try again.', code: 'csrf_failed' }).description).toBe('Refresh this page and try again. Nothing was changed.')
+    expect(writeNotice('add', 'x', 403, { error: 'route has no permission mapping', code: 'route_unmapped' }).description).toBe('route has no permission mapping Nothing was changed.')
     expect(writeNotice('delete', 'W', 404, null)).toEqual({ tone: 'danger', title: '“W” was not deleted', description: 'The rule is gone: someone deleted it. The list is read again.' })
   })
 
@@ -131,6 +139,23 @@ describe('Test routing', () => {
     expect(v).toEqual({ tone: 'success', title: 'Ships from Riccione main warehouse (IT-MAIN)', method: { word: 'Rule match', tone: 'info' }, rule: 'Italy orders → IT-MAIN', scored: false, scores: [] })
   })
 
+  it('a warehouse missing from the list (inactive) is named from the matched rule; never a raw id', () => {
+    const old = rule({ id: 'rr_old', name: 'Old shed rule', warehouseId: 'wh_old', warehouse: { id: 'wh_old', code: 'OLD', name: 'Old shed' } })
+    const v = testView({ warehouseId: 'wh_old', ruleId: 'rr_old', ruleName: null, source: 'RULE_MATCH' }, [MAIN], [old])
+    expect(v.title).toBe('Ships from Old shed (OLD)')
+    expect(v.rule).toBe('Old shed rule')
+    const x = testView({ warehouseId: 'wh_x', ruleId: null, ruleName: null, source: 'SCORED', scoreSummary: { wh_x: { proximityScore: 0, stockScore: 0, total: 0 } } }, [MAIN])
+    expect(x.title).toBe('Ships from a warehouse not in the list')
+    expect(x.scores[0]!.warehouse).toBe(NOT_LISTED)
+    expect(JSON.stringify(x)).not.toContain('"wh_x · ')
+  })
+
+  it('on a tie the warehouse the resolve chose leads and is marked', () => {
+    const tie = { proximityScore: 0, stockScore: 0, total: 0 }
+    const v = testView({ warehouseId: NORD.id, ruleId: null, ruleName: null, source: 'SCORED', scoreSummary: { [MAIN.id]: tie, [NORD.id]: tie } }, [MAIN, NORD])
+    expect(v.scores.map((s) => [s.id, s.chosen])).toEqual([[NORD.id, true], [MAIN.id, false]])
+  })
+
   it('scored: no rule matched, the scores per warehouse best first, by code and name', () => {
     const v = testView({
       warehouseId: MAIN.id, ruleId: null, ruleName: null, source: 'SCORED',
@@ -140,9 +165,9 @@ describe('Test routing', () => {
     expect(v.rule).toBe('No rule matched')
     expect(v.scored).toBe(true)
     expect(v.scores).toEqual([
-      { id: MAIN.id, warehouse: 'IT-MAIN · Riccione main warehouse', same: 0, def: 1, total: 1 },
-      { id: NORD.id, warehouse: 'IT-NORD · North warehouse', same: 0, def: 0, total: 0 },
-      { id: 'wh_gone', warehouse: 'wh_gone', same: 0, def: 0, total: 0 },
+      { id: MAIN.id, warehouse: 'IT-MAIN · Riccione main warehouse', same: 0, def: 1, total: 1, chosen: true },
+      { id: NORD.id, warehouse: 'IT-NORD · North warehouse', same: 0, def: 0, total: 0, chosen: false },
+      { id: 'wh_gone', warehouse: NOT_LISTED, same: 0, def: 0, total: 0, chosen: false },
     ])
   })
 
@@ -177,5 +202,27 @@ describe('the keyed create (one key per New rule editor)', () => {
     expect(createNotice('x', 422, REUSED)).toMatchObject({ tone: 'danger', title: 'The rule was not added' })
     expect(createNotice('x', 400, { error: 'warehouseId required' }).description).toBe('warehouseId required Nothing was changed.')
     expect(FROZEN_HELD).toMatch(/^Outcome unknown: press Save rule again/)
+  })
+})
+
+describe('a Test answer counts only for what it was asked', () => {
+  const input = { channel: 'SHOPIFY', marketplace: '', country: 'DE' }
+  it('same run and same inputs: shown', () => {
+    expect(answerFits({ seq: 3, input }, { seq: 3, input: { ...input } })).toBe(true)
+  })
+  it('an edit, a close or a reopen since the press (a new run), or other inputs: dropped', () => {
+    expect(answerFits({ seq: 3, input }, { seq: 4, input })).toBe(false)
+    expect(answerFits({ seq: 3, input }, { seq: 3, input: { ...input, country: 'FR' } })).toBe(false)
+    expect(answerFits({ seq: 3, input }, { seq: 3, input: { ...input, channel: 'EBAY' } })).toBe(false)
+    expect(answerFits({ seq: 3, input }, { seq: 3, input: { ...input, marketplace: 'IT' } })).toBe(false)
+  })
+})
+
+describe('the focus after a delete', () => {
+  it('the next row, else the previous one, else none (New rule)', () => {
+    expect(focusAfterDelete(['a', 'b', 'c'], 'b')).toBe('c')
+    expect(focusAfterDelete(['a', 'b', 'c'], 'c')).toBe('b')
+    expect(focusAfterDelete(['a'], 'a')).toBeNull()
+    expect(focusAfterDelete(['a', 'b'], 'gone')).toBe('a')
   })
 })

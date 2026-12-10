@@ -51,7 +51,7 @@ describe('Test routing answer', () => {
     const t = text(out)
     expect(t).toContain('Scored No rule matched')
     expect(t).toContain('Warehouse Same country Default warehouse Total')
-    expect(t).toContain('IT-MAIN · Riccione main warehouse 0 1 1')
+    expect(t).toContain('IT-MAIN · Riccione main warehouse Ships from here 0 1 1')
     expect(t).toContain('IT-NORD · North warehouse 0 0 0')
     expect(t).toContain(TEST_WORDS.scoreNote)
   })

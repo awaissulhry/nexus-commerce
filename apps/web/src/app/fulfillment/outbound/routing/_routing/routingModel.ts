@@ -110,10 +110,13 @@ export interface RuleRow {
   rule: RoutingRule
 }
 
+/** A warehouse neither the list nor a rule names (never shown as a raw id). */
+export const NOT_LISTED = 'Warehouse not in the list'
+
 /** The warehouse a rule ships from: the list's, else the one the rule read carries (an inactive one), else its id. */
 function shipsFrom(rule: RoutingRule, warehouses: readonly Warehouse[]): { code: string; name: string } {
   const w = warehouses.find((x) => x.id === rule.warehouseId) ?? rule.warehouse
-  return w ? { code: w.code, name: w.name } : { code: rule.warehouseId, name: 'Warehouse not found' }
+  return w ? { code: w.code, name: w.name } : { code: '—', name: NOT_LISTED }
 }
 
 export function ruleRows(answer: RulesAnswer | null): RuleRow[] {
@@ -160,12 +163,18 @@ export function draftOf(rule: RoutingRule): Draft {
   }
 }
 
+/** The column is a PostgreSQL integer: a larger number would fail the save. */
+export const PRIORITY_MIN = -2147483648
+export const PRIORITY_MAX = 2147483647
+
 export interface DraftErrors { name?: string; priority?: string; warehouse?: string }
 
 export function draftErrors(d: Draft): DraftErrors {
   const out: DraftErrors = {}
   if (!d.name.trim()) out.name = 'Give the rule a name'
-  if (!/^-?\d+$/.test(d.priority.trim())) out.priority = 'A whole number: lower is checked first'
+  const p = d.priority.trim()
+  if (!/^-?\d+$/.test(p)) out.priority = 'A whole number: lower is checked first'
+  else if (Number(p) < PRIORITY_MIN || Number(p) > PRIORITY_MAX) out.priority = `Between ${PRIORITY_MIN} and ${PRIORITY_MAX}`
   if (!d.warehouseId) out.warehouse = 'Pick the warehouse it ships from'
   return out
 }
@@ -237,7 +246,8 @@ export function createNotice(name: string, status: number | null, body: unknown)
 /** The answer was lost (no reply, or a gateway's 502–504): the write may have landed. */
 export const lostAnswer = (status: number | null) => status === null || status === 502 || status === 503 || status === 504
 
-const failWords = (status: number, body: { error?: string } | null) => (status === 403
+/** The permission words only for a real permission refusal; a CSRF or unmapped-route 403 says its own words. */
+const failWords = (status: number, body: { error?: string; code?: unknown } | null) => (status === 403 && (!body || body.code === 'forbidden' || !body.error)
   ? `You need the ${PERMISSION_NAME} permission to change warehouse routing.`
   : status === 404 ? 'The rule is gone: someone deleted it. The list is read again.'
     : body?.error ?? `Nexus answered ${status}.`)
@@ -252,7 +262,7 @@ const UNKNOWN: Record<Write, string> = {
 }
 
 /** The notice after a write: what it did, or why not. `status` null = no answer at all. */
-export function writeNotice(write: Write, name: string, status: number | null, body: { error?: string } | null, nowOn?: boolean): Notice {
+export function writeNotice(write: Write, name: string, status: number | null, body: { error?: string; code?: unknown } | null, nowOn?: boolean): Notice {
   if (lostAnswer(status)) return { tone: 'danger', title: 'Outcome unknown', description: `${status ? `Nexus answered ${status}.` : 'No answer from Nexus.'} ${UNKNOWN[write]}` }
   if (status! >= 400) {
     const title = write === 'add' ? 'The rule was not added' : write === 'delete' ? `“${name}” was not deleted` : write === 'switch' ? `“${name}” was not switched` : 'The rule was not saved'
@@ -302,7 +312,7 @@ const METHOD: Record<string, { word: string; tone: Tone }> = {
 
 export const methodOf = (source: string) => METHOD[source] ?? { word: source, tone: 'neutral' as Tone }
 
-export interface ScoreRow { id: string; warehouse: string; same: number; def: number; total: number }
+export interface ScoreRow { id: string; warehouse: string; same: number; def: number; total: number; chosen: boolean }
 
 export interface TestView {
   tone: 'success' | 'danger'
@@ -313,23 +323,46 @@ export interface TestView {
   scores: ScoreRow[]
 }
 
-const whLabel = (id: string, warehouses: readonly Warehouse[]) => {
-  const w = warehouses.find((x) => x.id === id)
-  return w ? `${w.code} · ${w.name}` : id
+/** "IT-MAIN · Riccione main warehouse": the list's warehouse, else one a rule names (an inactive one), else NOT_LISTED. */
+function whOf(id: string, warehouses: readonly Warehouse[], rules: readonly RoutingRule[]): { code: string; name: string } | null {
+  const w = warehouses.find((x) => x.id === id) ?? rules.find((r) => r.warehouseId === id && r.warehouse)?.warehouse
+  return w ? { code: w.code, name: w.name } : null
 }
 
 /** The test's answer as drawn: "Ships from Riccione main warehouse (IT-MAIN)", the way, the rule; the scores when scored. */
-export function testView(a: PreviewAnswer, warehouses: readonly Warehouse[]): TestView {
-  const w = a.warehouseId ? warehouses.find((x) => x.id === a.warehouseId) : null
+export function testView(a: PreviewAnswer, warehouses: readonly Warehouse[], rules: readonly RoutingRule[] = []): TestView {
+  const w = a.warehouseId ? whOf(a.warehouseId, warehouses, rules) : null
   const scores: ScoreRow[] = Object.entries(a.scoreSummary ?? {})
-    .map(([id, s]) => ({ id, warehouse: whLabel(id, warehouses), same: s.proximityScore, def: s.stockScore, total: s.total }))
-    .sort((x, y) => y.total - x.total || x.warehouse.localeCompare(y.warehouse))
+    .map(([id, s]) => {
+      const x = whOf(id, warehouses, rules)
+      return { id, warehouse: x ? `${x.code} · ${x.name}` : NOT_LISTED, same: s.proximityScore, def: s.stockScore, total: s.total, chosen: id === a.warehouseId }
+    })
+    // Best first; on a tie the warehouse the resolve chose leads.
+    .sort((x, y) => y.total - x.total || Number(y.chosen) - Number(x.chosen) || x.warehouse.localeCompare(y.warehouse))
   return {
     tone: a.warehouseId ? 'success' : 'danger',
-    title: a.warehouseId ? `Ships from ${w ? `${w.name} (${w.code})` : a.warehouseId}` : 'No warehouse can ship it',
+    title: a.warehouseId ? `Ships from ${w ? `${w.name} (${w.code})` : `a warehouse not in the list`}` : 'No warehouse can ship it',
     method: methodOf(a.source),
-    rule: a.source === 'RULE_MATCH' ? (a.ruleName ?? a.ruleId ?? '') : a.warehouseId ? 'No rule matched' : 'No rule matched and no active warehouse to score',
+    rule: a.source === 'RULE_MATCH' ? (a.ruleName ?? rules.find((r) => r.id === a.ruleId)?.name ?? 'A rule not in the list') : a.warehouseId ? 'No rule matched' : 'No rule matched and no active warehouse to score',
     scored: a.source === 'SCORED' && scores.length > 0,
     scores,
   }
+}
+
+// ── Test runs (an answer counts only for the inputs it was asked for) ──────────────────────────────────────────────
+
+export interface TestRun { seq: number; input: TestInput }
+
+/** The answer of `sent` is shown only when nothing changed since: same run (no edit, close or reopen) and same inputs. */
+export function answerFits(sent: TestRun, now: TestRun): boolean {
+  return sent.seq === now.seq && sent.input.channel === now.input.channel && sent.input.marketplace === now.input.marketplace && sent.input.country === now.input.country
+}
+
+// ── Delete: where the focus goes ───────────────────────────────────────────────────────────────────────────────────
+
+/** After a row is deleted: the next row, else the previous one, else none (the page then focuses New rule). */
+export function focusAfterDelete(ids: readonly string[], deleted: string): string | null {
+  const i = ids.indexOf(deleted)
+  if (i < 0) return ids[0] ?? null
+  return ids[i + 1] ?? ids[i - 1] ?? null
 }

@@ -36,7 +36,7 @@ export function TestResult({ view }: { view: TestView }) {
             columns={['Warehouse', 'Same country', 'Default warehouse', 'Total']}
             align={[undefined, 'right', 'right', 'right']}
             widths={['46%', undefined, undefined, undefined]}
-            rows={view.scores.map((r) => ({ id: r.id, cells: [<b key="w">{r.warehouse}</b>, String(r.same), String(r.def), String(r.total)] }))}
+            rows={view.scores.map((r) => ({ id: r.id, cells: [<span key="w" className={s.method}><b>{r.warehouse}</b>{r.chosen && <Tag tone="success">Ships from here</Tag>}</span>, String(r.same), String(r.def), String(r.total)] }))}
           />
           <p className={s.p}>{TEST_WORDS.scoreNote}</p>
         </>
