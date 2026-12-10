@@ -1,0 +1,634 @@
+'use client'
+
+/**
+ * Outbound › Shipments (`/fulfillment/outbound/shipments`, plan U6 PR 1; boards O18LabelToBuy, O18bStates). A sheet page:
+ * the band, then the notices, the tabs and the filter bar, then the sheet (toolbar, header) that docks under the band.
+ *
+ *   Tabs        Label to buy · Label printed · In transit · Delivered · Exceptions · Trash, each with the server's count
+ *               once read (no count while unknown — never a guessed 0); with a filter on, the counts stay the tab's own
+ *   Filters     Carrier, Warehouse, Channel, Created from / to, Sort; the search in the sheet's toolbar. All in the address.
+ *   Sheet       the board's columns per tab (shipmentColumns.tsx); a row or its order number opens the order popup
+ *               (`?order=`), which walks this list with J / K (usePublishOrderList)
+ *   Label to buy  "Buy label · €price" per row (the rate read for the row, bulk-rates); a manual carrier "Enter tracking";
+ *               ticked rows: "Buy n labels · €total" (asks once, then one keyed buy per parcel and the result), Print
+ *               pack slips, Hold, Move to trash. A 409 shows in the board's CONFLICTS words.
+ *   States      skeleton (O18b), "Shipments did not load" + Try again, empty per tab, "No shipments match" + Clear filters
+ *
+ * The other tabs' row and bulk actions (Mark shipped, Reprint, Void, Exceptions menu, Restore, Delete) come with the next
+ * PRs. The read follows the address, the window's focus, a minute's timer and other tabs' shipment changes.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Download, Pause, Printer, RefreshCw, Search, Tag as TagIcon, Trash2, Clock } from 'lucide-react'
+import { useSearchParams } from 'next/navigation'
+import { Banner, Field, Tabs } from '@/design-system/components'
+import {
+  GridFooterStrip, GridKeyHint, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheet,
+  NexusGrid, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts,
+  type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
+} from '@/design-system/grid'
+import { BulkResultModal, FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
+import { Button, Input } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { useInvalidationChannel, emitInvalidation } from '@/lib/sync/invalidation-channel'
+import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
+import Link from '@/lib/workspaces/Link'
+import { useRouter } from '@/lib/workspaces/navigation'
+import { OutboundFrame } from '../../_shell/OutboundShell'
+import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { channelWords } from '../../_lib/outboundWords'
+import { usePublishOrderList, type OrderList } from '../../_lib/orderList'
+import { orderHref, withOrder } from '../../_lib/orderParam'
+import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
+import { CountConfirm } from '../../_ui/CountConfirm'
+import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
+import { EnterTrackingModal } from './EnterTrackingModal'
+import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
+import {
+  buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, trashShipments, type WarehouseRow,
+} from './shipmentsApi'
+import {
+  HOLD_WORDS, KEY_HINTS, SHIP_TABS, TRASH_WORDS, boughtNotice, bulkBuyWords, buyAnswer, buyBody, buyHeldReason, buyLine,
+  buyPlan, chunks, clearedParams, conflictWords, countLabel, csvColumns, eur, filtersOn, footWords, holdResultWords,
+  idsToRate, labelsWord, lineWords, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
+  serializeShipParams, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
+  type RateRead, type ShipListAnswer, type ShipParams, type ShipRow, type ShipTab, type TabCounts,
+} from './shipmentsModel'
+import s from './shipments.module.css'
+
+const SHIP_PATH = outboundHref('shipments')
+const SEARCH_DEBOUNCE_MS = 300
+const POLL_MS = 60_000
+const PDF_LATER = comingLater('one merged PDF needs a new endpoint. Today each label opens in its own tab')
+const CHANNELS = [{ value: 'AMAZON', label: 'Amazon' }, { value: 'EBAY', label: 'eBay' }, { value: 'SHOPIFY', label: 'Shopify' }]
+const CARRIERS = [{ value: '', label: 'All' }, { value: 'SENDCLOUD', label: 'Sendcloud' }, { value: 'AMAZON_BUY_SHIPPING', label: 'Buy Shipping' }, { value: 'MANUAL', label: 'Manual carrier' }]
+
+const ROW_ID: NonNullable<NexusGridProps<ShipRow>['getRowId']> = (p) => p.data.id
+const SELECTION = gridSelection<ShipRow>({ selectAll: 'all' }) as NexusGridProps<ShipRow>['rowSelection']
+
+interface Read { data: ShipListAnswer | null; error: number | null | 'none'; at: number }
+type Notice = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; desc: string } | null
+type Conflict = (ConflictWords | { tone: 'warning' | 'danger' | 'info'; title: string; desc: string; action?: undefined }) & { orderId?: string | null }
+
+export default function ShipmentsScreen() {
+  const router = useRouter()
+  const search = useSearchParams()
+  const { status: authStatus, has } = useAuth()
+  const canManage = authStatus !== 'authed' || has('outbound.manage')
+  const held = canManage ? null : needsPermission('Manage outbound', 'buy labels or change shipments')
+  useOutboundEvents()
+
+  // ── The address is the state ──
+  const query = search?.toString() ?? ''
+  const state = useMemo(() => parseShipParams(query), [query])
+  const queryRef = useRef(query)
+  queryRef.current = query
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const setState = useCallback((update: (q: ShipParams) => ShipParams) => {
+    const now = stateRef.current
+    const next = update(now)
+    if (sameParams(next, now)) return
+    router.replace(`${SHIP_PATH}${serializeShipParams(next, queryRef.current)}`, { scroll: false })
+  }, [router])
+  const filtered = filtersOn(state) > 0
+
+  // ── Reads: the tab under the filters; with a filter on, the tabs' own counts too ──
+  const [read, setRead] = useState<Read>({ data: null, error: null, at: 0 })
+  const [allCounts, setAllCounts] = useState<TabCounts | null>(null)
+  const [reading, setReading] = useState(false)
+  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
+  const abort = useRef<AbortController | null>(null)
+  const apiQuery = shipApiQuery(state)
+  const load = useCallback(async () => {
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    const now = stateRef.current
+    setReading(true)
+    try {
+      const unfiltered = filtersOn(now) > 0 ? readShipments(shipApiQuery({ ...clearedParams(now), tab: now.tab }).replace(/pageSize=\d+/, 'pageSize=1'), controller.signal) : null
+      const [list, counts] = await Promise.all([readShipments(shipApiQuery(now), controller.signal), unfiltered])
+      if (controller.signal.aborted) return
+      setRead((prev) => (list.ok && list.body
+        ? { data: list.body, error: null, at: Date.now() }
+        : { data: prev.data, error: list.status ?? 'none', at: prev.at }))
+      setAllCounts(counts?.ok ? counts.body?.counts?.tabs ?? null : null)
+    } catch {
+      // Aborted: a newer read is on its way.
+    } finally {
+      if (abort.current === controller) setReading(false)
+    }
+  }, [])
+  // A new tab or filter is a new list: its rows show only once read (O18b: counts appear when the tab answers).
+  useEffect(() => { setRead({ data: null, error: null, at: 0 }); void load() }, [apiQuery, load])
+  useEffect(() => {
+    const timer = window.setInterval(() => { void load() }, POLL_MS)
+    const onFocus = () => { void load() }
+    window.addEventListener('focus', onFocus)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); abort.current?.abort() }
+  }, [load])
+  useInvalidationChannel(['shipment.created', 'shipment.updated', 'shipment.deleted'], () => { void load() })
+  useEffect(() => { void readWarehouses().then((r) => { if (r.ok && r.body?.items) setWarehouses(r.body.items) }) }, [])
+
+  const answer = read.data
+  const rows = useMemo(() => answer?.items ?? [], [answer])
+  const counts = filtered ? allCounts : answer?.counts?.tabs ?? null
+  const tabTotal = tabCount(counts, state.tab)
+  const shown = answer?.total ?? rows.length
+
+  // ── Rates of the rows on Label to buy (read only; one call per 50 rows) ──
+  const [rates, setRates] = useState<Record<string, RateRead | undefined>>({})
+  const ratesRef = useRef(rates)
+  ratesRef.current = rates
+  useEffect(() => {
+    const ids = idsToRate(rows, state.tab, ratesRef.current)
+    if (ids.length === 0) return
+    setRates((prev) => ({ ...prev, ...Object.fromEntries(ids.map((id) => [id, { state: 'reading' } as RateRead])) }))
+    void (async () => {
+      for (const part of chunks(ids)) {
+        const r = await readRates(part)
+        const error = r.ok ? null : r.body?.error ?? (r.status == null ? 'no answer' : `the server answered ${r.status}`)
+        setRates((prev) => ({ ...prev, ...ratesFromAnswer(part, r.body?.results ?? null, error) }))
+      }
+    })()
+  }, [rows, state.tab])
+  const rereadRate = useCallback((id: string) => setRates((prev) => { const m = { ...prev }; delete m[id]; return m }), [])
+
+  // ── Search (typed here, kept in the address a moment later) ──
+  const [searchDraft, setSearchDraft] = useState(state.q)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { setSearchDraft((d) => (d.trim() === state.q ? d : state.q)) }, [state.q])
+  useEffect(() => {
+    if (searchDraft.trim() === stateRef.current.q) return
+    const t = window.setTimeout(() => setState((q) => ({ ...q, q: searchDraft })), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(t)
+  }, [searchDraft, setState])
+
+  // ── Grid and ticks ──
+  const apiRef = useRef<GridApi<ShipRow> | null>(null)
+  const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
+  const columnDefs = useMemo(() => shipColumns(state.tab), [state.tab])
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const onSelectionChanged = useCallback<NonNullable<NexusGridProps<ShipRow>['onSelectionChanged']>>((e) => {
+    setTicked(new Set(e.api.getSelectedRows().map((r) => r.id)))
+  }, [])
+  const clearTicks = useCallback(() => { liveApi()?.deselectAll(); setTicked(new Set()) }, [liveApi])
+  useEffect(() => { clearTicks() }, [apiQuery, clearTicks])
+  // A row that left the list (bought, held, binned elsewhere) is no longer ticked.
+  useEffect(() => {
+    setTicked((prev) => { const ids = new Set(rows.map((r) => r.id)); const next = new Set([...prev].filter((id) => ids.has(id))); return next.size === prev.size ? prev : next })
+  }, [rows])
+  const tickedRows = useMemo(() => rows.filter((r) => ticked.has(r.id)), [rows, ticked])
+
+  const orderLink = useCallback((orderId: string) => orderHref(`${SHIP_PATH}${queryRef.current ? `?${queryRef.current}` : ''}`, orderId), [])
+  const customsHref = useCallback((orderId: string, shipmentId: string) => {
+    const qs = withOrder(queryRef.current, orderId, shipmentId, 'customs')
+    return `${SHIP_PATH}${qs ? `?${qs}` : ''}`
+  }, [])
+
+  // ── Notices and the 409 banner ──
+  const [notice, setNotice] = useState<Notice>(null)
+  const [conflict, setConflict] = useState<Conflict | null>(null)
+  useEffect(() => { setNotice(null); setConflict(null) }, [state.tab])
+
+  // ── Buying ──
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  const busyRef = useRef(busy)
+  busyRef.current = busy
+  const [unsure, setUnsure] = useState<ReadonlySet<string>>(new Set())
+  // A read after an unsure buy shows where the parcel really is: Buy may run again for what is still here.
+  useEffect(() => { setUnsure(new Set()) }, [read.at])
+  const mark = (set: ReadonlySet<string>, ids: readonly string[], on: boolean) => {
+    const next = new Set(set)
+    for (const id of ids) { if (on) next.add(id); else next.delete(id) }
+    return next
+  }
+
+  const buyOne = useCallback(async (row: ShipRow) => {
+    const rate = ratesRef.current[row.id]
+    if (held || rate?.state !== 'read' || busyRef.current.has(row.id) || unsure.has(row.id)) return
+    const ref = row.order?.channelOrderId || 'this parcel'
+    setBusy((b) => mark(b, [row.id], true))
+    setNotice(null)
+    setConflict(null)
+    const r = await buyLabel(row.id, buyBody(rate.rate))
+    setBusy((b) => mark(b, [row.id], false))
+    const a = buyAnswer(r.status, r.body, ref)
+    if (a.kind === 'bought') {
+      const opened = a.labelUrl ? !!window.open(a.labelUrl, '_blank', 'noopener') : false
+      setNotice({ tone: 'success', ...boughtNotice(ref, a.paidEur, rate.rate, opened) })
+      emitInvalidation({ type: 'shipment.updated', meta: { count: 1 } })
+    } else if (a.kind === 'unsure') {
+      setUnsure((u) => mark(u, [row.id], true))
+      setConflict({ ...a.banner, orderId: row.orderId })
+    } else {
+      if (a.priceChanged) rereadRate(row.id)
+      setConflict({ ...a.banner, orderId: row.orderId })
+    }
+    void load()
+  }, [held, unsure, load, rereadRate])
+
+  const plan = useMemo(() => buyPlan(rows, ticked, rates, unsure), [rows, ticked, rates, unsure])
+  const [buyAsk, setBuyAsk] = useState<BuyItem[] | null>(null)
+  const [outcomes, setOutcomes] = useState<BuyOutcome[] | null>(null)
+  const runBuys = useCallback(async (items: readonly BuyItem[]) => {
+    const ids = items.map((it) => it.id)
+    setBusy((b) => mark(b, ids, true))
+    setNotice(null)
+    setConflict(null)
+    const out: BuyOutcome[] = []
+    try {
+      // One parcel after the other, one key each: a parcel already being bought is refused, never bought twice.
+      for (const it of items) {
+        const r = await buyLabel(it.id, buyBody(it.rate))
+        const a = buyAnswer(r.status, r.body, it.orderRef)
+        if (a.kind === 'bought') out.push({ id: it.id, orderRef: it.orderRef, rate: it.rate, ok: true, paidEur: a.paidEur, tracking: a.tracking, labelUrl: a.labelUrl })
+        else out.push({ id: it.id, orderRef: it.orderRef, rate: it.rate, ok: false, unsure: a.kind === 'unsure', reason: a.reason })
+      }
+    } finally {
+      setBusy((b) => mark(b, ids, false))
+    }
+    setUnsure((u) => mark(u, out.filter((o) => o.unsure).map((o) => o.id), true))
+    if (out.some((o) => o.ok)) emitInvalidation({ type: 'shipment.updated', meta: { count: out.filter((o) => o.ok).length } })
+    setOutcomes(out)
+    clearTicks()
+    void load()
+  }, [clearTicks, load])
+  const result = useMemo(() => (outcomes ? bulkBuyWords(outcomes) : null), [outcomes])
+  const openLabels = useCallback(() => {
+    const urls = (outcomes ?? []).filter((o) => o.ok && o.labelUrl).map((o) => o.labelUrl as string)
+    const opened = urls.filter((url) => !!window.open(url, '_blank', 'noopener')).length
+    const bought = (outcomes ?? []).filter((o) => o.ok).length
+    setOutcomes(null)
+    setNotice({
+      tone: opened === bought ? 'success' : 'warning',
+      title: `${opened} ${labelsWord(opened)} opened`,
+      desc: opened === bought ? 'Each in its own tab. They are in Label printed.' : `${bought - opened} did not open here: open them from Label printed.`,
+    })
+  }, [outcomes])
+
+  // ── Pack slips, Hold, Move to trash (the ticked rows) ──
+  const slips = useCallback(() => {
+    const orderIds = [...new Set(tickedRows.map((r) => r.orderId).filter((x): x is string => !!x))]
+    if (orderIds.length === 0) return
+    const opened = !!window.open(packSlipsHref(orderIds), '_blank', 'noopener')
+    setNotice(opened
+      ? { tone: 'success', title: `${orderIds.length} pack ${orderIds.length === 1 ? 'slip' : 'slips'} opened`, desc: 'In one tab, a slip per page, ready to print.' }
+      : { tone: 'warning', title: 'The pack slips did not open', desc: 'The browser blocked the new tab: allow pop-ups for Nexus and try again.' })
+  }, [tickedRows])
+  const [holdAsk, setHoldAsk] = useState<ShipRow[] | null>(null)
+  const [holdReason, setHoldReason] = useState('')
+  const [trashAsk, setTrashAsk] = useState<ShipRow[] | null>(null)
+  const [stepBusy, setStepBusy] = useState(false)
+  const refusalOf = (status: number | null, body: { code?: string; error?: string; shipments?: unknown[] } | null, list: ShipRow[]): Conflict => {
+    const ref = list[0]?.order?.channelOrderId ?? 'this shipment'
+    const c = conflictWords(body?.code, ref, body?.shipments?.length || list.length)
+    if (c) return { ...c, orderId: list[0]?.orderId }
+    return { tone: 'danger', title: body?.error || (status == null ? 'The server did not answer' : `Nexus answered ${status}`), desc: status == null ? 'It may or may not have happened: reload before trying again.' : 'Nothing was changed.' }
+  }
+  const confirmHold = useCallback(async () => {
+    if (!holdAsk) return
+    setStepBusy(true)
+    const r = await holdShipments(holdAsk.map((x) => x.id), holdReason.trim())
+    setStepBusy(false)
+    const list = holdAsk
+    setHoldAsk(null)
+    if (r.ok && r.body) { setNotice({ tone: 'success', ...holdResultWords(r.body.held, r.body.skipped) }); emitInvalidation({ type: 'shipment.updated', meta: { count: r.body.held } }) }
+    else setConflict(refusalOf(r.status, r.body, list))
+    clearTicks()
+    void load()
+  }, [holdAsk, holdReason, clearTicks, load])
+  const confirmTrash = useCallback(async () => {
+    if (!trashAsk) return
+    setStepBusy(true)
+    const r = await trashShipments(trashAsk.map((x) => x.id))
+    setStepBusy(false)
+    const list = trashAsk
+    setTrashAsk(null)
+    if (r.ok && r.body) { setNotice({ tone: 'success', ...TRASH_WORDS.done(r.body.changed) }); emitInvalidation({ type: 'shipment.deleted', meta: { count: r.body.changed } }) }
+    else setConflict(refusalOf(r.status, r.body, list))
+    clearTicks()
+    void load()
+  }, [trashAsk, clearTicks, load])
+
+  // ── Enter tracking (manual carrier) ──
+  const [trackRow, setTrackRow] = useState<ShipRow | null>(null)
+  const [tracked, setTracked] = useState<ReadonlySet<string>>(new Set())
+  const trackSaved = useCallback((row: ShipRow, number: string) => {
+    setTrackRow(null)
+    setTracked((t) => mark(t, [row.id], true))
+    const where = row.order ? channelWords(row.order.channel, row.order.marketplace) : 'the channel'
+    setNotice({ tone: 'success', title: `Tracking saved for ${row.order?.channelOrderId ?? 'the parcel'}`, desc: `${number} goes to ${where} when the parcel is marked shipped.` })
+  }, [])
+
+  // ── The grid's context (what cells read now) ──
+  const ctxRef = useRef<ShipGridContext>(null as unknown as ShipGridContext)
+  ctxRef.current = {
+    tab: state.tab, now: new Date(), rates, busy, unsure, tracked, heldReason: held, orderLink,
+    buy: (row) => { void buyOne(row) }, track: (row) => setTrackRow(row),
+  }
+  const context = useMemo(() => ({ ref: ctxRef }), [])
+  useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, busy, unsure, tracked, held, liveApi])
+  const onGridReady = useCallback((e: GridReadyEvent<ShipRow>) => { apiRef.current = e.api }, [])
+  const onRowClicked = useCallback<NonNullable<NexusGridProps<ShipRow>['onRowClicked']>>((e) => {
+    const target = (e.event?.target ?? null) as HTMLElement | null
+    if (target?.closest?.('a, button, input, [role="note"], .ag-selection-checkbox, .nds-detailpop')) return
+    if (e.data?.orderId) router.push(orderLink(e.data.orderId), { scroll: false })
+  }, [router, orderLink])
+
+  // ── The order popup walks this list (J / K) ──
+  const orderList = useMemo<OrderList | null>(() => {
+    if (!answer) return null
+    const seen = new Set<string>()
+    const list = rows.flatMap((r) => {
+      if (!r.orderId || seen.has(r.orderId)) return []
+      seen.add(r.orderId)
+      const v = shipRowView(r, state.tab, new Date())
+      const [chan, ...buyer] = v.chanBuyer.split(' · ')
+      return [{ id: r.orderId, ref: v.orderRef, who: [buyer.join(' · '), chan].filter(Boolean).join(' · ') }]
+    })
+    return { name: 'Shipments', page: 'Shipments', rows: list, offset: 0, total: list.length }
+  }, [answer, rows, state.tab])
+  usePublishOrderList(orderList)
+
+  // ── Keys (the ONE hint: the round ? at the right of the footer) ──
+  const hostRef = useRef<HTMLDivElement>(null)
+  const focusedRow = useCallback((): ShipRow | null => {
+    const api = liveApi()
+    const cell = api?.getFocusedCell()
+    return cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data ?? null : null
+  }, [liveApi])
+  const moveFocus = useCallback((by: number) => {
+    const api = liveApi()
+    if (!api || api.getDisplayedRowCount() === 0) return
+    const cell = api.getFocusedCell()
+    const index = Math.min(api.getDisplayedRowCount() - 1, Math.max(0, cell ? cell.rowIndex + by : 0))
+    api.ensureIndexVisible(index)
+    api.setFocusedCell(index, cell?.column ?? 'order')
+  }, [liveApi])
+  const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipTab })), [setState])
+  const onBuyTab = state.tab === 'label_to_buy'
+  const shortcuts: GridShortcut[] = [
+    { key: '/', label: 'Search', run: (e) => { e.preventDefault(); searchRef.current?.focus() } },
+    { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
+    { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
+    { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const n = r && liveApi()?.getRowNode(r.id); if (n) n.setSelected(!n.isSelected()) } },
+    { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r?.orderId) router.push(orderLink(r.orderId), { scroll: false }) } },
+    { key: 'l', label: 'Buy label', run: () => { const r = focusedRow(); if (r) void buyOne(r) }, disabled: !onBuyTab || !!held },
+    { key: 'h', label: 'Hold', run: () => { if (tickedRows.length) { setHoldReason(''); setHoldAsk(tickedRows) } }, disabled: !onBuyTab || !!held },
+    ...SHIP_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
+    { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
+  ]
+  useGridShortcuts(hostRef, shortcuts)
+  const keyHints = useMemo(() => KEY_HINTS.filter((h) => onBuyTab || (h.keyLabel !== 'l' && h.keyLabel !== 'h')), [onBuyTab])
+
+  // ── Words ──
+  const tabs = SHIP_TABS.map((t) => ({ id: t.id, label: t.label, count: tabCount(counts, t.id) ?? null }))
+  const def = tabDef(state.tab)
+  const exportRows = useCallback((list: readonly ShipRow[], suffix?: string) => {
+    const now = new Date()
+    const views = list.map((r) => shipRowView(r, state.tab, now, rates[r.id]))
+    downloadCsv(csvFileName(`shipments-${def.label.toLowerCase().replace(/\s+/g, '-')}`, { filtered, suffix }), toCsv(views, csvColumns(state.tab)))
+  }, [state.tab, rates, def.label, filtered])
+  const clearAll = useCallback(() => { setSearchDraft(''); setState((q) => clearedParams(q)) }, [setState])
+
+  const dimensions: FilterDimension[] = [
+    { key: 'carrier', label: 'Carrier', kind: 'listbox', options: CARRIERS, value: state.carrier, onChange: (carrier) => setState((q) => ({ ...q, carrier })) },
+    {
+      key: 'warehouse', label: 'Warehouse', kind: 'listbox',
+      options: [{ value: '', label: 'All' }, ...warehouses.map((w) => ({ value: w.id, label: w.code, searchText: `${w.code} ${w.name}` }))],
+      value: state.warehouse, onChange: (warehouse) => setState((q) => ({ ...q, warehouse })),
+    },
+    { key: 'channel', label: 'Channel', kind: 'multiselect', options: CHANNELS, value: state.channel, onChange: (channel) => setState((q) => ({ ...q, channel })) },
+    { key: 'from', label: 'Created from', kind: 'date', value: state.from, max: state.to || undefined, onChange: (from) => setState((q) => ({ ...q, from })) },
+    { key: 'to', label: 'to', kind: 'date', value: state.to, min: state.from || undefined, onChange: (to) => setState((q) => ({ ...q, to })) },
+    {
+      key: 'sort', label: 'Sort', kind: 'listbox', placeholder: 'Newest first',
+      options: [{ value: '', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }],
+      value: state.sort === 'oldest' ? 'oldest' : '', onChange: (v) => setState((q) => ({ ...q, sort: v === 'oldest' ? 'oldest' : 'newest' })),
+    },
+  ]
+
+  const searchBox = (
+    <GridSearchSlot>
+      <Input
+        ref={searchRef}
+        size="sm"
+        type="search"
+        aria-label="Search tracking, order number, customer or SKU"
+        placeholder="Search tracking, order, customer or SKU"
+        leadingIcon={<Search size={13} aria-hidden />}
+        value={searchDraft}
+        onChange={(e) => setSearchDraft(e.target.value)}
+      />
+    </GridSearchSlot>
+  )
+  const exportButton = <Button size="sm" onClick={() => exportRows(rows)} heldReason={rows.length ? null : 'No rows to export'}><Download size={13} aria-hidden /> Export CSV</Button>
+  const n = tickedRows.length
+  const buyHeld = held ?? buyHeldReason(plan)
+  const bulk = n > 0 ? (
+    <GridSelectionActions>
+      {onBuyTab && (
+        <>
+          <Button size="sm" variant="primary" heldReason={buyHeld} onClick={() => setBuyAsk(plan.items)}>
+            <TagIcon size={13} aria-hidden />{' '}
+            <SelectionLabel>{plan.items.length ? moneyButtonLabel({ verb: 'Buy', count: plan.items.length, noun: 'label', amount: { value: plan.total, currency: 'EUR' } }) : 'Buy labels'}</SelectionLabel>
+          </Button>
+          <Button size="sm" onClick={slips} heldReason={tickedRows.some((r) => r.orderId) ? null : 'The ticked parcels have no order'}>
+            <Printer size={13} aria-hidden /> <SelectionLabel>Print pack slips</SelectionLabel>
+          </Button>
+          <Button size="sm" onClick={() => { setHoldReason(''); setHoldAsk(tickedRows) }} heldReason={held}>
+            <Pause size={13} aria-hidden /> <SelectionLabel>Hold</SelectionLabel>
+          </Button>
+          <Button size="sm" onClick={() => setTrashAsk(tickedRows)} heldReason={held}>
+            <Trash2 size={13} aria-hidden /> <SelectionLabel>Move to trash</SelectionLabel>
+          </Button>
+        </>
+      )}
+    </GridSelectionActions>
+  ) : null
+  const toolbar = n > 0 ? (
+    <GridToolbar
+      count={<>Selected <b>{n}</b>{tabTotal !== undefined ? ` of ${tabTotal}` : ''}</>}
+      right={<>
+        <Button size="sm" onClick={() => exportRows(tickedRows, 'ticked')}><Download size={13} aria-hidden /> Export ticked</Button>
+        <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
+      </>}
+    >
+      {bulk}
+    </GridToolbar>
+  ) : (
+    <GridToolbar count={answer ? countLabel(shown, tabTotal, filtered) : undefined} right={exportButton}>{searchBox}</GridToolbar>
+  )
+  const more = answer ? moreRowsWords(rows.length, shown) : null
+  const foot = footWords(tabTotal ?? shown, state.tab)
+  const footer = (
+    <GridFooterStrip className="nds-grid-sheet-status">
+      <div className="nds-grid-sheet-status-live" role="status" aria-live="polite">
+        {answer ? <span><b>{foot.count}</b> {foot.rest}{more ? ` · ${more}` : ''}</span> : <span>Loading…</span>}
+        <span className="nds-grid-footstrip-grow" />
+        <GridKeyHint placement="sheet" hints={keyHints} />
+      </div>
+    </GridFooterStrip>
+  )
+  const noRows = useMemo(() => (filtered
+    ? { title: 'No shipments match', message: 'Clear the filters to see every shipment in this tab.', action: { label: 'Clear filters', onClick: clearAll } }
+    : { title: def.empty.title, message: def.empty.message }), [filtered, def, clearAll])
+
+  const failed = read.error !== null && !answer
+  let body
+  if (failed) {
+    body = (
+      <div className={s.error}>
+        <Banner tone="danger" title="Shipments did not load" action={<Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : null}><RefreshCw size={13} aria-hidden /> Try again</Button>}>
+          {readErrorWords(read.error === 'none' ? null : read.error)}
+        </Banner>
+      </div>
+    )
+  } else if (!answer) {
+    body = <GridLoadingOverlay rows={5} />
+  } else {
+    body = (
+      <NexusGrid<ShipRow>
+        key={`${state.tab}:${filtered}`}
+        fill
+        rowData={rows}
+        getRowId={ROW_ID}
+        columnDefs={columnDefs}
+        defaultColDef={SHIP_DEFAULT_COLDEF}
+        context={context}
+        rowSelection={SELECTION}
+        noRowsOverlayComponent={GridNoRowsOverlay}
+        noRowsOverlayComponentParams={noRows}
+        suppressCellFocus={false}
+        onGridReady={onGridReady}
+        onSelectionChanged={onSelectionChanged}
+        onRowClicked={onRowClicked}
+      />
+    )
+  }
+
+  const endOfDay = outboundRoute('endOfDay')
+  const actions = (
+    <>
+      {endOfDay.live
+        ? <Button size="sm" asChild><Link href={outboundHref('endOfDay')}><Clock size={13} aria-hidden /> End of day</Link></Button>
+        : <Button size="sm" heldReason={comingLater('the End of day page is built next')}><Clock size={13} aria-hidden /> End of day</Button>}
+      <Button size="sm" onClick={() => { setRates({}); void load() }} heldReason={reading ? 'Reading…' : null}><RefreshCw size={13} aria-hidden /> Refresh</Button>
+    </>
+  )
+
+  return (
+    <OutboundFrame kind="sheet" title="Shipments" subtitle="Parcels from our own warehouses, from label to delivery" actions={actions}>
+      <div ref={hostRef} className={s.page}>
+        <div className={s.above}>
+          {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.desc}</Banner>}
+          {conflict && (
+            <Banner
+              tone={conflict.tone}
+              title={conflict.title}
+              onDismiss={() => setConflict(null)}
+              action={conflict.action ? (conflict.action.kind === 'order' && conflict.orderId
+                ? <Button size="sm" asChild><Link href={orderLink(conflict.orderId)}>{conflict.action.label}</Link></Button>
+                : <Button size="sm" onClick={() => { setConflict(null); void load() }}>{conflict.action.label}</Button>) : undefined}
+            >
+              {conflict.desc}
+            </Banner>
+          )}
+          {read.error !== null && answer && (
+            <Banner tone="danger" title="Shipments did not load" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+              {readErrorWords(read.error === 'none' ? null : read.error)} The rows below are from the last read.
+            </Banner>
+          )}
+          <Tabs ariaLabel="Shipments" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
+          <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />
+        </div>
+        <GridSheet toolbar={toolbar} footer={footer} gutter={0}>
+          {body}
+        </GridSheet>
+      </div>
+
+      <CountConfirm
+        open={!!buyAsk}
+        verb="Buy"
+        count={buyAsk?.length ?? 0}
+        noun="label"
+        amount={buyAsk ? { value: Math.round(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0) * 100) / 100, currency: 'EUR' } : null}
+        title={buyAsk ? `Buy ${buyAsk.length} ${labelsWord(buyAsk.length)} for ${eur(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0))}?` : undefined}
+        subtitle="Each label is paid at the carrier, at the rate shown. One paid label per parcel."
+        lines={(buyAsk ?? []).map((it) => { const w = buyLine(it); return <>{w.head} · <b>{w.price}</b></> })}
+        body={buyAsk ? (
+          <>
+            <div className={s.sum}><span>Total</span><span>{eur(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0))}</span></div>
+            <div className={`nds-grid-confirm-aside ${s.aside}`}>Rates from each carrier for the chosen service. A label already being bought is skipped, never bought twice.</div>
+          </>
+        ) : null}
+        busy={busy.size > 0 && !!buyAsk && buyAsk.some((it) => busy.has(it.id))}
+        busyWords="Buying…"
+        onCancel={() => setBuyAsk(null)}
+        onConfirm={() => { const items = buyAsk; setBuyAsk(null); if (items) void runBuys(items) }}
+      />
+
+      {result && (
+        <BulkResultModal
+          open={!!outcomes}
+          onClose={() => setOutcomes(null)}
+          list="all"
+          labels={{ done: 'Bought' }}
+          title={result.title}
+          subtitle={result.subtitle}
+          rows={result.rows}
+          note="Labels bought here are in Label printed. Each opens in its own tab to print."
+          retry={result.retryLabel ? {
+            label: result.retryLabel,
+            heldReason: held,
+            onRetry: (ids) => { const items = (outcomes ?? []).filter((o) => ids.includes(o.id)).map((o) => ({ id: o.id, orderRef: o.orderRef, line: '', rate: o.rate })); setOutcomes(null); void runBuys(items) },
+          } : undefined}
+          extra={(
+            <>
+              <Button heldReason={PDF_LATER}><Printer size={14} aria-hidden /> Print all as one PDF</Button>
+              {result.openLabel && <Button variant="primary" onClick={openLabels}>{result.openLabel}</Button>}
+            </>
+          )}
+        />
+      )}
+
+      <CountConfirm
+        open={!!holdAsk}
+        verb="Hold"
+        count={holdAsk?.length ?? 0}
+        noun="shipment"
+        title={holdAsk ? HOLD_WORDS.title(holdAsk.length) : undefined}
+        confirmLabel={holdAsk ? HOLD_WORDS.confirm(holdAsk.length) : undefined}
+        subtitle={HOLD_WORDS.subtitle}
+        body={(
+          <Field label={HOLD_WORDS.reasonLabel} htmlFor="ship-hold-reason" hint={HOLD_WORDS.reasonHint}>
+            <Input id="ship-hold-reason" value={holdReason} onChange={(e) => setHoldReason(e.target.value)} autoComplete="off" />
+          </Field>
+        )}
+        busy={stepBusy}
+        busyWords="Holding…"
+        onCancel={() => setHoldAsk(null)}
+        onConfirm={() => void confirmHold()}
+      />
+
+      <CountConfirm
+        open={!!trashAsk}
+        verb="Move"
+        count={trashAsk?.length ?? 0}
+        noun="shipment"
+        tone="danger"
+        title={trashAsk ? TRASH_WORDS.title(trashAsk.length) : undefined}
+        confirmLabel={trashAsk ? TRASH_WORDS.confirm(trashAsk.length) : undefined}
+        subtitle={TRASH_WORDS.subtitle}
+        lines={(trashAsk ?? []).map((r) => `${r.order?.channelOrderId ?? 'No order'} · ${lineWords(r)}`)}
+        busy={stepBusy}
+        busyWords="Moving…"
+        onCancel={() => setTrashAsk(null)}
+        onConfirm={() => void confirmTrash()}
+      />
+
+      <EnterTrackingModal row={trackRow} onClose={() => setTrackRow(null)} onSaved={trackSaved} customsHref={customsHref} />
+    </OutboundFrame>
+  )
+}

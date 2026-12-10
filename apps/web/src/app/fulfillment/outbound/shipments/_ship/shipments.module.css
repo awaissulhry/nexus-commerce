@@ -1,0 +1,70 @@
+/*
+ * Outbound › Shipments — layout only (the parts are the design system's). Board O18LabelToBuy: the frame's sheet slot is
+ * full width; above the sheet the notices, the tabs and the filter bar at the band's 16 px inner edge, 10 px apart; the
+ * sheet itself runs edge to edge under them and docks under the band.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+/* The order's tags after its number (board .kit-tags: 4 px apart, 6 px in). */
+.tags {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+/* The row's buttons (board .kit-actions). */
+.actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* Money reads right-aligned, its line under it too. */
+.money {
+  display: flex;
+  justify-content: flex-end;
+  text-align: right;
+}
+
+/* The error state inside the sheet (O18b): the banner 16 px in. */
+.error {
+  padding: var(--nds-space-16);
+}
+
+/* The Buy confirm's total line (board .kit-sum). */
+.sum {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--nds-border-subtle);
+  font-weight: 600;
+}
+
+.aside {
+  margin-top: 12px;
+}
+
+/* A modal's fields, 14 px apart (board Enter tracking). */
+.modalStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
