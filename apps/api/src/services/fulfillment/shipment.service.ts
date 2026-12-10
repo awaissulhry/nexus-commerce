@@ -139,7 +139,12 @@ export async function createOrderShipmentInTx(tx: Db, args: {
   const [scope] = await tx.$queryRaw`SELECT COALESCE(NULLIF(current_setting('nexus.workspace_id', true), ''), '') AS "workspaceId"` as Array<{ workspaceId: string }>
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['nexus-shipment-create', scope?.workspaceId ?? '', args.order.id])}, 0))`
 
-  const order = await tx.order.findUnique({ where: { id: args.order.id }, include: { items: true } })
+  // The order row is locked (FOR KEY SHARE) until the create commits, so it cannot be deleted under the insert: without
+  // the lock a delete that commits in between (an order purge; the local stack's reseed) made the insert's foreign-key
+  // check fail (P2003 Shipment_orderId_fkey → 500). A delete that wins the race returns no row here: ORDER_NOT_FOUND.
+  // Decide on THIS row: a later plain read could already see an order written again with the same id.
+  const locked = await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${args.order.id} FOR KEY SHARE` as Array<{ id: string }>
+  const order = locked.length ? await tx.order.findUnique({ where: { id: args.order.id }, include: { items: true } }) : null
   if (!order) return { ok: false, refusal: { status: 404, body: { error: 'Order not found', code: 'ORDER_NOT_FOUND' } } }
 
   if (!args.splitFrom) {
