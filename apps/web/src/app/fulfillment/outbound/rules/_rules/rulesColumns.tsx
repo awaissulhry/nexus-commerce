@@ -1,0 +1,135 @@
+'use client'
+
+/**
+ * Outbound › Shipping rules — the grid's columns (board O30ShippingRules): Order · Rule · When the order has · Then ·
+ * Matched · On · Action. The cells read what the screen can do now through the grid context (a ref, so the columns stay
+ * stable): open the editor, switch a rule, the row menu's writes, and why a write is held.
+ */
+import { memo, type RefObject } from 'react'
+import { ArrowDown, ArrowUp, Copy, FlaskConical, GripVertical, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { Menu, type MenuItemDef } from '@/design-system/components'
+import type { ColDef, ICellRendererParams } from '@/design-system/grid'
+import { Button, Tag, Toggle } from '@/design-system/primitives'
+import { LATER_TAG, LATER_TITLE, type Chip, type RuleRow } from './rulesModel'
+import s from './rules.module.css'
+
+/** What a cell needs from the screen now. */
+export interface RulesGridContext {
+  edit: (id: string) => void
+  toggle: (row: RuleRow) => void
+  move: (id: string, dir: -1 | 1) => void
+  duplicate: (id: string) => void
+  test: () => void
+  askDelete: (id: string) => void
+  /** Why the writes are held (no permission, a write running); null when they may be pressed. */
+  held: string | null
+}
+type Cell = ICellRendererParams<RuleRow, unknown, { ref: RefObject<RulesGridContext> }>
+
+export function Chips({ chips }: { chips: readonly Chip[] }) {
+  return <>{chips.map((c) => <Tag key={c.w} tone={c.tone} title={c.title}>{c.w}</Tag>)}</>
+}
+
+const OrderCell = memo(function OrderCell({ data }: Cell) {
+  if (!data) return null
+  return (
+    <span className={s.order}>
+      <span className={s.grip} aria-hidden><GripVertical size={14} /></span>
+      <span className={s.num}>{data.n}</span>
+    </span>
+  )
+})
+
+const RuleCell = memo(function RuleCell({ data, context }: Cell) {
+  if (!data) return null
+  return (
+    <div className="nds-cell-identity">
+      <div className="nds-cell-identity-meta">
+        <div className="nds-cell-title-row">
+          <Button variant="link" size="sm" className={s.nameLink} onClick={() => context?.ref.current?.edit(data.rule.id)}>{data.rule.name}</Button>
+        </div>
+        {data.rule.description && <div className="nds-cell-sub"><span>{data.rule.description}</span></div>}
+      </div>
+    </div>
+  )
+})
+
+const WhenCell = memo(function WhenCell({ data }: Cell) {
+  if (!data) return null
+  return <span className={s.chips}><Chips chips={data.conds} /></span>
+})
+
+const ThenCell = memo(function ThenCell({ data }: Cell) {
+  if (!data) return null
+  return (
+    <span className={s.chips}>
+      <Chips chips={data.acts} />
+      {data.hasLater && <Tag tone="warning" title={LATER_TITLE}>{LATER_TAG}</Tag>}
+    </span>
+  )
+})
+
+const MatchedCell = memo(function MatchedCell({ data }: Cell) {
+  if (!data) return null
+  return (
+    <div className="nds-cell-identity">
+      <div className="nds-cell-identity-meta">
+        <div className="nds-cell-title-row">{data.fired}</div>
+        <div className="nds-cell-sub"><span>{data.lastWords}</span></div>
+      </div>
+    </div>
+  )
+})
+
+export const OnCell = memo(function OnCell({ data, context }: Cell) {
+  if (!data) return null
+  const held = context?.ref.current?.held ?? null
+  const name = `${data.rule.name} on`
+  if (held) return <Toggle size="sm" checked={data.rule.isActive} aria-label={name} aria-disabled aria-description={held} />
+  return <Toggle size="sm" checked={data.rule.isActive} aria-label={name} onChange={() => context?.ref.current?.toggle(data)} />
+})
+
+/** The row menu: Move up · Move down · Duplicate (starts paused) · Test with an order · — · Delete… */
+export function rowMenuItems(row: RuleRow, ctx: RulesGridContext | null): MenuItemDef[] {
+  const held = ctx?.held ?? null
+  const write = (onSelect: () => void, end?: string): Pick<MenuItemDef, 'onSelect' | 'disabled' | 'description'> => {
+    const why = held ?? end ?? null
+    return why ? { disabled: true, description: why } : { onSelect }
+  }
+  const id = row.rule.id
+  return [
+    { id: 'up', label: 'Move up', icon: <ArrowUp size={14} aria-hidden />, ...write(() => ctx?.move(id, -1), row.first ? 'Already the first rule' : undefined) },
+    { id: 'down', label: 'Move down', icon: <ArrowDown size={14} aria-hidden />, ...write(() => ctx?.move(id, 1), row.last ? 'Already the last rule' : undefined) },
+    { id: 'dup', label: 'Duplicate (starts paused)', icon: <Copy size={14} aria-hidden />, ...write(() => ctx?.duplicate(id)) },
+    { id: 'test', label: 'Test with an order', icon: <FlaskConical size={14} aria-hidden />, ...write(() => ctx?.test()) },
+    { id: 'sep', separator: true },
+    { id: 'del', label: 'Delete…', tone: 'danger', icon: <Trash2 size={14} aria-hidden />, ...write(() => ctx?.askDelete(id)) },
+  ]
+}
+
+const ActionCell = memo(function ActionCell({ data, context }: Cell) {
+  if (!data) return null
+  const ctx = context?.ref.current ?? null
+  return (
+    <span className={s.actions}>
+      <Button size="sm" onClick={() => ctx?.edit(data.rule.id)}><Pencil size={13} aria-hidden /> Edit</Button>
+      <Menu
+        label={<MoreHorizontal size={14} aria-hidden />}
+        align="right"
+        items={rowMenuItems(data, ctx)}
+        triggerProps={{ className: 'nds-btn sm', 'aria-label': `More for ${data.rule.name}` }}
+      />
+    </span>
+  )
+})
+
+export const RULE_COLUMNS: ColDef<RuleRow>[] = [
+  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.n ?? 0, cellRenderer: OrderCell, width: 84, minWidth: 84, resizable: false },
+  { colId: 'rule', headerName: 'Rule', valueGetter: (p) => p.data?.rule.name ?? '', cellRenderer: RuleCell, minWidth: 220, flex: 2 },
+  { colId: 'when', headerName: 'When the order has', valueGetter: (p) => p.data?.conds.map((c) => c.w).join(' · ') ?? '', cellRenderer: WhenCell, minWidth: 220, flex: 2 },
+  { colId: 'then', headerName: 'Then', valueGetter: (p) => p.data?.acts.map((c) => c.w).join(' · ') ?? '', cellRenderer: ThenCell, minWidth: 220, flex: 2 },
+  { colId: 'matched', headerName: 'Matched', valueGetter: (p) => p.data?.rule.triggerCount ?? 0, cellRenderer: MatchedCell, minWidth: 150, flex: 1 },
+  { colId: 'on', headerName: 'On', valueGetter: (p) => p.data?.rule.isActive ?? false, cellRenderer: OnCell, width: 70, minWidth: 70, resizable: false },
+  { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, width: 130, minWidth: 130, resizable: false },
+]
+export const RULE_DEFAULT_COLDEF: ColDef<RuleRow> = { suppressHeaderMenuButton: true, sortable: false }

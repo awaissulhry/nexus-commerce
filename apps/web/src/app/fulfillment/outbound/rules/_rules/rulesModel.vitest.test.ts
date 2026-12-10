@@ -1,0 +1,143 @@
+/**
+ * Outbound › Shipping rules — the list's model (board O30ShippingRules). The rules are the board's seven (RULES0).
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  actChips, condChips, copyBody, countWords, deleteQuestion, errorWords, matchedWords, moved, movedNotice, parseRulesParams,
+  priorityPatches, ruleRows, toggledNotice, withCopy, withRulesParams, type ShippingRule,
+} from './rulesModel'
+
+const HELMETS = ['XAVIA-HLM-WHT-S', 'XAVIA-HLM-WHT-M', 'XAVIA-HLM-WHT-L', 'XAVIA-HLM-BLK-M']
+const NOW = new Date('2026-12-09T15:00:00')
+const rule = (id: string, priority: number, over: Partial<ShippingRule>): ShippingRule => ({
+  id, name: id, description: null, priority, isActive: true, conditions: {}, actions: {}, triggerCount: 0, lastFiredAt: null, ...over,
+})
+const RULES: ShippingRule[] = [
+  rule('r1', 10, { name: 'Orders over €500', conditions: { orderTotalCentsMin: 50000 }, actions: { holdForReview: true }, triggerCount: 14, lastFiredAt: '2026-12-08T19:56:00' }),
+  rule('r2', 20, { name: 'Outside the EU', conditions: { destinationCountry: ['GB', 'US', 'CH', 'NO'] }, actions: { preferCarrierCode: 'MANUAL' } }),
+  rule('r3', 30, { name: 'Small parcels IT', conditions: { destinationCountry: ['IT'], orderTotalCentsMax: 10000 }, actions: { preferCarrierCode: 'SENDCLOUD', preferServiceCode: 'GLS Business Parcel 0-2 kg' }, triggerCount: 86, lastFiredAt: '2026-12-09T07:02:00' }),
+  rule('r4', 40, { name: 'Amazon Prime → Buy Shipping', conditions: { channel: ['AMAZON'], isPrime: true }, actions: { preferCarrierCode: 'AMAZON_BUY_SHIPPING' } }),
+  rule('r5', 50, { name: 'Helmets insured', conditions: { skuMatch: { mode: 'any', skus: HELMETS } }, actions: { requireSignature: true, requireInsurance: true, insuranceCents: 45000 } }),
+  rule('r6', 60, { name: 'Three items or more', conditions: { itemCountMin: 3 }, actions: { packagingId: 'Double-wall box 40 × 30 × 20', addLabel: 'Fragile' } }),
+  rule('r7', 70, { name: 'Heavy parcels (over 2 kg)', isActive: false, conditions: { weightGramsMin: 2000 }, actions: { preferCarrierCode: 'SENDCLOUD', preferServiceCode: 'BRT Express 0-3 kg' } }),
+]
+const words = (chips: { w: string }[]) => chips.map((c) => c.w)
+
+describe('condition chips (board condChips)', () => {
+  it('say each condition in the board words', () => {
+    expect(words(condChips(RULES[0]!.conditions))).toEqual(['Total ≥ €500'])
+    expect(words(condChips(RULES[1]!.conditions))).toEqual(['Ships to GB, US, CH, NO'])
+    expect(words(condChips(RULES[2]!.conditions))).toEqual(['Ships to IT', 'Total ≤ €100'])
+    expect(condChips(RULES[3]!.conditions)).toEqual([{ w: 'Amazon', tone: 'info' }, { w: 'Prime', tone: 'info' }])
+    expect(words(condChips(RULES[5]!.conditions))).toEqual(['3+ lines'])
+    expect(words(condChips({ channel: ['EBAY', 'MANUAL'], marketplace: ['IT'], itemCountMax: 2, isPrime: false }))).toEqual(['eBay or Manual orders', 'Market IT', 'At most 2 lines', 'Not Prime'])
+  })
+  it('SKU match carries the SKUs in its title', () => {
+    expect(condChips(RULES[4]!.conditions)).toEqual([{ w: 'Any of 4 SKUs', tone: 'neutral', title: HELMETS.join(', ') }])
+    expect(words(condChips({ skuMatch: { mode: 'all', skus: ['A', 'B'] } }))).toEqual(['All of 2 SKUs'])
+  })
+  it('weight and hazmat are live conditions since #3162: no "not checked yet" mark', () => {
+    expect(condChips(RULES[6]!.conditions)).toEqual([{ w: 'Weight ≥ 2000 g', tone: 'neutral' }])
+    expect(words(condChips({ weightGramsMax: 500, hasHazmat: true }))).toEqual(['Weight ≤ 500 g', 'Hazmat'])
+    expect(words(condChips({ hasHazmat: false }))).toEqual(['No hazmat'])
+  })
+  it('no condition = Every order (also a null from the API)', () => {
+    expect(words(condChips({}))).toEqual(['Every order'])
+    expect(words(condChips(null))).toEqual(['Every order'])
+  })
+})
+
+describe('action chips (board actChips)', () => {
+  it('carrier, service and hold apply now; the rest is saved, not applied', () => {
+    expect(actChips(RULES[2]!.actions)).toEqual([{ w: 'Sendcloud', tone: 'info', later: false }, { w: 'GLS Business Parcel 0-2 kg', tone: 'info', later: false }])
+    expect(actChips(RULES[0]!.actions)).toEqual([{ w: 'Hold for review', tone: 'warning', later: false }])
+    expect(actChips(RULES[4]!.actions)).toEqual([{ w: 'Signature', tone: 'neutral', later: true }, { w: 'Insure €450', tone: 'neutral', later: true }])
+    expect(words(actChips(RULES[5]!.actions))).toEqual(['Double-wall box 40 × 30 × 20', 'Label “Fragile”'])
+    expect(words(actChips({ preferCarrierCode: 'AMAZON_BUY_SHIPPING' }))).toEqual(['Amazon Buy Shipping'])
+  })
+  it('a service without a carrier is ignored, and says so', () => {
+    expect(actChips({ preferServiceCode: 'BRT Express' })).toEqual([{ w: 'BRT Express · ignored without a carrier', tone: 'warning', later: false }])
+  })
+})
+
+describe('rows', () => {
+  it('number every rule in the whole order; paused rules hide until asked', () => {
+    const on = ruleRows(RULES, { showPaused: false, q: '', now: NOW })
+    expect(on.map((r) => r.n)).toEqual([1, 2, 3, 4, 5, 6])
+    const all = ruleRows(RULES, { showPaused: true, q: '', now: NOW })
+    expect(all.at(-1)).toMatchObject({ n: 7, last: true, fired: 'Never', lastWords: 'no match yet' })
+    expect(all[0]).toMatchObject({ first: true, fired: '14 times', hasLater: false })
+    expect(all[4]!.hasLater).toBe(true)
+  })
+  it('search the names, any case', () => {
+    expect(ruleRows(RULES, { showPaused: true, q: ' HELMET', now: NOW }).map((r) => r.rule.id)).toEqual(['r5'])
+    expect(ruleRows(RULES, { showPaused: false, q: 'heavy', now: NOW })).toEqual([])
+  })
+  it('Matched: count and when; today says Today', () => {
+    expect(matchedWords(RULES[2]!, NOW)).toEqual({ fired: '86 times', last: 'last Today 07:02' })
+    expect(matchedWords(RULES[0]!, NOW).last).toMatch(/^last Tue,? 8 Dec 19:56$/)
+    expect(matchedWords({ triggerCount: 1, lastFiredAt: null }, NOW)).toEqual({ fired: '1 time', last: 'no match yet' })
+  })
+  it('count: n rules · n on', () => {
+    expect(countWords(RULES)).toBe('7 rules · 6 on')
+    expect(countWords([RULES[0]!])).toBe('1 rule · 1 on')
+  })
+})
+
+describe('order: first match wins', () => {
+  it('Move up / down swaps neighbours; nothing past the ends', () => {
+    expect(moved(RULES, 'r3', -1)!.map((r) => r.id).slice(0, 3)).toEqual(['r1', 'r3', 'r2'])
+    expect(moved(RULES, 'r3', 1)!.map((r) => r.id).slice(2, 4)).toEqual(['r4', 'r3'])
+    expect(moved(RULES, 'r1', -1)).toBeNull()
+    expect(moved(RULES, 'r7', 1)).toBeNull()
+    expect(moved(RULES, 'nope', 1)).toBeNull()
+  })
+  it('saves priorities 10, 20, 30 … only where they changed', () => {
+    expect(priorityPatches(moved(RULES, 'r3', -1)!)).toEqual([{ id: 'r3', priority: 20 }, { id: 'r2', priority: 30 }])
+    expect(priorityPatches(RULES)).toEqual([])
+    expect(priorityPatches([{ id: 'a', priority: 100 }, { id: 'b', priority: 100 }])).toEqual([{ id: 'a', priority: 10 }, { id: 'b', priority: 20 }])
+  })
+  it('Duplicate: a paused copy right under the original', () => {
+    expect(copyBody(RULES, 'r5')).toEqual({
+      name: 'Helmets insured (copy)', description: null, isActive: false, priority: 60,
+      conditions: RULES[4]!.conditions, actions: RULES[4]!.actions,
+    })
+    expect(copyBody(RULES, 'nope')).toBeNull()
+    const copy = rule('c', 60, { isActive: false })
+    const order = withCopy(RULES, 'r5', copy)
+    expect(order.map((r) => r.id)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'c', 'r6', 'r7'])
+    expect(priorityPatches(order)).toEqual([{ id: 'r6', priority: 70 }, { id: 'r7', priority: 80 }])
+    // The re-read already holding the copy: it is not counted twice.
+    expect(withCopy(order, 'r5', copy).map((r) => r.id)).toEqual(order.map((r) => r.id))
+  })
+})
+
+describe('words', () => {
+  it('notices and the delete question copy the board', () => {
+    expect(movedNotice('Small parcels IT', -1).title).toBe('“Small parcels IT” moved up')
+    expect(toggledNotice('Helmets insured', false)).toEqual({ tone: 'success', title: '“Helmets insured” paused', description: 'New shipments skip it. Shipments already made keep what it chose.' })
+    expect(toggledNotice('Heavy', true).description).toBe('It counts for the next shipments created.')
+    expect(deleteQuestion(RULES[0]!)).toEqual({
+      title: 'Delete “Orders over €500”?', subtitle: 'It matched 14 times. This cannot be undone.',
+      body: 'Shipments it already shaped keep their carrier and service. To stop it for a while, switch it off instead.',
+    })
+    expect(deleteQuestion(RULES[6]!).subtitle).toBe('It never matched. This cannot be undone.')
+  })
+  it('errors: 403 names the permission; else the API words, the status or no answer', () => {
+    expect(errorWords(403, null)).toBe('You need the View inventory permission to see the shipping rules.')
+    expect(errorWords(500, { error: 'boom' })).toBe('boom')
+    expect(errorWords(502, null)).toBe('Nexus answered 502.')
+    expect(errorWords(null, null)).toBe('No answer from Nexus.')
+  })
+})
+
+describe('the address', () => {
+  it('?rule=<id|new> opens the editor, ?test=1 the test; other params stay', () => {
+    expect(parseRulesParams('rule=new')).toEqual({ rule: 'new', test: false })
+    expect(parseRulesParams('test=1&order=o1')).toEqual({ rule: null, test: true })
+    expect(withRulesParams('order=o1', { rule: 'r2' })).toBe('?order=o1&rule=r2')
+    expect(withRulesParams('rule=r2', { rule: null })).toBe('')
+    expect(withRulesParams('', { test: true })).toBe('?test=1')
+    expect(withRulesParams('test=1&rule=r1', { test: false })).toBe('?rule=r1')
+  })
+})
