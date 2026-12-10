@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   PICK_BATCH_MAX,
+  PICK_BATCH_REFUSAL_WORDS,
   canMovePickBatch,
   defaultPickMode,
   nextPickBatchCode,
@@ -36,6 +37,11 @@ describe('pick batches (Outbound B1) — pure rules', () => {
     // A picked or cancelled batch no longer holds it (a voided label sends a picked shipment back to DRAFT).
     expect(pickBatchRefusal({ ...ok, pickBatchStatus: 'PICKED' }, 'wh-1')).toBeNull()
     expect(pickBatchRefusal({ ...ok, pickBatchStatus: 'CANCELLED' }, 'wh-1')).toBeNull()
+  })
+
+  it('says Trash for a soft-deleted shipment ("Bin" is a storage bin only, rule R5 §1.35)', () => {
+    expect(PICK_BATCH_REFUSAL_WORDS.BINNED).toBe('This shipment is in Trash.')
+    expect(Object.values(PICK_BATCH_REFUSAL_WORDS).join(' ')).not.toMatch(/\bbin\b/i)
   })
 
   it('Mark picked skips a binned, held or already moved-on shipment', () => {
