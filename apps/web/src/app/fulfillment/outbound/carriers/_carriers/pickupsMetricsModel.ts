@@ -3,6 +3,7 @@
  * functions (no React): the rows of GET /fulfillment/carriers/:code/pickups, the cancel's words and answers, and the
  * tiles of GET /fulfillment/carriers/:code/metrics (live, or the nightly kept numbers with `_cache`).
  */
+import { commandConflict, keepsKey } from '@/lib/command-key'
 import { daysWords, type PickupWarehouse } from './pickupForm'
 import { eur, whenWords, type TagTone } from './carrierWindowModel'
 
@@ -144,6 +145,26 @@ export function cancelNotice(httpOk: boolean, body: CancelAnswer | null, nexusOn
 /** A refused cancel that may be cancelled in Nexus only (409, or 502 when Sendcloud did not answer): a real answer. */
 export const offersNexusOnly = (body: CancelAnswer | null) => !!body?.canCancelInNexusOnly
 
+/**
+ * What an answer to a cancel means:
+ *   offer-nexus-only  Sendcloud refused or did not answer (409 / 502 with canCancelInNexusOnly): a real answer, the
+ *                     pickup is still booked; the screen asks "Cancel in Nexus only" next
+ *   reused            422 "key used for a different request": this press did not run
+ *   unknown           any other 5xx, the proxy's 500, a 409 "still running": the key is kept, the pickup is read again
+ *   done / refused    2xx / any other 4xx
+ */
+export type CancelOutcome = 'done' | 'offer-nexus-only' | 'reused' | 'unknown' | 'refused'
+
+export function cancelOutcome(status: number, body: CancelAnswer | null, nexusOnly: boolean): CancelOutcome {
+  if (!nexusOnly && offersNexusOnly(body)) return 'offer-nexus-only'
+  if (commandConflict(status, body) === 'reused') return 'reused'
+  if (keepsKey(status, body) || status >= 500) return 'unknown'
+  return status >= 200 && status < 300 ? 'done' : 'refused'
+}
+
+/** The key survives only an unknown outcome (a second press is the same request). */
+export const cancelKeepsKey = (outcome: CancelOutcome) => outcome === 'unknown'
+
 export const PICKUPS_INTRO = 'Sendcloud pickups for your warehouses. A one-time pickup is booked with Sendcloud at once; a weekly one is booked each morning of its days by the daily job.'
 
 // ── Metrics ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -170,8 +191,11 @@ export interface CarrierMetrics {
 export const metricsPath = (code: string, windowDays: number, fresh: boolean) =>
   `/api/fulfillment/carriers/${encodeURIComponent(code)}/metrics?windowDays=${windowDays}${fresh ? '&fresh=1' : ''}`
 
-/** The six tiles, as drawn; '—' when not known (Delivered is not kept in the nightly numbers). */
-export function metricTiles(m: CarrierMetrics): Array<{ label: string; value: string }> {
+/**
+ * The six tiles, as drawn; '—' when not known (Delivered is not kept in the nightly numbers). The kept numbers hold the
+ * MEDIAN time to deliver, a fresh read the average: the tile says which.
+ */
+export function metricTiles(m: CarrierMetrics): Array<{ label: string; value: string; title?: string }> {
   const timed = m.onTimeCount + m.lateCount
   return [
     { label: 'Shipments', value: m.shipmentCount.toLocaleString('en-GB') },
@@ -179,7 +203,11 @@ export function metricTiles(m: CarrierMetrics): Array<{ label: string; value: st
     { label: 'On time', value: m.lateRate != null ? `${((1 - m.lateRate) * 100).toFixed(1)}%` : '—' },
     { label: 'Late', value: timed ? m.lateCount.toLocaleString('en-GB') : '—' },
     { label: 'Delivered', value: m._cache ? '—' : m.deliveredCount.toLocaleString('en-GB') },
-    { label: 'Time to deliver', value: m.avgDeliveryHours != null ? `${m.avgDeliveryHours} h` : '—' },
+    {
+      label: m._cache ? 'Median time to deliver' : 'Time to deliver',
+      value: m.avgDeliveryHours != null ? `${m.avgDeliveryHours} h` : '—',
+      title: m._cache ? 'The median from shipped to delivered, in the kept numbers.' : 'The average from shipped to delivered, read just now.',
+    },
   ]
 }
 

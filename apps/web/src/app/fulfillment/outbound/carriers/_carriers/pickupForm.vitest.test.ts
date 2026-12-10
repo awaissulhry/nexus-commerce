@@ -9,8 +9,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { BookPickupForm, type BookPickupFormProps } from './BookPickupForm'
 import {
-  bookedNotice, carrierOptions, chosenCarrier, dayBit, daysBitmap, daysFromBitmap, daysWords, emptyDraft, missingWarehouseFields,
-  pickupBlocker, pickupRequestBody, startWarehouse, tomorrow, warehousePatch, type PickupCarrier, type PickupDraft, type PickupWarehouse,
+  bookKeepsKey, bookOutcome, bookedNotice, carrierOptions, chosenCarrier, dayBit, daysBitmap, daysFromBitmap, daysWords, emptyDraft, missingWarehouseFields,
+  pickupBlocker, pickupRequestBody, startWarehouse, today, tomorrow, warehousePatch, type PickupCarrier, type PickupDraft, type PickupWarehouse,
 } from './pickupForm'
 
 const BRT: PickupCarrier = { code: 'brt', name: 'BRT', contractId: 11, needsProvince: true, needsPhone: false }
@@ -44,6 +44,8 @@ describe('the draft', () => {
   it('starts as the board: every week Mon–Fri 16:00–18:00, the date tomorrow, the default warehouse', () => {
     expect(weekly).toMatchObject({ recurring: true, days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], windowStart: '16:00', windowEnd: '18:00', scheduledFor: '2026-12-12' })
     expect(tomorrow(new Date(2026, 11, 31, 23, 0).getTime())).toBe('2027-01-01')
+    // The Date field's first day: today, in the screen's time (23:30 is still today, not UTC's tomorrow).
+    expect(today(new Date(2026, 11, 31, 23, 30).getTime())).toBe('2026-12-31')
     expect(startWarehouse([{ ...WH, id: 'a', isDefault: false }, WH])).toBe('test-wh')
     expect(startWarehouse([])).toBe('')
   })
@@ -98,6 +100,36 @@ describe('pickup form logic', () => {
     const warned = bookedNotice(false, { pickup: { externalRef: 'SC-PU-1' }, warnings: ['Book 2 working days ahead.'] })
     expect(warned.tone).toBe('warning')
     expect(warned.description).toContain('Book 2 working days ahead.')
+  })
+})
+
+describe('what a Book pickup answer means (no double booking)', () => {
+  const REUSED = { error: 'This Idempotency-Key was already used for a different request.' }
+  const RUNNING = { error: 'The same request is still running. Wait a moment.' }
+
+  it('any 5xx is an unknown outcome and keeps the key — never "not booked"', () => {
+    expect(bookOutcome(502, { error: 'Sendcloud did not answer: reset.', outcomeUnknown: true })).toBe('unknown')
+    expect(bookOutcome(500, { error: 'Prisma failed' })).toBe('unknown')
+    expect(bookOutcome(500, null)).toBe('unknown')
+    expect(bookOutcome(503, null)).toBe('unknown')
+    expect(bookOutcome(409, RUNNING)).toBe('unknown')
+    expect(bookKeepsKey(bookOutcome(500, { error: 'Prisma failed' }))).toBe(true)
+  })
+
+  it('2xx is booked (also pickup: null), 422 reused, other 4xx refused; only unknown keeps the key', () => {
+    expect(bookOutcome(200, { ok: true, pickup: { externalRef: 'SC-1' } })).toBe('booked')
+    expect(bookOutcome(200, { ok: true, pickup: null, externalRef: 'SC-2' })).toBe('booked')
+    expect(bookOutcome(422, REUSED)).toBe('reused')
+    expect(bookOutcome(400, { error: 'Sendcloud did not book it: x. Nothing was booked.' })).toBe('refused')
+    for (const o of ['booked', 'reused', 'refused'] as const) expect(bookKeepsKey(o)).toBe(false)
+  })
+
+  it('Sendcloud booked it but Nexus kept no row: said honestly, never "booked" in green', () => {
+    const n = bookedNotice(false, { pickup: null, externalRef: 'SC-PU-9', warnings: ['Sendcloud booked it (SC-PU-9) but Nexus could not save the row: down.'] })
+    expect(n).toMatchObject({ tone: 'warning', title: 'Booked with Sendcloud, not saved in Nexus' })
+    expect(n.description).toContain('SC-PU-9')
+    expect(n.description).toContain('could not save the row')
+    expect(n.description).toContain('Do not book it again.')
   })
 })
 

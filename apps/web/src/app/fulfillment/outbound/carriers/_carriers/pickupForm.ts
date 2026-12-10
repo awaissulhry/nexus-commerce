@@ -7,6 +7,7 @@
  * Days are the API's bitmap (apps/api/src/jobs/pickup-dispatch.job.ts todayBit): Mon=1, Tue=2, Wed=4, Thu=8, Fri=16,
  * Sat=32, Sun=64.
  */
+import { commandConflict, keepsKey } from '@/lib/command-key'
 
 /** A carrier a Sendcloud pickup can be booked with (GET /fulfillment/carriers/SENDCLOUD/pickups → carriers). */
 export interface PickupCarrier {
@@ -69,11 +70,16 @@ export interface PickupDraft {
   pickupPhone: string
 }
 
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** yyyy-mm-dd of `now`'s day, in the screen's time: the first day a pickup can be booked for. */
+export const today = (now: number) => ymd(new Date(now))
+
 /** yyyy-mm-dd of the day after `now`, in the screen's time. */
 export function tomorrow(now: number): string {
   const d = new Date(now)
   d.setDate(d.getDate() + 1)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return ymd(d)
 }
 
 /** The board's start: every week, Mon–Fri, 16:00–18:00; the date tomorrow for Once. */
@@ -147,12 +153,39 @@ export function warehousePatch(draft: PickupDraft, missing: { provinceCode: bool
 
 export interface BookNotice { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; description: string }
 
-/** The answer of POST …/pickups ({ ok, pickup, warnings? }) said on the window. */
-export function bookedNotice(recurring: boolean, body: { pickup?: { externalRef?: string | null }; warnings?: string[] } | null): BookNotice {
+/** The answer of POST …/pickups ({ ok, pickup, warnings? }) said on the window. `pickup: null` = Sendcloud booked it, Nexus kept no row. */
+export function bookedNotice(recurring: boolean, body: { pickup?: { externalRef?: string | null } | null; externalRef?: string | null; warnings?: string[] } | null): BookNotice {
   const warnings = body?.warnings?.length ? ` ${body.warnings.join(' ')}` : ''
+  if (body?.pickup === null) {
+    return {
+      tone: 'warning',
+      title: 'Booked with Sendcloud, not saved in Nexus',
+      description: `${body.externalRef ? `Sendcloud's pickup ${body.externalRef}.` : 'Sendcloud booked it.'}${warnings} Do not book it again.`,
+    }
+  }
   if (recurring) {
     return { tone: warnings ? 'warning' : 'success', title: 'Weekly pickup saved', description: `The daily job books it with Sendcloud each morning of the chosen days.${warnings}` }
   }
   const ref = body?.pickup?.externalRef
   return { tone: warnings ? 'warning' : 'success', title: 'Pickup booked with Sendcloud', description: `Sendcloud confirmed it${ref ? ` · ${ref}` : ''}.${warnings}` }
 }
+
+/**
+ * What an answer to Book pickup means:
+ *   booked   2xx (also `pickup: null`: Sendcloud booked it, the row failed — never book again)
+ *   reused   422 "key used for a different request": this press did not run
+ *   unknown  no proof either way — any 5xx (502 `outcomeUnknown`: Sendcloud did not answer), the proxy's 500, a 409
+ *            "still running": the form freezes and the key is kept; never "Pickup not booked"
+ *   refused  any other 4xx: the API's words stay in the form, nothing was booked
+ */
+export type BookOutcome = 'booked' | 'reused' | 'unknown' | 'refused'
+
+export function bookOutcome(status: number, body: unknown): BookOutcome {
+  if (commandConflict(status, body) === 'reused') return 'reused'
+  const unknownFlag = !!body && typeof body === 'object' && (body as { outcomeUnknown?: unknown }).outcomeUnknown === true
+  if (keepsKey(status, body) || status >= 500 || unknownFlag) return 'unknown'
+  return status >= 200 && status < 300 ? 'booked' : 'refused'
+}
+
+/** The key survives only an unknown outcome: a second press is then the same request. */
+export const bookKeepsKey = (outcome: BookOutcome) => outcome === 'unknown'

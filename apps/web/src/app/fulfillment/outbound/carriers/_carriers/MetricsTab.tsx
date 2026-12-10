@@ -12,7 +12,7 @@
  * A window press reads GET /fulfillment/carriers/:code/metrics (the kept numbers when they are under 25 h old); Refresh
  * reads it again with ?fresh=1, straight from the shipments. Reads only: nothing is written.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, MetricStrip } from '@/design-system/components'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
@@ -25,8 +25,8 @@ import {
 } from './pickupsMetricsModel'
 import s from './carriers.module.css'
 
-async function readMetrics(code: CarrierCode, days: number, fresh: boolean): Promise<CarrierMetrics> {
-  const res = await fetch(`${getBackendUrl()}${metricsPath(code, days, fresh)}`, { cache: 'no-store' })
+async function readMetrics(code: CarrierCode, days: number, fresh: boolean, signal: AbortSignal): Promise<CarrierMetrics> {
+  const res = await fetch(`${getBackendUrl()}${metricsPath(code, days, fresh)}`, { cache: 'no-store', signal })
   const body = (await res.json().catch(() => null)) as (CarrierMetrics & { error?: string }) | null
   if (!res.ok || !body) throw new Error(body?.error ?? `Nexus answered ${res.status}.`)
   return body
@@ -37,28 +37,44 @@ export function MetricsTab({ code, say }: { code: CarrierCode; say: (n: Notice |
   const [data, setData] = useState<CarrierMetrics | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
+  // Only the latest read may answer: a slower earlier one (another window, or a read Refresh replaced) is dropped.
+  const latest = useRef<{ n: number; abort: AbortController | null }>({ n: 0, abort: null })
 
-  const read = useCallback(async (fresh: boolean) => {
+  /** Reads the window; 'stale' when a later read replaced this one (it then changes nothing and says nothing). */
+  const read = useCallback(async (fresh: boolean): Promise<{ ok: true } | { ok: false; error: string } | 'stale'> => {
+    latest.current.abort?.abort()
+    const abort = new AbortController()
+    const n = latest.current.n + 1
+    latest.current = { n, abort }
+    const current = () => latest.current.n === n
     setReading(true)
     setError(null)
     try {
-      setData(await readMetrics(code, days, fresh))
-      return null
+      const answer = await readMetrics(code, days, fresh, abort.signal)
+      if (!current() || answer.windowDays !== days) return 'stale'
+      setData(answer)
+      return { ok: true }
     } catch (e) {
+      if (!current()) return 'stale'
       const words = e instanceof Error ? e.message : 'The numbers did not answer.'
       setError(words)
-      return words
+      return { ok: false, error: words }
     } finally {
-      setReading(false)
+      if (current()) setReading(false)
     }
   }, [code, days])
-  useEffect(() => { void read(false) }, [read])
+  useEffect(() => {
+    void read(false)
+    const slot = latest
+    return () => { slot.current.abort?.abort() }
+  }, [read])
 
   const refresh = async () => {
     if (reading) return
     say(null)
-    const failed = await read(true)
-    say(freshNotice(!failed, failed))
+    const answer = await read(true)
+    if (answer === 'stale') return
+    say(freshNotice(answer.ok, answer.ok ? null : answer.error))
   }
 
   const shown = data && data.windowDays === days ? data : null
@@ -90,7 +106,7 @@ export function MetricsTab({ code, say }: { code: CarrierCode; say: (n: Notice |
         <EmptyState title="No shipments" description={METRICS_WORDS.empty(days)} />
       ) : (
         <>
-          <MetricStrip minTileWidth={120} metrics={metricTiles(shown).map((t) => ({ label: t.label, value: t.value }))} />
+          <MetricStrip minTileWidth={120} metrics={metricTiles(shown).map((t) => ({ label: t.label, value: t.value, title: t.title }))} />
           <Banner tone="neutral" title={<>{METRICS_WORDS.costTitle} <Tag tone="neutral">Coming later</Tag></>}>{METRICS_WORDS.costBody}</Banner>
           <Card header="By market" headingLevel={3}>
             {markets

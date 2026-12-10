@@ -9,24 +9,24 @@
  *                         refuses and the API offers it, a second stacked confirm "Cancel in Nexus only"
  *   footer                today's pickups of every carrier are on End of day (a link once that page is live)
  *
- * Book pickup and both cancels post with an Idempotency-Key (`sendCommand`), one key per press; a retry after an
+ * Book pickup and both cancels post with an Idempotency-Key (`sendKeyed`), one key per press; a retry after an
  * unknown answer sends the same key.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Calendar } from 'lucide-react'
 import { Banner, Card, EmptyState, Modal } from '@/design-system/components'
 import { GridCard, NexusGrid, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandKeyFor, keepsKey, sendCommand, type CommandKey } from '@/lib/command-key'
+import { commandKeyFor, type CommandKey } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
-import { BookPickupForm, PICKUP_PATH, useBookPickup } from './BookPickupForm'
+import { BookPickupForm, PICKUP_PATH, sendKeyed, useBookPickup } from './BookPickupForm'
 import { NOT_CONNECTED_HELD, type Notice } from './carrierWindowModel'
 import type { PickupCarrier, PickupWarehouse } from './pickupForm'
 import {
-  NEXUS_ONLY_WORDS, PICKUPS_INTRO, cancelNotice, cancelWords, isOpenPickup, offersNexusOnly, pickupRows,
+  NEXUS_ONLY_WORDS, PICKUPS_INTRO, cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, pickupRows,
   type CancelAnswer, type Pickup, type PickupRow,
 } from './pickupsMetricsModel'
 import s from './carriers.module.css'
@@ -127,8 +127,11 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
   const rows = useMemo(() => (data ? pickupRows(data.items, data.warehouses, Date.now()) : []), [data])
 
   /** One cancel press. Answers whether the row is settled (the confirms close). */
+  // A second press before React re-renders the held button still sends one request.
+  const cancelInFlight = useRef(false)
   const postCancel = async (row: PickupRow, onlyNexus: boolean) => {
-    if (cancellingId) return
+    if (cancellingId || cancelInFlight.current) return
+    cancelInFlight.current = true
     setCancellingId(row.id)
     say(null)
     const slot = cancelKey(row.id, onlyNexus)
@@ -143,29 +146,30 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
       setNexusOnly(null)
     }
     try {
-      const sent = await sendCommand<CancelAnswer>(slot, `${getBackendUrl()}${PICKUP_PATH}/${encodeURIComponent(row.id)}/cancel`, {
+      const sent = await sendKeyed<CancelAnswer>(slot, `${getBackendUrl()}${PICKUP_PATH}/${encodeURIComponent(row.id)}/cancel`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(onlyNexus ? { nexusOnly: true } : {}),
-      })
+      }, (status, body) => cancelKeepsKey(cancelOutcome(status, body, onlyNexus)))
+      const outcome = cancelOutcome(sent.status, sent.body, onlyNexus)
       // Sendcloud refused (409) or did not answer (502): the API's own answer, the pickup is still booked.
-      if (!onlyNexus && offersNexusOnly(sent.body)) {
-        dropKey(slot)
+      if (outcome === 'offer-nexus-only') {
         setNexusOnly({ row, error: sent.body?.error ?? 'Sendcloud refused the cancel.' })
         await read()
         return
       }
-      if (keepsKey(sent.response.status, sent.body)) {
-        await unknown(`Nexus answered ${sent.response.status}. ${then}`)
+      if (outcome === 'unknown') {
+        await unknown(`${sent.body?.error ?? `Nexus answered ${sent.status}.`} ${then}`)
         return
       }
-      say(sent.conflict === 'reused'
+      say(outcome === 'reused'
         ? { tone: 'warning', title: 'Cancel: this press was not sent again', description: 'An earlier cancel of this pickup already reached Nexus. Look at the pickup before you press it again.' }
-        : cancelNotice(sent.response.ok, sent.body, onlyNexus))
+        : cancelNotice(sent.ok, sent.body, onlyNexus))
       setCancel(null)
       setNexusOnly(null)
       await read()
     } catch (e) {
       await unknown(`${e instanceof Error ? e.message : 'No answer.'} ${then}`)
     } finally {
+      cancelInFlight.current = false
       setCancellingId(null)
     }
   }

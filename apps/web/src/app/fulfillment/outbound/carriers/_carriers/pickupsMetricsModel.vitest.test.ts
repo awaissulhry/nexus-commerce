@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { carrierTabs, parseCarrierParams } from './carrierWindowModel'
 import type { PickupWarehouse } from './pickupForm'
 import {
-  cancelNotice, cancelWords, isOpenPickup, marketLines, metricTiles, metricsAge, metricsPath, offersNexusOnly, pickupDay, pickupRows, freshNotice,
+  cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, marketLines, metricTiles, metricsAge, metricsPath, offersNexusOnly, pickupDay, pickupRows, freshNotice,
   type CarrierMetrics, type Pickup,
 } from './pickupsMetricsModel'
 
@@ -57,6 +57,20 @@ describe('the pickups', () => {
 })
 
 describe('the cancel', () => {
+  it('decides the key: only an unknown outcome keeps it; a refusal offering Nexus only is a real answer, even as a 502', () => {
+    const REUSED = { error: 'This Idempotency-Key was already used for a different request.' }
+    expect(cancelOutcome(200, { ok: true }, false)).toBe('done')
+    expect(cancelOutcome(409, { error: 'too late', canCancelInNexusOnly: true }, false)).toBe('offer-nexus-only')
+    expect(cancelOutcome(502, { error: 'unreachable', canCancelInNexusOnly: true }, false)).toBe('offer-nexus-only')
+    expect(cancelOutcome(422, REUSED, false)).toBe('reused')
+    expect(cancelOutcome(500, { error: 'db down' }, false)).toBe('unknown')
+    expect(cancelOutcome(500, null, true)).toBe('unknown')
+    expect(cancelOutcome(504, null, false)).toBe('unknown')
+    expect(cancelOutcome(404, { error: 'Pickup not found' }, false)).toBe('refused')
+    expect(cancelKeepsKey('unknown')).toBe(true)
+    for (const o of ['done', 'offer-nexus-only', 'reused', 'refused'] as const) expect(cancelKeepsKey(o)).toBe(false)
+  })
+
   it('says what the API does: Sendcloud first for a booking it holds; a weekly series stops in Nexus', () => {
     expect(cancelWords({ recurring: false, refMono: true }).body).toMatch(/^Nexus asks Sendcloud to cancel it first/)
     expect(cancelWords({ recurring: false, refMono: false }).body).toMatch(/cancelled in Nexus only/)
@@ -85,11 +99,14 @@ const kept: CarrierMetrics = { ...live, deliveredCount: 0, byMarketplace: [], _c
 
 describe('the metrics', () => {
   it('six tiles as drawn; Delivered is not known from the kept numbers', () => {
-    expect(metricTiles(live)).toEqual([
+    expect(metricTiles(live).map(({ label, value }) => ({ label, value }))).toEqual([
       { label: 'Shipments', value: '1,284' }, { label: 'Average cost', value: '€6.20' }, { label: 'On time', value: '94.2%' },
       { label: 'Late', value: '74' }, { label: 'Delivered', value: '1,200' }, { label: 'Time to deliver', value: '31 h' },
     ])
     expect(metricTiles(kept).find((t) => t.label === 'Delivered')?.value).toBe('—')
+    // The kept numbers hold the median, a fresh read the average: the tile says which.
+    expect(metricTiles(kept)[5]).toMatchObject({ label: 'Median time to deliver', value: '31 h' })
+    expect(metricTiles(live)[5].title).toMatch(/average/)
     const none = metricTiles({ ...live, avgCostCents: null, lateRate: null, onTimeCount: 0, lateCount: 0, avgDeliveryHours: null })
     expect(none.map((t) => t.value)).toEqual(['1,284', '—', '—', '—', '1,200', '—'])
   })

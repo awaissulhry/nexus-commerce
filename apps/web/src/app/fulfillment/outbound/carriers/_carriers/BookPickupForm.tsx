@@ -9,24 +9,38 @@
  *   Notes                                              a refusal stays in a danger Banner in the form
  *
  * `useBookPickup` holds the form and its press: the warehouse fields are saved first (PATCH /api/fulfillment/warehouses/:id),
- * then POST /api/fulfillment/carriers/SENDCLOUD/pickups goes with an Idempotency-Key (`sendCommand`), one key per press.
+ * then POST /api/fulfillment/carriers/SENDCLOUD/pickups goes with an Idempotency-Key (`sendKeyed`), one key per press; any 5xx is an unknown outcome, never "not booked".
  * When the answer is unknown the form is frozen, so a second press sends the same request under the same key (it runs
  * once); Cancel drops the key.
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Banner, DateField, Field } from '@/design-system/components'
 import { Checkbox, Input, SegmentedControl, Select } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { CommandKey, keepsKey, sendCommand } from '@/lib/command-key'
+import { CommandKey, IDEMPOTENCY_KEY_HEADER } from '@/lib/command-key'
 import {
-  DAYS, bookedNotice, carrierOptions, chosenCarrier, emptyDraft, missingWarehouseFields, pickupBlocker, pickupRequestBody,
-  startWarehouse, warehousePatch, type BookNotice, type Day, type PickupCarrier, type PickupDraft, type PickupWarehouse,
+  DAYS, bookKeepsKey, bookOutcome, bookedNotice, carrierOptions, chosenCarrier, emptyDraft, missingWarehouseFields, pickupBlocker, pickupRequestBody,
+  startWarehouse, today, warehousePatch, type BookNotice, type Day, type PickupCarrier, type PickupDraft, type PickupWarehouse,
 } from './pickupForm'
 import s from './carriers.module.css'
 
 export const PICKUP_PATH = '/api/fulfillment/carriers/SENDCLOUD/pickups'
+
+/**
+ * A keyed POST whose key is kept or dropped by the caller's rule (`keep`), not by `sendCommand`'s: a pickup's 5xx with a
+ * JSON body is an unknown outcome here, so its key must survive. Throws only when no answer arrived (the key is kept).
+ */
+export async function sendKeyed<T>(slot: CommandKey, url: string, init: RequestInit, keep: (status: number, body: T | null) => boolean) {
+  const key = slot.take()
+  const headers = new Headers(init.headers)
+  headers.set(IDEMPOTENCY_KEY_HEADER, key)
+  const response = await fetch(url, { ...init, headers })
+  const body = (await response.json().catch(() => null)) as T | null
+  if (!keep(response.status, body)) slot.settle(key, 200, null)
+  return { status: response.status, ok: response.ok, body }
+}
 const DAYS_HINT = 'The daily job books it with Sendcloud each morning of these days'
-const FROZEN = 'The last Book pickup may have run: the form stays as it is until you press Book pickup again or cancel.'
+const FROZEN = 'The last Book pickup may have booked it: the form stays as it is. Book pickup again sends the same request (Nexus answers it once); Cancel starts a new booking, so check the Sendcloud panel first.'
 
 export interface BookPickupFormProps {
   carriers: PickupCarrier[]
@@ -70,7 +84,7 @@ export function BookPickupForm({ carriers, carriersError, warehouses, draft, onD
       <div className={s.g3}>
         {!draft.recurring && (
           <Field label="Date">
-            <DateField value={draft.scheduledFor} onChange={(v) => set({ scheduledFor: v })} ariaLabel="Date" />
+            <DateField value={draft.scheduledFor} min={today(Date.now())} onChange={(v) => set({ scheduledFor: v })} ariaLabel="Date" />
           </Field>
         )}
         <Field label="Warehouse">
@@ -143,6 +157,8 @@ export function useBookPickup({ carriers, carriersError, warehouses, onWarehouse
   const [formError, setFormError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<{ provinceCode?: string; pickupPhone?: string }>({})
   const [key] = useState(() => new CommandKey())
+  // A second press before React re-renders the held button still sends one request.
+  const inFlight = useRef(false)
 
   // The warehouses come after the first render: start on the default one once they are read.
   if (!seeded && warehouses.length) {
@@ -165,11 +181,12 @@ export function useBookPickup({ carriers, carriersError, warehouses, onWarehouse
   }
 
   const submit = async () => {
-    if (held) return
+    if (held || inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     setFormError(null)
     setFieldErrors({})
-    const then = 'Look at the pickups after the reload. Press Book pickup again only if it is not there: it sends the same request, which runs once.'
+    const then = 'Look at the pickups after the reload, and at the Sendcloud panel. Book pickup again sends the same request and never books twice; to book anew, press Cancel first.'
     try {
       // The province / phone typed here belong to the warehouse: saved there first, so every later pickup has them.
       const patch = pending ? null : warehousePatch(draft, missingWarehouseFields(carrier, warehouse))
@@ -185,23 +202,26 @@ export function useBookPickup({ carriers, carriersError, warehouses, onWarehouse
         }
         onWarehouse({ ...warehouse, ...patch, ...(body?.warehouse ?? {}) })
       }
-      const sent = await sendCommand<{ error?: string; pickup?: { externalRef?: string | null }; warnings?: string[] }>(
+      type Answer = { error?: string; pickup?: { externalRef?: string | null } | null; externalRef?: string | null; warnings?: string[] }
+      const sent = await sendKeyed<Answer>(
         key, `${getBackendUrl()}${PICKUP_PATH}`,
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pickupRequestBody(draft, carrier)) },
+        (status, body) => bookKeepsKey(bookOutcome(status, body)),
       )
-      if (keepsKey(sent.response.status, sent.body)) {
+      const outcome = bookOutcome(sent.status, sent.body)
+      if (outcome === 'unknown') {
         setPending(true)
-        await onBooked({ tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. ${then}` }, false)
+        await onBooked({ tone: 'danger', title: 'Outcome unknown', description: `${sent.body?.error ?? `Nexus answered ${sent.status}.`} ${then}` }, false)
         return
       }
       setPending(false)
-      if (sent.conflict === 'reused') {
+      if (outcome === 'reused') {
         setFormError('An earlier Book pickup with the same key already reached Nexus. Look at the pickups before you book again.')
         await onBooked({ tone: 'warning', title: 'Book pickup: this press was not sent again', description: 'Look at the pickups before you book again.' }, false)
         return
       }
-      if (!sent.response.ok) {
-        setFormError(sent.body?.error ?? `Nexus answered ${sent.response.status}. Nothing was booked.`)
+      if (outcome === 'refused') {
+        setFormError(sent.body?.error ?? `Nexus answered ${sent.status}. Nothing was booked.`)
         return
       }
       const recurring = draft.recurring
@@ -212,6 +232,7 @@ export function useBookPickup({ carriers, carriersError, warehouses, onWarehouse
       setPending(!!key.pending)
       await onBooked({ tone: 'danger', title: 'Outcome unknown', description: `${e instanceof Error ? e.message : 'No answer.'} ${then}` }, false)
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
