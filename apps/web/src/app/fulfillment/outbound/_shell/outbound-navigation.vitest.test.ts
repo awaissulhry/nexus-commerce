@@ -94,12 +94,12 @@ describe('outbound navigation — the panel', () => {
 describe('outbound navigation — crumbs and titles', () => {
   const trail = (address: string) => model.outboundCrumbTrail(address).map(c => `${c.label}${c.current ? '*' : ''}`)
 
-  it('Fulfillment › Outbound › the row', () => {
-    expect(trail(O)).toEqual(['Fulfillment', 'Outbound', 'Ship queue*'])
+  it('the boards\' trails: the Ship queue is the area home; Amazon and Settings rows carry their group', () => {
+    expect(trail(O)).toEqual(['Fulfillment', 'Outbound*'])
     expect(trail(`${O}/shipments`)).toEqual(['Fulfillment', 'Outbound', 'Shipments*'])
-    expect(trail(`${O}?tab=held`)).toEqual(['Fulfillment', 'Outbound', 'Ship queue*'])
-    expect(trail(`${O}/fba`)).toEqual(['Fulfillment', 'Outbound', 'FBA shipments*'])
-    expect(trail(`${O}/rules`)).toEqual(['Fulfillment', 'Outbound', 'Shipping rules*'])
+    expect(trail(`${O}?tab=held`)).toEqual(['Fulfillment', 'Outbound*'])
+    expect(trail(`${O}/fba`)).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA shipments*'])
+    expect(trail(`${O}/rules`)).toEqual(['Fulfillment', 'Outbound', 'Settings', 'Shipping rules*'])
   })
 
   it('the pack page ends on Shipments (a link) and Pack', () => {
