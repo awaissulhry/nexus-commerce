@@ -15,11 +15,19 @@ import { isProtectedStockLocation } from '../default-stock-location.js'
 import { logger } from '../../utils/logger.js'
 
 export class LocationWriteError extends Error {
-  constructor(readonly status: 400 | 404 | 409, message: string) {
+  constructor(readonly status: 400 | 404 | 409, message: string, readonly code?: string) {
     super(message)
     this.name = 'LocationWriteError'
   }
+
+  /** What a route answers with: the sentence, and the code when the refusal has one. */
+  body(): { error: string; code?: string } {
+    return this.code ? { error: this.message, code: this.code } : { error: this.message }
+  }
 }
+
+/** A Shopify location is switched on or off only on its own tab (PATCH /stock/shopify-locations/:id). */
+export const SHOPIFY_LOCATION_OWN_TAB = 'Shopify locations are switched in their own tab.'
 
 /** The code a location is created with: upper case, letters, digits and hyphens, 1–30 characters. */
 export const LOCATION_CODE = /^[A-Z0-9][A-Z0-9-]{0,29}$/
@@ -77,6 +85,17 @@ async function refuseIfHoldingUnits(loc: { id: string; code: string }): Promise<
 }
 
 /**
+ * The guards every switch-off passes (the Locations tab and the Shopify tab alike): a built-in location is never
+ * switched off, and a location that still holds units is not switched off while it is on (`switching`).
+ */
+export async function refuseSwitchOff(loc: { id: string; code: string; warehouseId: string | null }, switching: boolean): Promise<void> {
+  if (await isProtectedStockLocation(loc)) {
+    throw new LocationWriteError(409, 'Choose another default warehouse before deactivating this location.')
+  }
+  if (switching) await refuseIfHoldingUnits(loc)
+}
+
+/**
  * A location was switched on or off: the products stocked there may show another number (a switched-off warehouse
  * feeds no listing). Re-worked in the background, one product at a time — the routes change does the same.
  */
@@ -97,12 +116,10 @@ export async function updateStockLocation(id: string, input: UpdateLocationInput
   const { name, servesMarketplaces, isActive, address } = input
   const loc = await prisma.stockLocation.findUnique({ where: { id } })
   if (!loc) throw new LocationWriteError(404, 'Location not found')
+  if (loc.type === 'SHOPIFY_LOCATION') throw new LocationWriteError(409, SHOPIFY_LOCATION_OWN_TAB, 'SHOPIFY_LOCATION_OWN_TAB')
 
-  if (isActive === false && (await isProtectedStockLocation(loc))) {
-    throw new LocationWriteError(409, 'Choose another default warehouse before deactivating this location.')
-  }
   const switching = isActive !== undefined && isActive !== loc.isActive
-  if (switching && isActive === false) await refuseIfHoldingUnits(loc)
+  if (isActive === false) await refuseSwitchOff(loc, switching)
 
   const updated = await prisma.stockLocation.update({
     where: { id },
