@@ -310,7 +310,9 @@ export function registerCommandIdempotency(app: FastifyInstance): void {
     if (!key) return
 
     const actorUserId = context.actorUserId ?? null
-    const fingerprint = canonical({ params: request.params, query: request.query, body: request.body, actorUserId })
+    // An API-key caller is part of the fingerprint too: two keys of one business sending the same Idempotency-Key get a
+    // mismatch, never the other key's stored answer (a person's fingerprint is unchanged: no apiKeyId field).
+    const fingerprint = canonical({ params: request.params, query: request.query, body: request.body, actorUserId, ...(context.apiKeyId ? { apiKeyId: context.apiKeyId } : {}) })
     const claim = await claimReceipt(scope, sha256(key), sha256(JSON.stringify(fingerprint)), actorUserId)
     switch (claim.kind) {
       case 'owner':
