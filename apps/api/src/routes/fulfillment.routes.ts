@@ -113,6 +113,7 @@ import {
 } from '../services/container-pack.service.js'
 import {
   projectWeeklyCashFlow,
+  loadOpenPosForCashFlow,
   type OpenPo,
   type SpeculativeRec,
 } from '../services/cash-flow.service.js'
@@ -11784,50 +11785,10 @@ Return ONLY valid JSON, no prose:
       }
       const dailyRevenueCents = Math.round(revenueCents30d / 30)
 
-      // Open POs we expect to pay during the horizon.
-      const horizonEnd = new Date(today)
-      horizonEnd.setUTCDate(horizonEnd.getUTCDate() + horizonWeeks * 7 + 60) // pad for terms
-      const openPosRaw = await prisma.purchaseOrder.findMany({
-        where: {
-          status: { in: ['DRAFT', 'REVIEW', 'APPROVED', 'SUBMITTED', 'ACKNOWLEDGED'] as any },
-        },
-        select: {
-          id: true,
-          poNumber: true,
-          supplierId: true,
-          totalCents: true,
-          currencyCode: true,
-          expectedDeliveryDate: true,
-          createdAt: true,
-          supplier: { select: { name: true, paymentTerms: true } },
-        },
-      })
-
-      // FX-normalize to EUR cents using the latest fx rates per
-      // currency (reuses R.15 path).
-      const poCurrencies = [...new Set(openPosRaw.map((p) => p.currencyCode).filter((c) => c !== 'EUR'))]
-      const poFxRates = new Map<string, number>()
-      for (const ccy of poCurrencies) {
-        const row = await prisma.fxRate.findFirst({
-          where: { fromCurrency: 'EUR', toCurrency: ccy },
-          orderBy: { asOf: 'desc' },
-          select: { rate: true },
-        })
-        if (row) poFxRates.set(ccy, Number(row.rate))
-      }
-      const openPos: OpenPo[] = openPosRaw.map((p) => {
-        const fx = p.currencyCode === 'EUR' ? 1 : poFxRates.get(p.currencyCode) ?? 1
-        return {
-          id: p.id,
-          poNumber: p.poNumber,
-          supplierId: p.supplierId,
-          supplierName: p.supplier?.name ?? null,
-          totalCentsEur: Math.round(p.totalCents / fx),
-          expectedDeliveryDate: p.expectedDeliveryDate,
-          createdAt: p.createdAt,
-          paymentTerms: p.supplier?.paymentTerms ?? null,
-        }
-      })
+      // Open POs: what is still to pay (open units × unit cost, EUR), due on the
+      // best arrival date we hold + terms. Statuses, deleted POs and FX live in
+      // cash-flow.service (loadOpenPosForCashFlow).
+      const openPos: OpenPo[] = await loadOpenPosForCashFlow(prisma)
 
       // Speculative recs: every active recommendation flagged needsReorder.
       const activeRecs = await prisma.replenishmentRecommendation.findMany({
@@ -11882,6 +11843,7 @@ Return ONLY valid JSON, no prose:
         dailyRevenueCents,
         openPoCount: openPos.length,
         speculativeRecCount: speculativeRecs.length,
+        overdueCents: buckets[0]?.overdueCents ?? 0,
         buckets,
       }
     } catch (err: any) {
