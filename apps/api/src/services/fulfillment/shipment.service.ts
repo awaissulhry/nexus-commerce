@@ -35,6 +35,7 @@ import {
   sendcloudLabelData,
 } from './label-attempt.js'
 import { sendcloudCostEstimate, sendcloudMethodsForEstimate, type ShipmentCostSource } from './shipment-cost.js'
+import { parcelLines } from './parcel-lines.js'
 import { publishEvent } from '../../lib/events/publish.js'
 
 // ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
@@ -49,7 +50,7 @@ import { publishEvent } from '../../lib/events/publish.js'
 export const CLOSED_ORDER_STATUSES = ['CANCELLED', 'SHIPPED', 'DELIVERED', 'REFUNDED', 'RETURNED'] as const
 
 /** Which path created a shipment (the `source` of `shipment.created`). */
-export type ShipmentCreateSource = 'outbound' | 'bulk' | 'buy-shipping' | 'split' | 'ship'
+export type ShipmentCreateSource = 'outbound' | 'bulk' | 'buy-shipping' | 'split' | 'ship' | 'part-ship'
 
 export type ShipmentCreateRefusalCode = 'ORDER_NOT_FOUND' | 'AMAZON_FULFILLED' | 'ORDER_CLOSED' | 'SHIPMENT_EXISTS'
 export interface ShipmentCreateRefusal {
@@ -222,6 +223,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       where: { id },
       include: {
         warehouse: true,
+        items: { select: { orderItemId: true, quantity: true } },
         order: {
           include: {
             items: {
@@ -250,6 +252,10 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     }
 
     const order = shipment.order
+    // Part shipments — the label is for THIS parcel's lines (weight, Buy Shipping itemList, Sendcloud parcel_items and
+    // declared value), not the whole order: a parcel with no items, or with every line in full, is the whole order.
+    const parcelSet = parcelLines(order.items, shipment.items)
+    const parcelItemsOfOrder = parcelSet.lines
     // 07 O1 — no carrier label for an order Amazon ships (FBA, MCF; fail closed), before any carrier call.
     const amazonShips = await amazonFulfilledRefusal(prisma, order)
     if (amazonShips) return reply.code(400).send(amazonShips)
@@ -300,7 +306,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     if (shipment.weightGrams && shipment.weightGrams > 0) {
       weightKg = shipment.weightGrams / 1000
     } else {
-      const summed = order.items.reduce((acc, it) => {
+      const summed = parcelItemsOfOrder.reduce((acc, it) => {
         const w = it.product?.weightValue ? Number(it.product.weightValue) : 0
         const factor = it.product?.weightUnit === 'g' ? 0.001 : 1 // assume kg otherwise
         return acc + w * factor * it.quantity
@@ -365,7 +371,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
         })
       }
 
-      const itemList = order.items.map((it) => {
+      const itemList = parcelItemsOfOrder.map((it) => {
         const meta = it.amazonMetadata as any
         // Prefer Amazon's OrderItemId from the metadata; fall back to
         // our internal id only if missing (rare — pre-O.x rows).
@@ -550,7 +556,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     // Parcel items for customs declaration. Sendcloud uses these for
     // international shipments + ignores for domestic. HS code +
     // country-of-origin live on Product (per schema comment 1746).
-    const parcelItems = order.items.map((it) => ({
+    const parcelItems = parcelItemsOfOrder.map((it) => ({
       description: it.product?.sku ?? it.sku,
       quantity: it.quantity,
       weight: '0.100', // per-line weight rarely matters for our use
@@ -591,7 +597,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       ...addr,
       weight: weightKg.toFixed(3),
       order_number: order.channelOrderId,
-      total_order_value: Number(order.totalPrice).toFixed(2),
+      total_order_value: (parcelSet.whole ? Number(order.totalPrice) : parcelItemsOfOrder.reduce((sum, it) => sum + Number(it.price) * it.quantity, 0)).toFixed(2),
       total_order_value_currency: order.currencyCode ?? 'EUR',
       shipment: serviceId ? { id: serviceId } : undefined,
       sender_address: senderId,

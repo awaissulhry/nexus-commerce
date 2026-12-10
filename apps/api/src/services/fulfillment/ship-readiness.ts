@@ -16,6 +16,10 @@
  * channel / search / urgency filter: stock is shared by all of them), not snoozed, in ship-by order; then the snoozed
  * ones, then the orders whose shipment is ON_HOLD — those two only get what the active queue leaves.
  *
+ * Part shipments — an ON_HOLD order of several live parcels ("Ship what we have": the rest waits on hold) is classified
+ * by what is LEFT to ship: the held parcels' items, not the order's lines. Its own holds count only past the units its
+ * other parcels still hold (their units minus what the order already took): those belong to the parcels that ship now.
+ *
  * COST (bounded): three reads per call, whatever the page — the competing orders with their lines (capped at
  * SHIP_READINESS_CAP orders; past it the caller answers 413 "narrow the filter"), their open holds (one findMany on
  * StockReservation.orderId, indexed), and the warehouse `available` per product (one groupBy on StockLevel.productId,
@@ -107,6 +111,35 @@ const READINESS_SELECT = {
   items: { select: { sku: true, productId: true, quantity: true } },
 } as const
 
+const HELD_READINESS_SELECT = {
+  ...READINESS_SELECT,
+  shipments: {
+    where: { deletedAt: null, status: { not: 'CANCELLED' as const } },
+    select: { status: true, items: { select: { sku: true, productId: true, quantity: true } } },
+  },
+} as const
+
+type HeldRow = { id: string; shipByDate: Date | null; purchaseDate: Date | null; shipSnoozedUntil: Date | null; items: ReadinessOrder['items']; shipments?: Array<{ status: string; items: ReadinessOrder['items'] }> }
+
+/**
+ * Part shipments — what an ON_HOLD order still has to ship: with several live parcels, the held parcels' items, and per
+ * product the units its OTHER parcels carry (they keep their share of the order's holds). One parcel: the order's lines.
+ */
+export function heldRemainder(order: HeldRow): { items: ReadinessOrder['items']; otherUnits: Map<string, number> } | null {
+  const parcels = order.shipments ?? []
+  if (parcels.length < 2 || !parcels.some((p) => p.status === 'ON_HOLD')) return null
+  const items: ReadinessOrder['items'] = []
+  const otherUnits = new Map<string, number>()
+  for (const parcel of parcels) {
+    for (const it of parcel.items) {
+      if (!(it.quantity > 0)) continue
+      if (parcel.status === 'ON_HOLD') items.push({ sku: it.sku, productId: it.productId, quantity: it.quantity })
+      else if (it.productId) otherUnits.set(it.productId, (otherUnits.get(it.productId) ?? 0) + it.quantity)
+    }
+  }
+  return { items, otherUnits }
+}
+
 export class ShipQueueTooLargeError extends Error {
   readonly statusCode = 413
   constructor() {
@@ -121,9 +154,18 @@ export class ShipQueueTooLargeError extends Error {
 export async function loadShipReadiness(queueWhere: any, heldWhere: any, now: Date) {
   const [queue, heldOrders] = await Promise.all([
     prisma.order.findMany({ where: queueWhere, select: READINESS_SELECT, take: SHIP_READINESS_CAP + 1 }),
-    prisma.order.findMany({ where: heldWhere, select: READINESS_SELECT, take: SHIP_READINESS_CAP + 1 }),
+    prisma.order.findMany({ where: heldWhere, select: HELD_READINESS_SELECT, take: SHIP_READINESS_CAP + 1 }),
   ])
   if (queue.length + heldOrders.length > SHIP_READINESS_CAP) throw new ShipQueueTooLargeError()
+  // Part shipments — a held part parcel is classified by what is left to ship.
+  const remainders = new Map<string, NonNullable<ReturnType<typeof heldRemainder>>>()
+  for (const o of heldOrders as HeldRow[]) {
+    const rest = heldRemainder(o)
+    if (rest) {
+      remainders.set(o.id, rest)
+      o.items = rest.items
+    }
+  }
 
   const isSnoozed = (o: { shipSnoozedUntil: Date | null }) => o.shipSnoozedUntil != null && o.shipSnoozedUntil.getTime() > now.getTime()
   const active = queue.filter((o) => !isSnoozed(o))
@@ -146,9 +188,10 @@ export async function loadShipReadiness(queueWhere: any, heldWhere: any, now: Da
       })
       : Promise.resolve([] as Array<{ productId: string; _sum: { available: number | null } }>),
   ])
-  const holds: ReadinessHold[] = holdRows
+  let holds: ReadinessHold[] = holdRows
     .filter((h) => h.orderId)
     .map((h) => ({ orderId: h.orderId as string, productId: h.stockLevel.productId, quantity: h.quantity }))
+  if (remainders.size > 0) holds = await holdsLeftForRemainders(holds, remainders)
   const available = new Map<string, number>()
   for (const row of levelRows as Array<{ productId: string; _sum: { available: number | null } }>) available.set(row.productId, row._sum.available ?? 0)
 
@@ -157,4 +200,33 @@ export async function loadShipReadiness(queueWhere: any, heldWhere: any, now: Da
   const shortIds: string[] = []
   for (const o of active) (readiness.get(o.id)?.stockState === 'READY' ? readyIds : shortIds).push(o.id)
   return { readiness, readyIds, shortIds }
+}
+
+/**
+ * Part shipments — a held part parcel's own holds: the order's open holds of a product minus what its other parcels
+ * still hold of it (their units minus the units the order already took, i.e. consumed holds). One read, only for the
+ * part orders on hold.
+ */
+async function holdsLeftForRemainders(holds: ReadinessHold[], remainders: Map<string, { otherUnits: Map<string, number> }>): Promise<ReadinessHold[]> {
+  const ids = [...remainders.keys()]
+  const consumed = await prisma.stockReservation.findMany({
+    where: { orderId: { in: ids }, consumedAt: { not: null } },
+    select: { orderId: true, quantity: true, stockLevel: { select: { productId: true } } },
+  })
+  const key = (orderId: string, productId: string) => `${orderId}\u0000${productId}`
+  const took = new Map<string, number>()
+  for (const c of consumed) if (c.orderId) took.set(key(c.orderId, c.stockLevel.productId), (took.get(key(c.orderId, c.stockLevel.productId)) ?? 0) + c.quantity)
+  const open = new Map<string, number>()
+  const out: ReadinessHold[] = []
+  for (const h of holds) {
+    if (!remainders.has(h.orderId)) out.push(h)
+    else open.set(key(h.orderId, h.productId), (open.get(key(h.orderId, h.productId)) ?? 0) + h.quantity)
+  }
+  for (const [k, units] of open) {
+    const [orderId, productId] = k.split('\u0000')
+    const othersStillHeld = Math.max(0, (remainders.get(orderId)!.otherUnits.get(productId) ?? 0) - (took.get(k) ?? 0))
+    const left = units - othersStillHeld
+    if (left > 0) out.push({ orderId, productId, quantity: left })
+  }
+  return out
 }

@@ -204,17 +204,55 @@ export function dateTimeWords(iso: string | null | undefined): string {
 
 // ── Verbs per tab ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface TabActions { create: boolean; release: boolean; snooze: boolean; wake: boolean }
+export interface TabActions { create: boolean; release: boolean; snooze: boolean; wake: boolean; partShip: boolean }
 
 /**
  * What each tab offers. Ready, Waiting and Snoozed list orders with NO shipment: they create one or snooze (Snoozed
  * wakes). On hold lists orders whose shipment is held: they release it. Holding an order works through its shipment,
  * which a queue order does not have yet (the API answers NO_SHIPMENT), so the queue never offers Hold as a live verb.
+ * Waiting for stock also offers "Ship what we have" (part shipments: the rest waits in a held parcel).
  */
 export function tabActions(tab: ShipQueueTab): TabActions {
-  if (tab === 'held') return { create: false, release: true, snooze: false, wake: false }
-  if (tab === 'snoozed') return { create: true, release: false, snooze: false, wake: true }
-  return { create: true, release: false, snooze: true, wake: false }
+  if (tab === 'held') return { create: false, release: true, snooze: false, wake: false, partShip: false }
+  if (tab === 'snoozed') return { create: true, release: false, snooze: false, wake: true, partShip: false }
+  return { create: true, release: false, snooze: true, wake: false, partShip: tab === 'waiting' }
+}
+
+// ── Ship what we have (part shipments) ───────────────────────────────────────────────────────────────────────────────
+
+/** The units one short line ships now and leaves on the order. */
+function shortLineWords(order: string, l: QueueOrder['shortLines'][number]): string {
+  if (l.reason === 'UNLINKED') return `${order} · ${l.sku}: no product linked — all ${l.need} stay on the order`
+  const now = Math.max(0, Math.min(l.need, l.have))
+  return `${order} · ${l.sku}: need ${l.need}, have ${l.have} — ${now} ship now, ${l.need - now} stay on the order`
+}
+
+/**
+ * The confirm of "Ship what we have": each short line of each ticked order (need, have, what ships now, what stays).
+ * Orders with nothing in stock are named apart: they get nothing now.
+ */
+export function partShipConfirm(rows: readonly QueueOrder[]): { title: string; confirmLabel: string; consequences: string[]; sideEffects: string[] } {
+  const short = rows.filter((r) => r.stockState === 'SHORT')
+  const consequences = short.flatMap((r) => r.shortLines.map((l) => shortLineWords(r.channelOrderId, l)))
+  const sideEffects = [
+    'The units in stock go into a shipment now (Shipments › Label to buy). The rest stays on the order in a held parcel (On hold: Waiting for stock); release it when the stock lands.',
+    'Each parcel tells the channel only its own lines.',
+  ]
+  if (short.some((r) => r.channel === 'ETSY')) sideEffects.push('Etsy hears the tracking once, with the last parcel.')
+  const n = short.length
+  return {
+    title: n === 1 ? `Ship what we have for ${short[0].channelOrderId}?` : `Ship what we have for ${n} orders?`,
+    confirmLabel: 'Ship what we have',
+    consequences,
+    sideEffects,
+  }
+}
+
+/** The toast after "Ship what we have", from the server's answers. */
+export function partShipResultWords(done: number, asked: number, firstError: string | null): { tone: 'success' | 'warning' | 'danger'; words: string } {
+  if (done === asked) return { tone: 'success', words: `${done === 1 ? 'A part shipment was' : `${done} part shipments were`} created. The rest waits on hold.` }
+  if (done > 0) return { tone: 'warning', words: `${done} of ${asked} part shipments created. ${firstError ?? ''}`.trim() }
+  return { tone: 'danger', words: firstError ?? 'No part shipment was created.' }
 }
 
 export const HOLD_HELD_REASON = 'An order is held through its shipment. Create the shipment first; hold it from its shipment.'
