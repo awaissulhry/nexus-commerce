@@ -36,15 +36,15 @@ export function sendcloudCostEstimate(
 }
 
 /** The method list for the estimate; never throws and never waits longer than `ms` (the estimate is optional). */
-export async function sendcloudMethodsForEstimate(
-  list: () => Promise<SendcloudMethod[]>,
+export async function sendcloudMethodsForEstimate<M extends SendcloudMethod>(
+  list: () => Promise<M[]>,
   ms = 5_000,
-): Promise<SendcloudMethod[]> {
+): Promise<M[]> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
       list(),
-      new Promise<SendcloudMethod[]>((resolve) => { timer = setTimeout(() => resolve([]), ms) }),
+      new Promise<M[]>((resolve) => { timer = setTimeout(() => resolve([]), ms) }),
     ])
   } catch {
     return []

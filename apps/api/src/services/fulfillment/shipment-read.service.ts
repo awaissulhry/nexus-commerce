@@ -601,7 +601,7 @@ export async function shipmentById(id: string) {
 /** What GET /fulfillment/shipments/:id/rates answers: its status code and body. */
 export type ShipmentRatesAnswer =
   | { status: 404 | 400; body: { error: string } }
-  | { status: 200; body: { rates: Array<{ source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'; carrier: string; serviceName: string; serviceCode: string; priceEur: number; estimatedDays?: number }>; weightKg: number; destinationCountry: string } }
+  | { status: 200; body: { rates: Array<{ source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'; carrier: string; serviceName: string; serviceCode: string; priceEur: number; currencyCode: string; estimatedDays?: number }>; weightKg: number; destinationCountry: string } }
 
 /**
  * The rate shop for one shipment: Sendcloud's methods for its weight and destination (a carrier read; a dry-run
@@ -698,6 +698,8 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
     serviceName: string
     serviceCode: string
     priceEur: number
+    /** Outbound v2 — the quote's currency (Sendcloud prices are EUR; Buy Shipping names its own). */
+    currencyCode: string
     estimatedDays?: number
   }> = []
 
@@ -736,6 +738,7 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
           serviceName: m.name,
           serviceCode: String(m.id),
           priceEur: m.price,
+          currencyCode: 'EUR',
         })
       }
     } catch {
@@ -782,8 +785,11 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
             source: 'AMAZON_BUY_SHIPPING',
             carrier: s.carrierName,
             serviceName: s.shippingServiceName,
-            serviceCode: s.shippingServiceOfferId,
+            // Amazon's stable ShippingServiceId, not the offer id: Amazon issues a new offer id on every eligibility
+            // call, so a saved offer id never matches at print-label (pickBuyShippingService).
+            serviceCode: s.shippingServiceId || s.shippingServiceOfferId,
             priceEur: s.rate.amount,
+            currencyCode: s.rate.currencyCode || 'EUR',
           })
         }
       } catch (err: any) {
