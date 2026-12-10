@@ -250,6 +250,7 @@ import { assertRequestPermission, requestUserId } from '../lib/auth/request-perm
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
+import { listQcDecided, QC_DECIDED_ACTIONS, QC_DECIDED_DAYS, QC_DECIDED_FROM } from '../services/supply/inbound-qc-decided.js'
 import { listProblems, problemKpis, PROBLEM_SORTS, PROBLEM_TABS } from '../services/supply/inbound-problems.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 
@@ -3133,6 +3134,24 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // FAIL/HOLD on non-CLOSED shipments. The existing release-hold
   // endpoint stays as the action surface; this just lists what's
   // in the queue with enough context for the operator to decide.
+  // N9 — Quality check › Decided. Query: action (all | passed | scrapped), from (HELD | FAILED | PASSED), q (SKU, shipment
+  // reference, PO number, reason), days (7 | 30 | 90 | all; default 30), page, pageSize. Newest first.
+  fastify.get('/fulfillment/inbound/qc-decided', async (request, reply) => {
+    const q = (request.query ?? {}) as Record<string, string | undefined>
+    if (q.action !== undefined && !(QC_DECIDED_ACTIONS as readonly string[]).includes(q.action)) return reply.code(400).send({ error: `action must be one of ${QC_DECIDED_ACTIONS.join(', ')}` })
+    if (q.from !== undefined && !(QC_DECIDED_FROM as readonly string[]).includes(q.from)) return reply.code(400).send({ error: `from must be one of ${QC_DECIDED_FROM.join(', ')}` })
+    if (q.days !== undefined && !(QC_DECIDED_DAYS as readonly string[]).includes(q.days)) return reply.code(400).send({ error: `days must be one of ${QC_DECIDED_DAYS.join(', ')}` })
+    try {
+      return await listQcDecided({
+        action: q.action, from: q.from, q: q.q, days: q.days,
+        page: q.page ? Number(q.page) : undefined, pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+      })
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[inbound/qc-decided] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
   fastify.get('/fulfillment/inbound/qc-queue', async (_request, reply) => {
     try {
       const items = await prisma.inboundShipmentItem.findMany({
