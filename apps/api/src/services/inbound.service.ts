@@ -1081,7 +1081,10 @@ export async function bulkUpdateDiscrepancyStatus(args: {
       else skipped.push({ id: row.id, current: current?.status ?? null })
     }
   }
-  for (const shipmentId of shipments) await maybeAutoTransition(shipmentId)
+  for (const shipmentId of shipments) {
+    await maybeAutoTransition(shipmentId)
+    publishInboundEvent({ type: 'inbound.discrepancy', shipmentId, ts: Date.now() })
+  }
   return { changed, skipped }
 }
 
