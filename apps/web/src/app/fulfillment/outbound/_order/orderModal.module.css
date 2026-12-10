@@ -31,6 +31,31 @@
 .checks { display: flex; flex-direction: column; gap: 8px; }
 .trackForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
 
+/* Customs tab (O09Customs): the board's role=table rows (`.om-cu`) on the grid tokens; scrolls sideways on a phone. */
+.scroll { overflow-x: auto; min-width: 0; }
+.cuTable { min-width: 640px; }
+.cu {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) 56px 100px 108px 112px 84px;
+  gap: 16px;
+  align-items: center;
+  min-height: 49px;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--nds-grid-row-rule);
+  font-size: var(--nds-grid-cell-size);
+}
+.cuHead {
+  min-height: 40px;
+  background: var(--nds-grid-header-bg);
+  color: var(--nds-grid-header-fg);
+  font-size: var(--nds-grid-header-size);
+  font-weight: var(--nds-grid-header-weight);
+}
+
+/* Activity tab (O09Activity): the notes list. */
+.notes { display: flex; flex-direction: column; gap: 12px; }
+.noteBody { margin: 2px 0 0; }
+
 @media (max-width: 719px) {
   .grid, .pbody.two { grid-template-columns: minmax(0, 1fr); }
 }
