@@ -12,7 +12,7 @@ import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
 import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
-import { cancelPickup, schedulePickup, type PickupBody } from '../services/fulfillment/pickup.service.js'
+import { cancelPickup, schedulePickup, type CancelPickupBody, type PickupBody } from '../services/fulfillment/pickup.service.js'
 import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
 import { shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { isEstimatedCostSource } from '../services/fulfillment/shipment-cost.js'
@@ -12706,7 +12706,7 @@ Return ONLY valid JSON, no prose:
 
   fastify.post('/fulfillment/carriers/:code/pickups/:id/cancel', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const answer = await cancelPickup(id, fastify.log)
+    const answer = await cancelPickup(id, request.body as CancelPickupBody | null, fastify.log)
     return reply.code(answer.status).send(answer.body)
   })
 

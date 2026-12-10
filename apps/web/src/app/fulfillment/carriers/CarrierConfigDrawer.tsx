@@ -1854,28 +1854,63 @@ function PickupsTab({ carrierCode }: { carrierCode: string }) {
     }
   }
 
+  const postCancel = async (id: string, nexusOnly: boolean) => {
+    const res = await fetch(
+      `${getBackendUrl()}/api/fulfillment/carriers/${carrierCode}/pickups/${id}/cancel`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nexusOnly ? { nexusOnly: true } : {}),
+      },
+    )
+    const body = await res.json().catch(() => ({}))
+    return { ok: res.ok, body }
+  }
+
   const cancel = async (id: string) => {
     const ok = await askConfirm({
       title: 'Cancel this pickup?',
-      description: 'Sendcloud may still hold the slot until the day passes — this just stops Nexus from re-dispatching.',
+      description: carrierCode === 'SENDCLOUD'
+        ? 'Nexus asks Sendcloud to cancel it first. If Sendcloud or the carrier refuses, the pickup stays booked and you see why.'
+        : 'This cancels it in Nexus only. Tell the carrier yourself.',
       confirmLabel: 'Cancel pickup',
       tone: 'danger',
     })
     if (!ok) return
-    const res = await fetch(
-      `${getBackendUrl()}/api/fulfillment/carriers/${carrierCode}/pickups/${id}/cancel`,
-      { method: 'POST' },
-    )
-    if (res.ok) fetchAll()
-    else toast.error('Cancel failed')
+    const first = await postCancel(id, false)
+    if (first.ok) {
+      toast.success(first.body.message ?? 'Pickup cancelled')
+      fetchAll()
+      return
+    }
+    if (!first.body.canCancelInNexusOnly) {
+      toast.error(first.body.error ?? 'Cancel failed')
+      return
+    }
+    // Sendcloud refused (too late, carrier cannot cancel, unreachable): the pickup stays booked unless the operator
+    // explicitly cancels it in Nexus only.
+    const nexusOnly = await askConfirm({
+      title: 'Sendcloud did not cancel this pickup',
+      description: `${first.body.error ?? 'Sendcloud refused the cancel.'} Cancelling in Nexus only stops it here; Sendcloud keeps the booking.`,
+      confirmLabel: 'Cancel in Nexus only',
+      tone: 'warning',
+    })
+    fetchAll()
+    if (!nexusOnly) return
+    const second = await postCancel(id, true)
+    if (second.ok) toast.success(second.body.message ?? 'Cancelled in Nexus only')
+    else toast.error(second.body.error ?? 'Cancel failed')
+    fetchAll()
   }
 
   if (loading) {
     return <div className="text-base text-slate-500 dark:text-slate-400 py-2">{t('carriers.drawer.loading')}</div>
   }
 
-  const activePickups = pickups.filter((p) => p.status === 'ACTIVE')
-  const archivedPickups = pickups.filter((p) => p.status !== 'ACTIVE')
+  // CANCELLATION_REQUESTED: Sendcloud Support is still asking the carrier, so it is not gone yet.
+  const isOpen = (p: Pickup) => p.status === 'ACTIVE' || p.status === 'CANCELLATION_REQUESTED'
+  const activePickups = pickups.filter(isOpen)
+  const archivedPickups = pickups.filter((p) => !isOpen(p))
 
   return (
     <div className="space-y-4">
@@ -1910,7 +1945,9 @@ function PickupsTab({ carrierCode }: { carrierCode: string }) {
                     </td>
                     <td className="px-3 py-2">{wh?.code ?? '—'}</td>
                     <td className="px-3 py-2">
-                      {p.lastDispatchErr
+                      {p.status === 'CANCELLATION_REQUESTED'
+                        ? <Badge variant="warning" size="sm">Cancelling</Badge>
+                        : p.lastDispatchErr
                         ? <Badge variant="warning" size="sm">Failed</Badge>
                         : p.externalRef
                         ? <Badge variant="success" size="sm">Confirmed</Badge>
