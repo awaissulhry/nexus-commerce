@@ -3668,6 +3668,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         newStatus: body.status as any,
         actor: sessionActor(request),
       })
+      // A4 — a close publishes from closeShipment itself; every other move publishes here.
+      if (body.status === 'CANCELLED') publishInboundEvent({ type: 'inbound.cancelled', shipmentId: id, ts: Date.now() })
+      else if (body.status !== 'CLOSED') publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'transition', ts: Date.now() })
       return updated
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
@@ -3775,6 +3778,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         folder: `inbound/${id}/items/${itemId}`,
       })
       const updated = await inboundAppendItemPhoto({ shipmentItemId: itemId, url: result.url })
+      publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'photos', ts: Date.now() })
       return { ok: true, url: result.url, photoUrls: updated.photoUrls }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[inbound/:id/items/:id/upload-photo] failed')
@@ -3786,10 +3790,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // direct-uploads from the frontend POST the resulting URL here.
   fastify.post('/fulfillment/inbound/:id/items/:itemId/photos', async (request, reply) => {
     try {
-      const { itemId } = request.params as { id: string; itemId: string }
+      const { id, itemId } = request.params as { id: string; itemId: string }
       const body = request.body as { url?: string }
       if (!body.url) return reply.code(400).send({ error: 'url required' })
       const item = await inboundAppendItemPhoto({ shipmentItemId: itemId, url: body.url })
+      publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'photos', ts: Date.now() })
       return item
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
@@ -3815,6 +3820,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         sizeBytes: body.sizeBytes,
         uploadedBy: body.uploadedBy,
       })
+      publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'attachment', ts: Date.now() })
       return att
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
@@ -3841,6 +3847,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         photoUrls: body.photoUrls,
         reportedBy: body.reportedBy,
       })
+      publishInboundEvent({ type: 'inbound.discrepancy', shipmentId: id, ts: Date.now() })
       return d
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
@@ -3869,6 +3876,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         resolutionNotes: body.resolutionNotes,
         actor: sessionActor(request),
       })
+      publishInboundEvent({ type: 'inbound.discrepancy', shipmentId: updated.inboundShipmentId, ts: Date.now() })
       return updated
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
@@ -13242,7 +13250,7 @@ Return ONLY valid JSON, no prose:
         target ? r.deletedAt === null : r.deletedAt !== null,
       )
       if (eligible.length === 0) {
-        return { changed: 0, skipped: rows.length }
+        return { changed: 0, skipped: rows.length, shipmentIds: [] as string[] }
       }
       const updated = await tx.inboundShipment.updateMany({
         where: { id: { in: eligible.map((r) => r.id) } },
@@ -13264,10 +13272,13 @@ Return ONLY valid JSON, no prose:
           },
         })),
       })
-      return { changed: updated.count, skipped: rows.length - updated.count }
+      return { changed: updated.count, skipped: rows.length - updated.count, shipmentIds: eligible.map((r) => r.id) }
     })
 
-    return result
+    // A4 — one live event per shipment that moved, after the commit; the ids stay out of the answer.
+    const { shipmentIds, ...answer } = result
+    for (const shipmentId of shipmentIds) publishInboundEvent({ type: 'inbound.updated', shipmentId, reason: target ? 'bin' : 'restore', ts: Date.now() })
+    return answer
   }
 
   fastify.post('/fulfillment/inbound/bulk-soft-delete', async (request, reply) => {
@@ -13327,6 +13338,7 @@ Return ONLY valid JSON, no prose:
             purged: 0,
             skipped: ids.length,
             dependents: { inboundShipments: 0 },
+            purgedIds: [] as string[],
           }
         }
         const eligibleIds = eligible.map((r) => r.id)
@@ -13360,10 +13372,14 @@ Return ONLY valid JSON, no prose:
           purged: purged.count,
           skipped: ids.length - eligible.length,
           dependents: { inboundShipments: purged.count },
+          purgedIds: eligibleIds,
         }
       })
 
-      return { ok: true, ...result }
+      // A4 — open screens drop a deleted shipment: one live event each, after the commit.
+      const { purgedIds, ...answer } = result
+      for (const shipmentId of purgedIds) publishInboundEvent({ type: 'inbound.updated', shipmentId, reason: 'deleted', ts: Date.now() })
+      return { ok: true, ...answer }
     } catch (err: any) {
       fastify.log.error({ err }, '[inbound/bulk-hard-delete] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
