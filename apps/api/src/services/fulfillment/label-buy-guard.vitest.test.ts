@@ -48,6 +48,8 @@ const carrier = vi.hoisted(() => ({
   parcels: [] as Array<Record<string, any>>,
   voided: [] as unknown[],
   eligibility: [] as Eligible[],
+  /** What the channel/market service map would pick (the old Sendcloud choice). */
+  serviceMap: null as number | null,
   buys: [] as Array<{ offerId: string }>,
   /** Runs inside the carrier call, after the charge would have happened (a writer that moves the row meanwhile). */
   during: null as null | (() => Promise<void>),
@@ -64,7 +66,7 @@ vi.mock('../sendcloud/index.js', () => {
   return {
     SendcloudError,
     resolveCredentials: async () => ({ publicKey: 'test', secretKey: 'test' }),
-    resolveServiceMap: async () => null,
+    resolveServiceMap: async () => carrier.serviceMap,
     getSendcloudMode: () => ({ dryRun: true, env: 'test' }),
     listShippingMethods: async () => carrier.methods,
     findParcelsByReference: async () => [],
@@ -176,7 +178,7 @@ afterAll(async () => {
   await database?.close()
 }, 30_000)
 beforeEach(() => {
-  Object.assign(carrier, { methods: METHODS.map((m) => ({ ...m })), parcels: [], voided: [], eligibility: [DPD, UPS].map((s) => ({ ...s, rate: { ...s.rate } })), buys: [], during: null })
+  Object.assign(carrier, { methods: METHODS.map((m) => ({ ...m })), parcels: [], voided: [], eligibility: [DPD, UPS].map((s) => ({ ...s, rate: { ...s.rate } })), buys: [], during: null, serviceMap: null })
 })
 
 describe('Buy label buys the picked rate at the price seen, or nothing', () => {
@@ -187,6 +189,19 @@ describe('Buy label buys the picked rate at the price seen, or nothing', () => {
     expect(carrier.parcels).toHaveLength(1)
     expect(carrier.parcels[0].shipment).toEqual({ id: 3002 })
     expect(answer.body).toMatchObject({ id, status: 'LABEL_PRINTED', serviceName: 'Test Express', costCents: 1250, currencyCode: 'EUR', trackingNumber: expect.stringMatching(/^TEST-SC-/) })
+  })
+
+  it('Sendcloud: the picked method wins over the service map (map → 3001, pick → 3002: the create call gets 3002)', async () => {
+    const id = await shipment('SENDCLOUD')
+    carrier.serviceMap = 3001
+    const answer = await buy(id, sendcloudPick())
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(carrier.parcels.map((p) => p.shipment)).toEqual([{ id: 3002 }])
+    expect(answer.body).toMatchObject({ serviceName: 'Test Express', costCents: 1250 })
+    // Without a pick the service map still decides (old behaviour).
+    const old = await shipment('SENDCLOUD')
+    expect((await buy(old)).status).toBe(200)
+    expect(carrier.parcels[1].shipment).toEqual({ id: 3001 })
   })
 
   it('Sendcloud: a cheaper price now still buys (never more than seen)', async () => {

@@ -299,10 +299,10 @@ export default function ShipmentsClient() {
       confirmLabel: t('outbound.shipments.void.confirm'),
       tone: 'danger',
     }))) return
-    const res = await fetch(`${getBackendUrl()}/api/fulfillment/shipments/${id}/void-label`, { method: 'POST' })
+    // One key per Void intent (COMMAND_SCOPES): a resend after a lost answer replays, never voids twice.
+    const { response: res, body } = await sendCommand<{ error?: string }>(commandKeyFor(`void-label:${id}`), `${getBackendUrl()}/api/fulfillment/shipments/${id}/void-label`, { method: 'POST' })
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}))
-      toast.error(err.error ?? t('common.error'))
+      toast.error(body?.error ?? t('common.error'))
       return
     }
     toast.success(t('outbound.shipments.void.toast'))
