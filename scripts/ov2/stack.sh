@@ -63,7 +63,17 @@ cmd_db() {
 
 api_pid() { listening $API_PORT | head -1 }
 
+# SAFETY — a .env in the tree would be loaded by the app (env.ts loads the CWD .env, then the root .env) and could
+# point it at production. Refuse to start when one exists; tracked *.example templates are never loaded.
+refuse_env_files() {
+  setopt local_options null_glob
+  local tree=$1 app=$2
+  local -a found=($tree/.env* $tree/apps/$app/.env*); found=(${found:#*.example})
+  (( ${#found} == 0 )) || die "refusing to start: .env file(s) in the tree: ${found[*]} (move them out first)"
+}
+
 cmd_api_start() {
+  refuse_env_files $WT api
   [[ -z "$(api_pid)" ]] || die "something already listens on :$API_PORT (stack.sh api-stop first)"
   [[ -s $S/smoke.json ]] || die "no $S/smoke.json: run stack.sh db first"
   local app_db; app_db=$(node -p "require('$S/smoke.json').appDatabaseUrl")
@@ -88,6 +98,7 @@ cmd_web_start() {
   local port=${1:-} tree=${2:-}
   [[ "$port" == 320[0-6] ]] || die "web-start <port 3200–3206> <worktree>"
   [[ -d "$tree/apps/web" ]] || die "no apps/web in '$tree'"
+  refuse_env_files $tree web
   [[ -z "$(listening $port)" ]] || die ":$port already listens"
   local running=0 p; for p in {3200..3206}; do [[ -n "$(listening $p)" ]] && running=$((running + 1)); done
   (( running < 3 )) || die "3 next dev already run (Mac memory): stop one first"
