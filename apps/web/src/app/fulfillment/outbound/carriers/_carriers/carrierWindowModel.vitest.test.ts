@@ -33,8 +33,10 @@ describe('the address', () => {
     expect(parseCarrierParams('?carrier=sendcloud&tab=sender')).toEqual({ carrier: 'SENDCLOUD', tab: 'sender' })
     expect(parseCarrierParams('carrier=MANUAL&tab=webhook')).toEqual({ carrier: 'MANUAL', tab: 'connect' })
     expect(parseCarrierParams('carrier=DHL&tab=prefs')).toEqual({ carrier: null, tab: 'connect' })
-    // A tab drawn but not built in this PR opens Connect, never an empty tab.
-    expect(parseCarrierParams('carrier=SENDCLOUD&tab=pickups')).toEqual({ carrier: 'SENDCLOUD', tab: 'connect' })
+    // A tab the carrier does not have opens Connect, never an empty tab (Pickups is Sendcloud's only).
+    expect(parseCarrierParams('carrier=SENDCLOUD&tab=pickups')).toEqual({ carrier: 'SENDCLOUD', tab: 'pickups' })
+    expect(parseCarrierParams('carrier=MANUAL&tab=pickups')).toEqual({ carrier: 'MANUAL', tab: 'connect' })
+    expect(parseCarrierParams('carrier=MANUAL&tab=metrics')).toEqual({ carrier: 'MANUAL', tab: 'metrics' })
   })
 
   it('writes the state back, keeps the other keys and leaves the default tab out', () => {
@@ -48,10 +50,10 @@ describe('the address', () => {
 
 describe('the tabs', () => {
   it('follow the board per carrier, only the built ones', () => {
-    expect(carrierTabs('SENDCLOUD').map((t) => t.label)).toEqual(['Connect', 'Accounts', 'Services', 'Sender', 'Preferences', 'Webhook'])
-    expect(carrierTabs('AMAZON_BUY_SHIPPING').map((t) => t.label)).toEqual(['Connect', 'Preferences'])
-    expect(carrierTabs('MANUAL').map((t) => t.label)).toEqual(['Connect'])
-    expect([...BUILT_TABS].sort()).toEqual(['accounts', 'connect', 'prefs', 'sender', 'services', 'webhook'])
+    expect(carrierTabs('SENDCLOUD').map((t) => t.label)).toEqual(['Connect', 'Accounts', 'Services', 'Sender', 'Preferences', 'Pickups', 'Metrics', 'Webhook'])
+    expect(carrierTabs('AMAZON_BUY_SHIPPING').map((t) => t.label)).toEqual(['Connect', 'Preferences', 'Metrics'])
+    expect(carrierTabs('MANUAL').map((t) => t.label)).toEqual(['Connect', 'Metrics'])
+    expect([...BUILT_TABS].sort()).toEqual(['accounts', 'connect', 'metrics', 'pickups', 'prefs', 'sender', 'services', 'webhook'])
     expect(parseCarrierParams('carrier=SENDCLOUD&tab=accounts')).toEqual({ carrier: 'SENDCLOUD', tab: 'accounts' })
     expect(parseCarrierParams('carrier=AMAZON_BUY_SHIPPING&tab=services')).toEqual({ carrier: 'AMAZON_BUY_SHIPPING', tab: 'connect' })
   })

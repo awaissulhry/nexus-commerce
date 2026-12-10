@@ -107,6 +107,17 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fulfillment/carriers/:code/accounts/:id/test': 'carrier-account-test',
   '/api/fulfillment/carriers/:code/services/sync': 'carrier-services-sync',
   '/api/fulfillment/carriers/:code/mappings': 'carrier-mapping-save',
+  // The carrier window's Connect, Test and Disconnect — one connect (one carrier row, one audit line), one test and one
+  // disconnect per press. No answer carries a secret: connect answers with the carrier's id, code, name and isActive
+  // only (the keys are in the request, of which a receipt keeps a hash); test with ok and the Sendcloud user name or
+  // the reason; disconnect with counts.
+  '/api/fulfillment/carriers/:code/connect': 'carrier-connect',
+  '/api/fulfillment/carriers/:code/test': 'carrier-test',
+  '/api/fulfillment/carriers/:code/disconnect': 'carrier-disconnect',
+  // Book pickup — one press books one pickup at the carrier (a resend replays the answer, never a second booking); one
+  // Cancel press cancels once, never tells the carrier twice.
+  '/api/fulfillment/carriers/:code/pickups': 'carrier-pickup-book',
+  '/api/fulfillment/carriers/:code/pickups/:id/cancel': 'carrier-pickup-cancel',
   // Outbound v2 — one Buy label press buys one label (a resend replays its answer); one Split press makes one parcel.
   '/api/fulfillment/shipments/:id/print-label': 'shipment-print-label',
   '/api/fulfillment/shipments/:id/split': 'shipment-split',

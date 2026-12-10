@@ -1,6 +1,6 @@
 /**
  * Outbound v2 — Carriers, the list and the carrier window (ov2/carriers-list-window, ov2/carriers-accounts-services;
- * boards O31Carriers, O31dCarrierAccounts). Real clicks on the local stack. The route is not on the menu yet (`live: false` until ov2/carriers-pickups-metrics): every test opens
+ * ov2/carriers-pickups-metrics; boards O31Carriers, O31dCarrierAccounts, O31bCarrierPickups, O31cCarrierMetrics). Real clicks on the local stack. The route is not on the menu yet (`live: false` until ov2/carriers-pickups-metrics): every test opens
  * the page by its address. The writing test reseeds the stack first (`stack.sh reseed`), so Sendcloud is connected and
  * the test never passes by skipping; it puts the seed's mock keys back at the end.
  *
@@ -67,7 +67,7 @@ test.describe('Carriers @outbound', () => {
     const dialog = carrierWindow(page, 'Sendcloud')
     await expect(dialog).toBeVisible()
     await expect.poll(() => param(page, 'carrier')).toBe('SENDCLOUD')
-    await expect(dialog.getByRole('tab')).toHaveText(['Connect', 'Accounts', 'Services', 'Sender', 'Preferences', 'Webhook'])
+    await expect(dialog.getByRole('tab')).toHaveText(['Connect', 'Accounts', 'Services', 'Sender', 'Preferences', 'Pickups', 'Metrics', 'Webhook'])
     await expect(dialog.getByText('Last label', { exact: true })).toBeVisible()
 
     await dialog.getByRole('tab', { name: 'Sender' }).click()
@@ -329,6 +329,95 @@ test.describe('Carriers @outbound', () => {
     await expect(row).toBeVisible()
     await expect(row.getByText('Any', { exact: true })).toBeVisible()
     await expect(row.getByText(serviceName, { exact: true })).toBeVisible()
+  })
+
+  test('Pickups: the table as drawn, Book a pickup validates (a weekly pickup needs a day), Cancel… asks and Keep it changes nothing', async ({ page }) => {
+    reseed()
+    await open(page, '?carrier=SENDCLOUD&tab=pickups')
+    const dialog = carrierWindow(page, 'Sendcloud')
+    await expect(dialog.getByRole('tab', { name: 'Pickups' })).toHaveAttribute('aria-selected', 'true')
+    const pickups = gridCard(dialog, 'Pickups')
+    await expect(pickups).toBeVisible()
+    // The seed has no pickup: the card says so; with pickups, the board's columns.
+    const empty = pickups.getByText('No pickups yet', { exact: true })
+    await expect(empty.or(pickups.getByRole('columnheader', { name: 'When', exact: true }))).toBeVisible()
+    if (!(await empty.count())) {
+      for (const h of ['When', 'Time', 'Warehouse', 'Status', 'Last', 'Action']) await expect(pickups.getByRole('columnheader', { name: h, exact: true })).toBeVisible()
+    }
+    await expect(dialog.getByText(/Today's pickups for every carrier are on/)).toBeVisible()
+
+    // The form opens under the table; Book a pickup turns held while it is open.
+    await dialog.getByRole('button', { name: /Book a pickup/ }).click()
+    const form = dialog.locator('.nds-card').filter({ has: page.getByRole('heading', { name: 'Book a pickup', exact: true }) })
+    await expect(form).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /Book a pickup/ })).toHaveAttribute('aria-disabled', 'true')
+    const book = form.getByRole('button', { name: 'Book pickup', exact: true })
+
+    // Every week (the board's start) shows the seven days; without a day, Book pickup is held and says why.
+    await expect(form.getByRole('radio', { name: 'Every week' })).toHaveAttribute('aria-checked', 'true')
+    for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+      const box = form.getByRole('checkbox', { name: d, exact: true })
+      await expect(box).toBeChecked()
+      await box.click()
+    }
+    await expect(book).toHaveAttribute('aria-disabled', 'true')
+    await expect(book).toHaveAttribute('aria-description', 'Pick at least one day.')
+    let posts = 0
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/carriers\/SENDCLOUD\/pickups$/.test(new URL(r.url()).pathname)) posts += 1 })
+    await book.click({ force: true })
+    await form.getByRole('checkbox', { name: 'Wed', exact: true }).click()
+    await expect(book).not.toHaveAttribute('aria-disabled', 'true')
+
+    // From after To is held too.
+    await form.getByLabel('From').fill('19:00')
+    await expect(book).toHaveAttribute('aria-description', 'From must be before To.')
+    await form.getByLabel('From').fill('16:00')
+
+    // Once: the date instead of the days.
+    await form.getByRole('radio', { name: 'Once' }).click()
+    await expect(form.getByRole('checkbox', { name: 'Wed', exact: true })).toHaveCount(0)
+    await expect(form.getByText('Date', { exact: true })).toBeVisible()
+
+    // Cancel closes the form; nothing was sent.
+    await form.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(form).toBeHidden()
+    expect(posts).toBe(0)
+
+    // Cancel… on an open row asks first; Keep it closes the confirm and sends nothing.
+    const cancel = pickups.getByRole('button', { name: /^Cancel the pickup/ }).first()
+    if (await cancel.count()) {
+      let cancels = 0
+      page.on('request', (r) => { if (r.method() === 'POST' && /\/pickups\/[^/]+\/cancel$/.test(new URL(r.url()).pathname)) cancels += 1 })
+      await cancel.click()
+      const confirm = page.getByRole('dialog', { name: 'Cancel this pickup?' })
+      await expect(confirm).toBeVisible()
+      await confirm.getByRole('button', { name: 'Keep it', exact: true }).click()
+      await expect(confirm).toBeHidden()
+      await expect(dialog).toBeVisible()
+      expect(cancels).toBe(0)
+    }
+  })
+
+  test('Metrics: 30 days first, the window switch reads that window, Refresh reads fresh and says so', async ({ page }) => {
+    await open(page, '?carrier=MANUAL&tab=metrics')
+    const dialog = carrierWindow(page, 'Manual labels')
+    await expect(dialog.getByRole('tab')).toHaveText(['Connect', 'Metrics'])
+    const win = dialog.getByRole('radiogroup', { name: 'Window' })
+    await expect(win.getByRole('radio', { name: '30 days' })).toHaveAttribute('aria-checked', 'true')
+    await expect(dialog.getByText(/^(Read just now|Saved .* · kept up to 25 h)$/)).toBeVisible()
+
+    const read7 = page.waitForRequest((r) => r.method() === 'GET' && /\/carriers\/MANUAL\/metrics$/.test(new URL(r.url()).pathname) && new URL(r.url()).searchParams.get('windowDays') === '7')
+    await win.getByRole('radio', { name: '7 days' }).click()
+    expect(new URL((await read7).url()).searchParams.get('fresh')).toBeNull()
+    await expect(win.getByRole('radio', { name: '7 days' })).toHaveAttribute('aria-checked', 'true')
+
+    const fresh = page.waitForRequest((r) => r.method() === 'GET' && /\/carriers\/MANUAL\/metrics$/.test(new URL(r.url()).pathname) && new URL(r.url()).searchParams.get('fresh') === '1')
+    await dialog.getByRole('button', { name: 'Refresh', exact: true }).click()
+    expect(new URL((await fresh).url()).searchParams.get('windowDays')).toBe('7')
+    await expect(dialog.getByText('Numbers read again', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Read just now', { exact: true })).toBeVisible()
+    // Either the six tiles with the cost note, or the empty state of a window without shipments.
+    await expect(dialog.getByText(/Costs here are not converted to EUR yet|No shipments in the last 7 days\./).first()).toBeVisible()
   })
 
   test('Refresh carrier numbers posts once with its key and says what it rebuilt', async ({ page }) => {

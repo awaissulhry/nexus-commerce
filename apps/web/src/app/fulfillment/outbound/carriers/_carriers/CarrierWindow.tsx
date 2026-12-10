@@ -6,8 +6,9 @@
  * back to the carrier's card button.
  *
  *   header   name · its keys · status and mode tags                                   ▲ n of 3 ▼ · Close
- *   tabs     as drawn per carrier; this build: Connect · Accounts · Services · Sender · Preferences · Webhook
- *            (carrierWindowModel BUILT_TABS)
+ *   tabs     as drawn per carrier (carrierWindowModel BUILT_TABS): Sendcloud Connect · Accounts · Services · Sender ·
+ *            Preferences · Pickups · Metrics · Webhook; Amazon Buy Shipping Connect · Preferences · Metrics; Manual
+ *            Connect · Metrics
  *   Connect  Status · Mode · Keys · Checked · Last label; Test connection; held "Switch to test mode" (Coming later);
  *            Disconnect… (Sendcloud). Not connected: the keys to paste (Sendcloud) or Connect (Amazon Buy Shipping)
  *   Accounts the main account (the connection) and the secondary accounts: mode, the warehouses that use each, the last
@@ -16,11 +17,14 @@
  *            warehouse, "Add mapping" in a stacked modal
  *   Sender   per warehouse: the sender address in Sendcloud and the account that buys its labels (saved on change)
  *   Prefs    the switches the server reads, saved on press; the signature is stored only ("Saved, not used yet")
+ *   Pickups  Sendcloud's pickups (When · Time · Warehouse · Status · Last · Cancel…), the Book a pickup card (Once or
+ *            Every week), the real cancel with "Cancel in Nexus only" after a refusal (PickupsTab.tsx)
+ *   Metrics  7 / 30 / 90 days, the kept or fresh numbers in six tiles, Refresh reads them fresh, By market (MetricsTab.tsx)
  *   Webhook  the address to paste in Sendcloud, the secret's end, the last update; "Make a new secret…"
  *   footer   Done
  *
- * Connect, Test, Disconnect, Save account, an account's Test, Sync services and Save mapping post with an Idempotency-Key
- * (`sendCommand`). The webhook secret's rotate does not: a receipt would keep the new secret in plain text, so the
+ * Connect, Test, Disconnect, Save account, an account's Test, Sync services, Save mapping, Book pickup and a pickup's
+ * cancel post with an Idempotency-Key (`sendCommand`), one key per press; a retry after an unknown answer re-uses it. The webhook secret's rotate does not: a receipt would keep the new secret in plain text, so the
  * confirm and the held button guard a double press instead. Typed keys are never shown back: the secret key is a
  * password field, and the form is emptied after a save (and when the tab closes).
  */
@@ -34,6 +38,8 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, commandKeyFor, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { OUTBOUND_ROOT } from '../../_shell/outbound-nav'
+import { MetricsTab } from './MetricsTab'
+import { PickupsTab } from './PickupsTab'
 import {
   ACCOUNTS_INTRO, ACCOUNT_MODE_HINT, ACCOUNT_MODE_OPTIONS, AMAZON_TEST_HELD, CHANNEL_OPTIONS, DISCONNECT_WORDS, EMPTY_ACCOUNT, EMPTY_MAPPING,
   MAPPINGS_NOTE, MAPPINGS_TITLE, MARKET_OPTIONS, NOT_CONNECTED_HELD, ROTATE_WORDS, SERVICES_TITLE, TEST_MODE_HELD, WEBHOOK_PATH,
@@ -977,6 +983,8 @@ export function CarrierWindow({
             {tab === 'services' && code === 'SENDCLOUD' && <ServicesTab answer={answer} heldReason={heldReason} say={setNotice} />}
             {tab === 'sender' && <SenderTab heldReason={heldReason} connected={isOn(answer, 'SENDCLOUD')} say={setNotice} />}
             {tab === 'prefs' && <PrefsTab key={code} code={code} answer={answer} heldReason={heldReason} say={setNotice} reload={reload} />}
+            {tab === 'pickups' && code === 'SENDCLOUD' && <PickupsTab connected={isOn(answer, 'SENDCLOUD')} heldReason={heldReason} say={setNotice} />}
+            {tab === 'metrics' && <MetricsTab key={code} code={code} say={setNotice} />}
             {tab === 'webhook' && <WebhookTab answer={answer} heldReason={heldReason} askRotate={() => setAsk('rotate')} />}
           </div>
         )}
