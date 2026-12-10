@@ -38,12 +38,19 @@ const check = (label, actual, expected) => {
 process.env.STUDIO_TEST_EMAIL = smoke.email
 process.env.STUDIO_TEST_PASSWORD = smoke.password
 const browser = await chromium.launch()
-try {
-  const page = await authenticatedStudioPage(browser, { base: `${origin}/w/${workspace}`, viewport: { width: 1440, height: 900 } })
-  page.context().on('request', (request) => {
+// Watch every request from the first one, sign-in included: authenticatedStudioPage makes its own context, so the
+// watcher goes on each context as it is made, before any page opens.
+const newContext = browser.newContext.bind(browser)
+browser.newContext = async (options) => {
+  const context = await newContext(options)
+  context.on('request', (request) => {
     const url = new URL(request.url())
     if (['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol) && !LOOPBACK.has(url.hostname)) outside.push(`${request.method()} ${url.host}`)
   })
+  return context
+}
+try {
+  const page = await authenticatedStudioPage(browser, { base: `${origin}/w/${workspace}`, viewport: { width: 1440, height: 900 } })
   page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 200)) })
 
   await page.goto(`${origin}/w/${workspace}/fulfillment/outbound`, { waitUntil: 'load', timeout: 300_000 })
