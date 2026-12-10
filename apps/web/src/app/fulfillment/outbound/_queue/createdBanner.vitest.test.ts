@@ -29,7 +29,7 @@ describe('which shipment', () => {
       ship({ id: 'labelled', status: 'LABEL_PRINTED', createdAt: '2026-12-11T12:00:00Z', labelPrintedAt: '2026-12-11T12:01:00Z' }),
     ]
     expect(createdShipmentOf(list)?.id).toBe('new')
-    expect(createdShipmentOf([ship({ id: 'a', createdAt: null }), ship({ id: 'b', createdAt: null })])?.id).toBe('b')
+    expect(createdShipmentOf([ship({ id: 'a', createdAt: undefined }), ship({ id: 'b', createdAt: undefined })])?.id).toBe('b')
     expect(createdShipmentOf([ship({ status: 'CANCELLED' })])).toBeNull()
   })
 
