@@ -158,10 +158,13 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       outcome = writeOutcome<B>({ ok: response.ok, status: response.status, body }, what)
     } catch {
       outcome = writeOutcome<B>(null, what)
-    } finally {
-      busyRef.current = false
-      setBusy(null)
     }
+    // The batch it answers (its new version) counts at once, in the same step that frees the buttons: no render may
+    // offer a button with the old version (a quick next press would be refused as stale).
+    const next = outcome.kind === 'done' ? outcome.body.batch : undefined
+    if (next) setRead((r) => (r?.data && r.data.batch.id === next.id ? { ...r, data: { ...r.data, batch: { ...r.data.batch, ...next } } } : r))
+    busyRef.current = false
+    setBusy(null)
     reread()
     return outcome
   }, [reread])
@@ -175,12 +178,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   ) => {
     if (busyRef.current) return
     const outcome = await write(label, send, what)
-    if (outcome.kind === 'done') {
-      // The batch it answers (its new version) counts at once: the next press must not wait for the re-read.
-      const next = outcome.body.batch
-      if (next) setRead((r) => (r?.data && r.data.batch.id === next.id ? { ...r, data: { ...r.data, batch: { ...r.data.batch, ...next } } } : r))
-      setStale(null); setNotice(null); done(outcome.body); return
-    }
+    if (outcome.kind === 'done') { setStale(null); setNotice(null); done(outcome.body); return }
     if (outcome.kind === 'stale') { setNotice(null); setStale({ status: outcome.status }); return }
     setNotice(noticeOf(outcome))
   }, [write])
@@ -235,8 +233,6 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       { unsure: 'Not sure if the batch was cancelled', refused: 'The batch was not cancelled', request: 'cancel request' })
     // Said inside the confirm: it is the dialog on top.
     if (outcome.kind === 'done') {
-      const next = outcome.body.batch
-      if (next) setRead((r) => (r?.data && r.data.batch.id === next.id ? { ...r, data: { ...r.data, batch: { ...r.data.batch, ...next } } } : r))
       setAsking(false); setAskNotice(null); setStale(null); setNotice(null)
       toast(cancelledWords(batch.code, outcome.body.freed ?? 0), 'success')
       return
