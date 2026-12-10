@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -57,5 +58,17 @@ describe('DayBars', () => {
     const html = render(h(DayBars, { label: 'x', days, labels: { idle: 'Punta un giorno.' } }))
     expect(html).toContain('Punta un giorno.')
     expect(html).not.toContain('nds-daybars-axis')
+  })
+  it('lets the host size the track; no height keeps the stylesheet default', () => {
+    expect(render(h(DayBars, { label: 'x', days, height: 160 }))).toContain('style="--nds-daybars-height:160px"')
+    expect(render(h(DayBars, { label: 'x', days, height: '8rem' }))).toContain('--nds-daybars-height:8rem')
+    expect(render(h(DayBars, { label: 'x', days }))).not.toContain('--nds-daybars-height')
+  })
+  it('the stylesheet: a ring in the text colour, room for it, the host height', () => {
+    const css = readFileSync(new URL('./day-bars.css', import.meta.url), 'utf8')
+    expect(css).toContain('outline: 2px solid var(--nds-text)')
+    expect(css).toContain('height: var(--nds-daybars-height, 120px)')
+    expect(css).toContain('padding: var(--nds-space-8) var(--nds-space-4) var(--nds-space-4)')
+    expect(css).not.toMatch(/outline:[^;]*--nds-focus-ring/)
   })
 })
