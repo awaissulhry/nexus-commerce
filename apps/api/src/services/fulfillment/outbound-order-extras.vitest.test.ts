@@ -1,0 +1,179 @@
+/**
+ * Outbound v2 (ov2/api-order-modal-fields) — the order popup's extras, on real SQL (PGlite, production schema and policies),
+ * through the service and through GET /api/fulfillment/outbound/orders/:id. Invented ids, names and addresses only.
+ *
+ *   tags A–Z · fiscal invoice or null · Shopify note (eBay: none; blank: none) · repeat buyer by e-mail, case ignored, not
+ *   deleted, not itself (no e-mail → null) · picker/packer: display name, else e-mail, unknown → null · line title,
+ *   variant, photo (unlinked line → nulls) · order tags (FBM, Business, Prime) · the raw keys the drawer read stay
+ *   · 7 queries whatever the size · route: keys present, unknown id 404
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import Fastify, { type FastifyInstance } from 'fastify'
+import { formulaDatabase } from '../../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+const counter = vi.hoisted(() => ({ on: false, n: 0 }))
+vi.mock('../../db.js', () => ({
+  default: new Proxy({}, {
+    get: (_target, property) => {
+      const model = Reflect.get(database.client, property)
+      if (!counter.on || typeof property !== 'string' || property.startsWith('$') || typeof model !== 'object' || !model) return model
+      return new Proxy(model, {
+        get: (m, key) => {
+          const value = Reflect.get(m, key)
+          if (typeof value !== 'function') return value
+          return (...args: unknown[]) => { counter.n++; return value.apply(m, args) }
+        },
+      })
+    },
+  }),
+}))
+vi.mock('../../lib/queue.js', () => {
+  const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
+  return {
+    addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() },
+    getQueueStats: vi.fn(async () => ({})), initializeQueue: vi.fn(async () => true), closeQueue: vi.fn(async () => {}),
+    getRedisRuntimeStatus: () => ({ configured: false, status: 'disabled' }),
+    resolveRedisTarget: vi.fn(), resetEnqueueCircuitForTests: vi.fn(),
+    redis: { connection: null },
+  }
+})
+vi.mock('../advertising/ads-cache.js', () => ({
+  cached: async (_key: string, _ttl: number, work: () => Promise<unknown>) => work(),
+  peekCached: async () => undefined,
+  putCached: () => undefined,
+  flushAdsCache: async () => undefined,
+}))
+
+import { outboundOrderExtras, shopifyBuyerNote } from './outbound-order-extras.service.js'
+
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
+const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+
+const loaded = (id: string) => inside(() => database.client.order.findUniqueOrThrow({ where: { id }, include: { items: true, shipments: true } }))
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  const db = database.client
+  await inside(async () => {
+    await db.warehouse.create({ data: { id: 'test-wh-1', code: 'TEST-WH', name: 'Test warehouse', isDefault: true, addressLine1: 'Via Prova 1', city: 'Testville', postalCode: '00000', country: 'IT' } as never })
+    await db.product.create({ data: { id: 'test-p1', sku: 'TEST-JACKET-L', name: 'Test jacket', basePrice: '10.00', totalStock: 0, variantAttributes: { colour: 'Black', size: 'L' } } as never })
+    await db.productImage.create({ data: { productId: 'test-p1', url: 'https://img.example.test/p1.jpg', type: 'MAIN', isPrimary: true } as never })
+    const order = (id: string, data: Record<string, unknown>, lines: Array<string | null> = ['test-p1']) => db.order.create({ data: {
+      id, channel: 'SHOPIFY', channelOrderId: `TEST-${id.toUpperCase()}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR', totalPrice: '10.00',
+      customerName: `Buyer ${id}`, customerEmail: `${id}@example.test`, purchaseDate: new Date('2026-12-08T10:00:00Z'), shippingAddress: { countryCode: 'IT' }, ...data,
+      items: { create: lines.map((productId, n) => ({ id: `item-${id}-${n}`, sku: `TEST-SKU-${id}-${n}`, productId, quantity: 1, price: '10.00' })) },
+    } as never })
+    await order('t-main', { customerEmail: 'Repeat.Buyer@Example.test', shopifyMetadata: { note: '  Please leave at the back door  ', id: 1 } }, ['test-p1', null])
+    await order('t-same-1', { customerEmail: 'repeat.buyer@example.test' })
+    await order('t-same-2', { customerEmail: 'REPEAT.BUYER@EXAMPLE.TEST', channel: 'EBAY' })
+    await order('t-same-deleted', { customerEmail: 'repeat.buyer@example.test', deletedAt: new Date('2026-12-08T12:00:00Z') })
+    await order('t-amazon', { channel: 'AMAZON', fulfillmentMethod: 'MFN', isPrime: true, amazonMetadata: { IsBusinessOrder: true }, customerEmail: '' })
+    await order('t-ebay', { channel: 'EBAY', shopifyMetadata: null })
+    for (const [id, name] of [['test-tag-z', 'Zeta'], ['test-tag-a', 'Alpha']]) {
+      await db.tag.create({ data: { id, name, color: 'blue' } as never })
+      await db.orderTag.create({ data: { orderId: 't-main', tagId: id } })
+    }
+    await db.fiscalInvoice.create({ data: { orderId: 't-main', fiscalYear: 2026, sequenceNumber: 7, invoiceNumber: 'TEST-2026/7', sdiStatus: 'SENT', issuedAt: new Date('2026-12-08T11:00:00Z') } as never })
+    await db.userProfile.create({ data: { id: 'test-u-picker', email: 'picker@example.test', displayName: 'Pia Picker' } as never })
+    await db.userProfile.create({ data: { id: 'test-u-packer', email: 'packer@example.test', displayName: ' ' } as never })
+    await db.shipment.create({ data: { id: 'test-ship-1', orderId: 't-main', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'PACKED', pickedBy: 'test-u-picker', packedBy: 'test-u-packer' } as never })
+    await db.shipment.create({ data: { id: 'test-ship-2', orderId: 't-main', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'DRAFT', pickedBy: 'test-u-gone' } as never })
+  })
+}, 180_000)
+
+afterAll(async () => {
+  await database?.close()
+}, 30_000)
+
+describe('Outbound v2 — the order popup extras', () => {
+  it('tags A–Z, fiscal invoice, the Shopify note, repeat buyer (case ignored, not deleted, not itself), FBM own-warehouse tags', async () => {
+    const extras = await inside(async () => outboundOrderExtras(await loaded('t-main')))
+    expect(extras.order).toEqual({
+      fulfilment: 'Shopify', isBusinessOrder: false, isPrime: false,
+      tags: [{ id: 'test-tag-a', name: 'Alpha', color: 'blue' }, { id: 'test-tag-z', name: 'Zeta', color: 'blue' }],
+      fiscalInvoice: { id: expect.any(String), invoiceNumber: 'TEST-2026/7', issuedAt: new Date('2026-12-08T11:00:00Z'), sdiStatus: 'SENT' },
+      buyerNote: { text: 'Please leave at the back door', source: 'SHOPIFY_NOTE' },
+      repeatBuyer: { otherOrders: 2 },
+    })
+  })
+
+  it('lines: title, variant, photo; an unlinked line is nulls', async () => {
+    const extras = await inside(async () => outboundOrderExtras(await loaded('t-main')))
+    expect(extras.item('test-p1')).toEqual({ title: 'Test jacket', variant: 'Black · L', thumbnailUrl: 'https://img.example.test/p1.jpg' })
+    expect(extras.item(null)).toEqual({ title: null, variant: null, thumbnailUrl: null })
+  })
+
+  it('picker and packer: display name, else e-mail; an unknown id or none → null', async () => {
+    const extras = await inside(async () => outboundOrderExtras(await loaded('t-main')))
+    expect(extras.shipment({ pickedBy: 'test-u-picker', packedBy: 'test-u-packer' })).toEqual({ pickedByName: 'Pia Picker', packedByName: 'packer@example.test' })
+    expect(extras.shipment({ pickedBy: 'test-u-gone', packedBy: null })).toEqual({ pickedByName: null, packedByName: null })
+  })
+
+  it('Amazon business Prime order: FBM, Business, Prime; no e-mail → no repeat count; no tags, no invoice, no note', async () => {
+    const extras = await inside(async () => outboundOrderExtras(await loaded('t-amazon')))
+    expect(extras.order).toEqual({ fulfilment: 'FBM', isBusinessOrder: true, isPrime: true, tags: [], fiscalInvoice: null, buyerNote: null, repeatBuyer: null })
+  })
+
+  it('buyer note: Shopify only; blank or missing is none', () => {
+    expect(shopifyBuyerNote('EBAY', { note: 'Hello' })).toBeNull()
+    expect(shopifyBuyerNote('SHOPIFY', { note: '   ' })).toBeNull()
+    expect(shopifyBuyerNote('SHOPIFY', null)).toBeNull()
+    expect(shopifyBuyerNote('SHOPIFY', { note: 'Gift wrap' })).toEqual({ text: 'Gift wrap', source: 'SHOPIFY_NOTE' })
+  })
+
+  it('7 queries, whatever the number of lines and parcels', async () => {
+    const order = await loaded('t-main')
+    counter.n = 0
+    counter.on = true
+    try {
+      await inside(() => outboundOrderExtras(order))
+    } finally {
+      counter.on = false
+    }
+    expect(counter.n).toBe(7)
+  })
+})
+
+describe('GET /api/fulfillment/outbound/orders/:id', () => {
+  let app: FastifyInstance
+  beforeAll(async () => {
+    app = Fastify()
+    app.addHook('preHandler', (request, _reply, done) => {
+      ;(request as any).authUser = { id: 'test-user-1' }
+      withWorkspace(business, done)
+    })
+    const { default: fulfillmentRoutes } = await import('../../routes/fulfillment.routes.js')
+    await app.register(fulfillmentRoutes, { prefix: '/api' })
+    await app.ready()
+  }, 180_000)
+  afterAll(async () => { await app?.close() })
+
+  it('answers the extras next to the keys it always had', async () => {
+    const response = await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/orders/t-main' })
+    expect(response.statusCode, response.body).toBe(200)
+    const body = response.json()
+    expect(body).toMatchObject({
+      id: 't-main', channel: 'SHOPIFY', totalPrice: 10,
+      fulfilment: 'Shopify', isBusinessOrder: false, isPrime: false,
+      tags: [{ name: 'Alpha' }, { name: 'Zeta' }], fiscalInvoice: { invoiceNumber: 'TEST-2026/7' },
+      buyerNote: { text: 'Please leave at the back door', source: 'SHOPIFY_NOTE' }, repeatBuyer: { otherOrders: 2 },
+      shipTo: expect.anything(), returns: [], orderActivity: [],
+    })
+    expect(body.items).toEqual([
+      expect.objectContaining({ id: 'item-t-main-0', price: 10, title: 'Test jacket', variant: 'Black · L', thumbnailUrl: 'https://img.example.test/p1.jpg', product: expect.objectContaining({ sku: 'TEST-JACKET-L' }) }),
+      expect.objectContaining({ id: 'item-t-main-1', title: null, variant: null, thumbnailUrl: null, product: null }),
+    ])
+    const byId = Object.fromEntries(body.shipments.map((s: any) => [s.id, s]))
+    expect(byId['test-ship-1']).toMatchObject({ pickedByName: 'Pia Picker', packedByName: 'packer@example.test', activity: [] })
+    expect(byId['test-ship-2']).toMatchObject({ pickedByName: null, packedByName: null })
+  })
+
+  it('an eBay order says no note; an unknown id is 404', async () => {
+    expect((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/orders/t-ebay' })).json()).toMatchObject({ buyerNote: null, repeatBuyer: { otherOrders: 0 } })
+    expect((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/orders/test-none' })).statusCode).toBe(404)
+  })
+})
