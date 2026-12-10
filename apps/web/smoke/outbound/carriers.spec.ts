@@ -270,7 +270,10 @@ test.describe('Carriers @outbound', () => {
     await added.getByRole('button', { name: `Test ${name}` }).click()
     expect((await tested).headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
     await expect(dialog.getByText(`${name}: connection works`, { exact: true })).toBeVisible()
-    await expect(added.getByText(/^Today \d\d:\d\d$/)).toBeVisible()
+    // Last test read after the answer, from a fresh page (no race with the API's write of the outcome).
+    await page.reload()
+    const again = carrierWindow(page, 'Sendcloud').getByRole('row').filter({ hasText: name })
+    await expect(again.getByText(/^Today \d\d:\d\d$/)).toBeVisible()
   })
 
   test('Services: the live list, Sync services with its key, Add mapping in a stacked modal', async ({ page }) => {
@@ -301,8 +304,15 @@ test.describe('Carriers @outbound', () => {
     const save = modal.getByRole('button', { name: 'Save mapping' })
     await expect(save).toHaveAttribute('aria-description', 'Pick a service first.')
     await modal.getByLabel('Channel').selectOption({ label: 'eBay' })
-    await modal.getByLabel('Market').selectOption({ label: 'Any market' })
     const service = modal.getByLabel('Service')
+    // The services are read for the market's country: DE asks Sendcloud for DE, Any market for Italy (and says so).
+    const de = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).searchParams.get('toCountry') === 'DE')
+    await modal.getByLabel('Market').selectOption({ label: 'DE' })
+    await de
+    await expect(modal.getByText('Services Sendcloud offers for parcels to DE, read live.')).toBeVisible()
+    await modal.getByLabel('Market').selectOption({ label: 'Any market' })
+    await expect(modal.getByText(/^Any market: these are Sendcloud's services to Italy\./)).toBeVisible()
+    await expect.poll(() => service.locator('option').count()).toBeGreaterThan(1)
     const picked = (await service.locator('option').nth(1).textContent()) ?? ''
     await service.selectOption({ index: 1 })
     const serviceName = picked.split(' · ')[1]!

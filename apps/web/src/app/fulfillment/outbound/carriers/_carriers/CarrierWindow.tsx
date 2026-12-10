@@ -37,11 +37,12 @@ import { OUTBOUND_ROOT } from '../../_shell/outbound-nav'
 import {
   ACCOUNTS_INTRO, ACCOUNT_MODE_HINT, ACCOUNT_MODE_OPTIONS, AMAZON_TEST_HELD, CHANNEL_OPTIONS, DISCONNECT_WORDS, EMPTY_ACCOUNT, EMPTY_MAPPING,
   MAPPINGS_NOTE, MAPPINGS_TITLE, MARKET_OPTIONS, NOT_CONNECTED_HELD, ROTATE_WORDS, SERVICES_TITLE, TEST_MODE_HELD, WEBHOOK_PATH,
-  accountRows, accountTestNotice, addAccountNotice, carrierName, carrierTabs, connectNotice, connectView, disconnectNotice, eur, isOn,
+  accountRows, accountShown, accountTestNotice, loadMappingServices, mappingSaved, mappingServicesCountry,
+  mappingServicesNote, reusedNotice, servicesForForm, addAccountNotice, carrierName, carrierTabs, connectNotice, connectView, disconnectNotice, eur, isOn,
   keysWords, mappingHint, mappingNotice, mappingRows, newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, preferenceRows,
   prefsHeld, rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, webhookView,
   type AccountRow, type CarrierAccount, type CarrierCode, type CarrierPreferences, type CarrierTab, type CarriersAnswer, type Mapping,
-  type MappingRow, type NewAccount, type NewMapping, type Notice, type Option, type PreferenceKey, type SenderAddress, type SenderRow,
+  type MappingRow, type MappingServices, type NewAccount, type NewMapping, type Notice, type Option, type PreferenceKey, type SenderAddress, type SenderRow,
   type Service, type ServiceRow, type Warehouse,
 } from './carrierWindowModel'
 import s from './carriers.module.css'
@@ -69,6 +70,12 @@ async function readItems<T>(path: string): Promise<T[]> {
   const body = await answerOf<{ items?: T[]; error?: string }>(res)
   if (!res.ok) throw new Error(body?.error ?? `Nexus answered ${res.status}.`)
   return body?.items ?? []
+}
+
+/** Drop a key whose command the re-read proved done: the next press is a new command. */
+function dropKey(slot: CommandKey) {
+  const key = slot.pending
+  if (key) slot.settle(key, 200, null)
 }
 
 const unknownOutcome = (e: unknown, then: string): Notice =>
@@ -277,13 +284,20 @@ function AccountsTab({ answer, heldReason, say, reload }: {
   // One key per Save account: a lost answer sent again with the same form is the same press (the API replays it).
   const [addKey] = useState(() => new CommandKey())
 
+  // The key of a Save account whose outcome is unknown: the card is frozen until a re-read shows the account, so a
+  // second press sends the same request (it runs once) and never other values under the same key.
+  const [addPending, setAddPending] = useState(false)
+
   const read = useCallback(async () => {
     setError(null)
     try {
       const [accounts, warehouses] = await Promise.all([readItems<CarrierAccount>(`${API}/SENDCLOUD/accounts`), readWarehouses()])
-      setData({ accounts, warehouses })
+      const next = { accounts, warehouses }
+      setData(next)
+      return next
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The accounts did not answer.')
+      return null
     }
   }, [])
   useEffect(() => { void read() }, [read])
@@ -312,25 +326,50 @@ function AccountsTab({ answer, heldReason, say, reload }: {
   }, [read, reload, say])
   const context = useMemo<AccountsContext>(() => ({ test, testingId, heldReason }), [test, testingId, heldReason])
 
-  const close = () => { setAdding(false); setForm(EMPTY_ACCOUNT) }
-  const saveHeld = heldReason ?? (!connected ? NOT_CONNECTED_HELD : saving ? 'Saving…' : newAccountHeld(form, data?.accounts ?? []))
+  // Emptied after a save, a cancel, and once a re-read shows the account of an unknown outcome: the secret never stays.
+  // Cancel also drops a pending key: the next card is other values, so it is a new command with a new key.
+  const close = () => { setAdding(false); setForm(EMPTY_ACCOUNT); setAddPending(false); dropKey(addKey) }
+  const frozen = addPending || saving
+  const saveHeld = heldReason ?? (!connected ? NOT_CONNECTED_HELD : saving ? 'Saving…'
+    : addPending ? null : newAccountHeld(form, data?.accounts ?? []))
+
+  /** After an unknown outcome: re-read; the account there = saved (the form and its key are cleared). */
+  const settleUnknown = async (notice: Notice) => {
+    const next = await read()
+    if (next && accountShown(form, next.accounts)) {
+      dropKey(addKey)
+      setAddPending(false)
+      say(addAccountNotice(true, null))
+      close()
+      return
+    }
+    setAddPending(!!addKey.pending)
+    say(notice)
+  }
 
   const save = async () => {
     if (saveHeld) return
     setSaving(true)
     say(null)
-    const then = 'Check the accounts after the reload before you press Save account again.'
+    const then = 'Nexus read the accounts again and the account is not there yet. Press Save account again: it sends the same request, which runs once.'
     try {
       const sent = await sendCommand<{ error?: string }>(addKey, `${getBackendUrl()}${API}/SENDCLOUD/accounts`, { ...JSON_POST, body: JSON.stringify(newAccountBody(form)) })
       if (keepsKey(sent.response.status, sent.body)) {
-        say({ tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. ${then}` })
-      } else {
-        say(addAccountNotice(sent.response.ok, sent.body))
-        if (sent.response.ok) close()
+        await settleUnknown({ tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. ${then}` })
+        return
       }
+      setAddPending(false)
+      if (sent.conflict === 'reused') {
+        say(reusedNotice('Save account', 'the accounts'))
+        const next = await read()
+        if (next && accountShown(form, next.accounts)) close()
+        return
+      }
+      say(addAccountNotice(sent.response.ok, sent.body))
+      if (sent.response.ok) close()
       await read()
     } catch (e) {
-      say(unknownOutcome(e, then))
+      await settleUnknown(unknownOutcome(e, then))
     } finally {
       setSaving(false)
     }
@@ -363,20 +402,20 @@ function AccountsTab({ answer, heldReason, say, reload }: {
           <div className={s.g2}>
             {/* Add account turns held while the card is open, so the focus moves here instead of to the page. */}
             <Field label="Name">
-              <Input autoFocus value={form.accountLabel} autoComplete="off" placeholder="e.g. Returns shelf" maxLength={80}
+              <Input autoFocus value={form.accountLabel} autoComplete="off" placeholder="e.g. Returns shelf" maxLength={80} readOnly={frozen}
                 onChange={(e) => setForm((f) => ({ ...f, accountLabel: e.target.value }))} />
             </Field>
             <Field label="Mode" hint={ACCOUNT_MODE_HINT}>
-              <Select value={form.mode} onChange={(e) => setForm((f) => ({ ...f, mode: e.target.value }))}>
+              <Select value={form.mode} aria-disabled={frozen || undefined} onChange={(e) => { if (!frozen) setForm((f) => ({ ...f, mode: e.target.value })) }}>
                 {ACCOUNT_MODE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </Select>
             </Field>
             <Field label="Public key">
-              <Input value={form.publicKey} autoComplete="off" spellCheck={false} placeholder="From Sendcloud › Integrations"
+              <Input value={form.publicKey} autoComplete="off" spellCheck={false} placeholder="From Sendcloud › Integrations" readOnly={frozen}
                 onChange={(e) => setForm((f) => ({ ...f, publicKey: e.target.value }))} />
             </Field>
             <Field label="Secret key">
-              <Input type="password" value={form.privateKey} autoComplete="new-password" spellCheck={false} placeholder="Stored encrypted"
+              <Input type="password" value={form.privateKey} autoComplete="new-password" spellCheck={false} placeholder="Stored encrypted" readOnly={frozen}
                 onChange={(e) => setForm((f) => ({ ...f, privateKey: e.target.value }))} />
             </Field>
           </div>
@@ -409,12 +448,15 @@ const MAPPING_COLUMNS: ColDef<MappingRow>[] = [
 ]
 const MAPPING_ROW_ID = (p: { data: MappingRow }) => p.data.id
 
+const frozenWords = (frozen: boolean) => (frozen ? 'The last Save mapping may have run: these values stay until Nexus has checked it.' : null)
+
 /** A Field's select: the id and the hint's aria-describedby that Field hands its child go on to the native select. */
-function OptionsSelect({ value, options, onChange, ...aria }: {
-  value: string; options: Option[]; onChange: (v: string) => void; id?: string; 'aria-describedby'?: string
+function OptionsSelect({ value, options, onChange, held = null, ...aria }: {
+  value: string; options: Option[]; onChange: (v: string) => void; held?: string | null; id?: string; 'aria-describedby'?: string
 }) {
   return (
-    <Select {...aria} value={value} onChange={(e) => onChange(e.target.value)}>
+    <Select {...aria} value={value} aria-disabled={held ? true : undefined} aria-description={held ?? undefined}
+      onChange={(e) => { if (!held) onChange(e.target.value) }}>
       {options.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
     </Select>
   )
@@ -428,7 +470,14 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
   const [mapsError, setMapsError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [mapping, setMapping] = useState<NewMapping | null>(null)
+  const [mapOpen, setMapOpen] = useState(false)
   const [savingMap, setSavingMap] = useState(false)
+  // The services of the form's market (its country), read for the modal; a list of another market is never offered.
+  const [modalRead, setModalRead] = useState<MappingServices | null>(null)
+  const [modalReadError, setModalReadError] = useState<string | null>(null)
+  // A Save mapping whose outcome is unknown: the form is frozen (same request, same key) until a re-read settles it.
+  const [mapPending, setMapPending] = useState(false)
+  const [checking, setChecking] = useState(false)
   const [syncKey] = useState(() => new CommandKey())
   const [mapKey] = useState(() => new CommandKey())
 
@@ -446,11 +495,24 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
     setMapsError(null)
     try {
       const [mappings, warehouses] = await Promise.all([readItems<Mapping>(`${API}/SENDCLOUD/mappings`), readWarehouses()])
-      setMaps({ mappings, warehouses })
+      const next = { mappings, warehouses }
+      setMaps(next)
+      return next
     } catch (e) {
       setMapsError(e instanceof Error ? e.message : 'The mappings did not answer.')
+      return null
     }
   }, [])
+  const market = mapOpen && connected ? mapping?.marketplace ?? null : null
+  useEffect(() => {
+    if (!market) return
+    let live = true
+    setModalReadError(null)
+    loadMappingServices(market, (path) => readItems<Service>(path))
+      .then((read) => { if (live) setModalRead(read) })
+      .catch((e) => { if (live) setModalReadError(e instanceof Error ? e.message : 'Sendcloud did not answer.') })
+    return () => { live = false }
+  }, [market])
   useEffect(() => { void readServices() }, [readServices])
   useEffect(() => { void readMaps() }, [readMaps])
 
@@ -473,24 +535,57 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
     }
   }
 
-  const mapHeld = mapping ? (heldReason ?? (savingMap ? 'Saving…' : newMappingHeld(mapping, services))) : null
+  const formServices = mapping ? servicesForForm(mapping, modalRead) : null
+  const frozen = mapPending || savingMap || checking
+  const mapHeld = mapping ? (heldReason ?? (savingMap ? 'Saving…' : checking ? 'Checking the mappings…'
+    : modalReadError ? `The services for this market could not be read: ${modalReadError}`
+      : !formServices ? `Reading Sendcloud's services for ${mappingServicesCountry(mapping.marketplace)}…`
+        : newMappingHeld(mapping, formServices))) : null
+  const closeMapping = () => {
+    setMapOpen(false)
+    // A form whose key is pending stays as it is (frozen) for the next Add mapping; any other form starts again.
+    if (!mapPending) setMapping(null)
+  }
+  const finishMapping = () => { dropKey(mapKey); setMapPending(false); setMapOpen(false); setMapping(null) }
+
+  /** After an unknown outcome: re-read; the mapping saved with the picked service = done, else the form stays frozen. */
+  const settleUnknown = async (form: NewMapping, list: Service[], notice: Notice) => {
+    setChecking(true)
+    const next = await readMaps()
+    setChecking(false)
+    if (next && mappingSaved(form, next.mappings)) {
+      say(mappingNotice(true, null, form, list, next.warehouses))
+      finishMapping()
+      return
+    }
+    setMapPending(!!mapKey.pending)
+    say(notice)
+  }
+
   const saveMapping = async () => {
-    if (!mapping || mapHeld || !services) return
+    if (!mapping || mapHeld || !formServices) return
+    const form = mapping
+    const list = formServices
     setSavingMap(true)
     say(null)
-    const then = 'Check the mappings after the reload before you press Save mapping again.'
+    const then = 'Nexus read the mappings again and this one is not there yet. Press Save mapping again: it sends the same request, which runs once.'
     try {
-      const sent = await sendCommand<{ error?: string }>(mapKey, `${getBackendUrl()}${API}/SENDCLOUD/mappings`, { ...JSON_POST, body: JSON.stringify(newMappingBody(mapping, services)) })
+      const sent = await sendCommand<{ error?: string }>(mapKey, `${getBackendUrl()}${API}/SENDCLOUD/mappings`, { ...JSON_POST, body: JSON.stringify(newMappingBody(form, list)) })
       if (keepsKey(sent.response.status, sent.body)) {
-        say({ tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. ${then}` })
-      } else {
-        say(mappingNotice(sent.response.ok, sent.body, mapping, services, maps?.warehouses ?? []))
+        await settleUnknown(form, list, { tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. ${then}` })
+        return
       }
-      setMapping(null)
+      setMapPending(false)
+      if (sent.conflict === 'reused') {
+        say(reusedNotice('Save mapping', 'the mappings'))
+        await readMaps()
+        return
+      }
+      say(mappingNotice(sent.response.ok, sent.body, form, list, maps?.warehouses ?? []))
+      if (sent.response.ok) finishMapping()
       await readMaps()
     } catch (e) {
-      say(unknownOutcome(e, then))
-      setMapping(null)
+      await settleUnknown(form, list, unknownOutcome(e, then))
     } finally {
       setSavingMap(false)
     }
@@ -503,7 +598,6 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
     ...(maps?.warehouses ?? []).map((w) => ({ value: w.id, label: w.name && w.name !== w.code ? `${w.code} · ${w.name}` : w.code })),
   ], [maps])
   const hint = mapping ? mappingHint(mapping, maps?.mappings ?? []) : null
-  const noServices = !connected ? NOT_CONNECTED_HELD : servicesError ? 'The services could not be read from Sendcloud.' : !services ? 'Reading the services…' : null
 
   return (
     <div className={s.body}>
@@ -540,7 +634,8 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
             <GridToolbar
               count={MAPPINGS_TITLE}
               right={(
-                <Button size="sm" onClick={() => setMapping(EMPTY_MAPPING)} heldReason={heldReason ?? noServices ?? (!maps ? 'Reading the mappings…' : null)}>
+                <Button size="sm" onClick={() => { if (!mapPending) setMapping(EMPTY_MAPPING); setMapOpen(true) }}
+                  heldReason={heldReason ?? (!connected ? NOT_CONNECTED_HELD : checking ? 'Checking the mappings…' : !maps ? 'Reading the mappings…' : null)}>
                   <Plus size={13} aria-hidden /> Add mapping
                 </Button>
               )}
@@ -556,15 +651,15 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
       )}
       <p className={s.p}>{MAPPINGS_NOTE}</p>
       <Modal
-        open={!!mapping}
-        onClose={() => setMapping(null)}
+        open={mapOpen && !!mapping}
+        onClose={closeMapping}
         title="Add mapping"
         subtitle="The service these orders get when no shipping rule names one."
         size="md"
-        closeHeld={savingMap ? 'Saving…' : null}
+        closeHeld={savingMap || checking ? 'Saving…' : null}
         footer={(
           <>
-            <Button onClick={() => setMapping(null)} heldReason={savingMap ? 'Saving…' : null}>Cancel</Button>
+            <Button onClick={closeMapping} heldReason={savingMap ? 'Saving…' : null}>Cancel</Button>
             <Button variant="primary" onClick={() => void saveMapping()} heldReason={mapHeld}>Save mapping</Button>
           </>
         )}
@@ -572,16 +667,18 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
         {mapping && (
           <div className={s.g2}>
             <Field label="Channel">
-              <OptionsSelect value={mapping.channel} options={CHANNEL_OPTIONS} onChange={(v) => setMapping((m) => (m ? { ...m, channel: v } : m))} />
+              <OptionsSelect value={mapping.channel} options={CHANNEL_OPTIONS} held={frozenWords(frozen)} onChange={(v) => setMapping((m) => (m ? { ...m, channel: v } : m))} />
             </Field>
             <Field label="Market">
-              <OptionsSelect value={mapping.marketplace} options={MARKET_OPTIONS} onChange={(v) => setMapping((m) => (m ? { ...m, marketplace: v } : m))} />
+              <OptionsSelect value={mapping.marketplace} options={MARKET_OPTIONS} held={frozenWords(frozen)}
+                onChange={(v) => setMapping((m) => (m ? { ...m, marketplace: v, serviceId: '' } : m))} />
             </Field>
             <Field label="Warehouse" hint="Optional">
-              <OptionsSelect value={mapping.warehouseId} options={warehouseOptions} onChange={(v) => setMapping((m) => (m ? { ...m, warehouseId: v } : m))} />
+              <OptionsSelect value={mapping.warehouseId} options={warehouseOptions} held={frozenWords(frozen)} onChange={(v) => setMapping((m) => (m ? { ...m, warehouseId: v } : m))} />
             </Field>
-            <Field label="Service">
-              <OptionsSelect value={mapping.serviceId} options={serviceOptions(services ?? [])} onChange={(v) => setMapping((m) => (m ? { ...m, serviceId: v } : m))} />
+            <Field label="Service" hint={mappingServicesNote(mapping.marketplace)}>
+              <OptionsSelect value={mapping.serviceId} options={serviceOptions(formServices ?? [])} held={frozenWords(frozen)}
+                onChange={(v) => setMapping((m) => (m ? { ...m, serviceId: v } : m))} />
             </Field>
             {hint && <p className={`${s.p} ${s.span2}`}>{hint}</p>}
           </div>

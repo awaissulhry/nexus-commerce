@@ -715,3 +715,50 @@ export function mappingNotice(httpOk: boolean, body: { error?: string } | null, 
     description: `Orders from ${ordersFromWords(form.channel, form.marketplace)}${where} now get ${service}, unless a shipping rule names a service.`,
   }
 }
+
+// ── The mapping modal's services: the chosen market's country (lead FIX C item 3) ──────────────────────────────────
+
+/** The Sendcloud country of a market ('UK' → 'GB'); null for "Any market". */
+export const marketCountry = (market: string): string | null => (market === 'GLOBAL' ? null : market === 'UK' ? 'GB' : market)
+
+/** The country whose services the modal lists: the market's own, or Italy (the home market) for "Any market". */
+export const mappingServicesCountry = (market: string) => marketCountry(market) ?? 'IT'
+
+export const servicesPath = (country: string) => `/api/fulfillment/carriers/SENDCLOUD/services?toCountry=${encodeURIComponent(country)}`
+
+/** The line under the Service field: which list it is. */
+export function mappingServicesNote(market: string): string {
+  const country = marketCountry(market)
+  return country
+    ? `Services Sendcloud offers for parcels to ${country}, read live.`
+    : 'Any market: these are Sendcloud\'s services to Italy. A parcel to another country may not be able to use the one picked: map each market for those.'
+}
+
+export interface MappingServices { market: string; country: string; services: Service[] }
+
+/** Reads the services for the market's country through `read` (the screen's fetch; a stand-in in the tests). */
+export async function loadMappingServices(market: string, read: (path: string) => Promise<Service[]>): Promise<MappingServices> {
+  const country = mappingServicesCountry(market)
+  return { market, country, services: await read(servicesPath(country)) }
+}
+
+/** The services the modal may offer: only a list read for the form's market (a list of another market is not used). */
+export const servicesForForm = (form: NewMapping, read: MappingServices | null): Service[] | null =>
+  read && read.market === form.marketplace ? read.services : null
+
+// ── Unknown outcomes (lead FIX C items 1 and 2) ────────────────────────────────────────────────────────────────────
+
+/** A 422 "key used for a different request": this press did not run; an earlier one with the key reached Nexus. */
+export const reusedNotice = (what: string, where: string): Notice => ({
+  tone: 'warning',
+  title: `${what}: this press was not sent again`,
+  description: `An earlier ${what} with the same key already reached Nexus. Check ${where} before you press it again.`,
+})
+
+/** After an unknown outcome: the re-read shows the mapping saved with the picked service. */
+export const mappingSaved = (form: NewMapping, mappings: readonly Mapping[]) =>
+  replacedMapping(form, mappings)?.service?.externalId === form.serviceId
+
+/** After an unknown outcome: the re-read shows an account with the typed name. */
+export const accountShown = (form: NewAccount, accounts: readonly CarrierAccount[]) =>
+  accounts.some((a) => a.accountLabel.trim().toLowerCase() === form.accountLabel.trim().toLowerCase())

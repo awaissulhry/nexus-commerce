@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  BUILT_TABS, CARRIER_CODES, EMPTY_ACCOUNT, EMPTY_MAPPING, NOT_CONNECTED_HELD, accountRows, accountTestNotice, addAccountNotice, cardView,
+  BUILT_TABS, CARRIER_CODES, EMPTY_ACCOUNT, accountShown, loadMappingServices, mappingSaved, mappingServicesCountry, mappingServicesNote,
+  marketCountry, reusedNotice, servicesForForm, servicesPath, EMPTY_MAPPING, NOT_CONNECTED_HELD, accountRows, accountTestNotice, addAccountNotice, cardView,
   carrierTabs, connectNotice, connectView, disconnectNotice, eur, keysWords, mappingHint, mappingNotice, mappingRows, modeWords,
   newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, ordersFromWords, parseCarrierParams, preferenceRows, refreshNotice,
   rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView, whenWords,
@@ -336,5 +337,65 @@ describe('the services', () => {
       tone: 'success', title: 'Mapping saved', description: 'Orders from Amazon IT shipped from IT-MAIN now get BRT 0–2kg Standard, unless a shipping rule names a service.',
     })
     expect(mappingNotice(false, { error: 'channel + service.externalId + service.name required' }, form, services, warehouses).tone).toBe('danger')
+  })
+})
+
+describe('the mapping modal reads the services of the chosen market (lead FIX C 3)', () => {
+  const BY_COUNTRY: Record<string, Service[]> = {
+    IT: [{ externalId: 'it1', name: 'BRT Italia', carrier: 'BRT', basePriceEur: 4.5 }],
+    DE: [{ externalId: 'de1', name: 'DHL Paket DE', carrier: 'DHL', basePriceEur: 9.9 }, { externalId: 'de2', name: 'DPD Classic DE', carrier: 'DPD', basePriceEur: 8.1 }],
+    GB: [{ externalId: 'gb1', name: 'Royal Mail', carrier: 'RM', basePriceEur: 12 }],
+  }
+  /** A stand-in fetch: answers the country in the path, and records what was asked. */
+  const standIn = () => {
+    const asked: string[] = []
+    const read = async (path: string) => {
+      asked.push(path)
+      return BY_COUNTRY[new URL(path, 'http://x').searchParams.get('toCountry') ?? ''] ?? []
+    }
+    return { asked, read }
+  }
+
+  it('a DE mapping lists DE services only', async () => {
+    const f = standIn()
+    const read = await loadMappingServices('DE', f.read)
+    expect(f.asked).toEqual(['/api/fulfillment/carriers/SENDCLOUD/services?toCountry=DE'])
+    expect(read).toMatchObject({ market: 'DE', country: 'DE' })
+    const form = { channel: 'AMAZON', marketplace: 'DE', warehouseId: '', serviceId: '' }
+    expect(serviceOptions(servicesForForm(form, read) ?? []).map((o) => o.value)).toEqual(['', 'de1', 'de2'])
+    // An Italian service cannot be saved for DE.
+    expect(newMappingHeld({ ...form, serviceId: 'it1' }, servicesForForm(form, read))).toBe('Pick a service first.')
+  })
+
+  it('UK reads GB; Any market reads Italy and says so; a list read for another market is never offered', async () => {
+    expect(marketCountry('UK')).toBe('GB')
+    expect(marketCountry('GLOBAL')).toBeNull()
+    expect(mappingServicesCountry('GLOBAL')).toBe('IT')
+    expect(servicesPath('GB')).toBe('/api/fulfillment/carriers/SENDCLOUD/services?toCountry=GB')
+    const uk = await loadMappingServices('UK', standIn().read)
+    expect(uk.services.map((v) => v.externalId)).toEqual(['gb1'])
+    expect(mappingServicesNote('GLOBAL')).toMatch(/^Any market: these are Sendcloud's services to Italy\./)
+    expect(mappingServicesNote('DE')).toBe('Services Sendcloud offers for parcels to DE, read live.')
+    // The market changed after the read: the old list is not used (Save waits for the new one).
+    expect(servicesForForm({ channel: 'EBAY', marketplace: 'FR', warehouseId: '', serviceId: 'gb1' }, uk)).toBeNull()
+  })
+})
+
+describe('unknown outcomes (lead FIX C 1, 2)', () => {
+  it('a re-read settles them: the mapping with the picked service, the account with the typed name', () => {
+    const form = { channel: 'EBAY', marketplace: 'GLOBAL', warehouseId: '', serviceId: '1001' }
+    const saved: Mapping = { id: 'm', channel: 'EBAY', marketplace: 'GLOBAL', warehouseId: null, service: { name: 'BRT', externalId: '1001' } }
+    expect(mappingSaved(form, [saved])).toBe(true)
+    expect(mappingSaved(form, [{ ...saved, service: { name: 'GLS', externalId: '1002' } }])).toBe(false)
+    expect(mappingSaved(form, [])).toBe(false)
+    const accounts: CarrierAccount[] = [{ id: 'a', accountLabel: 'Returns shelf', mode: 'sandbox', isActive: true, hasCredentials: true }]
+    expect(accountShown({ ...EMPTY_ACCOUNT, accountLabel: ' returns shelf ' }, accounts)).toBe(true)
+    expect(accountShown({ ...EMPTY_ACCOUNT, accountLabel: 'Other' }, accounts)).toBe(false)
+  })
+
+  it('a 422 "key reused" is never said as "not saved"', () => {
+    const n = reusedNotice('Save mapping', 'the mappings')
+    expect(n).toMatchObject({ tone: 'warning', title: 'Save mapping: this press was not sent again' })
+    expect(JSON.stringify(n)).not.toMatch(/not saved|was not added/i)
   })
 })
