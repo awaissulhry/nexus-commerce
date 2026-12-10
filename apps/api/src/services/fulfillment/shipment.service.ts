@@ -36,6 +36,8 @@ import {
 } from './label-attempt.js'
 import { sendcloudCostEstimate, sendcloudMethodsForEstimate, type ShipmentCostSource } from './shipment-cost.js'
 import { parcelLines } from './parcel-lines.js'
+import { chosenServiceRate } from './shipment-read.service.js'
+import { labelBoughtStateChanged, parsePickedRate, pickedRateRefusal, sourceRefusal, voidedStateChanged } from './picked-rate.js'
 import { publishEvent } from '../../lib/events/publish.js'
 
 // ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
@@ -215,10 +217,18 @@ export async function createShipmentForOrder(body: { orderId: string; warehouseI
   })())
 }
 
-/** POST /fulfillment/shipments/:id/print-label — buys the label (MANUAL: none; Sendcloud; Amazon Buy Shipping). Money. */
-export async function printShipmentLabel(id: string, log: RouteLog): Promise<RouteAnswer> {
+/**
+ * POST /fulfillment/shipments/:id/print-label — buys the label (MANUAL: none; Sendcloud; Amazon Buy Shipping). Money.
+ *
+ * Outbound v2 — `body` may carry the rate the person picked (picked-rate.ts): the server quotes again and buys that
+ * service at no more than the price seen, or nothing (409 RATE_GONE / PRICE_CHANGED). No body = the old choice.
+ */
+export async function printShipmentLabel(id: string, log: RouteLog, body?: unknown): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   return answered(await (async () => {
+    const parsed = parsePickedRate(body)
+    if (parsed.ok === false) return reply.code(400).send(parsed.body)
+    const picked = parsed.picked
     const shipment = await prisma.shipment.findUnique({
       where: { id },
       include: {
@@ -268,6 +278,11 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     // O.17: address preflight, per carrier (an Amazon order has no street in Nexus: Buy Shipping and MANUAL go on,
     // Sendcloud is refused in plain words). Errors block; warnings are logged but don't block.
     const carrierCode = shipment.carrierCode ?? 'SENDCLOUD'
+    // A picked rate is only bought where this parcel's label is bought (MANUAL has no rates).
+    if (picked) {
+      const wrongSource = sourceRefusal(picked, carrierCode)
+      if (wrongSource) return reply.code(409).send(wrongSource)
+    }
     {
       const { checkLabelAddress } = await import('../address-validation/index.js')
       const check = checkLabelAddress(order, carrierCode)
@@ -418,6 +433,17 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
           code: 'BUY_SHIPPING_FAILED',
         })
       }
+      // Outbound v2 — the picked rate: never a service other than the one picked, never above the price seen. Nothing is
+      // bought on a refusal; the claim is released.
+      if (picked) {
+        const refusal = pickedRateRefusal(picked, chosen
+          ? { carrier: chosen.carrierName, serviceName: chosen.shippingServiceName, priceCents: Math.round(chosen.rate.amount * 100), currencyCode: chosen.rate.currencyCode }
+          : null)
+        if (refusal) {
+          await releaseLabelAttempt(id, attemptId)
+          return reply.code(409).send(refusal)
+        }
+      }
       let purchased
       try {
         // Merchant Fulfillment v0 createShipment takes no client reference / idempotency key (T11): the claim above
@@ -487,7 +513,10 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       })
       if (!recorded.ok) {
         log.error({ shipmentId: id, attemptId, amazonShipmentId: purchased.amazonShipmentId }, '[print-label] Buy Shipping label bought but the claim was lost; not recorded')
-        return reply.code(409).send(shipmentStateRefusal(shipment.status, 'LABEL_PRINTED', `A label was bought (Amazon shipment ${purchased.amazonShipmentId}) but the shipment changed meanwhile; check it in Seller Central.`))
+        return reply.code(409).send(labelBoughtStateChanged({
+          from: shipment.status, carrier: 'AMAZON_BUY_SHIPPING', carrierShipmentId: purchased.amazonShipmentId ?? null, trackingNumber: purchased.trackingId ?? null,
+          error: `A label was bought (Amazon shipment ${purchased.amazonShipmentId}) but the shipment changed meanwhile, so it is not on the parcel; check it in Seller Central.`,
+        }))
       }
       const updated = recorded.row
 
@@ -580,6 +609,19 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     // failure or a slow answer only leaves the cost unknown.
     const methods = await sendcloudMethodsForEstimate(() => sendcloud.listShippingMethods(creds, { weightKg, toCountry: addr.country }))
 
+    // Outbound v2 — the picked rate: the method of that service (by name, within the picked carrier) at no more than the
+    // price seen, else nothing is bought. The same read is the quote (a failed read quotes nothing → RATE_GONE).
+    let pickedMethodId: number | null = null
+    if (picked) {
+      const quoted = methods.map((m) => ({ source: 'SENDCLOUD', carrier: m.carrier, serviceName: m.name, serviceCode: String(m.id), id: m.id, price: m.price }))
+      const match = chosenServiceRate(quoted, { carrierCode: 'SENDCLOUD', trackingCarrier: picked.carrier || null, serviceCode: null, serviceName: picked.serviceName })
+      const refusal = pickedRateRefusal(picked, match && Number.isFinite(match.price) && match.price > 0
+        ? { carrier: match.carrier, serviceName: match.serviceName, priceCents: Math.round(match.price * 100), currencyCode: 'EUR' } // Sendcloud prices are EUR (shipment-cost.ts)
+        : null)
+      if (refusal) return reply.code(409).send(refusal)
+      pickedMethodId = Number(match!.id)
+    }
+
     // T11 (G12) — claim the shipment and write the awaited audit row before the charge.
     const claim = await claimLabelAttempt(id, 'SENDCLOUD', log, shipment.version)
     if (!claim.ok) return reply.code(409).send(claim.refusal)
@@ -591,7 +633,7 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
       order_number: order.channelOrderId,
       total_order_value: (parcelSet.whole ? Number(order.totalPrice) : parcelItemsOfOrder.reduce((sum, it) => sum + Number(it.price) * it.quantity, 0)).toFixed(2),
       total_order_value_currency: order.currencyCode ?? 'EUR',
-      shipment: serviceId ? { id: serviceId } : undefined,
+      shipment: pickedMethodId != null ? { id: pickedMethodId } : serviceId ? { id: serviceId } : undefined,
       sender_address: senderId,
       parcel_items: parcelItems.length > 0 ? parcelItems : undefined,
       // T11 — the attempt id: Sendcloud keeps external_reference unique, so this attempt makes one parcel at most, and
@@ -629,7 +671,10 @@ export async function printShipmentLabel(id: string, log: RouteLog): Promise<Rou
     const recorded = await recordLabel(id, attemptId, { ...sendcloudLabelData(id, parcel), ...(estimate ?? {}) })
     if (!recorded.ok) {
       log.error({ shipmentId: id, attemptId, parcelId: parcel.id }, '[print-label] Sendcloud label made but the claim was lost; not recorded')
-      return reply.code(409).send(shipmentStateRefusal(shipment.status, 'LABEL_PRINTED', `A Sendcloud parcel was made (${parcel.id}) but the shipment changed meanwhile; check it in Sendcloud.`))
+      return reply.code(409).send(labelBoughtStateChanged({
+        from: shipment.status, carrier: 'SENDCLOUD', carrierShipmentId: String(parcel.id), trackingNumber: parcel.tracking_number ?? null,
+        error: `A Sendcloud parcel was made (${parcel.id}) but the shipment changed meanwhile, so it is not on the parcel; check it in Sendcloud.`,
+      }))
     }
     const updated = recorded.row
 
@@ -893,7 +938,9 @@ export async function voidShipmentLabel(
     })
     if (!moved.ok) {
       log.warn({ shipmentId: id, carrier, refusal: moved.refusal }, '[void-label] label voided at the carrier but the shipment moved meanwhile')
-      return reply.code(409).send(moved.refusal)
+      // MANUAL: no carrier call happened, so nothing moved (SHIPMENT_STATE). A carrier void did happen: say so.
+      if (carrier === 'MANUAL') return reply.code(409).send(moved.refusal)
+      return reply.code(409).send(voidedStateChanged({ from: shipment.status, to, carrier, carrierName: carrierName(carrier) }))
     }
     const updated = moved.row
 

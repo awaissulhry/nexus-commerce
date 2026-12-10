@@ -35,6 +35,7 @@ import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { withOrder } from './_lib/orderParam'
 
 type Shipment = {
@@ -188,10 +189,10 @@ export default function ShipmentsClient() {
       window.location.href = '/fulfillment/carriers'
       return
     }
-    const res = await fetch(`${getBackendUrl()}/api/fulfillment/shipments/${id}/print-label`, { method: 'POST' })
+    // One key per Buy label intent (COMMAND_SCOPES): a resend after a lost answer replays, never buys twice.
+    const { response: res, body } = await sendCommand<{ error?: string }>(commandKeyFor(`print-label:${id}`), `${getBackendUrl()}/api/fulfillment/shipments/${id}/print-label`, { method: 'POST' })
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}))
-      toast.error(err.error ?? t('common.error'))
+      toast.error(body?.error ?? t('common.error'))
       return
     }
     emitInvalidation({ type: 'shipment.updated', id })
@@ -363,8 +364,8 @@ export default function ShipmentsClient() {
     const eligible = items.filter((s) => selected.has(s.id) && (s.status === 'DRAFT' || s.status === 'READY_TO_PICK' || s.status === 'PACKED'))
     if (eligible.length === 0) { toast.error(t('outbound.pending.toast.selectFirst')); return }
     const { ok } = await runBulk(eligible, async (s) => {
-      const res = await fetch(`${getBackendUrl()}/api/fulfillment/shipments/${s.id}/print-label`, { method: 'POST' })
-      return res.ok
+      const { response } = await sendCommand(commandKeyFor(`print-label:${s.id}`), `${getBackendUrl()}/api/fulfillment/shipments/${s.id}/print-label`, { method: 'POST' })
+      return response.ok
     })
     reportBulk('printed', ok, eligible.length)
     if (ok > 0) emitInvalidation({ type: 'shipment.updated', meta: { count: ok } })

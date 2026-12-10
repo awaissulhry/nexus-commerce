@@ -972,7 +972,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/shipments/:id/print-label', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const answer = await printShipmentLabel(id, fastify.log)
+      // Outbound v2 — the body may carry the picked rate (services/fulfillment/picked-rate.ts); Idempotency-Key honoured.
+      const answer = await printShipmentLabel(id, fastify.log, request.body)
       return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[print-label] failed')

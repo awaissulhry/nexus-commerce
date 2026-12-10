@@ -93,6 +93,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
   '/api/fulfillment/outbound/tracking-uploads/send-missing': 'tracking-upload-send-missing',
+  // Outbound v2 — one Buy label press buys one label (a resend replays its answer); one Split press makes one parcel.
+  '/api/fulfillment/shipments/:id/print-label': 'shipment-print-label',
+  '/api/fulfillment/shipments/:id/split': 'shipment-split',
   // Outbound B1 — one batch create, one Mark picked, one take-out and one cancel per press: a resend replays the answer,
   // so a double click never makes a second batch (the shipment row lock refuses it anyway) or re-stamps pickedAt.
   '/api/fulfillment/pick-batches': 'pick-batch-create',

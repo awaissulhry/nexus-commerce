@@ -284,6 +284,10 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/pick-batches/:id/remove',
       // Stock breach #2 — a return's Restock (ReturnsWorkspace.tsx `action('restock')`).
       '/api/fulfillment/returns/:id/restock',
+      // Outbound v2 — Buy label (one press, one label) and Split (one press, one parcel): the shipments list's Print label
+      // and bulk print (ShipmentsClient.tsx), the pack station's Split (PackStation.tsx), through sendCommand.
+      '/api/fulfillment/shipments/:id/print-label',
+      '/api/fulfillment/shipments/:id/split',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',
