@@ -167,6 +167,90 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     expect(patches).toBe(0)
   })
 
+  test('lead N3: an other-source rate picked and Buy pressed at once: SOURCE_MISMATCH says nothing was bought, saves the pick, the next Buy buys it', async ({ page, fences }) => {
+    fences.allowConsoleError(/409|Failed to load resource/)
+    await stubRates(page)
+    const buys: Array<Record<string, unknown>> = []
+    await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/, (route) => {
+      buys.push(route.request().postDataJSON())
+      // B's server half (ov2/api-label-followup): the parcel's saved source differs from the picked rate's → 409, nothing bought.
+      if (buys.length === 1) return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'SOURCE_MISMATCH', error: 'The parcel is set to Sendcloud; the picked rate is Amazon Buy Shipping. Nothing was bought.' }) })
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'x', status: 'LABEL_PRINTED', carrierCode: 'AMAZON_BUY_SHIPPING',
+        serviceName: 'BRT Express', costCents: 590, currencyCode: 'EUR', trackingNumber: 'BRT1' }) })
+    })
+    const patches: Array<Record<string, unknown>> = []
+    page.on('request', (r) => { if (/\/shipments\/[^/]+\/service$/.test(r.url()) && r.method() === 'PATCH') patches.push(r.postDataJSON()) })
+    await openParcels(page, 'ov2_order_21')
+    const rates = dialog(page).getByRole('radiogroup', { name: 'Rates for parcel 2' })
+    await rates.getByRole('radio', { name: 'BRT Express, €5.90' }).check()
+    const buy = page.getByRole('button', { name: 'Buy label · €5.90 (parcel 2)' })
+    await buy.click()
+    await expect(dialog(page).getByText('Nothing was bought: the picked rate is saved now', { exact: true })).toBeVisible()
+    await expect(dialog(page).locator('.nds-banner').first()).not.toContainText('not offered any more')
+    expect(patches).toEqual([{ carrierCode: 'AMAZON_BUY_SHIPPING', serviceCode: 'bs-1', serviceName: 'BRT Express' }])
+    await expect(buy).not.toHaveAttribute('aria-disabled', 'true')
+    await buy.click()
+    await expect(dialog(page).getByText('Label bought: BRT Express · €5.90')).toBeVisible()
+    expect(buys).toHaveLength(2)
+    for (const b of buys) expect(b).toMatchObject({ source: 'AMAZON_BUY_SHIPPING', serviceName: 'BRT Express', priceCents: 590 })
+  })
+
+  test('lead N1: while the label is bought the radios hold (no pick, no PATCH under the label); lead N2: a coded LABEL_STATE_UNKNOWN shows the server\'s words and holds Buy', async ({ page, fences }) => {
+    fences.allowConsoleError(/502|Failed to load resource/)
+    await stubRates(page)
+    const reads = await gateRoute(page, 'ov2_order_21')
+    let answer = () => {}
+    const answered = new Promise<void>((r) => { answer = r })
+    await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/, async (route) => {
+      await answered
+      return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ code: 'LABEL_STATE_UNKNOWN', carrier: 'SENDCLOUD',
+        error: 'Sendcloud did not answer the label request; check the parcel in Sendcloud.' }) })
+    })
+    let patches = 0
+    page.on('request', (r) => { if (/\/shipments\/[^/]+\/service$/.test(r.url()) && r.method() === 'PATCH') patches += 1 })
+    await openParcels(page, 'ov2_order_21')
+    const rates = dialog(page).getByRole('radiogroup', { name: 'Rates for parcel 2' })
+    const gls = rates.getByRole('radio', { name: 'GLS Business Parcel 0-2 kg, €6.20' })
+    await gls.check()
+    await page.getByRole('button', { name: 'Buy label · €6.20 (parcel 2)' }).click()
+    // The buy runs: every radio holds and says why; a click or an arrow key changes nothing.
+    await expect(rates.getByText('Buying the label: the rate is held')).toBeVisible()
+    const poste = rates.getByRole('radio', { name: 'Poste Delivery Business Standard, €7.10' })
+    await expect(poste).toHaveAttribute('aria-disabled', 'true')
+    await poste.click({ force: true })
+    await gls.focus()
+    await page.keyboard.press('ArrowDown')
+    await page.waitForTimeout(800)
+    expect(patches).toBe(0)
+    await expect(gls).toBeChecked()
+    // The carrier did not answer (coded): its words, never the generic "if it shows Label printed"; Buy holds till the read.
+    reads.hold()
+    answer()
+    await expect(dialog(page).getByText('Sendcloud did not answer the label request; check the parcel in Sendcloud. Buy stays held until the order is read again.')).toBeVisible()
+    await expect(dialog(page).getByText(/if the parcel shows Label printed/)).toHaveCount(0)
+    const footerBuy = page.getByRole('button', { name: /^Buy label · / })
+    await expect(footerBuy).toHaveAttribute('aria-description', 'Reload to check first')
+    reads.release()
+    await expect(footerBuy).not.toHaveAttribute('aria-disabled', 'true')
+    expect(patches).toBe(0)
+  })
+
+  test('lead N4: PRICE_CHANGED for a rate in pounds says pounds for both the old and the new price', async ({ page, fences }) => {
+    fences.allowConsoleError(/409|Failed to load resource/)
+    await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/rates$/, (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ ...RATES, rates: RATES.rates.map((r) => ({ ...r, currencyCode: 'GBP' })) }) }))
+    await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/, (route) => route.fulfill({ status: 409, contentType: 'application/json',
+      body: JSON.stringify({ error: 'The rate costs more now.', code: 'PRICE_CHANGED', now: { priceCents: 680, currencyCode: 'GBP' } }) }))
+    await openParcels(page, 'ov2_order_21')
+    const rates = dialog(page).getByRole('radiogroup', { name: 'Rates for parcel 2' })
+    await rates.getByRole('radio', { name: /^GLS Business Parcel 0-2 kg, / }).check()
+    await page.getByRole('button', { name: /^Buy label · .*6\.20 \(parcel 2\)$/ }).click()
+    const ask = page.getByRole('dialog', { name: 'The label now costs £6.80' })
+    await expect(ask).toContainText('You saw £6.20; the carrier asks £6.80 now')
+    await ask.getByRole('button', { name: 'Do not buy' }).click()
+    await expect(ask).toBeHidden()
+  })
+
   test('Amazon label: Void in Seller Central held; with its shipment id Void label… asks, VOID_STATE_UNKNOWN holds it until the order is read again', async ({ page, fences }) => {
     fences.allowConsoleError(/502|503|Failed to load resource/)
     await stubRates(page)
