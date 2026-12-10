@@ -12,7 +12,9 @@
  *   - Shopify (also the own shop): address1/2, city, province / province_code, zip, country (the full name),
  *     country_code, phone, company
  * The override is stored in the eBay-style keys (`ShipToOverride`). The recipient name is the override's `name`,
- * else `Order.customerName` (what the label printed before).
+ * else the channel ship-to's own name (eBay `fullName`, Shopify / Etsy `name`, Amazon `Name`, or Shopify
+ * `first_name` + `last_name`), else `Order.customerName`. `customerName` is not the recipient on every channel: on
+ * eBay it is the buyer's username, on Shopify the payer (or the e-mail on a guest order).
  */
 
 /** What the operator types; stored as-is in `Order.shippingAddressOverride`. */
@@ -77,6 +79,14 @@ function countryOf(a: Record<string, unknown>): string | null {
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
 
+/** The recipient name the channel put on its ship-to address, when it sent one. */
+function shipToNameOf(a: Record<string, unknown>): string | null {
+  const name = first(a, ['fullName', 'name', 'Name'])
+  if (name) return name
+  const parts = [text(a.first_name), text(a.last_name)].filter((p): p is string => !!p)
+  return parts.length ? parts.join(' ') : null
+}
+
 /** True when the order has an operator override (a non-empty JSON object). */
 export function hasShipToOverride(order: ShipToSource): boolean {
   const o = asRecord(order.shippingAddressOverride)
@@ -88,7 +98,7 @@ export function shipToOf(order: ShipToSource): ShipTo {
   const edited = hasShipToOverride(order)
   const a = (edited ? asRecord(order.shippingAddressOverride) : asRecord(order.shippingAddress)) ?? {}
   return {
-    name: (edited ? text(a.name) : null) ?? text(order.customerName),
+    name: (edited ? text(a.name) : shipToNameOf(a)) ?? text(order.customerName),
     company: first(a, ['company', 'Company', 'companyName']),
     line1: first(a, ['addressLine1', 'AddressLine1', 'address1', 'street', 'line1']),
     line2: first(a, ['addressLine2', 'AddressLine2', 'address2', 'street2', 'line2']),

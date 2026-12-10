@@ -59,3 +59,22 @@ export function shouldPreserveTerminalStatus(
 }
 
 export const __test = { TERMINAL_ORDER_STATUSES }
+
+const PRE_SHIPMENT_STATUSES = new Set(['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED'])
+const UNSHIPPED_STATUSES = new Set(['PENDING', 'PROCESSING'])
+
+/**
+ * Stale-read guard for a shipped order (the Amazon FBM rule, amazon-orders.service.ts, for the other channels):
+ * Nexus sets SHIPPED / PARTIALLY_SHIPPED when a parcel leaves, and the channel may still read "not shipped" until it
+ * processed the tracking. True when the read would walk the order back — the caller keeps the stored status:
+ *   - SHIPPED never goes back to PENDING, PROCESSING or PARTIALLY_SHIPPED;
+ *   - PARTIALLY_SHIPPED never goes back to PENDING or PROCESSING ("nothing shipped").
+ */
+export function shouldPreserveShippedStatus(
+  existingStatus: string | null | undefined,
+  newStatus: string,
+): boolean {
+  if (existingStatus === 'SHIPPED') return PRE_SHIPMENT_STATUSES.has(newStatus)
+  if (existingStatus === 'PARTIALLY_SHIPPED') return UNSHIPPED_STATUSES.has(newStatus)
+  return false
+}

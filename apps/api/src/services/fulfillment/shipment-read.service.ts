@@ -139,6 +139,7 @@ export async function pendingOrdersQueue(q: any) {
         customerName: true,
         customerEmail: true,
         shippingAddress: true,
+        shippingAddressOverride: true,
         purchaseDate: true,
         shipByDate: true,
         earliestShipDate: true,
@@ -167,10 +168,12 @@ export async function pendingOrdersQueue(q: any) {
     if (t < t7d.getTime()) return 'THIS_WEEK'
     return 'LATER'
   }
-  const decorated = items.map((o) => {
+  const decorated = items.map(({ shippingAddressOverride, ...o }) => {
     const totalQuantity = o.items.reduce((n, it) => n + it.quantity, 0)
     return {
       ...o,
+      // The effective ship-to country (the Nexus override, else the channel's, in any spelling).
+      shipToCountry: shipToCountryOf({ shippingAddress: o.shippingAddress, shippingAddressOverride }),
       totalPrice: Number(o.totalPrice),
       items: o.items.map((it) => ({ ...it, price: Number(it.price) })),
       itemCount: o.items.length,
@@ -311,6 +314,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
         customerName: true,
         customerEmail: true,
         shippingAddress: true,
+        shippingAddressOverride: true,
         purchaseDate: true,
         shipByDate: true,
         earliestShipDate: true,
@@ -347,10 +351,12 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const decorated = items.map((o: any) => {
     const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)
     const r = readiness.get(o.id) ?? unknownReadiness
-    const { shipments, shipSnoozedUntil, shipSnoozedBy, ...rest } = o
+    const { shipments, shipSnoozedUntil, shipSnoozedBy, shippingAddressOverride, ...rest } = o
     const snoozedNow = shipSnoozedUntil != null && shipSnoozedUntil.getTime() > now.getTime()
     return {
       ...rest,
+      // The effective ship-to country (the Nexus override, else the channel's, in any spelling).
+      shipToCountry: shipToCountryOf({ shippingAddress: o.shippingAddress, shippingAddressOverride }),
       totalPrice: Number(o.totalPrice),
       items: o.items.map((it: any) => ({ ...it, price: Number(it.price) })),
       itemCount: o.items.length,

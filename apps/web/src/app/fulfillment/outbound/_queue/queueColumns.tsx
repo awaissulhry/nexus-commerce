@@ -10,7 +10,7 @@ import { memo, type RefObject } from 'react'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import {
-  channelWords, countryOf, dateTimeWords, itemsWords, moneyWords, shipByWords, stockWords, urgencyOfRow, type QueueOrder,
+  channelWords, dateTimeWords, itemsWords, moneyWords, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type QueueOrder,
 } from './queueModel'
 
 export interface RowVerbs {
@@ -89,7 +89,7 @@ export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>
   return [
     { colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: OrderCell, minWidth: 190, flex: 1.2, sortable: false, lockPosition: 'left' },
     { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 180, flex: 1.2, sortable: false },
-    { colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? countryOf(p.data.shippingAddress) || '—' : ''), minWidth: 90, width: 100, sortable: false },
+    { colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 90, width: 100, sortable: false },
     { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 150, flex: 0.9, sortable: false },
     { colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: StockCell, minWidth: 170, flex: 1, sortable: false },
     {

@@ -45,6 +45,14 @@ export class ParcelLinesError extends Error {
   }
 }
 
+/**
+ * The Tracking to channels row's words for a part parcel whose item has no channel line id (Owner wording, 2026-12-10):
+ * what is wrong, and what the operator can do. Nothing was sent.
+ */
+export function noChannelLineIdSentence(channel: 'Amazon' | 'eBay' | 'Shopify'): string {
+  return `This parcel's item has no ${channel} line id, so ${channel} cannot be told which item shipped. Ship the rest, or mark it sent on ${channel} by hand.`
+}
+
 /** A string id from a channel metadata blob, else null. */
 export function metaId(meta: unknown, ...keys: string[]): string | null {
   if (!meta || typeof meta !== 'object') return null

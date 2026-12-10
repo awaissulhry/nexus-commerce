@@ -95,19 +95,19 @@ const log = { warn: () => {}, error: () => {}, info: () => {} } as any
 
 describe('T11 — one paid label per shipment', () => {
   let n = 0
-  const order = async (channel = 'EBAY') => inside(async () => {
+  const order = async (channel = 'EBAY', shippingAddress: Record<string, unknown> = ADDRESS) => inside(async () => {
     const key = `t11-${++n}`
     return (await database.client.order.create({
       data: {
         id: `test-order-${key}`, channel, channelOrderId: `TEST-${key}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR',
-        totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: ADDRESS, purchaseDate: new Date('2026-04-01T10:00:00Z'),
+        totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress, purchaseDate: new Date('2026-04-01T10:00:00Z'),
         ...(channel === 'AMAZON' ? { fulfillmentMethod: 'FBM' } : {}),
         items: { create: [{ id: `test-item-${key}`, sku: `TEST-SKU-${key}`, quantity: 1, price: '20.00' }] },
       } as never,
     })).id
   })
-  const shipment = async (carrierCode = 'SENDCLOUD', data: Record<string, unknown> = {}) => {
-    const orderId = await order(carrierCode === 'AMAZON_BUY_SHIPPING' ? 'AMAZON' : 'EBAY')
+  const shipment = async (carrierCode = 'SENDCLOUD', data: Record<string, unknown> = {}, on: { channel?: string; address?: Record<string, unknown> } = {}) => {
+    const orderId = await order(on.channel ?? (carrierCode === 'AMAZON_BUY_SHIPPING' ? 'AMAZON' : 'EBAY'), on.address)
     return inside(() => database.client.shipment.create({ data: { orderId, warehouseId: 'test-wh', carrierCode, status: 'PACKED', weightGrams: 900, ...data } as never }))
   }
   const read = (id: string) => inside(() => database.client.shipment.findUnique({ where: { id } })) as Promise<any>
@@ -239,5 +239,53 @@ describe('T11 — one paid label per shipment', () => {
     expect((await read(lost.id)).labelAttemptId).toBeNull()
     expect(carrier.notices).toHaveLength(1)
     expect(carrier.notices[0]).toMatchObject({ type: 'label-purchase-unverified', severity: 'warn' })
+  })
+
+  describe('an Amazon order has no street in Nexus (no buyer PII is fetched)', () => {
+    // What Amazon Orders v0 sends without a Restricted Data Token: no street, no name.
+    const AMAZON_NO_PII = { City: 'Testville', PostalCode: '00100', StateOrRegion: 'RM', CountryCode: 'IT' }
+    const amazon = { channel: 'AMAZON', address: AMAZON_NO_PII }
+
+    it('Buy Shipping is not refused for the missing street: Amazon fills the ship-to itself', async () => {
+      const s = await shipment('AMAZON_BUY_SHIPPING', {}, amazon)
+      const answer = await print(s.id)
+      expect(answer.status).toBe(200)
+      expect(carrier.buys).toHaveLength(1)
+      expect(await read(s.id)).toMatchObject({ status: 'LABEL_PRINTED', carrierShipmentId: 'TEST-AMZ-SHIP-7' })
+    })
+
+    it('MANUAL is not refused for the missing street (no label is bought)', async () => {
+      const s = await shipment('MANUAL', {}, amazon)
+      const answer = await print(s.id)
+      expect(answer.status).toBe(200)
+      expect(await read(s.id)).toMatchObject({ status: 'LABEL_PRINTED' })
+    })
+
+    it('Sendcloud is refused in plain words; no carrier call', async () => {
+      const s = await shipment('SENDCLOUD', {}, amazon)
+      const answer = await print(s.id)
+      expect(answer.status).toBe(400)
+      expect(answer.body).toMatchObject({
+        code: 'AMAZON_NO_STREET',
+        error: 'This Amazon order has no street in Nexus yet. Use Amazon Buy Shipping, or wait until Amazon approves the address access.',
+      })
+      expect(carrier.parcels).toHaveLength(0)
+      expect(await read(s.id)).toMatchObject({ status: 'PACKED', labelAttemptId: null })
+    })
+
+    it('the country still counts on Buy Shipping: none at all is refused (ADDRESS_INVALID)', async () => {
+      const s = await shipment('AMAZON_BUY_SHIPPING', {}, { channel: 'AMAZON', address: { City: 'Testville', PostalCode: '00100' } })
+      const answer = await print(s.id)
+      expect(answer.status).toBe(400)
+      expect(answer.body).toMatchObject({ code: 'ADDRESS_INVALID' })
+      expect(carrier.buys).toHaveLength(0)
+    })
+
+    it('another channel keeps the full check on MANUAL: no street is refused (ADDRESS_INVALID)', async () => {
+      const s = await shipment('MANUAL', {}, { channel: 'EBAY', address: { city: 'Testville', postalCode: '00100', countryCode: 'IT' } })
+      const answer = await print(s.id)
+      expect(answer.status).toBe(400)
+      expect(answer.body).toMatchObject({ code: 'ADDRESS_INVALID' })
+    })
   })
 })

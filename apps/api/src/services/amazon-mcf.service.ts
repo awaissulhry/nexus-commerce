@@ -43,6 +43,7 @@ import {
 } from './stock-level.service.js'
 import { InsufficientStockError } from './stock-movement.service.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
+import { shipToOf } from './orders/ship-to.js'
 import { amazonAccountIdFor, amazonMarketCode, amazonSkusInMarket, type AmazonSkuInMarket } from './listings/reported-sku.js'
 
 // Minimal slice of the SP-API client the MCF adapter needs — keeps the adapter
@@ -230,23 +231,23 @@ export async function createMCFShipment(
   const sellerFulfillmentOrderId = `MCF-${orderId.slice(-12)}-${Date.now().toString(36)}`
   const shippingSpeed = args.shippingSpeed ?? 'Standard'
 
-  // Address from Order.shippingAddress (JSON). Defensive fallback —
-  // missing fields throw before we burn an SP-API call.
-  const addr = (order.shippingAddress as Record<string, unknown> | null) ?? {}
+  // The ship-to (the Nexus override, else the channel address in any channel's spelling — orders/ship-to.ts).
+  // Missing fields throw before we burn an SP-API call; a country with no ISO-2 code is refused, never guessed.
+  const shipTo = shipToOf(order)
   const destination = {
-    name: String(addr.name ?? order.customerName),
-    addressLine1: String(addr.addressLine1 ?? addr.street ?? ''),
-    addressLine2: addr.addressLine2 ? String(addr.addressLine2) : undefined,
-    city: String(addr.city ?? ''),
-    stateOrRegion: addr.stateOrRegion ? String(addr.stateOrRegion) : (addr.state ? String(addr.state) : undefined),
-    postalCode: String(addr.postalCode ?? addr.zip ?? ''),
-    countryCode: String(addr.countryCode ?? addr.country ?? 'IT').slice(0, 2).toUpperCase(),
-    phone: addr.phone ? String(addr.phone) : undefined,
+    name: shipTo.name ?? '',
+    addressLine1: shipTo.line1 ?? '',
+    addressLine2: shipTo.line2 ?? undefined,
+    city: shipTo.city ?? '',
+    stateOrRegion: shipTo.state ?? undefined,
+    postalCode: shipTo.postalCode ?? '',
+    countryCode: shipTo.countryCode ?? '',
+    phone: shipTo.phone ?? undefined,
     email: order.customerEmail || undefined,
   }
-  if (!destination.addressLine1 || !destination.city || !destination.postalCode) {
+  if (!destination.addressLine1 || !destination.city || !destination.postalCode || !destination.countryCode) {
     await releaseOwnHolds(reservations, 'amazon-mcf:create-rollback', 'invalid address')
-    throw new Error('createMCFShipment: shipping address missing required fields (line1/city/postalCode)')
+    throw new Error('createMCFShipment: shipping address missing required fields (line1/city/postalCode/countryCode)')
   }
 
   let amazonResponse: Awaited<ReturnType<MCFAdapter['createFulfillmentOrder']>>

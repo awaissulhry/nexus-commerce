@@ -57,7 +57,7 @@ import {
   EbayPushbackError,
 } from '../services/ebay-pushback/index.js'
 import { shipmentChannelCarrier } from '../services/fulfillment/tracking-carrier.js'
-import { ParcelLinesError, parcelLines } from '../services/fulfillment/parcel-lines.js'
+import { ParcelLinesError, noChannelLineIdSentence, parcelLines } from '../services/fulfillment/parcel-lines.js'
 import { resolveTrackingCarrierKey, trackingUrlFor } from '@nexus/shared/tracking-carriers'
 
 const STALENESS_MINUTES = 10
@@ -153,7 +153,7 @@ export function shopifyParcelLines(
   if (parcel.whole) return undefined
   if (parcel.unmapped > 0) throw new ParcelLinesError('Nothing was sent: a line of this parcel names no line of the Shopify order.')
   return parcel.lines.map((line) => {
-    if (!line.externalLineItemId) throw new ParcelLinesError('Nothing was sent: a line of this parcel has no Shopify line item id.')
+    if (!line.externalLineItemId) throw new ParcelLinesError(noChannelLineIdSentence('Shopify'))
     return { lineItemId: line.externalLineItemId, quantity: line.quantity }
   })
 }

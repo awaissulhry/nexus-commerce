@@ -18,11 +18,27 @@ describe('shipToOf — every channel spelling', () => {
     ['eBay', { fullName: 'Test Person', addressLine1: 'Via Test 1', addressLine2: 'Int 2', city: 'Testville', postalCode: '00100', stateOrProvince: 'RM', countryCode: 'IT', phone: '+39 000 0000' }],
     ['Etsy', { name: 'Test Person', street: 'Via Test 1', street2: 'Int 2', city: 'Testville', postalCode: '00100', state: 'RM', country: 'IT', formatted: 'x' }],
     ['Shopify', { name: 'Test Person', address1: 'Via Test 1', address2: 'Int 2', city: 'Testville', zip: '00100', province: 'Roma', province_code: 'RM', country: 'Italy', country_code: 'IT', phone: '+39 000 0000' }],
-  ])('%s', (_channel, shippingAddress) => {
+  ])('%s', (channel, shippingAddress) => {
     const shipTo = shipToOf({ customerName: 'Test Buyer', shippingAddress })
-    expect(shipTo).toMatchObject({ name: 'Test Buyer', line1: 'Via Test 1', line2: 'Int 2', city: 'Testville', postalCode: '00100', state: 'RM', countryCode: 'IT', edited: false })
+    // The recipient is the ship-to's own name; Amazon sends none without PII access, so customerName stays.
+    expect(shipTo).toMatchObject({ name: channel === 'Amazon' ? 'Test Buyer' : 'Test Person', line1: 'Via Test 1', line2: 'Int 2', city: 'Testville', postalCode: '00100', state: 'RM', countryCode: 'IT', edited: false })
     // The label's address check passes on every channel's spelling (Shopify used to fail: address1 / zip / country name).
     expect(validateAddress(extractAddressFromOrder({ customerName: 'Test Buyer', customerEmail: null, shippingAddress })).valid).toBe(true)
+  })
+
+  it('the label names the ship-to recipient, not customerName (eBay username, Shopify payer or e-mail)', () => {
+    // eBay: customerName is the buyer's username; the ship-to's fullName is the person.
+    expect(shipToOf({ customerName: 'test_user_123', shippingAddress: { fullName: 'Test Person', addressLine1: 'Via Test 1' } }).name).toBe('Test Person')
+    // Shopify gift order: customerName is the payer; shipping_address.name is the recipient.
+    expect(shipToOf({ customerName: 'Test Payer', shippingAddress: { name: 'Test Gift Receiver', address1: 'Via Test 1' } }).name).toBe('Test Gift Receiver')
+    // Shopify guest order: customerName is the e-mail; first_name + last_name when there is no name.
+    expect(shipToOf({ customerName: 'guest@example.test', shippingAddress: { first_name: 'Test', last_name: 'Guest', address1: 'Via Test 1' } }).name).toBe('Test Guest')
+    // Amazon with PII (later plan): ShippingAddress.Name.
+    expect(shipToOf({ customerName: 'Amazon customer', shippingAddress: { Name: 'Test Person', AddressLine1: 'Via Test 1' } }).name).toBe('Test Person')
+    // No ship-to name at all: customerName, as before.
+    expect(shipToOf({ customerName: 'Test Buyer', shippingAddress: { City: 'Testville' } }).name).toBe('Test Buyer')
+    // The override's name still wins over the channel's.
+    expect(shipToOf({ customerName: 'test_user_123', shippingAddress: { fullName: 'Test Person' }, shippingAddressOverride: { name: 'Test Receiver', addressLine1: 'Rue Test 9', city: 'Testcity', postalCode: '75001', countryCode: 'FR' } }).name).toBe('Test Receiver')
   })
 
   it('a full country name is not taken as a code; a missing address reads as empty', () => {

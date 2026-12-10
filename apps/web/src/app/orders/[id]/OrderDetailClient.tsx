@@ -184,7 +184,9 @@ export default function OrderDetailClient({ id }: { id: string }) {
   }
   if (!order) return <div className="p-5"><Card><div className="text-md text-rose-600 dark:text-rose-400 py-8 text-center">Order not found.</div></Card></div>
 
-  const addr = order.shippingAddress ?? {}
+  // The effective ship-to, read by the API (the Nexus override, else the channel address in any channel's spelling).
+  const shipTo = order.shipTo ?? {}
+  const shipToLine = [shipTo.line1, shipTo.city, shipTo.postalCode, shipTo.state, shipTo.countryCode].filter(Boolean).join(', ')
   const lastReview = order.reviewRequests?.[0]
   // Live audit C08: once the one request per order went out (or on eBay, where Nexus asks nobody), the button says why
   // it is held instead of offering a request that cannot go.
@@ -567,10 +569,10 @@ export default function OrderDetailClient({ id }: { id: string }) {
                 {order.customerName}
               </button>
               <div className="text-sm text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5"><Mail size={11} /> {order.customerEmail}</div>
-              {addr && (
+              {shipToLine && (
                 <div className="text-sm text-slate-600 dark:text-slate-400 mt-1.5 inline-flex items-start gap-1.5">
                   <MapPin size={11} className="mt-0.5 flex-shrink-0" />
-                  <span>{[addr.street, addr.city, addr.postalCode, addr.state, addr.country].filter(Boolean).join(', ')}</span>
+                  <span>{shipToLine}</span>
                 </div>
               )}
               <button
@@ -2247,8 +2249,8 @@ function OrderContentsTable({ order, onItemChanged }: { order: any; onItemChange
  * Data sources:
  *   • Order summary: Order.shipByDate, latestDeliveryDate, purchaseDate,
  *     fulfillmentMethod, marketplace + amazonMetadata.ShipmentServiceLevelCategory
- *   • Ship to: Order.shippingAddress JSON (name + street + city + postal
- *     + country + phone). Contact-Buyer link deep-links to Seller Central
+ *   • Ship to: the API's `shipTo` (the Nexus override, else Order.shippingAddress in any channel's spelling:
+ *     name + street + city + postal + country + phone). Contact-Buyer link deep-links to Seller Central
  *     messaging for Amazon orders.
  *   • Delivery Promise: first Shipment's carrierCode + serviceName, with
  *     fallback to Amazon's promised ShipServiceLevel when nothing has
@@ -2261,7 +2263,7 @@ const OX7_MARKETPLACE_FLAGS: Record<string, string> = {
 }
 
 function OrderSummaryTriptych({ order }: { order: any }) {
-  const addr = order.shippingAddress ?? {}
+  const shipTo = order.shipTo ?? {}
   const meta = order.amazonMetadata ?? {}
   const shipmentServiceLevel = meta.ShipmentServiceLevelCategory ?? meta.ShipServiceLevel ?? null
   const firstShipment = order.shipments?.[0] ?? null
@@ -2284,14 +2286,14 @@ function OrderSummaryTriptych({ order }: { order: any }) {
     else if (remainingHours < 24) shipByTone = 'text-amber-600 dark:text-amber-400 font-semibold'
   }
 
-  const phone: string | null = addr.phone ?? addr.Phone ?? null
-  const street: string | null = addr.AddressLine1 ?? addr.street ?? addr.address1 ?? null
-  const street2: string | null = addr.AddressLine2 ?? addr.street2 ?? addr.address2 ?? null
-  const city: string | null = addr.City ?? addr.city ?? null
-  const postal: string | null = addr.PostalCode ?? addr.postalCode ?? addr.zip ?? null
-  const state: string | null = addr.StateOrRegion ?? addr.state ?? addr.region ?? null
-  const country: string | null = addr.CountryCode ?? addr.country ?? null
-  const recipient: string | null = addr.Name ?? addr.name ?? order.customerName
+  const phone: string | null = shipTo.phone ?? null
+  const street: string | null = shipTo.line1 ?? null
+  const street2: string | null = shipTo.line2 ?? null
+  const city: string | null = shipTo.city ?? null
+  const postal: string | null = shipTo.postalCode ?? null
+  const state: string | null = shipTo.state ?? null
+  const country: string | null = shipTo.countryCode ?? null
+  const recipient: string | null = shipTo.name ?? order.customerName
 
   // Contact Buyer deep-link per channel. eBay/Shopify don't expose
   // per-order messaging URLs publicly, so we fall back to mailto for
