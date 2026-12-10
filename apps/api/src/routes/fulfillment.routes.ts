@@ -11870,6 +11870,8 @@ Return ONLY valid JSON, no prose:
           unitsQty: number
           casePack?: number | null
           urgency?: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
+          /** units sold a day; caps the container top-up (none → no top-up) */
+          dailyDemand?: number | null
         }>
       }
       if (!body.supplierId || !Array.isArray(body.items) || body.items.length === 0) {
@@ -11911,6 +11913,7 @@ Return ONLY valid JSON, no prose:
           unitCostCents: 0,
           urgency: it.urgency ?? 'LOW',
           casePack: it.casePack ?? null,
+          dailyDemand: typeof it.dailyDemand === 'number' ? it.dailyDemand : null,
         })
       }
       const fill = optimizeContainerFill({

@@ -117,6 +117,7 @@ test('optimizeContainerFill SEA_FCL_40: 50% fill → top-up suggested', () => {
       unitCostCents: 5000,
       urgency: 'CRITICAL',
       casePack: 12,
+      dailyDemand: 10,
     },
     {
       productId: 'B',
@@ -127,6 +128,7 @@ test('optimizeContainerFill SEA_FCL_40: 50% fill → top-up suggested', () => {
       unitCostCents: 3000,
       urgency: 'HIGH',
       casePack: 24,
+      dailyDemand: 10,
     },
   ]
   const r = optimizeContainerFill({ items, profile })

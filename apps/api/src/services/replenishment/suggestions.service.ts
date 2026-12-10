@@ -895,6 +895,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
         unitCostCents: s.unitCostCents ?? 0,
         urgency: s.urgency as PackItem['urgency'],
         casePack: s.casePack ?? null,
+        dailyDemand: s.velocity,
       })
       supplierItemMap.set(s.preferredSupplierId, arr)
     }

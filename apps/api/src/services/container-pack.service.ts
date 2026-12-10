@@ -45,7 +45,22 @@ export interface PackItem {
   /** rec urgency for top-up gating (HIGH / MEDIUM eligible) */
   urgency: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
   casePack: number | null
+  /**
+   * Units sold a day (the suggestion's velocity). Caps the container
+   * top-up at TOP_UP_MAX_COVER_DAYS of demand. Missing or 0 → no top-up.
+   */
+  dailyDemand?: number | null
 }
+
+/**
+ * The most days of demand a container top-up may bring a line up to
+ * (ordered units + top-up). Without this cap a small, cheap SKU filled
+ * the whole free space (e.g. +94,500 key rings that sell a few a week).
+ */
+export const TOP_UP_MAX_COVER_DAYS = (() => {
+  const n = Number(process.env.NEXUS_TOPUP_MAX_COVER_DAYS)
+  return Number.isFinite(n) && n > 0 ? n : 90
+})()
 
 export interface ContainerFillResult {
   mode: ShippingMode
@@ -222,7 +237,13 @@ export function optimizeContainerFill(args: {
       const stepUnits = it.casePack ?? 1
       const stepCbm = it.cbmPerUnit * stepUnits
       if (stepCbm <= 0 || stepCbm > cbmRemaining) continue
-      const stepsToFit = Math.floor(cbmRemaining / stepCbm)
+      // Demand cap: never top a line up past TOP_UP_MAX_COVER_DAYS of
+      // its sales, rounded DOWN to whole case packs.
+      const demand = it.dailyDemand ?? 0
+      if (!(demand > 0)) continue
+      const capUnits = Math.floor(demand * TOP_UP_MAX_COVER_DAYS) - it.unitsQty
+      const stepsByDemand = Math.floor(capUnits / stepUnits)
+      const stepsToFit = Math.min(Math.floor(cbmRemaining / stepCbm), stepsByDemand)
       if (stepsToFit < 1) continue
       const addUnits = stepUnits * stepsToFit
       // Marginal freight saved = the per-unit freight share that drops
