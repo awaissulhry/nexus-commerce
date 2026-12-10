@@ -26,6 +26,28 @@ export function isAmazonFulfilledOrder(
   return false
 }
 
+/** The fulfilment Tag an order line shows (Stock holds, order lines): who ships the parcel. */
+export type FulfilmentTag = 'FBA' | 'MCF' | 'FBM' | 'Shopify' | 'Own warehouse'
+
+/**
+ * The fulfilment Tag of one order: FBA (Amazon ships an Amazon order) · MCF (Amazon ships another channel's order from
+ * FBA stock: method MCF or an MCF request still alive) · FBM (an Amazon order the business ships) · Shopify (a Shopify
+ * order the business ships) · Own warehouse (every other order the business ships). An Amazon order without merchant
+ * evidence is FBA, as isAmazonFulfilledOrder fails closed.
+ */
+export function fulfilmentTag(
+  order: { channel: string; fulfillmentMethod: string | null | undefined },
+  hasActiveMcf = false,
+): FulfilmentTag {
+  const method = String(order.fulfillmentMethod ?? '').trim().toUpperCase()
+  const channel = String(order.channel).toUpperCase()
+  if (method === 'FBA' || method === 'AFN' || method.startsWith('AMAZON')) return 'FBA'
+  if (method === 'MCF' || hasActiveMcf) return 'MCF'
+  if (channel === 'AMAZON') return MERCHANT_FULFILLED.has(method) ? 'FBM' : 'FBA'
+  if (channel === 'SHOPIFY') return 'Shopify'
+  return 'Own warehouse'
+}
+
 export const AMAZON_FULFILLED_CODE = 'AMAZON_FULFILLED' as const
 export const AMAZON_FULFILLED_REASON =
   'Amazon ships this order (FBA or Multi-Channel Fulfilment): Nexus creates no shipment and buys no label for it.'

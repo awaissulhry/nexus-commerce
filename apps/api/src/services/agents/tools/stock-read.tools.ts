@@ -399,7 +399,8 @@ const stockReservations: AgentTool = {
   description:
     'Stock held for orders and by hand, newest first: quantity, reason (PENDING_ORDER, OPEN_ORDER, MANUAL_HOLD, '
     + 'PROMOTION, CART_HOLD), status (active, expired, consumed, released), the order, the location and product, and '
-    + 'the stock level it holds from. One product\'s active holds are also in stock-levels.',
+    + 'the stock level it holds from. One product\'s active holds are also in stock-levels. '
+    + 'Each hold names its variant; an order hold carries the order line (channel, market, order number, fulfilment FBA, MCF, FBM, Shopify or Own warehouse), else order is null.',
   async handler(args) {
     const status = (args.status as string | undefined) ?? 'active'
     const limit = pageSize(args.limit as number | undefined)
@@ -419,6 +420,8 @@ const stockReservations: AgentTool = {
           expiresAt: iso(r.expiresAt),
           location: locationView(r.location),
           product: r.product ? { productId: r.product.id, sku: r.product.sku, name: r.product.name } : null,
+          variant: r.variant,
+          order: r.order,
           stockLevel: r.stockLevel,
         })),
         ...(out.count === limit ? { note: `The newest ${limit}; raise limit (max ${MAX_PAGE_SIZE}) or narrow by status for more.` } : {}),

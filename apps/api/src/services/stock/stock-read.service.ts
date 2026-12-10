@@ -24,6 +24,10 @@ import { stockBuckets } from '../stock-summary.js'
 import { caseSizesOf, sealedByLevel } from './stock-cases.service.js'
 import { inTransitForRows, inTransitLinesFor } from './stock-transfer.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
+import { channelLabel } from '@nexus/shared/channel-label'
+import { variationBag } from '../pim/shared-variation-values.js'
+import { variationLabel } from '../pim/publication-history/studio.js'
+import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
 
 /** A query number: the fallback when absent or not a number (as the stock routes read them). */
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -621,40 +625,55 @@ export async function listStockReservations(q: Record<string, any>) {
     where.releasedAt = { not: null }
   }
 
-  const [rows, productMap] = await Promise.all([
-    prisma.stockReservation.findMany({
-      where,
-      orderBy: [{ consumedAt: 'desc' }, { releasedAt: 'desc' }, { createdAt: 'desc' }],
-      take: limit,
-      include: {
-        stockLevel: {
-          select: {
-            productId: true,
-            quantity: true,
-            reserved: true,
-            available: true,
-            location: { select: { id: true, code: true, name: true, type: true } },
-          },
+  const rows = await prisma.stockReservation.findMany({
+    where,
+    orderBy: [{ consumedAt: 'desc' }, { releasedAt: 'desc' }, { createdAt: 'desc' }],
+    take: limit,
+    include: {
+      stockLevel: {
+        select: {
+          productId: true,
+          quantity: true,
+          reserved: true,
+          available: true,
+          location: { select: { id: true, code: true, name: true, type: true } },
         },
       },
-    }),
-    // Product join is separate because StockReservation has no
-    // direct relation to Product — it goes via StockLevel. Doing a
-    // batched findMany keeps the per-row work cheap.
-    Promise.resolve(null),
-  ])
+    },
+  })
 
+  // Product, order and MCF joins are separate batched reads: StockReservation has no relation to Product (it goes via
+  // StockLevel) nor to Order (`orderId` is a plain column). The order select names only what the line shows — never a
+  // buyer field; a pool hold (orderId null, consumerOrderRef) is never resolved: the borrower's order is not ours.
   const productIds = Array.from(new Set(rows.map((r) => r.stockLevel.productId)))
-  const products = productIds.length === 0
-    ? []
-    : await prisma.product.findMany({
-        where: { id: { in: productIds } },
-        select: {
-          id: true, sku: true, name: true, amazonAsin: true,
-          images: { select: { url: true }, take: 1 },
-        },
-      })
+  const orderIds = Array.from(new Set(rows.map((r) => r.orderId).filter((id): id is string => !!id)))
+  const [products, orders, activeMcf] = await Promise.all([
+    unlessNone(productIds, () => prisma.product.findMany({
+      where: { id: { in: productIds } },
+      select: {
+        id: true, sku: true, name: true, amazonAsin: true,
+        parentId: true, categoryAttributes: true, variantAttributes: true,
+        images: { select: { url: true }, take: 1 },
+      },
+    })),
+    unlessNone(orderIds, () => prisma.order.findMany({
+      where: { id: { in: orderIds } },
+      select: { id: true, channel: true, marketplace: true, channelOrderId: true, fulfillmentMethod: true, shopifyMetadata: true },
+    })),
+    unlessNone(orderIds, () => prisma.mCFShipment.findMany({
+      where: { orderId: { in: orderIds }, status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } },
+      select: { orderId: true },
+    })),
+  ])
   const productById = new Map(products.map((p) => [p.id, p]))
+  const withActiveMcf = new Set(activeMcf.map((m) => m.orderId))
+  const orderById = new Map(orders.map((o) => [o.id, {
+    channel: o.channel,
+    channelLabel: channelLabel(o.channel),
+    marketplace: o.marketplace,
+    number: o.channel === 'SHOPIFY' ? shopifyOrderName(o.shopifyMetadata) ?? o.channelOrderId : o.channelOrderId,
+    fulfilment: fulfilmentTag(o, withActiveMcf.has(o.id)),
+  }]))
 
   const now = new Date()
   const reservations = rows.map((r) => {
@@ -689,10 +708,23 @@ export async function listStockReservations(q: Record<string, any>) {
         id: p.id, sku: p.sku, name: p.name, amazonAsin: p.amazonAsin,
         thumbnailUrl: p.images?.[0]?.url ?? null,
       } : null,
+      variant: p?.parentId ? variationLabel(variationBag(p)) : null,
+      order: (r.orderId ? orderById.get(r.orderId) : undefined) ?? null,
     }
   })
 
   return { reservations, count: reservations.length, status }
+}
+
+/** A batched read by ids, skipped (no query) when there are none. */
+function unlessNone<T>(ids: string[], read: () => Promise<T[]>): Promise<T[]> {
+  return ids.length === 0 ? Promise.resolve([]) : read()
+}
+
+/** The shop's order name ("#1001") from Shopify's order webhook body; only this string leaves the read. */
+function shopifyOrderName(metadata: unknown): string | null {
+  const name = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? (metadata as Record<string, unknown>).name : null
+  return typeof name === 'string' && name.trim() ? name.trim() : null
 }
 
 /** Query of GET /api/fulfillment/cycle-counts: status (or all), limit. */

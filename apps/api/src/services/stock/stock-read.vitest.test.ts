@@ -367,3 +367,75 @@ describe('Step 3 — GET /api/stock/product/:id carries the case sizes and the s
     ])
   })
 })
+
+
+// ── Holds carry the order line: variant, channel + market, the channel's order number, fulfilment Tag ─────────────
+
+describe('GET /api/stock/reservations — order holds carry the order line (variant, channel, number, fulfilment)', () => {
+  const hold = { fba: '', fbm: '', mcf: '', shopify: '', pool: '' }
+  const BUYER = { customerName: 'Paolo Buyer', customerEmail: 'paolo.buyer@example.com', customerId: 'cust-secret-42',
+    shippingAddress: { street: 'Via Segreta 7', city: 'Milano', postalCode: '20100', country: 'IT' } }
+
+  beforeAll(async () => {
+    await inside(async () => {
+      const db = database.client
+      await db.customer.create({ data: { id: 'cust-secret-42', email: 'paolo.buyer@example.com' } })
+      const parent = (await db.product.create({ data: { sku: 'TEST-SKU-OL-PARENT', name: 'OL jacket', basePrice: '9.00', isParent: true } })).id
+      // The store wins; the stale legacy Taglia key (an axis the store holds) never shows beside it. (JSONB keeps its own key
+      // order — shorter keys first — so the label reads "M · Black", as every reader of this store does.)
+      const child = (await db.product.create({ data: {
+        sku: 'TEST-SKU-OL-BLACK-M', name: 'OL jacket Black M', basePrice: '9.00', parentId: parent,
+        categoryAttributes: { variations: { Color: 'Black', Size: 'M' } }, variantAttributes: { Taglia: 'XS' },
+      } })).id
+      const level = (await db.stockLevel.create({ data: { productId: child, locationId: ids.second, quantity: 20, reserved: 0, available: 20 } })).id
+      const order = (channel: 'AMAZON' | 'EBAY' | 'SHOPIFY', channelOrderId: string, extra: Record<string, unknown> = {}) =>
+        db.order.create({ data: { channel, channelOrderId, totalPrice: '49.90', ...BUYER, ...extra } })
+      const fba = await order('AMAZON', '171-0000001-0000001', { marketplace: 'DE', fulfillmentMethod: 'FBA', ebayMetadata: { buyer: { username: 'secret-ebay-user' } } })
+      const fbm = await order('AMAZON', '171-0000002-0000002', { marketplace: 'IT', fulfillmentMethod: 'FBM' })
+      const mcf = await order('EBAY', '12-34567-89012', { marketplace: 'IT' })
+      await db.mCFShipment.create({ data: { orderId: mcf.id, amazonFulfillmentOrderId: 'TEST-MCF-OL-1', status: 'PROCESSING' } })
+      // A cancelled MCF request on the FBM order leaves the parcel to the business: still FBM.
+      await db.mCFShipment.create({ data: { orderId: fbm.id, amazonFulfillmentOrderId: 'TEST-MCF-OL-2', status: 'CANCELLED' } })
+      const shopify = await order('SHOPIFY', '5550001001', { marketplace: 'GLOBAL',
+        shopifyMetadata: { id: 5550001001, name: '#1001', email: 'paolo.buyer@example.com', customer: { first_name: 'Paolo' } } })
+      const expiresAt = new Date(Date.now() + 86_400_000)
+      const reserve = (orderId: string | null, extra: Record<string, unknown> = {}) =>
+        db.stockReservation.create({ data: { stockLevelId: level, quantity: 1, reason: 'PENDING_ORDER', orderId, expiresAt, ...extra } })
+      hold.fba = (await reserve(fba.id)).id
+      hold.fbm = (await reserve(fbm.id)).id
+      hold.mcf = (await reserve(mcf.id)).id
+      hold.shopify = (await reserve(shopify.id)).id
+      hold.pool = (await reserve(null, { consumerWorkspaceId: 'borrower-ws', consumerOrderRef: 'borrower-order-1' })).id
+    })
+  })
+
+  it('each order hold names its variant and order line; a pool hold has order null; no buyer data in the answer', async () => {
+    const { status, body } = await get('/api/stock/reservations?status=active&limit=200')
+    expect(status).toBe(200)
+    const byId = new Map(body.reservations.map((r: Json) => [r.id, r]))
+    const row = (id: string) => byId.get(id) as Json
+    expect(row(hold.fba)).toMatchObject({ variant: 'M · Black', order: { channel: 'AMAZON', channelLabel: 'Amazon', marketplace: 'DE', number: '171-0000001-0000001', fulfilment: 'FBA' } })
+    expect(row(hold.fbm).order).toEqual({ channel: 'AMAZON', channelLabel: 'Amazon', marketplace: 'IT', number: '171-0000002-0000002', fulfilment: 'FBM' })
+    expect(row(hold.mcf).order).toEqual({ channel: 'EBAY', channelLabel: 'eBay', marketplace: 'IT', number: '12-34567-89012', fulfilment: 'MCF' })
+    expect(row(hold.shopify).order).toEqual({ channel: 'SHOPIFY', channelLabel: 'Shopify', marketplace: 'GLOBAL', number: '#1001', fulfilment: 'Shopify' })
+    expect(row(hold.pool)).toMatchObject({ orderId: null, variant: 'M · Black', order: null })
+    // The older hold (single product, no order) keeps its shape: no variant, no order.
+    expect(row(ids.reservation)).toMatchObject({ variant: null, order: null })
+    const text = JSON.stringify(body)
+    expect(text).not.toMatch(/customerName|customerEmail|customerId|shippingAddress|shopifyMetadata|ebayMetadata/)
+    expect(text).not.toMatch(/Paolo|paolo\.buyer|cust-secret-42|Via Segreta|secret-ebay-user|borrower-order-1|XS/)
+  })
+
+  it('stock-reservations (Claude) passes variant and order through, with no buyer data', async () => {
+    const claude = {
+      kind: 'user' as const, userId: 'u-ol', label: 'OL test', via: 'claude' as const, workspace: business,
+      permissions: { isOwner: false, permissions: new Set<string>(Object.values(FEATURES)) },
+    }
+    const { callTool } = await import('../agents/call-tool.js')
+    const out: Json = (await inside(() => callTool(claude, 'stock-reservations', { limit: 100 }))).visible
+    const shopify = out.data.reservations.find((r: Json) => r.id === hold.shopify)
+    expect(shopify).toMatchObject({ variant: 'M · Black', order: { number: '#1001', fulfilment: 'Shopify', marketplace: 'GLOBAL' } })
+    expect(out.data.reservations.find((r: Json) => r.id === hold.pool).order).toBeNull()
+    expect(JSON.stringify(out)).not.toMatch(/customerName|customerEmail|shippingAddress|Paolo|paolo\.buyer|Via Segreta/)
+  })
+})
