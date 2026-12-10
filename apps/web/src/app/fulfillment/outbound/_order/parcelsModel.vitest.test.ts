@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  boughtWords, chosenRateIndex, labelBody, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody, sizeWords, splitWords,
+  boughtWords, chosenRateIndex, labelBody, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody, sizeWords, splitWords,
   uploadWords, voidedWords, voidWords, weightWords, SPLIT_NO_LINES, SPLIT_ONE_UNIT, type ParcelShipment, type Rate,
 } from './parcelsModel'
 import { refusalBanner, unknownOutcome } from './refusals'
@@ -177,6 +177,9 @@ describe('not sure answers never say failed', () => {
     // The key layer: the same keyed step still runs, or its key already ran another attempt → not known.
     expect(unknownOutcome(409, { error: 'The same request is still running. Wait for its result before sending it again.' })).toBe(true)
     expect(unknownOutcome(422, { error: 'This Idempotency-Key was already used for a different request.' })).toBe(true)
+    // The carrier did not answer: coded, still not known (lead RE-REVIEW A1).
+    expect(unknownOutcome(502, { code: 'LABEL_STATE_UNKNOWN' })).toBe(true)
+    expect(unknownOutcome(502, { code: 'VOID_STATE_UNKNOWN' })).toBe(true)
   })
   it('buyAnswer: bought (the server\'s service and price, not the screen\'s) · not sure · refused', () => {
     const bought = { status: 'LABEL_PRINTED', serviceName: 'BRT Express Plus', costCents: 640, currencyCode: 'EUR', trackingNumber: 'BRT123' }
@@ -206,6 +209,14 @@ describe('lead FIX ov2/order-parcels: the picked rate, the guard answers, words 
   it('the buy body names the rate the person saw: source, service, carrier, price in cents', () => {
     expect(labelBody(RATES[0])).toEqual({ source: 'AMAZON_BUY_SHIPPING', serviceName: 'BRT Express', carrier: 'BRT', priceCents: 590, currencyCode: 'EUR' })
     expect(labelBody({ ...RATES[1], priceEur: 6.2000001 }).priceCents).toBe(620)
+    expect(labelBody({ ...RATES[1], currencyCode: 'GBP' }).currencyCode).toBe('GBP')
+    expect(rateCards([{ ...RATES[1], currencyCode: 'GBP' }], 0, { index: 0, named: false })[0].price).toBe('£6.20')
+  })
+  it('a keyed step names the parcel\'s state: a new label (new version) never replays an old answer', () => {
+    expect(parcelStamp({ version: 3, status: 'LABEL_PRINTED' })).toBe('v3')
+    expect(parcelStamp({ version: 4, status: 'LABEL_PRINTED' })).not.toBe(parcelStamp({ version: 3, status: 'LABEL_PRINTED' }))
+    expect(parcelStamp({ status: 'LABEL_PRINTED', labelPrintedAt: 't1', carrierShipmentId: 'a' }))
+      .not.toBe(parcelStamp({ status: 'LABEL_PRINTED', labelPrintedAt: 't2', carrierShipmentId: 'b' }))
   })
   it('bought and voided words come from the answer', () => {
     expect(boughtWords({ serviceName: 'GLS', costCents: 620, currencyCode: 'EUR', trackingNumber: 'T1' }, 3))

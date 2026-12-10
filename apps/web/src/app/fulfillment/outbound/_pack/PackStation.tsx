@@ -24,11 +24,12 @@ import { GridToolbar } from '@/design-system/patterns'
 import { Button, InfoTip, Input, SegmentedControl, Skeleton, Tag, Textarea } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../_shell/OutboundShell'
-import { readRefusal } from '../_lib/shipmentAnswer'
+import { readRefusal, refusalWords, type ShipmentRefusalBody } from '../_lib/shipmentAnswer'
 import {
   afterPackHref, applyScan, canSplit, clampMove, lineState, measureText, moneyWords, packBody, packHeldReason, scanNotice,
   shipmentSubtitle, splitPlan, statusBlock, unitsLeft, weightCheck,
@@ -157,11 +158,11 @@ function Station({ shipmentId }: { shipmentId: string }) {
     setSplitting(true)
     setRefusal(null)
     try {
-      const res = await fetch(`${getBackendUrl()}/api/fulfillment/shipments/${shipment.id}/split`, {
+      // One key per Split intent (COMMAND_SCOPES): a resend after a lost answer replays, never makes a second parcel.
+      const { response: res, body: out } = await sendCommand<{ created?: { id?: string } } & ShipmentRefusalBody>(commandKeyFor(`split:${shipment.id}`), `${getBackendUrl()}/api/fulfillment/shipments/${shipment.id}/split`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: split.items }),
       })
-      if (!res.ok) { setRefusal(await readRefusal(res, 'split it')); return }
-      const out = await res.json().catch(() => null) as { created?: { id?: string } } | null
+      if (!res.ok) { setRefusal(refusalWords(res.status, out, 'split it')); return }
       toast(t('pack.split.toast.created'), 'success')
       emitInvalidation({ type: 'shipment.created', id: out?.created?.id })
       // The lines changed: the scans start again on what stays in this box.

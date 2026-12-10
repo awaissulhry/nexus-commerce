@@ -252,7 +252,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   const primary = state?.primary
   const buyParcel = primary?.kind === 'buy' ? (data as ParcelOrder | null)?.shipments.find((s) => s.id === primary.shipmentId) ?? null : null
   const buyRate = buyParcel ? parcelsCtl.chosen(buyParcel) : null
-  const buyPrice = buyRate ? { value: buyRate.rate.priceEur, currency: 'EUR' } : null
+  const buyPrice = buyRate ? { value: buyRate.rate.priceEur, currency: buyRate.rate.currencyCode ?? 'EUR' } : null
   const buyRead = buyParcel ? parcelsCtl.rates[buyParcel.id] : undefined
   const buyHeld = buyRead?.state === 'failed' ? `No rate: ${buyRead.why}`
     : buyRead?.state === 'read' && !buyRead.rates.length ? 'No rate for this parcel: open Parcels to see why'

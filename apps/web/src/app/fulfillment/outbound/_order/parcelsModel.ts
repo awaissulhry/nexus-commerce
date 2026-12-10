@@ -33,6 +33,8 @@ export interface ParcelShipment extends OrderShipment {
   trackingPushedAt?: string | null
   trackingPushError?: string | null
   splitFromShipmentId?: string | null
+  /** The row's version (every state move bumps it): part of a keyed step's intent, so a new label never replays an old answer. */
+  version?: number | null
   pickedByName?: string | null
   packedByName?: string | null
   warehouse?: { code: string; name: string } | null
@@ -58,6 +60,8 @@ export interface Rate {
   serviceName: string
   serviceCode: string
   priceEur: number
+  /** The price's currency (B adds it to the rates read); missing → EUR, as the rates read sends today. */
+  currencyCode?: string
 }
 
 /** The rates read of one parcel: still reading, read (maybe none), or it failed. */
@@ -162,6 +166,7 @@ export interface ParcelView {
   /** The rate the card shows and the Buy button pays: the picked one, else the parcel's own, else the cheapest. */
   rateIndex: number | null
   buyPrice: number | null
+  buyCurrency: string
   /** Split: shown for a parcel before its label; `splitHeld` holds it with the reason. */
   canSplit: boolean
   splitHeld: string | null
@@ -199,7 +204,12 @@ export function pickedIndex(rates: readonly Rate[], picked: string | null | unde
 
 /** POST /shipments/:id/print-label body: the server re-quotes, buys this rate at most at this price, or refuses (409). */
 export function labelBody(r: Rate) {
-  return { source: r.source, serviceName: r.serviceName, carrier: r.carrier, priceCents: Math.round(r.priceEur * 100), currencyCode: 'EUR' }
+  return { source: r.source, serviceName: r.serviceName, carrier: r.carrier, priceCents: Math.round(r.priceEur * 100), currencyCode: r.currencyCode ?? 'EUR' }
+}
+
+/** A parcel's state in a keyed step's intent name: version, else the label's own marks. */
+export function parcelStamp(p: Pick<ParcelShipment, 'version' | 'labelPrintedAt' | 'carrierShipmentId' | 'status'>): string {
+  return p.version != null ? `v${p.version}` : `${p.status}:${p.labelPrintedAt ?? ''}:${p.carrierShipmentId ?? ''}`
 }
 
 export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] }, { p, n }: NumberedParcel, ctx: ParcelContext): ParcelView {
@@ -240,7 +250,7 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
   const costHint = bought
     ? (p.carrierCode === 'AMAZON_BUY_SHIPPING' ? 'Label price from Amazon' : p.carrierCode === 'SENDCLOUD' ? 'Label price from Sendcloud' : 'Label price')
     : label ? (rate ? 'Price of the chosen rate; paid when you buy' : 'Compare rates to see the price') : 'No label bought'
-  const cost = bought ? moneyWords(p.costCents! / 100, p.currencyCode) : rate ? moneyWords(rate.priceEur, 'EUR') : '—'
+  const cost = bought ? moneyWords(p.costCents! / 100, p.currencyCode) : rate ? moneyWords(rate.priceEur, rate.currencyCode ?? 'EUR') : '—'
 
   const labelled = shippable(p) && !track
   return {
@@ -264,6 +274,7 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
     canRate: label && !held,
     rateIndex,
     buyPrice: rate ? rate.priceEur : null,
+    buyCurrency: rate?.currencyCode ?? 'EUR',
     canSplit: (label || track) && !held,
     splitHeld: !p.items?.length ? SPLIT_NO_LINES : units <= 1 ? SPLIT_ONE_UNIT : null,
     needsTracking: track,
@@ -288,7 +299,7 @@ export function rateCards(rates: readonly Rate[], chosen: number, own: { index: 
     if (i === 0) badges.push({ tone: 'success', word: 'Cheapest' })
     if (own.named && i === own.index) badges.push({ tone: 'info', word: 'On the parcel' })
     return { key: rateKey(r), service: r.serviceName, via: `${SOURCE_WORD[r.source] ?? r.source} · ${r.carrier}`,
-      price: moneyWords(r.priceEur, 'EUR'), badges, checked: i === chosen, aria: `${r.serviceName}, ${moneyWords(r.priceEur, 'EUR')}` }
+      price: moneyWords(r.priceEur, r.currencyCode ?? 'EUR'), badges, checked: i === chosen, aria: `${r.serviceName}, ${moneyWords(r.priceEur, r.currencyCode ?? 'EUR')}` }
   })
 }
 

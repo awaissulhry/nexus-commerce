@@ -71,6 +71,8 @@ const money = (cents: number, currency = 'EUR') => new Intl.NumberFormat('en-GB'
 
 export function unknownOutcome(status: number | null, body: RefusalBody | null): boolean {
   if (status == null) return true
+  // The carrier did not answer the buy or the void: coded, but the outcome is still not known (lead RE-REVIEW A1).
+  if (body?.code === 'LABEL_STATE_UNKNOWN' || body?.code === 'VOID_STATE_UNKNOWN') return true
   // The key layer: the same keyed step is still running (409), or its key already ran another attempt (422).
   if (commandConflict(status, body)) return true
   if (body?.code) return false
