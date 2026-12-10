@@ -44,6 +44,7 @@ import {
 import { InsufficientStockError } from './stock-movement.service.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 import { shipToOf } from './orders/ship-to.js'
+import { ORDER_FLAG_SELECT, rowDisplay, type OrderFlags } from './fulfillment/row-display.js'
 import { amazonAccountIdFor, amazonMarketCode, amazonSkusInMarket, type AmazonSkuInMarket } from './listings/reported-sku.js'
 
 // Minimal slice of the SP-API client the MCF adapter needs — keeps the adapter
@@ -537,6 +538,10 @@ export async function listMCFShipments(opts: {
   requestedAt: Date
   lastSyncedAt: Date | null
   lastError: string | null
+  /** Outbound v2 — the order as the MCF screen shows it, with its tags. */
+  order: { id: string; channel: string; marketplace: string | null; channelOrderId: string; customerName: string } & OrderFlags
+  /** Outbound v2 — the order's lines: title · variant · photo. */
+  items: Array<{ sku: string; quantity: number; title: string | null; variant: string | null; thumbnailUrl: string | null }>
 }>> {
   const limit = Math.min(500, Math.max(1, opts.limit ?? 100))
   const where: any = {}
@@ -552,9 +557,16 @@ export async function listMCFShipments(opts: {
     orderBy: { requestedAt: 'desc' },
     take: limit,
     include: {
-      order: { select: { channel: true, channelOrderId: true } },
+      order: {
+        select: {
+          id: true, channelOrderId: true, marketplace: true, customerName: true, ...ORDER_FLAG_SELECT,
+          items: { select: { sku: true, quantity: true, productId: true }, orderBy: { id: 'asc' } },
+        },
+      },
     },
   })
+  // Outbound v2 — 3 queries for the page (products, photos, live MCF).
+  const display = await rowDisplay({ productIds: rows.flatMap((r) => r.order.items.map((it) => it.productId)), orderIds: rows.map((r) => r.orderId) })
   return rows.map((r) => ({
     id: r.id,
     orderId: r.orderId,
@@ -569,6 +581,14 @@ export async function listMCFShipments(opts: {
     requestedAt: r.requestedAt,
     lastSyncedAt: r.lastSyncedAt,
     lastError: r.lastError,
+    order: {
+      id: r.order.id, channel: String(r.order.channel), marketplace: r.order.marketplace, channelOrderId: r.order.channelOrderId,
+      customerName: r.order.customerName, ...display.flags(r.order),
+    },
+    items: r.order.items.map((it) => {
+      const { title, variant, thumbnailUrl } = display.line(it.productId)
+      return { sku: it.sku, quantity: it.quantity, title, variant, thumbnailUrl }
+    }),
   }))
 }
 
