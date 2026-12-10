@@ -1,6 +1,7 @@
 /**
- * Outbound v2 — Tracking to channels, the desktop list (ov2/tracking-list; boards O23TrackingFailed, O24TrackingMissing,
- * O23bTrackingStates). Real clicks on the local stack. Runs on a fresh seed AND again without one (old saved state): a
+ * Outbound v2 — Tracking to channels: the desktop list (ov2/tracking-list; boards O23TrackingFailed, O24TrackingMissing,
+ * O23bTrackingStates), the upload's detail and the phone cards (ov2/tracking-detail-phone; O24bTrackingDetail,
+ * O23TrackingFailedPhone). Real clicks on the local stack. Runs on a fresh seed AND again without one (old saved state): a
  * retried or sent row has left Failed / Missing then, so those tests check the tab's empty card instead of the confirm.
  *
  *   stack.sh reseed
@@ -21,6 +22,9 @@ async function open(page: Page, query = '') {
 
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) })
 const rowBoxes = (page: Page) => page.locator('.nds-gridcard .ag-row').getByRole('checkbox')
+const detail = (page: Page) => page.getByRole('dialog', { name: /^Tracking upload · / })
+const uploadParam = (page: Page) => new URL(page.url()).searchParams.get('upload')
+const FIX_HELD = 'Coming later: a shipped parcel keeps its carrier. Settings › Carriers maps carrier names per channel.'
 
 test.describe('Tracking to channels @outbound', () => {
   test('tabs switch by click and by key; tiles and counts are the server\'s', async ({ page }) => {
@@ -49,6 +53,124 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(page).toHaveURL(/old=1/)
     await tile.click()
     await expect(tile).toHaveAttribute('aria-pressed', 'false')
+
+    // Sent today (counts.sentToday): a number, or no number while the API does not serve it; a press opens Sent.
+    const today = page.getByRole('button', { name: /^Sent today/ })
+    await expect(today).toHaveText(/^Sent today(\d+|—)$/)
+    await today.click()
+    await expect(tab(page, 'Sent')).toHaveAttribute('aria-selected', 'true')
+    await expect(today).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('the detail opens by click and by Enter; J / K move; Esc and Close give the focus back to Details', async ({ page }) => {
+    await open(page, '?tab=sent')
+    const rows = page.locator('.nds-gridcard .ag-row')
+    expect(await rows.count()).toBeGreaterThan(1)
+    const first = rows.first().getByRole('button', { name: 'Details' })
+    const firstId = await first.getAttribute('data-upload-details')
+    await first.click()
+    const dialog = detail(page)
+    await expect(dialog).toBeVisible()
+    await expect.poll(() => uploadParam(page)).toBe(firstId)
+    await expect(dialog.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
+    await expect(dialog.getByText('Channel accepted')).toBeVisible()
+    await expect(dialog.getByText('Each failed try waits longer: 5 minutes', { exact: false })).toBeVisible()
+    const total = await rows.count()
+    await expect(dialog.locator('.nds-detail-pos')).toHaveText(`1 of ${total}`)
+
+    // The tabs: Items lists the parcel; Request and answer is Coming later.
+    await dialog.getByRole('tab', { name: 'Items' }).click()
+    await expect(dialog.getByText('In this parcel')).toBeVisible()
+    await dialog.getByRole('tab', { name: /^Request and answer/ }).click()
+    await expect(dialog.getByText('no read serves it to this screen yet', { exact: false })).toBeVisible()
+    await dialog.getByRole('tab', { name: 'Overview' }).click()
+
+    // J / K walk the tab's rows (the address follows).
+    await dialog.focus()
+    await page.keyboard.press('j')
+    await expect(dialog.locator('.nds-detail-pos')).toHaveText(`2 of ${total}`)
+    const secondId = uploadParam(page)
+    expect(secondId).not.toBe(firstId)
+    await page.keyboard.press('k')
+    await expect(dialog.locator('.nds-detail-pos')).toHaveText(`1 of ${total}`)
+    await expect.poll(() => uploadParam(page)).toBe(firstId)
+    // The Next button by click.
+    await dialog.getByRole('button', { name: 'Next upload' }).click()
+    await expect.poll(() => uploadParam(page)).toBe(secondId)
+
+    // Esc closes, drops `upload` and gives the focus to the row on show's Details.
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(page).not.toHaveURL(/upload=/)
+    await expect(page.locator(`[data-upload-details="${secondId}"]`)).toBeFocused()
+
+    // Enter on a focused row opens its detail; Close gives the focus back to its Details.
+    await rows.first().locator('[col-id="carrier"]').click()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeVisible()
+    await expect.poll(() => uploadParam(page)).toBe(firstId)
+    await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+    await expect(dialog).toBeHidden()
+    await expect(page.locator(`[data-upload-details="${firstId}"]`)).toBeFocused()
+  })
+
+  test('Failed: the detail holds "Send another carrier name" and retries from the popup', async ({ page }) => {
+    await open(page)
+    const details = page.locator('.nds-gridcard .ag-row').first().getByRole('button', { name: 'Details' })
+    if (await details.count() === 0) {
+      // Old saved state: the first run retried every failed upload.
+      await expect(page.getByText('No failed uploads')).toBeVisible()
+      return
+    }
+    const id = await details.getAttribute('data-upload-details')
+    await details.click()
+    const dialog = detail(page)
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText(/^Last error from /)).toBeVisible()
+
+    // Held, announced, not clickable: it takes the focus (its reason is read), a press and a click change nothing.
+    const fix = dialog.getByRole('button', { name: /Send another carrier name/ })
+    await expect(fix).toHaveAttribute('aria-disabled', 'true')
+    await expect(fix).toHaveAttribute('aria-description', FIX_HELD)
+    await fix.focus()
+    await expect(fix).toBeFocused()
+    await page.keyboard.press('Enter')
+    await fix.click({ force: true })
+    await expect(dialog).toBeVisible()
+    await expect.poll(() => uploadParam(page)).toBe(id)
+
+    // Retry: the detail closes and the list's confirm asks; Cancel gives the focus back to the row's Details.
+    await dialog.getByRole('button', { name: 'Retry', exact: true }).click()
+    const confirm = page.getByRole('dialog', { name: 'Retry 1 upload?' })
+    await expect(confirm).toBeVisible()
+    await expect(dialog).toBeHidden()
+    await expect(page).not.toHaveURL(/upload=/)
+    await confirm.getByRole('button', { name: 'Cancel' }).click()
+    await expect(confirm).toBeHidden()
+    await expect(page.locator(`[data-upload-details="${id}"]`)).toBeFocused()
+
+    await page.locator(`[data-upload-details="${id}"]`).click()
+    await detail(page).getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect(confirm).toBeVisible()
+    const answer = page.waitForResponse((r) => r.url().includes('/api/fulfillment/outbound/tracking-uploads/retry') && r.request().method() === 'POST')
+    await confirm.getByRole('button', { name: 'Retry 1', exact: true }).click()
+    const res = await answer
+    expect(res.status()).toBe(200)
+    expect(res.request().headers()['idempotency-key']).toBeTruthy()
+    expect(res.request().postDataJSON()).toEqual({ ids: [id] })
+    await expect(page.getByText('1 upload queued again')).toBeVisible()
+  })
+
+  test('dark: the detail opens dark', async ({ page }) => {
+    await theme(page, 'dark')
+    await open(page, '?tab=sent')
+    await expectTheme(page, 'dark')
+    await page.locator('.nds-gridcard .ag-row').first().getByRole('button', { name: 'Details' }).click()
+    const dialog = detail(page)
+    await expect(dialog).toBeVisible()
+    await expect(dialog).not.toHaveAttribute('data-nds-light', /.*/)
+    const rgb = await dialog.evaluate((d) => getComputedStyle(d).backgroundColor.match(/\d+/g)!.slice(0, 3).map(Number))
+    expect(rgb[0] + rgb[1] + rgb[2]).toBeLessThan(200)
   })
 
   test('Failed: tick rows, Retry asks with the count (Cancel, then confirm) and the API answers', async ({ page }) => {
@@ -119,7 +241,8 @@ test.describe('Tracking to channels @outbound', () => {
     const first = page.locator('.nds-gridcard .ag-row').first().locator('.nds-cell-title-link').first()
     const orderNumber = (await first.textContent())?.trim() ?? ''
     expect(orderNumber).not.toBe('')
-    const box = page.getByRole('searchbox', { name: 'Search order number or tracking number' })
+    const box = page.getByRole('searchbox', { name: 'Search order number, tracking number, buyer or SKU' })
+    await expect(box).toHaveAttribute('placeholder', 'Search order, tracking or SKU')
     await box.click()
     await box.pressSequentially(orderNumber)
     await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(orderNumber)
@@ -140,14 +263,19 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(page.getByRole('tooltip')).toHaveText(/^Keys: \/ Search · j Next row · k Previous row · Enter Open the details · 1–4 Tabs$/)
   })
 
-  test('an order link and Details write the address', async ({ page }) => {
+  test('Details, the detail\'s Open the order and an order link write the address', async ({ page }) => {
     await open(page, '?tab=sent')
     const row = page.locator('.nds-gridcard .ag-row').first()
     await row.getByRole('button', { name: 'Details' }).click()
     await expect(page).toHaveURL(/upload=/)
+    // The detail's "Open the order" swaps the detail for the order popup's address.
+    await detail(page).getByRole('link', { name: 'Open the order' }).click()
+    await expect(page).toHaveURL(/order=/)
+    await expect(page).not.toHaveURL(/upload=/)
+    await expect(page).toHaveURL(/tab=sent/)
+    // The row's order link writes it too.
     await row.locator('.nds-cell-title-link').first().click()
     await expect(page).toHaveURL(/order=/)
-    await expect(page).toHaveURL(/tab=sent/)
   })
 
   for (const mode of ['light', 'dark'] as const) {
@@ -167,11 +295,50 @@ test.describe('Tracking to channels @outbound', () => {
 
   test.describe('phone', () => {
     test.use({ viewport: PHONE })
-    test('390 × 844: no horizontal scroll, no key hint', async ({ page }) => {
-      await open(page)
+    async function openPhone(page: Page, query = '') {
+      const response = await page.goto(`${PAGE}${query}`)
+      expect(response?.status()).toBe(200)
+      // The list has answered: the count under the cards' bar.
+      await expect(page.locator('.nds-cardlist-count')).toHaveText(/\d+ (upload|uploads|shipment|shipments)/)
+    }
+
+    test('390 × 844: cards, no grid, no horizontal scroll, no key hint, two tiles', async ({ page }) => {
+      await openPhone(page)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
+      await expect(page.locator('.ag-root')).toHaveCount(0)
       await expect(page.locator('.nds-grid-pager .info')).toHaveCount(0)
+      await expect(page.getByText('Sending to', { exact: true })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /^Sent today/ })).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
+      await expect(page.getByRole('searchbox', { name: 'Search order or tracking number' })).toHaveAttribute('placeholder', 'Order or tracking')
+      // The Failed rows were retried by the tests above: the cards are read on Sent (always seeded).
+      await tab(page, 'Sent').click()
+      const cards = page.locator('.nds-cardlist-card')
+      await expect(cards.first()).toBeVisible()
+      // A card: the order link, its status, the tries, and the verbs, 44 px tall for a thumb.
+      const card = cards.first()
+      await expect(card.locator('.nds-cardlist-link')).toBeVisible()
+      await expect(card.locator('.nds-cardlist-aside')).toHaveText('Sent')
+      await expect(card.getByText(/ \/ \d+$/)).toBeVisible()
+      const details = card.getByRole('button', { name: 'Details' })
+      expect((await details.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      const right = await card.evaluate((c) => c.getBoundingClientRect().right)
+      expect(right).toBeLessThanOrEqual(PHONE.width)
+    })
+
+    test('390 × 844: the detail is a full-screen sheet; Esc gives the focus back to the card', async ({ page }) => {
+      await openPhone(page, '?tab=sent')
+      const details = page.locator('.nds-cardlist-card').first().getByRole('button', { name: 'Details' })
+      const id = await details.getAttribute('data-upload-details')
+      await details.click()
+      const dialog = detail(page)
+      await expect(dialog).toBeVisible()
+      const box = (await dialog.boundingBox())!
+      expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, PHONE.width, PHONE.height])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await expect(page.locator(`[data-upload-details="${id}"]`)).toBeFocused()
     })
   })
 })

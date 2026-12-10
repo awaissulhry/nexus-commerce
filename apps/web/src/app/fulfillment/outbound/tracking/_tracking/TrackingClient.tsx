@@ -5,10 +5,14 @@
  * O23bTrackingStates): the tracking numbers Nexus sends back to Amazon, eBay, Shopify and Etsy, and the ones it never sent.
  *
  *   Above the card   the notice of the last action, the read-failed / rate-limit / switch-off notices, "Sending to" per
- *                    channel, the tiles (Failed · Pending > 24 h), the tabs Failed · Pending · Sent · Missing with the
+ *                    channel, the tiles (Failed · Pending > 24 h · Sent today), the tabs Failed · Pending · Sent · Missing with the
  *                    server's counts, the filter bar (Channel)
  *   Card (GridCard)  the count and the search, or the ticked rows' verb (Retry n · Send n missing) and Clear; one API page;
  *                    a row's Retry / Send + Open the order / Details; the pager with the ONE key hint
+ *   Phone (< 720 px) the DS card list instead of the grid (board O23TrackingFailedPhone, `TrackingCards`); two tiles, no
+ *                    "Sending to" strip, the filter button in the cards' bar, no key hint
+ *   Detail           `?upload=` opens the upload's DetailModal (board O24bTrackingDetail, `UploadDetail`) from the row on
+ *                    screen; J / K walk the tab's rows; Esc / Close give the focus back to the row's Details button
  *
  * Retry and Send ask once with the count, then post with an Idempotency-Key (`sendCommand`): the API only queues, the paced
  * job sends within 2 minutes. The list reads itself again every 2 minutes and when the window gets the focus. Everything
@@ -18,6 +22,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject
 import { AlertTriangle, CircleCheck, RefreshCw, RotateCcw, Search, Send } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, MetricStrip, Modal, Tabs, useNarrow, type Metric } from '@/design-system/components'
+import { useCardList } from '@/design-system/grid/card-list'
+import type { DetailNav } from '@/design-system/patterns'
 import {
   GridCard, GridKeyHint, GridLoadingOverlay, GridPager, GridSearchSlot, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel,
   gridSelection, useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams,
@@ -34,13 +40,15 @@ import { OutboundFrame } from '../../_shell/OutboundShell'
 import { OUTBOUND_ROOT } from '../../_shell/outbound-nav'
 import { orderHref } from '../../_lib/orderParam'
 import {
-  MODE_NOTE, POLL_MS, TILES, TRACKING_CHANNELS, TRACKING_PAGE_SIZES, TRACKING_TABS, canTick, clearFilters, countWords, emptyWords,
-  filtersOn, footWords, keyHints, missingQuery, missingRowView, modeTags, oldBeforeOf, oldPendingQuery, parseTrackingParams,
-  pressTile, rateLimitNotices, refreshedNotice, retryConfirm, retryResult, rowTickable, sendConfirm, sendMissingResult,
-  statusHeader, switchOffNotices, switchTab, tabColumnHeader, tabCount, tabDef, tilePressed, uploadRowView, uploadsQuery,
-  withTrackingParams, type ConfirmWords, type MissingAnswer, type Notice, type RetryAnswer, type SendMissingAnswer,
-  type TrackingParams, type TrackingRowView, type TrackingTab, type UploadsAnswer,
+  DETAIL_NOT_HERE, MODE_NOTE, POLL_MS, TRACKING_CHANNELS, TRACKING_PAGE_SIZES, TRACKING_TABS, canTick, clearFilters, countWords,
+  detailIds, emptyWords, filtersOn, footWords, keyHints, missingQuery, missingRowView, modeTags, oldBeforeOf, oldPendingQuery,
+  parseTrackingParams, pressTile, rateLimitNotices, refreshedNotice, retryConfirm, retryResult, rowTickable, sendConfirm,
+  sendMissingResult, statusHeader, switchOffNotices, switchTab, tabColumnHeader, tabCount, tabDef, tilePressed, tileTitle, tileValue,
+  tilesFor, uploadDetailView, uploadRowView, uploadsQuery, withTrackingParams, type ConfirmWords, type DetailTab, type MissingAnswer,
+  type Notice, type RetryAnswer, type SendMissingAnswer, type TrackingParams, type TrackingRowView, type TrackingTab, type UploadsAnswer,
 } from './trackingModel'
+import { TrackingCards } from './TrackingCards'
+import { UploadDetail } from './UploadDetail'
 import s from './tracking.module.css'
 
 const TRACKING_PATH = `${OUTBOUND_ROOT}/tracking`
@@ -50,8 +58,15 @@ const CHANNEL_OPTIONS = TRACKING_CHANNELS.map((c) => ({ value: c, label: { AMAZO
 
 /* ── stable grid options (GDS decision 12) ── */
 const ROW_ID: NonNullable<NexusGridProps<TrackingRowView>['getRowId']> = (p) => p.data.id
-/** A phone shows Order · Status · Action; the phone cards are the next PR (ov2/tracking-detail-phone). */
-const PHONE_HIDDEN = ['items', 'carrier', 'a']
+/** The search box, as drawn: the desktop toolbar (O23) and the phone cards' bar (O23 phone). */
+const SEARCH_WORDS = {
+  desk: { placeholder: 'Search order, tracking or SKU', label: 'Search order number, tracking number, buyer or SKU' },
+  phone: { placeholder: 'Order or tracking', label: 'Search order or tracking number' },
+}
+
+/** The Details button of an upload (grid row or phone card): where the detail gives the focus back. */
+const detailsButton = (id: string): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-upload-details="${CSS.escape(id)}"]`)
 
 interface Loaded {
   key: string
@@ -158,7 +173,7 @@ function ActionCell({ data, verbs }: Cell) {
             : <Button size="sm" heldReason="This shipment has no order in Nexus">Open the order</Button>}
         </>
       )}
-      {data.hasDetails && <Button size="sm" onClick={() => v.details(data)}>Details</Button>}
+      {data.hasDetails && <Button size="sm" onClick={() => v.details(data)} data-upload-details={data.id}>Details</Button>}
     </span>
   )
 }
@@ -313,19 +328,9 @@ export default function TrackingClient() {
   const apiRef = useRef<GridApi<TrackingRowView> | null>(null)
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
   const narrow = useNarrow()
-  const narrowRef = useRef(narrow)
-  narrowRef.current = narrow
-  const wasNarrow = useRef(false)
-  const fitPhone = useCallback((api: GridApi<TrackingRowView>) => {
-    if (narrowRef.current) api.setColumnsVisible(PHONE_HIDDEN, false)
-    else if (wasNarrow.current) api.setColumnsVisible(PHONE_HIDDEN, true)
-    wasNarrow.current = narrowRef.current
-  }, [])
-  const onGridReady = useCallback((e: GridReadyEvent<TrackingRowView>) => {
-    apiRef.current = e.api
-    fitPhone(e.api)
-  }, [fitPhone])
-  useEffect(() => { const api = liveApi(); if (api) fitPhone(api) }, [narrow, fitPhone, liveApi])
+  /** Below 720 px the rows are cards (board O23TrackingFailedPhone). */
+  const phone = useCardList()
+  const onGridReady = useCallback((e: GridReadyEvent<TrackingRowView>) => { apiRef.current = e.api }, [])
 
   const tickable = canTick(state.tab)
   const selection = useMemo(() => (tickable
@@ -381,11 +386,17 @@ export default function TrackingClient() {
   }, [ask, busy, retryKey, sendKey, clearTicks, load])
 
   // ── Row verbs (read by the cells through a ref) ──
-  const orderLink = useCallback((row: TrackingRowView) => (row.orderId
-    ? orderHref(`${TRACKING_PATH}${withTrackingParams(queryRef.current, stateRef.current)}`, row.orderId)
+  // The order popup replaces the upload's detail: its address keeps the list's keys, not `upload`.
+  const orderLinkOf = useCallback((orderId: string | null) => (orderId
+    ? orderHref(`${TRACKING_PATH}${withTrackingParams(queryRef.current, { ...stateRef.current, upload: null })}`, orderId)
     : null), [])
-  // TODO(ov2/tracking-detail-phone): the upload detail modal reads `?upload=`; this PR only writes it.
-  const openDetails = useCallback((row: TrackingRowView) => setState((q) => ({ ...q, upload: row.id })), [setState])
+  const orderLink = useCallback((row: TrackingRowView) => orderLinkOf(row.orderId), [orderLinkOf])
+  const [detailTab, setDetailTab] = useState<DetailTab>('overview')
+  // A Details press opens on Overview; J / K keep the tab on show (as drawn).
+  const openDetails = useCallback((row: TrackingRowView) => {
+    setDetailTab('overview')
+    setState((q) => ({ ...q, upload: row.id }))
+  }, [setState])
   const verbsRef = useRef<RowVerbs>({ retry: () => {}, send: () => {}, details: () => {}, orderLink, heldReason: held })
   verbsRef.current = {
     retry: (row) => askRetry([row]),
@@ -395,7 +406,44 @@ export default function TrackingClient() {
     heldReason: held,
   }
   const columnDefs = useMemo(() => trackingColumns(state.tab, verbsRef), [state.tab])
-  useEffect(() => { liveApi()?.refreshCells({ columns: ['order', 'action'], force: true }) }, [held, query, liveApi])
+  // Not on `upload`: re-drawing the Details buttons while the detail closes would drop the focus it gives back.
+  useEffect(() => { liveApi()?.refreshCells({ columns: ['order', 'action'], force: true }) }, [held, readStateKey, liveApi])
+
+  // ── The upload's detail (`?upload=`): the row on screen, J / K over the tab's rows, the focus back to its Details ──
+  const openId = state.upload
+  const lastOpen = useRef<string | null>(null)
+  if (openId) lastOpen.current = openId
+  const detailRow = useMemo(
+    () => (openId && state.tab !== 'missing' ? uploads?.items.find((r) => r.id === openId) ?? null : null),
+    [openId, uploads, state.tab],
+  )
+  const detailView = useMemo(() => (detailRow ? uploadDetailView(detailRow, mode, Date.now()) : null), [detailRow, mode])
+  const ids = useMemo(() => detailIds(rows), [rows])
+  const detailNav: DetailNav = {
+    ids,
+    current: openId ?? '',
+    onGo: (id) => setState((q) => ({ ...q, upload: id })),
+    noun: 'upload',
+    offset: (state.page - 1) * pageSize,
+    total: state.tab === 'missing' ? null : total,
+  }
+  const closeDetail = useCallback(() => setState((q) => ({ ...q, upload: null })), [setState])
+  // Retry in the detail (as drawn): the detail closes, then the list's confirm asks — so the confirm's Cancel gives the
+  // focus back to the row's Details button, where the closed detail put it.
+  const pendingRetry = useRef<TrackingRowView | null>(null)
+  const retryFromDetail = useCallback(() => {
+    const row = rows.find((r) => r.id === openId && r.canRetry)
+    if (!row) return
+    pendingRetry.current = row
+    closeDetail()
+  }, [rows, openId, closeDetail])
+  useEffect(() => {
+    if (openId || !pendingRetry.current) return
+    const row = pendingRetry.current
+    pendingRetry.current = null
+    askRetry([row])
+  }, [openId, askRetry])
+  const returnFocusTo = useCallback(() => (lastOpen.current ? detailsButton(lastOpen.current) : null), [])
 
   // ── Keys (the ONE info icon by the pager lists them) ──
   const hostRef = useRef<HTMLDivElement>(null)
@@ -436,23 +484,22 @@ export default function TrackingClient() {
     ...TRACKING_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', disabled: !tickable, run: clearTicks },
   ]
-  useGridShortcuts(hostRef, shortcuts, { enabled: !ask })
+  useGridShortcuts(hostRef, shortcuts, { enabled: !ask && !state.upload })
 
   // ── Tabs, tiles, filters ──
   const counts = uploads?.counts ?? null
   const tabs = useMemo(() => TRACKING_TABS.map((t) => ({ id: t.id, label: t.label, count: tabCount(counts, t.id) })), [counts])
-  const metrics = useMemo<Metric[]>(() => TILES.map((t) => {
+  const metrics = useMemo<Metric[]>(() => tilesFor(phone).map((t) => {
     const pressed = tilePressed(t.id, state)
-    const value = t.id === 'failed' ? tabCount(counts, 'failed') : oldCount
     return {
       label: t.label,
-      value: value ?? '—',
+      value: tileValue(t.id, counts, oldCount) ?? '—',
       accent: t.accent,
       onClick: () => setState((q) => pressTile(t.id, q)),
       active: pressed,
-      title: t.id === 'failed' ? 'Show the failed uploads' : pressed ? 'Show every pending upload' : 'Show the uploads waiting more than 24 hours',
+      title: tileTitle(t.id, pressed),
     }
-  }), [counts, oldCount, state, setState])
+  }), [phone, counts, oldCount, state, setState])
   const dimensions = useMemo<FilterDimension[]>(() => [
     // TODO(ov2/ds-filterbar-date): the board's "Queued from / Shipped from" and "to" date fields need a `date` kind in
     // FilterBar (packages/ui); the address and the reads already carry `from` / `to`.
@@ -491,13 +538,37 @@ export default function TrackingClient() {
     </GridSelectionActions>
   ) : null
   const empty = emptyWords(state.tab)
+  const searchWords = phone ? SEARCH_WORDS.phone : SEARCH_WORDS.desk
+  const searchBox = (
+    <Input
+      ref={searchRef}
+      size="sm"
+      type="search"
+      aria-label={searchWords.label}
+      placeholder={searchWords.placeholder}
+      leadingIcon={<Search size={13} aria-hidden />}
+      value={searchDraft}
+      onChange={(e) => setSearchDraft(e.target.value)}
+    />
+  )
+  const filterBar = <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />
+  const failedCard = (
+    <EmptyState
+      icon={<AlertTriangle size={20} aria-hidden />}
+      title="Could not read the list"
+      description="Try again in a moment."
+      action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
+    />
+  )
+  const emptyCard = <EmptyState icon={<CircleCheck size={20} aria-hidden />} title={empty.title} description={empty.message} />
 
   return (
     <OutboundFrame
       kind="grid"
       title="Tracking to channels"
-      subtitle="Tracking numbers we send back to Amazon, eBay, Shopify and Etsy"
-      actions={(
+      // The phone board's shorter sub and no Refresh: the list still reads itself every 2 minutes and on focus.
+      subtitle={phone ? 'Tracking we send back to each channel' : 'Tracking numbers we send back to Amazon, eBay, Shopify and Etsy'}
+      actions={phone ? undefined : (
         <Button size="sm" onClick={() => void refresh()} heldReason={reading ? 'Reading…' : undefined}>
           <RefreshCw size={13} aria-hidden /> Refresh
         </Button>
@@ -515,7 +586,7 @@ export default function TrackingClient() {
           )}
           {rateLimited.map((n) => <Banner key={n.title} tone={n.tone} title={n.title}><span className={s.wrap}>{n.description}</span></Banner>)}
           {switchOff.map((n) => <Banner key={n.title} tone={n.tone} title={n.title}><span className={s.wrap}>{n.description}</span></Banner>)}
-          {tags.length > 0 && (
+          {!phone && tags.length > 0 && (
             <div className={s.modes} role="note" aria-label="What each channel gets">
               <span>Sending to</span>
               {tags.map((t) => <Tag key={t.channel} tone={t.tone} title={t.title}>{t.label}</Tag>)}
@@ -524,79 +595,95 @@ export default function TrackingClient() {
           )}
           <MetricStrip metrics={metrics} />
           <Tabs ariaLabel="Tracking to channels" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
-          <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />
+          {!phone && filterBar}
         </div>
 
         <div className={s.card}>
-          <GridCard
-            toolbar={(
-              <GridToolbar
-                count={count}
-                right={ticked.length > 0 ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button> : undefined}
-              >
-                {bulk ?? (
-                  <GridSearchSlot>
-                    <Input
-                      ref={searchRef}
-                      size="sm"
-                      type="search"
-                      aria-label="Search order number or tracking number"
-                      placeholder="Search order or tracking"
-                      leadingIcon={<Search size={13} aria-hidden />}
-                      value={searchDraft}
-                      onChange={(e) => setSearchDraft(e.target.value)}
-                    />
-                  </GridSearchSlot>
-                )}
-              </GridToolbar>
-            )}
-            footer={(
-              <GridPager
-                page={state.page}
-                pageCount={pageCount}
-                pageSize={state.pageSize}
-                pageSizes={TRACKING_PAGE_SIZES}
-                onPage={onPage}
-                onPageSize={onPageSize}
-                // TODO(ov2/ds-pager-count): the board puts the count right of the grow, before the page buttons; GridPager
-                // has no slot there yet, so it sits after the key hint.
-                left={(
-                  <>
-                    {!narrow && <GridKeyHint placement="pager" hints={keyHints(state.tab)} />}
-                    {answered && <span className={s.muted}>{footWords(state.tab, total)}</span>}
-                  </>
-                )}
+          {phone ? (
+            <>
+              <TrackingCards
+                rows={failed ? [] : answered ? rows : null}
+                label="Uploads"
+                count={answered ? countWords(state.tab, total, state.old) : undefined}
+                search={searchBox}
+                tools={filterBar}
+                state={failed ? failedCard : answered && rows.length === 0 ? emptyCard : null}
+                verbs={verbsRef.current}
               />
-            )}
-          >
-            {failed ? (
-              <EmptyState
-                icon={<AlertTriangle size={20} aria-hidden />}
-                title="Could not read the list"
-                description="Try again in a moment."
-                action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
-              />
-            ) : !answered ? (
-              <GridLoadingOverlay rows={5} />
-            ) : rows.length === 0 ? (
-              <EmptyState icon={<CircleCheck size={20} aria-hidden />} title={empty.title} description={empty.message} />
-            ) : (
-              <NexusGrid<TrackingRowView>
-                key={state.tab}
-                domLayout="autoHeight"
-                rows="media"
-                rowData={rows}
-                getRowId={ROW_ID}
-                columnDefs={columnDefs}
-                rowSelection={selection}
-                suppressCellFocus={false}
-                onGridReady={onGridReady}
-                onSelectionChanged={onSelectionChanged}
-              />
-            )}
-          </GridCard>
+              {pageCount > 1 && (
+                <GridPager
+                  page={state.page}
+                  pageCount={pageCount}
+                  pageSize={state.pageSize}
+                  pageSizes={TRACKING_PAGE_SIZES}
+                  onPage={onPage}
+                  onPageSize={onPageSize}
+                />
+              )}
+            </>
+          ) : (
+            <GridCard
+              toolbar={(
+                <GridToolbar
+                  count={count}
+                  right={ticked.length > 0 ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button> : undefined}
+                >
+                  {bulk ?? <GridSearchSlot>{searchBox}</GridSearchSlot>}
+                </GridToolbar>
+              )}
+              footer={(
+                <GridPager
+                  page={state.page}
+                  pageCount={pageCount}
+                  pageSize={state.pageSize}
+                  pageSizes={TRACKING_PAGE_SIZES}
+                  onPage={onPage}
+                  onPageSize={onPageSize}
+                  // TODO(ov2/ds-pager-count): the board puts the count right of the grow, before the page buttons; GridPager
+                  // has no slot there yet, so it sits after the key hint.
+                  left={(
+                    <>
+                      {!narrow && <GridKeyHint placement="pager" hints={keyHints(state.tab)} />}
+                      {answered && <span className={s.muted}>{footWords(state.tab, total)}</span>}
+                    </>
+                  )}
+                />
+              )}
+            >
+              {failed ? failedCard : !answered ? (
+                <GridLoadingOverlay rows={5} />
+              ) : rows.length === 0 ? emptyCard : (
+                <NexusGrid<TrackingRowView>
+                  key={state.tab}
+                  domLayout="autoHeight"
+                  rows="media"
+                  rowData={rows}
+                  getRowId={ROW_ID}
+                  columnDefs={columnDefs}
+                  rowSelection={selection}
+                  suppressCellFocus={false}
+                  onGridReady={onGridReady}
+                  onSelectionChanged={onSelectionChanged}
+                />
+              )}
+            </GridCard>
+          )}
         </div>
       </div>
+      <UploadDetail
+        open={!!openId}
+        view={detailView}
+        loading={!answered && !failed}
+        error={failed ? current?.error ?? DETAIL_NOT_HERE : answered && !detailView ? DETAIL_NOT_HERE : null}
+        tab={detailTab}
+        onTab={setDetailTab}
+        nav={detailNav}
+        orderHref={orderLinkOf(detailView?.orderId ?? null)}
+        onClose={closeDetail}
+        onRetry={retryFromDetail}
+        heldReason={held}
+        returnFocusTo={returnFocusTo}
+      />
       {countConfirmPending(ask, busy, () => void confirmAsk(), () => setAsk(null))}
     </OutboundFrame>
   )

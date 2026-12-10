@@ -4,6 +4,7 @@ import {
   missingRowView, modeTags, oldBeforeOf, oldPendingQuery, parseTrackingParams, pressTile, rateLimitNotices, retryConfirm,
   retryResult, rowTickable, sendConfirm, sendMissingResult, switchOffNotices, switchTab, tabColumnHeader, tabCount,
   tilePressed, uploadRowView, uploadsQuery, whenWords, withTrackingParams, type MissingRow, type UploadRow,
+  DETAIL_TABS, FIX_CARRIER_HELD, cardLastLine, detailIds, sendingToWords, tileTitle, tileValue, tilesFor, uploadDetailView,
 } from './trackingModel'
 
 // Local times: the words are the operator's own clock.
@@ -111,7 +112,7 @@ describe('row words', () => {
     expect(v.carrier).toBe('Sendcloud · BRT Express')
     expect(v.status).toEqual({ label: 'Failed', tone: 'danger', sub: '3 of 8 tries' })
     expect(v.a).toEqual({ text: 'eBay refused the carrier name: "BRT Express" is not on its list', sub: 'next try Today 10:40 · last Today 10:00' })
-    expect(v.item).toEqual({ title: 'GALE Touring Jacket', sku: 'GALE-JKT-BLK-M', rest: ' · Black · M · × 1', image: null })
+    expect(v.item).toMatchObject({ title: 'GALE Touring Jacket', sku: 'GALE-JKT-BLK-M', rest: ' · Black · M · × 1', image: null })
     expect(v).toMatchObject({ canRetry: true, canSend: false, hasDetails: true, etsy: false })
     expect(v.confirmLine).toBe('13-11901-88730 · eBay IT · Sendcloud · BRT Express · 00009921447233')
   })
@@ -134,7 +135,7 @@ describe('row words', () => {
     expect(itemView([
       { sku: 'A', quantity: 2, title: null, variant: null, thumbnailUrl: 'x.jpg' },
       { sku: 'B', quantity: 1, title: 'B', variant: null, thumbnailUrl: null },
-    ])).toEqual({ title: 'A', sku: 'A', rest: ' · × 2 · +1 more', image: 'x.jpg' })
+    ])).toMatchObject({ title: 'A', sku: 'A', rest: ' · × 2 · +1 more', image: 'x.jpg' })
     expect(itemView([])).toBeNull()
   })
 
@@ -256,5 +257,153 @@ describe('words of the list', () => {
     const words = (tab: never) => keyHints(tab).filter((h) => !h.disabled).map((h) => `${h.keyLabel} ${h.label}`).join(' · ')
     expect(`Keys: ${words('failed' as never)}`).toBe('Keys: / Search · j Next row · k Previous row · x Tick the row · Enter Open the details · r Retry · 1–4 Tabs · Esc Clear the ticks')
     expect(words('sent' as never)).toBe('/ Search · j Next row · k Previous row · Enter Open the details · 1–4 Tabs')
+  })
+})
+
+describe('the tiles: Sent today (ov2/api-tracking-reads)', () => {
+  const counts = { pending: 1, inFlight: 0, failed: 1, dead: 1, sent: 3, missing: 2 }
+
+  it('desktop draws three tiles, the phone the first two (as drawn)', () => {
+    expect(tilesFor(false).map((t) => t.label)).toEqual(['Failed', 'Pending > 24 h', 'Sent today'])
+    expect(tilesFor(true).map((t) => t.label)).toEqual(['Failed', 'Pending > 24 h'])
+    // Sent today has no dot.
+    expect(tilesFor(false)[2].accent).toBeUndefined()
+  })
+
+  it('Sent today reads counts.sentToday; no number when the API does not serve it', () => {
+    expect(tileValue('today', { ...counts, sentToday: 4 }, null)).toBe(4)
+    expect(tileValue('today', { ...counts, sentToday: 0 }, null)).toBe(0)
+    expect(tileValue('today', counts, null)).toBeNull()
+    expect(tileValue('today', null, null)).toBeNull()
+    expect(tileValue('failed', counts, 7)).toBe(2)
+    expect(tileValue('old', counts, 7)).toBe(7)
+  })
+
+  it('a press opens the Sent tab and never claims a "today" filter it cannot apply', () => {
+    const s = pressTile('today', { ...DEFAULT_PARAMS, tab: 'pending', old: true, page: 3 })
+    expect(s).toMatchObject({ tab: 'sent', old: false, page: 1 })
+    expect(tilePressed('today', s)).toBe(false)
+    expect(tileTitle('today', false)).toBe('Show the sent uploads')
+  })
+})
+
+describe('missing rows carry the buyer, the line and the tags (ov2/api-tracking-reads)', () => {
+  it('shows them like an upload row', () => {
+    const v = missingRowView(missing({
+      customerName: 'Sven Jansen', fulfilment: 'Own warehouse', isPrime: false, isBusinessOrder: true,
+      items: [{ sku: 'AIREON-PNT-GRY-32', quantity: 1, title: 'AIREON Rain Trousers', variant: 'Grey · 32', thumbnailUrl: null }],
+    }), NOW)
+    expect(v.orderSub).toBe('Shopify · Sven Jansen')
+    expect(v.fulfilment).toBe('Own warehouse')
+    expect(v.business).toBe(true)
+    expect(v.item).toMatchObject({ title: 'AIREON Rain Trousers', sku: 'AIREON-PNT-GRY-32', variant: 'Grey · 32', qty: '× 1', more: null })
+  })
+
+  it('an older answer without them: no buyer, no line, no tags (never a guess)', () => {
+    const v = missingRowView(missing(), NOW)
+    expect(v.orderSub).toBe('Shopify')
+    expect(v.item).toBeNull()
+    expect([v.fulfilment, v.prime, v.business]).toEqual([null, false, false])
+  })
+})
+
+describe('phone card words (board O23TrackingFailedPhone)', () => {
+  it('the last line is the tab column, then the tries', () => {
+    expect(cardLastLine(uploadRowView(upload(), 'failed', NOW))).toBe('eBay refused the carrier name: "BRT Express" is not on its list · 3 / 8')
+    expect(cardLastLine(uploadRowView(upload({ status: 'SUCCESS', sentAt: at(10, 9, 44), attemptCount: 1 }), 'sent', NOW))).toBe('Today 09:44 · 1 / 8')
+    // A missing shipment has no tries.
+    expect(cardLastLine(missingRowView(missing(), NOW))).toBe('Mon 7 Dec 17:20')
+  })
+
+  it('the item line keeps its parts apart', () => {
+    const two = upload({ items: [
+      { sku: 'XAVIA-GLV-RED-S', quantity: 1, title: 'XAVIA Summer Gloves', variant: 'Red · S', thumbnailUrl: null },
+      { sku: 'AIREON-VEST-YEL-L', quantity: 1, title: 'AIREON Hi-Vis Vest', variant: 'Yellow · L', thumbnailUrl: null },
+    ] })
+    expect(uploadRowView(two, 'sent', NOW).item).toMatchObject({ variant: 'Red · S', qty: '× 1', more: '+1 more' })
+    expect(uploadRowView(upload(), 'failed', NOW).chmk).toBe('eBay IT')
+  })
+})
+
+describe('the upload detail (board O24bTrackingDetail)', () => {
+  const mode = { AMAZON: 'live', EBAY: 'live', SHOPIFY: 'off: nothing is sent (NEXUS_ENABLE_SHOPIFY_FULFILLMENT)', ETSY: 'dry run (no key)' }
+
+  it('a failed eBay upload: title, sub, tags, the error with its code, the held carrier fix, Retry', () => {
+    const d = uploadDetailView(upload(), mode, NOW)
+    expect(d.title).toBe('Tracking upload · 13-11901-88730')
+    expect(d.subtitle).toBe('eBay IT · Sendcloud BRT Express')
+    expect(d.status).toEqual({ label: 'Failed', tone: 'danger' })
+    expect(d.fulfilment).toBe('Own warehouse')
+    expect(d.error).toEqual({ title: 'Last error from eBay', text: 'eBay refused the carrier name: "BRT Express" is not on its list (code CARRIER)' })
+    expect(d.stopped).toBeNull()
+    expect(d.canRetry && d.canFix).toBe(true)
+    expect(FIX_CARRIER_HELD).toBe('Coming later: a shipped parcel keeps its carrier. Settings › Carriers maps carrier names per channel.')
+  })
+
+  it('the Upload and Parcel cards', () => {
+    const d = uploadDetailView(upload(), mode, NOW)
+    expect(d.attempts).toBe('3 of 8')
+    expect(d.sendingTo).toEqual({ label: 'Sending to eBay', value: 'live', tone: 'success' })
+    expect([d.lastTry, d.nextTry, d.accepted, d.queued]).toEqual(['Today 10:00', 'Today 10:40', '—', 'Today 08:59'])
+    expect(d.orderHint).toBe('eBay IT · Carla Esposito')
+    expect(d.carrier).toBe('Sendcloud · BRT Express')
+    expect(d.tracking).toBe('00009921447233')
+    expect(d.shipped).toBe('Today 08:58')
+    expect(d.backoff).toBe('Each failed try waits longer: 5 minutes, then twice as long each time, at most 12 hours. After 8 tries the upload stops until a person retries it.')
+  })
+
+  it('stopped, Etsy, pending, sent', () => {
+    const dead = uploadDetailView(upload({ status: 'DEAD_LETTER', attemptCount: 8, nextAttemptAt: null, lastErrorCode: null }), mode, NOW)
+    expect(dead.stopped?.title).toBe('Stopped after 8 tries')
+    expect(dead.error?.text).toBe('eBay refused the carrier name: "BRT Express" is not on its list')
+    expect(dead.status.label).toBe('Stopped')
+    expect(dead.nextTry).toBe('—')
+
+    const etsy = uploadDetailView(upload({ channel: 'ETSY', marketplace: null, status: 'PENDING', attemptCount: 0, lastAttemptedAt: null, lastError: null }), mode, NOW)
+    expect(etsy.etsy).toBe(true)
+    expect(etsy.canRetry || etsy.canFix).toBe(false)
+    expect(etsy.error).toBeNull()
+    expect(etsy.lastTry).toBe('No try yet')
+    expect(etsy.sendingTo).toEqual({ label: 'Sending to Etsy', value: 'dry run', tone: 'warning' })
+    expect(etsy.payloadNote).toBe('Nexus stores what it sent and what Etsy answered for each try, but no read serves it to this screen yet.')
+
+    // A pending row's rate-limit note is not an error from the channel.
+    const pending = uploadDetailView(upload({ status: 'PENDING', lastError: 'rate limited', lastErrorCode: 'RATE_LIMITED_LOCAL' }), mode, NOW)
+    expect(pending.error).toBeNull()
+
+    const sent = uploadDetailView(upload({ status: 'SUCCESS', sentAt: at(10, 9, 44), customerName: null }), null, NOW)
+    expect(sent.accepted).toBe('Today 09:44')
+    expect(sent.sendingTo).toBeNull()
+    expect(sent.orderHint).toBe('eBay IT')
+  })
+
+  it('the Items tab: every line of the parcel', () => {
+    const d = uploadDetailView(upload({ items: [
+      { sku: 'XAVIA-GLV-RED-S', quantity: 1, title: 'XAVIA Summer Gloves', variant: 'Red · S', thumbnailUrl: 'https://x/a.jpg' },
+      { sku: 'AIREON-VEST-YEL-L', quantity: 2, title: null, variant: null, thumbnailUrl: null },
+    ] }), mode, NOW)
+    expect(d.lines).toEqual([
+      { heading: 'XAVIA Summer Gloves · Red · S', sku: 'XAVIA-GLV-RED-S', qty: '× 1', image: 'https://x/a.jpg' },
+      { heading: 'AIREON-VEST-YEL-L', sku: 'AIREON-VEST-YEL-L', qty: '× 2', image: null },
+    ])
+    expect(d.chmk).toBe('eBay IT')
+  })
+
+  it('tabs: Overview · Items · Request and answer (Coming later)', () => {
+    expect(DETAIL_TABS.map((t) => [t.label, t.later])).toEqual([['Overview', false], ['Items', false], ['Request and answer', true]])
+  })
+
+  it('J / K walk the tab\'s rows on screen in the list\'s order; a missing shipment has no detail', () => {
+    const rows = [
+      uploadRowView(upload({ id: 'f1' }), 'failed', NOW),
+      uploadRowView(upload({ id: 'f2', status: 'DEAD_LETTER' }), 'failed', NOW),
+    ]
+    expect(detailIds(rows)).toEqual(['f1', 'f2'])
+    expect(detailIds([missingRowView(missing(), NOW)])).toEqual([])
+  })
+
+  it('"Sending to" reads the channel\'s own mode', () => {
+    expect(sendingToWords(mode, 'SHOPIFY')).toEqual({ label: 'Sending to Shopify', value: 'off', tone: 'warning' })
+    expect(sendingToWords({}, 'EBAY')).toBeNull()
   })
 })

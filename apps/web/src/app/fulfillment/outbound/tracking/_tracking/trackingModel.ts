@@ -52,7 +52,16 @@ export interface UploadRow {
   isPrime: boolean
 }
 
-export interface UploadCounts { pending: number; inFlight: number; failed: number; dead: number; sent: number; missing: number }
+export interface UploadCounts {
+  pending: number
+  inFlight: number
+  failed: number
+  dead: number
+  sent: number
+  missing: number
+  /** Uploads the channel accepted since 00:00 (Europe/Rome), channel + search filters only. Absent on an older API. */
+  sentToday?: number
+}
 
 export interface UploadsAnswer {
   items: UploadRow[]
@@ -77,7 +86,8 @@ export interface MissingRow {
   serviceName: string | null
   shippedAt: string | null
   createdAt: string
-  // Not in the answer yet (NEED api-row-fields-2): the upload rows carry them; read them when they come.
+  // ov2/api-tracking-reads: the buyer, the parcel's lines and the order's tags, like an upload row. Optional: an older API
+  // answers without them, and the row then shows no buyer, no line and no tags (never a guess).
   customerName?: string | null
   items?: UploadItem[]
   fulfilment?: FulfilmentWord | null
@@ -293,29 +303,54 @@ export function tabCount(counts: UploadCounts | null | undefined, tab: TrackingT
 }
 
 export interface TileDef {
-  id: 'failed' | 'old'
+  id: 'failed' | 'old' | 'today'
   label: string
-  accent: string
+  /** The label's dot (none on Sent today, as drawn). */
+  accent?: string
+  /** The phone board draws two tiles: Failed and Pending > 24 h. */
+  phone: boolean
+}
+
+/** The tiles (board O23: Failed · Pending > 24 h · Sent today; O23 phone: the first two). */
+export const TILES: readonly TileDef[] = [
+  { id: 'failed', label: 'Failed', accent: 'var(--nds-danger)', phone: true },
+  { id: 'old', label: 'Pending > 24 h', accent: 'var(--nds-warning)', phone: true },
+  { id: 'today', label: 'Sent today', phone: false },
+]
+
+export function tilesFor(phone: boolean): readonly TileDef[] {
+  return phone ? TILES.filter((t) => t.phone) : TILES
+}
+
+/** A tile's number; null (no number) while unread, or when the API does not serve it (`sentToday` on an older API). */
+export function tileValue(tile: TileDef['id'], counts: UploadCounts | null | undefined, oldCount: number | null): number | null {
+  if (tile === 'failed') return tabCount(counts, 'failed')
+  if (tile === 'old') return oldCount
+  return typeof counts?.sentToday === 'number' ? counts.sentToday : null
 }
 
 /**
- * The tiles (board O23: Failed · Pending > 24 h · Sent today). "Sent today" is left out: the API cannot count the uploads
- * a channel accepted today (it filters by queued date only) — QUESTION to the lead, NEED a `sentFrom` filter.
+ * Pressed = the tab it filters is open (Failed: the plain Failed tab; Pending > 24 h: its filter is on). Sent today is
+ * never pressed: the uploads read cannot narrow the Sent tab to "accepted today" (it filters by queued date), so a press
+ * opens the whole Sent tab and the tile does not claim a filter it does not apply.
  */
-export const TILES: readonly TileDef[] = [
-  { id: 'failed', label: 'Failed', accent: 'var(--nds-danger)' },
-  { id: 'old', label: 'Pending > 24 h', accent: 'var(--nds-warning)' },
-]
-
-/** Pressed = the tab it filters is open (Failed: the plain Failed tab; Pending > 24 h: its filter is on). */
 export function tilePressed(tile: TileDef['id'], state: TrackingParams): boolean {
+  if (tile === 'today') return false
   return tile === 'old' ? state.old : state.tab === 'failed' && !state.old
 }
 
-/** A press: Failed opens the Failed tab; Pending > 24 h toggles its filter on the Pending tab. */
+/** A press: Failed opens the Failed tab; Pending > 24 h toggles its filter on the Pending tab; Sent today opens Sent. */
 export function pressTile(tile: TileDef['id'], state: TrackingParams): TrackingParams {
   if (tile === 'failed') return switchTab(state, 'failed')
+  if (tile === 'today') return switchTab(state, 'sent')
   return { ...switchTab(state, 'pending'), old: !state.old }
+}
+
+/** The tile's tip. */
+export function tileTitle(tile: TileDef['id'], pressed: boolean): string {
+  if (tile === 'failed') return 'Show the failed uploads'
+  if (tile === 'today') return 'Show the sent uploads'
+  return pressed ? 'Show every pending upload' : 'Show the uploads waiting more than 24 hours'
 }
 
 // ── Words ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -356,11 +391,18 @@ const CARRIER_WORDS: Record<string, string> = {
   SENDCLOUD: 'Sendcloud', AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', MANUAL: 'Manual carrier',
 }
 
-/** "Sendcloud · BRT Express"; the parts Nexus knows. */
-export function carrierWords(r: { carrierCode: string | null; trackingCarrier: string | null; serviceName: string | null }): string {
+type CarrierFields = { carrierCode: string | null; trackingCarrier: string | null; serviceName: string | null }
+
+/** The carrier and its service, the parts Nexus knows. */
+function carrierParts(r: CarrierFields): string[] {
   const carrier = r.carrierCode ? CARRIER_WORDS[r.carrierCode] ?? r.carrierCode : r.trackingCarrier
   const service = r.serviceName ?? (r.carrierCode && r.trackingCarrier && r.trackingCarrier !== carrier ? r.trackingCarrier : null)
-  return [carrier, service].filter(Boolean).join(' · ') || 'No carrier'
+  return [carrier, service].filter((x): x is string => !!x)
+}
+
+/** "Sendcloud · BRT Express"; the parts Nexus knows. */
+export function carrierWords(r: CarrierFields): string {
+  return carrierParts(r).join(' · ') || 'No carrier'
 }
 
 /** The order line's first item, as the Items cell shows it. */
@@ -370,6 +412,10 @@ export interface ItemView {
   /** " · Black · M · × 1 · +1 more" after the SKU. */
   rest: string
   image: string | null
+  /** The parts (a phone card's line): "Black · M", "× 1", "+1 more". */
+  variant: string | null
+  qty: string
+  more: string | null
 }
 
 export function itemView(items: readonly UploadItem[] | undefined): ItemView | null {
@@ -377,7 +423,10 @@ export function itemView(items: readonly UploadItem[] | undefined): ItemView | n
   if (!first) return null
   const more = (items?.length ?? 1) - 1
   const rest = [first.variant, `× ${first.quantity}`, more > 0 ? `+${more} more` : null].filter(Boolean).join(' · ')
-  return { title: first.title || first.sku, sku: first.sku, rest: ` · ${rest}`, image: first.thumbnailUrl }
+  return {
+    title: first.title || first.sku, sku: first.sku, rest: ` · ${rest}`, image: first.thumbnailUrl,
+    variant: first.variant, qty: `× ${first.quantity}`, more: more > 0 ? `+${more} more` : null,
+  }
 }
 
 /** One row of the grid, whichever tab: an upload row or a missing shipment. */
@@ -389,6 +438,10 @@ export interface TrackingRowView {
   orderNumber: string
   /** "eBay IT · Carla Esposito". */
   orderSub: string
+  /** "eBay IT" (a phone card's tag line). */
+  chmk: string
+  /** "3 / 8" (a phone card's last line); '' on a missing shipment. */
+  attempts: string
   fulfilment: FulfilmentWord | null
   prime: boolean
   business: boolean
@@ -456,6 +509,8 @@ export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number): Trac
     orderId: r.orderId,
     orderNumber: r.channelOrderId ?? 'No order number',
     orderSub: orderSubOf(r.channel, r.marketplace, r.customerName),
+    chmk,
+    attempts: `${r.attemptCount} / ${r.maxAttempts}`,
     fulfilment: r.fulfilment,
     prime: r.isPrime,
     business: r.isBusinessOrder,
@@ -483,6 +538,8 @@ export function missingRowView(r: MissingRow, now: number): TrackingRowView {
     orderId: r.orderId,
     orderNumber: r.channelOrderId ?? 'No order number',
     orderSub: orderSubOf(r.channel, r.marketplace, r.customerName),
+    chmk,
+    attempts: '',
     fulfilment: r.fulfilment ?? null,
     prime: !!r.isPrime,
     business: !!r.isBusinessOrder,
@@ -690,6 +747,142 @@ export function rateLimitNotices(rows: readonly UploadRow[], now: number): Notic
     }
   })
 }
+
+// ── Phone cards (board O23TrackingFailedPhone) ───────────────────────────────────────────────────────────────────────
+
+/** A card's last line: "eBay refused the carrier name… · 3 / 8" (the tab's own column, then the tries). */
+export function cardLastLine(row: TrackingRowView): string {
+  return [row.a.text, row.attempts].filter(Boolean).join(' · ')
+}
+
+// ── The upload's detail (board O24bTrackingDetail) ──────────────────────────────────────────────────────────────────
+
+export type DetailTab = 'overview' | 'items' | 'payload'
+
+export interface DetailTabDef { id: DetailTab; label: string; later: boolean }
+
+/** Overview · Items · Request and answer (Coming later: no read serves what was sent and answered). */
+export const DETAIL_TABS: readonly DetailTabDef[] = [
+  { id: 'overview', label: 'Overview', later: false },
+  { id: 'items', label: 'Items', later: false },
+  { id: 'payload', label: 'Request and answer', later: true },
+]
+
+/** "Send another carrier name" is held: the reason, as drawn. */
+export const FIX_CARRIER_HELD = 'Coming later: a shipped parcel keeps its carrier. Settings › Carriers maps carrier names per channel.'
+
+export interface DetailLine {
+  /** "GALE Touring Jacket · Black · M". */
+  heading: string
+  sku: string
+  /** "× 1". */
+  qty: string
+  image: string | null
+}
+
+export interface UploadDetailView {
+  id: string
+  orderId: string | null
+  orderNumber: string
+  /** "Tracking upload · 13-11901-88730". */
+  title: string
+  /** "eBay IT · Sendcloud BRT Express". */
+  subtitle: string
+  status: { label: string; tone: Tone }
+  fulfilment: FulfilmentWord | null
+  etsy: boolean
+  canRetry: boolean
+  /** Failed or stopped: the held "Send another carrier name" shows. */
+  canFix: boolean
+  /** "eBay". */
+  channelName: string
+  /** "Last error from eBay" + the error (and its code) — on a failed or stopped upload with an error. */
+  error: { title: string; text: string } | null
+  /** "Stopped after 8 tries". */
+  stopped: { title: string; text: string } | null
+  /** Upload card. */
+  attempts: string
+  /** "Sending to eBay": the API's own reading of the channel's switch; null when the answer has none. */
+  sendingTo: { label: string; value: string; tone: Tone } | null
+  lastTry: string
+  nextTry: string
+  accepted: string
+  queued: string
+  /** Parcel card. */
+  orderHint: string
+  carrier: string
+  tracking: string
+  shipped: string
+  /** The backoff sentence (the job's real numbers: 5 minutes × 2ⁿ, at most 12 hours, `maxAttempts` tries). */
+  backoff: string
+  /** Items tab. */
+  chmk: string
+  lines: DetailLine[]
+  /** Request and answer tab (Coming later). */
+  payloadNote: string
+}
+
+/** "live" / "dry run" / "off" for one channel, from the answer's `mode`. */
+export function sendingToWords(mode: Record<string, string> | null | undefined, channel: string): { label: string; value: string; tone: Tone } | null {
+  const tag = modeTags(mode).find((t) => t.channel === channel)
+  if (!tag) return null
+  const name = channelWords(channel, null)
+  return { label: `Sending to ${name}`, value: tag.label.slice(name.length + 3), tone: tag.tone }
+}
+
+export function uploadDetailView(r: UploadRow, mode: Record<string, string> | null | undefined, now: number): UploadDetailView {
+  const w = STATUS_WORDS[r.status]
+  const chmk = chmkWords(r.channel, r.marketplace)
+  const name = channelWords(r.channel, null)
+  const order = r.channelOrderId ?? 'No order number'
+  const failedOrStopped = RETRYABLE.includes(r.status)
+  return {
+    id: r.id,
+    orderId: r.orderId,
+    orderNumber: order,
+    title: `Tracking upload · ${order}`,
+    subtitle: [chmk, carrierParts(r).join(' ') || 'No carrier'].join(' · '),
+    status: { label: w.label, tone: w.tone },
+    fulfilment: r.fulfilment,
+    etsy: r.channel === 'ETSY',
+    canRetry: failedOrStopped,
+    canFix: failedOrStopped,
+    channelName: name,
+    error: failedOrStopped && r.lastError
+      ? { title: `Last error from ${name}`, text: r.lastError + (r.lastErrorCode ? ` (code ${r.lastErrorCode})` : '') }
+      : null,
+    stopped: r.status === 'DEAD_LETTER'
+      ? { title: `Stopped after ${r.attemptCount} ${r.attemptCount === 1 ? 'try' : 'tries'}`, text: 'The job no longer tries this upload. Retry puts it back in the queue and counts the tries again from 0.' }
+      : null,
+    attempts: `${r.attemptCount} of ${r.maxAttempts}`,
+    sendingTo: sendingToWords(mode, r.channel),
+    lastTry: whenWords(r.lastAttemptedAt, now) || 'No try yet',
+    nextTry: whenWords(r.nextAttemptAt, now) || '—',
+    accepted: whenWords(r.sentAt, now) || '—',
+    queued: whenWords(r.createdAt, now) || '—',
+    orderHint: [chmk, r.customerName || null].filter(Boolean).join(' · '),
+    carrier: carrierWords(r),
+    tracking: r.trackingNumber ?? 'No tracking number',
+    shipped: whenWords(r.shippedAt, now) || '—',
+    backoff: `Each failed try waits longer: 5 minutes, then twice as long each time, at most 12 hours. After ${r.maxAttempts} tries the upload stops until a person retries it.`,
+    chmk,
+    lines: r.items.map((it) => ({
+      heading: [it.title || it.sku, it.variant].filter(Boolean).join(' · '),
+      sku: it.sku,
+      qty: `× ${it.quantity}`,
+      image: it.thumbnailUrl,
+    })),
+    payloadNote: `Nexus stores what it sent and what ${name} answered for each try, but no read serves it to this screen yet.`,
+  }
+}
+
+/** The rows J / K walk in the detail: the tab's rows on screen that have a detail, in the list's order. */
+export function detailIds(rows: readonly TrackingRowView[]): string[] {
+  return rows.filter((r) => r.hasDetails).map((r) => r.id)
+}
+
+/** Why the detail has nothing to show for `?upload=` (the row is not in the list on screen). */
+export const DETAIL_NOT_HERE = 'This upload is not in the list on screen: it may have moved to another tab or page.'
 
 // ── Keys ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
