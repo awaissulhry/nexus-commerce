@@ -41,7 +41,7 @@ import OutboundOrderDrawer from '../OutboundOrderDrawer'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
 import {
-  SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, serializeShipQueueParams,
+  SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
   type ShipQueueParams, type ShipQueueSort, type ShipQueueTab,
 } from '../_lib/outboundParams'
 import { shipQueueColumns, type RowVerbs } from './queueColumns'
@@ -104,6 +104,8 @@ function ShipQueue() {
   const state = useMemo(() => parseShipQueueParams(query), [query])
   const stateRef = useRef(state)
   stateRef.current = state
+  const queryRef = useRef(query)
+  queryRef.current = query
   const setState = useCallback((update: (q: ShipQueueParams) => ShipQueueParams) => {
     const next = serializeShipQueueParams(update(stateRef.current))
     router.replace(`${OUTBOUND_ROOT}${next}`, { scroll: false })
@@ -185,6 +187,8 @@ function ShipQueue() {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const verbsRef = useRef<RowVerbs>({ create: () => {}, release: () => {}, wake: () => {}, busy, heldReason: null })
   const columnDefs = useMemo(() => shipQueueColumns(verbsRef), [])
+  // True only while the grid hands itself over: that is when useGridState restores the last-used view.
+  const restoringRef = useRef(false)
   const gridState = useGridState<ViewState>({
     surface: 'outbound-ship-queue',
     baseUrl: getBackendUrl(),
@@ -193,7 +197,11 @@ function ShipQueue() {
       return { tab, urgency, channel, q, sort, pageSize }
     },
     // A view's filters, read back through the address parser (a view saved by an older page cannot set a bad value).
-    applyPageState: (view) => setState((q) => parseShipQueueParams(serializeShipQueueParams({ ...q, ...view, page: 1 }))),
+    // The remembered view restored when the grid comes up goes UNDER the address: a link's ?tab= wins, then the memory.
+    applyPageState: (view) => {
+      const picked = restoringRef.current ? rememberedViewUnderAddress(view, queryRef.current) : view
+      setState((q) => parseShipQueueParams(serializeShipQueueParams({ ...q, ...picked, page: 1 })))
+    },
     persistKeys: PERSIST_KEYS,
   })
   const bindState = useRef(gridState.bind)
@@ -209,7 +217,8 @@ function ShipQueue() {
   }, [])
   const onGridReady = useCallback((e: GridReadyEvent<QueueOrder>) => {
     apiRef.current = e.api
-    bindState.current(e.api)
+    restoringRef.current = true
+    try { bindState.current(e.api) } finally { restoringRef.current = false }
     fitPhone(e.api)
   }, [fitPhone])
   useEffect(() => { const api = liveApi(); if (api) fitPhone(api) }, [narrow, fitPhone, liveApi])

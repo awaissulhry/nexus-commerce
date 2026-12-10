@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_SHIP_QUEUE_PARAMS, clearFilters, hasFilters, legacyRootRedirect, parseShipQueueParams, parseTab, parseUrgency,
+  DEFAULT_SHIP_QUEUE_PARAMS, clearFilters, hasFilters, legacyRootRedirect, parseShipQueueParams, rememberedViewUnderAddress, parseTab, parseUrgency,
   serializeShipQueueParams, type ShipQueueParams,
 } from './outboundParams'
 
@@ -76,5 +76,30 @@ describe('legacy root-page addresses', () => {
     }
     // A redirect's own target never redirects again.
     expect(legacyRootRedirect(legacyRootRedirect('?tab=pending&q=x')!.split('?')[1] ?? '')).toBeNull()
+  })
+})
+
+describe('remembered view under the address (the address tab wins, then the remembered one)', () => {
+  const remembered = { tab: 'snoozed' as const, urgency: ['today' as const], channel: ['EBAY'], q: 'helmet', sort: 'value-desc' as const, pageSize: 100 }
+
+  it('a ?tab= in the address beats the remembered tab; the rest of the memory stays', () => {
+    expect(rememberedViewUnderAddress(remembered, '?tab=held')).toEqual({ ...remembered, tab: 'held' })
+    expect(rememberedViewUnderAddress(remembered, '?tab=ready')).toEqual({ ...remembered, tab: 'ready' })
+    expect(rememberedViewUnderAddress(remembered, { tab: 'on-hold', drawer: 'o1' })).toEqual({ ...remembered, tab: 'held' })
+  })
+
+  it('a plain visit reopens the remembered tab', () => {
+    expect(rememberedViewUnderAddress(remembered, '')).toEqual(remembered)
+    expect(rememberedViewUnderAddress(remembered, '?drawer=o1&page=2')).toEqual(remembered)
+  })
+
+  it('every view key the address names wins, in its parsed form', () => {
+    expect(rememberedViewUnderAddress(remembered, '?urgency=OVERDUE&channel=amazon&q=%20gloves%20&sort=age-desc&pageSize=200'))
+      .toEqual({ tab: 'snoozed', urgency: ['overdue'], channel: ['AMAZON'], q: 'gloves', sort: 'age-desc', pageSize: 200 })
+  })
+
+  it('an older memory without a key still gets the address value; nothing else is invented', () => {
+    expect(rememberedViewUnderAddress({ pageSize: 100 }, '?q=x')).toEqual({ pageSize: 100, q: 'x' })
+    expect(rememberedViewUnderAddress({ pageSize: 100 }, '')).toEqual({ pageSize: 100 })
   })
 })
