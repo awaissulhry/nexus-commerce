@@ -277,10 +277,19 @@ test.describe('Shipments @outbound', () => {
 
     test.describe('phone', () => {
       test.use({ viewport: PHONE })
-      test('390: one Filters button, no page-wide horizontal scroll', async ({ page }) => {
+      test('390: cards (no grid), the phone header, one Filters button, Buy label 44 px tall, no horizontal scroll', async ({ page }) => {
         await fakeRates(page)
-        await open(page, '?carrier=SENDCLOUD')
+        await open(page)
+        const cards = page.locator('.nds-cardlist-card')
+        await expect(cards).toHaveCount(2)
+        await expect(page.locator('.ag-root')).toHaveCount(0)
+        await expect(page.getByText('From label to delivery', { exact: true })).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
         await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
+        const buy = cards.filter({ hasText: AMAZON }).getByRole('button', { name: 'Buy label · €6.20' })
+        await expect(buy).toBeVisible()
+        expect((await buy.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+        await expect(cards.filter({ hasText: EBAY }).getByRole('button', { name: 'Enter tracking' })).toBeVisible()
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
       })
     })

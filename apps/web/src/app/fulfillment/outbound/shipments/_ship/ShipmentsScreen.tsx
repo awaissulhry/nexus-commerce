@@ -26,6 +26,7 @@ import {
   NexusGrid, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
+import { useCardList } from '@/design-system/grid/card-list'
 import { BulkResultModal, FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -42,6 +43,7 @@ import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
 import { CountConfirm } from '../../_ui/CountConfirm'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { EnterTrackingModal } from './EnterTrackingModal'
+import { ShipmentCards } from './ShipmentCards'
 import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
 import {
   buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, trashShipments, type WarehouseRow,
@@ -76,6 +78,8 @@ export default function ShipmentsScreen() {
   const canManage = authStatus !== 'authed' || has('outbound.manage')
   const held = canManage ? null : needsPermission('Manage outbound', 'buy labels or change shipments')
   useOutboundEvents()
+  // Below 720 px the card list of the phone board (O18LabelToBuyPhone) instead of the grid.
+  const phone = useCardList()
 
   // ── The address is the state ──
   const query = search?.toString() ?? ''
@@ -447,6 +451,11 @@ export default function ShipmentsScreen() {
       )}
     </GridSelectionActions>
   ) : null
+  const phoneBulk = onBuyTab ? (
+    <Button variant="primary" heldReason={buyHeld} onClick={() => setBuyAsk(plan.items)}>
+      <TagIcon size={14} aria-hidden /> {plan.items.length ? moneyButtonLabel({ verb: 'Buy', count: plan.items.length, noun: 'label', amount: { value: plan.total, currency: 'EUR' } }) : 'Buy labels'}
+    </Button>
+  ) : null
   const toolbar = n > 0 ? (
     <GridToolbar
       count={<>Selected <b>{n}</b>{tabTotal !== undefined ? ` of ${tabTotal}` : ''}</>}
@@ -508,18 +517,37 @@ export default function ShipmentsScreen() {
     )
   }
 
+  const cardState = failed ? body : answer && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null
+  const sheet = phone ? (
+    <ShipmentCards
+      rows={failed ? [] : answer ? rows : null}
+      ctx={ctxRef.current}
+      count={answer ? countLabel(shown, tabTotal, filtered) : undefined}
+      search={searchBox}
+      tools={<FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />}
+      state={cardState}
+      selected={[...ticked]}
+      onSelect={(ids) => setTicked(new Set(ids))}
+      actions={phoneBulk}
+    />
+  ) : (
+    <GridSheet toolbar={toolbar} footer={footer} gutter={0}>
+      {body}
+    </GridSheet>
+  )
+
   const endOfDay = outboundRoute('endOfDay')
   const actions = (
     <>
       {endOfDay.live
         ? <Button size="sm" asChild><Link href={outboundHref('endOfDay')}><Clock size={13} aria-hidden /> End of day</Link></Button>
         : <Button size="sm" heldReason={comingLater('the End of day page is built next')}><Clock size={13} aria-hidden /> End of day</Button>}
-      <Button size="sm" onClick={() => { setRates({}); void load() }} heldReason={reading ? 'Reading…' : null}><RefreshCw size={13} aria-hidden /> Refresh</Button>
+      {!phone && <Button size="sm" onClick={() => { setRates({}); void load() }} heldReason={reading ? 'Reading…' : null}><RefreshCw size={13} aria-hidden /> Refresh</Button>}
     </>
   )
 
   return (
-    <OutboundFrame kind="sheet" title="Shipments" subtitle="Parcels from our own warehouses, from label to delivery" actions={actions}>
+    <OutboundFrame kind="sheet" title="Shipments" subtitle={phone ? 'From label to delivery' : 'Parcels from our own warehouses, from label to delivery'} actions={actions}>
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
           {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.desc}</Banner>}
@@ -541,11 +569,9 @@ export default function ShipmentsScreen() {
             </Banner>
           )}
           <Tabs ariaLabel="Shipments" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
-          <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />
+          {!phone && <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />}
         </div>
-        <GridSheet toolbar={toolbar} footer={footer} gutter={0}>
-          {body}
-        </GridSheet>
+        {sheet}
       </div>
 
       <CountConfirm

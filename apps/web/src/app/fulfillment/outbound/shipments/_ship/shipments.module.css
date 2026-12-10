@@ -68,3 +68,16 @@
   flex-direction: column;
   gap: 14px;
 }
+
+/* A phone card's button (board O18p): the card's width, 44 px for a thumb. */
+.phoneActions {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin-top: 6px;
+}
+
+.phoneActions > * {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
