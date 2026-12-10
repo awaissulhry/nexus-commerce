@@ -1098,7 +1098,8 @@ body.nds-drawer-resizing * {
   flex-shrink: 0;
 }
 .nds-menu button,
-.nds-menu a[role='menuitem'] {
+.nds-menu a[role='menuitem'],
+.nds-menu a[role='option'] {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1117,7 +1118,9 @@ body.nds-drawer-resizing * {
   cursor: pointer;
 }
 .nds-menu button:hover,
-.nds-menu a[role='menuitem']:hover {
+.nds-menu a[role='menuitem']:hover,
+.nds-menu a[role='option']:hover,
+.nds-menu [role='option'][aria-selected='true'] {
   background: var(--nds-surface-hover);
 }
 
@@ -1147,7 +1150,8 @@ body.nds-drawer-resizing * {
 /* The DS owns this wrap width on purpose. Left to callers it became two policies in one menu: a
    nowrap note running 520.1px beside a sibling wrapping at 222.6px, and a 617–629px menu. */
 .nds-menu button.has-desc,
-.nds-menu a[role='menuitem'].has-desc {
+.nds-menu a[role='menuitem'].has-desc,
+.nds-menu a[role='option'].has-desc {
   align-items: flex-start;
 }
 .nds-menu-item-text {
@@ -1170,6 +1174,14 @@ body.nds-drawer-resizing * {
 .nds-menu button:is(:disabled, [aria-disabled="true"]) .nds-menu-item-desc {
   color: var(--nds-text);
 }
+
+/* ── SuggestField (a search box with its matches below; Outbound v2 scan box) ── */
+/* The list is the menu panel above (`.nds-menu`, role listbox): an option is a link or a button drawn like a menu item, the
+   highlighted one (`aria-selected`, moved by ↑/↓ while focus stays in the box) shows the hover tone. The caller sets
+   the width on `.nds-suggest` (the board's 300 px, full width on a phone); the field fills it. */
+.nds-suggest { display: inline-flex; min-width: 0; max-width: 100%; }
+.nds-suggest > .nds-suggest-field { width: 100%; }
+.nds-suggest-list .nds-menu-item-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── Toast ───────────────────────────────────────────────────────── */
 .nds-toasts {
