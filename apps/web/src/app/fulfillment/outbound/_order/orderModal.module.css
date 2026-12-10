@@ -11,6 +11,26 @@
 .flash { margin-bottom: 16px; }
 .note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 
+
+/* Parcels tab (O08): one card per parcel; facts left, the rates right while they are open. */
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.grow { flex: 1; min-width: 0; }
+.mono { font-family: var(--nds-font-mono); }
+.right { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pbody.two { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.lines { margin-top: 12px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); }
+.line { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--nds-border-subtle); }
+.line:last-child { border-bottom: 0; }
+.actions { margin-top: 14px; }
+.tagRow { margin-top: 6px; }
+.block { display: block; }
+.noteGap { margin-top: 8px; }
+.rates { display: flex; flex-direction: column; gap: 8px; }
+.rate { align-items: center; }
+.checks { display: flex; flex-direction: column; gap: 8px; }
+.trackForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
+
 @media (max-width: 719px) {
-  .grid { grid-template-columns: minmax(0, 1fr); }
+  .grid, .pbody.two { grid-template-columns: minmax(0, 1fr); }
 }

@@ -1,3 +1,8 @@
+## RadioCard `aside` — 2026-12-10
+
+- **`RadioCard`** `aside` (Outbound v2 order popup, board O08 rates): content at the card's end, centred on its height —
+  the price each rate is compared by. Left out, nothing changes.
+
 ## AreaFrame keeps the Ask AI button's room on a phone — 2026-12-10
 
 - **`AreaFrame`** (styles/patterns.css, Outbound v2 shell-phone-fix): below 720 px, while the floating Ask AI button is
