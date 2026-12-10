@@ -38,7 +38,8 @@ export function createPickBatch(slot: CommandKey, body: CreateBatchBody): Promis
   })
 }
 
-// The body each slot sent while its outcome is unknown (see the file comment).
+// The body each slot sent while its outcome is unknown (see the file comment). The callers name a slot with the batch
+// version (batchDetailModel.batchIntent), so a kept body never meets a newer version: that is a new slot and a new key.
 const unsettled = new WeakMap<CommandKey, string>()
 
 /** A keyed POST that resends its first body for as long as its key is kept. */

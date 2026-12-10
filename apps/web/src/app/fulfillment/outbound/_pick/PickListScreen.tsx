@@ -416,7 +416,7 @@ function PickList() {
     />
   ) : null
   const shapes = (
-    <ShapeBatchesModal open={shaping} onClose={() => setShaping(false)} toPick={reads.toPick.data} canCreate={canPick} onCreated={shapesMade} onReread={() => void load()} />
+    <ShapeBatchesModal open={shaping} onClose={() => setShaping(false)} toPick={reads.toPick.data} pageWarehouse={state.warehouse} canCreate={canPick} onCreated={shapesMade} onReread={() => void load()} />
   )
 
   if (narrow && batchView) {

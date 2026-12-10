@@ -8,6 +8,9 @@ import {
 } from './batchDetailModel'
 import type { PickBatchRow } from './batchModel'
 import { liveTicks, lineStamp, type PickListAnswer, type PickShipment } from './pickModel'
+import {
+  REREAD_WORDS, batchIntent, modeChoice, modeNote, releaseAfter, shapeKeyName, shapeStartWarehouse,
+} from './batchDetailModel'
 
 function ship(id: string, orderRef: string, items: Array<[sku: string, qty: number, bin: string | null]>, extra: Partial<PickShipment> = {}): PickShipment {
   return {
@@ -178,7 +181,7 @@ describe('Batches by order shape (O13b)', () => {
     expect(g.multi).toEqual([{ shipmentId: 'b', orderRef: '#4471', units: 2, words: 'Shopify · 2 lines' }])
     expect(shapeGroups(toPick, 'other')).toEqual({ single: [], multi: [] })
     expect(shapeCountWords(g.single, 'PILE')).toEqual({ count: '2 shipments', sub: '3 units · Pick to pile' })
-    expect(shapeSubtitle({ id: 'wh', label: 'IT-MAIN' })).toBe('The free shipments on To pick (IT-MAIN), split by how many lines they have.')
+    expect(shapeSubtitle({ id: 'wh', label: 'IT-MAIN' }, false)).toBe('The free shipments on To pick (IT-MAIN), split by how many lines they have.')
   })
 
   it('the groups are frozen: a read never adds a shipment, and drops one that left (or joined a batch)', () => {
@@ -198,5 +201,79 @@ describe('Batches by order shape (O13b)', () => {
     expect(shapeView(g, { single: true, multi: true }, { canCreate: false, busy: false }).createHeld).toBe('You need the Adjust inventory permission to create a pick batch.')
     expect(shapeView(g, { single: true, multi: true }, { canCreate: true, busy: true }).createHeld).toBe('Creating…')
     expect(BUY_LABELS_LATER).toMatch(/^Coming later: /)
+  })
+})
+
+
+// ── Lead review fixes (1–6) ──
+
+describe('1 · an unsure write keeps the buttons held until the batch is read again', () => {
+  it('frees them at once after an answer, after the re-read when not sure', () => {
+    expect(releaseAfter('done')).toBe('now')
+    expect(releaseAfter('stale')).toBe('now')
+    expect(releaseAfter('refused')).toBe('now')
+    expect(releaseAfter('unsure')).toBe('read')
+    expect(REREAD_WORDS).toBe('Reading the batch again…')
+  })
+})
+
+describe('2 · Batches by order shape starts on the page\'s warehouse', () => {
+  const ws = [{ id: 'w1', label: 'IT-MAIN' }, { id: 'w2', label: 'DE-HUB' }]
+  it('takes the warehouse the page shows, the only one, or none (the person chooses)', () => {
+    expect(shapeStartWarehouse(ws, 'w2')).toEqual({ id: 'w2', label: 'DE-HUB' })
+    expect(shapeStartWarehouse([ws[0]!], 'all')).toEqual({ id: 'w1', label: 'IT-MAIN' })
+    expect(shapeStartWarehouse(ws, 'all')).toBeNull()
+    expect(shapeStartWarehouse([], 'w1')).toBeNull()
+  })
+  it('holds Create while the chosen warehouse has left the read, or none is chosen', () => {
+    const groups = { single: [{ shipmentId: 's1', orderRef: '1', words: 'x', units: 1 }], multi: [] } as never
+    expect(shapeView(groups, { single: true, multi: true }, { canCreate: true, busy: false, warehouseGone: true }).createHeld)
+      .toBe('The chosen warehouse has no shipments to pick now')
+    expect(shapeView(groups, { single: true, multi: true }, { canCreate: true, busy: false, noWarehouse: true }).createHeld)
+      .toBe('Choose a warehouse')
+  })
+})
+
+describe('3 · a Batches-by-shape key belongs to one opening, warehouse and group', () => {
+  it('differs when any of the three differs', () => {
+    const a = shapeKeyName(1, 'w1', 'single')
+    expect(a).toBe('pick-batch-shape:1:w1:single')
+    expect(new Set([a, shapeKeyName(2, 'w1', 'single'), shapeKeyName(1, 'w2', 'single'), shapeKeyName(1, 'w1', 'multi')]).size).toBe(4)
+  })
+})
+
+describe('4 · a batch write\'s key carries the batch version', () => {
+  it('a newer version is a new key; the same version keeps it', () => {
+    expect(batchIntent('picked', 'b1', 3)).toBe('pick-batch-picked:b1:v3')
+    expect(batchIntent('remove', 'b1', 3, 's9')).toBe('pick-batch-remove:b1:v3:s9')
+    expect(batchIntent('cancel', 'b1', 4)).not.toBe(batchIntent('cancel', 'b1', 3))
+    expect(batchIntent('cancel', 'b1', 3)).toBe(batchIntent('cancel', 'b1', 3))
+  })
+})
+
+describe('5 · a tab that cannot be saved as the mode never says it was saved', () => {
+  const base = { live: true, canAdjust: true, busy: null as string | null, saved: 'pile' as const }
+  it('saves only when it can', () => {
+    expect(modeChoice({ ...base, next: 'order' })).toBe('save')
+    expect(modeChoice({ ...base, next: 'pile' })).toBe('show')
+    expect(modeChoice({ ...base, canAdjust: false, next: 'order' })).toBe('show')
+    expect(modeChoice({ ...base, live: false, next: 'order' })).toBe('show')
+    expect(modeChoice({ ...base, busy: 'Taking it out…', next: 'order' })).toBe('held')
+  })
+  it('the note says what is true', () => {
+    expect(modeNote({ ...base, shown: 'pile', saving: false })).toBe('The tab you choose is saved as the batch\'s mode. Stock never moves here: it leaves at Mark shipped.')
+    expect(modeNote({ ...base, shown: 'order', saving: true })).toBe('Saving Pick by order as the batch\'s mode…')
+    expect(modeNote({ ...base, shown: 'order', saving: false })).toBe('Not saved: the batch\'s mode is still Pick to pile. Choose the tab again to save it.')
+    expect(modeNote({ ...base, canAdjust: false, shown: 'order', saving: false }))
+      .toBe('The batch\'s mode is Pick to pile; the tabs only change what you see. You need the Adjust inventory permission to change a pick batch.')
+    expect(modeNote({ ...base, live: false, shown: 'order', saving: false })).toBe('Stock never moves here: it leaves at Mark shipped.')
+  })
+})
+
+describe('6 · the subtitle says when To pick was read only up to its 500 cap', () => {
+  it('adds the cap words', () => {
+    expect(shapeSubtitle({ id: 'w', label: 'IT-MAIN' }, false)).toBe('The free shipments on To pick (IT-MAIN), split by how many lines they have.')
+    expect(shapeSubtitle({ id: 'w', label: 'IT-MAIN' }, true))
+      .toBe('The free shipments on To pick (IT-MAIN), split by how many lines they have. To pick was read up to its 500 oldest shipments: newer ones are not in these groups.')
   })
 })

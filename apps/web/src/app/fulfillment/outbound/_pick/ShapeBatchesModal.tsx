@@ -4,7 +4,8 @@
  * Outbound › Pick lists › Batches by order shape (board O13bAutoGroup). A DS Modal (lg), opened from the To pick and
  * Batches toolbars:
  *
- *   Warehouse   only with more than one warehouse on To pick (a batch picks in one)
+ *   Warehouse   the one the page shows (else the only one; with several on All the person chooses), a select when there
+ *               is a choice; one that leaves the read is said (warehouseGoneWords) and Create is held — never another one
  *   Groups      "One line each: labels first" (Pick to pile) · "Several lines: pick by order" (Pick by order), each with
  *               its tick, count, units, why, and its shipments. The first group holds "Buy + print labels for the batch"
  *               (Coming later, as drawn) and the link to Shipments, where bulk Buy labels exists.
@@ -12,30 +13,32 @@
  *
  * The groups are the free To pick shipments of the warehouse, frozen when the dialog opens (batchDetailModel.keepShapes):
  * a later read never adds one nobody saw, and drops (and says) one that left the list or joined a batch meanwhile.
- * Create = one keyed POST pick-batches per ticked group, one after the other (batchApi.createPickBatch, a key per
- * group). A made group leaves the dialog; a group that was not made says why in the dialog; an answer that cannot say
+ * Create = one keyed POST pick-batches per ticked group, one after the other (batchApi.createPickBatch). A key belongs to
+ * one opening, one warehouse and one group (shapeKeyName), so a kept key never goes with another selection. A made group leaves the dialog; a group that was not made says why in the dialog; an answer that cannot say
  * whether it was made keeps that group and its key ("pressing again cannot make two") and the page reads again.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Printer } from 'lucide-react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Checkbox, Select } from '@/design-system/primitives'
-import { useCommandKey } from '@/lib/command-key'
+import { commandKeyFor } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { createPickBatch } from './batchApi'
 import {
-  BUY_LABELS_LATER, SHAPE_DEFS, keepShapes, shapeCountWords, shapeGroups, shapeSubtitle, shapeView,
+  BUY_LABELS_LATER, SHAPE_DEFS, keepShapes, shapeCountWords, shapeGroups, shapeKeyName, shapeStartWarehouse, shapeSubtitle, shapeView,
   type ShapeGroups, type ShapeId,
 } from './batchDetailModel'
-import { batchWarehouses, createOutcome, leftWords, notCreatedWords, type CreateOutcome, type PickBatchRow } from './batchModel'
-import type { PickListAnswer } from './pickModel'
+import { batchWarehouses, createOutcome, leftWords, notCreatedWords, warehouseGoneWords, type BatchWarehouse, type CreateOutcome, type PickBatchRow } from './batchModel'
+import { isTruncated, type PickListAnswer } from './pickModel'
 import s from './batch.module.css'
 
 export interface ShapeBatchesModalProps {
   open: boolean
   onClose: () => void
   toPick: PickListAnswer | null
+  /** The warehouse the page shows (its `?warehouse=`, or "all"). */
+  pageWarehouse: string
   canCreate: boolean
   /** Batches were made: the page says so, reads again and shows the Batches tab. */
   onCreated: (made: Pick<PickBatchRow, 'id' | 'code'>[]) => void
@@ -45,46 +48,53 @@ export interface ShapeBatchesModalProps {
 
 interface Said { tone: 'warning' | 'danger'; title: string; words: string }
 const EMPTY: ShapeGroups = { single: [], multi: [] }
+/** Every opening counts once: its keys are its own (shapeKeyName). */
+let openings = 0
 
-export function ShapeBatchesModal({ open, onClose, toPick, canCreate, onCreated, onReread }: ShapeBatchesModalProps) {
+export function ShapeBatchesModal({ open, onClose, toPick, pageWarehouse, canCreate, onCreated, onReread }: ShapeBatchesModalProps) {
   const warehouses = useMemo(() => batchWarehouses(toPick), [toPick])
-  const [warehouse, setWarehouse] = useState<string>('')
+  const [chosen, setChosen] = useState<BatchWarehouse | null>(null)
+  const warehouse = chosen?.id ?? ''
+  const [opening, setOpening] = useState(0)
   const [groups, setGroups] = useState<ShapeGroups>(EMPTY)
   const [on, setOn] = useState<Record<ShapeId, boolean>>({ single: true, multi: true })
   const [left, setLeft] = useState(0)
   const [said, setSaid] = useState<Partial<Record<ShapeId, Said>>>({})
   const [busy, setBusy] = useState(false)
   const [madeNote, setMadeNote] = useState<string | null>(null)
-  const slots = { single: useCommandKey(), multi: useCommandKey() }
 
-  function choose(id: string) {
-    setWarehouse(id)
-    setGroups(shapeGroups(toPick, id))
+  function choose(w: BatchWarehouse | null) {
+    setChosen(w)
+    setGroups(w ? shapeGroups(toPick, w.id) : EMPTY)
     setLeft(0)
     setSaid({})
     setMadeNote(null)
   }
-  // Every opening starts fresh, on the first warehouse, once the To pick read has one.
+  // Every opening starts fresh, on the page's warehouse (shapeStartWarehouse), once the To pick read has one.
   const seeded = useRef(false)
   useEffect(() => {
     if (!open) { seeded.current = false; return }
     if (seeded.current || warehouses.length === 0) return
     seeded.current = true
+    openings += 1
+    setOpening(openings)
     setOn({ single: true, multi: true })
-    choose(warehouses[0]!.id) // seeds once per opening
-  }, [open, warehouses])
+    choose(shapeStartWarehouse(warehouses, pageWarehouse)) // seeds once per opening
+  }, [open, warehouses, pageWarehouse])
 
-  // A frozen shipment that left the list (or joined a batch) is dropped and said.
+  const gone = !!chosen && !warehouses.some((w) => w.id === chosen.id)
+
+  // A frozen shipment that left the list (or joined a batch) is dropped and said — not while the warehouse itself is gone
+  // (the field says that).
   useEffect(() => {
-    if (!open || !warehouse) return
+    if (!open || !warehouse || gone) return
     const kept = keepShapes(groups, shapeGroups(toPick, warehouse))
     if (!kept) return
     setGroups(kept.groups)
     setLeft((n) => n + kept.left)
-  }, [open, warehouse, toPick, groups])
+  }, [open, warehouse, gone, toPick, groups])
 
-  const view = shapeView(groups, on, { canCreate, busy })
-  const chosen = warehouses.find((w) => w.id === warehouse) ?? null
+  const view = shapeView(groups, on, { canCreate, busy, warehouseGone: gone, noWarehouse: !chosen })
   const leftNotice = leftWords(left)
 
   async function create() {
@@ -100,7 +110,7 @@ export function ShapeBatchesModal({ open, onClose, toPick, canCreate, onCreated,
         const list = groups[id]
         let outcome: CreateOutcome
         try {
-          const { response, body } = await createPickBatch(slots[id], { warehouseId: warehouse, shipmentIds: list.map((x) => x.shipmentId), mode: def.mode })
+          const { response, body } = await createPickBatch(commandKeyFor(shapeKeyName(opening, warehouse, id)), { warehouseId: warehouse, shipmentIds: list.map((x) => x.shipmentId), mode: def.mode })
           outcome = createOutcome({ ok: response.ok, status: response.status, body })
         } catch {
           outcome = createOutcome(null)
@@ -131,7 +141,7 @@ export function ShapeBatchesModal({ open, onClose, toPick, canCreate, onCreated,
       onClose={onClose}
       size="lg"
       title="Batches by order shape"
-      subtitle={shapeSubtitle(chosen)}
+      subtitle={shapeSubtitle(chosen, isTruncated(toPick))}
       closeHeld={busy ? 'Creating…' : null}
       footer={(
         <>
@@ -144,9 +154,11 @@ export function ShapeBatchesModal({ open, onClose, toPick, canCreate, onCreated,
       <div className={s.form}>
         {madeNote && <Banner tone="success" title={madeNote} />}
         {leftNotice && <Banner tone="info" title={leftNotice} />}
-        {warehouses.length > 1 && (
-          <Field label="Warehouse">
-            <Select value={warehouse} onChange={(e) => choose(e.target.value)}>
+        {(warehouses.length > 1 || gone || !chosen) && (
+          <Field label="Warehouse" error={gone && chosen ? warehouseGoneWords(chosen.label) : undefined}>
+            <Select value={warehouse} onChange={(e) => choose(warehouses.find((w) => w.id === e.target.value) ?? null)}>
+              {!chosen && <option value="">{warehouses.length === 0 ? 'No warehouse has shipments to pick' : 'Choose a warehouse'}</option>}
+              {gone && chosen && <option value={chosen.id}>{chosen.label} · nothing to pick now</option>}
               {warehouses.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
             </Select>
           </Field>

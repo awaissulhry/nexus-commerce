@@ -20,7 +20,7 @@ import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command
 import { needsPermission } from '../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { shipmentStatusWords } from '../_lib/statusWords'
-import { batchModeWords, batchStatusTag, type BatchWarehouse, type PickBatchRow } from './batchModel'
+import { WAREHOUSE_GONE_HELD, batchModeWords, batchStatusTag, type BatchWarehouse, type PickBatchRow } from './batchModel'
 import { pickLines, shipmentWord, type PickLine, type PickListAnswer, type PickShipment } from './pickModel'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -73,6 +73,27 @@ export type BatchView = 'pile' | 'order'
 /** The tab the batch opens on: its saved mode. */
 export function viewOfMode(mode: string): BatchView {
   return mode === 'ORDER' ? 'order' : 'pile'
+}
+
+/** What choosing a tab does: save it as the mode, only show it (cannot save, or nothing to save), or nothing (a write runs). */
+export function modeChoice(o: { live: boolean; canAdjust: boolean; busy: string | null; saved: BatchView; next: BatchView }): 'save' | 'show' | 'held' {
+  if (!o.live || !o.canAdjust || o.next === o.saved) return 'show'
+  return o.busy ? 'held' : 'save'
+}
+
+const MODE_OF_VIEW = { pile: 'PILE', order: 'ORDER' } as const
+const STOCK_NOTE = 'Stock never moves here: it leaves at Mark shipped.'
+
+/** The note beside the picker: it never says the tab is saved when it is not. */
+export function modeNote(o: { live: boolean; canAdjust: boolean; saved: BatchView; shown: BatchView; saving: boolean }): string {
+  if (!o.live) return STOCK_NOTE
+  const saved = batchModeWords(MODE_OF_VIEW[o.saved])
+  if (!o.canAdjust) return `The batch's mode is ${saved}; the tabs only change what you see. ${BATCH_EDIT_PERMISSION}`
+  if (o.shown !== o.saved) {
+    return o.saving ? `Saving ${batchModeWords(MODE_OF_VIEW[o.shown])} as the batch's mode…`
+      : `Not saved: the batch's mode is still ${saved}. Choose the tab again to save it.`
+  }
+  return `The tab you choose is saved as the batch's mode. ${STOCK_NOTE}`
 }
 
 export interface BatchHead {
@@ -194,6 +215,22 @@ export function pickedResult(code: string, picked: number, skipped: readonly Ski
 
 // ── What a write's answer means ──────────────────────────────────────────────────────────────────────────────────
 
+/** While a write's outcome is unknown its buttons stay held, with these words, until the batch is read again. */
+export const REREAD_WORDS = 'Reading the batch again…'
+
+/** When a write frees the batch's buttons: at once after an answer, after the re-read when not sure. */
+export function releaseAfter(kind: WriteOutcome<unknown>['kind']): 'now' | 'read' {
+  return kind === 'unsure' ? 'read' : 'now'
+}
+
+/**
+ * The command-key name of a batch write. It carries the batch version: the same press on the same version keeps its
+ * key (a replay cannot do it twice), and once the batch moved on, a press is a new request with a new key.
+ */
+export function batchIntent(kind: 'picked' | 'remove' | 'cancel', batchId: string, version: number, shipmentId?: string): string {
+  return `pick-batch-${kind}:${batchId}:v${version}${shipmentId ? `:${shipmentId}` : ''}`
+}
+
 export type WriteOutcome<B> =
   | { kind: 'done'; body: B }
   /** 409 STALE_VERSION / WRONG_STATUS: someone else saved the batch first. Nothing of ours was saved. */
@@ -293,19 +330,39 @@ export interface ShapeView {
 
 export const BUY_LABELS_LATER = 'Coming later: one label purchase and one PDF for a whole batch is new backend (size M). Today: Shipments › Label to buy → Buy labels.'
 
-export function shapeView(groups: ShapeGroups, on: Readonly<Record<ShapeId, boolean>>, opts: { canCreate: boolean; busy: boolean }): ShapeView {
+export function shapeView(
+  groups: ShapeGroups,
+  on: Readonly<Record<ShapeId, boolean>>,
+  opts: { canCreate: boolean; busy: boolean; warehouseGone?: boolean; noWarehouse?: boolean },
+): ShapeView {
   const make = (['single', 'multi'] as const).filter((id) => on[id] && groups[id].length > 0)
   return {
     make,
     createLabel: make.length > 0 ? `Create ${plural(make.length, 'batch', 'batches')}` : 'Create batches',
     createHeld: !opts.canCreate ? needsPermission('Adjust inventory', 'create a pick batch')
+      : opts.noWarehouse ? 'Choose a warehouse'
+      : opts.warehouseGone ? WAREHOUSE_GONE_HELD
       : make.length === 0 ? 'Tick at least one group'
         : opts.busy ? 'Creating…'
           : undefined,
   }
 }
 
-/** "The free shipments on To pick (IT-MAIN), split by how many lines they have." */
-export function shapeSubtitle(w: BatchWarehouse | null): string {
-  return `The free shipments on To pick${w ? ` (${w.label})` : ''}, split by how many lines they have.`
+/** "The free shipments on To pick (IT-MAIN), split by how many lines they have." (+ the 500 cap when the read hit it) */
+export function shapeSubtitle(w: BatchWarehouse | null, capped: boolean): string {
+  const words = `The free shipments on To pick${w ? ` (${w.label})` : ''}, split by how many lines they have.`
+  return capped ? `${words} To pick was read up to its 500 oldest shipments: newer ones are not in these groups.` : words
+}
+
+/**
+ * The warehouse Batches by order shape starts on: the one the page shows, else the only one; with several and the page
+ * on All, none — the person chooses (never a silent first one).
+ */
+export function shapeStartWarehouse(warehouses: readonly BatchWarehouse[], pageWarehouse: string): BatchWarehouse | null {
+  return warehouses.find((w) => w.id === pageWarehouse) ?? (warehouses.length === 1 ? warehouses[0]! : null)
+}
+
+/** The command-key name of one group's Create: one opening, one warehouse, one group — a kept key never meets another selection. */
+export function shapeKeyName(opening: number, warehouseId: string, shape: ShapeId): string {
+  return `pick-batch-shape:${opening}:${warehouseId}:${shape}`
 }

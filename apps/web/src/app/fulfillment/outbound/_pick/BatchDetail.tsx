@@ -39,7 +39,7 @@ import { CountConfirm } from '../_ui/CountConfirm'
 import { OrderTags } from '../_ui/OrderTags'
 import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, removeFromBatch, type BatchPatch } from './batchApi'
 import {
-  BATCH_EDIT_PERMISSION, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
+  BATCH_EDIT_PERMISSION, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
   isPickable, markBatchLabel, orderCardWords, pickedResult, pileLines, pileTickWords, staleWords, viewOfMode, writeOutcome,
   type BatchDetailAnswer, type BatchView, type PickedAnswerBody, type PickedResult, type WriteOutcome,
 } from './batchDetailModel'
@@ -90,6 +90,18 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
 
   // ── Reads: the batch, and the open batches (J / K, the picker choices) ──
   const [read, setRead] = useState<{ id: string; data: BatchDetailAnswer | null; error: string | null } | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [modeSaving, setModeSaving] = useState(false)
+  const busyRef = useRef(false)
+  // After a write whose outcome is unknown, its buttons stay held until the batch is read again (releaseAfter).
+  const holdForRead = useRef(false)
+  const releaseHold = () => {
+    if (!holdForRead.current) return
+    holdForRead.current = false
+    busyRef.current = false
+    setBusy(null)
+    setModeSaving(false)
+  }
   const [openList, setOpenList] = useState<PickBatchListAnswer | null>(null)
   const [readAgain, setReadAgain] = useState(0)
   useEffect(() => {
@@ -104,9 +116,11 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         // A failed read keeps what was read of this batch (and says so).
         setRead((r) => ({ id: batchId, data: one.data ?? (r?.id === batchId ? r.data : null), error: one.error }))
         if (open.data) setOpenList(open.data)
+        releaseHold()
       } catch (e) {
         if (controller.signal.aborted) return
         setRead((r) => ({ id: batchId, data: r?.id === batchId ? r.data : null, error: e instanceof Error ? e.message : 'No answer.' }))
+        releaseHold()
       }
     })()
     return () => controller.abort()
@@ -121,7 +135,6 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const [result, setResult] = useState<PickedResult | null>(null)
   const [asking, setAsking] = useState(false)
   const [askNotice, setAskNotice] = useState<Notice | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
   const [scanNote, setScanNote] = useState<{ tone: 'success' | 'danger'; words: string } | null>(null)
   const [stamps, setStamps] = useState<ReadonlyMap<string, string>>(new Map())
   useEffect(() => {
@@ -143,7 +156,6 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const pickers = useMemo(() => pickerChoices(me, [...(openList?.rows ?? []), ...(answer ? [answer.batch] : [])]), [me, openList, answer])
 
   // ── Writes ──
-  const busyRef = useRef(false)
   const reread = useCallback(() => { setReadAgain((n) => n + 1); onChanged() }, [onChanged])
   const write = useCallback(async <B extends BatchBody>(
     label: string,
@@ -163,8 +175,13 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
     // offer a button with the old version (a quick next press would be refused as stale).
     const next = outcome.kind === 'done' ? outcome.body.batch : undefined
     if (next) setRead((r) => (r?.data && r.data.batch.id === next.id ? { ...r, data: { ...r.data, batch: { ...r.data.batch, ...next } } } : r))
-    busyRef.current = false
-    setBusy(null)
+    if (releaseAfter(outcome.kind) === 'read') {
+      holdForRead.current = true
+      setBusy(REREAD_WORDS)
+    } else {
+      busyRef.current = false
+      setBusy(null)
+    }
     reread()
     return outcome
   }, [reread])
@@ -196,9 +213,18 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   }
   const chooseView = (next: string) => {
     const v = next === 'order' ? 'order' : 'pile'
+    if (!answer) { setView(v); return }
+    // The tab chosen is the batch's mode (board O13), saved while the batch is open and the person may change it. While
+    // another write runs the tab stays (its held words show in the footer); otherwise the note says what is true.
+    const choice = modeChoice({ live: !!head?.live, canAdjust, busy, saved: viewOfMode(answer.batch.mode), next: v })
+    if (choice === 'held') return
     setView(v)
-    // The tab chosen is the batch's mode (board O13), saved while the batch is open and the person may change it.
-    if (answer && head?.live && canAdjust && viewOfMode(answer.batch.mode) !== v) patch('Saving…', { mode: v === 'order' ? 'ORDER' : 'PILE' }, () => undefined)
+    if (choice !== 'save') return
+    setModeSaving(true)
+    void inView<BatchBody>('Saving…', () => patchBatch<BatchBody>(answer.batch.id, { version: answer.batch.version, mode: v === 'order' ? 'ORDER' : 'PILE' }),
+      { unsure: 'Not sure if the change was saved', refused: 'The change was not saved', request: 'batch change' }, () => undefined)
+      // Not sure if it saved: "Saving…" stays until the batch is read again (releaseHold).
+      .finally(() => { if (!holdForRead.current) setModeSaving(false) })
   }
   const startPicking = () => {
     if (!answer) return
@@ -209,7 +235,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const markPicked = () => {
     if (!answer) return
     const { batch, orders } = answer
-    void inView<PickedAnswerBody>('Marking picked…', () => markBatchPicked<PickedAnswerBody>(commandKeyFor(`pick-batch-picked:${batch.id}`), batch.id, batch.version),
+    void inView<PickedAnswerBody>('Marking picked…', () => markBatchPicked<PickedAnswerBody>(commandKeyFor(batchIntent('picked', batch.id, batch.version)), batch.id, batch.version),
       { unsure: 'Not sure if the batch was marked picked', refused: 'The batch was not marked picked', request: 'Mark picked request' },
       (body) => {
         const res = pickedResult(batch.code, body.picked ?? 0, body.skipped ?? [], orders)
@@ -221,7 +247,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const removeOne = (shipment: PickShipment) => {
     if (!answer) return
     const { batch } = answer
-    void inView<BatchBody>('Taking it out…', () => removeFromBatch<BatchBody>(commandKeyFor(`pick-batch-remove:${batch.id}:${shipment.shipmentId}`), batch.id, [shipment.shipmentId], batch.version),
+    void inView<BatchBody>('Taking it out…', () => removeFromBatch<BatchBody>(commandKeyFor(batchIntent('remove', batch.id, batch.version, shipment.shipmentId)), batch.id, [shipment.shipmentId], batch.version),
       { unsure: `Not sure if ${shipment.orderRef} left the batch`, refused: `${shipment.orderRef} is still in the batch`, request: 'remove request' },
       () => toast(`${shipment.orderRef} left the batch; it is back on To pick`, 'success'))
   }
@@ -229,7 +255,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const confirmCancel = async () => {
     if (!answer || busyRef.current) return
     const { batch } = answer
-    const outcome = await write<BatchBody & { freed?: number }>('Cancelling…', () => cancelBatch<BatchBody & { freed?: number }>(commandKeyFor(`pick-batch-cancel:${batch.id}`), batch.id, batch.version),
+    const outcome = await write<BatchBody & { freed?: number }>('Cancelling…', () => cancelBatch<BatchBody & { freed?: number }>(commandKeyFor(batchIntent('cancel', batch.id, batch.version)), batch.id, batch.version),
       { unsure: 'Not sure if the batch was cancelled', refused: 'The batch was not cancelled', request: 'cancel request' })
     // Said inside the confirm: it is the dialog on top.
     if (outcome.kind === 'done') {
@@ -384,7 +410,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
                 </Field>
               </div>
               <span className={s.grow} />
-              <span className={s.muted}>The tab you choose is saved as the batch&apos;s mode. Stock never moves here: it leaves at Mark shipped.</span>
+              <span className={s.muted} role="status">{modeNote({ live: head.live, canAdjust, saved: viewOfMode(answer.batch.mode), shown, saving: modeSaving })}</span>
             </div>
             {answer.batch.notes && <p className={s.note}><span className={s.muted}>Note:</span> {answer.batch.notes}</p>}
             {shown === 'pile'
