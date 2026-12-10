@@ -1,7 +1,8 @@
 'use client'
 
 /**
- * Outbound › Pick lists (`/fulfillment/outbound/pick-list`, plan U4; boards O11PickLists, O11PickListsPhone, O14EmptyCap).
+ * Outbound › Pick lists (`/fulfillment/outbound/pick-list`, plan U4; boards O11PickLists, O11PickListsPhone, O12Batches,
+ * O14EmptyCap).
  * A floor screen: one walk list, big rows, as few taps as possible.
  *
  *   Above the card   a refresh error, the "oldest 500" notice, the tabs To pick · Picked · Batches (each with its count
@@ -9,15 +10,16 @@
  *   Card (GridCard)  the count and the search, or the ticked rows' count, "Mark n shipments picked" and Clear;
  *                    "Mark all N picked" on the right; a row per warehouse · bin · SKU in walk order, its chevron opens
  *                    the shipments behind it; the pager with the ONE key hint
+ *   Batches tab      the batch list with its status chips and New batch (BatchesTab, NewBatchModal)
  *   Phone            the floor walk (PickFloor): next bin, scan to tick, every bin a floor row, Mark all
  *
  * Tick rows (tap a row, its box, or x); "Mark picked" sends every shipment whose rows are all ticked, one call each.
  * Who picked is the signed-in person (the API reads the session). The page reads itself again every minute, when the
  * window gets the focus, and when another tab says shipments changed. The tab, warehouse and search are in the address;
- * `?order=` opens the order popup. The Batches tab's list comes with ov2/pick-batches.
+ * `?order=` opens the order popup. The Batches tab reads its list each time the page reads (`readTick`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ClipboardList, Inbox, ListChecks, Printer, RefreshCw, Search } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Inbox, ListChecks, Printer, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
@@ -38,6 +40,7 @@ import { readRefusal } from '../_lib/shipmentAnswer'
 import { ScanBox } from '../_ui/ScanBox'
 import { batchListPath } from './batchApi'
 import { pickScan } from './pickScan'
+import { BatchesTab } from './BatchesTab'
 import { PickFloor } from './PickFloor'
 import { PICK_DEFAULT_COLDEF, ShipmentsDetail, pickColumns, type PickGridContext } from './pickColumns'
 import {
@@ -96,7 +99,7 @@ function PickList() {
   const router = useRouter()
   const search = useSearchParams()
   const { toast } = useToast()
-  const { status: authStatus, has } = useAuth()
+  const { status: authStatus, has, user } = useAuth()
   const canPick = authStatus !== 'authed' || has('inventory.adjust')
   const narrow = useNarrow()
 
@@ -120,8 +123,11 @@ function PickList() {
   const [reads, setReads] = useState<Reads>(NOTHING_READ)
   const [reading, setReading] = useState(false)
   const abort = useRef<AbortController | null>(null)
+  // Each read of the page bumps it: the Batches tab reads its list with the page.
+  const [readTick, setReadTick] = useState(0)
   const load = useCallback(async () => {
     abort.current?.abort()
+    setReadTick((t) => t + 1)
     const controller = new AbortController()
     abort.current = controller
     setReading(true)
@@ -426,13 +432,14 @@ function PickList() {
   let card
   if (onBatches) {
     card = (
-      <GridCard>
-        <EmptyState
-          icon={<ClipboardList size={20} aria-hidden />}
-          title="Batches"
-          description="The batch list, New batch and each batch's page come with the next build step (ov2/pick-batches)."
-        />
-      </GridCard>
+      <BatchesTab
+        toPick={reads.toPick.data}
+        me={user ? { id: user.id, displayName: user.displayName } : null}
+        canCreate={canPick}
+        readTick={readTick}
+        onChanged={() => void load()}
+        keyHint={<GridKeyHint placement="pager" hints={keyHints} />}
+      />
     )
   } else if (failed) {
     card = errorCard

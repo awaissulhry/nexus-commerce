@@ -116,13 +116,6 @@ export function batchWord(n: number): string {
   return `${n} ${n === 1 ? 'batch' : 'batches'}`
 }
 
-/** A batch's own view (`?batch=<id>`, built in ov2/pick-batch-detail): the page's address with the batch set. */
-export function batchHref(path: string, query: string, id: string): string {
-  const q = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query)
-  q.set('batch', id)
-  return `${path}?${q.toString()}`
-}
-
 // ── New batch ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const BATCH_PERMISSION = needsPermission('Adjust inventory', 'create a pick batch')

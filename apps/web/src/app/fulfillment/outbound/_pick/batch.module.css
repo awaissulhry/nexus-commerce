@@ -43,3 +43,11 @@
 .muted {
   color: var(--nds-text-muted);
 }
+
+/* The status chips in the toolbar (board O12: `nds-fchip` in a row, 6 px apart). */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}

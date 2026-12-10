@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BATCH_PERMISSION, batchApiQuery, batchCandidates, batchChips, batchHref, batchStatusTag, batchWarehouses, batchWhenWords,
+  BATCH_PERMISSION, batchApiQuery, batchCandidates, batchChips, batchStatusTag, batchWarehouses, batchWhenWords,
   batchWord, createBatchBody, createdWords, newBatchView, notCreatedWords, parseBatchChip, pickerChoices,
   type BatchCandidate,
 } from './batchModel'
@@ -63,10 +63,6 @@ describe('Batches tab — the list', () => {
     expect(batchWhenWords({ ...base, status: 'PICKING', startedAt: at(9, 9, 5) }, now)).toBe('Started today 09:05')
     expect(batchWhenWords({ ...base, status: 'PICKED', pickedAt: at(8, 16, 10) }, now)).toBe('Picked Tue 8 Dec 16:10')
     expect(batchWhenWords({ ...base, status: 'CANCELLED', cancelledAt: at(8, 9, 12) }, now)).toBe('Cancelled Tue 8 Dec 09:12')
-  })
-
-  it('links a batch row to ?batch=<id>, keeping the rest of the address', () => {
-    expect(batchHref('/fulfillment/outbound/pick-list', '?status=batches', 'b0')).toBe('/fulfillment/outbound/pick-list?status=batches&batch=b0')
   })
 })
 
