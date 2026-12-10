@@ -1476,7 +1476,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       let onTimeCount = 0
       let totalCostCents = 0
       let costsCounted = 0
-      const byCarrier: Record<string, { count: number; totalCostCents: number; lateCount: number; estimatedCostCents: number }> = {}
+      const byCarrier: Record<string, { count: number; costCount: number; totalCostCents: number; lateCount: number; estimatedCostCents: number }> = {}
       // T3 (S3 / D6) — cost totals by where the cost came from (Shipment.costSource; null = UNKNOWN). A Sendcloud cost
       // is the method price, an estimate, not an invoice.
       const bySource: Record<string, { count: number; totalCostCents: number }> = {}
@@ -1536,9 +1536,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           if (estimated) estimatedCostCents += costEur
         }
         const cc = s.carrierCode as string
-        if (!byCarrier[cc]) byCarrier[cc] = { count: 0, totalCostCents: 0, lateCount: 0, estimatedCostCents: 0 }
+        if (!byCarrier[cc]) byCarrier[cc] = { count: 0, costCount: 0, totalCostCents: 0, lateCount: 0, estimatedCostCents: 0 }
         byCarrier[cc].count++
         if (costEur != null) {
+          byCarrier[cc].costCount++
           byCarrier[cc].totalCostCents += costEur
           if (estimated) byCarrier[cc].estimatedCostCents += costEur
         }
@@ -1645,8 +1646,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const carriersOut = Object.entries(byCarrier).map(([code, v]) => ({
         carrierCode: code,
         count: v.count,
+        // Shipments of this carrier that carry a known cost. The average is over
+        // these only: a shipment with no stored cost is unknown, not €0.
+        costCount: v.costCount,
         totalCostCents: v.totalCostCents,
-        avgCostCents: v.count > 0 ? Math.round(v.totalCostCents / v.count) : null,
+        avgCostCents: v.costCount > 0 ? Math.round(v.totalCostCents / v.costCount) : null,
         lateCount: v.lateCount,
         lateRate: v.count > 0 ? v.lateCount / v.count : null,
         // T3 (D6) — part of this carrier's cost is an estimate (Sendcloud method price).
@@ -1663,14 +1667,18 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         carrierCode?: string
         savingsCentsPerMonth?: number
       }> = []
-      const carriersWithVolume = carriersOut.filter(
-        (c) => c.count >= 5 && c.avgCostCents != null,
+      // Cost comparison only among carriers with enough shipments AND enough
+      // known costs; a carrier with no stored costs is never "cheapest".
+      const carriersForCost = carriersOut.filter(
+        (c) => c.count >= 5 && c.costCount >= 5 && c.avgCostCents != null,
       )
-      if (carriersWithVolume.length >= 2) {
-        const cheapest = carriersWithVolume.reduce((a, b) =>
+      // Reliability keeps its own volume list: it does not depend on costs.
+      const carriersWithVolume = carriersOut.filter((c) => c.count >= 5)
+      if (carriersForCost.length >= 2) {
+        const cheapest = carriersForCost.reduce((a, b) =>
           (a.avgCostCents ?? Infinity) < (b.avgCostCents ?? Infinity) ? a : b,
         )
-        for (const c of carriersWithVolume) {
+        for (const c of carriersForCost) {
           if (c.carrierCode === cheapest.carrierCode) continue
           if (c.avgCostCents == null || cheapest.avgCostCents == null) continue
           const delta = c.avgCostCents - cheapest.avgCostCents
@@ -1692,6 +1700,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             })
           }
         }
+      }
+      if (carriersWithVolume.length >= 2) {
         // Reliability insight: any carrier with > 8% late rate when
         // median is sub-3%.
         const lateRates = carriersWithVolume

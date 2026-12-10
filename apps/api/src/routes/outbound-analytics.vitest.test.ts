@@ -93,7 +93,8 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
     const carriers = Object.fromEntries(body.byCarrier.map((c: { carrierCode: string }) => [c.carrierCode, c]))
     expect(carriers.SENDCLOUD).toMatchObject({ count: 3, totalCostCents: 1700, estimated: true })
     expect(carriers.AMAZON_BUY_SHIPPING).toMatchObject({ count: 1, totalCostCents: 550, estimated: false })
-    expect(carriers.MANUAL).toMatchObject({ count: 1, totalCostCents: 0, estimated: false })
+    expect(carriers.MANUAL).toMatchObject({ count: 1, costCount: 0, totalCostCents: 0, avgCostCents: null, estimated: false })
+    expect(carriers.SENDCLOUD).toMatchObject({ costCount: 3, avgCostCents: 567 })
   })
 
   it('the leaderboard names the signed-in user; an old free-text value has no name', async () => {
@@ -104,3 +105,102 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
     ])
   })
 })
+
+type Carrier = { carrierCode: string; count: number; costCount: number; avgCostCents: number | null }
+type Insight = { kind: 'cost' | 'reliability'; message: string; carrierCode?: string }
+
+/**
+ * A shipment with no stored cost is unknown, not €0: the per-carrier average is over the shipments that carry a cost,
+ * and the cheapest-carrier insight compares only carriers with at least 5 shipments AND at least 5 known costs.
+ * Each case gets its own database with 6 shipments per carrier; `cost: null` = no stored cost.
+ */
+function carrierSet(title: string, rows: Array<{ carrier: string; cost: number | null; late?: boolean }>, check: (body: { byCarrier: Carrier[]; insights: Insight[] }) => void) {
+  describe(title, () => {
+    let app: FastifyInstance
+
+    beforeAll(async () => {
+      database = await formulaDatabase()
+      await inside(async () => {
+        const shipped = new Date(Date.now() - 2 * HOUR)
+        let n = 0
+        for (const row of rows) {
+          n++
+          await database.client.order.create({
+            data: {
+              id: `test-order-set-${n}`, channel: 'EBAY', channelOrderId: `TEST-SET-${n}`, marketplace: 'IT', status: 'SHIPPED', currencyCode: 'EUR',
+              totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: {},
+              purchaseDate: new Date(Date.now() - 30 * HOUR),
+              shipByDate: new Date(shipped.getTime() + (row.late ? -HOUR : HOUR)),
+            } as never,
+          })
+          await database.client.shipment.create({
+            data: {
+              orderId: `test-order-set-${n}`, status: 'SHIPPED', shippedAt: shipped, currencyCode: 'EUR', carrierCode: row.carrier,
+              ...(row.cost != null ? { costCents: row.cost, costSource: 'BUY_SHIPPING_QUOTE' } : {}),
+            } as never,
+          })
+        }
+      })
+      app = Fastify()
+      app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
+      const { default: fulfillmentRoutes } = await import('./fulfillment.routes.js')
+      await app.register(fulfillmentRoutes, { prefix: '/api' })
+      await app.ready()
+    }, 180_000)
+
+    afterAll(async () => {
+      await app?.close()
+      await database?.close()
+    })
+
+    it('per-carrier average over known costs; insights compare only costed carriers', async () => {
+      const response = await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })
+      expect(response.statusCode).toBe(200)
+      check(JSON.parse(response.body))
+    })
+  })
+}
+
+const six = (carrier: string, cost: (i: number) => number | null, late = false) =>
+  Array.from({ length: 6 }, (_, i) => ({ carrier, cost: cost(i), late }))
+
+carrierSet(
+  'Outbound analytics — MANUAL with no costs is never cheapest; reliability still fires for it',
+  [
+    ...six('MANUAL', () => null, true),
+    ...six('SENDCLOUD', (i) => (i < 5 ? 450 : null)),
+    ...six('AMAZON_BUY_SHIPPING', () => 700),
+  ],
+  (body) => {
+    const carriers = Object.fromEntries(body.byCarrier.map((c) => [c.carrierCode, c]))
+    expect(carriers.MANUAL).toMatchObject({ count: 6, costCount: 0, avgCostCents: null })
+    // Partly costed: 5 of 6 carry a cost → average over the 5 (450), not over all 6 (375).
+    expect(carriers.SENDCLOUD).toMatchObject({ count: 6, costCount: 5, avgCostCents: 450 })
+    expect(carriers.AMAZON_BUY_SHIPPING).toMatchObject({ count: 6, costCount: 6, avgCostCents: 700 })
+    const cost = body.insights.filter((i) => i.kind === 'cost')
+    expect(cost).toHaveLength(1)
+    expect(cost[0]).toMatchObject({ carrierCode: 'AMAZON_BUY_SHIPPING' })
+    expect(cost[0].message).toContain('AMAZON_BUY_SHIPPING → SENDCLOUD')
+    expect(cost.some((i) => i.message.includes('MANUAL'))).toBe(false)
+    expect(body.insights.filter((i) => i.kind === 'reliability')).toEqual([
+      expect.objectContaining({ carrierCode: 'MANUAL' }),
+    ])
+  },
+)
+
+carrierSet(
+  'Outbound analytics — a carrier with fewer than 5 known costs is not compared, however cheap',
+  [
+    ...six('MANUAL', (i) => (i < 4 ? 100 : null)),
+    ...six('SENDCLOUD', () => 450),
+    ...six('AMAZON_BUY_SHIPPING', () => 700),
+  ],
+  (body) => {
+    const carriers = Object.fromEntries(body.byCarrier.map((c) => [c.carrierCode, c]))
+    expect(carriers.MANUAL).toMatchObject({ count: 6, costCount: 4, avgCostCents: 100 })
+    const cost = body.insights.filter((i) => i.kind === 'cost')
+    expect(cost).toHaveLength(1)
+    expect(cost[0].message).toContain('AMAZON_BUY_SHIPPING → SENDCLOUD')
+    expect(cost.some((i) => i.message.includes('MANUAL'))).toBe(false)
+  },
+)
