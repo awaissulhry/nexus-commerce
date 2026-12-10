@@ -6,7 +6,7 @@
  *
  *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts smoke/outbound/analytics.spec.ts
  */
-import type { Page, Response } from '@playwright/test'
+import type { Locator, Page, Response } from '@playwright/test'
 import { DESKTOP, PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
 
 const PAGE = outbound('/analytics')
@@ -39,6 +39,17 @@ async function open(page: Page, query = '', days = 30): Promise<Answer> {
 const tile = (page: Page, label: string) => page.locator('.nds-metric').filter({ has: page.locator('.lbl', { hasText: label }) })
 const windowOption = (page: Page, days: number) => page.getByRole('radiogroup', { name: 'Window' }).getByRole('radio', { name: `${days} days` })
 const chart = (page: Page) => page.getByRole('group', { name: /^Shipments per day, / })
+/** The line under the chart. */
+const live = (page: Page) => page.locator('.nds-daybars-tip')
+
+/** Presses Tab (at most 12 times) until `target` has focus; fails if it never does. */
+async function tabTo(page: Page, target: Locator) {
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab')
+    if (await target.evaluate((el) => el === document.activeElement)) return
+  }
+  await expect(target).toBeFocused()
+}
 
 test.describe('Analytics @outbound', () => {
   test('the tiles are the server\'s numbers; Export CSV is held; Refresh reads again', async ({ page }) => {
@@ -103,11 +114,15 @@ test.describe('Analytics @outbound', () => {
     await expect(page.getByText('Point at a day to see its count.')).toBeVisible()
     const today = a.trend[a.trend.length - 1].ships
     const yesterday = a.trend[a.trend.length - 2].ships
-    await bars.last().focus()
-    await expect(page.locator('[aria-live="polite"]').filter({ hasText: new RegExp(`^Today, .+: ${today} shipped$`) })).toBeVisible()
+    // Real Tab presses from the window switch (a real click) until the chart's one stop: the last day.
+    await windowOption(page, 30).click()
+    await tabTo(page, bars.last())
+    await expect(live(page)).toHaveText(new RegExp(`^\\w{3} \\d{1,2} \\w{3}: ${today} shipped$`))
+    // While a bar has focus the line is hidden from a screen reader (the bar's own name is read once).
+    await expect(live(page)).toHaveAttribute('aria-hidden', 'true')
     await page.keyboard.press('ArrowLeft')
     await expect(bars.nth(a.trend.length - 2)).toBeFocused()
-    await expect(page.locator('[aria-live="polite"]').filter({ hasText: new RegExp(`^Yesterday, .+: ${yesterday} shipped$`) })).toBeVisible()
+    await expect(live(page)).toHaveText(new RegExp(`: ${yesterday} shipped$`))
     await page.keyboard.press('Home')
     await expect(bars.first()).toBeFocused()
     await page.keyboard.press('End')
@@ -116,7 +131,7 @@ test.describe('Analytics @outbound', () => {
     expect(await chart(page).locator('[tabindex="0"]').count()).toBe(1)
     // A real pointer: hovering a bar names it.
     await bars.first().hover()
-    await expect(page.locator('[aria-live="polite"]').filter({ hasText: new RegExp(`^${a.trend.length - 1} days ago, .+: ${a.trend[0].ships} shipped$`) })).toBeVisible()
+    await expect(live(page)).toHaveText(new RegExp(`: ${a.trend[0].ships} shipped$`))
   })
 
   test('the cost check: the server\'s cost insight in words, Open shipping rules, Dismiss; another window brings it back', async ({ page }) => {
@@ -161,7 +176,9 @@ test.describe('Analytics @outbound', () => {
     })
     await open(page)
     const tag = tile(page, 'Average label cost').getByRole('note', { name: /^estimated: / })
-    await tag.focus()
+    // Real keys: the window switch is the stop before it (the tiles themselves are not stops).
+    await windowOption(page, 30).click()
+    await page.keyboard.press('Tab')
     await expect(tag).toBeFocused()
     await expect(page.getByRole('tooltip')).toHaveText('Part of this is the Sendcloud method price, not a carrier bill')
   })
@@ -205,6 +222,9 @@ test.describe('Analytics @outbound', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
       const right = await chart(page).evaluate((c) => c.getBoundingClientRect().right)
       expect(right).toBeLessThanOrEqual(PHONE.width)
+      // 90 bars share the width and every one is drawn.
+      await expect(chart(page).getByRole('img')).toHaveCount(90)
+      expect((await chart(page).getByRole('img').first().boundingBox())!.width).toBeGreaterThan(0)
     })
   })
 

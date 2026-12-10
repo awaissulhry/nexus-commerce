@@ -53,6 +53,11 @@ interface Loaded {
   readAt: number
 }
 
+/** After a failed read: the last numbers of this window with the time they were read, else none (read now). */
+function keptOrNone(prev: Loaded | null, want: AnalyticsDays): Pick<Loaded, 'days' | 'answer' | 'readAt'> {
+  return prev?.days === want && prev.answer ? { days: want, answer: prev.answer, readAt: prev.readAt } : { days: want, answer: null, readAt: Date.now() }
+}
+
 export default function AnalyticsClient() {
   const router = useRouter()
   const days = parseDays(useSearchParams()?.get('days'))
@@ -75,7 +80,7 @@ export default function AnalyticsClient() {
         if (controller.signal.aborted) return
         const error = readFailedWords(res.status, body?.error ?? null)
         // A failed refresh keeps the numbers it has (and says so).
-        setLoaded((prev) => ({ days: want, answer: prev?.days === want ? prev.answer : null, error, refused: res.status === 403, readAt: Date.now() }))
+        setLoaded((prev) => ({ ...keptOrNone(prev, want), error, refused: res.status === 403 }))
         return
       }
       const answer = await res.json() as AnalyticsAnswer
@@ -84,7 +89,7 @@ export default function AnalyticsClient() {
     } catch (e) {
       if (controller.signal.aborted) return
       const error = e instanceof Error ? e.message : 'The analytics read did not answer.'
-      setLoaded((prev) => ({ days: want, answer: prev?.days === want ? prev.answer : null, error, refused: false, readAt: Date.now() }))
+      setLoaded((prev) => ({ ...keptOrNone(prev, want), error, refused: false }))
     }
   }, [])
 
@@ -156,7 +161,7 @@ export default function AnalyticsClient() {
             <MetricStrip metrics={tiles} minTileWidth={170} />
             {insight && insightOn && (
               <Banner
-                tone="info"
+                tone={insight.tone}
                 title={insight.title}
                 onDismiss={() => setInsightOn(false)}
                 action={<Button size="sm" asChild><Link href={outboundHref('shippingRules')}>Open shipping rules</Link></Button>}
@@ -165,7 +170,7 @@ export default function AnalyticsClient() {
               </Banner>
             )}
             <Card header="Shipments per day" description={trend.sub} headingLevel={3}>
-              <DayBars key={days} label={trend.label} days={trend.days} start={trend.start} end="Today" />
+              <DayBars key={days} label={trend.label} days={trend.days} start={trend.start} end={trend.end} />
             </Card>
           </>
         )}

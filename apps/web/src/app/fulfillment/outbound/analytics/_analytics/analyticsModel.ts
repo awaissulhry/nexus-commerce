@@ -187,24 +187,19 @@ export function tilesFor(a: AnalyticsAnswer, days: number): TileView[] {
 export interface TrendDay {
   id: string
   value: number
-  /** "Yesterday, Tue 8 Dec: 21 shipped". */
+  /** "Tue 8 Dec: 21 shipped" — the server's UTC day by its date, never "Today" (in Italy the UTC day starts at 01:00). */
   label: string
 }
 
 export interface TrendView {
   days: TrendDay[]
-  /** The card's sub line, from the bars' own days: "398 shipped Tue 10 Nov – Wed 9 Dec · busiest day 21". */
+  /** The card's sub line, from the bars' own days: "398 shipped Tue 10 Nov – Wed 9 Dec (UTC days) · busiest day 21". */
   sub: string
   /** The chart's accessible name. */
   label: string
-  /** The axis' first word: the first day ("Tue 10 Nov"). */
+  /** The axis' words: the first and the last day ("Tue 10 Nov" … "Wed 9 Dec"). */
   start: string
-}
-
-/** "Today", "Yesterday", "5 days ago" for the bar at `index` of `length` (the last bar is today). */
-export function dayAgoWords(index: number, length: number): string {
-  const back = length - 1 - index
-  return back === 0 ? 'Today' : back === 1 ? 'Yesterday' : `${back} days ago`
+  end: string
 }
 
 /**
@@ -213,16 +208,22 @@ export function dayAgoWords(index: number, length: number): string {
  */
 export function trendView(a: AnalyticsAnswer): TrendView {
   const n = a.trend.length
-  const days = a.trend.map((d, i) => ({
+  const days = a.trend.map((d) => ({
     id: d.date,
     value: d.ships,
-    label: `${dayAgoWords(i, n)}, ${dayWords(d.date)}: ${d.ships} shipped`,
+    label: `${dayWords(d.date)}: ${d.ships} shipped`,
   }))
   const total = a.trend.reduce((sum, d) => sum + Math.max(0, d.ships), 0)
   const busiest = Math.max(0, ...a.trend.map((d) => d.ships))
   const span = n > 0 ? ` ${dayWords(a.trend[0].date)} – ${dayWords(a.trend[n - 1].date)}` : ''
-  const sub = `${total.toLocaleString('en-GB')} shipped${span} · busiest day ${busiest}`
-  return { days, sub, label: `Shipments per day, ${sub}`, start: n > 0 ? dayWords(a.trend[0].date) : '' }
+  const sub = `${total.toLocaleString('en-GB')} shipped${span}${n > 0 ? ' (UTC days)' : ''} · busiest day ${busiest}`
+  return {
+    days,
+    sub,
+    label: `Shipments per day, ${sub}`,
+    start: n > 0 ? dayWords(a.trend[0].date) : '',
+    end: n > 0 ? dayWords(a.trend[n - 1].date) : '',
+  }
 }
 
 // ── The cost check (insight) ─────────────────────────────────────────────────────────────────────────────────────────
@@ -239,6 +240,8 @@ export function carrierWords(code: string): string {
 }
 
 export interface CostInsightView {
+  /** The server's severity: a warning (a saving of €50 a month or more) draws as one. */
+  tone: 'info' | 'warning'
   title: string
   text: string
   note: string
@@ -272,7 +275,7 @@ export function costInsight(a: AnalyticsAnswer): CostInsightView | null {
   const estimated = [dear, cheap].find((c) => c.estimated)
   if (estimated) caveats.push(`the ${carrierWords(estimated.carrierCode)} side is an estimate`)
   const note = caveats.length > 0 ? `From the server's cost check. ${upperFirst(caveats.join(', and '))}.` : "From the server's cost check."
-  return { title: 'Cost check', text, note }
+  return { tone: best.severity === 'warning' ? 'warning' : 'info', title: 'Cost check', text, note }
 }
 
 function upperFirst(words: string): string {
