@@ -109,7 +109,7 @@ describe('Outbound T10 — Tracking to channels API', () => {
         ['failed', 'FAILED', 'AMAZON', { attemptCount: 3, nextAttemptAt: new Date(Date.now() + 3_600_000), lastError: 'Test refusal', lastErrorCode: 'TEST_CODE' }],
         ['dead', 'DEAD_LETTER', 'SHOPIFY', { attemptCount: 8, nextAttemptAt: null, lastError: 'Test dead', lastErrorCode: 'TEST_DEAD' }],
         ['sent', 'SUCCESS', 'ETSY', { attemptCount: 1 }],
-        ['old', 'SUCCESS', 'EBAY', { createdAt: new Date(Date.now() - 60 * DAY) }],
+        ['old', 'SUCCESS', 'EBAY', { createdAt: new Date(Date.now() - 60 * DAY), updatedAt: new Date(Date.now() - 60 * DAY) }],
       ] as const) {
         await order(key, { channel: channelName })
         await shipment(key)
@@ -149,7 +149,7 @@ describe('Outbound T10 — Tracking to channels API', () => {
   it('lists the upload rows with order, tracking and status; counts per status plus missing; newest first', async () => {
     const r = await get('')
     expect(r.total).toBe(6)
-    expect(r.counts).toEqual({ pending: 1, inFlight: 1, failed: 1, dead: 1, sent: 2, missing: 2 })
+    expect(r.counts).toEqual({ pending: 1, inFlight: 1, failed: 1, dead: 1, sent: 2, missing: 2, sentToday: 1 })
     expect(r.items.at(-1).id).toBe('test-log-old')
     expect(r.items.find((i: { id: string }) => i.id === 'test-log-failed')).toMatchObject({
       shipmentId: 'test-ship-failed', orderId: 'test-order-failed', channelOrderId: 'TEST-T10-failed', channel: 'AMAZON', marketplace: 'IT',
@@ -183,7 +183,7 @@ describe('Outbound T10 — Tracking to channels API', () => {
 
     const ebay = await get('?channel=EBAY')
     expect(ebay.items.map((i: { id: string }) => i.id).sort()).toEqual(['test-log-flight', 'test-log-old', 'test-log-pending'])
-    expect(ebay.counts).toEqual({ pending: 1, inFlight: 1, failed: 0, dead: 0, sent: 1, missing: 1 })
+    expect(ebay.counts).toEqual({ pending: 1, inFlight: 1, failed: 0, dead: 0, sent: 1, missing: 1, sentToday: 0 })
 
     const recent = await get(`?from=${new Date(Date.now() - 7 * DAY).toISOString()}`)
     expect(recent.items.map((i: { id: string }) => i.id)).not.toContain('test-log-old')
@@ -191,6 +191,64 @@ describe('Outbound T10 — Tracking to channels API', () => {
 
     expect((await get('?search=test-track-DEAD')).items.map((i: { id: string }) => i.id)).toEqual(['test-log-dead'])
     expect((await get('?search=TEST-T10-sent')).items.map((i: { id: string }) => i.id)).toEqual(['test-log-sent'])
+  })
+
+  it('Outbound v2 — Sent today: accepted since 00:00 Rome, under channel and search but not the date fields', async () => {
+    expect((await get('')).counts.sentToday).toBe(1)
+    expect((await get(`?from=${new Date(Date.now() + DAY).toISOString()}`)).counts.sentToday).toBe(1)
+    expect((await get('?channel=ETSY')).counts.sentToday).toBe(1)
+    expect((await get('?search=TEST-T10-old')).counts.sentToday).toBe(0)
+  })
+
+  it('Outbound v2 — romeTodayStart is 00:00 in Rome (CET in winter, CEST in summer)', async () => {
+    const { romeTodayStart } = await import('../services/fulfillment/tracking-upload-read.service.js')
+    expect(romeTodayStart(new Date('2026-12-10T22:30:00Z')).toISOString()).toBe('2026-12-09T23:00:00.000Z')
+    expect(romeTodayStart(new Date('2026-12-10T23:30:00Z')).toISOString()).toBe('2026-12-10T23:00:00.000Z')
+    expect(romeTodayStart(new Date('2026-07-01T12:00:00Z')).toISOString()).toBe('2026-06-30T22:00:00.000Z')
+  })
+
+  it('Outbound v2 — search finds a line\'s SKU and the buyer\'s name, in the list and in missing', async () => {
+    await withWorkspace(business, async () => {
+      const db = database.client as any
+      await db.order.update({ where: { id: 'test-order-dead' }, data: { customerName: 'Ada Searchable' } })
+      await db.order.update({ where: { id: 'test-order-miss-shop' }, data: { customerName: 'Bo Findme' } })
+      await db.shipmentItem.create({ data: { id: 'test-si-search-1', shipmentId: 'test-ship-pending', sku: 'TEST-SKU-FINDABLE', quantity: 1 } })
+      await db.shipmentItem.create({ data: { id: 'test-si-search-2', shipmentId: 'test-ship-miss-ebay', sku: 'TEST-SKU-MISSFIND', quantity: 1 } })
+    })
+    try {
+      expect((await get('?search=searchable')).items.map((i: { id: string }) => i.id)).toEqual(['test-log-dead'])
+      expect((await get('?search=sku-findable')).items.map((i: { id: string }) => i.id)).toEqual(['test-log-pending'])
+      expect((await get('/missing?search=findme')).items.map((i: { shipmentId: string }) => i.shipmentId)).toEqual(['test-ship-miss-shop'])
+      expect((await get('/missing?search=SKU-MISSFIND')).items.map((i: { shipmentId: string }) => i.shipmentId)).toEqual(['test-ship-miss-ebay'])
+      expect((await get('?search=nothing-like-this')).total).toBe(0)
+    } finally {
+      await withWorkspace(business, async () => {
+        const db = database.client as any
+        await db.order.update({ where: { id: 'test-order-dead' }, data: { customerName: 'Test Buyer' } })
+        await db.order.update({ where: { id: 'test-order-miss-shop' }, data: { customerName: 'Test Buyer' } })
+        await db.shipmentItem.deleteMany({ where: { id: { in: ['test-si-search-1', 'test-si-search-2'] } } })
+      })
+    }
+  })
+
+  it('Outbound v2 — a missing row carries the buyer, its lines and the order tags like an upload row', async () => {
+    await withWorkspace(business, async () => {
+      const db = database.client as any
+      await db.product.upsert({ where: { id: 'test-p-miss' }, create: { id: 'test-p-miss', sku: 'TEST-MISS-SKU', name: 'Test gloves', basePrice: '10.00', variantAttributes: { Color: 'Black', Size: 'L' } }, update: {} })
+      await db.shipmentItem.create({ data: { id: 'test-si-miss', shipmentId: 'test-ship-miss-ebay', productId: 'test-p-miss', sku: 'TEST-MISS-SKU', quantity: 3 } })
+    })
+    try {
+      const r = await get('/missing')
+      const row = r.items.find((i: { shipmentId: string }) => i.shipmentId === 'test-ship-miss-ebay')
+      expect(row).toMatchObject({
+        channel: 'EBAY', customerName: 'Test Buyer', fulfilment: expect.any(String), isBusinessOrder: false, isPrime: false,
+        items: [{ sku: 'TEST-MISS-SKU', quantity: 3, title: 'Test gloves', variant: 'Black · L', thumbnailUrl: null }],
+      })
+      expect(row).not.toHaveProperty('amazonMetadata')
+      expect(r.items.find((i: { shipmentId: string }) => i.shipmentId === 'test-ship-miss-shop').items).toEqual([])
+    } finally {
+      await withWorkspace(business, () => (database.client as any).shipmentItem.delete({ where: { id: 'test-si-miss' } }))
+    }
   })
 
   it('pages on the server', async () => {
