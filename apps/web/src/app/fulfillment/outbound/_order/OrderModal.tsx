@@ -11,7 +11,9 @@
  *   states   O10a skeleton while reading (tabs without counts, no primary) · O10b "Could not read this order" + Try again,
  *            the header keeps what the page's row knew · O10c refusals as a banner (refusals.ts)
  *
- * The tab bodies come in their own PRs: ov2/order-overview, ov2/order-parcels, ov2/order-customs-activity.
+ * Parcels (ov2/order-parcels): ParcelsTab.tsx; the footer's "Buy label · €x" uses its rates and purchase (useParcels),
+ * "Enter tracking" opens Parcels and focuses the parcel's tracking number. The other tab bodies come in their own PRs:
+ * ov2/order-overview, ov2/order-customs-activity.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, MoreHorizontal, Printer, RotateCw } from 'lucide-react'
@@ -30,6 +32,8 @@ import {
   type OrderTabId, type OutboundOrder, type Primary,
 } from './orderModalModel'
 import { refusalBanner, type RefusalBody } from './refusals'
+import { ParcelsTab, useParcels, type Flash, type ParcelOrder } from './ParcelsTab'
+import { moneyButtonHeld } from '../_ui/moneyButtonWords'
 import styles from './orderModal.module.css'
 
 export interface OrderModalProps {
@@ -44,10 +48,6 @@ export interface OrderModalProps {
 }
 
 type Read = { id: string; data: OutboundOrder | null; status: number | null; retrying: boolean }
-type Flash = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; desc?: string; reload?: boolean }
-
-// TODO(ov2/order-parcels): Buy label · €x buys here; Enter tracking focuses the parcel's field.
-const PARCELS_HELD = 'Coming in the next step: buy labels and enter tracking on the Parcels tab'
 
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 const CHANGED = ['shipment.created', 'shipment.updated', 'shipment.deleted', 'order.shipped'] as const
@@ -139,6 +139,19 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
     }
   }, [orderId, load])
   const refused = (status: number, body: RefusalBody | null): Flash => refusalBanner(status, body, { channel: channelName })
+  const parcelsCtl = useParcels(data as ParcelOrder | null, run, channelName)
+  // "Enter tracking": open Parcels, then focus the parcel's tracking number once its form is drawn.
+  const [focusTrack, setFocusTrack] = useState<string | null>(null)
+  useEffect(() => {
+    if (!focusTrack || tab !== 'parcels') return
+    let tries = 0
+    const t = window.setInterval(() => {
+      const el = document.getElementById(`tr-${focusTrack}-n`)
+      tries += 1
+      if (el || tries > 40) { window.clearInterval(t); setFocusTrack(null); el?.focus() }
+    }, 50)
+    return () => window.clearInterval(t)
+  }, [focusTrack, tab])
 
   const holdOrRelease = (hold: boolean) => run(async () => {
     const r = await post(`/fulfillment/outbound/orders/${hold ? 'hold' : 'release'}`, { orderIds: [orderId] })
@@ -163,17 +176,24 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
     return null
   })
 
+  const createShipment = () => void run(async () => {
+    const r = await post('/fulfillment/shipments/bulk-create', { orderIds: [orderId] })
+    const why = r.body?.errors?.[0]
+    if (!r.ok || !r.body?.created) return refused(r.ok ? 409 : r.status, why ? { code: why.code, error: why.reason } : r.body)
+    onSection('parcels')
+    return { tone: 'success', title: 'Shipment created', desc: 'Pick and pack it, or buy the label now.' }
+  })
+
   const doPrimary = (p: Primary) => {
     if (p.kind === 'release') return void holdOrRelease(false)
     if (p.kind === 'deliver') return void deliver()
-    if (p.kind === 'buy' || p.kind === 'tracking') return // held until ov2/order-parcels (PARCELS_HELD)
-    if (p.kind === 'create') return void run(async () => {
-      const r = await post('/fulfillment/shipments/bulk-create', { orderIds: [orderId] })
-      const why = r.body?.errors?.[0]
-      if (!r.ok || !r.body?.created) return refused(r.ok ? 409 : r.status, why ? { code: why.code, error: why.reason } : r.body)
-      onSection('parcels')
-      return { tone: 'success', title: 'Shipment created', desc: 'Pick and pack it, or buy the label now.' }
-    })
+    if (p.kind === 'buy') {
+      const parcel = (data as ParcelOrder | null)?.shipments.find((s) => s.id === p.shipmentId)
+      if (parcel) parcelsCtl.buy(parcel, p.n)
+      return
+    }
+    if (p.kind === 'tracking') { onSection('parcels'); setFocusTrack(p.shipmentId); return }
+    if (p.kind === 'create') return createShipment()
     if (p.kind === 'ship') return void run(async () => {
       let done = 0
       for (const id of p.ids) {
@@ -228,13 +248,22 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   )
 
   const primary = state?.primary
+  const buyParcel = primary?.kind === 'buy' ? (data as ParcelOrder | null)?.shipments.find((s) => s.id === primary.shipmentId) ?? null : null
+  const buyRate = buyParcel ? parcelsCtl.chosen(buyParcel) : null
+  const buyPrice = buyRate ? { value: buyRate.rate.priceEur, currency: 'EUR' } : null
+  const buyRead = buyParcel ? parcelsCtl.rates[buyParcel.id] : undefined
+  const buyHeld = buyRead?.state === 'failed' ? `No rate: ${buyRead.why}`
+    : buyRead?.state === 'read' && !buyRead.rates.length ? 'No rate for this parcel: open Parcels to see why' : null
   const footer = (
     <>
       <Button asChild><Link href={ordersHref} title="Opens Orders in Nexus">Open in Orders</Link></Button>
-      {primary && (
+      {primary && primary.kind === 'buy' ? (
+        <Button variant="primary" onClick={() => doPrimary(primary)} heldReason={busy ? 'Working…' : moneyButtonHeld(buyPrice, buyHeld)}>
+          {primaryWords(primary, buyPrice)}
+        </Button>
+      ) : primary && (
         <Button variant="primary" onClick={() => doPrimary(primary)}
-          heldReason={primary.kind === 'create' && primary.held ? primary.held
-            : primary.kind === 'buy' || primary.kind === 'tracking' ? PARCELS_HELD : busy ? 'Working…' : null}>
+          heldReason={primary.kind === 'create' && primary.held ? primary.held : busy ? 'Working…' : null}>
           {primaryWords(primary)}
         </Button>
       )}
@@ -262,8 +291,13 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
           {flash.desc}
         </Banner>
       )}
-      {/* TODO(ov2/order-overview, ov2/order-parcels, ov2/order-customs-activity): the tab bodies. */}
-      <p className={styles.note}>This part of the order is being rebuilt. Open the order in Orders meanwhile.</p>
+      {tab === 'parcels' && data ? (
+        <ParcelsTab order={data as ParcelOrder} channel={channelName ?? data.channel} ctl={parcelsCtl} run={run} busy={busy}
+          onCreate={createShipment} createHeld={state?.primary?.kind === 'create' ? state.primary.held ?? null : 'The order already has a shipment'} />
+      ) : (
+        // TODO(ov2/order-overview, ov2/order-customs-activity): the other tab bodies.
+        <p className={styles.note}>This part of the order is being rebuilt. Open the order in Orders meanwhile.</p>
+      )}
     </>
   )
 

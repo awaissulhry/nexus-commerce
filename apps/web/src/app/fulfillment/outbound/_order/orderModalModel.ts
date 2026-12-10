@@ -115,12 +115,12 @@ export function orderState(o: OutboundOrder): OrderState {
   return { word: 'In progress', tone: 'info', primary: null }
 }
 
-/** The footer button's words; `buy` gets its price from the Parcels tab (ov2/order-parcels). */
-export function primaryWords(p: Primary): string {
+/** The footer button's words; `buy` shows the chosen rate's price ("Buy label · €5.90 (parcel 2)", board O07 `pri`). */
+export function primaryWords(p: Primary, price?: { value: number; currency: string | null } | null): string {
   switch (p.kind) {
     case 'release': return 'Release the order'
     case 'create': return 'Create shipment'
-    case 'buy': return `Buy label${p.of > 1 ? ` (parcel ${p.n})` : ''}`
+    case 'buy': return `Buy label${price ? ` · ${moneyWords(price.value, price.currency)}` : ''}${p.of > 1 ? ` (parcel ${p.n})` : ''}`
     case 'tracking': return 'Enter tracking'
     case 'ship': return p.ids.length > 1 ? `Mark ${p.ids.length} parcels shipped` : 'Mark shipped'
     case 'deliver': return 'Mark delivered'

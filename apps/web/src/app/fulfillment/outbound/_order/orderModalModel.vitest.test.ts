@@ -57,6 +57,8 @@ describe('state and the one primary (O07 pri)', () => {
     expect(primaryWords({ kind: 'ship', ids: ['a'] })).toBe('Mark shipped')
     expect(primaryWords({ kind: 'ship', ids: ['a', 'b'] })).toBe('Mark 2 parcels shipped')
     expect(primaryWords({ kind: 'buy', shipmentId: 'b', n: 2, of: 2 })).toBe('Buy label (parcel 2)')
+    expect(primaryWords({ kind: 'buy', shipmentId: 'b', n: 2, of: 2 }, { value: 5.9, currency: 'EUR' })).toBe('Buy label · €5.90 (parcel 2)')
+    expect(primaryWords({ kind: 'buy', shipmentId: 'b', n: 1, of: 1 }, { value: 6.4, currency: 'EUR' })).toBe('Buy label · €6.40')
     expect(primaryWords({ kind: 'deliver' })).toBe('Mark delivered')
   })
 })

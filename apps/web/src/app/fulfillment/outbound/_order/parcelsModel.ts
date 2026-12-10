@@ -1,0 +1,307 @@
+/**
+ * Outbound v2 (U3, ov2/order-parcels) — the Parcels tab's rules, pure (boards O08Parcels, O08ParcelsPhone). Node tests
+ * import it; ParcelsTab.tsx only draws what it returns.
+ *
+ *   parcelList(o)             the order's live parcels, numbered as created ("Parcel 2 of 2"), the ones that need a
+ *                             label or a tracking number first
+ *   chosenRateIndex(p, rates) the rate the parcel's service already names, else the cheapest (rates come cheapest first)
+ *   parcelView(o, p, ctx)     the card's words: status and upload tags, carrier · service, tracking, label cost, weight ·
+ *                             size, warehouse and people, the lines, which actions it offers and why one is held
+ *   voidWords / splitWords    the two confirms (void the label · move lines to a new parcel)
+ */
+import { moneyWords } from '../_queue/queueModel'
+import { gone, liveParcels, needsLabel, needsTracking, shippable, type OrderShipment, type OutboundOrder, type Tone } from './orderModalModel'
+
+/** A parcel as GET /fulfillment/outbound/orders/:id returns it (the Shipment row, its lines, events and names). */
+export interface ParcelShipment extends OrderShipment {
+  serviceName?: string | null
+  serviceCode?: string | null
+  trackingCarrier?: string | null
+  labelUrl?: string | null
+  carrierShipmentId?: string | null
+  weightGrams?: number | null
+  lengthCm?: number | string | null
+  widthCm?: number | string | null
+  heightCm?: number | string | null
+  heldReason?: string | null
+  createdAt?: string
+  labelPrintedAt?: string | null
+  shippedAt?: string | null
+  trackingPushedAt?: string | null
+  trackingPushError?: string | null
+  splitFromShipmentId?: string | null
+  pickedByName?: string | null
+  packedByName?: string | null
+  warehouse?: { code: string; name: string } | null
+  items?: ReadonlyArray<{ id: string; sku: string; quantity: number }>
+  trackingEvents?: ReadonlyArray<{ id: string; occurredAt: string; code?: string | null; description?: string | null; location?: string | null }>
+}
+
+/** An order line as the order read returns it (with the product's title, variant and photo). */
+export interface OrderLineItem {
+  id: string
+  sku: string
+  quantity: number
+  title?: string | null
+  variant?: string | null
+  thumbnailUrl?: string | null
+  product?: { name?: string | null; imageUrl?: string | null } | null
+}
+
+/** One rate of GET /fulfillment/shipments/:id/rates (cheapest first). */
+export interface Rate {
+  source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING' | string
+  carrier: string
+  serviceName: string
+  serviceCode: string
+  priceEur: number
+}
+
+/** The rates read of one parcel: still reading, read (maybe none), or it failed. */
+export type RatesRead = { state: 'reading' } | { state: 'read'; rates: Rate[] } | { state: 'failed'; why: string }
+
+export const SOURCE_WORD: Record<string, string> = { AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', SENDCLOUD: 'Sendcloud', MANUAL: 'Manual carrier' }
+
+const STATUS: Record<string, [Tone, string]> = {
+  DRAFT: ['neutral', 'Not packed'], READY_TO_PICK: ['neutral', 'Not packed'], PICKED: ['neutral', 'Picked'], PACKED: ['info', 'Packed'],
+  ON_HOLD: ['warning', 'On hold'], LABEL_PRINTED: ['info', 'Label printed'], SHIPPED: ['success', 'Shipped'],
+  IN_TRANSIT: ['success', 'In transit'], DELIVERED: ['success', 'Delivered'],
+}
+
+export interface NumberedParcel { p: ParcelShipment; n: number }
+
+/** The live parcels numbered in the order they were made; the ones that wait for a label or tracking come first. */
+export function parcelList(o: OutboundOrder): NumberedParcel[] {
+  const live = (liveParcels(o) as ParcelShipment[]).map((p, i) => ({ p, n: i + 1 }))
+  const todo = (x: NumberedParcel) => needsLabel(x.p) || needsTracking(x.p)
+  return [...live.filter(todo), ...live.filter((x) => !todo(x))]
+}
+
+/** The rate the parcel's service already names (same source, same code, else same name), else 0 = the cheapest. */
+export function chosenRateIndex(p: Pick<ParcelShipment, 'carrierCode' | 'serviceCode' | 'serviceName'>, rates: readonly Rate[]): { index: number; named: boolean } {
+  const own = (r: Rate) => r.source === p.carrierCode
+  let i = p.serviceCode ? rates.findIndex((r) => own(r) && r.serviceCode === p.serviceCode) : -1
+  if (i < 0 && p.serviceName) i = rates.findIndex((r) => own(r) && r.serviceName === p.serviceName)
+  return i >= 0 ? { index: i, named: true } : { index: 0, named: false }
+}
+
+const kg = (g: number) => `${(g / 1000).toLocaleString('en-GB', { maximumFractionDigits: 2 })} kg`
+const cm = (v: number | string | null | undefined) => (v == null || v === '' ? null : Number(v))
+
+export function weightWords(p: Pick<ParcelShipment, 'weightGrams'>): string {
+  return p.weightGrams ? kg(p.weightGrams) : 'Not weighed (rates use 1.5 kg)'
+}
+
+export function sizeWords(p: Pick<ParcelShipment, 'lengthCm' | 'widthCm' | 'heightCm'>): string {
+  const d = [cm(p.lengthCm), cm(p.widthCm), cm(p.heightCm)]
+  if (d.some((x) => x == null || Number.isNaN(x) || x <= 0)) return 'Size not set'
+  return `${d.map((x) => (x as number).toLocaleString('en-GB', { maximumFractionDigits: 1 })).join(' × ')} cm`
+}
+
+export function peopleWords(p: Pick<ParcelShipment, 'pickedByName' | 'packedByName'>): string {
+  if (p.pickedByName && p.packedByName) return `Picked by ${p.pickedByName} · packed by ${p.packedByName}`
+  if (p.packedByName) return `Packed by ${p.packedByName}`
+  if (p.pickedByName) return `Picked by ${p.pickedByName}`
+  return 'Not picked yet'
+}
+
+/** The upload of the tracking to the channel (the paced job's own marks on the parcel). */
+export function uploadWords(p: ParcelShipment, channel: string): { tone: Tone; word: string; hint: string } {
+  if (p.trackingPushError) return { tone: 'danger', word: 'Upload failed', hint: p.trackingPushError }
+  if (p.trackingPushedAt) return { tone: 'success', word: 'Uploaded', hint: `${channel} has the tracking` }
+  if (gone(p)) return { tone: 'info', word: 'Upload pending', hint: 'Queued; the paced job sends it' }
+  return { tone: 'neutral', word: 'Not sent yet', hint: `Sent to ${channel} when the parcel is marked shipped` }
+}
+
+const when = (iso: string | null | undefined) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+export interface ParcelLine { key: string; title: string; sku: string; variant: string | null; image: string | null; qty: number; shipmentItemId: string | null }
+
+/** The parcel's own lines with the order line's title and photo; a parcel without lines of its own carries the whole order. */
+export function parcelLines(p: ParcelShipment, items: readonly OrderLineItem[]): ParcelLine[] {
+  const bySku = new Map(items.map((it) => [it.sku, it]))
+  const line = (sku: string, qty: number, shipmentItemId: string | null, key: string): ParcelLine => {
+    const it = bySku.get(sku)
+    return { key, sku, qty, shipmentItemId, title: it?.title || it?.product?.name || sku, variant: it?.variant ?? null,
+      image: it?.thumbnailUrl ?? it?.product?.imageUrl ?? null }
+  }
+  if (p.items?.length) return p.items.map((s) => line(s.sku, s.quantity, s.id, s.id))
+  return items.map((it) => line(it.sku, it.quantity, null, it.id))
+}
+
+export const SPLIT_ONE_UNIT = 'One unit in this parcel: nothing to split'
+export const SPLIT_NO_LINES = 'This parcel has no lines of its own yet: open it in Pack to split it'
+
+export interface ParcelView {
+  id: string
+  n: number
+  title: string
+  sub: string
+  status: { tone: Tone; word: string }
+  upload: { tone: Tone; word: string; hint: string }
+  carrier: string
+  carrierHint: string
+  tracking: string
+  trackingHint: string
+  cost: string
+  costHint: string
+  weight: string
+  size: string
+  warehouse: string
+  people: string
+  lines: ParcelLine[]
+  /** Compare rates and buy a label (not held, needs a label). */
+  canRate: boolean
+  /** The rate the card shows and the Buy button pays: the picked one, else the parcel's own, else the cheapest. */
+  rateIndex: number | null
+  buyPrice: number | null
+  /** Split: shown for a parcel before its label; `splitHeld` holds it with the reason. */
+  canSplit: boolean
+  splitHeld: string | null
+  needsTracking: boolean
+  labelled: boolean
+  /** Print label: the stored label PDF; held for a manual carrier (it has none). */
+  labelUrl: string | null
+  printHeld: string | null
+  canVoid: boolean
+  voidInSellerCentral: boolean
+  voidRule: string
+  gone: boolean
+  held: string | null
+}
+
+export interface ParcelContext {
+  channel: string
+  total: number
+  rates?: RatesRead
+  /** The rate the person picked on this card (index into `rates`), before it is saved. */
+  picked?: number | null
+}
+
+export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] }, { p, n }: NumberedParcel, ctx: ParcelContext): ParcelView {
+  const lines = parcelLines(p, o.items)
+  const units = lines.reduce((s, l) => s + l.qty, 0)
+  const label = needsLabel(p)
+  const track = needsTracking(p)
+  const manual = p.carrierCode === 'MANUAL'
+  const held = p.status === 'ON_HOLD'
+  const rates = ctx.rates?.state === 'read' ? ctx.rates.rates : []
+  const own = rates.length ? chosenRateIndex(p, rates) : null
+  const rateIndex = label && rates.length ? (ctx.picked ?? own!.index) : null
+  const rate = rateIndex != null ? rates[rateIndex] : null
+  const source = SOURCE_WORD[p.carrierCode] ?? p.carrierCode
+  const parent = p.splitFromShipmentId ? (liveParcels(o) as ParcelShipment[]).findIndex((x) => x.id === p.splitFromShipmentId) : -1
+  const status = STATUS[p.status] ?? (['neutral', p.status] as [Tone, string])
+
+  let carrier: string
+  let carrierHint: string
+  if (manual) {
+    carrier = `Manual carrier${p.trackingCarrier ? ` · ${p.trackingCarrier}` : ''}`
+    carrierHint = 'You hand it to the carrier'
+  } else if (label && rate) {
+    carrier = `${SOURCE_WORD[rate.source] ?? rate.source} · ${rate.serviceName}`
+    carrierHint = ctx.picked != null && ctx.picked !== own!.index ? 'You picked this rate'
+      : own!.named ? 'The service set on the parcel' : 'Cheapest rate'
+  } else if (label) {
+    carrier = p.serviceName ? `${source} · ${p.serviceName}` : source
+    carrierHint = p.serviceName ? 'The service set on the parcel' : 'No service set yet: compare rates'
+  } else {
+    carrier = p.serviceName ? `${source} · ${p.serviceName}` : source
+    carrierHint = p.labelPrintedAt ? `Bought ${when(p.labelPrintedAt)}` : 'Label bought'
+  }
+
+  // Before the label the parcel's cost is only an estimate: the card shows the chosen rate's price instead.
+  const bought = !label && p.costCents != null
+  const costHint = bought
+    ? (p.carrierCode === 'AMAZON_BUY_SHIPPING' ? 'Label price from Amazon' : p.carrierCode === 'SENDCLOUD' ? 'Label price from Sendcloud' : 'Label price')
+    : label ? (rate ? 'Price of the chosen rate; paid when you buy' : 'Compare rates to see the price') : 'No label bought'
+  const cost = bought ? moneyWords(p.costCents! / 100, p.currencyCode) : rate ? moneyWords(rate.priceEur, 'EUR') : '—'
+
+  const labelled = shippable(p) && !track
+  return {
+    id: p.id,
+    n,
+    title: `Parcel ${n}${ctx.total > 1 ? ` of ${ctx.total}` : ''}`,
+    sub: `${parent >= 0 ? `Split from parcel ${parent + 1} · ` : ''}${units} ${units === 1 ? 'unit' : 'units'}`,
+    status: { tone: status[0], word: status[1] },
+    upload: uploadWords(p, ctx.channel),
+    carrier,
+    carrierHint,
+    tracking: p.trackingNumber || '—',
+    trackingHint: p.trackingNumber ? (manual ? 'Typed by hand' : 'From the label') : manual ? 'Enter it below' : 'Comes with the label',
+    cost,
+    costHint,
+    weight: weightWords(p),
+    size: sizeWords(p),
+    warehouse: p.warehouse?.code ?? 'No warehouse',
+    people: peopleWords(p),
+    lines,
+    canRate: label && !held,
+    rateIndex,
+    buyPrice: rate ? rate.priceEur : null,
+    canSplit: (label || track) && !held,
+    splitHeld: !p.items?.length ? SPLIT_NO_LINES : units <= 1 ? SPLIT_ONE_UNIT : null,
+    needsTracking: track,
+    labelled,
+    labelUrl: p.labelUrl ?? null,
+    printHeld: labelled && !p.labelUrl ? (manual ? 'A manual carrier has no label: hand the parcel over with its tracking' : 'No label file is stored for this parcel') : null,
+    canVoid: p.status === 'LABEL_PRINTED' && (p.carrierCode !== 'AMAZON_BUY_SHIPPING' || !!p.carrierShipmentId),
+    voidInSellerCentral: p.status === 'LABEL_PRINTED' && p.carrierCode === 'AMAZON_BUY_SHIPPING' && !p.carrierShipmentId,
+    voidRule: manual ? 'No label was bought: Mark shipped sends the tracking you typed.'
+      : p.carrierCode === 'AMAZON_BUY_SHIPPING'
+        ? 'Void before the carrier collects it: Amazon refunds a Buy Shipping label voided before pickup. Exact void deadline per label: coming later.'
+        : 'Void before the carrier collects it: Sendcloud cancels the label when the carrier allows it. Exact void deadline per label: coming later.',
+    gone: gone(p),
+    held: held ? (p.heldReason || 'held from the order') : null,
+  }
+}
+
+/** The rate cards of a parcel: words, badges, aria. */
+export function rateCards(rates: readonly Rate[], chosen: number, own: { index: number; named: boolean }) {
+  return rates.map((r, i) => {
+    const badges: Array<{ tone: Tone; word: string }> = []
+    if (i === 0) badges.push({ tone: 'success', word: 'Cheapest' })
+    if (own.named && i === own.index) badges.push({ tone: 'info', word: 'On the parcel' })
+    return { key: `${r.source}:${r.serviceCode}`, service: r.serviceName, via: `${SOURCE_WORD[r.source] ?? r.source} · ${r.carrier}`,
+      price: moneyWords(r.priceEur, 'EUR'), badges, checked: i === chosen, aria: `${r.serviceName}, ${moneyWords(r.priceEur, 'EUR')}` }
+  })
+}
+
+/** The PATCH /shipments/:id/service body for a picked rate (the parcel's carrier is the rate's source). */
+export function serviceBody(r: Rate) {
+  return { carrierCode: r.source, serviceCode: r.serviceCode, serviceName: r.serviceName }
+}
+
+export function voidWords(v: Pick<ParcelView, 'n'>, p: ParcelShipment, channel: string) {
+  const src = SOURCE_WORD[p.carrierCode] ?? p.carrierCode
+  return {
+    title: `Void the label of parcel ${v.n}?`,
+    sub: [src, p.serviceName, p.costCents != null ? moneyWords(p.costCents / 100, p.currencyCode) : null].filter(Boolean).join(' · '),
+    list: [
+      p.carrierCode === 'AMAZON_BUY_SHIPPING' ? 'Amazon refunds the label if the carrier has not collected it yet' : 'Sendcloud cancels it if the carrier allows it',
+      'The parcel goes back to Packed; its tracking number and cost are cleared',
+      `Nothing was sent to ${channel} yet`,
+    ],
+  }
+}
+
+/** The split confirm's button: how many lines move to which new parcel, or why it cannot. */
+export function splitWords(lines: readonly ParcelLine[], ticked: ReadonlySet<string>, total: number): { yes: string; ok: boolean } {
+  const moving = lines.filter((l) => ticked.has(l.key)).length
+  if (!moving || moving === lines.length) return { yes: 'Tick some lines, not all', ok: false }
+  return { yes: `Move ${moving} ${moving === 1 ? 'line' : 'lines'} to parcel ${total + 1}`, ok: true }
+}
+
+/** The tracking events of a shipped parcel: Marked shipped, then the carrier's scans (newest first), or the wait for one. */
+export function parcelEvents(p: ParcelShipment, channel: string) {
+  const scans = (p.trackingEvents ?? []).filter((e) => e.code !== 'ANNOUNCED')
+  type Step = { key: string; label: string; tone: Tone; at?: string | null; detail?: string }
+  const shipped: Step = { key: 'shipped', label: 'Marked shipped', tone: 'success', at: p.shippedAt ?? undefined, detail: `Tracking queued for ${channel}` }
+  // No scan yet: the board's two steps (shipped, then the wait). Scans: newest first, shipped last.
+  if (!scans.length) return [shipped, { key: 'wait', label: 'Waiting for the first carrier scan', tone: 'neutral', at: null, detail: 'Up to 50 scans are shown, newest first' }] as Step[]
+  return [...scans.map((e): Step => ({ key: e.id, label: e.description || e.code || 'Carrier scan', tone: 'info', at: e.occurredAt, detail: e.location ?? undefined })), shipped]
+}

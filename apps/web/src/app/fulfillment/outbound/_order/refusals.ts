@@ -46,3 +46,14 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
   if (status >= 400 && status < 500) return { tone: 'danger', title: words || 'Nexus refused this step', desc: 'Nothing was changed.' }
   return { tone: 'danger', title: words || 'The server did not answer', desc: 'It may or may not have happened: reload the order before trying again.', reload: true }
 }
+
+/**
+ * Outbound v2 (ov2/order-parcels) — the answer does not say whether the step happened: no answer at all, a gateway
+ * (502 / 503 / 504) or a bare 500 without a code. The screen then never says "failed": it keeps the confirm open and
+ * asks the person to check before pressing again. A coded answer (CARRIER_REFUSED, VOID_STATE_UNKNOWN, …) is a real one.
+ */
+export function unknownOutcome(status: number | null, body: RefusalBody | null): boolean {
+  if (status == null) return true
+  if (body?.code) return false
+  return status === 500 || status === 502 || status === 503 || status === 504
+}
