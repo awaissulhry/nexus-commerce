@@ -19,13 +19,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ClipboardList, Inbox, ListChecks, Printer, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, EmptyState, SegmentedControl, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { Banner, EmptyState, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridKeyHint, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, NexusGrid,
   SelectionLabel, gridSelection, useGridShortcuts, type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
-import { Button, Input } from '@/design-system/primitives'
+import { Button, Input, SegmentedControl } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -327,7 +327,7 @@ function PickList() {
       setScanNote({ tone: hit.kind === 'ticked' ? 'success' : 'danger', words: hit.words })
     }
     return (
-      <OutboundFrame kind="grid" title="Pick lists">
+      <OutboundFrame kind="sheet" title="Pick lists">
         <div className={s.page}>
           {notices}
           {failed ? errorCard : !answer ? loadingCard : allRows.length === 0 ? (
