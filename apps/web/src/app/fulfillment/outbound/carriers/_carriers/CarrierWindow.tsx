@@ -6,32 +6,44 @@
  * back to the carrier's card button.
  *
  *   header   name · its keys · status and mode tags                                   ▲ n of 3 ▼ · Close
- *   tabs     as drawn per carrier; this build: Connect · Sender · Preferences · Webhook (carrierWindowModel BUILT_TABS)
+ *   tabs     as drawn per carrier; this build: Connect · Accounts · Services · Sender · Preferences · Webhook
+ *            (carrierWindowModel BUILT_TABS)
  *   Connect  Status · Mode · Keys · Checked · Last label; Test connection; held "Switch to test mode" (Coming later);
  *            Disconnect… (Sendcloud). Not connected: the keys to paste (Sendcloud) or Connect (Amazon Buy Shipping)
+ *   Accounts the main account (the connection) and the secondary accounts: mode, the warehouses that use each, the last
+ *            test, Test; "Add account" opens the New account card (name, mode label, the two keys)
+ *   Services the services Sendcloud offers to Italy (read live), Sync services; the default service per channel and
+ *            warehouse, "Add mapping" in a stacked modal
  *   Sender   per warehouse: the sender address in Sendcloud and the account that buys its labels (saved on change)
  *   Prefs    the switches the server reads, saved on press; the signature is stored only ("Saved, not used yet")
  *   Webhook  the address to paste in Sendcloud, the secret's end, the last update; "Make a new secret…"
  *   footer   Done
  *
- * Connect, Test and Disconnect post with an Idempotency-Key (`sendCommand`). The webhook secret's rotate does not: a
- * receipt would keep the new secret in plain text, so the confirm and the held button guard a double press instead.
+ * Connect, Test, Disconnect, Save account, an account's Test, Sync services and Save mapping post with an Idempotency-Key
+ * (`sendCommand`). The webhook secret's rotate does not: a receipt would keep the new secret in plain text, so the
+ * confirm and the held button guard a double press instead. Typed keys are never shown back: the secret key is a
+ * password field, and the form is emptied after a save (and when the tab closes).
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { Check, Key } from 'lucide-react'
-import { Banner, Card, Field, KeyValue, Modal } from '@/design-system/components'
-import { NexusGrid, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import { DetailModal, type DetailNav } from '@/design-system/patterns'
+import { Check, Key, Plus, RefreshCw } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, KeyValue, Modal } from '@/design-system/components'
+import { GridCard, NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { DetailModal, GridToolbar, type DetailNav } from '@/design-system/patterns'
 import { Button, Input, Select, Tag, Toggle } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { CommandKey, keepsKey, sendCommand } from '@/lib/command-key'
+import { CommandKey, commandKeyFor, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { OUTBOUND_ROOT } from '../../_shell/outbound-nav'
 import {
-  AMAZON_TEST_HELD, DISCONNECT_WORDS, ROTATE_WORDS, TEST_MODE_HELD, WEBHOOK_PATH, carrierName, carrierTabs, connectNotice, connectView,
-  disconnectNotice, isOn, keysWords, preferenceRows, prefsHeld, rotateNotice, senderRows, statusWords, testNotice, webhookView,
-  type CarrierAccount, type CarrierCode, type CarrierPreferences, type CarrierTab, type CarriersAnswer, type Notice, type Option,
-  type PreferenceKey, type SenderAddress, type SenderRow, type Warehouse,
+  ACCOUNTS_INTRO, ACCOUNT_MODE_HINT, ACCOUNT_MODE_OPTIONS, AMAZON_TEST_HELD, CHANNEL_OPTIONS, DISCONNECT_WORDS, EMPTY_ACCOUNT, EMPTY_MAPPING,
+  MAPPINGS_NOTE, MAPPINGS_TITLE, MARKET_OPTIONS, NOT_CONNECTED_HELD, ROTATE_WORDS, SERVICES_TITLE, TEST_MODE_HELD, WEBHOOK_PATH,
+  accountRows, accountShown, accountTestNotice, loadMappingServices, mappingSaved, mappingServicesCountry,
+  mappingServicesNote, reusedNotice, servicesForForm, addAccountNotice, carrierName, carrierTabs, connectNotice, connectView, disconnectNotice, eur, isOn,
+  keysWords, mappingHint, mappingNotice, mappingRows, newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, preferenceRows,
+  prefsHeld, rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, webhookView,
+  type AccountRow, type CarrierAccount, type CarrierCode, type CarrierPreferences, type CarrierTab, type CarriersAnswer, type Mapping,
+  type MappingRow, type MappingServices, type NewAccount, type NewMapping, type Notice, type Option, type PreferenceKey, type SenderAddress, type SenderRow,
+  type Service, type ServiceRow, type Warehouse,
 } from './carrierWindowModel'
 import s from './carriers.module.css'
 
@@ -42,6 +54,32 @@ const JSON_POST: RequestInit = { method: 'POST', headers: { 'Content-Type': 'app
 async function answerOf<T>(res: Response): Promise<T | null> {
   return (await res.json().catch(() => null)) as T | null
 }
+
+const get = (path: string) => fetch(`${getBackendUrl()}${path}`, { cache: 'no-store' })
+
+/** The business's warehouses (own and shared), with the sender and the account each prints with. */
+async function readWarehouses(): Promise<Warehouse[]> {
+  const w = await get('/api/fulfillment/warehouses?shared=include')
+  if (!w.ok) throw new Error((await answerOf<{ error?: string }>(w))?.error ?? `Nexus answered ${w.status}.`)
+  return (await answerOf<{ items?: Warehouse[] }>(w))?.items ?? []
+}
+
+/** A list read that throws the API's own words. */
+async function readItems<T>(path: string): Promise<T[]> {
+  const res = await get(path)
+  const body = await answerOf<{ items?: T[]; error?: string }>(res)
+  if (!res.ok) throw new Error(body?.error ?? `Nexus answered ${res.status}.`)
+  return body?.items ?? []
+}
+
+/** Drop a key whose command the re-read proved done: the next press is a new command. */
+function dropKey(slot: CommandKey) {
+  const key = slot.pending
+  if (key) slot.settle(key, 200, null)
+}
+
+const unknownOutcome = (e: unknown, then: string): Notice =>
+  ({ tone: 'danger', title: 'Outcome unknown', description: `${e instanceof Error ? e.message : 'No answer.'} ${then}` })
 
 export interface CarrierWindowProps {
   code: CarrierCode | null
@@ -195,6 +233,461 @@ function ConnectTab({ code, answer, heldReason, say, reload, askDisconnect }: {
   )
 }
 
+// ── Accounts ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+interface AccountsContext {
+  test: (row: AccountRow) => void
+  testingId: string | null
+  heldReason: string | null
+}
+
+function AccountNameCell({ data }: ICellRendererParams<AccountRow>) {
+  if (!data) return null
+  return <span className={s.cellName}><span className="nds-cell-strong">{data.name}</span>{data.main && <Tag tone="info">Main</Tag>}</span>
+}
+
+function AccountModeCell({ data }: ICellRendererParams<AccountRow>) {
+  if (!data) return null
+  return data.mode ? <Tag tone={data.mode.tone} title={data.mode.title}>{data.mode.label}</Tag> : <>—</>
+}
+
+function AccountLastTestCell({ data }: ICellRendererParams<AccountRow>) {
+  if (!data) return null
+  return <span title={data.lastTestTitle ?? undefined}>{data.lastTest}</span>
+}
+
+function AccountTestCell({ data, context }: ICellRendererParams<AccountRow, unknown, AccountsContext>) {
+  if (!data || !context) return null
+  const held = context.heldReason ?? data.testHeld ?? (context.testingId === data.id ? 'Checking…' : context.testingId ? 'Another test is running.' : null)
+  return <Button size="sm" aria-label={`Test ${data.name}`} onClick={() => context.test(data)} heldReason={held}>Test</Button>
+}
+
+const ACCOUNT_COLUMNS: ColDef<AccountRow>[] = [
+  { colId: 'name', headerName: 'Account', cellRenderer: AccountNameCell, minWidth: 200, flex: 1.1 },
+  { colId: 'mode', headerName: 'Mode', cellRenderer: AccountModeCell, minWidth: 100, flex: 0.5 },
+  { colId: 'usedBy', headerName: 'Used by', field: 'usedBy', minWidth: 240, flex: 1.6, tooltipField: 'usedBy' },
+  { colId: 'lastTest', headerName: 'Last test', cellRenderer: AccountLastTestCell, minWidth: 150, flex: 0.8, cellClass: 'nds-cell-muted' },
+  { colId: 'action', headerName: 'Action', cellRenderer: AccountTestCell, minWidth: 100, flex: 0.5 },
+]
+const ACCOUNT_ROW_ID = (p: { data: AccountRow }) => p.data.id
+
+function AccountsTab({ answer, heldReason, say, reload }: {
+  answer: CarriersAnswer; heldReason: string | null; say: (n: Notice | null) => void; reload: () => Promise<unknown>
+}) {
+  const connected = isOn(answer, 'SENDCLOUD')
+  const [data, setData] = useState<{ accounts: CarrierAccount[]; warehouses: Warehouse[] } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [form, setForm] = useState<NewAccount>(EMPTY_ACCOUNT)
+  const [saving, setSaving] = useState(false)
+  const [testingId, setTestingId] = useState<string | null>(null)
+  // One key per Save account: a lost answer sent again with the same form is the same press (the API replays it).
+  const [addKey] = useState(() => new CommandKey())
+
+  // The key of a Save account whose outcome is unknown: the card is frozen until a re-read shows the account, so a
+  // second press sends the same request (it runs once) and never other values under the same key.
+  const [addPending, setAddPending] = useState(false)
+
+  const read = useCallback(async () => {
+    setError(null)
+    try {
+      const [accounts, warehouses] = await Promise.all([readItems<CarrierAccount>(`${API}/SENDCLOUD/accounts`), readWarehouses()])
+      const next = { accounts, warehouses }
+      setData(next)
+      return next
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The accounts did not answer.')
+      return null
+    }
+  }, [])
+  useEffect(() => { void read() }, [read])
+
+  const rows = useMemo(() => (data ? accountRows(answer, data.accounts, data.warehouses, Date.now()) : []), [answer, data])
+
+  const test = useCallback((row: AccountRow) => {
+    void (async () => {
+      setTestingId(row.id)
+      say(null)
+      const url = row.main ? `${API}/SENDCLOUD/test` : `${API}/SENDCLOUD/accounts/${encodeURIComponent(row.id)}/test`
+      const then = `Check ${row.name}'s last test after the reload before you press Test again.`
+      try {
+        const { response, body } = await sendCommand<{ ok?: boolean; error?: string; reason?: string; dryRun?: boolean; env?: string }>(
+          commandKeyFor(`carrier-account-test:${row.id}`), `${getBackendUrl()}${url}`, JSON_POST)
+        say(keepsKey(response.status, body)
+          ? { tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${response.status}. ${then}` }
+          : accountTestNotice(row.name, response.ok, body))
+        await Promise.all([read(), row.main ? reload() : null])
+      } catch (e) {
+        say(unknownOutcome(e, then))
+      } finally {
+        setTestingId(null)
+      }
+    })()
+  }, [read, reload, say])
+  const context = useMemo<AccountsContext>(() => ({ test, testingId, heldReason }), [test, testingId, heldReason])
+
+  // Emptied after a save, a cancel, and once a re-read shows the account of an unknown outcome: the secret never stays.
+  // Cancel also drops a pending key: the next card is other values, so it is a new command with a new key.
+  const close = () => { setAdding(false); setForm(EMPTY_ACCOUNT); setAddPending(false); dropKey(addKey) }
+  const frozen = addPending || saving
+  const saveHeld = heldReason ?? (!connected ? NOT_CONNECTED_HELD : saving ? 'Saving…'
+    : addPending ? null : newAccountHeld(form, data?.accounts ?? []))
+
+  /** After an unknown outcome: re-read; the account there = saved (the form and its key are cleared). */
+  const settleUnknown = async (notice: Notice) => {
+    const next = await read()
+    if (next && accountShown(form, next.accounts)) {
+      dropKey(addKey)
+      setAddPending(false)
+      say(addAccountNotice(true, null))
+      close()
+      return
+    }
+    setAddPending(!!addKey.pending)
+    say(notice)
+  }
+
+  const save = async () => {
+    if (saveHeld) return
+    setSaving(true)
+    say(null)
+    const then = 'Nexus read the accounts again and the account is not there yet. Press Save account again: it sends the same request, which runs once.'
+    try {
+      const sent = await sendCommand<{ error?: string }>(addKey, `${getBackendUrl()}${API}/SENDCLOUD/accounts`, { ...JSON_POST, body: JSON.stringify(newAccountBody(form)) })
+      if (keepsKey(sent.response.status, sent.body)) {
+        await settleUnknown({ tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. ${then}` })
+        return
+      }
+      setAddPending(false)
+      if (sent.conflict === 'reused') {
+        say(reusedNotice('Save account', 'the accounts'))
+        const next = await read()
+        if (next && accountShown(form, next.accounts)) close()
+        return
+      }
+      say(addAccountNotice(sent.response.ok, sent.body))
+      if (sent.response.ok) close()
+      await read()
+    } catch (e) {
+      await settleUnknown(unknownOutcome(e, then))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const addHeld = heldReason ?? (!connected ? NOT_CONNECTED_HELD : null)
+
+  return (
+    <div className={s.body}>
+      <p className={s.p}>{ACCOUNTS_INTRO}</p>
+      {!connected && <Banner tone="warning" title="Sendcloud is not connected">The accounts print through its connection: connect it on the Connect tab first.</Banner>}
+      {error ? (
+        <Banner tone="danger" title="The accounts could not be read" action={<Button size="sm" onClick={() => void read()}>Try again</Button>}>{error}</Banner>
+      ) : !data ? (
+        <p className={s.p}>Reading…</p>
+      ) : (
+        <GridCard
+          toolbar={(
+            <GridToolbar
+              count="Accounts"
+              right={<Button size="sm" onClick={() => setAdding(true)} heldReason={addHeld ?? (adding ? 'The New account card is open below.' : null)}><Plus size={13} aria-hidden /> Add account</Button>}
+            />
+          )}
+        >
+          <NexusGrid<AccountRow> plain density="compact" rowData={rows} columnDefs={ACCOUNT_COLUMNS} getRowId={ACCOUNT_ROW_ID} context={context} />
+        </GridCard>
+      )}
+      {adding && (
+        <Card header="New account" headingLevel={3}>
+          <div className={s.g2}>
+            {/* Add account turns held while the card is open, so the focus moves here instead of to the page. */}
+            <Field label="Name">
+              <Input autoFocus value={form.accountLabel} autoComplete="off" placeholder="e.g. Returns shelf" maxLength={80} readOnly={frozen}
+                onChange={(e) => setForm((f) => ({ ...f, accountLabel: e.target.value }))} />
+            </Field>
+            <Field label="Mode" hint={ACCOUNT_MODE_HINT}>
+              <Select value={form.mode} aria-disabled={frozen || undefined} onChange={(e) => { if (!frozen) setForm((f) => ({ ...f, mode: e.target.value })) }}>
+                {ACCOUNT_MODE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </Select>
+            </Field>
+            <Field label="Public key">
+              <Input value={form.publicKey} autoComplete="off" spellCheck={false} placeholder="From Sendcloud › Integrations" readOnly={frozen}
+                onChange={(e) => setForm((f) => ({ ...f, publicKey: e.target.value }))} />
+            </Field>
+            <Field label="Secret key">
+              <Input type="password" value={form.privateKey} autoComplete="new-password" spellCheck={false} placeholder="Stored encrypted" readOnly={frozen}
+                onChange={(e) => setForm((f) => ({ ...f, privateKey: e.target.value }))} />
+            </Field>
+          </div>
+          <div className={`${s.row} ${s.rowTop12} ${s.end}`}>
+            <Button size="sm" onClick={close} heldReason={saving ? 'Saving…' : null}>Cancel</Button>
+            <Button size="sm" variant="primary" onClick={() => void save()} heldReason={saveHeld}>Save account</Button>
+          </div>
+        </Card>
+      )}
+    </div>
+  )
+}
+
+// ── Services ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const SERVICE_COLUMNS: ColDef<ServiceRow>[] = [
+  { colId: 'carrier', headerName: 'Carrier', field: 'carrier', minWidth: 140, flex: 0.7 },
+  { colId: 'name', headerName: 'Service', field: 'name', minWidth: 260, flex: 1.6, cellClass: 'nds-cell-strong', tooltipField: 'name' },
+  {
+    colId: 'price', headerName: 'Price to IT', field: 'price', minWidth: 120, flex: 0.6, ...numericColumn,
+    headerTooltip: 'Sendcloud\'s price for a 1.5 kg parcel to Italy', valueFormatter: (p) => eur(p.value ?? null),
+  },
+]
+const SERVICE_ROW_ID = (p: { data: ServiceRow }) => p.data.id
+
+const MAPPING_COLUMNS: ColDef<MappingRow>[] = [
+  { colId: 'from', headerName: 'Orders from', field: 'ordersFrom', minWidth: 200, flex: 1 },
+  { colId: 'warehouse', headerName: 'Warehouse', field: 'warehouse', minWidth: 180, flex: 1 },
+  { colId: 'service', headerName: 'Service', field: 'service', minWidth: 240, flex: 1.4, tooltipField: 'service' },
+]
+const MAPPING_ROW_ID = (p: { data: MappingRow }) => p.data.id
+
+const frozenWords = (frozen: boolean) => (frozen ? 'The last Save mapping may have run: these values stay until Nexus has checked it.' : null)
+
+/** A Field's select: the id and the hint's aria-describedby that Field hands its child go on to the native select. */
+function OptionsSelect({ value, options, onChange, held = null, ...aria }: {
+  value: string; options: Option[]; onChange: (v: string) => void; held?: string | null; id?: string; 'aria-describedby'?: string
+}) {
+  return (
+    <Select {...aria} value={value} aria-disabled={held ? true : undefined} aria-description={held ?? undefined}
+      onChange={(e) => { if (!held) onChange(e.target.value) }}>
+      {options.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
+    </Select>
+  )
+}
+
+function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; heldReason: string | null; say: (n: Notice | null) => void }) {
+  const connected = isOn(answer, 'SENDCLOUD')
+  const [services, setServices] = useState<Service[] | null>(null)
+  const [servicesError, setServicesError] = useState<string | null>(null)
+  const [maps, setMaps] = useState<{ mappings: Mapping[]; warehouses: Warehouse[] } | null>(null)
+  const [mapsError, setMapsError] = useState<string | null>(null)
+  const [syncing, setSyncing] = useState(false)
+  const [mapping, setMapping] = useState<NewMapping | null>(null)
+  const [mapOpen, setMapOpen] = useState(false)
+  const [savingMap, setSavingMap] = useState(false)
+  // The services of the form's market (its country), read for the modal; a list of another market is never offered.
+  const [modalRead, setModalRead] = useState<MappingServices | null>(null)
+  const [modalReadError, setModalReadError] = useState<string | null>(null)
+  // A Save mapping whose outcome is unknown: the form is frozen (same request, same key) until a re-read settles it.
+  const [mapPending, setMapPending] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [syncKey] = useState(() => new CommandKey())
+  const [mapKey] = useState(() => new CommandKey())
+
+  const readServices = useCallback(async () => {
+    setServicesError(null)
+    // Without a connection the API refuses the read (400): it is asked only with one.
+    if (!connected) { setServices(null); return }
+    try {
+      setServices(await readItems<Service>(`${API}/SENDCLOUD/services?toCountry=IT`))
+    } catch (e) {
+      setServicesError(e instanceof Error ? e.message : 'Sendcloud did not answer.')
+    }
+  }, [connected])
+  const readMaps = useCallback(async () => {
+    setMapsError(null)
+    try {
+      const [mappings, warehouses] = await Promise.all([readItems<Mapping>(`${API}/SENDCLOUD/mappings`), readWarehouses()])
+      const next = { mappings, warehouses }
+      setMaps(next)
+      return next
+    } catch (e) {
+      setMapsError(e instanceof Error ? e.message : 'The mappings did not answer.')
+      return null
+    }
+  }, [])
+  const market = mapOpen && connected ? mapping?.marketplace ?? null : null
+  useEffect(() => {
+    if (!market) return
+    let live = true
+    setModalReadError(null)
+    loadMappingServices(market, (path) => readItems<Service>(path))
+      .then((read) => { if (live) setModalRead(read) })
+      .catch((e) => { if (live) setModalReadError(e instanceof Error ? e.message : 'Sendcloud did not answer.') })
+    return () => { live = false }
+  }, [market])
+  useEffect(() => { void readServices() }, [readServices])
+  useEffect(() => { void readMaps() }, [readMaps])
+
+  const sync = async () => {
+    if (syncing) return
+    setSyncing(true)
+    say(null)
+    const then = 'Look at the services after the reload before you press Sync services again.'
+    try {
+      const sent = await sendCommand<{ carriersScanned?: number; servicesSynced?: number; servicesDeactivated?: number; error?: string }>(
+        syncKey, `${getBackendUrl()}${API}/SENDCLOUD/services/sync`, JSON_POST)
+      say(keepsKey(sent.response.status, sent.body)
+        ? { tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. ${then}` }
+        : syncNotice(sent.response.ok, sent.body))
+      await readServices()
+    } catch (e) {
+      say(unknownOutcome(e, then))
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  const formServices = mapping ? servicesForForm(mapping, modalRead) : null
+  const frozen = mapPending || savingMap || checking
+  const mapHeld = mapping ? (heldReason ?? (savingMap ? 'Saving…' : checking ? 'Checking the mappings…'
+    : modalReadError ? `The services for this market could not be read: ${modalReadError}`
+      : !formServices ? `Reading Sendcloud's services for ${mappingServicesCountry(mapping.marketplace)}…`
+        : newMappingHeld(mapping, formServices))) : null
+  const closeMapping = () => {
+    setMapOpen(false)
+    // A form whose key is pending stays as it is (frozen) for the next Add mapping; any other form starts again.
+    if (!mapPending) setMapping(null)
+  }
+  const finishMapping = () => { dropKey(mapKey); setMapPending(false); setMapOpen(false); setMapping(null) }
+
+  /** After an unknown outcome: re-read; the mapping saved with the picked service = done, else the form stays frozen. */
+  const settleUnknown = async (form: NewMapping, list: Service[], notice: Notice) => {
+    setChecking(true)
+    const next = await readMaps()
+    setChecking(false)
+    if (next && mappingSaved(form, next.mappings)) {
+      say(mappingNotice(true, null, form, list, next.warehouses))
+      finishMapping()
+      return
+    }
+    setMapPending(!!mapKey.pending)
+    say(notice)
+  }
+
+  const saveMapping = async () => {
+    if (!mapping || mapHeld || !formServices) return
+    const form = mapping
+    const list = formServices
+    setSavingMap(true)
+    say(null)
+    const then = 'Nexus read the mappings again and this one is not there yet. Press Save mapping again: it sends the same request, which runs once.'
+    try {
+      const sent = await sendCommand<{ error?: string }>(mapKey, `${getBackendUrl()}${API}/SENDCLOUD/mappings`, { ...JSON_POST, body: JSON.stringify(newMappingBody(form, list)) })
+      if (keepsKey(sent.response.status, sent.body)) {
+        await settleUnknown(form, list, { tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. ${then}` })
+        return
+      }
+      setMapPending(false)
+      if (sent.conflict === 'reused') {
+        say(reusedNotice('Save mapping', 'the mappings'))
+        await readMaps()
+        return
+      }
+      say(mappingNotice(sent.response.ok, sent.body, form, list, maps?.warehouses ?? []))
+      if (sent.response.ok) finishMapping()
+      await readMaps()
+    } catch (e) {
+      await settleUnknown(form, list, unknownOutcome(e, then))
+    } finally {
+      setSavingMap(false)
+    }
+  }
+
+  const sRows = useMemo(() => serviceRows(services ?? []), [services])
+  const mRows = useMemo(() => (maps ? mappingRows(maps.mappings, maps.warehouses) : []), [maps])
+  const warehouseOptions = useMemo<Option[]>(() => [
+    { value: '', label: 'Any warehouse' },
+    ...(maps?.warehouses ?? []).map((w) => ({ value: w.id, label: w.name && w.name !== w.code ? `${w.code} · ${w.name}` : w.code })),
+  ], [maps])
+  const hint = mapping ? mappingHint(mapping, maps?.mappings ?? []) : null
+
+  return (
+    <div className={s.body}>
+      {!connected && <Banner tone="warning" title="Sendcloud is not connected">Its services are read from its account: connect it on the Connect tab first.</Banner>}
+      {servicesError && (
+        <Banner tone="danger" title="Sendcloud's services could not be read" action={<Button size="sm" onClick={() => void readServices()}>Try again</Button>}>{servicesError}</Banner>
+      )}
+      <GridCard
+        toolbar={(
+          <GridToolbar
+            count={SERVICES_TITLE}
+            right={(
+              <Button size="sm" onClick={() => void sync()} heldReason={heldReason ?? (!connected ? NOT_CONNECTED_HELD : syncing ? 'Syncing…' : null)}>
+                <RefreshCw size={13} aria-hidden /> Sync services
+              </Button>
+            )}
+          />
+        )}
+      >
+        {/* An empty plain grid is one row high: its no-rows overlay would be cut, so the card says it instead. */}
+        {services && !sRows.length ? (
+          <EmptyState title="No services" description="Sendcloud offers no service to Italy for this parcel." />
+        ) : !connected || servicesError ? (
+          <EmptyState title="No services read" description={connected ? 'See the notice above.' : 'Connect Sendcloud to read its services.'} />
+        ) : (
+          <NexusGrid<ServiceRow> plain density="compact" rowData={sRows} columnDefs={SERVICE_COLUMNS} getRowId={SERVICE_ROW_ID} loading={!services} />
+        )}
+      </GridCard>
+      {mapsError ? (
+        <Banner tone="danger" title="The mappings could not be read" action={<Button size="sm" onClick={() => void readMaps()}>Try again</Button>}>{mapsError}</Banner>
+      ) : (
+        <GridCard
+          toolbar={(
+            <GridToolbar
+              count={MAPPINGS_TITLE}
+              right={(
+                <Button size="sm" onClick={() => { if (!mapPending) setMapping(EMPTY_MAPPING); setMapOpen(true) }}
+                  heldReason={heldReason ?? (!connected ? NOT_CONNECTED_HELD : checking ? 'Checking the mappings…' : !maps ? 'Reading the mappings…' : null)}>
+                  <Plus size={13} aria-hidden /> Add mapping
+                </Button>
+              )}
+            />
+          )}
+        >
+          {maps && !mRows.length ? (
+            <EmptyState title="No mapping yet" description="Without one, the destination pick on the Preferences tab chooses the service." />
+          ) : (
+            <NexusGrid<MappingRow> plain density="compact" rowData={mRows} columnDefs={MAPPING_COLUMNS} getRowId={MAPPING_ROW_ID} loading={!maps} />
+          )}
+        </GridCard>
+      )}
+      <p className={s.p}>{MAPPINGS_NOTE}</p>
+      <Modal
+        open={mapOpen && !!mapping}
+        onClose={closeMapping}
+        title="Add mapping"
+        subtitle="The service these orders get when no shipping rule names one."
+        size="md"
+        closeHeld={savingMap || checking ? 'Saving…' : null}
+        footer={(
+          <>
+            <Button onClick={closeMapping} heldReason={savingMap ? 'Saving…' : null}>Cancel</Button>
+            <Button variant="primary" onClick={() => void saveMapping()} heldReason={mapHeld}>Save mapping</Button>
+          </>
+        )}
+      >
+        {mapping && (
+          <div className={s.g2}>
+            <Field label="Channel">
+              <OptionsSelect value={mapping.channel} options={CHANNEL_OPTIONS} held={frozenWords(frozen)} onChange={(v) => setMapping((m) => (m ? { ...m, channel: v } : m))} />
+            </Field>
+            <Field label="Market">
+              <OptionsSelect value={mapping.marketplace} options={MARKET_OPTIONS} held={frozenWords(frozen)}
+                onChange={(v) => setMapping((m) => (m ? { ...m, marketplace: v, serviceId: '' } : m))} />
+            </Field>
+            <Field label="Warehouse" hint="Optional">
+              <OptionsSelect value={mapping.warehouseId} options={warehouseOptions} held={frozenWords(frozen)} onChange={(v) => setMapping((m) => (m ? { ...m, warehouseId: v } : m))} />
+            </Field>
+            <Field label="Service" hint={mappingServicesNote(mapping.marketplace)}>
+              <OptionsSelect value={mapping.serviceId} options={serviceOptions(formServices ?? [])} held={frozenWords(frozen)}
+                onChange={(v) => setMapping((m) => (m ? { ...m, serviceId: v } : m))} />
+            </Field>
+            {hint && <p className={`${s.p} ${s.span2}`}>{hint}</p>}
+          </div>
+        )}
+      </Modal>
+    </div>
+  )
+}
+
 // ── Sender ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 interface SenderContext {
@@ -247,16 +740,14 @@ function SenderTab({ heldReason, connected, say }: { heldReason: string | null; 
   const read = useCallback(async () => {
     setError(null)
     try {
-      const get = (path: string) => fetch(`${getBackendUrl()}${path}`, { cache: 'no-store' })
       // Sendcloud's sender list is asked only with a connection: without one the API refuses it (400).
-      const [w, snd, acc] = await Promise.all([
-        get('/api/fulfillment/warehouses?shared=include'), connected ? get(`${API}/SENDCLOUD/sender-addresses`) : null, get(`${API}/SENDCLOUD/accounts`),
+      const [warehouses, snd, acc] = await Promise.all([
+        readWarehouses(), connected ? get(`${API}/SENDCLOUD/sender-addresses`) : null, get(`${API}/SENDCLOUD/accounts`),
       ])
-      if (!w.ok) throw new Error((await answerOf<{ error?: string }>(w))?.error ?? `Nexus answered ${w.status}.`)
       const sb = snd ? await answerOf<{ items?: SenderAddress[]; error?: string }>(snd) : null
       const ab = acc.ok ? await answerOf<{ items?: CarrierAccount[] }>(acc) : null
       setData({
-        warehouses: (await answerOf<{ items?: Warehouse[] }>(w))?.items ?? [],
+        warehouses,
         senders: snd?.ok ? sb?.items ?? [] : [],
         accounts: ab?.items ?? [],
         sendersError: !snd ? 'Connect Sendcloud to pick its sender addresses.' : snd.ok ? null : sb?.error ?? `Nexus answered ${snd.status}.`,
@@ -482,6 +973,8 @@ export function CarrierWindow({
             {tab === 'connect' && (
               <ConnectTab key={code} code={code} answer={answer} heldReason={heldReason} say={setNotice} reload={reload} askDisconnect={() => setAsk('disconnect')} />
             )}
+            {tab === 'accounts' && code === 'SENDCLOUD' && <AccountsTab answer={answer} heldReason={heldReason} say={setNotice} reload={reload} />}
+            {tab === 'services' && code === 'SENDCLOUD' && <ServicesTab answer={answer} heldReason={heldReason} say={setNotice} />}
             {tab === 'sender' && <SenderTab heldReason={heldReason} connected={isOn(answer, 'SENDCLOUD')} say={setNotice} />}
             {tab === 'prefs' && <PrefsTab key={code} code={code} answer={answer} heldReason={heldReason} say={setNotice} reload={reload} />}
             {tab === 'webhook' && <WebhookTab answer={answer} heldReason={heldReason} askRotate={() => setAsk('rotate')} />}

@@ -180,6 +180,7 @@ export async function resolveServiceMap(
   // the legacy defaultServiceMap JSON. Falls back to a tier-matched
   // CarrierService when nothing maps explicitly. Resolution order:
   //   1. exact (channel, marketplace, warehouseId)        — most specific
+  //   1b. (channel, GLOBAL, warehouseId)                 — the warehouse's any-market default (Outbound v2)
   //   2. (channel, marketplace, warehouseId=null)         — channel+market default
   //   3. (channel, GLOBAL, warehouseId=null)              — channel default
   //   4. CarrierService whose tier matches the destination tier      ← CR.22
@@ -198,6 +199,7 @@ export async function resolveServiceMap(
   // (1) + (2) + (3): walk specificity tiers in CarrierServiceMapping.
   const candidates: Array<{ marketplace: string; warehouseId: string | null }> = []
   if (warehouseId) candidates.push({ marketplace: market, warehouseId })
+  if (warehouseId && market !== 'GLOBAL') candidates.push({ marketplace: 'GLOBAL', warehouseId })
   candidates.push({ marketplace: market, warehouseId: null })
   if (market !== 'GLOBAL') candidates.push({ marketplace: 'GLOBAL', warehouseId: null })
 

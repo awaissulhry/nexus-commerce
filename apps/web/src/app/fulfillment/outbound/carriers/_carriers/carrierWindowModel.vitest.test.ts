@@ -5,9 +5,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  BUILT_TABS, CARRIER_CODES, cardView, carrierTabs, connectNotice, connectView, disconnectNotice, keysWords, modeWords, parseCarrierParams,
-  preferenceRows, refreshNotice, rotateNotice, senderRows, statusWords, testNotice, viaView, webhookView, whenWords, withCarrierParams,
-  type CarrierRow, type CarriersAnswer,
+  BUILT_TABS, CARRIER_CODES, EMPTY_ACCOUNT, accountShown, loadMappingServices, mappingSaved, mappingServicesCountry, mappingServicesNote,
+  marketCountry, reusedNotice, servicesForForm, servicesPath, EMPTY_MAPPING, NOT_CONNECTED_HELD, accountRows, accountTestNotice, addAccountNotice, cardView,
+  carrierTabs, connectNotice, connectView, disconnectNotice, eur, keysWords, mappingHint, mappingNotice, mappingRows, modeWords,
+  newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, ordersFromWords, parseCarrierParams, preferenceRows, refreshNotice,
+  rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView, whenWords,
+  withCarrierParams, type CarrierAccount, type CarrierRow, type CarriersAnswer, type Mapping, type Service, type Warehouse,
 } from './carrierWindowModel'
 
 const NOW = new Date(2026, 11, 10, 12, 0).getTime()
@@ -45,10 +48,12 @@ describe('the address', () => {
 
 describe('the tabs', () => {
   it('follow the board per carrier, only the built ones', () => {
-    expect(carrierTabs('SENDCLOUD').map((t) => t.label)).toEqual(['Connect', 'Sender', 'Preferences', 'Webhook'])
+    expect(carrierTabs('SENDCLOUD').map((t) => t.label)).toEqual(['Connect', 'Accounts', 'Services', 'Sender', 'Preferences', 'Webhook'])
     expect(carrierTabs('AMAZON_BUY_SHIPPING').map((t) => t.label)).toEqual(['Connect', 'Preferences'])
     expect(carrierTabs('MANUAL').map((t) => t.label)).toEqual(['Connect'])
-    expect([...BUILT_TABS].sort()).toEqual(['connect', 'prefs', 'sender', 'webhook'])
+    expect([...BUILT_TABS].sort()).toEqual(['accounts', 'connect', 'prefs', 'sender', 'services', 'webhook'])
+    expect(parseCarrierParams('carrier=SENDCLOUD&tab=accounts')).toEqual({ carrier: 'SENDCLOUD', tab: 'accounts' })
+    expect(parseCarrierParams('carrier=AMAZON_BUY_SHIPPING&tab=services')).toEqual({ carrier: 'AMAZON_BUY_SHIPPING', tab: 'connect' })
   })
 })
 
@@ -209,5 +214,188 @@ describe('notices', () => {
 
   it('every carrier has a card', () => {
     expect(CARRIER_CODES.map((c) => cardView(FULL, c, NOW).name)).toEqual(['Sendcloud', 'Amazon Buy Shipping', 'Manual labels'])
+  })
+})
+
+describe('the accounts', () => {
+  const warehouses: Warehouse[] = [
+    { id: 'w1', code: 'IT-MAIN', name: 'Riccione main warehouse', isDefault: true, sendcloudSenderId: null, defaultCarrierAccountId: null },
+    { id: 'w2', code: 'IT-NORD', name: 'North warehouse', sendcloudSenderId: null, defaultCarrierAccountId: 'a1' },
+    { id: 'w3', code: 'IT-RET', name: 'IT-RET', sendcloudSenderId: null, defaultCarrierAccountId: null },
+  ]
+  const accounts: CarrierAccount[] = [
+    { id: 'a1', accountLabel: 'North warehouse', mode: 'production', isActive: true, hasCredentials: true, lastVerifiedAt: at(7, 9, 12) },
+    { id: 'a2', accountLabel: 'Sandbox test', mode: 'sandbox', isActive: true, hasCredentials: false },
+    { id: 'a3', accountLabel: 'Old', mode: 'sandbox', isActive: false, hasCredentials: true, lastVerifiedAt: at(4, 16), lastError: 'HTTP 401', lastErrorAt: at(9, 8) },
+  ]
+
+  it('the main account first (the connection: the server\'s mode, its last check), then each account with the warehouses that use it', () => {
+    const [main, north, sandbox, old] = accountRows(FULL, accounts, warehouses, NOW)
+    expect(main).toMatchObject({ id: 'main', main: true, name: 'Main account', usedBy: 'IT-MAIN · Riccione main warehouse (default), IT-RET', lastTest: 'Today 07:00', testHeld: null })
+    expect(main!.mode).toMatchObject({ label: 'Live', tone: 'success' })
+    expect(north).toMatchObject({ main: false, name: 'North warehouse', usedBy: 'IT-NORD · North warehouse', lastTest: 'Mon 7 Dec 09:12', testHeld: null })
+    expect(north!.mode).toMatchObject({ label: 'Live', tone: 'success' })
+    // The account's mode is only its label: its title says the server decides.
+    expect(sandbox!.mode).toMatchObject({ label: 'Test', tone: 'warning' })
+    expect(sandbox!.mode!.title).toMatch(/server setting/)
+    expect(sandbox).toMatchObject({ usedBy: 'No warehouse', lastTest: 'Not yet', testHeld: 'No keys saved on this account' })
+    // A failure after the last good check is said, with the error in full on the cell.
+    expect(old).toMatchObject({ lastTest: 'Failed Yesterday 08:00', lastTestTitle: 'HTTP 401', testHeld: 'This account is switched off.' })
+  })
+
+  it('the main account in a test or dry run says so; not connected, every Test is held with the reason', () => {
+    const dry = answer(FULL.items, { modes: { SENDCLOUD: 'dry-run', AMAZON_BUY_SHIPPING: 'off' } })
+    expect(accountRows(dry, [], warehouses, NOW)[0]!.mode?.label).toBe('Dry run')
+    const off = answer([row('SENDCLOUD', { isActive: false })], { modes: { SENDCLOUD: 'live', AMAZON_BUY_SHIPPING: 'off' } })
+    const rows = accountRows(off, accounts, warehouses, NOW)
+    expect(rows[0]).toMatchObject({ mode: null, lastTest: '—', testHeld: NOT_CONNECTED_HELD })
+    expect(rows.every((r) => r.testHeld === NOT_CONNECTED_HELD)).toBe(true)
+  })
+
+  it('Save account waits for a new name and both keys; the body sends the mode label, trimmed', () => {
+    expect(newAccountHeld(EMPTY_ACCOUNT, accounts)).toBe('Type a name first.')
+    expect(newAccountHeld({ ...EMPTY_ACCOUNT, accountLabel: ' north warehouse ' }, accounts)).toBe('An account with this name already exists.')
+    expect(newAccountHeld({ ...EMPTY_ACCOUNT, accountLabel: 'Main account' }, accounts)).toBe('An account with this name already exists.')
+    expect(newAccountHeld({ ...EMPTY_ACCOUNT, accountLabel: 'Returns', publicKey: 'pk' }, accounts)).toBe('Paste the public key and the secret key first.')
+    const form = { accountLabel: ' Returns ', mode: 'production', publicKey: ' pk ', privateKey: ' sk ' }
+    expect(newAccountHeld(form, accounts)).toBeNull()
+    expect(newAccountBody(form)).toEqual({ accountLabel: 'Returns', publicKey: 'pk', privateKey: 'sk', mode: 'production' })
+    expect(newAccountBody({ ...form, mode: 'anything' }).mode).toBe('sandbox')
+  })
+
+  it('the notices never carry a key', () => {
+    const added = addAccountNotice(true, null)
+    expect(added).toEqual({ tone: 'success', title: 'Account added', description: 'Pick it for a warehouse on the Sender tab; that warehouse\'s labels then use it.' })
+    expect(addAccountNotice(false, { error: 'An account with that label already exists for this carrier' }))
+      .toMatchObject({ tone: 'danger', title: 'The account was not added', description: 'An account with that label already exists for this carrier' })
+    expect(accountTestNotice('North warehouse', true, { ok: true, dryRun: false, env: 'production' }))
+      .toEqual({ tone: 'success', title: 'North warehouse: connection works', description: 'Checked just now. The keys answer. Real or test labels is a server setting: live on this server.' })
+    expect(accountTestNotice('Main account', true, { ok: true, dryRun: true }).description).toMatch(/dry run/)
+    expect(accountTestNotice('Old', false, { ok: false, error: 'Account is inactive' })).toMatchObject({ tone: 'danger', description: 'Account is inactive' })
+  })
+})
+
+describe('the services', () => {
+  const services: Service[] = [
+    { externalId: '1001', name: 'BRT 0–2kg Standard', carrier: 'BRT', basePriceEur: 4.5 },
+    { externalId: '1002', name: 'GLS 0–3kg Business Parcel', carrier: 'GLS', basePriceEur: 1234.5 },
+  ]
+  const warehouses: Warehouse[] = [{ id: 'w1', code: 'IT-MAIN', name: 'Riccione main warehouse', sendcloudSenderId: null, defaultCarrierAccountId: null }]
+  const mappings: Mapping[] = [
+    { id: 'm1', channel: 'AMAZON', marketplace: 'IT', warehouseId: 'w1', service: { name: 'GLS 0–3kg Business Parcel' } },
+    { id: 'm2', channel: 'EBAY', marketplace: 'GLOBAL', warehouseId: null, service: { name: 'BRT 0–2kg Standard' } },
+    { id: 'm3', channel: 'SHOPIFY', marketplace: 'DE', warehouseId: 'gone', service: null },
+  ]
+
+  it('one row per service with its price in EUR', () => {
+    expect(serviceRows(services)).toEqual([
+      { id: '1001', carrier: 'BRT', name: 'BRT 0–2kg Standard', price: 4.5 },
+      { id: '1002', carrier: 'GLS', name: 'GLS 0–3kg Business Parcel', price: 1234.5 },
+    ])
+    expect(eur(4.5)).toBe('€4.50')
+    expect(eur(1234.5)).toBe('€1,234.50')
+    expect(eur(null)).toBe('—')
+    expect(serviceOptions(services).map((o) => o.label)).toEqual(['Pick a service', 'BRT · BRT 0–2kg Standard · €4.50', 'GLS · GLS 0–3kg Business Parcel · €1,234.50'])
+  })
+
+  it('Sync services says what the job counted, never more', () => {
+    expect(syncNotice(true, { carriersScanned: 1, servicesSynced: 3, servicesDeactivated: 0 }))
+      .toMatchObject({ tone: 'success', title: 'Services synced from Sendcloud', description: expect.stringMatching(/^3 services kept in Nexus for parcels to Italy, Germany, France and the UK\. Rules/) })
+    expect(syncNotice(true, { carriersScanned: 1, servicesSynced: 1, servicesDeactivated: 2 }).description)
+      .toMatch(/^1 service kept .* 2 services Sendcloud no longer offers were switched off; mappings that use them keep working\./)
+    expect(syncNotice(true, { carriersScanned: 0, servicesSynced: 0, servicesDeactivated: 0 })).toMatchObject({ tone: 'warning', title: 'Nothing was synced' })
+    expect(syncNotice(true, { carriersScanned: 1, servicesSynced: 0, servicesDeactivated: 4 }))
+      .toMatchObject({ tone: 'warning', title: 'No service came back from Sendcloud', description: expect.stringContaining('4 services') })
+    expect(syncNotice(false, { error: 'boom' })).toMatchObject({ tone: 'danger', description: 'boom' })
+    expect(JSON.stringify(syncNotice(true, { carriersScanned: 1, servicesSynced: 3 }))).not.toMatch(/synced (at|on) |\d\d:\d\d/)
+  })
+
+  it('a mapping reads as the orders it fits, the warehouse or Any, and its service', () => {
+    expect(ordersFromWords('AMAZON', 'IT')).toBe('Amazon IT')
+    expect(ordersFromWords('EBAY', 'GLOBAL')).toBe('eBay · any market')
+    expect(ordersFromWords('SHOPIFY', null)).toBe('Shopify · any market')
+    expect(mappingRows(mappings, warehouses)).toEqual([
+      { id: 'm1', ordersFrom: 'Amazon IT', warehouse: 'IT-MAIN · Riccione main warehouse', service: 'GLS 0–3kg Business Parcel' },
+      { id: 'm2', ordersFrom: 'eBay · any market', warehouse: 'Any', service: 'BRT 0–2kg Standard' },
+      { id: 'm3', ordersFrom: 'Shopify DE', warehouse: 'A warehouse that no longer exists', service: '—' },
+    ])
+  })
+
+  it('Add mapping: a service picked from the live list, a warning when it replaces one, the body as the API reads it', () => {
+    expect(newMappingHeld(EMPTY_MAPPING, null)).toBe('The services could not be read from Sendcloud.')
+    expect(newMappingHeld(EMPTY_MAPPING, services)).toBe('Pick a service first.')
+    expect(newMappingHeld({ ...EMPTY_MAPPING, serviceId: 'nope' }, services)).toBe('Pick a service first.')
+    const form = { channel: 'AMAZON', marketplace: 'IT', warehouseId: 'w1', serviceId: '1001' }
+    expect(newMappingHeld(form, services)).toBeNull()
+    expect(mappingHint(form, mappings)).toBe('This replaces the service saved for these orders (GLS 0–3kg Business Parcel).')
+    // A warehouse with "Any market" fits every market of that warehouse (resolveServiceMap asks it after the exact row).
+    expect(mappingHint({ ...form, marketplace: 'GLOBAL', warehouseId: 'wh-none-saved' }, mappings)).toBeNull()
+    expect(mappingHint({ ...form, channel: 'ETSY' }, mappings)).toBeNull()
+    expect(newMappingBody(form, services)).toEqual({ channel: 'AMAZON', marketplace: 'IT', warehouseId: 'w1', service: { externalId: '1001', name: 'BRT 0–2kg Standard', carrierSubName: 'BRT' } })
+    expect(newMappingBody({ ...form, warehouseId: '' }, services).warehouseId).toBeNull()
+    expect(mappingNotice(true, null, form, services, warehouses)).toEqual({
+      tone: 'success', title: 'Mapping saved', description: 'Orders from Amazon IT shipped from IT-MAIN now get BRT 0–2kg Standard, unless a shipping rule names a service.',
+    })
+    expect(mappingNotice(false, { error: 'channel + service.externalId + service.name required' }, form, services, warehouses).tone).toBe('danger')
+  })
+})
+
+describe('the mapping modal reads the services of the chosen market (lead FIX C 3)', () => {
+  const BY_COUNTRY: Record<string, Service[]> = {
+    IT: [{ externalId: 'it1', name: 'BRT Italia', carrier: 'BRT', basePriceEur: 4.5 }],
+    DE: [{ externalId: 'de1', name: 'DHL Paket DE', carrier: 'DHL', basePriceEur: 9.9 }, { externalId: 'de2', name: 'DPD Classic DE', carrier: 'DPD', basePriceEur: 8.1 }],
+    GB: [{ externalId: 'gb1', name: 'Royal Mail', carrier: 'RM', basePriceEur: 12 }],
+  }
+  /** A stand-in fetch: answers the country in the path, and records what was asked. */
+  const standIn = () => {
+    const asked: string[] = []
+    const read = async (path: string) => {
+      asked.push(path)
+      return BY_COUNTRY[new URL(path, 'http://x').searchParams.get('toCountry') ?? ''] ?? []
+    }
+    return { asked, read }
+  }
+
+  it('a DE mapping lists DE services only', async () => {
+    const f = standIn()
+    const read = await loadMappingServices('DE', f.read)
+    expect(f.asked).toEqual(['/api/fulfillment/carriers/SENDCLOUD/services?toCountry=DE'])
+    expect(read).toMatchObject({ market: 'DE', country: 'DE' })
+    const form = { channel: 'AMAZON', marketplace: 'DE', warehouseId: '', serviceId: '' }
+    expect(serviceOptions(servicesForForm(form, read) ?? []).map((o) => o.value)).toEqual(['', 'de1', 'de2'])
+    // An Italian service cannot be saved for DE.
+    expect(newMappingHeld({ ...form, serviceId: 'it1' }, servicesForForm(form, read))).toBe('Pick a service first.')
+  })
+
+  it('UK reads GB; Any market reads Italy and says so; a list read for another market is never offered', async () => {
+    expect(marketCountry('UK')).toBe('GB')
+    expect(marketCountry('GLOBAL')).toBeNull()
+    expect(mappingServicesCountry('GLOBAL')).toBe('IT')
+    expect(servicesPath('GB')).toBe('/api/fulfillment/carriers/SENDCLOUD/services?toCountry=GB')
+    const uk = await loadMappingServices('UK', standIn().read)
+    expect(uk.services.map((v) => v.externalId)).toEqual(['gb1'])
+    expect(mappingServicesNote('GLOBAL')).toMatch(/^Any market: these are Sendcloud's services to Italy\./)
+    expect(mappingServicesNote('DE')).toBe('Services Sendcloud offers for parcels to DE, read live.')
+    // The market changed after the read: the old list is not used (Save waits for the new one).
+    expect(servicesForForm({ channel: 'EBAY', marketplace: 'FR', warehouseId: '', serviceId: 'gb1' }, uk)).toBeNull()
+  })
+})
+
+describe('unknown outcomes (lead FIX C 1, 2)', () => {
+  it('a re-read settles them: the mapping with the picked service, the account with the typed name', () => {
+    const form = { channel: 'EBAY', marketplace: 'GLOBAL', warehouseId: '', serviceId: '1001' }
+    const saved: Mapping = { id: 'm', channel: 'EBAY', marketplace: 'GLOBAL', warehouseId: null, service: { name: 'BRT', externalId: '1001' } }
+    expect(mappingSaved(form, [saved])).toBe(true)
+    expect(mappingSaved(form, [{ ...saved, service: { name: 'GLS', externalId: '1002' } }])).toBe(false)
+    expect(mappingSaved(form, [])).toBe(false)
+    const accounts: CarrierAccount[] = [{ id: 'a', accountLabel: 'Returns shelf', mode: 'sandbox', isActive: true, hasCredentials: true }]
+    expect(accountShown({ ...EMPTY_ACCOUNT, accountLabel: ' returns shelf ' }, accounts)).toBe(true)
+    expect(accountShown({ ...EMPTY_ACCOUNT, accountLabel: 'Other' }, accounts)).toBe(false)
+  })
+
+  it('a 422 "key reused" is never said as "not saved"', () => {
+    const n = reusedNotice('Save mapping', 'the mappings')
+    expect(n).toMatchObject({ tone: 'warning', title: 'Save mapping: this press was not sent again' })
+    expect(JSON.stringify(n)).not.toMatch(/not saved|was not added/i)
   })
 })

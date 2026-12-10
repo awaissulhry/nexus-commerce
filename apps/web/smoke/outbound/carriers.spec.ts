@@ -1,6 +1,6 @@
 /**
- * Outbound v2 — Carriers, the list and the carrier window (ov2/carriers-list-window; board O31Carriers). Real clicks on
- * the local stack. The route is not on the menu yet (`live: false` until ov2/carriers-pickups-metrics): every test opens
+ * Outbound v2 — Carriers, the list and the carrier window (ov2/carriers-list-window, ov2/carriers-accounts-services;
+ * boards O31Carriers, O31dCarrierAccounts). Real clicks on the local stack. The route is not on the menu yet (`live: false` until ov2/carriers-pickups-metrics): every test opens
  * the page by its address. The writing test reseeds the stack first (`stack.sh reseed`), so Sendcloud is connected and
  * the test never passes by skipping; it puts the seed's mock keys back at the end.
  *
@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { Page, Request } from '@playwright/test'
+import type { Locator, Page, Request } from '@playwright/test'
 import { PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
 
 const PAGE = outbound('/carriers')
@@ -33,6 +33,10 @@ async function open(page: Page, query = '') {
 const card = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 const cardButton = (page: Page, code: string) => page.locator(`[data-carrier-open="${code}"]`)
 const carrierWindow = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
+/** The window's New account card (a DS Card: found by its heading). */
+const newAccountCard = (scope: Locator) => scope.locator('.nds-card').filter({ has: scope.page().getByRole('heading', { name: 'New account', exact: true }) })
+/** A grid card in the window, by its toolbar's title. */
+const gridCard = (scope: Locator, title: string) => scope.locator('.nds-gridcard').filter({ has: scope.page().locator('.nds-toolbar .cnt', { hasText: title }) })
 const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key)
 /** The next POST to a path, with its Idempotency-Key. */
 const nextPost = (page: Page, path: RegExp) =>
@@ -63,7 +67,7 @@ test.describe('Carriers @outbound', () => {
     const dialog = carrierWindow(page, 'Sendcloud')
     await expect(dialog).toBeVisible()
     await expect.poll(() => param(page, 'carrier')).toBe('SENDCLOUD')
-    await expect(dialog.getByRole('tab')).toHaveText(['Connect', 'Sender', 'Preferences', 'Webhook'])
+    await expect(dialog.getByRole('tab')).toHaveText(['Connect', 'Accounts', 'Services', 'Sender', 'Preferences', 'Webhook'])
     await expect(dialog.getByText('Last label', { exact: true })).toBeVisible()
 
     await dialog.getByRole('tab', { name: 'Sender' }).click()
@@ -201,6 +205,130 @@ test.describe('Carriers @outbound', () => {
     }
     expect(JSON.stringify(list)).not.toContain(secret)
     expect(posts).toBe(1)
+  })
+
+  test('Accounts: the main account, Add account posts once with its key and never shows the keys back, Test checks it', async ({ page }) => {
+    reseed()
+    await open(page, '?carrier=SENDCLOUD&tab=accounts')
+    const dialog = carrierWindow(page, 'Sendcloud')
+    await expect(dialog.getByText(/^Each warehouse can print with its own Sendcloud account\./)).toBeVisible()
+    for (const name of ['Account', 'Mode', 'Used by', 'Last test', 'Action']) await expect(dialog.getByRole('columnheader', { name, exact: true })).toBeVisible()
+    const main = dialog.getByRole('row').filter({ hasText: 'Main account' })
+    await expect(main.getByText('Main', { exact: true })).toBeVisible()
+    await expect(main.getByText(/IT-MAIN/)).toBeVisible()
+
+    // The main account's Test is the connection's own test.
+    const mainTest = nextPost(page, /\/api\/fulfillment\/carriers\/SENDCLOUD\/test$/)
+    await main.getByRole('button', { name: 'Test Main account' }).click()
+    await mainTest
+    await expect(dialog.getByText('Main account: connection works', { exact: true })).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Add account' }).click()
+    const card = newAccountCard(dialog)
+    await expect(card).toBeVisible()
+    const save = card.getByRole('button', { name: 'Save account' })
+    await expect(save).toHaveAttribute('aria-description', 'Type a name first.')
+    const name = `OV2 shelf ${Date.now().toString(36)}`
+    const publicKey = `ov2-pub-${Date.now().toString(36)}`
+    const secretKey = `ov2-sec-${Date.now().toString(36)}`
+    await card.getByLabel('Name').fill(name)
+    await card.getByLabel('Mode').selectOption({ label: 'Live' })
+    await card.getByLabel('Public key').fill(publicKey)
+    await expect(save).toHaveAttribute('aria-description', 'Paste the public key and the secret key first.')
+    const secret = card.getByLabel('Secret key')
+    await expect(secret).toHaveAttribute('type', 'password')
+    await expect(secret).toHaveAttribute('autocomplete', 'new-password')
+    await secret.fill(secretKey)
+    await expect(save).not.toHaveAttribute('aria-disabled', 'true')
+
+    let posts = 0
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/carriers\/SENDCLOUD\/accounts$/.test(new URL(r.url()).pathname)) posts += 1 })
+    const posted = nextPost(page, /\/api\/fulfillment\/carriers\/SENDCLOUD\/accounts$/)
+    await save.click()
+    const request = await posted
+    expect(request.headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(request.url()).not.toContain(secretKey)
+    expect(request.postDataJSON()).toMatchObject({ accountLabel: name, mode: 'production' })
+    await expect(dialog.getByText('Account added', { exact: true })).toBeVisible()
+    await expect(card).toBeHidden()
+    const added = dialog.getByRole('row').filter({ hasText: name })
+    await expect(added).toBeVisible()
+    await expect(added.getByText('Live', { exact: true })).toBeVisible()
+    await expect(added.getByText('No warehouse', { exact: true })).toBeVisible()
+    expect(posts).toBe(1)
+    // The keys are nowhere on the page, nor in its address; the form opens empty again.
+    const html = await page.content()
+    expect(html).not.toContain(secretKey)
+    expect(html).not.toContain(publicKey)
+    expect(page.url()).not.toContain(secretKey)
+    await dialog.getByRole('button', { name: 'Add account' }).click()
+    await expect(newAccountCard(dialog).getByLabel('Secret key')).toHaveValue('')
+    await newAccountCard(dialog).getByRole('button', { name: 'Cancel' }).click()
+
+    // The new account's own Test, with its key.
+    const tested = nextPost(page, /\/api\/fulfillment\/carriers\/SENDCLOUD\/accounts\/[^/]+\/test$/)
+    await added.getByRole('button', { name: `Test ${name}` }).click()
+    expect((await tested).headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+    await expect(dialog.getByText(`${name}: connection works`, { exact: true })).toBeVisible()
+    // Last test read after the answer, from a fresh page (no race with the API's write of the outcome).
+    await page.reload()
+    const again = carrierWindow(page, 'Sendcloud').getByRole('row').filter({ hasText: name })
+    await expect(again.getByText(/^Today \d\d:\d\d$/)).toBeVisible()
+  })
+
+  test('Services: the live list, Sync services with its key, Add mapping in a stacked modal', async ({ page }) => {
+    reseed()
+    await open(page, '?carrier=SENDCLOUD&tab=services')
+    const dialog = carrierWindow(page, 'Sendcloud')
+    await expect(dialog.getByText('Services for Italy · read live from Sendcloud', { exact: true })).toBeVisible()
+    const servicesCard = gridCard(dialog, 'Services for Italy')
+    for (const name of ['Carrier', 'Service', 'Price to IT']) await expect(servicesCard.getByRole('columnheader', { name, exact: true })).toBeVisible()
+    const mappingsCard = gridCard(dialog, 'Default service per channel and warehouse')
+    // The seed has no mapping: the card says so instead of an empty grid.
+    await expect(mappingsCard.getByText('No mapping yet', { exact: true })).toBeVisible()
+    const services = servicesCard.getByRole('row').filter({ has: page.getByRole('gridcell').filter({ hasText: /^€\d/ }) })
+    await expect(services.first()).toBeVisible()
+    expect(await services.count()).toBeGreaterThan(0)
+    await expect(dialog.getByText('A shipping rule that names a service wins over these defaults.', { exact: true })).toBeVisible()
+    // No synced time is made up: the list is read live.
+    await expect(dialog.getByText(/synced (Today|just now)/)).toHaveCount(0)
+
+    const synced = nextPost(page, /\/api\/fulfillment\/carriers\/SENDCLOUD\/services\/sync$/)
+    await dialog.getByRole('button', { name: 'Sync services' }).click()
+    expect((await synced).headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+    await expect(dialog.getByText('Services synced from Sendcloud', { exact: true })).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Add mapping' }).click()
+    const modal = page.getByRole('dialog', { name: 'Add mapping' })
+    await expect(modal).toBeVisible()
+    const save = modal.getByRole('button', { name: 'Save mapping' })
+    await expect(save).toHaveAttribute('aria-description', 'Pick a service first.')
+    await modal.getByLabel('Channel').selectOption({ label: 'eBay' })
+    const service = modal.getByLabel('Service')
+    // The services are read for the market's country: DE asks Sendcloud for DE, Any market for Italy (and says so).
+    const de = page.waitForRequest((r) => r.method() === 'GET' && new URL(r.url()).searchParams.get('toCountry') === 'DE')
+    await modal.getByLabel('Market').selectOption({ label: 'DE' })
+    await de
+    await expect(modal.getByText('Services Sendcloud offers for parcels to DE, read live.')).toBeVisible()
+    await modal.getByLabel('Market').selectOption({ label: 'Any market' })
+    await expect(modal.getByText(/^Any market: these are Sendcloud's services to Italy\./)).toBeVisible()
+    await expect.poll(() => service.locator('option').count()).toBeGreaterThan(1)
+    const picked = (await service.locator('option').nth(1).textContent()) ?? ''
+    await service.selectOption({ index: 1 })
+    const serviceName = picked.split(' · ')[1]!
+    const posted = nextPost(page, /\/api\/fulfillment\/carriers\/SENDCLOUD\/mappings$/)
+    await save.click()
+    const request = await posted
+    expect(request.headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(request.postDataJSON()).toMatchObject({ channel: 'EBAY', marketplace: 'GLOBAL', warehouseId: null, service: { name: serviceName } })
+    await expect(modal).toBeHidden()
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('Mapping saved', { exact: true })).toBeVisible()
+    for (const name of ['Orders from', 'Warehouse', 'Service']) await expect(mappingsCard.getByRole('columnheader', { name, exact: true })).toBeVisible()
+    const row = mappingsCard.getByRole('row').filter({ hasText: 'eBay · any market' })
+    await expect(row).toBeVisible()
+    await expect(row.getByText('Any', { exact: true })).toBeVisible()
+    await expect(row.getByText(serviceName, { exact: true })).toBeVisible()
   })
 
   test('Refresh carrier numbers posts once with its key and says what it rebuilt', async ({ page }) => {
