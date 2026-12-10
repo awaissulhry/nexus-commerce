@@ -1,0 +1,16 @@
+/* Outbound v2 order popup (boards O07–O10): the board's layout glue (OUT-B `.om-*`) on DS tokens. */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.skelCard { display: flex; flex-direction: column; gap: 10px; }
+.grid.afterLine { margin-top: 16px; }
+.flash { margin-bottom: 16px; }
+.note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+
+@media (max-width: 719px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}

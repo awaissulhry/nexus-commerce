@@ -2282,3 +2282,14 @@
     padding: var(--nds-space-16) var(--nds-space-16) calc(var(--nds-space-24) + var(--nds-space-30));
   }
 }
+
+/* The floating Ask AI button sits over the bottom-right corner (on a phone it is 44 px from the edges): while it is on
+   screen the page ends with its footprint of room (the DS token), so the last row of controls scrolls clear of it —
+   the rule `.h10-main` already follows (Outbound v2 shell-phone-fix: it covered Tracking's "Details" and Pick lists'
+   "Mark all 4 picked" at 390). Desktop sheets keep their edge: the grid's status bar reserves the corner there. */
+@media (max-width: 719px) {
+  :root:has([data-nds-fab]) .nds-area-frame-sheet { padding-bottom: var(--nds-fab-reserve-block); }
+  :root:has([data-nds-fab]) .nds-area-frame-content {
+    padding-bottom: max(calc(var(--nds-space-24) + var(--nds-space-30)), var(--nds-fab-reserve-block));
+  }
+}

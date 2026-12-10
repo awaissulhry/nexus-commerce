@@ -1,3 +1,16 @@
+## AreaFrame keeps the Ask AI button's room on a phone — 2026-12-10
+
+- **`AreaFrame`** (styles/patterns.css, Outbound v2 shell-phone-fix): below 720 px, while the floating Ask AI button is
+  on screen (`[data-nds-fab]`), the page (`sheet` and `page` kinds) ends with the button's footprint of room
+  (`--nds-fab-reserve-block`), so the last row of controls scrolls clear of it — the rule the older app shell
+  (`.h10-main`) already follows. Desktop unchanged.
+
+## DetailModal `loadingBody` — 2026-12-10
+
+- **`DetailModal`** `loadingBody` (Outbound v2 order popup, board O10a): what the body shows while `loading`, instead of
+  the one "Reading…" line — a skeleton of the record's own layout with its own words ("Reading the order…"). The dialog
+  stays `aria-busy`; left out, nothing changes.
+
 ## GridPager `hidePageSize`; GridKeyHint pager Esc — 2026-12-10
 
 - **`GridPager`** `hidePageSize` (Outbound v2 pick lists, board O11): the page buttons alone, no "Rows per page".

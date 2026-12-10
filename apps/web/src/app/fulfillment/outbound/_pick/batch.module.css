@@ -1,0 +1,53 @@
+/*
+ * Outbound › Pick lists › New batch — layout only (the parts are the design system's). Board O12Batches: the fields
+ * 14 px apart; the shipments in a box at most 240 px tall that scrolls, one line per shipment (the tick and its words
+ * fill the line, a "already in a batch" tag on the right).
+ */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+}
+
+.shipments {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  padding: var(--nds-space-4) var(--nds-space-10);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  padding: var(--nds-space-4) 0;
+}
+
+.item > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+.muted {
+  color: var(--nds-text-muted);
+}
+
+/* The status chips in the toolbar (board O12: `nds-fchip` in a row, 6 px apart). */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
