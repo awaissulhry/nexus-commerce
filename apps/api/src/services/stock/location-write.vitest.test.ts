@@ -137,9 +137,63 @@ describe('Step 2 — switching a location on or off', () => {
     expect(stand.recascaded).toEqual([])
   })
 
+  it('a location without a Warehouse switches off and on as before', async () => {
+    const { updateStockLocation } = await import('./location-write.service.js')
+    const bare = (await inside(() => db().stockLocation.create({ data: { type: 'WAREHOUSE', code: 'TEST-LW-BARE', name: 'No warehouse row' } }))).id
+    await inside(() => updateStockLocation(bare, { isActive: false }))
+    expect(await isActive(bare)).toBe(false)
+    await inside(() => updateStockLocation(bare, { isActive: true }))
+    expect(await isActive(bare)).toBe(true)
+  })
+
   it('the built-in refusals are unchanged', async () => {
     const { deactivateStockLocation, updateStockLocation } = await import('./location-write.service.js')
     await expect(inside(() => updateStockLocation(ids.main, { isActive: false }))).rejects.toMatchObject({ status: 409, message: 'Choose another default warehouse before deactivating this location.' })
     await expect(inside(() => deactivateStockLocation(ids.main))).rejects.toMatchObject({ status: 409, message: 'Built-in location IT-MAIN cannot be deactivated here' })
+  })
+})
+
+describe('a location and its Warehouse switch on and off together', () => {
+  const both = async (locationId: string, warehouseId: string) => ({
+    location: await isActive(locationId),
+    warehouse: (await inside(() => db().warehouse.findUniqueOrThrow({ where: { id: warehouseId } }))).isActive,
+  })
+  const linked = async (code: string, units: number) => inside(async () => {
+    const warehouse = await db().warehouse.create({ data: { code, name: code } })
+    const location = await db().stockLocation.create({ data: { type: 'WAREHOUSE', code, name: code, warehouseId: warehouse.id } })
+    await db().stockLevel.create({ data: { productId: ids.b, locationId: location.id, quantity: units, reserved: 0, available: units } })
+    return { location: location.id, warehouse: warehouse.id }
+  })
+
+  it('PATCH off switches both off; PATCH on switches both on', async () => {
+    const { updateStockLocation } = await import('./location-write.service.js')
+    const pair = await linked('TEST-LW-WH-PATCH', 0)
+    await inside(() => updateStockLocation(pair.location, { isActive: false }))
+    expect(await both(pair.location, pair.warehouse)).toEqual({ location: false, warehouse: false })
+    await inside(() => updateStockLocation(pair.location, { isActive: true }))
+    expect(await both(pair.location, pair.warehouse)).toEqual({ location: true, warehouse: true })
+  })
+
+  it('DELETE switches both off', async () => {
+    const { deactivateStockLocation } = await import('./location-write.service.js')
+    const pair = await linked('TEST-LW-WH-DEL', 0)
+    await inside(() => deactivateStockLocation(pair.location))
+    expect(await both(pair.location, pair.warehouse)).toEqual({ location: false, warehouse: false })
+  })
+
+  it('a refused switch-off (units held) changes neither, by PATCH or DELETE', async () => {
+    const { deactivateStockLocation, updateStockLocation } = await import('./location-write.service.js')
+    const pair = await linked('TEST-LW-WH-FULL', 2)
+    await expect(inside(() => updateStockLocation(pair.location, { isActive: false }))).rejects.toMatchObject({ status: 409 })
+    await expect(inside(() => deactivateStockLocation(pair.location))).rejects.toMatchObject({ status: 409 })
+    expect(await both(pair.location, pair.warehouse)).toEqual({ location: true, warehouse: true })
+  })
+
+  it('a shared-stock copy Warehouse is never touched', async () => {
+    const { updateStockLocation } = await import('./location-write.service.js')
+    const pair = await linked('TEST-LW-WH-COPY', 0)
+    await inside(() => db().warehouse.update({ where: { id: pair.warehouse }, data: { sharedFromLocationId: 'other-business-location' } }))
+    await inside(() => updateStockLocation(pair.location, { isActive: false }))
+    expect(await both(pair.location, pair.warehouse)).toEqual({ location: false, warehouse: true })
   })
 })
