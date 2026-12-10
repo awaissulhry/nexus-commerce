@@ -1,0 +1,57 @@
+/*
+ * Orders › All orders — layout only (the parts are the design system's). Boards O33OrdersList / O33OrdersListPhone:
+ * above the card the banner, the fulfilment control, the tabs and the filter bar at the band's 16 px inner edge, 10 px
+ * apart; the card 16 px in from the sides and the bottom. On a phone the same column, cards instead of the grid.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+/* A banner's description may be long: it wraps inside the banner. */
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+/* The fulfilment Tag, Prime and Business in one row; the phone card's status Tag before them. */
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+/* The Outbound column: the link button, or "Amazon ships it" in muted words. */
+.muted {
+  color: var(--nds-text-3);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* The phone card's one action, the full card width. */
+.phoneAction {
+  display: flex;
+}
+
+.phoneAction > * {
+  flex: 1 1 auto;
+}
