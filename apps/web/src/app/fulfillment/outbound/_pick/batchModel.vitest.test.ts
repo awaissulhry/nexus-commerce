@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BATCH_PERMISSION, batchApiQuery, batchCandidates, batchChips, batchStatusTag, batchWarehouses, batchWhenWords,
-  batchWord, createBatchBody, createdWords, newBatchView, notCreatedWords, parseBatchChip, pickerChoices,
+  batchWord, createBatchBody, createdWords, newBatchView, notCreatedWords, pickerChoices,
   type BatchCandidate,
 } from './batchModel'
 import type { PickListAnswer, PickShipment } from './pickModel'
@@ -29,10 +29,7 @@ const answer: PickListAnswer = {
 }
 
 describe('Batches tab — the list', () => {
-  it('reads Open + picking by default, and each chip its own statuses', () => {
-    expect(parseBatchChip(null)).toBe('open')
-    expect(parseBatchChip('nonsense')).toBe('open')
-    expect(parseBatchChip('cancelled')).toBe('cancelled')
+  it('reads each chip’s own statuses (Open + picking is the default chip)', () => {
     expect(batchApiQuery('open')).toBe('status=OPEN,PICKING&limit=200')
     expect(batchApiQuery('picked')).toBe('status=PICKED&limit=200')
     expect(batchApiQuery('all')).toBe('limit=200')

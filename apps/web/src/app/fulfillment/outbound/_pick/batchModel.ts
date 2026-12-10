@@ -65,10 +65,6 @@ export const BATCH_CHIPS = [
 ] as const satisfies readonly { id: string; label: string; statuses: readonly PickBatchStatus[] }[]
 export type BatchChip = (typeof BATCH_CHIPS)[number]['id']
 
-export function parseBatchChip(raw: string | null | undefined): BatchChip {
-  return BATCH_CHIPS.some((c) => c.id === raw) ? raw as BatchChip : 'open'
-}
-
 /** The list read of a chip: its statuses (none = every status) and the page size. */
 export function batchApiQuery(chip: BatchChip): string {
   const def = BATCH_CHIPS.find((c) => c.id === chip) ?? BATCH_CHIPS[0]
