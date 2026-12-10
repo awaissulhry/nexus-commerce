@@ -5,12 +5,14 @@
  *   activityFeed(o, now)     every parcel's audit rows (shipments[].activity) and the order's ship-to edits
  *                            (orderActivity), merged, newest first: label, tone, "<when> · <who>", "Parcel n · A → B";
  *                            the empty words; "Newest 50 shown" when the read hit its cap
- *   noteRows(notes, now)     the order's notes, newest first: who, when, body
- *   addNoteHeld(s)           why Add note waits: Working… · Reload to check first · Type a note first
+ *   noteRows(notes, now, me) the order's notes, newest first: who ("You" · "A teammate", never an e-mail), when, body
+ *   addNoteHeld(s)           why Add note waits: Saving… · Working… · Reload to check first · Type a note first
+ *   noteBoxLocked(s)         the note box is read-only while its save runs (text typed then could be lost)
+ *   noteIntent(o, b, last)   the key slot of one Add note press: the same text after an unknown answer → the same slot
  *   savedSince(notes, b, t)  after an unknown answer: does the fresh read hold this note, made at or after the press?
  *
- * Who: an audit row carries only `userId` today → "A teammate" when set, "Nexus" when not (a step the system took).
- * A row with `userName` (asked of the backend) shows that name.
+ * Who: an audit row's `userName` (the display name, never an e-mail) when the read gives one; else "A teammate" when a
+ * person did it (`userId` set), "Nexus" when not (a step the system took).
  */
 import type { Tone } from './orderModalModel'
 import { STATUS } from './parcelsModel'
@@ -156,21 +158,49 @@ export interface OrderNoteRow {
   createdAt: string
 }
 
-export function noteRows(notes: readonly OrderNoteRow[], now: number) {
+/**
+ * The note's author in words. GET /orders/:id/notes carries only `authorUserId` and `authorEmail` (no display name), and
+ * an e-mail is never shown as a person's name: the signed-in user's own note → "You", any other → "A teammate".
+ */
+export function noteAuthor(n: Pick<OrderNoteRow, 'authorUserId'>, meId: string | null | undefined): string {
+  return meId && n.authorUserId === meId ? 'You' : 'A teammate'
+}
+
+export function noteRows(notes: readonly OrderNoteRow[], now: number, meId?: string | null) {
   return [...notes]
     .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
-    .map((n) => ({ key: n.id, who: n.authorEmail || 'A teammate', when: whenWords(n.createdAt, now), body: n.body }))
+    .map((n) => ({ key: n.id, who: noteAuthor(n, meId), when: whenWords(n.createdAt, now), body: n.body }))
 }
 
 export const NOTE_EMPTY = 'Type a note first'
 export const NOTE_RELOAD = 'Reload to check first'
+export const NOTE_SAVING = 'Saving…'
+export const NOTE_WORKING = 'Working…'
 
-/** Why Add note waits; null = it may be pressed. */
-export function addNoteHeld(s: { text: string; saving: boolean; unsure: boolean }): string | null {
-  if (s.saving) return 'Working…'
+/** Why Add note waits; null = it may be pressed. `saving` = this note's save runs; `busy` = another write of the popup. */
+export function addNoteHeld(s: { text: string; saving: boolean; busy?: boolean; unsure: boolean }): string | null {
+  if (s.saving) return NOTE_SAVING
+  if (s.busy) return NOTE_WORKING
   if (s.unsure) return NOTE_RELOAD
   if (!s.text.trim()) return NOTE_EMPTY
   return null
+}
+
+/** The note box is read-only while its save runs: the answer then clears the box, so nothing typed meanwhile is lost. */
+export function noteBoxLocked(s: { saving: boolean }): boolean {
+  return s.saving
+}
+
+/**
+ * One Add note press-intent: the name of its key slot (`commandKeyFor`). The same text after an unknown answer (`last`
+ * kept) → the same slot, whose key the slot kept, so the server replays the first note instead of making a second.
+ * Other text, another order, or no `last` (the answer was known, or the read showed the note) → a new slot, a new key.
+ */
+export interface NoteIntent { orderId: string; body: string; name: string }
+export function noteIntent(orderId: string, body: string, last: NoteIntent | null, mint: () => string = () => crypto.randomUUID()): NoteIntent {
+  const b = body.trim()
+  if (last && last.orderId === orderId && last.body === b) return last
+  return { orderId, body: b, name: `order-note-add:${orderId}:${mint()}` }
 }
 
 /**

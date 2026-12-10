@@ -13,7 +13,7 @@
  * Reads GET /fulfillment/shipments/:id/customs-preflight per parcel (again when the parcel's weight or status changes).
  * Words: customsModel.ts.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Printer, RotateCw } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -37,15 +37,23 @@ export function CustomsTab({ order }: CustomsTabProps) {
   const parcels = liveParcels(order) as ParcelOrder['shipments'][number][]
   const [reads, setReads] = useState<Record<string, Read>>({})
 
+  // Only the latest read of a parcel may land: an older answer (a weighing came in meanwhile, or Try again) is dropped
+  // and its request aborted, so the tab never shows the lines of a parcel state that is gone (lead follow-up).
+  const latest = useRef<Map<string, AbortController>>(new Map())
+  useEffect(() => () => { for (const c of latest.current.values()) c.abort() }, [])
   const read = useCallback(async (id: string) => {
+    latest.current.get(id)?.abort()
+    const mine = new AbortController()
+    latest.current.set(id, mine)
+    const land = (value: Read) => { if (latest.current.get(id) === mine && !mine.signal.aborted) setReads((r) => ({ ...r, [id]: value })) }
     setReads((r) => ({ ...r, [id]: { state: 'reading' } }))
     try {
-      const res = await fetch(api(`${ship(id)}/customs-preflight`), { cache: 'no-store' })
+      const res = await fetch(api(`${ship(id)}/customs-preflight`), { cache: 'no-store', signal: mine.signal })
       const body = await res.json().catch(() => null)
-      setReads((r) => ({ ...r, [id]: res.ok && body ? { state: 'read', pre: body as CustomsPreflight }
-        : { state: 'failed', why: body?.error ?? `The server did not answer (${res.status})` } }))
+      land(res.ok && body ? { state: 'read', pre: body as CustomsPreflight }
+        : { state: 'failed', why: body?.error ?? `The server did not answer (${res.status})` })
     } catch {
-      setReads((r) => ({ ...r, [id]: { state: 'failed', why: 'The server did not answer' } }))
+      land({ state: 'failed', why: 'The server did not answer' })
     }
   }, [])
 

@@ -1,0 +1,100 @@
+/**
+ * Outbound › Ship queue — server markup of the grid's cells (board O02ShipQueue), drawn from the column defs as the grid
+ * draws them: the Order link and tags, the Items line, the Stock Holds link, the Carrier · rate cell and the Action words.
+ */
+import { createElement, type ComponentType } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, scroll: _s, ...rest }: { href: string; children?: unknown; scroll?: boolean }) => createElement('a', { href, ...rest }, children as never),
+}))
+vi.mock('@/lib/workspaces/Link', () => ({
+  default: ({ href, children, scroll: _s, ...rest }: { href: string; children?: unknown; scroll?: boolean }) => createElement('a', { href, ...rest }, children as never),
+}))
+
+const { shipQueueColumns } = await import('./queueColumns')
+type Verbs = import('./queueColumns').RowVerbs
+type Row = import('./queueModel').QueueOrder
+type BulkRate = import('./queueModel').BulkRate
+
+const row = (over: Partial<Row> = {}): Row => ({
+  id: 'o1', channel: 'AMAZON', marketplace: 'IT', channelOrderId: '402-1', status: 'PENDING', customerName: 'Ada', customerEmail: 'ada@example.com',
+  shippingAddress: null, shipToCountry: 'IT', purchaseDate: null, shipByDate: null, isPrime: true, isBusinessOrder: true, fulfilment: 'FBM',
+  totalPrice: 59.9, currencyCode: 'EUR', createdAt: '2026-12-09T08:00:00.000Z', itemCount: 2, totalQuantity: 3,
+  items: [
+    { id: 'i1', sku: 'GALE-M', quantity: 2, productId: 'p1', price: 20, title: 'GALE jacket', variant: 'Black / M', thumbnailUrl: null },
+    { id: 'i2', sku: 'GALE-L', quantity: 1, productId: 'p2', price: 19.9, title: 'GALE jacket', variant: 'Black / L', thumbnailUrl: null },
+  ],
+  urgency: 'TODAY', stockState: 'READY', shortUnits: 0, shortLines: [], snoozedUntil: null, snoozedBy: null, ...over,
+})
+
+const verbs = (over: Partial<Verbs> = {}): { current: Verbs } => ({
+  current: {
+    create: () => {}, release: () => {}, wake: () => {}, orderHref: (id) => `/fulfillment/outbound?order=${id}`, busy: new Set(), heldReason: null,
+    tab: 'ready', carrierConnected: true, rates: null, ...over,
+  },
+})
+
+function cell(colId: string, data: Row, v = verbs()): string {
+  const col = shipQueueColumns(v).find((c) => c.colId === colId)!
+  const params = { data, ...(col.cellRendererParams as object | undefined) }
+  return renderToStaticMarkup(createElement(col.cellRenderer as ComponentType<typeof params>, params))
+}
+const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+
+describe('ship queue cells', () => {
+  it('columns in board order', () => {
+    expect(shipQueueColumns(verbs()).map((c) => c.headerName)).toEqual(['Order', 'Customer', 'Ship to', 'Items', 'Stock', 'Value', 'Ship by', 'Carrier · rate', 'Action'])
+  })
+
+  it('Order: the order number links to the popup; tags Amazon IT · FBM · Prime · Business', () => {
+    const out = cell('order', row())
+    expect(out).toContain('<a href="/fulfillment/outbound?order=o1" class="nds-cell-title-link" title="Open the order">402-1</a>')
+    expect(text(out)).toBe('402-1 Amazon IT FBM Prime Business')
+  })
+
+  it('Items: the first title "+1 more", "SKU × qty · variant", "n lines · m units" as its title', () => {
+    const out = cell('items', row())
+    expect(out).toContain('title="2 lines · 3 units"')
+    expect(text(out)).toContain('GALE jacket')
+    expect(text(out)).toContain('+1 more')
+    expect(text(out)).toContain('GALE-M × 2 · Black / M')
+  })
+
+  it('Stock: a Holds link to Stock › Holds in a new tab on Waiting for stock when a line is short', () => {
+    const short = row({ stockState: 'SHORT', shortUnits: 2, shortLines: [{ sku: 'GALE-M', productId: 'p1', need: 2, have: 0, reason: 'SHORT' }] })
+    const waiting = cell('stock', short, verbs({ tab: 'waiting' }))
+    expect(waiting).toContain('href="/fulfillment/stock/reservations"')
+    expect(waiting).toContain('target="_blank"')
+    expect(waiting).toContain('title="Opens Stock › Holds: which orders hold these units"')
+    expect(text(waiting)).toContain('Short 2')
+    expect(cell('stock', short, verbs({ tab: 'ready' }))).not.toContain('reservations')
+  })
+
+  it('Carrier · rate: no shipment → "Create shipment first" with a keyboard tip', () => {
+    const out = cell('rate', row())
+    expect(out).toContain('tabindex="0"')
+    expect(out).toContain('aria-label="Create shipment first: Coming later: a rate before the shipment exists needs a queue-level rate read."')
+  })
+
+  it('Carrier · rate on hold: reading, the chip, no rate, needs a carrier', () => {
+    const held = row({ hold: { shipmentId: 's1', heldAt: null, reason: 'Address check' } })
+    expect(text(cell('rate', held))).toBe('Reading…')
+    const rates = new Map<string, BulkRate>([['s1', { id: 's1', priceEur: 5.92, carrier: 'Poste Italiane', serviceName: 'Crono', serviceCode: 'c', source: 'AMAZON_BUY_SHIPPING' }]])
+    expect(text(cell('rate', held, verbs({ tab: 'held', rates })))).toBe('€5.92 · Poste Italiane Crono Amazon Buy Shipping')
+    const bad = new Map<string, BulkRate>([['s1', { id: 's1', error: 'Weight missing.' }]])
+    expect(cell('rate', held, verbs({ tab: 'held', rates: bad }))).toContain('aria-label="No rate: Weight missing."')
+    const ebay = row({ channel: 'EBAY', hold: { shipmentId: 's2', heldAt: null, reason: null } })
+    expect(text(cell('rate', ebay, verbs({ tab: 'held', carrierConnected: false })))).toBe('Needs a carrier Sendcloud is not connected')
+  })
+
+  it('Action: Create shipment; a short order says "Create anyway…" and what is short; held rows Release', () => {
+    expect(text(cell('action', row()))).toBe('Create shipment')
+    const short = row({ stockState: 'SHORT', shortUnits: 2, shortLines: [{ sku: 'GALE-M', productId: 'p1', need: 2, have: 0, reason: 'SHORT' }] })
+    const out = cell('action', short)
+    expect(text(out)).toBe('Create anyway…')
+    expect(out).toContain('aria-label="Create a shipment for the whole order although 2 units are short; asks first"')
+    expect(text(cell('action', row({ hold: { shipmentId: 's1', heldAt: null, reason: null } })))).toBe('Release')
+  })
+})

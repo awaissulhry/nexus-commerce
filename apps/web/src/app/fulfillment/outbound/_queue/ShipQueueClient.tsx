@@ -16,7 +16,12 @@
  *                                  Export CSV at the right; the row's own action; a row (or Enter) opens the order
  *   Footer                         the pager, and ONE info icon with the keys
  *
- * Everything the page shows is in the address (tab, urgency, channel, q, sort, page, pageSize), so a reload,
+ * Columns (board O02ShipQueue): Order · Customer · Ship to · Items · Stock · Value · Ship by · Carrier · rate · Action.
+ * On hold rows have a shipment: their rate is read in one bulk-rates call per 50 (once per page answer). After Create
+ * shipment for ONE order, a "Shipment created" banner (O02b) reads its cheapest rate and offers Buy label · €x through
+ * the order popup's own keyed purchase (same Idempotency intent as the Parcels tab, so a second press never buys twice).
+ *
+ * Everything the page shows is in the address (tab, urgency, channel, market, q, sort, page, pageSize), so a reload,
  * a bookmark or a shared link opens the same view. Mutations: the call, then a fresh read, then the server's own count
  * in a toast. A row opens its order in the shell's popup (`?order=`, OrderModalHost).
  */
@@ -38,20 +43,25 @@ import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { orderHref, parseOrderParam, withOrder } from '../_lib/orderParam'
+import { MoneyButton } from '../_ui/MoneyButton'
+import { buyAnswer, sendKeyed } from '../_order/ParcelsTab'
+import type { Rate } from '../_order/parcelsModel'
+import { BANNER_START, BUYING, bannerReducer, bannerView, buyRequest, createdShipmentOf, type BannerEvent, type BannerShipment, type BannerState } from './createdBanner'
 import { usePublishOrderList } from '../_lib/orderList'
 import { queueScan } from '../_lib/scan'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { ScanBox } from '../_ui/ScanBox'
 import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
 import {
-  SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
+  OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
   type ShipQueueParams, type ShipQueueSort, type ShipQueueTab,
 } from '../_lib/outboundParams'
 import { shipQueueColumns, type RowVerbs } from './queueColumns'
 import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
-  type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
+  chunk, failedRates, heldRateIds, marketOptions, mergeRates, needsCarrier,
+  type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
 import s from './queue.module.css'
@@ -71,13 +81,18 @@ const SELECTION = gridSelection<QueueOrder>({ selectAll: 'currentPage' }) as Nex
 const LOADING_PARAMS = { rows: 8 }
 const PERSIST_KEYS: readonly GridStateKey[] = ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning']
 /** A phone shows Order · Ship by · Action (P3 §3 rule); the rest comes back on a wider screen. */
-const PHONE_HIDDEN = ['customer', 'shipTo', 'items', 'stock', 'value']
+const PHONE_HIDDEN = ['customer', 'shipTo', 'items', 'stock', 'value', 'rate']
+/** The cells that read page state through the verbs ref (redrawn when it changes). */
+const REF_COLUMNS = ['order', 'stock', 'rate', 'action']
 
 /** What a saved view keeps besides the columns: the filters, never the page or an open order. */
-type ViewState = Pick<ShipQueueParams, 'tab' | 'urgency' | 'channel' | 'q' | 'sort' | 'pageSize'>
+type ViewState = Pick<ShipQueueParams, 'tab' | 'urgency' | 'channel' | 'market' | 'q' | 'sort' | 'pageSize'>
 
 interface Loaded { key: string; data: QueueAnswer | null; error: string | null; at: number }
 interface CreateErrors { created: number; asked: number; errors: { orderId: string; reason: string }[] }
+
+/** The "Shipment created" banner (O02b): which create it belongs to, and its state (`createdBanner.ts`). */
+interface Created { gen: number; orderId: string; ref: string; state: BannerState }
 
 async function readError(res: Response): Promise<string> {
   const body = await res.json().catch(() => null) as { error?: string } | null
@@ -177,6 +192,36 @@ function ShipQueue() {
     return () => { live = false }
   }, [])
   const banner = carrierBanner(carrierConnected, amazonConnected)
+  const carrierRef = useRef(carrierConnected)
+  carrierRef.current = carrierConnected
+
+  // ── On hold: each held shipment's rate (bulk-rates, at most 50 ids a call), once per page answer ──
+  const [rates, setRates] = useState<{ at: number; map: ReadonlyMap<string, BulkRate> } | null>(null)
+  const heldAnswerAt = current?.data?.tab === 'held' ? current.at : null
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+  const heldAtRef = useRef(heldAnswerAt)
+  heldAtRef.current = heldAnswerAt
+  useEffect(() => {
+    if (heldAnswerAt === null) return
+    const ids = heldRateIds(rowsRef.current, carrierRef.current)
+    if (ids.length === 0) return
+    const controller = new AbortController()
+    const merge = (results: readonly BulkRate[]) => {
+      if (controller.signal.aborted) return
+      setRates((prev) => mergeRates(prev, heldAnswerAt, heldAtRef.current, results))
+    }
+    for (const part of chunk(ids)) {
+      fetch(`${getBackendUrl()}/api/fulfillment/shipments/bulk-rates`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: part }), signal: controller.signal,
+      })
+        .then(async (res) => (res.ok ? ((await res.json()) as { results?: BulkRate[] }).results ?? [] : failedRates(part, await readError(res))))
+        .then(merge)
+        .catch((e) => merge(failedRates(part, e instanceof Error ? e.message : 'The rates could not be read.')))
+    }
+    return () => controller.abort()
+  }, [heldAnswerAt])
+  const rateMap = rates && rates.at === heldAnswerAt ? rates.map : null
 
   // ── Search (debounced into the address) ──
   const [searchDraft, setSearchDraft] = useState(state.q)
@@ -195,7 +240,9 @@ function ShipQueue() {
   // The grid unmounts while the card shows a read error; a call on its old api would warn.
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
-  const verbsRef = useRef<RowVerbs>({ create: () => {}, release: () => {}, wake: () => {}, busy, heldReason: null })
+  const verbsRef = useRef<RowVerbs>({
+    create: () => {}, release: () => {}, wake: () => {}, orderHref: () => OUTBOUND_ROOT, busy, heldReason: null, tab: state.tab, carrierConnected: null, rates: null,
+  })
   const columnDefs = useMemo(() => shipQueueColumns(verbsRef), [])
   // True only while the grid hands itself over: that is when useGridState restores the last-used view.
   const restoringRef = useRef(false)
@@ -203,8 +250,8 @@ function ShipQueue() {
     surface: 'outbound-ship-queue',
     baseUrl: getBackendUrl(),
     getPageState: () => {
-      const { tab, urgency, channel, q, sort, pageSize } = stateRef.current
-      return { tab, urgency, channel, q, sort, pageSize }
+      const { tab, urgency, channel, market, q, sort, pageSize } = stateRef.current
+      return { tab, urgency, channel, market, q, sort, pageSize }
     },
     // A view's filters, read back through the address parser (a view saved by an older page cannot set a bad value).
     // The remembered view restored when the grid comes up goes UNDER the address: a link's ?tab= wins, then the memory.
@@ -266,6 +313,69 @@ function ShipQueue() {
   const labelOf = useCallback((id: string) => rows.find((r) => r.id === id)?.channelOrderId ?? id, [rows])
   const [createErrors, setCreateErrors] = useState<CreateErrors | null>(null)
 
+  // ── "Shipment created" (O02b): the new shipment's rate, and Buy label through the popup's keyed purchase ──
+  const [created, setCreated] = useState<Created | null>(null)
+  const createdGen = useRef(0)
+  const createdRef = useRef(created)
+  createdRef.current = created
+  const step = useCallback((gen: number, event: BannerEvent) => {
+    setCreated((c) => (c && c.gen === gen ? { ...c, state: bannerReducer(c.state, event) } : c))
+  }, [])
+  // While a label is bought, the banner stays (its answer must be shown) and no Create runs.
+  const buyingLabel = created?.state.kind === 'buying'
+  const closeCreated = useCallback(() => {
+    if (createdRef.current?.state.kind === 'buying') return
+    createdGen.current++
+    setCreated(null)
+  }, [])
+  const readOrderShipments = useCallback(async (orderId: string): Promise<BannerShipment[] | string> => {
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/orders/${encodeURIComponent(orderId)}`, { cache: 'no-store' })
+      if (!res.ok) return await readError(res)
+      return ((await res.json()) as { shipments?: BannerShipment[] }).shipments ?? []
+    } catch (e) {
+      return e instanceof Error ? e.message : 'Nexus did not answer.'
+    }
+  }, [])
+  const showCreated = useCallback((row: QueueOrder) => {
+    const gen = ++createdGen.current
+    setCreated({ gen, orderId: row.id, ref: row.channelOrderId, state: BANNER_START })
+    // No carrier can buy a non-Amazon label while Sendcloud is not connected (O06): no rate read.
+    if (needsCarrier(row, carrierRef.current)) return step(gen, { type: 'no-carrier' })
+    void (async () => {
+      const shipments = await readOrderShipments(row.id)
+      if (typeof shipments === 'string') return step(gen, { type: 'failed', why: shipments })
+      step(gen, { type: 'order-read', shipments })
+      // The same choice the reducer makes (newest, not cancelled, not on hold, no label); none → the reducer says why.
+      const picked = createdShipmentOf(shipments)
+      if (!picked) return
+      try {
+        const res = await fetch(`${getBackendUrl()}/api/fulfillment/shipments/${encodeURIComponent(picked.id)}/rates`, { cache: 'no-store' })
+        if (!res.ok) return step(gen, { type: 'failed', why: await readError(res) })
+        step(gen, { type: 'rates-read', rates: ((await res.json()) as { rates?: Rate[] }).rates ?? [] })
+      } catch (e) {
+        step(gen, { type: 'failed', why: e instanceof Error ? e.message : 'Nexus did not answer.' })
+      }
+    })()
+  }, [step, readOrderShipments])
+  const buyCreated = useCallback(async () => {
+    const c = createdRef.current
+    const req = c?.state.kind === 'offer' ? buyRequest(c.state) : null
+    if (!c || !req) return
+    step(c.gen, { type: 'buy' })
+    const r = await sendKeyed(req.intent, 'POST', req.path, req.body)
+    const flash = buyAnswer(r, 1, rows.find((x) => x.id === c.orderId)?.channel ?? undefined)
+    step(c.gen, { type: 'buy-answer', ok: r.ok, flash })
+    if (r.ok) emitInvalidation({ type: 'shipment.updated', meta: { count: 1 } })
+    else if (flash.reload) {
+      // Not sure: read the order again; Buy holds until THIS read is back (label there → bought; else the fresh parcel).
+      const shipments = await readOrderShipments(c.orderId)
+      step(c.gen, typeof shipments === 'string' ? { type: 'reread-failed' } : { type: 'reread', shipments })
+    }
+  }, [step, readOrderShipments, rows])
+  // A new tab is a new list: the banner of the last create goes (not while its label is being bought).
+  useEffect(() => { closeCreated() }, [state.tab, closeCreated])
+
   const withBusy = useCallback(async (ids: string[], run: () => Promise<void>) => {
     setBusy((prev) => new Set([...prev, ...ids]))
     try { await run() } finally {
@@ -278,8 +388,9 @@ function ShipQueue() {
   }, [])
 
   const createShipments = useCallback(async (ids: string[]) => {
-    if (ids.length === 0) return
+    if (ids.length === 0 || createdRef.current?.state.kind === 'buying') return
     const short = rows.filter((r) => ids.includes(r.id) && r.stockState === 'SHORT').length
+    const one = ids.length === 1 ? rows.find((r) => r.id === ids[0]) ?? null : null
     if (short > 0) {
       const ok = await confirm.ask({
         level: 'confirm',
@@ -290,6 +401,7 @@ function ShipQueue() {
       })
       if (!ok) return
     }
+    closeCreated()
     await withBusy(ids, async () => {
       try {
         const res = await fetch(`${getBackendUrl()}/api/fulfillment/shipments/bulk-create`, {
@@ -303,13 +415,14 @@ function ShipQueue() {
         toast(words.words, words.tone)
         if (errors.length > 0) setCreateErrors({ created, asked: ids.length, errors })
         if (created > 0) emitInvalidation({ type: 'shipment.created', meta: { count: created } })
+        if (one && created === 1) showCreated(one)
         clearSelection()
         void load()
       } catch (e) {
         toast(e instanceof Error ? e.message : 'The shipments could not be created.', 'danger')
       }
     })
-  }, [rows, confirm, withBusy, toast, clearSelection, load])
+  }, [rows, confirm, withBusy, toast, clearSelection, load, showCreated, closeCreated])
 
   // Part shipments — "Ship what we have" (Waiting for stock): one call per ticked order; the confirm names every short
   // line (need, have, what ships now, what stays on the order in a held parcel).
@@ -368,10 +481,15 @@ function ShipQueue() {
     create: (id) => void createShipments([id]),
     release: (id) => void runVerb('release', [id]),
     wake: (id) => void runVerb('wake', [id]),
+    orderHref: (id) => orderHref(`${OUTBOUND_ROOT}?${queryRef.current}`, id),
     busy,
     heldReason: canManage ? null : MANAGE,
+    createHeld: buyingLabel ? BUYING : null,
+    tab: state.tab,
+    carrierConnected,
+    rates: rateMap,
   }
-  useEffect(() => { liveApi()?.refreshCells({ columns: ['action'], force: true }) }, [busy, canManage, liveApi])
+  useEffect(() => { liveApi()?.refreshCells({ columns: REF_COLUMNS, force: true }) }, [busy, canManage, buyingLabel, query, carrierConnected, rateMap, liveApi])
 
   const exportCsv = useCallback(() => {
     const picked = selected.length ? selected : rows
@@ -405,7 +523,7 @@ function ShipQueue() {
     { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
     { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; node?.setSelected(!node.isSelected()) } },
     { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r) openOrder(r.id) } },
-    { key: 'c', label: 'Create shipment(s)', run: () => void createShipments(targetIds()), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : false },
+    { key: 'c', label: 'Create shipment(s)', run: () => void createShipments(targetIds()), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : buyingLabel ? BUYING : false },
     { key: 'z', label: 'Snooze 1 hour', run: () => void runVerb('snooze', targetIds(), '1h'), disabled: !actions.snooze ? 'Not on this tab' : !canManage ? MANAGE : false },
     ...TAB_DEFS.map((t) => ({ key: t.key, label: t.label, run: () => setState((q) => ({ ...q, tab: t.id, page: 1 })) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
@@ -428,10 +546,12 @@ function ShipQueue() {
     const seen = new Set([...KNOWN_CHANNELS, ...Object.keys(answer?.counts.byChannel ?? {}), ...state.channel])
     return [...seen].map((c) => ({ value: c, label: `${CHANNEL_LABEL[c] ?? c}${answer?.counts.byChannel[c] ? ` (${answer.counts.byChannel[c]})` : ''}` }))
   }, [answer, state.channel])
+  const marketChoices = useMemo(() => marketOptions(rows, state.market).map((m) => ({ value: m, label: m })), [rows, state.market])
   const dimensions = useMemo<FilterDimension[]>(() => [
     { key: 'channel', label: 'Channel', kind: 'multiselect', options: channelOptions, value: state.channel, onChange: (next) => setState((q) => ({ ...q, channel: [...next].sort(), page: 1 })) },
+    { key: 'market', label: 'Market', kind: 'multiselect', options: marketChoices, value: state.market, onChange: (next) => setState((q) => ({ ...q, market: [...next].sort(), page: 1 })) },
     { key: 'sort', label: 'Sort', kind: 'select', options: SORT_OPTIONS, value: state.sort, onChange: (next) => setState((q) => ({ ...q, sort: next as ShipQueueSort, page: 1 })) },
-  ], [channelOptions, state.channel, state.sort, setState])
+  ], [channelOptions, marketChoices, state.channel, state.market, state.sort, setState])
   const filtered = hasFilters(state)
   const clearAll = useCallback(() => {
     setSearchDraft('')
@@ -452,7 +572,7 @@ function ShipQueue() {
   const bulkActions = selected.length === 0 ? null : (
     <GridSelectionActions>
       {actions.create && (
-        <Button size="sm" variant="primary" onClick={() => void createShipments(ids)} heldReason={held}>
+        <Button size="sm" variant="primary" onClick={() => void createShipments(ids)} heldReason={held ?? (buyingLabel ? BUYING : undefined)}>
           <PackagePlus size={13} aria-hidden /> <SelectionLabel>Create shipments</SelectionLabel>
         </Button>
       )}
@@ -525,9 +645,10 @@ function ShipQueue() {
               {current.error} The rows below are from the last read.
             </Banner>
           )}
+          {created && <CreatedBanner created={created} heldReason={canManage ? null : MANAGE} openOrderHref={withOrderSection(query, created.orderId)} onBuy={() => void buyCreated()} onDismiss={closeCreated} />}
           <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} />
           <MetricStrip metrics={metrics} minTileWidth={120} />
-          <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={state.channel.length + state.urgency.length + (state.q ? 1 : 0)} />
+          <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />
         </div>
 
         <GridCard
@@ -617,5 +738,37 @@ function ShipQueue() {
       </Modal>
       {confirm.element}
     </OutboundFrame>
+  )
+}
+
+/** The popup over the queue, on the order's Parcels tab (where its label is bought or the refusal is looked at). */
+function withOrderSection(query: string, orderId: string): string {
+  return `${OUTBOUND_ROOT}?${withOrder(query, orderId, null, 'parcels')}`
+}
+
+/**
+ * "Shipment created for <order>" (board O02b); its words and states in `createdBanner.ts`. Always "Open in Shipments";
+ * Buy label · €x (the price shown is the price sent); "Open the order" when nothing can be bought here. No Dismiss while
+ * a label is bought: its answer is always shown.
+ */
+function CreatedBanner({ created, heldReason, openOrderHref, onBuy, onDismiss }: {
+  created: Created; heldReason: string | null; openOrderHref: string; onBuy: () => void; onDismiss: () => void
+}) {
+  const v = bannerView(created.ref, created.state)
+  return (
+    <Banner
+      tone={v.tone}
+      title={v.title}
+      onDismiss={v.dismissable ? onDismiss : undefined}
+      action={(
+        <>
+          <Button size="sm" asChild><Link href={OUTBOUND_SHIPMENTS}>Open in Shipments</Link></Button>
+          {v.openOrder && <Button size="sm" asChild><Link href={openOrderHref} scroll={false}>Open the order</Link></Button>}
+          {v.buy && <MoneyButton verb="Buy label" size="sm" amount={v.buy.amount} heldReason={v.buy.held ?? heldReason} onClick={onBuy} />}
+        </>
+      )}
+    >
+      {v.carriersLink ? <>{v.desc} <Link href="/fulfillment/carriers">Carriers</Link>.</> : v.desc}
+    </Banner>
   )
 }

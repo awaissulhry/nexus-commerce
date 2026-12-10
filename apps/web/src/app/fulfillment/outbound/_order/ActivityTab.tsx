@@ -5,9 +5,11 @@
  *
  *   left   Shipment activity: every parcel's audit rows and the order's ship-to edits, newest first ("Label bought",
  *          "<when> · <who>", "Parcel 2 · Packed → Label printed"); "Newest 50 shown" when the read hit its cap
- *   right  Notes (count): the order's notes, newest first; Add a note → POST /orders/:id/notes. An unknown answer keeps
- *          the text, reads the notes again and holds Add note ("Reload to check first") until that read is back; the
- *          text is cleared only when the read shows the note. One press never makes two notes.
+ *   right  Notes (count): the order's notes, newest first, each with its author ("You" · "A teammate", never an e-mail);
+ *          Add a note → POST /orders/:id/notes, keyed (sendKeyed, scope 'order-note-add'): while it runs the box is
+ *          read-only and Add holds "Saving…". An unknown answer keeps the text and its key, reads the notes again and holds
+ *          Add note ("Reload to check first") until that read is back; the text is cleared only when the read shows the
+ *          note. A press of the same text after that reuses the key, so the server replays instead of adding a second.
  *          Whole-order feed: "Coming later" (needs a backend change: merged order activity)
  * Words: activityModel.ts. The note write goes through the popup's `run` (banner + read the order again).
  */
@@ -16,9 +18,11 @@ import { RotateCw } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { Card, Field, Timeline } from '@/design-system/components'
 import { Button, Tag, Textarea } from '@/design-system/primitives'
-import { activityFeed, addNoteHeld, noteRows, savedSince, type ActivityOrder, type OrderNoteRow } from './activityModel'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { commandKeyFor } from '@/lib/command-key'
+import { activityFeed, addNoteHeld, noteBoxLocked, noteIntent, noteRows, savedSince, type ActivityOrder, type NoteIntent, type OrderNoteRow } from './activityModel'
 import { refusalBanner, unknownOutcome } from './refusals'
-import { send, type Flash } from './ParcelsTab'
+import { sendKeyed, type Flash } from './ParcelsTab'
 import styles from './orderModal.module.css'
 
 type NotesRead = { state: 'reading' } | { state: 'read'; notes: OrderNoteRow[] } | { state: 'failed' }
@@ -44,6 +48,9 @@ export function ActivityTab({ order, channel, run, busy }: ActivityTabProps) {
   const pressing = useRef(false)
   // The press whose answer was unknown: Add holds until a notes read comes back (a failed read keeps it held).
   const pending = useRef<{ body: string; at: number } | null>(null)
+  // The key slot of the last press whose answer was unknown: the same text pressed again reuses its key (noteIntent).
+  const intent = useRef<NoteIntent | null>(null)
+  const { user } = useAuth()
   const notesPath = `/orders/${encodeURIComponent(order.id)}/notes`
 
   const readNotes = useCallback(async (): Promise<OrderNoteRow[] | null> => {
@@ -64,6 +71,7 @@ export function ActivityTab({ order, channel, run, busy }: ActivityTabProps) {
     setText('')
     setUnsure(false)
     pending.current = null
+    intent.current = null
     void readNotes()
   }, [readNotes])
 
@@ -71,23 +79,33 @@ export function ActivityTab({ order, channel, run, busy }: ActivityTabProps) {
   const settle = (list: OrderNoteRow[] | null) => {
     const p = pending.current
     if (!p || !list) return
-    if (savedSince(list, p.body, p.at)) setText((t) => (t.trim() === p.body ? '' : t))
+    if (savedSince(list, p.body, p.at)) {
+      setText((t) => (t.trim() === p.body ? '' : t))
+      // Saved: the same text typed again later is a new note, with a new key.
+      if (intent.current?.body === p.body) intent.current = null
+    }
     pending.current = null
     setUnsure(false)
   }
 
-  const held = addNoteHeld({ text, saving: saving || busy, unsure })
+  const held = addNoteHeld({ text, saving, busy, unsure })
+  const locked = noteBoxLocked({ saving })
   const add = () => {
     if (pressing.current || held) return
     pressing.current = true
     setSaving(true)
     const body = text.trim()
     const pressedAt = Date.now()
+    const press = noteIntent(order.id, body, intent.current)
+    intent.current = press
     void run(async () => {
       try {
-        const r = await send('POST', notesPath, { body })
+        const r = await sendKeyed(press.name, 'POST', notesPath, { body })
+        // A known answer drops the slot's key: the next press is a new note. An unknown one keeps it for the retry.
+        if (commandKeyFor(press.name).pending === null && intent.current === press) intent.current = null
         if (r.ok) {
-          setText('')
+          // The box was read-only during the save, so it still holds this note: clear only that.
+          setText((t) => (t.trim() === body ? '' : t))
           await readNotes()
           return { tone: 'success', title: 'Note added', desc: 'Only your team sees it.' }
         }
@@ -106,7 +124,7 @@ export function ActivityTab({ order, channel, run, busy }: ActivityTabProps) {
     })
   }
 
-  const list = notes.state === 'read' ? noteRows(notes.notes, now) : []
+  const list = notes.state === 'read' ? noteRows(notes.notes, now, user?.id) : []
 
   return (
     <div className={styles.grid}>
@@ -141,7 +159,7 @@ export function ActivityTab({ order, channel, run, busy }: ActivityTabProps) {
             ))}
             <Field label="Add a note" htmlFor="ac-new">
               <Textarea id="ac-new" rows={2} honourRows style={{ minHeight: 72 }} placeholder="Only your team sees notes" value={text}
-                onChange={(e) => setText(e.target.value)} />
+                readOnly={locked} aria-busy={locked || undefined} onChange={(e) => { if (!locked) setText(e.target.value) }} />
             </Field>
             <div className={styles.row}>
               <Button size="sm" heldReason={held} onClick={add}>Add note</Button>
