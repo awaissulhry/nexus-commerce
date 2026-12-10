@@ -103,6 +103,24 @@ async function lockShipments(tx: Tx, ids: string[]): Promise<void> {
   await tx.$queryRaw`SELECT id FROM "Shipment" WHERE id = ANY(${ids}::text[]) ORDER BY id COLLATE "C" FOR NO KEY UPDATE`
 }
 
+/**
+ * The name the screens show for a member (lead privacy ruling, 2026-12-11): the display name, never an e-mail; without
+ * one, "Team member" and the last 4 characters of the user id, so two such members still differ.
+ */
+export function memberName(userId: string, displayName: string | null | undefined): string {
+  return displayName?.trim() || `Team member ${userId.slice(-4)}`
+}
+
+/** The most notes characters a batch keeps (the screen's limit too). */
+export const NOTES_MAX = 200
+
+/** Notes as sent: undefined = not sent, null = cleared; more than NOTES_MAX characters is refused, never cut. */
+function notesOf(raw: unknown): string | null | undefined {
+  const notes = text(raw)
+  if (notes && notes.length > NOTES_MAX) throw new PickBatchRefusal('BAD_INPUT', 400, `Notes hold at most ${NOTES_MAX} characters (${notes.length} sent).`)
+  return notes
+}
+
 /** The picker: an active member of this business. Answers the id and the name snapshot, or null to unassign. */
 async function resolvePicker(db: Tx, raw: unknown): Promise<{ assignedToUserId: string | null; assignedToName: string | null } | undefined> {
   if (raw === undefined) return undefined
@@ -110,10 +128,10 @@ async function resolvePicker(db: Tx, raw: unknown): Promise<{ assignedToUserId: 
   if (typeof raw !== 'string') throw new PickBatchRefusal('BAD_INPUT', 400, 'assignedToUserId must be a user id or null.')
   const member = await db.workspaceMembership.findFirst({
     where: { workspaceId: workspaceIdForQuery(), userId: raw.trim(), status: 'active', user: { status: 'active' } },
-    select: { userId: true, user: { select: { displayName: true, email: true } } },
+    select: { userId: true, user: { select: { displayName: true } } },
   })
   if (!member) throw new PickBatchRefusal('UNKNOWN_PICKER', 400, 'The picker must be an active member of this business.')
-  return { assignedToUserId: member.userId, assignedToName: member.user.displayName.trim() || member.user.email || member.userId }
+  return { assignedToUserId: member.userId, assignedToName: memberName(member.userId, member.user.displayName) }
 }
 
 /** The most pickers the picker read answers (a business has far fewer active members). */
@@ -121,21 +139,22 @@ export const PICKERS_MAX = 500
 
 /**
  * The people a batch can be given to: the active members of this business (the same rule resolvePicker checks), by
- * name. `{ pickers: [{ userId, name }], total }`; `total` > the list length means the list was cut at PICKERS_MAX.
+ * name (memberName: never an e-mail). `{ pickers: [{ userId, name }], total }`; `total` > the list length means the list was cut at PICKERS_MAX.
  */
 export async function listPickers() {
   const where = { workspaceId: workspaceIdForQuery(), status: 'active', user: { status: 'active' } } as const
   const [members, total] = await Promise.all([
     prisma.workspaceMembership.findMany({
       where,
-      select: { userId: true, user: { select: { displayName: true, email: true } } },
+      select: { userId: true, user: { select: { displayName: true } } },
       take: PICKERS_MAX,
-      orderBy: { userId: 'asc' },
+      // By name in the query, so a list cut at PICKERS_MAX is the first names A–Z.
+      orderBy: [{ user: { displayName: 'asc' } }, { userId: 'asc' }],
     }),
     prisma.workspaceMembership.count({ where }),
   ])
   const pickers = members
-    .map((m) => ({ userId: m.userId, name: m.user.displayName.trim() || m.user.email || m.userId }))
+    .map((m) => ({ userId: m.userId, name: memberName(m.userId, m.user.displayName) }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId))
   return { pickers, total }
 }
@@ -271,7 +290,7 @@ export async function createPickBatch(input: { warehouseId?: unknown; shipmentId
   if (!warehouseId) throw new PickBatchRefusal('BAD_INPUT', 400, 'warehouseId is required: a batch picks in one warehouse.')
   const ids = shipmentIdList(input.shipmentIds, 'A pick batch')
   if (input.mode !== undefined && input.mode !== null && !isPickBatchMode(input.mode)) throw new PickBatchRefusal('BAD_INPUT', 400, 'mode must be PILE or ORDER.')
-  const notes = text(input.notes) ?? null
+  const notes = notesOf(input.notes) ?? null
 
   // Two creates of the same day may pick the same code: the unique key refuses one, which then takes the next.
   for (let attempt = 0; ; attempt++) {
@@ -332,7 +351,7 @@ export async function updatePickBatch(id: string, input: { version?: unknown; as
   if (input.status !== undefined && input.status !== 'PICKING') throw new PickBatchRefusal('BAD_INPUT', 400, "status may only be 'PICKING' here: use /picked or /cancel to close a batch.")
   await prisma.$transaction(async (tx) => {
     const picker = await resolvePicker(tx, input.assignedToUserId)
-    const notes = text(input.notes)
+    const notes = notesOf(input.notes)
     const start = input.status === 'PICKING'
     const seen = await tx.pickBatch.findUnique({ where: { id }, select: { status: true } })
     if (start && seen && seen.status !== 'PICKING' && !canMovePickBatch(seen.status, 'PICKING')) {

@@ -43,7 +43,7 @@ import { OrderTags } from '../_ui/OrderTags'
 import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, removeFromBatch, usePickerRead, type BatchPatch } from './batchApi'
 import {
   BATCH_EDIT_PERMISSION, NOTES_MAX, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
-  batchPrintSheet, heldBanner, holdNote, isPickable, markBatchLabel, markHeldWords, markSkipWords, notesBody, notesLostWords, notesView, orderCardWords, pickedResult, pickerView,
+  batchPrintSheet, heldBanner, pileApartWords, holdNote, isPickable, markBatchLabel, markHeldWords, markSkipWords, notesBody, notesLostWords, notesView, orderCardWords, pickedResult, pickerView,
   pileLines, pileTickWords, printHeld, settleNotesDraft, staleWords, viewOfMode, writeOutcome,
   type BatchDetailAnswer, type BatchShipment, type BatchView, type NotesDraft, type PickedAnswerBody, type PickedResult, type PrintLine, type PrintSheet, type WriteOutcome,
 } from './batchDetailModel'
@@ -170,6 +170,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   }, [printing])
 
   const lines = useMemo(() => pileLines(answer), [answer])
+  const apartWords = useMemo(() => pileApartWords(answer), [answer])
   const ticked = useMemo(() => liveTicks(stamps, lines), [stamps, lines])
   const head = answer ? batchHead(answer) : null
   const shown: BatchView = view ?? viewOfMode(answer?.batch.mode ?? 'PILE')
@@ -487,7 +488,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
               </Field>
             ) : answer.batch.notes ? <p className={s.note}><span className={s.muted}>Note:</span> {answer.batch.notes}</p> : null}
             {shown === 'pile'
-              ? <PileGrid lines={lines} ticked={ticked} stamps={stamps} setStamps={setStamps} />
+              ? <PileGrid lines={lines} apart={apartWords} ticked={ticked} stamps={stamps} setStamps={setStamps} />
               : (
                 <div className={s.orders}>
                   {answer.orders.map((o) => (
@@ -537,6 +538,7 @@ function BatchPrintSheet({ sheet }: { sheet: PrintSheet }) {
         </div>
       )}
       {sheet.pile && lines(sheet.pile)}
+      {sheet.apart && <p>{sheet.apart}</p>}
       {sheet.orders?.map((o) => (
         <section key={o.ref} className={s.printOrder}>
           <h2 className={s.printOrderHead}>{o.ref} <span className={s.printSub}>{o.sub}</span></h2>
@@ -549,7 +551,8 @@ function BatchPrintSheet({ sheet }: { sheet: PrintSheet }) {
 }
 
 /** The Pile tab: the walk rows with ticks (a walking aid on this screen only). */
-function PileGrid({ lines, ticked, stamps, setStamps }: {
+function PileGrid({ lines, apart, ticked, stamps, setStamps }: {
+  apart: string | null
   lines: PickLine[]
   ticked: ReadonlySet<string>
   stamps: ReadonlyMap<string, string>
@@ -576,7 +579,7 @@ function PileGrid({ lines, ticked, stamps, setStamps }: {
     e.node.setSelected(!e.node.isSelected())
   }, [])
   return (
-    <GridCard footer={<div className={s.pileFoot}>{pileTickWords(ticked.size, lines.length)}</div>}>
+    <GridCard footer={<div className={s.pileFoot}>{pileTickWords(ticked.size, lines.length)}{apart ? ` · ${apart}` : ''}</div>}>
       <NexusGrid<PickLine>
         domLayout="autoHeight"
         rows="media"

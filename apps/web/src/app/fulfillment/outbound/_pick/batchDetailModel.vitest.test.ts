@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BATCH_EDIT_PERMISSION, BATCH_NAV_LABELS, BUY_LABELS_LATER, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
   cancelWords, cancelledWords, doneWords, isLiveBatch, keepShapes, markBatchLabel, orderCardWords, parseBatchParam,
-  pickedResult, pileLines, pileTickWords, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
+  pickedResult, pileApartWords, pileLines, pileTickWords, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
   viewOfMode, withBatch, writeOutcome,
   type BatchDetailAnswer,
 } from './batchDetailModel'
@@ -58,11 +58,28 @@ describe('the batch view', () => {
     expect(BATCH_NAV_LABELS.moveBetween()).toBe('Move between open batches')
   })
 
-  it('the Pile is the To pick walk over its shipments: units summed per bin · SKU, bin order, no bin last', () => {
+  it('the Pile is the To pick walk over the shipments still to pick: units summed per bin · SKU, bin order; picked ones left out', () => {
     const lines = pileLines(answer)
-    expect(lines.map((l) => [l.bin, l.sku, l.quantity])).toEqual([['A-03-1', 'JKT-BLK-M', 1], ['B-01-4', 'GLV-RED-S', 3], [null, 'BOOT-43', 1]])
+    // s3 is already PICKED: not in a live batch's walk, said apart.
+    expect(lines.map((l) => [l.bin, l.sku, l.quantity])).toEqual([['A-03-1', 'JKT-BLK-M', 1], ['B-01-4', 'GLV-RED-S', 3]])
     expect(lines[1]!.shipments.map((x) => x.orderRef)).toEqual(['402-1', '#4471'])
+    expect(pileApartWords(answer)).toBe('1 unit already picked is not in this walk.')
     expect(pileLines(null)).toEqual([])
+    // A closed batch keeps every shipment it had, as a record; nothing is said apart.
+    const closed = { ...answer, batch: { ...batch, status: 'PICKED' as const } }
+    expect(pileLines(closed).map((l) => [l.bin, l.sku, l.quantity])).toEqual([['A-03-1', 'JKT-BLK-M', 1], ['B-01-4', 'GLV-RED-S', 3], [null, 'BOOT-43', 1]])
+    expect(pileApartWords(closed)).toBeNull()
+  })
+
+  it('a held shipment is not in the walk nor on the printed pile; its quantity is said apart (FOLLOW-UP B 1)', () => {
+    const withHeld: BatchDetailAnswer = { ...answer, orders: answer.orders.map((o) => o.shipmentId === 's2' ? { ...o, held: true, heldReason: 'Address check' } : o) }
+    expect(pileLines(withHeld).map((l) => [l.sku, l.quantity])).toEqual([['GLV-RED-S', 1]])
+    expect(pileApartWords(withHeld)).toBe('3 units on hold and 1 unit already picked are not in this walk.')
+    const sheet = batchPrintSheet(withHeld, 'pile', 'now')
+    expect(sheet.pile!.map((l) => [l.sku, l.qty])).toEqual([['GLV-RED-S', 1]])
+    expect(sheet.held).toEqual(['#4471 · 3 units — Hold note: Address check'])
+    expect(sheet.apart).toBe('3 units on hold and 1 unit already picked are not in this walk.')
+    expect(batchPrintSheet(withHeld, 'order', 'now').apart).toBeNull()
   })
 
   it('a Pile tick does not survive a re-read that changes its row (another shipment joined it)', () => {
@@ -493,15 +510,16 @@ describe('Print: the batch\'s own sheet', () => {
     expect(sheet.pile).toEqual([
       { bin: 'A-03-1', sku: 'JKT-BLK-M', product: 'JKT-BLK-M name · L', qty: 1 },
       { bin: 'B-01-4', sku: 'GLV-RED-S', product: 'GLV-RED-S name · L', qty: 3 },
-      { bin: 'No bin', sku: 'BOOT-43', product: 'BOOT-43 name · L', qty: 1 },
     ])
+    // 13-119 (BOOT-43) is already picked: off the walk, said under it.
+    expect(sheet.apart).toBe('1 unit already picked is not in this walk.')
   })
 
   it('Per order: a card per shipment with its lines; a held one carries its hold line', () => {
     const withHold: BatchDetailAnswer = { ...answer, orders: [{ ...answer.orders[0]!, held: true, heldReason: 'address check' }, answer.orders[1]!] }
     const sheet = batchPrintSheet(withHold, 'order', 'now')
     expect(sheet.pile).toBeNull()
-    expect(sheet.held).toEqual(['402-1 — Hold note: address check'])
+    expect(sheet.held).toEqual(['402-1 · 1 unit — Hold note: address check'])
     expect(sheet.orders!.map((o) => [o.ref, o.hold, o.lines.length])).toEqual([['402-1', 'On hold — Hold note: address check', 1], ['#4471', null, 2]])
     expect(sheet.orders![1]!.sub).toBe('Shopify · Giulia Ferri · 3 units')
   })

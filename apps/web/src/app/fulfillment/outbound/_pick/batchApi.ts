@@ -1,3 +1,5 @@
+'use client'
+
 /**
  * Outbound › Pick lists — the ONE place the web names `/api/fulfillment/pick-batches`. Reads (the list, the Batches tab's
  * count, one batch) are plain paths; the keyed writes (create, Mark picked, take out, cancel) go through sendCommand with
