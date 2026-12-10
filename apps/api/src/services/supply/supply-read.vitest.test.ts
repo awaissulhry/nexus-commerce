@@ -221,6 +221,8 @@ describe("08 S4 — Claude's supply reads", () => {
   const SECRET = 'TEST-SECRET-ACK'
 
   beforeAll(async () => {
+    // Load the agent tools here, under this hook's longer limit: the first load is slow (near 10 s on a busy machine).
+    await import('../agents/call-tool.js')
     // A second, older shipment, so the list has two pages of one.
     await inside(() => database.client.inboundShipment.create({
       data: { type: 'TRANSFER', status: 'CLOSED', reference: 'TEST-INBOUND-0', currencyCode: 'EUR', createdAt: new Date('2025-12-01T00:00:00Z') },
@@ -232,7 +234,7 @@ describe("08 S4 — Claude's supply reads", () => {
     })
     await inside(() => database.client.replenishmentRecommendation.create({ data: suggestion(ids.jacket, 'TEST-SKU-S4-JACKET', 'CRITICAL', true, 5) }))
     await inside(() => database.client.replenishmentRecommendation.create({ data: suggestion(ids.gloves, 'TEST-SKU-S4-GLOVES', 'LOW', false, 90) }))
-  })
+  }, 60_000)
 
   it('supplier-search: the list; one supplier with its products and costs, contacts and POs; money only for a person who may see it', async () => {
     const list = await call('supplier-search', { activeOnly: true })

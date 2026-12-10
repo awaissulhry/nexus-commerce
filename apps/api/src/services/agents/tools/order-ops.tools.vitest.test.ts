@@ -10,7 +10,7 @@
  *   Etsy pushback    — a confirmed Etsy shipment's tracking goes to Etsy's createReceiptShipment on the order's own
  *                      account, as an order action; switched off, nothing is sent and the row says why.
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
@@ -24,11 +24,14 @@ vi.mock('../../../lib/queue.js', () => ({
   searchIndexQueue: null, readCacheQueue: null, readinessQueue: null,
   addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
-const mocks = vi.hoisted(() => ({ pickups: [] as unknown[], refusePickup: false, ebaySyncs: [] as string[], amazonSyncs: 0, etsy: [] as Array<{ accountId: string; input: Record<string, unknown> }> }))
+// The account's pickup contracts (pickup form). Default: one carrier that needs no province or phone.
+const ONE_CONTRACT = [{ id: 21, carrierCode: 'dhl', carrierName: 'DHL' }]
+const mocks = vi.hoisted(() => ({ contracts: [] as Array<{ id: number; carrierCode: string; carrierName: string }>, pickups: [] as unknown[], refusePickup: false, ebaySyncs: [] as string[], amazonSyncs: 0, etsy: [] as Array<{ accountId: string; input: Record<string, unknown> }> }))
 vi.mock('../../sendcloud/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveCredentials: vi.fn(async () => ({ publicKey: 'test', secretKey: 'test' })),
   listSenderAddresses: vi.fn(async () => [{ id: 5, isDefault: true }]),
+  listContracts: vi.fn(async () => mocks.contracts),
   requestPickup: vi.fn(async (_creds: unknown, input: Record<string, unknown>) => {
     mocks.pickups.push(input)
     return mocks.refusePickup ? { ok: false, reason: 'Test: no pickup that day' } : { ok: true, externalRef: `TEST-PU-${mocks.pickups.length}`, scheduledFor: input.pickupDate, status: 'Scheduled' }
@@ -81,12 +84,14 @@ const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString(
 const ids: Record<string, string> = {}
 
 beforeAll(async () => {
+  mocks.contracts = ONE_CONTRACT
   database = await formulaDatabase()
   await database.client.workspace.create({ data: { id: SECOND, name: 'Second test business', createdByUserId: 'test', creationKey: 'test-o17-second' } })
   await inside(async () => {
     await database.client.carrier.create({ data: { code: 'SENDCLOUD', name: 'Sendcloud', isActive: true } as never })
     await database.client.carrier.create({ data: { code: 'MANUAL', name: 'Manual', isActive: true } as never })
     ids.warehouse = (await database.client.warehouse.create({ data: { code: 'TEST-O17-WH', name: 'Test warehouse', isDefault: true, sendcloudSenderId: 9, addressLine1: 'Via Magazzino 1', city: 'Testville', postalCode: '00100', country: 'IT' } as never })).id
+    ids.warehouse2 = (await database.client.warehouse.create({ data: { code: 'TEST-O17-WH2', name: 'Second test warehouse', sendcloudSenderId: 8, provinceCode: 'IT-RN', pickupPhone: '+390541000456', addressLine1: 'Via Magazzino 2', city: 'Testville', postalCode: '00100', country: 'IT' } as never })).id
     ids.ebayA = (await database.client.channelConnection.create({ data: { channelType: 'EBAY', isActive: true, externalAccountId: 'test-seller-a' } as never })).id
     ids.ebayB = (await database.client.channelConnection.create({ data: { channelType: 'EBAY', isActive: true, externalAccountId: 'test-seller-b' } as never })).id
     ids.amazon = (await database.client.channelConnection.create({ data: { channelType: 'AMAZON', isActive: true, externalAccountId: 'TESTSELLER' } as never })).id
@@ -94,6 +99,16 @@ beforeAll(async () => {
   })
   ids.otherAccount = await inside(async () => (await database.client.channelConnection.create({ data: { channelType: 'EBAY', isActive: true } as never })).id, SECOND)
 }, 180_000)
+// Every test starts from the same mocks, so the file passes in any order (--sequence.shuffle).
+beforeEach(() => {
+  mocks.contracts = ONE_CONTRACT
+  mocks.pickups.length = 0
+  mocks.refusePickup = false
+  mocks.ebaySyncs.length = 0
+  mocks.amazonSyncs = 0
+  mocks.etsy.length = 0
+  vi.unstubAllEnvs()
+})
 afterAll(async () => {
   vi.unstubAllEnvs()
   await database?.close()
@@ -103,18 +118,18 @@ describe('schedule-pickup (07 O17)', () => {
   it('books a Sendcloud pickup (dry run said) from the default warehouse; a second one that day is refused', async () => {
     const args = { carrier: 'SENDCLOUD', date: inDays(2), windowStart: '09:00', windowEnd: '12:00', notes: 'Two parcels' }
     const asked = await dryRun('schedule-pickup', args)
-    expect(asked.preview).toMatchObject({ pickup: { carrier: 'SENDCLOUD', date: inDays(2), warehouse: { code: 'TEST-O17-WH' } }, mode: expect.stringMatching(/^dry run: Sendcloud is not asked/) })
+    expect(asked.preview).toMatchObject({ pickup: { carrier: 'SENDCLOUD', date: inDays(2), warehouse: { code: 'TEST-O17-WH' }, sendcloud: { carrierCode: 'dhl', carrierName: 'DHL', contractId: 21, warehousePhone: null } }, mode: expect.stringMatching(/^dry run: Sendcloud is not asked/) })
     const done = await run('schedule-pickup', args, asked.preview)
     expect(done.ok, done.error).toBe(true)
     expect(done.data).toMatchObject({ externalRef: 'TEST-PU-1' })
-    expect(mocks.pickups).toEqual([expect.objectContaining({ senderAddressId: 9, pickupDate: inDays(2) })])
+    expect(mocks.pickups).toEqual([expect.objectContaining({ senderAddressId: 9, pickupDate: inDays(2), carrierCode: 'dhl', contractId: 21 })])
     expect((await dryRun('schedule-pickup', args)).error).toMatch(/A SENDCLOUD pickup is booked for .* already \(TEST-PU-1\)/)
   })
 
   it('a MANUAL pickup is recorded only; dates outside today..30 days, an unknown warehouse and Sendcloud\'s refusal are said', async () => {
     const manual = await approved('schedule-pickup', { carrier: 'MANUAL', date: inDays(1) })
     expect(manual.ok, manual.error).toBe(true)
-    expect(mocks.pickups).toHaveLength(1)
+    expect(mocks.pickups).toEqual([]) // recorded only: Sendcloud is not asked
     expect((await dryRun('schedule-pickup', { carrier: 'MANUAL', date: inDays(-1) })).error).toMatch(/today up to 30 days ahead/)
     expect((await dryRun('schedule-pickup', { carrier: 'MANUAL', date: inDays(31) })).error).toMatch(/today up to 30 days ahead/)
     expect((await dryRun('schedule-pickup', { carrier: 'MANUAL', date: inDays(3), warehouseId: 'test-wh-none' })).error).toMatch(/^Warehouse not found: test-wh-none/)
@@ -124,6 +139,88 @@ describe('schedule-pickup (07 O17)', () => {
     expect(refused.ok).toBe(false)
     expect(refused.error).toMatch(/^Sendcloud did not book it: Test: no pickup that day/)
     expect(getTool('schedule-pickup')).toMatchObject({ alwaysAsk: true, maxClaudeTrust: 'ask', reversibility: 'none' })
+  })
+})
+
+describe('schedule-pickup chooses the Sendcloud carrier with the pickup form\'s own checks', () => {
+  const BRT = { id: 31, carrierCode: 'brt', carrierName: 'BRT' }
+  const DHL_EXPRESS = { id: 32, carrierCode: 'dhl_express', carrierName: 'DHL Express' }
+  const sent = () => mocks.pickups.length
+  const rowsOn = (date: string) => inside(() => database.client.pickupSchedule.count({ where: { scheduledFor: new Date(`${date}T12:00:00.000Z`) } }))
+  afterEach(() => { mocks.contracts = ONE_CONTRACT })
+
+  it('two pickup carriers and none asked: the dry run refuses, naming each carrier with its code; nothing is sent', async () => {
+    mocks.contracts = [BRT, DHL_EXPRESS]
+    const before = sent()
+    const asked = await dryRun('schedule-pickup', { carrier: 'SENDCLOUD', date: inDays(5) })
+    expect(asked.ok).toBe(false)
+    expect(asked.error).toBe('Choose the carrier for this pickup: BRT (brt), DHL Express (dhl_express). Nothing was booked.')
+    expect(sent()).toBe(before)
+    expect(await rowsOn(inDays(5))).toBe(0)
+  })
+
+  it('a carrier the account has no pickup contract with is refused, listing the valid codes', async () => {
+    mocks.contracts = [BRT, DHL_EXPRESS]
+    expect((await dryRun('schedule-pickup', { carrier: 'SENDCLOUD', date: inDays(5), carrierCode: 'sda' })).error)
+      .toBe('sda has no active Sendcloud contract that books pickups; choose one of: BRT (brt), DHL Express (dhl_express). Nothing was booked.')
+  })
+
+  it('a warehouse without the province or phone the carrier needs is refused in the dry run, with the form\'s sentence', async () => {
+    mocks.contracts = [BRT, DHL_EXPRESS]
+    const before = sent()
+    expect((await dryRun('schedule-pickup', { carrier: 'SENDCLOUD', date: inDays(5), carrierCode: 'brt' })).error)
+      .toBe('BRT needs the province of Test warehouse (for example IT-RN). Add it to the warehouse. Nothing was booked.')
+    expect((await dryRun('schedule-pickup', { carrier: 'SENDCLOUD', date: inDays(5), carrierCode: 'dhl_express' })).error)
+      .toBe('DHL Express needs a phone number for pickups at Test warehouse (for example +39 0541 123456). Add it to the warehouse. Nothing was booked.')
+    expect(sent()).toBe(before)
+    expect(await rowsOn(inDays(5))).toBe(0)
+  })
+
+  it('with the province on the warehouse BRT books: the approved carrier, contract and province go to Sendcloud; the phone is masked', async () => {
+    mocks.contracts = [BRT, DHL_EXPRESS]
+    const args = { carrier: 'SENDCLOUD', date: inDays(6), warehouseId: ids.warehouse2, carrierCode: 'brt' }
+    const asked = await dryRun('schedule-pickup', args)
+    expect(asked.ok, asked.error).toBe(true)
+    expect(asked.preview.pickup.sendcloud).toMatchObject({ carrierCode: 'brt', carrierName: 'BRT', contractId: 31, warehouseProvince: 'IT-RN', warehousePhone: '+39 ••• ••• 456' })
+    expect(JSON.stringify(asked.preview)).not.toContain('+390541000456')
+    const done = await run('schedule-pickup', args, asked.preview)
+    expect(done.ok, done.error).toBe(true)
+    expect(mocks.pickups.at(-1)).toMatchObject({ senderAddressId: 8, carrierCode: 'brt', contractId: 31, stateProvinceCode: 'IT-RN' })
+    const row = await inside(() => database.client.pickupSchedule.findUniqueOrThrow({ where: { id: done.data.pickupId } }))
+    expect(row).toMatchObject({ carrierCode: 'brt', contractId: 31, warehouseId: ids.warehouse2 })
+  })
+
+  it('the warehouse phone changes after approval (same last digits): the run stops and nothing is sent', async () => {
+    mocks.contracts = [BRT, DHL_EXPRESS]
+    const args = { carrier: 'SENDCLOUD', date: inDays(7), warehouseId: ids.warehouse2, carrierCode: 'dhl_express' }
+    const asked = await dryRun('schedule-pickup', args)
+    expect(asked.ok, asked.error).toBe(true)
+    await inside(() => database.client.warehouse.update({ where: { id: ids.warehouse2 }, data: { pickupPhone: '+390541999456' } }))
+    const before = sent()
+    try {
+      const stale = await run('schedule-pickup', args, asked.preview)
+      expect(stale.ok).toBe(false)
+      expect(stale.error).toMatch(/^Not changed: the pickup changed since you approved it \(pickup\)/)
+      expect(sent()).toBe(before)
+      expect(await rowsOn(inDays(7))).toBe(0)
+    } finally {
+      await inside(() => database.client.warehouse.update({ where: { id: ids.warehouse2 }, data: { pickupPhone: '+390541000456' } }))
+    }
+  })
+
+  it('a MANUAL pickup with a carrierCode is refused in words', async () => {
+    expect((await dryRun('schedule-pickup', { carrier: 'MANUAL', date: inDays(5), carrierCode: 'brt' })).error)
+      .toBe('carrierCode and contractId choose a Sendcloud carrier; a MANUAL pickup is booked with the carrier yourself, so leave them out. Nothing was queued.')
+  })
+
+  it('two contracts with one carrier: refused naming the contracts; with contractId it books on that contract', async () => {
+    mocks.contracts = [BRT, { id: 33, carrierCode: 'brt', carrierName: 'BRT' }, DHL_EXPRESS]
+    const args = { carrier: 'SENDCLOUD', date: inDays(8), warehouseId: ids.warehouse2, carrierCode: 'brt' }
+    expect((await dryRun('schedule-pickup', args)).error)
+      .toBe('This Sendcloud account has 2 contracts with BRT; choose the contract for this pickup: contract 31, contract 33. Nothing was booked.')
+    const done = await approved('schedule-pickup', { ...args, contractId: 33 })
+    expect(done.ok, done.error).toBe(true)
+    expect(mocks.pickups.at(-1)).toMatchObject({ carrierCode: 'brt', contractId: 33 })
   })
 })
 

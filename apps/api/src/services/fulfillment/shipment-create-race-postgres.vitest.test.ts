@@ -61,6 +61,8 @@ describe.skipIf(!serverUrl)(`Outbound K4 — one shipment create, one root per o
   const post = (url: string, payload: object) => app.inject({ method: 'POST', url: `/api${url}`, payload })
   const shipments = (orderId: string) => q<{ id: string; status: string; split: string | null; warehouseId: string | null }>(
     `SELECT id, status::text AS status, "splitFromShipmentId" AS split, "warehouseId" FROM "Shipment" WHERE "orderId" = $1 ORDER BY "createdAt", id`, [orderId])
+  const decisions = (orderId: string) => q<{ method: string; warehouseId: string | null }>(
+    `SELECT method, "warehouseId" FROM "RoutingDecision" WHERE "orderId" = $1 ORDER BY "createdAt", id`, [orderId])
   /** An eBay order of one line (2 units of the test product), PROCESSING unless told otherwise. */
   const anOrder = async (key: string, status = 'PROCESSING') => {
     const oid = randomUUID()
@@ -133,6 +135,8 @@ describe.skipIf(!serverUrl)(`Outbound K4 — one shipment create, one root per o
     expect(bodies.reduce((n, b) => n + b.created, 0)).toBe(1)
     expect(bodies.flatMap((b) => b.errors.map((e) => e.reason)).sort()).toEqual(Array(4).fill('shipment already exists'))
     expect((await shipments(oid)).map((s) => [s.status, s.split])).toEqual([['DRAFT', null]])
+    // Plain bugs PR2 — one routing decision: the losers of the race write none.
+    expect(await decisions(oid)).toHaveLength(1)
   })
 
   it('🔴 a single create racing a bulk create: one shipment; the single create answers 409 SHIPMENT_EXISTS when it loses', async () => {
@@ -193,5 +197,7 @@ describe.skipIf(!serverUrl)(`Outbound K4 — one shipment create, one root per o
     const made = await post('/fulfillment/shipments', { orderId: oid, carrierCode: 'MANUAL' })
     expect(made.statusCode, made.body).toBe(200)
     expect((await shipments(oid))[0].warehouseId).toBe(id.other)
+    // Plain bugs PR2 — the decision says why: the hold.
+    expect(await decisions(oid)).toEqual([{ method: 'hold', warehouseId: id.other }])
   })
 })

@@ -71,7 +71,14 @@ describe('🔴 the desk drawer, the mobile page and the scan all build their lin
   })
 
   it('each one re-reads on the 409 that refuses a line that moved', () => {
-    expect(desk.match(/res\.status === 409/g)).toHaveLength(2)
+    // The desk drawer and the scan (named, not counted: the problem status change re-reads on its own 409 too).
+    expect(desk).toContain('if (res.status === 409) { setReceiveBuf({}); fetchOne(); onChanged() }')
+    expect(desk).toContain('if (res.status === 409) { setCandidates(null); onReceived() }')
     expect(mobile).toContain('if (res.status === 409) { onStale(')
+  })
+
+  it('a problem status change sends the status it shows and re-reads on 409', () => {
+    expect(desk).toContain('body: JSON.stringify({ status, fromStatus })')
+    expect(desk).toContain('onUpdateStatus={(s) => updateDiscrepancyStatus(d.id, s, d.status)}')
   })
 })

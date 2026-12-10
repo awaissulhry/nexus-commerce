@@ -22,8 +22,13 @@ import { loadPoolSources, summarizePoolSources, type PoolSource } from '../stock
 import { lentUsage } from '../stock-pool/lent-usage.js'
 import { stockBuckets } from '../stock-summary.js'
 import { caseSizesOf, sealedByLevel } from './stock-cases.service.js'
-import { inTransitForRows, inTransitLinesFor } from './stock-transfer.service.js'
+import { inTransitForRows, inTransitLinesFor, TRANSFER_HOLD_REASON, TRANSFER_HOLD_REFERENCE } from './stock-transfer.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
+import { channelLabel } from '@nexus/shared/channel-label'
+import { variationBag } from '../pim/shared-variation-values.js'
+import { variationLabel } from '../pim/publication-history/studio.js'
+import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
+import { decodeCursor, encodeCursor } from './stock-movement-query.service.js'
 
 /** A query number: the fallback when absent or not a number (as the stock routes read them). */
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -232,6 +237,8 @@ export async function readProductStock(productId: string, opts: { family: boolea
       // S.20 — costing method + rolling WAC for the drawer header
       costingMethod: true,
       weightedAvgCostCents: true,
+      // 'A' | 'B' | 'C' | 'D' | null — the weekly ABC classification (abc-classification.service.ts)
+      abcClass: true,
       images: { select: { url: true }, take: 1 },
     },
   })
@@ -414,6 +421,7 @@ export async function readProductStock(productId: string, opts: { family: boolea
   // W2-7 — what open Stock transfers carry of this product (a parent: with its variations), per transfer and
   // destination. Its own number (plan §2): never added to on hand, available or days of stock.
   const inTransit = await inTransitLinesFor(prisma, [product.id])
+  const sources = await holdSources(stockLevels.flatMap((sl) => sl.reservations.map((r) => ({ id: r.id, reason: r.reason, productId: sl.productId }))))
   // Days of stock: a product that sells from a pool is covered by the pool's free units, not by its own
   // shelf (empty by design in a borrowing business) — step 7: the drawer said "0 days of stock" in red.
   const coverUnits = !product.isParent && poolSource ? poolSource.available : totalAvailable
@@ -486,6 +494,8 @@ export async function readProductStock(productId: string, opts: { family: boolea
         usedBy: r.consumerWorkspaceId
           ? { businessName: lent.names.get(r.consumerWorkspaceId) ?? 'another business', orderRef: r.consumerOrderRef }
           : null,
+        /** The transfer or FBA plan this hold is for; null for every other hold. */
+        source: sources.get(r.id) ?? null,
       })),
     ),
     // L.10 — active lots for this product, FEFO-ordered. Includes
@@ -606,12 +616,18 @@ export async function listStockTransfers(q: Record<string, any>) {
   return { transfers, count: transfers.length }
 }
 
-/** Query of GET /api/stock/reservations: status (active | consumed | released | all), limit. */
+/**
+ * Query of GET /api/stock/reservations: status (active | consumed | released | all), limit (default 100, max 200),
+ * cursor (the `nextCursor` of the previous page). Newest hold first (createdAt, then id). `nextCursor` is null on the
+ * last page; the first page (no cursor) also carries `total`, every hold the status matches. `count` is the page
+ * length. A bad cursor throws StockQueryError.
+ */
 export async function listStockReservations(q: Record<string, any>) {
   const status = (q.status as string | undefined) ?? 'all'
   const limit = Math.min(200, Math.max(1, Math.floor(safeNum(q.limit, 100) ?? 100)))
+  const cursor = typeof q.cursor === 'string' && q.cursor.trim() ? q.cursor.trim() : undefined
 
-  const where: any = {}
+  const where: Prisma.StockReservationWhereInput = {}
   if (status === 'active') {
     where.releasedAt = null
     where.consumedAt = null
@@ -620,41 +636,65 @@ export async function listStockReservations(q: Record<string, any>) {
   } else if (status === 'released') {
     where.releasedAt = { not: null }
   }
+  const after = cursor ? decodeCursor(cursor) : null
+  const pageWhere: Prisma.StockReservationWhereInput = after
+    ? { AND: [where, { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] }] }
+    : where
 
-  const [rows, productMap] = await Promise.all([
-    prisma.stockReservation.findMany({
-      where,
-      orderBy: [{ consumedAt: 'desc' }, { releasedAt: 'desc' }, { createdAt: 'desc' }],
-      take: limit,
-      include: {
-        stockLevel: {
-          select: {
-            productId: true,
-            quantity: true,
-            reserved: true,
-            available: true,
-            location: { select: { id: true, code: true, name: true, type: true } },
-          },
+  const [fetched, total] = await Promise.all([prisma.stockReservation.findMany({
+    where: pageWhere,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: limit + 1,
+    include: {
+      stockLevel: {
+        select: {
+          productId: true,
+          quantity: true,
+          reserved: true,
+          available: true,
+          location: { select: { id: true, code: true, name: true, type: true } },
         },
       },
-    }),
-    // Product join is separate because StockReservation has no
-    // direct relation to Product — it goes via StockLevel. Doing a
-    // batched findMany keeps the per-row work cheap.
-    Promise.resolve(null),
-  ])
+    },
+  }), cursor ? Promise.resolve(undefined) : prisma.stockReservation.count({ where })])
+  const more = fetched.length > limit
+  const rows = fetched.slice(0, limit)
+  const last = rows[rows.length - 1]
+  const nextCursor = more && last ? encodeCursor(last.createdAt, last.id) : null
 
+  // Product, order and MCF joins are separate batched reads: StockReservation has no relation to Product (it goes via
+  // StockLevel) nor to Order (`orderId` is a plain column). The order select names only what the line shows — never a
+  // buyer field; a pool hold (orderId null, consumerOrderRef) is never resolved: the borrower's order is not ours.
   const productIds = Array.from(new Set(rows.map((r) => r.stockLevel.productId)))
-  const products = productIds.length === 0
-    ? []
-    : await prisma.product.findMany({
-        where: { id: { in: productIds } },
-        select: {
-          id: true, sku: true, name: true, amazonAsin: true,
-          images: { select: { url: true }, take: 1 },
-        },
-      })
+  const orderIds = Array.from(new Set(rows.map((r) => r.orderId).filter((id): id is string => !!id)))
+  const [products, orders, activeMcf, sources] = await Promise.all([
+    unlessNone(productIds, () => prisma.product.findMany({
+      where: { id: { in: productIds } },
+      select: {
+        id: true, sku: true, name: true, amazonAsin: true,
+        parentId: true, categoryAttributes: true, variantAttributes: true,
+        images: { select: { url: true }, take: 1 },
+      },
+    })),
+    unlessNone(orderIds, () => prisma.order.findMany({
+      where: { id: { in: orderIds } },
+      select: { id: true, channel: true, marketplace: true, channelOrderId: true, fulfillmentMethod: true, shopifyMetadata: true },
+    })),
+    unlessNone(orderIds, () => prisma.mCFShipment.findMany({
+      where: { orderId: { in: orderIds }, status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } },
+      select: { orderId: true },
+    })),
+    holdSources(rows.map((r) => ({ id: r.id, reason: r.reason, productId: r.stockLevel.productId }))),
+  ])
   const productById = new Map(products.map((p) => [p.id, p]))
+  const withActiveMcf = new Set(activeMcf.map((m) => m.orderId))
+  const orderById = new Map(orders.map((o) => [o.id, {
+    channel: o.channel,
+    channelLabel: channelLabel(o.channel),
+    marketplace: o.marketplace,
+    number: o.channel === 'SHOPIFY' ? shopifyOrderName(o.shopifyMetadata) ?? o.channelOrderId : o.channelOrderId,
+    fulfilment: fulfilmentTag(o, withActiveMcf.has(o.id)),
+  }]))
 
   const now = new Date()
   const reservations = rows.map((r) => {
@@ -689,10 +729,84 @@ export async function listStockReservations(q: Record<string, any>) {
         id: p.id, sku: p.sku, name: p.name, amazonAsin: p.amazonAsin,
         thumbnailUrl: p.images?.[0]?.url ?? null,
       } : null,
+      variant: p?.parentId ? variationLabel(variationBag(p)) : null,
+      order: (r.orderId ? orderById.get(r.orderId) : undefined) ?? null,
+      /** The transfer or FBA plan this hold is for; null for every other hold. */
+      source: sources.get(r.id) ?? null,
     }
   })
 
-  return { reservations, count: reservations.length, status }
+  return { reservations, count: reservations.length, ...(total === undefined ? {} : { total }), nextCursor, status }
+}
+
+/** Where a hold comes from: the transfer that holds it at its source, or the FBA plan that sends it (and the plan's shipments). */
+export type HoldSource =
+  | { kind: 'transfer'; transferId: string; number: string; status: string }
+  | { kind: 'fbaSend'; planId: string; shipments: Array<{ id: string; shipmentId: string; status: string }> }
+
+/**
+ * The source of each hold, by hold id (holds with none are absent). Batched reads only, no read per row:
+ *   TRANSFER → its RESERVATION_CREATED movement's StockTransferLine reference (as openHoldsOf in stock-transfer.service.ts)
+ *              → the line's transfer;
+ *   FBA_SEND → the FbaInboundPlanLine holding it (reservationId) → the plan's FBAShipment rows (planRowId).
+ * productId is in each filter so its index carries the read (neither table has an index on the reservation id).
+ */
+export async function holdSources(rows: Array<{ id: string; reason: string; productId: string }>): Promise<Map<string, HoldSource>> {
+  const transferHolds = rows.filter((r) => r.reason === TRANSFER_HOLD_REASON)
+  const fbaHolds = rows.filter((r) => r.reason === 'FBA_SEND')
+  const productIdsOf = (list: typeof rows) => Array.from(new Set(list.map((r) => r.productId)))
+  const [made, planLines] = await Promise.all([
+    unlessNone(transferHolds.map((r) => r.id), () => prisma.stockMovement.findMany({
+      where: {
+        productId: { in: productIdsOf(transferHolds) }, reason: 'RESERVATION_CREATED', referenceType: TRANSFER_HOLD_REFERENCE,
+        reservationId: { in: transferHolds.map((r) => r.id) },
+      },
+      select: { referenceId: true, reservationId: true },
+    })),
+    unlessNone(fbaHolds.map((r) => r.id), () => prisma.fbaInboundPlanLine.findMany({
+      where: { productId: { in: productIdsOf(fbaHolds) }, reservationId: { in: fbaHolds.map((r) => r.id) } },
+      select: { reservationId: true, planRowId: true },
+    })),
+  ])
+  const lineIds = Array.from(new Set(made.map((m) => m.referenceId).filter((id): id is string => !!id)))
+  const planIds = Array.from(new Set(planLines.map((l) => l.planRowId)))
+  const [lines, shipments] = await Promise.all([
+    unlessNone(lineIds, () => prisma.stockTransferLine.findMany({
+      where: { id: { in: lineIds } },
+      select: { id: true, transfer: { select: { id: true, number: true, status: true } } },
+    })),
+    unlessNone(planIds, () => prisma.fBAShipment.findMany({
+      where: { planRowId: { in: planIds } },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, shipmentId: true, status: true, planRowId: true },
+    })),
+  ])
+  const transferByLine = new Map(lines.map((l) => [l.id, l.transfer]))
+  const out = new Map<string, HoldSource>()
+  for (const m of made) {
+    const transfer = m.referenceId ? transferByLine.get(m.referenceId) : undefined
+    if (m.reservationId && transfer) out.set(m.reservationId, { kind: 'transfer', transferId: transfer.id, number: transfer.number, status: transfer.status })
+  }
+  for (const l of planLines) {
+    if (!l.reservationId) continue
+    out.set(l.reservationId, {
+      kind: 'fbaSend',
+      planId: l.planRowId,
+      shipments: shipments.filter((s) => s.planRowId === l.planRowId).map((s) => ({ id: s.id, shipmentId: s.shipmentId, status: s.status })),
+    })
+  }
+  return out
+}
+
+/** A batched read by ids, skipped (no query) when there are none. */
+function unlessNone<T>(ids: string[], read: () => Promise<T[]>): Promise<T[]> {
+  return ids.length === 0 ? Promise.resolve([]) : read()
+}
+
+/** The shop's order name ("#1001") from Shopify's order webhook body; only this string leaves the read. */
+function shopifyOrderName(metadata: unknown): string | null {
+  const name = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? (metadata as Record<string, unknown>).name : null
+  return typeof name === 'string' && name.trim() ? name.trim() : null
 }
 
 /** Query of GET /api/fulfillment/cycle-counts: status (or all), limit. */

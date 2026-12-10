@@ -27,6 +27,13 @@ import { useToast } from '@/components/ui/Toast'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { DateField } from '@/design-system/components/DateField'
 import { Listbox } from '@/design-system/components/Listbox'
+import { Banner } from '@/design-system/components/Banner'
+import { Field } from '@/design-system/components/Field'
+import { Input } from '@/design-system/primitives/Input'
+import {
+  carrierOptions, chosenCarrier, missingWarehouseFields, pickupBlocker, pickupRequestBody,
+  type PickupCarrier, type PickupWarehouse,
+} from './pickupForm'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { getBackendUrl } from '@/lib/backend-url'
 
@@ -55,8 +62,6 @@ export interface CarrierRow {
   mode?: 'sandbox' | 'production'
   preferences?: {
     includeInRateShop?: boolean
-    preferCheapest?: boolean
-    preferFastest?: boolean
     requireSignature?: boolean
     autoTierEnabled?: boolean
   } | null
@@ -1061,6 +1066,58 @@ type Warehouse = {
   isActive: boolean
   sendcloudSenderId: number | null
   defaultCarrierAccountId: string | null
+  provinceCode: string | null
+  pickupPhone: string | null
+}
+
+/**
+ * A warehouse's province (ISO 3166-2) and pickup phone (E.164): BRT, GLS Italy and Poste need the province, DHL
+ * Express and UPS the phone, to book a Sendcloud pickup. Saved when the field is left; the API checks the format.
+ */
+function WarehousePickupFields({ warehouse, onSaved }: { warehouse: Warehouse; onSaved: (w: Warehouse) => void }) {
+  const [values, setValues] = useState({ provinceCode: warehouse.provinceCode ?? '', pickupPhone: warehouse.pickupPhone ?? '' })
+  const [errors, setErrors] = useState<{ provinceCode?: string; pickupPhone?: string }>({})
+  const save = async (field: 'provinceCode' | 'pickupPhone') => {
+    if (values[field].trim() === (warehouse[field] ?? '')) return
+    const res = await fetch(`${getBackendUrl()}/api/fulfillment/warehouses/${warehouse.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ [field]: values[field] }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      setErrors({ ...errors, [field]: body.error ?? 'Not saved.' })
+      return
+    }
+    setErrors({ ...errors, [field]: undefined })
+    setValues({ ...values, [field]: body.warehouse?.[field] ?? '' })
+    onSaved({ ...warehouse, ...body.warehouse })
+  }
+  return (
+    <>
+      <Field label="Province" hint="For pickups: ISO 3166-2, e.g. IT-RN" error={errors.provinceCode}>
+        <Input
+          size="sm"
+          value={values.provinceCode}
+          onChange={(e) => setValues({ ...values, provinceCode: e.target.value })}
+          onBlur={() => save('provinceCode')}
+          placeholder="IT-RN"
+          autoComplete="off"
+        />
+      </Field>
+      <Field label="Pickup phone" hint="With the country code, e.g. +39 0541 123456" error={errors.pickupPhone}>
+        <Input
+          size="sm"
+          type="tel"
+          value={values.pickupPhone}
+          onChange={(e) => setValues({ ...values, pickupPhone: e.target.value })}
+          onBlur={() => save('pickupPhone')}
+          placeholder="+39 0541 123456"
+          autoComplete="tel"
+        />
+      </Field>
+    </>
+  )
 }
 
 type SenderAddress = {
@@ -1199,6 +1256,10 @@ function WarehousesTab({ carrierCode }: { carrierCode: string }) {
                     <div className="text-xs text-slate-500 dark:text-slate-400">
                       {w.name}{w.city ? ` · ${w.city}` : ''}{w.isDefault && ' · default'}
                     </div>
+                    <WarehousePickupFields
+                      warehouse={w}
+                      onSaved={(saved) => setWarehouses((list) => list.map((x) => (x.id === saved.id ? saved : x)))}
+                    />
                   </td>
                   <td className="px-3 py-2">
                     <Listbox
@@ -1254,13 +1315,21 @@ function WarehousesTab({ carrierCode }: { carrierCode: string }) {
 // JSONB via PATCH /carriers/:code/preferences (merge semantics).
 type Preferences = {
   includeInRateShop?: boolean
-  preferCheapest?: boolean
-  preferFastest?: boolean
   requireSignature?: boolean
   autoTierEnabled?: boolean
 }
 
-function DefaultsTab({
+// The keys the tab edits and saves. includeInRateShop and autoTierEnabled
+// default to true when unset — the operator opts OUT.
+export function initialPreferences(initial: Preferences | null): Preferences {
+  return {
+    includeInRateShop: initial?.includeInRateShop ?? true,
+    requireSignature: initial?.requireSignature ?? false,
+    autoTierEnabled: initial?.autoTierEnabled ?? true,
+  }
+}
+
+export function DefaultsTab({
   carrierCode, initial, onSaved,
 }: {
   carrierCode: string
@@ -1269,25 +1338,12 @@ function DefaultsTab({
 }) {
   const { t } = useTranslations()
   const { toast } = useToast()
-  // includeInRateShop defaults to true when unset — operator opts OUT.
-  const [prefs, setPrefs] = useState<Preferences>(() => ({
-    includeInRateShop: initial?.includeInRateShop ?? true,
-    preferCheapest: initial?.preferCheapest ?? true,
-    preferFastest: initial?.preferFastest ?? false,
-    requireSignature: initial?.requireSignature ?? false,
-    autoTierEnabled: initial?.autoTierEnabled ?? true,
-  }))
+  const [prefs, setPrefs] = useState<Preferences>(() => initialPreferences(initial))
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
 
   const set = <K extends keyof Preferences>(k: K, v: Preferences[K]) => {
-    setPrefs((p) => {
-      const next = { ...p, [k]: v }
-      // Mutually exclusive: preferFastest true → preferCheapest false.
-      if (k === 'preferFastest' && v === true) next.preferCheapest = false
-      if (k === 'preferCheapest' && v === true) next.preferFastest = false
-      return next
-    })
+    setPrefs((p) => ({ ...p, [k]: v }))
     setDirty(true)
   }
 
@@ -1316,7 +1372,7 @@ function DefaultsTab({
   return (
     <div className="space-y-4">
       <p className="text-base text-slate-700 dark:text-slate-300">
-        These preferences shape how the rates endpoint and rules engine treat this carrier.
+        These preferences shape the rate list and the automatic service pick for this carrier.
       </p>
 
       <div className="space-y-3">
@@ -1326,18 +1382,7 @@ function DefaultsTab({
           checked={!!prefs.includeInRateShop}
           onChange={(v) => set('includeInRateShop', v)}
         />
-        <Toggle
-          label="Prefer cheapest"
-          hint="Auto-pick the cheapest eligible service when both Sendcloud and Buy Shipping are connected. Default."
-          checked={!!prefs.preferCheapest}
-          onChange={(v) => set('preferCheapest', v)}
-        />
-        <Toggle
-          label="Prefer fastest"
-          hint="Override cheapest — pick the fastest service. Useful for premium / Prime SLA orders."
-          checked={!!prefs.preferFastest}
-          onChange={(v) => set('preferFastest', v)}
-        />
+        <Banner tone="info">Nexus always picks the cheapest service for the destination.</Banner>
         <Toggle
           label="Require signature on delivery"
           hint="Default-on signature for parcels routed to this carrier (rules engine can override per shipment)."
@@ -1764,16 +1809,138 @@ type Pickup = {
   createdAt: string
 }
 
+export interface PickupDraft {
+  warehouseId: string
+  scheduledFor: string
+  notes: string
+  carrier: string
+  provinceCode: string
+  pickupPhone: string
+}
+
+/**
+ * The pickup request form: warehouse, carrier (only when the account has more than one pickup carrier), date, notes,
+ * and — when the chosen carrier needs it and the warehouse lacks it — the province or phone, saved to the warehouse.
+ * What the API refused stays in a Banner inside the form while the person fixes it.
+ */
+export function PickupRequestForm({
+  carriers, carriersError, warehouses, draft, onDraft, missing, formError, fieldErrors, busy, onRequest, onClose,
+}: {
+  carriers: PickupCarrier[]
+  carriersError: string | null
+  warehouses: PickupWarehouse[]
+  draft: PickupDraft
+  onDraft: (patch: Partial<PickupDraft>) => void
+  missing: { provinceCode: boolean; pickupPhone: boolean }
+  formError: string | null
+  fieldErrors: { provinceCode?: string; pickupPhone?: string }
+  busy: boolean
+  onRequest: () => void
+  onClose: () => void
+}) {
+  const options = carrierOptions(carriers)
+  const warehouse = warehouses.find((w) => w.id === draft.warehouseId)
+  return (
+    <div className="space-y-2 p-3 border border-default dark:border-slate-700 bg-slate-50 dark:bg-slate-900 rounded">
+      {carriersError && <Banner tone="warning" title="Carriers not read">{carriersError}</Banner>}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <Field label="Warehouse">
+          <Listbox
+            value={draft.warehouseId}
+            onChange={(v) => onDraft({ warehouseId: v })}
+            ariaLabel="Warehouse"
+            className="w-full"
+            options={[
+              { value: '', label: '— integration default —' },
+              ...warehouses.map((w) => ({
+                value: w.id,
+                label: `${w.code} — ${w.name}${w.isDefault ? ' (default)' : ''}`,
+              })),
+            ]}
+          />
+        </Field>
+        {options.length > 0 && (
+          <Field label="Carrier" required>
+            <Listbox
+              value={draft.carrier}
+              onChange={(v) => onDraft({ carrier: v })}
+              ariaLabel="Carrier"
+              placeholder="Choose the carrier"
+              className="w-full"
+              options={options}
+            />
+          </Field>
+        )}
+        <Field label="Date">
+          <DateField
+            value={draft.scheduledFor}
+            onChange={(v) => onDraft({ scheduledFor: v })}
+            ariaLabel="Date"
+            className="w-full"
+          />
+        </Field>
+        {missing.provinceCode && (
+          <Field
+            label={`Province of ${warehouse?.code ?? 'the warehouse'}`}
+            hint="The carrier needs it. Saved to the warehouse; ISO 3166-2, for example IT-RN."
+            error={fieldErrors.provinceCode}
+          >
+            <Input
+              value={draft.provinceCode}
+              onChange={(e) => onDraft({ provinceCode: e.target.value })}
+              placeholder="IT-RN"
+              autoComplete="off"
+            />
+          </Field>
+        )}
+        {missing.pickupPhone && (
+          <Field
+            label={`Pickup phone of ${warehouse?.code ?? 'the warehouse'}`}
+            hint="The carrier needs it. Saved to the warehouse; with the country code, for example +39 0541 123456."
+            error={fieldErrors.pickupPhone}
+          >
+            <Input
+              type="tel"
+              value={draft.pickupPhone}
+              onChange={(e) => onDraft({ pickupPhone: e.target.value })}
+              placeholder="+39 0541 123456"
+              autoComplete="tel"
+            />
+          </Field>
+        )}
+      </div>
+      <Field label="Notes">
+        <Input
+          value={draft.notes}
+          onChange={(e) => onDraft({ notes: e.target.value })}
+          placeholder="Driver instructions, gate code, etc."
+        />
+      </Field>
+      {formError && <Banner tone="danger" title="Pickup not booked">{formError}</Banner>}
+      <div className="flex items-center gap-2">
+        <Button variant="primary" size="sm" onClick={onRequest} loading={busy}>Request pickup</Button>
+        <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+      </div>
+    </div>
+  )
+}
+
 function PickupsTab({ carrierCode }: { carrierCode: string }) {
   const { t } = useTranslations()
   const { toast } = useToast()
   const askConfirm = useConfirm()
 
   const [pickups, setPickups] = useState<Pickup[]>([])
-  const [warehouses, setWarehouses] = useState<Array<{ id: string; code: string; name: string; isDefault: boolean }>>([])
+  const [warehouses, setWarehouses] = useState<PickupWarehouse[]>([])
+  // Sendcloud: the carriers a pickup can be booked with (the account's contracts), or why they could not be read.
+  const [carriers, setCarriers] = useState<PickupCarrier[]>([])
+  const [carriersError, setCarriersError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
+  // What the API or the form refused, shown in the form until the next try; per-field errors for the inline fields.
+  const [formError, setFormError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<{ provinceCode?: string; pickupPhone?: string }>({})
   // Default scheduledFor = tomorrow (today already booked-up at most carriers).
   const tomorrow = useMemo(() => {
     const d = new Date()
@@ -1784,6 +1951,9 @@ function PickupsTab({ carrierCode }: { carrierCode: string }) {
     warehouseId: '',
     scheduledFor: tomorrow,
     notes: '',
+    carrier: '',
+    provinceCode: '',
+    pickupPhone: '',
   })
 
   const fetchAll = useCallback(async () => {
@@ -1793,7 +1963,12 @@ function PickupsTab({ carrierCode }: { carrierCode: string }) {
         fetch(`${getBackendUrl()}/api/fulfillment/carriers/${carrierCode}/pickups`, { cache: 'no-store' }),
         fetch(`${getBackendUrl()}/api/fulfillment/warehouses?shared=include`, { cache: 'no-store' }), // + shared-stock ship-from copies
       ])
-      if (pRes.ok) setPickups((await pRes.json()).items ?? [])
+      if (pRes.ok) {
+        const p = await pRes.json()
+        setPickups(p.items ?? [])
+        setCarriers(p.carriers ?? [])
+        setCarriersError(p.carriersError ?? null)
+      }
       if (wRes.ok) {
         const w = await wRes.json()
         setWarehouses(w.items ?? [])
@@ -1812,70 +1987,120 @@ function PickupsTab({ carrierCode }: { carrierCode: string }) {
 
   useEffect(() => { fetchAll() }, [fetchAll])
 
+  const carrier = chosenCarrier(carriers, draft.carrier)
+  const warehouse = warehouses.find((w) => w.id === draft.warehouseId) ?? null
+  const missing = missingWarehouseFields(carrier, warehouse)
+
   const requestPickup = async () => {
-    if (!draft.scheduledFor) {
-      toast.error('Pick a date')
+    const blocker = pickupBlocker(carriers, draft.carrier, draft.scheduledFor)
+    if (blocker) {
+      setFormError(blocker)
       return
     }
     setBusy(true)
+    setFormError(null)
+    setFieldErrors({})
     try {
+      // The province / phone typed here belong to the warehouse: save them there first, so every later pickup has them.
+      const save: { provinceCode?: string; pickupPhone?: string } = {}
+      if (missing.provinceCode && draft.provinceCode.trim()) save.provinceCode = draft.provinceCode
+      if (missing.pickupPhone && draft.pickupPhone.trim()) save.pickupPhone = draft.pickupPhone
+      if (warehouse && Object.keys(save).length > 0) {
+        const res = await fetch(`${getBackendUrl()}/api/fulfillment/warehouses/${warehouse.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(save),
+        })
+        const body = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          if (body.field === 'provinceCode' || body.field === 'pickupPhone') setFieldErrors({ [body.field]: body.error })
+          else setFormError(body.error ?? 'The warehouse could not be saved.')
+          return
+        }
+        setWarehouses((list) => list.map((w) => (w.id === warehouse.id ? { ...w, ...body.warehouse } : w)))
+      }
       const res = await fetch(
         `${getBackendUrl()}/api/fulfillment/carriers/${carrierCode}/pickups`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            warehouseId: draft.warehouseId || null,
-            scheduledFor: new Date(draft.scheduledFor).toISOString(),
-            notes: draft.notes || null,
-            isRecurring: false,
-          }),
+          body: JSON.stringify(pickupRequestBody(draft, carrier)),
         },
       )
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        throw new Error(err.error ?? 'Pickup request failed')
-      }
       const body = await res.json().catch(() => ({}))
-      if (body.pickup?.lastDispatchErr) {
-        toast.error(`Carrier rejected: ${body.pickup.lastDispatchErr}`)
-      } else if (body.pickup?.externalRef) {
-        toast.success(`Pickup scheduled · ${body.pickup.externalRef}`)
-      } else {
-        toast.success('Pickup scheduled')
+      if (!res.ok) {
+        setFormError(body.error ?? 'The pickup was not booked.')
+        return
       }
+      toast.success(body.pickup?.externalRef ? `Pickup scheduled · ${body.pickup.externalRef}` : 'Pickup scheduled')
+      for (const warning of (body.warnings ?? []) as string[]) toast.warning(warning)
       setAdding(false)
-      setDraft({ warehouseId: draft.warehouseId, scheduledFor: tomorrow, notes: '' })
+      setDraft({ ...draft, scheduledFor: tomorrow, notes: '', provinceCode: '', pickupPhone: '' })
       fetchAll()
     } catch (e: any) {
-      toast.error(e.message)
+      setFormError(e?.message ?? 'The pickup was not booked.')
     } finally {
       setBusy(false)
     }
   }
 
+  const postCancel = async (id: string, nexusOnly: boolean) => {
+    const res = await fetch(
+      `${getBackendUrl()}/api/fulfillment/carriers/${carrierCode}/pickups/${id}/cancel`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nexusOnly ? { nexusOnly: true } : {}),
+      },
+    )
+    const body = await res.json().catch(() => ({}))
+    return { ok: res.ok, body }
+  }
+
   const cancel = async (id: string) => {
     const ok = await askConfirm({
       title: 'Cancel this pickup?',
-      description: 'Sendcloud may still hold the slot until the day passes — this just stops Nexus from re-dispatching.',
+      description: carrierCode === 'SENDCLOUD'
+        ? 'Nexus asks Sendcloud to cancel it first. If Sendcloud or the carrier refuses, the pickup stays booked and you see why.'
+        : 'This cancels it in Nexus only. Tell the carrier yourself.',
       confirmLabel: 'Cancel pickup',
       tone: 'danger',
     })
     if (!ok) return
-    const res = await fetch(
-      `${getBackendUrl()}/api/fulfillment/carriers/${carrierCode}/pickups/${id}/cancel`,
-      { method: 'POST' },
-    )
-    if (res.ok) fetchAll()
-    else toast.error('Cancel failed')
+    const first = await postCancel(id, false)
+    if (first.ok) {
+      toast.success(first.body.message ?? 'Pickup cancelled')
+      fetchAll()
+      return
+    }
+    if (!first.body.canCancelInNexusOnly) {
+      toast.error(first.body.error ?? 'Cancel failed')
+      return
+    }
+    // Sendcloud refused (too late, carrier cannot cancel, unreachable): the pickup stays booked unless the operator
+    // explicitly cancels it in Nexus only.
+    const nexusOnly = await askConfirm({
+      title: 'Sendcloud did not cancel this pickup',
+      description: `${first.body.error ?? 'Sendcloud refused the cancel.'} Cancelling in Nexus only stops it here; Sendcloud keeps the booking.`,
+      confirmLabel: 'Cancel in Nexus only',
+      tone: 'warning',
+    })
+    fetchAll()
+    if (!nexusOnly) return
+    const second = await postCancel(id, true)
+    if (second.ok) toast.success(second.body.message ?? 'Cancelled in Nexus only')
+    else toast.error(second.body.error ?? 'Cancel failed')
+    fetchAll()
   }
 
   if (loading) {
     return <div className="text-base text-slate-500 dark:text-slate-400 py-2">{t('carriers.drawer.loading')}</div>
   }
 
-  const activePickups = pickups.filter((p) => p.status === 'ACTIVE')
-  const archivedPickups = pickups.filter((p) => p.status !== 'ACTIVE')
+  // CANCELLATION_REQUESTED: Sendcloud Support is still asking the carrier, so it is not gone yet.
+  const isOpen = (p: Pickup) => p.status === 'ACTIVE' || p.status === 'CANCELLATION_REQUESTED'
+  const activePickups = pickups.filter(isOpen)
+  const archivedPickups = pickups.filter((p) => !isOpen(p))
 
   return (
     <div className="space-y-4">
@@ -1910,8 +2135,10 @@ function PickupsTab({ carrierCode }: { carrierCode: string }) {
                     </td>
                     <td className="px-3 py-2">{wh?.code ?? '—'}</td>
                     <td className="px-3 py-2">
-                      {p.lastDispatchErr
-                        ? <Badge variant="warning" size="sm">Failed</Badge>
+                      {p.status === 'CANCELLATION_REQUESTED'
+                        ? <Badge variant="warning" size="sm">Cancelling</Badge>
+                        : p.lastDispatchErr
+                        ? <><Badge variant="warning" size="sm">Failed</Badge><div>{p.lastDispatchErr}</div></>
                         : p.externalRef
                         ? <Badge variant="success" size="sm">Confirmed</Badge>
                         : <Badge variant="default" size="sm">Pending</Badge>}
@@ -1938,49 +2165,19 @@ function PickupsTab({ carrierCode }: { carrierCode: string }) {
 
       {/* Add new */}
       {adding ? (
-        <div className="space-y-2 p-3 border border-default dark:border-slate-700 bg-slate-50 dark:bg-slate-900 rounded">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-0.5 block">Warehouse</label>
-              <Listbox
-                value={draft.warehouseId}
-                onChange={(v) => setDraft({ ...draft, warehouseId: v })}
-                ariaLabel="Warehouse"
-                className="w-full"
-                options={[
-                  { value: '', label: '— integration default —' },
-                  ...warehouses.map((w) => ({
-                    value: w.id,
-                    label: `${w.code} — ${w.name}${w.isDefault ? ' (default)' : ''}`,
-                  })),
-                ]}
-              />
-            </div>
-            <div>
-              <label className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-0.5 block">Date</label>
-              <DateField
-                value={draft.scheduledFor}
-                onChange={(v) => setDraft({ ...draft, scheduledFor: v })}
-                ariaLabel="Date"
-                className="w-full"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-0.5 block">Notes</label>
-            <input
-              type="text"
-              value={draft.notes}
-              onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
-              placeholder="Driver instructions, gate code, etc."
-              className="h-9 w-full px-2 text-base border border-default dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-slate-100 rounded"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="primary" size="sm" onClick={requestPickup} loading={busy}>Request pickup</Button>
-            <Button variant="ghost" size="sm" onClick={() => setAdding(false)}>Cancel</Button>
-          </div>
-        </div>
+        <PickupRequestForm
+          carriers={carriers}
+          carriersError={carriersError}
+          warehouses={warehouses}
+          draft={draft}
+          onDraft={(patch) => setDraft({ ...draft, ...patch })}
+          missing={missing}
+          formError={formError}
+          fieldErrors={fieldErrors}
+          busy={busy}
+          onRequest={requestPickup}
+          onClose={() => { setAdding(false); setFormError(null); setFieldErrors({}) }}
+        />
       ) : (
         <Button variant="secondary" size="sm" icon={<Plus size={11} />} onClick={() => setAdding(true)}>
           Schedule pickup

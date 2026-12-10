@@ -221,4 +221,95 @@ describe('GET /api/stock/movements', () => {
     await get('/api/stock/movements?from=2026-13-01', 400)
     await get('/api/stock/movements?cursor=bm9wZQ', 400)
   })
+
+  // Seeds its own product (runs last, so the counts above stay as they are). The rows carry what the writers store:
+  // consumeWithFefo puts lotId on an outbound row; inbound receive points the new Lot back at its movement
+  // (originStockMovementId) and leaves lotId null; moveStockBetweenBins writes binId.
+  it('each row names its lot and bin: own lot, the lot a receive created, a bin code, or both null', async () => {
+    const seeded = await inside(async () => {
+      const db = database.client
+      const productId = (await db.product.create({ data: { sku: 'ASOF-LOT', name: 'Lot jacket', basePrice: '10.00', totalStock: 0 } })).id
+      const bin = await db.stockBin.create({ data: { locationId: ids.main, code: 'A-01-03' } })
+      const row = (change: number, at: string, reason: string, extra: Record<string, unknown> = {}) =>
+        db.stockMovement.create({ data: { productId, locationId: ids.main, change, balanceAfter: 0, reason: reason as any, createdAt: new Date(at), ...extra } })
+      const receive = await row(10, '2026-11-03T09:00:00Z', 'INBOUND_RECEIVED')
+      const lot = await db.lot.create({ data: { productId, lotNumber: 'LOT-2026-11', expiresAt: new Date('2027-05-31T00:00:00Z'), unitsReceived: 10, unitsRemaining: 8, originStockMovementId: receive.id } })
+      const outbound = await row(-2, '2026-11-04T09:00:00Z', 'ORDER_PLACED', { lotId: lot.id })
+      const binMove = await row(0, '2026-11-05T09:00:00Z', 'TRANSFER_OUT', { binId: bin.id })
+      const plain = await row(1, '2026-11-06T09:00:00Z', 'MANUAL_ADJUSTMENT')
+      return { productId, lot, bin, receive: receive.id, outbound: outbound.id, binMove: binMove.id, plain: plain.id }
+    })
+    const body = await get(`/api/stock/movements?productId=${seeded.productId}`)
+    const row = (id: string) => body.movements.find((m: Json) => m.id === id)
+    const lot = { id: seeded.lot.id, lotNumber: 'LOT-2026-11', expiresAt: '2027-05-31T00:00:00.000Z' }
+    expect(row(seeded.outbound)).toMatchObject({ lotId: seeded.lot.id, lot, bin: null })
+    expect(row(seeded.receive)).toMatchObject({ lotId: null, lot, bin: null })
+    expect(row(seeded.binMove)).toMatchObject({ lot: null, bin: { id: seeded.bin.id, code: 'A-01-03' } })
+    expect(row(seeded.plain)).toMatchObject({ lot: null, bin: null })
+    expect(row(seeded.plain)).not.toHaveProperty('lotsOriginated')
+  })
+
+  it('page 1 carries total (every filtered row) while count stays the page length; a cursor page has no total', async () => {
+    const first = await get(`/api/stock/movements?productId=${ids.a}&limit=2`)
+    expect(first.count).toBe(2)
+    expect(first.total).toBe(6)
+    const reasons = await get('/api/stock/movements?reason=WRITE_OFF&limit=1')
+    expect(reasons).toMatchObject({ count: 1, total: 1 })
+    expect((await get('/api/stock/movements?q=nothing-matches')).total).toBe(0)
+    const second = await get(`/api/stock/movements?productId=${ids.a}&limit=2&cursor=${encodeURIComponent(first.nextCursor)}`)
+    expect(second.count).toBe(2)
+    expect(second).not.toHaveProperty('total')
+  })
+})
+
+describe('GET /api/stock/movements/export.csv', () => {
+  const lines = (body: string) => body.replace(/^﻿/, '').split('\r\n').filter(Boolean)
+  const HEADER = 'Date,SKU,Product,Location,Reason,Change,Before,After,Lot,Lot expiry,Bin,Reference type,Reference id,Order,Shipment,Return,Actor,Notes'
+
+  it('sends a CSV file with a BOM: the header, then the list\'s rows for the same filter in the same order', async () => {
+    const response = await app.inject({ method: 'GET', url: `/api/stock/movements/export.csv?productId=${ids.a}` })
+    expect(response.statusCode, response.body).toBe(200)
+    expect(response.headers['content-type']).toBe('text/csv; charset=utf-8')
+    expect(response.headers['content-disposition']).toMatch(/^attachment; filename="stock-movements-\d{4}-\d{2}-\d{2}\.csv"$/)
+    expect(response.body.startsWith('﻿')).toBe(true)
+    const [header, ...rows] = lines(response.body)
+    expect(header).toBe(HEADER)
+    const list = (await get(`/api/stock/movements?productId=${ids.a}`)).movements
+    expect(rows).toHaveLength(list.length)
+    expect(rows.map(r => r.split(',')[0])).toEqual(list.map((m: Json) => m.createdAt))
+    expect(rows[0]).toBe('2026-11-20T09:00:00.000Z,ASOF-A,Name ASOF-A,T-SECOND,WRITE_OFF,-3,,37,,,,,,,,,,')
+
+    const reasons = await app.inject({ method: 'GET', url: '/api/stock/movements/export.csv?reason=WRITE_OFF,ORDER_PLACED' })
+    const listed = await get('/api/stock/movements?reason=WRITE_OFF,ORDER_PLACED')
+    expect(lines(reasons.body)).toHaveLength(listed.total + 1)
+  })
+
+  it('writes the lot, bin, references and actor as stored, and makes a formula cell safe', async () => {
+    const seeded = await inside(async () => {
+      const db = database.client
+      const productId = (await db.product.create({ data: { sku: 'ASOF-CSV', name: 'Csv jacket', basePrice: '10.00', totalStock: 0 } })).id
+      const receive = await db.stockMovement.create({ data: {
+        productId, locationId: ids.main, change: 4, balanceAfter: 4, quantityBefore: 0, reason: 'INBOUND_RECEIVED' as any,
+        createdAt: new Date('2026-11-07T09:00:00Z'), referenceType: 'InboundShipment', referenceId: 'IS-9', actor: 'ops@example.test', notes: '=SUM(A1)',
+      } })
+      await db.lot.create({ data: { productId, lotNumber: 'LOT-CSV', expiresAt: new Date('2027-01-31T00:00:00Z'), unitsReceived: 4, unitsRemaining: 4, originStockMovementId: receive.id } })
+      return { productId }
+    })
+    const response = await app.inject({ method: 'GET', url: `/api/stock/movements/export.csv?productId=${seeded.productId}` })
+    expect(lines(response.body)).toEqual([
+      HEADER,
+      "2026-11-07T09:00:00.000Z,ASOF-CSV,Csv jacket,T-MAIN,INBOUND_RECEIVED,4,0,4,LOT-CSV,2027-01-31T00:00:00.000Z,,InboundShipment,IS-9,,,,ops@example.test,'=SUM(A1)",
+    ])
+  })
+
+  it('refuses above the cap with the count, before building any row; a bad filter is a 400 too', async () => {
+    const { exportStockMovements, MovementsExportTooLarge } = await import('./stock-movement-query.service.js')
+    const refused = await inside(() => exportStockMovements({ productId: ids.a }, { maxRows: 2 })).catch((e: unknown) => e)
+    expect(refused).toBeInstanceOf(MovementsExportTooLarge)
+    expect((refused as Error).message).toMatch(/^6 movements match; at most 2 can be exported/)
+    expect((refused as any).count).toBe(6)
+    const fits = await inside(() => exportStockMovements({ productId: ids.a }, { maxRows: 6 }))
+    expect(fits.rows).toBe(6)
+    expect((await get('/api/stock/movements/export.csv?reason=NOPE', 400)).error).toMatch(/NOPE/)
+  })
 })

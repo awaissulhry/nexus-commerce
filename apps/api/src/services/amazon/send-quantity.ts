@@ -12,13 +12,16 @@
  *      on a pooled product → refused, never capped to 0;
  *   4. the Amazon EU shared-quantity guard: sibling EU markets that disagree → refused; a guard that cannot run → held.
  *      Step 2: with the product's ledger, Follow siblings must also sell from the same warehouses (`withEuSources`).
+ *      #11: markets that agree on the intent but would still send different numbers (buffers) → every EU push sends
+ *      the LOWEST of them (`euOneQuantity`), and the job logs the disagreement.
  * Kill switches as the job reads them: `NEXUS_SYNC_ORDERING_V2=0`, `NEXUS_OVERSELL_CLAMP=0`, `NEXUS_EU_SHARED_QTY_GUARD=0`.
  *
  * `amazonSendQuantity` is pure; `loadAmazonSendQuantity` runs the job's reads for one listing and calls it.
  */
 import type { Prisma } from '@prisma/client'
 import { isFbaCoordinate } from '../../lib/amazon-fulfillment.js'
-import { AMAZON_EU_SHARED_MARKETS, detectEuIntentConflict, EU_GUARD_REMEDY, type EuIntentRow } from '../amazon-eu-quantity-guard.js'
+import { AMAZON_EU_SHARED_MARKETS, detectEuIntentConflict, EU_GUARD_REMEDY, intentOf, type EuIntentRow } from '../amazon-eu-quantity-guard.js'
+import { listingQuantityVerdict } from '../pim/listing-quantity-verdict.js'
 import { computeAvailableToPublish } from '../available-to-publish.service.js'
 import { ledgerInputs, loadSyncLedgers, type ProductLedger } from '../stock-pool/sync-ledgers.js'
 import { resolveIntendedQuantity, routedAvailable, sellsFrom } from '../sync-control-core.js'
@@ -70,10 +73,15 @@ export interface SendQuantity {
   available: number | null
   clamped: boolean
   euConflict: { detail: string; rows: EuIntentRow[] } | null
+  /**
+   * #11 — the EU markets of this seller SKU would have sent different numbers (their buffers differ), so `quantity` was
+   * lowered to the lowest of them: the one EU number. null when they agree, or the market is not an EU one.
+   */
+  euAligned: { detail: string; numbers: Array<{ marketplace: string; quantity: number }> } | null
 }
 
 const none = (over: Partial<SendQuantity>): SendQuantity =>
-  ({ quantity: null, fba: false, refusal: null, code: null, requested: null, available: null, clamped: false, euConflict: null, ...over })
+  ({ quantity: null, fba: false, refusal: null, code: null, requested: null, available: null, clamped: false, euConflict: null, euAligned: null, ...over })
 
 /**
  * P4.3d — the oversell ceiling, routed the same way the intended quantity is (the job's `routedCeiling`, pure): the
@@ -155,8 +163,86 @@ export function amazonSendQuantity(input: SendQuantityInput): SendQuantity {
       return none({ refusal: `EU shared-quantity conflict for ${sku}: ${verdict.detail}. Push refused so no market's intent is silently overwritten. ${EU_GUARD_REMEDY}`,
         code: 'EU_SHARED_QTY_CONFLICT', requested: quantity, available: out.available, euConflict: { detail: verdict.detail, rows: input.euRows } })
     }
+    // #11 — the intents agree, but the numbers may not: two Follow markets with different buffers publish pool − 3 and
+    // pool − 5, and the last push would win the ONE EU quantity. Every EU push sends the same number instead.
+    const one = euOneQuantity({
+      own: { marketplace: String(listing?.marketplace ?? ''), quantity: out.quantity }, rows: euRows, ledger: input.ledger,
+      productFulfillmentMethod: product.fulfillmentMethod, fbaStockQty: input.evidence.fbaStockQty ?? 0, clamp: sw.oversellClamp,
+    })
+    if (one.conflict) {
+      out.quantity = one.quantity
+      out.euAligned = {
+        numbers: one.numbers,
+        detail: `the Amazon EU markets of ${sku} would send different numbers (${one.numbers.map((n) => `${n.marketplace}=${n.quantity}`).join(', ')}; ` +
+          `their buffers or stock ceilings differ) — Amazon keeps ONE quantity per SKU across EU markets, so ${one.quantity}, the lowest, was sent for all of them`,
+      }
+    }
   }
   return out
+}
+
+/**
+ * #11 — the number one EU sibling's own push would send, worked out as the listings work it out
+ * (`listingQuantityVerdict`: pin, pause, closed offer, FBA, the routed ledger less the buffer), then held to the same
+ * oversell ceiling as step 3. null = that market sends nothing (FBA, paused, closed, nothing routed), so it has no say.
+ * FBA rows never take part: Amazon owns their number, and nothing here writes one.
+ */
+export function euSiblingSendQuantity(row: EuIntentRow, ctx: {
+  ledger: ProductLedger | undefined; productFulfillmentMethod: string | null; fbaStockQty: number; clamp: boolean
+}): number | null {
+  if (intentOf(row) === null) return null
+  const pinned = row.followMasterQuantity === false
+  const verdict = listingQuantityVerdict({
+    listing: {
+      channel: 'AMAZON', marketplace: row.marketplace, fulfillmentMethod: row.isFba ? 'FBA' : null, platformAttributes: row.platformAttributes ?? null,
+      offerClosedAt: row.offerClosed ? true : null, followMasterQuantity: row.followMasterQuantity, syncPaused: !!row.syncPaused,
+      // The guard's pinned value (override wins), so the number and the intent are read from the same field.
+      quantity: pinned ? row.quantityOverride ?? row.quantity ?? 0 : row.quantity,
+      stockBuffer: row.stockBuffer ?? 0, sourceLocationCodes: row.sourceLocationCodes ?? [],
+    },
+    productFulfillmentMethod: ctx.productFulfillmentMethod, ledger: ctx.ledger, fbaStockQty: ctx.fbaStockQty, hasActiveFbaOffer: false,
+    channelPolicy: null,
+  })
+  if (verdict.isFba) return null
+  const r = verdict.resolution
+  const q: number | null = (r.kind === 'FOLLOW' || r.kind === 'PINNED') && typeof r.quantity === 'number' ? r.quantity
+    // No ledger to work a Follow number from: the number the cascade last committed for that market (already net of its buffer).
+    : r.kind === 'UNCOUNTED' && !ctx.ledger && typeof row.quantity === 'number' ? row.quantity
+    : null
+  if (q === null || !ctx.clamp || !ctx.ledger) return q
+  const ceiling = routedSendCeiling(ctx.ledger, {
+    channel: 'AMAZON', channelLabel: 'Amazon', marketplace: row.marketplace, sourceLocationCodes: row.sourceLocationCodes ?? [], stockBuffer: row.stockBuffer ?? 0,
+  })
+  if (ceiling.refusal) return null
+  return Math.min(q, ceiling.available)
+}
+
+/**
+ * #11 — ONE number for the ONE Amazon EU merchant quantity. The push's own number and every live sibling's
+ * (`euSiblingSendQuantity`); when they differ, the LOWEST wins. Why the lowest: it is the one deterministic choice that
+ * cannot oversell in any market (each market's number is already what that market may promise), and it does not
+ * depend on which market's push runs last. `conflict` = they differed, so the caller logs it.
+ */
+export function euOneQuantity(args: {
+  own: { marketplace: string; quantity: number | null }
+  rows: EuIntentRow[]
+  ledger: ProductLedger | undefined
+  productFulfillmentMethod: string | null
+  fbaStockQty: number
+  clamp: boolean
+}): { quantity: number | null; numbers: Array<{ marketplace: string; quantity: number }>; conflict: boolean } {
+  const ownMarket = args.own.marketplace.toUpperCase()
+  const numbers: Array<{ marketplace: string; quantity: number }> = []
+  if (typeof args.own.quantity === 'number') numbers.push({ marketplace: ownMarket, quantity: args.own.quantity })
+  for (const row of args.rows) {
+    const mk = row.marketplace.toUpperCase()
+    if (mk === ownMarket) continue // the push's own number above is the one it would send
+    const q = euSiblingSendQuantity(row, args)
+    if (q !== null) numbers.push({ marketplace: mk, quantity: q })
+  }
+  if (typeof args.own.quantity !== 'number' || numbers.length <= 1) return { quantity: args.own.quantity, numbers, conflict: false }
+  const lowest = Math.min(...numbers.map((n) => n.quantity))
+  return { quantity: lowest, numbers, conflict: new Set(numbers.map((n) => n.quantity)).size > 1 }
 }
 
 /**
@@ -193,7 +279,7 @@ const SIBLING_SKU_SELECT = {
 export async function readEuIntentRows(db: Pick<Prisma.TransactionClient, 'channelListing'>, productId: string, sku?: string | null): Promise<EuIntentRow[]> {
   const rows = await db.channelListing.findMany({
     where: { productId, channel: 'AMAZON', isPublished: true, listingStatus: { notIn: ['ENDED', 'REMOVED'] } },
-    select: { marketplace: true, followMasterQuantity: true, quantityOverride: true, quantity: true, syncPaused: true, fulfillmentMethod: true, offerClosedAt: true, sourceLocationCodes: true, ...SIBLING_SKU_SELECT },
+    select: { marketplace: true, followMasterQuantity: true, quantityOverride: true, quantity: true, syncPaused: true, fulfillmentMethod: true, offerClosedAt: true, sourceLocationCodes: true, stockBuffer: true, ...SIBLING_SKU_SELECT },
   })
   const bySku = typeof sku === 'string' && sku.trim() ? sku.trim() : null
   const siblings = bySku ? rows.filter((sib) => sharesAmazonSellerSku(sib, sib.product?.sku, bySku)) : rows
@@ -207,6 +293,8 @@ export async function readEuIntentRows(db: Pick<Prisma.TransactionClient, 'chann
     // Step 2 — the row's own "Sells from" list, when it has one; the sender, which holds the ledger, works out what it
     // sells from (`withEuSources`).
     ...((sib.sourceLocationCodes ?? []).length ? { sourceLocationCodes: sib.sourceLocationCodes } : {}),
+    // #11 — what the sender needs to work out the number this market's own push would send (`euOneQuantity`).
+    stockBuffer: sib.stockBuffer, platformAttributes: sib.platformAttributes,
   }))
 }
 

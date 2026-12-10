@@ -171,7 +171,7 @@ describe('08 S3 — the stock read routes answer as before', () => {
       stockLevel: { quantity: 8, reserved: 1, available: 7 },
       product: { id: ids.jacket, sku: 'TEST-SKU-S3-JACKET', name: 'Test jacket', amazonAsin: null, thumbnailUrl: null },
     })])
-    expect((await get('/api/stock/reservations?status=released')).body).toEqual({ reservations: [], count: 0, status: 'released' })
+    expect((await get('/api/stock/reservations?status=released')).body).toEqual({ reservations: [], count: 0, total: 0, nextCursor: null, status: 'released' })
   })
 
   it('GET /api/fulfillment/cycle-counts and /:id: the counts with item totals, one count with its items; 404 when unknown', async () => {
@@ -365,5 +365,233 @@ describe('Step 3 — GET /api/stock/product/:id carries the case sizes and the s
     expect(Object.keys(body.family.children[0].stockLevels[0]).sort()).toEqual([
       'available', 'cases', 'lastUpdatedAt', 'locationCode', 'locationId', 'locationType', 'quantity', 'reserved', 'syncStatus',
     ])
+  })
+})
+
+
+// ── Holds carry the order line: variant, channel + market, the channel's order number, fulfilment Tag ─────────────
+
+describe('GET /api/stock/reservations — order holds carry the order line (variant, channel, number, fulfilment)', () => {
+  const hold = { fba: '', fbm: '', mcf: '', shopify: '', pool: '' }
+  const BUYER = { customerName: 'Paolo Buyer', customerEmail: 'paolo.buyer@example.com', customerId: 'cust-secret-42',
+    shippingAddress: { street: 'Via Segreta 7', city: 'Milano', postalCode: '20100', country: 'IT' } }
+
+  beforeAll(async () => {
+    await inside(async () => {
+      const db = database.client
+      await db.customer.create({ data: { id: 'cust-secret-42', email: 'paolo.buyer@example.com' } })
+      const parent = (await db.product.create({ data: { sku: 'TEST-SKU-OL-PARENT', name: 'OL jacket', basePrice: '9.00', isParent: true } })).id
+      // The store wins; the stale legacy Taglia key (an axis the store holds) never shows beside it. (JSONB keeps its own key
+      // order — shorter keys first — so the label reads "M · Black", as every reader of this store does.)
+      const child = (await db.product.create({ data: {
+        sku: 'TEST-SKU-OL-BLACK-M', name: 'OL jacket Black M', basePrice: '9.00', parentId: parent,
+        categoryAttributes: { variations: { Color: 'Black', Size: 'M' } }, variantAttributes: { Taglia: 'XS' },
+      } })).id
+      const level = (await db.stockLevel.create({ data: { productId: child, locationId: ids.second, quantity: 20, reserved: 0, available: 20 } })).id
+      const order = (channel: 'AMAZON' | 'EBAY' | 'SHOPIFY', channelOrderId: string, extra: Record<string, unknown> = {}) =>
+        db.order.create({ data: { channel, channelOrderId, totalPrice: '49.90', ...BUYER, ...extra } })
+      const fba = await order('AMAZON', '171-0000001-0000001', { marketplace: 'DE', fulfillmentMethod: 'FBA', ebayMetadata: { buyer: { username: 'secret-ebay-user' } } })
+      const fbm = await order('AMAZON', '171-0000002-0000002', { marketplace: 'IT', fulfillmentMethod: 'FBM' })
+      const mcf = await order('EBAY', '12-34567-89012', { marketplace: 'IT' })
+      await db.mCFShipment.create({ data: { orderId: mcf.id, amazonFulfillmentOrderId: 'TEST-MCF-OL-1', status: 'PROCESSING' } })
+      // A cancelled MCF request on the FBM order leaves the parcel to the business: still FBM.
+      await db.mCFShipment.create({ data: { orderId: fbm.id, amazonFulfillmentOrderId: 'TEST-MCF-OL-2', status: 'CANCELLED' } })
+      const shopify = await order('SHOPIFY', '5550001001', { marketplace: 'GLOBAL',
+        shopifyMetadata: { id: 5550001001, name: '#1001', email: 'paolo.buyer@example.com', customer: { first_name: 'Paolo' } } })
+      const expiresAt = new Date(Date.now() + 86_400_000)
+      const reserve = (orderId: string | null, extra: Record<string, unknown> = {}) =>
+        db.stockReservation.create({ data: { stockLevelId: level, quantity: 1, reason: 'PENDING_ORDER', orderId, expiresAt, ...extra } })
+      hold.fba = (await reserve(fba.id)).id
+      hold.fbm = (await reserve(fbm.id)).id
+      hold.mcf = (await reserve(mcf.id)).id
+      hold.shopify = (await reserve(shopify.id)).id
+      hold.pool = (await reserve(null, { consumerWorkspaceId: 'borrower-ws', consumerOrderRef: 'borrower-order-1' })).id
+    })
+  })
+
+  it('each order hold names its variant and order line; a pool hold has order null; no buyer data in the answer', async () => {
+    const { status, body } = await get('/api/stock/reservations?status=active&limit=200')
+    expect(status).toBe(200)
+    const byId = new Map(body.reservations.map((r: Json) => [r.id, r]))
+    const row = (id: string) => byId.get(id) as Json
+    expect(row(hold.fba)).toMatchObject({ variant: 'M · Black', order: { channel: 'AMAZON', channelLabel: 'Amazon', marketplace: 'DE', number: '171-0000001-0000001', fulfilment: 'FBA' } })
+    expect(row(hold.fbm).order).toEqual({ channel: 'AMAZON', channelLabel: 'Amazon', marketplace: 'IT', number: '171-0000002-0000002', fulfilment: 'FBM' })
+    expect(row(hold.mcf).order).toEqual({ channel: 'EBAY', channelLabel: 'eBay', marketplace: 'IT', number: '12-34567-89012', fulfilment: 'MCF' })
+    expect(row(hold.shopify).order).toEqual({ channel: 'SHOPIFY', channelLabel: 'Shopify', marketplace: 'GLOBAL', number: '#1001', fulfilment: 'Shopify' })
+    expect(row(hold.pool)).toMatchObject({ orderId: null, variant: 'M · Black', order: null })
+    // The older hold (single product, no order) keeps its shape: no variant, no order.
+    expect(row(ids.reservation)).toMatchObject({ variant: null, order: null })
+    const text = JSON.stringify(body)
+    expect(text).not.toMatch(/customerName|customerEmail|customerId|shippingAddress|shopifyMetadata|ebayMetadata/)
+    expect(text).not.toMatch(/Paolo|paolo\.buyer|cust-secret-42|Via Segreta|secret-ebay-user|borrower-order-1|XS/)
+  })
+
+  it('stock-reservations (Claude) passes variant and order through, with no buyer data', async () => {
+    const claude = {
+      kind: 'user' as const, userId: 'u-ol', label: 'OL test', via: 'claude' as const, workspace: business,
+      permissions: { isOwner: false, permissions: new Set<string>(Object.values(FEATURES)) },
+    }
+    const { callTool } = await import('../agents/call-tool.js')
+    const out: Json = (await inside(() => callTool(claude, 'stock-reservations', { limit: 100 }))).visible
+    const shopify = out.data.reservations.find((r: Json) => r.id === hold.shopify)
+    expect(shopify).toMatchObject({ variant: 'M · Black', order: { number: '#1001', fulfilment: 'Shopify', marketplace: 'GLOBAL' } })
+    expect(out.data.reservations.find((r: Json) => r.id === hold.pool).order).toBeNull()
+    expect(JSON.stringify(out)).not.toMatch(/customerName|customerEmail|shippingAddress|Paolo|paolo\.buyer|Via Segreta/)
+  })
+})
+
+
+// ── Holds name their source (a transfer, an FBA send); the product read carries its ABC class ─────────────────────
+
+describe('Holds carry their source (transfer / FBA send) and the product read its ABC class', () => {
+  const hs = { transferProduct: '', fbaProduct: '', transferId: '', transferNumber: '', transferHold: '', plan: '', fbaHold: '', s1: '', s2: '', manualHold: '' }
+  const claude = {
+    kind: 'user' as const, userId: 'u-hs', label: 'HS test', via: 'claude' as const, workspace: business,
+    permissions: { isOwner: false, permissions: new Set<string>(Object.values(FEATURES)) },
+  }
+  const call = async (name: string, args: Record<string, unknown> = {}): Promise<Json> => {
+    const { callTool } = await import('../agents/call-tool.js')
+    return (await inside(() => callTool(claude, name, args))).visible
+  }
+
+  beforeAll(async () => {
+    const levels = await import('../stock-level.service.js')
+    const transfers = await import('./stock-transfer.service.js')
+    await inside(async () => {
+      const db = database.client
+      hs.transferProduct = (await db.product.create({ data: { sku: 'TEST-SKU-HS-TRANSFER', name: 'HS transfer', basePrice: '9.00', abcClass: 'B' } })).id
+      hs.fbaProduct = (await db.product.create({ data: { sku: 'TEST-SKU-HS-FBA', name: 'HS fba', basePrice: '9.00' } })).id
+      for (const productId of [hs.transferProduct, hs.fbaProduct]) {
+        await db.stockLevel.create({ data: { productId, locationId: ids.main, quantity: 10, reserved: 0, available: 10 } })
+      }
+    })
+    // A real transfer, made ready through its service: the service holds the line at the source.
+    const made = await inside(() => transfers.createTransfer({
+      sourceLocationId: ids.main, destinationLocationId: ids.second, lines: [{ productId: hs.transferProduct, quantity: 3 }], actor: 'TEST',
+    }))
+    hs.transferId = made.id
+    await inside(() => transfers.readyTransfer(made.id, { actor: 'TEST' }))
+    await inside(async () => {
+      const db = database.client
+      const transfer = await db.stockTransfer.findUniqueOrThrow({ where: { id: hs.transferId }, select: { number: true } })
+      hs.transferNumber = transfer.number
+      hs.transferHold = (await db.stockReservation.findFirstOrThrow({ where: { reason: 'TRANSFER', releasedAt: null, stockLevel: { productId: hs.transferProduct } }, select: { id: true } })).id
+    })
+    // An FBA send, seeded as send.service.ts leaves it: an FBA_SEND hold, the plan line holding it, and the plan's two shipments.
+    hs.fbaHold = (await inside(() => levels.reserveStock({ productId: hs.fbaProduct, locationId: ids.main, quantity: 4, reason: 'FBA_SEND', kind: 'HARD', actor: 'test' }))).id
+    await inside(async () => {
+      const db = database.client
+      hs.plan = (await db.fbaInboundPlanV2.create({ data: { name: 'TEST HS plan', status: 'ACTIVE', sourceLocationId: ids.main } })).id
+      await db.fbaInboundPlanLine.create({ data: { planRowId: hs.plan, productId: hs.fbaProduct, msku: 'TEST-SKU-HS-FBA', quantity: 4, reservationId: hs.fbaHold } })
+      hs.s1 = (await db.fBAShipment.create({ data: { shipmentId: 'FBA15HSTEST1', destinationFC: 'MXP5', planRowId: hs.plan, status: 'SHIPPED' } })).id
+      hs.s2 = (await db.fBAShipment.create({ data: { shipmentId: 'FBA15HSTEST2', destinationFC: 'BLQ1', planRowId: hs.plan, status: 'WORKING' } })).id
+    })
+    // A person's hold (with a note): no source.
+    hs.manualHold = (await inside(() => levels.reserveStock({ productId: hs.fbaProduct, locationId: ids.main, quantity: 1, reason: 'QUARANTINE', actor: 'test', note: 'dented box' }))).id
+  })
+
+  const transferSource = () => ({ kind: 'transfer', transferId: hs.transferId, number: hs.transferNumber, status: 'READY' })
+  const fbaSource = () => ({
+    kind: 'fbaSend', planId: hs.plan,
+    shipments: [{ id: hs.s1, shipmentId: 'FBA15HSTEST1', status: 'SHIPPED' }, { id: hs.s2, shipmentId: 'FBA15HSTEST2', status: 'WORKING' }],
+  })
+
+  it('GET /api/stock/reservations: a transfer hold names its TR number, an FBA hold its plan and shipments, other holds null', async () => {
+    const { status, body } = await get('/api/stock/reservations?status=active&limit=200')
+    expect(status).toBe(200)
+    const byId = new Map(body.reservations.map((r: Json) => [r.id, r]))
+    const row = (id: string) => byId.get(id) as Json
+    expect(hs.transferNumber).toMatch(/^TR-\d{6}$/)
+    expect(row(hs.transferHold)).toMatchObject({ reason: 'TRANSFER', quantity: 3, source: transferSource() })
+    expect(row(hs.fbaHold)).toMatchObject({ reason: 'FBA_SEND', quantity: 4, source: fbaSource() })
+    expect(row(hs.manualHold)).toMatchObject({ reason: 'QUARANTINE', source: null })
+    expect(row(ids.reservation).source).toBeNull()
+  })
+
+  it('GET /api/stock/product/:id: the holds carry their source and the product its ABC class', async () => {
+    const transfer = await get(`/api/stock/product/${hs.transferProduct}`)
+    expect(transfer.status).toBe(200)
+    expect(transfer.body.product).toMatchObject({ id: hs.transferProduct, abcClass: 'B' })
+    expect(transfer.body.reservations).toEqual([expect.objectContaining({ id: hs.transferHold, source: transferSource() })])
+    const fba = await get(`/api/stock/product/${hs.fbaProduct}`)
+    expect(fba.body.product.abcClass).toBeNull()
+    const byId = new Map(fba.body.reservations.map((r: Json) => [r.id, r]))
+    expect((byId.get(hs.fbaHold) as Json).source).toEqual(fbaSource())
+    expect((byId.get(hs.manualHold) as Json).source).toBeNull()
+  })
+
+  it('Claude: stock-reservations passes source; stock-levels passes abcClass', async () => {
+    const out = await call('stock-reservations', { limit: 100 })
+    const byId = new Map(out.data.reservations.map((r: Json) => [r.id, r]))
+    expect((byId.get(hs.transferHold) as Json).source).toEqual(transferSource())
+    expect((byId.get(hs.fbaHold) as Json).source).toEqual(fbaSource())
+    expect((byId.get(hs.manualHold) as Json).source).toBeNull()
+    expect((await call('stock-levels', { productId: hs.transferProduct })).data).toMatchObject({ sku: 'TEST-SKU-HS-TRANSFER', abcClass: 'B' })
+    expect((await call('stock-levels', { productId: hs.fbaProduct })).data.abcClass).toBeNull()
+  })
+})
+
+// ── Holds paging: newest first, cursor pages with no overlap, total on page 1 ─────────────────────────
+
+describe('GET /api/stock/reservations — cursor paging with total on the first page', () => {
+  const made: string[] = [] // newest first
+  const claude = {
+    kind: 'user' as const, userId: 'u-hp', label: 'HP test', via: 'claude' as const, workspace: business,
+    permissions: { isOwner: false, permissions: new Set<string>(Object.values(FEATURES)) },
+  }
+  const call = async (name: string, args: Record<string, unknown> = {}): Promise<Json> => {
+    const { callTool } = await import('../agents/call-tool.js')
+    return (await inside(() => callTool(claude, name, args))).visible
+  }
+
+  beforeAll(async () => {
+    await inside(async () => {
+      const db = database.client
+      const productId = (await db.product.create({ data: { sku: 'TEST-SKU-HP', name: 'HP product', basePrice: '5.00' } })).id
+      const level = (await db.stockLevel.create({ data: { productId, locationId: ids.second, quantity: 20, reserved: 0, available: 20 } })).id
+      // Five consumed holds; the middle two share one createdAt, so the id breaks the tie.
+      const times = ['2026-01-05T10:00:00Z', '2026-01-04T10:00:00Z', '2026-01-04T10:00:00Z', '2026-01-03T10:00:00Z', '2026-01-02T10:00:00Z']
+      const rows = []
+      for (const at of times) {
+        rows.push(await db.stockReservation.create({ data: {
+          stockLevelId: level, quantity: 1, reason: 'MANUAL_HOLD', createdAt: new Date(at),
+          expiresAt: new Date('2026-02-01T00:00:00Z'), consumedAt: new Date('2026-01-10T00:00:00Z'),
+        } }))
+      }
+      rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      made.push(...rows.map((r) => r.id))
+    })
+  })
+
+  it('pages of 2 walk all five newest first with no overlap; total only on page 1; count = page length', async () => {
+    const one = (await get('/api/stock/reservations?status=consumed&limit=2')).body
+    expect(one).toMatchObject({ count: 2, total: 5, status: 'consumed' })
+    expect(typeof one.nextCursor).toBe('string')
+    const two = (await get(`/api/stock/reservations?status=consumed&limit=2&cursor=${one.nextCursor}`)).body
+    expect(two.count).toBe(2)
+    expect(two).not.toHaveProperty('total')
+    const three = (await get(`/api/stock/reservations?status=consumed&limit=2&cursor=${two.nextCursor}`)).body
+    expect(three).toMatchObject({ count: 1, nextCursor: null })
+    const seen = [...one.reservations, ...two.reservations, ...three.reservations].map((r: Json) => r.id)
+    expect(seen).toEqual(made)
+    expect(new Set(seen).size).toBe(5)
+  })
+
+  it('a bad cursor is a 400, not a 500', async () => {
+    const { status, body } = await get('/api/stock/reservations?status=consumed&cursor=not-a-cursor')
+    expect(status).toBe(400)
+    expect(body.error).toMatch(/cursor/)
+  })
+
+  it('stock-reservations (Claude) takes cursor and returns total and nextCursor', async () => {
+    const one = await call('stock-reservations', { status: 'consumed', limit: 3 })
+    expect(one.data).toMatchObject({ status: 'consumed', count: 3, total: 5 })
+    expect(one.data).not.toHaveProperty('note')
+    const two = await call('stock-reservations', { status: 'consumed', limit: 3, cursor: one.data.nextCursor })
+    expect(two.data).toMatchObject({ count: 2, nextCursor: null })
+    expect(two.data).not.toHaveProperty('total')
+    expect([...one.data.reservations, ...two.data.reservations].map((r: Json) => r.id)).toEqual(made)
+    const bad = await call('stock-reservations', { status: 'consumed', cursor: 'not-a-cursor' })
+    expect(bad.ok).toBe(false)
   })
 })

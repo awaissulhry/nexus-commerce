@@ -9842,6 +9842,13 @@ model Warehouse {
   // Sendcloud sender address mapping — Sendcloud uses sender_address_id
   sendcloudSenderId Int?
 
+  /// Pickup form — the province of this address, ISO 3166-2 (e.g. "IT-RN"). BRT, GLS Italy and Poste Italiane need
+  /// it to book a Sendcloud pickup. Null until someone types it.
+  provinceCode String?
+  /// Pickup form — the phone a carrier calls at this address, E.164 (e.g. "+390541123456"). DHL Express and UPS need
+  /// it to book a Sendcloud pickup.
+  pickupPhone  String?
+
   /// Shared stock plan step 4 — this row is this business's COPY of another business's lent warehouse
   /// address (that business's StockLocation id): the ship-from of orders whose units came from a pool.
   /// An address only, never stock: no StockLocation points at it and stock writes naming it are
@@ -10627,9 +10634,10 @@ model Carrier {
   webhookSecret String?
 
   // CR.13 — operator-tunable preferences as a single JSONB blob so
-  // future toggles land without schema migrations. Documented keys:
-  //   { includeInRateShop, preferCheapest, preferFastest,
-  //     defaultLabelFormat, requireSignature }
+  // future toggles land without schema migrations. Keys the PATCH route
+  // saves: { includeInRateShop, autoTierEnabled, requireSignature }.
+  // Older rows may still hold preferCheapest / preferFastest /
+  // defaultLabelFormat; nothing reads them.
   preferences Json?
 
   createdAt DateTime @default(now())
@@ -10781,6 +10789,10 @@ model PickupSchedule {
   status          String    @default("ACTIVE") // ACTIVE | PAUSED | CANCELLED | COMPLETED
   lastDispatchAt  DateTime?
   lastDispatchErr String?
+  /// Pickup form — Sendcloud's carrier code ("brt", "dhl_express") and contract the pickup was booked with; the
+  /// recurring run books with the same ones. Null on rows made before 2026-12-10 (the run then picks as it did).
+  carrierCode     String?
+  contractId      Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

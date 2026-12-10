@@ -36,6 +36,7 @@ import {
   stockRowPage,
   type StockBand,
 } from '../../stock/stock-read.service.js'
+import { StockQueryError } from '../../stock/stock-as-of.service.js'
 import { findDueForCount, getCadenceConfig } from '../../cycle-count-scheduler.service.js'
 import { listGrants } from '../../stock-pool/pool-grants.service.js'
 import { loadPoolSources } from '../../stock-pool/pool-sources.js'
@@ -100,6 +101,7 @@ const stockLevels: AgentTool = {
     + 'reserved, available), the totals, what is available to promise with open inbound, where its listings take '
     + 'their number (stockSource: own, or a pool another business lends), the active reservations, and per channel '
     + 'listing the quantity listed and the quantity Nexus would send. A parent also lists its variations. '
+    + 'abcClass is the product\'s weekly ABC class (A, B, C or D; null when not classified). '
     + FBA_NOTE,
   async handler(args) {
     const id = String(args.productId ?? '')
@@ -119,6 +121,7 @@ const stockLevels: AgentTool = {
       data: {
         sku: p.sku,
         name: p.name,
+        abcClass: p.abcClass,
         totalStock: p.totalStock,
         lowStockThreshold: p.lowStockThreshold,
         lowStock: p.totalStock <= p.lowStockThreshold,
@@ -391,6 +394,7 @@ const stockReservations: AgentTool = {
   input: z.object({
     status: z.preprocess(lower, z.enum(RESERVATION_STATUSES)).optional().describe('active (default), consumed, released or all'),
     limit: limitArg('reservations'),
+    cursor: cursorArg,
   }),
   requires: [F.inventoryView],
   category: 'fulfillment',
@@ -399,16 +403,27 @@ const stockReservations: AgentTool = {
   description:
     'Stock held for orders and by hand, newest first: quantity, reason (PENDING_ORDER, OPEN_ORDER, MANUAL_HOLD, '
     + 'PROMOTION, CART_HOLD), status (active, expired, consumed, released), the order, the location and product, and '
-    + 'the stock level it holds from. One product\'s active holds are also in stock-levels.',
+    + 'the stock level it holds from. One product\'s active holds are also in stock-levels. '
+    + 'Each hold names its variant; an order hold carries the order line (channel, market, order number, fulfilment FBA, MCF, FBM, Shopify or Own warehouse), else order is null. '
+    + 'source names what a hold is for: a transfer (kind transfer: transferId, number TR-…, status) or an FBA send (kind fbaSend: planId and its shipments), else null. '
+    + 'Returns { status, count, total (first page only: every hold the status matches), nextCursor, reservations }.',
   async handler(args) {
     const status = (args.status as string | undefined) ?? 'active'
     const limit = pageSize(args.limit as number | undefined)
-    const out = await listStockReservations({ status, limit })
+    let out: Awaited<ReturnType<typeof listStockReservations>>
+    try {
+      out = await listStockReservations({ status, limit, cursor: args.cursor as string | undefined })
+    } catch (error) {
+      if (error instanceof StockQueryError) return { ok: false, error: `stock-reservations was called wrongly — cursor: ${error.message}` }
+      throw error
+    }
     return {
       ok: true,
       data: {
         status,
         count: out.count,
+        ...(out.total === undefined ? {} : { total: out.total }),
+        nextCursor: out.nextCursor,
         reservations: out.reservations.map((r) => ({
           id: r.id,
           quantity: r.quantity,
@@ -419,9 +434,11 @@ const stockReservations: AgentTool = {
           expiresAt: iso(r.expiresAt),
           location: locationView(r.location),
           product: r.product ? { productId: r.product.id, sku: r.product.sku, name: r.product.name } : null,
+          variant: r.variant,
+          order: r.order,
+          source: r.source,
           stockLevel: r.stockLevel,
         })),
-        ...(out.count === limit ? { note: `The newest ${limit}; raise limit (max ${MAX_PAGE_SIZE}) or narrow by status for more.` } : {}),
       },
     }
   },

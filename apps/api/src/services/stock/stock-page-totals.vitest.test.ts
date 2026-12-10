@@ -91,6 +91,9 @@ beforeAll(async () => {
     ids.q = await product('T-Q-PARENT', 0, { isParent: true })
     ids.q1 = await product('T-Q1-STOCKED', 40, { parentId: ids.q })
     await level(ids.q1, ids.main, 40)
+    // An inactive Shopify location: its 11 units are left out of the KPI strip's Shopify mirror.
+    ids.shopifyOff = (await db.stockLocation.create({ data: { type: 'SHOPIFY_LOCATION', code: 'T-SHOPIFY-OFF', name: 'T-SHOPIFY-OFF', isActive: false } })).id
+    await level(ids.q1, ids.shopifyOff, 11)
   })
 
   app = Fastify()
@@ -131,6 +134,15 @@ describe('#7 — one meaning per number on the stock page', () => {
       // per product: B, D, P1 out · E critical · C low · A, P2, Q1 in stock
       stockouts: 3, critical: 1, low: 1, healthy: 3, totalSkus: 8,
     })
+  })
+
+  it('GET /api/stock/kpis: the Shopify mirror comes back apart, active locations only, never in own units', async () => {
+    const kpis = await get('/api/stock/kpis')
+    // A 7 + P2 2 at the active T-SHOPIFY; Q1's 11 at the inactive one are left out.
+    expect(kpis.shopifyMirror).toMatchObject({ units: 7 + 2, locations: 1 })
+    expect(typeof kpis.shopifyMirror.asOf).toBe('string')
+    expect(Number.isNaN(Date.parse(kpis.shopifyMirror.asOf))).toBe(false)
+    expect(kpis.totalStockUnits).toBe(53 + 18 + 3 + 40 + 40)
   })
 
   it('GET /api/stock/product/:id: the drawer\'s available and its family totals are own WAREHOUSE', async () => {

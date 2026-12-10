@@ -2,7 +2,7 @@
  * Replenishment plan R4 (PR A4): safety stock counts the days without sales.
  */
 import { describe, expect, it } from 'vitest'
-import { dailyDemandStdDev, safetyStock, zeroFillDailySeries } from './replenishment-math.service.js'
+import { computeRecommendation, dailyDemandStdDev, safetyStock, zeroFillDailySeries } from './replenishment-math.service.js'
 
 const since = new Date('2026-11-01T00:00:00Z')
 
@@ -36,5 +36,38 @@ describe('zeroFillDailySeries', () => {
     const filled = zeroFillDailySeries([], since, 7)
     expect(filled).toEqual([0, 0, 0, 0, 0, 0, 0])
     expect(dailyDemandStdDev(filled)).toBe(0)
+  })
+})
+
+describe('computeRecommendation — Replenishment plan B2', () => {
+  // 2 a day, no spread, 10-day lead time, no cost basis: base order = 30 days = 60.
+  const base = { velocity: 2, demandStdDev: 0, leadTimeDays: 10, unitCostCents: null, moq: 1, casePack: null }
+
+  it('without the new inputs it keeps the old answer (velocity × lead time + safety)', () => {
+    const r = computeRecommendation(base)
+    expect([r.reorderPoint, r.reorderQuantity]).toEqual([20, 60])
+  })
+
+  it('the reorder point uses the demand over the lead time when given (a season inside the lead time)', () => {
+    const r = computeRecommendation({ ...base, leadTimeDemand: 55 })
+    expect(r.reorderPoint).toBe(55)
+  })
+
+  it('stock far below the reorder point → the order covers the gap, then MOQ and case pack', () => {
+    const r = computeRecommendation({ ...base, leadTimeDemand: 200, effectiveStock: 10, casePack: 25 })
+    // shortfall 190 > base 60 → 190 → case pack 25 → 200
+    expect(r.reorderQuantity).toBe(200)
+    expect(r.constraintsApplied).toEqual(expect.arrayContaining(['TOPPED_UP_TO_REORDER_POINT', 'CASE_PACK_ROUNDED_UP']))
+  })
+
+  it('stock near the reorder point → the base order stands', () => {
+    const r = computeRecommendation({ ...base, effectiveStock: 15 })
+    expect(r.reorderQuantity).toBe(60)
+    expect(r.constraintsApplied).not.toContain('TOPPED_UP_TO_REORDER_POINT')
+  })
+
+  it("a rule's reorder point override still wins, and the top-up uses it", () => {
+    const r = computeRecommendation({ ...base, ruleReorderPoint: 100, leadTimeDemand: 20, effectiveStock: 0 })
+    expect([r.reorderPoint, r.reorderQuantity]).toEqual([100, 100])
   })
 })

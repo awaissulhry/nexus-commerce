@@ -137,7 +137,7 @@ describe('08 S9 — the supplier and PO tools', () => {
       ids2.boots = (await db().product.create({ data: { sku: 'TEST-SKU-S9-BOOTS', name: 'Test boots', basePrice: '80.00', costPrice: '30.00' } })).id
       await db().brandSettings.create({ data: { requireApprovalForPo: false, poApprovalThresholdCents: 50_000 } as never })
     })
-  })
+  }, 60_000) // the first load of the agent tool registry is slow (near 10 s on a busy machine)
 
   it('upsert-supplier: a dry run writes nothing; the run creates it; its undo switches it off', async () => {
     const args = { name: 'TEST Supplier Tool', email: 'po@tool.example.test', leadTimeDays: 10, supplierProducts: [{ productId: ids.jacket, costCents: 1000, currencyCode: 'EUR', moq: 2, isPrimary: true }] }

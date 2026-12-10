@@ -12,7 +12,7 @@
 
 import prisma from '../../db.js'
 import { amazonFulfilledRefusal } from './amazon-fulfilled-order.js'
-import { resolveWarehouseForOrder } from '../order-routing.service.js'
+import { recordRoutingDecision, resolveWarehouseForOrder, type RouteOrderResult } from '../order-routing.service.js'
 import { trackingCarrierFrom } from './tracking-carrier.js'
 import {
   OTHER_CARRIER_KEY,
@@ -57,7 +57,14 @@ export interface ShipmentCreateRefusal {
 }
 
 export type ShipmentWarehouseSource = 'EXPLICIT_OVERRIDE' | 'HOLD_WAREHOUSE' | 'SHARED_STOCK' | 'RULE_MATCH' | 'DEFAULT' | string
-export interface ShipmentWarehouseChoice { warehouseId: string | null; source: ShipmentWarehouseSource; ruleName: string | null }
+/** The choice and its evidence (`ruleId`, `scoreSummary` from the engine; null otherwise), written to RoutingDecision. */
+export interface ShipmentWarehouseChoice {
+  warehouseId: string | null
+  source: ShipmentWarehouseSource
+  ruleName: string | null
+  ruleId: string | null
+  scoreSummary: RouteOrderResult['scoreSummary'] | null
+}
 
 type Db = any // the request's prisma or a transaction client (apps/api is not strict)
 
@@ -71,7 +78,7 @@ export async function resolveShipmentWarehouse(
   order: { id: string; channel: string; marketplace: string | null; shippingAddress: unknown },
   explicitWarehouseId?: string | null,
 ): Promise<ShipmentWarehouseChoice> {
-  if (explicitWarehouseId) return { warehouseId: explicitWarehouseId, source: 'EXPLICIT_OVERRIDE', ruleName: null }
+  if (explicitWarehouseId) return { warehouseId: explicitWarehouseId, source: 'EXPLICIT_OVERRIDE', ruleName: null, ruleId: null, scoreSummary: null }
   const holds: Array<{ quantity: number; stockLevel: { location: { warehouseId: string | null } | null } | null }> = await db.stockReservation.findMany({
     where: { orderId: order.id, releasedAt: null, consumedAt: null, stockLevel: { location: { type: 'WAREHOUSE', warehouseId: { not: null } } } },
     select: { quantity: true, stockLevel: { select: { location: { select: { warehouseId: true } } } } },
@@ -84,7 +91,7 @@ export async function resolveShipmentWarehouse(
   }
   let held: string | null = null
   for (const [wh, n] of units) if (held === null || n > units.get(held)!) held = wh
-  if (held) return { warehouseId: held, source: 'HOLD_WAREHOUSE', ruleName: null }
+  if (held) return { warehouseId: held, source: 'HOLD_WAREHOUSE', ruleName: null, ruleId: null, scoreSummary: null }
 
   const address = order.shippingAddress as any
   const routing = await resolveWarehouseForOrder({
@@ -93,9 +100,11 @@ export async function resolveShipmentWarehouse(
     shippingCountry: address?.country ?? address?.CountryCode ?? null,
     orderId: order.id, // shared stock step 4: pool units ship from the lender's address
   })
-  if (routing.warehouseId) return { warehouseId: routing.warehouseId, source: routing.source, ruleName: routing.ruleName }
+  if (routing.warehouseId) {
+    return { warehouseId: routing.warehouseId, source: routing.source, ruleName: routing.ruleName, ruleId: routing.ruleId, scoreSummary: routing.scoreSummary ?? null }
+  }
   const fallback = await db.warehouse.findFirst({ where: { isDefault: true }, select: { id: true } })
-  return { warehouseId: fallback?.id ?? null, source: 'DEFAULT', ruleName: null }
+  return { warehouseId: fallback?.id ?? null, source: 'DEFAULT', ruleName: null, ruleId: null, scoreSummary: null }
 }
 
 /**
@@ -200,6 +209,7 @@ export async function createShipmentForOrder(body: { orderId: string; warehouseI
       made = { ok: false, refusal: SHIPMENT_EXISTS_REFUSAL }
     }
     if (!made.ok) return reply.code(made.refusal.status).send(made.refusal.body)
+    await recordRoutingDecision(order.id, warehouse) // after the commit; never throws
     return made.shipment
   })())
 }
@@ -946,6 +956,8 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
         let holdReason: string | null = null
         if (!body.carrierCode) {
           const { applyShippingRules } = await import('../shipping-rules/applier.js')
+          const { loadRuleWeightAndHazmat } = await import('../shipping-rules/order-facts.js')
+          const facts = await loadRuleWeightAndHazmat(prisma, order.items)
           const dest = (order.shippingAddress as any)?.country
             ?? (order.shippingAddress as any)?.CountryCode
             ?? null
@@ -953,11 +965,11 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
             channel: order.channel,
             marketplace: order.marketplace,
             destinationCountry: typeof dest === 'string' ? dest : null,
-            weightGrams: null, // unknown until pack station
+            weightGrams: facts.weightGrams,
             orderTotalCents: Math.round(Number(order.totalPrice) * 100),
             itemCount: order.items.length,
             isPrime: order.isPrime ?? null,
-            hasHazmat: false,
+            hasHazmat: facts.hasHazmat,
             skus: order.items.map((it) => it.sku),
           })
           if (applied?.actions.preferCarrierCode) {
@@ -991,6 +1003,7 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
           continue
         }
         routingByOrder[oid] = { warehouseId: resolvedWarehouseId, source: routing.source, ruleName: routing.ruleName }
+        await recordRoutingDecision(order.id, routing) // after the commit; never throws
         created++
       } catch (e: any) {
         errors.push({ orderId: oid, reason: e?.message ?? String(e) })

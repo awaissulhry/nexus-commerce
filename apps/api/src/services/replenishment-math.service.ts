@@ -130,6 +130,8 @@ export type ConstraintCode =
   | 'MOQ_APPLIED'
   | 'CASE_PACK_ROUNDED_UP'
   | 'EOQ_BELOW_MOQ'
+  // B2: the order was raised to reach the reorder point again.
+  | 'TOPPED_UP_TO_REORDER_POINT'
 
 export function applyMoqAndCasePack(args: {
   recommendedQty: number
@@ -279,6 +281,19 @@ export interface ComputeRecommendationInput {
   /** Operator overrides from ReplenishmentRule */
   ruleReorderPoint?: number | null
   ruleReorderQuantity?: number | null
+  /**
+   * Replenishment plan B2: demand expected over the lead time (the forecast
+   * summed over the next leadTimeDays). When given, the reorder point is
+   * this + safety stock instead of velocity × lead time + safety stock, so a
+   * season that starts inside the lead time raises the reorder point.
+   */
+  leadTimeDemand?: number | null
+  /**
+   * Replenishment plan B2: on hand + incoming. When given, the order is at
+   * least what brings stock back up to the reorder point (before MOQ and
+   * case pack), so a product far below its reorder point is not under-ordered.
+   */
+  effectiveStock?: number | null
 }
 
 /**
@@ -326,11 +341,13 @@ export function computeRecommendation(input: ComputeRecommendationInput): Comput
     servicePercent,
   })
 
-  const computedRop = reorderPoint({
-    velocity: input.velocity,
-    leadTimeDays: input.leadTimeDays,
-    safetyStock: safety,
-  })
+  const computedRop = input.leadTimeDemand != null && Number.isFinite(input.leadTimeDemand)
+    ? Math.ceil(Math.max(0, input.leadTimeDemand) + Math.max(0, safety))
+    : reorderPoint({
+        velocity: input.velocity,
+        leadTimeDays: input.leadTimeDays,
+        safetyStock: safety,
+      })
   const finalRop = input.ruleReorderPoint ?? computedRop
 
   // EOQ — only meaningful with cost basis; otherwise fall back to
@@ -352,9 +369,16 @@ export function computeRecommendation(input: ComputeRecommendationInput): Comput
   })
   const fallbackQty = Math.max(1, Math.ceil(input.velocity * 30))
   const baseQty = input.ruleReorderQuantity ?? (eoqValue > 0 ? eoqValue : fallbackQty)
+  // B2 — top up the shortfall: never order less than what brings stock back
+  // to the reorder point.
+  const shortfall = input.effectiveStock != null && Number.isFinite(input.effectiveStock)
+    ? Math.ceil(finalRop - input.effectiveStock)
+    : 0
+  const toppedUp = shortfall > baseQty
+  const orderQty = toppedUp ? shortfall : baseQty
 
   const moqResult = applyMoqAndCasePack({
-    recommendedQty: baseQty,
+    recommendedQty: orderQty,
     moq: input.moq,
     casePack: input.casePack,
   })
@@ -363,6 +387,7 @@ export function computeRecommendation(input: ComputeRecommendationInput): Comput
   // explain why we're ordering "more than the optimum" (because the
   // supplier won't accept less).
   const constraints = [...moqResult.constraintsApplied]
+  if (toppedUp) constraints.push('TOPPED_UP_TO_REORDER_POINT')
   if (eoqValue > 0 && eoqValue < input.moq && !constraints.includes('EOQ_BELOW_MOQ')) {
     constraints.push('EOQ_BELOW_MOQ')
   }

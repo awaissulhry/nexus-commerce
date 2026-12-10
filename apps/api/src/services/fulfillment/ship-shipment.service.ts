@@ -25,6 +25,7 @@
  * set-once write changed it also writes `order.shipped` to the outbox (Outbound T7: once per order).
  */
 import prisma from '../../db.js'
+import { recordRoutingDecision } from '../order-routing.service.js'
 import { logger } from '../../utils/logger.js'
 import { afterOrderHoldsCommit, nothingAfter, owedToOrder, takeShippedUnitsInTx, type OrderHoldsAfterCommit } from '../stock-level.service.js'
 import { canTransition, moveShipment, shipmentStateRefusal, type ShipmentStateRefusal } from './shipment-state.js'
@@ -225,7 +226,8 @@ export async function createAndShipOrder(orderId: string, source: ShipSource): P
   const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true, channel: true, marketplace: true, shippingAddress: true } })
   if (!order) return { outcome: 'refused', status: 404, refusal: { error: 'Order not found', code: 'ORDER_NOT_FOUND' } }
   // Resolved before the transaction, as bulk-create does (the routing engine reads through the request's client).
-  const { warehouseId } = await resolveShipmentWarehouse(prisma as never, order, null)
+  const choice = await resolveShipmentWarehouse(prisma as never, order, null)
+  const warehouseId = choice.warehouseId
   let input: ShipInput | null = null
   const done = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR NO KEY UPDATE`
@@ -235,6 +237,7 @@ export async function createAndShipOrder(orderId: string, source: ShipSource): P
     return shipShipmentInTx(tx, input)
   }, TX_OPTIONS)
   if (!input) return done.result
+  await recordRoutingDecision(orderId, choice) // the shipment was created and committed; never throws
   const out = await finishShip(input, done)
   return { ...out, shipmentId: (input as ShipInput).id }
 }

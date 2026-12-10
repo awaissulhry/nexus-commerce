@@ -1,7 +1,7 @@
 /**
  * Cycle count service. Powers structured physical-inventory count
  * sessions with per-item variance reconciliation. Variances apply
- * via the existing applyStockMovement primitive (reason=
+ * via the one stock writer, applyStockMovementInTx (reason=
  * INVENTORY_COUNT, referenceType=CycleCount) so the StockMovement
  * audit trail explains every count-driven adjustment.
  *
@@ -15,16 +15,17 @@
  *   complete() → COMPLETED (only when every item is RECONCILED or IGNORED)
  *   cancel() at any non-terminal state → CANCELLED
  *
- * Snapshot vs. live: counts are computed against expectedQuantity
- * snapshotted at start time, NOT against current StockLevel. This
- * means concurrent stock writes during the count don't invalidate
- * the operator's variance — they're cleanly recorded as separate
- * StockMovement rows.
+ * Snapshot vs. live (Stock breach #13): expectedQuantity is the snapshot
+ * taken when the count was created, kept for the report. Reconciling moves
+ * the shelf by counted − LIVE on hand, read under the product stock lock:
+ * the counted number is the truth at apply time, and every movement between
+ * snapshot and apply stays in the ledger exactly once (see reconcileItem).
  */
 
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
-import { applyStockMovement } from './stock-movement.service.js'
+import { afterStockMovementCommit, applyStockMovementInTx } from './stock-movement.service.js'
+import { lockProductStock } from './stock-lock.js'
 
 export interface CreateCycleCountInput {
   locationId: string
@@ -156,6 +157,35 @@ export async function recordCount(args: {
   })
 }
 
+/**
+ * Stock breach #13 — a reconcile that is not COUNTED any more (a second click, a second tab, a retry, Claude's
+ * reconcile racing a person's). The route answers 409; nothing moved.
+ */
+export class CycleCountConflictError extends Error {
+  readonly statusCode = 409
+  readonly code = 'CYCLE_COUNT_CONFLICT'
+  constructor(message: string) {
+    super(message)
+    this.name = 'CycleCountConflictError'
+  }
+}
+
+/**
+ * Apply one counted item: the shelf becomes what was counted.
+ *
+ * Stock breach #13 — the rule: **the counted number is the truth at the moment the count is applied.** The item is
+ * moved by counted − LIVE on hand, read under the product's stock lock (the lock every stock writer takes first), not
+ * by counted − the snapshot taken when the count was created. With the snapshot, a sale between the snapshot and the
+ * apply was booked twice (once by the sale, once again inside the variance) and a receive was undone. With the live
+ * number every movement between snapshot and apply stays in the ledger exactly once, and the count's movement is only
+ * the difference still left. The snapshot (`expectedQuantity`) stays on the item for the report; it never decides
+ * how many units move.
+ *
+ * Exactly once: the item is claimed COUNTED → RECONCILED by a compare-and-swap inside the same transaction as the
+ * movement. A second apply of the same item (at once or later) finds it no longer COUNTED and is refused with
+ * CycleCountConflictError (409), so two reconciles can never both book. A refusal from the writer (an FBA or Shopify
+ * location) rolls the claim back: the item stays COUNTED.
+ */
 export async function reconcileItem(args: {
   itemId: string
   reconciledByUserId?: string
@@ -168,7 +198,7 @@ export async function reconcileItem(args: {
   })
   if (!item) throw new Error(`Cycle count item not found: ${args.itemId}`)
   if (item.status !== 'COUNTED') {
-    throw new Error(
+    throw new CycleCountConflictError(
       `Can only reconcile COUNTED items (got ${item.status})`,
     )
   }
@@ -178,43 +208,54 @@ export async function reconcileItem(args: {
   if (item.cycleCount.status !== 'IN_PROGRESS') {
     throw new Error('Cycle count is not IN_PROGRESS.')
   }
+  const counted = item.countedQuantity
+  const locationId = item.cycleCount.locationId
 
-  const change = item.countedQuantity - item.expectedQuantity
-  let movementId: string | null = null
+  const done = await prisma.$transaction(async (tx) => {
+    // The claim first: under concurrency the second transaction waits on this row and then matches nothing.
+    const claimed = await tx.cycleCountItem.updateMany({
+      where: { id: item.id, status: 'COUNTED', countedQuantity: counted },
+      data: {
+        status: 'RECONCILED',
+        reconciledAt: new Date(),
+        reconciledByUserId: args.reconciledByUserId ?? null,
+      },
+    })
+    if (claimed.count !== 1) {
+      throw new CycleCountConflictError('Can only reconcile COUNTED items (this one was already reconciled, ignored or recounted)')
+    }
 
-  if (change !== 0) {
-    // Apply via existing primitive — gets us audit row + cascade to
-    // ChannelListing for free. The post-commit BullMQ enqueue runs
-    // (TECH_DEBT #54 root-cause fix is in lib/queue.ts); cron drains
-    // within 60s either way.
-    const movement = await applyStockMovement({
+    // The live number, under the same lock the writer takes (it takes it again; the lock is re-entrant per transaction).
+    await lockProductStock(tx, [item.productId])
+    const level = await tx.stockLevel.findFirst({
+      where: { locationId, productId: item.productId, variationId: item.variationId ?? null },
+      select: { quantity: true },
+    })
+    const live = level?.quantity ?? 0
+    const change = counted - live
+    if (change === 0) {
+      logger.debug('Cycle count item: counted equals on hand, no StockMovement', { itemId: item.id, productId: item.productId })
+      return { result: null, movementId: null as string | null }
+    }
+    const result = await applyStockMovementInTx(tx, {
       productId: item.productId,
       variationId: item.variationId ?? undefined,
-      locationId: item.cycleCount.locationId,
+      locationId,
       change,
       reason: 'INVENTORY_COUNT',
       referenceType: 'CycleCount',
       referenceId: item.cycleCount.id,
       actor: args.reconciledByUserId ?? 'cycle-count',
-      notes: `Cycle count variance: expected=${item.expectedQuantity} counted=${item.countedQuantity}`,
+      notes: `Cycle count: counted=${counted} on hand=${live} (snapshot at count start=${item.expectedQuantity})`,
     })
-    movementId = movement?.id ?? null
-  } else {
-    logger.debug('Cycle count item: zero variance, no StockMovement', {
-      itemId: args.itemId,
-      productId: item.productId,
-    })
-  }
-
-  return prisma.cycleCountItem.update({
-    where: { id: args.itemId },
-    data: {
-      status: 'RECONCILED',
-      reconciledAt: new Date(),
-      reconciledByUserId: args.reconciledByUserId ?? null,
-      reconciledMovementId: movementId,
-    },
+    await tx.cycleCountItem.update({ where: { id: item.id }, data: { reconciledMovementId: result.movement.id } })
+    return { result, movementId: result.movement.id as string }
   })
+
+  if (done.result) {
+    await afterStockMovementCommit({ productId: item.productId, reason: 'INVENTORY_COUNT' }, done.result)
+  }
+  return prisma.cycleCountItem.findUniqueOrThrow({ where: { id: item.id } })
 }
 
 export async function ignoreItem(args: {

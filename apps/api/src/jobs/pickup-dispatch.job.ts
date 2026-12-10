@@ -32,6 +32,7 @@ import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import * as sendcloud from '../services/sendcloud/index.js'
+import { pickupCarrierCode } from '../services/fulfillment/pickup.service.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -107,10 +108,11 @@ export async function runPickupDispatchSweep(): Promise<{
 
       // Find sender ID for the warehouse, falling back to integration default.
       let senderAddressId: number | null = null
+      let wh: { sendcloudSenderId: number | null; provinceCode: string | null; pickupPhone: string | null } | null = null
       if (row.warehouseId) {
-        const wh = await prisma.warehouse.findUnique({
+        wh = await prisma.warehouse.findUnique({
           where: { id: row.warehouseId },
-          select: { sendcloudSenderId: true },
+          select: { sendcloudSenderId: true, provinceCode: true, pickupPhone: true },
         })
         senderAddressId = wh?.sendcloudSenderId ?? null
       }
@@ -122,10 +124,18 @@ export async function runPickupDispatchSweep(): Promise<{
         throw new Error('No Sendcloud sender address available')
       }
 
+      // The carrier and contract the row was booked with (pickup form); a row from before keeps the old choice.
+      const carrierCode = row.carrierCode ?? await pickupCarrierCode(row.carrierId)
       const result = await sendcloud.requestPickup(creds, {
         senderAddressId,
         pickupDate: todayDate,
         notes: row.notes ?? undefined,
+        ...(carrierCode ? { carrierCode } : {}),
+        ...(row.contractId ? { contractId: row.contractId } : {}),
+        ...(wh?.provinceCode ? { stateProvinceCode: wh.provinceCode } : {}),
+        ...(wh?.pickupPhone ? { phone: wh.pickupPhone } : {}),
+        ...(row.windowStart ? { windowStart: row.windowStart } : {}),
+        ...(row.windowEnd ? { windowEnd: row.windowEnd } : {}),
       })
 
       if (result.ok === true) {

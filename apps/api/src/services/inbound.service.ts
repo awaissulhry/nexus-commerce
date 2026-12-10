@@ -962,9 +962,36 @@ export async function recordDiscrepancy(args: {
   })
 }
 
+export type DiscrepancyStatus = 'REPORTED' | 'ACKNOWLEDGED' | 'RESOLVED' | 'DISPUTED' | 'WAIVED'
+
+/** A problem's status moved since the screen read it: nothing was written. `current` is what it is now. */
+export class DiscrepancyStatusChangedError extends Error {
+  readonly code = 'STATUS_CHANGED'
+  constructor(readonly discrepancyId: string, readonly current: string) {
+    super(`This problem changed to ${current} since you opened it. Reload to see the change.`)
+    this.name = 'DiscrepancyStatusChangedError'
+  }
+}
+
+function discrepancyStatusData(status: DiscrepancyStatus, resolutionNotes: string | undefined, now: Date): Prisma.InboundDiscrepancyUpdateManyMutationInput {
+  const data: Prisma.InboundDiscrepancyUpdateManyMutationInput = { status }
+  if (status === 'ACKNOWLEDGED') data.acknowledgedAt = now
+  if (status === 'RESOLVED' || status === 'DISPUTED' || status === 'WAIVED') {
+    data.resolvedAt = now
+    if (resolutionNotes) data.resolutionNotes = resolutionNotes
+  }
+  return data
+}
+
+/**
+ * Change one problem's status. With `fromStatus` the write is conditional (only while the problem still has the status
+ * the screen showed), so two people can never overwrite each other: the second gets DiscrepancyStatusChangedError.
+ * Without `fromStatus` it writes as before (old callers).
+ */
 export async function updateDiscrepancyStatus(args: {
   discrepancyId: string
-  status: 'REPORTED' | 'ACKNOWLEDGED' | 'RESOLVED' | 'DISPUTED' | 'WAIVED'
+  status: DiscrepancyStatus
+  fromStatus?: string
   resolutionNotes?: string
   actor?: string
 }) {
@@ -974,22 +1001,58 @@ export async function updateDiscrepancyStatus(args: {
   })
   if (!d) throw new NotFoundError('InboundDiscrepancy', args.discrepancyId)
 
-  const now = new Date()
-  const data: Prisma.InboundDiscrepancyUpdateInput = { status: args.status }
-  if (args.status === 'ACKNOWLEDGED' && !d.status) data.acknowledgedAt = now
-  if (args.status === 'ACKNOWLEDGED') data.acknowledgedAt = now
-  if (args.status === 'RESOLVED' || args.status === 'DISPUTED' || args.status === 'WAIVED') {
-    data.resolvedAt = now
-    if (args.resolutionNotes) data.resolutionNotes = args.resolutionNotes
-  }
-
-  const updated = await prisma.inboundDiscrepancy.update({
-    where: { id: args.discrepancyId },
+  const data = discrepancyStatusData(args.status, args.resolutionNotes, new Date())
+  const written = await prisma.inboundDiscrepancy.updateMany({
+    where: { id: args.discrepancyId, ...(args.fromStatus ? { status: args.fromStatus } : {}) },
     data,
   })
+  if (written.count === 0) {
+    const now = await prisma.inboundDiscrepancy.findUnique({ where: { id: args.discrepancyId }, select: { status: true } })
+    if (!now) throw new NotFoundError('InboundDiscrepancy', args.discrepancyId)
+    throw new DiscrepancyStatusChangedError(args.discrepancyId, now.status)
+  }
 
   await maybeAutoTransition(d.inboundShipmentId)
-  return updated
+  return prisma.inboundDiscrepancy.findUniqueOrThrow({ where: { id: args.discrepancyId } })
+}
+
+/**
+ * N8 — change the status of many problems at once. Each row carries the status the screen showed; a row that moved since
+ * is skipped with its current status (nothing written for it). A row already at the target counts as changed, so a
+ * repeated click does no harm. Each touched shipment is checked once for its auto move to Reconciled.
+ */
+export async function bulkUpdateDiscrepancyStatus(args: {
+  status: DiscrepancyStatus
+  resolutionNotes?: string
+  rows: Array<{ id: string; fromStatus: string }>
+}): Promise<{ changed: string[]; skipped: Array<{ id: string; current: string | null }> }> {
+  const now = new Date()
+  const data = discrepancyStatusData(args.status, args.resolutionNotes, now)
+  const ids = Array.from(new Set(args.rows.map((r) => r.id)))
+  const before = await prisma.inboundDiscrepancy.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, inboundShipmentId: true } })
+  const byId = new Map(before.map((d) => [d.id, d]))
+  const changed: string[] = []
+  const skipped: Array<{ id: string; current: string | null }> = []
+  const shipments = new Set<string>()
+  const seen = new Set<string>()
+  for (const row of args.rows) {
+    if (seen.has(row.id)) continue
+    seen.add(row.id)
+    const d = byId.get(row.id)
+    if (!d) { skipped.push({ id: row.id, current: null }); continue }
+    if (d.status === args.status) { changed.push(row.id); continue }
+    const written = await prisma.inboundDiscrepancy.updateMany({ where: { id: row.id, status: row.fromStatus }, data })
+    if (written.count === 1) {
+      changed.push(row.id)
+      shipments.add(d.inboundShipmentId)
+    } else {
+      const current = await prisma.inboundDiscrepancy.findUnique({ where: { id: row.id }, select: { status: true } })
+      if (current?.status === args.status) changed.push(row.id)
+      else skipped.push({ id: row.id, current: current?.status ?? null })
+    }
+  }
+  for (const shipmentId of shipments) await maybeAutoTransition(shipmentId)
+  return { changed, skipped }
 }
 
 // ─── Attachments ────────────────────────────────────────────────────

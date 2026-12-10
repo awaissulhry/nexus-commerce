@@ -22,11 +22,15 @@ interface Analytics {
   byCarrier: Array<{
     carrierCode: string
     count: number
+    // Shipments of this carrier that carry a known cost; avgCostCents is over these only (null when 0).
+    costCount: number
     totalCostCents: number
     avgCostCents: number | null
     lateCount: number
     lateRate: number | null
   }>
+  // How many shipped shipments carry a cost; the totals above count only those.
+  cost?: { coverage: { withCost: number; total: number }; estimated: boolean }
   byChannel: Record<string, number>
   byChannelSLA?: Array<{
     channel: string
@@ -206,7 +210,15 @@ export default function AnalyticsClient() {
               tone="bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
               label={t('analytics.kpi.avgCost')}
               value={formatEur(data.totals.avgCostCents)}
-              hint={t('analytics.kpi.totalCostHint', { total: formatEur(data.totals.totalCostCents) })}
+              hint={
+                data.cost
+                  ? t('analytics.kpi.costCoverageHint', {
+                      total: formatEur(data.totals.totalCostCents),
+                      withCost: data.cost.coverage.withCost,
+                      shipments: data.cost.coverage.total,
+                    })
+                  : t('analytics.kpi.totalCostHint', { total: formatEur(data.totals.totalCostCents) })
+              }
             />
           </div>
 
@@ -294,7 +306,7 @@ export default function AnalyticsClient() {
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums text-base text-slate-700 dark:text-slate-300">{c.count}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-base text-slate-700 dark:text-slate-300">
-                        {formatEur(c.avgCostCents)}
+                        {c.costCount === 0 ? t('analytics.col.noCost') : formatEur(c.avgCostCents)}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums text-base">
                         {c.lateRate != null && c.lateRate > 0.04 ? (
