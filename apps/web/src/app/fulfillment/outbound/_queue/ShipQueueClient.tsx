@@ -21,7 +21,7 @@
  * in a toast. The order still opens in the legacy drawer (`?drawer=`) until U3 brings the order modal.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, BellOff, BellRing, Download, PackageCheck, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
+import { AlertTriangle, BellOff, BellRing, Download, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Menu, MetricStrip, Modal, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
@@ -50,6 +50,7 @@ import {
   shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
   type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
+import { PartShipButton } from './PartShipButton'
 import s from './queue.module.css'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -428,9 +429,7 @@ function ShipQueue() {
         </Button>
       )}
       {actions.partShip && (
-        <Button size="sm" onClick={() => void shipWhatWeHave(ids)} heldReason={held ?? (selected.some((r) => r.stockState === 'SHORT') ? undefined : 'No ticked order is short of stock')}>
-          <PackageCheck size={13} aria-hidden /> <SelectionLabel>Ship what we have</SelectionLabel>
-        </Button>
+        <PartShipButton onClick={() => void shipWhatWeHave(ids)} heldReason={held ?? (selected.some((r) => r.stockState === 'SHORT') ? undefined : 'No ticked order is short of stock')} />
       )}
       {actions.release ? (
         <Button size="sm" onClick={() => void runVerb('release', ids)} heldReason={held}>

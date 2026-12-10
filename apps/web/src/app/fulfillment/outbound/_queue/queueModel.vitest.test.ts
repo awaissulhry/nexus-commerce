@@ -61,17 +61,18 @@ describe('verbs per tab', () => {
     expect(tabActions('snoozed')).toEqual({ create: true, release: false, snooze: false, wake: true, partShip: false })
   })
 
-  it('"Ship what we have" confirm names each short line: need, have, what ships now and what stays; Etsy is told it hears the tracking once', () => {
+  it('"Ship what we have" confirm leads with the totals, then names each short line: need, have, what ships now and what stays; Etsy is told it hears the tracking once', () => {
     const short = order({
-      stockState: 'SHORT', shortUnits: 3,
+      stockState: 'SHORT', shortUnits: 3, totalQuantity: 5,
       shortLines: [
         { sku: 'GALE-M', productId: 'p1', need: 2, have: 1, reason: 'SHORT' },
         { sku: 'NOLINK', productId: null, need: 2, have: 0, reason: 'UNLINKED' },
       ],
     })
-    const c = partShipConfirm([short, order({ id: 'o2', channelOrderId: 'R-9', channel: 'ETSY', stockState: 'SHORT', shortLines: [{ sku: 'X', productId: 'p9', need: 1, have: 0, reason: 'SHORT' }] })])
+    const c = partShipConfirm([short, order({ id: 'o2', channelOrderId: 'R-9', channel: 'ETSY', stockState: 'SHORT', totalQuantity: 1, shortLines: [{ sku: 'X', productId: 'p9', need: 1, have: 0, reason: 'SHORT' }] })])
     expect(c.title).toBe('Ship what we have for 2 orders?')
     expect(c.consequences).toEqual([
+      'Ships now: 2 items · Stays on the order: 4 items',
       '402-1 · GALE-M: need 2, have 1 — 1 ship now, 1 stay on the order',
       '402-1 · NOLINK: no product linked — all 2 stay on the order',
       'R-9 · X: need 1, have 0 — 0 ship now, 1 stay on the order',
@@ -79,6 +80,9 @@ describe('verbs per tab', () => {
     expect(c.sideEffects.join(' ')).toContain('Waiting for stock')
     expect(c.sideEffects).toContain('Etsy hears the tracking once, with the last parcel.')
     expect(partShipConfirm([short]).title).toBe('Ship what we have for 402-1?')
+    // One unit each way reads in the singular; an order not short adds nothing.
+    const one = order({ stockState: 'SHORT', totalQuantity: 2, shortLines: [{ sku: 'GALE-M', productId: 'p1', need: 2, have: 1, reason: 'SHORT' }] })
+    expect(partShipConfirm([one, order({ id: 'o3' })]).consequences[0]).toBe('Ships now: 1 item · Stays on the order: 1 item')
     expect(partShipResultWords(2, 2, null).tone).toBe('success')
     expect(partShipResultWords(1, 2, 'Nothing in stock.')).toEqual({ tone: 'warning', words: '1 of 2 part shipments created. Nothing in stock.' })
     expect(partShipResultWords(0, 1, 'Nothing in stock.')).toEqual({ tone: 'danger', words: 'Nothing in stock.' })

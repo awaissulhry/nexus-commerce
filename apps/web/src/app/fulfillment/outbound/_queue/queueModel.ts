@@ -227,20 +227,34 @@ export function tabActions(tab: ShipQueueTab): TabActions {
 
 // ── Ship what we have (part shipments) ───────────────────────────────────────────────────────────────────────────────
 
+/** The units of one short line that ship now (none when no product is linked). */
+function shipsNowOf(l: QueueOrder['shortLines'][number]): number {
+  return l.reason === 'UNLINKED' ? 0 : Math.max(0, Math.min(l.need, l.have))
+}
+
 /** The units one short line ships now and leaves on the order. */
 function shortLineWords(order: string, l: QueueOrder['shortLines'][number]): string {
   if (l.reason === 'UNLINKED') return `${order} · ${l.sku}: no product linked — all ${l.need} stay on the order`
-  const now = Math.max(0, Math.min(l.need, l.have))
+  const now = shipsNowOf(l)
   return `${order} · ${l.sku}: need ${l.need}, have ${l.have} — ${now} ship now, ${l.need - now} stay on the order`
 }
 
+const items = (n: number) => `${n} item${n === 1 ? '' : 's'}`
+
 /**
- * The confirm of "Ship what we have": each short line of each ticked order (need, have, what ships now, what stays).
+ * The confirm of "Ship what we have": first the totals ("Ships now: N items · Stays on the order: M items"), then each
+ * short line of each ticked order (need, have, what ships now, what stays).
  * Orders with nothing in stock are named apart: they get nothing now.
  */
 export function partShipConfirm(rows: readonly QueueOrder[]): { title: string; confirmLabel: string; consequences: string[]; sideEffects: string[] } {
   const short = rows.filter((r) => r.stockState === 'SHORT')
-  const consequences = short.flatMap((r) => r.shortLines.map((l) => shortLineWords(r.channelOrderId, l)))
+  // The totals first: every unit of the ticked short orders either ships now or stays (lines in stock ship whole).
+  const stays = short.reduce((sum, r) => sum + r.shortLines.reduce((s, l) => s + l.need - shipsNowOf(l), 0), 0)
+  const shipsNow = short.reduce((sum, r) => sum + r.totalQuantity, 0) - stays
+  const consequences = [
+    `Ships now: ${items(Math.max(0, shipsNow))} · Stays on the order: ${items(stays)}`,
+    ...short.flatMap((r) => r.shortLines.map((l) => shortLineWords(r.channelOrderId, l))),
+  ]
   const sideEffects = [
     'The units in stock go into a shipment now (Shipments › Label to buy). The rest stays on the order in a held parcel (On hold: Waiting for stock); release it when the stock lands.',
     'Each parcel tells the channel only its own lines.',
