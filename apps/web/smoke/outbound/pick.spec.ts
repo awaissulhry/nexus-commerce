@@ -401,6 +401,7 @@ test.describe('Pick lists @outbound', () => {
       await expect(dialog.getByText(/^IT-MAIN · Pick by order · 3 shipments/)).toBeVisible()
       await expect(dialog.getByText(/^2 of 2$/)).toBeVisible()
       await dialog.focus()
+      await expect(page.getByRole('group', { name: 'Move between open batches' })).toBeVisible()
       await page.keyboard.press('k')
       await expect(page.getByRole('dialog', { name: /^Batch B-\d{6}-\d{2}$/ })).toBeVisible()
       await expect(page.getByText(/^1 of 2$/)).toBeVisible()

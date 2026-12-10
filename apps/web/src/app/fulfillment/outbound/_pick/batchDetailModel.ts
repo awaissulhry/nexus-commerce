@@ -237,6 +237,9 @@ export function staleWords(status: string | null): string {
 /** The list J / K walk (board: "Move between open batches"): the open + picking batches, newest first. */
 export const OPEN_BATCHES_QUERY = 'status=OPEN,PICKING&limit=200'
 
+/** The Prev / Next group's name (the DS default adds an "s": "batchs"). */
+export const BATCH_NAV_LABELS = { moveBetween: () => 'Move between open batches' }
+
 // ── Batches by order shape (O13b) ────────────────────────────────────────────────────────────────────────────────
 
 export type ShapeId = 'single' | 'multi'

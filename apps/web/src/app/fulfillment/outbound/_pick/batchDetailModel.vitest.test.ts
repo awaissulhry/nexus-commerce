@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BATCH_EDIT_PERMISSION, BUY_LABELS_LATER, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
+  BATCH_EDIT_PERMISSION, BATCH_NAV_LABELS, BUY_LABELS_LATER, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
   cancelWords, cancelledWords, doneWords, isLiveBatch, keepShapes, markBatchLabel, orderCardWords, parseBatchParam,
   pickedResult, pileLines, pileTickWords, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
   viewOfMode, withBatch, writeOutcome,
@@ -47,6 +47,10 @@ describe('the address', () => {
 })
 
 describe('the batch view', () => {
+  it('names the J / K group as the board does, not the DS default plural ("batchs")', () => {
+    expect(BATCH_NAV_LABELS.moveBetween()).toBe('Move between open batches')
+  })
+
   it('the Pile is the To pick walk over its shipments: units summed per bin · SKU, bin order, no bin last', () => {
     const lines = pileLines(answer)
     expect(lines.map((l) => [l.bin, l.sku, l.quantity])).toEqual([['A-03-1', 'JKT-BLK-M', 1], ['B-01-4', 'GLV-RED-S', 3], [null, 'BOOT-43', 1]])

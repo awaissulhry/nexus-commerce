@@ -39,7 +39,7 @@ import { CountConfirm } from '../_ui/CountConfirm'
 import { OrderTags } from '../_ui/OrderTags'
 import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, removeFromBatch, type BatchPatch } from './batchApi'
 import {
-  BATCH_EDIT_PERMISSION, OPEN_BATCHES_QUERY, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
+  BATCH_EDIT_PERMISSION, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
   isPickable, markBatchLabel, orderCardWords, pickedResult, pileLines, pileTickWords, staleWords, viewOfMode, writeOutcome,
   type BatchDetailAnswer, type BatchView, type PickedAnswerBody, type PickedResult, type WriteOutcome,
 } from './batchDetailModel'
@@ -362,6 +362,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
           { id: 'order', label: 'Per order', count: answer ? answer.orders.length : null },
         ]}
         tabsLabel="Batch views"
+        labels={BATCH_NAV_LABELS}
         activeTab={shown}
         onTabChange={chooseView}
         loading={!answer && !readError}

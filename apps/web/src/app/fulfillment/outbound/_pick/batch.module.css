@@ -191,5 +191,6 @@
 
 .footNote {
   flex: 1;
+  font-size: var(--nds-font-size-sm);
   color: var(--nds-text-muted);
 }
