@@ -1,3 +1,5 @@
+'use client'
+
 /**
  * Outbound › Pick lists — the ONE place the web names `/api/fulfillment/pick-batches`. Reads (the list, the Batches tab's
  * count, one batch) are plain paths; the keyed writes (create, Mark picked, take out, cancel) go through sendCommand with
@@ -9,13 +11,18 @@
  * sent: the API refuses a key with a different body (422), and the body holds the batch's version, which a re-read moves
  * on. So pressing again resends the very same request, and the API answers it once.
  *
- * PATCH (picker, mode, Start picking) is not keyed by the API: it carries the version it read, and a second press after
+ * The picker read (`GET …/pickers`) answers the active members of the business by name; `usePickerRead` holds it for
+ * New batch and the batch's own view (reading · ready · failed, with Try again and the short list).
+ *
+ * PATCH (picker, mode, notes, Start picking) is not keyed by the API: it carries the version it read, and a second press after
  * a lost answer is refused as stale (409), never applied twice.
  */
+import { useCallback, useEffect, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { sendCommand, type CommandKey, type CommandResponse } from '@/lib/command-key'
 import type { PickBatchMode } from '@nexus/shared/pick-batch'
 import type { CreateAnswerBody, CreateBatchBody } from './batchModel'
+import { pickerReadOutcome, type PickerRead } from './batchDetailModel'
 
 const BATCHES = '/api/fulfillment/pick-batches'
 
@@ -27,6 +34,41 @@ export function batchListPath(query: string): string {
 /** One batch, its pile and its shipments order by order (`GET …/:id`), without the backend's origin. */
 export function batchPath(id: string): string {
   return `${BATCHES}/${encodeURIComponent(id)}`
+}
+
+/** The people a batch can be given to (`GET …/pickers`), without the backend's origin. */
+export const PICKERS_PATH = `${BATCHES}/pickers`
+
+/** Read the pickers once: the answer as `pickerReadOutcome` reads it (no answer = failed). */
+export async function readPickers(signal?: AbortSignal): Promise<PickerRead> {
+  try {
+    const res = await fetch(`${getBackendUrl()}${PICKERS_PATH}`, { cache: 'no-store', signal })
+    return pickerReadOutcome({ ok: res.ok, status: res.status, body: await res.json().catch(() => null) })
+  } catch {
+    return pickerReadOutcome(null)
+  }
+}
+
+/**
+ * The picker read while `active` (New batch open, the batch's view shown): read when it turns on and on Try again. A
+ * read that was ready stays shown while Try again runs; the short list stays chosen across a failed Try again.
+ */
+export function usePickerRead(active: boolean): { read: PickerRead; retry: () => void; chooseShortList: () => void } {
+  const [read, setRead] = useState<PickerRead>({ kind: 'reading' })
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!active) return
+    const controller = new AbortController()
+    setRead((r) => (r.kind === 'ready' ? r : { kind: 'reading' }))
+    void readPickers(controller.signal).then((next) => {
+      if (controller.signal.aborted) return
+      setRead((r) => (next.kind === 'failed' && r.kind === 'failed' && r.shortList ? { ...next, shortList: true } : next))
+    })
+    return () => controller.abort()
+  }, [active, tick])
+  const retry = useCallback(() => setTick((n) => n + 1), [])
+  const chooseShortList = useCallback(() => setRead((r) => (r.kind === 'failed' ? { ...r, shortList: true } : r)), [])
+  return { read, retry, chooseShortList }
 }
 
 /** New batch: `POST /api/fulfillment/pick-batches`, keyed. */
@@ -71,9 +113,9 @@ export function cancelBatch<T>(slot: CommandKey, batchId: string, version: numbe
   return keyedPost<T>(slot, `${getBackendUrl()}/api/fulfillment/pick-batches/${id(batchId)}/cancel`, { version })
 }
 
-export interface BatchPatch { version: number; assignedToUserId?: string | null; mode?: PickBatchMode; status?: 'PICKING' }
+export interface BatchPatch { version: number; assignedToUserId?: string | null; mode?: PickBatchMode; notes?: string; status?: 'PICKING' }
 
-/** Picker, mode or Start picking: `PATCH …/:id { version, … }` (409 when someone else saved the batch first). */
+/** Picker, mode, notes ('' clears them) or Start picking: `PATCH …/:id { version, … }` (409 when someone else saved the batch first). */
 export async function patchBatch<T>(batchId: string, body: BatchPatch): Promise<{ response: Response; body: T | null }> {
   const response = await fetch(`${getBackendUrl()}${batchPath(batchId)}`, {
     method: 'PATCH',

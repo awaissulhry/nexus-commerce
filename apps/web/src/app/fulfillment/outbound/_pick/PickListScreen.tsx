@@ -129,6 +129,8 @@ function PickList() {
   // ── Reads: both lists (each tab's count) and the batch counts, in one go ──
   const [reads, setReads] = useState<Reads>(NOTHING_READ)
   const [reading, setReading] = useState(false)
+  // The open batch's code, for the crumb "… › Pick lists › B-0912" (BatchDetail says it once read).
+  const [batchCode, setBatchCode] = useState<string | null>(null)
   const abort = useRef<AbortController | null>(null)
   // Each read of the page bumps it: the Batches tab reads its list with the page.
   const [readTick, setReadTick] = useState(0)
@@ -415,8 +417,10 @@ function PickList() {
       onChanged={() => void load()}
       orderLink={(orderId) => orderHref(`${PICK_PATH}${query ? `?${query}` : ''}`, orderId)}
       packHref={packHomeHref()}
+      onShown={setBatchCode}
     />
   ) : null
+  const batchCrumb = batchId && batchCode ? batchCode : undefined
   const shapes = (
     <ShapeBatchesModal open={shaping} onClose={() => setShaping(false)} toPick={reads.toPick.data} pageWarehouse={state.warehouse} canCreate={canPick}
       frozen={shapeFrozen} onFrozen={setShapeFrozen} onCreated={shapesMade} onReread={load} />
@@ -424,7 +428,7 @@ function PickList() {
 
   if (narrow && batchView) {
     return (
-      <OutboundFrame kind="sheet" title="Pick lists">
+      <OutboundFrame kind="sheet" title="Pick lists" crumb={batchCrumb}>
         <div className={s.phone}>{batchView}</div>
       </OutboundFrame>
     )
@@ -579,6 +583,7 @@ function PickList() {
     <OutboundFrame
       kind="sheet"
       title="Pick lists"
+      crumb={batchCrumb}
       subtitle="Walk the bins once: every shipment's units on one list"
       actions={(
         <>

@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest'
 import {
   BATCH_EDIT_PERMISSION, BATCH_NAV_LABELS, BUY_LABELS_LATER, NOTHING_TO_MARK, STALE_TITLE, UNSURE_WRITE_WORDS, batchHead, batchWriteHeld,
   cancelWords, cancelledWords, doneWords, isLiveBatch, keepShapes, markBatchLabel, orderCardWords, parseBatchParam,
-  pickedResult, pileLines, pileTickWords, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
+  pickedResult, pileApartWords, pileLines, pileTickWords, shapeCountWords, shapeGroups, shapeSubtitle, shapeView, skipWords, staleWords,
   viewOfMode, withBatch, writeOutcome,
   type BatchDetailAnswer,
 } from './batchDetailModel'
 import type { PickBatchRow } from './batchModel'
 import { liveTicks, lineStamp, type PickListAnswer, type PickShipment } from './pickModel'
+import {
+  ALL_HELD, NOTES_MAX, PICKERS_FAILED, PICKERS_READING, batchPrintSheet, heldBanner, heldOrders, holdNote, markHeldWords, markSkipWords, notesBody,
+  notesLostWords, notesView, pickerReadOutcome, pickerView, printHeld, settleNotesDraft, type BatchShipment,
+} from './batchDetailModel'
 import {
   REREAD_WORDS, SHAPES_REREAD_WORDS, freezeShape, frozenStartWarehouse, openWithFrozen, settleFrozen, shapeKeyFor, shapesUndecided, thawShape, batchIntent, frozenShapeOutcome, modeChoice, modeNote, releaseAfter, shapeKeyName, shapeStartWarehouse,
 } from './batchDetailModel'
@@ -54,11 +58,28 @@ describe('the batch view', () => {
     expect(BATCH_NAV_LABELS.moveBetween()).toBe('Move between open batches')
   })
 
-  it('the Pile is the To pick walk over its shipments: units summed per bin · SKU, bin order, no bin last', () => {
+  it('the Pile is the To pick walk over the shipments still to pick: units summed per bin · SKU, bin order; picked ones left out', () => {
     const lines = pileLines(answer)
-    expect(lines.map((l) => [l.bin, l.sku, l.quantity])).toEqual([['A-03-1', 'JKT-BLK-M', 1], ['B-01-4', 'GLV-RED-S', 3], [null, 'BOOT-43', 1]])
+    // s3 is already PICKED: not in a live batch's walk, said apart.
+    expect(lines.map((l) => [l.bin, l.sku, l.quantity])).toEqual([['A-03-1', 'JKT-BLK-M', 1], ['B-01-4', 'GLV-RED-S', 3]])
     expect(lines[1]!.shipments.map((x) => x.orderRef)).toEqual(['402-1', '#4471'])
+    expect(pileApartWords(answer)).toBe('1 unit already picked is not in this walk.')
     expect(pileLines(null)).toEqual([])
+    // A closed batch keeps every shipment it had, as a record; nothing is said apart.
+    const closed = { ...answer, batch: { ...batch, status: 'PICKED' as const } }
+    expect(pileLines(closed).map((l) => [l.bin, l.sku, l.quantity])).toEqual([['A-03-1', 'JKT-BLK-M', 1], ['B-01-4', 'GLV-RED-S', 3], [null, 'BOOT-43', 1]])
+    expect(pileApartWords(closed)).toBeNull()
+  })
+
+  it('a held shipment is not in the walk nor on the printed pile; its quantity is said apart (FOLLOW-UP B 1)', () => {
+    const withHeld: BatchDetailAnswer = { ...answer, orders: answer.orders.map((o) => o.shipmentId === 's2' ? { ...o, held: true, heldReason: 'Address check' } : o) }
+    expect(pileLines(withHeld).map((l) => [l.sku, l.quantity])).toEqual([['GLV-RED-S', 1]])
+    expect(pileApartWords(withHeld)).toBe('3 units on hold and 1 unit already picked are not in this walk.')
+    const sheet = batchPrintSheet(withHeld, 'pile', 'now')
+    expect(sheet.pile!.map((l) => [l.sku, l.qty])).toEqual([['GLV-RED-S', 1]])
+    expect(sheet.held).toEqual(['#4471 · 3 units — Hold note: Address check'])
+    expect(sheet.apart).toBe('3 units on hold and 1 unit already picked are not in this walk.')
+    expect(batchPrintSheet(withHeld, 'order', 'now').apart).toBeNull()
   })
 
   it('a Pile tick does not survive a re-read that changes its row (another shipment joined it)', () => {
@@ -73,7 +94,7 @@ describe('the batch view', () => {
   it('head: title, sub, status, what Mark picked would move, the phone header', () => {
     expect(batchHead(answer)).toEqual({
       title: 'Batch PL-0912', subtitle: 'IT-MAIN · Pick to pile · 3 shipments · 5 units', status: { label: 'Open', tone: 'info' },
-      live: true, open: true, pickable: 2, phoneTitle: 'Pick to pile · Nobody yet',
+      live: true, open: true, pickable: 2, held: 0, movable: 2, phoneTitle: 'Pick to pile · Nobody yet',
     })
     expect(batchHead({ ...answer, batch: { ...batch, status: 'PICKING', mode: 'ORDER', assignedToName: 'Marco R.' } })).toMatchObject({ open: false, live: true, phoneTitle: 'Pick by order · Marco R.' })
     expect(isLiveBatch('PICKED')).toBe(false)
@@ -340,5 +361,166 @@ describe('3c · a frozen group lives at page level: a close + reopen keeps it, i
   it('a real answer thaws the group', () => {
     const f = freezeShape({}, 'w1', 'single', [one('s1')], 'k', read1)
     expect(thawShape(f, 'w1', 'single')).toEqual({})
+  })
+})
+
+// ── ov2/api-batch-reads: the team read, On hold, Notes, Print ──────────────────────────────────────────────────────
+
+const me = { id: 'u-me', displayName: 'Awa S.' }
+
+describe('picker: the team read', () => {
+  it('reads the answer: people by name, a blank name said, total kept; a bad answer is a failure, never an empty list', () => {
+    expect(pickerReadOutcome({ ok: true, status: 200, body: { ok: true, pickers: [{ userId: 'u1', name: 'Marco R.' }, { userId: 'u2', name: ' ' }, { name: 'no id' }], total: 2 } }))
+      .toEqual({ kind: 'ready', pickers: [{ userId: 'u1', name: 'Marco R.' }, { userId: 'u2', name: 'Unnamed person' }], total: 2 })
+    expect(pickerReadOutcome({ ok: true, status: 200, body: { ok: true, pickers: [] } })).toEqual({ kind: 'ready', pickers: [], total: 0 })
+    expect(pickerReadOutcome({ ok: true, status: 200, body: { ok: true } })).toEqual({ kind: 'failed', error: 'Nexus answered 200.', shortList: false })
+    expect(pickerReadOutcome({ ok: false, status: 403, body: { error: 'You need Team & access.' } })).toEqual({ kind: 'failed', error: 'You need Team & access.', shortList: false })
+    expect(pickerReadOutcome(null)).toEqual({ kind: 'failed', error: 'No answer reached Nexus.', shortList: false })
+  })
+
+  it('ready: Nobody yet, the team in its order, and the current picker even when the read does not name them', () => {
+    const read = { kind: 'ready' as const, pickers: [{ userId: 'u1', name: 'Marco R.' }, { userId: 'u2', name: 'Sara C.' }], total: 2 }
+    expect(pickerView(read, me, [{ id: 'u2', name: 'Sara C.' }])).toEqual({
+      choices: [{ value: '', label: 'Nobody yet' }, { value: 'u1', label: 'Marco R.' }, { value: 'u2', label: 'Sara C.' }], held: undefined, hint: null, failed: null,
+    })
+    const v = pickerView(read, me, [{ id: 'u9', name: 'Old Picker' }, { id: null, name: null }])
+    expect(v.choices.map((c) => c.value)).toEqual(['', 'u1', 'u2', 'u9'])
+    expect(v.choices[3]!.label).toBe('Old Picker (not in the team list)')
+    // The signed-in person is not added: only the team read names who can pick.
+    expect(v.choices.some((c) => c.value === me.id)).toBe(false)
+  })
+
+  it('a cut list says "first 500 of N"', () => {
+    const pickers = Array.from({ length: 500 }, (_, i) => ({ userId: `u${i}`, name: `P ${i}` }))
+    expect(pickerView({ kind: 'ready', pickers, total: 612 }, me, []).hint).toBe('Showing the first 500 of 612 people, by name.')
+  })
+
+  it('reading: held with its reason, the current picker still shown', () => {
+    expect(pickerView({ kind: 'reading' }, me, [{ id: 'u2', name: 'Sara C.' }])).toEqual({
+      choices: [{ value: '', label: 'Nobody yet' }, { value: 'u2', label: 'Sara C.' }], held: PICKERS_READING, hint: null, failed: null,
+    })
+    expect(PICKERS_READING).toBe('Reading the team…')
+  })
+
+  it('failed: says so and offers Try again + the short list; the short list is you + the current picker', () => {
+    const failed = pickerView({ kind: 'failed', error: 'Nexus answered 502.', shortList: false }, me, [{ id: 'u2', name: 'Sara C.' }])
+    expect(failed.held).toBe(PICKERS_FAILED)
+    expect(failed.failed).toEqual({ words: 'The team could not be read: Nexus answered 502.', offerShortList: true })
+    expect(failed.choices.map((c) => c.value)).toEqual(['', 'u2'])
+    const short = pickerView({ kind: 'failed', error: 'Nexus answered 502.', shortList: true }, me, [{ id: 'u2', name: 'Sara C.' }])
+    expect(short.held).toBeUndefined()
+    expect(short.choices).toEqual([{ value: '', label: 'Nobody yet' }, { value: 'u-me', label: 'Awa S.' }, { value: 'u2', label: 'Sara C.' }])
+    expect(short.hint).toBe('The team could not be read: only you and the current picker are offered.')
+    expect(short.failed).toEqual({ words: 'The team could not be read: Nexus answered 502.', offerShortList: false })
+  })
+})
+
+describe('On hold: said before Mark picked', () => {
+  const held: BatchDetailAnswer = {
+    batch,
+    orders: [
+      ship('s1', '402-1', [['GLV-RED-S', 1, 'B-01-4']], { held: true, heldReason: ' address check ' } as Partial<BatchShipment>),
+      ship('s2', '#4471', [['JKT-BLK-M', 1, 'A-03-1']]),
+      ship('s3', '13-119', [['BOOT-43', 1, null]], { status: 'PICKED', held: true, heldReason: null } as Partial<BatchShipment>),
+    ],
+  }
+
+  it('counts only held shipments Mark picked would otherwise move; the head and the footer say how many are skipped', () => {
+    expect(heldOrders(held.orders).map((o) => o.orderRef)).toEqual(['402-1'])
+    expect(batchHead(held)).toMatchObject({ pickable: 2, held: 1, movable: 1, subtitle: 'IT-MAIN · Pick to pile · 3 shipments · 3 units · 1 on hold' })
+    expect(markBatchLabel(batchHead(held).movable)).toBe('Mark 1 shipment picked')
+    expect(markSkipWords(1)).toBe('1 shipment on hold is skipped')
+    expect(markSkipWords(2)).toBe('2 shipments on hold are skipped')
+    expect(markSkipWords(0)).toBeNull()
+  })
+
+  it('the banner names each held shipment with its hold note', () => {
+    expect(heldBanner(held.orders)).toEqual({
+      title: '1 shipment on hold: Mark picked skips it',
+      lines: ['402-1 — Hold note: address check', 'Release a hold in Ship queue › On hold; the shipment stays in this batch.'],
+    })
+    expect(heldBanner(answer.orders)).toBeNull()
+    expect(holdNote({ heldReason: null })).toBe('No hold note.')
+  })
+
+  it('Mark picked is held with its reason when everything left is on hold, and the cancel list marks held ones', () => {
+    const allHeld = { ...held, orders: held.orders.filter((o) => o.shipmentId !== 's2') }
+    expect(markHeldWords({ canAdjust: true, busy: null }, batchHead(allHeld))).toBe(ALL_HELD)
+    expect(markHeldWords({ canAdjust: true, busy: null }, batchHead(held))).toBeUndefined()
+    expect(markHeldWords({ canAdjust: true, busy: null }, { pickable: 0, movable: 0 })).toBe(NOTHING_TO_MARK)
+    expect(markHeldWords({ canAdjust: false, busy: null }, batchHead(held))).toBe(BATCH_EDIT_PERMISSION)
+    expect(cancelWords(held).lines[0]).toBe('402-1 · Amazon IT · On hold')
+    expect(cancelWords(held).lines[2]).not.toContain('On hold')
+  })
+})
+
+describe('Notes: typed text survives re-reads and unsure saves', () => {
+  it('shows the saved note until the person types; Save is held with a reason when nothing changed', () => {
+    expect(notesView({ saved: 'Morning wave', draft: null, busy: null })).toEqual({ value: 'Morning wave', dirty: false, saveHeld: 'Nothing changed in the note', hint: null })
+    expect(notesView({ saved: 'Morning wave', draft: { text: 'Morning wave ', base: 'Morning wave' }, busy: null }).dirty).toBe(false)
+  })
+
+  it('a typed change is dirty and saveable; while a write runs Save is held with its words and the text stays', () => {
+    const typed = { text: 'Use the trolley', base: 'Morning wave' }
+    expect(notesView({ saved: 'Morning wave', draft: typed, busy: null })).toEqual({ value: 'Use the trolley', dirty: true, saveHeld: undefined, hint: 'Not saved yet.' })
+    // Not sure if it saved: the buttons stay held until the re-read; what was typed is still there.
+    expect(notesView({ saved: 'Morning wave', draft: typed, busy: REREAD_WORDS })).toMatchObject({ value: 'Use the trolley', saveHeld: REREAD_WORDS })
+  })
+
+  it('the re-read decides: the batch holds the text → the draft is done; else it stays (and someone else\'s save is said)', () => {
+    const typed = { text: 'Use the trolley', base: 'Morning wave' }
+    expect(settleNotesDraft(typed, 'Use the trolley')).toBeNull()
+    expect(settleNotesDraft(typed, 'Morning wave')).toBe(typed)
+    expect(settleNotesDraft(null, 'x')).toBeNull()
+    expect(notesView({ saved: 'Evening wave', draft: typed, busy: null }).hint)
+      .toBe('Someone else changed the note meanwhile (now: “Evening wave”). Saving yours replaces it.')
+  })
+
+  it('clearing sends an empty text; a closed batch with unsaved text says it was not saved', () => {
+    expect(notesBody('  ')).toBe('')
+    expect(notesBody(' Morning ')).toBe('Morning')
+    expect(notesView({ saved: 'Morning wave', draft: { text: '', base: 'Morning wave' }, busy: null }).dirty).toBe(true)
+    expect(notesLostWords({ text: 'Use the trolley', base: '' }, null, false)).toBe('Your note “Use the trolley” was not saved: this batch can no longer change.')
+    expect(notesLostWords({ text: 'Use the trolley', base: '' }, null, true)).toBeNull()
+    expect(notesLostWords(null, null, false)).toBeNull()
+    expect(NOTES_MAX).toBe(200)
+  })
+})
+
+describe('Print: the batch\'s own sheet', () => {
+  it('held only when there is nothing to print (or nothing read yet)', () => {
+    expect(printHeld(answer)).toBeUndefined()
+    expect(printHeld({ ...answer, orders: [] })).toBe('Nothing to print')
+    expect(printHeld(null)).toBe('Reading the batch…')
+  })
+
+  it('Pile: the facts, then the walk in bin order (bin · SKU · product · qty)', () => {
+    const sheet = batchPrintSheet(answer, 'pile', '10/12/2026, 09:00:00')
+    expect(sheet.title).toBe('Batch PL-0912')
+    expect(sheet.facts).toEqual([
+      { label: 'Warehouse', value: 'IT-MAIN · Riccione' },
+      { label: 'Picker', value: 'Nobody yet' },
+      { label: 'Mode', value: 'Pick to pile' },
+      { label: 'Status', value: 'Open' },
+      { label: 'Shipments', value: '3 shipments · 5 units' },
+      { label: 'Notes', value: 'Morning wave' },
+      { label: 'Printed', value: '10/12/2026, 09:00:00' },
+    ])
+    expect(sheet.orders).toBeNull()
+    expect(sheet.pile).toEqual([
+      { bin: 'A-03-1', sku: 'JKT-BLK-M', product: 'JKT-BLK-M name · L', qty: 1 },
+      { bin: 'B-01-4', sku: 'GLV-RED-S', product: 'GLV-RED-S name · L', qty: 3 },
+    ])
+    // 13-119 (BOOT-43) is already picked: off the walk, said under it.
+    expect(sheet.apart).toBe('1 unit already picked is not in this walk.')
+  })
+
+  it('Per order: a card per shipment with its lines; a held one carries its hold line', () => {
+    const withHold: BatchDetailAnswer = { ...answer, orders: [{ ...answer.orders[0]!, held: true, heldReason: 'address check' }, answer.orders[1]!] }
+    const sheet = batchPrintSheet(withHold, 'order', 'now')
+    expect(sheet.pile).toBeNull()
+    expect(sheet.held).toEqual(['402-1 · 1 unit — Hold note: address check'])
+    expect(sheet.orders!.map((o) => [o.ref, o.hold, o.lines.length])).toEqual([['402-1', 'On hold — Hold note: address check', 1], ['#4471', null, 2]])
+    expect(sheet.orders![1]!.sub).toBe('Shopify · Giulia Ferri · 3 units')
   })
 })

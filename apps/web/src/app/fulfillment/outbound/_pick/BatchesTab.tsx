@@ -278,7 +278,6 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
         open={creating}
         onClose={() => setCreating(false)}
         toPick={toPick}
-        batches={rows}
         me={me}
         canCreate={canCreate}
         onCreated={created}

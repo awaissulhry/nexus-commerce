@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CommandKey } from '@/lib/command-key'
-import { batchListPath, batchPath, cancelBatch, markBatchPicked, removeFromBatch } from './batchApi'
+import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, readPickers, removeFromBatch } from './batchApi'
 
 describe('batchListPath', () => {
   it('is the batch list read with its query', () => {
@@ -59,5 +59,33 @@ describe('keyed batch writes', () => {
     await removeFromBatch(slot, 'b1', ['s1'], 4)
     expect(sent.map((x) => x.body)).toEqual([{ shipmentIds: ['s1'], version: 3 }, { shipmentIds: ['s1'], version: 4 }])
     expect(sent[1]!.key).not.toBe(sent[0]!.key)
+  })
+})
+
+describe('the picker read and the notes PATCH', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('reads GET …/pickers; no answer is a failure, not an empty list', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(url)
+      return new Response(JSON.stringify({ ok: true, pickers: [{ userId: 'u1', name: 'Marco R.' }], total: 1 }), { status: 200 })
+    }))
+    expect(await readPickers()).toEqual({ kind: 'ready', pickers: [{ userId: 'u1', name: 'Marco R.' }], total: 1 })
+    expect(urls[0]).toMatch(/\/api\/fulfillment\/pick-batches\/pickers$/)
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    expect(await readPickers()).toEqual({ kind: 'failed', error: 'No answer reached Nexus.', shortList: false })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('Bad Gateway', { status: 502 })))
+    expect(await readPickers()).toEqual({ kind: 'failed', error: 'Nexus answered 502.', shortList: false })
+  })
+
+  it('PATCH carries the version and the notes', async () => {
+    const sent: { method?: string; body: unknown }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push({ method: init.method, body: JSON.parse(String(init.body)) })
+      return new Response('{"ok":true}', { status: 200 })
+    }))
+    await patchBatch('b1', { version: 4, notes: '' })
+    expect(sent).toEqual([{ method: 'PATCH', body: { version: 4, notes: '' } }])
   })
 })

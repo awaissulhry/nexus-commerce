@@ -5,12 +5,15 @@
  *
  * Desktop: the DS DetailModal (centred; a full-screen sheet below the phone breakpoint; Esc gives the focus back to the
  * Open button or code that opened it):
- *   Header   "Batch PL-0912" · "IT-MAIN · Pick to pile · 4 shipments · 6 units" · status tag   Print · ▲ n of N ▼ · ✕
- *            (J / K walk the open batches)
+ *   Header   "Batch PL-0912" · "IT-MAIN · Pick to pile · 4 shipments · 6 units" (· "1 on hold") · status tag   Print ·
+ *            ▲ n of N ▼ · ✕ (J / K walk the open batches). Print prints the batch's own sheet (BatchPrintSheet, in a
+ *            portal on body; `body[data-print-batch]` hides everything else on paper): its facts, then the walk in bin
+ *            order with a tick box per line (Pile) or a card per shipment (Per order), as the tab shows.
  *   Tabs     Pile (rows) · Per order (shipments). The tab chosen is saved as the batch's mode (PATCH {version, mode}).
  *   Body     the answers (changed since you opened it · not sure · refused · O-14e partly picked · done + Open Pack) ·
- *            Picker (PATCH assignedToUserId) · the note · Pile: the walk rows with ticks (a walking aid, not saved) ·
- *            Per order: a card per shipment with its lines and "Remove from batch" (POST …/remove)
+ *            Picker (the team read, PATCH assignedToUserId) · Notes (PATCH notes, live batches; text once done) · the
+ *            shipments on hold (Mark picked skips them) · Pile: the walk rows with ticks (a walking aid, not saved) ·
+ *            Per order: a card per shipment with its lines, an On hold tag + its hold note, and "Remove from batch" (POST …/remove)
  *   Footer   Cancel batch (asks first: CountConfirm) · Start picking (OPEN only; PATCH status PICKING) · primary
  *            "Mark n shipments picked" (POST …/picked) — a done batch: Close
  *
@@ -24,26 +27,28 @@
  * the batch open with the O-14e warning; all moved → a toast and the batch closes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { CheckCircle2, Play, Printer } from 'lucide-react'
 import { Banner, Card, Field, useToast } from '@/design-system/components'
 import { GridCard, IdentityCell, NexusGrid, gridSelection, type GridApi, type NexusGridProps } from '@/design-system/grid'
 import { DetailModal } from '@/design-system/patterns'
-import { Button, Select, Tag } from '@/design-system/primitives'
+import { Button, Input, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../_lib/heldWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { shipmentStatusWords } from '../_lib/statusWords'
 import { CountConfirm } from '../_ui/CountConfirm'
 import { OrderTags } from '../_ui/OrderTags'
-import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, removeFromBatch, type BatchPatch } from './batchApi'
+import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, removeFromBatch, usePickerRead, type BatchPatch } from './batchApi'
 import {
-  BATCH_EDIT_PERMISSION, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
-  isPickable, markBatchLabel, orderCardWords, pickedResult, pileLines, pileTickWords, staleWords, viewOfMode, writeOutcome,
-  type BatchDetailAnswer, type BatchView, type PickedAnswerBody, type PickedResult, type WriteOutcome,
+  BATCH_EDIT_PERMISSION, NOTES_MAX, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
+  batchPrintSheet, heldBanner, pileApartWords, holdNote, isPickable, markBatchLabel, markHeldWords, markSkipWords, notesBody, notesLostWords, notesView, orderCardWords, pickedResult, pickerView,
+  pileLines, pileTickWords, printHeld, settleNotesDraft, staleWords, viewOfMode, writeOutcome,
+  type BatchDetailAnswer, type BatchShipment, type BatchView, type NotesDraft, type PickedAnswerBody, type PickedResult, type PrintLine, type PrintSheet, type WriteOutcome,
 } from './batchDetailModel'
-import { batchTotal, pickerChoices, type PickBatchListAnswer, type PickBatchRow } from './batchModel'
+import { batchTotal, type PickBatchListAnswer, type PickBatchRow } from './batchModel'
+import { PickerField } from './NewBatchModal'
 import { PICK_DEFAULT_COLDEF, pileColumns } from './pickColumns'
 import { PickFloor } from './PickFloor'
 import { itemWords, lineStamp, liveTicks, readErrorWords, scanTick, type PickLine, type PickShipment } from './pickModel'
@@ -65,12 +70,13 @@ export interface BatchDetailProps {
   orderLink: (orderId: string) => string
   /** Pack home (Open Pack after the batch is picked). */
   packHref: string
+  /** The batch's code once read (null before and after): the page's last crumb ("Pick lists › PL-0912"). */
+  onShown?: (code: string | null) => void
 }
 
 type BatchBody = { batch?: PickBatchRow; code?: string; error?: string; status?: string }
 interface Notice { tone: 'warning' | 'danger'; title: string; words: string }
 
-const PRINT_LATER = comingLater("printing one batch on its own (today Print on the pick list prints the whole walk)")
 const ROW_ID: NonNullable<NexusGridProps<PickLine>['getRowId']> = (p) => p.data.key
 const SELECTION = gridSelection<PickLine>({ selectAll: 'all' }) as NexusGridProps<PickLine>['rowSelection']
 const PILE_COLUMNS = pileColumns()
@@ -85,7 +91,10 @@ function noticeOf(o: Extract<WriteOutcome<unknown>, { kind: 'unsure' | 'refused'
   return { tone: o.kind === 'unsure' ? 'warning' : 'danger', title: o.title, words: o.words }
 }
 
-export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, onClose, onChanged, orderLink, packHref }: BatchDetailProps) {
+/** Ends the words with a full stop, so the next sentence does not run into them. */
+const sentence = (words: string) => (/[.!?]$/.test(words.trim()) ? words : `${words}.`)
+
+export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, onClose, onChanged, orderLink, packHref, onShown }: BatchDetailProps) {
   const { toast } = useToast()
 
   // ── Reads: the batch, and the open batches (J / K, the picker choices) ──
@@ -127,6 +136,9 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   }, [batchId, readTick, readAgain])
   const answer = read?.id === batchId ? read.data : null
   const readError = read?.id === batchId ? read.error : null
+  const shownCode = answer?.batch.code ?? null
+  useEffect(() => { onShown?.(shownCode) }, [onShown, shownCode])
+  useEffect(() => () => onShown?.(null), [onShown])
 
   // Another batch (J / K) starts with nothing said.
   const [view, setView] = useState<BatchView | null>(null)
@@ -137,11 +149,28 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const [askNotice, setAskNotice] = useState<Notice | null>(null)
   const [scanNote, setScanNote] = useState<{ tone: 'success' | 'danger'; words: string } | null>(null)
   const [stamps, setStamps] = useState<ReadonlyMap<string, string>>(new Map())
+  // What the person typed in Notes: kept across re-reads (and a not-sure save) until the batch holds it.
+  const [notesDraft, setNotesDraft] = useState<NotesDraft | null>(null)
   useEffect(() => {
     setView(null); setStale(null); setNotice(null); setResult(null); setAsking(false); setAskNotice(null); setScanNote(null); setStamps(new Map())
+    setNotesDraft(null)
   }, [batchId])
+  const savedNotes = answer?.batch.notes ?? null
+  useEffect(() => { setNotesDraft((d) => settleNotesDraft(d, savedNotes)) }, [savedNotes])
+  // Print: the sheet is put on body, then the browser prints; `data-print-batch` lives only while it prints.
+  const [printing, setPrinting] = useState(false)
+  useEffect(() => {
+    if (!printing) return
+    const body = document.body
+    const done = () => { body.removeAttribute('data-print-batch'); setPrinting(false) }
+    body.setAttribute('data-print-batch', '')
+    window.addEventListener('afterprint', done, { once: true })
+    window.print()
+    return () => { window.removeEventListener('afterprint', done); body.removeAttribute('data-print-batch') }
+  }, [printing])
 
   const lines = useMemo(() => pileLines(answer), [answer])
+  const apartWords = useMemo(() => pileApartWords(answer), [answer])
   const ticked = useMemo(() => liveTicks(stamps, lines), [stamps, lines])
   const head = answer ? batchHead(answer) : null
   const shown: BatchView = view ?? viewOfMode(answer?.batch.mode ?? 'PILE')
@@ -153,7 +182,13 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       return next
     })
   }
-  const pickers = useMemo(() => pickerChoices(me, [...(openList?.rows ?? []), ...(answer ? [answer.batch] : [])]), [me, openList, answer])
+  const pickerRead = usePickerRead(!narrow)
+  const assigneeId = answer?.batch.assignedToUserId ?? null
+  const assigneeName = answer?.batch.assignedToName ?? null
+  const pickers = useMemo(() => pickerView(pickerRead.read, me, [{ id: assigneeId, name: assigneeName }]), [pickerRead.read, me, assigneeId, assigneeName])
+  const notes = answer ? notesView({ saved: savedNotes, draft: notesDraft, busy }) : null
+  const notesLost = answer ? notesLostWords(notesDraft, savedNotes, !!head?.live) : null
+  const sheet = printing && answer ? batchPrintSheet(answer, shown, new Date().toLocaleString('en-GB')) : null
 
   // ── Writes ──
   const reread = useCallback(() => { setReadAgain((n) => n + 1); onChanged() }, [onChanged])
@@ -206,10 +241,16 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       { unsure: 'Not sure if the change was saved', refused: 'The change was not saved', request: 'batch change' }, done)
   }, [answer, inView])
 
-  const choosePicker = (value: string) => {
+  const choosePicker = (value: string, label: string) => {
     if (!answer) return
-    const name = pickers.find((p) => p.value === value)?.label
-    patch('Saving…', { assignedToUserId: value || null }, () => toast(value ? `Batch given to ${name}` : 'Batch has no picker now', 'success'))
+    patch('Saving…', { assignedToUserId: value || null }, () => toast(value ? `Batch given to ${label}` : 'Batch has no picker now', 'success'))
+  }
+  const saveNotes = () => {
+    if (!answer || !notesDraft) return
+    const text = notesBody(notesDraft.text)
+    // The typed text stays (notesDraft) whatever the answer: done → the batch read holds it and the draft settles; not
+    // sure → the controls stay held until the re-read; stale or refused → it waits for another press.
+    patch('Saving the note…', { notes: text }, () => toast(text ? 'Note saved' : 'Note cleared', 'success'))
   }
   const chooseView = (next: string) => {
     const v = next === 'order' ? 'order' : 'pile'
@@ -269,7 +310,8 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
 
   // ── Words ──
   const writeHeld = batchWriteHeld({ canAdjust, busy })
-  const markHeld = batchWriteHeld({ canAdjust, busy }, !!head && head.pickable === 0)
+  const markHeld = head ? markHeldWords({ canAdjust, busy }, head) : writeHeld
+  const onHold = answer ? heldBanner(answer.orders) : null
   const cancel = answer ? cancelWords(answer) : null
   const done = answer ? doneWords(answer.batch.status) : null
 
@@ -295,6 +337,11 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
           {result.lines.map((l) => <div key={l}>{l}</div>)}
         </Banner>
       )}
+      {onHold && (
+        <Banner tone="warning" title={onHold.title}>
+          {onHold.lines.map((l) => <div key={l}>{l}</div>)}
+        </Banner>
+      )}
       {done && (
         <Banner tone="info" action={answer?.batch.status === 'PICKED' ? <Button asChild size="sm"><Link href={packHref}>Open Pack</Link></Button> : undefined}>
           {done}
@@ -311,6 +358,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       noun="shipment"
       title={cancel.title}
       confirmLabel="Cancel batch"
+      cancelLabel="Keep the batch"
       subtitle={cancel.subtitle}
       lines={cancel.lines}
       asides={[cancel.aside]}
@@ -364,12 +412,14 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
 
   // ── Desktop (O13Batch) ──
   const openIds = (openList?.rows ?? []).map((b) => b.id)
+  const skip = head ? markSkipWords(head.held) : null
   const footer = head && (head.live ? (
     <>
       <Button variant="danger-outline" onClick={askCancel} heldReason={writeHeld}>Cancel batch</Button>
       <span className={s.grow} />
+      {skip && <span className={s.muted}>{skip}</span>}
       {head.open && <Button onClick={startPicking} heldReason={writeHeld}><Play size={13} aria-hidden /> Start picking</Button>}
-      <Button variant="primary" onClick={markPicked} heldReason={markHeld}><CheckCircle2 size={13} aria-hidden /> {markBatchLabel(head.pickable)}</Button>
+      <Button variant="primary" onClick={markPicked} heldReason={markHeld}><CheckCircle2 size={13} aria-hidden /> {markBatchLabel(head.movable)}</Button>
     </>
   ) : <Button onClick={onClose}>Close</Button>)
 
@@ -381,7 +431,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         title={head?.title ?? 'Batch'}
         subtitle={head?.subtitle}
         meta={head ? <Tag tone={head.status.tone}>{head.status.label}</Tag> : undefined}
-        actions={<Button size="sm" heldReason={PRINT_LATER}><Printer size={13} aria-hidden /> Print</Button>}
+        actions={<Button size="sm" heldReason={printHeld(answer)} onClick={() => setPrinting(true)}><Printer size={13} aria-hidden /> Print</Button>}
         nav={{ ids: openIds, current: batchId, onGo, noun: 'batch', total: batchTotal(openList?.counts ?? null, 'open') }}
         tabs={[
           { id: 'pile', label: 'Pile', count: answer ? lines.length : null },
@@ -401,24 +451,48 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
             {notices}
             <div className={s.pickerRow}>
               <div className={s.picker}>
-                <Field label="Picker" hint={head.live && !canAdjust ? BATCH_EDIT_PERMISSION : undefined}>
-                  {head.live ? (
-                    <Select size="sm" value={answer.batch.assignedToUserId ?? ''} disabled={!canAdjust || !!busy} onChange={(e) => choosePicker(e.target.value)}>
-                      {pickers.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-                    </Select>
-                  ) : <span>{answer.batch.assignedToName?.trim() || 'Nobody'}</span>}
-                </Field>
+                {head.live ? (
+                  <PickerField
+                    size="sm"
+                    view={pickers}
+                    value={answer.batch.assignedToUserId ?? ''}
+                    onChange={choosePicker}
+                    held={!canAdjust ? BATCH_EDIT_PERMISSION : busy ?? undefined}
+                    onRetry={pickerRead.retry}
+                    onShortList={pickerRead.chooseShortList}
+                  />
+                ) : <Field label="Picker"><span>{answer.batch.assignedToName?.trim() || 'Nobody'}</span></Field>}
               </div>
               <span className={s.grow} />
               <span className={s.muted} role="status">{modeNote({ live: head.live, canAdjust, saved: viewOfMode(answer.batch.mode), shown, saving: modeSaving })}</span>
             </div>
-            {answer.batch.notes && <p className={s.note}><span className={s.muted}>Note:</span> {answer.batch.notes}</p>}
+            {notesLost && <Banner tone="warning" title={notesLost} />}
+            {head.live && canAdjust && notes ? (
+              <Field label="Notes" htmlFor="batch-notes" hint={busy ?? notes.hint ?? undefined}>
+                <span className={s.notesRow}>
+                  <span className={s.grow}>
+                    <Input
+                      id="batch-notes"
+                      size="sm"
+                      type="text"
+                      placeholder="Optional, for the picker"
+                      maxLength={NOTES_MAX}
+                      value={notes.value}
+                      disabled={!!busy}
+                      onChange={(e) => { const text = e.target.value; setNotesDraft((d) => ({ text, base: d?.base ?? savedNotes ?? '' })) }}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && notes.saveHeld === undefined) { e.preventDefault(); saveNotes() } }}
+                    />
+                  </span>
+                  <Button size="sm" onClick={saveNotes} heldReason={notes.saveHeld}>Save note</Button>
+                </span>
+              </Field>
+            ) : answer.batch.notes ? <p className={s.note}><span className={s.muted}>Note:</span> {answer.batch.notes}</p> : null}
             {shown === 'pile'
-              ? <PileGrid lines={lines} ticked={ticked} stamps={stamps} setStamps={setStamps} />
+              ? <PileGrid lines={lines} apart={apartWords} ticked={ticked} stamps={stamps} setStamps={setStamps} />
               : (
                 <div className={s.orders}>
                   {answer.orders.map((o) => (
-                    <OrderCard key={o.shipmentId} order={o} link={o.orderId ? orderLink(o.orderId) : null}
+                    <OrderCard key={o.shipmentId} order={o} held={o.held === true && isPickable(o)} link={o.orderId ? orderLink(o.orderId) : null}
                       remove={head.live && isPickable(o) ? { held: writeHeld, run: () => removeOne(o) } : null} />
                   ))}
                 </div>
@@ -427,12 +501,58 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         )}
       </DetailModal>
       {confirm}
+      {sheet && createPortal(<BatchPrintSheet sheet={sheet} />, document.body)}
     </>
   )
 }
 
+/**
+ * The paper sheet of one batch. On body only while Print runs; `body[data-print-batch]` (batch.module.css) hides
+ * everything else on paper, and the sheet never shows on screen.
+ */
+function BatchPrintSheet({ sheet }: { sheet: PrintSheet }) {
+  const lines = (list: readonly PrintLine[]) => (
+    <ol className={s.printLines}>
+      <li className={s.printHead}><span>Done</span><span>Bin</span><span>SKU</span><span>Product</span><span>Qty</span></li>
+      {list.map((l, i) => (
+        <li key={`${l.bin}|${l.sku}|${i}`} className={s.printLine}>
+          <span className={s.tickBox} aria-hidden />
+          <span className={s.mono}>{l.bin}</span>
+          <span className={s.mono}>{l.sku}</span>
+          <span>{l.product}</span>
+          <span className={s.printQty}>×{l.qty}</span>
+        </li>
+      ))}
+    </ol>
+  )
+  return (
+    <div className={s.printSheet}>
+      <h1 className={s.printTitle}>{sheet.title}</h1>
+      <dl className={s.printFacts}>
+        {sheet.facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
+      </dl>
+      {sheet.held.length > 0 && (
+        <div className={s.printHeld}>
+          <strong>On hold — do not pick:</strong>
+          {sheet.held.map((h) => <div key={h}>{h}</div>)}
+        </div>
+      )}
+      {sheet.pile && lines(sheet.pile)}
+      {sheet.apart && <p>{sheet.apart}</p>}
+      {sheet.orders?.map((o) => (
+        <section key={o.ref} className={s.printOrder}>
+          <h2 className={s.printOrderHead}>{o.ref} <span className={s.printSub}>{o.sub}</span></h2>
+          {o.hold && <p className={s.printHoldLine}>{o.hold}</p>}
+          {lines(o.lines)}
+        </section>
+      ))}
+    </div>
+  )
+}
+
 /** The Pile tab: the walk rows with ticks (a walking aid on this screen only). */
-function PileGrid({ lines, ticked, stamps, setStamps }: {
+function PileGrid({ lines, apart, ticked, stamps, setStamps }: {
+  apart: string | null
   lines: PickLine[]
   ticked: ReadonlySet<string>
   stamps: ReadonlyMap<string, string>
@@ -459,7 +579,7 @@ function PileGrid({ lines, ticked, stamps, setStamps }: {
     e.node.setSelected(!e.node.isSelected())
   }, [])
   return (
-    <GridCard footer={<div className={s.pileFoot}>{pileTickWords(ticked.size, lines.length)}</div>}>
+    <GridCard footer={<div className={s.pileFoot}>{pileTickWords(ticked.size, lines.length)}{apart ? ` · ${apart}` : ''}</div>}>
       <NexusGrid<PickLine>
         domLayout="autoHeight"
         rows="media"
@@ -481,7 +601,7 @@ function PileGrid({ lines, ticked, stamps, setStamps }: {
 }
 
 /** Per order: one shipment, its lines (photo, SKU, title · variant, bin, ×qty) and Remove from batch. */
-function OrderCard({ order, link, remove }: { order: PickShipment; link: string | null; remove: { held: string | undefined; run: () => void } | null }) {
+function OrderCard({ order, held, link, remove }: { order: BatchShipment; held: boolean; link: string | null; remove: { held: string | undefined; run: () => void } | null }) {
   const status = shipmentStatusWords(order.status)
   return (
     <Card
@@ -489,12 +609,14 @@ function OrderCard({ order, link, remove }: { order: PickShipment; link: string 
         <span className={s.cardHead}>
           {link ? <Link href={link} className="nds-cell-title-link" title="Open the order">{order.orderRef}</Link> : <span className="nds-cell-strong">{order.orderRef}</span>}
           <span className={s.muted}>{orderCardWords(order)}</span>
+          {held && <span className={s.holdNote}>{sentence(holdNote(order))} Mark picked skips it until the hold is released.</span>}
         </span>
       )}
       headerAction={(
         <span className={s.cardActions}>
           <OrderTags channel={order.orderChannel ?? ''} market={order.marketplace ?? null} fulfilment={order.fulfilment ?? null} prime={!!order.isPrime} business={!!order.isBusinessOrder} hideChannel>
             {!isPickable(order) && <Tag tone={status.tone}>{status.label}</Tag>}
+            {held && <Tag tone="warning">On hold</Tag>}
           </OrderTags>
           {remove && <Button size="sm" onClick={remove.run} heldReason={remove.held} aria-label={`Remove ${order.orderRef} from the batch`}>Remove from batch</Button>}
         </span>

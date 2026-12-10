@@ -6,8 +6,10 @@
  *         → { ok, rows: [batch], counts: { OPEN, PICKING, PICKED, CANCELLED }, nextCursor } (newest first)
  *   POST  /api/fulfillment/pick-batches            { warehouseId, shipmentIds (≤ 500), mode?: 'PILE' | 'ORDER',
  *         assignedToUserId?, notes? } → 201 { ok, batch } · 409 NOT_ELIGIBLE { refused: [{ shipmentId, reason, why }] }
+ *   GET   /api/fulfillment/pick-batches/pickers    → { ok, pickers: [{ userId, name }] (by name, ≤ 500), total } — the active
+ *         members of this business, the people a batch can be given to (the same rule as assignedToUserId)
  *   GET   /api/fulfillment/pick-batches/:id        → { ok, batch, pile: [{ productId, sku, productName, quantity, location,
- *         shipmentIds }], orders: [the pick list's shipment rows] }
+ *         shipmentIds }], orders: [the pick list's shipment rows, each with held + heldReason] }
  *   PATCH /api/fulfillment/pick-batches/:id        { version, assignedToUserId? (null = nobody), mode?, notes?,
  *         status?: 'PICKING' } → { ok, batch }
  *   POST  /api/fulfillment/pick-batches/:id/picked { version } → { ok, batch, picked, pickedShipmentIds, skipped:
@@ -32,6 +34,7 @@ import {
   createPickBatch,
   getPickBatch,
   listPickBatches,
+  listPickers,
   markPickBatchPicked,
   PickBatchRefusal,
   removeFromPickBatch,
@@ -58,6 +61,14 @@ export default async function pickBatchesRoutes(app: FastifyInstance) {
       return { ok: true, ...(await listPickBatches({ status, warehouseId: text(q.warehouseId), assignedTo: text(q.assignedTo), cursor: text(q.cursor), limit })) }
     } catch (error) {
       return answerError(request, reply, error, 'list')
+    }
+  })
+
+  app.get('/fulfillment/pick-batches/pickers', async (request, reply) => {
+    try {
+      return { ok: true, ...(await listPickers()) }
+    } catch (error) {
+      return answerError(request, reply, error, 'pickers')
     }
   })
 

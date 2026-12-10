@@ -111,6 +111,9 @@ function shipmentPickRow(s: PickShipment, ctx: LineContext) {
     marketplace: s.order?.marketplace ?? null,
     ...(s.order ? ctx.display.flags(s.order) : { fulfilment: null, isBusinessOrder: false, isPrime: false }),
     pickBatch: s.pickBatch ? { id: s.pickBatch.id, code: s.pickBatch.code } : null,
+    // Outbound v2 (api-batch-reads) — held now: Mark picked skips it (HELD), so the screen says so before the press.
+    held: s.heldAt != null,
+    heldReason: s.heldAt != null ? (s.heldReason ?? null) : null,
     createdAt: s.createdAt,
     carrierCode: s.carrierCode,
     weightGrams: s.weightGrams,
