@@ -639,7 +639,40 @@ export type ShipmentRatesAnswer =
  * Sendcloud answers its own sample rates) and, for an Amazon order with Buy Shipping on, Amazon's eligible services.
  * Cheapest first. `warn` receives a failed Buy Shipping read (the route passes its logger).
  */
-export async function shipmentRates(id: string, warn: (detail: Record<string, unknown>, message: string) => void): Promise<ShipmentRatesAnswer> {
+export async function shipmentRates(id: string, warn: (detail: Record<string, unknown>, message: string) => void, memo?: RatesMemo): Promise<ShipmentRatesAnswer> {
+  return (await loadShipmentRates(id, warn, memo)).answer
+}
+
+/**
+ * Outbound v2 — what a bulk rate read shares between its parcels: the carriers' rate-shop preferences (one read) and
+ * Sendcloud's methods per weight | country (one carrier read for parcels of the same weight going to the same country).
+ */
+export interface RatesMemo {
+  prefs?: Promise<Array<{ code: string; preferences: unknown }>>
+  sendcloud: Map<string, ReturnType<SendcloudModule['listShippingMethods']>>
+}
+export const newRatesMemo = (): RatesMemo => ({ sendcloud: new Map() })
+
+type SendcloudModule = typeof import('../sendcloud/index.js')
+function sendcloudMethods(sendcloud: SendcloudModule, weightKg: number, country: string, memo?: RatesMemo) {
+  const read = async () => sendcloud.listShippingMethods(await sendcloud.resolveCredentials(), { weightKg, toCountry: country })
+  if (!memo) return read()
+  const key = `${weightKg}|${country}`
+  let methods = memo.sendcloud.get(key)
+  if (!methods) {
+    methods = read()
+    memo.sendcloud.set(key, methods)
+    // A failed read is not kept: the next parcel tries again.
+    methods.catch(() => memo.sendcloud.delete(key))
+  }
+  return methods
+}
+
+/** The rate shop for one shipment, and the service already chosen on it (the bulk read matches it). */
+async function loadShipmentRates(id: string, warn: (detail: Record<string, unknown>, message: string) => void, memo?: RatesMemo): Promise<{
+  answer: ShipmentRatesAnswer
+  chosen: { serviceCode: string | null; serviceName: string | null }
+}> {
   const shipment = await prisma.shipment.findUnique({
     where: { id },
     include: {
@@ -656,8 +689,9 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
       items: { select: { orderItemId: true, quantity: true } },
     },
   })
-  if (!shipment) return { status: 404 as const, body: { error: 'Shipment not found' } }
-  if (!shipment.order) return { status: 400 as const, body: { error: 'Shipment has no order' } }
+  const chosen = { serviceCode: shipment?.serviceCode ?? null, serviceName: shipment?.serviceName ?? null }
+  if (!shipment) return { answer: { status: 404 as const, body: { error: 'Shipment not found' } }, chosen }
+  if (!shipment.order) return { answer: { status: 400 as const, body: { error: 'Shipment has no order' } }, chosen }
 
   const country = shipToCountryOf(shipment.order) ?? 'IT'
   const weightKg = (shipment.weightGrams ?? 1500) / 1000
@@ -675,9 +709,8 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
   // CR.13 — pull each carrier's preferences once so we can skip
   // those opted-out of rate-shop. Single read; carriers are <10
   // rows for a single-account install. Default = include.
-  const carrierPrefs = await prisma.carrier.findMany({
-    select: { code: true, preferences: true },
-  })
+  const readPrefs = () => prisma.carrier.findMany({ select: { code: true, preferences: true } })
+  const carrierPrefs = memo ? await (memo.prefs ??= readPrefs()) : await readPrefs()
   const includeSendcloud = (() => {
     const p = carrierPrefs.find((c) => c.code === 'SENDCLOUD')?.preferences as any
     return p?.includeInRateShop !== false // default true when unset
@@ -689,8 +722,7 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
 
   if (includeSendcloud) {
     try {
-      const creds = await sendcloud.resolveCredentials()
-      const methods = await sendcloud.listShippingMethods(creds, { weightKg, toCountry: country })
+      const methods = await sendcloudMethods(sendcloud, weightKg, country, memo)
       for (const m of methods) {
         rates.push({
           source: 'SENDCLOUD',
@@ -755,5 +787,50 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
   }
 
   rates.sort((a, b) => a.priceEur - b.priceEur)
-  return { status: 200 as const, body: { rates, weightKg, destinationCountry: country } }
+  return { answer: { status: 200 as const, body: { rates, weightKg, destinationCountry: country } }, chosen }
+}
+
+/** The most parcels one bulk rate read takes. */
+export const BULK_RATES_MAX = 50
+const BULK_RATES_CONCURRENCY = 4
+
+export type BulkRate =
+  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode: string; source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'; matched: 'SERVICE' | 'CHEAPEST' }
+  | { id: string; error: string }
+export type ShipmentRatesBulkAnswer = { status: 400; body: { error: string } } | { status: 200; body: { results: BulkRate[] } }
+
+/**
+ * POST /fulfillment/shipments/bulk-rates — the rate each parcel would get, for the bulk "Buy labels" total (Outbound v2):
+ * per id the rate of the service already chosen on the parcel (`matched: 'SERVICE'`), else the cheapest
+ * (`'CHEAPEST'`), or `{ error }` in the rate shop's own words. 1–50 ids (repeats count once), 4 parcels at a time;
+ * parcels of the same weight to the same country share one Sendcloud read. READ ONLY: nothing is bought.
+ */
+export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<string, unknown>, message: string) => void): Promise<ShipmentRatesBulkAnswer> {
+  const list = Array.isArray(ids) ? Array.from(new Set(ids.filter((x): x is string => typeof x === 'string' && x.trim() !== ''))) : []
+  if (list.length === 0 || list.length > BULK_RATES_MAX) {
+    return { status: 400, body: { error: `Send between 1 and ${BULK_RATES_MAX} shipment ids.` } }
+  }
+  const memo = newRatesMemo()
+  const results: BulkRate[] = new Array(list.length)
+  let next = 0
+  const worker = async () => {
+    while (next < list.length) {
+      const index = next++
+      const id = list[index]
+      try {
+        const { answer, chosen } = await loadShipmentRates(id, warn, memo)
+        if (answer.status !== 200) { results[index] = { id, error: answer.body.error }; continue }
+        const rates = answer.body.rates
+        const service = rates.find((r) => (chosen.serviceCode && r.serviceCode === chosen.serviceCode) || (chosen.serviceName && r.serviceName === chosen.serviceName))
+        const rate = service ?? rates[0]
+        results[index] = rate
+          ? { id, priceEur: rate.priceEur, carrier: rate.carrier, serviceName: rate.serviceName, serviceCode: rate.serviceCode, source: rate.source, matched: service ? 'SERVICE' : 'CHEAPEST' }
+          : { id, error: 'No carrier offers a rate for this parcel.' }
+      } catch (err: any) {
+        results[index] = { id, error: err?.message ?? String(err) }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(BULK_RATES_CONCURRENCY, list.length) }, worker))
+  return { status: 200, body: { results } }
 }

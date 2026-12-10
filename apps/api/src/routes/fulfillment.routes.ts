@@ -7,7 +7,7 @@ import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
-import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
+import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentRatesBulk, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
 import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
 import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
@@ -2171,6 +2171,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       return answer.body
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/rates] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // Outbound v2 — the rate each parcel would get, for the bulk "Buy labels" total. READ ONLY: nothing is bought.
+  // Body { ids: string[] } (1–50). Answer { results: [{ id, priceEur, carrier, serviceName, serviceCode, source, matched } | { id, error }] }.
+  fastify.post('/fulfillment/shipments/bulk-rates', async (request, reply) => {
+    try {
+      const answer = await shipmentRatesBulk((request.body as { ids?: unknown } | undefined)?.ids, (detail, message) => fastify.log.warn(detail, message))
+      if (answer.status !== 200) return reply.code(answer.status).send(answer.body)
+      return answer.body
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[shipments/bulk-rates] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
