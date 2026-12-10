@@ -476,6 +476,50 @@ export function shipmentTabWhere(tab: ShipmentTab, now: Date): any {
   }
 }
 
+/** Why a shipment is on the Exceptions tab (Outbound v2, the Shipments screen's reason column). */
+export type ExceptionReason =
+  | 'EXCEPTION' | 'DELIVERY_ATTEMPTED' | 'RETURNED_TO_SENDER' | 'RETURNED' | 'UPLOAD_FAILED' | 'NO_PICKUP_48H' | 'NO_SCAN_72H'
+
+export interface ExceptionReasonRow {
+  status: string
+  deletedAt?: Date | null
+  lastTrackingCode?: string | null
+  lastTrackingAt?: Date | null
+  trackingPushError?: string | null
+  labelPrintedAt?: Date | null
+  shippedAt?: Date | null
+  createdAt: Date
+  carrierCode?: string | null
+}
+
+/**
+ * The reason a shipment is an exception, or null — the same rules, in the same order, as `shipmentTabWhere('exceptions')`
+ * (a row is on the Exceptions tab exactly when this is not null; the tab test holds the two together). Pure.
+ */
+export function exceptionReasonOf(row: ExceptionReasonRow, now: Date): ExceptionReason | null {
+  if (row.deletedAt) return null
+  const before = (d: Date | null | undefined, hours: number) => !!d && d.getTime() < now.getTime() - hours * 3_600_000
+  const code = row.lastTrackingCode ?? null
+  if (code && (EXCEPTION_TRACKING_CODES as readonly string[]).includes(code) && row.status !== 'DELIVERED' && row.status !== 'CANCELLED') {
+    return code as ExceptionReason
+  }
+  if (row.status === 'RETURNED') return 'RETURNED'
+  if (row.trackingPushError != null && row.status !== 'CANCELLED') return 'UPLOAD_FAILED'
+  if (row.status === 'LABEL_PRINTED' && (row.labelPrintedAt ? before(row.labelPrintedAt, LABEL_NO_PICKUP_HOURS) : before(row.createdAt, LABEL_NO_PICKUP_HOURS))) {
+    return 'NO_PICKUP_48H'
+  }
+  if (row.status === 'SHIPPED' && row.carrierCode === 'SENDCLOUD'
+    && (row.lastTrackingAt ? before(row.lastTrackingAt, SHIPPED_NO_SCAN_HOURS) : before(row.shippedAt, SHIPPED_NO_SCAN_HOURS))) {
+    return 'NO_SCAN_72H'
+  }
+  return null
+}
+
+/** The newest tracking upload of a shipment, as the Shipments screen shows it (Retry takes its id). */
+const TRACKING_UPLOAD_SELECT = {
+  id: true, status: true, channel: true, attemptCount: true, maxAttempts: true, lastError: true, lastErrorCode: true, nextAttemptAt: true,
+} as const
+
 /** The filters every tab and every tab count share: carrier, warehouse, channel, created-date range, search text. */
 export function shipmentFiltersWhere(q: any): any[] {
   const and: any[] = []
@@ -531,6 +575,7 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
         items: true,
         warehouse: { select: { code: true, name: true } },
         order: { select: { id: true, marketplace: true, channelOrderId: true, customerName: true, ...ORDER_FLAG_SELECT } },
+        trackingMessageLogs: { select: TRACKING_UPLOAD_SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1 },
       },
       orderBy,
       skip: (page - 1) * pageSize,
@@ -543,8 +588,11 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
   const display = await rowDisplay({ productIds: items.flatMap((s) => s.items.map((it) => it.productId)), orderIds: items.map((s) => s.orderId) })
   return {
     tab,
-    items: items.map((s) => ({
+    items: items.map(({ trackingMessageLogs, ...s }) => ({
       ...s,
+      // Outbound v2 — why it is an exception (null when it is not) and its newest tracking upload (null when none).
+      exceptionReason: exceptionReasonOf(s, now),
+      trackingUpload: trackingMessageLogs[0] ?? null,
       items: s.items.map((it) => ({ ...it, ...display.line(it.productId) })),
       order: s.order ? { ...withoutOrderMetadata(s.order), ...pickFlags(display.flags(s.order)) } : null,
     })),

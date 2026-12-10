@@ -226,6 +226,48 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
     await inside(() => database.client.shipment.deleteMany({ where: { id: { in: ['s-pack-known', 's-pack-unknown'] } } }))
   })
 
+  it('Outbound v2 — exceptionReason: one per reason, null when healthy, and on the Exceptions tab exactly when not null', async () => {
+    const db = database.client as any
+    await inside(async () => {
+      await db.shipment.create({ data: { id: 's-attempted', orderId: 'o-1', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'IN_TRANSIT', shippedAt: hours(-30), lastTrackingCode: 'DELIVERY_ATTEMPTED', lastTrackingAt: hours(-1), createdAt: hours(-31) } })
+      await db.shipment.create({ data: { id: 's-returned-plain', orderId: 'o-2', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'RETURNED', shippedAt: hours(-90), createdAt: hours(-91) } })
+    })
+    const reasons = new Map<string, string | null>()
+    const inExceptions = new Set<string>()
+    for (const tab of ['label_to_buy', 'label_printed', 'in_transit', 'delivered', 'exceptions', 'bin']) {
+      const body = (await get(`/fulfillment/shipments?tab=${tab}&pageSize=200`)).json()
+      for (const row of body.items) {
+        reasons.set(row.id, row.exceptionReason)
+        if (tab === 'exceptions') inExceptions.add(row.id)
+        expect(row).toHaveProperty('trackingUpload')
+      }
+    }
+    expect(Object.fromEntries([...reasons].filter(([id]) => ['s-transit-exc', 's-attempted', 's-returned', 's-returned-plain', 's-push-failed', 's-label-stale', 's-shipped-stale', 's-transit-ok', 's-label-fresh', 's-delivered-after-exc', 's-binned'].includes(id)))).toEqual({
+      's-transit-exc': 'EXCEPTION', 's-attempted': 'DELIVERY_ATTEMPTED', 's-returned': 'RETURNED_TO_SENDER', 's-returned-plain': 'RETURNED',
+      's-push-failed': 'UPLOAD_FAILED', 's-label-stale': 'NO_PICKUP_48H', 's-shipped-stale': 'NO_SCAN_72H',
+      's-transit-ok': null, 's-label-fresh': null, 's-delivered-after-exc': null, 's-binned': null,
+    })
+    // Agreement with the tab's own where: a row is on the Exceptions tab exactly when it has a reason.
+    for (const [id, reason] of reasons) expect([id, reason !== null]).toEqual([id, inExceptions.has(id)])
+    await inside(() => db.shipment.deleteMany({ where: { id: { in: ['s-attempted', 's-returned-plain'] } } }))
+  })
+
+  it('Outbound v2 — trackingUpload is the newest upload row, and Retry accepts its id', async () => {
+    const db = database.client as any
+    await inside(async () => {
+      await db.trackingMessageLog.create({ data: { id: 'test-log-old', shipmentId: 's-push-failed', channel: 'SHOPIFY', status: 'DEAD_LETTER', attemptCount: 8, maxAttempts: 8, requestPayload: {}, createdAt: hours(-30) } })
+      await db.trackingMessageLog.create({ data: { id: 'test-log-new', shipmentId: 's-push-failed', channel: 'SHOPIFY', status: 'FAILED', attemptCount: 3, maxAttempts: 8, lastError: 'Test refused', lastErrorCode: 'TEST_CODE', requestPayload: {}, createdAt: hours(-2) } })
+    })
+    const row = (await get('/fulfillment/shipments?tab=exceptions&search=TEST-SKU-S-PUSH-FAILED')).json().items.find((r: any) => r.id === 's-push-failed')
+    expect(row.trackingUpload).toEqual({ id: 'test-log-new', status: 'FAILED', channel: 'SHOPIFY', attemptCount: 3, maxAttempts: 8, lastError: 'Test refused', lastErrorCode: 'TEST_CODE', nextAttemptAt: null })
+    expect((await get('/fulfillment/shipments?tab=delivered&search=TEST-SKU-S-DELIVERED')).json().items.find((r: any) => r.id === 's-delivered').trackingUpload).toBeNull()
+    const { retryTrackingUploads } = await import('../services/fulfillment/tracking-upload-read.service.js')
+    const result: any = await inside(() => retryTrackingUploads([row.trackingUpload.id], 'test-user-1'))
+    expect(JSON.stringify(result.skipped ?? [])).not.toContain('test-log-new')
+    expect((await inside(() => db.trackingMessageLog.findUnique({ where: { id: 'test-log-new' } }))).status).toBe('PENDING')
+    await inside(() => db.trackingMessageLog.deleteMany({ where: { shipmentId: 's-push-failed' } }))
+  })
+
   it('no tab: no `tab` and no `counts` keys (the legacy shape)', async () => {
     const body = (await get('/fulfillment/shipments')).json()
     expect(Object.keys(body)).toEqual(['items', 'total', 'page', 'pageSize', 'totalPages'])
