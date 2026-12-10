@@ -1,0 +1,231 @@
+/**
+ * Edit ship-to address (PR B) — PUT / DELETE /api/orders/:id/ship-to.
+ *
+ * The operator's address lives in `Order.shippingAddressOverride`, a Nexus-only column no channel sync writes, so it
+ * survives every re-sync; the channel's own address stays untouched in `shippingAddress` (invoices and FatturaPA keep
+ * it). Nothing is written to the channel. Every shipping reader takes the effective address from `shipToOf`.
+ *
+ * Refused (409) when:
+ *   - the order is an Amazon order: Amazon orders ship to the address on the Amazon order (Owner, 2026-12-10);
+ *   - Amazon ships it (FBA / MCF), or the order is closed;
+ *   - any live shipment has a label (labelUrl / sendcloudParcelId / carrierShipmentId, or a status past the label)
+ *     or a label purchase in flight (labelAttemptId): "Void the label first".
+ * Race with print-label: inside one transaction the order row and its shipments are locked (FOR UPDATE), then the
+ * live shipments' `version` is bumped. print-label claims its shipment against the version it read with the address
+ * (label-attempt.ts), so a purchase that read the old address is refused; a claim that won first makes this edit
+ * refuse (labelAttemptId set).
+ * History: one AuditLog row (entityType 'Order', 'ship-to-edit' | 'ship-to-revert') that never holds the street —
+ * only which fields changed and the country before and after.
+ * When the country changes, the shipping rules (carrier, service, hold) and, before picking, the warehouse routing
+ * run again for the unlabelled shipments; the service picked for the old country is cleared.
+ */
+import { Prisma } from '@prisma/client'
+import prisma from '../../db.js'
+import { publishEvent } from '../../lib/events/publish.js'
+import { logger } from '../../utils/logger.js'
+import { validateAddress, type ValidationIssue } from '../address-validation/index.js'
+import { amazonFulfilledRefusal } from '../fulfillment/amazon-fulfilled-order.js'
+import { UNLABELLED_STATUSES } from '../fulfillment/shipment-state.js'
+import { hasShipToOverride, shipToAddressInput, shipToOf, type ShipTo, type ShipToOverride } from './ship-to.js'
+
+export const SHIP_TO_AUDIT_ACTIONS = ['ship-to-edit', 'ship-to-revert'] as const
+
+export const AMAZON_ADDRESS_REFUSAL = 'Amazon orders ship to the address on the Amazon order. The buyer changes it on Amazon.'
+export const LABEL_EXISTS_REFUSAL = 'Void the label first: this order has a label, or a label is being bought right now.'
+
+const CLOSED_ORDER_STATUSES = ['CANCELLED', 'SHIPPED', 'DELIVERED', 'REFUNDED', 'RETURNED']
+const FIELDS = ['name', 'company', 'addressLine1', 'addressLine2', 'city', 'stateOrProvince', 'postalCode', 'countryCode', 'phone'] as const
+const MAX_LEN = 200
+
+export type ShipToEditCode =
+  | 'ORDER_NOT_FOUND' | 'AMAZON_ORDER' | 'AMAZON_FULFILLED' | 'ORDER_CLOSED' | 'LABEL_EXISTS' | 'ADDRESS_INVALID' | 'NO_OVERRIDE'
+
+export interface ShipToEditAnswer {
+  status: number
+  body: {
+    error?: string
+    code?: ShipToEditCode
+    issues?: ValidationIssue[]
+    shipTo?: ShipTo
+    warnings?: ValidationIssue[]
+    rerouted?: boolean
+  }
+}
+
+type Db = any
+
+const clean = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim().slice(0, MAX_LEN)
+  return trimmed ? trimmed : null
+}
+
+/** The operator's input, trimmed and capped; empty optional fields left out. */
+export function normaliseShipToInput(body: unknown): ShipToOverride {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  const out: Record<string, string> = {}
+  for (const key of FIELDS) {
+    const value = clean(b[key])
+    if (value) out[key] = key === 'countryCode' ? value.toUpperCase() : value
+  }
+  return out as unknown as ShipToOverride
+}
+
+/** Which ShipTo fields differ (names only — the values stay out of the audit row). */
+function changedFields(before: ShipTo, after: ShipTo): string[] {
+  const keys = ['name', 'company', 'line1', 'line2', 'city', 'state', 'postalCode', 'countryCode', 'phone'] as const
+  return keys.filter((k) => (before[k] ?? null) !== (after[k] ?? null))
+}
+
+/** True when a shipment has a label or a purchase running: the address can no longer change under it. */
+export function shipmentBlocksAddressEdit(s: {
+  status: string; labelUrl?: string | null; sendcloudParcelId?: string | null; labelAttemptId?: string | null; carrierShipmentId?: string | null
+}): boolean {
+  if (s.labelUrl || s.sendcloudParcelId || s.labelAttemptId || s.carrierShipmentId) return true
+  return !(UNLABELLED_STATUSES as readonly string[]).includes(s.status)
+}
+
+const refusal = (status: number, code: ShipToEditCode, error: string): ShipToEditAnswer => ({ status, body: { error, code } })
+
+/**
+ * PUT (override = the new address) or DELETE (override = null: back to the channel's address). One transaction:
+ * locks, refusals, write, version bump, audit row, `order.updated` event. The country re-run follows the commit.
+ */
+export async function setShipToOverride(orderId: string, input: unknown | null, userId: string | null): Promise<ShipToEditAnswer> {
+  const revert = input === null
+  const override = revert ? null : normaliseShipToInput(input)
+
+  let warnings: ValidationIssue[] = []
+  if (override) {
+    const validation = validateAddress(shipToAddressInput(shipToOf({ shippingAddressOverride: override })))
+    const errors = validation.issues.filter((i) => i.severity === 'error')
+    if (errors.length > 0) return { status: 400, body: { error: 'Address check failed', code: 'ADDRESS_INVALID', issues: validation.issues } }
+    warnings = validation.issues.filter((i) => i.severity === 'warning')
+  }
+
+  const result = await prisma.$transaction(async (tx: Db) => {
+    const [scope] = await tx.$queryRaw`SELECT COALESCE(NULLIF(current_setting('nexus.workspace_id', true), ''), '') AS "workspaceId"` as Array<{ workspaceId: string }>
+    // The same per-order lock the shipment creator takes: no shipment is born while the address changes.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['nexus-shipment-create', scope?.workspaceId ?? '', orderId])}, 0))`
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR NO KEY UPDATE`
+    // Lock the shipments too: a label claim waits for this edit, then sees the bumped version and is refused.
+    await tx.$queryRaw`SELECT id FROM "Shipment" WHERE "orderId" = ${orderId} FOR UPDATE`
+
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true, channel: true, marketplace: true, status: true, fulfillmentMethod: true, customerName: true,
+        shippingAddress: true, shippingAddressOverride: true,
+      },
+    })
+    if (!order) return { answer: refusal(404, 'ORDER_NOT_FOUND', 'Order not found') }
+    if (!revert && order.channel === 'AMAZON') return { answer: refusal(409, 'AMAZON_ORDER', AMAZON_ADDRESS_REFUSAL) }
+    if (revert && !hasShipToOverride(order)) {
+      return { answer: { status: 200, body: { shipTo: shipToOf(order), warnings: [], rerouted: false } } }
+    }
+    const amazonShips = await amazonFulfilledRefusal(tx, order)
+    if (amazonShips) return { answer: refusal(409, 'AMAZON_FULFILLED', amazonShips.error) }
+    if (CLOSED_ORDER_STATUSES.includes(order.status)) {
+      return { answer: refusal(409, 'ORDER_CLOSED', `This order is ${order.status}: its ship-to address can no longer change.`) }
+    }
+
+    const shipments = await tx.shipment.findMany({
+      where: { orderId, deletedAt: null, status: { not: 'CANCELLED' } },
+      select: { id: true, status: true, labelUrl: true, sendcloudParcelId: true, labelAttemptId: true, carrierShipmentId: true },
+    })
+    if (shipments.some(shipmentBlocksAddressEdit)) return { answer: refusal(409, 'LABEL_EXISTS', LABEL_EXISTS_REFUSAL) }
+
+    const before = shipToOf(order)
+    const nextOrder = { ...order, shippingAddressOverride: override }
+    const after = shipToOf(nextOrder)
+
+    await tx.order.update({ where: { id: orderId }, data: { shippingAddressOverride: override ? (override as unknown as Prisma.InputJsonValue) : Prisma.DbNull } })
+    if (shipments.length > 0) {
+      await tx.shipment.updateMany({ where: { id: { in: shipments.map((s) => s.id) } }, data: { version: { increment: 1 } } })
+    }
+    await tx.auditLog.create({
+      data: {
+        entityType: 'Order',
+        entityId: orderId,
+        action: revert ? 'ship-to-revert' : 'ship-to-edit',
+        userId,
+        // Never the street, postal code, phone or name: only which fields changed and the country.
+        metadata: { changedFields: changedFields(before, after), countryBefore: before.countryCode, countryAfter: after.countryCode } as never,
+      },
+    })
+    await publishEvent(tx, 'order.updated', { orderId, channel: order.channel, status: order.status, marketplace: order.marketplace ?? null })
+    return {
+      answer: { status: 200, body: { shipTo: after, warnings } } as ShipToEditAnswer,
+      countryChanged: before.countryCode !== after.countryCode,
+      shipmentIds: shipments.map((s) => s.id),
+    }
+  })
+
+  const answer = result.answer
+  if (answer.status === 200 && 'countryChanged' in result) {
+    answer.body.rerouted = result.countryChanged && result.shipmentIds.length > 0
+    if (answer.body.rerouted) await rerunRulesAndRouting(orderId)
+  }
+  return answer
+}
+
+/**
+ * After a country change: the unlabelled shipments get the shipping rules again (carrier, service, hold) and, while
+ * still DRAFT or ON_HOLD (nothing picked yet), the warehouse routing again. The service picked for the old country is
+ * cleared unless a rule names one. Each write is conditional on no label and no running purchase. Never throws.
+ */
+export async function rerunRulesAndRouting(orderId: string): Promise<void> {
+  try {
+    const order = await prisma.order.findUnique({ where: { id: orderId }, include: { items: true } })
+    if (!order) return
+    const shipments = await prisma.shipment.findMany({
+      where: { orderId, deletedAt: null, status: { in: [...UNLABELLED_STATUSES] as never }, labelUrl: null, sendcloudParcelId: null, labelAttemptId: null },
+      select: { id: true, status: true, warehouseId: true, splitFromShipmentId: true },
+    })
+    if (shipments.length === 0) return
+
+    const { applyShippingRules } = await import('../shipping-rules/applier.js')
+    const { loadRuleWeightAndHazmat } = await import('../shipping-rules/order-facts.js')
+    const facts = await loadRuleWeightAndHazmat(prisma, order.items)
+    const applied = await applyShippingRules({
+      channel: order.channel,
+      marketplace: order.marketplace,
+      destinationCountry: shipToOf(order).countryCode,
+      weightGrams: facts.weightGrams,
+      orderTotalCents: Math.round(Number(order.totalPrice) * 100),
+      itemCount: order.items.length,
+      isPrime: order.isPrime ?? null,
+      hasHazmat: facts.hasHazmat,
+      skus: order.items.map((it) => it.sku),
+    })
+
+    const { recordRoutingDecision } = await import('../order-routing.service.js')
+    const { resolveShipmentWarehouse } = await import('../fulfillment/shipment.service.js')
+    const needsRouting = shipments.some((s) => !s.splitFromShipmentId && (s.status === 'DRAFT' || s.status === 'ON_HOLD'))
+    const routing = needsRouting ? await resolveShipmentWarehouse(prisma, order, null) : null
+
+    for (const s of shipments) {
+      const data: Record<string, unknown> = {
+        serviceCode: applied?.actions.preferServiceCode ?? null,
+        serviceName: null,
+        version: { increment: 1 },
+      }
+      if (applied?.actions.preferCarrierCode) data.carrierCode = applied.actions.preferCarrierCode
+      if (applied?.actions.holdForReview && s.status === 'DRAFT') {
+        data.status = 'ON_HOLD'
+        data.heldAt = new Date()
+        data.heldReason = `Auto-held by rule "${applied.ruleName}"`
+      }
+      const reroute = routing && !s.splitFromShipmentId && (s.status === 'DRAFT' || s.status === 'ON_HOLD') && routing.warehouseId && routing.warehouseId !== s.warehouseId
+      if (reroute) data.warehouseId = routing!.warehouseId
+      await prisma.shipment.updateMany({
+        where: { id: s.id, status: s.status as never, labelUrl: null, sendcloudParcelId: null, labelAttemptId: null },
+        data: data as never,
+      })
+      if (reroute) await recordRoutingDecision(orderId, routing!)
+    }
+  } catch (error) {
+    // Ids only: never the address.
+    logger.warn('[ship-to] rules/routing re-run after a country change failed', { orderId, error: error instanceof Error ? error.message : String(error) })
+  }
+}

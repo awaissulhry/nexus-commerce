@@ -6111,6 +6111,11 @@ model Order {
   customer        Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
   customerId      String?
   shippingAddress Json // { street, city, state, postalCode, country }
+  /// Nexus-only ship-to the operator typed before the label (PUT /api/orders/:id/ship-to). No channel sync writes it;
+  /// labels, rates, rules, routing, customs and the packing slip read it first (services/orders/ship-to.ts). Invoices
+  /// keep `shippingAddress`. Keys: { name, company?, addressLine1, addressLine2?, city, stateOrProvince?, postalCode,
+  /// countryCode, phone? }.
+  shippingAddressOverride Json?
 
   // F.1 — Italian fiscal snapshot at sale time. Italian fiscal law
   // (DPR 633/72) cares about the values as of the order date, not

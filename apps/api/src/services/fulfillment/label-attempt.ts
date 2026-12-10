@@ -67,9 +67,12 @@ function inProgress(at: Date | null | undefined): LabelAttemptRefusal {
   }
 }
 
-async function tryClaim(id: string, attemptId: string): Promise<boolean> {
+async function tryClaim(id: string, attemptId: string, expectedVersion?: number): Promise<boolean> {
   const { count } = await prisma.shipment.updateMany({
-    where: { id, status: { in: [...PRINTABLE_STATUSES] as never }, labelUrl: null, sendcloudParcelId: null, labelAttemptId: null },
+    where: {
+      id, status: { in: [...PRINTABLE_STATUSES] as never }, labelUrl: null, sendcloudParcelId: null, labelAttemptId: null,
+      ...(expectedVersion === undefined ? {} : { version: expectedVersion }),
+    },
     data: { labelAttemptId: attemptId, labelAttemptAt: new Date() },
   })
   return count === 1
@@ -80,10 +83,12 @@ async function tryClaim(id: string, attemptId: string): Promise<boolean> {
  * (an attempt is running), SHIPMENT_STATE (T1: labelled / wrong status) or LABEL_STATE_UNKNOWN (an old attempt that
  * the carrier cannot be asked about). An attempt older than 15 minutes is first checked with the carrier
  * (`reconcileLabelAttempt`): a label found is recorded and the click refused; none found → the claim is taken.
+ * `expectedVersion` (the shipment version print-label read with the address): an edit of the ship-to address bumps the
+ * version, so a purchase that read the old address is refused ("changed while buying its label; reload").
  */
-export async function claimLabelAttempt(id: string, carrier: string, log?: { warn: (...a: any[]) => void }): Promise<ClaimResult> {
+export async function claimLabelAttempt(id: string, carrier: string, log?: { warn: (...a: any[]) => void }, expectedVersion?: number): Promise<ClaimResult> {
   const attemptId = randomUUID()
-  let claimed = await tryClaim(id, attemptId)
+  let claimed = await tryClaim(id, attemptId, expectedVersion)
   if (!claimed) {
     const row = await prisma.shipment.findUnique({ where: { id } }) as ShipmentRow | null
     if (!row) return { ok: false, refusal: shipmentStateRefusal('UNKNOWN', 'LABEL_PRINTED', 'Shipment not found.') }
@@ -106,7 +111,7 @@ export async function claimLabelAttempt(id: string, carrier: string, log?: { war
         }
       }
       if (outcome === 'kept') return { ok: false, refusal: { error: 'Could not check an earlier label purchase with the carrier. Try again in a few minutes.', code: 'LABEL_STATE_UNKNOWN', attemptAt: row.labelAttemptAt ? new Date(row.labelAttemptAt).toISOString() : null } }
-      claimed = await tryClaim(id, attemptId)
+      claimed = await tryClaim(id, attemptId, expectedVersion)
     }
     if (!claimed) {
       const again = await prisma.shipment.findUnique({ where: { id } }) as ShipmentRow | null

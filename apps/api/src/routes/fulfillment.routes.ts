@@ -255,6 +255,8 @@ import { isOnTimeArrival } from '../services/supply/supplier-on-time.js'
 import { listQcDecided, QC_DECIDED_ACTIONS, QC_DECIDED_DAYS, QC_DECIDED_FROM } from '../services/supply/inbound-qc-decided.js'
 import { listProblems, problemKpis, PROBLEM_SORTS, PROBLEM_TABS } from '../services/supply/inbound-problems.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
+import { shipToCountryOf, shipToOf } from '../services/orders/ship-to.js'
+import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.js'
 
 /**
  * Who did an Inbound action: always the signed-in user, never a name the caller sends in the body.
@@ -1007,6 +1009,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             select: {
               latestDeliveryDate: true,
               shippingAddress: true,
+              shippingAddressOverride: true,
             },
           },
           trackingEvents: {
@@ -1028,8 +1031,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       // public URL. Customer already knows their own city; we surface
       // it so they can confirm the carrier is heading to the right
       // place.
-      const ship = shipment.order?.shippingAddress as any
-      const destCity = ship?.City ?? ship?.city ?? null
+      const destCity = shipment.order ? shipToOf(shipment.order).city : null
 
       reply.header('Cache-Control', 'public, max-age=300') // 5 min
       return {
@@ -1070,6 +1072,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
               channel: true,
               customerName: true,
               shippingAddress: true,
+              shippingAddressOverride: true,
               currencyCode: true,
             },
           },
@@ -1077,7 +1080,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       })
       if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
 
-      const ship = (shipment.order?.shippingAddress ?? {}) as any
+      const shipTo = shipToOf(shipment.order ?? {})
       const escape = (s: string) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
       })[c]!)
@@ -1129,11 +1132,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   <div class="grid">
     <div class="block">
       <h3>Ship to</h3>
-      <p><strong>${escape(shipment.order?.customerName ?? 'Customer')}</strong></p>
-      <p>${escape(ship.AddressLine1 ?? ship.addressLine1 ?? ship.street ?? '')}</p>
-      ${ship.AddressLine2 || ship.addressLine2 ? `<p>${escape(ship.AddressLine2 ?? ship.addressLine2)}</p>` : ''}
-      <p>${escape(ship.PostalCode ?? ship.postalCode ?? '')} ${escape(ship.City ?? ship.city ?? '')}</p>
-      <p>${escape(ship.StateOrRegion ?? ship.stateOrProvince ?? ship.state ?? '')} ${escape(ship.CountryCode ?? ship.countryCode ?? ship.country ?? '')}</p>
+      <p><strong>${escape(shipTo.name ?? 'Customer')}</strong></p>
+      <p>${escape(shipTo.line1 ?? '')}</p>
+      ${shipTo.line2 ? `<p>${escape(shipTo.line2)}</p>` : ''}
+      <p>${escape(shipTo.postalCode ?? '')} ${escape(shipTo.city ?? '')}</p>
+      <p>${escape(shipTo.state ?? '')} ${escape(shipTo.countryCode ?? '')}</p>
     </div>
     <div class="block">
       <h3>Shipment</h3>
@@ -1937,10 +1940,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
       if (!shipment.order) return reply.code(400).send({ error: 'Shipment has no order' })
 
-      const ship = shipment.order.shippingAddress as any
-      const destCountry = (ship?.CountryCode ?? ship?.countryCode ?? ship?.country ?? '')
-        .toString()
-        .toUpperCase()
+      const destCountry = shipToCountryOf(shipment.order) ?? ''
       // Italy → other EU = no customs declaration needed; Italy → non-EU
       // (or anywhere outside Italy when warehouse country ≠ destination)
       // is "international" for customs purposes. v0 assumes Riccione
@@ -2303,6 +2303,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             id: true,
             channelOrderId: true,
             shippingAddress: true,
+            shippingAddressOverride: true,
             shipments: {
               where: { status: { not: 'CANCELLED' as any } },
               select: { id: true },
@@ -2316,16 +2317,14 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           },
         })
         const reports = orders.map((o) => {
-          const ship = o.shippingAddress as any
-          const country = (ship?.CountryCode ?? ship?.countryCode ?? ship?.country ?? '')
-            .toString()
-            .toUpperCase()
+          const shipTo = shipToOf(o)
+          const country = shipTo.countryCode ?? ''
           const isInternational = country !== '' && !EU_COUNTRIES.has(country)
           const issues: Array<{ severity: 'error' | 'warning'; code: string }> = []
           if (o.shipments.length > 0) {
             issues.push({ severity: 'error', code: 'SHIPMENT_EXISTS' })
           }
-          if (!ship || (!ship.AddressLine1 && !ship.addressLine1 && !ship.street)) {
+          if (!shipTo.line1) {
             issues.push({ severity: 'error', code: 'MISSING_ADDRESS' })
           }
           if (isInternational) {
@@ -2474,10 +2473,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       // O.49: pull AuditLog rows for every shipment on this order.
       // Single query keyed on the shipment ID set; merged into the
       // shipment objects on the response.
+      // Also the order's own ship-to edits (entityType 'Order'; the row carries no street).
       const shipmentIds = order.shipments.map((s) => s.id)
-      const auditRows = shipmentIds.length > 0
-        ? await prisma.auditLog.findMany({
-            where: { entityType: 'Shipment', entityId: { in: shipmentIds } },
+      const auditRows = await prisma.auditLog.findMany({
+            where: {
+              OR: [
+                ...(shipmentIds.length > 0 ? [{ entityType: 'Shipment', entityId: { in: shipmentIds } }] : []),
+                { entityType: 'Order', entityId: id, action: { in: [...SHIP_TO_AUDIT_ACTIONS] } },
+              ],
+            },
             orderBy: { createdAt: 'desc' },
             take: 50,
             select: {
@@ -2494,7 +2498,6 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
               createdAt: true,
             },
           })
-        : []
       const auditByShipment = new Map<string, typeof auditRows>()
       for (const a of auditRows) {
         const list = auditByShipment.get(a.entityId) ?? []
@@ -2546,6 +2549,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           activity: auditByShipment.get(s.id) ?? [],
         })),
         returns,
+        // The address the labels use (the Nexus override, else the channel's) and the channel's own, normalised.
+        shipTo: shipToOf(order),
+        channelShipTo: shipToOf({ customerName: order.customerName, shippingAddress: order.shippingAddress }),
+        orderActivity: auditRows.filter((a) => a.entityId === id),
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[outbound/orders/:id] failed')
@@ -2663,8 +2670,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         if (!o) return reply.code(404).send({ error: 'Order not found' })
         const { loadRuleWeightAndHazmat } = await import('../services/shipping-rules/order-facts.js')
         const facts = await loadRuleWeightAndHazmat(prisma, o.items)
-        const ship = (o.shippingAddress ?? {}) as any
-        const dest = ship.country ?? ship.CountryCode ?? ship.countryCode ?? null
+        const dest = shipToCountryOf(o)
         ctx = {
           channel: o.channel,
           marketplace: o.marketplace,
