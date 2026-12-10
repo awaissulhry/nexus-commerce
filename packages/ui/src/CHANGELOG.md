@@ -1,3 +1,18 @@
+## Outbound v2 grid parts: select all matching, bulk result, key hint, large thumbnail — 2026-12-10
+
+- **`SelectAllMatching`** (`grid/toolbars`) for `GridToolbar`'s count while rows are ticked: "Selected 3 of 50 on this
+  page", the offer "Select all 64 matching" when the whole page is ticked and more match, "All 64 matching orders are
+  selected". Pure `selectionWords`, `offerAll`, `selectAllWords`, `chunkIds` (calls of at most `BULK_IDS_PER_CALL` = 200).
+- **`BulkResultModal`** (`patterns`): what a bulk action did. `list="failed"` (O02d) lists the failed rows with the API's
+  reason, Close + primary Retry; `list="all"` (O19b) tags every row Done / Failed, Retry secondary with its price and the
+  page's `extra` actions. Retry sends only the failed ids; `heldReason` holds it. Pure `bulkResultWords`, `failedIds`.
+- **`GridKeyHint`** (`grid/toolbars`, ruling R-7): the ONE key hint of a grid page — `placement="sheet"` is the round `?`
+  of the footer strip (hover / focus shows the keys, a click pins them, Esc closes), `placement="pager"` the InfoTip glyph
+  for `GridPager`'s `left`. Words from `keyHintWords`: "Keys: / Search · j Next row · …".
+- **`InfoTip`** `pinned`: the tip also shows while the host says so. Left out, unchanged.
+- **`Thumbnail`** `size`: `grid` (default, the density's box, unchanged) or `lg` (48 px, a phone card's order line).
+  Pure `thumbnailBox`. Catalog: Outbound grid parts example.
+
 ## An area page's frame, with the sheet dock (Stock UI PR 0) — 2026-12-09
 
 - **`AreaFrame`** (`kind="page" | "sheet"`, `subheader`): the area's band, then the page — moved from Bulk operations'

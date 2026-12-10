@@ -23,8 +23,13 @@ import { useState, useRef, useLayoutEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Info } from 'lucide-react'
 
-export function InfoTip({ tip, size = 12, children }: { tip: string; size?: number; children?: ReactNode }) {
-  const [open, setOpen] = useState(false)
+/**
+ * `pinned` (Outbound v2 GridKeyHint, 2026-12-10): the tip also shows while the host says so — a `?` button that a click
+ * opens and Esc closes. Left out, the tip is hover / focus only, as before.
+ */
+export function InfoTip({ tip, size = 12, children, pinned = false }: { tip: string; size?: number; children?: ReactNode; pinned?: boolean }) {
+  const [hovered, setOpen] = useState(false)
+  const open = hovered || pinned
   const iconRef = useRef<HTMLSpanElement>(null)
   const tipRef = useRef<HTMLSpanElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number; placement: 'top' | 'bottom'; ax: number }>(

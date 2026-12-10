@@ -93,3 +93,6 @@ export { PREFERENCES_MODAL_LABELS, type PreferencesModalLabels } from './Prefere
 export { WORKSPACE_SUBHEADER_LABELS, type WorkspaceSubheaderLabels } from './WorkspaceSubheaderLabels'
 export { LIGHTBOX_LABELS, type LightboxLabels } from './LightboxLabels'
 export { REPLY_COMPOSER_LABELS, type ReplyComposerLabels } from './ReplyComposerLabels'
+// Outbound v2 (2026-12-10) — what a bulk action did, row by row, with Retry for the failed rows (boards O02d, O19b).
+export { BulkResultModal, BULK_RESULT_LABELS, type BulkResultModalProps, type BulkResultLabels } from './BulkResultModal'
+export { bulkResultWords, failedIds, bulkResultLine, type BulkResultRow, type BulkNoun } from './bulkResult'
