@@ -109,12 +109,18 @@ export function dayWords(date: string, withYear = false): string {
   return withYear ? `${words} ${d.getUTCFullYear()}` : words
 }
 
-/** "Tue 10 Nov – Wed 9 Dec 2026 · shipped shipments only" from the trend's first and last day. */
-export function windowWords(trend: AnalyticsAnswer['trend']): string {
-  if (trend.length === 0) return 'Shipped shipments only'
-  const first = trend[0].date
-  const last = trend[trend.length - 1].date
-  return `${dayWords(first)} – ${dayWords(last, true)} · shipped shipments only`
+/** A moment's UTC day as "2026-11-09". */
+function isoDay(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10)
+}
+
+/**
+ * The tiles' window as the server counts it: every shipment shipped in the last `days` × 24 hours before the read, so
+ * "Mon 9 Nov – Wed 9 Dec 2026 · last 30 × 24 h · shipped shipments only" (the first day only from the read's hour).
+ */
+export function windowWords(readAt: number, days: number): string {
+  const from = isoDay(readAt - days * 86_400_000)
+  return `${dayWords(from)} – ${dayWords(isoDay(readAt), true)} · last ${days} × 24 h · shipped shipments only`
 }
 
 // ── Tiles ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -145,7 +151,8 @@ export function tilesFor(a: AnalyticsAnswer, days: number): TileView[] {
     {
       label: 'Median time to ship',
       value: hoursWords(t.median),
-      hint: t.count > 0 ? `p95 ${hoursWords(t.p95)} · p99 ${hoursWords(t.p99)}` : 'No shipped order has a purchase date',
+      hint: shipped === 0 ? 'Nothing shipped in this window'
+        : t.count > 0 ? `p95 ${hoursWords(t.p95)} · p99 ${hoursWords(t.p99)}` : 'No shipped order has a purchase date',
       hot: false,
       estimated: false,
     },
@@ -176,21 +183,21 @@ export function tilesFor(a: AnalyticsAnswer, days: number): TileView[] {
 
 // ── Trend ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface TrendBar {
-  date: string
-  ships: number
-  /** The bar's height, % of the busiest day (2 % at least, so a quiet day still shows). */
-  height: number
-  /** "Today: 14 shipped", "Yesterday: …", "5 days ago: …". */
+/** One day of the DS DayBars: its date, its count and its words. */
+export interface TrendDay {
+  id: string
+  value: number
+  /** "Yesterday, Tue 8 Dec: 21 shipped". */
   label: string
 }
 
 export interface TrendView {
-  bars: TrendBar[]
-  busiest: number
-  /** The card's sub line: "412 shipped · busiest day 21". */
+  days: TrendDay[]
+  /** The card's sub line, from the bars' own days: "398 shipped Tue 10 Nov – Wed 9 Dec · busiest day 21". */
   sub: string
-  /** The axis' first word: the window's first day ("Tue 10 Nov"). */
+  /** The chart's accessible name. */
+  label: string
+  /** The axis' first word: the first day ("Tue 10 Nov"). */
   start: string
 }
 
@@ -200,42 +207,22 @@ export function dayAgoWords(index: number, length: number): string {
   return back === 0 ? 'Today' : back === 1 ? 'Yesterday' : `${back} days ago`
 }
 
-export const TREND_TIP_IDLE = 'Point at a day to see its count.'
-
+/**
+ * The bars are whole calendar days (UTC) ending today, so their sum is not the Shipped tile (the last `days` × 24 h):
+ * the card says its own total and its own dates.
+ */
 export function trendView(a: AnalyticsAnswer): TrendView {
-  const busiest = Math.max(0, ...a.trend.map((d) => d.ships))
-  const scale = Math.max(1, busiest)
-  const bars = a.trend.map((d, i) => ({
-    date: d.date,
-    ships: d.ships,
-    height: Math.max(2, Math.round((d.ships / scale) * 100)),
-    label: `${dayAgoWords(i, a.trend.length)}: ${d.ships} shipped`,
+  const n = a.trend.length
+  const days = a.trend.map((d, i) => ({
+    id: d.date,
+    value: d.ships,
+    label: `${dayAgoWords(i, n)}, ${dayWords(d.date)}: ${d.ships} shipped`,
   }))
-  return {
-    bars,
-    busiest,
-    sub: `${a.totals.shipped.toLocaleString('en-GB')} shipped · busiest day ${busiest}`,
-    start: a.trend.length > 0 ? dayWords(a.trend[0].date) : '',
-  }
-}
-
-/** The line under the chart: the day pointed at, else the hint. */
-export function trendTip(view: TrendView, index: number | null): string {
-  const bar = index == null ? undefined : view.bars[index]
-  return bar ? bar.label : TREND_TIP_IDLE
-}
-
-/** The bar the keyboard moves to from `index` (←/→ one day, Home/End the ends); null when the key is not ours. */
-export function moveBar(index: number, key: string, length: number): number | null {
-  if (length === 0) return null
-  const last = length - 1
-  switch (key) {
-    case 'ArrowLeft': return Math.max(0, index - 1)
-    case 'ArrowRight': return Math.min(last, index + 1)
-    case 'Home': return 0
-    case 'End': return last
-    default: return null
-  }
+  const total = a.trend.reduce((sum, d) => sum + Math.max(0, d.ships), 0)
+  const busiest = Math.max(0, ...a.trend.map((d) => d.ships))
+  const span = n > 0 ? ` ${dayWords(a.trend[0].date)} – ${dayWords(a.trend[n - 1].date)}` : ''
+  const sub = `${total.toLocaleString('en-GB')} shipped${span} · busiest day ${busiest}`
+  return { days, sub, label: `Shipments per day, ${sub}`, start: n > 0 ? dayWords(a.trend[0].date) : '' }
 }
 
 // ── The cost check (insight) ─────────────────────────────────────────────────────────────────────────────────────────

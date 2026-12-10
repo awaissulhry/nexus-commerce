@@ -1,6 +1,6 @@
 /*
- * Outbound › Analytics — layout and the "Shipments per day" bars (board O29Analytics: `.an-*`). The tiles, the banner,
- * the cards and the switch are the design system's; the page frame (kind "page") gives the insets.
+ * Outbound › Analytics — layout only (board O29Analytics `.an-top`). The tiles, the banner, the card, the switch and the
+ * day bars are the design system's; the page frame (kind "page") gives the insets.
  */
 .page {
   display: flex;
@@ -20,78 +20,6 @@
 }
 
 .muted {
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
-}
-
-/* The cards: two columns on a desktop, one under 900 px; the trend runs across both. */
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--nds-space-16);
-  align-items: start;
-  min-width: 0;
-}
-
-.span {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-
-@media (max-width: 900px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* One bar per day, the busiest day at full height. The bars share the width (no sideways scroll at 90 days on a phone). */
-.chart {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--nds-space-2);
-  height: 120px;
-  padding: var(--nds-space-8) 0 0;
-  border-bottom: 1px solid var(--nds-border-subtle);
-  min-width: 0;
-  overflow: hidden;
-}
-
-.bar {
-  flex: 1 1 0;
-  min-width: 0;
-  border-radius: var(--nds-radius-xs) var(--nds-radius-xs) 0 0;
-  background: var(--nds-primary);
-  opacity: 0.85;
-}
-
-.bar:hover,
-.bar:focus-visible,
-.bar[data-on='true'] {
-  opacity: 1;
-}
-
-.bar:focus-visible {
-  outline: 2px solid var(--nds-focus-ring, var(--nds-primary));
-  outline-offset: 1px;
-}
-
-@media (max-width: 719px) {
-  .chart {
-    gap: var(--nds-space-1);
-  }
-}
-
-.axis {
-  display: flex;
-  justify-content: space-between;
-  margin-top: var(--nds-space-6);
-  font-size: var(--nds-font-size-xs);
-  color: var(--nds-text-2);
-}
-
-.tip {
-  min-height: 20px;
-  margin-top: var(--nds-space-6);
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }

@@ -20,6 +20,9 @@ interface Answer {
   insights: Array<{ kind: string }>
 }
 
+/** The analytics read, any window (a URL predicate: no glob guessing over `?`). */
+const anyRead = (url: URL) => url.pathname.endsWith(READ)
+const readOf = (days: number) => (url: URL) => anyRead(url) && url.searchParams.get('days') === String(days)
 const isRead = (days: number) => (r: Response) => r.url().includes(`${READ}?days=${days}`) && r.request().method() === 'GET'
 
 /** Opens the page (with an address query from an earlier visit, if any) and returns the server's answer it drew. */
@@ -41,7 +44,7 @@ test.describe('Analytics @outbound', () => {
   test('the tiles are the server\'s numbers; Export CSV is held; Refresh reads again', async ({ page }) => {
     const a = await open(page)
     await expect(windowOption(page, 30)).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByText(/ – .+ \d{4} · shipped shipments only$/)).toBeVisible()
+    await expect(page.getByText(/ – .+ \d{4} · last 30 × 24 h · shipped shipments only$/)).toBeVisible()
 
     await expect(tile(page, 'Shipped').locator('.val')).toHaveText(a.totals.shipped.toLocaleString('en-GB'))
     await expect(tile(page, 'Shipped').locator('.hint')).toHaveText('in the last 30 days')
@@ -101,10 +104,10 @@ test.describe('Analytics @outbound', () => {
     const today = a.trend[a.trend.length - 1].ships
     const yesterday = a.trend[a.trend.length - 2].ships
     await bars.last().focus()
-    await expect(page.getByText(`Today: ${today} shipped`, { exact: true }).last()).toBeVisible()
+    await expect(page.locator('[aria-live="polite"]').filter({ hasText: new RegExp(`^Today, .+: ${today} shipped$`) })).toBeVisible()
     await page.keyboard.press('ArrowLeft')
     await expect(bars.nth(a.trend.length - 2)).toBeFocused()
-    await expect(page.locator('[aria-live="polite"]').filter({ hasText: `Yesterday: ${yesterday} shipped` })).toBeVisible()
+    await expect(page.locator('[aria-live="polite"]').filter({ hasText: new RegExp(`^Yesterday, .+: ${yesterday} shipped$`) })).toBeVisible()
     await page.keyboard.press('Home')
     await expect(bars.first()).toBeFocused()
     await page.keyboard.press('End')
@@ -113,29 +116,64 @@ test.describe('Analytics @outbound', () => {
     expect(await chart(page).locator('[tabindex="0"]').count()).toBe(1)
     // A real pointer: hovering a bar names it.
     await bars.first().hover()
-    await expect(page.locator('[aria-live="polite"]').filter({ hasText: `${a.trend.length - 1} days ago: ${a.trend[0].ships} shipped` })).toBeVisible()
+    await expect(page.locator('[aria-live="polite"]').filter({ hasText: new RegExp(`^${a.trend.length - 1} days ago, .+: ${a.trend[0].ships} shipped$`) })).toBeVisible()
   })
 
-  test('the cost check shows exactly when the server sends a cost insight, and dismisses', async ({ page }) => {
-    const a = await open(page)
+  test('the cost check: the server\'s cost insight in words, Open shipping rules, Dismiss; another window brings it back', async ({ page }) => {
+    // The seed may carry no cost insight: serve the real answer with the board's two carriers and their insight on top.
+    await page.route(anyRead, async (route) => {
+      const real = await route.fetch()
+      const body = await real.json() as Record<string, unknown>
+      await route.fulfill({
+        response: real,
+        json: {
+          ...body,
+          byCarrier: [
+            { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, lateRate: 0.07, estimated: true },
+            { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, lateRate: 0.03, estimated: false },
+          ],
+          insights: [{ kind: 'cost', severity: 'warning', message: 'Switch SENDCLOUD → AMAZON_BUY_SHIPPING', carrierCode: 'SENDCLOUD', savingsCentsPerMonth: 35464 }],
+        },
+      })
+    })
+    await open(page)
     const banner = page.locator('.nds-banner').filter({ hasText: 'Cost check' })
-    if (!a.insights.some((i) => i.kind === 'cost')) {
-      await expect(banner).toHaveCount(0)
-      return
-    }
     await expect(banner).toBeVisible()
+    await expect(banner).toContainText('Sendcloud costs €1.43 more per shipment than Amazon Buy Shipping on average. Moving its 248 shipments would save about €355 a month at this volume.')
+    await expect(banner).toContainText('Buy Shipping only prints labels for Amazon orders, and the Sendcloud side is an estimate.')
     await expect(banner.getByRole('link', { name: 'Open shipping rules' })).toHaveAttribute('href', /\/fulfillment\/outbound\/rules$/)
     await banner.getByRole('button', { name: 'Dismiss' }).click()
     await expect(banner).toHaveCount(0)
+    // A dismissed check comes back with another window.
+    await windowOption(page, 7).click()
+    await expect(banner).toBeVisible()
+    // The link opens the rules page.
+    await banner.getByRole('link', { name: 'Open shipping rules' }).click()
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/rules$/)
+  })
+
+  test('the "estimated" tag explains itself to the keyboard', async ({ page }) => {
+    // Served with an estimated cost, so the tag is always there to reach.
+    await page.route(anyRead, async (route) => {
+      const real = await route.fetch()
+      const body = await real.json() as { cost: Record<string, unknown> }
+      await route.fulfill({ response: real, json: { ...body, cost: { ...body.cost, estimated: true } } })
+    })
+    await open(page)
+    const tag = tile(page, 'Average label cost').getByRole('note', { name: /^estimated: / })
+    await tag.focus()
+    await expect(tag).toBeFocused()
+    await expect(page.getByRole('tooltip')).toHaveText('Part of this is the Sendcloud method price, not a carrier bill')
   })
 
   test('a failed read says so with Try again; Try again draws the numbers', async ({ page, fences }) => {
     fences.allowConsoleError(/500|Failed to load resource/)
-    await page.route(`**${READ}?days=30`, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Test failure.' }) }))
+    const thirty = readOf(30)
+    await page.route(thirty, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Test failure.' }) }))
     await page.goto(PAGE)
     await expect(page.getByText('Could not read the analytics')).toBeVisible()
     await expect(page.getByText('Test failure. Try again in a moment.')).toBeVisible()
-    await page.unroute(`**${READ}?days=30`)
+    await page.unroute(thirty)
     const read = page.waitForResponse(isRead(30))
     await page.getByRole('button', { name: 'Try again' }).click()
     await read

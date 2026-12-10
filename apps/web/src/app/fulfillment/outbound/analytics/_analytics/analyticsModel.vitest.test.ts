@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  EXPORT_HELD, TREND_TIP_IDLE, analyticsUrl, carrierWords, costInsight, dayAgoWords, dayWords, daysQuery, eurWords, hoursWords,
-  moveBar, parseDays, percentWords, readFailedWords, tilesFor, trendTip, trendView, wholeEurWords, windowOptions, windowWords,
+  EXPORT_HELD, analyticsUrl, carrierWords, costInsight, dayAgoWords, dayWords, daysQuery, eurWords, hoursWords,
+  parseDays, percentWords, readFailedWords, tilesFor, trendView, wholeEurWords, windowOptions, windowWords,
   type AnalyticsAnswer,
 } from './analyticsModel'
 
@@ -53,12 +53,12 @@ describe('the window switch', () => {
     expect(analyticsUrl(30)).toBe('/api/fulfillment/outbound/analytics?days=30')
   })
 
-  it('says the window from the trend\'s first to last day', () => {
+  it('says the tiles\' window as the server counts it: the last N × 24 h before the read', () => {
     expect(dayWords('2026-11-10')).toBe('Tue 10 Nov')
     expect(dayWords('2026-12-09', true)).toBe('Wed 9 Dec 2026')
-    expect(windowWords([{ date: '2026-11-10', ships: 1 }, { date: '2026-12-09', ships: 2 }]))
-      .toBe('Tue 10 Nov – Wed 9 Dec 2026 · shipped shipments only')
-    expect(windowWords([])).toBe('Shipped shipments only')
+    const readAt = Date.UTC(2026, 11, 9, 14, 30)
+    expect(windowWords(readAt, 30)).toBe('Mon 9 Nov – Wed 9 Dec 2026 · last 30 × 24 h · shipped shipments only')
+    expect(windowWords(readAt, 7)).toBe('Wed 2 Dec – Wed 9 Dec 2026 · last 7 × 24 h · shipped shipments only')
   })
 })
 
@@ -117,6 +117,8 @@ describe('the tiles', () => {
     })
     const [, median, , cost, cover] = tilesFor(empty, 90)
     expect([median.value, median.hint]).toEqual(['—', 'No shipped order has a purchase date'])
+    const nothing = answer({ totals: { shipped: 0, totalCostCents: 0, avgCostCents: null }, timeToShipHours: { median: null, p95: null, p99: null, count: 0 } })
+    expect(tilesFor(nothing, 7)[1]).toMatchObject({ value: '—', hint: 'Nothing shipped in this window' })
     expect([cost.value, cost.hint, cost.estimated]).toEqual(['—', 'No shipment carries a cost', false])
     expect([cover.value, cover.hint]).toEqual(['0.0%', '0 of 4 carry a label cost'])
   })
@@ -128,36 +130,23 @@ describe('the tiles', () => {
 })
 
 describe('the trend', () => {
-  it('scales the bars to the busiest day, at least 2 %, and words each day back from today', () => {
+  it('names each day with its date and how long ago; the card says the bars\' own total and dates', () => {
     const view = trendView(answer())
-    expect(view.bars.map((b) => b.height)).toEqual([14, 100, 2])
-    expect(view.bars.map((b) => b.label)).toEqual(['2 days ago: 3 shipped', 'Yesterday: 21 shipped', 'Today: 0 shipped'])
-    expect(view.sub).toBe('412 shipped · busiest day 21')
+    expect(view.days).toEqual([
+      { id: '2026-12-07', value: 3, label: '2 days ago, Mon 7 Dec: 3 shipped' },
+      { id: '2026-12-08', value: 21, label: 'Yesterday, Tue 8 Dec: 21 shipped' },
+      { id: '2026-12-09', value: 0, label: 'Today, Wed 9 Dec: 0 shipped' },
+    ])
+    // 24 on the bars, not the tile's 412 (the bars are calendar days, the tile the last N × 24 h).
+    expect(view.sub).toBe('24 shipped Mon 7 Dec – Wed 9 Dec · busiest day 21')
+    expect(view.label).toBe('Shipments per day, 24 shipped Mon 7 Dec – Wed 9 Dec · busiest day 21')
     expect(view.start).toBe('Mon 7 Dec')
     expect(dayAgoWords(0, 30)).toBe('29 days ago')
   })
 
-  it('a quiet window still draws (no divide by zero)', () => {
-    const view = trendView(answer({ trend: [{ date: '2026-12-09', ships: 0 }], totals: { shipped: 0, totalCostCents: 0, avgCostCents: null } }))
-    expect(view.bars[0].height).toBe(2)
-    expect(view.sub).toBe('0 shipped · busiest day 0')
-  })
-
-  it('the line under the chart names the day pointed at, else the hint', () => {
-    const view = trendView(answer())
-    expect(trendTip(view, null)).toBe(TREND_TIP_IDLE)
-    expect(trendTip(view, 1)).toBe('Yesterday: 21 shipped')
-    expect(trendTip(view, 9)).toBe(TREND_TIP_IDLE)
-  })
-
-  it('arrows move a day, Home / End go to the ends, other keys are not ours', () => {
-    expect(moveBar(5, 'ArrowLeft', 30)).toBe(4)
-    expect(moveBar(0, 'ArrowLeft', 30)).toBe(0)
-    expect(moveBar(29, 'ArrowRight', 30)).toBe(29)
-    expect(moveBar(5, 'Home', 30)).toBe(0)
-    expect(moveBar(5, 'End', 30)).toBe(29)
-    expect(moveBar(5, 'Enter', 30)).toBeNull()
-    expect(moveBar(0, 'End', 0)).toBeNull()
+  it('an empty trend says so without dates', () => {
+    const view = trendView(answer({ trend: [] }))
+    expect([view.days, view.sub, view.start]).toEqual([[], '0 shipped · busiest day 0', ''])
   })
 })
 
@@ -173,6 +162,26 @@ describe('the cost check', () => {
   it('no cost insight from the server, no banner (a reliability insight alone is not drawn)', () => {
     const a = answer()
     expect(costInsight({ ...a, insights: a.insights.filter((i) => i.kind !== 'cost') })).toBeNull()
+  })
+
+  it('no banner when the insight\'s carrier, a second able carrier or an average is missing', () => {
+    const a = answer()
+    // The insight names a carrier the read does not list.
+    expect(costInsight({ ...a, insights: [{ kind: 'cost', severity: 'info', message: '', carrierCode: 'DHL', savingsCentsPerMonth: 5000 }] })).toBeNull()
+    // No saving given.
+    expect(costInsight({ ...a, insights: [{ kind: 'cost', severity: 'info', message: '', carrierCode: 'SENDCLOUD' }] })).toBeNull()
+    // Only one carrier has 5 shipments with a cost: nothing to compare with.
+    const few = a.byCarrier.map((c) => (c.carrierCode === 'AMAZON_BUY_SHIPPING' ? { ...c, costCount: 4 } : c))
+    expect(costInsight({ ...a, byCarrier: few })).toBeNull()
+    // The insight's carrier is itself the cheapest.
+    const cheap = a.byCarrier.map((c) => (c.carrierCode === 'SENDCLOUD' ? { ...c, avgCostCents: 500 } : c))
+    expect(costInsight({ ...a, byCarrier: cheap })).toBeNull()
+    // The biggest saving wins when there are several.
+    const two = [...a.insights, { kind: 'cost' as const, severity: 'info' as const, message: '', carrierCode: 'SENDCLOUD', savingsCentsPerMonth: 99900 }]
+    expect(costInsight({ ...a, insights: two })?.text).toContain('save about €999 a month')
+    // No estimated carrier and no Buy Shipping: the plain note.
+    const plain = a.byCarrier.map((c) => ({ ...c, estimated: false, carrierCode: c.carrierCode === 'AMAZON_BUY_SHIPPING' ? 'GLS' : c.carrierCode }))
+    expect(costInsight({ ...a, byCarrier: plain })?.note).toBe("From the server's cost check.")
   })
 
   it('names carriers in words; an unknown code stays as sent', () => {
