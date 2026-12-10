@@ -38,7 +38,39 @@ export interface CreateLocationInput {
   type?: string
   servesMarketplaces?: string[]
   isActive?: boolean
-  address?: { street?: string; city?: string; country?: string }
+  address?: LocationAddress
+}
+
+/** A location's address (StockLocation.address JSON); a WAREHOUSE copies it onto its Warehouse row. */
+export interface LocationAddress { street?: string; street2?: string; city?: string; postcode?: string; country?: string }
+
+const trimmedOrNull = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
+
+/**
+ * A new WAREHOUSE location makes its Warehouse too (the address, the default flag and the carrier settings live
+ * there), in the same transaction, linked by warehouseId and with the same code. The country is the address's when it
+ * is a two-letter code, else the business's.
+ */
+async function createWarehouseFor(tx: Prisma.TransactionClient, code: string, name: string, address: LocationAddress | undefined, isActive: boolean) {
+  if (await tx.warehouse.findUnique({ where: { workspace_code: workspaceKey({ code }) }, select: { id: true } })) {
+    throw new LocationWriteError(409, `Warehouse code ${code} already exists`, 'WAREHOUSE_CODE_TAKEN')
+  }
+  const typed = trimmedOrNull(address?.country)?.toUpperCase() ?? null
+  const country = typed && /^[A-Z]{2}$/.test(typed) ? typed : (await tx.accountSettings.findFirst({ select: { country: true } }))?.country
+  return tx.warehouse.create({
+    data: {
+      code,
+      name,
+      addressLine1: trimmedOrNull(address?.street),
+      addressLine2: trimmedOrNull(address?.street2),
+      city: trimmedOrNull(address?.city),
+      postalCode: trimmedOrNull(address?.postcode),
+      ...(country ? { country } : {}),
+      isDefault: false,
+      isActive,
+    },
+    select: { id: true },
+  })
 }
 
 export async function createStockLocation(input: CreateLocationInput) {
@@ -55,15 +87,19 @@ export async function createStockLocation(input: CreateLocationInput) {
   const existing = await prisma.stockLocation.findUnique({ where: { workspace_code: workspaceKey({ code: normalised }) } })
   if (existing) throw new LocationWriteError(409, `Location code ${normalised} already exists`)
 
-  return prisma.stockLocation.create({
-    data: {
-      name: name.trim(),
-      code: normalised,
-      type: type as string,
-      servesMarketplaces: servesMarketplaces as string[],
-      isActive,
-      address: address ?? undefined,
-    },
+  return prisma.$transaction(async (tx) => {
+    const warehouse = type === 'WAREHOUSE' ? await createWarehouseFor(tx, normalised, name.trim(), address, isActive) : null
+    return tx.stockLocation.create({
+      data: {
+        name: name.trim(),
+        code: normalised,
+        type: type as string,
+        servesMarketplaces: servesMarketplaces as string[],
+        isActive,
+        address: (address ?? undefined) as Prisma.InputJsonValue | undefined,
+        ...(warehouse ? { warehouseId: warehouse.id } : {}),
+      },
+    })
   })
 }
 
@@ -71,7 +107,7 @@ export interface UpdateLocationInput {
   name?: string
   servesMarketplaces?: string[]
   isActive?: boolean
-  address?: { street?: string; city?: string; country?: string } | null
+  address?: LocationAddress | null
 }
 
 /** The sentence a location that still holds units is refused with (Claude's set-stock-location says the same). */

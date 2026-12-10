@@ -29,6 +29,7 @@ import { variationBag } from '../pim/shared-variation-values.js'
 import { variationLabel } from '../pim/publication-history/studio.js'
 import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
 import { decodeCursor, encodeCursor } from './stock-movement-query.service.js'
+import { KNOWN_CHANNELS, normalizeMarket } from '../sync-control-core.js'
 
 /** A query number: the fallback when absent or not a number (as the stock routes read them). */
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -162,6 +163,28 @@ export async function listStockRows(q: Record<string, any>) {
   }
 }
 
+/** One place a location feeds: a channel (null = any channel) and a market (null = all its markets). */
+export type SyncRouteFeed = { channel: string | null; marketplace: string | null }
+
+/**
+ * A location's syncRoutes tokens, read as `locationServes` (sync-control-core) reads them: 'EBAY' = the whole channel,
+ * 'IT' = market IT on any channel, 'EBAY:IT' = one channel's market ('EBAY:' / 'EBAY:*' = the whole channel). A
+ * malformed token matches nothing and is left out; duplicates once.
+ */
+export function syncRouteFeeds(tokens: readonly string[] | null | undefined): SyncRouteFeed[] {
+  const channels = new Set<string>(KNOWN_CHANNELS)
+  const feeds = new Map<string, SyncRouteFeed>()
+  for (const raw of tokens ?? []) {
+    const parts = raw.trim().toUpperCase().split(':')
+    if (!parts[0] || parts.length > 2) continue
+    const feed: SyncRouteFeed = parts.length === 1
+      ? channels.has(parts[0]) ? { channel: parts[0], marketplace: null } : { channel: null, marketplace: parts[0] }
+      : { channel: parts[0], marketplace: parts[1] === '' || parts[1] === '*' ? null : normalizeMarket(parts[0], parts[1]) }
+    feeds.set(`${feed.channel}:${feed.marketplace}`, feed)
+  }
+  return [...feeds.values()]
+}
+
 export async function listStockLocations() {
   const locations = await prisma.stockLocation.findMany({
     orderBy: [{ type: 'asc' }, { code: 'asc' }],
@@ -184,6 +207,11 @@ export async function listStockLocations() {
         type: loc.type,
         isActive: loc.isActive,
         servesMarketplaces: loc.servesMarketplaces,
+        // "Feeds listings": the channels and markets this location's stock is pushed to (StockLocation.syncRoutes,
+        // set by Claude's set-stock-policy `feeds` / the sync-control routes). No tokens at all = feeds every channel and
+        // market (`feedsEveryMarket`); a switched-off location feeds nothing whatever its routes say.
+        syncRoutes: syncRouteFeeds(loc.syncRoutes),
+        feedsEveryMarket: (loc.syncRoutes ?? []).length === 0,
         warehouseId: loc.warehouseId,
         skuCount: loc._count.stockLevels,
         totalQuantity: agg._sum.quantity ?? 0,
