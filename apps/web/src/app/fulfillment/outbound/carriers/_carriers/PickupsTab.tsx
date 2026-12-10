@@ -26,7 +26,7 @@ import { BookPickupForm, PICKUP_PATH, sendKeyed, useBookPickup } from './BookPic
 import { NOT_CONNECTED_HELD, type Notice } from './carrierWindowModel'
 import type { PickupCarrier, PickupWarehouse } from './pickupForm'
 import {
-  NEXUS_ONLY_WORDS, PICKUPS_INTRO, cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, pickupRows,
+  NEXUS_ONLY_WORDS, cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, pickupRows,
   type CancelAnswer, type Pickup, type PickupRow,
 } from './pickupsMetricsModel'
 import s from './carriers.module.css'
@@ -93,6 +93,14 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
   const [data, setData] = useState<PickupsRead | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [book, setBook] = useState(false)
+  // The card closed (Cancel, or booked): the focus goes back to Book a pickup, never to the page.
+  const bookButton = useRef<HTMLButtonElement>(null)
+  const [returnFocus, setReturnFocus] = useState(false)
+  useEffect(() => {
+    if (!returnFocus || book) return
+    setReturnFocus(false)
+    bookButton.current?.focus()
+  }, [returnFocus, book])
   const [cancel, setCancel] = useState<PickupRow | null>(null)
   // The refused cancel that may be cancelled in Nexus only, with Sendcloud's words.
   const [nexusOnly, setNexusOnly] = useState<{ row: PickupRow; error: string } | null>(null)
@@ -119,7 +127,7 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
     onWarehouse: (w) => setData((d) => (d ? { ...d, warehouses: d.warehouses.map((x) => (x.id === w.id ? w : x)) } : d)),
     onBooked: async (notice, done) => {
       say(notice)
-      if (done) setBook(false)
+      if (done) { setBook(false); setReturnFocus(true) }
       await read()
     },
   })
@@ -175,13 +183,12 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
   }
 
   const context = useMemo<PickupsContext>(() => ({ askCancel: setCancel, heldReason, cancellingId }), [heldReason, cancellingId])
-  const closeBook = () => { booking.reset(); setBook(false) }
+  const closeBook = () => { booking.reset(); setBook(false); setReturnFocus(true) }
   const words = cancel ? cancelWords(cancel) : null
   const endOfDay = outboundRoute('endOfDay')
 
   return (
     <div className={s.body}>
-      <p className={s.p}>{PICKUPS_INTRO}</p>
       {!connected && <Banner tone="warning" title="Sendcloud is not connected">Pickups are booked through its connection: connect it on the Connect tab first.</Banner>}
       {error ? (
         <Banner tone="danger" title="The pickups could not be read" action={<Button size="sm" onClick={() => void read()}>Try again</Button>}>{error}</Banner>
@@ -191,7 +198,7 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
             <GridToolbar
               count="Pickups"
               right={(
-                <Button size="sm" onClick={() => setBook(true)}
+                <Button ref={bookButton} size="sm" onClick={() => setBook(true)}
                   heldReason={heldReason ?? (!connected ? NOT_CONNECTED_HELD : !data ? 'Reading the pickups…' : book ? 'The Book a pickup card is open below.' : null)}>
                   <Calendar size={13} aria-hidden /> Book a pickup
                 </Button>
@@ -208,7 +215,7 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
       )}
       {book && data && (
         <Card header="Book a pickup" headingLevel={3}>
-          <BookPickupForm {...booking.form} />
+          <BookPickupForm {...booking.form} autoFocus />
           <div className={`${s.row} ${s.rowTop12} ${s.end}`}>
             <Button size="sm" onClick={closeBook} heldReason={booking.busy ? 'Booking…' : null}>Cancel</Button>
             <Button size="sm" variant="primary" onClick={() => void booking.submit()} heldReason={booking.held}>Book pickup</Button>

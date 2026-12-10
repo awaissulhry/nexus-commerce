@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { carrierTabs, parseCarrierParams } from './carrierWindowModel'
 import type { PickupWarehouse } from './pickupForm'
 import {
-  cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, marketLines, metricTiles, metricsAge, metricsPath, offersNexusOnly, pickupDay, pickupRows, freshNotice,
+  cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, marketLines, marketWords, metricTiles, metricsAge, metricsPath, offersNexusOnly, pickupDay, pickupRows, freshNotice,
   type CarrierMetrics, type Pickup,
 } from './pickupsMetricsModel'
 
@@ -117,6 +117,16 @@ describe('the metrics', () => {
     expect(metricsAge({ ...kept, _cache: { computedAt: '', ageHours: 0 } })).toBe('Saved just now · kept up to 25 h')
     expect(marketLines(live)).toEqual([{ label: 'IT', value: '900 shipments' }, { label: 'No market', value: '1 shipment' }])
     expect(marketLines(kept)).toBeNull()
+    // Raw keys are said as people say them: the market code stays, eBay's channel-wide key is "any market".
+    expect(marketLines({ ...live, byMarketplace: [{ marketplace: 'EBAY-GLOBAL', count: 3 }, { marketplace: 'DE', count: 2 }] })?.map((m) => m.label))
+      .toEqual(['eBay · any market', 'DE'])
+    expect(marketWords('EBAY-GLOBAL')).toBe('eBay · any market')
+    expect(marketWords('shopify-global')).toBe('Shopify · any market')
+    expect(marketWords('IT')).toBe('IT')
+    expect(marketWords('GLOBAL')).toBe('Any market')
+    expect(marketWords('unknown')).toBe('No market')
+    expect(marketWords(null)).toBe('No market')
+    expect(marketWords('')).toBe('No market')
   })
 
   it('reads the window, fresh on Refresh, and says what Refresh did', () => {

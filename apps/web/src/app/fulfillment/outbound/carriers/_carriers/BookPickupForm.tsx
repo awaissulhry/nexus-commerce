@@ -13,7 +13,7 @@
  * When the answer is unknown the form is frozen, so a second press sends the same request under the same key (it runs
  * once); Cancel drops the key.
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Banner, DateField, Field } from '@/design-system/components'
 import { Checkbox, Input, SegmentedControl, Select } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -52,9 +52,16 @@ export interface BookPickupFormProps {
   fieldErrors: { provinceCode?: string; pickupPhone?: string }
   /** Why the fields cannot change now (an unknown outcome); null when they can. */
   frozen: string | null
+  /** Focus the first field (How often) when the form opens: it opens from a button the open card then holds. */
+  autoFocus?: boolean
 }
 
-export function BookPickupForm({ carriers, carriersError, warehouses, draft, onDraft, formError, fieldErrors, frozen }: BookPickupFormProps) {
+export function BookPickupForm({ carriers, carriersError, warehouses, draft, onDraft, formError, fieldErrors, frozen, autoFocus = false }: BookPickupFormProps) {
+  const howOften = useRef<HTMLDivElement>(null)
+  // The chosen option is the radio group's tab stop (roving tabindex): focus lands there, as Tab would.
+  useEffect(() => {
+    if (autoFocus) howOften.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
+  }, [autoFocus])
   const options = carrierOptions(carriers)
   const warehouse = warehouses.find((w) => w.id === draft.warehouseId) ?? null
   const missing = missingWarehouseFields(chosenCarrier(carriers, draft.carrier), warehouse)
@@ -64,13 +71,15 @@ export function BookPickupForm({ carriers, carriersError, warehouses, draft, onD
   return (
     <div className={s.body}>
       {carriersError && <Banner tone="warning" title="Carriers not read">{carriersError}</Banner>}
-      <SegmentedControl
-        size="sm"
-        ariaLabel="How often"
-        value={draft.recurring ? 'rec' : 'once'}
-        options={[{ value: 'once', label: 'Once' }, { value: 'rec', label: 'Every week' }]}
-        onChange={(v) => set({ recurring: v === 'rec' })}
-      />
+      <div ref={howOften} className={s.fit}>
+        <SegmentedControl
+          size="sm"
+          ariaLabel="How often"
+          value={draft.recurring ? 'rec' : 'once'}
+          options={[{ value: 'once', label: 'Once' }, { value: 'rec', label: 'Every week' }]}
+          onChange={(v) => set({ recurring: v === 'rec' })}
+        />
+      </div>
       {draft.recurring && (
         <Field label="Days" hint={DAYS_HINT}>
           <div className={s.days} role="group" aria-label="Days">

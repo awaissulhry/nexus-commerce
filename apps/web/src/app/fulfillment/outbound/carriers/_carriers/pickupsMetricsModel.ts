@@ -5,7 +5,7 @@
  */
 import { commandConflict, keepsKey } from '@/lib/command-key'
 import { daysWords, type PickupWarehouse } from './pickupForm'
-import { eur, whenWords, type TagTone } from './carrierWindowModel'
+import { eur, ordersFromWords, whenWords, type TagTone } from './carrierWindowModel'
 
 // ── Pickups ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -165,7 +165,6 @@ export function cancelOutcome(status: number, body: CancelAnswer | null, nexusOn
 /** The key survives only an unknown outcome (a second press is the same request). */
 export const cancelKeepsKey = (outcome: CancelOutcome) => outcome === 'unknown'
 
-export const PICKUPS_INTRO = 'Sendcloud pickups for your warehouses. A one-time pickup is booked with Sendcloud at once; a weekly one is booked each morning of its days by the daily job.'
 
 // ── Metrics ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -218,11 +217,23 @@ export function metricsAge(m: CarrierMetrics): string {
   return `Saved ${h < 1 ? 'just now' : `${h} h ago`} · kept up to 25 h`
 }
 
+/**
+ * An order's market as people say it: "IT" stays; a channel-wide key ("EBAY-GLOBAL": eBay has no per-market split) is
+ * "eBay · any market"; none ('unknown', empty) is "No market"; anything else as it is.
+ */
+export function marketWords(raw: string | null | undefined): string {
+  const key = (raw ?? '').trim()
+  if (!key || key.toLowerCase() === 'unknown') return 'No market'
+  if (key.toUpperCase() === 'GLOBAL') return 'Any market'
+  const wide = /^([A-Za-z]+)-GLOBAL$/i.exec(key)
+  return wide ? ordersFromWords(wide[1].toUpperCase(), 'GLOBAL') : key
+}
+
 /** The By market card's lines; null when the answer is the kept numbers (no split there). */
 export function marketLines(m: CarrierMetrics): Array<{ label: string; value: string }> | null {
   if (m._cache) return null
   return m.byMarketplace.map((r) => ({
-    label: r.marketplace === 'unknown' ? 'No market' : r.marketplace,
+    label: marketWords(r.marketplace),
     value: `${r.count.toLocaleString('en-GB')} ${r.count === 1 ? 'shipment' : 'shipments'}`,
   }))
 }

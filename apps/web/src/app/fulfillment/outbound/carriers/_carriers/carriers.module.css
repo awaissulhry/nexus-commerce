@@ -249,3 +249,10 @@
 .between {
   justify-content: space-between;
 }
+
+/* A segmented control in a column (the card's How often): as wide as its words, not the card's width. */
+.fit {
+  display: flex;
+  align-self: flex-start;
+  max-width: 100%;
+}
