@@ -1,16 +1,26 @@
 /**
  * Outbound v2 — Tracking to channels: the desktop list (ov2/tracking-list; boards O23TrackingFailed, O24TrackingMissing,
  * O23bTrackingStates), the upload's detail and the phone cards (ov2/tracking-detail-phone; O24bTrackingDetail,
- * O23TrackingFailedPhone). Real clicks on the local stack. Runs on a fresh seed AND again without one (old saved state): a
- * retried or sent row has left Failed / Missing then, so those tests check the tab's empty card instead of the confirm.
+ * O23TrackingFailedPhone). Real clicks on the local stack. Every test that retries or sends reseeds the stack first
+ * (`stack.sh reseed`), so it always has Failed and Missing rows to press and never passes by skipping.
  *
  *   stack.sh reseed
  *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts smoke/outbound/tracking.spec.ts
  */
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 import { DESKTOP, PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
 
 const PAGE = outbound('/tracking')
+
+/** The Outbound seed again (local test stack only): Failed and Missing have rows to press. Fails loudly, never skips. */
+function reseed() {
+  const script = process.env.OV2_STACK_SH ?? resolve(process.cwd(), '../../scripts/ov2/stack.sh')
+  if (!existsSync(script)) throw new Error(`${script} is missing: run from apps/web or set OV2_STACK_SH`)
+  execFileSync(script, ['reseed'], { stdio: 'pipe', timeout: 120_000 })
+}
 
 async function open(page: Page, query = '') {
   const response = await page.goto(`${PAGE}${query}`)
@@ -123,13 +133,10 @@ test.describe('Tracking to channels @outbound', () => {
   })
 
   test('Failed: the detail holds "Send another carrier name" and retries from the popup', async ({ page }) => {
+    reseed()
     await open(page)
     const details = page.locator('.nds-gridcard .ag-row').first().getByRole('button', { name: 'Details' })
-    if (await details.count() === 0) {
-      // Old saved state: the first run retried every failed upload.
-      await expect(page.getByText('No failed uploads')).toBeVisible()
-      return
-    }
+    await expect(details).toHaveCount(1)
     const id = await details.getAttribute('data-upload-details')
     await details.click()
     const dialog = detail(page)
@@ -182,14 +189,10 @@ test.describe('Tracking to channels @outbound', () => {
   })
 
   test('Failed: tick rows, Retry asks with the count (Cancel, then confirm) and the API answers', async ({ page }) => {
+    reseed()
     await open(page)
     const boxes = rowBoxes(page)
-    if (await boxes.count() === 0) {
-      // Old saved state: the rows were retried by the first run.
-      await expect(page.getByText('No failed uploads')).toBeVisible()
-      await expect(page.getByText('Every tracking number reached its channel.')).toBeVisible()
-      return
-    }
+    await expect(boxes.first()).toBeVisible()
     const n = await boxes.count()
     for (let i = 0; i < n; i++) await boxes.nth(i).click()
     await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`Selected ${n} of ${n}`)
@@ -215,16 +218,44 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(page.getByText(`${n} ${n === 1 ? 'upload' : 'uploads'} queued again`)).toBeVisible()
     // The rows went back to Pending: Failed is empty now.
     await expect(page.getByText('No failed uploads')).toBeVisible()
+    await expect(page.getByText('Every tracking number reached its channel.')).toBeVisible()
+  })
+
+  test('Failed: a 502 keeps the confirm and the ticks open as "Outcome unknown"; the next press sends the same key once', async ({ page, fences }) => {
+    // The faked gateway answer is logged by the browser as a failed resource; that one error is expected here.
+    fences.allowConsoleError(/502/)
+    reseed()
+    await open(page)
+    const boxes = rowBoxes(page)
+    await expect(boxes.first()).toBeVisible()
+    await boxes.first().click()
+    const keys: string[] = []
+    let first = true
+    await page.route('**/api/fulfillment/outbound/tracking-uploads/retry', async (route) => {
+      keys.push(route.request().headers()['idempotency-key'])
+      if (first) { first = false; await route.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad gateway' }) } else await route.continue()
+    })
+    await page.getByRole('button', { name: 'Retry 1', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Retry 1 upload?' })
+    await dialog.getByRole('button', { name: 'Retry 1', exact: true }).click()
+    await expect(dialog.getByText('Outcome unknown')).toBeVisible()
+    await expect(dialog.getByText(/cannot be queued twice/)).toBeVisible()
+    await expect(dialog).toBeVisible()
+    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/^Selected 1 of /)
+    const answer = page.waitForResponse((r) => r.url().includes('/tracking-uploads/retry') && r.request().method() === 'POST' && r.status() === 200)
+    await dialog.getByRole('button', { name: 'Retry 1', exact: true }).click()
+    expect((await (await answer).json() as { requeued: number }).requeued).toBe(1)
+    await expect(dialog).toBeHidden()
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+    await page.unroute('**/api/fulfillment/outbound/tracking-uploads/retry')
   })
 
   test('Missing: a row\'s Send asks with the count and queues it', async ({ page }) => {
+    reseed()
     await open(page, '?tab=missing')
     const send = page.locator('.nds-gridcard .ag-row').first().getByRole('button', { name: 'Send', exact: true })
-    if (await send.count() === 0) {
-      await expect(page.getByText('Nothing missing')).toBeVisible()
-      await expect(page.getByText('Every shipped parcel with a tracking number has an upload.')).toBeVisible()
-      return
-    }
+    await expect(send).toHaveCount(1)
     // A missing row reads like an upload row: the buyer after the channel, the parcel's line, the order's tags.
     await expect(cell(page, 'order').locator('.nds-cell-sub')).toHaveText(/ · \S/)
     await expect(cell(page, 'order').locator('.nds-tag').first()).toBeVisible()
@@ -244,7 +275,8 @@ test.describe('Tracking to channels @outbound', () => {
     const res = await answer
     expect(res.status()).toBe(200)
     const body = await res.json() as { queued: number }
-    await expect(page.getByText(body.queued === 1 ? '1 tracking number queued for the channel' : 'No tracking number was queued')).toBeVisible()
+    expect(body.queued).toBe(1)
+    await expect(page.getByText('1 tracking number queued for the channel')).toBeVisible()
   })
 
   test('search typed then cleared; the key hint opens', async ({ page }) => {
@@ -384,6 +416,36 @@ test.describe('Tracking to channels @outbound', () => {
       expect((await details.boundingBox())!.height).toBeGreaterThanOrEqual(44)
       const right = await card.evaluate((c) => c.getBoundingClientRect().right)
       expect(right).toBeLessThanOrEqual(PHONE.width)
+    })
+
+    test('390 × 844: a card\'s Retry and Send each ask once and queue once', async ({ page }) => {
+      reseed()
+      await openPhone(page)
+      const retry = page.locator('.nds-cardlist-card').first().getByRole('button', { name: 'Retry', exact: true })
+      await expect(retry).toHaveCount(1)
+      expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await retry.click()
+      const ask = page.getByRole('dialog', { name: 'Retry 1 upload?' })
+      await expect(ask).toBeVisible()
+      const retried = page.waitForResponse((r) => r.url().includes('/tracking-uploads/retry') && r.request().method() === 'POST')
+      await ask.getByRole('button', { name: 'Retry 1', exact: true }).click()
+      const r1 = await retried
+      expect(r1.status()).toBe(200)
+      expect((await r1.json() as { requeued: number }).requeued).toBe(1)
+      await expect(page.getByText('1 upload queued again')).toBeVisible()
+
+      await tab(page, 'Missing').click()
+      const send = page.locator('.nds-cardlist-card').first().getByRole('button', { name: 'Send', exact: true })
+      await expect(send).toHaveCount(1)
+      await send.click()
+      const sendAsk = page.getByRole('dialog', { name: 'Send tracking for 1 shipment?' })
+      await expect(sendAsk).toBeVisible()
+      const sent = page.waitForResponse((r) => r.url().includes('/tracking-uploads/send-missing') && r.request().method() === 'POST')
+      await sendAsk.getByRole('button', { name: 'Send 1', exact: true }).click()
+      const r2 = await sent
+      expect(r2.status()).toBe(200)
+      expect((await r2.json() as { queued: number }).queued).toBe(1)
+      await expect(page.getByText('1 tracking number queued for the channel')).toBeVisible()
     })
 
     test('390 × 844: the detail is a full-screen sheet; Esc gives the focus back to the card', async ({ page }) => {

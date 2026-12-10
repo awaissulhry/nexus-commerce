@@ -33,7 +33,7 @@ import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/pa
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
+import { CommandKey, commandConflictMessage, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
@@ -303,44 +303,71 @@ export default function TrackingClient() {
 
   // ── Retry / Send: ask once with the count, then post with the intent's key ──
   const [ask, setAsk] = useState<Ask | null>(null)
+  // What the open confirm says about its last press (unknown outcome, still running): shown inside it, not behind it.
+  const [askNotice, setAskNotice] = useState<{ tone: 'warning' | 'danger'; title: string; description: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const retryKey = useCommandKey()
-  const sendKey = useCommandKey()
+  // One key per intent = verb + the exact rows. The same rows pressed again reuse a key kept for an unknown outcome;
+  // other rows always get a new key (a kept key is never sent for a different row set).
+  const keysRef = useRef<Partial<Record<Ask['verb'], { rows: string; slot: CommandKey }>>>({})
+  const keyFor = useCallback((verb: Ask['verb'], ids: string[]) => {
+    const rows = [...ids].sort().join(',')
+    const held = keysRef.current[verb]
+    if (held && held.rows === rows) return held.slot
+    const slot = new CommandKey()
+    keysRef.current[verb] = { rows, slot }
+    return slot
+  }, [])
   const askRetry = useCallback((targets: TrackingRowView[]) => {
     const rowsToRetry = targets.filter((r) => r.canRetry)
+    setAskNotice(null)
     if (rowsToRetry.length) setAsk({ verb: 'retry', rows: rowsToRetry, words: retryConfirm(rowsToRetry) })
   }, [])
   const askSend = useCallback((targets: TrackingRowView[]) => {
     const rowsToSend = targets.filter((r) => r.canSend)
+    setAskNotice(null)
     if (rowsToSend.length) setAsk({ verb: 'send', rows: rowsToSend, words: sendConfirm(rowsToSend) })
   }, [])
   const confirmAsk = useCallback(async () => {
     if (!ask || busy) return
     setBusy(true)
+    // The outcome is unknown (no answer, a gateway error, a bare 500): the confirm stays open with its ticks, and the
+    // same press sends the same key, so it cannot queue twice.
+    const unknown = (detail: string) => setAskNotice({
+      tone: 'danger',
+      title: 'Outcome unknown',
+      description: `${detail} Nexus may or may not have queued it. Press ${ask.verb === 'retry' ? 'Retry' : 'Send'} again: it cannot be queued twice.`,
+    })
     try {
       const ids = ask.rows.map((r) => r.id)
+      const slot = keyFor(ask.verb, ids)
       const init: RequestInit = { method: 'POST', headers: { 'Content-Type': 'application/json' } }
-      if (ask.verb === 'retry') {
-        const { response, body, conflict } = await sendCommand<RetryAnswer & { error?: string }>(retryKey, `${getBackendUrl()}/api/fulfillment/outbound/tracking-uploads/retry`, { ...init, body: JSON.stringify({ ids }) })
-        if (conflict) setNotice({ tone: 'warning', title: 'Not sent', description: commandConflictMessage(conflict, 'retry') })
-        else if (!response.ok || !body) setNotice({ tone: 'danger', title: 'The retry was not queued', description: body?.error ?? `Nexus answered ${response.status}.` })
-        else setNotice(retryResult(body))
-      } else {
-        const { response, body, conflict } = await sendCommand<SendMissingAnswer & { error?: string }>(sendKey, `${getBackendUrl()}/api/fulfillment/outbound/tracking-uploads/send-missing`, { ...init, body: JSON.stringify({ shipmentIds: ids }) })
-        if (conflict) setNotice({ tone: 'warning', title: 'Not sent', description: commandConflictMessage(conflict, 'send') })
-        else if (!response.ok || !body) setNotice({ tone: 'danger', title: 'Nothing was queued', description: body?.error ?? `Nexus answered ${response.status}.` })
-        else setNotice(sendMissingResult(body))
+      const { response, body, conflict } = ask.verb === 'retry'
+        ? await sendCommand<RetryAnswer & { error?: string }>(slot, `${getBackendUrl()}/api/fulfillment/outbound/tracking-uploads/retry`, { ...init, body: JSON.stringify({ ids }) })
+        : await sendCommand<SendMissingAnswer & { error?: string }>(slot, `${getBackendUrl()}/api/fulfillment/outbound/tracking-uploads/send-missing`, { ...init, body: JSON.stringify({ shipmentIds: ids }) })
+      if (conflict === 'running') {
+        // Still running on the server: keep the confirm and the ticks; the key is kept for the next press.
+        setAskNotice({ tone: 'warning', title: 'Still running', description: commandConflictMessage(conflict, ask.verb) })
+        return
       }
+      if (keepsKey(response.status, body)) {
+        unknown(`Nexus answered ${response.status}.`)
+        return
+      }
+      if (conflict) setNotice({ tone: 'warning', title: 'Not sent', description: commandConflictMessage(conflict, ask.verb) })
+      else if (!response.ok || !body) setNotice({ tone: 'danger', title: ask.verb === 'retry' ? 'The retry was not queued' : 'Nothing was queued', description: body?.error ?? `Nexus answered ${response.status}.` })
+      else if (ask.verb === 'retry') setNotice(retryResult(body as RetryAnswer))
+      else setNotice(sendMissingResult(body as SendMissingAnswer))
       setAsk(null)
+      setAskNotice(null)
       clearTicks()
       void load()
     } catch (e) {
-      // No answer: the key is kept, so pressing again cannot queue twice.
-      setNotice({ tone: 'danger', title: 'Nexus did not answer', description: `${e instanceof Error ? e.message : 'No answer.'} Press again: it cannot be queued twice.` })
+      // No answer at all: the key is kept (settle never ran).
+      unknown(e instanceof Error ? e.message : 'No answer.')
     } finally {
       setBusy(false)
     }
-  }, [ask, busy, retryKey, sendKey, clearTicks, load])
+  }, [ask, busy, keyFor, clearTicks, load])
 
   // ── Row verbs (read by the cells through a ref) ──
   // The order popup replaces the upload's detail: its address keeps the list's keys, not `upload`.
@@ -648,8 +675,9 @@ export default function TrackingClient() {
         asides={ask?.words.asides}
         busy={busy}
         busyWords="Sending…"
+        body={askNotice ? <Banner tone={askNotice.tone} title={askNotice.title}>{askNotice.description}</Banner> : undefined}
         onConfirm={() => void confirmAsk()}
-        onCancel={() => setAsk(null)}
+        onCancel={() => { setAsk(null); setAskNotice(null) }}
       />
     </OutboundFrame>
   )
