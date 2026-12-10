@@ -43,7 +43,7 @@ import { readRefusal } from '../_lib/shipmentAnswer'
 import { ScanBox } from '../_ui/ScanBox'
 import { batchListPath } from './batchApi'
 import { BatchDetail } from './BatchDetail'
-import { parseBatchParam, withBatch } from './batchDetailModel'
+import { parseBatchParam, withBatch, type FrozenShapes } from './batchDetailModel'
 import { BATCH_PERMISSION } from './batchModel'
 import { ShapeBatchesModal } from './ShapeBatchesModal'
 import { pickScan } from './pickScan'
@@ -169,6 +169,8 @@ function PickList() {
   }, [router])
   const closeBatch = useCallback(() => showBatch(null), [showBatch])
   const [shaping, setShaping] = useState(false)
+  // Batches by order shape: a group whose Create was not sure, kept for the page session (never two batches).
+  const [shapeFrozen, setShapeFrozen] = useState<FrozenShapes>({})
   const shapesMade = useCallback((made: { code: string }[]) => {
     setShaping(false)
     toast(`${made.map((b) => b.code).join(' and ')} created`, 'success')
@@ -416,7 +418,8 @@ function PickList() {
     />
   ) : null
   const shapes = (
-    <ShapeBatchesModal open={shaping} onClose={() => setShaping(false)} toPick={reads.toPick.data} pageWarehouse={state.warehouse} canCreate={canPick} onCreated={shapesMade} onReread={() => void load()} />
+    <ShapeBatchesModal open={shaping} onClose={() => setShaping(false)} toPick={reads.toPick.data} pageWarehouse={state.warehouse} canCreate={canPick}
+      frozen={shapeFrozen} onFrozen={setShapeFrozen} onCreated={shapesMade} onReread={load} />
   )
 
   if (narrow && batchView) {

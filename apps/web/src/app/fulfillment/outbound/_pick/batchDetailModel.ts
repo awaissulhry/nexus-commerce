@@ -330,6 +330,83 @@ export function frozenShapeOutcome(
   return { kind: 'send-again' }
 }
 
+/**
+ * Not-sure groups are kept at PAGE level (PickListScreen state), keyed by warehouse + group: closing and reopening the
+ * dialog brings back the exact list (the body) and the key, until a newer To pick read decides. Never two batches.
+ */
+export interface FrozenShape {
+  list: readonly ShapeShipment[]
+  keyName: string
+  /** The To pick read the not-sure answer came on; a newer one decides. */
+  readFrom: PickListAnswer | null
+  /** A newer read said "not made": a press resends the same body with the same key. */
+  decided: boolean
+}
+export type FrozenShapes = Readonly<Record<string, FrozenShape>>
+
+const frozenKey = (warehouseId: string, shape: ShapeId) => `${warehouseId}:${shape}`
+function splitFrozenKey(k: string): { warehouseId: string; shape: ShapeId } {
+  const at = k.lastIndexOf(':')
+  return { warehouseId: k.slice(0, at), shape: k.slice(at + 1) as ShapeId }
+}
+
+export function freezeShape(f: FrozenShapes, warehouseId: string, shape: ShapeId, list: readonly ShapeShipment[], keyName: string, readFrom: PickListAnswer | null): FrozenShapes {
+  return { ...f, [frozenKey(warehouseId, shape)]: { list, keyName, readFrom, decided: false } }
+}
+
+export function thawShape(f: FrozenShapes, warehouseId: string, shape: ShapeId): FrozenShapes {
+  const next = { ...f }
+  delete next[frozenKey(warehouseId, shape)]
+  return next
+}
+
+/** The key a group's Create uses: the frozen one if the group is frozen, else this opening's. */
+export function shapeKeyFor(f: FrozenShapes, warehouseId: string, shape: ShapeId, opening: number): string {
+  return f[frozenKey(warehouseId, shape)]?.keyName ?? shapeKeyName(opening, warehouseId, shape)
+}
+
+/** The warehouse a reopened dialog starts on while a group is frozen there. */
+export function frozenStartWarehouse(f: FrozenShapes): string | null {
+  const k = Object.keys(f)[0]
+  return k ? splitFrozenKey(k).warehouseId : null
+}
+
+/** A warehouse's groups on (re)open: a frozen group's exact list; the others fresh, without a frozen group's shipments. */
+export function openWithFrozen(f: FrozenShapes, warehouseId: string, fresh: ShapeGroups): { groups: ShapeGroups; hold: Partial<Record<ShapeId, boolean>> } {
+  const single = f[frozenKey(warehouseId, 'single')]
+  const multi = f[frozenKey(warehouseId, 'multi')]
+  const taken = new Set([...(single?.list ?? []), ...(multi?.list ?? [])].map((x) => x.shipmentId))
+  const hold: Partial<Record<ShapeId, boolean>> = {}
+  if (single) hold.single = true
+  if (multi) hold.multi = true
+  return {
+    groups: {
+      single: single ? [...single.list] : fresh.single.filter((x) => !taken.has(x.shipmentId)),
+      multi: multi ? [...multi.list] : fresh.multi.filter((x) => !taken.has(x.shipmentId)),
+    },
+    hold,
+  }
+}
+
+/** A frozen group of this warehouse still waits for a newer read (Create held). */
+export function shapesUndecided(f: FrozenShapes, warehouseId: string): boolean {
+  return (['single', 'multi'] as const).some((id) => { const x = f[frozenKey(warehouseId, id)]; return !!x && !x.decided })
+}
+
+/** A newer To pick read decides every waiting group: made → thawed (and said), not made → kept, decided. Null: nothing to decide. */
+export function settleFrozen(f: FrozenShapes, answer: PickListAnswer | null): { frozen: FrozenShapes; made: { warehouseId: string; shape: ShapeId; code: string }[] } | null {
+  const waiting = Object.entries(f).filter(([, x]) => !x.decided && x.readFrom !== answer)
+  if (waiting.length === 0) return null
+  const next: Record<string, FrozenShape> = { ...f }
+  const made: { warehouseId: string; shape: ShapeId; code: string }[] = []
+  for (const [k, x] of waiting) {
+    const { warehouseId, shape } = splitFrozenKey(k)
+    const o = frozenShapeOutcome(x.list, answer, warehouseId)
+    if (o.kind === 'made') { delete next[k]; made.push({ warehouseId, shape, code: o.batch.code }) } else next[k] = { ...x, decided: true }
+  }
+  return { frozen: next, made }
+}
+
 export const SHAPE_DEFS: readonly { id: ShapeId; title: string; mode: 'PILE' | 'ORDER'; hint: string }[] = [
   { id: 'single', title: 'One line each: labels first', mode: 'PILE', hint: 'Pick one pile, then Pack + print label item by item: no sorting by order. Mark the batch picked before any label is bought: a labelled shipment is skipped.' },
   { id: 'multi', title: 'Several lines: pick by order', mode: 'ORDER', hint: "Picked shipment by shipment, so each order's items stay together for Pack." },

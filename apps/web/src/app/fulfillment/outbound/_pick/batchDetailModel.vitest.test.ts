@@ -9,7 +9,7 @@ import {
 import type { PickBatchRow } from './batchModel'
 import { liveTicks, lineStamp, type PickListAnswer, type PickShipment } from './pickModel'
 import {
-  REREAD_WORDS, SHAPES_REREAD_WORDS, batchIntent, frozenShapeOutcome, modeChoice, modeNote, releaseAfter, shapeKeyName, shapeStartWarehouse,
+  REREAD_WORDS, SHAPES_REREAD_WORDS, freezeShape, frozenStartWarehouse, openWithFrozen, settleFrozen, shapeKeyFor, shapesUndecided, thawShape, batchIntent, frozenShapeOutcome, modeChoice, modeNote, releaseAfter, shapeKeyName, shapeStartWarehouse,
 } from './batchDetailModel'
 
 function ship(id: string, orderRef: string, items: Array<[sku: string, qty: number, bin: string | null]>, extra: Partial<PickShipment> = {}): PickShipment {
@@ -302,5 +302,43 @@ describe('3b · a group whose Create was not sure is frozen until the batches ar
     expect(frozenShapeOutcome(list, toPickWith([['s1', null], ['s2', null]]), 'w1')).toEqual({ kind: 'send-again' })
     expect(frozenShapeOutcome(list, toPickWith([['s1', b], ['s2', null]]), 'w1')).toEqual({ kind: 'send-again' })
     expect(frozenShapeOutcome(list, toPickWith([['s1', b], ['s2', { id: 'b8', code: 'PL-0949' }]]), 'w1')).toEqual({ kind: 'send-again' })
+  })
+})
+
+describe('3c · a frozen group lives at page level: a close + reopen keeps it, its body and its key', () => {
+  const one = (id: string) => ({ shipmentId: id, orderRef: id, words: 'x', units: 1 })
+  const read1 = { warehouses: [] } as unknown as PickListAnswer
+  const read2 = { warehouses: [{ warehouseId: 'w1', shipments: [{ ...ship('s1', 's1', [['SKU', 1, 'A-1']]), pickBatch: null }] }] } as unknown as PickListAnswer
+
+  it('reopen: the frozen list and key come back, the warehouse is the frozen one, Create held until a newer read', () => {
+    const key = shapeKeyName(1, 'w1', 'single')
+    const f = freezeShape({}, 'w1', 'single', [one('s1'), one('s2')], key, read1)
+    // a later opening (2) of the same page session
+    expect(shapeKeyFor(f, 'w1', 'single', 2)).toBe(key)
+    expect(shapeKeyFor(f, 'w1', 'multi', 2)).toBe(shapeKeyName(2, 'w1', 'multi'))
+    expect(shapeKeyFor(f, 'w2', 'single', 2)).toBe(shapeKeyName(2, 'w2', 'single'))
+    expect(frozenStartWarehouse(f)).toBe('w1')
+    const fresh = { single: [one('s1'), one('s3')], multi: [one('m1')] }
+    expect(openWithFrozen(f, 'w1', fresh)).toEqual({ groups: { single: [one('s1'), one('s2')], multi: [one('m1')] }, hold: { single: true } })
+    expect(openWithFrozen(f, 'w2', fresh)).toEqual({ groups: fresh, hold: {} })
+    expect(shapesUndecided(f, 'w1')).toBe(true)
+    expect(shapesUndecided(f, 'w2')).toBe(false)
+  })
+  it('settle: nothing before a newer read; then made → thawed and said, not made → kept (same body + key) but decided', () => {
+    const key = shapeKeyName(1, 'w1', 'single')
+    const f = freezeShape({}, 'w1', 'single', [one('s1')], key, read1)
+    expect(settleFrozen(f, read1)).toBeNull()
+    const notMade = settleFrozen(f, read2)!
+    expect(notMade.made).toEqual([])
+    expect(shapeKeyFor(notMade.frozen, 'w1', 'single', 5)).toBe(key)
+    expect(openWithFrozen(notMade.frozen, 'w1', { single: [], multi: [] }).groups.single).toEqual([one('s1')])
+    expect(shapesUndecided(notMade.frozen, 'w1')).toBe(false)
+    const b = { id: 'b9', code: 'PL-0950' }
+    const read3 = { warehouses: [{ warehouseId: 'w1', shipments: [{ ...ship('s1', 's1', [['SKU', 1, 'A-1']]), pickBatch: b }] }] } as unknown as PickListAnswer
+    expect(settleFrozen(f, read3)).toEqual({ frozen: {}, made: [{ warehouseId: 'w1', shape: 'single', code: 'PL-0950' }] })
+  })
+  it('a real answer thaws the group', () => {
+    const f = freezeShape({}, 'w1', 'single', [one('s1')], 'k', read1)
+    expect(thawShape(f, 'w1', 'single')).toEqual({})
   })
 })
