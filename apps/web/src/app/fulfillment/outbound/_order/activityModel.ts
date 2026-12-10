@@ -154,6 +154,8 @@ export interface OrderNoteRow {
   body: string
   authorEmail?: string | null
   authorUserId?: string | null
+  /** The author's display name from GET /orders/:id/notes (never an e-mail); null when there is none. */
+  authorName?: string | null
   pinned?: boolean
   createdAt: string
 }
@@ -162,8 +164,15 @@ export interface OrderNoteRow {
  * The note's author in words. GET /orders/:id/notes carries only `authorUserId` and `authorEmail` (no display name), and
  * an e-mail is never shown as a person's name: the signed-in user's own note → "You", any other → "A teammate".
  */
-export function noteAuthor(n: Pick<OrderNoteRow, 'authorUserId'>, meId: string | null | undefined): string {
-  return meId && n.authorUserId === meId ? 'You' : 'A teammate'
+/**
+ * Who wrote a note: "You" (the signed-in person), else the API's display name, else "A teammate" for a person with no
+ * display name, else "Nexus" (no person: a rule or the system). Never the e-mail (privacy ruling 2026-12-11).
+ */
+export function noteAuthor(n: Pick<OrderNoteRow, 'authorUserId' | 'authorName'>, meId: string | null | undefined): string {
+  if (meId && n.authorUserId === meId) return 'You'
+  const name = n.authorName?.trim()
+  if (name) return name
+  return n.authorUserId ? 'A teammate' : 'Nexus'
 }
 
 export function noteRows(notes: readonly OrderNoteRow[], now: number, meId?: string | null) {

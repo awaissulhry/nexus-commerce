@@ -664,6 +664,8 @@ type OrderNoteRow = {
   body: string
   pinned: boolean
   authorEmail: string | null
+  /** Display name from the notes read (never an e-mail). */
+  authorName?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -805,7 +807,7 @@ function OrderNotesCard({ orderId }: { orderId: string }) {
                 </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   {/* Privacy ruling 2026-12-11: never an e-mail as a person's name. */}
-                  {n.authorEmail ? 'A teammate' : 'Nexus'} ·{' '}
+                  {n.authorName?.trim() || (n.authorEmail ? 'A teammate' : 'Nexus')} ·{' '}
                   {new Date(n.createdAt).toLocaleString()}
                 </div>
               </li>

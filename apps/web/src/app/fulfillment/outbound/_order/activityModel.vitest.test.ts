@@ -100,8 +100,17 @@ describe('notes', () => {
   it('noteAuthor: nobody signed in, or no author id, is never "You"', () => {
     expect(noteAuthor({ authorUserId: 'u1' }, 'u1')).toBe('You')
     expect(noteAuthor({ authorUserId: 'u1' }, 'u2')).toBe('A teammate')
-    expect(noteAuthor({ authorUserId: null }, null)).toBe('A teammate')
-    expect(noteAuthor({ authorUserId: undefined }, undefined)).toBe('A teammate')
+    expect(noteAuthor({ authorUserId: null }, null)).toBe('Nexus')
+    expect(noteAuthor({ authorUserId: undefined }, undefined)).toBe('Nexus')
+  })
+
+  it('noteAuthor: the API display name, else "A teammate"; empty author → "Nexus"; never an e-mail', () => {
+    expect(noteAuthor({ authorUserId: 'u1', authorName: 'Sara Conti' }, 'u2')).toBe('Sara Conti')
+    expect(noteAuthor({ authorUserId: 'u1', authorName: 'Sara Conti' }, 'u1')).toBe('You')
+    expect(noteAuthor({ authorUserId: 'u1', authorName: '  ' }, null)).toBe('A teammate')
+    expect(noteAuthor({ authorUserId: null, authorName: null }, null)).toBe('Nexus')
+    const row = { id: 'n1', body: 'x', createdAt: '2026-12-10T10:00:00Z', authorUserId: 'u1', authorEmail: 'sara@example.com', authorName: null }
+    expect(noteRows([row], Date.parse('2026-12-10T11:00:00Z'), 'u9')[0].who).toBe('A teammate')
   })
   it('Add note waits: saving, another write, then an unknown outcome, then an empty box', () => {
     expect(addNoteHeld({ text: '', saving: false, unsure: false })).toBe(NOTE_EMPTY)
