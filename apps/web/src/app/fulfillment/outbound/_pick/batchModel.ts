@@ -2,10 +2,10 @@
  * Outbound › Pick lists › Batches — the tab's and the New batch modal's pure logic (plan U4; boards O12Batches,
  * O14EmptyCap O-14c / O-14d). No React: the tests import it in Node.
  *
- * The list is `GET /api/fulfillment/pick-batches` (newest first, `counts` per status). The status chips filter it:
+ * The list is the pick-batches read (batchApi.batchListPath; newest first, `counts` per status). The status chips filter it:
  * "Open + picking" (the default, and the tab's count), Picked, Cancelled, All.
  *
- * New batch = `POST /api/fulfillment/pick-batches { warehouseId, shipmentIds ≤ 500, mode, assignedToUserId?, notes? }`.
+ * New batch = POST pick-batches (batchApi.createPickBatch) `{ warehouseId, shipmentIds ≤ 500, mode, assignedToUserId?, notes? }`.
  * Its shipments are the To pick read's shipments of one warehouse; one already in a batch is shown with its code and
  * cannot be ticked. Every free one starts ticked. The mode is suggested by the shared rule (`defaultPickMode`: Pick to
  * pile when more than half of the ticked shipments have one line) until the person picks one. More than 500 ticked →
