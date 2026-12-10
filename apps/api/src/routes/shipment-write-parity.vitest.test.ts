@@ -113,8 +113,10 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
     })
     const { default: fulfillmentRoutes } = await import('./fulfillment.routes.js')
     const { default: returnsRoutes } = await import('./returns.routes.js')
+    const { default: ordersRoutingRoutes } = await import('./orders-routing.routes.js')
     await app.register(fulfillmentRoutes, { prefix: '/api' })
     await app.register(returnsRoutes, { prefix: '/api' })
+    await app.register(ordersRoutingRoutes, { prefix: '/api' })
     await app.ready()
   }, 180_000)
 
@@ -431,5 +433,111 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
     expect(sendcloudCostEstimate([], null)).toBeNull()
     expect(await sendcloudMethodsForEstimate(async () => { throw new Error('down') })).toEqual([])
     expect(await sendcloudMethodsForEstimate(() => new Promise(() => {}), 10)).toEqual([])
+  })
+
+  // Plain bugs PR2 — every created shipment writes ONE RoutingDecision (after the commit); a refusal, the simulator and
+  // a failed audit write never do, and a failed audit write never fails the create.
+  it('PR2: a created shipment writes one routing decision; refused, simulate and a failed write do not', async () => {
+    const order = (key: string, address: Record<string, unknown> = ADDRESS) => inside(async () => (await database.client.order.create({
+      data: {
+        id: `test-order-${key}`, channel: 'EBAY', channelOrderId: `TEST-${key}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR',
+        totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: address, purchaseDate: new Date('2026-04-01T10:00:00Z'),
+        items: { create: [{ id: `test-item-${key}`, sku: `TEST-SKU-${key}`, quantity: 1, price: '20.00' }] },
+      } as never,
+    })).id)
+    const decisionsOf = (orderId: string) => inside(() => database.client.routingDecision.findMany({
+      where: { orderId }, select: { warehouseId: true, method: true, ruleId: true, scoreSummary: true },
+    }))
+    const allDecisions = () => inside(() => database.client.routingDecision.count())
+    const shipmentWarehouse = async (orderId: string) => (await inside(() => database.client.shipment.findFirst({ where: { orderId }, select: { warehouseId: true } })))?.warehouseId
+
+    const { ruleWh, rule } = await inside(async () => {
+      const wh = await database.client.warehouse.create({ data: { id: 'test-wh-fr', code: 'TEST-WH-FR', name: 'Test FR warehouse', country: 'FR' } as never })
+      const r = await database.client.orderRoutingRule.create({ data: { name: 'Test FR rule', priority: 1, shippingCountry: 'FR', warehouseId: wh.id } as never })
+      return { ruleWh: wh.id, rule: r.id }
+    })
+    try {
+      // A rule decision: no score — the Json null bug would drop this row.
+      const ruled = await order('pr2-rule', { ...ADDRESS, CountryCode: 'FR' })
+      expect((await post('/fulfillment/shipments', { orderId: ruled, carrierCode: 'MANUAL' })).status).toBe(200)
+      expect(await decisionsOf(ruled)).toEqual([{ warehouseId: ruleWh, method: 'rule', ruleId: rule, scoreSummary: null }])
+      expect(await shipmentWarehouse(ruled)).toBe(ruleWh)
+
+      // No rule matches: the scored engine, with its scores.
+      const scored = await order('pr2-scored')
+      expect((await post('/fulfillment/shipments', { orderId: scored, carrierCode: 'MANUAL' })).status).toBe(200)
+      const [scoredRow] = await decisionsOf(scored)
+      expect(scoredRow).toMatchObject({ warehouseId: ids.warehouse, method: 'scored', ruleId: null })
+      expect(scoredRow.scoreSummary).toMatchObject({ [ids.warehouse]: { total: 11 }, [ruleWh]: { total: 0 } })
+
+      // A warehouse a person picked.
+      const picked = await order('pr2-explicit')
+      expect((await post('/fulfillment/shipments', { orderId: picked, warehouseId: ruleWh, carrierCode: 'MANUAL' })).status).toBe(200)
+      expect(await decisionsOf(picked)).toEqual([{ warehouseId: ruleWh, method: 'explicit', ruleId: null, scoreSummary: null }])
+
+      // A refused second create writes nothing.
+      expect((await post('/fulfillment/shipments', { orderId: scored, carrierCode: 'MANUAL' })).status).toBe(409)
+      expect(await decisionsOf(scored)).toHaveLength(1)
+
+      // Bulk: one per created order; the order that already has a shipment gets none.
+      const bulkA = await order('pr2-bulk-a')
+      const bulkB = await order('pr2-bulk-b', { ...ADDRESS, CountryCode: 'FR' })
+      const bulk = await post('/fulfillment/shipments/bulk-create', { orderIds: [bulkA, bulkB, scored], carrierCode: 'MANUAL' })
+      expect(bulk.body).toMatchObject({ created: 2 })
+      expect(await decisionsOf(bulkA)).toMatchObject([{ warehouseId: ids.warehouse, method: 'scored' }])
+      expect(await decisionsOf(bulkB)).toEqual([{ warehouseId: ruleWh, method: 'rule', ruleId: rule, scoreSummary: null }])
+      expect(await decisionsOf(scored)).toHaveLength(1)
+
+      // The simulator writes nothing.
+      const before = await allDecisions()
+      const simulated = await post('/orders/simulate-routing', { channel: 'EBAY', marketplace: 'IT', shippingCountry: 'FR' })
+      expect(simulated.body).toMatchObject({ simulation: true, method: 'RULE_MATCH', warehouseId: ruleWh })
+      expect(await allDecisions()).toBe(before)
+
+      // Amazon Buy Shipping (dry run): the shipment it creates writes one decision.
+      const bought = await inside(async () => (await database.client.order.create({
+        data: {
+          id: 'test-order-pr2-buy', channel: 'AMAZON', fulfillmentMethod: 'FBM', channelOrderId: 'TEST-AMZ-PR2-BUY', marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR',
+          totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: ADDRESS, purchaseDate: new Date('2026-04-01T10:00:00Z'),
+          items: { create: [{ id: 'test-item-pr2-buy', sku: 'TEST-SKU-PR2-BUY', quantity: 1, price: '20.00' }] },
+        } as never,
+      })).id)
+      const { purchaseBuyShippingLabel } = await import('../services/amazon-buy-shipping.service.js')
+      const label = await inside(() => purchaseBuyShippingLabel({ orderId: bought, serviceId: 'TEST-SVC' }))
+      expect(label.source).toBe('dryRun')
+      expect(await decisionsOf(bought)).toMatchObject([{ warehouseId: ids.warehouse, method: 'scored' }])
+
+      // Create-and-ship (Orders page, no shipment yet): one decision.
+      const shippedNow = await order('pr2-ship')
+      const { createAndShipOrder } = await import('../services/fulfillment/ship-shipment.service.js')
+      const out = await inside(() => createAndShipOrder(shippedNow, 'orders-bulk'))
+      expect(out.shipmentId).toBeTruthy()
+      expect(await decisionsOf(shippedNow)).toMatchObject([{ warehouseId: ids.warehouse, method: 'scored' }])
+
+      // A failed audit write: warned, the shipment is still created (200), no row.
+      const { logger } = await import('../utils/logger.js')
+      const warn = vi.spyOn(logger, 'warn')
+      const real = database.client
+      database.client = new Proxy(real, {
+        get: (target, property) => property === 'routingDecision'
+          ? { create: async () => { throw new Error('test: audit write failed') } }
+          : Reflect.get(target, property),
+      })
+      const failing = await order('pr2-failing')
+      let answer: Awaited<ReturnType<typeof post>>
+      try {
+        answer = await post('/fulfillment/shipments', { orderId: failing, carrierCode: 'MANUAL' })
+      } finally {
+        database.client = real
+      }
+      expect(answer.status).toBe(200)
+      expect(await shipmentWarehouse(failing)).toBe(ids.warehouse)
+      expect(await decisionsOf(failing)).toEqual([])
+      expect(warn).toHaveBeenCalledWith('[order-routing] routing decision not recorded', expect.objectContaining({ orderId: failing, err: 'test: audit write failed' }))
+      warn.mockRestore()
+    } finally {
+      await inside(() => database.client.orderRoutingRule.update({ where: { id: rule }, data: { isActive: false } }))
+      await inside(() => database.client.warehouse.update({ where: { id: ruleWh }, data: { isActive: false } as never }))
+    }
   })
 })

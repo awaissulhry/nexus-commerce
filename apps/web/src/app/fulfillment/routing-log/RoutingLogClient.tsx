@@ -62,13 +62,12 @@ export function RoutingLogClient({ initialDecisions }: { initialDecisions: Routi
   const [simBusy, setSimBusy] = useState(false)
   const [simResult, setSimResult] = useState<SimResult | null>(null)
 
-  // F-RT.4 — RoutingLog is inherently a live feed: every new order
-  // creates a RoutingDecision row at intake. Today the operator had
-  // to manually reload to see new decisions. router.refresh() re-runs
+  // F-RT.4 — RoutingLog is a live feed: a RoutingDecision row is
+  // written when a shipment is created (single, bulk, Buy Shipping,
+  // create-and-ship), not at order intake. router.refresh() re-runs
   // the server component fetch in-place — no flicker, no client-side
-  // pagination state lost — driven by order events (intake creates
-  // decisions) + outbound events (shipment.created can re-route on
-  // re-attempt) + cross-tab invalidation.
+  // pagination state lost — driven by outbound events (shipment.created
+  // writes a decision), order events and cross-tab invalidation.
   const refresh = useCallback(() => router.refresh(), [router])
   useOrderEventsRefresh(refresh, { eventTypes: ['order.created'] })
   const { connected: outboundConnected } = useOutboundEvents()
