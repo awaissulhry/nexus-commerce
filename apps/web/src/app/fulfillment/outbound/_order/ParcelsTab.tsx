@@ -28,7 +28,7 @@ import { MoneyButton } from '../_ui/MoneyButton'
 import { needsLabel, type OutboundOrder } from './orderModalModel'
 import { moneyWords } from '../_queue/queueModel'
 import {
-  boughtWords, chosenRateIndex, labelBody, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody,
+  boughtWords, chosenRateIndex, labelBody, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody,
   SOURCE_WORD, splitWords, voidedWords, voidWords,
   type OrderLineItem, type ParcelShipment, type ParcelView, type Rate, type RatesRead, type ShipmentAnswer,
 } from './parcelsModel'
@@ -115,6 +115,9 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
   const readRates = useCallback(async (id: string) => {
+    // A pick waiting to be saved belongs to the old list: drop it with the list (lead RE-REVIEW A4).
+    const t = timers.current.get(id)
+    if (t) { clearTimeout(t); timers.current.delete(id) }
     setRates((r) => ({ ...r, [id]: { state: 'reading' } }))
     // A new read drops the pick: the list may differ, and a pick is only kept for the list it was made in.
     setPicked((x) => { if (!(id in x)) return x; const n = { ...x }; delete n[id]; return n })
@@ -191,7 +194,7 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
     if (t) { clearTimeout(t); timers.current.delete(p.id) }
     const body = { ...labelBody(rate), ...(at ? { priceCents: at.priceCents, currencyCode: at.currency } : {}) }
     void run(async () => {
-      const r = await sendKeyed(`print-label:${p.id}:${rateKey(rate)}:${body.priceCents}:${body.currencyCode}`, 'POST', `${ship(p.id)}/print-label`, body)
+      const r = await sendKeyed(`print-label:${p.id}:${parcelStamp(p)}:${rateKey(rate)}:${body.priceCents}:${body.currencyCode}`, 'POST', `${ship(p.id)}/print-label`, body)
       if (unknownOutcome(r.status, r.body)) { unsure(p.id); return buyAnswer(r, n, channel) }
       if (r.ok) { setPicked((x) => { const m = { ...x }; delete m[p.id]; return m }); return buyAnswer(r, n, channel) }
       const code = (r.body as RefusalBody | null)?.code
@@ -348,7 +351,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
                   <div className={`${styles.row} ${styles.actions}`}>
                     <Button size="sm" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [p.id]: !isOpen }))}>{isOpen ? 'Hide rates' : 'Compare rates'}</Button>
                     {labelsToBuy > 1 && (
-                      <MoneyButton size="sm" variant="secondary" verb="Buy label" amount={v.buyPrice != null ? { value: v.buyPrice, currency: 'EUR' } : null}
+                      <MoneyButton size="sm" variant="secondary" verb="Buy label" amount={v.buyPrice != null ? { value: v.buyPrice, currency: v.buyCurrency } : null}
                         heldReason={read?.state === 'failed' ? `No rate: ${read.why}` : read?.state === 'read' && !read.rates.length ? 'No rate for this parcel: check the carriers' : ctl.heldFor(p.id) ?? (busy ? 'Working…' : null)}
                         onClick={() => ctl.buy(p, v.n)} />
                     )}
@@ -402,7 +405,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
             footer={<>
               <Button data-autofocus onClick={closeConfirm}>Keep the label</Button>
               <Button variant="danger" heldReason={sending ? 'Working…' : ctl.heldFor(id)} onClick={() => void confirmed(id,
-                () => sendKeyed(`void-label:${id}`, 'POST', `${ship(id)}/void-label`, {}),
+                () => sendKeyed(`void-label:${id}:${parcelStamp(target.p)}`, 'POST', `${ship(id)}/void-label`, {}),
                 (body) => ({ tone: 'success', ...voidedWords(body as ShipmentAnswer | null, targetView.n) }),
                 { tone: 'warning', title: 'Not sure if the label was voided', desc: 'The server did not say. Nexus reads the order again; Void stays held until then. Check the parcel with the carrier before you press again.' },
               )}>Void label</Button>
@@ -425,7 +428,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
             footer={<>
               <Button data-autofocus onClick={closeConfirm}>Keep one parcel</Button>
               <Button variant="primary" heldReason={!w.ok ? 'Tick some lines, not all' : sending ? 'Working…' : ctl.heldFor(id)} onClick={() => void confirmed(id,
-                () => sendKeyed(`split:${id}:${[...ticked].sort().join(',')}`, 'POST', `${ship(id)}/split`, { items: moving }),
+                () => sendKeyed(`split:${id}:${parcelStamp(target.p)}:${[...ticked].sort().join(',')}`, 'POST', `${ship(id)}/split`, { items: moving }),
                 () => ({ tone: 'success', title: 'Parcel split', desc: 'The new parcel has its own label and tracking.' }),
                 { tone: 'warning', title: 'Not sure if the parcel was split', desc: 'The server did not say. Nexus reads the order again; Split stays held until then, and the lines below show what is still in this parcel.' },
               )}>{w.yes}</Button>

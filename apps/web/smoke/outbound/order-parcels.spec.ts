@@ -147,8 +147,8 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     expect(buys[2].key).not.toBe(buys[0].key)
   })
 
-  test('Amazon label: Void in Seller Central held; with its shipment id Void label… asks, a 503 holds it until the order is read again', async ({ page, fences }) => {
-    fences.allowConsoleError(/503|Failed to load resource/)
+  test('Amazon label: Void in Seller Central held; with its shipment id Void label… asks, VOID_STATE_UNKNOWN holds it until the order is read again', async ({ page, fences }) => {
+    fences.allowConsoleError(/502|503|Failed to load resource/)
     await stubRates(page)
     await openParcels(page, 'ov2_order_21')
     const held = dialog(page).getByRole('button', { name: 'Void in Seller Central' })
@@ -161,7 +161,8 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     const keys: Array<string | null> = []
     await page.route(/\/void-label$/, (route) => {
       keys.push(route.request().headers()['idempotency-key'] ?? null)
-      return keys.length === 1 ? route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+      // First: the carrier did not answer (coded, outcome still unknown: lead RE-REVIEW A1).
+      return keys.length === 1 ? route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Amazon Buy Shipping did not answer', code: 'VOID_STATE_UNKNOWN', carrier: 'AMAZON_BUY_SHIPPING' }) })
         : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'x', status: 'PACKED', carrierCode: 'AMAZON_BUY_SHIPPING', trackingNumber: null, costCents: null }) })
     })
     await openParcels(page, 'ov2_order_21')
