@@ -9,6 +9,13 @@
   OrderTags: Prime, Business, Gift). Tab reaches it, the DS focus ring draws around the pill, and the `InfoTip` it sits
   in opens on focus as on hover. CSS only; no component changed.
 
+## FilterBar `date` kind — 2026-12-10
+
+- **`FilterBar`** dimension `kind: 'date'` (Outbound v2 tracking, board O23): one day, ISO `yyyy-mm-dd` ('' = no filter),
+  drawn as the board's small DS field with a native date box (`Input size="sm" type="date"`), named by its label.
+  `min` / `max` keep a window in order; a from–to window is two fields ("Queued from", "to"), as drawn. Counted by
+  `filtersOn`, summarised by `filterSummary` ("Queued from: 1 Dec 2026", pure `dateWords`). Other kinds unchanged.
+
 ## Outbound v2 grid parts: select all matching, bulk result, key hint, large thumbnail — 2026-12-10
 
 - **`SelectAllMatching`** (`grid/toolbars`) for `GridToolbar`'s count while rows are ticked: "Selected 3 of 50 on this

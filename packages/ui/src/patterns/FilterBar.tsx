@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { FilterPanel, FilterField } from './FilterPanel'
 import { MultiSelect, Combobox, Listbox, Modal } from '../components'
-import { Button, Toggle } from '../primitives'
+import { Button, Input, Toggle } from '../primitives'
 
 /**
  * FilterBar — the ONE declarative, config-driven filter bar for every grid
@@ -23,6 +23,10 @@ import { Button, Toggle } from '../primitives'
  * the row's end (held at 0 active); on a phone (≤ 760 px) one "Filters (n)" button opens the fields in the DS
  * full-screen sheet with Clear and Done. A `listbox` dimension is a single pick drawn with each option's count; the
  * `select` and `listbox` controls are named by their field's label.
+ *
+ * 2026-12-10 (Outbound v2 tracking, board O23): a `date` dimension is ONE date box (`yyyy-mm-dd`), the board's
+ * `<span class="nds-field sm"><input type="date">`, named by its label. A from–to window is two fields ("Queued from",
+ * "to"), as drawn; `min` / `max` keep the two in order.
  */
 
 export interface FilterBarOption {
@@ -88,6 +92,18 @@ export type FilterDimension =
   | {
       key: string
       label: ReactNode
+      /** One day, ISO `yyyy-mm-dd`; '' = no filter. A window is two `date` fields (from, to). */
+      kind: 'date'
+      value: string
+      onChange: (next: string) => void
+      /** The earliest / latest day the box takes (ISO), e.g. "to" takes nothing before "from". */
+      min?: string
+      max?: string
+      wide?: boolean
+    }
+  | {
+      key: string
+      label: ReactNode
       kind: 'toggle'
       value: boolean
       onChange: (next: boolean) => void
@@ -121,6 +137,14 @@ export interface FilterBarProps {
   onOpenChange?: (open: boolean) => void
 }
 
+/** An ISO day as a person reads it in the summary: "2026-12-01" → "1 Dec 2026"; anything else as it is. PURE. */
+export function dateWords(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!m) return iso
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+}
+
 /** A field's label as words, when it is plain text. */
 const labelWords = (label: ReactNode): string | null => (typeof label === 'string' || typeof label === 'number' ? String(label) : null)
 
@@ -140,6 +164,8 @@ export function filterSummary(dimensions: readonly FilterDimension[]): string {
       say(d.options.find((o) => o.value === d.value)?.label ?? d.value)
     } else if (d.kind === 'range' && (d.min || d.max)) {
       say(d.min && d.max ? `${d.min}–${d.max}` : d.min ? `≥ ${d.min}` : `≤ ${d.max}`)
+    } else if (d.kind === 'date' && d.value) {
+      say(dateWords(d.value))
     } else if (d.kind === 'toggle' && d.value && name) {
       parts.push(name)
     }
@@ -152,7 +178,8 @@ export function filtersOn(dimensions: readonly FilterDimension[]): number {
   return dimensions.filter((d) => (d.kind === 'multiselect' ? d.value.length > 0
     : d.kind === 'select' || d.kind === 'listbox' ? !!d.value
       : d.kind === 'range' ? !!(d.min || d.max)
-        : d.value)).length
+        : d.kind === 'date' ? !!d.value
+          : d.value)).length
 }
 
 /** The phone trigger of an inline bar: "Filters", or "Filters (2)" while two fields filter. PURE. */
@@ -253,6 +280,18 @@ function DimensionControl<T extends FilterDimension>({ d, labelId }: { d: T; lab
       )
     case 'range':
       return <RangeField min={d.min} max={d.max} onChange={d.onChange} unit={d.unit} />
+    case 'date':
+      return (
+        <Input
+          size="sm"
+          type="date"
+          aria-labelledby={labelId}
+          value={d.value}
+          min={d.min || undefined}
+          max={d.max || undefined}
+          onChange={(e) => d.onChange(e.target.value)}
+        />
+      )
     case 'toggle':
       return (
         <div className="nds-field nds-toggle-field">
