@@ -1,3 +1,10 @@
+## DayBars — 2026-12-11
+
+- **`DayBars`** (`charts/day-bars`, its own entry point; Outbound v2 analytics, board O29Analytics "Shipments per day"):
+  a count per day as vertical bars on the busiest day's scale (an empty day keeps a 2 % stub), the axis words under the
+  first and last bar, and a line naming the day pointed at (aria-live). One Tab stop; ← → move a day, Home / End the
+  ends. Each day brings its own words; `labels.idle` is the line's resting text. Tokens only; 90 days fit a phone.
+
 ## RadioCard `aside` — 2026-12-10
 
 - **`RadioCard`** `aside` (Outbound v2 order popup, board O08 rates): content at the card's end, centred on its height —
