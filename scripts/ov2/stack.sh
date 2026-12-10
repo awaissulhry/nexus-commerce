@@ -6,13 +6,25 @@
 #   stack.sh up                         start (or create) the Postgres and Redis containers
 #   stack.sh db [--scenario picking]    create + bootstrap both databases, smoke owner, Outbound seed (first time / after reset)
 #   stack.sh reseed [--scenario …]      the Outbound seed again (no restart): run it before every board comparison
+#                                       (waits while another worktree's `stack.sh e2e` runs; see E2E LOCK below)
+#   stack.sh e2e <playwright args…>     `npx playwright test <args>` from this tree's apps/web, holding the E2E LOCK
+#                                       e.g. OUTBOUND_BASE_URL=http://localhost:3201 stack.sh e2e -c smoke/outbound.config.ts smoke/outbound/pick.spec.ts
 #   stack.sh api-start | api-stop       the API on :8095 from $OV2_API_TREE (default: the integration worktree)
 #   stack.sh web-start <port> <tree>    `next dev` of a builder's worktree on <port> (3200–3206, at most 3 at once)
 #   stack.sh web-stop <port>            stop that next dev
 #   stack.sh status                     what runs
-#   stack.sh prove [--base URL]         P1–P6: it is local (readings for the LEDGER)
+#   stack.sh prove [--base URL]         P1–P6: it is local (readings for the LEDGER); waits on the E2E LOCK like reseed, db, reset
 #   stack.sh reset                      api-stop, drop nexus_ov2_test, db, api-start (new nonce and password)
 #   stack.sh down                       api-stop, every web-stop, stop the containers
+#
+# E2E LOCK — nexus_ov2_test is shared by every worktree; a reseed in the middle of someone's Playwright run breaks it.
+#   `e2e` takes an EXCLUSIVE flock on $S/e2e.lock (one file for all worktrees) for the whole run and writes who holds it
+#   (worktree, pid, start, args) to $S/e2e.lock.holder. `reseed`, `prove`, `db` and `reset` take a SHARED lock on the same file, so they
+#   wait while an e2e run holds it (and an e2e run waits for them). A reseed started BY the holding run (specs call
+#   `stack.sh reseed` in beforeAll) sees OV2_E2E_LOCK_HELD=<lockfile>:<pid>, which `e2e` exports to its children, and
+#   does not wait. Waits print the holder and give up after OV2_LOCK_TIMEOUT seconds (default 1800). The kernel drops
+#   the lock when the holder exits, even on kill -9; Ctrl-C ends the run and releases it.
+#   Use `stack.sh e2e …` instead of `npx playwright test …` for every run against this stack.
 set -euo pipefail
 
 HERE=${0:A:h}
@@ -62,6 +74,45 @@ cmd_db() {
 }
 
 api_pid() { listening $API_PORT | head -1 }
+
+# ── E2E LOCK (see the header) ───────────────────────────────────────────────────────────────────────────────────────────
+zmodload zsh/system
+LOCK=$S/e2e.lock
+LOCK_TIMEOUT=${OV2_LOCK_TIMEOUT:-1800}
+lock_holder() {
+  local h; h=$(cat $LOCK.holder 2>/dev/null) || { print "unknown (no $LOCK.holder)"; return; }
+  local pid=${${(s: :)h}[2]:-}
+  [[ -n "$pid" ]] && kill -0 $pid 2>/dev/null && print -- "$h" || print -- "$h (that pid is gone: the lock is held by another process)"
+}
+# take_lock <exclusive|shared>: sets LOCK_FD; waits up to LOCK_TIMEOUT, telling who holds it.
+take_lock() {
+  local -a mode; [[ $1 == shared ]] && mode=(-r)
+  prepare_dir; : >> $LOCK
+  zsystem flock -t 0 $mode -f LOCK_FD $LOCK 2>/dev/null && return 0
+  print -u2 "… waiting for the e2e lock ($LOCK, up to ${LOCK_TIMEOUT}s); held by: $(lock_holder)"
+  zsystem flock -t $LOCK_TIMEOUT -i 2 $mode -f LOCK_FD $LOCK 2>/dev/null \
+    || die "gave up after ${LOCK_TIMEOUT}s waiting for the e2e lock $LOCK; held by: $(lock_holder)"
+  print -u2 "✓ e2e lock free"
+}
+# A reseed/prove inside the run that holds the lock: OV2_E2E_LOCK_HELD=<this lock file>:<a live pid>.
+inside_holder() {
+  local m=${OV2_E2E_LOCK_HELD:-}
+  [[ "${m%:*}" == "$LOCK" && -n "${m##*:}" ]] && kill -0 ${m##*:} 2>/dev/null
+}
+with_shared_lock() { inside_holder || take_lock shared; "$@" }
+
+cmd_e2e() {
+  inside_holder && die "already inside a stack.sh e2e run (OV2_E2E_LOCK_HELD=$OV2_E2E_LOCK_HELD)"
+  take_lock exclusive
+  print -- "$SEED_TREE $$ $(date '+%Y-%m-%dT%H:%M:%S%z') $*" > $LOCK.holder
+  e2e_release() { [[ "$(cut -d' ' -f2 $LOCK.holder 2>/dev/null)" == $$ ]] && rm -f $LOCK.holder; zsystem flock -u $LOCK_FD 2>/dev/null || true }
+  trap 'e2e_release; exit 130' INT; trap 'e2e_release; exit 143' TERM HUP
+  print -u2 "✓ e2e lock held ($LOCK) by $SEED_TREE pid $$"
+  local rc=0
+  ( cd $SEED_TREE/apps/web && OV2_E2E_LOCK_HELD=$LOCK:$$ npx playwright test "$@" ) || rc=$?
+  e2e_release
+  return $rc
+}
 
 # SAFETY — a .env in the tree would be loaded by the app (env.ts loads the CWD .env, then the root .env) and could
 # point it at production. Refuse to start when one exists; tracked *.example templates are never loaded.
@@ -177,15 +228,16 @@ cmd_down() {
 sub=${1:-status}; (( $# )) && shift
 case $sub in
   up) cmd_up ;;
-  db) cmd_db "$@" ;;
-  reseed) prepare_dir; seed "$@" ;;
+  db) with_shared_lock cmd_db "$@" ;;
+  reseed) prepare_dir; with_shared_lock seed "$@" ;;
+  e2e) cmd_e2e "$@" ;;
   api-start) cmd_api_start ;;
   api-stop) cmd_api_stop ;;
   web-start) cmd_web_start "$@" ;;
   web-stop) cmd_web_stop "$@" ;;
   status) cmd_status ;;
-  prove) cmd_prove "$@" ;;
-  reset) cmd_reset "$@" ;;
+  prove) with_shared_lock cmd_prove "$@" ;;
+  reset) with_shared_lock cmd_reset "$@" ;;
   down) cmd_down ;;
   *) die "unknown command '$sub' (see the header of $0)" ;;
 esac
