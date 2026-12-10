@@ -3,7 +3,9 @@
 /**
  * Edit ship-to address (PR B) — the drawer's "Ship to" section: the address the labels use, "Copy address",
  * "Edit address" (a form; before a label is bought; held on Amazon orders), and, when the address was edited in Nexus,
- * an "Edited in Nexus" tag with "Use the channel address". Nothing is written to the channel.
+ * an "Edited in Nexus" tag with "Use the channel address". Nothing is written to the channel. When "Edit address" is held
+ * (Amazon, a closed order, a label bought) the reason is also shown as text under the heading: phone and keyboard
+ * users see it without hovering the button.
  * PUT / DELETE /api/orders/:id/ship-to (apps/api services/orders/ship-to-edit.service.ts).
  */
 import { useId, useRef, useState, type FormEvent } from 'react'
@@ -72,6 +74,7 @@ export function ShipToSection({ order, shipTo, activity, onChanged, notify }: {
           <Button size="xs" onClick={() => setEditing(true)} heldReason={editHeld ?? undefined}>Edit address</Button>
         </span>
       </div>
+      {editHeld && <p className={styles.muted}>{editHeld}</p>}
       {lines.length > 0
         ? <div className={styles.lines}>{lines.map((line, i) => <div key={i}>{line}</div>)}</div>
         : <p className={styles.muted}>No address on this order.</p>}
