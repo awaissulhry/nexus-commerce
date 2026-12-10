@@ -52,13 +52,6 @@
   border-bottom: 0;
 }
 
-.tags {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
-}
-
 .grow {
   flex: 1;
   min-width: 0;

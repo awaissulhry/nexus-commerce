@@ -16,7 +16,8 @@ import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
 import { crossLinkHref } from '../_lib/outboundLinks'
-import { itemWords, lineShipmentsWords, stockWords, type OrderTagView, type PickLine, type PickLineShipment } from './pickModel'
+import { OrderTags } from '../_ui/OrderTags'
+import { itemWords, lineShipmentsWords, stockWords, type PickLine, type PickLineShipment } from './pickModel'
 import s from './pick.module.css'
 
 /** What a cell needs from the page now. */
@@ -110,11 +111,6 @@ const ShipmentsCell = memo(function ShipmentsCell({ data }: Cell) {
   )
 })
 
-// TODO(ov2/ui-kit): swap for OrderTags from `_ui/OrderTags.tsx` (the words come from `orderTagsPending`).
-function orderTagsViewPending(tags: readonly OrderTagView[]) {
-  return tags.map((t) => <Tag key={t.label} tone={t.tone} title={t.title}>{t.label}</Tag>)
-}
-
 function ShipmentLine({ x, ctx }: { x: PickLineShipment; ctx: PickGridContext }) {
   return (
     <li className={s.line}>
@@ -122,10 +118,10 @@ function ShipmentLine({ x, ctx }: { x: PickLineShipment; ctx: PickGridContext })
         ? <Link href={ctx.orderLink(x.orderId)} className="nds-cell-title-link" title="Open the order">{x.orderRef}</Link>
         : <span className="nds-cell-strong">{x.orderRef}</span>}
       {x.sub && <span className={s.muted}>{x.sub}</span>}
-      <span className={s.tags}>
-        {orderTagsViewPending(x.tags)}
+      {/* TODO(ov2/ui-kit-fix): fulfilmentWord(channel) — a non-Amazon order we ship reads "Own warehouse", never FBM. */}
+      <OrderTags channel={x.channel ?? ''} market={x.market} fulfilment={x.fulfilment} prime={x.prime} business={x.business} hideChannel>
         {ctx.showBatch && x.batch && <Tag tone="info" title={`In batch ${x.batch.code}`}>{x.batch.code}</Tag>}
-      </span>
+      </OrderTags>
       <span className={s.grow} />
       <span className="nds-cell-strong">×{x.quantity}</span>
       <Button asChild size="sm">

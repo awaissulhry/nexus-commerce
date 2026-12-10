@@ -12,6 +12,9 @@
  * The phone walks the same rows one bin at a time (`nextLine`, `scanTick`).
  */
 
+import { needsPermission } from '../_lib/heldWords'
+import { channelWords } from '../_lib/outboundWords'
+
 // ── The API answer ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The order's fulfilment word (apps/api row-display: `fulfilmentTag`). */
@@ -137,7 +140,7 @@ export function pickTabDef(tab: PickTab) {
 
 /** Why a read failed, in words (board O14g: "Nexus answered 503."). */
 export function readErrorWords(status: number, body: { error?: unknown } | null): string {
-  if (status === 403) return needsPermissionPending('View inventory', 'see the pick list')
+  if (status === 403) return needsPermission('View inventory', 'see the pick list')
   return typeof body?.error === 'string' && body.error.trim() ? body.error : `Nexus answered ${status}.`
 }
 
@@ -196,39 +199,19 @@ export function showsWarehouse(warehouses: readonly PickWarehouse[]): boolean {
   return warehouses.length > 1
 }
 
-// ── Words the shared Outbound kit will own ───────────────────────────────────────────────────────────────────────
-
-const CHANNEL_WORDS: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }
-
-/**
- * "Amazon IT", "eBay", "Shopify". A market is shown only as a two-letter country (eBay's `EBAY-GLOBAL` names no site).
- * TODO(ov2/ui-kit): swap for channelWords / marketWord from `_lib/outboundWords.ts`.
- */
-export function channelMarketPending(channel: string | null, market: string | null | undefined): string {
-  if (!channel) return ''
-  const name = CHANNEL_WORDS[channel] ?? channel
-  return market && /^[A-Z]{2}$/.test(market) ? `${name} ${market}` : name
-}
-
-/**
- * The held reason of a write this person may not do.
- * TODO(ov2/ui-kit): swap for needsPermission from `_lib/heldWords.ts`.
- */
-export function needsPermissionPending(permission: string, doing: string): string {
-  return `You need '${permission}' to ${doing}.`
-}
-
 // ── The walk list ────────────────────────────────────────────────────────────────────────────────────────────────
-
-export interface OrderTagView { label: string; tone: 'neutral' | 'info'; title: string }
 
 export interface PickLineShipment {
   shipmentId: string
   orderId: string | null
   orderRef: string
+  channel: string | null
+  market: string | null
   /** "Amazon IT · Giulia Ferri" */
   sub: string
-  tags: OrderTagView[]
+  fulfilment: FulfilmentWord | null
+  prime: boolean
+  business: boolean
   /** The open pick batch the shipment is in. */
   batch: { id: string; code: string } | null
   quantity: number
@@ -264,32 +247,17 @@ function itemKey(w: PickWarehouse, item: PickItem): string {
   return lineKey(warehouseKey(w), binOf(item), item.sku)
 }
 
-/**
- * The order's tags as the boards draw them: fulfilment (a Shopify order we ship is "Own warehouse") · Prime · Business.
- * TODO(ov2/ui-kit): swap for OrderTags from `_ui/OrderTags.tsx`.
- */
-export function orderTagsPending(s: Pick<PickShipment, 'fulfilment' | 'isPrime' | 'isBusinessOrder'>, warehouseCode: string): OrderTagView[] {
-  const tags: OrderTagView[] = []
-  const word = s.fulfilment === 'Shopify' ? 'Own warehouse' : s.fulfilment
-  if (word) {
-    tags.push({
-      label: word,
-      tone: 'neutral',
-      title: word === 'FBM' ? `Fulfilled by the merchant: we ship it from ${warehouseCode}` : word === 'Own warehouse' ? `Ships from our warehouse ${warehouseCode}` : word === 'FBA' ? 'Amazon ships it' : 'Amazon ships it for another channel',
-    })
-  }
-  if (s.isPrime) tags.push({ label: 'Prime', tone: 'info', title: 'Amazon Prime order' })
-  if (s.isBusinessOrder) tags.push({ label: 'Business', tone: 'neutral', title: 'Amazon Business order' })
-  return tags
-}
-
-function lineShipment(w: PickWarehouse, s: PickShipment, quantity: number): PickLineShipment {
+function lineShipment(s: PickShipment, quantity: number): PickLineShipment {
   return {
     shipmentId: s.shipmentId,
     orderId: s.orderId,
     orderRef: s.orderRef || s.shipmentId.slice(0, 8),
-    sub: [channelMarketPending(s.orderChannel, s.marketplace), s.customerName].filter(Boolean).join(' · '),
-    tags: orderTagsPending(s, warehouseWord(w)),
+    channel: s.orderChannel,
+    market: s.marketplace ?? null,
+    sub: [s.orderChannel ? channelWords(s.orderChannel, s.marketplace) : '', s.customerName].filter(Boolean).join(' · '),
+    fulfilment: s.fulfilment ?? null,
+    prime: !!s.isPrime,
+    business: !!s.isBusinessOrder,
     batch: s.pickBatch ?? null,
     quantity,
   }
@@ -322,7 +290,7 @@ export function pickLines(warehouses: readonly PickWarehouse[]): PickLine[] {
         line.quantity += item.quantity
         const on = line.shipments.find((x) => x.shipmentId === s.shipmentId)
         if (on) on.quantity += item.quantity
-        else line.shipments.push(lineShipment(w, s, item.quantity))
+        else line.shipments.push(lineShipment(s, item.quantity))
       }
     }
   }
@@ -417,7 +385,7 @@ export function allShipments(warehouses: readonly PickWarehouse[]): PickShipment
   return warehouses.flatMap((w) => w.shipments)
 }
 
-const PICK_PERMISSION = needsPermissionPending('Adjust inventory', 'mark shipments picked')
+const PICK_PERMISSION = needsPermission('Adjust inventory', 'mark shipments picked')
 
 /** The ticked rows' button: its held reason, or undefined when it can run. */
 export function markHeldReason(plan: MarkPlan, opts: { canPick: boolean; busy: boolean }): string | undefined {

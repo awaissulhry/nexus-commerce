@@ -6,8 +6,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  MARK_ALL_TITLE, PICK_LIMIT, allShipments, channelMarketPending, isTruncated, itemWords, lineForWords, lineKey, markAllHeldReason,
-  markAllWord, markHeldReason, markResultWords, markWord, needsPermissionPending, nextLine, openBatchCount, orderTagsPending,
+  MARK_ALL_TITLE, PICK_LIMIT, allShipments, isTruncated, itemWords, lineForWords, lineKey, markAllHeldReason,
+  markAllWord, markHeldReason, markResultWords, markWord, nextLine, openBatchCount,
   parsePickParams, phoneProgress, phoneRowWords, phoneTitle, pickApiQuery, pickLines, pickTabs, readErrorWords, scanTick, searchLines,
   serializePickParams, shipmentsToMark, showsWarehouse, stockWords, tickedWords, totalsWords, visibleWarehouses, warehouseChoices,
   type PickItem, type PickListAnswer, type PickShipment, type PickWarehouse,
@@ -59,7 +59,7 @@ describe('the address', () => {
   it('words a failed read (O14g): the API\'s error, else its status; 403 names the permission', () => {
     expect(readErrorWords(503, null)).toBe('Nexus answered 503.')
     expect(readErrorWords(500, { error: 'Database is down' })).toBe('Database is down')
-    expect(readErrorWords(403, { error: 'Forbidden' })).toBe("You need 'View inventory' to see the pick list.")
+    expect(readErrorWords(403, { error: 'Forbidden' })).toBe('You need the View inventory permission to see the pick list.')
   })
 
   it('says when the answer hit the cap (O14b)', () => {
@@ -112,11 +112,10 @@ describe('the walk list', () => {
   it('carries each shipment\'s words: channel + market, buyer, tags', () => {
     const [a, b] = pickLines([MAIN])[1].shipments
     expect(a.sub).toBe('Amazon IT · Giulia Ferri')
-    expect(a.tags.map((t) => [t.label, t.tone])).toEqual([['FBM', 'neutral'], ['Prime', 'info']])
-    // eBay names no site (EBAY-GLOBAL); a Shopify order we ship is "Own warehouse".
+    expect([a.channel, a.market, a.fulfilment, a.prime, a.business]).toEqual(['AMAZON', 'IT', 'FBM', true, false])
+    // eBay names no site (EBAY-GLOBAL): the channel alone.
     expect(b.sub).toBe('eBay · Marco Bellini')
-    expect(b.tags.map((t) => t.label)).toEqual(['Own warehouse', 'Business'])
-    expect(b.tags[0].title).toBe('Ships from our warehouse IT-MAIN')
+    expect([b.fulfilment, b.prime, b.business]).toEqual(['Shopify', false, true])
   })
 
   it('keeps warehouses apart and sorts bins by number (B-2 before B-10)', () => {
@@ -167,7 +166,7 @@ describe('mark picked', () => {
 
   it('holds the button with the board\'s reasons until it can run', () => {
     const none = { complete: [], partial: [] }
-    expect(markHeldReason(none, { canPick: false, busy: false })).toBe("You need 'Adjust inventory' to mark shipments picked.")
+    expect(markHeldReason(none, { canPick: false, busy: false })).toBe('You need the Adjust inventory permission to mark shipments picked.')
     expect(markHeldReason(none, { canPick: true, busy: true })).toBe('Working…')
     expect(markHeldReason(none, { canPick: true, busy: false })).toBe('Tick the rows you picked.')
     expect(markHeldReason({ complete: [], partial: [MAIN.shipments[1]] }, { canPick: true, busy: false })).toBe('Tick every row of a shipment to mark it picked.')
@@ -194,16 +193,6 @@ describe('mark picked', () => {
     })
     expect(markResultWords(0, [{ orderRef: 'x', reason: 'no' }], 0).tone).toBe('danger')
     expect(markResultWords(0, [], 0).words).toBe('Nothing was marked.')
-  })
-})
-
-describe('the kit stand-ins (until ov2/ui-kit)', () => {
-  it('channel words and the permission sentence', () => {
-    expect(channelMarketPending('AMAZON', 'DE')).toBe('Amazon DE')
-    expect(channelMarketPending('SHOPIFY', null)).toBe('Shopify')
-    expect(channelMarketPending(null, 'IT')).toBe('')
-    expect(needsPermissionPending('Adjust inventory', 'mark shipments picked')).toBe("You need 'Adjust inventory' to mark shipments picked.")
-    expect(orderTagsPending({ fulfilment: null, isPrime: false, isBusinessOrder: false }, 'IT-MAIN')).toEqual([])
   })
 })
 
