@@ -2,12 +2,15 @@
  * Outbound v2 ov2/order-parcels (U3; boards O08Parcels, O08ParcelsPhone) — the order popup's Parcels tab by real clicks
  * on the seeded local stack. The file reseeds first and runs in order (it changes the seed).
  *
- *   O08 order (ov2_order_21, Amazon, 2 parcels): the parcel to label comes first; its rates open; picking a rate saves
- *     the parcel's service (real PATCH); "Buy label · €x (parcel 2)" in the footer and on the card; the bought answer,
- *     and a 503 that says "Not sure if the label was bought" (never "failed"). Rates and the purchase are stubbed: the
- *     local stack has no carrier account, and nothing may leave this Mac.
+ *   O08 order (ov2_order_21, Amazon, 2 parcels): the parcel to label comes first; its rates open; arrow keys over the
+ *     radios settle into ONE real PATCH of the parcel's service; Buy sends the picked rate (source, service, carrier,
+ *     price) with an Idempotency-Key; a 503 says "Not sure if the label was bought" and holds Buy ("Reload to check
+ *     first") until the order read is back; the next press sends the same key; PRICE_CHANGED asks "now €y"; the bought
+ *     words come from the answer. Rates and the purchase are stubbed with the API's real answer shapes
+ *     (ov2/api-label-buy-guard): the local stack has no carrier account, and nothing may leave this Mac.
  *   Amazon label without its shipment id: "Void in Seller Central" held with its reason; with the id (read stubbed):
- *     Void label… asks; a 503 keeps the confirm open with "Not sure…"; the next answer closes it.
+ *     Void label… asks; a 503 keeps the confirm open, held until the read is back; the next press (same key) voids, and
+ *     the words say the status the answer gives ("Packed again").
  *   Manual carrier (ov2_order_22, eBay): Split parcel… moves one line to a new parcel (real); the footer "Enter tracking"
  *     focuses the number; typed then clicked Save tracking (real); Mark shipped (real) → "Parcel marked shipped".
  *   Shipped parcel (ov2_order_23): "Marked shipped", the upload tag, Mark one parcel delivered "Coming later".
@@ -48,6 +51,26 @@ async function openParcels(page: Page, orderId: string) {
   await expect(dialog(page).getByRole('tab', { name: /Parcels/ })).toHaveAttribute('aria-selected', 'true')
 }
 
+/**
+ * The order read of one order, held back on demand (to see a step held "Reload to check first" until the read is back),
+ * optionally changed on the way (a stubbed field).
+ */
+async function gateRoute(page: Page, orderId: string, change?: (body: any) => void) {
+  let gate: Promise<void> | null = null
+  let open = () => {}
+  await page.route(new RegExp(`/api/fulfillment/outbound/orders/${orderId}$`), async (route) => {
+    if (gate) await gate
+    const res = await route.fetch()
+    const body = await res.json()
+    change?.(body)
+    await route.fulfill({ response: res, json: body })
+  })
+  return {
+    hold: () => { gate = new Promise<void>((r) => { open = () => { gate = null; r() } }) },
+    release: () => open(),
+  }
+}
+
 test.describe.serial('Order popup · Parcels @outbound', () => {
   test.beforeAll(() => {
     if (!existsSync(STACK)) throw new Error(`${STACK} is missing: the spec reseeds through stack.sh`)
@@ -56,15 +79,21 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
   // The popup reads the order again after every write; a stubbed read still in flight when a test ends is let go.
   test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
 
-  test('O08: the parcel to label first, its rates open; a picked rate is saved; Buy label · €x buys; a 503 is "not sure"', async ({ page, fences }) => {
-    fences.allowConsoleError(/503|Failed to load resource/)
+  test('O08: the parcel to label first, its rates open; a pick settles into one PATCH; Buy sends the picked rate; a 503 holds Buy until the order is read again; PRICE_CHANGED asks', async ({ page, fences }) => {
+    fences.allowConsoleError(/503|409|Failed to load resource/)
     await stubRates(page)
-    let buy = 0
+    const reads = await gateRoute(page, 'ov2_order_21')
+    const buys: Array<{ key: string | null; body: Record<string, unknown> }> = []
     await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/, (route) => {
-      buy += 1
-      return buy === 1
-        ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"upstream"}' })
-        : route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' })
+      buys.push({ key: route.request().headers()['idempotency-key'] ?? null, body: route.request().postDataJSON() })
+      // The API's real answers (ov2/api-label-buy-guard): not known · PRICE_CHANGED (nothing bought) · the bought Shipment row.
+      if (buys.length === 1) return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"upstream"}' })
+      if (buys.length === 2) {
+        return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'The rate costs more now.', code: 'PRICE_CHANGED',
+          now: { priceCents: 745, currencyCode: 'EUR', serviceName: 'Poste Delivery Business Standard', carrier: 'Poste Italiane' }, was: { priceCents: 710, currencyCode: 'EUR' } }) })
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'x', status: 'LABEL_PRINTED', carrierCode: 'SENDCLOUD',
+        serviceCode: '102', serviceName: 'Poste Delivery Business Standard', costCents: 745, currencyCode: 'EUR', trackingNumber: 'PI123456', labelUrl: null }) })
     })
     await openParcels(page, 'ov2_order_21')
     const cards = dialog(page).locator('.nds-card')
@@ -74,23 +103,51 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     await expect(rates).toContainText('4 rates, cheapest first')
     await expect(dialog(page).getByRole('button', { name: 'Hide rates' })).toHaveAttribute('aria-expanded', 'true')
     // The footer buys the chosen rate (the parcel's own service if it names one, else the cheapest).
-    const footerBuy = page.getByRole('button', { name: /^Buy label · €\d+\.\d\d \(parcel 2\)$/ })
-    await expect(footerBuy).toBeVisible()
-    // Pick Poste (real PATCH service on the local stack): the price follows.
+    await expect(page.getByRole('button', { name: /^Buy label · €\d+\.\d\d \(parcel 2\)$/ })).toBeVisible()
+    // Arrow keys walk the radios: the pick settles first, then ONE real PATCH saves the last one.
+    let patches = 0
+    page.on('request', (r) => { if (/\/shipments\/[^/]+\/service$/.test(r.url()) && r.method() === 'PATCH') patches += 1 })
     const service = page.waitForResponse((r) => /\/shipments\/[^/]+\/service$/.test(r.url()) && r.request().method() === 'PATCH')
     await rates.getByRole('radio', { name: 'Poste Delivery Business Standard, €7.10' }).check()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowUp')
     expect((await service).ok()).toBe(true)
-    await expect(page.getByRole('button', { name: 'Buy label · €7.10 (parcel 2)' })).toBeVisible()
+    await page.waitForTimeout(800)
+    expect(patches).toBe(1)
+    const footerBuy = page.getByRole('button', { name: 'Buy label · €7.10 (parcel 2)' })
+    await expect(footerBuy).toBeVisible()
     await expect(cards.first()).toContainText('Sendcloud · Poste Delivery Business Standard')
-    await page.getByRole('button', { name: 'Buy label · €7.10 (parcel 2)' }).click()
+
+    // 1) 503: "not sure", never "failed"; Buy holds until the order is read again (the read is held back here).
+    reads.hold()
+    await footerBuy.click()
     await expect(dialog(page).getByText('Not sure if the label was bought', { exact: true })).toBeVisible()
     await expect(dialog(page).locator('.nds-banner').first()).not.toContainText(/fail/i)
-    await page.getByRole('button', { name: 'Buy label · €7.10 (parcel 2)' }).click()
-    await expect(dialog(page).getByText('Label bought: Poste Delivery Business Standard · €7.10')).toBeVisible()
-    expect(buy).toBe(2)
+    await expect(footerBuy).toHaveAttribute('aria-disabled', 'true')
+    await expect(footerBuy).toHaveAttribute('aria-description', 'Reload to check first')
+    expect(buys[0].body).toEqual({ source: 'SENDCLOUD', serviceName: 'Poste Delivery Business Standard', carrier: 'Poste Italiane', priceCents: 710, currencyCode: 'EUR' })
+    expect(buys[0].key).toBeTruthy()
+    reads.release()
+    await expect(footerBuy).not.toHaveAttribute('aria-disabled', 'true')
+
+    // 2) The same press again sends the SAME key (the server replays a first purchase); now the price changed: ask.
+    await footerBuy.click()
+    expect(buys).toHaveLength(2)
+    expect(buys[1].key).toBe(buys[0].key)
+    const ask = page.getByRole('dialog', { name: 'The label now costs €7.45' })
+    await expect(ask).toContainText('Nothing was bought and nothing was paid')
+    await expect(dialog(page).getByText('Not sure if the label was bought', { exact: true })).toBeHidden()
+    await page.screenshot({ path: join(SHOTS, 'price-changed-1440-light.png') })
+    await ask.getByRole('button', { name: 'Buy label · €7.45' }).click()
+    await expect(ask).toBeHidden()
+    // 3) Bought: the words come from the answer (service + €7.45), a new intent → a new key.
+    await expect(dialog(page).getByText('Label bought: Poste Delivery Business Standard · €7.45')).toBeVisible()
+    expect(buys).toHaveLength(3)
+    expect(buys[2].body).toMatchObject({ priceCents: 745, currencyCode: 'EUR', serviceName: 'Poste Delivery Business Standard' })
+    expect(buys[2].key).not.toBe(buys[0].key)
   })
 
-  test('Amazon label: Void in Seller Central held; with its shipment id Void label… asks, a 503 keeps it open', async ({ page, fences }) => {
+  test('Amazon label: Void in Seller Central held; with its shipment id Void label… asks, a 503 holds it until the order is read again', async ({ page, fences }) => {
     fences.allowConsoleError(/503|Failed to load resource/)
     await stubRates(page)
     await openParcels(page, 'ov2_order_21')
@@ -98,27 +155,34 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     await expect(held).toHaveAttribute('aria-disabled', 'true')
     await expect(held).toHaveAttribute('aria-description', /Seller Central, Manage Orders/)
 
-    await page.route(/\/api\/fulfillment\/outbound\/orders\/ov2_order_21$/, async (route) => {
-      const res = await route.fetch()
-      const body = await res.json()
+    const reads = await gateRoute(page, 'ov2_order_21', (body) => {
       for (const s of body.shipments) if (s.status === 'LABEL_PRINTED') { s.carrierShipmentId = 'amzn-ship-1'; s.labelUrl = 'http://localhost/label.pdf' }
-      await route.fulfill({ response: res, json: body })
     })
-    let voids = 0
+    const keys: Array<string | null> = []
     await page.route(/\/void-label$/, (route) => {
-      voids += 1
-      return voids === 1 ? route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
-        : route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' })
+      keys.push(route.request().headers()['idempotency-key'] ?? null)
+      return keys.length === 1 ? route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+        : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'x', status: 'PACKED', carrierCode: 'AMAZON_BUY_SHIPPING', trackingNumber: null, costCents: null }) })
     })
     await openParcels(page, 'ov2_order_21')
     await dialog(page).getByRole('button', { name: 'Void label…' }).click()
     const confirm = page.getByRole('dialog', { name: 'Void the label of parcel 1?' })
     await expect(confirm).toContainText('Amazon refunds the label if the carrier has not collected it yet')
-    await confirm.getByRole('button', { name: 'Void label' }).click()
+    const yes = confirm.getByRole('button', { name: 'Void label' })
+    reads.hold()
+    await yes.click()
     await expect(confirm.getByText('Not sure if the label was voided')).toBeVisible()
-    await confirm.getByRole('button', { name: 'Void label' }).click()
+    await expect(yes).toHaveAttribute('aria-description', 'Reload to check first')
+    reads.release()
+    // The fresh read still shows the label: the confirm stays, rebuilt from it, and may be pressed again (same key).
+    await expect(yes).not.toHaveAttribute('aria-disabled', 'true')
+    await yes.click()
     await expect(confirm).toBeHidden()
     await expect(dialog(page).getByText('Label voided', { exact: true })).toBeVisible()
+    await expect(dialog(page).getByText(/Parcel 1 is Packed again\./)).toBeVisible()
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toBeTruthy()
+    expect(keys[1]).toBe(keys[0])
   })
 
   test('manual carrier: split one line off, Enter tracking focuses the number, typed then Save, then Mark shipped', async ({ page }) => {

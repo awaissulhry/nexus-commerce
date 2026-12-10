@@ -5,6 +5,9 @@
  *   parcelList(o)             the order's live parcels, numbered as created ("Parcel 2 of 2"), the ones that need a
  *                             label or a tracking number first
  *   chosenRateIndex(p, rates) the rate the parcel's service already names, else the cheapest (rates come cheapest first)
+ *   rateKey(r)                a rate's stable key (source:carrier:serviceName): a pick is kept by key, never by index
+ *   labelBody(r)              the print-label body: the rate the person saw, so the server buys that one or refuses
+ *   boughtWords / voidedWords the success words, read from the server's answer (not from the screen's guess)
  *   parcelView(o, p, ctx)     the card's words: status and upload tags, carrier · service, tracking, label cost, weight ·
  *                             size, warehouse and people, the lines, which actions it offers and why one is held
  *   voidWords / splitWords    the two confirms (void the label · move lines to a new parcel)
@@ -178,8 +181,25 @@ export interface ParcelContext {
   channel: string
   total: number
   rates?: RatesRead
-  /** The rate the person picked on this card (index into `rates`), before it is saved. */
-  picked?: number | null
+  /** The rate the person picked on this card (its rateKey), before it is saved. */
+  picked?: string | null
+}
+
+/** A rate's stable key. Offer ids change on every read, list positions change when the rates are read again. */
+export function rateKey(r: Pick<Rate, 'source' | 'carrier' | 'serviceName'>): string {
+  return `${r.source}:${r.carrier}:${r.serviceName}`
+}
+
+/** The index of the picked rate in this read, or null when the pick is not in it (any more). */
+export function pickedIndex(rates: readonly Rate[], picked: string | null | undefined): number | null {
+  if (!picked) return null
+  const i = rates.findIndex((r) => rateKey(r) === picked)
+  return i >= 0 ? i : null
+}
+
+/** POST /shipments/:id/print-label body: the server re-quotes, buys this rate at most at this price, or refuses (409). */
+export function labelBody(r: Rate) {
+  return { source: r.source, serviceName: r.serviceName, carrier: r.carrier, priceCents: Math.round(r.priceEur * 100), currencyCode: 'EUR' }
 }
 
 export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] }, { p, n }: NumberedParcel, ctx: ParcelContext): ParcelView {
@@ -191,7 +211,8 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
   const held = p.status === 'ON_HOLD'
   const rates = ctx.rates?.state === 'read' ? ctx.rates.rates : []
   const own = rates.length ? chosenRateIndex(p, rates) : null
-  const rateIndex = label && rates.length ? (ctx.picked ?? own!.index) : null
+  const pickedAt = pickedIndex(rates, ctx.picked)
+  const rateIndex = label && rates.length ? (pickedAt ?? own!.index) : null
   const rate = rateIndex != null ? rates[rateIndex] : null
   const source = SOURCE_WORD[p.carrierCode] ?? p.carrierCode
   const parent = p.splitFromShipmentId ? (liveParcels(o) as ParcelShipment[]).findIndex((x) => x.id === p.splitFromShipmentId) : -1
@@ -204,7 +225,7 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
     carrierHint = 'You hand it to the carrier'
   } else if (label && rate) {
     carrier = `${SOURCE_WORD[rate.source] ?? rate.source} · ${rate.serviceName}`
-    carrierHint = ctx.picked != null && ctx.picked !== own!.index ? 'You picked this rate'
+    carrierHint = pickedAt != null && pickedAt !== own!.index ? 'You picked this rate'
       : own!.named ? 'The service set on the parcel' : 'Cheapest rate'
   } else if (label) {
     carrier = p.serviceName ? `${source} · ${p.serviceName}` : source
@@ -266,7 +287,7 @@ export function rateCards(rates: readonly Rate[], chosen: number, own: { index: 
     const badges: Array<{ tone: Tone; word: string }> = []
     if (i === 0) badges.push({ tone: 'success', word: 'Cheapest' })
     if (own.named && i === own.index) badges.push({ tone: 'info', word: 'On the parcel' })
-    return { key: `${r.source}:${r.serviceCode}`, service: r.serviceName, via: `${SOURCE_WORD[r.source] ?? r.source} · ${r.carrier}`,
+    return { key: rateKey(r), service: r.serviceName, via: `${SOURCE_WORD[r.source] ?? r.source} · ${r.carrier}`,
       price: moneyWords(r.priceEur, 'EUR'), badges, checked: i === chosen, aria: `${r.serviceName}, ${moneyWords(r.priceEur, 'EUR')}` }
   })
 }
@@ -274,6 +295,28 @@ export function rateCards(rates: readonly Rate[], chosen: number, own: { index: 
 /** The PATCH /shipments/:id/service body for a picked rate (the parcel's carrier is the rate's source). */
 export function serviceBody(r: Rate) {
   return { carrierCode: r.source, serviceCode: r.serviceCode, serviceName: r.serviceName }
+}
+
+/** The shipment the server answers with (print-label 200, void-label 200). */
+export interface ShipmentAnswer { status?: string; serviceName?: string | null; costCents?: number | null; currencyCode?: string | null; trackingNumber?: string | null }
+
+/** "Label bought: <service> · <price>" from the bought shipment; the screen's rate is never shown as what was paid. */
+export function boughtWords(body: ShipmentAnswer | null, n: number): { title: string; desc: string } {
+  const price = body?.costCents != null ? moneyWords(body.costCents / 100, body.currencyCode ?? 'EUR') : null
+  const what = [body?.serviceName, price].filter(Boolean).join(' · ')
+  return {
+    title: what ? `Label bought: ${what}` : 'Label bought',
+    desc: `Parcel ${n} has its tracking number${body?.trackingNumber ? ` ${body.trackingNumber}` : ''}. Print the label, then mark it shipped.`,
+  }
+}
+
+/** "Parcel 2 is Packed again" with the status the server set (Packed or Not packed). */
+export function voidedWords(body: ShipmentAnswer | null, n: number): { title: string; desc: string } {
+  const word = body?.status ? STATUS[body.status]?.[1] : undefined
+  return {
+    title: 'Label voided',
+    desc: `${word ? `Parcel ${n} is ${word} again.` : `Parcel ${n} has no label now.`} Compare rates and buy a new label when ready.`,
+  }
 }
 
 export function voidWords(v: Pick<ParcelView, 'n'>, p: ParcelShipment, channel: string) {
