@@ -8,11 +8,12 @@
  *     days={[{ id: '2026-12-08', value: 21, label: 'Yesterday, Tue 8 Dec: 21 shipped' }, …]} />
  *
  * - **One Tab stop**: Tab lands on the day last pointed at, else the last day; ← → move a day, Home / End the ends.
- * - **Never colour alone**: each bar is named by its day's own words (`role="img"`), the line under the chart says the
- *   day pointed at or focused (aria-live).
+ * - **Never colour alone**: each bar is named by its day's own words (`role="img"`); the line under the chart says the
+ *   day pointed at (aria-live, hidden from a screen reader while a bar has focus: the bar's name is read once).
+ * - **Height**: `height`, else `--nds-daybars-height` from the host, else 120 px.
  * Its own entry point (`charts/day-bars`). Words: `labels`; each day brings its own `label`.
  */
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 
 import { mergeLabels } from '../../lib/labels'
 import { DAY_BARS_LABELS, type DayBarsLabels } from './DayBarsLabels'
@@ -35,14 +36,18 @@ export interface DayBarsProps {
   /** The axis' words under the first and the last bar. */
   start?: string
   end?: string
+  /** The track's height (CSS length or px). Default: `--nds-daybars-height` from the host, else 120 px. */
+  height?: number | string
   labels?: Partial<DayBarsLabels>
   className?: string
 }
 
-export function DayBars({ label, days, start, end, labels, className }: DayBarsProps) {
+export function DayBars({ label, days, start, end, height, labels, className }: DayBarsProps) {
   const words = mergeLabels(DAY_BARS_LABELS, labels)
   const view = dayBarsView(days)
   const [pointed, setPointed] = useState<number | null>(null)
+  // While a bar has focus its own name is read; the line under the chart is not read a second time.
+  const [focused, setFocused] = useState(false)
   const bars = useRef<(HTMLSpanElement | null)[]>([])
   const stop = tabStop(pointed, days.length)
   const shown = pointed != null && pointed < days.length ? days[pointed] : undefined
@@ -56,7 +61,10 @@ export function DayBars({ label, days, start, end, labels, className }: DayBarsP
   }
 
   return (
-    <div className={['nds-daybars', className].filter(Boolean).join(' ')}>
+    <div
+      className={['nds-daybars', className].filter(Boolean).join(' ')}
+      style={height != null ? ({ '--nds-daybars-height': typeof height === 'number' ? `${height}px` : height } as CSSProperties) : undefined}
+    >
       <div className="nds-daybars-track" role="group" aria-label={label}>
         {view.bars.map((bar, i) => (
           <span
@@ -69,13 +77,14 @@ export function DayBars({ label, days, start, end, labels, className }: DayBarsP
             title={days[i].label}
             tabIndex={i === stop ? 0 : -1}
             onMouseEnter={() => setPointed(i)}
-            onFocus={() => setPointed(i)}
+            onFocus={() => { setPointed(i); setFocused(true) }}
+            onBlur={() => setFocused(false)}
             onKeyDown={onKeyDown(i)}
           />
         ))}
       </div>
       {(start || end) && <div className="nds-daybars-axis"><span>{start}</span><span>{end}</span></div>}
-      <div className="nds-daybars-tip" aria-live="polite">{shown ? shown.label : words.idle}</div>
+      <div className="nds-daybars-tip" aria-live="polite" aria-hidden={focused || undefined}>{shown ? shown.label : words.idle}</div>
     </div>
   )
 }

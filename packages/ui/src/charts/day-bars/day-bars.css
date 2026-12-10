@@ -9,8 +9,10 @@
   display: flex;
   align-items: flex-end;
   gap: var(--nds-space-2);
-  height: 120px;
-  padding: var(--nds-space-8) 0 0;
+  /* The host sizes it: `height` prop, or --nds-daybars-height on a parent. */
+  height: var(--nds-daybars-height, 120px);
+  /* Room for the focus ring at the first and last bar and the baseline (the track clips). */
+  padding: var(--nds-space-8) var(--nds-space-4) var(--nds-space-4);
   border-bottom: 1px solid var(--nds-border-subtle);
   min-width: 0;
   overflow: hidden;
@@ -28,7 +30,8 @@
 }
 .nds-daybars-bar:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--nds-primary);
+  /* The text colour, not the bars' primary: the ring must stand apart from the same-colour neighbours 1–2 px away. */
+  outline: 2px solid var(--nds-text);
   outline-offset: 1px;
 }
 @media (max-width: 719px) {
