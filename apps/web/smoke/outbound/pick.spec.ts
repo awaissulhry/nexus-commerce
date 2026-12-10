@@ -128,6 +128,27 @@ test.describe('Pick lists @outbound', () => {
     await expect(link).toBeFocused()
   })
 
+  test('header scan box: 300 px before Print; a bin lists its orders and opens one; "Filter the pick list by" sets the search', async ({ page }) => {
+    await open(page)
+    await toPickRows(page)
+    const scan = page.getByRole('combobox', { name: 'Scan or type an order number, tracking number, SKU or batch code' })
+    await expect(scan).toHaveAttribute('placeholder', 'Scan order, tracking, SKU or batch')
+    const box = await scan.evaluate((el) => (el.closest('.nds-suggest, [class*="scan"]') ?? el).getBoundingClientRect().toJSON())
+    const print = await page.getByRole('button', { name: 'Print' }).boundingBox()
+    expect(Math.round(box.width)).toBe(300)
+    expect(box.right).toBeLessThanOrEqual(print!.x)
+    await scan.fill('B-01-4')
+    const hits = page.getByRole('option', { name: /Has XAVIA-GLV-RED-S/ })
+    await expect(hits).toHaveCount(2)
+    await page.getByRole('option', { name: /Filter the pick list by “B-01-4”/ }).click()
+    await expect(page).toHaveURL(/q=B-01-4/)
+    await expect(page.getByRole('searchbox', { name: 'Search SKU, product, bin or order number' })).toHaveValue('B-01-4')
+    await scan.fill('#4471')
+    await page.getByRole('option', { name: /Order #4471/ }).click()
+    await expect(page).toHaveURL(/[?&]order=/)
+    await expect(page.getByRole('dialog').first()).toBeVisible()
+  })
+
   test.describe('phone', () => {
     test.use({ viewport: PHONE })
 

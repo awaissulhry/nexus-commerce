@@ -35,7 +35,9 @@ import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
 import { outboundHref, outboundRoute } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
+import { ScanBox } from '../_ui/ScanBox'
 import { batchListPath } from './batchApi'
+import { pickScan } from './pickScan'
 import { PickFloor } from './PickFloor'
 import { PICK_DEFAULT_COLDEF, ShipmentsDetail, pickColumns, type PickGridContext } from './pickColumns'
 import {
@@ -105,8 +107,13 @@ function PickList() {
   queryRef.current = query
   const stateRef = useRef(state)
   stateRef.current = state
+  // A write that changes nothing is not sent: a late one (the search's debounce) must never put back an address another
+  // click just changed (the scan box opening an order).
   const setState = useCallback((update: (q: PickParams) => PickParams) => {
-    router.replace(`${PICK_PATH}${serializePickParams(update(stateRef.current), queryRef.current)}`, { scroll: false })
+    const now = stateRef.current
+    const next = update(now)
+    if (next.tab === now.tab && next.warehouse === now.warehouse && next.q.trim() === now.q.trim()) return
+    router.replace(`${PICK_PATH}${serializePickParams(next, queryRef.current)}`, { scroll: false })
   }, [router])
 
   // ── Reads: both lists (each tab's count) and the batch counts, in one go ──
@@ -157,10 +164,23 @@ function PickList() {
   useEffect(() => { setSearchDraft((d) => (d.trim() === state.q ? d : state.q)) }, [state.q])
   useEffect(() => {
     if (searchDraft.trim() === stateRef.current.q) return
-    const t = window.setTimeout(() => setState((q) => ({ ...q, q: searchDraft })), SEARCH_DEBOUNCE_MS)
+    const t = window.setTimeout(() => {
+      if (searchDraft.trim() === stateRef.current.q) return
+      setState((q) => ({ ...q, q: searchDraft }))
+    }, SEARCH_DEBOUNCE_MS)
     return () => window.clearTimeout(t)
   }, [searchDraft, setState])
   const rows = useMemo(() => searchLines(allRows, searchDraft), [allRows, searchDraft])
+
+  // The header scan box (P1 §2d, board O11): matches the rows read here; a hit opens the order popup over this page,
+  // "Filter the pick list by …" puts the words in the search.
+  const scanLinesRef = useRef(allRows)
+  scanLinesRef.current = allRows
+  const scanScope = useMemo(() => pickScan({
+    lines: () => scanLinesRef.current,
+    setQuery: (words) => { setSearchDraft(words); setState((q) => ({ ...q, q: words })) },
+    hrefFor: (orderId) => orderHref(`${PICK_PATH}${queryRef.current ? `?${queryRef.current}` : ''}`, orderId),
+  }), [setState])
 
   // ── Grid ──
   const apiRef = useRef<GridApi<PickLine> | null>(null)
@@ -494,6 +514,7 @@ function PickList() {
       subtitle="Walk the bins once: every shipment's units on one list"
       actions={(
         <>
+          <ScanBox scope={scanScope} />
           <Button size="sm" onClick={() => window.print()} heldReason={onBatches || allRows.length === 0 ? 'Nothing to print' : undefined}>
             <Printer size={13} aria-hidden /> Print
           </Button>
