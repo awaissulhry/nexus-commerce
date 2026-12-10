@@ -260,7 +260,7 @@ describe('pick batches (Outbound B1)', () => {
   })
 
   // Outbound v2 (api-batch-reads)
-  it('pickers: the active members of this business by name; a member gone inactive is not listed; each listed one can be assigned', async () => {
+  it('pickers: the active members of this business by name (never an e-mail); a member gone inactive is not listed; each listed one can be assigned', async () => {
     await inside(async () => {
       await c().userProfile.create({ data: { id: 'test-user-bruno', displayName: '  ', email: 'bruno@example.test' } })
       await c().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: 'test-user-bruno', status: 'active' } })
@@ -272,7 +272,8 @@ describe('pick batches (Outbound B1)', () => {
     const body = res.json()
     expect(body.pickers).toEqual([
       { userId: 'test-user-anna', name: 'Anna Picker' },
-      { userId: 'test-user-bruno', name: 'bruno@example.test' },
+      // No display name: never the e-mail (privacy ruling) — "Team member" and the id's last 4 characters.
+      { userId: 'test-user-bruno', name: 'Team member runo' },
     ])
     expect(body.total).toBe(2)
     const batch = (await create([await shipment()])).json().batch
@@ -287,6 +288,11 @@ describe('pick batches (Outbound B1)', () => {
     const batch = (await create([await shipment()])).json().batch
     const set = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 1, notes: '  Fragile first  ' })
     expect(set.json().batch).toMatchObject({ notes: 'Fragile first', version: 2 })
+    // More than 200 characters is refused (never cut), nothing changes; exactly 200 is kept.
+    const long = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 2, notes: 'x'.repeat(201) })
+    expect(long.statusCode).toBe(400)
+    expect(long.json()).toMatchObject({ code: 'BAD_INPUT', error: 'Notes hold at most 200 characters (201 sent).' })
+    expect((await create([await shipment()], { notes: 'y'.repeat(201) })).statusCode).toBe(400)
     const cleared = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 2, notes: '' })
     expect(cleared.json().batch).toMatchObject({ notes: null, version: 3 })
     await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 3, notes: 'Last word' })

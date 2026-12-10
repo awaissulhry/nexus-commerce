@@ -62,11 +62,35 @@ export function isPickable(s: Pick<PickShipment, 'status'>): boolean {
   return (PICKABLE_SHIPMENT_STATUSES as readonly string[]).includes(s.status)
 }
 
-/** The Pile tab: the batch's shipments as one walk list (the To pick builder). */
+/**
+ * In the walk: while the batch is live, only what is still to pick — not picked yet and not on hold (Mark picked skips a
+ * held one, so the sheet never sends the picker to it). A closed batch keeps every shipment it had, as a record.
+ */
+function inWalk(batch: Pick<PickBatchRow, 'status'>, s: BatchShipment): boolean {
+  return !isLiveBatch(batch.status) || (isPickable(s) && s.held !== true)
+}
+
+/** The Pile tab: the batch's shipments still to pick as one walk list (the To pick builder). */
 export function pileLines(answer: BatchDetailAnswer | null): PickLine[] {
   if (!answer) return []
-  const { batch, orders } = answer
+  const { batch } = answer
+  const orders = answer.orders.filter((s) => inWalk(batch, s))
   return pickLines([{ warehouseId: batch.warehouseId, code: batch.warehouse?.code ?? '', name: batch.warehouse?.name ?? '', shipmentCount: orders.length, shipments: orders }])
+}
+
+const unitsOf = (s: BatchShipment) => s.items.reduce((u, i) => u + i.quantity, 0)
+
+/**
+ * What a live batch's walk leaves out, said apart (under the Pile and on the printed sheet): "3 units on hold and 1 unit
+ * already picked are not in this walk." Null when nothing is left out.
+ */
+export function pileApartWords(answer: BatchDetailAnswer | null): string | null {
+  if (!answer || !isLiveBatch(answer.batch.status)) return null
+  const held = heldOrders(answer.orders).reduce((u, s) => u + unitsOf(s), 0)
+  const done = answer.orders.filter((s) => !isPickable(s)).reduce((u, s) => u + unitsOf(s), 0)
+  const parts = [held > 0 ? `${plural(held, 'unit', 'units')} on hold` : null, done > 0 ? `${plural(done, 'unit', 'units')} already picked` : null].filter(Boolean)
+  if (parts.length === 0) return null
+  return `${parts.join(' and ')} ${held + done === 1 ? 'is' : 'are'} not in this walk.`
 }
 
 export const BATCH_EDIT_PERMISSION = needsPermission('Adjust inventory', 'change a pick batch')
@@ -436,8 +460,10 @@ export interface PrintLine { bin: string; sku: string; product: string; qty: num
 export interface PrintSheet {
   title: string
   facts: { label: string; value: string }[]
-  /** "402-1 — Hold note: address check", one per shipment on hold. */
+  /** "402-1 · 2 units — Hold note: address check", one per shipment on hold. */
   held: string[]
+  /** What the walk leaves out (pileApartWords), or null. */
+  apart: string | null
   /** Pile: the walk in bin order. Null in Per order. */
   pile: PrintLine[] | null
   /** Per order: a card per shipment. Null in Pile. */
@@ -464,14 +490,15 @@ export function batchPrintSheet(answer: BatchDetailAnswer, view: BatchView, prin
     { label: 'Notes', value: batch.notes?.trim() || 'None' },
     { label: 'Printed', value: printedAt },
   ]
-  const held = heldOrders(orders).map((o) => `${o.orderRef} — ${holdNote(o)}`)
+  const held = heldOrders(orders).map((o) => `${o.orderRef} · ${plural(unitsOf(o), 'unit', 'units')} — ${holdNote(o)}`)
+  const apart = view === 'pile' ? pileApartWords(answer) : null
   const lineOf = (bin: string | null, sku: string, title: string | null, variant: string | null, qty: number): PrintLine =>
     ({ bin: bin ?? 'No bin', sku, product: itemWords({ title, variant }), qty })
   if (view === 'pile') {
-    return { title: `Batch ${batch.code}`, facts, held, orders: null, pile: pileLines(answer).map((l) => lineOf(l.bin, l.sku, l.title, l.variant, l.quantity)) }
+    return { title: `Batch ${batch.code}`, facts, held, apart, orders: null, pile: pileLines(answer).map((l) => lineOf(l.bin, l.sku, l.title, l.variant, l.quantity)) }
   }
   return {
-    title: `Batch ${batch.code}`, facts, held, pile: null,
+    title: `Batch ${batch.code}`, facts, held, apart, pile: null,
     orders: orders.map((o) => ({
       ref: o.orderRef,
       sub: orderCardWords(o),
