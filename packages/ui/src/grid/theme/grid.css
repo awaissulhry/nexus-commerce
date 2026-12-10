@@ -1245,6 +1245,8 @@
    other. Enumerating one consumer and calling it the set is the mistake, not the number. */
 .nds-grid-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; border-top: 1px solid var(--nds-border); }
 .nds-grid-pager-grow { flex: 1; }
+/* `count` (Outbound v2 O23 "5 uploads"): muted small words between the grow and the page buttons. */
+.nds-grid-pager-count { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
 .nds-grid-pager-rpp { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--nds-text-2); white-space: nowrap; }
 /* A narrow card (grid audit E9, 2026-10-13): the pager WRAPS instead of running past the card. Measured on /products at
    390 px, where the card is 216 px wide: the page buttons and "Rows per page" needed 340 px, and the rows-per-page list
