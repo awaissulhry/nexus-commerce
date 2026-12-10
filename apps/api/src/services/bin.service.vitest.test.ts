@@ -35,8 +35,8 @@ type Json = any
 const ids = { wh: '', other: '', product: '', level: '' }
 let app: FastifyInstance
 
-async function send(method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown): Promise<{ status: number; body: Json }> {
-  const response = await app.inject({ method, url, ...(payload === undefined ? {} : { payload: payload as never }) })
+async function send(method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown, user?: string): Promise<{ status: number; body: Json }> {
+  const response = await app.inject({ method, url, ...(payload === undefined ? {} : { payload: payload as never }), headers: user ? { 'x-test-user': user } : {} })
   return { status: response.statusCode, body: response.json() }
 }
 const binUnits = (binId: string) => inside(async () => (await database.client.stockBinQuantity.findFirst({ where: { binId, stockLevelId: ids.level } }))?.quantity ?? 0)
@@ -51,6 +51,11 @@ beforeAll(async () => {
     ids.level = (await db.stockLevel.create({ data: { productId: ids.product, locationId: ids.wh, quantity: 10, reserved: 0, available: 10 } })).id
   })
   app = Fastify()
+  // What the session hook leaves on the request in production; no header = no session (coarse API key).
+  app.addHook('onRequest', async (request) => {
+    const user = request.headers['x-test-user']
+    if (typeof user === 'string' && user) request.authUser = { id: user, roleKeys: [], permissionsVersion: 1 } as never
+  })
   app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
   await app.register((await import('../routes/stock.routes.js')).default, { prefix: '/api' })
   await app.ready()
@@ -160,5 +165,62 @@ describe('bin routes answer 4xx with a code for every expected refusal', () => {
     // An active bin again takes a move.
     expect((await send('POST', '/api/stock/bins/move', { productId: ids.product, fromBinId: bins.b, toBinId: bins.off, quantity: 1 })).status).toBe(200)
     expect(await binUnits(bins.off)).toBe(1)
+  })
+})
+
+describe('bins live only in own warehouses, with a capacity of empty or a whole number ≥ 0', () => {
+  const notOwn = { status: 409, body: { error: 'Bins are made only in your own warehouses.', code: 'BIN_LOCATION_NOT_OWN_WAREHOUSE' } }
+  const badCapacity = { status: 400, body: { error: 'The capacity must be empty or a whole number from 0 up.', code: 'INVALID_FIELD' } }
+
+  it('POST /api/stock/bins at an FBA, Shopify, channel-reserved or shared-copy location: 409, no bin made', async () => {
+    const at = await inside(async () => {
+      const db = database.client
+      const copy = await db.warehouse.create({ data: { code: 'TEST-BIN-COPY', name: 'Lender copy', sharedFromLocationId: 'lender-location' } as never })
+      return {
+        fba: (await db.stockLocation.create({ data: { type: 'AMAZON_FBA', code: 'TEST-BIN-FBA', name: 'FBA' } })).id,
+        shopify: (await db.stockLocation.create({ data: { type: 'SHOPIFY_LOCATION', code: 'TEST-BIN-SHOP', name: 'Shopify shop' } })).id,
+        reserved: (await db.stockLocation.create({ data: { type: 'CHANNEL_RESERVED', code: 'TEST-BIN-RES', name: 'Reserved' } })).id,
+        shared: (await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: 'TEST-BIN-COPY', name: 'Lender copy', warehouseId: copy.id } })).id,
+      }
+    })
+    for (const locationId of Object.values(at)) {
+      expect(await send('POST', '/api/stock/bins', { locationId, code: 'N-01' })).toEqual(notOwn)
+    }
+    expect(await inside(() => database.client.stockBin.count({ where: { locationId: { in: Object.values(at) } } }))).toBe(0)
+  })
+
+  it('capacity: negative, a fraction or text is 400 on create and on PATCH; null and 0 are kept', async () => {
+    for (const capacity of [-1, 1.5, '3']) {
+      expect(await send('POST', '/api/stock/bins', { locationId: ids.wh, code: 'CAP-BAD', capacity })).toEqual(badCapacity)
+    }
+    expect(await inside(() => database.client.stockBin.count({ where: { code: 'CAP-BAD' } }))).toBe(0)
+    const zero = await send('POST', '/api/stock/bins', { locationId: ids.wh, code: 'CAP-0', capacity: 0 })
+    expect(zero).toMatchObject({ status: 200, body: { code: 'CAP-0', capacity: 0 } })
+    for (const capacity of [-5, 2.5, 'ten']) {
+      expect(await send('PATCH', `/api/stock/bins/${zero.body.id}`, { capacity })).toEqual(badCapacity)
+    }
+    expect((await send('PATCH', `/api/stock/bins/${zero.body.id}`, { capacity: 40 })).body).toMatchObject({ capacity: 40 })
+    expect((await send('PATCH', `/api/stock/bins/${zero.body.id}`, { capacity: null })).body).toMatchObject({ capacity: null })
+  })
+})
+
+describe('a bin move names the signed-in user, never the body', () => {
+  const SIGNED_IN = 'user-signed-in'
+  const SOMEONE_ELSE = 'someone-else'
+
+  it('🔴 body actor of someone else → the movement names the signed-in user; without a session the system label', async () => {
+    const from = (await send('POST', '/api/stock/bins', { locationId: ids.wh, code: 'ACT-FROM' })).body.id
+    const to = (await send('POST', '/api/stock/bins', { locationId: ids.wh, code: 'ACT-TO' })).body.id
+    await inside(() => database.client.stockBinQuantity.create({ data: { stockLevelId: ids.level, binId: from, quantity: 4 } }))
+    const move = (user?: string) => send('POST', '/api/stock/bins/move', { productId: ids.product, fromBinId: from, toBinId: to, quantity: 1, actor: SOMEONE_ELSE }, user)
+
+    const signedIn = await move(SIGNED_IN)
+    expect(signedIn.status).toBe(200)
+    expect(signedIn.body.actor).toBe(SIGNED_IN)
+    const anonymous = await move()
+    expect(anonymous.status).toBe(200)
+    expect(anonymous.body.actor).toBe('bin-move')
+    const rows = await inside(() => database.client.stockMovement.findMany({ where: { referenceType: 'BinTransfer', binId: to }, select: { actor: true } }))
+    expect(rows.map((row) => row.actor).sort()).toEqual(['bin-move', SIGNED_IN])
   })
 })

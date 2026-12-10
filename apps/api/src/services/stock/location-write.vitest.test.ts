@@ -127,6 +127,16 @@ describe('Step 2 — switching a location on or off', () => {
     expect(await inside(() => db().stockLocation.count({ where: { code: 'TEST-LW-TAKEN' } }))).toBe(0)
   })
 
+  it('a Shopify location is refused by DELETE as by PATCH (409 SHOPIFY_LOCATION_OWN_TAB) and stays on', async () => {
+    const { deactivateStockLocation, updateStockLocation } = await import('./location-write.service.js')
+    const shopify = (await inside(() => db().stockLocation.create({ data: { type: 'SHOPIFY_LOCATION', code: 'TEST-LW-SHOP', name: 'Shopify shop', externalChannel: 'SHOPIFY' } }))).id
+    const refusal = { status: 409, code: 'SHOPIFY_LOCATION_OWN_TAB', message: 'Shopify locations are switched in their own tab.' }
+    await expect(inside(() => deactivateStockLocation(shopify))).rejects.toMatchObject(refusal)
+    await expect(inside(() => updateStockLocation(shopify, { isActive: false }))).rejects.toMatchObject(refusal)
+    expect(await isActive(shopify)).toBe(true)
+    expect(stand.recascaded).toEqual([])
+  })
+
   it('the built-in refusals are unchanged', async () => {
     const { deactivateStockLocation, updateStockLocation } = await import('./location-write.service.js')
     await expect(inside(() => updateStockLocation(ids.main, { isActive: false }))).rejects.toMatchObject({ status: 409, message: 'Choose another default warehouse before deactivating this location.' })
