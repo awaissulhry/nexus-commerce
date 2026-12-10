@@ -439,3 +439,94 @@ describe('GET /api/stock/reservations — order holds carry the order line (vari
     expect(JSON.stringify(out)).not.toMatch(/customerName|customerEmail|shippingAddress|Paolo|paolo\.buyer|Via Segreta/)
   })
 })
+
+
+// ── Holds name their source (a transfer, an FBA send); the product read carries its ABC class ─────────────────────
+
+describe('Holds carry their source (transfer / FBA send) and the product read its ABC class', () => {
+  const hs = { transferProduct: '', fbaProduct: '', transferId: '', transferNumber: '', transferHold: '', plan: '', fbaHold: '', s1: '', s2: '', manualHold: '' }
+  const claude = {
+    kind: 'user' as const, userId: 'u-hs', label: 'HS test', via: 'claude' as const, workspace: business,
+    permissions: { isOwner: false, permissions: new Set<string>(Object.values(FEATURES)) },
+  }
+  const call = async (name: string, args: Record<string, unknown> = {}): Promise<Json> => {
+    const { callTool } = await import('../agents/call-tool.js')
+    return (await inside(() => callTool(claude, name, args))).visible
+  }
+
+  beforeAll(async () => {
+    const levels = await import('../stock-level.service.js')
+    const transfers = await import('./stock-transfer.service.js')
+    await inside(async () => {
+      const db = database.client
+      hs.transferProduct = (await db.product.create({ data: { sku: 'TEST-SKU-HS-TRANSFER', name: 'HS transfer', basePrice: '9.00', abcClass: 'B' } })).id
+      hs.fbaProduct = (await db.product.create({ data: { sku: 'TEST-SKU-HS-FBA', name: 'HS fba', basePrice: '9.00' } })).id
+      for (const productId of [hs.transferProduct, hs.fbaProduct]) {
+        await db.stockLevel.create({ data: { productId, locationId: ids.main, quantity: 10, reserved: 0, available: 10 } })
+      }
+    })
+    // A real transfer, made ready through its service: the service holds the line at the source.
+    const made = await inside(() => transfers.createTransfer({
+      sourceLocationId: ids.main, destinationLocationId: ids.second, lines: [{ productId: hs.transferProduct, quantity: 3 }], actor: 'TEST',
+    }))
+    hs.transferId = made.id
+    await inside(() => transfers.readyTransfer(made.id, { actor: 'TEST' }))
+    await inside(async () => {
+      const db = database.client
+      const transfer = await db.stockTransfer.findUniqueOrThrow({ where: { id: hs.transferId }, select: { number: true } })
+      hs.transferNumber = transfer.number
+      hs.transferHold = (await db.stockReservation.findFirstOrThrow({ where: { reason: 'TRANSFER', releasedAt: null, stockLevel: { productId: hs.transferProduct } }, select: { id: true } })).id
+    })
+    // An FBA send, seeded as send.service.ts leaves it: an FBA_SEND hold, the plan line holding it, and the plan's two shipments.
+    hs.fbaHold = (await inside(() => levels.reserveStock({ productId: hs.fbaProduct, locationId: ids.main, quantity: 4, reason: 'FBA_SEND', kind: 'HARD', actor: 'test' }))).id
+    await inside(async () => {
+      const db = database.client
+      hs.plan = (await db.fbaInboundPlanV2.create({ data: { name: 'TEST HS plan', status: 'ACTIVE', sourceLocationId: ids.main } })).id
+      await db.fbaInboundPlanLine.create({ data: { planRowId: hs.plan, productId: hs.fbaProduct, msku: 'TEST-SKU-HS-FBA', quantity: 4, reservationId: hs.fbaHold } })
+      hs.s1 = (await db.fBAShipment.create({ data: { shipmentId: 'FBA15HSTEST1', destinationFC: 'MXP5', planRowId: hs.plan, status: 'SHIPPED' } })).id
+      hs.s2 = (await db.fBAShipment.create({ data: { shipmentId: 'FBA15HSTEST2', destinationFC: 'BLQ1', planRowId: hs.plan, status: 'WORKING' } })).id
+    })
+    // A person's hold (with a note): no source.
+    hs.manualHold = (await inside(() => levels.reserveStock({ productId: hs.fbaProduct, locationId: ids.main, quantity: 1, reason: 'QUARANTINE', actor: 'test', note: 'dented box' }))).id
+  })
+
+  const transferSource = () => ({ kind: 'transfer', transferId: hs.transferId, number: hs.transferNumber, status: 'READY' })
+  const fbaSource = () => ({
+    kind: 'fbaSend', planId: hs.plan,
+    shipments: [{ id: hs.s1, shipmentId: 'FBA15HSTEST1', status: 'SHIPPED' }, { id: hs.s2, shipmentId: 'FBA15HSTEST2', status: 'WORKING' }],
+  })
+
+  it('GET /api/stock/reservations: a transfer hold names its TR number, an FBA hold its plan and shipments, other holds null', async () => {
+    const { status, body } = await get('/api/stock/reservations?status=active&limit=200')
+    expect(status).toBe(200)
+    const byId = new Map(body.reservations.map((r: Json) => [r.id, r]))
+    const row = (id: string) => byId.get(id) as Json
+    expect(hs.transferNumber).toMatch(/^TR-\d{6}$/)
+    expect(row(hs.transferHold)).toMatchObject({ reason: 'TRANSFER', quantity: 3, source: transferSource() })
+    expect(row(hs.fbaHold)).toMatchObject({ reason: 'FBA_SEND', quantity: 4, source: fbaSource() })
+    expect(row(hs.manualHold)).toMatchObject({ reason: 'QUARANTINE', source: null })
+    expect(row(ids.reservation).source).toBeNull()
+  })
+
+  it('GET /api/stock/product/:id: the holds carry their source and the product its ABC class', async () => {
+    const transfer = await get(`/api/stock/product/${hs.transferProduct}`)
+    expect(transfer.status).toBe(200)
+    expect(transfer.body.product).toMatchObject({ id: hs.transferProduct, abcClass: 'B' })
+    expect(transfer.body.reservations).toEqual([expect.objectContaining({ id: hs.transferHold, source: transferSource() })])
+    const fba = await get(`/api/stock/product/${hs.fbaProduct}`)
+    expect(fba.body.product.abcClass).toBeNull()
+    const byId = new Map(fba.body.reservations.map((r: Json) => [r.id, r]))
+    expect((byId.get(hs.fbaHold) as Json).source).toEqual(fbaSource())
+    expect((byId.get(hs.manualHold) as Json).source).toBeNull()
+  })
+
+  it('Claude: stock-reservations passes source; stock-levels passes abcClass', async () => {
+    const out = await call('stock-reservations', { limit: 100 })
+    const byId = new Map(out.data.reservations.map((r: Json) => [r.id, r]))
+    expect((byId.get(hs.transferHold) as Json).source).toEqual(transferSource())
+    expect((byId.get(hs.fbaHold) as Json).source).toEqual(fbaSource())
+    expect((byId.get(hs.manualHold) as Json).source).toBeNull()
+    expect((await call('stock-levels', { productId: hs.transferProduct })).data).toMatchObject({ sku: 'TEST-SKU-HS-TRANSFER', abcClass: 'B' })
+    expect((await call('stock-levels', { productId: hs.fbaProduct })).data.abcClass).toBeNull()
+  })
+})
