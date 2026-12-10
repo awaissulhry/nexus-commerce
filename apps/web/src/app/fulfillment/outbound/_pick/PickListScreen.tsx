@@ -239,7 +239,7 @@ function PickList() {
 
   return (
     <OutboundFrame
-      kind="grid"
+      kind="sheet"
       title="Pick lists"
       subtitle="Walk the bins once: every shipment's units on one list"
       actions={(

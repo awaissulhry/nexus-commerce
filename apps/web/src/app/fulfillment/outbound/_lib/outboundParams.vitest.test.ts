@@ -16,10 +16,10 @@ describe('ship queue address — parse and serialize', () => {
 
   it('round-trips every field', () => {
     const state: ShipQueueParams = {
-      tab: 'waiting', urgency: ['overdue', 'today'], channel: ['AMAZON', 'EBAY'], q: 'ord-1', sort: 'value-desc', page: 3, pageSize: 100, drawer: 'o1',
+      tab: 'waiting', urgency: ['overdue', 'today'], channel: ['AMAZON', 'EBAY'], q: 'ord-1', sort: 'value-desc', page: 3, pageSize: 100,
     }
     const query = serializeShipQueueParams(state)
-    expect(query).toBe('?tab=waiting&urgency=overdue%2Ctoday&channel=AMAZON%2CEBAY&q=ord-1&sort=value-desc&page=3&pageSize=100&drawer=o1')
+    expect(query).toBe('?tab=waiting&urgency=overdue%2Ctoday&channel=AMAZON%2CEBAY&q=ord-1&sort=value-desc&page=3&pageSize=100')
     expect(parseShipQueueParams(query)).toEqual(state)
   })
 

@@ -43,7 +43,8 @@ export interface SidebarCounts {
     total?: number
     byChannel?: Record<string, { total: number; markets: Record<string, number> }>
   }
-  operations?: { pendingOrders?: number }
+  /** pendingOrders: the Orders badge (every PENDING order). shipQueue: Outbound's badge (Ready + Waiting for stock). */
+  operations?: { pendingOrders?: number; shipQueue?: number }
   monitoring?: { syncIssues?: number }
   system?: { connectedChannels?: number }
   inbox?: { critical?: number; warn?: number; total?: number }
@@ -169,12 +170,9 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections): RailNavIt
       label: 'Outbound',
       href: '/fulfillment/outbound',
       Icon: PackageOpen,
-      badge: n(counts.operations?.pendingOrders),
-      indicator: (counts.operations?.pendingOrders ?? 0) > 0 ? 'action' : undefined,
-      children: [
-        { label: 'FBA shipments', href: '/fulfillment/outbound/fba' },
-        { label: 'Outbound Analytics', href: '/fulfillment/outbound/analytics' },
-      ],
+      // Outbound v2: the Ship queue's count (the area's own menu holds its pages, so no children here).
+      badge: n(counts.operations?.shipQueue),
+      indicator: (counts.operations?.shipQueue ?? 0) > 0 ? 'action' : undefined,
     },
     { label: 'Replenishment', href: '/fulfillment/replenishment', Icon: RefreshCw },
     { label: 'Purchase Orders', href: '/fulfillment/purchase-orders', Icon: ShoppingCart },
@@ -311,7 +309,7 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections): RailNavIt
       children: [
         { label: 'Sync Health', href: '/dashboard/health' },
         { label: 'Audit Log', href: '/audit-log' },
-        { label: 'Outbound Queue', href: '/outbound' },
+        { label: 'Listing push queue', href: '/sync-logs/outbound-queue' },
         { label: 'Reconciliation', href: '/reconciliation' },
       ],
     },

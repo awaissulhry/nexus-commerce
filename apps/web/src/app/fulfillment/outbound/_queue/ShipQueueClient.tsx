@@ -16,9 +16,9 @@
  *                                  Export CSV at the right; the row's own action; a row (or Enter) opens the order
  *   Footer                         the pager, and ONE info icon with the keys
  *
- * Everything the page shows is in the address (tab, urgency, channel, q, sort, page, pageSize, drawer), so a reload,
+ * Everything the page shows is in the address (tab, urgency, channel, q, sort, page, pageSize), so a reload,
  * a bookmark or a shared link opens the same view. Mutations: the call, then a fresh read, then the server's own count
- * in a toast. The order still opens in the legacy drawer (`?drawer=`) until U3 brings the order modal.
+ * in a toast. A row opens its order in the shell's popup (`?order=`, OrderModalHost).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BellOff, BellRing, Download, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
@@ -37,7 +37,7 @@ import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidatio
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
-import OutboundOrderDrawer from '../OutboundOrderDrawer'
+import { parseOrderParam, withOrder } from '../_lib/orderParam'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
 import {
@@ -107,8 +107,10 @@ function ShipQueue() {
   const queryRef = useRef(query)
   queryRef.current = query
   const setState = useCallback((update: (q: ShipQueueParams) => ShipQueueParams) => {
-    const next = serializeShipQueueParams(update(stateRef.current))
-    router.replace(`${OUTBOUND_ROOT}${next}`, { scroll: false })
+    // The open order (`?order=&parcel=`) stays open across a change of view.
+    const open = parseOrderParam(queryRef.current)
+    const next = withOrder(serializeShipQueueParams(update(stateRef.current)), open.order, open.parcel)
+    router.replace(next ? `${OUTBOUND_ROOT}?${next}` : OUTBOUND_ROOT, { scroll: false })
   }, [router])
 
   // ── The queue: one API page of one tab ──
@@ -235,8 +237,11 @@ function ShipQueue() {
     setSelectedIds([])
   }, [readKey, liveApi])
 
-  const openOrder = useCallback((id: string) => setState((q) => ({ ...q, drawer: id })), [setState])
-  const closeOrder = useCallback(() => setState((q) => ({ ...q, drawer: null })), [setState])
+  const openOrder = useCallback((id: string) => {
+    const next = withOrder(queryRef.current, id)
+    router.replace(`${OUTBOUND_ROOT}?${next}`, { scroll: false })
+  }, [router])
+  const orderOpen = parseOrderParam(query).order !== null
   const onRowClicked = useCallback<NonNullable<NexusGridProps<QueueOrder>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
     if (target?.closest?.('a, button, [role="dialog"], .ag-selection-checkbox, input')) return
@@ -391,7 +396,7 @@ function ShipQueue() {
     ...TAB_DEFS.map((t) => ({ key: t.key, label: t.label, run: () => setState((q) => ({ ...q, tab: t.id, page: 1 })) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
   ]
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !state.drawer })
+  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !orderOpen })
   const keysTip = `Keys: ${hints.filter((h) => !h.disabled).map((h) => `${h.keyLabel} ${h.label}`).join(' · ')} · Shift+click ticks a range`
 
   // ── Tabs, tiles, filters ──
@@ -475,7 +480,7 @@ function ShipQueue() {
 
   return (
     <OutboundFrame
-      kind="grid"
+      kind="sheet"
       title="Ship queue"
       subtitle="Orders we still have to ship from our own warehouses"
       actions={(
@@ -594,7 +599,6 @@ function ShipQueue() {
         </ul>
       </Modal>
       {confirm.element}
-      <OutboundOrderDrawer orderId={state.drawer} onClose={closeOrder} />
     </OutboundFrame>
   )
 }
