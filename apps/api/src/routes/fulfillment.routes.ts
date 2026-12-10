@@ -2563,7 +2563,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Outbound v2 — the order popup's extras (tags, fiscal invoice, buyer note, repeat buyer, order tags, line
       // title/variant/photo, picker and packer names): services/fulfillment/outbound-order-extras.service.ts.
-      const extras = await outboundOrderExtras(order)
+      const extras = await outboundOrderExtras(order, { actorIds: auditRows.map((a) => a.userId) })
 
       // Decimal → number on the wire (D.2 lesson). Only fields the
       // drawer reads; preserves channel metadata blobs verbatim.
@@ -2588,13 +2588,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           ...s,
           ...extras.shipment(s),
           // O.49: per-shipment audit log entries (most-recent first).
-          activity: auditByShipment.get(s.id) ?? [],
+          activity: (auditByShipment.get(s.id) ?? []).map(extras.activity),
         })),
         returns,
         // The address the labels use (the Nexus override, else the channel's) and the channel's own, normalised.
         shipTo: shipToOf(order),
         channelShipTo: shipToOf({ customerName: order.customerName, shippingAddress: order.shippingAddress }),
-        orderActivity: auditRows.filter((a) => a.entityId === id),
+        orderActivity: auditRows.filter((a) => a.entityId === id).map(extras.activity),
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[outbound/orders/:id] failed')
