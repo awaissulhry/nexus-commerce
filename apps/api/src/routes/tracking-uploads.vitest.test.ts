@@ -200,6 +200,19 @@ describe('Outbound T10 — Tracking to channels API', () => {
     expect((await get('?search=TEST-T10-old')).counts.sentToday).toBe(0)
   })
 
+  it('Outbound v2 — sentFrom=today lists exactly the rows Sent today counts; counts unchanged; a date works too', async () => {
+    const plain = await get('?status=SUCCESS')
+    const today = await get('?status=SUCCESS&sentFrom=today')
+    expect(today.items.map((i: { id: string }) => i.id)).toEqual(['test-log-sent'])
+    expect(today.total).toBe(today.counts.sentToday)
+    expect(today.counts).toEqual(plain.counts)
+    // Even without a status, only accepted rows qualify.
+    expect((await get('?sentFrom=today')).items.map((i: { id: string }) => i.id)).toEqual(['test-log-sent'])
+    const wide = await get(`?status=SUCCESS&sentFrom=${new Date(Date.now() - 90 * DAY).toISOString()}`)
+    expect(wide.items.map((i: { id: string }) => i.id).sort()).toEqual(['test-log-old', 'test-log-sent'])
+    expect((await get('?status=SUCCESS&sentFrom=junk')).total).toBe(plain.total)
+  })
+
   it('Outbound v2 — romeTodayStart is 00:00 in Rome (CET in winter, CEST in summer)', async () => {
     const { romeTodayStart } = await import('../services/fulfillment/tracking-upload-read.service.js')
     expect(romeTodayStart(new Date('2026-12-10T22:30:00Z')).toISOString()).toBe('2026-12-09T23:00:00.000Z')

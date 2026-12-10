@@ -102,7 +102,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'tracking', label: 'Tracking to channels', path: `${R}/tracking`, group: 'work', icon: Upload, frame: 'sheet',
-    permission: 'outbound.manage', live: false, count: 'trackingFailed', countTone: 'red',
+    permission: 'outbound.manage', live: true, count: 'trackingFailed', countTone: 'red',
     palette: { label: 'Go to Tracking to channels', keywords: 'tracking upload channel failed missing tracciamento' },
   },
   {

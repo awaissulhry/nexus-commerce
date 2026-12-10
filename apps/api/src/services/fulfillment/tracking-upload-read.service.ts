@@ -119,14 +119,22 @@ function uploadWhere(q: Record<string, unknown>): Prisma.TrackingMessageLogWhere
  * none = all), `channel` (comma list), `from` / `to` (created at), `search` (order number, tracking number, SKU, buyer
  * name, row id), `page`, `pageSize` (≤ 200). `counts` are per status under the same filters without the status, plus
  * `missing`, plus `sentToday`: uploads the channel accepted (SUCCESS) since 00:00 Europe/Rome, under the channel and search
- * filters only (the tile does not follow the date fields).
+ * filters only (the tile does not follow the date fields). `sentFrom` (an instant, or `today` = 00:00 Europe/Rome) narrows
+ * the rows to uploads accepted since then (SUCCESS, last written at or after it), so the Sent today tile's press lists
+ * exactly the rows its number counts; it leaves the counts alone.
  */
 export async function listTrackingUploads(q: Record<string, unknown>) {
   const { page, pageSize, skip } = paging(q)
   const base = uploadWhere(q)
   const statuses = list(q.status).map((s) => s.toUpperCase()).filter((s): s is UploadStatus => (TRACKING_UPLOAD_STATUSES as readonly string[]).includes(s))
-  const where: Prisma.TrackingMessageLogWhereInput = { ...base, ...(statuses.length ? { status: { in: statuses } } : {}) }
   const now = new Date()
+  const sentFrom = q.sentFrom === 'today' ? romeTodayStart(now) : date(q.sentFrom)
+  const where: Prisma.TrackingMessageLogWhereInput = {
+    ...base,
+    ...(statuses.length ? { status: { in: statuses } } : {}),
+    // The row turned SUCCESS in its last write, so updatedAt is when the channel accepted it (as `sentAt` below).
+    ...(sentFrom ? { AND: [{ status: 'SUCCESS' }, { updatedAt: { gte: sentFrom } }] } : {}),
+  }
   const { from: _from, to: _to, ...noDates } = q
   const [total, rows, grouped, missing, sentToday] = await Promise.all([
     prisma.trackingMessageLog.count({ where }),

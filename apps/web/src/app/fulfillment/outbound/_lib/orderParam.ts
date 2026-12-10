@@ -1,6 +1,6 @@
 /**
  * Outbound v2 — the order popup's address (P1 §2e): `?order=<orderId>&parcel=<shipmentId>` on any Outbound page opens
- * the order popup (until U3: today's order drawer), on that parcel when one is named. Pure functions: the tests import
+ * the order popup, on that parcel when one is named (`&section=` names its tab). Pure functions: the tests import
  * them in Node; `OrderModalHost` (ov2/shell) reads and writes the address through them.
  *
  * Old addresses still open the right order: `?drawer=<orderId>` (the #3203 drawer) becomes `?order=`, and `?id=<shipment>`
@@ -27,6 +27,8 @@ export interface OrderParam {
   order: string | null
   /** The parcel (shipment) it opens on; only with an order. */
   parcel: string | null
+  /** The popup's tab (`section`, not `tab`: the Ship queue's own tabs use `tab`); only with an order. */
+  section: string | null
   /** An old `?drawer=<orderId>`: replace it with `?order=`. */
   legacyDrawer: string | null
   /** An old `?id=<shipmentId>`: read the shipment, then `?order=<its order>&parcel=<it>`. */
@@ -39,21 +41,23 @@ export function parseOrderParam(search: SearchInput): OrderParam {
   return {
     order,
     parcel: order ? clean(p.get('parcel')) : null,
+    section: order ? clean(p.get('section')) : null,
     legacyDrawer: order ? null : clean(p.get('drawer')),
     legacyShipment: order ? null : clean(p.get('id')),
   }
 }
 
 /**
- * The query with the popup on `order` (and `parcel`), or closed when `order` is null. The old `drawer` and `id` keys
+ * The query with the popup on `order` (and `parcel`, `section`), or closed when `order` is null. The old `drawer` and `id` keys
  * always go; every other key stays where it was. Returns the query without '?', '' when empty.
  */
-export function withOrder(search: SearchInput, order: string | null, parcel?: string | null): string {
+export function withOrder(search: SearchInput, order: string | null, parcel?: string | null, section?: string | null): string {
   const p = toParams(search)
-  for (const key of ['order', 'parcel', 'drawer', 'id']) p.delete(key)
+  for (const key of ['order', 'parcel', 'section', 'drawer', 'id']) p.delete(key)
   if (order) {
     p.set('order', order)
     if (parcel) p.set('parcel', parcel)
+    if (section) p.set('section', section)
   }
   return p.toString()
 }
@@ -63,28 +67,4 @@ export function orderHref(path: string, order: string, parcel?: string | null): 
   const [base, query = ''] = path.split('?')
   const qs = withOrder(query, order, parcel)
   return qs ? `${base}?${qs}` : base
-}
-
-export interface OrderNeighbours {
-  /** "n of m" (1-based); null when the order is not in the list. */
-  position: number | null
-  total: number
-  prev: string | null
-  next: string | null
-}
-
-/**
- * J/K in the popup: the orders before and after `order` in the list the page shows. `offset` = how many rows come before
- * this page (page 3 of 50 → 100); `total` = every matching row, when the page knows it.
- */
-export function orderNeighbours(ids: readonly string[], order: string, opts?: { total?: number; offset?: number }): OrderNeighbours {
-  const at = ids.indexOf(order)
-  const total = opts?.total ?? ids.length
-  if (at < 0) return { position: null, total, prev: null, next: null }
-  return {
-    position: (opts?.offset ?? 0) + at + 1,
-    total,
-    prev: at > 0 ? ids[at - 1] : null,
-    next: at < ids.length - 1 ? ids[at + 1] : null,
-  }
 }
