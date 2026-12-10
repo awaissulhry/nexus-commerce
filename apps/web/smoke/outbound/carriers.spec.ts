@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { Page, Request } from '@playwright/test'
+import type { Locator, Page, Request } from '@playwright/test'
 import { PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
 
 const PAGE = outbound('/carriers')
@@ -33,6 +33,10 @@ async function open(page: Page, query = '') {
 const card = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 const cardButton = (page: Page, code: string) => page.locator(`[data-carrier-open="${code}"]`)
 const carrierWindow = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
+/** The window's New account card (a DS Card: found by its heading). */
+const newAccountCard = (scope: Locator) => scope.locator('.nds-card').filter({ has: scope.page().getByRole('heading', { name: 'New account', exact: true }) })
+/** A grid card in the window, by its toolbar's title. */
+const gridCard = (scope: Locator, title: string) => scope.locator('.nds-gridcard').filter({ has: scope.page().locator('.nds-toolbar .cnt', { hasText: title }) })
 const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key)
 /** The next POST to a path, with its Idempotency-Key. */
 const nextPost = (page: Page, path: RegExp) =>
@@ -220,7 +224,7 @@ test.describe('Carriers @outbound', () => {
     await expect(dialog.getByText('Main account: connection works', { exact: true })).toBeVisible()
 
     await dialog.getByRole('button', { name: 'Add account' }).click()
-    const card = dialog.getByRole('region', { name: 'New account' })
+    const card = newAccountCard(dialog)
     await expect(card).toBeVisible()
     const save = card.getByRole('button', { name: 'Save account' })
     await expect(save).toHaveAttribute('aria-description', 'Type a name first.')
@@ -258,8 +262,8 @@ test.describe('Carriers @outbound', () => {
     expect(html).not.toContain(publicKey)
     expect(page.url()).not.toContain(secretKey)
     await dialog.getByRole('button', { name: 'Add account' }).click()
-    await expect(dialog.getByRole('region', { name: 'New account' }).getByLabel('Secret key')).toHaveValue('')
-    await dialog.getByRole('region', { name: 'New account' }).getByRole('button', { name: 'Cancel' }).click()
+    await expect(newAccountCard(dialog).getByLabel('Secret key')).toHaveValue('')
+    await newAccountCard(dialog).getByRole('button', { name: 'Cancel' }).click()
 
     // The new account's own Test, with its key.
     const tested = nextPost(page, /\/api\/fulfillment\/carriers\/SENDCLOUD\/accounts\/[^/]+\/test$/)
@@ -274,8 +278,12 @@ test.describe('Carriers @outbound', () => {
     await open(page, '?carrier=SENDCLOUD&tab=services')
     const dialog = carrierWindow(page, 'Sendcloud')
     await expect(dialog.getByText('Services for Italy · read live from Sendcloud', { exact: true })).toBeVisible()
-    for (const name of ['Carrier', 'Service', 'Price to IT']) await expect(dialog.getByRole('columnheader', { name, exact: true })).toBeVisible()
-    const services = dialog.getByRole('row').filter({ has: page.getByRole('gridcell').filter({ hasText: /^€\d/ }) })
+    const servicesCard = gridCard(dialog, 'Services for Italy')
+    for (const name of ['Carrier', 'Service', 'Price to IT']) await expect(servicesCard.getByRole('columnheader', { name, exact: true })).toBeVisible()
+    const mappingsCard = gridCard(dialog, 'Default service per channel and warehouse')
+    // The seed has no mapping: the card says so instead of an empty grid.
+    await expect(mappingsCard.getByText('No mapping yet', { exact: true })).toBeVisible()
+    const services = servicesCard.getByRole('row').filter({ has: page.getByRole('gridcell').filter({ hasText: /^€\d/ }) })
     await expect(services.first()).toBeVisible()
     expect(await services.count()).toBeGreaterThan(0)
     await expect(dialog.getByText('A shipping rule that names a service wins over these defaults.', { exact: true })).toBeVisible()
@@ -306,7 +314,8 @@ test.describe('Carriers @outbound', () => {
     await expect(modal).toBeHidden()
     await expect(dialog).toBeVisible()
     await expect(dialog.getByText('Mapping saved', { exact: true })).toBeVisible()
-    const row = dialog.getByRole('row').filter({ hasText: 'eBay · any market' })
+    for (const name of ['Orders from', 'Warehouse', 'Service']) await expect(mappingsCard.getByRole('columnheader', { name, exact: true })).toBeVisible()
+    const row = mappingsCard.getByRole('row').filter({ hasText: 'eBay · any market' })
     await expect(row).toBeVisible()
     await expect(row.getByText('Any', { exact: true })).toBeVisible()
     await expect(row.getByText(serviceName, { exact: true })).toBeVisible()

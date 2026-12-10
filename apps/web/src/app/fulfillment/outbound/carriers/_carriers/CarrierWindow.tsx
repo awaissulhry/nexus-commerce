@@ -361,8 +361,9 @@ function AccountsTab({ answer, heldReason, say, reload }: {
       {adding && (
         <Card header="New account" headingLevel={3}>
           <div className={s.g2}>
+            {/* Add account turns held while the card is open, so the focus moves here instead of to the page. */}
             <Field label="Name">
-              <Input value={form.accountLabel} autoComplete="off" placeholder="e.g. Returns shelf" maxLength={80}
+              <Input autoFocus value={form.accountLabel} autoComplete="off" placeholder="e.g. Returns shelf" maxLength={80}
                 onChange={(e) => setForm((f) => ({ ...f, accountLabel: e.target.value }))} />
             </Field>
             <Field label="Mode" hint={ACCOUNT_MODE_HINT}>
@@ -408,9 +409,12 @@ const MAPPING_COLUMNS: ColDef<MappingRow>[] = [
 ]
 const MAPPING_ROW_ID = (p: { data: MappingRow }) => p.data.id
 
-function OptionsSelect({ value, options, onChange }: { value: string; options: Option[]; onChange: (v: string) => void }) {
+/** A Field's select: the id and the hint's aria-describedby that Field hands its child go on to the native select. */
+function OptionsSelect({ value, options, onChange, ...aria }: {
+  value: string; options: Option[]; onChange: (v: string) => void; id?: string; 'aria-describedby'?: string
+}) {
   return (
-    <Select value={value} onChange={(e) => onChange(e.target.value)}>
+    <Select {...aria} value={value} onChange={(e) => onChange(e.target.value)}>
       {options.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
     </Select>
   )
@@ -519,9 +523,14 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
           />
         )}
       >
-        <NexusGrid<ServiceRow> plain density="compact" rowData={sRows} columnDefs={SERVICE_COLUMNS} getRowId={SERVICE_ROW_ID}
-          loading={connected && !services && !servicesError}
-          emptyState={<EmptyState title="No services" description={connected ? 'Sendcloud offers no service to Italy for this parcel.' : 'Connect Sendcloud to read its services.'} />} />
+        {/* An empty plain grid is one row high: its no-rows overlay would be cut, so the card says it instead. */}
+        {services && !sRows.length ? (
+          <EmptyState title="No services" description="Sendcloud offers no service to Italy for this parcel." />
+        ) : !connected || servicesError ? (
+          <EmptyState title="No services read" description={connected ? 'See the notice above.' : 'Connect Sendcloud to read its services.'} />
+        ) : (
+          <NexusGrid<ServiceRow> plain density="compact" rowData={sRows} columnDefs={SERVICE_COLUMNS} getRowId={SERVICE_ROW_ID} loading={!services} />
+        )}
       </GridCard>
       {mapsError ? (
         <Banner tone="danger" title="The mappings could not be read" action={<Button size="sm" onClick={() => void readMaps()}>Try again</Button>}>{mapsError}</Banner>
@@ -538,8 +547,11 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
             />
           )}
         >
-          <NexusGrid<MappingRow> plain density="compact" rowData={mRows} columnDefs={MAPPING_COLUMNS} getRowId={MAPPING_ROW_ID} loading={!maps}
-            emptyState={<EmptyState title="No mapping yet" description="Without one, the destination pick on the Preferences tab chooses the service." />} />
+          {maps && !mRows.length ? (
+            <EmptyState title="No mapping yet" description="Without one, the destination pick on the Preferences tab chooses the service." />
+          ) : (
+            <NexusGrid<MappingRow> plain density="compact" rowData={mRows} columnDefs={MAPPING_COLUMNS} getRowId={MAPPING_ROW_ID} loading={!maps} />
+          )}
         </GridCard>
       )}
       <p className={s.p}>{MAPPINGS_NOTE}</p>
