@@ -1,0 +1,110 @@
+'use client'
+
+/**
+ * Outbound › Pick lists on a phone (board O11PickListsPhone): the To pick walk as floor rows, one bin at a time.
+ *
+ *   Header   "To pick · IT-MAIN"
+ *   Main     progress ("2 of 8 bins · 3 of 12 units") · scan a SKU or bin label to tick its row (a scanner, or typed) ·
+ *            what the last scan did · the next bin big, with one Picked button · every bin as a floor row (tap ticks or
+ *            unticks it)
+ *   Actions  Pack · "Mark all N picked" (the main one)
+ *
+ * Ticks are a walking aid on the phone; only Mark all writes. No key hints on a phone.
+ */
+import { CheckCircle2, ListChecks, Check } from 'lucide-react'
+import { Banner, Card, Thumbnail } from '@/design-system/components'
+import { FloorActionBar, FloorButton, FloorFrame, FloorHeader, FloorList, FloorListRow, ScanInput } from '@/design-system/floor'
+import { Tag } from '@/design-system/primitives'
+import { itemWords, lineForWords, nextLine, phoneProgress, phoneRowWords, stockWords, type PickLine } from './pickModel'
+import s from './pick.module.css'
+
+export interface PickFloorProps {
+  title: string
+  lines: readonly PickLine[]
+  ticked: ReadonlySet<string>
+  /** What the last scan did. */
+  note: { tone: 'success' | 'danger'; words: string } | null
+  onScan: (code: string) => void
+  onToggle: (key: string) => void
+  markAllLabel: string
+  markAllHeld: string | undefined
+  onMarkAll: () => void
+  onPack: () => void
+}
+
+export function PickFloor({ title, lines, ticked, note, onScan, onToggle, markAllLabel, markAllHeld, onMarkAll, onPack }: PickFloorProps) {
+  const next = nextLine(lines, ticked)
+  const nextStock = next ? stockWords(next) : null
+  return (
+    <div className={s.floor}>
+      <FloorFrame
+        fill={false}
+        label="Pick"
+        header={<FloorHeader title={title} />}
+        actions={(
+          <FloorActionBar
+            label="Pick"
+            actions={[
+              { id: 'pack', label: 'Pack', onPress: onPack },
+              { id: 'all', label: markAllLabel, icon: <ListChecks aria-hidden />, onPress: onMarkAll, heldReason: markAllHeld ?? null },
+            ]}
+          />
+        )}
+      >
+        <div className={s.floorMain}>
+          <div><Tag tone="info">{phoneProgress(lines, ticked)}</Tag></div>
+          <ScanInput
+            label="Scan a SKU or bin to tick it"
+            hint="Or tap a row"
+            scannedLabel={(code) => `Read ${code}`}
+            keepFocus={false}
+            onScan={(code) => onScan(code)}
+          />
+          {note && <Banner tone={note.tone}>{note.words}</Banner>}
+          {next ? (
+            <Card padded>
+              <div className={s.nextBody}>
+                <span className={s.muted}>Next bin</span>
+                <div className={s.nextHead}>
+                  <span className={`${s.big} ${s.mono}`}>{next.bin ?? 'No bin'}</span>
+                  <span className={s.grow} />
+                  <span className={s.big}>× {next.quantity}</span>
+                </div>
+                <div className="nds-cell-identity">
+                  <Thumbnail src={next.thumbnailUrl} alt={itemWords(next) || next.sku} size="lg" hoverPreview={false} />
+                  <div className="nds-cell-identity-meta">
+                    <div className="nds-cell-title-row"><span className="nds-cell-sku">{next.sku}</span></div>
+                    <p className={s.nextFor}>{[itemWords(next), `for ${lineForWords(next)}`].filter(Boolean).join(' · ')}</p>
+                  </div>
+                </div>
+                {nextStock && nextStock.tone !== 'neutral' && <div><Tag tone={nextStock.tone}>{nextStock.detail}</Tag></div>}
+                <FloorButton variant="success" size="lg" block icon={<Check aria-hidden />} onClick={() => onToggle(next.key)}>Picked</FloorButton>
+              </div>
+            </Card>
+          ) : lines.length > 0 ? (
+            <Banner tone="success" icon={<CheckCircle2 size={18} aria-hidden />} title="Every bin is ticked">Mark them picked to send them to Pack.</Banner>
+          ) : null}
+          <FloorList label="Bins">
+            {lines.map((line) => {
+              const on = ticked.has(line.key)
+              const words = phoneRowWords(line, on)
+              return (
+                <FloorListRow
+                  key={line.key}
+                  icon={<Thumbnail src={line.thumbnailUrl} alt={itemWords(line) || line.sku} size="lg" hoverPreview={false} />}
+                  title={<span className={s.mono}>{line.bin ?? 'No bin'}</span>}
+                  meta={<span className={s.rowMeta}><span className={s.mono}>{line.sku}</span><span>{itemWords(line)}</span></span>}
+                  tone={words.tone}
+                  count={line.quantity}
+                  countLabel={words.status}
+                  selected={on}
+                  onPress={() => onToggle(line.key)}
+                />
+              )
+            })}
+          </FloorList>
+        </div>
+      </FloorFrame>
+    </div>
+  )
+}

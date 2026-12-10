@@ -1,7 +1,8 @@
 /*
- * Outbound › Pick lists — layout only (the parts are the design system's). The frame's grid slot is full width
- * (Owner D15); the band above stays pinned while the page scrolls (D16). Above the grid: the notices, the tabs and the
- * warehouse switch at the band's 16 px inner edge, 10 px apart. Print keeps the list and drops the controls.
+ * Outbound › Pick lists — layout only (the parts are the design system's). Boards O11PickLists / O14EmptyCap: the frame's
+ * sheet slot is full width; above the card the notices, the tabs and the warehouse switch at the band's 16 px inner edge,
+ * 10 px apart; the card 16 px in from the sides and the bottom. Board O11PickListsPhone: the floor frame fills the sheet.
+ * Print keeps the list and drops the controls.
  */
 .page {
   display: flex;
@@ -9,21 +10,137 @@
   flex-direction: column;
   gap: var(--nds-space-10);
   min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
   font-size: var(--nds-font-size-base);
 }
 
-.above {
+/* A phone: the floor frame fills the sheet edge to edge (board O11p); notices and states keep the 16 px inset. */
+.phone {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.phoneNotices {
+  margin: var(--nds-space-10) var(--nds-space-16) 0;
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);
+}
+
+/* The chevron column is 40 px with no cell padding (board O11: td width 40, padding 0), so the button keeps its size. */
+.chevronCell {
+  --ag-cell-horizontal-padding: 0px;
+
+  justify-content: center;
+}
+
+/* Bin codes read as codes. */
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+/* "Qty to pick": the number the picker reads from a step away. */
+.qty {
+  font-size: var(--nds-font-size-md);
+}
+
+/* The row's shipments, under it (board .oc-exp / .oc-lines): indented past the tick, the chevron and the bin. */
+.detail {
+  height: 100%;
+  background: var(--nds-surface-sunken);
+  white-space: normal;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--nds-space-4) var(--nds-space-16) var(--nds-space-4) 88px;
+  list-style: none;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+  min-height: 36px;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.line:last-child {
+  border-bottom: 0;
+}
+
+.grow {
+  flex: 1;
   min-width: 0;
-  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* ── The phone (floor) ── */
+.floor {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.floorMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12);
+}
+
+.nextBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.nextHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+}
+
+.big {
+  font-size: var(--nds-font-size-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.nextFor {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* A floor row's second line holds the SKU and the title · variant, one under the other. */
+.rowMeta {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
 }
 
 /* The line that marks a printed sheet: on paper only. */
 .printOnly {
   display: none;
   margin: 0;
+}
+
+@media (max-width: 719px) {
+  .lines {
+    padding-left: 12px;
+  }
 }
 
 @media print {
