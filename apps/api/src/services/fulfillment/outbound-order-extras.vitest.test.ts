@@ -235,11 +235,12 @@ describe('POST /api/orders/:id/notes (keyed; the author is the signed-in person)
 })
 
 describe('POST /api/orders/:id/notes by an API key or by nobody', () => {
-  const build = async (who: 'key' | 'nobody') => {
+  const build = async (who: 'key' | 'key2' | 'nobody') => {
     const app = Fastify()
     app.addHook('onRequest', (request, _reply, done) => {
-      if (who === 'key') (request as any).apiKey = { id: 'test-key-1', label: 'test integration', scopes: [] }
-      withWorkspace(business, done)
+      const keyId = who === 'key' ? 'test-key-1' : who === 'key2' ? 'test-key-2' : null
+      if (keyId) (request as any).apiKey = { id: keyId, label: 'test integration', scopes: [] }
+      withWorkspace(keyId ? { ...business, apiKeyId: keyId } : business, done)
     })
     const { registerCommandIdempotency } = await import('../../lib/command-idempotency.js')
     registerCommandIdempotency(app)
@@ -255,6 +256,32 @@ describe('POST /api/orders/:id/notes by an API key or by nobody', () => {
       const res = await app.inject({ method: 'POST', url: '/api/orders/t-same-1/notes', headers: { 'idempotency-key': 'test-note-key-api-1' }, payload: { body: 'From the integration', authorUserId: 'test-u-packer', authorEmail: 'not-me@example.test' } })
       expect(res.statusCode, res.body).toBe(200)
       expect(res.json()).toMatchObject({ body: 'From the integration', authorUserId: null, authorEmail: null })
+    } finally { await app.close() }
+  }, 180_000)
+
+  it('two API keys of one business sending the same Idempotency-Key: the second never gets the first one\'s stored note', async () => {
+    const one = await build('key'); const two = await build('key2')
+    try {
+      const send = (app: FastifyInstance) => app.inject({ method: 'POST', url: '/api/orders/t-same-1/notes', headers: { 'idempotency-key': 'test-note-key-shared' }, payload: { body: 'Same words' } })
+      const first = await send(one)
+      expect(first.statusCode, first.body).toBe(200)
+      const second = await send(two)
+      expect(second.statusCode).not.toBe(200)
+      expect(second.body).not.toContain(first.json().id)
+    } finally { await one.close(); await two.close() }
+  }, 180_000)
+
+  it('GET notes: authorName = the display name, else null (blank name, API key) — never an e-mail', async () => {
+    const app = await build('key')
+    try {
+      await inside(() => database.client.orderNote.create({ data: { orderId: 't-same-1', body: 'By the packer', authorUserId: 'test-u-packer', authorEmail: 'packer@example.test' } as never }))
+      const res = await app.inject({ method: 'GET', url: '/api/orders/t-same-1/notes' })
+      expect(res.statusCode, res.body).toBe(200)
+      const notes = res.json().notes as Array<{ body: string; authorName: string | null }>
+      expect(notes.find((n) => n.body === 'Call before')?.authorName).toBe('Pia Picker')
+      expect(notes.find((n) => n.body === 'By the packer')?.authorName).toBeNull()
+      expect(notes.find((n) => n.body === 'From the integration')?.authorName).toBeNull()
+      expect(JSON.stringify(notes.map((n) => n.authorName))).not.toContain('@')
     } finally { await app.close() }
   }, 180_000)
 

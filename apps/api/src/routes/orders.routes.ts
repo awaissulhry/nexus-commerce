@@ -18,7 +18,7 @@ import prisma from '../db.js'
 import { resolveConnection } from '../services/connection-resolver.service.js'
 import { csvDocument } from '../lib/csv.js'
 import { csvParam, listOrders, orderDetail, orderFinancials, orderTimeline, safeNum } from '../services/orders/order-read.service.js'
-import { addOrderNote, deleteOrderNote, markOrderDelivered, updateOrderNote } from '../services/orders/order-update.service.js'
+import { addOrderNote, deleteOrderNote, listOrderNotes, markOrderDelivered, updateOrderNote } from '../services/orders/order-update.service.js'
 import { LEFT_STATUSES, createAndShipOrder, shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
 import { setShipToOverride } from '../services/orders/ship-to-edit.service.js'
@@ -532,11 +532,7 @@ export async function ordersRoutes(app: FastifyInstance) {
   app.get('/api/orders/:id/notes', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const notes = await prisma.orderNote.findMany({
-        where: { orderId: id },
-        orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }],
-      })
-      return { notes }
+      return { notes: await listOrderNotes(id) }
     } catch (err: any) {
       return reply.code(500).send({ error: err?.message ?? 'failed' })
     }
