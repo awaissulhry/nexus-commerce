@@ -922,12 +922,14 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   //   consumed  — consumedAt IS NOT NULL
   //   released  — releasedAt IS NOT NULL
   //   all       — no filter (default)
+  // Newest hold first; `cursor` = the previous page's `nextCursor` (a bad one → 400). Page 1 carries `total`.
   // Each row includes StockLevel.location + Product so the table can
   // render SKU, location code, and stock context in one query.
   fastify.get('/stock/reservations', async (request, reply) => {
     try {
       return await listStockReservations(request.query as any)
     } catch (error: any) {
+      if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/reservations] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }

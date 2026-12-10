@@ -28,6 +28,7 @@ import { channelLabel } from '@nexus/shared/channel-label'
 import { variationBag } from '../pim/shared-variation-values.js'
 import { variationLabel } from '../pim/publication-history/studio.js'
 import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
+import { decodeCursor, encodeCursor } from './stock-movement-query.service.js'
 
 /** A query number: the fallback when absent or not a number (as the stock routes read them). */
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -615,12 +616,18 @@ export async function listStockTransfers(q: Record<string, any>) {
   return { transfers, count: transfers.length }
 }
 
-/** Query of GET /api/stock/reservations: status (active | consumed | released | all), limit. */
+/**
+ * Query of GET /api/stock/reservations: status (active | consumed | released | all), limit (default 100, max 200),
+ * cursor (the `nextCursor` of the previous page). Newest hold first (createdAt, then id). `nextCursor` is null on the
+ * last page; the first page (no cursor) also carries `total`, every hold the status matches. `count` is the page
+ * length. A bad cursor throws StockQueryError.
+ */
 export async function listStockReservations(q: Record<string, any>) {
   const status = (q.status as string | undefined) ?? 'all'
   const limit = Math.min(200, Math.max(1, Math.floor(safeNum(q.limit, 100) ?? 100)))
+  const cursor = typeof q.cursor === 'string' && q.cursor.trim() ? q.cursor.trim() : undefined
 
-  const where: any = {}
+  const where: Prisma.StockReservationWhereInput = {}
   if (status === 'active') {
     where.releasedAt = null
     where.consumedAt = null
@@ -629,11 +636,15 @@ export async function listStockReservations(q: Record<string, any>) {
   } else if (status === 'released') {
     where.releasedAt = { not: null }
   }
+  const after = cursor ? decodeCursor(cursor) : null
+  const pageWhere: Prisma.StockReservationWhereInput = after
+    ? { AND: [where, { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] }] }
+    : where
 
-  const rows = await prisma.stockReservation.findMany({
-    where,
-    orderBy: [{ consumedAt: 'desc' }, { releasedAt: 'desc' }, { createdAt: 'desc' }],
-    take: limit,
+  const [fetched, total] = await Promise.all([prisma.stockReservation.findMany({
+    where: pageWhere,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: limit + 1,
     include: {
       stockLevel: {
         select: {
@@ -645,7 +656,11 @@ export async function listStockReservations(q: Record<string, any>) {
         },
       },
     },
-  })
+  }), cursor ? Promise.resolve(undefined) : prisma.stockReservation.count({ where })])
+  const more = fetched.length > limit
+  const rows = fetched.slice(0, limit)
+  const last = rows[rows.length - 1]
+  const nextCursor = more && last ? encodeCursor(last.createdAt, last.id) : null
 
   // Product, order and MCF joins are separate batched reads: StockReservation has no relation to Product (it goes via
   // StockLevel) nor to Order (`orderId` is a plain column). The order select names only what the line shows — never a
@@ -721,7 +736,7 @@ export async function listStockReservations(q: Record<string, any>) {
     }
   })
 
-  return { reservations, count: reservations.length, status }
+  return { reservations, count: reservations.length, ...(total === undefined ? {} : { total }), nextCursor, status }
 }
 
 /** Where a hold comes from: the transfer that holds it at its source, or the FBA plan that sends it (and the plan's shipments). */
