@@ -1,0 +1,216 @@
+/**
+ * Outbound v2 — Carriers, the list and the carrier window (ov2/carriers-list-window; board O31Carriers). Real clicks on
+ * the local stack. The route is not on the menu yet (`live: false` until ov2/carriers-pickups-metrics): every test opens
+ * the page by its address. The writing test reseeds the stack first (`stack.sh reseed`), so Sendcloud is connected and
+ * the test never passes by skipping; it puts the seed's mock keys back at the end.
+ *
+ *   stack.sh reseed
+ *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts smoke/outbound/carriers.spec.ts
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import type { Page, Request } from '@playwright/test'
+import { PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
+
+const PAGE = outbound('/carriers')
+
+/** The Outbound seed again (local test stack only): Sendcloud connected with mock keys. Fails loudly, never skips. */
+function reseed() {
+  const script = process.env.OV2_STACK_SH ?? resolve(process.cwd(), '../../scripts/ov2/stack.sh')
+  if (!existsSync(script)) throw new Error(`${script} is missing: run from apps/web or set OV2_STACK_SH`)
+  execFileSync(script, ['reseed'], { stdio: 'pipe', timeout: 120_000 })
+}
+
+async function open(page: Page, query = '') {
+  const response = await page.goto(`${PAGE}${query}`)
+  expect(response?.status()).toBe(200)
+  await expect(page.getByRole('heading', { name: 'Carriers' }).first()).toBeVisible()
+  // The list has answered: Sendcloud's card has its status.
+  await expect(card(page, 'Sendcloud').locator('.nds-tag').first()).toHaveText(/Connected|Not connected|Check failed/)
+}
+
+const card = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
+const cardButton = (page: Page, code: string) => page.locator(`[data-carrier-open="${code}"]`)
+const carrierWindow = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
+const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key)
+/** The next POST to a path, with its Idempotency-Key. */
+const nextPost = (page: Page, path: RegExp) =>
+  page.waitForRequest((r: Request) => r.method() === 'POST' && path.test(new URL(r.url()).pathname))
+
+test.describe('Carriers @outbound', () => {
+  test('the list as drawn: three connections, 8 of the 11 Sendcloud carriers until Show all 11', async ({ page }) => {
+    reseed()
+    await open(page)
+    await expect(page.getByRole('heading', { name: /^Connections/ })).toHaveText('Connections 3')
+    for (const name of ['Sendcloud', 'Amazon Buy Shipping', 'Manual labels']) await expect(card(page, name)).toBeVisible()
+    await expect(card(page, 'Sendcloud').getByText('Connected', { exact: true })).toBeVisible()
+    await expect(card(page, 'Manual labels').getByText('Always on', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Refresh carrier numbers' })).toBeVisible()
+
+    const via = page.getByRole('heading', { name: /^Through Sendcloud/ })
+    await expect(via).toHaveText('Through Sendcloud 8 of 11')
+    await expect(page.getByText('Chronopost')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Show all 11' }).click()
+    await expect(via).toHaveText('Through Sendcloud 11')
+    await expect(page.getByText('Chronopost')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Show all 11' })).toHaveCount(0)
+  })
+
+  test('a window opens by click, its tabs follow the address, Esc gives the focus back to the card', async ({ page }) => {
+    await open(page)
+    await cardButton(page, 'SENDCLOUD').click()
+    const dialog = carrierWindow(page, 'Sendcloud')
+    await expect(dialog).toBeVisible()
+    await expect.poll(() => param(page, 'carrier')).toBe('SENDCLOUD')
+    await expect(dialog.getByRole('tab')).toHaveText(['Connect', 'Sender', 'Preferences', 'Webhook'])
+    await expect(dialog.getByText('Last label', { exact: true })).toBeVisible()
+
+    await dialog.getByRole('tab', { name: 'Sender' }).click()
+    await expect.poll(() => param(page, 'tab')).toBe('sender')
+    await expect(dialog.getByRole('columnheader', { name: 'Sender address in Sendcloud' })).toBeVisible()
+    await expect(dialog.getByRole('combobox', { name: /^Sender for / }).first()).toBeVisible()
+
+    await dialog.getByRole('tab', { name: 'Preferences' }).click()
+    await expect(dialog.getByRole('switch', { name: 'Show in the rate list' })).toBeVisible()
+    await expect(dialog.getByRole('switch', { name: 'Pick a service by destination' })).toBeVisible()
+    await expect(dialog.getByRole('switch', { name: 'Ask for a signature' })).toBeVisible()
+    await expect(dialog.getByText('Saved, not used yet')).toHaveCount(1)
+    // #3170: nothing read them, so they are gone.
+    await expect(dialog.getByText(/Prefer the (cheapest|fastest)/)).toHaveCount(0)
+
+    await dialog.getByRole('tab', { name: 'Webhook' }).click()
+    await expect(dialog.getByText('/api/webhooks/sendcloud')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /Make a new secret/ })).toBeVisible()
+
+    // A copied address opens the same tab.
+    await page.reload()
+    await expect(carrierWindow(page, 'Sendcloud').getByRole('tab', { name: 'Webhook' })).toHaveAttribute('aria-selected', 'true')
+
+    await page.keyboard.press('Escape')
+    await expect(carrierWindow(page, 'Sendcloud')).toBeHidden()
+    await expect.poll(() => param(page, 'carrier')).toBeNull()
+    await expect(cardButton(page, 'SENDCLOUD')).toBeFocused()
+  })
+
+  test('Enter opens a window, J / K walk the carriers, Done gives the focus to the carrier on show', async ({ page }) => {
+    await open(page)
+    await cardButton(page, 'AMAZON_BUY_SHIPPING').focus()
+    await page.keyboard.press('Enter')
+    const amazon = carrierWindow(page, 'Amazon Buy Shipping')
+    await expect(amazon).toBeVisible()
+    await expect(amazon.locator('.nds-detail-pos')).toHaveText('2 of 3')
+    await amazon.focus()
+    await page.keyboard.press('j')
+    await expect(carrierWindow(page, 'Manual labels')).toBeVisible()
+    await expect.poll(() => param(page, 'carrier')).toBe('MANUAL')
+    await expect(carrierWindow(page, 'Manual labels').getByText('Nothing to connect').first()).toBeVisible()
+    await page.keyboard.press('k')
+    await expect(carrierWindow(page, 'Amazon Buy Shipping')).toBeVisible()
+    await carrierWindow(page, 'Amazon Buy Shipping').getByRole('button', { name: 'Done' }).click()
+    await expect(carrierWindow(page, 'Amazon Buy Shipping')).toBeHidden()
+    await expect(cardButton(page, 'AMAZON_BUY_SHIPPING')).toBeFocused()
+  })
+
+  test('a held control is announced and does nothing', async ({ page }) => {
+    reseed()
+    await open(page, '?carrier=SENDCLOUD')
+    const dialog = carrierWindow(page, 'Sendcloud')
+    const held = dialog.getByRole('button', { name: /^Switch to test mode/ })
+    await expect(held).toHaveAttribute('aria-disabled', 'true')
+    await expect(held).toHaveAttribute('aria-description', /^Coming later: test or live labels is a server setting/)
+    const before = page.url()
+    // A real click on it (force: Playwright itself will not click an aria-disabled control).
+    await held.click({ force: true })
+    await expect(dialog).toBeVisible()
+    expect(page.url()).toBe(before)
+    await expect(page.getByRole('dialog', { name: /Disconnect/ })).toHaveCount(0)
+  })
+
+  test('Disconnect asks once and posts with an Idempotency-Key; Connect Sendcloud puts the keys back', async ({ page }) => {
+    reseed()
+    await open(page, '?carrier=SENDCLOUD')
+    const dialog = carrierWindow(page, 'Sendcloud')
+    await dialog.getByRole('button', { name: 'Disconnect…' }).click()
+    const confirm = page.getByRole('dialog', { name: 'Disconnect Sendcloud?' })
+    await expect(confirm).toBeVisible()
+    await expect(confirm.getByText('Labels already bought stay valid and keep their tracking.')).toBeVisible()
+    // The stacked confirm's Keep closes only it.
+    await confirm.getByRole('button', { name: 'Keep it connected' }).click()
+    await expect(confirm).toBeHidden()
+    await expect(dialog).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Disconnect…' }).click()
+    const posted = nextPost(page, /\/api\/fulfillment\/carriers\/SENDCLOUD\/disconnect$/)
+    await page.getByRole('dialog', { name: 'Disconnect Sendcloud?' }).getByRole('button', { name: 'Disconnect', exact: true }).click()
+    const disconnect = await posted
+    expect(disconnect.headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText('Sendcloud disconnected', { exact: true })).toBeVisible()
+    await expect(card(page, 'Sendcloud').getByText('Not connected', { exact: true })).toBeVisible()
+    await expect(card(page, 'Sendcloud').getByRole('button', { name: 'Connect' })).toBeVisible()
+    await expect(page.getByText('Via Sendcloud', { exact: true })).toHaveCount(0)
+
+    // The warning's Connect Sendcloud opens the window on Connect; the button is held until both keys are typed.
+    await page.getByRole('button', { name: 'Connect Sendcloud' }).first().click()
+    const again = carrierWindow(page, 'Sendcloud')
+    const connect = again.getByRole('button', { name: 'Connect Sendcloud' })
+    await expect(connect).toHaveAttribute('aria-disabled', 'true')
+    await again.getByLabel('Public key').fill('ov2-mock-public')
+    await again.getByLabel('Secret key').fill('ov2-mock-private')
+    await expect(connect).not.toHaveAttribute('aria-disabled', 'true')
+    const connected = nextPost(page, /\/api\/fulfillment\/carriers\/SENDCLOUD\/connect$/)
+    await connect.click()
+    expect((await connected).headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+    await expect(again.getByText('Sendcloud connected', { exact: true })).toBeVisible()
+    await expect(again.getByText('Connected', { exact: true }).first()).toBeVisible()
+  })
+
+  test('Refresh carrier numbers posts once with its key and says what it rebuilt', async ({ page }) => {
+    await open(page)
+    const posted = nextPost(page, /\/api\/fulfillment\/carriers\/metrics\/refresh$/)
+    await page.getByRole('button', { name: 'Refresh carrier numbers' }).click()
+    expect((await posted).headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
+    await expect(page.getByText('Carrier numbers rebuilt', { exact: true })).toBeVisible()
+  })
+})
+
+test.describe('Carriers on a phone @outbound', () => {
+  test.use({ viewport: PHONE })
+
+  test('the cards stack and the window is a full-screen sheet', async ({ page }) => {
+    await open(page)
+    const widths = await page.locator('[role="region"].nds-card').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)))
+    expect(widths).toHaveLength(3)
+    expect(new Set(widths).size).toBe(1)
+    // One column: no card sits beside another, and nothing scrolls sideways.
+    const lefts = await page.locator('[role="region"].nds-card').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)))
+    expect(new Set(lefts).size).toBe(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+    await cardButton(page, 'SENDCLOUD').click()
+    const box = await carrierWindow(page, 'Sendcloud').boundingBox()
+    expect(box?.width).toBe(PHONE.width)
+  })
+})
+
+test.describe('Carriers in dark @outbound', () => {
+  test('the window and its stacked confirm follow the dark theme', async ({ page }) => {
+    reseed()
+    await theme(page, 'dark')
+    await open(page, '?carrier=SENDCLOUD&tab=webhook')
+    await expectTheme(page, 'dark')
+    const dialog = carrierWindow(page, 'Sendcloud')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: /Make a new secret/ }).click()
+    const confirm = page.getByRole('dialog', { name: 'Make a new webhook secret?' })
+    await expect(confirm).toBeVisible()
+    // A light surface on a dark page is the defect this checks (portalled surfaces use opensDark()).
+    const bg = await confirm.evaluate((e) => getComputedStyle(e).backgroundColor)
+    const [r, g, b] = (bg.match(/\d+/g) ?? []).map(Number)
+    expect((r! + g! + b!) / 3).toBeLessThan(100)
+    await confirm.getByRole('button', { name: 'Cancel' }).click()
+    await expect(confirm).toBeHidden()
+    await expect(dialog).toBeVisible()
+  })
+})
