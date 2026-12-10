@@ -261,6 +261,36 @@ test.describe('Pick lists @outbound', () => {
       await expect(tab(page, 'Batches').locator('.nds-tab-count')).toHaveText('1')
     })
 
+    test('New batch: a gateway 503 → "Not sure if the batch was made", the modal stays, the list reads again; pressing again sends the same key', async ({ page, fences }) => {
+      fences.allowConsoleError(/status of 503/)
+      const origin = await openBatches(page)
+      await freePl0912(page, origin)
+      await page.getByRole('button', { name: 'Refresh' }).click()
+      await expect(page.getByText('No batch here')).toBeVisible()
+      const keys: string[] = []
+      await page.route(/\/api\/fulfillment\/pick-batches$/, async (route) => {
+        if (route.request().method() !== 'POST') return route.continue()
+        keys.push(route.request().headers()['idempotency-key'] ?? '')
+        // The first attempt dies at the gateway (outcome unknown); the second reaches the API.
+        return keys.length === 1 ? route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' }) : route.continue()
+      })
+      await page.getByRole('button', { name: 'New batch' }).first().click()
+      const dialog = page.getByRole('dialog', { name: 'New batch' })
+      await expect(dialog.getByText('4 of 4 free shipments ticked · a batch holds up to 500')).toBeVisible()
+      const reread = page.waitForResponse((r) => /\/api\/fulfillment\/pick-batches\?status=OPEN,PICKING/.test(r.url()))
+      await dialog.getByRole('button', { name: 'Create batch (4 shipments)' }).click()
+      await expect(dialog.getByText('Not sure if the batch was made')).toBeVisible()
+      await expect(dialog.getByText('Pressing again cannot make two.')).toBeVisible()
+      await expect(dialog.getByText(/Nothing was created/)).toHaveCount(0)
+      await reread
+      await dialog.getByRole('button', { name: 'Create batch (4 shipments)' }).click()
+      await expect(page.getByText(/^B-\d{6}-\d{2} created · 4 shipments$/)).toBeVisible()
+      await expect(dialog).toBeHidden()
+      expect(keys).toHaveLength(2)
+      expect(keys[0]).toBeTruthy()
+      expect(keys[1]).toBe(keys[0])
+    })
+
     test('dark: a shipment taken meanwhile → "The batch was not created" over New batch (O14d); Create with the other 3', async ({ page, fences }) => {
       fences.allowConsoleError(/status of 409/)
       await theme(page, 'dark')
@@ -276,6 +306,15 @@ test.describe('Pick lists @outbound', () => {
       const wh = toPick.warehouses.find((w) => w.warehouseId)!
       const taken = wh.shipments[0]!
       await api(page, origin, 'POST', '/api/fulfillment/pick-batches', { warehouseId: wh.warehouseId, shipmentIds: [taken.shipmentId] })
+      // The page reads again (as it does every minute and on focus): the ticks are the person's, so the count stays 4 and
+      // the taken one only gains its tag. Waiting for that read makes the click below the same on every run.
+      const reread = page.waitForResponse((r) => /\/api\/fulfillment\/pick-list\?/.test(r.url()) && r.request().method() === 'GET')
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await reread
+      const takenRow = dialog.getByRole('listitem').filter({ hasText: taken.orderRef })
+      await expect(takenRow.getByText(/^Already in open batch B-\d{6}-\d{2}$/)).toBeVisible()
+      await expect(dialog.getByText('4 of 4 free shipments ticked · a batch holds up to 500')).toBeVisible()
+      await expect(takenRow.getByRole('checkbox')).toBeChecked()
       await dialog.getByRole('button', { name: 'Create batch (4 shipments)' }).click()
       const refused = page.getByRole('dialog', { name: 'The batch was not created' })
       await expect(refused).toBeVisible()
