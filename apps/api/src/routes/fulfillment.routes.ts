@@ -136,6 +136,7 @@ import {
   setPreferredSupplier,
 } from '../services/supplier-comparison.service.js'
 import { amazonMarketplaceId } from '../services/categories/marketplace-ids.js'
+import { computeFbaSendQty, FbaSendQtyError } from '../services/replenishment/fba-send-qty.service.js'
 import {
   runAutoPoSweep,
   getAutoPoStatus,
@@ -11793,6 +11794,21 @@ Return ONLY valid JSON, no prose:
       }
     } catch (err: any) {
       fastify.log.error({ err }, '[fba-restock:by-sku] failed')
+      return reply.code(500).send({ error: err?.message ?? String(err) })
+    }
+  })
+
+  // ─── R-14 — our own FBA send quantity (R08 "Send to FBA") ─────────
+  // Read only. ?from=<warehouse code> (default warehouse when absent) &market=<Amazon code, IT default>.
+  // Rows carry R08's columns: FBA available · FBA in transit · In open plans / drafts · Amazon says · Ours ·
+  // FBA cover · Send qty, plus skip reasons, flags and the steps. Outbound's FBA automation calls the same service.
+  fastify.get('/fulfillment/replenishment/fba', async (request, reply) => {
+    try {
+      const q = (request.query ?? {}) as { from?: string; market?: string }
+      return await computeFbaSendQty({ from: q.from ?? null, market: q.market ?? null })
+    } catch (err: any) {
+      if (err instanceof FbaSendQtyError) return reply.code(err.status).send({ error: err.message, code: err.code })
+      fastify.log.error({ err }, '[replenishment:fba] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
   })
