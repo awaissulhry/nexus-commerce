@@ -143,7 +143,7 @@ describe('pick batches (Outbound B1)', () => {
     const detail = (await call('GET', `/fulfillment/pick-batches/${pile.id}`)).json()
     expect(detail.batch).toMatchObject({ id: pile.id, shipments: 3, units: 7 })
     expect(detail.pile).toEqual([
-      { productId: 'test-p-jacket', sku: 'TEST-JACKET', productName: 'Test jacket', quantity: 6, location: { locationCode: 'A-SHELF-1', onHand: 50, available: 46 }, shipmentIds: single },
+      { productId: 'test-p-jacket', sku: 'TEST-JACKET', productName: 'Test jacket', quantity: 6, location: { locationCode: 'A-SHELF-1', binCode: null, onHand: 50, available: 46 }, shipmentIds: single },
       { productId: 'test-p-glove', sku: 'TEST-GLOVE', productName: 'Test glove', quantity: 1, location: null, shipmentIds: [single[2]] },
     ])
     // Pick-lines parity: each shipment row is exactly the pick list's row for that shipment.
