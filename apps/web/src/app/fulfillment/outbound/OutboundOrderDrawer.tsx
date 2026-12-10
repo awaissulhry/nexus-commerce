@@ -28,6 +28,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { ParcelFacts } from './_parcels/ParcelFacts'
 import { ShipToSection } from './_shipto/ShipToSection'
 import { drawerClosesOnEscape } from './_drawer/drawerEscape'
+import drawerStyles from './_drawer/drawer.module.css'
 import type { ShipTo } from './_shipto/shipToModel'
 
 type DrawerOrder = {
@@ -525,7 +526,7 @@ export default function OutboundOrderDrawer({ orderId, onClose }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-40 bg-slate-900/30 flex justify-end animate-fade-in"
+      className={`${drawerStyles.backdrop} bg-slate-900/30 flex justify-end animate-fade-in`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -1401,7 +1402,7 @@ export default function OutboundOrderDrawer({ orderId, onClose }: Props) {
 
         {/* ── Footer ───────────────────────────────────────────── */}
         {data && (
-          <div className="flex items-center gap-2 px-5 py-3 border-t border-default dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+          <div className={`${drawerStyles.footer} flex items-center gap-2 px-5 py-3 border-t border-default dark:border-slate-700 bg-slate-50 dark:bg-slate-800`}>
             {!hasActiveShipment ? (
               <button
                 onClick={createShipment}

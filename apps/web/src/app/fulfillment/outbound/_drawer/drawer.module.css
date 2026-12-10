@@ -1,0 +1,25 @@
+/* The order drawer's frame: layout only (the colours stay where they were).
+ *
+ * `.backdrop` starts BELOW the app's top bar (`--nds-chrome-top`, the offset the shell publishes; 0 on a route with no
+ * bar) and sits one layer above the rail (`--nds-z-rail`) and below the bar (`--nds-z-topbar`). So the header with the
+ * customer name and the close button is never under the bar, and on a phone the rail strip no longer covers the panel's
+ * left edge. The Ask AI launcher (z 40) stays under it, and every dialog the drawer opens (DS Modal, the app's elevated
+ * ConfirmDialog) is far above it. */
+.backdrop {
+  position: fixed;
+  top: var(--nds-chrome-top, 0px);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: calc(var(--nds-z-rail) + 1);
+}
+
+/* The footer's buttons keep one line each; on a narrow panel the row wraps instead of squeezing labels into two lines. */
+.footer {
+  flex-wrap: wrap;
+}
+
+.footer > * {
+  flex: none;
+  white-space: nowrap;
+}

@@ -5,6 +5,7 @@
  *                                     pageSize, drawer)
  *   serializeShipQueueParams(state)   back to a query string; defaults are left out, so a plain visit stays `/fulfillment/outbound`
  *   legacyRootRedirect(search)        where an old root-page address goes now (`?tab=shipments`, `?tab=pending`), or null
+ *   rememberedViewUnderAddress(v, s)  the remembered view with what the address names put over it (the address wins)
  *
  * The root page redirects the old query addresses itself (a `next.config` rule that matches on the query would loop:
  * Next carries the old query along). `?drawer=<orderId>` keeps opening the order drawer on both pages until U3 swaps it
@@ -123,6 +124,25 @@ export function hasFilters(state: ShipQueueParams): boolean {
 /** The same state with every filter off (tab, sort and page size stay). */
 export function clearFilters(state: ShipQueueParams): ShipQueueParams {
   return { ...state, urgency: [], channel: [], q: '', page: 1 }
+}
+
+/** The address keys a view (saved or remembered) carries; each is also the query key of the same name. */
+export const VIEW_KEYS = ['tab', 'urgency', 'channel', 'q', 'sort', 'pageSize'] as const
+type ViewKey = (typeof VIEW_KEYS)[number]
+
+/**
+ * The remembered view (the last-used state, restored once when the grid comes up) laid under the address: what the
+ * address names wins, the remembered value fills the rest. A link to `?tab=held` opens On hold, not the tab used last;
+ * a plain visit still reopens the remembered tab. A view the operator picks later is applied as it is.
+ */
+export function rememberedViewUnderAddress<T extends Partial<Pick<ShipQueueParams, ViewKey>>>(remembered: T, address: SearchInput): T {
+  const p = toSearchParams(address)
+  const named = parseShipQueueParams(p)
+  const out: T = { ...remembered }
+  for (const key of VIEW_KEYS) {
+    if (p.has(key)) (out as Partial<Pick<ShipQueueParams, ViewKey>>)[key] = named[key] as never
+  }
+  return out
 }
 
 /**
