@@ -11,6 +11,7 @@
  * it in Nexus. A run whose approval no longer describes the shipments is refused (stale-preview.ts).
  */
 
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
@@ -31,7 +32,7 @@ import {
 } from '../../fulfillment/shipment.service.js'
 import { shipsWithoutLabel, shipTakesStock } from '../../fulfillment/ship-shipment.service.js'
 import { generateReturnLabel } from '../../returns/return-label.service.js'
-import { schedulePickup } from '../../fulfillment/pickup.service.js'
+import { checkSendcloudPickup, normalisePhone, schedulePickup } from '../../fulfillment/pickup.service.js'
 import { TRACKING_UPLOAD_CHANNELS, trackingUploadMode } from '../../fulfillment/tracking-upload.service.js'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
@@ -624,10 +625,12 @@ const PICKUP_CARRIERS = ['MANUAL', 'SENDCLOUD'] as const
 const pickupInput = z.object({
   carrier: z.enum(PICKUP_CARRIERS).describe('MANUAL (recorded in Nexus; you book it with the carrier) or SENDCLOUD (Sendcloud is asked for the pickup)'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('the pickup day, YYYY-MM-DD: today up to 30 days ahead'),
-  warehouseId: z.string().trim().min(1).max(64).optional().describe('the warehouse the parcels are collected from (from shipping-queue); omit for the default one'),
+  warehouseId: z.string().trim().min(1).max(64).optional().describe("the Nexus id of the warehouse the parcels are collected from; omit for the default one (the preview names the warehouse it chose)"),
   windowStart: z.string().regex(/^\d{2}:\d{2}$/).optional().describe('the earliest time, HH:MM'),
   windowEnd: z.string().regex(/^\d{2}:\d{2}$/).optional().describe('the latest time, HH:MM'),
   notes: z.string().trim().min(1).max(300).optional().describe('a note for the driver (no personal data)'),
+  carrierCode: z.string().trim().toLowerCase().min(2).max(40).optional().describe('SENDCLOUD only: the code of the carrier that collects (e.g. brt, gls_it, poste_it, dhl_express, ups, dhl); omit when the account has one pickup carrier, else the dry run lists them as "BRT (brt), DHL Express (dhl_express)"'),
+  contractId: z.coerce.number().int().positive().optional().describe('SENDCLOUD only, with carrierCode: the Sendcloud contract, only when the account has several contracts with that carrier (the dry run lists them)'),
 })
 type PickupArgs = z.infer<typeof pickupInput>
 
@@ -636,8 +639,20 @@ const pickupMode = (carrier: string) => carrier === 'SENDCLOUD'
   ? (process.env.NEXUS_ENABLE_SENDCLOUD_REAL === 'true' ? 'live: Sendcloud books the pickup with the carrier' : 'dry run: Sendcloud is not asked (NEXUS_ENABLE_SENDCLOUD_REAL off); the pickup is recorded with a mock reference')
   : 'recorded in Nexus only: book it with the carrier yourself'
 
+/** A phone for the approval preview: the country prefix and the last 3 digits ("+39 ••• ••• 123"). */
+function maskPhone(raw: string | null): string | null {
+  if (!raw) return null
+  const norm = normalisePhone(raw)
+  const phone = 'value' in norm && norm.value ? norm.value : raw.replace(/\s+/g, '')
+  return phone.length <= 6 ? '••• ••• •••' : `${phone.slice(0, 3)} ••• ••• ${phone.slice(-3)}`
+}
+
 /** schedule-pickup's dry run: the carrier, the day, the warehouse, and what is asked of whom. */
 async function previewPickup(a: PickupArgs): Promise<ToolResult> {
+  if (a.carrier !== 'SENDCLOUD' && (a.carrierCode || a.contractId)) {
+    return { ok: false, error: `carrierCode and contractId choose a Sendcloud carrier; a ${a.carrier} pickup is booked with the carrier yourself, so leave them out. Nothing was queued.` }
+  }
+  if (a.contractId && !a.carrierCode) return { ok: false, error: 'contractId goes with carrierCode: name the carrier of that contract. Nothing was queued.' }
   const carrier = await prisma.carrier.findFirst({ where: { code: a.carrier }, select: { id: true, isActive: true } })
   if (!carrier || !carrier.isActive) return { ok: false, error: `Carrier ${a.carrier} is not connected in this business. Nothing was queued.` }
   const day = new Date(`${a.date}T12:00:00Z`)
@@ -654,11 +669,24 @@ async function previewPickup(a: PickupArgs): Promise<ToolResult> {
     select: { externalRef: true },
   })
   if (booked) return { ok: false, error: `A ${a.carrier} pickup is booked for ${a.date} already${booked.externalRef ? ` (${booked.externalRef})` : ''}. Nothing was queued.` }
+  // Sendcloud: the pickup form's own checks (carrier, province, phone) now, so nobody approves a pickup that cannot run.
+  let sendcloud: Record<string, unknown> | undefined
+  if (a.carrier === 'SENDCLOUD') {
+    const check = await checkSendcloudPickup({ warehouseId: warehouse?.id ?? null, carrierCode: a.carrierCode ?? null, contractId: a.contractId ?? null }, { listCodes: true })
+    if ('body' in check) return { ok: false, error: check.body.error }
+    const { chosen, warehouse: wh } = check
+    sendcloud = {
+      carrierCode: chosen.code, carrierName: chosen.name, contractId: chosen.contractId,
+      warehouseProvince: wh?.provinceCode ?? null, warehousePhone: maskPhone(wh?.pickupPhone ?? null),
+      // The full phone stays out of the preview; this short fingerprint stops the run when it changes after approval.
+      warehousePhoneRef: wh?.pickupPhone ? createHash('sha256').update(wh.pickupPhone).digest('hex').slice(0, 8) : null,
+    }
+  }
   return {
     ok: true,
     preview: {
       action: 'schedule-pickup',
-      pickup: { carrier: a.carrier, date: a.date, windowStart: a.windowStart ?? null, windowEnd: a.windowEnd ?? null, notes: a.notes ?? null, warehouse: warehouse ? { id: warehouse.id, code: warehouse.code, name: warehouse.name } : null },
+      pickup: { carrier: a.carrier, date: a.date, windowStart: a.windowStart ?? null, windowEnd: a.windowEnd ?? null, notes: a.notes ?? null, warehouse: warehouse ? { id: warehouse.id, code: warehouse.code, name: warehouse.name } : null, ...(sendcloud ? { sendcloud } : {}) },
       mode: pickupMode(a.carrier),
       note: 'A one-time pickup. A booked carrier pickup is not cancelled from Nexus (cancelling here only marks it in Nexus).',
     },
@@ -680,17 +708,21 @@ const schedulePickupTool: AgentTool = {
   description:
     'Book a one-time carrier pickup for this business: SENDCLOUD (Sendcloud books it with the carrier; live or a dry run, '
     + 'as the preview says) or MANUAL (recorded in Nexus; you book it). Today up to 30 days ahead, from a warehouse; one '
-    + 'per carrier, warehouse and day. Recurring pickups are set on the Carriers page. Always waits for a person in Nexus; '
+    + 'per carrier, warehouse and day. SENDCLOUD: the dry run picks the carrier (carrierCode when the account has several; '
+    + 'it lists them) and checks the warehouse\'s province and phone the carrier needs; those are set on the warehouse in Nexus, '
+    + 'not here. Recurring pickups are set on the Carriers page. Always waits for a person in Nexus; '
     + 'a booked pickup is not cancelled from Nexus.',
   handler: (args) => previewPickup(args as PickupArgs),
   async execute(args, ctx) {
     const a = args as PickupArgs
     const checked = await freshOrStale(() => previewPickup(a), ctx, ['pickup', 'mode'], 'the pickup')
     if ('refusal' in checked) return checked.refusal
-    const p = checked.fresh.preview as { pickup: { warehouse: { id: string } | null } }
+    const p = checked.fresh.preview as { pickup: { warehouse: { id: string } | null; sendcloud?: { carrierCode: string; contractId: number } } }
+    // The carrier the person approved (the preview is unchanged since approval, or freshOrStale refused above).
     const answer = await schedulePickup(a.carrier, {
       scheduledFor: `${a.date}T12:00:00.000Z`, warehouseId: p.pickup.warehouse?.id ?? null,
       windowStart: a.windowStart ?? null, windowEnd: a.windowEnd ?? null, notes: a.notes ?? null,
+      ...(p.pickup.sendcloud ? { carrierCode: p.pickup.sendcloud.carrierCode, contractId: p.pickup.sendcloud.contractId } : {}),
     }, toolLog)
     if (!answer.ok) return { ok: false, error: answer.body?.error ?? `not booked (${answer.status})` }
     const pickup = (answer.body as { pickup: { id: string; externalRef: string | null } }).pickup
