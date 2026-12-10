@@ -58,6 +58,12 @@ beforeAll(async () => {
     ])
     await ship('lc-usd', 'USD', 0.9, [{ id: 'lc-l-c', productId: 'lc-c', sku: 'LC-C', quantityExpected: 10, unitCostCents: 1000 }])
     await ship('lc-norate', 'USD', null, [{ id: 'lc-l-d', productId: 'lc-d', sku: 'LC-D', quantityExpected: 10, unitCostCents: 1000 }])
+    // Stock review of #3198 — a PO has its own currency. A USD PO on a EUR shipment; a EUR PO on a USD shipment.
+    for (const k of ['f', 'g']) await db().product.create({ data: { id: `lc-${k}`, sku: `LC-${k.toUpperCase()}`, name: `Test ${k}`, basePrice: 30, costPrice: 5 } as never })
+    await db().purchaseOrder.create({ data: { id: 'lc-po-usd', poNumber: 'TEST-PO-LC-USD', supplierId: 'lc-sup', status: 'SUBMITTED', currencyCode: 'USD', items: { create: [{ id: 'lc-poi-f', productId: 'lc-f', sku: 'LC-F', quantityOrdered: 10, unitCostCents: 2000 }] } } as never })
+    await db().purchaseOrder.create({ data: { id: 'lc-po-eur', poNumber: 'TEST-PO-LC-EUR', supplierId: 'lc-sup', status: 'SUBMITTED', currencyCode: 'EUR', items: { create: [{ id: 'lc-poi-g', productId: 'lc-g', sku: 'LC-G', quantityOrdered: 10, unitCostCents: 1100 }] } } as never })
+    await ship('lc-mix', 'EUR', null, [{ id: 'lc-l-f', productId: 'lc-f', sku: 'LC-F', quantityExpected: 10, unitCostCents: 1800, purchaseOrderItemId: 'lc-poi-f' }, { id: 'lc-l-f2', productId: 'lc-f', sku: 'LC-F', quantityExpected: 10, purchaseOrderItemId: 'lc-poi-f' }])
+    await ship('lc-usd-eurpo', 'USD', null, [{ id: 'lc-l-g', productId: 'lc-g', sku: 'LC-G', quantityExpected: 10, purchaseOrderItemId: 'lc-poi-g' }])
   })
   app = Fastify()
   app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(BUSINESS, done) })
@@ -118,5 +124,19 @@ describe('Inbound A5 — line cost into the cost layer', () => {
     expect(estimated.json().taken[0]).toMatchObject({ quantity: 1, costEstimated: true })
     const rows = await scoped(() => db().auditLog.count({ where: { entityId: 'lc-norate', action: 'cost-estimated' } }))
     expect(rows).toBe(2)
+  })
+
+  it('🔴 a PO in another currency is never mixed: a EUR PO is used as is; a USD PO on a EUR shipment is an estimate with no variance', async () => {
+    expect((await receive('lc-usd-eurpo', { itemId: 'lc-l-g', quantityReceived: 2, qcStatus: 'PASS' })).statusCode).toBe(200)
+    expect(await layerCents('lc-g')).toEqual([{ cents: 1100, units: 2 }])
+
+    const own = await receive('lc-mix', { itemId: 'lc-l-f', quantityReceived: 1, qcStatus: 'PASS' })
+    expect(own.statusCode, own.body).toBe(200)
+    expect((await scoped(() => db().inboundShipmentItem.findUnique({ where: { id: 'lc-l-f' } })))?.costVarianceCents).toBeNull()
+    const fromPo = await receive('lc-mix', { itemId: 'lc-l-f2', quantityReceived: 2, qcStatus: 'PASS' })
+    expect(fromPo.json().costEstimated).toEqual(['lc-l-f2'])
+    expect(await layerCents('lc-f')).toEqual([{ cents: 1800, units: 1 }, { cents: 500, units: 2 }])
+    const [receipt] = await scoped(() => db().inboundReceipt.findMany({ where: { inboundShipmentItemId: 'lc-l-f2' } }))
+    expect(receipt.notes).toBe('Cost estimated: PO in USD, shipment in EUR, used the product cost price')
   })
 })

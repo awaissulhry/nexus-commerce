@@ -398,7 +398,7 @@ export async function receiveItems(args: ReceiveArgs) {
         quantityScrapped: counts.quantityScrapped,
         qcStatus: qcSummary(counts),
         // Inbound A5 — (line cost − PO line cost) × units received, in the shipment currency; null without both.
-        costVarianceCents: await costVarianceInTx(tx, orig, target),
+        costVarianceCents: await costVarianceInTx(tx, shipment, orig, target),
       }
       if (upd.qcNotes !== undefined) itemUpdate.qcNotes = upd.qcNotes ?? null
       if (upd.photoUrls && upd.photoUrls.length > 0) {
@@ -507,18 +507,28 @@ export async function receiveItems(args: ReceiveArgs) {
   return after ? { ...after, costEstimated } : after
 }
 
-/** (line cost − PO line cost) × units, when the line has its own cost and the PO line has one; else null. */
-async function costVarianceInTx(tx: Prisma.TransactionClient, line: { unitCostCents: number | null; purchaseOrderItemId: string | null }, units: number): Promise<number | null> {
-  if (line.unitCostCents == null || !line.purchaseOrderItemId) return null
-  const po = await tx.purchaseOrderItem.findUnique({ where: { id: line.purchaseOrderItemId }, select: { unitCostCents: true } })
-  if (po?.unitCostCents == null) return null
-  return (line.unitCostCents - po.unitCostCents) * units
+/** (line cost − PO line cost) × units, when the line has its own cost and the PO line has one in the same currency; else null. */
+async function costVarianceInTx(tx: Prisma.TransactionClient, shipment: { currencyCode: string | null }, line: { unitCostCents: number | null; purchaseOrderItemId: string | null }, units: number): Promise<number | null> {
+  if (line.unitCostCents == null) return null
+  const po = await poLineCost(tx, line.purchaseOrderItemId)
+  // Two currencies are never subtracted: no variance when the PO is not in the shipment's currency.
+  if (!po || po.currency !== (shipment.currencyCode ?? 'EUR').toUpperCase()) return null
+  return (line.unitCostCents - po.cents) * units
 }
 
 // ─── Inbound A5 — the line's cost becomes the cost layer's cost ─────
 
 /** The note a receipt / movement gets when its cost had to be estimated (lead 12-10: never silently). */
 export const costEstimateNote = (currency: string) => `Cost estimated: no ${currency} rate to EUR, used the product cost price`
+export const costCurrencyMixNote = (poCurrency: string, shipCurrency: string) => `Cost estimated: PO in ${poCurrency}, shipment in ${shipCurrency}, used the product cost price`
+
+/** The PO line's cost and the PO's currency (a PO has its own currencyCode, Stock review of #3198). */
+async function poLineCost(tx: Prisma.TransactionClient, poItemId: string | null): Promise<{ cents: number; currency: string } | null> {
+  if (!poItemId) return null
+  const poi = await tx.purchaseOrderItem.findUnique({ where: { id: poItemId }, select: { unitCostCents: true, purchaseOrder: { select: { currencyCode: true } } } })
+  if (poi?.unitCostCents == null) return null
+  return { cents: poi.unitCostCents, currency: (poi.purchaseOrder?.currencyCode ?? 'EUR').toUpperCase() }
+}
 
 /**
  * The EUR unit cost (cents) a receive or release of this line books into the cost layer: the line's own unitCostCents,
@@ -531,12 +541,20 @@ export async function lineLayerCostInTx(
   shipment: { id: string; currencyCode: string | null; exchangeRate: Prisma.Decimal | number | null },
   line: { id: string; unitCostCents: number | null; purchaseOrderItemId: string | null },
 ): Promise<{ unitCostCents?: number; estimated: boolean; note?: string }> {
-  let cents = line.unitCostCents
-  if (cents == null && line.purchaseOrderItemId) {
-    cents = (await tx.purchaseOrderItem.findUnique({ where: { id: line.purchaseOrderItemId }, select: { unitCostCents: true } }))?.unitCostCents ?? null
-  }
-  if (cents == null) return { estimated: false }
   const currency = (shipment.currencyCode ?? 'EUR').toUpperCase()
+  let cents = line.unitCostCents
+  if (cents == null) {
+    const po = await poLineCost(tx, line.purchaseOrderItemId)
+    if (!po) return { estimated: false }
+    // The PO cost is in the PO's currency: EUR is used as is; the shipment's currency goes on below; any other mix is
+    // never converted by guess — the product cost price, marked.
+    if (po.currency === 'EUR') return { unitCostCents: po.cents, estimated: false }
+    if (po.currency !== currency) {
+      logger.warn('[inbound] cost estimated: PO and shipment currencies differ, cost layer at Product.costPrice', { shipmentId: shipment.id, itemId: line.id, poCurrency: po.currency, currency })
+      return { estimated: true, note: costCurrencyMixNote(po.currency, currency) }
+    }
+    cents = po.cents
+  }
   if (currency === 'EUR') return { unitCostCents: cents, estimated: false }
   const rate = shipment.exchangeRate == null ? null : Number(shipment.exchangeRate)
   if (rate != null && Number.isFinite(rate) && rate > 0) return { unitCostCents: Math.round(cents * rate), estimated: false }
