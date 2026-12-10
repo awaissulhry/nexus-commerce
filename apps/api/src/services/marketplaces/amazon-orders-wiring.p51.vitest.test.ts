@@ -15,6 +15,25 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 const calls: Array<Record<string, any>> = []
+/** When set, every 2026-01-01 order in a mocked answer also carries buyer and recipient PII. */
+let withPii = false
+const PII_SECTIONS = {
+  buyer: { buyerName: 'Test Buyer', buyerEmail: 'test-buyer@example.invalid', buyerCompanyName: 'Test Co' },
+  recipient: {
+    deliveryAddress: {
+      name: 'Test Recipient',
+      addressLine1: 'Via Finta 1',
+      addressLine2: 'Scala B',
+      addressLine3: 'Interno 9',
+      city: 'Milano',
+      stateOrRegion: 'MI',
+      postalCode: '20100',
+      countryCode: 'IT',
+      phone: '+39 000 0000000',
+    },
+  },
+}
+const PII_VALUES = ['Test Buyer', 'test-buyer@example.invalid', 'Test Co', 'Test Recipient', 'Via Finta 1', 'Scala B', 'Interno 9', '+39 000 0000000']
 
 vi.mock('../../lib/amazon-sp-client.js', () => ({
   amazonCredsConfigured: async () => true,
@@ -22,10 +41,21 @@ vi.mock('../../lib/amazon-sp-client.js', () => ({
   amazonSpClient: () => ({
     callAPI: async (params: Record<string, any>) => {
       calls.push(params)
+      if (params.operation === 'getOrder') {
+        return {
+          order: {
+            orderId: '111-2222222-3333333',
+            createdTime: '2026-09-19T10:00:00Z',
+            fulfillment: { fulfillmentStatus: 'UNSHIPPED', fulfilledBy: 'MERCHANT' },
+            ...(withPii ? PII_SECTIONS : {}),
+          },
+        }
+      }
       if (params.operation === 'searchOrders') {
         return {
           orders: [
             {
+              ...(withPii ? PII_SECTIONS : {}),
               orderId: '111-2222222-3333333',
               createdTime: '2026-09-19T10:00:00Z',
               salesChannel: { marketplaceId: 'APJ6JRA9NG5V4' },
@@ -81,6 +111,7 @@ const original = process.env[FLAG]
 
 beforeEach(() => {
   calls.length = 0
+  withPii = false
   clearOrderItemsCache()
 })
 afterEach(() => {
@@ -131,7 +162,7 @@ describe('the switch ON moves the call to 2026-01-01', () => {
     expect(calls[0].query.marketplaceIds).toEqual(['APJ6JRA9NG5V4'])
     expect(typeof calls[0].query.createdAfter).toBe('string')
     expect(calls[0].query.maxResultsPerPage).toBe(100)
-    expect(calls[0].query.includedData).toEqual(['PROCEEDS', 'FULFILLMENT', 'RECIPIENT', 'BUYER'])
+    expect(calls[0].query.includedData).toEqual(['PROCEEDS', 'FULFILLMENT'])
     // No v0 key survived the rename — a leftover `MarketplaceIds` would be
     // ignored by the new API and the window would silently widen.
     expect(Object.keys(calls[0].query).filter((k) => /^[A-Z]/.test(k))).toEqual([])
@@ -166,5 +197,45 @@ describe('the switch ON moves the call to 2026-01-01', () => {
     // Without this the library picks the OLDEST version that has getOrder: v0.
     expect(calls[0].options).toEqual({ version: '2026-01-01' })
     expect(calls[0].path).toEqual({ orderId: '111-2222222-3333333' })
+  })
+})
+
+/**
+ * Amazon-address PR 0 — buyer personal data stays out, even with the switch on.
+ * docs/fulfillment-redesign/outbound/amazon-address/plan.md. The order sync must
+ * never ASK for RECIPIENT or BUYER, and if Amazon sends them anyway, the v0-shaped
+ * order (what the ingest writes into Order.shippingAddress, amazonMetadata,
+ * customerName and customerEmail, and from which it creates a Customer) holds none of it.
+ */
+describe('the switch ON never asks for, and never keeps, buyer personal data', () => {
+  beforeEach(() => {
+    process.env[FLAG] = 'true'
+  })
+
+  const noPiiSections = (call: Record<string, any>) => {
+    const asked = [call.query?.includedData].flat().join(',')
+    expect(asked, `${call.operation} includedData`).not.toMatch(/RECIPIENT|BUYER/)
+  }
+
+  it('searchOrders (both pages) and getOrder send no RECIPIENT or BUYER', async () => {
+    await new AmazonService().fetchOrders({ daysBack: 1, limit: 10 })
+    await new AmazonService().fetchOrderById('111-2222222-3333333')
+    await new AmazonService().fetchOrderItems('999-0000000-0000000')
+    expect(calls.map((c) => c.operation)).toEqual(['searchOrders', 'getOrder', 'getOrder'])
+    calls.forEach(noPiiSections)
+  })
+
+  it('an answer that carries buyer and recipient data yields an order with none of it', async () => {
+    withPii = true
+    const [listed] = await new AmazonService().fetchOrders({ daysBack: 1, limit: 10 })
+    const single = await new AmazonService().fetchOrderById('111-2222222-3333333')
+    for (const order of [listed, single]) {
+      expect(order).toBeTruthy() // positive control: the order itself still arrives
+      expect(order!.BuyerInfo).toBeUndefined()
+      // Only what Orders v0 gives without a Restricted Data Token.
+      expect(order!.ShippingAddress).toEqual({ City: 'Milano', StateOrRegion: 'MI', PostalCode: '20100', CountryCode: 'IT' })
+      const stored = JSON.stringify(order)
+      for (const value of PII_VALUES) expect(stored).not.toContain(value)
+    }
   })
 })
