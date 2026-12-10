@@ -200,7 +200,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
 
   if (readError) {
     return (
-      <OutboundFrame title={t('pack.title')} actions={frameActions}>
+      <OutboundFrame title={t('pack.title')} actions={frameActions} kind="page">
         <EmptyState
           title={readError.missing ? t('pack.notFound') : 'The shipment could not be read'}
           description={readError.words}
@@ -214,7 +214,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
 
   if (!shipment) {
     return (
-      <OutboundFrame title={t('pack.title')} actions={frameActions}>
+      <OutboundFrame title={t('pack.title')} actions={frameActions} kind="page">
         <div className={s.page} aria-busy="true" aria-label={t('pack.loading')}>
           <Skeleton height={44} />
           <Skeleton height={160} />
@@ -229,7 +229,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const set = (key: keyof PackForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }))
 
   return (
-    <OutboundFrame title={t('pack.title')} subtitle={shipmentSubtitle(shipment)} actions={frameActions}>
+    <OutboundFrame title={t('pack.title')} subtitle={shipmentSubtitle(shipment)} actions={frameActions} kind="page">
       <div ref={hostRef} className={s.page}>
         {blocked && <Banner tone="warning" title="Not packable now">{blocked}</Banner>}
         {!blocked && shipment.status === 'PACKED' && (

@@ -176,6 +176,7 @@ function FbaShipments() {
   return (
     <div className={styles.page}>
       <OutboundFrame
+        kind="page"
         title={FBA_SEND_COPY.pageTitle}
         subtitle={PAGE_COPY.subtitle}
         actions={(

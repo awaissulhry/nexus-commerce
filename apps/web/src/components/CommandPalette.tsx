@@ -42,6 +42,8 @@ import {
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
+import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes'
+import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
 
 type AppRouter = ReturnType<typeof useRouterType>
 
@@ -78,11 +80,8 @@ export const COMMANDS: Command[] = [
   { id: 'pos-awaiting-approval', label: 'POs awaiting approval', icon: FileEdit, href: '/fulfillment/purchase-orders?status=REVIEW', group: 'Replenishment', keywords: 'po approval review attesa approvazione' },
   { id: 'pos-drafts', label: 'PO drafts', icon: FileEdit, href: '/fulfillment/purchase-orders?status=DRAFT', group: 'Replenishment', keywords: 'po draft bozza' },
   { id: 'pos-received', label: 'Recently received POs', icon: Activity, href: '/fulfillment/purchase-orders?status=RECEIVED', group: 'Replenishment', keywords: 'po received ricevuto' },
-  { id: 'goto-pick-list', label: 'Go to Pick List (warehouse picking)', icon: ClipboardList, href: '/fulfillment/outbound/pick-list', group: 'Navigation', chord: 'g k' },
-  { id: 'goto-outbound', label: 'Go to Outbound (ship queue)', icon: ClipboardList, href: '/fulfillment/outbound', group: 'Navigation', chord: 'g f' },
-  { id: 'goto-shipments', label: 'Go to Shipments', icon: Truck, href: '/fulfillment/outbound/shipments', group: 'Navigation', keywords: 'shipments parcels labels tracking spedizioni etichette' },
-  { id: 'goto-shipping-rules', label: 'Go to Shipping Rules', icon: FileEdit, href: '/fulfillment/outbound/rules', group: 'Navigation' },
-  { id: 'goto-outbound-analytics', label: 'Go to Outbound Analytics (cycle time, late rate, carrier perf)', icon: Activity, href: '/fulfillment/outbound/analytics', group: 'Navigation' },
+  // Outbound v2 — one command per live Outbound page, from the area's route table (keeps g f, g k).
+  ...outboundCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-carriers', label: 'Go to Carriers (Sendcloud, Buy Shipping, BRT, Poste, GLS, DHL, UPS, FedEx)', icon: Truck, href: '/fulfillment/carriers', group: 'Navigation', keywords: 'shipping providers integrations sendcloud brt poste gls dhl ups fedex amazon buy shipping spedizioni corrieri' },
   { id: 'goto-qc-queue', label: 'Go to QC Queue (inbound supervisor review)', icon: ClipboardList, href: '/fulfillment/inbound/qc-queue', group: 'Navigation', chord: 'g q' },
   { id: 'goto-routing-rules', label: 'Go to Order Routing Rules', icon: FileEdit, href: '/fulfillment/routing-rules', group: 'Navigation' },
@@ -102,7 +101,6 @@ export const COMMANDS: Command[] = [
   { id: 'goto-shopify-locations', label: 'Go to Shopify Locations (multi-warehouse mapping)', icon: Boxes, href: '/fulfillment/stock/shopify-locations', group: 'Navigation', keywords: 'shopify location warehouse multi mapping discover sync sedi mappatura' },
   { id: 'goto-stock-mcf', label: 'Go to MCF Shipments (Amazon Multi-Channel Fulfillment)', icon: Truck, href: '/fulfillment/stock/mcf', group: 'Navigation', keywords: 'mcf multi channel fulfillment amazon shopify ebay outbound spedizione amazon mcf' },
   { id: 'goto-fba-pan-eu', label: 'Go to FBA Pan-EU (cross-marketplace distribution)', icon: Globe, href: '/fulfillment/stock/fba-pan-eu', group: 'Navigation', keywords: 'fba pan-eu pan eu distribution rebalance amazon IT DE FR ES NL trasferimento amazon paneu' },
-  { id: 'goto-fba-shipments', label: 'Go to FBA shipments', icon: Truck, href: '/fulfillment/outbound/fba', group: 'Navigation', keywords: 'fba shipments draft send to amazon inbound plan shipment spedizione amazon bozza' },
   { id: 'goto-replenishment', label: 'Go to Replenishment (forecast, recommendations, automation)', icon: RefreshCw, href: '/fulfillment/replenishment', group: 'Navigation', chord: 'g r r', keywords: 'replenishment riassortimento riordino reorder forecast previsione recommendation raccomandazione automation automazione' },
   { id: 'goto-replen-critical', label: 'Replenishment — Critical only', icon: AlertTriangle, href: '/fulfillment/replenishment?filter=CRITICAL', group: 'Replenishment', keywords: 'critical critico urgent emergenza stockout' },
   { id: 'goto-replen-needs-reorder', label: 'Replenishment — Awaiting review', icon: ClipboardList, href: '/fulfillment/replenishment?filter=NEEDS_REORDER', group: 'Replenishment', keywords: 'awaiting review revisione reorder riordino pending in attesa' },
@@ -919,11 +917,11 @@ export default function CommandPalette() {
         const channelTag = s.order
           ? ` · ${s.order.channel}${s.order.marketplace ? `:${s.order.marketplace}` : ''}`
           : ''
-        // Order-attached shipments → drawer-on-load. Order-less
+        // Order-attached shipments → Shipments with the order popup on that parcel. Order-less
         // manual shipments fall back to the Shipments page pre-
         // filtered to the tracking number (O.63 wires the param).
         const href = s.orderId
-          ? `/fulfillment/outbound?drawer=${s.orderId}`
+          ? orderHref('/fulfillment/outbound/shipments', s.orderId, s.id)
           : `/fulfillment/outbound/shipments?search=${encodeURIComponent(
               s.trackingNumber ?? '',
             )}`
@@ -940,9 +938,8 @@ export default function CommandPalette() {
   )
 
   // O.90 — wrap remote pending-order matches in Command shape. Each
-  // hit deep-links to /fulfillment/outbound?drawer={orderId} (same
-  // pattern as O.62's order-attached shipment hits) so the operator
-  // lands directly on the drawer for that order.
+  // hit deep-links to /fulfillment/outbound?order={orderId} (Outbound v2:
+  // the shell's order popup) so the operator lands on that order.
   const remotePendingCommands = useMemo<Command[]>(
     () =>
       remotePending.map((o) => {
@@ -954,7 +951,7 @@ export default function CommandPalette() {
           icon: Package,
           group: 'Pending orders' as const,
           keywords: `${channelTag}${urgencyHint}`,
-          href: `/fulfillment/outbound?drawer=${o.id}`,
+          href: orderHref('/fulfillment/outbound', o.id),
         } as Command
       }),
     [remotePending],

@@ -2,14 +2,14 @@
  * Outbound addresses, as pure functions (plan U2, P3 §1 and §2a). No React, no Next: the tests import it in Node.
  *
  *   parseShipQueueParams(search)      the Ship queue's state from its address (tab, urgency, channel, q, sort, page,
- *                                     pageSize, drawer)
+ *                                     pageSize)
  *   serializeShipQueueParams(state)   back to a query string; defaults are left out, so a plain visit stays `/fulfillment/outbound`
  *   legacyRootRedirect(search)        where an old root-page address goes now (`?tab=shipments`, `?tab=pending`), or null
  *   rememberedViewUnderAddress(v, s)  the remembered view with what the address names put over it (the address wins)
  *
  * The root page redirects the old query addresses itself (a `next.config` rule that matches on the query would loop:
- * Next carries the old query along). `?drawer=<orderId>` keeps opening the order drawer on both pages until U3 swaps it
- * for the order modal (`?order=`).
+ * Next carries the old query along). The order popup's keys (`?order=&parcel=`, and the old `?drawer=`) are not part of
+ * this state: `_lib/orderParam.ts` owns them and the shell's OrderModalHost reads them.
  */
 
 import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
@@ -38,12 +38,10 @@ export interface ShipQueueParams {
   sort: ShipQueueSort
   page: number
   pageSize: number
-  /** The legacy order drawer (`?drawer=<orderId>`), until U3. */
-  drawer: string | null
 }
 
 export const DEFAULT_SHIP_QUEUE_PARAMS: ShipQueueParams = {
-  tab: 'ready', urgency: [], channel: [], q: '', sort: 'ship-by-asc', page: 1, pageSize: DEFAULT_PAGE_SIZE, drawer: null,
+  tab: 'ready', urgency: [], channel: [], q: '', sort: 'ship-by-asc', page: 1, pageSize: DEFAULT_PAGE_SIZE,
 }
 
 type SearchInput = string | URLSearchParams | Record<string, string | string[] | undefined>
@@ -97,7 +95,6 @@ export function parseShipQueueParams(input: SearchInput): ShipQueueParams {
     sort,
     page: positive(p.get('page'), 1),
     pageSize: (SHIP_QUEUE_PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULT_PAGE_SIZE,
-    drawer: p.get('drawer') || null,
   }
 }
 
@@ -111,7 +108,6 @@ export function serializeShipQueueParams(state: ShipQueueParams): string {
   if (state.sort !== 'ship-by-asc') p.set('sort', state.sort)
   if (state.page > 1) p.set('page', String(state.page))
   if (state.pageSize !== DEFAULT_PAGE_SIZE) p.set('pageSize', String(state.pageSize))
-  if (state.drawer) p.set('drawer', state.drawer)
   const s = p.toString()
   return s ? `?${s}` : ''
 }
@@ -145,28 +141,41 @@ export function rememberedViewUnderAddress<T extends Partial<Pick<ShipQueueParam
   return out
 }
 
+/** The old order key `?drawer=<orderId>` as today's `?order=` (an `order` already there wins); the rest kept. */
+function drawerToOrder(p: URLSearchParams): boolean {
+  const drawer = p.get('drawer')
+  if (!p.has('drawer')) return false
+  p.delete('drawer')
+  if (drawer && !p.get('order')) p.set('order', drawer)
+  return true
+}
+
 /**
- * Where an old root-page address goes now (workspace-free; the page adds the business), or null to stay.
- *   ?tab=shipments[&search=…][&deleted=true][&drawer=…]  → /fulfillment/outbound/shipments (its own page; the Ship
- *                                                          queue's filters stay behind)
+ * Where an old root-page address goes now (workspace-free; the page adds the business), or null to stay. Done on the
+ * server, before the Ship queue's grid writes its own address (a client-side change could be lost under it).
+ *   ?tab=shipments[&search=…][&deleted=true][&order=…&parcel=…][&drawer=…]
+ *                                                        → /fulfillment/outbound/shipments (its own page; the Ship
+ *                                                          queue's filters stay behind; the order popup goes along)
  *   ?tab=pending[&…]                                      → the Ship queue without `tab` (Ready to ship is the default)
+ *   ?drawer=<orderId>[&…]                                 → the same page with `?order=<orderId>`
+ * `?id=<shipmentId>` stays: only the API knows its order; the shell's OrderModalHost reads it (the queue keeps it).
  */
 export function legacyRootRedirect(input: SearchInput): string | null {
   const p = toSearchParams(input)
   const tab = (p.get('tab') ?? '').trim().toLowerCase()
   if (tab === 'shipments') {
+    drawerToOrder(p)
     const keep = new URLSearchParams()
-    for (const key of ['search', 'deleted', 'drawer']) {
+    for (const key of ['search', 'deleted', 'order', 'parcel', 'id']) {
       const value = p.get(key)
       if (value) keep.set(key, value)
     }
     const s = keep.toString()
     return s ? `${OUTBOUND_SHIPMENTS}?${s}` : OUTBOUND_SHIPMENTS
   }
-  if (tab === 'pending') {
-    p.delete('tab')
-    const s = p.toString()
-    return s ? `${OUTBOUND_ROOT}?${s}` : OUTBOUND_ROOT
-  }
-  return null
+  const moved = drawerToOrder(p)
+  if (tab === 'pending') p.delete('tab')
+  if (tab !== 'pending' && !moved) return null
+  const s = p.toString()
+  return s ? `${OUTBOUND_ROOT}?${s}` : OUTBOUND_ROOT
 }
