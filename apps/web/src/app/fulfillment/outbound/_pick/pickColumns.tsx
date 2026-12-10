@@ -4,7 +4,8 @@
  * Outbound › Pick lists — the walk grid's columns and the row's shipments (board O11PickLists): tick · chevron · Bin ·
  * Item (photo, SKU, title · variant) · Qty to pick · On hand (opens the product in Stock) · Shipments (each opens its pack
  * page). Built once, with no row data in them: what changes per render (the order popup's address) comes through the
- * grid's `context`. The list is a walk order (sorted by the model), so no column sorts.
+ * grid's `context`. The list is a walk order (sorted by the model), so no column sorts: PICK_DEFAULT_COLDEF turns
+ * NexusGrid's default sorting off. The Warehouse column shows only when rows of several warehouses are on screen.
  *
  * The chevron opens the row's shipments under it (AG master / detail, one detail row per walk row): order number (opens
  * the order popup), channel + market · buyer, the order's tags, its batch, the units and a Pack button.
@@ -144,17 +145,17 @@ export function ShipmentsDetail({ data, context }: Cell) {
 }
 
 /** No column menus: the walk order is the model's, nothing to sort, filter or hide (board O11). */
-export const PICK_DEFAULT_COLDEF: ColDef<PickLine> = { suppressHeaderMenuButton: true }
+export const PICK_DEFAULT_COLDEF: ColDef<PickLine> = { suppressHeaderMenuButton: true, sortable: false }
 
 /** The columns, built once. The warehouse column shows only when rows of several warehouses are on screen. */
-export function pickColumns(): ColDef<PickLine>[] {
+export function pickColumns(showWarehouse: boolean): ColDef<PickLine>[] {
   return [
     { colId: 'open', headerName: '', headerTooltip: 'Shipments', cellClass: s.chevronCell, cellRenderer: ExpandCell, width: 40, minWidth: 40, maxWidth: 40, resizable: false, lockPosition: 'left' },
     { colId: 'bin', headerName: 'Bin', valueGetter: (p) => p.data?.bin ?? '', cellRenderer: BinCell, minWidth: 90, width: 110 },
     { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 1.6 },
     { colId: 'quantity', headerName: 'Qty to pick', field: 'quantity', cellRenderer: QtyCell, minWidth: 90, width: 110, type: 'rightAligned' },
     { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 110, width: 130 },
-    { colId: 'warehouse', headerName: 'Warehouse', field: 'warehouseCode', minWidth: 110, width: 130, hide: true },
+    { colId: 'warehouse', headerName: 'Warehouse', field: 'warehouseCode', minWidth: 110, width: 130, hide: !showWarehouse },
     { colId: 'shipments', headerName: 'Shipments', valueGetter: (p) => (p.data ? lineShipmentsWords(p.data) : ''), cellRenderer: ShipmentsCell, minWidth: 180, flex: 1.2 },
   ]
 }

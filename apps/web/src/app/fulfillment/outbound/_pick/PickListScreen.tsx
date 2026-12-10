@@ -41,7 +41,7 @@ import {
   MARK_ALL_TITLE, PICK_BATCH_COUNT_QUERY, PICK_GESTURE_HINTS, PICK_LIMIT, PICK_POLL_MS, PICK_TABS, allShipments, isTruncated,
   markAllHeldReason, markAllWord, markHeldReason, markResultWords, markWord, parsePickParams, phoneTitle, pickApiQuery, pickLines,
   pickTabDef, pickTabs, readErrorWords, scanTick, searchLines, serializePickParams, shipmentsToMark, showsWarehouse, tickedWords,
-  totalsWords, visibleWarehouses, warehouseChoices,
+  lineStamp, liveTicks, ticksToKeep, totalsWords, visibleWarehouses, warehouseChoices,
   type PickBatchCountsAnswer, type PickLine, type PickListAnswer, type PickParams, type PickShipment, type PickTab,
 } from './pickModel'
 import s from './pick.module.css'
@@ -164,8 +164,9 @@ function PickList() {
   // ── Grid ──
   const apiRef = useRef<GridApi<PickLine> | null>(null)
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
-  const columnDefs = useMemo(() => pickColumns(), [])
   const showWarehouse = showsWarehouse(warehouses)
+  // In the column defs, not an effect: the grid has the column right from its first paint and on every tab switch.
+  const columnDefs = useMemo(() => pickColumns(showWarehouse), [showWarehouse])
   const ctxRef = useRef<PickGridContext>({ orderLink: () => '', showBatch: true })
   ctxRef.current = {
     orderLink: (orderId) => orderHref(`${PICK_PATH}${query ? `?${query}` : ''}`, orderId),
@@ -180,13 +181,22 @@ function PickList() {
     apiRef.current = e.api
     readPager(e.api)
   }, [readPager])
-  useEffect(() => { liveApi()?.setColumnsVisible(['warehouse'], showWarehouse) }, [showWarehouse, liveApi, rows])
 
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  // A tick is kept by the row's key AND what the row held when it was ticked (lineStamp): a read every minute, on focus
+  // or after another screen's change can add a shipment to a row with the same key, and that tick must not mark it.
+  const [tickStamps, setTickStamps] = useState<ReadonlyMap<string, string>>(new Map())
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<PickLine>['onSelectionChanged']>>((e) => {
-    setTicked(new Set(e.api.getSelectedRows().map((r) => r.key)))
+    setTickStamps((prev) => new Map(e.api.getSelectedRows().map((r) => [r.key, prev.get(r.key) ?? lineStamp(r)] as const)))
   }, [])
-  const clearTicks = useCallback(() => { liveApi()?.deselectAll(); setTicked(new Set()) }, [liveApi])
+  const ticked = useMemo(() => liveTicks(tickStamps, allRows), [tickStamps, allRows])
+  // A tick that no longer holds is taken off the grid too (so the box and the count agree).
+  useEffect(() => {
+    if (ticked.size === tickStamps.size) return
+    const api = liveApi()
+    for (const key of tickStamps.keys()) if (!ticked.has(key)) api?.getRowNode(key)?.setSelected(false)
+    setTickStamps((prev) => new Map([...prev].filter(([key]) => ticked.has(key))))
+  }, [ticked, tickStamps, liveApi])
+  const clearTicks = useCallback(() => { liveApi()?.deselectAll(); setTickStamps(new Map()) }, [liveApi])
   // Another tab or warehouse is another list: nothing stays ticked from the old one.
   useEffect(() => { clearTicks() }, [state.tab, state.warehouse, clearTicks])
 
@@ -206,14 +216,28 @@ function PickList() {
   const everyShipment = useMemo(() => allShipments(warehouses), [warehouses])
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
-  const [floorTicked, setFloorTicked] = useState<ReadonlySet<string>>(new Set())
+  // The phone's ticks follow the same rule (key + stamp).
+  const [floorStamps, setFloorStamps] = useState<ReadonlyMap<string, string>>(new Map())
+  const floorTicked = useMemo(() => liveTicks(floorStamps, allRows), [floorStamps, allRows])
+  const toggleFloor = useCallback((key: string, on?: boolean) => {
+    const line = allRows.find((l) => l.key === key)
+    setFloorStamps((prev) => {
+      const next = new Map([...prev].filter(([k]) => floorTicked.has(k)))
+      if (on ?? !next.has(key)) { if (line) next.set(key, lineStamp(line)) } else next.delete(key)
+      return next
+    })
+  }, [allRows, floorTicked])
+  const rowsRef = useRef(allRows)
+  rowsRef.current = allRows
+  const tickedRef = useRef({ grid: ticked, floor: floorTicked })
+  tickedRef.current = { grid: ticked, floor: floorTicked }
   const [scanNote, setScanNote] = useState<{ tone: 'success' | 'danger'; words: string } | null>(null)
   const send = useCallback(async (shipments: readonly PickShipment[], waiting: number, all: boolean) => {
     if (shipments.length === 0 || busyRef.current) return
     busyRef.current = true
     setBusy(true)
     let done = 0
-    const failures: { orderRef: string; reason: string }[] = []
+    const failures: { orderRef: string; reason: string; shipmentId: string }[] = []
     try {
       // One call per shipment, one after the other: the API moves each through the state table on its own.
       for (const shipment of shipments) {
@@ -222,22 +246,29 @@ function PickList() {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
           })
           if (res.ok) done += 1
-          else failures.push({ orderRef: shipment.orderRef, reason: await readRefusal(res, 'mark it picked') })
+          else failures.push({ orderRef: shipment.orderRef, shipmentId: shipment.shipmentId, reason: await readRefusal(res, 'mark it picked') })
         } catch (e) {
-          failures.push({ orderRef: shipment.orderRef, reason: e instanceof Error ? e.message : 'no answer' })
+          failures.push({ orderRef: shipment.orderRef, shipmentId: shipment.shipmentId, reason: e instanceof Error ? e.message : 'no answer' })
         }
       }
       const words = markResultWords(done, failures, waiting, all)
       toast(words.words, words.tone)
       if (done > 0) emitInvalidation({ type: 'shipment.updated', meta: { count: done } })
-      clearTicks()
-      setFloorTicked(new Set())
+      // The rows of a refused shipment stay ticked (to try again); every other tick clears.
+      const refused = new Set(failures.map((f) => f.shipmentId))
+      const lines = rowsRef.current
+      const keepGrid = ticksToKeep(lines, tickedRef.current.grid, refused)
+      const keepFloor = ticksToKeep(lines, tickedRef.current.floor, refused)
+      const api = liveApi()
+      api?.forEachNode((node) => { if (node.isSelected() && node.data && !keepGrid.has(node.data.key)) node.setSelected(false) })
+      setTickStamps((prev) => new Map([...prev].filter(([key]) => keepGrid.has(key))))
+      setFloorStamps((prev) => new Map([...prev].filter(([key]) => keepFloor.has(key))))
       void load()
     } finally {
       busyRef.current = false
       setBusy(false)
     }
-  }, [toast, clearTicks, load])
+  }, [toast, liveApi, load])
   const markTicked = useCallback(() => { void send(plan.complete, plan.partial.length, false) }, [send, plan])
   const markAll = useCallback(() => { void send(everyShipment, 0, true) }, [send, everyShipment])
   const held = markHeldReason(plan, { canPick, busy })
@@ -256,10 +287,11 @@ function PickList() {
     const count = api.getDisplayedRowCount()
     if (count === 0) return
     const cell = api.getFocusedCell()
+    const step = by < 0 ? -1 : 1
     let index = cell ? cell.rowIndex + by : 0
-    // Skip the shipments rows under an open row: j / k walk the bins.
-    while (index >= 0 && index < count && !api.getDisplayedRowAtIndex(index)?.data?.key) index += by < 0 ? -1 : 1
-    index = Math.max(0, Math.min(count - 1, index))
+    // Skip the shipments rows under an open row (AG's detail nodes carry the master's data): j / k walk the bins.
+    while (index >= 0 && index < count && api.getDisplayedRowAtIndex(index)?.detail) index += step
+    if (index < 0 || index >= count) return
     api.ensureIndexVisible(index)
     api.setFocusedCell(index, cell?.column ?? 'bin')
   }, [liveApi])
@@ -323,7 +355,7 @@ function PickList() {
     const floorLines = allRows
     const onScan = (code: string) => {
       const hit = scanTick(floorLines, floorTicked, code)
-      if (hit.kind === 'ticked') setFloorTicked((t) => new Set(t).add(hit.key))
+      if (hit.kind === 'ticked') toggleFloor(hit.key, true)
       setScanNote({ tone: hit.kind === 'ticked' ? 'success' : 'danger', words: hit.words })
     }
     return (
@@ -343,7 +375,7 @@ function PickList() {
               ticked={floorTicked}
               note={scanNote}
               onScan={onScan}
-              onToggle={(key) => setFloorTicked((t) => { const n = new Set(t); if (n.has(key)) n.delete(key); else n.add(key); return n })}
+              onToggle={(key) => toggleFloor(key)}
               markAllLabel={markAllWord(everyShipment.length)}
               markAllHeld={allHeld}
               onMarkAll={markAll}

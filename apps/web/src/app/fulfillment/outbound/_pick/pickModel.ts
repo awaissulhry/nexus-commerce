@@ -159,7 +159,10 @@ export interface PickTabView { id: PickTab; label: string; count: number | null;
 /** The tab strip: each tab's count when its read answered, none while it is unknown (never a guessed 0). */
 export function pickTabs(reads: { toPick: PickListAnswer | null; picked: PickListAnswer | null; batches: PickBatchCountsAnswer | null }): PickTabView[] {
   return [
-    { id: 'to-pick', label: 'To pick', count: reads.toPick ? reads.toPick.totals.shipments : null },
+    // The read stops at 500: "500+" then (Tabs' count is a number, so the words go in the label until it takes text).
+    isTruncated(reads.toPick)
+      ? { id: 'to-pick', label: `To pick · ${PICK_LIMIT}+`, count: null, title: `${PICK_LIMIT} or more shipments: the list shows the oldest ${PICK_LIMIT}` }
+      : { id: 'to-pick', label: 'To pick', count: reads.toPick ? reads.toPick.totals.shipments : null },
     { id: 'picked', label: 'Picked', count: reads.picked ? reads.picked.totals.shipments : null },
     { id: 'batches', label: 'Batches', count: openBatchCount(reads.batches), title: 'Open + Picking batches' },
   ]
@@ -379,6 +382,34 @@ export function shipmentsToMark(warehouses: readonly PickWarehouse[], ticked: Re
   return { complete, partial }
 }
 
+// ── Ticks that stay true across a read ───────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What a tick vouches for: the row's units and which shipments (and how many of each) they are for. A row keeps its key
+ * (warehouse · bin · SKU) when a new shipment joins it, so a tick is kept by key AND stamp: when a read brings other
+ * shipments or another quantity, the tick no longer says what was picked and is dropped.
+ */
+export function lineStamp(line: Pick<PickLine, 'quantity' | 'shipments'>): string {
+  const parts = line.shipments.map((s) => `${s.shipmentId}×${s.quantity}`).sort()
+  return `${line.quantity}|${parts.join(',')}`
+}
+
+/** The ticks that still hold on these rows: the row is there and its stamp is the one ticked. */
+export function liveTicks(stamps: ReadonlyMap<string, string>, lines: readonly PickLine[]): Set<string> {
+  const byKey = new Map(lines.map((l) => [l.key, l]))
+  const out = new Set<string>()
+  for (const [key, stamp] of stamps) {
+    const line = byKey.get(key)
+    if (line && lineStamp(line) === stamp) out.add(key)
+  }
+  return out
+}
+
+/** After Mark picked: the ticked rows that carry a refused shipment stay ticked (to retry); the rest clear. */
+export function ticksToKeep(lines: readonly PickLine[], ticked: ReadonlySet<string>, refused: ReadonlySet<string>): Set<string> {
+  return new Set(lines.filter((l) => ticked.has(l.key) && l.shipments.some((s) => refused.has(s.shipmentId))).map((l) => l.key))
+}
+
 /** Every shipment on the list ("Mark all N picked"). */
 export function allShipments(warehouses: readonly PickWarehouse[]): PickShipment[] {
   return warehouses.flatMap((w) => w.shipments)
@@ -416,7 +447,7 @@ export const MARK_ALL_TITLE = 'Marks every shipment on this list picked (one cal
 /** The toast after a Mark picked (`all` = Mark all) run. */
 export function markResultWords(
   done: number,
-  failed: readonly { orderRef: string; reason: string }[],
+  failed: readonly { orderRef: string; reason: string; shipmentId?: string }[],
   waiting: number,
   all = false,
 ): { words: string; tone: 'success' | 'warning' | 'danger' } {
