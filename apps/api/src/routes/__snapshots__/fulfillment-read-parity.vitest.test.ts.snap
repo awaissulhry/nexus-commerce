@@ -9,14 +9,16 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
       "carrier": "BRT",
       "serviceName": "Test Standard",
       "serviceCode": "2001",
-      "priceEur": 4.2
+      "priceEur": 4.2,
+      "currencyCode": "EUR"
     },
     {
       "source": "SENDCLOUD",
       "carrier": "DHL",
       "serviceName": "Test Express",
       "serviceCode": "2002",
-      "priceEur": 12.5
+      "priceEur": 12.5,
+      "currencyCode": "EUR"
     }
   ],
   "weightKg": 2.5,
