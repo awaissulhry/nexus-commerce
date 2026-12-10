@@ -66,11 +66,30 @@ try {
     check('pick batch PL-0912 listed', [batches.status, codes.length > 0], [200, true])
   } else {
     const u = tabs.body?.counts ?? {}
-    // The dates moved by (now − fixture clock), so the buckets hold on any day (reseed first: hours later they drift).
-    // The API buckets by rolling 24 h windows (shipment-read.service.ts pendingOrdersWhere); the board's
-    // FIXTURES.views.shipQueue.urgencyReady counts calendar days (2/4/3/2/1): ship-by Thu 12:00 is "today" here,
-    // "tomorrow" on the board. LEDGER QUESTION 2026-12-10 B — change this line if the lead rules for calendar days.
-    check('Ready by ship-by (overdue / today / tomorrow / this week / unknown)', [u.overdue, u.today, u.tomorrow, u.thisWeek, u.unknown], [2, 5, 2, 2, 1])
+    const rows = tabs.body?.items ?? []
+    // Calendar days in Europe/Rome (lead ruling B Q1; the API's rule is ship-by-urgency.ts). This is an independent
+    // reading: whole Rome days between two instants, not the API's midnight edges.
+    const romeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' })
+    const days = (a, b) => (Date.parse(romeDay.format(new Date(a))) - Date.parse(romeDay.format(new Date(b)))) / 86_400_000
+    const bucket = (shipBy, now) => {
+      if (!shipBy) return 'UNKNOWN'
+      const t = Date.parse(shipBy)
+      if (t < now) return 'OVERDUE'
+      const d = days(t, now)
+      return d === 0 ? 'TODAY' : d === 1 ? 'TOMORROW' : d < 7 ? 'THIS_WEEK' : 'LATER'
+    }
+    const tally = (list) => ['OVERDUE', 'TODAY', 'TOMORROW', 'THIS_WEEK', 'LATER', 'UNKNOWN'].map((k) => list.filter((x) => x === k).length)
+    // 1. The seed is the board: the Ready rows' dates moved back by the seeder's shift, at the board clock (Wed 9 Dec
+    //    2026 15:00 Rome), give FIXTURES.views.shipQueue.urgencyReady.
+    const boardClock = Date.parse('2026-12-09T14:00:00Z')
+    const unshift = (shipBy) => shipBy && new Date(Date.parse(shipBy) - (ov2.shiftMs ?? 0)).toISOString()
+    check('Ready at the board clock (overdue / today / tomorrow / this week / later / unknown)', tally(rows.map((r) => bucket(unshift(r.shipByDate), boardClock))), [2, 4, 3, 2, 0, 1])
+    // 2. The API applies the rule on today's clock: its counts and each row's tag. The seed keeps the board's distance
+    //    from now, so these equal the board numbers between 03:00 and 15:00 Rome; at other hours a date crosses a midnight.
+    const now = Date.now()
+    const expected = tally(rows.map((r) => bucket(r.shipByDate, now)))
+    check('Ready by ship-by now (API counts = calendar days)', [u.overdue, u.today, u.tomorrow, u.thisWeek, u.later, u.unknown], expected)
+    check('Ready row tags = calendar days', rows.filter((r) => r.urgency !== bucket(r.shipByDate, now)).map((r) => r.channelOrderId), [])
   }
 
   const uploads = await api('/fulfillment/outbound/tracking-uploads')

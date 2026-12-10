@@ -274,8 +274,11 @@ for (const o of F.orders) {
   const mcfComplete = o.mcf?.status === 'COMPLETE'
   const status = o.status === 'shipped' ? (delivered ? 'DELIVERED' : 'SHIPPED') : mcfComplete ? 'SHIPPED' : 'PROCESSING'
   const [piva, sdi] = o.fiscal ? [/P\.IVA (\S+)/.exec(o.fiscal)?.[1] ?? null, /SDI (\S+)/.exec(o.fiscal)?.[1] ?? null] : [null, null]
+  // Lead ruling B Q2 — what production stores: the eBay order writer (ebay-order-writer.ts) always writes 'EBAY-GLOBAL';
+  // no stored eBay data holds the site, so the board's eBay market (IT/DE/UK) is not seeded. The screen shows "eBay".
+  const orderMarket = o.channelCode === 'EBAY' ? 'EBAY-GLOBAL' : o.market
   await insert('Order', {
-    id: oid, channel: o.channelCode, marketplace: o.market, channelOrderId: o.orderNo, channelConnectionId: connection[o.channelCode],
+    id: oid, channel: o.channelCode, marketplace: orderMarket, channelOrderId: o.orderNo, channelConnectionId: connection[o.channelCode],
     status, totalPrice: o.total, currencyCode: o.currency, customerName: o.buyer.name, customerEmail: o.buyer.email,
     shippingAddress: address(o.buyer), purchaseDate, paidAt: purchaseDate, shipByDate: shipBy, shipBySource: shipBy ? 'CHANNEL' : null,
     latestDeliveryDate: day(o.deliverBy), isPrime: o.prime,
@@ -338,7 +341,7 @@ for (const o of F.orders) {
       uploads++
       const [tries, max] = (p.uploadAttempts ?? (uploadStatus === 'FAILED' ? '3 of 8' : uploadStatus === 'SUCCESS' ? '1 of 8' : '0 of 8')).split(' of ').map(Number)
       await insert('TrackingMessageLog', {
-        id: id('upload'), shipmentId: sid, channel: o.channelCode, marketplace: o.market, status: uploadStatus,
+        id: id('upload'), shipmentId: sid, channel: o.channelCode, marketplace: orderMarket, status: uploadStatus,
         attemptCount: uploadStatus === 'FAILED' && !p.uploadAttempts ? 3 : tries, maxAttempts: max,
         nextAttemptAt: uploadStatus === 'FAILED' ? new Date(Date.now() + 30 * 60_000) : uploadStatus === 'PENDING' ? new Date(Date.now() + 5 * 60_000) : null,
         lastAttemptedAt: uploadStatus === 'PENDING' ? null : leftAt && new Date(leftAt.getTime() + 10 * 60_000),
