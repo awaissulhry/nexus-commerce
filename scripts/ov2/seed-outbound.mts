@@ -324,6 +324,12 @@ for (const o of F.orders) {
       costSource: p.labelCost != null || p.rate != null ? (carrierCode === 'AMAZON_BUY_SHIPPING' ? 'BUY_SHIPPING_QUOTE' : 'SENDCLOUD_ESTIMATE') : null,
       packedAt: ['PACKED', 'LABEL_PRINTED'].includes(p.status) || left ? (at(p.labelAt) ?? purchaseDate) : null,
       labelPrintedAt: p.status === 'LABEL_PRINTED' || (left && p.tracking) ? (at(p.labelAt) ?? leftAt) : null,
+      // A printed label the board shows live (Print label, Void label): a fake local label file (loopback only, never an
+      // outside host) and a fake carrier shipment id, so the void path has what it needs.
+      ...(p.status === 'LABEL_PRINTED' ? {
+        labelUrl: `http://localhost/ov2-labels/${sid}.pdf`,
+        carrierShipmentId: carrierCode === 'SENDCLOUD' ? `9${sid.replace(/\D/g, '').padStart(8, '0')}` : `ov2-fake-${carrierCode.toLowerCase()}-${sid}`,
+      } : {}),
       shippedAt: leftAt, deliveredAt: p.status === 'DELIVERED' && leftAt ? new Date(leftAt.getTime() + 24 * 3_600_000) : null,
       heldAt: p.status === 'ON_HOLD' ? purchaseDate : null, heldReason: p.status === 'ON_HOLD' ? (p.heldWhy ?? o.hold?.reason ?? null) : null,
       splitFromShipmentId: p.splitFrom ? shipmentOfN.get(p.splitFrom) ?? null : null,
