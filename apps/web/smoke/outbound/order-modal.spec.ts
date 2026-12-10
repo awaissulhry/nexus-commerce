@@ -3,12 +3,17 @@
  * opens it with focus inside, the first Esc closes it and gives focus back to the row (C's NEED); J / K walk the tab's
  * list ("n of m · Ready to ship"); ←/→ move between the tabs (`&section=`); O10a "Reading the order…" while it is read;
  * O10b "Could not read this order" with the row's words in the header, Try again reads again; the one primary
- * (Release the order) runs. Looks: 1440 and 390, light and dark (~/nexus-archive/outbound-v2/order-modal-frame/).
+ * (Release the order) runs; Buy label / Enter tracking are held until ov2/order-parcels. The file reseeds first. Looks: 1440 and 390, light and dark (~/nexus-archive/outbound-v2/order-modal-frame/).
  */
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 import { DESKTOP, PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
+
+// The local stack's script (the release test changes a held order: the file starts from a fresh seed).
+const STACK = resolve(__dirname, '../../../../scripts/ov2/stack.sh')
 
 const dialog = (page: Page) => page.getByRole('dialog').first()
 const firstRow = (page: Page) => page.getByRole('grid').getByRole('row').nth(1)
@@ -24,6 +29,11 @@ async function openFirst(page: Page, tab = 'ready') {
 }
 
 test.describe('Order popup frame @outbound', () => {
+  test.beforeAll(() => {
+    if (!existsSync(STACK)) throw new Error(`${STACK} is missing: the spec reseeds through stack.sh`)
+    execFileSync('zsh', [STACK, 'reseed'], { stdio: 'pipe', timeout: 180_000 })
+  })
+
   test('opens with focus inside; the first Esc closes it and focus goes back to the row', async ({ page }) => {
     const row = await openFirst(page)
     const ref = (await row.getByRole('gridcell').nth(1).innerText()).split('\n')[0].trim()

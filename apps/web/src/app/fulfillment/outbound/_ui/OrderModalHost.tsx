@@ -6,10 +6,10 @@
  *
  * It shows the DetailModal `OrderModal` (U3, boards O07–O10); `&section=` names its tab, J / K move `?order=` on.
  * Old addresses still open the right order: `?drawer=<orderId>` becomes `?order=`; `?id=<shipmentId>` (the dead link of the
- * order page) is read once to find its order, then becomes `?order=<its order>&parcel=<it>`. Closing removes both keys
- * and returns focus to what opened the order.
+ * order page) is read once to find its order, then becomes `?order=<its order>&parcel=<it>`. Closing removes the keys;
+ * the DS DetailModal returns focus to what opened the order.
  */
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useRouter } from '@/lib/workspaces/navigation'
@@ -23,7 +23,6 @@ export function OrderModalHost() {
   const search = params?.toString() ?? ''
   const router = useRouter()
   const { order, parcel, section, legacyDrawer, legacyShipment } = parseOrderParam(search)
-  const opener = useRef<HTMLElement | null>(null)
 
   const go = useCallback((query: string) => {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
@@ -49,18 +48,9 @@ export function OrderModalHost() {
     return () => ctrl.abort()
   }, [legacyShipment, search, go])
 
-  // Remember what opened the order, to give focus back on close.
-  // Closed another way (a menu link, Back): forget it, so the next order gives focus back to ITS opener.
-  useEffect(() => {
-    if (!order) { opener.current = null; return }
-    if (!opener.current && typeof document !== 'undefined') opener.current = document.activeElement as HTMLElement | null
-  }, [order])
-
+  // The DS DetailModal gives focus back to what opened it.
   const close = useCallback(() => {
-    const back = opener.current
-    opener.current = null
     go(withOrder(search, null))
-    if (back && typeof back.focus === 'function') window.setTimeout(() => { if (back.isConnected) back.focus() }, 0)
   }, [go, search])
 
   const goOrder = useCallback((id: string) => go(withOrder(search, id, null, section)), [go, search, section])

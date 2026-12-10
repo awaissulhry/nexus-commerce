@@ -46,6 +46,9 @@ export interface OrderModalProps {
 type Read = { id: string; data: OutboundOrder | null; status: number | null; retrying: boolean }
 type Flash = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; desc?: string; reload?: boolean }
 
+// TODO(ov2/order-parcels): Buy label · €x buys here; Enter tracking focuses the parcel's field.
+const PARCELS_HELD = 'Coming in the next step: buy labels and enter tracking on the Parcels tab'
+
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 const CHANGED = ['shipment.created', 'shipment.updated', 'shipment.deleted', 'order.shipped'] as const
 
@@ -163,11 +166,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   const doPrimary = (p: Primary) => {
     if (p.kind === 'release') return void holdOrRelease(false)
     if (p.kind === 'deliver') return void deliver()
-    if (p.kind === 'buy' || p.kind === 'tracking') {
-      // TODO(ov2/order-parcels): Buy label · €x buys here; Enter tracking focuses the parcel's field.
-      onSection('parcels')
-      return
-    }
+    if (p.kind === 'buy' || p.kind === 'tracking') return // held until ov2/order-parcels (PARCELS_HELD)
     if (p.kind === 'create') return void run(async () => {
       const r = await post('/fulfillment/shipments/bulk-create', { orderIds: [orderId] })
       const why = r.body?.errors?.[0]
@@ -234,7 +233,8 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
       <Button asChild><Link href={ordersHref} title="Opens Orders in Nexus">Open in Orders</Link></Button>
       {primary && (
         <Button variant="primary" onClick={() => doPrimary(primary)}
-          heldReason={primary.kind === 'create' && primary.held ? primary.held : busy ? 'Working…' : null}>
+          heldReason={primary.kind === 'create' && primary.held ? primary.held
+            : primary.kind === 'buy' || primary.kind === 'tracking' ? PARCELS_HELD : busy ? 'Working…' : null}>
           {primaryWords(primary)}
         </Button>
       )}

@@ -112,7 +112,7 @@ function ShipQueue() {
   const setState = useCallback((update: (q: ShipQueueParams) => ShipQueueParams) => {
     // The open order (`?order=&parcel=`) stays open across a change of view.
     const open = parseOrderParam(queryRef.current)
-    const next = new URLSearchParams(withOrder(serializeShipQueueParams(update(stateRef.current)), open.order, open.parcel))
+    const next = new URLSearchParams(withOrder(serializeShipQueueParams(update(stateRef.current)), open.order, open.parcel, open.section))
     // An old `?id=<shipmentId>` waits for the shell's OrderModalHost to find its order: never dropped here.
     if (open.legacyShipment) next.set('id', open.legacyShipment)
     const query = next.toString()
