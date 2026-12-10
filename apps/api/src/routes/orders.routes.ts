@@ -21,6 +21,7 @@ import { csvParam, listOrders, orderDetail, orderFinancials, orderTimeline, safe
 import { addOrderNote, deleteOrderNote, markOrderDelivered, updateOrderNote } from '../services/orders/order-update.service.js'
 import { LEFT_STATUSES, createAndShipOrder, shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
+import { setShipToOverride } from '../services/orders/ship-to-edit.service.js'
 
 const ALL_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'MANUAL'] as const
 
@@ -505,6 +506,27 @@ export async function ordersRoutes(app: FastifyInstance) {
       }
     },
   )
+
+  // Edit ship-to address — a Nexus-only override the labels use; never written to the channel. orders.edit (manifest).
+  // The service refuses Amazon orders, closed orders and an order with a label; it never logs the address.
+  app.put<{ Params: { id: string }; Body: Record<string, unknown> }>('/api/orders/:id/ship-to', async (request, reply) => {
+    try {
+      const answer = await setShipToOverride(request.params.id, request.body ?? {}, request.authUser?.id ?? null)
+      return reply.status(answer.status).send(answer.body)
+    } catch (error: any) {
+      logger.error('orders/:id/ship-to PUT failed', { orderId: request.params.id, error: error?.message })
+      return reply.status(500).send({ error: 'Could not save the address' })
+    }
+  })
+  app.delete<{ Params: { id: string } }>('/api/orders/:id/ship-to', async (request, reply) => {
+    try {
+      const answer = await setShipToOverride(request.params.id, null, request.authUser?.id ?? null)
+      return reply.status(answer.status).send(answer.body)
+    } catch (error: any) {
+      logger.error('orders/:id/ship-to DELETE failed', { orderId: request.params.id, error: error?.message })
+      return reply.status(500).send({ error: 'Could not restore the channel address' })
+    }
+  })
 
   // AU.5 — Order-level notes CRUD (mirrors CustomerNote pattern).
   app.get('/api/orders/:id/notes', async (request, reply) => {

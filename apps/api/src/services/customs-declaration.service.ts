@@ -26,6 +26,7 @@
 import prisma from '../db.js'
 import { requireCompanyIdentity } from './business-identity.service.js'
 import { logger } from '../utils/logger.js'
+import { shipToOf } from './orders/ship-to.js'
 
 // EU customs union — duplicates the inline set in
 // fulfillment.routes.ts /shipments/:id/customs-preflight. Kept local
@@ -123,12 +124,8 @@ export async function customsDeclarationHtml(
   const legal = await requireCompanyIdentity(['name', 'address', 'vat'], 'the customs declaration')
   const sender: CustomsSender = { name: legal.name, lines: legal.postalLines, phone: legal.phone, vatNumber: legal.vatNumber ?? '' }
 
-  const ship = shipment.order.shippingAddress as any
-  const destCountry = (
-    ship?.CountryCode ?? ship?.countryCode ?? ship?.country ?? ''
-  )
-    .toString()
-    .toUpperCase()
+  const shipTo = shipToOf(shipment.order)
+  const destCountry = shipTo.countryCode ?? ''
   if (!destCountry) {
     throw new Error('Destination country missing on shipping address')
   }
@@ -188,15 +185,14 @@ export async function customsDeclarationHtml(
   })
 
   const recipient = {
-    name: shipment.order.customerName || 'Customer',
-    address1: ship?.AddressLine1 ?? ship?.addressLine1 ?? ship?.street ?? '',
-    address2: ship?.AddressLine2 ?? ship?.addressLine2 ?? '',
-    city: ship?.City ?? ship?.city ?? '',
-    state:
-      ship?.StateOrRegion ?? ship?.stateOrProvince ?? ship?.state ?? '',
-    postalCode: ship?.PostalCode ?? ship?.postalCode ?? '',
+    name: shipTo.name || 'Customer',
+    address1: shipTo.line1 ?? '',
+    address2: shipTo.line2 ?? '',
+    city: shipTo.city ?? '',
+    state: shipTo.state ?? '',
+    postalCode: shipTo.postalCode ?? '',
     country: destCountry,
-    phone: ship?.Phone ?? ship?.phone ?? '',
+    phone: shipTo.phone ?? '',
     email: shipment.order.customerEmail || '',
   }
 

@@ -44,6 +44,7 @@
 import prisma from '../db.js'
 import { assignInvoiceNumber, getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { logger } from '../utils/logger.js'
+import { shipToOf } from './orders/ship-to.js'
 import { requireCompanyIdentity, requireInvoiceIdentity } from './business-identity.service.js'
 
 // O3 — the issuer is the business the order belongs to: its ONE company identity (business-identity.service:
@@ -307,12 +308,15 @@ export async function packingSlipHtml(orderId: string): Promise<string> {
   // O3 — the sender is the business the order belongs to; refused when it has no identity.
   const sender = await requireCompanyIdentity(['name', 'address'], 'the packing slip')
 
+  // The ship-to the parcel goes to (the Nexus override, else the channel address). The invoice above keeps the
+  // channel address: fiscal values are "as of the order".
+  const shipTo = shipToOf(order)
   const ship = (order.shippingAddress ?? {}) as any
-  const shipName = ship.name ?? ship.Name ?? order.customerName
-  const shipLine1 = ship.line1 ?? ship.AddressLine1 ?? ship.address1 ?? ship.street ?? ''
-  const shipCity = ship.city ?? ship.City ?? ''
-  const shipPostal = ship.postalCode ?? ship.PostalCode ?? ship.postal_code ?? ''
-  const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? ship.country ?? ''
+  const shipName = (shipTo.edited ? shipTo.name : ship.name ?? ship.Name ?? shipTo.name) ?? ''
+  const shipLine1 = shipTo.line1 ?? ''
+  const shipCity = shipTo.city ?? ''
+  const shipPostal = shipTo.postalCode ?? ''
+  const shipCountry = shipTo.countryCode ?? ship.country ?? ''
 
   return `<!doctype html><html lang="it"><head><meta charset="utf-8">
 <title>Packing slip — ${escapeHtml(order.channelOrderId)}</title>

@@ -2831,6 +2831,7 @@ CREATE TABLE "Order" (
     "customerEmail" TEXT NOT NULL,
     "customerId" TEXT,
     "shippingAddress" JSONB NOT NULL,
+    "shippingAddressOverride" JSONB,
     "codiceFiscale" TEXT,
     "partitaIva" TEXT,
     "fiscalKind" TEXT,

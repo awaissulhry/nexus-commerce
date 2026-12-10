@@ -1,0 +1,50 @@
+/* The drawer's "Ship to" section (ShipToSection.tsx). DS tokens only. */
+.section {
+  display: grid;
+  gap: var(--nds-space-8);
+  padding-top: var(--nds-space-8);
+  border-top: 1px solid var(--nds-border);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  font-size: var(--nds-font-size-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--nds-text-2);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  margin-left: auto;
+}
+
+.lines {
+  font-size: var(--nds-font-size-base);
+  line-height: 1.5;
+  color: var(--nds-text);
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-muted);
+}
+
+.form {
+  display: grid;
+  gap: var(--nds-space-12);
+}

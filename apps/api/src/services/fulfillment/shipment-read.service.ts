@@ -18,6 +18,7 @@
 
 import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
+import { shipToCountryOf } from '../orders/ship-to.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -560,6 +561,7 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
       order: {
         select: {
           shippingAddress: true,
+          shippingAddressOverride: true,
           channel: true,
           channelOrderId: true,
           items: { select: { id: true, quantity: true, amazonMetadata: true } },
@@ -570,10 +572,7 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
   if (!shipment) return { status: 404 as const, body: { error: 'Shipment not found' } }
   if (!shipment.order) return { status: 400 as const, body: { error: 'Shipment has no order' } }
 
-  const ship = shipment.order.shippingAddress as any
-  const country = (ship?.CountryCode ?? ship?.countryCode ?? ship?.country ?? 'IT')
-    .toString()
-    .toUpperCase()
+  const country = shipToCountryOf(shipment.order) ?? 'IT'
   const weightKg = (shipment.weightGrams ?? 1500) / 1000
 
   const sendcloud = await import('../sendcloud/index.js')
