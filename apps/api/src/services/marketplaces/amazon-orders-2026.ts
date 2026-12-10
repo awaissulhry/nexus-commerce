@@ -63,20 +63,30 @@ import type { AmazonOrderRaw, AmazonOrderItemRaw } from './amazon.service.js'
 export const AMAZON_ORDERS_2026_VERSION = '2026-01-01'
 
 /**
+ * 🔴 Buyer personal data is OFF in code, not by a setting.
+ *
+ * `RECIPIENT` (name, street, phone) and `BUYER` (name, e-mail) are never asked
+ * for in the order sync. Once Amazon grants the Direct-to-Consumer Shipping
+ * role, Amazon would answer them on every sync, and the ingest writes the
+ * answer into `Order.shippingAddress`, `amazonMetadata`, `customerEmail` and the
+ * `Customer` table — plain JSON, no encryption, no delete rule.
+ *
+ * Only a code change may lift this, never an environment variable: the ship-to
+ * is fetched later, one order at a time, at label time, and stored encrypted —
+ * see docs/fulfillment-redesign/outbound/amazon-address/plan.md.
+ * `amazon-buyer-pii.p54.vitest.test.ts` fails while this is `true`.
+ */
+export const AMAZON_BUYER_PII_ALLOWED = false
+
+/**
  * `includedData` sections needed to fill the v0 shape. `PROCEEDS` carries the
  * order total and every item price; `FULFILLMENT` carries the status and the
- * AFN/MFN answer; `RECIPIENT` and `BUYER` carry the address and the buyer.
- *
- * `BUYER` is buyer personal data. P5.4 covers the Restricted Data Token, and
- * until it lands this set matches exactly what Orders v0 already returns to us
- * today — it widens nothing.
+ * AFN/MFN answer. `RECIPIENT` and `BUYER` are left out while
+ * `AMAZON_BUYER_PII_ALLOWED` is false (above).
  */
-export const ORDERS_2026_INCLUDED_DATA = [
-  'PROCEEDS',
-  'FULFILLMENT',
-  'RECIPIENT',
-  'BUYER',
-] as const
+export const ORDERS_2026_INCLUDED_DATA: readonly string[] = AMAZON_BUYER_PII_ALLOWED
+  ? ['PROCEEDS', 'FULFILLMENT', 'RECIPIENT', 'BUYER']
+  : ['PROCEEDS', 'FULFILLMENT']
 
 /** Is the 2026-01-01 Orders path on? Off unless explicitly enabled. */
 export function amazonOrders2026Enabled(): boolean {
@@ -127,6 +137,7 @@ export interface Order2026 {
       addressLine2?: string
       addressLine3?: string
       city?: string
+      districtOrCounty?: string
       stateOrRegion?: string
       postalCode?: string
       countryCode?: string
@@ -323,25 +334,18 @@ export function toV0Order(order: Order2026): AmazonOrderRaw {
     raw.ShipmentServiceLevelCategory = order.fulfillment.fulfillmentServiceLevel
   }
 
-  if (order.buyer) {
-    const buyer: NonNullable<AmazonOrderRaw['BuyerInfo']> = {}
-    if (order.buyer.buyerEmail !== undefined) buyer.BuyerEmail = order.buyer.buyerEmail
-    if (order.buyer.buyerName !== undefined) buyer.BuyerName = order.buyer.buyerName
-    if (Object.keys(buyer).length > 0) raw.BuyerInfo = buyer
-  }
-
+  // Buyer personal data is never kept, even if Amazon sends it: no buyer at
+  // all, and from the address only the keys Orders v0 gives without a
+  // Restricted Data Token (what shipping cost and tax read). Name, company,
+  // street lines and phone are dropped here. See AMAZON_BUYER_PII_ALLOWED.
   if (address) {
-    raw.ShippingAddress = {
-      Name: address.name,
-      AddressLine1: address.addressLine1,
-      AddressLine2: address.addressLine2,
-      AddressLine3: address.addressLine3,
-      City: address.city,
-      StateOrRegion: address.stateOrRegion,
-      PostalCode: address.postalCode,
-      CountryCode: address.countryCode,
-      Phone: address.phone,
-    }
+    const shipTo: NonNullable<AmazonOrderRaw['ShippingAddress']> = {}
+    if (address.city !== undefined) shipTo.City = address.city
+    if (address.districtOrCounty !== undefined) shipTo.County = address.districtOrCounty
+    if (address.stateOrRegion !== undefined) shipTo.StateOrRegion = address.stateOrRegion
+    if (address.postalCode !== undefined) shipTo.PostalCode = address.postalCode
+    if (address.countryCode !== undefined) shipTo.CountryCode = address.countryCode
+    if (Object.keys(shipTo).length > 0) raw.ShippingAddress = shipTo
   }
 
   if (order.fulfillment?.shipByWindow?.earliestDateTime !== undefined) {

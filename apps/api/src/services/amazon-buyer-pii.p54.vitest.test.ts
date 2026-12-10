@@ -124,3 +124,90 @@ describe('the readers that would receive it (P5.4)', () => {
     expect(orders).toMatch(/Restricted Data Token/)
   })
 })
+
+/**
+ * Orders v2026-01-01 needs no Restricted Data Token: once Amazon grants the
+ * Direct-to-Consumer Shipping role, asking for `includedData=RECIPIENT` / `BUYER`
+ * is enough to receive name, street, phone and e-mail. So the RDT census above no
+ * longer covers the risk alone. This holds the same decision for the v2026 path:
+ * the sections are named in ONE file, behind a code constant that is false.
+ * docs/fulfillment-redesign/outbound/amazon-address/plan.md (PR 0).
+ */
+describe('Orders v2026-01-01 buyer personal data (amazon-address PR 0)', () => {
+  const files = walk(SRC).filter((f) => !f.endsWith('.test.ts'))
+  const ORDERS_2026 = join('services', 'marketplaces', 'amazon-orders-2026.ts')
+  const PATTERNS: Array<{ name: string; re: RegExp; allowed: Record<string, string> }> = [
+    {
+      name: 'RECIPIENT',
+      re: /['"`]RECIPIENT['"`]/,
+      allowed: { [ORDERS_2026]: 'the one includedData list, behind AMAZON_BUYER_PII_ALLOWED' },
+    },
+    {
+      name: 'BUYER',
+      re: /['"`]BUYER['"`]/,
+      allowed: {
+        [ORDERS_2026]: 'the one includedData list, behind AMAZON_BUYER_PII_ALLOWED',
+        [join('services', 'reviews', 'adapters', 'ebay-feedback-rest.adapter.ts')]: "eBay's feedback role, not Amazon",
+      },
+    },
+    {
+      name: 'deliveryAddress',
+      re: /\bdeliveryAddress\b/,
+      allowed: {
+        [ORDERS_2026]: 'the wire type, and the mapper that keeps only the non-personal keys',
+        [join('services', 'gateway', 'redact.ts')]: 'the call-ledger redaction list (it removes the key)',
+      },
+    },
+    { name: 'buyerInfo', re: /\bbuyerInfo\b/, allowed: {} },
+  ]
+
+  for (const { name, re, allowed } of PATTERNS) {
+    it(`${name} appears only where it is allowed`, () => {
+      const hits: string[] = []
+      for (const file of files) {
+        const rel = file.slice(SRC.length + 1)
+        if (rel in allowed) continue
+        for (const line of codeLines(readFileSync(file, 'utf8'))) {
+          if (re.test(line)) hits.push(`src/${rel}: ${line.trim().slice(0, 120)}`)
+        }
+      }
+      expect(
+        hits,
+        `${name} asks Amazon for (or reads) buyer personal data outside the allowed file. The ship-to is ` +
+          'fetched at label time and stored encrypted — see docs/fulfillment-redesign/outbound/amazon-address/plan.md:\n' +
+          hits.join('\n'),
+      ).toEqual([])
+    })
+  }
+
+  const source = readFileSync(join(SRC, ORDERS_2026), 'utf8')
+
+  it('AMAZON_BUYER_PII_ALLOWED is the literal false, in code (no env var can lift it)', async () => {
+    expect(codeLines(source).filter((l) => /AMAZON_BUYER_PII_ALLOWED\s*=/.test(l))).toEqual([
+      'export const AMAZON_BUYER_PII_ALLOWED = false',
+    ])
+    const mod = await import('./marketplaces/amazon-orders-2026.js')
+    expect(mod.AMAZON_BUYER_PII_ALLOWED).toBe(false)
+    expect(mod.ORDERS_2026_INCLUDED_DATA).not.toContain('RECIPIENT')
+    expect(mod.ORDERS_2026_INCLUDED_DATA).not.toContain('BUYER')
+    // Positive control: the list is still the one the sync sends, not emptied.
+    expect(mod.ORDERS_2026_INCLUDED_DATA).toEqual(['PROCEEDS', 'FULFILLMENT'])
+  })
+
+  it('inside the allowed file, RECIPIENT and BUYER sit on the one line guarded by the constant', () => {
+    const named = codeLines(source).filter((l) => /['"`](RECIPIENT|BUYER)['"`]/.test(l))
+    expect(named).toHaveLength(1)
+    const lines = source.split('\n')
+    const at = lines.findIndex((l) => l === named[0])
+    expect(lines[at - 1]).toMatch(/ORDERS_2026_INCLUDED_DATA[^=]*=\s*AMAZON_BUYER_PII_ALLOWED$/)
+  })
+
+  it('the mapper keeps no buyer, name, street or phone', () => {
+    // toV0Order is the only door from a v2026 answer into the stored v0 shape.
+    const mapper = source.slice(source.indexOf('export function toV0Order('), source.indexOf('export function rememberOrderItems('))
+    expect(mapper.length).toBeGreaterThan(0)
+    for (const key of ['BuyerInfo', 'BuyerEmail', 'BuyerName', 'Name:', 'AddressLine', 'Phone', '.name', '.phone', 'addressLine']) {
+      expect(codeLines(mapper).filter((l) => l.includes(key)), key).toEqual([])
+    }
+  })
+})

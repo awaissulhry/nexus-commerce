@@ -107,6 +107,7 @@ export interface AmazonOrderRaw {
     AddressLine2?: string
     AddressLine3?: string
     City?: string
+    County?: string
     StateOrRegion?: string
     PostalCode?: string
     CountryCode?: string
