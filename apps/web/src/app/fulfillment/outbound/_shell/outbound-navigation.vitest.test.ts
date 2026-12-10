@@ -73,6 +73,14 @@ describe('outbound navigation — the panel', () => {
     expect(rows(`${W}${O}`, outboundOnly).map(i => i.label)).toEqual(['Ship queue', 'Shipments', 'Analytics'])
   })
 
+  it("shows a row's count only above 0, in the row's tone", () => {
+    const groups = nav.buildOutboundNavigation(`${W}${O}`, undefined, { shipQueue: 12, labelToBuy: 0 })
+    const byLabel = Object.fromEntries(groups.flatMap(g => g.items).map(i => [i.label, [i.badge, i.badgeTone]]))
+    expect(byLabel['Ship queue']).toEqual([12, 'blue'])
+    expect(byLabel.Shipments).toEqual([undefined, undefined])
+    expect(byLabel.Analytics).toEqual([undefined, undefined])
+  })
+
   it('needs the Fulfillment page permission for every row', () => {
     const allButPage = (p: string) => p !== 'pages.fulfillment'
     expect(nav.buildOutboundNavigation(`${W}${O}`, allButPage)).toEqual([])

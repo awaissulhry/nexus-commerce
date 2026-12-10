@@ -35,6 +35,7 @@ import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { getBackendUrl } from '@/lib/backend-url'
+import { withOrder } from './_lib/orderParam'
 
 type Shipment = {
   id: string
@@ -100,11 +101,8 @@ export default function ShipmentsClient() {
   const { t } = useTranslations()
   const router = useRouter()
   const params = useSearchParams()
-  const openDrawer = (orderId: string) => {
-    const next = new URLSearchParams(params.toString())
-    next.set('drawer', orderId)
-    router.replace(`?${next.toString()}`, { scroll: false })
-  }
+  // A row opens its order in the shell's popup (`?order=`, OrderModalHost).
+  const openOrder = (orderId: string) => router.replace(`?${withOrder(params.toString(), orderId)}`, { scroll: false })
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
   // O.63: honor ?search= so Cmd+K (and any other deep-link) can land
   // on the shipments tab pre-filtered. Initialized from the URL once;
@@ -768,7 +766,7 @@ export default function ShipmentsClient() {
                   <tr
                     key={s.id}
                     className={`border-b border-subtle dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 ${s.orderId ? 'cursor-pointer' : ''}`}
-                    onClick={() => s.orderId && openDrawer(s.orderId)}
+                    onClick={() => s.orderId && openOrder(s.orderId)}
                   >
                     <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                       <input
@@ -782,7 +780,7 @@ export default function ShipmentsClient() {
                         <button
                           type="button"
                           className="text-base font-mono text-blue-600 dark:text-blue-400 hover:underline"
-                          onClick={(e) => { e.stopPropagation(); openDrawer(s.orderId!) }}
+                          onClick={(e) => { e.stopPropagation(); openOrder(s.orderId!) }}
                         >
                           {s.orderId.slice(0, 12)}…
                         </button>

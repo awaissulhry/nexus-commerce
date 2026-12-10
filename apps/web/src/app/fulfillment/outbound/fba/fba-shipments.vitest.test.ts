@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanView } from '@nexus/shared/fba-send'
 
 import { buildAppNav } from '@/app/_shared/app-nav'
+import { OUTBOUND_NAV } from '../_shell/outbound-nav'
 import { defaultView, pageQuery, productChoices, productSearchUrl, shipmentRow, tabLabel, viewOf } from './fbaShipments'
 
 /**
@@ -90,10 +91,12 @@ describe('Add SKUs: the catalogue search', () => {
 })
 
 describe('the page is reachable and keeps the design-system rules', () => {
-  it('the menu: Fulfillment › Outbound › FBA shipments', () => {
+  it('the menu: Fulfillment › Outbound › Amazon ships › FBA shipments (the area menu; the app rail holds no Outbound children)', () => {
     const nav = buildAppNav({} as never, { amazon: true, ebay: true })
-    const outbound = nav.find((i) => i.href === '/fulfillment/outbound') as { children?: Array<{ href: string; label: string }> } | undefined
-    expect(outbound?.children?.some((c) => c.href === '/fulfillment/outbound/fba' && c.label === 'FBA shipments')).toBe(true)
+    const outbound = nav.find((i) => i.href === '/fulfillment/outbound') as { children?: unknown[] } | undefined
+    expect(outbound?.children ?? []).toEqual([])
+    const amazon = OUTBOUND_NAV.find((g) => g.id === 'amazon')
+    expect(amazon?.items.some((i) => i.href === '/fulfillment/outbound/fba' && i.label === 'FBA shipments')).toBe(true)
   })
 
   it('no raw controls and no Tailwind in the page\'s files', () => {

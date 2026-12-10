@@ -354,6 +354,10 @@
 .nds-tag.danger { color: var(--nds-danger-text); background: var(--nds-danger-soft); }
 /* `truncate`: one line inside its container; the full text rides in `title`. */
 .nds-tag.is-truncated { max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+/* A Tag that carries an explanation (Outbound v2 OrderTags: Prime / Business / Gift): the focusable host a keyboard
+   reaches, so its tip opens on focus as on hover; the ring is the DS focus ring around the pill. */
+.nds-tag-tip { display: inline-flex; border-radius: var(--nds-radius-pill); }
+.nds-tag-tip:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; }
 
 /* ── TagInput (tag-based free entry + suggestion menu) ───────────── */
 .nds-taginput { position: relative; }

@@ -11,6 +11,11 @@
  *   carrierBanner(carrier, amazon)  which carrier onboarding banner shows above the grid, if any
  */
 import type { ShipQueueParams, ShipQueueTab, Urgency } from '../_lib/outboundParams'
+import { URGENCY_DEFS, dateTimeWords, urgencyOfRow } from '../_lib/statusWords'
+
+// Moved to `_lib/` (Outbound v2 ui-kit); re-exported so existing imports keep working.
+export { CHANNEL_LABEL, channelWords } from '../_lib/outboundWords'
+export { URGENCY_DEFS, dateTimeWords, shipByWords, stockWords, urgencyOfRow, type UrgencyDef, type UrgencyTone } from '../_lib/statusWords'
 
 /** One order of the queue, as T5 answers it (`shipQueueTab` in apps/api shipment-read.service.ts). */
 export interface QueueOrder {
@@ -101,26 +106,8 @@ export function tabCount(answer: QueueAnswer | null, tab: ShipQueueTab): number 
 
 // ── Urgency ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type UrgencyTone = 'danger' | 'warning' | 'info' | 'neutral'
-
-export interface UrgencyDef { id: Urgency; label: string; api: string; countKey: keyof Omit<QueueCounts, 'byChannel' | 'tabs'>; tone: UrgencyTone }
-
-export const URGENCY_DEFS: readonly UrgencyDef[] = [
-  { id: 'overdue', label: 'Overdue', api: 'OVERDUE', countKey: 'overdue', tone: 'danger' },
-  { id: 'today', label: 'Due today', api: 'TODAY', countKey: 'today', tone: 'warning' },
-  { id: 'tomorrow', label: 'Due tomorrow', api: 'TOMORROW', countKey: 'tomorrow', tone: 'info' },
-  { id: 'this-week', label: 'This week', api: 'THIS_WEEK', countKey: 'thisWeek', tone: 'neutral' },
-  { id: 'later', label: 'Later', api: 'LATER', countKey: 'later', tone: 'neutral' },
-  { id: 'unknown', label: 'No ship-by date', api: 'UNKNOWN', countKey: 'unknown', tone: 'neutral' },
-]
-
 export function urgencyApiToken(u: Urgency): string {
   return URGENCY_DEFS.find((d) => d.id === u)?.api ?? 'UNKNOWN'
-}
-
-/** The API's urgency of a row (`THIS_WEEK`) → its definition; an unknown value is "No ship-by date". */
-export function urgencyOfRow(api: string): UrgencyDef {
-  return URGENCY_DEFS.find((d) => d.api === api) ?? URGENCY_DEFS[URGENCY_DEFS.length - 1]
 }
 
 export function urgencyCount(answer: QueueAnswer | null, u: Urgency): number | null {
@@ -138,15 +125,6 @@ export function toggleUrgency(state: ShipQueueParams, u: Urgency): ShipQueuePara
 
 // ── Words for a row ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const CHANNEL_LABEL: Record<string, string> = {
-  AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', WOOCOMMERCE: 'WooCommerce', ETSY: 'Etsy', MANUAL: 'Manual',
-}
-
-export function channelWords(channel: string, market?: string | null): string {
-  const name = CHANNEL_LABEL[channel] ?? channel
-  return market ? `${name} ${market}` : name
-}
-
 /** The ship-to country code of an order (Amazon, eBay and Shopify spell it differently), or ''. */
 export function countryOf(address: Record<string, unknown> | null | undefined): string {
   if (!address) return ''
@@ -162,33 +140,6 @@ export function shipToCountryOfRow(o: Pick<QueueOrder, 'shipToCountry' | 'shippi
   return o.shipToCountry || countryOf(o.shippingAddress)
 }
 
-/** "in 5h", "2d late", "now"; past two weeks the date. */
-export function shipByWords(iso: string | null, now: number): string {
-  if (!iso) return 'No date'
-  const t = new Date(iso).getTime()
-  if (Number.isNaN(t)) return 'No date'
-  const hours = (t - now) / 3_600_000
-  if (Math.abs(hours) < 1) return 'now'
-  if (hours < 0) return -hours < 24 ? `${Math.round(-hours)}h late` : `${Math.round(-hours / 24)}d late`
-  if (hours < 24) return `in ${Math.round(hours)}h`
-  if (hours < 24 * 14) return `in ${Math.round(hours / 24)}d`
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
-
-/** The stock chip: Ready, or Short n (n = the units missing; a line with no product link counts its units). */
-export function stockWords(row: Pick<QueueOrder, 'stockState' | 'shortUnits' | 'shortLines'>): { tone: 'success' | 'warning'; label: string; detail: string } {
-  if (row.stockState === 'READY') return { tone: 'success', label: 'Ready', detail: 'Stock covers every line' }
-  const unlinked = row.shortLines.filter((l) => l.reason === 'UNLINKED').length
-  const units = row.shortUnits || row.shortLines.reduce((n, l) => n + Math.max(0, l.need - l.have), 0)
-  const parts = row.shortLines.slice(0, 3).map((l) => (l.reason === 'UNLINKED' ? `${l.sku}: no product linked` : `${l.sku}: need ${l.need}, have ${l.have}`))
-  if (row.shortLines.length > 3) parts.push(`+${row.shortLines.length - 3} more`)
-  return {
-    tone: 'warning',
-    label: units > 0 ? `Short ${units}` : unlinked > 0 ? 'Not linked' : 'Short',
-    detail: parts.join(' · ') || 'Stock does not cover every line',
-  }
-}
-
 export function moneyWords(value: number, currency: string | null): string {
   const c = currency || 'EUR'
   try {
@@ -201,12 +152,6 @@ export function moneyWords(value: number, currency: string | null): string {
 export function itemsWords(row: Pick<QueueOrder, 'itemCount' | 'totalQuantity'>): string {
   const lines = `${row.itemCount} ${row.itemCount === 1 ? 'line' : 'lines'}`
   return `${lines} · ${row.totalQuantity} ${row.totalQuantity === 1 ? 'unit' : 'units'}`
-}
-
-export function dateTimeWords(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`
 }
 
 // ── Verbs per tab ────────────────────────────────────────────────────────────────────────────────────────────────────
