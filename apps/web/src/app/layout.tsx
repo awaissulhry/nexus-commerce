@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Space_Grotesk, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
 /**
@@ -32,12 +32,17 @@ import "@/design-system/styles/a11y.css";
 // P0 — Inter (variable) as the app body font, exposed as --font-sans.
 // `display: swap` keeps text visible during load; Inter is metrically
 // close to the old system stack so there's no layout shift.
-/* DS fonts (Owner, 2026-09-26: "Arial … must never happen again") — `adjustFontFallback: false` drops next/font's
-   metric fallback face, which is local("Arial"): with it, every glyph the loaded subsets lack (→ ≤ ≥ ✓ ↕ …) and all text
-   before the font arrived was drawn in Arial. The fallback is now the system UI font. `scripts/check-font-families.mjs`
-   holds this. */
-const inter = Inter({
-  subsets: ["latin", "latin-ext"],
+/* The three fonts are files in ./fonts (built from Google Fonts' own files, latin + latin-ext; see fonts/README.md), so
+   `next build` fetches nothing: a Google Fonts fetch that failed used to fail the web image. `weight` is each variable
+   file's range — without it the browser treats the face as 400 only and fakes bold.
+   DS fonts (Owner, 2026-09-26: "Arial … must never happen again") — `adjustFontFallback: false` drops next/font's
+   metric fallback face, which is local("Arial") (for next/font/local it is "Arial" by default): with it, every glyph the
+   files lack (→ ≤ ≥ ✓ ↕ …) and all text before the font arrived was drawn in Arial. The fallback is now the system UI
+   font. `scripts/check-font-families.mjs` holds this. */
+const inter = localFont({
+  src: "./fonts/inter-latin-ext.woff2",
+  weight: "100 900",
+  style: "normal",
   variable: "--font-sans",
   display: "swap",
   adjustFontFallback: false,
@@ -50,19 +55,21 @@ const inter = Inter({
 // Exposed as --font-display / --font-mono (tailwind fontFamily.display
 // / .mono). Loaded globally but only applied via the display/mono
 // utility classes, so body text stays Inter.
-const display = Space_Grotesk({
-  subsets: ["latin"],
+const display = localFont({
+  src: "./fonts/space-grotesk-latin-ext.woff2",
+  weight: "300 700",
+  style: "normal",
   variable: "--font-display",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
   adjustFontFallback: false,
   fallback: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
 });
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
+const mono = localFont({
+  src: "./fonts/jetbrains-mono-latin-ext.woff2",
+  weight: "100 800",
+  style: "normal",
   variable: "--font-mono",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
   adjustFontFallback: false,
   fallback: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
 });

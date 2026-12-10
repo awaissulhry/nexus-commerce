@@ -1,4 +1,3 @@
-import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * W4.2 — AutomationRule evaluator service.
  *
@@ -45,6 +44,7 @@ import { logger } from '../utils/logger.js'
 import { notCapRefusal } from './automation-cap-predicate.js'
 import { recordAutomationRefusal, refusalRecordedToday, type RefusalReason } from './automation-refusals.service.js'
 import type { LeverHolder } from './advertising/brain/engine-skips.js'
+import { poSupplierForProducts } from './replenishment/rule-context-facts.service.js'
 
 // ─── Conditions DSL ───────────────────────────────────────────────
 
@@ -296,8 +296,12 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
    *
    * Defense-in-depth (rule-level caps already validated by the
    * engine before this handler runs):
-   *   - Refuses if rec already ACTED (idempotent)
-   *   - Refuses if no preferredSupplierId
+   *   - Accepts an ACTIVE rec, or a rec an automation rule marked ACTED
+   *     (auto_approve_recommendation) that has no PO yet; refuses a rec a
+   *     person acted on, and a rec that already has a PO (idempotent:
+   *     resultingPoId is set in the same transaction)
+   *   - Refuses if no preferredSupplierId (poSupplierForProducts, the same
+   *     supplier the rule context's supplier.* fields describe)
    *   - Refuses if isManufactured (work-order path, not PO)
    *   - Reports estimatedValueCentsEur so the engine's
    *     maxValueCentsEur cap can intercept on the next iteration
@@ -321,6 +325,8 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
         productId: true,
         sku: true,
         status: true,
+        actedByUserId: true,
+        resultingPoId: true,
         reorderQuantity: true,
         unitCostCents: true,
         landedCostPerUnitCents: true,
@@ -329,18 +335,30 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
     if (!rec) {
       return { type: action.type, ok: false, error: 'Recommendation not found' }
     }
-    if (rec.status !== 'ACTIVE') {
+    // Auto-approve (template 1) marks the rec ACTED before this rule (template 2) runs
+    // on the same trigger; such a rec is still waiting for its PO.
+    const approvedByRule =
+      rec.status === 'ACTED' && (rec.actedByUserId ?? '').startsWith('automation:') && rec.resultingPoId == null
+    if (rec.status !== 'ACTIVE' && !approvedByRule) {
       return {
         type: action.type,
         ok: false,
-        error: `Recommendation status=${rec.status} (need ACTIVE)`,
+        error: rec.resultingPoId
+          ? `Recommendation already has PO ${rec.resultingPoId}`
+          : `Recommendation status=${rec.status} (need ACTIVE, or ACTED by an automation rule without a PO)`,
+      }
+    }
+    if (approvedByRule) {
+      // Recs acted on by this handler before resultingPoId was set have a PO whose notes name them.
+      const earlier = await prisma.purchaseOrder.count({
+        where: { createdBy: { startsWith: 'automation:' }, notes: { contains: `from recommendation ${recId}` }, deletedAt: null },
+      })
+      if (earlier > 0) {
+        return { type: action.type, ok: false, error: 'An automation rule already drafted a PO for this recommendation' }
       }
     }
 
-    const rule = await prisma.replenishmentRule.findUnique({
-      where: { workspace_productId: workspaceKey({ productId: rec.productId }) },
-      select: { preferredSupplierId: true, isManufactured: true },
-    })
+    const rule = (await poSupplierForProducts([rec.productId])).get(rec.productId)
     if (rule?.isManufactured) {
       return {
         type: action.type,
@@ -348,7 +366,7 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
         error: 'Manufactured product — use work-order path',
       }
     }
-    const supplierId = rule?.preferredSupplierId ?? null
+    const supplierId = rule?.supplierId ?? null
     if (!supplierId) {
       return {
         type: action.type,
@@ -379,20 +397,11 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
       }
     }
 
-    // Atomic: rec→ACTED + new PO + line item in one transaction so
-    // we never end up with an ACTED rec without a PO (or vice versa).
+    // Atomic: new PO + line item + rec→ACTED with resultingPoId in one
+    // transaction, so we never end up with an ACTED rec without a PO (or
+    // vice versa). The claim's WHERE re-checks the state: a concurrent run
+    // that claimed first leaves count 0 here and this PO rolls back.
     const result = await prisma.$transaction(async (tx) => {
-      const updated = await tx.replenishmentRecommendation.updateMany({
-        where: { id: recId, status: 'ACTIVE' },
-        data: {
-          status: 'ACTED',
-          actedAt: new Date(),
-          actedByUserId: `automation:${meta.ruleId}`,
-        },
-      })
-      if (updated.count === 0) {
-        throw new Error('Recommendation transitioned out of ACTIVE during action')
-      }
       const po = await tx.purchaseOrder.create({
         data: {
           poNumber: `AUTO-RULE-${Date.now()}-${recId.slice(-6)}`,
@@ -415,6 +424,23 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
         },
         select: { id: true, poNumber: true },
       })
+      const claimed = rec.status === 'ACTIVE'
+        ? await tx.replenishmentRecommendation.updateMany({
+            where: { id: recId, status: 'ACTIVE' },
+            data: {
+              status: 'ACTED',
+              actedAt: new Date(),
+              actedByUserId: `automation:${meta.ruleId}`,
+              resultingPoId: po.id,
+            },
+          })
+        : await tx.replenishmentRecommendation.updateMany({
+            where: { id: recId, status: 'ACTED', actedByUserId: { startsWith: 'automation:' }, resultingPoId: null },
+            data: { resultingPoId: po.id },
+          })
+      if (claimed.count === 0) {
+        throw new Error('Recommendation changed during action (acted on, or already has a PO)')
+      }
       return po
     })
 

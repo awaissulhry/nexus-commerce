@@ -15,7 +15,7 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
-import { enqueueTrackingUpload, trackingUploadMode, TRACKING_UPLOAD_CHANNELS, type TrackingUploadOutcome } from './tracking-upload.service.js'
+import { ACTIVE_TRACKING_STATUSES, enqueueTrackingUpload, isOneActiveTrackingViolation, trackingUploadMode, TRACKING_UPLOAD_CHANNELS, type TrackingUploadOutcome } from './tracking-upload.service.js'
 
 export const TRACKING_UPLOAD_STATUSES = ['PENDING', 'IN_FLIGHT', 'FAILED', 'DEAD_LETTER', 'SUCCESS'] as const
 type UploadStatus = (typeof TRACKING_UPLOAD_STATUSES)[number]
@@ -232,6 +232,10 @@ export function idsFrom(body: unknown, field: 'ids' | 'shipmentIds'): string[] {
  * attempts counted again from 0 (a full backoff cycle from 5 minutes, as a new row; the old count is kept in the audit).
  * The last error stays on the row until the next attempt replaces it. Every other status is skipped with its reason.
  * The write is conditional per row, so a row the job claimed in between is skipped, never changed under it.
+ * T10b: at most one active row (PENDING, IN_FLIGHT, FAILED) per shipment and channel. A FAILED row is already the
+ * active one; a DEAD_LETTER row is refused with ALREADY_QUEUED when another active row exists for its shipment and
+ * channel (checked first, and held by the partial unique index if one is created in between). Each row is its own
+ * transaction (the move and its audit row together), so one refusal never undoes another row's retry.
  */
 export async function retryTrackingUploads(ids: string[], actor: string) {
   const rows = await prisma.trackingMessageLog.findMany({
@@ -248,31 +252,44 @@ export async function retryTrackingUploads(ids: string[], actor: string) {
     else eligible.push(row)
   }
   const now = new Date()
-  const requeued = await prisma.$transaction(async (tx) => {
-    const done: typeof eligible = []
-    for (const row of eligible) {
-      const res = await tx.trackingMessageLog.updateMany({
-        where: { id: row.id, status: { in: [...RETRYABLE_STATUSES] } },
-        data: { status: 'PENDING', nextAttemptAt: now, attemptCount: 0 },
+  let requeued = 0
+  for (const row of eligible) {
+    let reason: string | null
+    try {
+      reason = await prisma.$transaction(async (tx) => {
+        if (row.status === 'DEAD_LETTER') {
+          const sibling = await tx.trackingMessageLog.findFirst({
+            where: { shipmentId: row.shipmentId, channel: row.channel, status: { in: [...ACTIVE_TRACKING_STATUSES] }, id: { not: row.id } },
+            select: { id: true },
+          })
+          if (sibling) return 'ALREADY_QUEUED'
+        }
+        const res = await tx.trackingMessageLog.updateMany({
+          where: { id: row.id, status: { in: [...RETRYABLE_STATUSES] } },
+          data: { status: 'PENDING', nextAttemptAt: now, attemptCount: 0 },
+        })
+        if (res.count !== 1) return 'CHANGED_MEANWHILE'
+        await tx.auditLog.create({
+          data: {
+            userId: actor,
+            entityType: 'TrackingMessageLog',
+            entityId: row.id,
+            action: 'tracking-upload-retry',
+            before: { status: row.status, attemptCount: row.attemptCount, nextAttemptAt: row.nextAttemptAt?.toISOString() ?? null },
+            after: { status: 'PENDING', attemptCount: 0, nextAttemptAt: now.toISOString() },
+            metadata: { shipmentId: row.shipmentId, channel: row.channel, lastErrorCode: row.lastErrorCode, source: 'outbound-tracking' },
+          },
+        })
+        return null
       })
-      if (res.count === 1) done.push(row)
-      else skipped.push({ id: row.id, reason: 'CHANGED_MEANWHILE' })
+    } catch (error) {
+      // Another active row for the shipment and channel appeared between the check and the move.
+      if (!isOneActiveTrackingViolation(error)) throw error
+      reason = 'ALREADY_QUEUED'
     }
-    if (done.length) {
-      await tx.auditLog.createMany({
-        data: done.map((r) => ({
-          userId: actor,
-          entityType: 'TrackingMessageLog',
-          entityId: r.id,
-          action: 'tracking-upload-retry',
-          before: { status: r.status, attemptCount: r.attemptCount, nextAttemptAt: r.nextAttemptAt?.toISOString() ?? null },
-          after: { status: 'PENDING', attemptCount: 0, nextAttemptAt: now.toISOString() },
-          metadata: { shipmentId: r.shipmentId, channel: r.channel, lastErrorCode: r.lastErrorCode, source: 'outbound-tracking' },
-        })),
-      })
-    }
-    return done.length
-  })
+    if (reason) skipped.push({ id: row.id, reason })
+    else requeued += 1
+  }
   return { requeued, skipped }
 }
 

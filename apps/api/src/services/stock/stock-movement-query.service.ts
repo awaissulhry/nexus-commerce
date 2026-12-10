@@ -15,9 +15,13 @@
  * them without another call; `nextCursor` is null on the last page. Reads only.
  * Each row also carries `lot` ({ id, lotNumber, expiresAt }: the movement's own lot, or for a receive the lot it
  * created) and `bin` ({ id, code }), each null when there is none.
+ * The first page (no cursor) also carries `total`: every row the filters match. `count` stays the page length.
+ * `exportStockMovements` writes the same filtered rows as CSV (GET /api/stock/movements/export.csv).
  */
 import { StockMovementReason, type Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { spreadsheetSafe } from '../pim/listing-readiness-export.service.js'
+import { buildCsv } from '../stock-import-export.js'
 import { dayBounds, pageSize, StockQueryError } from './stock-as-of.service.js'
 
 const REASONS = new Set<string>(Object.values(StockMovementReason))
@@ -28,17 +32,21 @@ const LOT_SELECT = { id: true, lotNumber: true, expiresAt: true } as const
 
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined)
 
-function decodeCursor(value: string): { at: Date; id: string } {
+/** A `createdAt|id` keyset cursor (base64url); also the holds list's (stock-read.service.ts listStockReservations). */
+export function decodeCursor(value: string): { at: Date; id: string } {
   const raw = Buffer.from(value, 'base64url').toString('utf8')
   const cut = raw.indexOf('|')
   const at = new Date(raw.slice(0, cut))
   if (cut < 1 || Number.isNaN(at.getTime())) throw new StockQueryError('cursor is not valid')
   return { at, id: raw.slice(cut + 1) }
 }
-const encodeCursor = (at: Date, id: string) => Buffer.from(`${at.toISOString()}|${id}`, 'utf8').toString('base64url')
+export const encodeCursor = (at: Date, id: string) => Buffer.from(`${at.toISOString()}|${id}`, 'utf8').toString('base64url')
 
-export async function listStockMovementsPage(query: Record<string, unknown>) {
-  const limit = pageSize(query.limit, 100, 500)
+/**
+ * The list's filters as one where (no cursor): productId, variationId, warehouseId, locationId, reason[s], from/to, q.
+ * `null` when the text search matches no product, so nothing can match. Throws StockQueryError on a bad filter.
+ */
+export async function movementWhere(query: Record<string, unknown>): Promise<Prisma.StockMovementWhereInput[] | null> {
   const and: Prisma.StockMovementWhereInput[] = []
 
   const productId = text(query.productId)
@@ -68,20 +76,52 @@ export async function listStockMovementsPage(query: Record<string, unknown>) {
       select: { id: true },
       take: SEARCH_CAP,
     })
-    if (matched.length === 0) return { movements: [], count: 0, nextCursor: null }
+    if (matched.length === 0) return null
     and.push({ productId: { in: matched.map((p: { id: string }) => p.id) } })
   }
+  return and
+}
 
+/** Newest first, then by id: the keyset the cursor walks. */
+const MOVEMENT_ORDER: Prisma.StockMovementOrderByWithRelationInput[] = [{ createdAt: 'desc' }, { id: 'desc' }]
+/** Rows after (older than) a cursor position. */
+const after = (at: Date, id: string): Prisma.StockMovementWhereInput => ({ OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: id } }] })
+const whereOf = (and: Prisma.StockMovementWhereInput[]): Prisma.StockMovementWhereInput => (and.length ? { AND: and } : {})
+
+export async function listStockMovementsPage(query: Record<string, unknown>) {
+  const limit = pageSize(query.limit, 100, 500)
   const cursor = text(query.cursor)
+  const filters = await movementWhere(query)
+  // `total` (every row the filters match) only on the first page; `count` stays the page length.
+  if (filters === null) return { movements: [], count: 0, ...(cursor ? {} : { total: 0 }), nextCursor: null }
+
+  const and = [...filters]
   if (cursor) {
     const c = decodeCursor(cursor)
-    and.push({ OR: [{ createdAt: { lt: c.at } }, { createdAt: c.at, id: { lt: c.id } }] })
+    and.push(after(c.at, c.id))
   }
 
+  const [rows, total] = await Promise.all([
+    readMovementRows(whereOf(and), limit + 1),
+    cursor ? Promise.resolve(undefined) : prisma.stockMovement.count({ where: whereOf(filters) }),
+  ])
+  const more = rows.length > limit
+  const movements = rows.slice(0, limit)
+  const last = movements[movements.length - 1]
+  return {
+    movements,
+    count: movements.length,
+    ...(total === undefined ? {} : { total }),
+    nextCursor: more && last ? encodeCursor(last.createdAt, last.id) : null,
+  }
+}
+
+/** Up to `take` movements in the list's order, each with its product, location, lot (own or created) and bin. */
+async function readMovementRows(where: Prisma.StockMovementWhereInput, take: number): Promise<any[]> {
   const rows = await prisma.stockMovement.findMany({
-    where: and.length ? { AND: and } : {},
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    take: limit + 1,
+    where,
+    orderBy: MOVEMENT_ORDER,
+    take,
     include: {
       location: { select: { id: true, code: true, name: true, type: true } },
       lot: { select: LOT_SELECT },
@@ -90,19 +130,74 @@ export async function listStockMovementsPage(query: Record<string, unknown>) {
       lotsOriginated: { select: LOT_SELECT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 1 },
     },
   })
-  const more = rows.length > limit
-  const page = rows.slice(0, limit)
-  const ids = [...new Set(page.map((m: { productId: string }) => m.productId))]
+  const ids = [...new Set(rows.map((m: { productId: string }) => m.productId))]
   const products = ids.length
     ? await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, sku: true, name: true } })
     : []
   const productById = new Map(products.map((p: { id: string; sku: string; name: string }) => [p.id, p]))
-  const movements = page.map(({ lotsOriginated, ...m }: any) => ({
+  return rows.map(({ lotsOriginated, ...m }: any) => ({
     ...m,
     lot: m.lot ?? lotsOriginated?.[0] ?? null,
     bin: m.bin ?? null,
     product: productById.get(m.productId) ?? null,
   }))
-  const last = page[page.length - 1]
-  return { movements, count: movements.length, nextCursor: more && last ? encodeCursor(last.createdAt, last.id) : null }
+}
+
+/* ── CSV export (GET /api/stock/movements/export.csv) ─────────────────────────────────────── */
+
+/** The most movements one export may hold; above it the request is refused with the count. */
+export const MOVEMENTS_EXPORT_MAX_ROWS = 50_000
+/** Rows read per round (the list's largest page). */
+const EXPORT_CHUNK = 500
+
+const EXPORT_HEADERS = [
+  'Date', 'SKU', 'Product', 'Location', 'Reason', 'Change', 'Before', 'After', 'Lot', 'Lot expiry', 'Bin',
+  'Reference type', 'Reference id', 'Order', 'Shipment', 'Return', 'Actor', 'Notes',
+]
+
+/** Too many movements: refused (400) before any row is read, with the count. */
+export class MovementsExportTooLarge extends StockQueryError {
+  constructor(readonly count: number, max: number) {
+    super(`${count.toLocaleString('en')} movements match; at most ${max.toLocaleString('en')} can be exported at once. Narrow the filters first.`)
+  }
+}
+
+const iso = (d: Date | string | null | undefined) => (d == null ? '' : new Date(d).toISOString())
+
+/**
+ * Every movement the list's filters match (cursor and limit ignored), in the list's order, as CSV: a UTF-8 byte-order
+ * mark (Excel), dates in ISO UTC, each cell through `spreadsheetSafe`. `actor` is written as stored.
+ */
+export async function exportStockMovements(
+  query: Record<string, unknown>,
+  options: { maxRows?: number } = {},
+): Promise<{ filename: string; contentType: string; data: string; rows: number }> {
+  const max = options.maxRows ?? MOVEMENTS_EXPORT_MAX_ROWS
+  const filters = await movementWhere(query)
+  const rows: unknown[][] = []
+  if (filters !== null) {
+    const count = await prisma.stockMovement.count({ where: whereOf(filters) })
+    if (count > max) throw new MovementsExportTooLarge(count, max)
+    let last: { createdAt: Date; id: string } | undefined
+    for (;;) {
+      const chunk = await readMovementRows(whereOf(last ? [...filters, after(last.createdAt, last.id)] : filters), EXPORT_CHUNK)
+      for (const m of chunk) {
+        rows.push([
+          iso(m.createdAt), m.product?.sku ?? '', m.product?.name ?? '', m.location?.code ?? '', m.reason, m.change,
+          m.quantityBefore ?? '', m.balanceAfter, m.lot?.lotNumber ?? '', iso(m.lot?.expiresAt), m.bin?.code ?? '',
+          m.referenceType ?? '', m.referenceId ?? '', m.orderId ?? '', m.shipmentId ?? '', m.returnId ?? '',
+          m.actor ?? '', m.notes ?? '',
+        ].map(spreadsheetSafe))
+      }
+      if (chunk.length < EXPORT_CHUNK) break
+      last = chunk[chunk.length - 1]
+    }
+  }
+  return {
+    filename: `stock-movements-${new Date().toISOString().slice(0, 10)}.csv`,
+    contentType: 'text/csv; charset=utf-8',
+    // The byte-order mark makes Excel read the file as UTF-8.
+    data: `﻿${buildCsv(EXPORT_HEADERS, rows)}`,
+    rows: rows.length,
+  }
 }

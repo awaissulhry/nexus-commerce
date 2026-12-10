@@ -171,7 +171,7 @@ describe('08 S3 — the stock read routes answer as before', () => {
       stockLevel: { quantity: 8, reserved: 1, available: 7 },
       product: { id: ids.jacket, sku: 'TEST-SKU-S3-JACKET', name: 'Test jacket', amazonAsin: null, thumbnailUrl: null },
     })])
-    expect((await get('/api/stock/reservations?status=released')).body).toEqual({ reservations: [], count: 0, status: 'released' })
+    expect((await get('/api/stock/reservations?status=released')).body).toEqual({ reservations: [], count: 0, total: 0, nextCursor: null, status: 'released' })
   })
 
   it('GET /api/fulfillment/cycle-counts and /:id: the counts with item totals, one count with its items; 404 when unknown', async () => {
@@ -528,5 +528,70 @@ describe('Holds carry their source (transfer / FBA send) and the product read it
     expect((byId.get(hs.manualHold) as Json).source).toBeNull()
     expect((await call('stock-levels', { productId: hs.transferProduct })).data).toMatchObject({ sku: 'TEST-SKU-HS-TRANSFER', abcClass: 'B' })
     expect((await call('stock-levels', { productId: hs.fbaProduct })).data.abcClass).toBeNull()
+  })
+})
+
+// ── Holds paging: newest first, cursor pages with no overlap, total on page 1 ─────────────────────────
+
+describe('GET /api/stock/reservations — cursor paging with total on the first page', () => {
+  const made: string[] = [] // newest first
+  const claude = {
+    kind: 'user' as const, userId: 'u-hp', label: 'HP test', via: 'claude' as const, workspace: business,
+    permissions: { isOwner: false, permissions: new Set<string>(Object.values(FEATURES)) },
+  }
+  const call = async (name: string, args: Record<string, unknown> = {}): Promise<Json> => {
+    const { callTool } = await import('../agents/call-tool.js')
+    return (await inside(() => callTool(claude, name, args))).visible
+  }
+
+  beforeAll(async () => {
+    await inside(async () => {
+      const db = database.client
+      const productId = (await db.product.create({ data: { sku: 'TEST-SKU-HP', name: 'HP product', basePrice: '5.00' } })).id
+      const level = (await db.stockLevel.create({ data: { productId, locationId: ids.second, quantity: 20, reserved: 0, available: 20 } })).id
+      // Five consumed holds; the middle two share one createdAt, so the id breaks the tie.
+      const times = ['2026-01-05T10:00:00Z', '2026-01-04T10:00:00Z', '2026-01-04T10:00:00Z', '2026-01-03T10:00:00Z', '2026-01-02T10:00:00Z']
+      const rows = []
+      for (const at of times) {
+        rows.push(await db.stockReservation.create({ data: {
+          stockLevelId: level, quantity: 1, reason: 'MANUAL_HOLD', createdAt: new Date(at),
+          expiresAt: new Date('2026-02-01T00:00:00Z'), consumedAt: new Date('2026-01-10T00:00:00Z'),
+        } }))
+      }
+      rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      made.push(...rows.map((r) => r.id))
+    })
+  })
+
+  it('pages of 2 walk all five newest first with no overlap; total only on page 1; count = page length', async () => {
+    const one = (await get('/api/stock/reservations?status=consumed&limit=2')).body
+    expect(one).toMatchObject({ count: 2, total: 5, status: 'consumed' })
+    expect(typeof one.nextCursor).toBe('string')
+    const two = (await get(`/api/stock/reservations?status=consumed&limit=2&cursor=${one.nextCursor}`)).body
+    expect(two.count).toBe(2)
+    expect(two).not.toHaveProperty('total')
+    const three = (await get(`/api/stock/reservations?status=consumed&limit=2&cursor=${two.nextCursor}`)).body
+    expect(three).toMatchObject({ count: 1, nextCursor: null })
+    const seen = [...one.reservations, ...two.reservations, ...three.reservations].map((r: Json) => r.id)
+    expect(seen).toEqual(made)
+    expect(new Set(seen).size).toBe(5)
+  })
+
+  it('a bad cursor is a 400, not a 500', async () => {
+    const { status, body } = await get('/api/stock/reservations?status=consumed&cursor=not-a-cursor')
+    expect(status).toBe(400)
+    expect(body.error).toMatch(/cursor/)
+  })
+
+  it('stock-reservations (Claude) takes cursor and returns total and nextCursor', async () => {
+    const one = await call('stock-reservations', { status: 'consumed', limit: 3 })
+    expect(one.data).toMatchObject({ status: 'consumed', count: 3, total: 5 })
+    expect(one.data).not.toHaveProperty('note')
+    const two = await call('stock-reservations', { status: 'consumed', limit: 3, cursor: one.data.nextCursor })
+    expect(two.data).toMatchObject({ count: 2, nextCursor: null })
+    expect(two.data).not.toHaveProperty('total')
+    expect([...one.data.reservations, ...two.data.reservations].map((r: Json) => r.id)).toEqual(made)
+    const bad = await call('stock-reservations', { status: 'consumed', cursor: 'not-a-cursor' })
+    expect(bad.ok).toBe(false)
   })
 })
