@@ -253,6 +253,7 @@ import { isSharedStockAddress, OWN_WAREHOUSES, SHARED_ADDRESS_REFUSED } from '..
 import { computeReplenishmentSuggestions, isCanonicalSuggestionParams } from '../services/replenishment/suggestions.service.js'
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../services/stock-pool/pool-demand.js'
 import { assertRequestPermission, requestUserId, sessionActor } from '../lib/auth/request-permission.js'
+import { outboundOrderExtras } from '../services/fulfillment/outbound-order-extras.service.js'
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
@@ -2558,13 +2559,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         },
       })
 
+      // Outbound v2 — the order popup's extras (tags, fiscal invoice, buyer note, repeat buyer, order tags, line
+      // title/variant/photo, picker and packer names): services/fulfillment/outbound-order-extras.service.ts.
+      const extras = await outboundOrderExtras(order)
+
       // Decimal → number on the wire (D.2 lesson). Only fields the
       // drawer reads; preserves channel metadata blobs verbatim.
       return {
         ...order,
+        ...extras.order,
         totalPrice: Number(order.totalPrice),
         items: order.items.map((it) => ({
           ...it,
+          ...extras.item(it.productId),
           price: Number(it.price),
           product: it.product
             ? {
@@ -2577,6 +2584,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         })),
         shipments: order.shipments.map((s) => ({
           ...s,
+          ...extras.shipment(s),
           // O.49: per-shipment audit log entries (most-recent first).
           activity: auditByShipment.get(s.id) ?? [],
         })),
