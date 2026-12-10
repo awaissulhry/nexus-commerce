@@ -552,7 +552,7 @@ test.describe('Pick lists @outbound', () => {
       await expect(dialog.getByRole('button', { name: 'Mark 3 shipments picked' })).toBeVisible()
       await dialog.getByRole('tab', { name: /^Per order/ }).click()
       await expect(dialog.getByText('On hold', { exact: true })).toBeVisible()
-      await expect(dialog.getByText('Hold note: Address check Mark picked skips it until the hold is released.')).toBeVisible()
+      await expect(dialog.getByText('Hold note: Address check. Mark picked skips it until the hold is released.')).toBeVisible()
     })
 
     test('Print prints the batch\'s own sheet (facts, the walk with tick boxes), nothing else of the page', async ({ page }) => {

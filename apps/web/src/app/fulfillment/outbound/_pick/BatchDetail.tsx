@@ -91,6 +91,9 @@ function noticeOf(o: Extract<WriteOutcome<unknown>, { kind: 'unsure' | 'refused'
   return { tone: o.kind === 'unsure' ? 'warning' : 'danger', title: o.title, words: o.words }
 }
 
+/** Ends the words with a full stop, so the next sentence does not run into them. */
+const sentence = (words: string) => (/[.!?]$/.test(words.trim()) ? words : `${words}.`)
+
 export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, onClose, onChanged, orderLink, packHref, onShown }: BatchDetailProps) {
   const { toast } = useToast()
 
@@ -603,7 +606,7 @@ function OrderCard({ order, held, link, remove }: { order: BatchShipment; held: 
         <span className={s.cardHead}>
           {link ? <Link href={link} className="nds-cell-title-link" title="Open the order">{order.orderRef}</Link> : <span className="nds-cell-strong">{order.orderRef}</span>}
           <span className={s.muted}>{orderCardWords(order)}</span>
-          {held && <span className={s.holdNote}>{holdNote(order)} Mark picked skips it until the hold is released.</span>}
+          {held && <span className={s.holdNote}>{sentence(holdNote(order))} Mark picked skips it until the hold is released.</span>}
         </span>
       )}
       headerAction={(

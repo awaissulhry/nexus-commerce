@@ -215,6 +215,12 @@
   align-items: center;
   gap: var(--nds-space-8);
   min-width: 0;
+  /* The note box fills the row up to a readable width; Save note sits right after it. */
+  width: min(100%, 560px);
+}
+
+.notesRow > :first-child > * {
+  width: 100%;
 }
 
 /* Per order: a held shipment's hold note under its order line. */
