@@ -320,14 +320,15 @@ describe('the services', () => {
     ])
   })
 
-  it('Add mapping: a service picked from the live list, a warning when it replaces one or cannot fit, the body as the API reads it', () => {
+  it('Add mapping: a service picked from the live list, a warning when it replaces one, the body as the API reads it', () => {
     expect(newMappingHeld(EMPTY_MAPPING, null)).toBe('The services could not be read from Sendcloud.')
     expect(newMappingHeld(EMPTY_MAPPING, services)).toBe('Pick a service first.')
     expect(newMappingHeld({ ...EMPTY_MAPPING, serviceId: 'nope' }, services)).toBe('Pick a service first.')
     const form = { channel: 'AMAZON', marketplace: 'IT', warehouseId: 'w1', serviceId: '1001' }
     expect(newMappingHeld(form, services)).toBeNull()
     expect(mappingHint(form, mappings)).toBe('This replaces the service saved for these orders (GLS 0–3kg Business Parcel).')
-    expect(mappingHint({ ...form, marketplace: 'GLOBAL' }, mappings)).toMatch(/^With a warehouse, "Any market" fits only orders that carry no market/)
+    // A warehouse with "Any market" fits every market of that warehouse (resolveServiceMap asks it after the exact row).
+    expect(mappingHint({ ...form, marketplace: 'GLOBAL', warehouseId: 'wh-none-saved' }, mappings)).toBeNull()
     expect(mappingHint({ ...form, channel: 'ETSY' }, mappings)).toBeNull()
     expect(newMappingBody(form, services)).toEqual({ channel: 'AMAZON', marketplace: 'IT', warehouseId: 'w1', service: { externalId: '1001', name: 'BRT 0–2kg Standard', carrierSubName: 'BRT' } })
     expect(newMappingBody({ ...form, warehouseId: '' }, services).warehouseId).toBeNull()

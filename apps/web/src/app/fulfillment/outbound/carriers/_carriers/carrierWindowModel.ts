@@ -685,15 +685,11 @@ export function replacedMapping(form: NewMapping, mappings: readonly Mapping[]):
   return mappings.find((m) => m.channel === form.channel && m.marketplace === form.marketplace && (m.warehouseId ?? '') === form.warehouseId) ?? null
 }
 
-/**
- * A warning under the form, or null. The label lookup (sendcloud resolveServiceMap) asks a warehouse's mapping with the
- * order's own market only: a warehouse with "Any market" then fits only orders that carry no market.
- */
+/** A warning under the form when the save replaces a saved mapping, or null. */
 export function mappingHint(form: NewMapping, mappings: readonly Mapping[]): string | null {
   const replaced = replacedMapping(form, mappings)
   const words: string[] = []
   if (replaced) words.push(`This replaces the service saved for these orders (${replaced.service?.name ?? 'none'}).`)
-  if (form.warehouseId && form.marketplace === 'GLOBAL') words.push('With a warehouse, "Any market" fits only orders that carry no market: pick the market for the others.')
   return words.length ? words.join(' ') : null
 }
 

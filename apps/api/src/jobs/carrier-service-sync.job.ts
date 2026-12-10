@@ -91,6 +91,7 @@ export async function runCarrierServiceSync(): Promise<{
         maxWeightKg: number
         basePriceEur: number
       }>()
+      let probesFailed = 0
       for (const probe of PROBE_GRID) {
         try {
           const methods = await sendcloud.listShippingMethods(creds, probe)
@@ -109,6 +110,7 @@ export async function runCarrierServiceSync(): Promise<{
           }
         } catch (err) {
           // Per-probe failures don't fail the whole sync; log + continue.
+          probesFailed++
           logger.warn('carrier-service-sync: probe failed', {
             carrierId: carrier.id,
             probe,
@@ -155,16 +157,20 @@ export async function runCarrierServiceSync(): Promise<{
 
       // Deactivate services that vanished from Sendcloud's catalog —
       // soft-delete rather than hard so existing mappings keep working.
+      // Only when every probe answered and Sendcloud listed at least one service: a failed probe (or an empty answer)
+      // says nothing about what vanished, and switching services off on it would leave every mapping without one.
       const seenIds = Array.from(found.keys())
-      const stale = await prisma.carrierService.updateMany({
-        where: {
-          carrierId: carrier.id,
-          isActive: true,
-          ...(seenIds.length > 0 ? { externalId: { notIn: seenIds } } : {}),
-        },
-        data: { isActive: false },
-      })
-      totalDeactivated += stale.count
+      if (probesFailed > 0 || seenIds.length === 0) {
+        logger.warn('carrier-service-sync: catalog incomplete, nothing deactivated', {
+          carrierId: carrier.id, probesFailed, probes: PROBE_GRID.length, servicesSeen: seenIds.length,
+        })
+      } else {
+        const stale = await prisma.carrierService.updateMany({
+          where: { carrierId: carrier.id, isActive: true, externalId: { notIn: seenIds } },
+          data: { isActive: false },
+        })
+        totalDeactivated += stale.count
+      }
     } catch (err) {
       // Per-carrier failures don't fail the run; log and continue.
       logger.warn('carrier-service-sync: carrier failed', {
