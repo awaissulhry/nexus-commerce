@@ -17,6 +17,7 @@ import prisma from '../../db.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
 import { PO_SECRET_OMIT } from './po-secrets.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
+import { arrivalsRowFlags } from './inbound-arrivals-tiles.js'
 
 /** A query number: the fallback when absent or not a number (as the fulfillment routes read them). */
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -96,9 +97,17 @@ export async function listInboundShipments(q: Record<string, any>) {
     }),
   ])
   // Every line carries its product's title, variant and photo; the supplier comes with the PO.
-  const products = await lineProducts(items.flatMap((s) => s.items.map((i) => i.productId)))
+  // Row flags (N12): open problems only (not _count's all-time total) and held + failed units.
+  const [products, flags] = await Promise.all([
+    lineProducts(items.flatMap((s) => s.items.map((i) => i.productId))),
+    arrivalsRowFlags(items.map((s) => s.id)),
+  ])
   return {
-    items: items.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, product: productOf(products, i.productId) })) })),
+    items: items.map((s) => ({
+      ...s,
+      flags: flags.get(s.id) ?? { openProblems: 0, qcUnits: 0 },
+      items: s.items.map((i) => ({ ...i, product: productOf(products, i.productId) })),
+    })),
     total,
     page,
     pageSize,
