@@ -6948,6 +6948,17 @@ model BrandSettings {
   // (buildAmazonComplianceMediaColumns). Null = no manuals hosted yet.
   userManualUrls Json?
 
+  // R-14 — our own FBA send quantity (R08 "Ours" and Outbound's FBA automation), one set per business.
+  // Defaults are the board numbers; the maths is @nexus/shared/fba-send-qty. fbaSafetyDays is NOT
+  // ReplenishmentRule.safetyStockDays (Owner N4). fbaRounding 'UP' | 'DOWN' | 'NEAREST';
+  // fbaPackMode 'CASE_AND_LOOSE' | 'CASE_ONLY' | 'LOOSE_ONLY'.
+  fbaDaysToAmazon    Int    @default(9)
+  fbaSafetyDays      Int    @default(7)
+  fbaTargetCoverDays Int    @default(35)
+  fbaKeepBackDays    Int    @default(14)
+  fbaRounding        String @default("UP")
+  fbaPackMode        String @default("CASE_AND_LOOSE")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

@@ -250,6 +250,41 @@ export async function openPlanUnits(db: Db, productIds: readonly string[]): Prom
   return out
 }
 
+/** One product's units in one open Send-to-FBA DRAFT (a draft holds no stock, so `openPlanUnits` leaves it out). */
+export interface DraftLineUnits { planId: string; sourceLocationId: string | null; marketplaceId: string | null; units: number }
+
+/** Units of each product in open Send-to-FBA DRAFTS, one entry per draft (Σ of its lines' quantity). R-14: these are
+ *  "in open plans / drafts", taken off the FBA need and off the From warehouse's free units — never in cover. */
+export async function openDraftLineUnits(db: Db, productIds: readonly string[]): Promise<Map<string, DraftLineUnits[]>> {
+  const out = new Map<string, DraftLineUnits[]>()
+  if (productIds.length === 0) return out
+  const lines = await db.fbaInboundPlanLine.findMany({
+    where: { productId: { in: [...productIds] }, quantity: { gt: 0 }, plan: { source: { not: null }, status: 'DRAFT' } },
+    select: { productId: true, quantity: true, plan: { select: { id: true, sourceLocationId: true, marketplaceId: true } } },
+  })
+  for (const line of lines) {
+    const list = out.get(line.productId) ?? []
+    const entry = list.find((e) => e.planId === line.plan.id)
+    if (entry) entry.units += line.quantity
+    else list.push({ planId: line.plan.id, sourceLocationId: line.plan.sourceLocationId, marketplaceId: line.plan.marketplaceId, units: line.quantity })
+    out.set(line.productId, list)
+  }
+  return out
+}
+
+/** Units of each product Nexus marked shipped in Send-to-FBA plans Amazon has not started receiving (READY_TO_SHIP /
+ *  SHIPPED), as the Matrix's "sent". FBA in transit is the bigger of this and Amazon's number, never the sum. */
+export async function markedShippedUnits(db: Db, productIds: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  if (productIds.length === 0) return out
+  const lines = await db.fbaInboundPlanLine.findMany({
+    where: { productId: { in: [...productIds] }, shippedQuantity: { gt: 0 }, plan: { source: { not: null }, status: { in: ['READY_TO_SHIP', 'SHIPPED'] } } },
+    select: { productId: true, shippedQuantity: true },
+  })
+  for (const line of lines) out.set(line.productId, (out.get(line.productId) ?? 0) + line.shippedQuantity)
+  return out
+}
+
 /* ── the retired wizard's GET routes (routes/fba-inbound-v2.routes.ts): the raw rows, as they always answered ─────── */
 
 /** GET /api/fba/inbound/v2 — every plan row (wizard and Send to FBA), newest first. */
