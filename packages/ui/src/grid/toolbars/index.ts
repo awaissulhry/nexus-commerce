@@ -21,6 +21,6 @@ export { GridViewsMenu, type GridViewsMenuProps } from './GridViewsMenu'
 export { GridSheetNote, type GridSheetNoteProps, type GridSheetNoteKind } from './GridSheetNote'
 // Outbound v2 (2026-12-10) — "Select all N matching" in the toolbar count, the ONE key hint of a grid page (R-7).
 export { SelectAllMatching, type SelectAllMatchingProps } from './SelectAllMatching'
-export { selectionWords, offerAll, selectAllWords, chunkIds, BULK_IDS_PER_CALL, type SelectAllState, type SelectionNoun } from './selectAllWords'
+export { selectionWords, offerAll, selectAllWords, chunkIds, BULK_IDS_PER_CALL, SELECT_ALL_MATCHING_LABELS, type SelectAllState, type SelectionNoun, type SelectAllMatchingLabels } from './selectAllWords'
 export { GridKeyHint, GRID_KEY_HINT_LABELS, type GridKeyHintProps, type GridKeyHintLabels } from './GridKeyHint'
-export { keyHintWords, type KeyHint } from './keyHintWords'
+export { keyHintWords, keyHintShown, type KeyHint } from './keyHintWords'

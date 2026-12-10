@@ -24,12 +24,12 @@ import { createPortal } from 'react-dom'
 import { Info } from 'lucide-react'
 
 /**
- * `pinned` (Outbound v2 GridKeyHint, 2026-12-10): the tip also shows while the host says so — a `?` button that a click
- * opens and Esc closes. Left out, the tip is hover / focus only, as before.
+ * `shown` (Outbound v2 GridKeyHint, 2026-12-10): when given, the host alone decides when the tip shows — a `?` button that
+ * a click pins and Esc or a second click closes, even while it keeps focus. Left out, the tip is hover / focus, as before.
  */
-export function InfoTip({ tip, size = 12, children, pinned = false }: { tip: string; size?: number; children?: ReactNode; pinned?: boolean }) {
+export function InfoTip({ tip, size = 12, children, shown }: { tip: string; size?: number; children?: ReactNode; shown?: boolean }) {
   const [hovered, setOpen] = useState(false)
-  const open = hovered || pinned
+  const open = shown ?? hovered
   const iconRef = useRef<HTMLSpanElement>(null)
   const tipRef = useRef<HTMLSpanElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number; placement: 'top' | 'bottom'; ax: number }>(

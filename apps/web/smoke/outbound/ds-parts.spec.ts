@@ -35,12 +35,27 @@ test.describe('@outbound DS parts', () => {
 
   test('the sheet ? pins the keys on a click and Esc closes them; the pager glyph shows them on focus', async ({ page }) => {
     const { box, errors } = await openExample(page)
-    const help = box.getByRole('button', { name: 'Show the keyboard shortcuts' })
+    const help = box.locator('button.nds-grid-sheet-help')
     await help.click()
-    await expect(box.getByRole('button', { name: 'Hide the keyboard shortcuts' })).toHaveAttribute('aria-expanded', 'true')
+    await expect(help).toHaveAttribute('aria-expanded', 'true')
+    await expect(help).toHaveAttribute('aria-label', 'Hide the keyboard shortcuts')
     await expect(page.locator('.h10-tip[role=tooltip]')).toContainText('Keys: / Search · j Next row')
+    const tip = page.locator('.h10-tip[role=tooltip]')
+    // Esc closes the tip, though the button keeps focus.
     await page.keyboard.press('Escape')
+    await expect(tip).toHaveCount(0)
     await expect(help).toHaveAttribute('aria-expanded', 'false')
+    await expect(help).toBeFocused()
+    // A click pins it again; a second click closes it, with the pointer still on the button.
+    await help.click()
+    await expect(tip).toContainText('Keys: / Search')
+    await help.click()
+    await expect(tip).toHaveCount(0)
+    // Leave and come back: hover shows it again.
+    await page.mouse.move(0, 0)
+    await help.hover()
+    await expect(tip).toContainText('Keys: / Search')
+    await page.mouse.move(0, 0)
     await box.locator('.nds-grid-pager .info').focus()
     await expect(page.locator('.h10-tip[role=tooltip]')).toContainText('Keys: / Search')
     expect(errors).toEqual([])

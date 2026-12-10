@@ -32,6 +32,16 @@ describe('select all matching — words', () => {
   })
 })
 
+describe('select all matching — words in another language', () => {
+  const it_ = { selected: (t: number, p: number) => `${t} di ${p} selezionati`, allSelected: (n: number, noun: string) => `Tutti i ${n} ${noun}`, selectAll: (n: number) => `Seleziona tutti i ${n}` }
+  it('a word left out stays English', () => {
+    expect(selectionWords(s(3, 50, 64), it_)).toBe('3 di 50 selezionati')
+    expect(selectionWords(s(50, 50, 64, true), { allSelected: it_.allSelected })).toBe('Tutti i 64 orders')
+    expect(selectAllWords(64, it_)).toBe('Seleziona tutti i 64')
+    expect(renderToStaticMarkup(h(SelectAllMatching, { ...s(50, 50, 64), onSelectAll: () => {}, labels: it_ }))).toContain('Seleziona tutti i 64')
+  })
+})
+
 describe('SelectAllMatching — markup', () => {
   const render = (state: SelectAllState) => renderToStaticMarkup(h(SelectAllMatching, { ...state, onSelectAll: () => {} }))
   it('draws the words and the link button the board draws', () => {

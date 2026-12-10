@@ -25,10 +25,26 @@ export interface SelectAllState {
 
 const nounFor = (n: number, noun: SelectionNoun) => (n === 1 ? noun.one : noun.other)
 
+/** The words, in the person's language; a word left out stays English. */
+export interface SelectAllMatchingLabels {
+  /** "Selected 3 of 50 on this page". */
+  selected: (ticked: number, onPage: number) => string
+  /** "All 64 matching orders are selected"; `noun` already follows the total. */
+  allSelected: (total: number, noun: string) => string
+  /** "Select all 64 matching". */
+  selectAll: (total: number) => string
+}
+
+export const SELECT_ALL_MATCHING_LABELS: SelectAllMatchingLabels = {
+  selected: (ticked, onPage) => `Selected ${ticked} of ${onPage} on this page`,
+  allSelected: (total, noun) => `All ${total} matching ${noun} ${total === 1 ? 'is' : 'are'} selected`,
+  selectAll: total => `Select all ${total} matching`,
+}
+
 /** The count line while rows are ticked. */
-export function selectionWords(s: SelectAllState): string {
-  if (s.all) return `All ${s.total} matching ${nounFor(s.total, s.noun)} ${s.total === 1 ? 'is' : 'are'} selected`
-  return `Selected ${s.ticked} of ${s.onPage} on this page`
+export function selectionWords(s: SelectAllState, labels?: Partial<SelectAllMatchingLabels>): string {
+  const l = { ...SELECT_ALL_MATCHING_LABELS, ...labels }
+  return s.all ? l.allSelected(s.total, nounFor(s.total, s.noun)) : l.selected(s.ticked, s.onPage)
 }
 
 /** The whole page is ticked and more rows match: offer them. */
@@ -37,8 +53,8 @@ export function offerAll(s: SelectAllState): boolean {
 }
 
 /** The offer's words. */
-export function selectAllWords(total: number): string {
-  return `Select all ${total} matching`
+export function selectAllWords(total: number, labels?: Partial<SelectAllMatchingLabels>): string {
+  return { ...SELECT_ALL_MATCHING_LABELS, ...labels }.selectAll(total)
 }
 
 /** The bulk endpoints' limit per call. */

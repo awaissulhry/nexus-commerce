@@ -2,7 +2,7 @@
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { keyHintWords } from './keyHintWords'
+import { keyHintShown, keyHintWords } from './keyHintWords'
 import { GridKeyHint } from './GridKeyHint'
 import { gridShortcutHints } from '../hooks/gridShortcuts'
 
@@ -13,6 +13,20 @@ describe('key hint words', () => {
   it('"Keys: <key> <label> · …"', () => {
     expect(keyHintWords(hints)).toBe(words)
     expect(keyHintWords([])).toBe('')
+  })
+  it('leaves out a held key: no held key is listed as working', () => {
+    expect(keyHintWords([...hints, { keyLabel: 'c', label: 'Create shipment', disabled: true }])).toBe(words)
+    expect(keyHintWords([{ keyLabel: 'c', label: 'Create shipment', disabled: true }])).toBe('')
+    expect(keyHintWords(gridShortcutHints([{ key: 'c', label: 'Create shipment', disabled: 'No carrier yet' }]))).toBe('')
+  })
+  it('the sheet ?: a click pins, Esc or a second click closes until the next hover or focus', () => {
+    const at = (o: Partial<Parameters<typeof keyHintShown>[0]>) => keyHintShown({ hover: false, focus: false, pinned: false, dismissed: false, ...o })
+    expect(at({})).toBe(false)
+    expect(at({ focus: true })).toBe(true)
+    expect(at({ hover: true })).toBe(true)
+    expect(at({ pinned: true })).toBe(true)
+    // Esc / second click: unpinned and dismissed while the button keeps focus and the pointer.
+    expect(at({ focus: true, hover: true, dismissed: true })).toBe(false)
   })
   it('takes the grid shortcuts as they are', () => {
     const fromGrid = gridShortcutHints([{ key: 'Enter', label: 'Open the order' }])

@@ -6,10 +6,12 @@
 - **`BulkResultModal`** (`patterns`): what a bulk action did. `list="failed"` (O02d) lists the failed rows with the API's
   reason, Close + primary Retry; `list="all"` (O19b) tags every row Done / Failed, Retry secondary with its price and the
   page's `extra` actions. Retry sends only the failed ids; `heldReason` holds it. Pure `bulkResultWords`, `failedIds`.
+  `SelectAllMatching` takes `labels` (`SELECT_ALL_MATCHING_LABELS`).
 - **`GridKeyHint`** (`grid/toolbars`, ruling R-7): the ONE key hint of a grid page — `placement="sheet"` is the round `?`
-  of the footer strip (hover / focus shows the keys, a click pins them, Esc closes), `placement="pager"` the InfoTip glyph
-  for `GridPager`'s `left`. Words from `keyHintWords`: "Keys: / Search · j Next row · …".
-- **`InfoTip`** `pinned`: the tip also shows while the host says so. Left out, unchanged.
+  of the footer strip (hover / focus shows the keys, a click pins them, Esc or a second click closes them until the next
+  hover or focus), `placement="pager"` the InfoTip glyph for `GridPager`'s `left`. Words from `keyHintWords`: "Keys: /
+  Search · j Next row · …"; a held (disabled) key is left out.
+- **`InfoTip`** `shown`: when given, the host alone decides when the tip shows. Left out, unchanged.
 - **`Thumbnail`** `size`: `grid` (default, the density's box, unchanged) or `lg` (48 px, a phone card's order line).
   Pure `thumbnailBox`. Catalog: Outbound grid parts example.
 

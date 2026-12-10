@@ -10,21 +10,22 @@
 import { memo } from 'react'
 
 import { Button } from '../../primitives/Button'
-import { offerAll, selectAllWords, selectionWords, type SelectAllState } from './selectAllWords'
+import { offerAll, selectAllWords, selectionWords, type SelectAllMatchingLabels, type SelectAllState } from './selectAllWords'
 
 export interface SelectAllMatchingProps extends SelectAllState {
   /** Take every matching row (the page then acts on the filter, in calls of at most 200 ids). */
   onSelectAll: () => void
+  labels?: Partial<SelectAllMatchingLabels>
 }
 
-export const SelectAllMatching = memo(function SelectAllMatching({ onSelectAll, ...state }: SelectAllMatchingProps) {
+export const SelectAllMatching = memo(function SelectAllMatching({ onSelectAll, labels, ...state }: SelectAllMatchingProps) {
   return (
     <>
-      {selectionWords(state)}
+      {selectionWords(state, labels)}
       {offerAll(state) && (
         <>
           {' · '}
-          <Button variant="link" size="sm" onClick={onSelectAll}>{selectAllWords(state.total)}</Button>
+          <Button variant="link" size="sm" onClick={onSelectAll}>{selectAllWords(state.total, labels)}</Button>
         </>
       )}
     </>
