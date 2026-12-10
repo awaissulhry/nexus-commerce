@@ -35,6 +35,7 @@ import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
 import { outboundHref, outboundRoute } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
+import { batchListPath } from './batchApi'
 import { PickFloor } from './PickFloor'
 import { PICK_DEFAULT_COLDEF, ShipmentsDetail, pickColumns, type PickGridContext } from './pickColumns'
 import {
@@ -121,7 +122,7 @@ function PickList() {
       const [toPick, picked, batches] = await Promise.all([
         readJson<PickListAnswer>(`/api/fulfillment/pick-list?${pickApiQuery('to-pick')}`, controller.signal),
         readJson<PickListAnswer>(`/api/fulfillment/pick-list?${pickApiQuery('picked')}`, controller.signal),
-        readJson<PickBatchCountsAnswer>(`/api/fulfillment/pick-batches?${PICK_BATCH_COUNT_QUERY}`, controller.signal),
+        readJson<PickBatchCountsAnswer>(batchListPath(PICK_BATCH_COUNT_QUERY), controller.signal),
       ])
       if (controller.signal.aborted) return
       setReads((prev) => ({ toPick: keep(prev.toPick, toPick), picked: keep(prev.picked, picked), batches: keep(prev.batches, batches) }))

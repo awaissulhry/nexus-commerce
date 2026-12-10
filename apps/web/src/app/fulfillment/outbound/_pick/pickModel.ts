@@ -64,7 +64,7 @@ export interface PickListAnswer {
   totals: { warehouses: number; shipments: number; items: number; units: number }
 }
 
-/** `GET /api/fulfillment/pick-batches` — only its per-status counts are read here (the Batches tab's count). */
+/** The batch list read (`batchListPath`) — only its per-status counts are read here (the Batches tab's count). */
 export interface PickBatchCountsAnswer {
   counts?: Partial<Record<'OPEN' | 'PICKING' | 'PICKED' | 'CANCELLED', number>>
 }
