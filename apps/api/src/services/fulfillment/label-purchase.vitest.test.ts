@@ -13,6 +13,20 @@ let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({
   default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }),
 }))
+// lib/queue.ts builds its BullMQ queues at import time and dials Redis; the same stub the other fulfillment tests use
+// keeps this file off Redis entirely.
+vi.mock('../../lib/queue.js', () => {
+  const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
+  return {
+    addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() },
+    getQueueStats: vi.fn(async () => ({})), initializeQueue: vi.fn(async () => true), closeQueue: vi.fn(async () => {}),
+    getRedisRuntimeStatus: () => ({ configured: false, status: 'disabled' }),
+    resolveRedisTarget: vi.fn(), resetEnqueueCircuitForTests: vi.fn(),
+    redis: { connection: null },
+  }
+})
 
 const carrier = vi.hoisted(() => ({
   parcels: [] as Array<Record<string, unknown>>,
