@@ -96,6 +96,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
   '/api/fulfillment/outbound/tracking-uploads/send-missing': 'tracking-upload-send-missing',
+  // Outbound v2 Carriers (O31) — one "Refresh carrier numbers" per press: a resend after a lost answer replays it, never
+  // rebuilds the numbers twice. Never the webhook secret's rotate: a receipt stores its answer, and that answer is the new
+  // secret in plain text.
+  '/api/fulfillment/carriers/metrics/refresh': 'carrier-metrics-refresh',
   // Outbound v2 — one Buy label press buys one label (a resend replays its answer); one Split press makes one parcel.
   '/api/fulfillment/shipments/:id/print-label': 'shipment-print-label',
   '/api/fulfillment/shipments/:id/split': 'shipment-split',

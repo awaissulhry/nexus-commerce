@@ -1,0 +1,209 @@
+/*
+ * Outbound › Carriers — layout only (the parts are the design system's). Board O31Carriers: two sections 20 px apart,
+ * a heading over each, three connection cards in a row (one under 900 px), the Sendcloud carriers four in a row; the
+ * window's tabs a column of cards and lines 16 px apart.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.sec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--nds-font-size-md, 15px);
+  font-weight: 700;
+}
+
+.count {
+  color: var(--nds-text-2);
+  font-weight: 400;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cardsSm {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.mini {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+}
+
+.top {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.ico {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+
+.icoOn {
+  background: var(--nds-success-soft, var(--nds-surface-sunken));
+  color: var(--nds-success-strong, var(--nds-text));
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-weight: 700;
+}
+
+.d {
+  margin: 2px 0 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.dMini {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
+
+.foot {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.p {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* ── The window ── */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.rowTop {
+  margin-top: 14px;
+}
+
+.end {
+  justify-content: flex-end;
+}
+
+.grow {
+  flex: 1;
+}
+
+.g3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.pref {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.pref:last-child {
+  border-bottom: 0;
+}
+
+.problem {
+  margin-top: 10px;
+  color: var(--nds-danger-strong, var(--nds-text));
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+/* The new webhook secret, on its own line to select and copy. */
+.secret {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.grid {
+  min-width: 0;
+}
+
+.cellSelect {
+  display: inline-flex;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .cards,
+  .cardsSm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .g3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
