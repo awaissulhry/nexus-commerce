@@ -89,7 +89,8 @@ vi.mock('../sendcloud/index.js', () => {
 })
 vi.mock('../amazon-pushback/buy-shipping.js', () => ({
   getEligibleShippingServices: async () => carrier.eligibility,
-  createShipment: async (_details: unknown, offerId: string) => {
+  createShipment: async (_details: unknown, service: { shippingServiceId: string; shippingServiceOfferId: string }) => {
+    const offerId = service.shippingServiceOfferId
     carrier.buys.push({ offerId })
     if (carrier.during) await carrier.during()
     const bought = carrier.eligibility.find((s) => s.shippingServiceOfferId === offerId)
@@ -257,25 +258,26 @@ describe('Buy label buys the picked rate at the price seen, or nothing', () => {
     expect(await read(id)).toMatchObject({ status: 'PACKED', labelAttemptId: null })
   })
 
-  it('Amazon: never buys a service other than the picked one (the saved offer id is stale → refuse, not eligibility[0])', async () => {
-    // The saved offer id is from an older quote; Amazon lists UPS first now. Today's selection falls back to the first
-    // listed service: the guard refuses that instead of buying UPS.
+  it('Amazon: never buys a service other than the picked one (saved offer id stale, UPS listed first → buys DPD)', async () => {
     const id = await shipment('AMAZON_BUY_SHIPPING', { serviceCode: 'TEST-OFFER-DPD-OLD', serviceName: 'TEST GROUND' })
     carrier.eligibility = [UPS, { ...DPD, shippingServiceOfferId: 'TEST-OFFER-DPD-2' }]
     const answer = await buy(id, amazonPick())
-    expect(carrier.buys.every((b) => b.offerId === 'TEST-OFFER-DPD-2')).toBe(true)
-    if (answer.status === 200) expect(answer.body).toMatchObject({ serviceCode: 'TEST-SVC-DPD' })
-    else expect(answer.body).toMatchObject({ code: 'RATE_GONE' })
+    expect(carrier.buys).toEqual([{ offerId: 'TEST-OFFER-DPD-2' }])
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(answer.body).toMatchObject({ serviceCode: 'TEST-SVC-DPD', serviceName: 'TEST GROUND' })
   })
 
-  // Waits on fix/amazon-label-rate-match (the stable shippingServiceId / carrier+serviceName matcher): un-skip once merged.
-  it.skip('Amazon: the offer id changed between quote and buy → still buys the picked service with the fresh offer', async () => {
+  it('Amazon: the offer id changed between quote and buy → still buys the picked service with the fresh offer', async () => {
     const id = await shipment('AMAZON_BUY_SHIPPING', { serviceCode: 'TEST-OFFER-DPD-OLD', serviceName: 'TEST GROUND' })
     carrier.eligibility = [UPS, { ...DPD, shippingServiceOfferId: 'TEST-OFFER-DPD-2' }]
     const answer = await buy(id, amazonPick())
     expect(answer.status, JSON.stringify(answer.body)).toBe(200)
     expect(carrier.buys).toEqual([{ offerId: 'TEST-OFFER-DPD-2' }])
-    expect(answer.body).toMatchObject({ status: 'LABEL_PRINTED', costCents: 550, currencyCode: 'EUR', trackingNumber: 'TEST-BS-TRACK-9' })
+    // The 200 names the service bought (not the carrier) and Amazon's stable service id.
+    expect(answer.body).toMatchObject({
+      status: 'LABEL_PRINTED', serviceName: 'TEST GROUND', serviceCode: 'TEST-SVC-DPD', trackingCarrier: 'DPD',
+      costCents: 550, currencyCode: 'EUR', trackingNumber: 'TEST-BS-TRACK-9',
+    })
   })
 
   it('no body (or {}): the old behaviour — Sendcloud by the service map, Amazon the cheapest', async () => {

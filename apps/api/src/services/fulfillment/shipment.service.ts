@@ -37,8 +37,8 @@ import {
 import { sendcloudCostEstimate, sendcloudMethodsForEstimate, type ShipmentCostSource } from './shipment-cost.js'
 import { parcelLines } from './parcel-lines.js'
 import { chosenServiceRate } from './shipment-read.service.js'
-import { labelBoughtStateChanged, parsePickedRate, pickedRateRefusal, sourceRefusal, voidedStateChanged } from './picked-rate.js'
-import { pickBuyShippingService } from './buy-shipping-pick.js'
+import { labelBoughtStateChanged, parsePickedRate, pickedRateRefusal, rateGone, sameService, sourceRefusal, voidedStateChanged } from './picked-rate.js'
+import { pickBuyShippingService, type BuyShippingPick } from './buy-shipping-pick.js'
 import { publishEvent } from '../../lib/events/publish.js'
 
 // ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
@@ -419,7 +419,19 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
         }
         // The picked service (offer id → ShippingServiceId → name), else the cheapest when none was picked. A pick
         // Amazon no longer offers buys nothing: never another service in its place.
-        const pick = pickBuyShippingService(eligibility, { serviceCode: shipment.serviceCode, serviceName: shipment.serviceName })
+        // Outbound v2 — a picked rate in the body decides: the offers of that service (its name, within the picked
+        // carrier), the cheapest of them; none → RATE_GONE. Its price is checked against the body below.
+        let pick: BuyShippingPick
+        if (picked) {
+          const same = eligibility.filter((s) => sameService(picked, { carrier: s.carrierName, serviceName: s.shippingServiceName }))
+          pick = same.length ? pickBuyShippingService(same, { serviceCode: null, serviceName: null }) : { kind: 'gone' }
+          if (pick.kind === 'gone') {
+            await releaseLabelAttempt(id, attemptId)
+            return reply.code(409).send(rateGone(picked))
+          }
+        } else {
+          pick = pickBuyShippingService(eligibility, { serviceCode: shipment.serviceCode, serviceName: shipment.serviceName })
+        }
         if (pick.kind === 'gone') {
           await releaseLabelAttempt(id, attemptId)
           return reply.code(409).send({
@@ -504,7 +516,8 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
           ? `data:application/pdf;base64,${purchased.labelData}`
           : null,
         serviceCode: purchased.shippingServiceId,
-        serviceName: purchased.carrierName,
+        // The service bought (e.g. "UPS Standard"), not the carrier: the carrier goes in trackingCarrier below.
+        serviceName: chosen.shippingServiceName || purchased.carrierName,
         // T8 (N2) — the real carrier, for the channel's tracking upload.
         trackingCarrier: trackingCarrierFrom('buy-shipping', id, purchased.carrierName),
         // T11 (N6) — Amazon's ShipmentId of the label, needed to void it.
