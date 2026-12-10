@@ -4,7 +4,8 @@
  *
  *   channelWords(channel, market?)   "Amazon IT", "Shopify", "eBay" (eBay never shows a market: see marketWord)
  *   marketWord(channel, market)      the market as a person reads it, or null
- *   fulfilmentWord(f)                FBM · FBA · MCF · Own warehouse (lead F4: a Shopify order we ship is "Own warehouse")
+ *   fulfilmentWord(channel, f)       FBM · FBA · MCF · Own warehouse (FBM is Amazon's word only; any other channel's order
+ *                                    we ship is "Own warehouse": lead F4 + ui-kit review 2026-12-10)
  */
 
 export const CHANNEL_LABEL: Record<string, string> = {
@@ -35,12 +36,16 @@ export type Fulfilment = 'FBM' | 'FBA' | 'MCF' | 'OWN'
 export type FulfilmentInput = Fulfilment | 'Shopify' | 'Own warehouse'
 export type FulfilmentLabel = 'FBM' | 'FBA' | 'MCF' | 'Own warehouse'
 
-/** The fulfilment Tag's words. Shopify / own fulfilment → "Own warehouse" (lead F4); unknown or missing → null. */
-export function fulfilmentWord(f: FulfilmentInput | string | null | undefined): FulfilmentLabel | null {
+/**
+ * The fulfilment Tag's words. FBM is Amazon's own word: an Amazon order we ship is "FBM"; an order of any other channel
+ * that we ship (FBM / OWN / Shopify) is "Own warehouse" (ui-kit review 2026-12-10). FBA and MCF keep their words.
+ * Unknown or missing → null (no tag).
+ */
+export function fulfilmentWord(channel: string, f: FulfilmentInput | string | null | undefined): FulfilmentLabel | null {
   if (!f) return null
   const key = f.trim().toUpperCase()
-  if (key === 'FBM' || key === 'FBA' || key === 'MCF') return key
-  if (key === 'OWN' || key === 'SHOPIFY' || key === 'OWN WAREHOUSE') return 'Own warehouse'
+  if (key === 'FBA' || key === 'MCF') return key
+  if (key === 'FBM' || key === 'OWN' || key === 'SHOPIFY' || key === 'OWN WAREHOUSE') return channel === 'AMAZON' ? 'FBM' : 'Own warehouse'
   return null
 }
 
