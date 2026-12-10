@@ -28,6 +28,11 @@ export interface GridPagerProps {
   /** Left slot — a count line ("Showing 1–50 of 1,204"), a hint. */
   left?: ReactNode
   /**
+   * The count right of the grow, before the page buttons (Outbound v2 tracking, board O23: "5 uploads"): muted small
+   * words, `.nds-grid-pager-count`. Left out, nothing is drawn there.
+   */
+  count?: ReactNode
+  /**
    * What a page holds (Bulk operations DS-4, 2026-12-08): `rows` (default) or `families` — a product sheet that pages by
    * family and never splits one. Picks the size control's words.
    */
@@ -38,12 +43,13 @@ export interface GridPagerProps {
 
 const PER_PAGE: Record<NonNullable<GridPagerProps['unit']>, string> = { rows: 'Rows per page', families: 'Families per page' }
 
-export const GridPager = memo(function GridPager({ page, pageCount, pageSize, onPage, onPageSize, pageSizes = GRID_PAGE_SIZES, left, unit = 'rows', heldReason }: GridPagerProps) {
+export const GridPager = memo(function GridPager({ page, pageCount, pageSize, onPage, onPageSize, pageSizes = GRID_PAGE_SIZES, left, count, unit = 'rows', heldReason }: GridPagerProps) {
   const perPage = PER_PAGE[unit]
   return (
     <div className="nds-grid-pager">
       {left}
       <span className="nds-grid-pager-grow" />
+      {count != null && <span className="nds-grid-pager-count">{count}</span>}
       <Pagination page={page} pageCount={pageCount} onPage={onPage} heldReason={heldReason} />
       <div className="nds-grid-pager-rpp">
         {`${perPage}:`}
