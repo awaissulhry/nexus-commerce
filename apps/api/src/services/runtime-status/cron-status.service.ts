@@ -157,6 +157,7 @@ export const CRON_JOBS = {
   autoPo: { jobName: 'auto-po', module: 'jobs/auto-po-replenishment.job' },
   replenishmentRecompute: { jobName: 'replenishment-recompute', module: 'jobs/replenishment-recompute.job' },
   salesAggregateRefresh: { jobName: 'sales-aggregate-refresh', module: 'jobs/sales-aggregate-refresh.job' },
+  lotExpiryAlert: { jobName: 'lot-expiry-alert', module: 'jobs/lot-expiry-alert.job' },
   forecastAccuracy: { jobName: 'forecast-accuracy', module: 'jobs/forecast-accuracy.job' },
   abcClassification: { jobName: 'abc-classification', module: 'jobs/abc-classification.job' },
   automationRuleEvaluator: { jobName: 'automation-rule-evaluator', module: 'jobs/automation-rule-evaluator.job' },

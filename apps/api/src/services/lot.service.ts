@@ -152,10 +152,6 @@ export async function receiveIntoLotInTx(tx: Tx, args: {
   return { lot: created, isNew: true }
 }
 
-export async function receiveIntoLot(args: Parameters<typeof receiveIntoLotInTx>[1]) {
-  return prisma.$transaction(async (tx) => receiveIntoLotInTx(tx, args))
-}
-
 /**
  * Forward trace — every movement that touched this lot. Used by the
  * recall workflow to enumerate orders / shipments / returns.

@@ -12,7 +12,7 @@ import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
 import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
-import { cancelPickup, schedulePickup, type CancelPickupBody, type PickupBody } from '../services/fulfillment/pickup.service.js'
+import { cancelPickup, listPickups, normalisePhone, normaliseProvinceCode, schedulePickup, type CancelPickupBody, type PickupBody } from '../services/fulfillment/pickup.service.js'
 import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
 import { shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { isEstimatedCostSource } from '../services/fulfillment/shipment-cost.js'
@@ -195,6 +195,7 @@ import {
   updateDiscrepancyStatus as inboundUpdateDiscrepancyStatus,
   bulkUpdateDiscrepancyStatus as inboundBulkUpdateDiscrepancyStatus,
   DiscrepancyStatusChangedError,
+  InboundLotBinError,
   addAttachment as inboundAddAttachment,
   appendItemPhoto as inboundAppendItemPhoto,
   transitionShipmentStatus as inboundTransitionStatus,
@@ -251,6 +252,8 @@ import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
 import { isOnTimeArrival } from '../services/supply/supplier-on-time.js'
+import { listQcDecided, QC_DECIDED_ACTIONS, QC_DECIDED_DAYS, QC_DECIDED_FROM } from '../services/supply/inbound-qc-decided.js'
+import { listProblems, problemKpis, PROBLEM_SORTS, PROBLEM_TABS } from '../services/supply/inbound-problems.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 
 /**
@@ -3133,6 +3136,24 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // FAIL/HOLD on non-CLOSED shipments. The existing release-hold
   // endpoint stays as the action surface; this just lists what's
   // in the queue with enough context for the operator to decide.
+  // N9 — Quality check › Decided. Query: action (all | passed | scrapped), from (HELD | FAILED | PASSED), q (SKU, shipment
+  // reference, PO number, reason), days (7 | 30 | 90 | all; default 30), page, pageSize. Newest first.
+  fastify.get('/fulfillment/inbound/qc-decided', async (request, reply) => {
+    const q = (request.query ?? {}) as Record<string, string | undefined>
+    if (q.action !== undefined && !(QC_DECIDED_ACTIONS as readonly string[]).includes(q.action)) return reply.code(400).send({ error: `action must be one of ${QC_DECIDED_ACTIONS.join(', ')}` })
+    if (q.from !== undefined && !(QC_DECIDED_FROM as readonly string[]).includes(q.from)) return reply.code(400).send({ error: `from must be one of ${QC_DECIDED_FROM.join(', ')}` })
+    if (q.days !== undefined && !(QC_DECIDED_DAYS as readonly string[]).includes(q.days)) return reply.code(400).send({ error: `days must be one of ${QC_DECIDED_DAYS.join(', ')}` })
+    try {
+      return await listQcDecided({
+        action: q.action, from: q.from, q: q.q, days: q.days,
+        page: q.page ? Number(q.page) : undefined, pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+      })
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[inbound/qc-decided] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
   fastify.get('/fulfillment/inbound/qc-queue', async (_request, reply) => {
     try {
       const items = await prisma.inboundShipmentItem.findMany({
@@ -3597,6 +3618,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
+      if (error instanceof InboundLotBinError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof ReceiveConflictError) {
         // The lines that still stood where the screen saw them were booked; other screens re-read too.
         publishInboundEvent({ type: 'inbound.received', shipmentId: (request.params as { id: string }).id, ts: Date.now() })
@@ -3668,7 +3690,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/inbound/:id/items/:itemId/release-hold', async (request, reply) => {
     try {
       const { id, itemId } = request.params as { id: string; itemId: string }
-      const body = (request.body ?? {}) as { quantity?: number; actor?: string; from?: 'HELD' | 'FAILED'; expectedQuantity?: number; idempotencyKey?: string }
+      const body = (request.body ?? {}) as { quantity?: number; actor?: string; from?: 'HELD' | 'FAILED'; expectedQuantity?: number; idempotencyKey?: string; lotNumber?: unknown; expiresAt?: unknown; supplierLotRef?: unknown; binCode?: unknown }
+      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : undefined)
       const result = await inboundReleaseQc({
         shipmentId: id,
         itemId,
@@ -3677,6 +3700,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         expectedQuantity: body.expectedQuantity,
         idempotencyKey: body.idempotencyKey,
         actor: sessionActor(request),
+        // Inbound A4 — omitted: the lot and bin typed when the units arrived.
+        lotNumber: text(body.lotNumber), expiresAt: text(body.expiresAt), supplierLotRef: text(body.supplierLotRef), binCode: text(body.binCode),
       })
       return { ok: true, ...result }
     } catch (error: any) {
@@ -3684,6 +3709,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
+      if (error instanceof InboundLotBinError) return reply.code(409).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[inbound/:id/items/:id/release-hold] failed')
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
@@ -3822,6 +3848,35 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       if (error instanceof DiscrepancyStatusChangedError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current })
       fastify.log.error({ err: error }, '[inbound/discrepancies/:id PATCH] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // N7 — the Problems page list. Query: tab (open | ack | disputed | closed | all; default open), reason, supplierId,
+  // warehouseId, q (reference, PO number, SKU, description), sort (age | cost | qty | reported; default age), page, pageSize.
+  // Answer: items (problem + shipment + PO + supplier + line with product + ageDays), total, paging and tabCounts.
+  fastify.get('/fulfillment/inbound/discrepancies', async (request, reply) => {
+    const q = (request.query ?? {}) as Record<string, string | undefined>
+    if (q.tab !== undefined && !(PROBLEM_TABS as readonly string[]).includes(q.tab)) return reply.code(400).send({ error: `tab must be one of ${PROBLEM_TABS.join(', ')}` })
+    if (q.sort !== undefined && !(PROBLEM_SORTS as readonly string[]).includes(q.sort)) return reply.code(400).send({ error: `sort must be one of ${PROBLEM_SORTS.join(', ')}` })
+    try {
+      return await listProblems({
+        tab: q.tab, reason: q.reason, supplierId: q.supplierId, warehouseId: q.warehouseId, q: q.q, sort: q.sort,
+        page: q.page ? Number(q.page) : undefined, pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+      })
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[inbound/discrepancies] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // N7 — the Problems page tiles: open count, money at stake per currency + unpriced count, oldest open age, disputed,
+  // decided in the last 30 days.
+  fastify.get('/fulfillment/inbound/discrepancies/kpis', async (_request, reply) => {
+    try {
+      return await problemKpis()
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[inbound/discrepancies/kpis] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
@@ -12733,20 +12788,11 @@ Return ONLY valid JSON, no prose:
   // CR.16 — pickup scheduling. PickupSchedule rows; one-time SENDCLOUD
   // pickups dispatch immediately to /pickups, recurring pickups
   // persist for the dispatch cron (later commit) to fire daily.
+  // Pickup form: Sendcloud's answer also lists the carriers a pickup can be booked with (the account's contracts).
   fastify.get('/fulfillment/carriers/:code/pickups', async (request, reply) => {
-    try {
-      const { code } = request.params as { code: string }
-      const carrier = await prisma.carrier.findUnique({ where: { workspace_code: workspaceKey({ code: code as any }) } })
-      if (!carrier) return { items: [] }
-      const items = await prisma.pickupSchedule.findMany({
-        where: { carrierId: carrier.id },
-        orderBy: [{ status: 'asc' }, { scheduledFor: 'asc' }, { createdAt: 'desc' }],
-      })
-      return { items }
-    } catch (error: any) {
-      fastify.log.error({ err: error }, '[carriers/:code/pickups GET] failed')
-      return reply.code(500).send({ error: error?.message ?? String(error) })
-    }
+    const { code } = request.params as { code: string }
+    const answer = await listPickups(code, fastify.log)
+    return reply.code(answer.status).send(answer.body)
   })
 
   fastify.post('/fulfillment/carriers/:code/pickups', async (request, reply) => {
@@ -12836,19 +12882,36 @@ Return ONLY valid JSON, no prose:
   fastify.patch('/fulfillment/warehouses/:id', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const body = request.body as {
+      const body = (request.body ?? {}) as {
         sendcloudSenderId?: number | null
         defaultCarrierAccountId?: string | null
+        provinceCode?: string | null
+        pickupPhone?: string | null
       }
       const data: {
         sendcloudSenderId?: number | null
         defaultCarrierAccountId?: string | null
+        provinceCode?: string | null
+        pickupPhone?: string | null
       } = {}
       if (Object.prototype.hasOwnProperty.call(body, 'sendcloudSenderId')) {
         data.sendcloudSenderId = body.sendcloudSenderId ?? null
       }
       if (Object.prototype.hasOwnProperty.call(body, 'defaultCarrierAccountId')) {
         data.defaultCarrierAccountId = body.defaultCarrierAccountId ?? null
+      }
+      // Pickup form: the province (ISO 3166-2) and pickup phone (E.164) a carrier needs, checked before saving.
+      if (Object.prototype.hasOwnProperty.call(body, 'provinceCode')) {
+        const current = await prisma.warehouse.findUnique({ where: { id }, select: { country: true } })
+        if (!current) return reply.code(404).send({ error: 'Warehouse not found' })
+        const province = normaliseProvinceCode(body.provinceCode, current.country)
+        if ('error' in province) return reply.code(400).send({ error: province.error, field: 'provinceCode' })
+        data.provinceCode = province.value
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'pickupPhone')) {
+        const phone = normalisePhone(body.pickupPhone)
+        if ('error' in phone) return reply.code(400).send({ error: phone.error, field: 'pickupPhone' })
+        data.pickupPhone = phone.value
       }
       const updated = await prisma.warehouse.update({ where: { id }, data })
       return { ok: true, warehouse: updated }

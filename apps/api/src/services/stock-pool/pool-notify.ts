@@ -28,9 +28,10 @@ export interface PoolNotice {
   once?: boolean
 }
 
-export async function notifyOwners(notice: PoolNotice): Promise<{ created: number; deduped: number }> {
+/** `workspaceId` defaults to the business in context; a cron outside one (profiles off) passes it. */
+export async function notifyOwners(notice: PoolNotice, workspaceId?: string): Promise<{ created: number; deduped: number }> {
   try {
-    return await notifyOwnersInTx(prisma, notice)
+    return await notifyOwnersInTx(prisma, notice, workspaceId)
   } catch (error) {
     logger.warn('[stock-pool-notify] failed', { type: notice.type, error: String(error).slice(0, 160) })
     return { created: 0, deduped: 0 }

@@ -9,6 +9,12 @@
  *     page's legacy bulk) and Claude's confirm-shipment. No webhook ever comes for a MANUAL carrier, so before O9 its
  *     tracking never reached the channel. An explicit upload is refused without a tracking number, for an order Amazon
  *     ships (FBA, MCF; fail closed), for a channel the job cannot serve yet, and when the shipment already has one.
+ *
+ * T10b — the database holds the rule too: the partial unique index "TrackingMessageLog_one_active_per_shipment_channel"
+ * (migration 20261209w_tracking_one_active) allows at most ONE active row (PENDING, IN_FLIGHT, FAILED) per shipment
+ * and channel; history rows (SUCCESS, DEAD_LETTER) stay unlimited. Two callers that pass the read check at the same
+ * moment both try to create: the second hits the index and is answered "already queued", never a throw and never a
+ * second row.
  */
 
 import prisma from '../../db.js'
@@ -31,6 +37,20 @@ export interface TrackingUploadInput {
   trackingNumber?: string | null
   trackingUrl?: string | null
   carrierCode?: string | null
+}
+
+/** The partial unique index that keeps one active upload per shipment and channel (T10b). */
+export const ONE_ACTIVE_TRACKING_INDEX = 'TrackingMessageLog_one_active_per_shipment_channel'
+/** The statuses that index counts as active; SUCCESS and DEAD_LETTER are history. */
+export const ACTIVE_TRACKING_STATUSES = ['PENDING', 'IN_FLIGHT', 'FAILED'] as const
+/** The answer when a create lost the race to another active row. */
+export const ALREADY_QUEUED_REASON = 'its tracking upload is already queued'
+
+/** True when a write hit the one-active-upload index (P2002 through Prisma, 23505 from the driver). */
+export function isOneActiveTrackingViolation(error: unknown): boolean {
+  const e = error as { code?: string; message?: string; meta?: unknown } | null
+  const text = `${e?.message ?? ''} ${JSON.stringify(e?.meta ?? {})}`
+  return (e?.code === 'P2002' || e?.code === '23505' || /unique/i.test(text)) && text.includes(ONE_ACTIVE_TRACKING_INDEX)
 }
 
 export type TrackingUploadOutcome = { queued: true; logId: string } | { queued: false; reason: string }
@@ -56,24 +76,31 @@ export async function enqueueTrackingUpload(shipmentId: string, input: TrackingU
     const any = await prisma.trackingMessageLog.findFirst({ where: { shipmentId, channel: order.channel }, select: { id: true } })
     if (any) return { queued: false, reason: 'its tracking upload is already queued or sent' }
   }
-  const row = await prisma.trackingMessageLog.create({
-    data: {
-      shipmentId,
-      channel: order.channel,
-      marketplace: order.marketplace,
-      status: 'PENDING',
-      nextAttemptAt: new Date(),
-      requestPayload: {
-        // As given (an absent value stays absent, as the webhook wrote it before O9).
-        trackingNumber: input.trackingNumber,
-        trackingUrl: input.trackingUrl,
-        carrierCode: input.carrierCode,
-        shippedAt: input.shippedAt.toISOString(),
+  let row: { id: string }
+  try {
+    row = await prisma.trackingMessageLog.create({
+      data: {
         shipmentId,
-        orderId: order.id,
+        channel: order.channel,
+        marketplace: order.marketplace,
+        status: 'PENDING',
+        nextAttemptAt: new Date(),
+        requestPayload: {
+          // As given (an absent value stays absent, as the webhook wrote it before O9).
+          trackingNumber: input.trackingNumber,
+          trackingUrl: input.trackingUrl,
+          carrierCode: input.carrierCode,
+          shippedAt: input.shippedAt.toISOString(),
+          shipmentId,
+          orderId: order.id,
+        },
       },
-    },
-    select: { id: true },
-  })
+      select: { id: true },
+    })
+  } catch (error) {
+    // Another caller created the active row between the read above and this create (T10b).
+    if (isOneActiveTrackingViolation(error)) return { queued: false, reason: ALREADY_QUEUED_REASON }
+    throw error
+  }
   return { queued: true, logId: row.id }
 }
