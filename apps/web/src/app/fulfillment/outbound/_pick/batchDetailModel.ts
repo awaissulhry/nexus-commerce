@@ -1,0 +1,308 @@
+/**
+ * Outbound › Pick lists › one batch (`?batch=<id>`) and "Batches by order shape" — the pure logic (plan U4; boards
+ * O13Batch, O13BatchPhone, O13bAutoGroup, O14EmptyCap O-14e). No React: the tests import it in Node.
+ *
+ * The batch read (`GET pick-batches/:id`) answers the batch and its shipments as the pick list reads them (`orders`). The
+ * Pile tab is the same walk list as To pick (`pickLines` over those shipments: one row per bin · SKU, units summed, bin
+ * order); Per order is the shipments one by one. Its ticks are a walking aid on this screen only (nothing stores them),
+ * and like To pick's they are kept by the row AND what it held (`lineStamp`): a re-read that changes a row drops its tick.
+ *
+ * Writes: PATCH `{ version }` (picker, mode, Start picking) · Mark picked · take out · cancel (keyed). Every answer is read
+ * by `writeOutcome`: done · stale (409 STALE_VERSION / WRONG_STATUS: "This batch changed since you opened it") · unsure
+ * (no answer, 502/503/504, a bare 500, still running: "not sure", the key stays) · refused (a real refusal).
+ *
+ * By order shape (O13b): the free To pick shipments of one warehouse split by their lines — one line each → Pick to pile
+ * ("labels first"), several → Pick by order; Create makes one batch per ticked group (POST pick-batches each).
+ */
+
+import { OPEN_PICK_BATCH_STATUSES, PICKABLE_SHIPMENT_STATUSES, type PickBatchStatus } from '@nexus/shared/pick-batch'
+import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command-key'
+import { needsPermission } from '../_lib/heldWords'
+import { channelWords } from '../_lib/outboundWords'
+import { shipmentStatusWords } from '../_lib/statusWords'
+import { batchModeWords, batchStatusTag, type BatchWarehouse, type PickBatchRow } from './batchModel'
+import { pickLines, shipmentWord, type PickLine, type PickListAnswer, type PickShipment } from './pickModel'
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+// ── The address ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The batch on show (`?batch=<id>`), or null. */
+export function parseBatchParam(search: string): string | null {
+  const id = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get('batch')?.trim()
+  return id || null
+}
+
+/** The query with the batch on show (null = closed); every other key stays. Returns the query without '?'. */
+export function withBatch(search: string, id: string | null): string {
+  const q = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
+  q.delete('batch')
+  if (id) q.set('batch', id)
+  return q.toString()
+}
+
+// ── The read ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface BatchDetailAnswer {
+  batch: PickBatchRow
+  /** Its shipments as the pick list reads them (binned ones left out). */
+  orders: PickShipment[]
+}
+
+/** OPEN / PICKING: the batch can still change. */
+export function isLiveBatch(status: PickBatchStatus | string): boolean {
+  return (OPEN_PICK_BATCH_STATUSES as readonly string[]).includes(status)
+}
+
+/** A shipment Mark picked moves (and that can be taken out): not picked yet. */
+export function isPickable(s: Pick<PickShipment, 'status'>): boolean {
+  return (PICKABLE_SHIPMENT_STATUSES as readonly string[]).includes(s.status)
+}
+
+/** The Pile tab: the batch's shipments as one walk list (the To pick builder). */
+export function pileLines(answer: BatchDetailAnswer | null): PickLine[] {
+  if (!answer) return []
+  const { batch, orders } = answer
+  return pickLines([{ warehouseId: batch.warehouseId, code: batch.warehouse?.code ?? '', name: batch.warehouse?.name ?? '', shipmentCount: orders.length, shipments: orders }])
+}
+
+export const BATCH_EDIT_PERMISSION = needsPermission('Adjust inventory', 'change a pick batch')
+
+export type BatchView = 'pile' | 'order'
+
+/** The tab the batch opens on: its saved mode. */
+export function viewOfMode(mode: string): BatchView {
+  return mode === 'ORDER' ? 'order' : 'pile'
+}
+
+export interface BatchHead {
+  /** "Batch PL-0912" */
+  title: string
+  /** "IT-MAIN · Pick to pile · 4 shipments · 6 units" */
+  subtitle: string
+  status: { label: string; tone: 'info' | 'warning' | 'success' | 'neutral' }
+  live: boolean
+  open: boolean
+  /** The shipments Mark picked would move. */
+  pickable: number
+  /** The phone header: "Pick to pile · Marco R." */
+  phoneTitle: string
+}
+
+export function batchHead(answer: BatchDetailAnswer): BatchHead {
+  const { batch, orders } = answer
+  const units = orders.reduce((a, s) => a + s.items.reduce((u, i) => u + i.quantity, 0), 0)
+  return {
+    title: `Batch ${batch.code}`,
+    subtitle: [batch.warehouse?.code, batchModeWords(batch.mode), shipmentWord(orders.length), plural(units, 'unit', 'units')].filter(Boolean).join(' · '),
+    status: batchStatusTag(batch.status),
+    live: isLiveBatch(batch.status),
+    open: batch.status === 'OPEN',
+    pickable: orders.filter(isPickable).length,
+    phoneTitle: `${batchModeWords(batch.mode)} · ${batch.assignedToName?.trim() || 'Nobody yet'}`,
+  }
+}
+
+/** The done banner: "This batch is picked. Its shipments wait on Pack." (null while the batch is live). */
+export function doneWords(status: PickBatchStatus | string): string | null {
+  if (status === 'PICKED') return 'This batch is picked. Its shipments wait on Pack.'
+  if (status === 'CANCELLED') return 'This batch was cancelled. Its shipments went back to To pick.'
+  return null
+}
+
+/** "Mark 4 shipments picked" (board O13: the shipments it would move). */
+export function markBatchLabel(pickable: number): string {
+  return `Mark ${shipmentWord(pickable)} picked`
+}
+
+export const NOTHING_TO_MARK = 'No shipment in this batch is left to pick'
+
+/** Why a write of the batch is held, or undefined: no permission, a write running, nothing left to move. */
+export function batchWriteHeld(opts: { canAdjust: boolean; busy: string | null }, nothingLeft?: boolean): string | undefined {
+  if (!opts.canAdjust) return BATCH_EDIT_PERMISSION
+  if (opts.busy) return opts.busy
+  if (nothingLeft) return NOTHING_TO_MARK
+  return undefined
+}
+
+/** The Pile footer: "2 of 5 rows ticked on this screen (ticks are a walking aid, not saved)". */
+export function pileTickWords(ticked: number, rows: number): string {
+  return `${ticked} of ${rows} rows ticked on this screen (ticks are a walking aid, not saved)`
+}
+
+/** "Amazon IT · Giulia Ferri · 2 units" — a shipment card's line under its order number. */
+export function orderCardWords(s: PickShipment): string {
+  const units = s.items.reduce((a, i) => a + i.quantity, 0)
+  return [s.orderChannel ? channelWords(s.orderChannel, s.marketplace) : null, s.customerName, plural(units, 'unit', 'units')].filter(Boolean).join(' · ')
+}
+
+// ── Cancel (asks first) ──────────────────────────────────────────────────────────────────────────────────────────
+
+export interface CancelWords { title: string; subtitle: string; lines: string[]; aside: string }
+
+export function cancelWords(answer: BatchDetailAnswer): CancelWords {
+  const { batch, orders } = answer
+  const back = orders.filter(isPickable).length
+  const done = orders.length - back
+  return {
+    title: `Cancel batch ${batch.code}?`,
+    subtitle: done === 0
+      ? `Its ${shipmentWord(back)} go back to To pick. Nothing is picked or moved.`
+      : `Its ${shipmentWord(back)} not picked yet go back to To pick; ${done === 1 ? 'the picked one stays' : `the ${done} picked stay`} picked. Nothing is moved.`,
+    lines: orders.map((s) => [s.orderRef, s.orderChannel ? channelWords(s.orderChannel, s.marketplace) : null].filter(Boolean).join(' · ')),
+    aside: 'A cancelled batch stays in the list as Cancelled. Its shipments can join a new batch.',
+  }
+}
+
+/** The toast after a cancel: "PL-0912 cancelled · 4 shipments back on To pick". */
+export function cancelledWords(code: string, freed: number): string {
+  return `${code} cancelled · ${shipmentWord(freed)} back on To pick`
+}
+
+// ── Mark batch picked: the answer (O-14e) ────────────────────────────────────────────────────────────────────────
+
+export interface SkippedShipment { shipmentId: string; status: string; reason: string }
+export interface PickedAnswerBody { batch?: PickBatchRow; picked?: number; skipped?: SkippedShipment[]; code?: string; error?: string; status?: string }
+
+/** Why the API skipped a shipment, in words: "on hold: release it first. It waits in Ship queue › On hold." */
+export function skipWords(s: Pick<SkippedShipment, 'status' | 'reason'>): string {
+  if (s.reason === 'HELD') return 'on hold: release it first. It waits in Ship queue › On hold.'
+  if (s.reason === 'BINNED') return 'in Trash: restore it first.'
+  return `already ${shipmentStatusWords(s.status).label.toLowerCase()}: only a shipment not picked yet is marked.`
+}
+
+export interface PickedResult {
+  /** All moved: a toast. Some skipped: the warning banner of O-14e, in the batch's view. */
+  tone: 'success' | 'warning'
+  title: string
+  /** "305-6618230-1170045 — on hold: release it first. …", one per skipped shipment. */
+  lines: string[]
+  /** A skipped shipment waits on hold: the banner offers the ship queue. */
+  toQueue: boolean
+}
+
+export function pickedResult(code: string, picked: number, skipped: readonly SkippedShipment[], orders: readonly PickShipment[]): PickedResult {
+  const refOf = new Map(orders.map((s) => [s.shipmentId, s.orderRef]))
+  if (skipped.length === 0) return { tone: 'success', title: `${code}: ${shipmentWord(picked)} picked`, lines: [], toQueue: false }
+  return {
+    tone: 'warning',
+    title: `${code}: ${shipmentWord(picked)} picked, ${skipped.length} skipped`,
+    lines: skipped.map((s) => `${refOf.get(s.shipmentId) ?? s.shipmentId} — ${skipWords(s)}`),
+    toQueue: skipped.some((s) => s.reason === 'HELD'),
+  }
+}
+
+// ── What a write's answer means ──────────────────────────────────────────────────────────────────────────────────
+
+export type WriteOutcome<B> =
+  | { kind: 'done'; body: B }
+  /** 409 STALE_VERSION / WRONG_STATUS: someone else saved the batch first. Nothing of ours was saved. */
+  | { kind: 'stale'; status: string | null }
+  /** The write may have run: the key stays (pressing again cannot do it twice) and the batch is read again. */
+  | { kind: 'unsure'; title: string; words: string }
+  /** It did not run. */
+  | { kind: 'refused'; title: string; words: string }
+
+export const UNSURE_WRITE_WORDS = 'Pressing again cannot do it twice.'
+
+/**
+ * `answer` null = no answer reached the page. `what` names the step for the words: "Mark picked", "the cancel".
+ */
+export function writeOutcome<B extends { code?: string; error?: string; status?: string }>(
+  answer: { ok: boolean; status: number; body: B | null } | null,
+  what: { unsure: string; refused: string; request: string },
+): WriteOutcome<B> {
+  if (!answer) return { kind: 'unsure', title: what.unsure, words: UNSURE_WRITE_WORDS }
+  const { ok, status, body } = answer
+  const conflict = commandConflict(status, body)
+  if (conflict === 'running') return { kind: 'unsure', title: what.unsure, words: commandConflictMessage('running', what.request) }
+  if (keepsKey(status, body)) return { kind: 'unsure', title: what.unsure, words: UNSURE_WRITE_WORDS }
+  if (conflict === 'reused') return { kind: 'refused', title: what.refused, words: commandConflictMessage('reused', what.request) }
+  if (status === 409 && (body?.code === 'STALE_VERSION' || body?.code === 'WRONG_STATUS')) return { kind: 'stale', status: typeof body.status === 'string' ? body.status : null }
+  if (ok && body) return { kind: 'done', body }
+  if (ok) return { kind: 'unsure', title: what.unsure, words: 'Nexus said yes without the batch. It has been read again: check it before you press again.' }
+  return { kind: 'refused', title: what.refused, words: `${body?.error?.trim() || `Nexus answered ${status}.`} Nothing changed.` }
+}
+
+export const STALE_TITLE = 'This batch changed since you opened it'
+
+/** "Someone else saved it (it is Picking now). Nothing of yours was saved. Read it again, then try once more." */
+export function staleWords(status: string | null): string {
+  const now = status ? ` (it is ${batchStatusTag(status as PickBatchStatus).label} now)` : ''
+  return `Someone else saved it${now}. Nothing of yours was saved. Read it again, then try once more.`
+}
+
+// ── J / K: the open batches ──────────────────────────────────────────────────────────────────────────────────────
+
+/** The list J / K walk (board: "Move between open batches"): the open + picking batches, newest first. */
+export const OPEN_BATCHES_QUERY = 'status=OPEN,PICKING&limit=200'
+
+// ── Batches by order shape (O13b) ────────────────────────────────────────────────────────────────────────────────
+
+export type ShapeId = 'single' | 'multi'
+
+export interface ShapeShipment { shipmentId: string; orderRef: string; words: string; units: number }
+
+export interface ShapeGroups { single: ShapeShipment[]; multi: ShapeShipment[] }
+
+/** The free To pick shipments of one warehouse (none already in an open batch), split by their lines. */
+export function shapeGroups(answer: PickListAnswer | null, warehouseId: string): ShapeGroups {
+  const w = answer?.warehouses.find((x) => x.warehouseId === warehouseId)
+  const out: ShapeGroups = { single: [], multi: [] }
+  for (const s of w?.shipments ?? []) {
+    if (s.pickBatch || s.items.length === 0) continue
+    const channel = s.orderChannel ? channelWords(s.orderChannel, s.marketplace) : 'No channel'
+    const units = s.items.reduce((a, i) => a + i.quantity, 0)
+    if (s.items.length === 1) out.single.push({ shipmentId: s.shipmentId, orderRef: s.orderRef, units, words: `${channel} · ${s.items[0]!.sku} ×${s.items[0]!.quantity}` })
+    else out.multi.push({ shipmentId: s.shipmentId, orderRef: s.orderRef, units, words: `${channel} · ${plural(s.items.length, 'line', 'lines')}` })
+  }
+  return out
+}
+
+/**
+ * The groups are frozen when the dialog opens (or the warehouse changes): a later read never adds a shipment nobody saw,
+ * and drops one that left the list (or joined a batch) — said by `leftWords` in the dialog.
+ */
+export function keepShapes(frozen: ShapeGroups, now: ShapeGroups): { groups: ShapeGroups; left: number } | null {
+  const free = new Set([...now.single, ...now.multi].map((s) => s.shipmentId))
+  const single = frozen.single.filter((s) => free.has(s.shipmentId))
+  const multi = frozen.multi.filter((s) => free.has(s.shipmentId))
+  const left = frozen.single.length + frozen.multi.length - single.length - multi.length
+  return left === 0 ? null : { groups: { single, multi }, left }
+}
+
+export const SHAPE_DEFS: readonly { id: ShapeId; title: string; mode: 'PILE' | 'ORDER'; hint: string }[] = [
+  { id: 'single', title: 'One line each: labels first', mode: 'PILE', hint: 'Pick one pile, then Pack + print label item by item: no sorting by order. Mark the batch picked before any label is bought: a labelled shipment is skipped.' },
+  { id: 'multi', title: 'Several lines: pick by order', mode: 'ORDER', hint: "Picked shipment by shipment, so each order's items stay together for Pack." },
+]
+
+/** "3 shipments" / "4 units · Pick to pile" — a group's count line. */
+export function shapeCountWords(list: readonly ShapeShipment[], mode: 'PILE' | 'ORDER'): { count: string; sub: string } {
+  return { count: shipmentWord(list.length), sub: `${plural(list.reduce((a, s) => a + s.units, 0), 'unit', 'units')} · ${batchModeWords(mode)}` }
+}
+
+export interface ShapeView {
+  /** The groups Create would make, in order. */
+  make: ShapeId[]
+  createLabel: string
+  createHeld: string | undefined
+}
+
+export const BUY_LABELS_LATER = 'Coming later: one label purchase and one PDF for a whole batch is new backend (size M). Today: Shipments › Label to buy → Buy labels.'
+
+export function shapeView(groups: ShapeGroups, on: Readonly<Record<ShapeId, boolean>>, opts: { canCreate: boolean; busy: boolean }): ShapeView {
+  const make = (['single', 'multi'] as const).filter((id) => on[id] && groups[id].length > 0)
+  return {
+    make,
+    createLabel: make.length > 0 ? `Create ${plural(make.length, 'batch', 'batches')}` : 'Create batches',
+    createHeld: !opts.canCreate ? needsPermission('Adjust inventory', 'create a pick batch')
+      : make.length === 0 ? 'Tick at least one group'
+        : opts.busy ? 'Creating…'
+          : undefined,
+  }
+}
+
+/** "The free shipments on To pick (IT-MAIN), split by how many lines they have." */
+export function shapeSubtitle(w: BatchWarehouse | null): string {
+  return `The free shipments on To pick${w ? ` (${w.label})` : ''}, split by how many lines they have.`
+}

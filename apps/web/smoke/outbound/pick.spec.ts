@@ -1,6 +1,6 @@
 /**
- * Outbound v2 — Pick lists (ov2/pick-list-v2, ov2/pick-batches; boards O11PickLists, O11PickListsPhone, O12Batches,
- * O14EmptyCap). Real clicks
+ * Outbound v2 — Pick lists (ov2/pick-list-v2, ov2/pick-batches, ov2/pick-batch-detail; boards O11PickLists,
+ * O11PickListsPhone, O12Batches, O13Batch, O13BatchPhone, O13bAutoGroup, O14EmptyCap). Real clicks
  * on the local stack. The file reseeds the `--scenario picking` seed itself first (stack.sh reseed: the local
  * nexus_ov2_test only; PL-0912, 4 shipments to pick), so no test runs on an empty list and turns green doing nothing.
  * Mark all runs last and leaves To pick empty (O14a), which that test checks.
@@ -217,7 +217,8 @@ test.describe('Pick lists @outbound', () => {
       await expect(row.locator('[col-id="status"]')).toHaveText('Open')
       await expect(row.getByText('Pick to pile')).toBeVisible()
       await expect(row.getByText('Nobody yet')).toBeVisible()
-      await expect(row.getByRole('button', { name: 'Open batch PL-0912' })).toHaveAttribute('aria-disabled', 'true')
+      await expect(row.getByRole('button', { name: 'Open PL-0912' })).not.toHaveAttribute('aria-disabled')
+      await expect(row.getByRole('button', { name: 'Open batch PL-0912' })).toHaveText('PL-0912')
       await expect(page.getByRole('button', { name: /^Open \+ picking/ })).toHaveAttribute('aria-pressed', 'true')
       await expect(tab(page, 'Batches').locator('.nds-tab-count')).toHaveText('1')
       await expect(page.getByText('Newest first')).toBeVisible()
@@ -334,6 +335,230 @@ test.describe('Pick lists @outbound', () => {
       await expect(refused).toBeHidden()
       await expect(dialog).toBeHidden()
       await expect(tab(page, 'Batches').locator('.nds-tab-count')).toHaveText('2')
+    })
+
+    // ── One batch (O13, O13p, O13b, O14e) ──
+
+    async function pl0912(page: Page, origin: string) {
+      const list = await api<{ rows: { id: string; code: string; version: number }[] }>(page, origin, 'GET', '/api/fulfillment/pick-batches?status=OPEN,PICKING&limit=200')
+      const pl = list.rows.find((b) => b.code === 'PL-0912')
+      expect(pl, 'the picking seed has PL-0912 open').toBeTruthy()
+      return pl!
+    }
+
+    /** Opens PL-0912 from the Batches tab with a real click on Open; the dialog has read the batch. */
+    async function openPl0912(page: Page) {
+      const origin = await openBatches(page)
+      const opener = page.getByRole('row').filter({ hasText: 'PL-0912' }).getByRole('button', { name: 'Open PL-0912' })
+      await opener.click()
+      await expect(page).toHaveURL(/[?&]batch=/)
+      const dialog = page.getByRole('dialog', { name: 'Batch PL-0912' })
+      await expect(dialog.getByText(/^IT-MAIN · Pick to pile · 4 shipments · \d+ units$/)).toBeVisible()
+      return { origin, opener, dialog }
+    }
+
+    test('O13: Open shows the batch (Pile, Per order saves the mode), J / K walk the open batches, Esc returns focus to Open', async ({ page }) => {
+      const { origin, opener, dialog } = await openPl0912(page)
+      await expect(dialog.getByText('Open', { exact: true })).toBeVisible()
+      await expect(dialog.getByRole('tab', { name: /^Pile/ })).toHaveAttribute('aria-selected', 'true')
+      await expect(dialog.getByText(/^0 of \d+ rows ticked on this screen \(ticks are a walking aid, not saved\)$/)).toBeVisible()
+      await expect(dialog.getByText('Morning wave')).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Mark 4 shipments picked' })).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Start picking' })).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Print' })).toHaveAttribute('aria-disabled', 'true')
+      // A tap on a pile row ticks it (a walking aid: nothing is sent).
+      await dialog.getByRole('row').nth(1).getByRole('gridcell').nth(2).click()
+      await expect(dialog.getByText(/^1 of \d+ rows ticked on this screen/)).toBeVisible()
+
+      const patch = page.waitForRequest((r) => r.method() === 'PATCH' && /\/api\/fulfillment\/pick-batches\/[^/?]+$/.test(r.url()))
+      await dialog.getByRole('tab', { name: /^Per order/ }).click()
+      expect((await patch).postDataJSON()).toMatchObject({ mode: 'ORDER', version: expect.any(Number) })
+      await expect(dialog.getByText(/^IT-MAIN · Pick by order · 4 shipments/)).toBeVisible()
+      await expect(dialog.getByRole('button', { name: /^Remove .+ from the batch$/ })).toHaveCount(4)
+
+      // A second open batch (one shipment taken out of PL-0912 into its own): J / K move between them.
+      const pl = await pl0912(page, origin)
+      const one = await api<{ orders: { shipmentId: string }[] }>(page, origin, 'GET', `/api/fulfillment/pick-batches/${pl.id}`)
+      const out = one.orders[0]!.shipmentId
+      await api(page, origin, 'POST', `/api/fulfillment/pick-batches/${pl.id}/remove`, { shipmentIds: [out], version: pl.version })
+      await api(page, origin, 'POST', '/api/fulfillment/pick-batches', { warehouseId: (await api<{ batch: { warehouseId: string } }>(page, origin, 'GET', `/api/fulfillment/pick-batches/${pl.id}`)).batch.warehouseId, shipmentIds: [out] })
+      const reread = page.waitForResponse((r) => /\/api\/fulfillment\/pick-batches\?status=OPEN,PICKING&limit=200/.test(r.url()))
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await reread
+      await expect(dialog.getByText(/^IT-MAIN · Pick by order · 3 shipments/)).toBeVisible()
+      await expect(dialog.getByText(/^2 of 2$/)).toBeVisible()
+      await dialog.focus()
+      await page.keyboard.press('k')
+      await expect(page.getByRole('dialog', { name: /^Batch B-\d{6}-\d{2}$/ })).toBeVisible()
+      await expect(page.getByText(/^1 of 2$/)).toBeVisible()
+      await page.keyboard.press('j')
+      await expect(dialog).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await expect(page).not.toHaveURL(/[?&]batch=/)
+      await expect(opener).toBeFocused()
+    })
+
+    test('O13: picker and Start picking save with the version; a batch changed meanwhile → "This batch changed since you opened it", read again', async ({ page, fences }) => {
+      fences.allowConsoleError(/status of 409/)
+      const { origin, dialog } = await openPl0912(page)
+      const picker = dialog.getByRole('combobox', { name: 'Picker' })
+      const me = (await picker.locator('option').nth(1).textContent())!.trim()
+      const patch = page.waitForRequest((r) => r.method() === 'PATCH')
+      await picker.selectOption({ index: 1 })
+      expect((await patch).postDataJSON()).toMatchObject({ assignedToUserId: expect.any(String), version: expect.any(Number) })
+      await expect(page.getByText(`Batch given to ${me}`)).toBeVisible()
+
+      // Someone else starts it on another screen; this dialog still holds the old version (old state), then the click.
+      const pl = await pl0912(page, origin)
+      await api(page, origin, 'PATCH', `/api/fulfillment/pick-batches/${pl.id}`, { version: pl.version, status: 'PICKING' })
+      const refused = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.status() === 409)
+      await dialog.getByRole('button', { name: 'Start picking' }).click()
+      await refused
+      await expect(dialog.getByText('This batch changed since you opened it')).toBeVisible()
+      await expect(dialog.getByText('Someone else saved it (it is Picking now). Nothing of yours was saved. Read it again, then try once more.')).toBeVisible()
+      // The batch was read again: it shows Picking and Start picking is gone.
+      await expect(dialog.getByText('Picking', { exact: true })).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Start picking' })).toHaveCount(0)
+      await dialog.getByRole('button', { name: 'Read again' }).click()
+      await expect(dialog.getByText('This batch changed since you opened it')).toHaveCount(0)
+    })
+
+    test('dark: Cancel batch asks first (stacked, dark), Keep the batch keeps it; Cancel batch frees its shipments', async ({ page }) => {
+      await theme(page, 'dark')
+      const { dialog } = await openPl0912(page)
+      await expectTheme(page, 'dark')
+      await dialog.getByRole('button', { name: 'Cancel batch' }).click()
+      const ask = page.getByRole('dialog', { name: 'Cancel batch PL-0912?' })
+      await expect(ask).toBeVisible()
+      await expect(ask.getByText('Its 4 shipments go back to To pick. Nothing is picked or moved.')).toBeVisible()
+      await expect(ask.getByText('A cancelled batch stays in the list as Cancelled. Its shipments can join a new batch.')).toBeVisible()
+      expect(await ask.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgb(255, 255, 255)')
+      await page.keyboard.press('Escape')
+      await expect(ask).toBeHidden()
+      await expect(dialog).toBeVisible()
+      await dialog.getByRole('button', { name: 'Cancel batch' }).click()
+      const post = page.waitForRequest((r) => r.method() === 'POST' && /\/pick-batches\/[^/]+\/cancel$/.test(r.url()))
+      await ask.getByRole('button', { name: 'Cancel batch' }).click()
+      const request = await post
+      expect(request.headers()['idempotency-key']).toBeTruthy()
+      expect(request.postDataJSON()).toEqual({ version: expect.any(Number) })
+      await expect(page.getByText('PL-0912 cancelled · 4 shipments back on To pick')).toBeVisible()
+      await expect(ask).toBeHidden()
+      await expect(dialog.getByText('This batch was cancelled. Its shipments went back to To pick.')).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Close' }).last()).toBeVisible()
+      await expect(dialog.getByRole('button', { name: /^Mark \d+ shipments? picked$/ })).toHaveCount(0)
+    })
+
+    test('O14e: a shipment picked meanwhile is skipped — "PL-0912: 3 shipments picked, 1 skipped" with its reason, the batch shows Picked', async ({ page }) => {
+      const { origin, dialog } = await openPl0912(page)
+      const pl = await pl0912(page, origin)
+      const one = await api<{ orders: { shipmentId: string; orderRef: string }[] }>(page, origin, 'GET', `/api/fulfillment/pick-batches/${pl.id}`)
+      const early = one.orders[0]!
+      // Picked on its own from the pick list, after this dialog read the batch (old state).
+      await api(page, origin, 'POST', `/api/fulfillment/pick-list/${early.shipmentId}/picked`, {})
+      await dialog.getByRole('button', { name: 'Mark 4 shipments picked' }).click()
+      await expect(dialog.getByText('PL-0912: 3 shipments picked, 1 skipped')).toBeVisible()
+      await expect(dialog.getByText(`${early.orderRef} — already picked: only a shipment not picked yet is marked.`)).toBeVisible()
+      await expect(dialog.getByText('This batch is picked. Its shipments wait on Pack.')).toBeVisible()
+      await expect(dialog.getByRole('link', { name: 'Open Pack' })).toBeVisible()
+      await expect(dialog.getByText('Picked', { exact: true }).first()).toBeVisible()
+    })
+
+    test('Mark batch picked: a gateway 503 → "not sure", the same key and body go again → all picked, the dialog closes', async ({ page, fences }) => {
+      fences.allowConsoleError(/status of 503/)
+      const { dialog } = await openPl0912(page)
+      const sent: { key: string; body: string }[] = []
+      await page.route(/\/api\/fulfillment\/pick-batches\/[^/]+\/picked$/, async (route) => {
+        sent.push({ key: route.request().headers()['idempotency-key'] ?? '', body: route.request().postData() ?? '' })
+        return sent.length === 1 ? route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' }) : route.continue()
+      })
+      await dialog.getByRole('button', { name: 'Mark 4 shipments picked' }).click()
+      await expect(dialog.getByText('Not sure if the batch was marked picked')).toBeVisible()
+      await expect(dialog.getByText('Pressing again cannot do it twice.')).toBeVisible()
+      await dialog.getByRole('button', { name: 'Mark 4 shipments picked' }).click()
+      await expect(page.getByText('PL-0912: 4 shipments picked')).toBeVisible()
+      await expect(dialog).toBeHidden()
+      expect(sent).toHaveLength(2)
+      expect(sent[1]).toEqual(sent[0])
+      expect(sent[0]!.key).toBeTruthy()
+    })
+
+    test('Per order: Remove from batch takes one shipment back to To pick (keyed)', async ({ page }) => {
+      const { dialog } = await openPl0912(page)
+      await dialog.getByRole('tab', { name: /^Per order/ }).click()
+      const first = dialog.getByRole('button', { name: /^Remove .+ from the batch$/ }).first()
+      const ref = (await first.getAttribute('aria-label'))!.replace(/^Remove (.+) from the batch$/, '$1')
+      const post = page.waitForRequest((r) => r.method() === 'POST' && /\/pick-batches\/[^/]+\/remove$/.test(r.url()))
+      await first.click()
+      const request = await post
+      expect(request.headers()['idempotency-key']).toBeTruthy()
+      expect(request.postDataJSON()).toMatchObject({ shipmentIds: [expect.any(String)], version: expect.any(Number) })
+      await expect(page.getByText(`${ref} left the batch; it is back on To pick`)).toBeVisible()
+      await expect(dialog.getByText(/^IT-MAIN · Pick by order · 3 shipments/)).toBeVisible()
+    })
+
+    test('O13b: Batches by order shape from To pick — groups by lines, Buy + print labels held, untick one, Create 1 batch', async ({ page }) => {
+      const origin = await openBatches(page)
+      await freePl0912(page, origin)
+      await open(page)
+      await toPickRows(page)
+      await page.getByRole('button', { name: 'Batches by order shape' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Batches by order shape' })
+      await expect(dialog.getByText('The free shipments on To pick (IT-MAIN), split by how many lines they have.')).toBeVisible()
+      await expect(dialog.getByText('Shipments already in an open batch are left out.')).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Buy + print labels for the batch' })).toHaveAttribute('aria-disabled', 'true')
+      await expect(dialog.getByRole('link', { name: 'After picking: bulk Buy labels in Shipments' })).toBeVisible()
+      const single = dialog.getByRole('region', { name: 'One line each: labels first' })
+      const multi = dialog.getByRole('region', { name: 'Several lines: pick by order' })
+      const singles = await single.getByRole('listitem').count()
+      const multis = await multi.getByRole('listitem').count()
+      expect(singles + multis, 'the 4 freed shipments are on To pick').toBe(4)
+      // The group to keep is one with shipments; the other is unticked (or has none).
+      const keep = singles > 0 ? single : multi
+      const drop = singles > 0 ? multi : single
+      if ((await drop.getByRole('listitem').count()) > 0) {
+        await expect(dialog.getByRole('button', { name: 'Create 2 batches' })).toBeVisible()
+        await drop.getByRole('checkbox').click()
+      }
+      const post = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/fulfillment\/pick-batches$/.test(r.url()))
+      await dialog.getByRole('button', { name: 'Create 1 batch' }).click()
+      const request = await post
+      expect(request.headers()['idempotency-key']).toBeTruthy()
+      expect(request.postDataJSON()).toMatchObject({ mode: keep === single ? 'PILE' : 'ORDER' })
+      expect(request.postDataJSON().shipmentIds).toHaveLength(keep === single ? singles : multis)
+      await expect(page.getByText(/^B-\d{6}-\d{2} created$/)).toBeVisible()
+      await expect(dialog).toBeHidden()
+      await expect(tab(page, 'Batches')).toHaveAttribute('aria-selected', 'true')
+    })
+
+    test.describe('phone (O13p)', () => {
+      test.use({ viewport: PHONE })
+
+      test('the batch as the floor walk: type a SKU then Enter ticks it; Cancel asks first; no key hint', async ({ page }) => {
+        // The phone has no Batches list (O13p opens from its address): the API's base comes from the pick list read.
+        const read = page.waitForResponse((r) => /\/api\/fulfillment\/pick-list\?/.test(r.url()))
+        await open(page)
+        const url = (await read).url()
+        const pl = await pl0912(page, url.slice(0, url.indexOf('/api/')))
+        await open(page, `?status=batches&batch=${pl.id}`)
+        await expect(page.getByText('Pick to pile · Nobody yet')).toBeVisible()
+        await expect(page.locator('[aria-label^="Keys:"]')).toHaveCount(0)
+        await expect(page.getByRole('button', { name: 'Mark batch picked' })).toBeVisible()
+        const progress = page.getByText(/^0 of \d+ bins · 0 of \d+ units$/)
+        await expect(progress).toBeVisible()
+        const scan = page.getByLabel('Scan a SKU or bin to tick it')
+        await scan.fill('GALE-JKT-BLK-M')
+        await scan.press('Enter')
+        await expect(page.getByText(/^Ticked GALE-JKT-BLK-M · \d+ from /)).toBeVisible()
+        await expect(page.getByText(/^1 of \d+ bins/)).toBeVisible()
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+        const ask = page.getByRole('dialog', { name: 'Cancel batch PL-0912?' })
+        await expect(ask).toBeVisible()
+        await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+        await expect(ask).toBeHidden()
+        await expect(page.getByText(/^1 of \d+ bins/)).toBeVisible()
+      })
     })
   })
 

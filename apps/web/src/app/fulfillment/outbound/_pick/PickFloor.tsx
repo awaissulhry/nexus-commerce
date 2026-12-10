@@ -1,19 +1,21 @@
 'use client'
 
 /**
- * Outbound › Pick lists on a phone (board O11PickListsPhone): the To pick walk as floor rows, one bin at a time.
+ * Outbound › Pick lists on a phone (boards O11PickListsPhone, O13BatchPhone): a walk as floor rows, one bin at a time —
+ * To pick, or one batch's pile.
  *
- *   Header   "To pick · IT-MAIN"
- *   Main     progress ("2 of 8 bins · 3 of 12 units") · scan a SKU or bin label to tick its row (a scanner, or typed) ·
+ *   Header   "To pick · IT-MAIN" · a batch: "Pick to pile · Marco R."
+ *   Main     the page's notices · progress ("2 of 8 bins · 3 of 12 units") · scan a SKU or bin label to tick its row (a scanner, or typed) ·
  *            what the last scan did · the next bin big, with one Picked button · every bin as a floor row (tap ticks or
  *            unticks it)
- *   Actions  Pack · "Mark all N picked" (the main one)
+ *   Actions  the page's: Pack · "Mark all N picked" (To pick) · Cancel · "Mark batch picked" (a batch); the last is the main one
  *
- * Ticks are a walking aid on the phone; only Mark all writes. No key hints on a phone.
+ * Ticks are a walking aid on the phone; only the actions write. No key hints on a phone.
  */
-import { CheckCircle2, ListChecks, Check } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { CheckCircle2, Check } from 'lucide-react'
 import { Banner, Card, Thumbnail } from '@/design-system/components'
-import { FloorActionBar, FloorButton, FloorFrame, FloorHeader, FloorList, FloorListRow, ScanInput } from '@/design-system/floor'
+import { FloorActionBar, FloorButton, type FloorActions, FloorFrame, FloorHeader, FloorList, FloorListRow, ScanInput } from '@/design-system/floor'
 import { Tag } from '@/design-system/primitives'
 import { itemWords, lineForWords, nextLine, phoneProgress, phoneRowWords, stockWords, type PickLine } from './pickModel'
 import s from './pick.module.css'
@@ -26,13 +28,13 @@ export interface PickFloorProps {
   note: { tone: 'success' | 'danger'; words: string } | null
   onScan: (code: string) => void
   onToggle: (key: string) => void
-  markAllLabel: string
-  markAllHeld: string | undefined
-  onMarkAll: () => void
-  onPack: () => void
+  /** The bar at the bottom; the last action is the main one. */
+  actions: FloorActions
+  /** Banners above the progress (a refresh error, the answer to a write). */
+  notices?: ReactNode
 }
 
-export function PickFloor({ title, lines, ticked, note, onScan, onToggle, markAllLabel, markAllHeld, onMarkAll, onPack }: PickFloorProps) {
+export function PickFloor({ title, lines, ticked, note, onScan, onToggle, actions, notices }: PickFloorProps) {
   const next = nextLine(lines, ticked)
   const nextStock = next ? stockWords(next) : null
   return (
@@ -42,16 +44,11 @@ export function PickFloor({ title, lines, ticked, note, onScan, onToggle, markAl
         label="Pick"
         header={<FloorHeader title={title} />}
         actions={(
-          <FloorActionBar
-            label="Pick"
-            actions={[
-              { id: 'pack', label: 'Pack', onPress: onPack },
-              { id: 'all', label: markAllLabel, icon: <ListChecks aria-hidden />, onPress: onMarkAll, heldReason: markAllHeld ?? null },
-            ]}
-          />
+          <FloorActionBar label="Pick" actions={actions} />
         )}
       >
         <div className={s.floorMain}>
+          {notices}
           <div><Tag tone="info">{phoneProgress(lines, ticked)}</Tag></div>
           <ScanInput
             label="Scan a SKU or bin to tick it"

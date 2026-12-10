@@ -51,3 +51,145 @@
   align-items: center;
   gap: var(--nds-space-6);
 }
+
+/* ── One batch (board O13Batch): the DetailModal's body ── */
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+/* Picker on the left, the mode note on the right (board `.oc-row`). */
+.pickerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--nds-space-12);
+}
+
+.picker {
+  min-width: 220px;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.note {
+  margin: 0;
+}
+
+/* The Pile tab's footer line (board: the pager band with "n of m rows ticked …"). */
+.pileFoot {
+  padding: var(--nds-space-8) var(--nds-space-12);
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* Per order: a card per shipment, 10 px apart. */
+.orders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+}
+
+.cardHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+}
+
+.orderLines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.orderLine {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+.qty {
+  min-width: 32px;
+  text-align: right;
+  font-size: var(--nds-font-size-md);
+}
+
+/* A cancel's answer, inside the confirm under its list. */
+.askNotice {
+  margin-top: var(--nds-space-12);
+}
+
+/* A phone while the batch is read (or could not be). */
+.phoneState {
+  margin: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+/* ── Batches by order shape (board O13bAutoGroup): two groups side by side, one under the other when narrow ── */
+.shapes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--nds-space-12);
+}
+
+.shape {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+}
+
+.shapeCount {
+  display: flex;
+  align-items: baseline;
+  gap: var(--nds-space-8);
+}
+
+.big {
+  font-size: var(--nds-font-size-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.shapeHint {
+  margin: 0;
+  color: var(--nds-text-muted);
+}
+
+.shapeList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 200px;
+  overflow: auto;
+  font-size: var(--nds-font-size-sm);
+}
+
+.start {
+  align-self: flex-start;
+}
+
+.footNote {
+  flex: 1;
+  color: var(--nds-text-muted);
+}

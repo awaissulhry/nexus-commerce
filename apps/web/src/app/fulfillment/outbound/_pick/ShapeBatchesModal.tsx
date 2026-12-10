@@ -1,0 +1,189 @@
+'use client'
+
+/**
+ * Outbound › Pick lists › Batches by order shape (board O13bAutoGroup). A DS Modal (lg), opened from the To pick and
+ * Batches toolbars:
+ *
+ *   Warehouse   only with more than one warehouse on To pick (a batch picks in one)
+ *   Groups      "One line each: labels first" (Pick to pile) · "Several lines: pick by order" (Pick by order), each with
+ *               its tick, count, units, why, and its shipments. The first group holds "Buy + print labels for the batch"
+ *               (Coming later, as drawn) and the link to Shipments, where bulk Buy labels exists.
+ *   Footer      "Shipments already in an open batch are left out." · Cancel · Create n batches (held with its reason)
+ *
+ * The groups are the free To pick shipments of the warehouse, frozen when the dialog opens (batchDetailModel.keepShapes):
+ * a later read never adds one nobody saw, and drops (and says) one that left the list or joined a batch meanwhile.
+ * Create = one keyed POST pick-batches per ticked group, one after the other (batchApi.createPickBatch, a key per
+ * group). A made group leaves the dialog; a group that was not made says why in the dialog; an answer that cannot say
+ * whether it was made keeps that group and its key ("pressing again cannot make two") and the page reads again.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Printer } from 'lucide-react'
+import { Banner, Field, Modal } from '@/design-system/components'
+import { Button, Checkbox, Select } from '@/design-system/primitives'
+import { useCommandKey } from '@/lib/command-key'
+import Link from '@/lib/workspaces/Link'
+import { outboundHref } from '../_lib/outboundRoutes'
+import { createPickBatch } from './batchApi'
+import {
+  BUY_LABELS_LATER, SHAPE_DEFS, keepShapes, shapeCountWords, shapeGroups, shapeSubtitle, shapeView,
+  type ShapeGroups, type ShapeId,
+} from './batchDetailModel'
+import { batchWarehouses, createOutcome, leftWords, notCreatedWords, type CreateOutcome, type PickBatchRow } from './batchModel'
+import type { PickListAnswer } from './pickModel'
+import s from './batch.module.css'
+
+export interface ShapeBatchesModalProps {
+  open: boolean
+  onClose: () => void
+  toPick: PickListAnswer | null
+  canCreate: boolean
+  /** Batches were made: the page says so, reads again and shows the Batches tab. */
+  onCreated: (made: Pick<PickBatchRow, 'id' | 'code'>[]) => void
+  /** Not sure a batch was made: the page reads again. */
+  onReread: () => void
+}
+
+interface Said { tone: 'warning' | 'danger'; title: string; words: string }
+const EMPTY: ShapeGroups = { single: [], multi: [] }
+
+export function ShapeBatchesModal({ open, onClose, toPick, canCreate, onCreated, onReread }: ShapeBatchesModalProps) {
+  const warehouses = useMemo(() => batchWarehouses(toPick), [toPick])
+  const [warehouse, setWarehouse] = useState<string>('')
+  const [groups, setGroups] = useState<ShapeGroups>(EMPTY)
+  const [on, setOn] = useState<Record<ShapeId, boolean>>({ single: true, multi: true })
+  const [left, setLeft] = useState(0)
+  const [said, setSaid] = useState<Partial<Record<ShapeId, Said>>>({})
+  const [busy, setBusy] = useState(false)
+  const [madeNote, setMadeNote] = useState<string | null>(null)
+  const slots = { single: useCommandKey(), multi: useCommandKey() }
+
+  function choose(id: string) {
+    setWarehouse(id)
+    setGroups(shapeGroups(toPick, id))
+    setLeft(0)
+    setSaid({})
+    setMadeNote(null)
+  }
+  // Every opening starts fresh, on the first warehouse, once the To pick read has one.
+  const seeded = useRef(false)
+  useEffect(() => {
+    if (!open) { seeded.current = false; return }
+    if (seeded.current || warehouses.length === 0) return
+    seeded.current = true
+    setOn({ single: true, multi: true })
+    choose(warehouses[0]!.id) // seeds once per opening
+  }, [open, warehouses])
+
+  // A frozen shipment that left the list (or joined a batch) is dropped and said.
+  useEffect(() => {
+    if (!open || !warehouse) return
+    const kept = keepShapes(groups, shapeGroups(toPick, warehouse))
+    if (!kept) return
+    setGroups(kept.groups)
+    setLeft((n) => n + kept.left)
+  }, [open, warehouse, toPick, groups])
+
+  const view = shapeView(groups, on, { canCreate, busy })
+  const chosen = warehouses.find((w) => w.id === warehouse) ?? null
+  const leftNotice = leftWords(left)
+
+  async function create() {
+    if (busy || view.createHeld) return
+    setBusy(true)
+    const made: Pick<PickBatchRow, 'id' | 'code'>[] = []
+    const nextSaid: Partial<Record<ShapeId, Said>> = {}
+    const madeIds = new Set<ShapeId>()
+    let unsure = false
+    try {
+      for (const id of view.make) {
+        const def = SHAPE_DEFS.find((d) => d.id === id)!
+        const list = groups[id]
+        let outcome: CreateOutcome
+        try {
+          const { response, body } = await createPickBatch(slots[id], { warehouseId: warehouse, shipmentIds: list.map((x) => x.shipmentId), mode: def.mode })
+          outcome = createOutcome({ ok: response.ok, status: response.status, body })
+        } catch {
+          outcome = createOutcome(null)
+        }
+        if (outcome.kind === 'created') { made.push(outcome.batch); madeIds.add(id); continue }
+        if (outcome.kind === 'not-eligible') {
+          const words = notCreatedWords(outcome.refused, list.map((x) => ({ shipmentId: x.shipmentId, orderRef: x.orderRef, words: x.words, lines: 1, inBatch: null })))
+          nextSaid[id] = { tone: 'danger', title: words.title, words: `${words.subtitle} ${words.rows.map((r) => `${r.label} — ${r.reason}`).join(' · ')}` }
+          continue
+        }
+        if (outcome.kind === 'unsure') unsure = true
+        nextSaid[id] = { tone: outcome.kind === 'unsure' ? 'warning' : 'danger', title: outcome.title, words: outcome.words }
+      }
+    } finally {
+      setBusy(false)
+    }
+    if (made.length > 0 && Object.keys(nextSaid).length === 0) { onCreated(made); return }
+    // Some were made, some not: the made groups leave the dialog (and are said), the others say why.
+    if (madeIds.size > 0) setGroups((g) => ({ single: madeIds.has('single') ? [] : g.single, multi: madeIds.has('multi') ? [] : g.multi }))
+    setMadeNote(made.length > 0 ? `${made.map((b) => b.code).join(' and ')} created.` : null)
+    setSaid(nextSaid)
+    if (unsure || made.length > 0) onReread()
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title="Batches by order shape"
+      subtitle={shapeSubtitle(chosen)}
+      closeHeld={busy ? 'Creating…' : null}
+      footer={(
+        <>
+          <span className={s.footNote}>Shipments already in an open batch are left out.</span>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" heldReason={view.createHeld} onClick={() => void create()}>{view.createLabel}</Button>
+        </>
+      )}
+    >
+      <div className={s.form}>
+        {madeNote && <Banner tone="success" title={madeNote} />}
+        {leftNotice && <Banner tone="info" title={leftNotice} />}
+        {warehouses.length > 1 && (
+          <Field label="Warehouse">
+            <Select value={warehouse} onChange={(e) => choose(e.target.value)}>
+              {warehouses.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
+            </Select>
+          </Field>
+        )}
+        <div className={s.shapes}>
+          {SHAPE_DEFS.map((def) => {
+            const list = groups[def.id]
+            const words = shapeCountWords(list, def.mode)
+            const note = said[def.id]
+            return (
+              <section key={def.id} className={s.shape} aria-label={def.title}>
+                <Checkbox
+                  checked={on[def.id] && list.length > 0}
+                  disabled={list.length === 0}
+                  aria-description={list.length === 0 ? 'No shipment of this shape' : undefined}
+                  onChange={() => setOn((o) => ({ ...o, [def.id]: !o[def.id] }))}
+                  label={<b>{def.title}</b>}
+                />
+                <div className={s.shapeCount}><span className={s.big}>{words.count}</span><span className={s.muted}>{words.sub}</span></div>
+                <p className={s.shapeHint}>{def.hint}</p>
+                {note && <Banner tone={note.tone} title={note.title}>{note.words}</Banner>}
+                <ul className={s.shapeList}>
+                  {list.map((x) => <li key={x.shipmentId}><span className={s.mono}>{x.orderRef}</span> · {x.words}</li>)}
+                </ul>
+                {def.id === 'single' && (
+                  <>
+                    <Button size="sm" heldReason={BUY_LABELS_LATER} className={s.start}><Printer size={13} aria-hidden /> Buy + print labels for the batch</Button>
+                    <Button asChild size="sm" variant="link" className={s.start}>
+                      <Link href={outboundHref('shipments')}>After picking: bulk Buy labels in Shipments</Link>
+                    </Button>
+                  </>
+                )}
+              </section>
+            )
+          })}
+        </div>
+      </div>
+    </Modal>
+  )
+}
