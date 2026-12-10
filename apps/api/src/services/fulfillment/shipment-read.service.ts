@@ -21,6 +21,7 @@ import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 import { parcelLines } from './parcel-lines.js'
+import { ORDER_FLAG_SELECT, rowDisplay, withoutOrderMetadata } from './row-display.js'
 
 function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
@@ -320,7 +321,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
         earliestShipDate: true,
         latestDeliveryDate: true,
         fulfillmentLatency: true,
-        isPrime: true,
+        ...ORDER_FLAG_SELECT,
         totalPrice: true,
         currencyCode: true,
         createdAt: true,
@@ -348,17 +349,22 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   ])
 
   const unknownReadiness: ShipReadiness = { stockState: 'SHORT', shortUnits: 0, shortLines: [] }
+  // Outbound v2 — every line's title · variant · photo and the order's tags (3 queries for the page).
+  const display = await rowDisplay({ productIds: items.flatMap((o: any) => o.items.map((it: any) => it.productId)), orderIds: items.map((o: any) => o.id) })
   const decorated = items.map((o: any) => {
     const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)
     const r = readiness.get(o.id) ?? unknownReadiness
-    const { shipments, shipSnoozedUntil, shipSnoozedBy, shippingAddressOverride, ...rest } = o
+    const { shipments, shipSnoozedUntil, shipSnoozedBy, shippingAddressOverride, ...rest } = withoutOrderMetadata(o)
     const snoozedNow = shipSnoozedUntil != null && shipSnoozedUntil.getTime() > now.getTime()
+    const { fulfilment, isBusinessOrder } = display.flags(o)
     return {
       ...rest,
+      fulfilment,
+      isBusinessOrder,
       // The effective ship-to country (the Nexus override, else the channel's, in any spelling).
       shipToCountry: shipToCountryOf({ shippingAddress: o.shippingAddress, shippingAddressOverride }),
       totalPrice: Number(o.totalPrice),
-      items: o.items.map((it: any) => ({ ...it, price: Number(it.price) })),
+      items: o.items.map((it: any) => ({ ...it, price: Number(it.price), ...display.line(it.productId) })),
       itemCount: o.items.length,
       totalQuantity,
       urgency: classifyUrgency(o.shipByDate, now, t24, t48, t7d),
