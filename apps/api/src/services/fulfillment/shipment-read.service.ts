@@ -617,9 +617,10 @@ export async function shipmentRates(id: string, warn: (detail: Record<string, un
  * Sendcloud's methods per weight | country (one carrier read for parcels of the same weight going to the same country).
  */
 export interface RatesMemo {
-  prefs?: Promise<Array<{ code: string; preferences: unknown }>>
+  prefs?: ReturnType<typeof readCarrierPrefs>
   sendcloud: Map<string, ReturnType<SendcloudModule['listShippingMethods']>>
 }
+const readCarrierPrefs = () => prisma.carrier.findMany({ select: { code: true, preferences: true } })
 export const newRatesMemo = (): RatesMemo => ({ sendcloud: new Map() })
 
 type SendcloudModule = typeof import('../sendcloud/index.js')
@@ -632,15 +633,37 @@ function sendcloudMethods(sendcloud: SendcloudModule, weightKg: number, country:
     methods = read()
     memo.sendcloud.set(key, methods)
     // A failed read is not kept: the next parcel tries again.
-    methods.catch(() => memo.sendcloud.delete(key))
+    methods.catch(() => { if (memo.sendcloud.get(key) === methods) memo.sendcloud.delete(key) })
   }
   return methods
+}
+
+/** The service already chosen on a parcel: where its label is bought (carrierCode), the carrier, the service. */
+interface ChosenService { carrierCode: string | null; trackingCarrier: string | null; serviceCode: string | null; serviceName: string | null }
+
+/**
+ * The rate of the service already chosen on a parcel, or null. Only inside the parcel's own rate source (a Sendcloud
+ * method id and an Amazon offer id are different spaces): first the exact service code, then the service name, and
+ * the name only from the parcel's own carrier when it has one (two carriers may both sell "Standard").
+ */
+export function chosenServiceRate<R extends { source: string; carrier: string; serviceCode: string; serviceName: string }>(rates: R[], chosen: ChosenService): R | null {
+  const own = rates.filter((r) => r.source === chosen.carrierCode)
+  if (chosen.serviceCode) {
+    const byCode = own.find((r) => r.serviceCode === chosen.serviceCode)
+    if (byCode) return byCode
+  }
+  if (chosen.serviceName) {
+    const carrier = chosen.trackingCarrier?.trim().toUpperCase() || null
+    const byName = own.find((r) => r.serviceName === chosen.serviceName && (!carrier || r.carrier.trim().toUpperCase() === carrier))
+    if (byName) return byName
+  }
+  return null
 }
 
 /** The rate shop for one shipment, and the service already chosen on it (the bulk read matches it). */
 async function loadShipmentRates(id: string, warn: (detail: Record<string, unknown>, message: string) => void, memo?: RatesMemo): Promise<{
   answer: ShipmentRatesAnswer
-  chosen: { serviceCode: string | null; serviceName: string | null }
+  chosen: ChosenService
 }> {
   const shipment = await prisma.shipment.findUnique({
     where: { id },
@@ -658,7 +681,10 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
       items: { select: { orderItemId: true, quantity: true } },
     },
   })
-  const chosen = { serviceCode: shipment?.serviceCode ?? null, serviceName: shipment?.serviceName ?? null }
+  const chosen: ChosenService = {
+    carrierCode: shipment?.carrierCode ?? null, trackingCarrier: shipment?.trackingCarrier ?? null,
+    serviceCode: shipment?.serviceCode ?? null, serviceName: shipment?.serviceName ?? null,
+  }
   if (!shipment) return { answer: { status: 404 as const, body: { error: 'Shipment not found' } }, chosen }
   if (!shipment.order) return { answer: { status: 400 as const, body: { error: 'Shipment has no order' } }, chosen }
 
@@ -678,8 +704,19 @@ async function loadShipmentRates(id: string, warn: (detail: Record<string, unkno
   // CR.13 — pull each carrier's preferences once so we can skip
   // those opted-out of rate-shop. Single read; carriers are <10
   // rows for a single-account install. Default = include.
-  const readPrefs = () => prisma.carrier.findMany({ select: { code: true, preferences: true } })
-  const carrierPrefs = memo ? await (memo.prefs ??= readPrefs()) : await readPrefs()
+  const readPrefs = readCarrierPrefs
+  let carrierPrefs: Awaited<ReturnType<typeof readPrefs>>
+  if (memo) {
+    if (!memo.prefs) {
+      const prefs = readPrefs()
+      memo.prefs = prefs
+      // A failed read is not kept: the next parcel tries again (as the Sendcloud memo).
+      prefs.catch(() => { if (memo.prefs === prefs) memo.prefs = undefined })
+    }
+    carrierPrefs = await memo.prefs
+  } else {
+    carrierPrefs = await readPrefs()
+  }
   const includeSendcloud = (() => {
     const p = carrierPrefs.find((c) => c.code === 'SENDCLOUD')?.preferences as any
     return p?.includeInRateShop !== false // default true when unset
@@ -790,7 +827,7 @@ export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<stri
         const { answer, chosen } = await loadShipmentRates(id, warn, memo)
         if (answer.status !== 200) { results[index] = { id, error: answer.body.error }; continue }
         const rates = answer.body.rates
-        const service = rates.find((r) => (chosen.serviceCode && r.serviceCode === chosen.serviceCode) || (chosen.serviceName && r.serviceName === chosen.serviceName))
+        const service = chosenServiceRate(rates, chosen)
         const rate = service ?? rates[0]
         results[index] = rate
           ? { id, priceEur: rate.priceEur, carrier: rate.carrier, serviceName: rate.serviceName, serviceCode: rate.serviceCode, source: rate.source, matched: service ? 'SERVICE' : 'CHEAPEST' }
