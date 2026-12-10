@@ -37,7 +37,14 @@
 .tags {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--nds-space-4);
+  align-items: center;
+}
+
+/* The Outbound column: the Outbound link and the row's ⋯ menu side by side. */
+.rowActions {
+  display: inline-flex;
+  gap: var(--nds-space-4);
   align-items: center;
 }
 

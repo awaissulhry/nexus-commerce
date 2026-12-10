@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   AMAZON_SHIPS_IT, OPEN_IN_OUTBOUND, ORDER_TABS, TRASH_CONFIRM, countWords, fulfilmentOf, invoiceNotice, lensOf, moneyWords, orderLines,
   orderRowView, outboundHref, parcelWords, returnWords, reviewNotice, shipsToWords, showMoreWords, statusWords, tabCount, tabOf, totalWords,
-  trashNotice, type OrderListRow,
+  trashNotice, type OrderListRow, REVIEWS_HELD, addressFilters, clearedQuery, columnOfSort, filtersOnCount, pageSizeOf, purgeNotice,
+  restoreNotice,
 } from './ordersListOutbound'
 
 const row = (over: Partial<OrderListRow> = {}): OrderListRow => ({
@@ -132,7 +133,15 @@ describe('ordersListOutbound — words', () => {
   it('asks once before Trash, with the count', () => {
     expect(TRASH_CONFIRM.title(3)).toBe('Move 3 orders to Trash?')
     expect(TRASH_CONFIRM.title(1)).toBe('Move 1 order to Trash?')
-    expect(trashNotice(3).title).toBe('3 moved to Trash')
+  })
+  it("reports Trash, restore and purge from the server's own counts, with what it skipped", () => {
+    expect(trashNotice({ changed: 3, skipped: 0 }).title).toBe('3 orders moved to Trash')
+    expect(trashNotice({ changed: 1, skipped: 2 }).description).toContain('2 orders skipped')
+    expect(trashNotice({}).title).toBe('Moved to Trash')
+    expect(trashNotice({ changed: 0, skipped: 2 }).tone).toBe('warning')
+    expect(restoreNotice({ changed: 2, skipped: 1 })).toMatchObject({ title: '2 orders restored' })
+    expect(restoreNotice({ changed: 2, skipped: 1 }).description).toContain('1 order skipped')
+    expect(purgeNotice({ purged: 4 }).title).toBe('4 orders deleted permanently')
   })
   it('reports the invoice and review answers as they came back', () => {
     expect(invoiceNotice({ newlyIssued: 2, alreadyIssued: 1, failed: 0 })).toMatchObject({ tone: 'success', title: 'Invoices issued for 3 orders' })
@@ -141,8 +150,54 @@ describe('ordersListOutbound — words', () => {
     expect(reviewNotice({ counts: { sent: 2, waiting: 1 } })).toMatchObject({ tone: 'success', title: 'Review requests sent' })
     expect(reviewNotice({ counts: { failed: 1 } })).toMatchObject({ tone: 'warning', title: 'No review request sent' })
   })
+  it("shows the review sender's own words, counts waiting apart, and names a held send's reason", () => {
+    const sent = reviewNotice({ counts: { sent: 2, waiting: 1, not_sent: 1, failed: 0, held: 0 }, words: '2 sent, 1 waiting, 1 not sent' })
+    expect(sent.description).toContain('2 sent, 1 waiting, 1 not sent.')
+    expect(sent.description).toContain('1 waiting: queued, sent later.')
+    const queued = reviewNotice({ counts: { sent: 0, waiting: 3, not_sent: 0, failed: 0, held: 0 }, words: '3 waiting' })
+    expect(queued).toMatchObject({ tone: 'success', title: 'Review requests queued' })
+    expect(queued.description).not.toContain('5–30 days')
+    const paused = 'Sending is paused on Reviews › Requests. Nothing was sent.'
+    const held = reviewNotice({
+      counts: { sent: 0, waiting: 0, not_sent: 0, failed: 0, held: 2 }, words: '2 held',
+      results: [{ outcome: 'held', words: paused }, { outcome: 'held', words: paused }],
+    })
+    expect(held).toMatchObject({ tone: 'warning', title: 'No review request sent', description: paused })
+    expect(held.description).not.toContain('5–30 days')
+    expect(REVIEWS_HELD).toContain('Edit orders')
+    expect(REVIEWS_HELD).toContain('Manage reviews')
+  })
   it('names what is left on the phone list', () => {
     expect(showMoreWords(6, 34)).toBe('Show 28 more')
     expect(showMoreWords(34, 34)).toBeNull()
+  })
+})
+
+describe('ordersListOutbound — paging, sorting and the address filters', () => {
+  it('never pages more than the bulk routes take', () => {
+    expect(pageSizeOf('500')).toBe(200)
+    expect(pageSizeOf('100')).toBe(100)
+    expect(pageSizeOf(null)).toBe(50)
+    expect(pageSizeOf('abc')).toBe(50)
+  })
+  it('maps the server sort back to its column', () => {
+    expect(columnOfSort(null)).toBe('order')
+    expect(columnOfSort('totalPrice')).toBe('total')
+    expect(columnOfSort('nope')).toBeNull()
+  })
+  it('shows every filter the address holds, counts it, and Clear removes them all', () => {
+    const p = new URLSearchParams('status=SHIPPED&fulfillment=FBM&lens=grid&channel=AMAZON,EBAY&customerEmail=a@b.it&marketplace=IT&hasReturn=true&reviewStatus=SENT&orderType=PRIME&search=x&view=v1&dateFrom=2026-01-01&page=3')
+    expect(addressFilters(p).map((f) => f.key)).toEqual(['channel', 'customerEmail', 'marketplace', 'orderType', 'reviewStatus', 'hasReturn'])
+    expect(addressFilters(p).find((f) => f.key === 'channel')?.label).toContain(', ')
+    expect(filtersOnCount(p)).toBe(6 + 3)
+    const cleared = new URLSearchParams(clearedQuery(p))
+    expect(cleared.toString()).toBe('status=SHIPPED&fulfillment=FBM&lens=grid')
+    expect(filtersOnCount(cleared)).toBe(0)
+    expect(addressFilters(cleared)).toEqual([])
+  })
+  it('counts one channel as the field, not a chip', () => {
+    const p = new URLSearchParams('channel=AMAZON')
+    expect(addressFilters(p)).toEqual([])
+    expect(filtersOnCount(p)).toBe(1)
   })
 })

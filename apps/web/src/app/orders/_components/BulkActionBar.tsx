@@ -12,7 +12,7 @@
  * Each step's answer comes back to the page as a banner (`onDone(notice)`). A step the person may not take is HELD with
  * its reason (Button `heldReason`), never plain disabled.
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { FileText, Star, Trash2, Undo2 } from 'lucide-react'
 import { ConfirmPhraseField, Modal } from '@/design-system/components'
 import { GridSelectionActions, SelectionLabel } from '@/design-system/grid'
@@ -54,19 +54,23 @@ export function BulkActionBar({ selectedIds, showDeleted, held, onDone }: BulkAc
   const [busy, setBusy] = useState<string | null>(null)
   const [ask, setAsk] = useState<'trash' | 'purge' | null>(null)
   const [phrase, setPhrase] = useState('')
+  // A ref, not the state: two clicks in one frame both see busy === null, and the second would send again.
+  const inFlight = useRef(false)
   const n = selectedIds.length
 
   const run = async (step: string, path: string, body: unknown, words: (data: any) => Notice) => {
-    if (busy) return
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(step)
     try {
       const { ok, data } = await post(path, body)
-      onDone(ok ? words(data ?? {}) : failedNotice(step, data?.error))
+      onDone(ok ? words(data ?? {}) : failedNotice(step, data?.error ?? (typeof data?.held === 'string' ? data.held : null)))
       setAsk(null)
     } catch (e) {
       onDone(failedNotice(step, e instanceof Error ? e.message : null))
       setAsk(null)
     } finally {
+      inFlight.current = false
       setBusy(null)
     }
   }
@@ -74,9 +78,9 @@ export function BulkActionBar({ selectedIds, showDeleted, held, onDone }: BulkAc
   const busyHeld = busy ? `${busy}…` : null
   const issueInvoices = () => run('Issue invoices', '/api/orders/bulk-issue-invoices', { orderIds: selectedIds }, invoiceNotice)
   const requestReviews = () => run('Request reviews', '/api/orders/bulk-request-reviews', { orderIds: selectedIds }, reviewNotice)
-  const moveToTrash = () => run('Move to Trash', '/api/orders/bulk-soft-delete', { ids: selectedIds }, (d) => trashNotice(d.changed ?? n))
-  const restore = () => run('Restore', '/api/orders/bulk-restore', { ids: selectedIds }, (d) => restoreNotice(d.changed ?? n))
-  const purge = () => run('Delete permanently', '/api/orders/bulk-hard-delete', { ids: selectedIds }, (d) => purgeNotice(d.purged ?? 0))
+  const moveToTrash = () => run('Move to Trash', '/api/orders/bulk-soft-delete', { ids: selectedIds }, trashNotice)
+  const restore = () => run('Restore', '/api/orders/bulk-restore', { ids: selectedIds }, restoreNotice)
+  const purge = () => run('Delete permanently', '/api/orders/bulk-hard-delete', { ids: selectedIds }, purgeNotice)
 
   return (
     <>

@@ -323,35 +323,74 @@ export function invoiceNotice(a: { newlyIssued?: number; alreadyIssued?: number;
   }
 }
 
-/** POST /api/orders/bulk-request-reviews → { counts: { sent, waiting, not_sent, failed, held }, words }. */
-export function reviewNotice(a: { counts?: Record<string, number>; words?: string }): Notice {
+/** One order's answer from the review sender (POST /api/orders/bulk-request-reviews `results[]`). */
+export interface ReviewResult { outcome: 'sent' | 'waiting' | 'not_sent' | 'failed' | 'held'; words: string }
+
+/**
+ * POST /api/orders/bulk-request-reviews → { results[], counts: { sent, waiting, not_sent, failed, held }, words }. `words`
+ * is the server's own summary ("2 sent, 1 waiting"). `waiting` = queued, sent later: counted apart from the ones not
+ * asked. Every order held (sending is paused on Reviews › Requests, or a run is going on): the server's reason, nothing else.
+ */
+export function reviewNotice(a: { counts?: Partial<Record<ReviewResult['outcome'], number>>; words?: string; results?: ReviewResult[] }): Notice {
   const c = a.counts ?? {}
   const sent = c.sent ?? 0
-  const skipped = (c.waiting ?? 0) + (c.not_sent ?? 0) + (c.held ?? 0)
+  const waiting = c.waiting ?? 0
+  const notAsked = (c.not_sent ?? 0) + (c.held ?? 0)
   const failed = c.failed ?? 0
+  const results = a.results ?? []
+  if (results.length > 0 && results.every((r) => r.outcome === 'held')) {
+    return { tone: 'warning', title: 'No review request sent', description: results[0].words }
+  }
+  const summary = a.words?.trim() || [`${sent} sent`, `${waiting} waiting`, `${notAsked} not asked`, `${failed} failed`].join(', ')
+  const notes = [`${summary}.`]
+  if (waiting) notes.push(`${waiting} waiting: queued, sent later.`)
+  if (notAsked) notes.push('Only orders the channel allows are asked: Amazon 5–30 days after delivery.')
   return {
     tone: failed ? 'warning' : 'success',
-    title: sent ? 'Review requests sent' : 'No review request sent',
-    description: `Only orders the channel allows: Amazon 5–30 days after delivery. Others are skipped. Sent ${sent} · skipped ${skipped} · failed ${failed}.`,
+    title: sent ? 'Review requests sent' : waiting ? 'Review requests queued' : 'No review request sent',
+    description: notes.join(' '),
   }
 }
 
-/** POST /api/orders/bulk-soft-delete → { changed }. */
-export function trashNotice(changed: number): Notice {
-  return { tone: 'success', title: `${changed} moved to Trash`, description: 'Restore them from Trash at any time.' }
+const skippedWords = (skipped: unknown, what: string) =>
+  typeof skipped === 'number' && skipped > 0 ? ` ${orders(skipped)} skipped: ${what}.` : ''
+
+/** POST /api/orders/bulk-soft-delete → { changed, skipped }: the server's own counts, never the ticked count. */
+export function trashNotice(a: { changed?: unknown; skipped?: unknown }): Notice {
+  const changed = typeof a.changed === 'number' ? a.changed : null
+  return {
+    tone: changed === 0 ? 'warning' : 'success',
+    title: changed === null ? 'Moved to Trash' : `${orders(changed)} moved to Trash`,
+    description: `Restore them from Trash at any time.${skippedWords(a.skipped, 'already in Trash or not found')}`,
+  }
 }
 
-export function restoreNotice(changed: number): Notice {
-  return { tone: 'success', title: `${orders(changed)} restored`, description: 'They are back in every list.' }
+/** POST /api/orders/bulk-restore → { changed, skipped }. */
+export function restoreNotice(a: { changed?: unknown; skipped?: unknown }): Notice {
+  const changed = typeof a.changed === 'number' ? a.changed : null
+  return {
+    tone: changed === 0 ? 'warning' : 'success',
+    title: changed === null ? 'Restored' : `${orders(changed)} restored`,
+    description: `They are back in every list.${skippedWords(a.skipped, 'not in Trash')}`,
+  }
 }
 
-export function purgeNotice(purged: number): Notice {
-  return { tone: 'success', title: `${orders(purged)} deleted permanently`, description: 'They cannot be restored. The channels keep their own copy.' }
+/** POST /api/orders/bulk-hard-delete → { purged, skipped }. */
+export function purgeNotice(a: { purged?: unknown; skipped?: unknown }): Notice {
+  const purged = typeof a.purged === 'number' ? a.purged : null
+  return {
+    tone: purged === 0 ? 'warning' : 'success',
+    title: purged === null ? 'Deleted permanently' : `${orders(purged)} deleted permanently`,
+    description: `They cannot be restored. The channels keep their own copy.${skippedWords(a.skipped, 'not in Trash')}`,
+  }
 }
 
 export function failedNotice(step: string, error: string | null | undefined): Notice {
   return { tone: 'danger', title: `${step} did not run`, description: error || 'Nexus did not answer. Nothing was changed.' }
 }
+
+/** Request reviews runs for a person who may edit orders OR manage reviews (the route asks for either). */
+export const REVIEWS_HELD = 'You need the Edit orders or the Manage reviews permission to request reviews.'
 
 export const TRASH_CONFIRM = {
   title: (n: number) => `Move ${orders(n)} to Trash?`,
@@ -359,6 +398,73 @@ export const TRASH_CONFIRM = {
   body: 'Restore them from Trash at any time. Open shipments in Outbound stay as they are.',
   keep: 'Keep them',
   confirm: 'Move to Trash',
+}
+
+// ── Paging, sorting, the address's other filters ──────────────────────────────────────────────────────────────────
+
+/** The bulk routes take at most 200 orders, so a page never holds more (invoices would silently stop at 200). */
+export const PAGE_SIZES = [25, 50, 100, 200] as const
+export const MAX_PAGE_SIZE = 200
+
+export function pageSizeOf(param: string | null | undefined): number {
+  const n = parseInt(param ?? '', 10)
+  return Number.isFinite(n) && n > 0 ? Math.min(MAX_PAGE_SIZE, n) : 50
+}
+
+/** The grid columns that sort on the server, and the API's `sortBy` for each. */
+export const SORT_BY_COLUMN: Readonly<Record<string, string>> = {
+  order: 'purchaseDate', buyer: 'customer', total: 'totalPrice', status: 'status',
+}
+
+export function columnOfSort(sortBy: string | null | undefined): string | null {
+  const key = sortBy || 'purchaseDate'
+  return Object.keys(SORT_BY_COLUMN).find((c) => SORT_BY_COLUMN[c] === key) ?? null
+}
+
+/**
+ * The filters an address can hold that the filter bar has no field for (a buyer's "All orders" link, a dashboard's,
+ * an old saved view's): each is drawn as a removable chip, counted, and removed by Clear. Two or more channels too —
+ * the Channel field holds one.
+ */
+export interface AddressFilter { key: string; label: string }
+
+const YES_NO = (v: string) => (v === 'true' ? 'yes' : v === 'false' ? 'no' : v)
+const DATE_RANGE: Record<string, string> = { '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days' }
+const list = (v: string) => v.split(',').filter(Boolean).join(', ')
+
+export function addressFilters(params: URLSearchParams): AddressFilter[] {
+  const out: AddressFilter[] = []
+  const get = (k: string) => params.get(k)?.trim() ?? ''
+  const channels = get('channel').split(',').filter(Boolean)
+  if (channels.length > 1) out.push({ key: 'channel', label: `Channels: ${channels.map((c) => CHANNEL_OPTIONS.find((o) => o.value === c)?.label ?? c).join(', ')}` })
+  if (get('customerEmail')) out.push({ key: 'customerEmail', label: `Buyer: ${get('customerEmail')}` })
+  if (get('marketplace')) out.push({ key: 'marketplace', label: `Market: ${list(get('marketplace'))}` })
+  if (get('orderType')) out.push({ key: 'orderType', label: `Order type: ${list(get('orderType')).toLowerCase()}` })
+  if (get('reviewStatus')) out.push({ key: 'reviewStatus', label: `Review: ${list(get('reviewStatus')).toLowerCase()}` })
+  if (get('reviewEligible') === 'true') out.push({ key: 'reviewEligible', label: 'Review: can be asked' })
+  if (get('hasReturn')) out.push({ key: 'hasReturn', label: `Has a return: ${YES_NO(get('hasReturn'))}` })
+  if (get('hasRefund')) out.push({ key: 'hasRefund', label: `Has a refund: ${YES_NO(get('hasRefund'))}` })
+  if (get('dateRange')) out.push({ key: 'dateRange', label: DATE_RANGE[get('dateRange')] ?? get('dateRange') })
+  return out
+}
+
+/** What Clear takes out of the address: every filter (fields, chips, search, the saved view), never the tab, scope or lens. */
+export const CLEARED_KEYS = [
+  'search', 'channel', 'dateFrom', 'dateTo', 'dateRange', 'customerEmail', 'marketplace', 'orderType', 'reviewStatus',
+  'reviewEligible', 'hasReturn', 'hasRefund', 'view', 'page',
+] as const
+
+export function clearedQuery(params: URLSearchParams): string {
+  const next = new URLSearchParams(params)
+  for (const k of CLEARED_KEYS) next.delete(k)
+  return next.toString()
+}
+
+/** How many filters are on: the bar's fields (one channel, from, to, the view), the search and every chip. */
+export function filtersOnCount(params: URLSearchParams): number {
+  const channels = (params.get('channel') ?? '').split(',').filter(Boolean).length
+  const one = (k: string) => (params.get(k) ? 1 : 0)
+  return (channels === 1 ? 1 : 0) + one('dateFrom') + one('dateTo') + one('search') + one('view') + addressFilters(params).length
 }
 
 // ── Keys (the ONE hint by the pager) ──────────────────────────────────────────────────────────────────────────────

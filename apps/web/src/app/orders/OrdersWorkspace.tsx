@@ -8,29 +8,33 @@
  *   Band             crumbs Orders › All orders, "Orders", its sub; Ship queue in Outbound · Trash (desktop only)
  *   Above the card   the banner ("Shipping moved to Outbound", then each bulk step's answer), the fulfilment control
  *                    (All channels · Seller fulfilled (FBM) · Fulfilled by Amazon (FBA)), the status tabs with the server's
- *                    counts, the filter bar (Channel · Ordered from · to · Saved view)
- *   Card (GridCard)  the count, the search and the lens (Grid · Customer · Financials · Returns), or the ticked rows'
- *                    Issue invoices · Request reviews · Move to Trash… and Clear; one API page; the pager with the ONE key hint
+ *                    counts, the filter bar (Channel · Ordered from · to) with a removable chip for every other filter the
+ *                    address holds (a buyer's e-mail, markets, two or more channels, …); Clear takes them all out
+ *   Card (GridCard)  the count, the search, Views (the DS saved views), Export CSV and the lens (Grid · Customer ·
+ *                    Financials · Returns), or the ticked rows' Issue invoices · Request reviews · Move to Trash… and
+ *                    Clear; one API page (at most 200: the bulk steps take 200); Order, Buyer, Status and Total sort on
+ *                    the server; the pager with the ONE key hint
  *   Phone (< 720 px) the DS card list (`OrderCards`): short fulfilment words, no header actions, no ticks, "Show n more"
  *   Trash            `?showDeleted=true` (the address Outbound's "Opens Trash in Nexus" uses; the old `?deleted=true` too):
  *                    the orders in Trash, Restore and Delete permanently
  *
- * Everything the list shows is in the address, so a link or a reload lands on the same list.
+ * Everything the list shows is in the address (the saved view too: `?view=<id>`), so a link or a reload lands on the
+ * same list.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ListTodo, Search, ShoppingCart, Trash2 } from 'lucide-react'
+import { ArrowLeft, Download, ListTodo, Search, ShoppingCart, Trash2, X } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 // The address WITH its /w/<business> prefix, for the area menu's native links (as the Outbound and Bulk operations frames).
 import { usePathname as useAddressPathname } from 'next/navigation'
 import { Banner, EmptyState, Tabs, useNarrow } from '@/design-system/components'
 import { useCardList } from '@/design-system/grid/card-list'
 import {
-  GridCard, GridKeyHint, GridLoadingOverlay, GridPager, GridSearchSlot, useGridShortcuts,
+  GridCard, GridKeyHint, GridLoadingOverlay, GridPager, GridSearchSlot, GridViewsMenu, useGridShortcuts, useGridState,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { AreaFrame, FilterBar, GridToolbar, PageHeader, WorkspaceSubheader, type FilterDimension } from '@/design-system/patterns'
 import { Breadcrumbs } from '@/design-system/patterns/shell'
-import { Button, Input, SegmentedControl } from '@/design-system/primitives'
+import { Button, FilterChip, Input, SegmentedControl } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
@@ -40,15 +44,15 @@ import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { needsPermission } from '../fulfillment/outbound/_lib/heldWords'
 import { BulkActionBar, type BulkHeld } from './_components/BulkActionBar'
 import { OrderCards } from './_components/OrderCards'
-import { GridLens } from './_lenses/GridLens'
+import { GridLens, type GridSort } from './_lenses/GridLens'
 import {
-  CHANNEL_OPTIONS, FULFILMENT_OPTIONS, KEY_HINTS, LENSES, ORDER_TABS, PHONE_FIRST, PHONE_STEP, SHIPPING_MOVED,
-  countWords, fulfilmentOf, lensOf, orderRowView, showMoreWords, tabCount, tabOf,
+  CHANNEL_OPTIONS, FULFILMENT_OPTIONS, KEY_HINTS, LENSES, ORDER_TABS, PAGE_SIZES, PHONE_FIRST, PHONE_STEP, REVIEWS_HELD,
+  SHIPPING_MOVED, SORT_BY_COLUMN, addressFilters, clearedQuery, columnOfSort, countWords, filtersOnCount, fulfilmentOf,
+  lensOf, orderRowView, pageSizeOf, showMoreWords, tabCount, tabOf,
   type Notice, type OrderListRow, type OrderRowView, type OrderStats, type OrderTabId,
 } from './_lib/ordersListOutbound'
 import s from './orders.module.css'
 
-const PAGE_SIZES = [25, 50, 100, 200] as const
 const SEARCH_DEBOUNCE_MS = 250
 const POLL_MS = 30_000
 /** What the list sends to GET /api/orders, as the address holds it (old links' filters too: a customer's e-mail, …). */
@@ -58,12 +62,18 @@ const LIST_KEYS = [
 ] as const
 /** The tab counts move with the scope, never with the tab itself. */
 const SCOPE_KEYS = ['channel', 'marketplace', 'fulfillment', 'dateRange', 'dateFrom', 'dateTo'] as const
+/** What a saved view holds: the list's filters, the lens and the page size (never the page, Trash or the view itself). */
+const VIEW_KEYS = [...LIST_KEYS, 'lens', 'pageSize'] as const
+type ViewPage = Partial<Record<(typeof VIEW_KEYS)[number], string>>
+/** The saved views remember the columns' widths, order, visibility and pins; the sort is the address's. */
+const PERSIST_KEYS = ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning'] as const
 const SEARCH_WORDS = {
   desk: { placeholder: 'Search order, buyer or SKU', label: 'Search order number, buyer, SKU or title' },
   phone: { placeholder: 'Order, buyer or SKU', label: 'Search order, buyer or SKU' },
 }
 
-interface SavedView { id: string; name: string; filters?: Record<string, unknown> | null }
+/** A view the old Orders page saved: its `filters` are the address's keys, not the DS grid payload. */
+interface LegacyView { id: string; filters?: Record<string, unknown> | null }
 interface ListAnswer { orders: OrderListRow[]; total: number; totalPages: number }
 
 function pick(params: URLSearchParams, keys: readonly string[]): URLSearchParams {
@@ -87,11 +97,13 @@ export default function OrdersWorkspace() {
   // ── The address is the state ──
   const lens = lensOf(params.get('lens'))
   const page = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1)
-  const pageSize = Math.min(500, parseInt(params.get('pageSize') ?? '50', 10) || 50)
+  const pageSize = pageSizeOf(params.get('pageSize'))
   const search = params.get('search') ?? ''
   const tab = tabOf(params.get('status'), params.get('noInvoice') === 'true')
   const scope = fulfilmentOf(params.get('fulfillment'))
-  const channel = (params.get('channel') ?? '').split(',').filter(Boolean)[0] ?? ''
+  // Two or more channels (an old link) are a chip; the Channel field holds one.
+  const channels = (params.get('channel') ?? '').split(',').filter(Boolean)
+  const channel = channels.length === 1 ? channels[0] : ''
   const dateFrom = params.get('dateFrom') ?? ''
   const dateTo = params.get('dateTo') ?? ''
   const showDeleted = params.get('showDeleted') === 'true' || params.get('deleted') === 'true'
@@ -115,16 +127,17 @@ export default function OrdersWorkspace() {
   const readPage = phone ? 1 : page
 
   // ── The reads: the list and the tab counts ──
-  const listQuery = useMemo(() => {
+  const filterQuery = useMemo(() => {
     const qs = pick(params, LIST_KEYS)
-    qs.set('page', String(readPage))
-    qs.set('pageSize', String(readSize))
     if (showDeleted) qs.set('deleted', 'true')
     return qs.toString()
-  }, [params, readPage, readSize, showDeleted])
+  }, [params, showDeleted])
+  // The same list, any length: a phone growing its read keeps the cards it has meanwhile.
+  const baseQuery = `${filterQuery}&page=${readPage}`
+  const listQuery = `${baseQuery}&pageSize=${readSize}`
   const statsQuery = useMemo(() => pick(params, SCOPE_KEYS).toString(), [params])
 
-  const [list, setList] = useState<{ key: string; answer: ListAnswer | null; error: string | null } | null>(null)
+  const [list, setList] = useState<{ key: string; base: string; answer: ListAnswer | null; error: string | null } | null>(null)
   const [stats, setStats] = useState<OrderStats | null>(null)
   const abort = useRef<AbortController | null>(null)
   const load = useCallback(async () => {
@@ -132,23 +145,26 @@ export default function OrdersWorkspace() {
     const controller = new AbortController()
     abort.current = controller
     const key = listQuery
+    const base = baseQuery
     try {
       const [res, st] = await Promise.all([
         fetch(`${getBackendUrl()}/api/orders?${key}`, { cache: 'no-store', signal: controller.signal }),
         fetch(`${getBackendUrl()}/api/orders/stats${statsQuery ? `?${statsQuery}` : ''}`, { cache: 'no-store', signal: controller.signal }),
       ])
       const body = await res.json().catch(() => null)
+      const counts = st.ok ? await st.json().catch(() => null) : null
+      // Checked after BOTH reads: a newer read that started meanwhile owns the page.
       if (controller.signal.aborted) return
-      if (st.ok) setStats(await st.json().catch(() => null))
+      setStats(counts)
       setList((prev) => (res.ok && body
-        ? { key, answer: { orders: body.orders ?? [], total: body.total ?? 0, totalPages: body.totalPages ?? 1 }, error: null }
-        : { key, answer: prev?.key === key ? prev.answer : null, error: body?.error ?? `Nexus answered ${res.status}.` }))
+        ? { key, base, answer: { orders: body.orders ?? [], total: body.total ?? 0, totalPages: body.totalPages ?? 1 }, error: null }
+        : { key, base, answer: prev?.key === key ? prev.answer : null, error: body?.error ?? `Nexus answered ${res.status}.` }))
     } catch (e) {
       if (controller.signal.aborted) return
       const error = e instanceof Error ? e.message : 'The list did not answer.'
-      setList((prev) => ({ key, answer: prev?.key === key ? prev.answer : null, error }))
+      setList((prev) => ({ key, base, answer: prev?.key === key ? prev.answer : null, error }))
     }
-  }, [listQuery, statsQuery])
+  }, [listQuery, baseQuery, statsQuery])
   useEffect(() => { void load() }, [load])
   useEffect(() => () => abort.current?.abort(), [])
   // Live: a new or changed order reads the list again (the order bus), and every 30 s while the page is in view.
@@ -167,36 +183,72 @@ export default function OrdersWorkspace() {
     }
   }, [load])
 
-  const current = list && list.key === listQuery ? list : null
+  const current = list && (list.key === listQuery || (phone && list.base === baseQuery)) ? list : null
+  // Another tab, filter or search starts the phone list short again.
+  useEffect(() => { setPhoneLimit(PHONE_FIRST) }, [filterQuery])
   const answer = current?.answer ?? null
   const failed = !!current?.error && !answer
   const rows = useMemo<OrderRowView[]>(() => (answer?.orders ?? []).map(orderRowView), [answer])
   const total = answer?.total ?? 0
   const pageCount = Math.max(1, answer?.totalPages ?? 1)
 
-  // ── Saved views (the filter bar's "Saved view") ──
-  const [views, setViews] = useState<SavedView[]>([])
-  const [viewId, setViewId] = useState('')
+  // ── Saved views (the DS Views menu; the view on screen is `?view=<id>`) ──
+  const paramsRef = useRef(params)
+  paramsRef.current = params
+  const showDeletedRef = useRef(showDeleted)
+  showDeletedRef.current = showDeleted
+  const viewIdRef = useRef<string | null>(null)
+  // True only while the grid hands itself over: the remembered layout comes back, the address keeps its filters.
+  const restoringRef = useRef(false)
+  const applyPage = useCallback((page: Record<string, unknown> | null | undefined, id: string | null) => {
+    const next = new URLSearchParams()
+    if (showDeletedRef.current) next.set('showDeleted', 'true')
+    for (const k of VIEW_KEYS) {
+      const v = page?.[k]
+      if (v == null || v === '') continue
+      next.set(k, Array.isArray(v) ? v.join(',') : String(v))
+    }
+    if (id) next.set('view', id)
+    const qs = next.toString()
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+  }, [pathname, router])
+  const gridState = useGridState<ViewPage>({
+    surface: 'orders',
+    baseUrl: getBackendUrl(),
+    getPageState: () => {
+      const page: ViewPage = {}
+      for (const k of VIEW_KEYS) { const v = paramsRef.current.get(k); if (v) page[k] = v }
+      return page
+    },
+    applyPageState: (page) => { if (!restoringRef.current) applyPage(page, viewIdRef.current) },
+    persistKeys: PERSIST_KEYS,
+  })
+  // The views the old page saved hold the address's keys, not the DS payload: read them too, so they still apply.
+  const [legacy, setLegacy] = useState<ReadonlyMap<string, LegacyView['filters']>>(new Map())
   useEffect(() => {
     let live = true
     fetch(`${getBackendUrl()}/api/saved-views?surface=orders`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (live && d) setViews(Array.isArray(d.items) ? d.items : []) })
+      .then((d) => { if (live && d && Array.isArray(d.items)) setLegacy(new Map((d.items as LegacyView[]).map((v) => [v.id, v.filters ?? null]))) })
       .catch(() => {})
     return () => { live = false }
   }, [])
-  const applyView = useCallback((id: string) => {
-    setViewId(id)
-    const view = views.find((v) => v.id === id)
-    const next = new URLSearchParams()
-    if (showDeleted) next.set('showDeleted', 'true')
-    for (const [k, v] of Object.entries(view?.filters ?? {})) {
-      if (v == null || v === '') continue
-      next.set(k, Array.isArray(v) ? v.join(',') : String(v))
-    }
-    const qs = next.toString()
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
-  }, [views, showDeleted, pathname, router])
+  const views = useMemo(() => ({
+    ...gridState,
+    apply: (view: Parameters<typeof gridState.apply>[0]) => {
+      viewIdRef.current = view.id
+      if (view.payload) gridState.apply(view)
+      else applyPage(legacy.get(view.id), view.id)
+      gridState.markActive(view.id)
+    },
+  }), [gridState, legacy, applyPage])
+  const viewParam = params.get('view') ?? ''
+  const { loaded: viewsLoaded, activeId, markActive } = gridState
+  useEffect(() => {
+    if (!viewsLoaded) return
+    viewIdRef.current = viewParam || null
+    if ((activeId ?? '') !== viewParam) markActive(viewParam || null)
+  }, [viewsLoaded, viewParam, activeId, markActive])
 
   // ── Search (debounced into the address) ──
   const [searchDraft, setSearchDraft] = useState(search)
@@ -211,7 +263,23 @@ export default function OrdersWorkspace() {
   // ── Grid and ticks ──
   const apiRef = useRef<GridApi<OrderRowView> | null>(null)
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
-  const onGridReady = useCallback((e: GridReadyEvent<OrderRowView>) => { apiRef.current = e.api }, [])
+  const bindState = useRef(gridState.bind)
+  bindState.current = gridState.bind
+  const onGridReady = useCallback((e: GridReadyEvent<OrderRowView>) => {
+    apiRef.current = e.api
+    restoringRef.current = true
+    try { bindState.current(e.api) } finally { restoringRef.current = false }
+  }, [])
+  // The server sorts (sortBy / sortDir; newest first when the address names none); the grid draws the arrow.
+  const sortBy = params.get('sortBy') || 'purchaseDate'
+  const sortDir: GridSort['dir'] = params.get('sortDir') === 'asc' ? 'asc' : 'desc'
+  const sortCol = columnOfSort(sortBy)
+  const sort = useMemo<GridSort | null>(() => (sortCol ? { col: sortCol, dir: sortDir } : null), [sortCol, sortDir])
+  const onSort = useCallback((next: GridSort) => {
+    const by = SORT_BY_COLUMN[next.col]
+    if (!by) return
+    updateUrl({ sortBy: by === 'purchaseDate' ? undefined : by, sortDir: next.dir === 'desc' ? undefined : next.dir, page: undefined })
+  }, [updateUrl])
   const [ticked, setTicked] = useState<string[]>([])
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<OrderRowView>['onSelectionChanged']>>((e) => {
     setTicked(e.api.getSelectedRows().map((r) => r.id))
@@ -227,7 +295,7 @@ export default function OrdersWorkspace() {
   const canReview = canEdit || has('reviews.manage')
   const held: BulkHeld = {
     edit: canEdit ? null : needsPermission('Edit orders', 'change orders'),
-    reviews: canReview ? null : needsPermission('Edit orders', 'request reviews'),
+    reviews: canReview ? null : REVIEWS_HELD,
   }
 
   // ── Tabs, fulfilment, filters ──
@@ -252,17 +320,29 @@ export default function OrdersWorkspace() {
     },
     { key: 'from', label: 'Ordered from', kind: 'date', value: dateFrom, max: dateTo || undefined, onChange: (next) => updateUrl({ dateFrom: next || undefined, dateRange: undefined, page: undefined }) },
     { key: 'to', label: 'to', kind: 'date', value: dateTo, min: dateFrom || undefined, onChange: (next) => updateUrl({ dateTo: next || undefined, dateRange: undefined, page: undefined }) },
-    {
-      key: 'view', label: 'Saved view', kind: 'select', options: views.map((v) => ({ value: v.id, label: v.name })), value: viewId, placeholder: 'None',
-      onChange: applyView,
-    },
-  ], [channel, dateFrom, dateTo, views, viewId, applyView, updateUrl])
-  const filtersOn = (channel ? 1 : 0) + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0) + (search ? 1 : 0) + (viewId ? 1 : 0)
+  ], [channel, dateFrom, dateTo, updateUrl])
+  const chips = useMemo(() => addressFilters(params), [params])
+  const filtersOn = filtersOnCount(params)
   const clearFilters = useCallback(() => {
     setSearchDraft('')
-    setViewId('')
-    updateUrl({ search: undefined, channel: undefined, dateFrom: undefined, dateTo: undefined, dateRange: undefined, page: undefined })
-  }, [updateUrl])
+    const qs = clearedQuery(params)
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+  }, [params, pathname, router])
+  const chipRow = chips.length > 0 ? (
+    <>
+      {chips.map((c) => (
+        <FilterChip
+          key={c.key}
+          pressed
+          aria-label={`Remove the filter ${c.label}`}
+          badge={<X size={12} aria-hidden />}
+          onClick={() => updateUrl({ [c.key]: undefined, page: undefined })}
+        >
+          {c.label}
+        </FilterChip>
+      ))}
+    </>
+  ) : undefined
 
   // ── Keys (the ONE info icon by the pager lists them) ──
   const hostRef = useRef<HTMLDivElement>(null)
@@ -351,7 +431,7 @@ export default function OrdersWorkspace() {
       onChange={(e) => setSearchDraft(e.target.value)}
     />
   )
-  const filterBar = <FilterBar layout="inline" dimensions={dimensions} onClear={clearFilters} activeCount={filtersOn} />
+  const filterBar = <FilterBar layout="inline" dimensions={dimensions} presets={chipRow} onClear={clearFilters} activeCount={filtersOn} />
   const lensControl = (
     <SegmentedControl
       ariaLabel="Columns"
@@ -361,6 +441,16 @@ export default function OrdersWorkspace() {
       onChange={(v) => updateUrl({ lens: v === 'grid' ? undefined : v })}
     />
   )
+  // The server's own CSV of this list (every page, the same filters and sort): GET /api/orders/export.csv.
+  const exportHref = `${getBackendUrl()}/api/orders/export.csv${filterQuery ? `?${filterQuery}` : ''}`
+  const exportButton = answer && total > 0 ? (
+    <Button size="sm" asChild><a href={exportHref} download><Download size={13} aria-hidden /> Export CSV</a></Button>
+  ) : (
+    <Button size="sm" heldReason={answer ? 'No orders to export' : 'Reading the orders…'}><Download size={13} aria-hidden /> Export CSV</Button>
+  )
+  const toolbarRight = ticked.length > 0
+    ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
+    : <><GridViewsMenu views={views} />{exportButton}{lensControl}</>
   const failedCard = (
     <EmptyState
       icon={<ShoppingCart size={20} aria-hidden />}
@@ -427,7 +517,7 @@ export default function OrdersWorkspace() {
               toolbar={(
                 <GridToolbar
                   count={count}
-                  right={ticked.length > 0 ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button> : lensControl}
+                  right={toolbarRight}
                 >
                   {ticked.length > 0
                     ? <BulkActionBar selectedIds={ticked} showDeleted={showDeleted} held={held} onDone={onBulkDone} />
@@ -450,7 +540,15 @@ export default function OrdersWorkspace() {
               {failed ? failedCard : !answer ? (
                 <GridLoadingOverlay rows={8} />
               ) : rows.length === 0 ? emptyCard : (
-                <GridLens lens={lens} rows={rows} onGridReady={onGridReady} onSelectionChanged={onSelectionChanged} />
+                <GridLens
+                  lens={lens}
+                  rows={rows}
+                  sort={sort}
+                  onSort={onSort}
+                  initialState={gridState.initialState}
+                  onGridReady={onGridReady}
+                  onSelectionChanged={onSelectionChanged}
+                />
               )}
             </GridCard>
           )}

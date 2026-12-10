@@ -3,7 +3,9 @@
  * the banner says so, every order we ship has "Open in Outbound" (→ `/fulfillment/outbound?order=<id>`), FBA says "Amazon
  * ships it", and the old shipment steps (Create shipments, Print packing slip) are gone. Real clicks on the local stack.
  *
- * The Trash step reseeds first and restores what it moved, so the seed stays as it was.
+ * Needs the Outbound seed with FBA and FBM orders. The Trash step restores what it moved (real clicks), and the steps
+ * that would change the seed for good (Issue invoices, Request reviews, Delete permanently) answer from a page.route
+ * mock: the clicks, the request and the banner are real, the server's write is not.
  *
  *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts smoke/outbound/orders-list.spec.ts
  */
@@ -65,9 +67,20 @@ test.describe('Orders list @outbound', () => {
     await page.getByRole('radio', { name: 'Fulfilled by Amazon (FBA)' }).click()
     await expect(page).toHaveURL(/fulfillment=FBA/)
     await expect(page.getByRole('radio', { name: 'Fulfilled by Amazon (FBA)' })).toHaveAttribute('aria-checked', 'true')
-    // An FBA order goes nowhere in Outbound: Amazon ships it.
-    await expect(rows(page).first().or(page.getByText('No orders here'))).toBeVisible()
-    if (await rows(page).count()) await expect(page.locator('.nds-gridcard [col-id="outbound"]').getByText('Amazon ships it').first()).toBeVisible()
+    // An FBA order goes nowhere in Outbound: Amazon ships it. Every row of this list is FBA.
+    await expect(rows(page).first()).toBeVisible()
+    const outbound = page.locator('.nds-gridcard [col-id="outbound"]')
+    await expect(outbound.getByText('Amazon ships it').first()).toBeVisible()
+    await expect(outbound.getByRole('link', { name: /Open in Outbound/ })).toHaveCount(0)
+    await expect(rows(page).locator('[col-id="fulfilment"]').getByText('FBA', { exact: true }).first()).toBeVisible()
+
+    // FBM: every row is ours to ship (Open in Outbound), none says Amazon ships it.
+    await page.getByRole('radio', { name: 'Seller fulfilled (FBM)' }).click()
+    await expect(page).toHaveURL(/fulfillment=FBM/)
+    await expect(rows(page).first()).toBeVisible()
+    await expect(page.locator('.nds-gridcard').getByText('Amazon ships it')).toHaveCount(0)
+    await expect(page.locator('.nds-gridcard [col-id="outbound"]').getByRole('link', { name: /Open in Outbound/ }).first()).toBeVisible()
+    await expect(rows(page).locator('[col-id="fulfilment"]').getByText('FBA', { exact: true })).toHaveCount(0)
   })
 
   test('each row: product line, tags, status, total and Open in Outbound → the order in Outbound', async ({ page }) => {
@@ -137,17 +150,93 @@ test.describe('Orders list @outbound', () => {
     const res = await answer
     expect(res.status()).toBe(200)
     const [moved] = (res.request().postDataJSON() as { ids: string[] }).ids
-    await expect(page.getByText('1 moved to Trash')).toBeVisible()
+    await expect(page.getByText('1 order moved to Trash')).toBeVisible()
 
     // Put it back from Trash (real clicks): the seed stays as it was.
     await open(page, '?showDeleted=true')
     await expect(page.getByText('Trash', { exact: true }).first()).toBeVisible()
     const row = page.locator(`.nds-gridcard .ag-row[row-id="${moved}"]`).first()
     await row.getByRole('checkbox').click()
+
+    // Delete permanently asks for the typed word; the answer is mocked, so the order is still there to restore.
+    await page.route('**/api/orders/bulk-hard-delete', (route) => route.fulfill({ json: { purged: 1, skipped: 0, warnings: [], dependents: { orders: 1 } } }))
+    await page.getByRole('button', { name: 'Delete permanently…' }).click()
+    const purge = page.getByRole('dialog', { name: 'Delete 1 order permanently?' })
+    await expect(purge).toBeVisible()
+    const purgeButton = purge.getByRole('button', { name: 'Delete permanently', exact: true })
+    // Held until DELETE is typed: a click sends nothing.
+    let purgeSent = false
+    page.on('request', (r) => { if (r.url().includes('/api/orders/bulk-hard-delete')) purgeSent = true })
+    await purgeButton.click()
+    expect(purgeSent).toBe(false)
+    await purge.getByRole('textbox').click()
+    await purge.getByRole('textbox').fill('DELETE')
+    const purged = page.waitForRequest((r) => r.url().includes('/api/orders/bulk-hard-delete') && r.method() === 'POST')
+    await purgeButton.click()
+    expect((await purged).postDataJSON()).toEqual({ ids: [moved] })
+    await expect(page.getByText('1 order deleted permanently')).toBeVisible()
+    await page.unroute('**/api/orders/bulk-hard-delete')
+
+    await open(page, '?showDeleted=true')
+    await page.locator(`.nds-gridcard .ag-row[row-id="${moved}"]`).first().getByRole('checkbox').click()
     const back = page.waitForResponse((r) => r.url().includes('/api/orders/bulk-restore') && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'Restore' }).click()
     expect((await back).status()).toBe(200)
     await expect(page.getByText('1 order restored')).toBeVisible()
+  })
+
+  test('Issue invoices and Request reviews: real clicks, the answers in the banner', async ({ page }) => {
+    await page.route('**/api/orders/bulk-issue-invoices', (route) => route.fulfill({ json: { newlyIssued: 1, alreadyIssued: 0, failed: 0, errors: [] } }))
+    await page.route('**/api/orders/bulk-request-reviews', (route) => route.fulfill({
+      json: { results: [{ orderId: 'x', outcome: 'waiting', words: 'Queued' }], counts: { sent: 0, waiting: 1, not_sent: 0, failed: 0, held: 0 }, words: '1 waiting' },
+    }))
+    await open(page)
+    await rowBoxes(page).first().click()
+    const issued = page.waitForRequest((r) => r.url().includes('/api/orders/bulk-issue-invoices') && r.method() === 'POST')
+    await page.getByRole('button', { name: 'Issue invoices' }).click()
+    expect(((await issued).postDataJSON() as { orderIds: string[] }).orderIds).toHaveLength(1)
+    await expect(page.getByText('Invoices issued for 1 order')).toBeVisible()
+
+    await rowBoxes(page).first().click()
+    const asked = page.waitForRequest((r) => r.url().includes('/api/orders/bulk-request-reviews') && r.method() === 'POST')
+    await page.getByRole('button', { name: 'Request reviews' }).click()
+    expect(((await asked).postDataJSON() as { orderIds: string[] }).orderIds).toHaveLength(1)
+    await expect(page.getByText('Review requests queued')).toBeVisible()
+    await expect(page.getByText(/1 waiting: queued, sent later\./)).toBeVisible()
+  })
+
+  test('a filter only the address holds is a chip; Clear takes every filter out', async ({ page }) => {
+    await open(page, '?customerEmail=nobody%40example.com&marketplace=IT&status=SHIPPED')
+    const chip = page.getByRole('button', { name: 'Remove the filter Buyer: nobody@example.com' })
+    await expect(chip).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Remove the filter Market: IT' })).toBeVisible()
+    await chip.click()
+    await expect(page).not.toHaveURL(/customerEmail=/)
+    await expect(page).toHaveURL(/marketplace=IT/)
+    await page.getByRole('button', { name: 'Clear', exact: true }).first().click()
+    await expect(page).not.toHaveURL(/marketplace=/)
+    // The tab is not a filter: it stays.
+    await expect(page).toHaveURL(/status=SHIPPED/)
+  })
+
+  test('a header sorts on the server; Export CSV is the same list as CSV', async ({ page }) => {
+    await open(page)
+    const total = page.getByRole('columnheader', { name: 'Total', exact: true })
+    const read = page.waitForRequest((r) => r.url().includes('/api/orders?') && r.url().includes('sortBy=totalPrice'))
+    await total.click()
+    await read
+    await expect(page).toHaveURL(/sortBy=totalPrice/)
+    const csv = page.getByRole('link', { name: 'Export CSV' })
+    await expect(csv).toHaveAttribute('href', /\/api\/orders\/export\.csv\?.*sortBy=totalPrice/)
+  })
+
+  test('the row menu opens the order on its invoice and refund', async ({ page }) => {
+    await open(page)
+    const first = page.locator('.nds-gridcard [col-id="outbound"]').getByRole('button', { name: /^More for order / }).first()
+    await first.click()
+    await expect(page.getByRole('menuitem', { name: 'Manage invoice' })).toHaveAttribute('href', /\/orders\/[^/?]+\?tab=fiscal$/)
+    await expect(page.getByRole('menuitem', { name: 'Refund' })).toHaveAttribute('href', /\/orders\/[^/?]+\?tab=fulfillment#refund$/)
+    await page.keyboard.press('Escape')
   })
 
   test('Esc clears the ticks; the ONE key hint sits by the pager', async ({ page }) => {

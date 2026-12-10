@@ -10,18 +10,26 @@
  *   Returns     Return
  *
  * Shipping moved to Outbound: the Outbound column opens the order there (`/fulfillment/outbound?order=<id>`); an FBA
- * order says "Amazon ships it". The old row actions (Create shipment, Print packing slip, …) are gone.
+ * order says "Amazon ships it". Its ⋯ menu keeps the two old row actions that are not shipping: Manage invoice
+ * (`/orders/<id>?tab=fiscal`) and Refund (`/orders/<id>?tab=fulfillment#refund`). Create shipment, Print packing slip
+ * and Mark shipped are gone.
+ *
+ * Order, Buyer, Status and Total sort ON THE SERVER (the address's sortBy / sortDir; the grid only draws the arrow and
+ * never re-sorts the page it holds).
  *
  * `FulfillmentPill` stays exported for the order page (`[id]/OrderDetailClient.tsx`), which still draws it.
  */
-import { memo, useMemo } from 'react'
-import { ArrowUpRight } from 'lucide-react'
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
+import { ArrowUpRight, MoreHorizontal } from 'lucide-react'
+import { usePathname as useAddressPathname } from 'next/navigation'
+import { Menu, type MenuItemDef } from '@/design-system/components'
 import {
   IdentityCell, NexusGrid, gridSelection,
   type ColDef, type GridReadyEvent, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { OrderLine } from '../../fulfillment/outbound/_ui/OrderLine'
 import { OrderTags } from '../../fulfillment/outbound/_ui/OrderTags'
 import type { FulfilmentInput } from '../../fulfillment/outbound/_lib/outboundWords'
@@ -81,19 +89,38 @@ export function OutboundLink({ row, size = 'sm' }: { row: OrderRowView; size?: '
   )
 }
 
+/** The row's ⋯ menu: Manage invoice and Refund on the order page (real links, so a new tab works). */
+function RowMenu({ row }: { row: OrderRowView }) {
+  const workspaceId = workspaceFromPath(useAddressPathname() ?? '')
+  const items: MenuItemDef[] = [
+    { id: 'invoice', label: 'Manage invoice', href: workspaceHref(workspaceId, `/orders/${row.id}?tab=fiscal`) },
+    { id: 'refund', label: 'Refund', href: workspaceHref(workspaceId, `/orders/${row.id}?tab=fulfillment#refund`) },
+  ]
+  return (
+    <Menu
+      label={<MoreHorizontal size={14} aria-hidden />}
+      items={items}
+      align="right"
+      triggerProps={{ className: 'nds-btn sm', 'aria-label': `More for order ${row.no}`, onClick: (e) => e.stopPropagation() }}
+    />
+  )
+}
+
 const OutboundCell = memo(function OutboundCell({ data }: Cell) {
-  return data ? <OutboundLink row={data} /> : null
+  return data ? <span className={s.rowActions}><OutboundLink row={data} /><RowMenu row={data} /></span> : null
 })
 
 const fixed = { sortable: false, suppressHeaderMenuButton: true } as const
 const num = { ...fixed, type: 'rightAligned' } as const
+/** Sorted by the server: the grid shows the arrow and keeps the server's order (comparator 0). */
+const serverSort: Pick<ColDef<OrderRowView>, 'sortable' | 'comparator' | 'sortingOrder'> = { sortable: true, comparator: () => 0, sortingOrder: ['desc', 'asc'] }
 
 /** The columns of a lens, in the board's order. */
 export function orderColumns(lens: OrderLens): ColDef<OrderRowView>[] {
   const lensColumns: ColDef<OrderRowView>[] =
     lens === 'customer'
       ? [
-          { colId: 'buyer', headerName: 'Buyer', field: 'buyer', cellRenderer: BuyerCell, minWidth: 220, flex: 1.2, ...fixed },
+          { colId: 'buyer', headerName: 'Buyer', field: 'buyer', cellRenderer: BuyerCell, minWidth: 220, flex: 1.2, ...fixed, ...serverSort },
           { colId: 'shipsTo', headerName: 'Ships to', field: 'shipsTo', minWidth: 100, width: 110, ...fixed },
         ]
       : lens === 'financials'
@@ -109,26 +136,56 @@ export function orderColumns(lens: OrderLens): ColDef<OrderRowView>[] {
               { colId: 'fulfilment', headerName: 'Fulfilment', valueGetter: (p) => p.data?.fulfilment ?? '', cellRenderer: FulfilmentCell, minWidth: 170, width: 190, ...fixed },
             ]
   return [
-    { colId: 'order', headerName: 'Order', field: 'no', cellRenderer: OrderCell, minWidth: 210, flex: 1, lockPosition: 'left', ...fixed },
+    { colId: 'order', headerName: 'Order', field: 'no', cellRenderer: OrderCell, minWidth: 210, flex: 1, lockPosition: 'left', ...fixed, ...serverSort },
     ...lensColumns,
-    { colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.word ?? '', cellRenderer: StatusCell, minWidth: 170, width: 180, ...fixed },
-    { colId: 'total', headerName: 'Total', field: 'total', minWidth: 110, width: 120, ...num },
-    { colId: 'outbound', headerName: 'Outbound', cellRenderer: OutboundCell, minWidth: 170, width: 180, pinned: 'right', lockPinned: true, resizable: false, ...fixed },
+    { colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.word ?? '', cellRenderer: StatusCell, minWidth: 170, width: 180, ...fixed, ...serverSort },
+    { colId: 'total', headerName: 'Total', field: 'total', minWidth: 110, width: 120, ...num, ...serverSort },
+    { colId: 'outbound', headerName: 'Outbound', cellRenderer: OutboundCell, minWidth: 210, width: 220, pinned: 'right', lockPinned: true, resizable: false, ...fixed },
   ]
 }
 
 const ROW_ID: NonNullable<NexusGridProps<OrderRowView>['getRowId']> = (p) => p.data.id
 const SELECTION = gridSelection<OrderRowView>({ selectAll: 'currentPage' }) as NexusGridProps<OrderRowView>['rowSelection']
 
+/** The server sort on screen: the column and its direction (null: a sort no column shows). */
+export interface GridSort { col: string; dir: 'asc' | 'desc' }
+
 export interface GridLensProps {
   lens: OrderLens
   rows: OrderRowView[]
+  sort: GridSort | null
+  /** A header was clicked: the page puts the new sort in the address and reads the list again. */
+  onSort: (sort: GridSort) => void
+  initialState?: NexusGridProps<OrderRowView>['initialState']
   onGridReady: (e: GridReadyEvent<OrderRowView>) => void
   onSelectionChanged: NonNullable<NexusGridProps<OrderRowView>['onSelectionChanged']>
 }
 
-export function GridLens({ lens, rows, onGridReady, onSelectionChanged }: GridLensProps) {
-  const columnDefs = useMemo(() => orderColumns(lens), [lens])
+export function GridLens({ lens, rows, sort, onSort, initialState, onGridReady, onSelectionChanged }: GridLensProps) {
+  const sortRef = useRef(sort)
+  sortRef.current = sort
+  const columnDefs = useMemo(
+    () => {
+      const start = sortRef.current
+      return orderColumns(lens).map((c) => (start && c.colId === start.col ? { ...c, sort: start.dir } : c))
+    },
+    [lens],
+  )
+  const apiRef = useRef<GridReadyEvent<OrderRowView>['api'] | null>(null)
+  const ready = useCallback((e: GridReadyEvent<OrderRowView>) => { apiRef.current = e.api; onGridReady(e) }, [onGridReady])
+  // The address moved (a link, a saved view, Back): the arrow follows it.
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api || api.isDestroyed()) return
+    api.applyColumnState({ state: sort ? [{ colId: sort.col, sort: sort.dir }] : [], defaultState: { sort: null } })
+  }, [sort])
+  const onSortChanged = useCallback<NonNullable<NexusGridProps<OrderRowView>['onSortChanged']>>((e) => {
+    const col = e.api.getColumnState().find((c) => c.sort)
+    if (!col?.sort) return
+    const now = sortRef.current
+    if (now && now.col === col.colId && now.dir === col.sort) return
+    onSort({ col: col.colId, dir: col.sort })
+  }, [onSort])
   return (
     <NexusGrid<OrderRowView>
       key={lens}
@@ -137,9 +194,11 @@ export function GridLens({ lens, rows, onGridReady, onSelectionChanged }: GridLe
       rowData={rows}
       getRowId={ROW_ID}
       columnDefs={columnDefs}
+      initialState={initialState}
       rowSelection={SELECTION}
       suppressCellFocus={false}
-      onGridReady={onGridReady}
+      onGridReady={ready}
+      onSortChanged={onSortChanged}
       onSelectionChanged={onSelectionChanged}
     />
   )
