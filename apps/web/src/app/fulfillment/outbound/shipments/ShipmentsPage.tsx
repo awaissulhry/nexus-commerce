@@ -12,7 +12,7 @@ export default function ShipmentsPage() {
   // Server events (a webhook, a channel upload) re-emit into the invalidation channel the list listens to.
   useOutboundEvents()
   return (
-    <OutboundFrame title="Shipments" subtitle="Every parcel from draft to delivered">
+    <OutboundFrame title="Shipments" subtitle="Every parcel from draft to delivered" kind="page">
       <ShipmentsClient />
     </OutboundFrame>
   )

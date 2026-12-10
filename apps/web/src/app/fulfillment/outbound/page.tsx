@@ -10,7 +10,8 @@ export const revalidate = 0
 /**
  * Outbound › Ship queue (plan U2). The old query addresses of this page redirect here, on the server (P3 §1: a
  * `next.config` rule that matches on the query would loop, because Next carries the old query along):
- * `?tab=shipments` → the Shipments page, `?tab=pending` → the Ship queue's default tab. An old `?drawer=` is turned into `?order=` by the shell's OrderModalHost.
+ * `?tab=shipments` → the Shipments page, `?tab=pending` → the Ship queue's default tab, `?drawer=` → `?order=`.
+ * An old `?id=<shipmentId>` stays; the shell's OrderModalHost finds its order.
  */
 export default async function OutboundPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const target = legacyRootRedirect(await searchParams)

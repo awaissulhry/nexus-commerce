@@ -58,9 +58,15 @@ describe('Outbound frame — markup', () => {
     expect(render('/fulfillment/outbound', 'tab=snoozed')).toMatch(/<h1>Ship queue<\/h1>/)
   })
 
-  it('the crumbs follow the boards', () => {
-    const crumbs = (html: string) => [...html.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map(m => m[1]).filter(w => ['Fulfillment', 'Outbound', 'Amazon ships', 'Settings', 'FBA shipments', 'Shipping rules'].includes(w))
-    expect(crumbs(render('/fulfillment/outbound/fba'))).toEqual(expect.arrayContaining(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA shipments']))
-    expect(crumbs(render('/fulfillment/outbound/rules'))).toEqual(expect.arrayContaining(['Settings', 'Shipping rules']))
+  it('the crumbs follow the boards, in order', () => {
+    // The crumb trail is the first <nav> of the page header; its links and its last (current) item, in order.
+    const crumbs = (html: string) => {
+      const nav = html.slice(html.indexOf('nds-pagehdr'))
+      const trail = nav.slice(0, nav.indexOf('<h1>'))
+      return [...trail.matchAll(/>([^<>]+)</g)].map(m => m[1].trim()).filter(w => w && w !== '›' && w !== '/')
+    }
+    expect(crumbs(render('/fulfillment/outbound'))).toEqual(['Fulfillment', 'Outbound'])
+    expect(crumbs(render('/fulfillment/outbound/fba'))).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA shipments'])
+    expect(crumbs(render('/fulfillment/outbound/rules'))).toEqual(['Fulfillment', 'Outbound', 'Settings', 'Shipping rules'])
   })
 })

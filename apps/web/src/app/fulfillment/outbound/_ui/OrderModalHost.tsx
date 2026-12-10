@@ -50,8 +50,10 @@ export function OrderModalHost() {
   }, [legacyShipment, search, go])
 
   // Remember what opened the order, to give focus back on close.
+  // Closed another way (a menu link, Back): forget it, so the next order gives focus back to ITS opener.
   useEffect(() => {
-    if (order && !opener.current && typeof document !== 'undefined') opener.current = document.activeElement as HTMLElement | null
+    if (!order) { opener.current = null; return }
+    if (!opener.current && typeof document !== 'undefined') opener.current = document.activeElement as HTMLElement | null
   }, [order])
 
   const close = useCallback(() => {

@@ -141,29 +141,41 @@ export function rememberedViewUnderAddress<T extends Partial<Pick<ShipQueueParam
   return out
 }
 
+/** The old order key `?drawer=<orderId>` as today's `?order=` (an `order` already there wins); the rest kept. */
+function drawerToOrder(p: URLSearchParams): boolean {
+  const drawer = p.get('drawer')
+  if (!p.has('drawer')) return false
+  p.delete('drawer')
+  if (drawer && !p.get('order')) p.set('order', drawer)
+  return true
+}
+
 /**
- * Where an old root-page address goes now (workspace-free; the page adds the business), or null to stay.
+ * Where an old root-page address goes now (workspace-free; the page adds the business), or null to stay. Done on the
+ * server, before the Ship queue's grid writes its own address (a client-side change could be lost under it).
  *   ?tab=shipments[&search=…][&deleted=true][&order=…&parcel=…][&drawer=…]
  *                                                        → /fulfillment/outbound/shipments (its own page; the Ship
  *                                                          queue's filters stay behind; the order popup goes along)
  *   ?tab=pending[&…]                                      → the Ship queue without `tab` (Ready to ship is the default)
+ *   ?drawer=<orderId>[&…]                                 → the same page with `?order=<orderId>`
+ * `?id=<shipmentId>` stays: only the API knows its order; the shell's OrderModalHost reads it (the queue keeps it).
  */
 export function legacyRootRedirect(input: SearchInput): string | null {
   const p = toSearchParams(input)
   const tab = (p.get('tab') ?? '').trim().toLowerCase()
   if (tab === 'shipments') {
+    drawerToOrder(p)
     const keep = new URLSearchParams()
-    for (const key of ['search', 'deleted', 'order', 'parcel', 'drawer']) {
+    for (const key of ['search', 'deleted', 'order', 'parcel', 'id']) {
       const value = p.get(key)
       if (value) keep.set(key, value)
     }
     const s = keep.toString()
     return s ? `${OUTBOUND_SHIPMENTS}?${s}` : OUTBOUND_SHIPMENTS
   }
-  if (tab === 'pending') {
-    p.delete('tab')
-    const s = p.toString()
-    return s ? `${OUTBOUND_ROOT}?${s}` : OUTBOUND_ROOT
-  }
-  return null
+  const moved = drawerToOrder(p)
+  if (tab === 'pending') p.delete('tab')
+  if (tab !== 'pending' && !moved) return null
+  const s = p.toString()
+  return s ? `${OUTBOUND_ROOT}?${s}` : OUTBOUND_ROOT
 }

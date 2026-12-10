@@ -30,4 +30,19 @@ test.describe('Order address @outbound', () => {
     await page.goto(outbound('/shipments?id=ov2_shipment_1'))
     await expect(page).toHaveURL(/\/shipments\?order=ov2_order_\d+&parcel=ov2_shipment_1$/)
   })
+
+  // The real old callers link to the ROOT page: the Returns workspace (?drawer=) and the order page (?id=<shipment>).
+  test('root ?drawer= becomes ?order= on the server, and the queue keeps it', async ({ page }) => {
+    await page.goto(outbound('?drawer=ov2_order_1'))
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\?order=ov2_order_1$/)
+    await expect(page.locator(drawer).first()).toBeVisible()
+    await page.waitForTimeout(1500) // the grid has written its own address by now
+    await expect(page).toHaveURL(/[?&]order=ov2_order_1/)
+  })
+
+  test('root ?id=<shipment> opens that shipment\'s order, the queue does not drop it', async ({ page }) => {
+    await page.goto(outbound('?id=ov2_shipment_1'))
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\?order=ov2_order_\d+&parcel=ov2_shipment_1$/)
+    await expect(page.locator(drawer).first()).toBeVisible()
+  })
 })
