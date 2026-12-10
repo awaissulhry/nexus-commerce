@@ -178,7 +178,7 @@ export async function moveStockBetweenBins(args: {
 /**
  * F1.13 — assign N just-received units to a bin by code.
  *
- * Called from inbound receive AFTER applyStockMovement has incremented
+ * Called inside the inbound receive / QC release transaction, right after applyStockMovementInTx has incremented
  * StockLevel; this helper only touches the per-bin sub-grain
  * (StockBinQuantity) and decorates the receive movement with the
  * binId so the audit trail captures put-away location.
@@ -190,7 +190,7 @@ export async function moveStockBetweenBins(args: {
  *   - no StockLevel exists for the product at this location (means
  *     applyStockMovement didn't run yet — caller order bug)
  */
-export async function assignReceivedToBin(args: {
+export async function assignReceivedToBinInTx(tx: Tx, args: {
   productId: string
   variationId?: string | null
   locationId: string
@@ -207,59 +207,57 @@ export async function assignReceivedToBin(args: {
   const code = args.binCode.trim()
   if (!code) throw new Error('assignReceivedToBin: binCode required')
 
-  return prisma.$transaction(async (tx) => {
-    const bin = await tx.stockBin.findUnique({
-      where: { locationId_code: workspaceKey({ locationId: args.locationId, code }) },
-    })
-    if (!bin) {
-      throw new Error(
-        `assignReceivedToBin: bin "${code}" does not exist at location ${args.locationId}. Create it first via POST /api/stock/bins.`,
-      )
-    }
-    if (!bin.isActive) {
-      throw new Error(`assignReceivedToBin: bin "${code}" is inactive — pick an active bin or reactivate.`)
-    }
-
-    const sl = await tx.stockLevel.findFirst({
-      where: {
-        productId: args.productId,
-        variationId: args.variationId ?? null,
-        locationId: args.locationId,
-      },
-      select: { id: true },
-    })
-    if (!sl) {
-      throw new Error(
-        `assignReceivedToBin: no StockLevel for product ${args.productId} at location ${args.locationId} — apply receive movement first.`,
-      )
-    }
-
-    const existing = await tx.stockBinQuantity.findUnique({
-      where: { stockLevelId_binId: workspaceKey({ stockLevelId: sl.id, binId: bin.id }) },
-    })
-    if (existing) {
-      await tx.stockBinQuantity.update({
-        where: { id: existing.id },
-        data: {
-          quantity: existing.quantity + args.quantity,
-          lastUpdatedAt: new Date(),
-        },
-      })
-    } else {
-      await tx.stockBinQuantity.create({
-        data: { stockLevelId: sl.id, binId: bin.id, quantity: args.quantity },
-      })
-    }
-
-    if (args.receiveMovementId) {
-      await tx.stockMovement.update({
-        where: { id: args.receiveMovementId },
-        data: { binId: bin.id },
-      })
-    }
-
-    return { binId: bin.id, binCode: bin.code, quantity: args.quantity }
+  const bin = await tx.stockBin.findUnique({
+    where: { locationId_code: workspaceKey({ locationId: args.locationId, code }) },
   })
+  if (!bin) {
+    throw new Error(
+      `assignReceivedToBin: bin "${code}" does not exist at location ${args.locationId}. Create it first via POST /api/stock/bins.`,
+    )
+  }
+  if (!bin.isActive) {
+    throw new Error(`assignReceivedToBin: bin "${code}" is inactive — pick an active bin or reactivate.`)
+  }
+
+  const sl = await tx.stockLevel.findFirst({
+    where: {
+      productId: args.productId,
+      variationId: args.variationId ?? null,
+      locationId: args.locationId,
+    },
+    select: { id: true },
+  })
+  if (!sl) {
+    throw new Error(
+      `assignReceivedToBin: no StockLevel for product ${args.productId} at location ${args.locationId} — apply receive movement first.`,
+    )
+  }
+
+  const existing = await tx.stockBinQuantity.findUnique({
+    where: { stockLevelId_binId: workspaceKey({ stockLevelId: sl.id, binId: bin.id }) },
+  })
+  if (existing) {
+    await tx.stockBinQuantity.update({
+      where: { id: existing.id },
+      data: {
+        quantity: existing.quantity + args.quantity,
+        lastUpdatedAt: new Date(),
+      },
+    })
+  } else {
+    await tx.stockBinQuantity.create({
+      data: { stockLevelId: sl.id, binId: bin.id, quantity: args.quantity },
+    })
+  }
+
+  if (args.receiveMovementId) {
+    await tx.stockMovement.update({
+      where: { id: args.receiveMovementId },
+      data: { binId: bin.id },
+    })
+  }
+
+  return { binId: bin.id, binCode: bin.code, quantity: args.quantity }
 }
 
 /**

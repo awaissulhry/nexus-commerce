@@ -11920,6 +11920,13 @@ model InboundReceipt {
   stockMovementId       String?
   receivedBy            String?
   receivedAt            DateTime @default(now())
+  // Inbound A4 — what the operator typed for lot and bin on this receipt. Passed units book them in the receive
+  // transaction; held / failed units keep them here until a release applies them.
+  lotNumber             String?
+  expiresAt             DateTime?
+  supplierLotRef        String?
+  lotNotes              String?
+  binCode               String?
 
   inboundShipmentItem InboundShipmentItem @relation(fields: [inboundShipmentItemId], references: [id], onDelete: Cascade)
 

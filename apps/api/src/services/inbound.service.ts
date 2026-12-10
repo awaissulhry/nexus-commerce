@@ -43,6 +43,8 @@ import type { InboundStatus, Prisma } from '@prisma/client'
 import { afterStockMovementCommit, applyStockMovementInTx, InsufficientStockError, type StockMovementTxResult } from './stock-movement.service.js'
 import { publishInboundEvent } from './inbound-events.service.js'
 import { logger } from '../utils/logger.js'
+import { receiveIntoLotInTx } from './lot.service.js'
+import { assignReceivedToBinInTx } from './bin.service.js'
 
 // ─── State machine ──────────────────────────────────────────────────
 
@@ -237,6 +239,60 @@ interface ReceiveArgs {
   receivedById?: string
 }
 
+/** Inbound A4 — a lot or bin that cannot be booked refuses the line: nothing of it is written. */
+export class InboundLotBinError extends Error {
+  constructor(readonly code: 'BIN_UNKNOWN' | 'BIN_INACTIVE', message: string) {
+    super(message)
+    this.name = 'InboundLotBinError'
+  }
+}
+
+interface LotBinInput {
+  lotNumber?: string | null
+  expiresAt?: Date | string | null
+  supplierLotRef?: string | null
+  lotNotes?: string | null
+  binCode?: string | null
+}
+
+/**
+ * Inbound A4 — book the lot and the bin of units that just went into stock, inside the same transaction as the stock
+ * movement. Before, both were written after the commit and a failure was only logged (stock without its lot or bin).
+ * The bin must exist and be active at the movement's location, else InboundLotBinError rolls the whole line back.
+ */
+async function bookLotAndBinInTx(tx: Prisma.TransactionClient, args: {
+  productId: string
+  units: number
+  moved: StockMovementTxResult
+  input: LotBinInput
+  originPoId: string | null
+  originInboundShipmentId: string
+}): Promise<{ lotNumber: string | null; binCode: string | null }> {
+  const lotNumber = args.input.lotNumber?.trim() || null
+  const binCode = args.input.binCode?.trim() || null
+  if (lotNumber) {
+    await receiveIntoLotInTx(tx, {
+      productId: args.productId,
+      lotNumber,
+      unitsAdded: args.units,
+      expiresAt: args.input.expiresAt ? new Date(args.input.expiresAt) : null,
+      supplierLotRef: args.input.supplierLotRef ?? null,
+      originPoId: args.originPoId,
+      originInboundShipmentId: args.originInboundShipmentId,
+      originStockMovementId: args.moved.movement.id,
+      notes: args.input.lotNotes ?? null,
+    })
+  }
+  if (binCode) {
+    const locationId = args.moved.stockout.resolvedLocationId
+    const bin = await tx.stockBin.findUnique({ where: { locationId_code: workspaceKey({ locationId, code: binCode }) }, select: { isActive: true } })
+    if (!bin) throw new InboundLotBinError('BIN_UNKNOWN', `Bin ${binCode} does not exist in this warehouse. Create it in Stock › Bins, or leave the bin empty.`)
+    if (!bin.isActive) throw new InboundLotBinError('BIN_INACTIVE', `Bin ${binCode} is switched off. Pick another bin, or switch it on in Stock › Bins.`)
+    await assignReceivedToBinInTx(tx, { productId: args.productId, locationId, binCode, quantity: args.units, receiveMovementId: args.moved.movement.id })
+  }
+  return { lotNumber, binCode }
+}
+
 export async function receiveItems(args: ReceiveArgs) {
   const { shipmentId, items, actor, receivedById } = args
   const shipment = await prisma.inboundShipment.findUnique({
@@ -319,6 +375,13 @@ export async function receiveItems(args: ReceiveArgs) {
             actor: actor ?? 'inbound-receive',
           })
         : null
+      // Inbound A4 — the lot and bin of units that went into stock are booked here, in this transaction.
+      if (moved && sign > 0 && delta > 0) {
+        await bookLotAndBinInTx(tx, {
+          productId: orig.productId!, units: delta, moved, input: upd,
+          originPoId: shipment.purchaseOrderId ?? null, originInboundShipmentId: shipment.id,
+        })
+      }
 
       const itemUpdate: Prisma.InboundShipmentItemUpdateInput = {
         quantityReceived: target,
@@ -342,6 +405,14 @@ export async function receiveItems(args: ReceiveArgs) {
           idempotencyKey: upd.idempotencyKey ?? null,
           stockMovementId: moved?.movement.id ?? null,
           receivedBy: actor ?? 'inbound-receive',
+          // Inbound A4 — kept on every receipt; held / failed units get them applied when they are released.
+          ...(delta > 0 ? {
+            lotNumber: upd.lotNumber?.trim() || null,
+            expiresAt: upd.expiresAt ? new Date(upd.expiresAt) : null,
+            supplierLotRef: upd.supplierLotRef ?? null,
+            lotNotes: upd.lotNotes ?? null,
+            binCode: upd.binCode?.trim() || null,
+          } : {}),
         },
       })
       await tx.inboundShipmentItem.update({ where: { id: orig.id }, data: itemUpdate })
@@ -395,85 +466,8 @@ export async function receiveItems(args: ReceiveArgs) {
       continue
     }
     if (!settled.moved || !orig.productId) continue
-    const delta = settled.delta
-    const stockMovementId: string | null = settled.moved.movement.id
     // The instant channel push, stockout hook and read-cache refresh, after the commit (as applyStockMovement does).
     await afterStockMovementCommit({ productId: orig.productId, reason }, settled.moved)
-
-    // L.11 — capture lot when the operator provided a number on this
-    // receipt. Receives only add to lots (sign = +1); the FBA
-    // outbound case (sign = -1) doesn't create lots since FBA
-    // ownership has already transferred.
-    if (sign > 0 && upd.lotNumber?.trim()) {
-      try {
-        const { receiveIntoLot } = await import('./lot.service.js')
-        await receiveIntoLot({
-          productId: orig.productId,
-          lotNumber: upd.lotNumber,
-          unitsAdded: delta,
-          expiresAt: upd.expiresAt ? new Date(upd.expiresAt) : null,
-          supplierLotRef: upd.supplierLotRef ?? null,
-          originPoId: shipment.purchaseOrderId ?? null,
-          originInboundShipmentId: shipment.id,
-          originStockMovementId: stockMovementId,
-          notes: upd.lotNotes ?? null,
-        })
-      } catch (err) {
-        // Lot capture failure shouldn't roll back the stock movement
-        // — the receive itself succeeded. Log loudly and continue.
-        // Operator can manually create the lot via POST /lots
-        // afterwards using the receive's stockMovementId.
-        logger.error('inbound receive: lot capture failed (stock movement kept)', {
-          stockMovementId,
-          lotNumber: upd.lotNumber,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      }
-    }
-
-    // F1.13 — bin put-away on receive. Same try/catch discipline as
-    // L.11: failures are logged but the receive itself stands. The
-    // operator can put away later via /api/stock/bins/move once the
-    // bin exists.
-    if (sign > 0 && upd.binCode?.trim()) {
-      try {
-        const { assignReceivedToBin } = await import('./bin.service.js')
-        // Resolve the StockLocation. shipment.warehouseId is a
-        // string keyed off StockLocation.warehouseId; we need the
-        // actual StockLocation.id for the bin lookup.
-        let locationId: string | null = null
-        if (shipment.warehouseId) {
-          const sl = await prisma.stockLocation.findUnique({
-            where: { warehouseId: shipment.warehouseId },
-            select: { id: true },
-          })
-          locationId = sl?.id ?? null
-        }
-        if (!locationId) {
-          const itMain = await prisma.stockLocation.findUnique({
-            where: { workspace_code: workspaceKey({ code: 'IT-MAIN' }) },
-            select: { id: true },
-          }) ?? await (await import('./default-stock-location.js')).defaultStockLocation()
-          locationId = itMain?.id ?? null
-        }
-        if (locationId) {
-          await assignReceivedToBin({
-            productId: orig.productId,
-            variationId: null,
-            locationId,
-            binCode: upd.binCode,
-            quantity: delta,
-            receiveMovementId: stockMovementId ?? undefined,
-          })
-        }
-      } catch (err) {
-        logger.error('inbound receive: bin put-away failed (stock movement kept)', {
-          stockMovementId,
-          binCode: upd.binCode,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      }
-    }
   }
 
   // Update shipment cursor + auto-transition status if appropriate.
@@ -761,16 +755,38 @@ type QcActionArgs = {
   /** A repeat with the same key on the same line returns the first result and does nothing. */
   idempotencyKey?: string
   actor?: string
+  /** Inbound A4 (release only) — the lot and bin for the released units. Omitted: the newest held / failed receipt of
+   *  the line that carries them (what the operator typed when the units arrived). */
+  lotNumber?: string
+  expiresAt?: string
+  supplierLotRef?: string
+  binCode?: string
 }
 export interface QcActionResult {
   itemId: string
   action: 'RELEASE' | 'SCRAP'
   /** Units taken per bucket, in order. */
-  taken: Array<{ from: QcBucket; quantity: number; stockMovementId: string | null }>
+  taken: Array<{ from: QcBucket; quantity: number; stockMovementId: string | null; lotNumber?: string | null; binCode?: string | null }>
   counts: QcCounts
   discrepancyId: string | null
   /** True when the key was seen before: nothing new happened. */
   repeated: boolean
+}
+
+/** Inbound A4 — the lot and bin a release books: the request's, else the newest held / failed receipt that has them. */
+async function releaseLotBin(tx: Prisma.TransactionClient, itemId: string, bucket: QcBucket, args: QcActionArgs): Promise<LotBinInput> {
+  if (args.lotNumber?.trim() || args.binCode?.trim()) {
+    return { lotNumber: args.lotNumber, expiresAt: args.expiresAt, supplierLotRef: args.supplierLotRef, binCode: args.binCode }
+  }
+  const kept = await tx.inboundReceipt.findFirst({
+    where: {
+      inboundShipmentItemId: itemId, qcStatus: bucket === 'FAILED' ? 'FAIL' : 'HOLD',
+      OR: [{ lotNumber: { not: null } }, { binCode: { not: null } }],
+    },
+    orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
+    select: { lotNumber: true, expiresAt: true, supplierLotRef: true, lotNotes: true, binCode: true },
+  })
+  return kept ?? {}
 }
 
 /**
@@ -835,6 +851,7 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
       const n = Math.min(left, counts[BUCKET_FIELD[b]])
       if (n <= 0) continue
       let moved: StockMovementTxResult | null = null
+      let applied: { lotNumber: string | null; binCode: string | null } | null = null
       if (action === 'RELEASE') {
         moved = await applyStockMovementInTx(tx, {
           productId: item.productId!, warehouseId: shipment.warehouseId ?? undefined, change: sign * n,
@@ -842,6 +859,10 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
           notes: `QC release: ${n} ${BUCKET_WORD[b]} unit(s)`,
         })
         counts.quantityPassed += n
+        if (sign > 0) applied = await bookLotAndBinInTx(tx, {
+          productId: item.productId!, units: n, moved, input: await releaseLotBin(tx, item.id, b, args),
+          originPoId: shipment.purchaseOrderId ?? null, originInboundShipmentId: shipment.id,
+        })
       } else {
         if (b === 'PASSED' && item.productId) {
           try {
@@ -866,7 +887,7 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
           stockMovementId: moved?.movement.id ?? null, actor,
         },
       })
-      taken.push({ from: b, quantity: n, stockMovementId: moved?.movement.id ?? null })
+      taken.push({ from: b, quantity: n, stockMovementId: moved?.movement.id ?? null, ...(applied ? applied : {}) })
       left -= n
       if (left === 0) break
     }
