@@ -1,0 +1,5 @@
+/* Outbound v2 scan box (boards O01 / O02): 300 px in the page header; a phone gives it the whole row. */
+.scan { width: 300px; }
+@media (max-width: 719px) {
+  .scan { width: 100%; }
+}
