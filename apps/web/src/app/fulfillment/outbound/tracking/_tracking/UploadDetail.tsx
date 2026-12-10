@@ -16,7 +16,8 @@ import { Banner, Card, EmptyState, KeyValue, Thumbnail } from '@/design-system/c
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { DETAIL_TABS, FIX_CARRIER_HELD, type DetailTab, type UploadDetailView } from './trackingModel'
+import { fulfilmentTitle } from '../../_lib/outboundWords'
+import { DETAIL_TABS, ETSY_ONCE, FIX_CARRIER_HELD, type DetailTab, type UploadDetailView } from './trackingModel'
 import s from './tracking.module.css'
 
 export interface UploadDetailProps {
@@ -104,7 +105,7 @@ function Items({ v }: { v: UploadDetailView }) {
                 <div>{l.heading}</div>
                 <div className={s.muted}>
                   <span className="nds-cell-sku">{l.sku}</span> · {v.chmk}
-                  {v.fulfilment && <> · <Tag tone="neutral">{v.fulfilment}</Tag></>}
+                  {v.fulfilment && <> · <Tag tone="neutral" title={fulfilmentTitle(v.fulfilment)}>{v.fulfilment}</Tag></>}
                 </div>
               </div>
               <div className={s.muted}>{l.qty}</div>
@@ -129,8 +130,8 @@ export function UploadDetail({
       meta={v ? (
         <>
           <Tag tone={v.status.tone}>{v.status.label}</Tag>
-          {v.fulfilment && <Tag tone="neutral">{v.fulfilment}</Tag>}
-          {v.etsy && <Tag tone="warning" title="Etsy keeps the first tracking number it gets">Cannot change once sent</Tag>}
+          {v.fulfilment && <Tag tone="neutral" title={fulfilmentTitle(v.fulfilment)}>{v.fulfilment}</Tag>}
+          {v.etsy && <Tag tone="warning" title={ETSY_ONCE.tip}>{ETSY_ONCE.label}</Tag>}
         </>
       ) : undefined}
       actions={v ? (

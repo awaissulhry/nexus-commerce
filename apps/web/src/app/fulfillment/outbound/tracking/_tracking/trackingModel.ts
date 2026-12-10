@@ -8,8 +8,9 @@
  *   GET  /api/fulfillment/outbound/tracking-uploads/missing  shipments that left with tracking and have no upload row
  * Writes: POST …/retry { ids } → { requeued, skipped } · POST …/send-missing { shipmentIds } → { queued, results }.
  */
-// TODO(ov2/ui-kit): outboundWords — the channel words move to `_lib/outboundWords.ts`; import them from there.
-import { channelWords } from '../../_queue/queueModel'
+import { comingLater } from '../../_lib/heldWords'
+import type { OrderLineItem } from '../../_lib/orderLineModel'
+import { channelWords, fulfilmentWord, type FulfilmentLabel } from '../../_lib/outboundWords'
 
 // ── API answers ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -405,28 +406,12 @@ export function carrierWords(r: CarrierFields): string {
   return carrierParts(r).join(' · ') || 'No carrier'
 }
 
-/** The order line's first item, as the Items cell shows it. */
-export interface ItemView {
-  title: string
-  sku: string
-  /** " · Black · M · × 1 · +1 more" after the SKU. */
-  rest: string
-  image: string | null
-  /** The parts (a phone card's line): "Black · M", "× 1", "+1 more". */
-  variant: string | null
-  qty: string
-  more: string | null
-}
+/** Tracking's own tag on Etsy rows, after OrderTags: Etsy takes one tracking number per order. */
+export const ETSY_ONCE = { label: 'Cannot change once sent', tip: 'Etsy keeps the first tracking number it gets' } as const
 
-export function itemView(items: readonly UploadItem[] | undefined): ItemView | null {
-  const first = items?.[0]
-  if (!first) return null
-  const more = (items?.length ?? 1) - 1
-  const rest = [first.variant, `× ${first.quantity}`, more > 0 ? `+${more} more` : null].filter(Boolean).join(' · ')
-  return {
-    title: first.title || first.sku, sku: first.sku, rest: ` · ${rest}`, image: first.thumbnailUrl,
-    variant: first.variant, qty: `× ${first.quantity}`, more: more > 0 ? `+${more} more` : null,
-  }
+/** A parcel's lines in the shared OrderLine's shape (`_ui/OrderLine.tsx`). */
+export function linesOf(items: readonly UploadItem[] | undefined): OrderLineItem[] {
+  return (items ?? []).map((it) => ({ sku: it.sku, title: it.title, variant: it.variant, qty: it.quantity, image: it.thumbnailUrl }))
 }
 
 /** One row of the grid, whichever tab: an upload row or a missing shipment. */
@@ -438,6 +423,9 @@ export interface TrackingRowView {
   orderNumber: string
   /** "eBay IT · Carla Esposito". */
   orderSub: string
+  /** The order's channel and market (OrderTags); null on a shipment with no order. */
+  channel: string | null
+  market: string | null
   /** "eBay IT" (a phone card's tag line). */
   chmk: string
   /** "3 / 8" (a phone card's last line); '' on a missing shipment. */
@@ -447,7 +435,8 @@ export interface TrackingRowView {
   business: boolean
   /** Etsy keeps the first tracking number it gets. */
   etsy: boolean
-  item: ItemView | null
+  /** The parcel's lines (OrderLine). */
+  lines: OrderLineItem[]
   carrier: string
   tracking: string
   status: { label: string; tone: Tone; sub: string }
@@ -474,27 +463,14 @@ export function statusHeader(tab: TrackingTab): string {
   return tab === 'missing' ? 'Upload' : 'Status'
 }
 
-/**
- * The market as a person reads it: a country code ("IT"). eBay orders carry `EBAY-GLOBAL` (no site) — never shown as
- * words: the channel alone. TODO(ov2/ui-kit): outboundWords owns this once it lands (QUESTION: the eBay site).
- */
-export function marketWord(market: string | null | undefined): string | null {
-  return market && /^[A-Z]{2}$/.test(market) ? market : null
-}
-
-/** "eBay IT", "Shopify". */
-export function chmkWords(channel: string, market: string | null | undefined): string {
-  return channelWords(channel, marketWord(market))
-}
-
 function orderSubOf(channel: string | null, market: string | null, buyer: string | null | undefined): string {
-  return [channel ? chmkWords(channel, market) : null, buyer || null].filter(Boolean).join(' · ')
+  return [channel ? channelWords(channel, market) : null, buyer || null].filter(Boolean).join(' · ')
 }
 
 export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number): TrackingRowView {
   const w = STATUS_WORDS[r.status]
   const carrier = carrierWords(r)
-  const chmk = chmkWords(r.channel, r.marketplace)
+  const chmk = channelWords(r.channel, r.marketplace)
   const next = whenWords(r.nextAttemptAt, now)
   const last = whenWords(r.lastAttemptedAt, now)
   const a = tab === 'sent'
@@ -509,13 +485,15 @@ export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number): Trac
     orderId: r.orderId,
     orderNumber: r.channelOrderId ?? 'No order number',
     orderSub: orderSubOf(r.channel, r.marketplace, r.customerName),
+    channel: r.channel,
+    market: r.marketplace,
     chmk,
     attempts: `${r.attemptCount} / ${r.maxAttempts}`,
     fulfilment: r.fulfilment,
     prime: r.isPrime,
     business: r.isBusinessOrder,
     etsy: r.channel === 'ETSY',
-    item: itemView(r.items),
+    lines: linesOf(r.items),
     carrier,
     tracking: r.trackingNumber ?? 'No tracking number',
     status: { label: w.label, tone: w.tone, sub: `${r.attemptCount} of ${r.maxAttempts} tries` },
@@ -531,20 +509,22 @@ export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number): Trac
 export function missingRowView(r: MissingRow, now: number): TrackingRowView {
   const w = STATUS_WORDS.MISSING
   const carrier = carrierWords(r)
-  const chmk = r.channel ? chmkWords(r.channel, r.marketplace) : 'No channel'
+  const chmk = r.channel ? channelWords(r.channel, r.marketplace) : 'No channel'
   return {
     id: r.shipmentId,
     kind: 'missing',
     orderId: r.orderId,
     orderNumber: r.channelOrderId ?? 'No order number',
     orderSub: orderSubOf(r.channel, r.marketplace, r.customerName),
+    channel: r.channel,
+    market: r.marketplace,
     chmk,
     attempts: '',
     fulfilment: r.fulfilment ?? null,
     prime: !!r.isPrime,
     business: !!r.isBusinessOrder,
     etsy: r.channel === 'ETSY',
-    item: itemView(r.items),
+    lines: linesOf(r.items),
     carrier,
     tracking: r.trackingNumber ?? 'No tracking number',
     status: { label: w.label, tone: w.tone, sub: `${SHIP_WORDS[r.shipmentStatus] ?? r.shipmentStatus} · no upload` },
@@ -769,7 +749,7 @@ export const DETAIL_TABS: readonly DetailTabDef[] = [
 ]
 
 /** "Send another carrier name" is held: the reason, as drawn. */
-export const FIX_CARRIER_HELD = 'Coming later: a shipped parcel keeps its carrier. Settings › Carriers maps carrier names per channel.'
+export const FIX_CARRIER_HELD = comingLater('a shipped parcel keeps its carrier. Settings › Carriers maps carrier names per channel')
 
 export interface DetailLine {
   /** "GALE Touring Jacket · Black · M". */
@@ -789,7 +769,8 @@ export interface UploadDetailView {
   /** "eBay IT · Sendcloud BRT Express". */
   subtitle: string
   status: { label: string; tone: Tone }
-  fulfilment: FulfilmentWord | null
+  /** The fulfilment Tag's words (FBM is Amazon's; other channels "Own warehouse"). */
+  fulfilment: FulfilmentLabel | null
   etsy: boolean
   canRetry: boolean
   /** Failed or stopped: the held "Send another carrier name" shows. */
@@ -832,7 +813,7 @@ export function sendingToWords(mode: Record<string, string> | null | undefined, 
 
 export function uploadDetailView(r: UploadRow, mode: Record<string, string> | null | undefined, now: number): UploadDetailView {
   const w = STATUS_WORDS[r.status]
-  const chmk = chmkWords(r.channel, r.marketplace)
+  const chmk = channelWords(r.channel, r.marketplace)
   const name = channelWords(r.channel, null)
   const order = r.channelOrderId ?? 'No order number'
   const failedOrStopped = RETRYABLE.includes(r.status)
@@ -843,7 +824,7 @@ export function uploadDetailView(r: UploadRow, mode: Record<string, string> | nu
     title: `Tracking upload · ${order}`,
     subtitle: [chmk, carrierParts(r).join(' ') || 'No carrier'].join(' · '),
     status: { label: w.label, tone: w.tone },
-    fulfilment: r.fulfilment,
+    fulfilment: fulfilmentWord(r.channel, r.fulfilment),
     etsy: r.channel === 'ETSY',
     canRetry: failedOrStopped,
     canFix: failedOrStopped,

@@ -21,6 +21,8 @@ async function open(page: Page, query = '') {
 }
 
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) })
+/** The first row's cell in a column (the pinned order column sits in its own row element). */
+const cell = (page: Page, colId: string) => page.locator(`.nds-gridcard .ag-row[row-index="0"] [col-id="${colId}"]`).first()
 const rowBoxes = (page: Page) => page.locator('.nds-gridcard .ag-row').getByRole('checkbox')
 const detail = (page: Page) => page.getByRole('dialog', { name: /^Tracking upload · / })
 const uploadParam = (page: Page) => new URL(page.url()).searchParams.get('upload')
@@ -54,9 +56,9 @@ test.describe('Tracking to channels @outbound', () => {
     await tile.click()
     await expect(tile).toHaveAttribute('aria-pressed', 'false')
 
-    // Sent today (counts.sentToday): a number, or no number while the API does not serve it; a press opens Sent.
+    // Sent today (counts.sentToday, served by ov2/api-tracking-reads): a number; a press opens Sent.
     const today = page.getByRole('button', { name: /^Sent today/ })
-    await expect(today).toHaveText(/^Sent today(\d+|—)$/)
+    await expect(today).toHaveText(/^Sent today\d+$/)
     await today.click()
     await expect(tab(page, 'Sent')).toHaveAttribute('aria-selected', 'true')
     await expect(today).toHaveAttribute('aria-pressed', 'false')
@@ -217,6 +219,11 @@ test.describe('Tracking to channels @outbound', () => {
       await expect(page.getByText('Every shipped parcel with a tracking number has an upload.')).toBeVisible()
       return
     }
+    // A missing row reads like an upload row: the buyer after the channel, the parcel's line, the order's tags.
+    await expect(cell(page, 'order').locator('.nds-cell-sub')).toHaveText(/ · \S/)
+    await expect(cell(page, 'order').locator('.nds-tag').first()).toBeVisible()
+    await expect(cell(page, 'items').locator('.nds-cell-sku').first()).toHaveText(/\S/)
+
     // The ticked rows' verb is there too.
     await rowBoxes(page).first().click()
     await expect(page.getByRole('button', { name: 'Send 1 missing' })).toBeVisible()
@@ -251,6 +258,19 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(page).not.toHaveURL(/q=/)
     await expect(count).toHaveText(before ?? '')
 
+    // A SKU and a buyer find their rows too (the API searches order, tracking, SKU and buyer).
+    const sku = (await cell(page, 'items').locator('.nds-cell-sku').first().textContent())?.trim() ?? ''
+    const buyer = ((await cell(page, 'order').locator('.nds-cell-sub').textContent()) ?? '').split(' · ')[1]?.trim() ?? ''
+    expect(sku).not.toBe('')
+    expect(buyer).not.toBe('')
+    for (const words of [sku, buyer]) {
+      await box.fill(words)
+      await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(words)
+      await expect(cell(page, words === sku ? 'items' : 'order')).toContainText(words)
+    }
+    await box.fill('')
+    await expect(page).not.toHaveURL(/q=/)
+
     // "/" focuses the search from the page (a focused tab).
     await tab(page, 'Sent').focus()
     await page.keyboard.press('/')
@@ -263,6 +283,27 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(page.getByRole('tooltip')).toHaveText(/^Keys: \/ Search · j Next row · k Previous row · Enter Open the details · 1–4 Tabs$/)
   })
 
+  test('the date window: "Queued from" / "Shipped from" and "to" write the address; the count sits by the pages', async ({ page }) => {
+    await open(page, '?tab=sent')
+    // Board O23: the count right of the grow, before the page buttons.
+    await expect(page.locator('.nds-grid-pager .nds-grid-pager-count')).toHaveText(/^\d+ (upload|uploads)$/)
+    const from = page.getByLabel('Queued from', { exact: true })
+    const to = page.getByLabel('to', { exact: true })
+    await expect(from).toHaveAttribute('type', 'date')
+    await from.fill('2026-12-01')
+    await expect.poll(() => new URL(page.url()).searchParams.get('from')).toBe('2026-12-01')
+    await expect(to).toHaveAttribute('min', '2026-12-01')
+    await to.fill('2026-12-31')
+    await expect.poll(() => new URL(page.url()).searchParams.get('to')).toBe('2026-12-31')
+    await expect(from).toHaveAttribute('max', '2026-12-31')
+    await page.locator('.nds-fbar-clear').click()
+    await expect(page).not.toHaveURL(/from=|to=/)
+
+    await tab(page, 'Missing').click()
+    await expect(page.getByLabel('Shipped from', { exact: true })).toBeVisible()
+    await expect(page.locator('.nds-grid-pager .nds-grid-pager-count').or(page.getByText('Nothing missing')).first()).toBeVisible()
+  })
+
   test('Details, the detail\'s Open the order and an order link write the address', async ({ page }) => {
     await open(page, '?tab=sent')
     const row = page.locator('.nds-gridcard .ag-row').first()
@@ -273,6 +314,13 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(page).toHaveURL(/order=/)
     await expect(page).not.toHaveURL(/upload=/)
     await expect(page).toHaveURL(/tab=sent/)
+    // The shell's OrderModalHost opens the order (the detail has closed); its Close drops the key. (Not Esc: the
+    // pre-U3 order drawer takes no focus, so the first Esc only steps from the cell control back to its cell.)
+    await expect(detail(page)).toHaveCount(0)
+    const order = page.locator('[role="dialog"]').first()
+    await expect(order).toBeVisible()
+    await order.getByRole('button', { name: 'Close' }).click()
+    await expect(page).not.toHaveURL(/order=/)
     // The row's order link writes it too.
     await row.locator('.nds-cell-title-link').first().click()
     await expect(page).toHaveURL(/order=/)
@@ -311,6 +359,9 @@ test.describe('Tracking to channels @outbound', () => {
       await expect(page.getByRole('button', { name: /^Sent today/ })).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
       await expect(page.getByRole('searchbox', { name: 'Search order or tracking number' })).toHaveAttribute('placeholder', 'Order or tracking')
+      // The phone board's header: the shorter sub, no Refresh (the list reads itself every 2 minutes).
+      await expect(page.getByText('Tracking we send back to each channel', { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
       // The Failed rows were retried by the tests above: the cards are read on Sent (always seeded).
       await tab(page, 'Sent').click()
       const cards = page.locator('.nds-cardlist-card')
@@ -320,6 +371,9 @@ test.describe('Tracking to channels @outbound', () => {
       await expect(card.locator('.nds-cardlist-link')).toBeVisible()
       await expect(card.locator('.nds-cardlist-aside')).toHaveText('Sent')
       await expect(card.getByText(/ \/ \d+$/)).toBeVisible()
+      // The parcel's line (OrderLine, card size) and the order's tags (OrderTags).
+      await expect(card.locator('.nds-cell-sku').first()).toHaveText(/\S/)
+      await expect(card.locator('.nds-cell-tags .nds-tag').first()).toBeVisible()
       const details = card.getByRole('button', { name: 'Details' })
       expect((await details.boundingBox())!.height).toBeGreaterThanOrEqual(44)
       const right = await card.evaluate((c) => c.getBoundingClientRect().right)

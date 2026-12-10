@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_PARAMS, canTick, carrierWords, chmkWords, marketWord, clearFilters, countWords, emptyWords, filtersOn, itemView, keyHints, missingQuery,
+  DEFAULT_PARAMS, canTick, carrierWords, clearFilters, countWords, emptyWords, filtersOn, keyHints, linesOf, missingQuery,
   missingRowView, modeTags, oldBeforeOf, oldPendingQuery, parseTrackingParams, pressTile, rateLimitNotices, retryConfirm,
   retryResult, rowTickable, sendConfirm, sendMissingResult, switchOffNotices, switchTab, tabColumnHeader, tabCount,
   tilePressed, uploadRowView, uploadsQuery, whenWords, withTrackingParams, type MissingRow, type UploadRow,
@@ -108,13 +108,14 @@ describe('row words', () => {
   it('a failed upload: the board O23 row', () => {
     const v = uploadRowView(upload(), 'failed', NOW)
     expect(v.orderNumber).toBe('13-11901-88730')
-    expect(v.orderSub).toBe('eBay IT · Carla Esposito')
+    expect(v.orderSub).toBe('eBay · Carla Esposito')
     expect(v.carrier).toBe('Sendcloud · BRT Express')
     expect(v.status).toEqual({ label: 'Failed', tone: 'danger', sub: '3 of 8 tries' })
     expect(v.a).toEqual({ text: 'eBay refused the carrier name: "BRT Express" is not on its list', sub: 'next try Today 10:40 · last Today 10:00' })
-    expect(v.item).toMatchObject({ title: 'GALE Touring Jacket', sku: 'GALE-JKT-BLK-M', rest: ' · Black · M · × 1', image: null })
+    expect(v.lines).toEqual([{ sku: 'GALE-JKT-BLK-M', title: 'GALE Touring Jacket', variant: 'Black · M', qty: 1, image: null }])
+    expect([v.channel, v.market]).toEqual(['EBAY', 'IT'])
     expect(v).toMatchObject({ canRetry: true, canSend: false, hasDetails: true, etsy: false })
-    expect(v.confirmLine).toBe('13-11901-88730 · eBay IT · Sendcloud · BRT Express · 00009921447233')
+    expect(v.confirmLine).toBe('13-11901-88730 · eBay · Sendcloud · BRT Express · 00009921447233')
   })
 
   it('a stopped upload has no more tries', () => {
@@ -131,12 +132,16 @@ describe('row words', () => {
     expect(v.canRetry).toBe(false)
   })
 
-  it('two items: the first and "+1 more"', () => {
-    expect(itemView([
+  it('the parcel lines take the shared OrderLine shape', () => {
+    expect(linesOf([
       { sku: 'A', quantity: 2, title: null, variant: null, thumbnailUrl: 'x.jpg' },
       { sku: 'B', quantity: 1, title: 'B', variant: null, thumbnailUrl: null },
-    ])).toMatchObject({ title: 'A', sku: 'A', rest: ' · × 2 · +1 more', image: 'x.jpg' })
-    expect(itemView([])).toBeNull()
+    ])).toEqual([
+      { sku: 'A', title: null, variant: null, qty: 2, image: 'x.jpg' },
+      { sku: 'B', title: 'B', variant: null, qty: 1, image: null },
+    ])
+    expect(linesOf([])).toEqual([])
+    expect(linesOf(undefined)).toEqual([])
   })
 
   it('a missing shipment', () => {
@@ -145,13 +150,14 @@ describe('row words', () => {
     expect(v.a).toEqual({ text: 'Mon 7 Dec 17:20', sub: 'shipped, no upload row' })
     expect(v.carrier).toBe('Manual carrier · PostNL')
     expect(v.orderSub).toBe('Shopify')
-    expect(v).toMatchObject({ canSend: true, canRetry: false, hasDetails: false, item: null })
+    expect(v).toMatchObject({ canSend: true, canRetry: false, hasDetails: false, lines: [] })
   })
 
-  it('a market is a country code; eBay\'s EBAY-GLOBAL is left out', () => {
+  it('eBay shows no market (outboundWords): EBAY-GLOBAL carries no site', () => {
     expect(uploadRowView(upload({ marketplace: 'EBAY-GLOBAL' }), 'failed', NOW).orderSub).toBe('eBay · Carla Esposito')
-    expect(chmkWords('AMAZON', 'IT')).toBe('Amazon IT')
-    expect(marketWord(null)).toBeNull()
+    // No stored field holds an eBay site (lead ruling 2026-12-10): even a stored 'IT' is not shown.
+    expect(uploadRowView(upload({ marketplace: 'IT' }), 'failed', NOW).orderSub).toBe('eBay · Carla Esposito')
+    expect(uploadRowView(upload({ channel: 'AMAZON', marketplace: 'IT' }), 'failed', NOW).chmk).toBe('Amazon IT')
   })
 
   it('carrier words use what Nexus knows', () => {
@@ -296,13 +302,14 @@ describe('missing rows carry the buyer, the line and the tags (ov2/api-tracking-
     expect(v.orderSub).toBe('Shopify · Sven Jansen')
     expect(v.fulfilment).toBe('Own warehouse')
     expect(v.business).toBe(true)
-    expect(v.item).toMatchObject({ title: 'AIREON Rain Trousers', sku: 'AIREON-PNT-GRY-32', variant: 'Grey · 32', qty: '× 1', more: null })
+    expect(v.lines).toEqual([{ sku: 'AIREON-PNT-GRY-32', title: 'AIREON Rain Trousers', variant: 'Grey · 32', qty: 1, image: null }])
+    expect([v.channel, v.market]).toEqual(['SHOPIFY', null])
   })
 
   it('an older answer without them: no buyer, no line, no tags (never a guess)', () => {
     const v = missingRowView(missing(), NOW)
     expect(v.orderSub).toBe('Shopify')
-    expect(v.item).toBeNull()
+    expect(v.lines).toEqual([])
     expect([v.fulfilment, v.prime, v.business]).toEqual([null, false, false])
   })
 })
@@ -315,13 +322,13 @@ describe('phone card words (board O23TrackingFailedPhone)', () => {
     expect(cardLastLine(missingRowView(missing(), NOW))).toBe('Mon 7 Dec 17:20')
   })
 
-  it('the item line keeps its parts apart', () => {
+  it('the card keeps every line for OrderLine', () => {
     const two = upload({ items: [
       { sku: 'XAVIA-GLV-RED-S', quantity: 1, title: 'XAVIA Summer Gloves', variant: 'Red · S', thumbnailUrl: null },
       { sku: 'AIREON-VEST-YEL-L', quantity: 1, title: 'AIREON Hi-Vis Vest', variant: 'Yellow · L', thumbnailUrl: null },
     ] })
-    expect(uploadRowView(two, 'sent', NOW).item).toMatchObject({ variant: 'Red · S', qty: '× 1', more: '+1 more' })
-    expect(uploadRowView(upload(), 'failed', NOW).chmk).toBe('eBay IT')
+    expect(uploadRowView(two, 'sent', NOW).lines.map((l) => l.sku)).toEqual(['XAVIA-GLV-RED-S', 'AIREON-VEST-YEL-L'])
+    expect(uploadRowView(upload(), 'failed', NOW).chmk).toBe('eBay')
   })
 })
 
@@ -331,9 +338,12 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
   it('a failed eBay upload: title, sub, tags, the error with its code, the held carrier fix, Retry', () => {
     const d = uploadDetailView(upload(), mode, NOW)
     expect(d.title).toBe('Tracking upload · 13-11901-88730')
-    expect(d.subtitle).toBe('eBay IT · Sendcloud BRT Express')
+    expect(d.subtitle).toBe('eBay · Sendcloud BRT Express')
     expect(d.status).toEqual({ label: 'Failed', tone: 'danger' })
     expect(d.fulfilment).toBe('Own warehouse')
+    // FBM is Amazon's word; an order of another channel we ship is "Own warehouse" (outboundWords).
+    expect(uploadDetailView(upload({ channel: 'AMAZON', marketplace: 'DE', fulfilment: 'FBM' }), mode, NOW).fulfilment).toBe('FBM')
+    expect(uploadDetailView(upload({ channel: 'SHOPIFY', marketplace: null, fulfilment: 'Shopify' }), mode, NOW).fulfilment).toBe('Own warehouse')
     expect(d.error).toEqual({ title: 'Last error from eBay', text: 'eBay refused the carrier name: "BRT Express" is not on its list (code CARRIER)' })
     expect(d.stopped).toBeNull()
     expect(d.canRetry && d.canFix).toBe(true)
@@ -345,7 +355,7 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
     expect(d.attempts).toBe('3 of 8')
     expect(d.sendingTo).toEqual({ label: 'Sending to eBay', value: 'live', tone: 'success' })
     expect([d.lastTry, d.nextTry, d.accepted, d.queued]).toEqual(['Today 10:00', 'Today 10:40', '—', 'Today 08:59'])
-    expect(d.orderHint).toBe('eBay IT · Carla Esposito')
+    expect(d.orderHint).toBe('eBay · Carla Esposito')
     expect(d.carrier).toBe('Sendcloud · BRT Express')
     expect(d.tracking).toBe('00009921447233')
     expect(d.shipped).toBe('Today 08:58')
@@ -374,7 +384,7 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
     const sent = uploadDetailView(upload({ status: 'SUCCESS', sentAt: at(10, 9, 44), customerName: null }), null, NOW)
     expect(sent.accepted).toBe('Today 09:44')
     expect(sent.sendingTo).toBeNull()
-    expect(sent.orderHint).toBe('eBay IT')
+    expect(sent.orderHint).toBe('eBay')
   })
 
   it('the Items tab: every line of the parcel', () => {
@@ -386,7 +396,7 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
       { heading: 'XAVIA Summer Gloves · Red · S', sku: 'XAVIA-GLV-RED-S', qty: '× 1', image: 'https://x/a.jpg' },
       { heading: 'AIREON-VEST-YEL-L', sku: 'AIREON-VEST-YEL-L', qty: '× 2', image: null },
     ])
-    expect(d.chmk).toBe('eBay IT')
+    expect(d.chmk).toBe('eBay')
   })
 
   it('tabs: Overview · Items · Request and answer (Coming later)', () => {

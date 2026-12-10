@@ -21,7 +21,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AlertTriangle, CircleCheck, RefreshCw, RotateCcw, Search, Send } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, EmptyState, MetricStrip, Modal, Tabs, useNarrow, type Metric } from '@/design-system/components'
+import { Banner, EmptyState, MetricStrip, Tabs, useNarrow, type Metric } from '@/design-system/components'
 import { useCardList } from '@/design-system/grid/card-list'
 import type { DetailNav } from '@/design-system/patterns'
 import {
@@ -38,10 +38,14 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { OUTBOUND_ROOT } from '../../_shell/outbound-nav'
+import { needsPermission } from '../../_lib/heldWords'
 import { orderHref } from '../../_lib/orderParam'
+import { CountConfirm } from '../../_ui/CountConfirm'
+import { OrderLine } from '../../_ui/OrderLine'
+import { OrderTags } from '../../_ui/OrderTags'
 import {
-  DETAIL_NOT_HERE, MODE_NOTE, POLL_MS, TRACKING_CHANNELS, TRACKING_PAGE_SIZES, TRACKING_TABS, canTick, clearFilters, countWords,
-  detailIds, emptyWords, filtersOn, footWords, keyHints, missingQuery, missingRowView, modeTags, oldBeforeOf, oldPendingQuery,
+  DETAIL_NOT_HERE, ETSY_ONCE, MODE_NOTE, POLL_MS, TRACKING_CHANNELS, TRACKING_PAGE_SIZES, TRACKING_TABS, canTick, clearFilters, countWords,
+  detailIds, emptyWords, filtersOn, footWords, fromLabel, keyHints, missingQuery, missingRowView, modeTags, oldBeforeOf, oldPendingQuery,
   parseTrackingParams, pressTile, rateLimitNotices, refreshedNotice, retryConfirm, retryResult, rowTickable, sendConfirm,
   sendMissingResult, statusHeader, switchOffNotices, switchTab, tabColumnHeader, tabCount, tabDef, tilePressed, tileTitle, tileValue,
   tilesFor, uploadDetailView, uploadRowView, uploadsQuery, withTrackingParams, type ConfirmWords, type DetailTab, type MissingAnswer,
@@ -80,11 +84,6 @@ async function readError(res: Response): Promise<string> {
   return body?.error ?? `Nexus answered ${res.status}.`
 }
 
-// TODO(ov2/ui-kit): heldWords — `needsPermission('Manage outbound', 'send tracking to the channels')` replaces this.
-function manageHeldPending(): string {
-  return "You need 'Manage outbound' to send tracking to the channels."
-}
-
 // ── Cells ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface RowVerbs {
@@ -98,43 +97,26 @@ export interface RowVerbs {
 
 type Cell = ICellRendererParams<TrackingRowView> & { verbs: RefObject<RowVerbs> }
 
-// TODO(ov2/ui-kit): OrderTags — the fulfilment / Prime / Business / Etsy tags and the "Amazon IT" words come from
-// `_ui/OrderTags.tsx`; swap this function's body for it.
-function orderCellPending(row: TrackingRowView, href: string | null) {
-  const tags = (
-    <span className={s.tags}>
-      {row.fulfilment && <Tag tone="neutral">{row.fulfilment}</Tag>}
-      {row.prime && <Tag tone="info">Prime</Tag>}
-      {row.business && <Tag tone="neutral">Business</Tag>}
-      {row.etsy && <Tag tone="warning" title="Etsy keeps the first tracking number it gets">Cannot change once sent</Tag>}
-    </span>
-  )
-  const title = href
-    ? <Link href={href} className="nds-cell-title-link" title={row.orderNumber} onClick={(e) => e.stopPropagation()}>{row.orderNumber}</Link>
-    : row.orderNumber
-  return <IdentityCell noImage title={<>{title}{tags}</>} sub={row.orderSub ? <span>{row.orderSub}</span> : undefined} />
-}
-
-// TODO(ov2/ui-kit): OrderLine — `_ui/OrderLine.tsx` (thumbnail · title · "SKU × qty · variant" · "+n more" HoverCard)
-// replaces this function's body.
-function itemCellPending(row: TrackingRowView) {
-  if (!row.item) return <IdentityCell noImage title="—" />
-  return (
-    <IdentityCell
-      image={row.item.image}
-      title={<span title={row.item.title}>{row.item.title}</span>}
-      sub={<><span className="nds-cell-sku">{row.item.sku}</span><span>{row.item.rest}</span></>}
-    />
-  )
-}
-
+/** The order number (a link into the order's modal), its tags (OrderTags), then "eBay IT · Carla Esposito". */
 const OrderCell = memo(function OrderCell({ data, verbs }: Cell) {
   if (!data) return null
-  return orderCellPending(data, verbs.current?.orderLink(data) ?? null)
+  const href = verbs.current?.orderLink(data) ?? null
+  const number = href
+    ? <Link href={href} className="nds-cell-title-link" title={data.orderNumber} onClick={(e) => e.stopPropagation()}>{data.orderNumber}</Link>
+    : data.orderNumber
+  const tags = data.channel ? (
+    <span className={s.tags}>
+      <OrderTags channel={data.channel} fulfilment={data.fulfilment} prime={data.prime} business={data.business} hideChannel>
+        {data.etsy && <Tag tone="warning" title={ETSY_ONCE.tip}>{ETSY_ONCE.label}</Tag>}
+      </OrderTags>
+    </span>
+  ) : null
+  return <IdentityCell noImage title={<>{number}{tags}</>} sub={data.orderSub ? <span>{data.orderSub}</span> : undefined} />
 })
 
+/** The parcel's lines: the shared OrderLine, list form (board O23: "SKU · variant · × qty · +n more"). */
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
-  return data ? itemCellPending(data) : null
+  return data ? <OrderLine lines={data.lines} /> : null
 })
 
 const CarrierCell = memo(function CarrierCell({ data }: Cell) {
@@ -182,7 +164,7 @@ function trackingColumns(tab: TrackingTab, verbs: RefObject<RowVerbs>): ColDef<T
   const params = { verbs }
   return [
     { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 260, flex: 1, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.item?.title ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 245, flex: 1.4, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 245, flex: 1.4, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 215, flex: 0.6, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 150, width: 150, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: 190, flex: 1, sortable: false, suppressHeaderMenuButton: true },
@@ -197,31 +179,6 @@ function trackingColumns(tab: TrackingTab, verbs: RefObject<RowVerbs>): ColDef<T
 
 interface Ask { verb: 'retry' | 'send'; rows: TrackingRowView[]; words: ConfirmWords }
 
-// TODO(ov2/ui-kit): CountConfirm — `_ui/CountConfirm.tsx` ("<Verb> <n> <noun>?") replaces this function's body.
-function countConfirmPending(ask: Ask | null, busy: boolean, onConfirm: () => void, onCancel: () => void) {
-  const w = ask?.words
-  return (
-    <Modal
-      open={!!ask}
-      onClose={onCancel}
-      title={w?.title}
-      subtitle={w?.subtitle}
-      size="md"
-      footer={(
-        <>
-          <Button onClick={onCancel}>Cancel</Button>
-          <Button variant="primary" onClick={onConfirm} heldReason={busy ? 'Sending…' : undefined}>{w?.confirm}</Button>
-        </>
-      )}
-    >
-      <ul className="nds-grid-confirm-list">
-        {w?.lines.map((line, i) => <li key={i}>{line}</li>)}
-      </ul>
-      {w?.asides.map((aside) => <div key={aside} className="nds-grid-confirm-aside spaced">{aside}</div>)}
-    </Modal>
-  )
-}
-
 // ── The page ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export default function TrackingClient() {
@@ -229,7 +186,7 @@ export default function TrackingClient() {
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
   const canManage = authStatus !== 'authed' || has('outbound.manage')
-  const held = canManage ? null : manageHeldPending()
+  const held = canManage ? null : needsPermission('Manage outbound', 'send tracking to the channels')
 
   // ── The address is the state ──
   const query = search?.toString() ?? ''
@@ -501,10 +458,11 @@ export default function TrackingClient() {
     }
   }), [phone, counts, oldCount, state, setState])
   const dimensions = useMemo<FilterDimension[]>(() => [
-    // TODO(ov2/ds-filterbar-date): the board's "Queued from / Shipped from" and "to" date fields need a `date` kind in
-    // FilterBar (packages/ui); the address and the reads already carry `from` / `to`.
     { key: 'channel', label: 'Channel', kind: 'multiselect', options: CHANNEL_OPTIONS, value: state.channel, onChange: (next) => setState((q) => ({ ...q, channel: [...next].sort(), page: 1 })) },
-  ], [state.channel, setState])
+    // Board O23 / O24: "Queued from" (upload tabs) or "Shipped from" (Missing), then "to"; each takes no day past the other.
+    { key: 'from', label: fromLabel(state.tab), kind: 'date', value: state.from, max: state.to, onChange: (next) => setState((q) => ({ ...q, from: next, page: 1 })) },
+    { key: 'to', label: 'to', kind: 'date', value: state.to, min: state.from, onChange: (next) => setState((q) => ({ ...q, to: next, page: 1 })) },
+  ], [state.channel, state.tab, state.from, state.to, setState])
   const clearAll = useCallback(() => {
     setSearchDraft('')
     setState(clearFilters)
@@ -564,7 +522,7 @@ export default function TrackingClient() {
 
   return (
     <OutboundFrame
-      kind="grid"
+      kind="sheet"
       title="Tracking to channels"
       // The phone board's shorter sub and no Refresh: the list still reads itself every 2 minutes and on focus.
       subtitle={phone ? 'Tracking we send back to each channel' : 'Tracking numbers we send back to Amazon, eBay, Shopify and Etsy'}
@@ -639,14 +597,8 @@ export default function TrackingClient() {
                   pageSizes={TRACKING_PAGE_SIZES}
                   onPage={onPage}
                   onPageSize={onPageSize}
-                  // TODO(ov2/ds-pager-count): the board puts the count right of the grow, before the page buttons; GridPager
-                  // has no slot there yet, so it sits after the key hint.
-                  left={(
-                    <>
-                      {!narrow && <GridKeyHint placement="pager" hints={keyHints(state.tab)} />}
-                      {answered && <span className={s.muted}>{footWords(state.tab, total)}</span>}
-                    </>
-                  )}
+                  left={narrow ? undefined : <GridKeyHint placement="pager" hints={keyHints(state.tab)} />}
+                  count={answered ? footWords(state.tab, total) : undefined}
                 />
               )}
             >
@@ -684,7 +636,21 @@ export default function TrackingClient() {
         heldReason={held}
         returnFocusTo={returnFocusTo}
       />
-      {countConfirmPending(ask, busy, () => void confirmAsk(), () => setAsk(null))}
+      <CountConfirm
+        open={!!ask}
+        verb={ask?.verb ?? 'retry'}
+        count={ask?.rows.length ?? 0}
+        noun={ask?.verb === 'send' ? 'shipment' : 'upload'}
+        title={ask?.words.title}
+        confirmLabel={ask?.words.confirm}
+        subtitle={ask?.words.subtitle}
+        lines={ask?.words.lines}
+        asides={ask?.words.asides}
+        busy={busy}
+        busyWords="Sending…"
+        onConfirm={() => void confirmAsk()}
+        onCancel={() => setAsk(null)}
+      />
     </OutboundFrame>
   )
 }
