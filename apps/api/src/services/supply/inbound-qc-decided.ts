@@ -1,0 +1,108 @@
+/**
+ * N9 — Quality check › Decided: every pass and scrap made after receiving, newest first.
+ *
+ * Source: InboundQcAction (one row per decision and bucket; A2). Units passed directly at receive are receipts, not QC
+ * decisions, and are not listed. Decisions on binned shipments never show. `actor` is a user id since #3161; older rows
+ * may hold a label, which is shown as is.
+ */
+import type { Prisma } from '@prisma/client'
+import prisma from '../../db.js'
+import { lineProducts, productOf } from './inbound-line-product.js'
+
+const DAY_MS = 86_400_000
+export const QC_DECIDED_ACTIONS = ['all', 'passed', 'scrapped'] as const
+export const QC_DECIDED_FROM = ['HELD', 'FAILED', 'PASSED'] as const
+export const QC_DECIDED_DAYS = ['7', '30', '90', 'all'] as const
+const ACTION_OF = { passed: 'RELEASE', scrapped: 'SCRAP' } as const
+
+export interface QcDecidedQuery {
+  action?: string
+  from?: string
+  q?: string
+  days?: string
+  page?: number
+  pageSize?: number
+}
+
+export async function listQcDecided(query: QcDecidedQuery, now = new Date()) {
+  const action = (QC_DECIDED_ACTIONS as readonly string[]).includes(query.action ?? '') ? query.action! : 'all'
+  const days = (QC_DECIDED_DAYS as readonly string[]).includes(query.days ?? '') ? query.days! : '30'
+  const page = Math.max(1, Math.floor(Number(query.page) || 1))
+  const pageSize = Math.min(200, Math.max(1, Math.floor(Number(query.pageSize) || 50)))
+
+  // Every filter but the action: the per-action counts use the same filters.
+  const base: Prisma.InboundQcActionWhereInput = { inboundShipmentItem: { inboundShipment: { deletedAt: null } } }
+  if (query.from && (QC_DECIDED_FROM as readonly string[]).includes(query.from)) base.fromBucket = query.from
+  if (days !== 'all') base.createdAt = { gte: new Date(now.getTime() - Number(days) * DAY_MS) }
+  const q = query.q?.trim()
+  if (q) {
+    base.OR = [
+      { reason: { contains: q, mode: 'insensitive' } },
+      { inboundShipmentItem: { sku: { contains: q, mode: 'insensitive' } } },
+      { inboundShipmentItem: { inboundShipment: { reference: { contains: q, mode: 'insensitive' } } } },
+      { inboundShipmentItem: { inboundShipment: { purchaseOrder: { poNumber: { contains: q, mode: 'insensitive' } } } } },
+    ]
+  }
+  const where: Prisma.InboundQcActionWhereInput = action === 'all' ? base : { ...base, action: ACTION_OF[action as 'passed' | 'scrapped'] }
+
+  const [total, rows, byAction] = await Promise.all([
+    prisma.inboundQcAction.count({ where }),
+    prisma.inboundQcAction.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        inboundShipmentItem: {
+          select: {
+            id: true, sku: true, productId: true,
+            inboundShipment: {
+              select: {
+                id: true, reference: true, type: true, status: true,
+                purchaseOrder: { select: { id: true, poNumber: true, supplier: { select: { id: true, name: true } } } },
+              },
+            },
+          },
+        },
+      },
+    }),
+    prisma.inboundQcAction.groupBy({ by: ['action'], where: base, _count: { _all: true }, _sum: { quantity: true } }),
+  ])
+
+  const userIds = Array.from(new Set(rows.map((r) => r.actor).filter((x): x is string => !!x)))
+  const [products, users] = await Promise.all([
+    lineProducts(rows.map((r) => r.inboundShipmentItem.productId)),
+    userIds.length
+      ? prisma.userProfile.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true, email: true } })
+      : Promise.resolve([] as Array<{ id: string; displayName: string; email: string }>),
+  ])
+  const nameOf = new Map(users.map((u) => [u.id, u.displayName?.trim() || u.email || u.id]))
+  const sumOf = (a: string, field: 'count' | 'units') => {
+    const g = byAction.find((x) => x.action === a)
+    return field === 'count' ? (g?._count._all ?? 0) : (g?._sum.quantity ?? 0)
+  }
+
+  return {
+    action, days, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    counts: { passed: sumOf('RELEASE', 'count'), scrapped: sumOf('SCRAP', 'count'), all: sumOf('RELEASE', 'count') + sumOf('SCRAP', 'count') },
+    totals: { passed: sumOf('RELEASE', 'units'), scrapped: sumOf('SCRAP', 'units') },
+    items: rows.map((r) => {
+      const line = r.inboundShipmentItem
+      const s = line.inboundShipment
+      return {
+        id: r.id,
+        action: r.action === 'RELEASE' ? 'passed' : 'scrapped',
+        quantity: r.quantity,
+        from: r.fromBucket,
+        reason: r.reason,
+        decidedAt: r.createdAt,
+        decidedBy: r.actor ? { id: r.actor, name: nameOf.get(r.actor) ?? r.actor } : null,
+        stockMovementId: r.stockMovementId,
+        line: { id: line.id, sku: line.sku, product: productOf(products, line.productId) },
+        shipment: { id: s.id, reference: s.reference, type: s.type, status: s.status },
+        purchaseOrder: s.purchaseOrder ? { id: s.purchaseOrder.id, poNumber: s.purchaseOrder.poNumber } : null,
+        supplier: s.purchaseOrder?.supplier ?? null,
+      }
+    }),
+  }
+}
