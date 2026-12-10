@@ -3,7 +3,7 @@
  * opens it with focus inside, the first Esc closes it and gives focus back to the row (C's NEED); J / K walk the tab's
  * list ("n of m · Ready to ship"); ←/→ move between the tabs (`&section=`); O10a "Reading the order…" while it is read;
  * O10b "Could not read this order" with the row's words in the header, Try again reads again; the one primary
- * (Release the order) runs; Buy label / Enter tracking are held until ov2/order-parcels. The file reseeds first. Looks: 1440 and 390, light and dark (~/nexus-archive/outbound-v2/order-modal-frame/).
+ * (Release the order) runs (Buy label / Enter tracking: order-parcels.spec.ts). The file reseeds first. Looks: 1440 and 390, light and dark (~/nexus-archive/outbound-v2/order-modal-frame/).
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
