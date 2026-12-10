@@ -188,8 +188,21 @@ describe('notices', () => {
     expect(connectNotice('SENDCLOUD', true, null).title).toBe('Sendcloud connected')
     expect(connectNotice('SENDCLOUD', false, { error: 'Sendcloud rejected the credentials: 401' })).toMatchObject({ tone: 'danger', description: 'Sendcloud rejected the credentials: 401' })
     expect(disconnectNotice(true, null)).toMatchObject({ tone: 'warning', title: 'Sendcloud disconnected' })
-    expect(rotateNotice(true, { secret: 's3cret' })).toMatchObject({ tone: 'success', secret: 's3cret' })
-    expect(rotateNotice(true, {}).tone).toBe('danger')
+    expect(rotateNotice(200, { secret: 's3cret' })).toMatchObject({ tone: 'success', secret: 's3cret' })
+    expect(rotateNotice(200, {}).tone).toBe('danger')
+    expect(rotateNotice(400, { error: 'Sendcloud is not connected.' })).toMatchObject({ title: 'No new secret was made', description: 'Sendcloud is not connected.' })
+  })
+
+  it('never says the old secret still works when the outcome is unknown (gateway answers, a bare 500)', () => {
+    for (const [status, body] of [[502, null], [503, null], [504, null], [500, null]] as const) {
+      const n = rotateNotice(status, body)
+      expect(n).toMatchObject({ tone: 'danger', title: 'Outcome unknown' })
+      expect(n.description).toContain("compare the secret's end after the reload")
+      expect(n.description).not.toContain('still works')
+      expect(n.secret).toBeUndefined()
+    }
+    // A 500 that carries Nexus's own error is a known failure.
+    expect(rotateNotice(500, { error: 'Could not store the secret.' }).title).toBe('No new secret was made')
     expect(refreshNotice(true, { carriersScanned: 1 }).description).toContain('(1 carrier)')
     expect(refreshNotice(false, { error: 'boom' })).toMatchObject({ tone: 'danger', description: 'boom' })
   })

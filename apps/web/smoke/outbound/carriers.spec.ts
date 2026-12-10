@@ -166,6 +166,43 @@ test.describe('Carriers @outbound', () => {
     await expect(again.getByText('Connected', { exact: true }).first()).toBeVisible()
   })
 
+  test('Make a new secret posts once, shows the new secret once, then only its last 4', async ({ page }) => {
+    reseed()
+    await open(page, '?carrier=SENDCLOUD&tab=webhook')
+    const dialog = carrierWindow(page, 'Sendcloud')
+    let posts = 0
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/webhook-secret\/rotate$/.test(new URL(r.url()).pathname)) posts += 1 })
+    await dialog.getByRole('button', { name: /Make a new secret/ }).click()
+    const confirm = page.getByRole('dialog', { name: 'Make a new webhook secret?' })
+    const answered = page.waitForResponse((r) => r.request().method() === 'POST' && /\/webhook-secret\/rotate$/.test(new URL(r.url()).pathname))
+    await confirm.getByRole('button', { name: 'Make a new secret', exact: true }).click()
+    const answer = (await (await answered).json()) as { secret?: string }
+    const secret = answer.secret ?? ''
+    expect(secret.length).toBeGreaterThan(8)
+    await expect(confirm).toBeHidden()
+    // Shown this once, in the notice.
+    await expect(dialog.getByText('New webhook secret made', { exact: true })).toBeVisible()
+    await expect(dialog.getByText(secret, { exact: true })).toHaveCount(1)
+    expect(posts).toBe(1)
+
+    // Closed and opened again: the secret is gone; only the end stays.
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    const listed = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/fulfillment\/carriers$/.test(new URL(r.url()).pathname))
+    await page.goto(`${PAGE}?carrier=SENDCLOUD&tab=webhook`)
+    const list = (await (await listed).json()) as { webhook?: { secretEnd: string | null } }
+    const reopened = carrierWindow(page, 'Sendcloud')
+    await expect(reopened).toBeVisible()
+    expect(await page.content()).not.toContain(secret)
+    // The list reads back the end only (an API without the O31 extras sends no webhook: the tab then reads "—").
+    if (list.webhook) {
+      expect(list.webhook.secretEnd).toBe(secret.slice(-4))
+      await expect(reopened.getByText(`••••${secret.slice(-4)}`, { exact: true })).toBeVisible()
+    }
+    expect(JSON.stringify(list)).not.toContain(secret)
+    expect(posts).toBe(1)
+  })
+
   test('Refresh carrier numbers posts once with its key and says what it rebuilt', async ({ page }) => {
     await open(page)
     const posted = nextPost(page, /\/api\/fulfillment\/carriers\/metrics\/refresh$/)

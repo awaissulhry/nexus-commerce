@@ -15,6 +15,8 @@
  * Every word is a real reading of GET /fulfillment/carriers (rows + modes, keys, webhook) or says it is not known.
  */
 
+import { keepsKey } from '@/lib/command-key'
+
 export const CARRIER_CODES = ['SENDCLOUD', 'AMAZON_BUY_SHIPPING', 'MANUAL'] as const
 export type CarrierCode = (typeof CARRIER_CODES)[number]
 
@@ -304,7 +306,16 @@ export function disconnectNotice(httpOk: boolean, body: { error?: string } | nul
   }
 }
 
-export function rotateNotice(httpOk: boolean, body: { secret?: string; error?: string } | null): Notice {
+/**
+ * The answer of POST /SENDCLOUD/webhook-secret/rotate. A gateway answer (502/503/504) or a bare 500 can come after the
+ * new secret was stored: then nobody knows which secret Sendcloud must send, so say so and send the operator to the
+ * secret's end after the reload, never "the old secret still works".
+ */
+export function rotateNotice(status: number, body: { secret?: string; error?: string } | null): Notice {
+  if (keepsKey(status, body)) {
+    return { tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${status}. A new secret may have been made: compare the secret's end after the reload with the one you pasted in Sendcloud.` }
+  }
+  const httpOk = status >= 200 && status < 300
   if (!httpOk || !body?.secret) return { tone: 'danger', title: 'No new secret was made', description: body?.error ?? 'Nexus did not answer. The old secret still works.' }
   return {
     tone: 'success',

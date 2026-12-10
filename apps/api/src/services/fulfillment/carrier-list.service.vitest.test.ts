@@ -3,6 +3,7 @@
  * webhook's state beside GET /fulfillment/carriers. Pure for the words; the one query is checked against a stand-in.
  * Invented keys only.
  */
+import { Prisma } from '@prisma/client'
 import { describe, expect, it, vi } from 'vitest'
 
 const findFirst = vi.fn()
@@ -34,6 +35,9 @@ describe('carrierListExtrasFrom', () => {
     // The environment alone buys nothing: without the real switch it stays a dry run.
     expect(carrierListExtrasFrom([], null, { NEXUS_SENDCLOUD_ENV: 'production' }).modes.SENDCLOUD).toBe('dry-run')
     expect(carrierListExtrasFrom([], null, { NEXUS_ENABLE_AMAZON_BUY_SHIPPING: 'true' }).modes.AMAZON_BUY_SHIPPING).toBe('live')
+    // Any other word is off, as the purchase reads it.
+    expect(carrierListExtrasFrom([], null, { NEXUS_ENABLE_AMAZON_BUY_SHIPPING: 'false' }).modes.AMAZON_BUY_SHIPPING).toBe('off')
+    expect(carrierListExtrasFrom([], null, { NEXUS_ENABLE_AMAZON_BUY_SHIPPING: '1' }).modes.AMAZON_BUY_SHIPPING).toBe('off')
   })
 
   it('shows only the end of the public key and the integration id, never the private key', () => {
@@ -71,12 +75,12 @@ describe('carrierListExtrasFrom', () => {
 })
 
 describe('carrierListExtras', () => {
-  it('reads the newest Sendcloud event once, newest first on the indexed column', async () => {
+  it('reads the newest status webhook Sendcloud sent once (not the rows Nexus writes), newest received first', async () => {
     findFirst.mockResolvedValueOnce({ createdAt: new Date('2026-12-10T09:31:00Z'), description: 'Delivered', code: 'DELIVERED' })
     const extras = await carrierListExtras([sendcloud()], {})
     expect(findFirst).toHaveBeenCalledTimes(1)
     expect(findFirst.mock.calls[0]![0]).toEqual({
-      where: { source: 'SENDCLOUD' }, orderBy: { occurredAt: 'desc' }, select: { createdAt: true, description: true, code: true },
+      where: { source: 'SENDCLOUD', carrierRawPayload: { not: Prisma.AnyNull } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, description: true, code: true },
     })
     expect(extras.webhook.lastUpdate).toBe('Delivered')
   })

@@ -90,11 +90,11 @@ function ConnectTab({ code, answer, heldReason, say, reload, askDisconnect }: {
       const { response, body } = await sendCommand<{ ok?: boolean; error?: string; reason?: string; dryRun?: boolean; env?: string }>(
         testKey, `${getBackendUrl()}${API}/${code}/test`, JSON_POST)
       say(keepsKey(response.status, body)
-        ? { tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${response.status}. Press Test connection again: it runs once.` }
+        ? { tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${response.status}. Check the status after the reload before you press Test connection again.` }
         : testNotice(name, response.ok, body))
       await reload()
     } catch (e) {
-      say({ tone: 'danger', title: 'Outcome unknown', description: `${e instanceof Error ? e.message : 'No answer.'} Press Test connection again: it runs once.` })
+      say({ tone: 'danger', title: 'Outcome unknown', description: `${e instanceof Error ? e.message : 'No answer.'} Check the status after the reload before you press Test connection again.` })
     } finally {
       setBusy(null)
     }
@@ -110,14 +110,14 @@ function ConnectTab({ code, answer, heldReason, say, reload, askDisconnect }: {
         : {}
       const sent = await sendCommand<{ error?: string }>(connectKey, `${getBackendUrl()}${API}/${code}/connect`, { ...JSON_POST, body: JSON.stringify(body) })
       if (keepsKey(sent.response.status, sent.body)) {
-        say({ tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. Press Connect again: it runs once.` })
+        say({ tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. Check the status after the reload before you press Connect again.` })
         return
       }
       say(connectNotice(code, sent.response.ok, sent.body))
       if (sent.response.ok) setKeys({ publicKey: '', privateKey: '', integrationId: '' })
       await reload()
     } catch (e) {
-      say({ tone: 'danger', title: 'Outcome unknown', description: `${e instanceof Error ? e.message : 'No answer.'} Press Connect again: it runs once.` })
+      say({ tone: 'danger', title: 'Outcome unknown', description: `${e instanceof Error ? e.message : 'No answer.'} Check the status after the reload before you press Connect again.` })
     } finally {
       setBusy(null)
     }
@@ -168,7 +168,7 @@ function ConnectTab({ code, answer, heldReason, say, reload, askDisconnect }: {
                 onChange={(e) => setKeys((k) => ({ ...k, publicKey: e.target.value }))} />
             </Field>
             <Field label="Secret key" htmlFor={`${id}-sec`}>
-              <Input id={`${id}-sec`} type="password" value={keys.privateKey} autoComplete="off" placeholder="Stored encrypted"
+              <Input id={`${id}-sec`} type="password" value={keys.privateKey} autoComplete="new-password" placeholder="Stored encrypted"
                 onChange={(e) => setKeys((k) => ({ ...k, privateKey: e.target.value }))} />
             </Field>
             <Field label="Integration ID" htmlFor={`${id}-int`} hint="Optional">
@@ -205,7 +205,8 @@ interface SenderContext {
 
 function OptionSelect({ label, value, options, onChange, held }: { label: string; value: string; options: Option[]; onChange: (v: string) => void; held: string | null }) {
   return (
-    <Select size="sm" aria-label={label} value={value} disabled={!!held} title={held ?? undefined} onChange={(e) => onChange(e.target.value)}>
+    <Select size="sm" aria-label={label} value={value} aria-disabled={held ? true : undefined} aria-description={held ?? undefined}
+      onChange={(e) => { if (!held) onChange(e.target.value) }}>
       {options.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
     </Select>
   )
@@ -411,7 +412,7 @@ export function CarrierWindow({
     try {
       const sent = await sendCommand<{ error?: string }>(disconnectKey, `${getBackendUrl()}${API}/SENDCLOUD/disconnect`, { ...JSON_POST, body: JSON.stringify({}) })
       if (keepsKey(sent.response.status, sent.body)) {
-        setNotice({ tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. Press Disconnect again: it runs once.` })
+        setNotice({ tone: 'danger', title: 'Outcome unknown', description: `Nexus answered ${sent.response.status}. Check the status after the reload before you press Disconnect again.` })
         setAsk(null)
         return
       }
@@ -421,7 +422,7 @@ export function CarrierWindow({
       if (sent.response.ok) onDisconnected(n)
       else setNotice(n)
     } catch (e) {
-      setNotice({ tone: 'danger', title: 'Outcome unknown', description: `${e instanceof Error ? e.message : 'No answer.'} Press Disconnect again: it runs once.` })
+      setNotice({ tone: 'danger', title: 'Outcome unknown', description: `${e instanceof Error ? e.message : 'No answer.'} Check the status after the reload before you press Disconnect again.` })
       setAsk(null)
     } finally {
       setBusy(false)
@@ -433,7 +434,7 @@ export function CarrierWindow({
     setBusy(true)
     try {
       const res = await fetch(`${getBackendUrl()}${API}/SENDCLOUD/webhook-secret/rotate`, JSON_POST)
-      setNotice(rotateNotice(res.ok, await answerOf<{ secret?: string; error?: string }>(res)))
+      setNotice(rotateNotice(res.status, await answerOf<{ secret?: string; error?: string }>(res)))
       setAsk(null)
       await reload()
     } catch (e) {

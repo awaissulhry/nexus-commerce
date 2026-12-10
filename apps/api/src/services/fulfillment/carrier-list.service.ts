@@ -14,6 +14,7 @@
  * Never a secret: the private key is not read out, and of the public key and the webhook secret only the last 4
  * characters leave the server. One query (the newest Sendcloud tracking event), the rest from the rows already read.
  */
+import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { decryptSecret, isEncrypted } from '../../lib/crypto.js'
 
@@ -77,7 +78,8 @@ export function carrierListExtrasFrom(
   return {
     modes: {
       SENDCLOUD: !real ? 'dry-run' : env.NEXUS_SENDCLOUD_ENV === 'production' ? 'live' : 'test',
-      AMAZON_BUY_SHIPPING: env.NEXUS_ENABLE_AMAZON_BUY_SHIPPING ? 'live' : 'off',
+      // The same test as amazon-buy-shipping.service.ts (ENABLED): only the word 'true' switches it on.
+      AMAZON_BUY_SHIPPING: env.NEXUS_ENABLE_AMAZON_BUY_SHIPPING === 'true' ? 'live' : 'off',
     },
     keys: { SENDCLOUD: credentials },
     webhook: {
@@ -93,8 +95,10 @@ export function carrierListExtrasFrom(
 /** The extras for the carriers just read (the newest Sendcloud tracking event is the one query). */
 export async function carrierListExtras(carriers: readonly CarrierSecrets[], env: Env = process.env): Promise<CarrierListExtras> {
   const lastEvent = await prisma.trackingEvent.findFirst({
-    where: { source: 'SENDCLOUD' },
-    orderBy: { occurredAt: 'desc' },
+    // Only Sendcloud's own status webhooks keep the parcel they sent (routes/sendcloud-webhooks.routes.ts); the rows
+    // Nexus writes itself (label bought, label found after a lost answer) have no payload. Newest received first.
+    where: { source: 'SENDCLOUD', carrierRawPayload: { not: Prisma.AnyNull } },
+    orderBy: { createdAt: 'desc' },
     select: { createdAt: true, description: true, code: true },
   })
   return carrierListExtrasFrom(carriers, lastEvent as LastSendcloudEvent | null, env)
