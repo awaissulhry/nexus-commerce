@@ -13,13 +13,13 @@
 #   stack.sh web-start <port> <tree>    `next dev` of a builder's worktree on <port> (3200–3206, at most 3 at once)
 #   stack.sh web-stop <port>            stop that next dev
 #   stack.sh status                     what runs
-#   stack.sh prove [--base URL]         P1–P6: it is local (readings for the LEDGER); waits on the E2E LOCK like reseed
+#   stack.sh prove [--base URL]         P1–P6: it is local (readings for the LEDGER); waits on the E2E LOCK like reseed, db, reset
 #   stack.sh reset                      api-stop, drop nexus_ov2_test, db, api-start (new nonce and password)
 #   stack.sh down                       api-stop, every web-stop, stop the containers
 #
 # E2E LOCK — nexus_ov2_test is shared by every worktree; a reseed in the middle of someone's Playwright run breaks it.
 #   `e2e` takes an EXCLUSIVE flock on $S/e2e.lock (one file for all worktrees) for the whole run and writes who holds it
-#   (worktree, pid, start, args) to $S/e2e.lock.holder. `reseed` and `prove` take a SHARED lock on the same file, so they
+#   (worktree, pid, start, args) to $S/e2e.lock.holder. `reseed`, `prove`, `db` and `reset` take a SHARED lock on the same file, so they
 #   wait while an e2e run holds it (and an e2e run waits for them). A reseed started BY the holding run (specs call
 #   `stack.sh reseed` in beforeAll) sees OV2_E2E_LOCK_HELD=<lockfile>:<pid>, which `e2e` exports to its children, and
 #   does not wait. Waits print the holder and give up after OV2_LOCK_TIMEOUT seconds (default 1800). The kernel drops
@@ -228,7 +228,7 @@ cmd_down() {
 sub=${1:-status}; (( $# )) && shift
 case $sub in
   up) cmd_up ;;
-  db) cmd_db "$@" ;;
+  db) with_shared_lock cmd_db "$@" ;;
   reseed) prepare_dir; with_shared_lock seed "$@" ;;
   e2e) cmd_e2e "$@" ;;
   api-start) cmd_api_start ;;
@@ -237,7 +237,7 @@ case $sub in
   web-stop) cmd_web_stop "$@" ;;
   status) cmd_status ;;
   prove) with_shared_lock cmd_prove "$@" ;;
-  reset) cmd_reset "$@" ;;
+  reset) with_shared_lock cmd_reset "$@" ;;
   down) cmd_down ;;
   *) die "unknown command '$sub' (see the header of $0)" ;;
 esac
