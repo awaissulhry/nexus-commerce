@@ -1,9 +1,10 @@
 /**
  * Outbound v2 — Pick lists (ov2/pick-list-v2, ov2/pick-batches, ov2/pick-batch-detail; boards O11PickLists,
  * O11PickListsPhone, O12Batches, O13Batch, O13BatchPhone, O13bAutoGroup, O14EmptyCap). Real clicks
- * on the local stack. The file reseeds the `--scenario picking` seed itself first (stack.sh reseed: the local
- * nexus_ov2_test only; PL-0912, 4 shipments to pick), so no test runs on an empty list and turns green doing nothing.
- * Mark all runs last and leaves To pick empty (O14a), which that test checks.
+ * on the local stack. Independent of run order (a full outbound run changes the shared data in other specs): every
+ * describe reseeds the `--scenario picking` seed itself (stack.sh reseed: the local nexus_ov2_test only; PL-0912 OPEN,
+ * 4 shipments to pick) — beforeAll where its tests only read, beforeEach where a test writes — so no test relies on
+ * rows another spec or test left, and none runs on an empty list and turns green doing nothing.
  *
  *   OUTBOUND_BASE_URL=http://localhost:3201 npx playwright test -c smoke/outbound.config.ts smoke/outbound/pick.spec.ts
  */
@@ -33,159 +34,163 @@ async function toPickRows(page: Page): Promise<number> {
 
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) })
 
+/** The picking seed, fresh: PL-0912 OPEN with its 4 shipments, nothing picked. */
+function reseed() {
+  if (!existsSync(STACK)) throw new Error(`${STACK} is missing: the spec reseeds through the worktree's stack.sh`)
+  execFileSync('zsh', [STACK, 'reseed', '--scenario', 'picking'], { stdio: 'pipe', timeout: 180_000 })
+}
+
 test.describe('Pick lists @outbound', () => {
-  test.beforeAll(() => {
-    if (!existsSync(STACK)) throw new Error(`${STACK} is missing: the spec reseeds through the worktree's stack.sh`)
-    execFileSync('zsh', [STACK, 'reseed', '--scenario', 'picking'], { stdio: 'pipe', timeout: 180_000 })
-  })
+  // ── Reads only: one fresh seed for the describe ──
+  test.describe('the walk (reads only)', () => {
+    test.beforeAll(reseed)
 
-  test('tabs carry their counts and switch by click and by key (1 · 2 · 3)', async ({ page }) => {
-    await open(page)
-    await toPickRows(page)
-    await expect(tab(page, 'To pick')).toHaveAttribute('aria-selected', 'true')
-    for (const name of ['To pick', 'Picked', 'Batches']) await expect(tab(page, name).locator('.nds-tab-count')).toHaveText(/^\d+$/)
-
-    await tab(page, 'Picked').click()
-    await expect(page).toHaveURL(/status=picked/)
-    await expect(tab(page, 'Picked')).toBeFocused()
-    await page.keyboard.press('1')
-    await expect(tab(page, 'To pick')).toHaveAttribute('aria-selected', 'true')
-    await expect(page).not.toHaveURL(/status=/)
-    await page.keyboard.press('3')
-    await expect(tab(page, 'Batches')).toHaveAttribute('aria-selected', 'true')
-    await expect(page).toHaveURL(/status=batches/)
-  })
-
-  test('the chevron opens a row\'s shipments with their tags, batch and Pack; the order opens in the popup address', async ({ page }) => {
-    await open(page)
-    await toPickRows(page)
-    const chevron = page.getByRole('button', { name: /^Show the shipments for / }).first()
-    const sku = (await chevron.getAttribute('aria-label'))!.replace('Show the shipments for ', '')
-    await chevron.click()
-    const list = page.getByRole('list', { name: `Shipments for ${sku}` })
-    await expect(list).toBeVisible()
-    await expect(page.getByRole('button', { name: `Hide the shipments for ${sku}` })).toHaveAttribute('aria-expanded', 'true')
-    await expect(list.getByText('PL-0912')).toBeVisible()
-    await expect(list.getByRole('link', { name: /^Pack / }).first()).toHaveAttribute('href', /\/fulfillment\/outbound\/pack\//)
-    await expect(list.getByRole('link', { name: 'Open the order' }).or(list.locator('a[title="Open the order"]')).first()).toHaveAttribute('href', /[?&]order=/)
-    // Opening the chevron does not tick the row.
-    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/rows ·/)
-    await page.getByRole('button', { name: `Hide the shipments for ${sku}` }).click()
-    await expect(list).toBeHidden()
-  })
-
-  test('j / k walk the bins and skip an open row\'s shipments; columns do not sort', async ({ page }) => {
-    await open(page)
-    await toPickRows(page)
-    await page.getByRole('button', { name: /^Show the shipments for / }).first().click()
-    await expect(page.getByRole('list', { name: /^Shipments for / })).toBeVisible()
-    await page.getByRole('gridcell', { name: 'A-03-1' }).click()
-    await page.keyboard.press('j')
-    await expect(page.getByRole('gridcell', { name: 'A-03-2' })).toBeFocused()
-    await page.keyboard.press('k')
-    await expect(page.getByRole('gridcell', { name: 'A-03-1' })).toBeFocused()
-    await page.getByRole('columnheader', { name: 'Bin' }).click()
-    await expect(page.getByRole('columnheader', { name: 'Bin' })).not.toHaveAttribute('aria-sort', /ascending|descending/)
-  })
-
-  test('search: type, then click — no match, Clear search, then tick a found row (held Mark picked, Clear)', async ({ page }) => {
-    await open(page)
-    await toPickRows(page)
-    const box = page.getByRole('searchbox', { name: 'Search SKU, product, bin or order number' })
-    await box.fill('zz-not-on-this-list')
-    await expect(page.getByText('No row matches')).toBeVisible()
-    await page.getByRole('button', { name: 'Clear search' }).click()
-    await expect(box).toHaveValue('')
-
-    await box.fill('B-01-4')
-    await expect(page).toHaveURL(/q=B-01-4/)
-    const row = page.getByRole('row').filter({ hasText: 'XAVIA-GLV-RED-S' }).first()
-    await expect(row).toBeVisible()
-    await row.getByText('XAVIA Summer Gloves', { exact: false }).click()
-    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/^Ticked 1 of 1 row · \d+ shipments? complete$/)
-    const mark = page.getByRole('button', { name: /^Mark (picked|\d+ shipments? picked)$/ })
-    await expect(mark).toBeVisible()
-    if (await mark.getAttribute('aria-disabled')) await expect(mark).toHaveAttribute('aria-description', /Tick every row of a shipment/)
-    await page.getByRole('button', { name: 'Clear', exact: true }).click()
-    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/^1 row · /)
-  })
-
-  // The order view is the DS DetailModal (ov2/order-modal-frame): on open the focus is on the dialog itself (its title is
-  // read first, J / K work at once); Esc closes it and the focus goes back to the link that opened it.
-  test('dark: the page is dark, the order popup opens dark with the focus on it; Esc closes it and focus goes back to the order link', async ({ page }) => {
-    await theme(page, 'dark')
-    await open(page)
-    await expectTheme(page, 'dark')
-    await toPickRows(page)
-    await expect(page.getByText('Rows per page')).toHaveCount(0)
-    await page.getByRole('button', { name: /^Show the shipments for / }).first().click()
-    const link = page.getByRole('list', { name: /^Shipments for / }).locator('a[title="Open the order"]').first()
-    const orderRef = (await link.innerText()).trim()
-    await link.click()
-    await expect(page).toHaveURL(/[?&]order=/)
-    const dialog = page.getByRole('dialog').first()
-    await expect(dialog).toBeVisible()
-    // The order has been read (its number is in the dialog) before Esc: the close is the same on every run.
-    await expect(dialog.getByText(orderRef).first()).toBeVisible()
-    await expect(dialog).toBeFocused()
-    await expectTheme(page, 'dark')
-    await page.keyboard.press('Escape')
-    await expect(dialog).toBeHidden()
-    await expect(page).not.toHaveURL(/[?&]order=/)
-    await expect(link).toBeFocused()
-  })
-
-  test('header scan box: 300 px before Print; a bin lists its orders and opens one; "Filter the pick list by" sets the search', async ({ page }) => {
-    await open(page)
-    await toPickRows(page)
-    const scan = page.getByRole('combobox', { name: 'Scan or type an order number, tracking number, SKU or batch code' })
-    await expect(scan).toHaveAttribute('placeholder', 'Scan order, tracking, SKU or batch')
-    const box = await scan.evaluate((el) => (el.closest('.nds-suggest, [class*="scan"]') ?? el).getBoundingClientRect().toJSON())
-    const print = await page.getByRole('button', { name: 'Print' }).boundingBox()
-    expect(Math.round(box.width)).toBe(300)
-    expect(box.right).toBeLessThanOrEqual(print!.x)
-    await scan.fill('B-01-4')
-    const hits = page.getByRole('option', { name: /Has XAVIA-GLV-RED-S/ })
-    await expect(hits).toHaveCount(2)
-    await page.getByRole('option', { name: /Filter the pick list by “B-01-4”/ }).click()
-    await expect(page).toHaveURL(/q=B-01-4/)
-    await expect(page.getByRole('searchbox', { name: 'Search SKU, product, bin or order number' })).toHaveValue('B-01-4')
-    await scan.fill('#4471')
-    await page.getByRole('option', { name: /Order #4471/ }).click()
-    await expect(page).toHaveURL(/[?&]order=/)
-    await expect(page.getByRole('dialog').first()).toBeVisible()
-  })
-
-  test.describe('phone', () => {
-    test.use({ viewport: PHONE })
-
-    test('the floor walk: scan a wrong SKU, scan the next one, tap Picked; no key hint', async ({ page }) => {
+    test('tabs carry their counts and switch by click and by key (1 · 2 · 3)', async ({ page }) => {
       await open(page)
-      await expect(page.getByText('Next bin'), 'To pick is empty: the picking seed did not land').toBeVisible()
-      await expect(page.locator('.nds-grid-pager .info, [aria-label^="Keys:"]')).toHaveCount(0)
-      const scan = page.getByLabel('Scan a SKU or bin to tick it')
-      await scan.fill('MOSS-BOOT-BRN-43')
-      await scan.press('Enter')
-      await expect(page.getByText('MOSS-BOOT-BRN-43 is not on this list. Put it back.')).toBeVisible()
+      await toPickRows(page)
+      await expect(tab(page, 'To pick')).toHaveAttribute('aria-selected', 'true')
+      for (const name of ['To pick', 'Picked', 'Batches']) await expect(tab(page, name).locator('.nds-tab-count')).toHaveText(/^\d+$/)
 
-      const progress = page.getByText(/^0 of \d+ bins · 0 of \d+ units$/)
-      await expect(progress).toBeVisible()
-      await scan.fill('GALE-JKT-BLK-M')
-      await scan.press('Enter')
-      await expect(page.getByText(/^Ticked GALE-JKT-BLK-M · 1 from A-03-1$/)).toBeVisible()
-      await expect(page.getByText(/^1 of \d+ bins/)).toBeVisible()
-      await page.getByRole('button', { name: 'Picked', exact: true }).click()
-      await expect(page.getByText(/^2 of \d+ bins/)).toBeVisible()
-      await expect(page.getByRole('button', { name: /^Mark all \d+ picked$/ })).toBeVisible()
+      await tab(page, 'Picked').click()
+      await expect(page).toHaveURL(/status=picked/)
+      await expect(tab(page, 'Picked')).toBeFocused()
+      await page.keyboard.press('1')
+      await expect(tab(page, 'To pick')).toHaveAttribute('aria-selected', 'true')
+      await expect(page).not.toHaveURL(/status=/)
+      await page.keyboard.press('3')
+      await expect(tab(page, 'Batches')).toHaveAttribute('aria-selected', 'true')
+      await expect(page).toHaveURL(/status=batches/)
+    })
+
+    test('the chevron opens a row\'s shipments with their tags, batch and Pack; the order opens in the popup address', async ({ page }) => {
+      await open(page)
+      await toPickRows(page)
+      const chevron = page.getByRole('button', { name: /^Show the shipments for / }).first()
+      const sku = (await chevron.getAttribute('aria-label'))!.replace('Show the shipments for ', '')
+      await chevron.click()
+      const list = page.getByRole('list', { name: `Shipments for ${sku}` })
+      await expect(list).toBeVisible()
+      await expect(page.getByRole('button', { name: `Hide the shipments for ${sku}` })).toHaveAttribute('aria-expanded', 'true')
+      await expect(list.getByText('PL-0912')).toBeVisible()
+      await expect(list.getByRole('link', { name: /^Pack / }).first()).toHaveAttribute('href', /\/fulfillment\/outbound\/pack\//)
+      await expect(list.getByRole('link', { name: 'Open the order' }).or(list.locator('a[title="Open the order"]')).first()).toHaveAttribute('href', /[?&]order=/)
+      // Opening the chevron does not tick the row.
+      await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/rows ·/)
+      await page.getByRole('button', { name: `Hide the shipments for ${sku}` }).click()
+      await expect(list).toBeHidden()
+    })
+
+    test('j / k walk the bins and skip an open row\'s shipments; columns do not sort', async ({ page }) => {
+      await open(page)
+      await toPickRows(page)
+      await page.getByRole('button', { name: /^Show the shipments for / }).first().click()
+      await expect(page.getByRole('list', { name: /^Shipments for / })).toBeVisible()
+      await page.getByRole('gridcell', { name: 'A-03-1' }).click()
+      await page.keyboard.press('j')
+      await expect(page.getByRole('gridcell', { name: 'A-03-2' })).toBeFocused()
+      await page.keyboard.press('k')
+      await expect(page.getByRole('gridcell', { name: 'A-03-1' })).toBeFocused()
+      await page.getByRole('columnheader', { name: 'Bin' }).click()
+      await expect(page.getByRole('columnheader', { name: 'Bin' })).not.toHaveAttribute('aria-sort', /ascending|descending/)
+    })
+
+    test('search: type, then click — no match, Clear search, then tick a found row (held Mark picked, Clear)', async ({ page }) => {
+      await open(page)
+      await toPickRows(page)
+      const box = page.getByRole('searchbox', { name: 'Search SKU, product, bin or order number' })
+      await box.fill('zz-not-on-this-list')
+      await expect(page.getByText('No row matches')).toBeVisible()
+      await page.getByRole('button', { name: 'Clear search' }).click()
+      await expect(box).toHaveValue('')
+
+      await box.fill('B-01-4')
+      await expect(page).toHaveURL(/q=B-01-4/)
+      const row = page.getByRole('row').filter({ hasText: 'XAVIA-GLV-RED-S' }).first()
+      await expect(row).toBeVisible()
+      await row.getByText('XAVIA Summer Gloves', { exact: false }).click()
+      await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/^Ticked 1 of 1 row · \d+ shipments? complete$/)
+      const mark = page.getByRole('button', { name: /^Mark (picked|\d+ shipments? picked)$/ })
+      await expect(mark).toBeVisible()
+      if (await mark.getAttribute('aria-disabled')) await expect(mark).toHaveAttribute('aria-description', /Tick every row of a shipment/)
+      await page.getByRole('button', { name: 'Clear', exact: true }).click()
+      await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/^1 row · /)
+    })
+
+    // The order view is the DS DetailModal (ov2/order-modal-frame): on open the focus is on the dialog itself (its title is
+    // read first, J / K work at once); Esc closes it and the focus goes back to the link that opened it.
+    test('dark: the page is dark, the order popup opens dark with the focus on it; Esc closes it and focus goes back to the order link', async ({ page }) => {
+      await theme(page, 'dark')
+      await open(page)
+      await expectTheme(page, 'dark')
+      await toPickRows(page)
+      await expect(page.getByText('Rows per page')).toHaveCount(0)
+      await page.getByRole('button', { name: /^Show the shipments for / }).first().click()
+      const link = page.getByRole('list', { name: /^Shipments for / }).locator('a[title="Open the order"]').first()
+      const orderRef = (await link.innerText()).trim()
+      await link.click()
+      await expect(page).toHaveURL(/[?&]order=/)
+      const dialog = page.getByRole('dialog').first()
+      await expect(dialog).toBeVisible()
+      // The order has been read (its number is in the dialog) before Esc: the close is the same on every run.
+      await expect(dialog.getByText(orderRef).first()).toBeVisible()
+      await expect(dialog).toBeFocused()
+      await expectTheme(page, 'dark')
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await expect(page).not.toHaveURL(/[?&]order=/)
+      await expect(link).toBeFocused()
+    })
+
+    test('header scan box: 300 px before Print; a bin lists its orders and opens one; "Filter the pick list by" sets the search', async ({ page }) => {
+      await open(page)
+      await toPickRows(page)
+      const scan = page.getByRole('combobox', { name: 'Scan or type an order number, tracking number, SKU or batch code' })
+      await expect(scan).toHaveAttribute('placeholder', 'Scan order, tracking, SKU or batch')
+      const box = await scan.evaluate((el) => (el.closest('.nds-suggest, [class*="scan"]') ?? el).getBoundingClientRect().toJSON())
+      const print = await page.getByRole('button', { name: 'Print' }).boundingBox()
+      expect(Math.round(box.width)).toBe(300)
+      expect(box.right).toBeLessThanOrEqual(print!.x)
+      await scan.fill('B-01-4')
+      const hits = page.getByRole('option', { name: /Has XAVIA-GLV-RED-S/ })
+      await expect(hits).toHaveCount(2)
+      await page.getByRole('option', { name: /Filter the pick list by “B-01-4”/ }).click()
+      await expect(page).toHaveURL(/q=B-01-4/)
+      await expect(page.getByRole('searchbox', { name: 'Search SKU, product, bin or order number' })).toHaveValue('B-01-4')
+      await scan.fill('#4471')
+      await page.getByRole('option', { name: /Order #4471/ }).click()
+      await expect(page).toHaveURL(/[?&]order=/)
+      await expect(page.getByRole('dialog').first()).toBeVisible()
+    })
+
+    test.describe('phone', () => {
+      test.use({ viewport: PHONE })
+
+      test('the floor walk: scan a wrong SKU, scan the next one, tap Picked; no key hint', async ({ page }) => {
+        await open(page)
+        await expect(page.getByText('Next bin'), 'To pick is empty: the picking seed did not land').toBeVisible()
+        await expect(page.locator('.nds-grid-pager .info, [aria-label^="Keys:"]')).toHaveCount(0)
+        const scan = page.getByLabel('Scan a SKU or bin to tick it')
+        await scan.fill('MOSS-BOOT-BRN-43')
+        await scan.press('Enter')
+        await expect(page.getByText('MOSS-BOOT-BRN-43 is not on this list. Put it back.')).toBeVisible()
+
+        const progress = page.getByText(/^0 of \d+ bins · 0 of \d+ units$/)
+        await expect(progress).toBeVisible()
+        await scan.fill('GALE-JKT-BLK-M')
+        await scan.press('Enter')
+        await expect(page.getByText(/^Ticked GALE-JKT-BLK-M · 1 from A-03-1$/)).toBeVisible()
+        await expect(page.getByText(/^1 of \d+ bins/)).toBeVisible()
+        await page.getByRole('button', { name: 'Picked', exact: true }).click()
+        await expect(page.getByText(/^2 of \d+ bins/)).toBeVisible()
+        await expect(page.getByRole('button', { name: /^Mark all \d+ picked$/ })).toBeVisible()
+      })
     })
   })
 
-  test.describe('Batches tab (O12, O14c/d)', () => {
-    const reseed = () => execFileSync('zsh', [STACK, 'reseed', '--scenario', 'picking'], { stdio: 'pipe', timeout: 180_000 })
-    // Each test starts on the picking seed and frees its 4 shipments (PL-0912 cancelled through the API, as a person on
-    // another screen would); the last one leaves the seed as the tests after it expect.
+  // ── Every test here writes: each starts on a fresh seed ──
+  test.describe('Batches tab (O12, O13, O13b, O14c/d/e)', () => {
+    // A test that needs free shipments cancels PL-0912 through the API, as a person on another screen would.
     test.beforeEach(reseed)
-    test.afterAll(reseed)
 
     /** Opens the Batches tab and answers the API's base as the page reaches it (its own list read, up to `/api/`). */
     async function openBatches(page: Page): Promise<string> {
@@ -208,6 +213,19 @@ test.describe('Pick lists @outbound', () => {
       const pl = list.rows.find((b) => b.code === 'PL-0912')
       expect(pl, 'the picking seed has PL-0912 open').toBeTruthy()
       await api(page, origin, 'POST', `/api/fulfillment/pick-batches/${pl!.id}/cancel`, { version: pl!.version })
+    }
+
+    /**
+     * Frees PL-0912's shipments and reads the page again, waiting for BOTH reads: New batch ticks the free shipments
+     * once, when it opens, so it must open on the To pick read that already has them free.
+     */
+    async function freeAndRead(page: Page, origin: string) {
+      await freePl0912(page, origin)
+      const toPick = page.waitForResponse((r) => /\/api\/fulfillment\/pick-list\?status=DRAFT/.test(r.url()) && r.ok())
+      const batches = page.waitForResponse((r) => /\/api\/fulfillment\/pick-batches\?status=OPEN,PICKING&limit=50/.test(r.url()) && r.ok())
+      await page.getByRole('button', { name: 'Refresh' }).click()
+      await Promise.all([toPick, batches])
+      await expect(page.getByText('No batch here')).toBeVisible()
     }
 
     test('the list: PL-0912 open, chips with counts; New batch shows its shipments as taken; Esc returns focus', async ({ page }) => {
@@ -242,9 +260,7 @@ test.describe('Pick lists @outbound', () => {
 
     test('New batch: untick one, the suggested mode follows; type a note then click Create — keyed POST, toast, row', async ({ page }) => {
       const origin = await openBatches(page)
-      await freePl0912(page, origin)
-      await page.getByRole('button', { name: 'Refresh' }).click()
-      await expect(page.getByText('No batch here')).toBeVisible()
+      await freeAndRead(page, origin)
       await page.getByRole('button', { name: 'New batch' }).first().click()
       const dialog = page.getByRole('dialog', { name: 'New batch' })
       await expect(dialog.getByText('4 of 4 free shipments ticked · a batch holds up to 500')).toBeVisible()
@@ -271,9 +287,7 @@ test.describe('Pick lists @outbound', () => {
     test('New batch: a gateway 503 → "Not sure if the batch was made", the modal stays, the list reads again; pressing again sends the same key', async ({ page, fences }) => {
       fences.allowConsoleError(/status of 503/)
       const origin = await openBatches(page)
-      await freePl0912(page, origin)
-      await page.getByRole('button', { name: 'Refresh' }).click()
-      await expect(page.getByText('No batch here')).toBeVisible()
+      await freeAndRead(page, origin)
       const keys: string[] = []
       await page.route(/\/api\/fulfillment\/pick-batches$/, async (route) => {
         if (route.request().method() !== 'POST') return route.continue()
@@ -303,8 +317,7 @@ test.describe('Pick lists @outbound', () => {
       await theme(page, 'dark')
       const origin = await openBatches(page)
       await expectTheme(page, 'dark')
-      await freePl0912(page, origin)
-      await page.getByRole('button', { name: 'Refresh' }).click()
+      await freeAndRead(page, origin)
       await page.getByRole('button', { name: 'New batch' }).first().click()
       const dialog = page.getByRole('dialog', { name: 'New batch' })
       await expect(dialog.getByText('4 of 4 free shipments ticked · a batch holds up to 500')).toBeVisible()
@@ -562,24 +575,28 @@ test.describe('Pick lists @outbound', () => {
     })
   })
 
-  test('Mark all N picked sends one call per shipment; To pick empties (O14a) and Picked holds them', async ({ page }) => {
-    await open(page)
-    await toPickRows(page)
-    {
-      const all = page.getByRole('button', { name: /^Mark all \d+ picked$/ })
-      const count = Number((await all.textContent())!.match(/\d+/)![0])
-      const calls: number[] = []
-      page.on('response', (r) => { if (/\/api\/fulfillment\/pick-list\/[^/]+\/picked$/.test(r.url())) calls.push(r.status()) })
-      await all.click()
-      await expect(page.getByText(`${count} shipments marked picked · they wait on Pack`)).toBeVisible()
-      expect(calls).toEqual(Array(count).fill(200))
-    }
-    await expect(page.getByText('Nothing to pick')).toBeVisible()
-    await expect(page.getByText('New shipments show here once they are created in the ship queue.')).toBeVisible()
-    await expect(tab(page, 'To pick').locator('.nds-tab-count')).toHaveText('0')
-    await tab(page, 'Picked').click()
-    await expect(page.getByRole('row').filter({ hasText: 'PL-0912' }).or(page.getByRole('button', { name: /^Show the shipments for / })).first()).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Mark all/ })).toHaveCount(0)
+  test.describe('Mark all (writes)', () => {
+    test.beforeAll(reseed)
+
+    test('Mark all N picked sends one call per shipment; To pick empties (O14a) and Picked holds them', async ({ page }) => {
+      await open(page)
+      await toPickRows(page)
+      {
+        const all = page.getByRole('button', { name: /^Mark all \d+ picked$/ })
+        const count = Number((await all.textContent())!.match(/\d+/)![0])
+        const calls: number[] = []
+        page.on('response', (r) => { if (/\/api\/fulfillment\/pick-list\/[^/]+\/picked$/.test(r.url())) calls.push(r.status()) })
+        await all.click()
+        await expect(page.getByText(`${count} shipments marked picked · they wait on Pack`)).toBeVisible()
+        expect(calls).toEqual(Array(count).fill(200))
+      }
+      await expect(page.getByText('Nothing to pick')).toBeVisible()
+      await expect(page.getByText('New shipments show here once they are created in the ship queue.')).toBeVisible()
+      await expect(tab(page, 'To pick').locator('.nds-tab-count')).toHaveText('0')
+      await tab(page, 'Picked').click()
+      await expect(page.getByRole('row').filter({ hasText: 'PL-0912' }).or(page.getByRole('button', { name: /^Show the shipments for / })).first()).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Mark all/ })).toHaveCount(0)
+    })
   })
 
   test('no permission: the page is refused', async ({ noPermission }) => {
