@@ -480,7 +480,7 @@ export default function TrackingClient() {
   const def = tabDef(state.tab)
   const count = ticked.length
     ? <>Selected <b>{ticked.length}</b> of {rows.length}</>
-    : answered ? countWords(state.tab, total, state.old) : def.label
+    : answered ? countWords(state.tab, total, state.old, state.today) : def.label
   const bulk = ticked.length > 0 ? (
     <GridSelectionActions>
       {state.tab === 'failed' && (
@@ -562,7 +562,7 @@ export default function TrackingClient() {
               <TrackingCards
                 rows={failed ? [] : answered ? rows : null}
                 label="Uploads"
-                count={answered ? countWords(state.tab, total, state.old) : undefined}
+                count={answered ? countWords(state.tab, total, state.old, state.today) : undefined}
                 search={searchBox}
                 tools={filterBar}
                 state={failed ? failedCard : answered && rows.length === 0 ? emptyCard : null}

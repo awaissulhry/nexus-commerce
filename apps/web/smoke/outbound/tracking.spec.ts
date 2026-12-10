@@ -56,12 +56,18 @@ test.describe('Tracking to channels @outbound', () => {
     await tile.click()
     await expect(tile).toHaveAttribute('aria-pressed', 'false')
 
-    // Sent today (counts.sentToday, served by ov2/api-tracking-reads): a number; a press opens Sent.
+    // Sent today (counts.sentToday): a number; a press opens Sent with exactly that many rows (sentFrom=today), pressed.
     const today = page.getByRole('button', { name: /^Sent today/ })
     await expect(today).toHaveText(/^Sent today\d+$/)
+    const n = Number((await today.textContent())!.replace(/\D/g, ''))
     await today.click()
     await expect(tab(page, 'Sent')).toHaveAttribute('aria-selected', 'true')
+    await expect(today).toHaveAttribute('aria-pressed', 'true')
+    await expect(page).toHaveURL(/today=1/)
+    await expect(page.getByText(new RegExp(`^${n} uploads? · accepted today$`)).first()).toBeVisible()
+    await today.click()
     await expect(today).toHaveAttribute('aria-pressed', 'false')
+    await expect(page).not.toHaveURL(/today=1/)
   })
 
   test('the detail opens by click and by Enter; J / K move; Esc and Close give the focus back to Details', async ({ page }) => {

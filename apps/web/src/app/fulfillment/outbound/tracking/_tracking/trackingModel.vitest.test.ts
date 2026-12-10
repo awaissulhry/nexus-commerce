@@ -36,7 +36,7 @@ describe('the address', () => {
 
   it('reads every key and drops malformed values', () => {
     const p = parseTrackingParams('?tab=pending&channel=etsy,EBAY,woo&from=2026-12-01&to=bad&q=%2013-1%20&page=2&pageSize=100&old=1&upload=u1')
-    expect(p).toEqual({ tab: 'pending', channel: ['EBAY', 'ETSY'], from: '2026-12-01', to: '', q: '13-1', page: 2, pageSize: 100, old: true, upload: 'u1' })
+    expect(p).toEqual({ tab: 'pending', channel: ['EBAY', 'ETSY'], from: '2026-12-01', to: '', q: '13-1', page: 2, pageSize: 100, old: true, today: false, upload: 'u1' })
     expect(parseTrackingParams('tab=nope&page=-1&pageSize=7').tab).toBe('failed')
     // The tile belongs to Pending.
     expect(parseTrackingParams('tab=failed&old=1').old).toBe(false)
@@ -47,7 +47,7 @@ describe('the address', () => {
     expect(withTrackingParams('order=o1&parcel=p1&tab=sent&page=3', state)).toBe('?order=o1&parcel=p1&tab=missing&channel=EBAY&q=x')
     expect(withTrackingParams('', DEFAULT_PARAMS)).toBe('')
     // Round trip.
-    const full = { tab: 'pending' as const, channel: ['ETSY'], from: '2026-12-01', to: '2026-12-09', q: 'a', page: 2, pageSize: 200, old: true, upload: 'u' }
+    const full = { tab: 'pending' as const, channel: ['ETSY'], from: '2026-12-01', to: '2026-12-09', q: 'a', page: 2, pageSize: 200, old: true, today: false, upload: 'u' }
     expect(parseTrackingParams(withTrackingParams('', full))).toEqual(full)
   })
 
@@ -101,6 +101,23 @@ describe('tabs and tiles', () => {
     expect(pressTile('old', on).old).toBe(false)
     expect(pressTile('failed', on)).toMatchObject({ tab: 'failed', old: false })
     expect(tilePressed('failed', DEFAULT_PARAMS)).toBe(true)
+  })
+
+  it('Sent today toggles its filter on Sent; the query asks for sentFrom=today; the address keeps it on Sent only', () => {
+    const on = pressTile('today', DEFAULT_PARAMS)
+    expect(on).toMatchObject({ tab: 'sent', today: true, old: false })
+    expect(tilePressed('today', on)).toBe(true)
+    expect(tilePressed('today', { ...DEFAULT_PARAMS, tab: 'sent' })).toBe(false)
+    expect(new URLSearchParams(uploadsQuery(on, null)).get('sentFrom')).toBe('today')
+    expect(new URLSearchParams(uploadsQuery({ ...on, today: false }, null)).get('sentFrom')).toBeNull()
+    expect(withTrackingParams('', on)).toBe('?tab=sent&today=1')
+    expect(parseTrackingParams('?tab=sent&today=1').today).toBe(true)
+    expect(parseTrackingParams('?tab=failed&today=1').today).toBe(false)
+    expect(pressTile('today', on).today).toBe(false)
+    expect(switchTab(on, 'failed').today).toBe(false)
+    expect(filtersOn(on)).toBe(1)
+    expect(clearFilters(on).today).toBe(false)
+    expect(countWords('sent', 3, false, true)).toBe('3 uploads · accepted today')
   })
 })
 
@@ -288,8 +305,9 @@ describe('the tiles: Sent today (ov2/api-tracking-reads)', () => {
   it('a press opens the Sent tab and never claims a "today" filter it cannot apply', () => {
     const s = pressTile('today', { ...DEFAULT_PARAMS, tab: 'pending', old: true, page: 3 })
     expect(s).toMatchObject({ tab: 'sent', old: false, page: 1 })
-    expect(tilePressed('today', s)).toBe(false)
-    expect(tileTitle('today', false)).toBe('Show the sent uploads')
+    expect(tilePressed('today', s)).toBe(true)
+    expect(tileTitle('today', false)).toBe('Show the uploads the channels accepted today')
+    expect(tileTitle('today', true)).toBe('Show every sent upload')
   })
 })
 

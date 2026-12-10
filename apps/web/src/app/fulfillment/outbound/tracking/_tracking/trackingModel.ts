@@ -148,15 +148,17 @@ export interface TrackingParams {
   pageSize: number
   /** The "Pending > 24 h" tile is pressed (Pending tab, queued more than 24 h ago). */
   old: boolean
+  /** The "Sent today" tile is pressed (Sent tab, accepted since 00:00 Europe/Rome: `sentFrom=today`). */
+  today: boolean
   /** The upload whose detail is open (`?upload=`). */
   upload: string | null
 }
 
 export const DEFAULT_PARAMS: TrackingParams = {
-  tab: 'failed', channel: [], from: '', to: '', q: '', page: 1, pageSize: DEFAULT_PAGE_SIZE, old: false, upload: null,
+  tab: 'failed', channel: [], from: '', to: '', q: '', page: 1, pageSize: DEFAULT_PAGE_SIZE, old: false, today: false, upload: null,
 }
 
-const OWN_KEYS = ['tab', 'channel', 'from', 'to', 'q', 'page', 'pageSize', 'old', 'upload'] as const
+const OWN_KEYS = ['tab', 'channel', 'from', 'to', 'q', 'page', 'pageSize', 'old', 'today', 'upload'] as const
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 const isTab = (v: string | null): v is TrackingTab => TRACKING_TABS.some((t) => t.id === v)
@@ -190,6 +192,7 @@ export function parseTrackingParams(query: string | URLSearchParams): TrackingPa
     pageSize: (TRACKING_PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULT_PAGE_SIZE,
     // The tile belongs to the Pending tab; on another tab it is off.
     old: p.get('old') === '1' && parsedTab === 'pending',
+    today: p.get('today') === '1' && parsedTab === 'sent',
     upload: (p.get('upload') ?? '').trim() || null,
   }
 }
@@ -209,6 +212,7 @@ export function withTrackingParams(query: string | URLSearchParams, state: Track
   if (state.page > 1) p.set('page', String(state.page))
   if (state.pageSize !== DEFAULT_PAGE_SIZE) p.set('pageSize', String(state.pageSize))
   if (state.old && state.tab === 'pending') p.set('old', '1')
+  if (state.today && state.tab === 'sent') p.set('today', '1')
   if (state.upload) p.set('upload', state.upload)
   const qs = p.toString()
   return qs ? `?${qs}` : ''
@@ -216,17 +220,17 @@ export function withTrackingParams(query: string | URLSearchParams, state: Track
 
 /** Another tab: page 1, no tile, nothing open. */
 export function switchTab(state: TrackingParams, tab: TrackingTab): TrackingParams {
-  return { ...state, tab, page: 1, old: false, upload: null }
+  return { ...state, tab, page: 1, old: false, today: false, upload: null }
 }
 
 /** Clear: the channel, the dates, the search and the tile go; the tab stays. */
 export function clearFilters(state: TrackingParams): TrackingParams {
-  return { ...state, channel: [], from: '', to: '', q: '', page: 1, old: false }
+  return { ...state, channel: [], from: '', to: '', q: '', page: 1, old: false, today: false }
 }
 
 /** How many filters are on (Clear is held at 0). */
 export function filtersOn(state: TrackingParams): number {
-  return state.channel.length + (state.from ? 1 : 0) + (state.to ? 1 : 0) + (state.q ? 1 : 0) + (state.old ? 1 : 0)
+  return state.channel.length + (state.from ? 1 : 0) + (state.to ? 1 : 0) + (state.q ? 1 : 0) + (state.old ? 1 : 0) + (state.today ? 1 : 0)
 }
 
 // ── API queries ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -262,6 +266,8 @@ export function uploadsQuery(state: TrackingParams, oldBefore: string | null): s
     const userTo = p.get('to')
     p.set('to', userTo && userTo < oldBefore ? userTo : oldBefore)
   }
+  // Sent today: the rows its number counts (accepted since 00:00 Europe/Rome, the API's own midnight).
+  if (state.today && state.tab === 'sent') p.set('sentFrom', 'today')
   p.set('page', String(state.page))
   p.set('pageSize', String(state.pageSize))
   return p.toString()
@@ -330,27 +336,23 @@ export function tileValue(tile: TileDef['id'], counts: UploadCounts | null | und
   return typeof counts?.sentToday === 'number' ? counts.sentToday : null
 }
 
-/**
- * Pressed = the tab it filters is open (Failed: the plain Failed tab; Pending > 24 h: its filter is on). Sent today is
- * never pressed: the uploads read cannot narrow the Sent tab to "accepted today" (it filters by queued date), so a press
- * opens the whole Sent tab and the tile does not claim a filter it does not apply.
- */
+/** Pressed = the rows it counts are shown (Failed: the plain Failed tab; Pending > 24 h and Sent today: their filter is on). */
 export function tilePressed(tile: TileDef['id'], state: TrackingParams): boolean {
-  if (tile === 'today') return false
+  if (tile === 'today') return state.today
   return tile === 'old' ? state.old : state.tab === 'failed' && !state.old
 }
 
-/** A press: Failed opens the Failed tab; Pending > 24 h toggles its filter on the Pending tab; Sent today opens Sent. */
+/** A press: Failed opens the Failed tab; Pending > 24 h and Sent today toggle their filter on their own tab. */
 export function pressTile(tile: TileDef['id'], state: TrackingParams): TrackingParams {
   if (tile === 'failed') return switchTab(state, 'failed')
-  if (tile === 'today') return switchTab(state, 'sent')
+  if (tile === 'today') return { ...switchTab(state, 'sent'), today: !state.today }
   return { ...switchTab(state, 'pending'), old: !state.old }
 }
 
 /** The tile's tip. */
 export function tileTitle(tile: TileDef['id'], pressed: boolean): string {
   if (tile === 'failed') return 'Show the failed uploads'
-  if (tile === 'today') return 'Show the sent uploads'
+  if (tile === 'today') return pressed ? 'Show every sent upload' : 'Show the uploads the channels accepted today'
   return pressed ? 'Show every pending upload' : 'Show the uploads waiting more than 24 hours'
 }
 
@@ -553,10 +555,10 @@ export function rowTickable(row: TrackingRowView, tab: TrackingTab): boolean {
 
 const plural = (n: number, one: string, other: string) => `${n} ${n === 1 ? one : other}`
 
-/** "2 uploads" / "2 shipments" (+ " · pending more than 24 h"). */
-export function countWords(tab: TrackingTab, total: number, old: boolean): string {
+/** "2 uploads" / "2 shipments" (+ " · pending more than 24 h" / " · accepted today"). */
+export function countWords(tab: TrackingTab, total: number, old: boolean, today = false): string {
   const noun = tab === 'missing' ? plural(total, 'shipment', 'shipments') : plural(total, 'upload', 'uploads')
-  return old ? `${noun} · pending more than 24 h` : noun
+  return old ? `${noun} · pending more than 24 h` : today ? `${noun} · accepted today` : noun
 }
 
 /** The pager's muted count ("2 uploads"). */
