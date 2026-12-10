@@ -178,11 +178,18 @@ describe('4. absence — a section not asked for is not an empty one', () => {
     expect(lineTotalOf({ quantityOrdered: 1, proceeds: { breakdowns: [] } })).toBeUndefined()
   })
 
-  it('reads the fixture’s buyer, address and programs when they ARE present', () => {
+  it('reads the fixture’s non-personal address keys and programs; drops the buyer and the street', () => {
+    // The fixture carries a full buyer and recipient (Amazon's own example). Only
+    // the keys Orders v0 gives without a Restricted Data Token survive — see
+    // AMAZON_BUYER_PII_ALLOWED in amazon-orders-2026.ts.
     const raw = toV0Order(AMAZON_ORDER)
-    expect(raw.BuyerInfo).toEqual({ BuyerName: 'John Smith', BuyerEmail: 'buyer-email@marketplace.amazon.com' })
-    expect(raw.ShippingAddress!.City).toBe('Seattle')
-    expect(raw.ShippingAddress!.CountryCode).toBe('US')
+    expect(AMAZON_ORDER.buyer?.buyerEmail).toBeTruthy() // positive control: PII IS in the input
+    expect(raw.BuyerInfo).toBeUndefined()
+    expect(raw.ShippingAddress).toEqual({ City: 'Seattle', County: 'King County', StateOrRegion: 'WA', PostalCode: '98101', CountryCode: 'US' })
+    const stored = JSON.stringify(raw)
+    for (const pii of ['John Smith', '123 Main Street', 'Suite 456', '555-123-4567', 'buyer-email@marketplace.amazon.com', 'Smith Industries']) {
+      expect(stored).not.toContain(pii)
+    }
     expect(raw.MarketplaceId).toBe('ATVPDKIKX0DER')
     expect(raw.IsPrime).toBe(true)
     expect(raw.IsBusinessOrder).toBe(true)

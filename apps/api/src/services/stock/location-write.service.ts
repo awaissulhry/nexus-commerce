@@ -147,6 +147,17 @@ function recascadeStockedAt(locationId: string, actor: string): void {
   }))
 }
 
+/**
+ * A WAREHOUSE location and its Warehouse row are switched on and off together, inside the caller's transaction, so the
+ * Warehouses list never shows a switched-off location as on (or the other way round). A shared-stock copy
+ * (sharedFromLocationId set) is another business's address and is never touched; a location without a Warehouse
+ * changes nothing here.
+ */
+async function switchLinkedWarehouse(tx: Prisma.TransactionClient, warehouseId: string | null, isActive: boolean): Promise<void> {
+  if (!warehouseId) return
+  await tx.warehouse.updateMany({ where: { id: warehouseId, sharedFromLocationId: null }, data: { isActive } })
+}
+
 /** Change a location's mutable fields. The code is immutable once set. */
 export async function updateStockLocation(id: string, input: UpdateLocationInput, actor = 'stock-location') {
   const { name, servesMarketplaces, isActive, address } = input
@@ -157,14 +168,18 @@ export async function updateStockLocation(id: string, input: UpdateLocationInput
   const switching = isActive !== undefined && isActive !== loc.isActive
   if (isActive === false) await refuseSwitchOff(loc, switching)
 
-  const updated = await prisma.stockLocation.update({
-    where: { id },
-    data: {
-      ...(name !== undefined ? { name: name.trim() } : {}),
-      ...(servesMarketplaces !== undefined ? { servesMarketplaces } : {}),
-      ...(isActive !== undefined ? { isActive } : {}),
-      ...(address !== undefined ? { address: (address ?? undefined) as Prisma.InputJsonValue | undefined } : {}),
-    },
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.stockLocation.update({
+      where: { id },
+      data: {
+        ...(name !== undefined ? { name: name.trim() } : {}),
+        ...(servesMarketplaces !== undefined ? { servesMarketplaces } : {}),
+        ...(isActive !== undefined ? { isActive } : {}),
+        ...(address !== undefined ? { address: (address ?? undefined) as Prisma.InputJsonValue | undefined } : {}),
+      },
+    })
+    if (isActive !== undefined) await switchLinkedWarehouse(tx, loc.warehouseId, isActive)
+    return row
   })
   if (switching) recascadeStockedAt(id, actor)
   return updated
@@ -183,6 +198,9 @@ export async function deactivateStockLocation(id: string, actor = 'stock-locatio
   }
   if (loc.isActive === false) return
   await refuseIfHoldingUnits(loc)
-  await prisma.stockLocation.update({ where: { id }, data: { isActive: false } })
+  await prisma.$transaction(async (tx) => {
+    await tx.stockLocation.update({ where: { id }, data: { isActive: false } })
+    await switchLinkedWarehouse(tx, loc.warehouseId, false)
+  })
   recascadeStockedAt(id, actor)
 }
