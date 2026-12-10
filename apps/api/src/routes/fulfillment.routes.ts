@@ -195,6 +195,7 @@ import {
   updateDiscrepancyStatus as inboundUpdateDiscrepancyStatus,
   bulkUpdateDiscrepancyStatus as inboundBulkUpdateDiscrepancyStatus,
   DiscrepancyStatusChangedError,
+  InboundLotBinError,
   addAttachment as inboundAddAttachment,
   appendItemPhoto as inboundAppendItemPhoto,
   transitionShipmentStatus as inboundTransitionStatus,
@@ -3616,6 +3617,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
+      if (error instanceof InboundLotBinError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof ReceiveConflictError) {
         // The lines that still stood where the screen saw them were booked; other screens re-read too.
         publishInboundEvent({ type: 'inbound.received', shipmentId: (request.params as { id: string }).id, ts: Date.now() })
@@ -3687,7 +3689,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/inbound/:id/items/:itemId/release-hold', async (request, reply) => {
     try {
       const { id, itemId } = request.params as { id: string; itemId: string }
-      const body = (request.body ?? {}) as { quantity?: number; actor?: string; from?: 'HELD' | 'FAILED'; expectedQuantity?: number; idempotencyKey?: string }
+      const body = (request.body ?? {}) as { quantity?: number; actor?: string; from?: 'HELD' | 'FAILED'; expectedQuantity?: number; idempotencyKey?: string; lotNumber?: unknown; expiresAt?: unknown; supplierLotRef?: unknown; binCode?: unknown }
+      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : undefined)
       const result = await inboundReleaseQc({
         shipmentId: id,
         itemId,
@@ -3696,6 +3699,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         expectedQuantity: body.expectedQuantity,
         idempotencyKey: body.idempotencyKey,
         actor: sessionActor(request),
+        // Inbound A4 — omitted: the lot and bin typed when the units arrived.
+        lotNumber: text(body.lotNumber), expiresAt: text(body.expiresAt), supplierLotRef: text(body.supplierLotRef), binCode: text(body.binCode),
       })
       return { ok: true, ...result }
     } catch (error: any) {
@@ -3703,6 +3708,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (error instanceof TransferInboundRetiredError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundNotReceivableError) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof InboundQcError) return reply.code(409).send({ error: error.message, code: error.code, current: error.current ?? null })
+      if (error instanceof InboundLotBinError) return reply.code(409).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[inbound/:id/items/:id/release-hold] failed')
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }

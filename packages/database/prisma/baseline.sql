@@ -5380,6 +5380,11 @@ CREATE TABLE "InboundReceipt" (
     "stockMovementId" TEXT,
     "receivedBy" TEXT,
     "receivedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lotNumber" TEXT,
+    "expiresAt" TIMESTAMP(3),
+    "supplierLotRef" TEXT,
+    "lotNotes" TEXT,
+    "binCode" TEXT,
 
     CONSTRAINT "InboundReceipt_pkey" PRIMARY KEY ("id")
 );
