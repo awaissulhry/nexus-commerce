@@ -29,11 +29,14 @@ export async function readStockKpis() {
     states[stockStateOf(unitsForState(p.id, p.totalStock, pools), p.lowStockThreshold)]++
   }
 
-  const [own, fba, activeLocations, inTransit] = await Promise.all([
+  const shopifyActive = { type: 'SHOPIFY_LOCATION', isActive: true } as const
+  const [own, fba, activeLocations, inTransit, shopify, shopifyLocations] = await Promise.all([
     prisma.stockLevel.aggregate({ where: { location: { type: 'WAREHOUSE' } }, _sum: { reserved: true, available: true } }),
     prisma.stockLevel.aggregate({ where: { location: { type: 'AMAZON_FBA' } }, _sum: { quantity: true, available: true } }),
     prisma.stockLocation.count({ where: { isActive: true } }),
     inTransitTotals(prisma),
+    prisma.stockLevel.aggregate({ where: { location: shopifyActive }, _sum: { quantity: true }, _max: { lastUpdatedAt: true } }),
+    prisma.stockLocation.count({ where: shopifyActive }),
   ])
 
   return {
@@ -44,6 +47,15 @@ export async function readStockKpis() {
     /** Amazon's number at FBA: shown apart, never added to the own numbers above. */
     fbaOnHand: fba._sum.quantity ?? 0,
     fbaAvailable: fba._sum.available ?? 0,
+    /**
+     * Shopify's number at its active locations: read only, shown apart, never added to the own numbers above.
+     * `asOf` is the latest write to one of those levels (null when there is none).
+     */
+    shopifyMirror: {
+      units: shopify._sum.quantity ?? 0,
+      locations: shopifyLocations,
+      asOf: shopify._max.lastUpdatedAt?.toISOString() ?? null,
+    },
     /** W2-7 — units on open Stock transfers (shipped, not received): its own number, never in the units above. */
     inTransitUnits: inTransit.units,
     /** Open transfers carrying them. */

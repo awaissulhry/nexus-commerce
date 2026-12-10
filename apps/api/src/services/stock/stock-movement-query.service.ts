@@ -32,14 +32,15 @@ const LOT_SELECT = { id: true, lotNumber: true, expiresAt: true } as const
 
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined)
 
-function decodeCursor(value: string): { at: Date; id: string } {
+/** A `createdAt|id` keyset cursor (base64url); also the holds list's (stock-read.service.ts listStockReservations). */
+export function decodeCursor(value: string): { at: Date; id: string } {
   const raw = Buffer.from(value, 'base64url').toString('utf8')
   const cut = raw.indexOf('|')
   const at = new Date(raw.slice(0, cut))
   if (cut < 1 || Number.isNaN(at.getTime())) throw new StockQueryError('cursor is not valid')
   return { at, id: raw.slice(cut + 1) }
 }
-const encodeCursor = (at: Date, id: string) => Buffer.from(`${at.toISOString()}|${id}`, 'utf8').toString('base64url')
+export const encodeCursor = (at: Date, id: string) => Buffer.from(`${at.toISOString()}|${id}`, 'utf8').toString('base64url')
 
 /**
  * The list's filters as one where (no cursor): productId, variationId, warehouseId, locationId, reason[s], from/to, q.
