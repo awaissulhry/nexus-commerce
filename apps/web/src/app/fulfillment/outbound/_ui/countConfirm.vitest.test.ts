@@ -55,6 +55,10 @@ describe('CountConfirm markup', () => {
     expect(html).toContain('nds-modal md')
     expect(html).toMatch(/<button type="button" class="nds-btn ?"[^>]*>Cancel<\/button><button type="button" class="nds-btn primary ?">Cancel 3 shipments<\/button>/)
   })
+  it('cancelLabel names the keep button when "Cancel" would read as the step ("Keep the batch")', () => {
+    expect(render({ verb: 'cancel', count: 1, confirmLabel: 'Cancel batch', cancelLabel: 'Keep the batch' }))
+      .toMatch(/>Keep the batch<\/button><button[^>]*>Cancel batch<\/button>/)
+  })
   it('with an amount, the price is on the button', () => {
     expect(render({ verb: 'buy', noun: 'label', amount: { value: 18.6, currency: 'EUR' } })).toContain('>Buy 3 labels · €18.60</button>')
   })

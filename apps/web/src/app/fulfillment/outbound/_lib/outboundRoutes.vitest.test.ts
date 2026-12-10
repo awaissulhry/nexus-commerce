@@ -84,6 +84,12 @@ describe('outbound routes — crumbs as the boards draw them', () => {
     expect(trail(`${O}/shipments?tab=in_transit`)).toEqual(['Fulfillment', 'Outbound', 'Shipments*'])
     expect(trail(`${O}/analytics`)).toEqual(['Fulfillment', 'Outbound', 'Analytics*'])
   })
+  it('a view opened by its query names its own last crumb; the row links back (O13p "Pick lists › B-0912")', () => {
+    expect(trail(`${O}/pick-list?batch=b1`, 'B-0912')).toEqual(['Fulfillment', 'Outbound', 'Pick lists', 'B-0912*'])
+    const row = outboundCrumbTrail(`${O}/pick-list?batch=b1`, 'B-0912').find(c => c.label === 'Pick lists')
+    expect(row).toMatchObject({ current: false, href: `${O}/pick-list` })
+    expect(trail(O, 'B-0912')).toEqual(['Fulfillment', 'Outbound*'])
+  })
   it('Amazon and Settings rows carry their group (O25, O30)', () => {
     expect(trail(`${O}/fba`)).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA shipments*'])
     expect(trail(`${O}/rules`)).toEqual(['Fulfillment', 'Outbound', 'Settings', 'Shipping rules*'])

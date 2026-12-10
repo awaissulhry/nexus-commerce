@@ -23,6 +23,8 @@ export interface CountConfirmProps {
   /** The title and button words, when the "<Verb> <n> <noun>" form does not fit ("Send tracking for 3 shipments?"). */
   title?: string
   confirmLabel?: string
+  /** The keep button's words when "Cancel" would read as the step itself ("Keep the batch" next to "Cancel batch"). */
+  cancelLabel?: string
   subtitle?: ReactNode
   /** One line per row the step touches. */
   lines?: readonly ReactNode[]
@@ -53,7 +55,7 @@ export function CountConfirm(props: CountConfirmProps) {
   const danger = tone === 'danger' || !!typed
   const footer = (
     <>
-      <Button data-autofocus={typed ? undefined : true} onClick={onCancel}>{CONFIRM_WORDS.cancel}</Button>
+      <Button data-autofocus={typed ? undefined : true} onClick={onCancel}>{props.cancelLabel ?? CONFIRM_WORDS.cancel}</Button>
       <Button variant={danger ? 'danger' : 'primary'} heldReason={held} onClick={() => { if (!held) onConfirm() }}>
         {props.confirmLabel ?? countConfirmLabel(verb, count, noun, amount)}
       </Button>

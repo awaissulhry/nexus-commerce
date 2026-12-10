@@ -263,7 +263,8 @@ function groupHref(group: RouteGroup): string {
 
 /**
  * The crumbs for a (workspace-free) address, as the boards draw them. `lastLabel` names the last crumb of a sub-page
- * when the page knows better (the order number on the pack station).
+ * when the page knows better (the order number on the pack station). On a row's own page it adds a last crumb for a
+ * view the page opened by its query (`?batch=` → "Pick lists › B-0912", board O13p); the row's crumb then links back.
  */
 export function outboundCrumbTrail(address: string, lastLabel?: string): OutboundCrumb[] {
   const path = outboundPath(address)
@@ -287,7 +288,9 @@ export function outboundCrumbTrail(address: string, lastLabel?: string): Outboun
   if (group?.crumb) trail.push({ label: group.label, href: groupHref(group.id), current: false })
   const parent = at.route.parent ? outboundRoute(at.route.parent) : undefined
   if (parent?.live) trail.push({ label: parent.label, href: parent.path, current: false })
-  trail.push({ label: at.route.label, href: at.route.path, current: at.onRoute })
+  const queryView = !at.subPage && at.onRoute && !!lastLabel
+  trail.push({ label: at.route.label, href: at.route.path, current: at.onRoute && !queryView })
+  if (queryView) trail.push({ label: lastLabel!, href: path, current: true })
   if (at.subPage) trail.push({ label: lastLabel ?? labelOf(at.subPage, path), href: path, current: true })
   return trail
 }
