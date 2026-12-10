@@ -10627,9 +10627,10 @@ model Carrier {
   webhookSecret String?
 
   // CR.13 — operator-tunable preferences as a single JSONB blob so
-  // future toggles land without schema migrations. Documented keys:
-  //   { includeInRateShop, preferCheapest, preferFastest,
-  //     defaultLabelFormat, requireSignature }
+  // future toggles land without schema migrations. Keys the PATCH route
+  // saves: { includeInRateShop, autoTierEnabled, requireSignature }.
+  // Older rows may still hold preferCheapest / preferFastest /
+  // defaultLabelFormat; nothing reads them.
   preferences Json?
 
   createdAt DateTime @default(now())

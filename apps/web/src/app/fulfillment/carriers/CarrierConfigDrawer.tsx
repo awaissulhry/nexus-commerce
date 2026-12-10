@@ -27,6 +27,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { DateField } from '@/design-system/components/DateField'
 import { Listbox } from '@/design-system/components/Listbox'
+import { Banner } from '@/design-system/components/Banner'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { getBackendUrl } from '@/lib/backend-url'
 
@@ -55,8 +56,6 @@ export interface CarrierRow {
   mode?: 'sandbox' | 'production'
   preferences?: {
     includeInRateShop?: boolean
-    preferCheapest?: boolean
-    preferFastest?: boolean
     requireSignature?: boolean
     autoTierEnabled?: boolean
   } | null
@@ -1254,13 +1253,21 @@ function WarehousesTab({ carrierCode }: { carrierCode: string }) {
 // JSONB via PATCH /carriers/:code/preferences (merge semantics).
 type Preferences = {
   includeInRateShop?: boolean
-  preferCheapest?: boolean
-  preferFastest?: boolean
   requireSignature?: boolean
   autoTierEnabled?: boolean
 }
 
-function DefaultsTab({
+// The keys the tab edits and saves. includeInRateShop and autoTierEnabled
+// default to true when unset — the operator opts OUT.
+export function initialPreferences(initial: Preferences | null): Preferences {
+  return {
+    includeInRateShop: initial?.includeInRateShop ?? true,
+    requireSignature: initial?.requireSignature ?? false,
+    autoTierEnabled: initial?.autoTierEnabled ?? true,
+  }
+}
+
+export function DefaultsTab({
   carrierCode, initial, onSaved,
 }: {
   carrierCode: string
@@ -1269,25 +1276,12 @@ function DefaultsTab({
 }) {
   const { t } = useTranslations()
   const { toast } = useToast()
-  // includeInRateShop defaults to true when unset — operator opts OUT.
-  const [prefs, setPrefs] = useState<Preferences>(() => ({
-    includeInRateShop: initial?.includeInRateShop ?? true,
-    preferCheapest: initial?.preferCheapest ?? true,
-    preferFastest: initial?.preferFastest ?? false,
-    requireSignature: initial?.requireSignature ?? false,
-    autoTierEnabled: initial?.autoTierEnabled ?? true,
-  }))
+  const [prefs, setPrefs] = useState<Preferences>(() => initialPreferences(initial))
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
 
   const set = <K extends keyof Preferences>(k: K, v: Preferences[K]) => {
-    setPrefs((p) => {
-      const next = { ...p, [k]: v }
-      // Mutually exclusive: preferFastest true → preferCheapest false.
-      if (k === 'preferFastest' && v === true) next.preferCheapest = false
-      if (k === 'preferCheapest' && v === true) next.preferFastest = false
-      return next
-    })
+    setPrefs((p) => ({ ...p, [k]: v }))
     setDirty(true)
   }
 
@@ -1316,7 +1310,7 @@ function DefaultsTab({
   return (
     <div className="space-y-4">
       <p className="text-base text-slate-700 dark:text-slate-300">
-        These preferences shape how the rates endpoint and rules engine treat this carrier.
+        These preferences shape the rate list and the automatic service pick for this carrier.
       </p>
 
       <div className="space-y-3">
@@ -1326,18 +1320,7 @@ function DefaultsTab({
           checked={!!prefs.includeInRateShop}
           onChange={(v) => set('includeInRateShop', v)}
         />
-        <Toggle
-          label="Prefer cheapest"
-          hint="Auto-pick the cheapest eligible service when both Sendcloud and Buy Shipping are connected. Default."
-          checked={!!prefs.preferCheapest}
-          onChange={(v) => set('preferCheapest', v)}
-        />
-        <Toggle
-          label="Prefer fastest"
-          hint="Override cheapest — pick the fastest service. Useful for premium / Prime SLA orders."
-          checked={!!prefs.preferFastest}
-          onChange={(v) => set('preferFastest', v)}
-        />
+        <Banner tone="info">Nexus always picks the cheapest service for the destination.</Banner>
         <Toggle
           label="Require signature on delivery"
           hint="Default-on signature for parcels routed to this carrier (rules engine can override per shipment)."
