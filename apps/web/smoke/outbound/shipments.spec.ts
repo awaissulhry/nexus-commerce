@@ -949,22 +949,153 @@ test.describe('Shipments @outbound', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440)
     })
 
-    test.describe('phone', () => {
+    test.describe('phone (board O18LabelToBuyPhone)', () => {
       test.use({ viewport: PHONE })
-      test('390: cards (no grid), the phone header, one Filters button, Buy label 44 px tall, no horizontal scroll', async ({ page }) => {
+      const cards = (page: Page) => page.locator('.nds-cardlist-card')
+      const cardOf = (page: Page, ref: string) => cards(page).filter({ hasText: ref })
+
+      for (const mode of ['light', 'dark'] as const) {
+        test(`390 ${mode}: cards inside the band’s 16 px edge, the board’s bar and card, 44 px targets, no horizontal scroll`, async ({ page }) => {
+          await fakeRates(page)
+          await theme(page, mode)
+          await open(page)
+          await expectTheme(page, mode)
+          await expect(cards(page)).toHaveCount(2)
+          await expect(page.locator('.ag-root')).toHaveCount(0)
+          await expect(page.getByText('From label to delivery', { exact: true })).toBeVisible()
+          await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
+          await expect(page.getByRole('searchbox', { name: 'Search tracking, order, customer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
+          await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
+          await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeVisible()
+          await expect(page.locator('.nds-cardlist-count')).toHaveText('2 shipments')
+          // The card: the grey carrier line with the rate, one button the card's width, 44 px for a thumb.
+          await expect(cardOf(page, AMAZON)).toContainText('Sendcloud · GLS Business Parcel 0-2 kg · rate €6.20')
+          const buy = cardOf(page, AMAZON).getByRole('button', { name: 'Buy label · €6.20' })
+          await expect(buy).toBeVisible()
+          const card = (await cardOf(page, AMAZON).boundingBox())!
+          const button = (await buy.boundingBox())!
+          expect(button.height).toBeGreaterThanOrEqual(44)
+          expect(button.width).toBeGreaterThan(card.width * 0.8)
+          await expect(cardOf(page, EBAY).getByRole('button', { name: 'Enter tracking' })).toBeVisible()
+          // The tabs are touch size too.
+          expect((await tab(page, 'Label to buy').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+          // The tabs and the cards share the band's 16 px inner edge on both sides (the board's padded column).
+          const frame = (await page.locator('.nds-area-frame-sheet').boundingBox())!
+          const list = (await page.locator('.nds-cardlist').boundingBox())!
+          const strip = (await page.locator('.nds-tabs-scroller').boundingBox())!
+          expect(Math.round(list.x - frame.x)).toBe(16)
+          expect(Math.round(frame.x + frame.width - (list.x + list.width))).toBe(16)
+          expect(Math.round(strip.x)).toBe(Math.round(list.x))
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
+        })
+      }
+
+      test('a card’s Buy label · €6.20: one keyed call with the rate shown, the notice', async ({ page }) => {
         await fakeRates(page)
+        const calls = await fakeBuy(page, () => ({ status: 200, json: { id: 'x', status: 'LABEL_PRINTED', costCents: 640, currencyCode: 'EUR', trackingNumber: 'GLS123', labelUrl: null } }))
         await open(page)
-        const cards = page.locator('.nds-cardlist-card')
-        await expect(cards).toHaveCount(2)
-        await expect(page.locator('.ag-root')).toHaveCount(0)
-        await expect(page.getByText('From label to delivery', { exact: true })).toBeVisible()
-        await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
-        await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
-        const buy = cards.filter({ hasText: AMAZON }).getByRole('button', { name: 'Buy label · €6.20' })
-        await expect(buy).toBeVisible()
-        expect((await buy.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-        await expect(cards.filter({ hasText: EBAY }).getByRole('button', { name: 'Enter tracking' })).toBeVisible()
+        await cardOf(page, AMAZON).getByRole('button', { name: 'Buy label · €6.20' }).click()
+        await expect(page.getByText(`Label bought for ${AMAZON}`)).toBeVisible()
+        expect(calls).toHaveLength(1)
+        expect(calls[0].body).toEqual({ source: 'SENDCLOUD', carrier: 'gls', serviceName: 'GLS Business Parcel 0-2 kg', priceCents: 620, currencyCode: 'EUR' })
+        expect(calls[0].key).toBeTruthy()
+      })
+
+      test('dark, by keyboard: Select hides the cards’ buttons, Space ticks, Buy 1 label · €6.20 asks once (nothing bought), Done ends it; x ticks the focused card', async ({ page }) => {
+        await fakeRates(page)
+        const calls = await fakeBuy(page, () => ({ status: 500, json: {} }))
+        await theme(page, 'dark')
+        await open(page)
+        await expectTheme(page, 'dark')
+        await expect(cardOf(page, AMAZON).getByRole('button', { name: 'Buy label · €6.20' })).toBeVisible()
+        await page.getByRole('button', { name: 'Select', exact: true }).focus()
+        await page.keyboard.press('Enter')
+        await expect(page.getByRole('checkbox', { name: 'Select all shown' })).toBeVisible()
+        // While Select is on, the cards' buttons step aside (board showAct).
+        await expect(cards(page).getByRole('button', { name: /^(Buy label|Enter tracking)/ })).toHaveCount(0)
+        const box = page.getByRole('checkbox', { name: `Select ${AMAZON}` })
+        await box.focus()
+        await page.keyboard.press('Space')
+        await expect(box).toBeChecked()
+        const bulk = page.getByRole('button', { name: 'Buy 1 label · €6.20' })
+        expect((await bulk.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+        await bulk.focus()
+        await page.keyboard.press('Enter')
+        const dialog = page.getByRole('dialog')
+        await expect(dialog).toContainText('Buy 1 label for €6.20?')
+        await expectTheme(page, 'dark')
+        await page.keyboard.press('Escape')
+        await expect(dialog).toHaveCount(0)
+        await page.getByRole('button', { name: 'Done' }).click()
+        await expect(page.getByRole('checkbox', { name: 'Select all shown' })).toHaveCount(0)
+        await expect(cardOf(page, AMAZON).getByRole('button', { name: 'Buy label · €6.20' })).toBeVisible()
+        // x on a focused card ticks it (and turns Select on).
+        await cardOf(page, EBAY).getByRole('link', { name: EBAY }).focus()
+        await page.keyboard.press('x')
+        await expect(page.getByRole('checkbox', { name: `Select ${EBAY}` })).toBeChecked()
+        expect(calls).toHaveLength(0)
+      })
+
+      test('Label printed: the card’s Mark shipped (44 px); Select → Mark 1 shipped asks; Delivered: Open, no Select', async ({ page }) => {
+        await open(page, '?tab=label_printed')
+        const card = cards(page).first()
+        await expect(card, 'Label printed is empty: the base seed has 1').toBeVisible()
+        const ship = card.getByRole('button', { name: 'Mark shipped' })
+        await expect(ship).toBeVisible()
+        expect((await ship.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+        await expect(card.getByRole('button', { name: /^Reprint/ })).toHaveCount(0)
+        await page.getByRole('button', { name: 'Select', exact: true }).click()
+        await card.getByRole('checkbox').check()
+        await page.getByRole('button', { name: 'Mark 1 shipped' }).click()
+        const dialog = page.getByRole('dialog')
+        await expect(dialog).toContainText('Mark 1 parcel shipped?')
+        await dialog.getByRole('button', { name: 'Cancel' }).click()
+        await expect(dialog).toHaveCount(0)
+        await tab(page, 'Delivered').click()
+        await expect(page).toHaveURL(/tab=delivered/)
+        await expect(cards(page).first(), 'Delivered is empty: the base seed has 2').toBeVisible()
+        await expect(cards(page).first().getByRole('link', { name: /^Open \S/ })).toHaveAttribute('href', /[?&]order=/)
+        await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveCount(0)
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
+        // Select with nothing ticked, then another tab: it opens out of select mode, its card buttons back.
+        await tab(page, 'Label printed').click()
+        await page.getByRole('button', { name: 'Select', exact: true }).click()
+        await expect(page.getByRole('checkbox', { name: 'Select all shown' })).toBeVisible()
+        await tab(page, 'Label to buy').click()
+        await expect(page.getByRole('checkbox', { name: 'Select all shown' })).toHaveCount(0)
+        await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeVisible()
+        await expect(cards(page).getByRole('button', { name: /^(Buy label|Enter tracking)/ }).first()).toBeVisible()
+      })
+
+      test('five cards, then "Show 2 more"; the press shows all seven', async ({ page }) => {
+        await fakeRates(page)
+        // Label to buy answered with seven parcels made from the first seeded one (the read only; nothing is written).
+        await page.route('**/api/fulfillment/shipments?*', async (route) => {
+          const url = new URL(route.request().url())
+          if ((url.searchParams.get('tab') ?? 'label_to_buy') !== 'label_to_buy' || url.searchParams.get('pageSize') === '1') { await route.fallback(); return }
+          try {
+            const response = await route.fetch()
+            const json = await response.json() as { items: Array<Record<string, unknown> & { order?: Record<string, unknown> | null }>; total: number; counts: { tabs: Record<string, number> } }
+            const base = json.items.find((r) => r.carrierCode !== 'MANUAL') ?? json.items[0]
+            const items = Array.from({ length: 7 }, (_, i) => ({ ...base, id: `more-${i}`, order: { ...base.order, channelOrderId: `MORE-${i + 1}` } }))
+            await route.fulfill({ json: { ...json, items, total: 7, counts: { tabs: { ...json.counts.tabs, labelToBuy: 7 } } } })
+          } catch {
+            // The page aborted this read (a newer one replaced it).
+          }
+        })
+        await open(page)
+        await expect(cards(page)).toHaveCount(5)
+        await expect(page.locator('.nds-cardlist-count')).toHaveText('7 shipments')
+        // Select all shown reaches the two cards behind "Show 2 more" too (board toggleAll), and unticks all seven.
+        await page.getByRole('button', { name: 'Select', exact: true }).click()
+        await page.getByRole('checkbox', { name: 'Select all shown' }).check()
+        await expect(page.getByText('7 selected')).toBeVisible()
+        await page.getByRole('checkbox', { name: 'Select all shown' }).uncheck()
+        await expect(page.getByText('0 selected')).toBeVisible()
+        await page.getByRole('button', { name: 'Done' }).click()
+        await page.getByRole('button', { name: 'Show 2 more' }).click()
+        await expect(cards(page)).toHaveCount(7)
+        await expect(page.getByRole('button', { name: /^Show \d+ more$/ })).toHaveCount(0)
       })
     })
   })

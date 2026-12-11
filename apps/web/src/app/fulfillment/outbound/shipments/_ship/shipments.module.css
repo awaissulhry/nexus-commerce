@@ -94,6 +94,16 @@
   gap: 14px;
 }
 
+/* A phone (board O18p): the tabs and the cards inside the band's 16 px inner edge, 16 px under the last card. */
+.phoneAbove {
+  padding-bottom: var(--nds-space-16);
+}
+
+/* While Select is on (the bar holds the select-all box), the cards' buttons step aside (board `showAct`). */
+.cards:has(:global(.nds-cardlist-all)) :global(.nds-cardlist-sub):has(> .phoneActions) {
+  display: none;
+}
+
 /* A phone card's button (board O18p): the card's width, 44 px for a thumb. */
 .phoneActions {
   display: flex;
@@ -101,7 +111,7 @@
   margin-top: 6px;
 }
 
-.phoneActions > * {
+.phoneActions > :global(.nds-btn) {
   flex: 1;
   min-height: 44px;
   justify-content: center;
