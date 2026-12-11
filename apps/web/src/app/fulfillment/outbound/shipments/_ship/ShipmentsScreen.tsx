@@ -49,7 +49,7 @@ import { CountConfirm } from '../../_ui/CountConfirm'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { BuyResultModal } from './BuyResultModal'
 import { EnterTrackingModal } from './EnterTrackingModal'
-import { PRINTED_HELD, STEP_RUNNING, printedBulkHeld } from './printedModel'
+import { PRINTED_HELD, STEP_RUNNING, VOID_UNSURE, printedBulkHeld, settleVoidMarks, type VoidMark, type VoidMarks } from './printedModel'
 import { StepResultModal } from './StepResultModal'
 import { usePrintedSteps } from './usePrintedSteps'
 import { ShipmentCards } from './ShipmentCards'
@@ -64,7 +64,7 @@ import {
   serializeShipParams, settleUnrecorded, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
   type RateRead, type ShipListAnswer, type Waiting, type ShipParams, type ShipRow, type ShipTab, type TabCounts, type Unrecorded, type UnrecordedEntry,
 } from './shipmentsModel'
-import { readUnrecorded, writeUnrecorded } from './unrecordedStore'
+import { readUnrecorded, readVoidMarks, writeUnrecorded, writeVoidMarks } from './unrecordedStore'
 import s from './shipments.module.css'
 
 const SHIP_PATH = outboundHref('shipments')
@@ -249,10 +249,27 @@ export default function ShipmentsScreen() {
     const next = settleUnrecorded(now, { tab: read.tab, complete: read.complete, ids: read.data.items.map((r) => r.id) })
     if (next !== now) writeUnrecorded(next)
     setUnrecorded(next)
+    const marks = readVoidMarks()
+    const kept = settleVoidMarks(marks, { tab: read.tab, complete: read.complete, rows: read.data.items })
+    if (kept !== marks) writeVoidMarks(kept)
+    setVoidMarks(kept)
   }, [read])
+  // Voids with no known outcome (VOID_UNSURE): the same kind of kept mark, by parcel and label (settleVoidMarks).
+  const [voidMarks, setVoidMarks] = useState<VoidMarks>({})
+  useEffect(() => { setVoidMarks(readVoidMarks()) }, [])
+  const markVoidUnsure = (marks: Record<string, VoidMark>) => {
+    if (Object.keys(marks).length === 0) return
+    const next = { ...readVoidMarks(), ...marks }
+    writeVoidMarks(next)
+    setVoidMarks(next)
+  }
   const unrecordedRef = useRef(unrecorded)
   unrecordedRef.current = unrecorded
-  const baseBlocked = useMemo(() => blockedRows(busy, waiting, unrecorded), [busy, waiting, unrecorded])
+  const baseBlocked = useMemo(() => {
+    const out = blockedRows(busy, waiting, unrecorded)
+    if (Object.keys(voidMarks).length === 0) return out
+    return { ...out, ...Object.fromEntries(Object.keys(voidMarks).map((id) => [id, VOID_UNSURE])) }
+  }, [busy, waiting, unrecorded, voidMarks])
   const blockedRef = useRef<Readonly<Record<string, string>>>(baseBlocked)
   const running = useRef(false)
   const [runningNow, setRunningNow] = useState(false)
@@ -270,7 +287,7 @@ export default function ShipmentsScreen() {
 
   // ── Label printed: Mark shipped, Reprint, Void (usePrintedSteps); their rows are held while a step runs ──
   const steps = usePrintedSteps({
-    rowsRef, blockedRef, held, running, setRunningNow, markWaiting, load, clearTicks,
+    rowsRef, blockedRef, held, running, setRunningNow, markWaiting, markVoidUnsure, load, clearTicks,
     setNotice: (b) => setNotice(b),
     setConflict: (b) => setConflict(b as Conflict | null),
   })
@@ -422,13 +439,13 @@ export default function ShipmentsScreen() {
   // ── The grid's context (what cells read now) ──
   const ctxRef = useRef<ShipGridContext>(null as unknown as ShipGridContext)
   ctxRef.current = {
-    tab: state.tab, now: new Date(), rates, blocked, tracked, heldReason: held, orderLink,
+    tab: state.tab, now: new Date(), rates, blocked, tracked, heldReason: held, running: runningNow, orderLink,
     buy: (row) => { void buyOne(row) }, track: (row) => setTrackRow(row),
     ship: (row) => { void steps.shipOne(row) }, reprint: (row) => { void steps.reprint([row]) }, voidOne: (row) => steps.askVoid([row]),
     openOrder: (orderId) => router.push(orderLink(orderId), { scroll: false }),
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
-  useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, blocked, tracked, held, liveApi])
+  useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, blocked, tracked, held, runningNow, liveApi])
   const onGridReady = useCallback((e: GridReadyEvent<ShipRow>) => { apiRef.current = e.api }, [])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<ShipRow>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
@@ -695,6 +712,16 @@ export default function ShipmentsScreen() {
               action={r.orderId ? <Button size="sm" asChild><Link href={orderLink(r.orderId)}>Open the order</Link></Button> : undefined}
             >
               {NOT_RECORDED}
+            </Banner>
+          ))}
+          {state.tab === 'label_printed' && rows.filter((r) => voidMarks[r.id]).map((r) => (
+            <Banner
+              key={`void-unsure-${r.id}`}
+              tone="warning"
+              title={`Not sure the label for ${voidMarks[r.id].ref} was voided`}
+              action={r.orderId ? <Button size="sm" asChild><Link href={orderLink(r.orderId)}>Open the order</Link></Button> : undefined}
+            >
+              {VOID_UNSURE}
             </Banner>
           ))}
           {read.error !== null && answer && (

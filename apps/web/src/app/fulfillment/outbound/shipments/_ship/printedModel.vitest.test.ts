@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  PRINTED_HELD, SHIP_UNSURE, VOID_MOVED, VOID_UNSURE, bulkShipOutcomes, printedBulkHeld, reprintUrl, reprintWords, shipAnswer,
-  shipLine, stepResultWords, voidAnswer, voidKeepsKey, voidKeyName, voidLine, voidOutcome,
+  PRINTED_HELD, SHIP_UNSURE, VOID_MOVED, VOID_UNSURE, bulkShipOutcomes, printedBulkHeld, reprintUrl, reprintWords, settleVoidMarks, shipAnswer,
+  shipLine, shipTrackingLine, shipTrackingWords, stepResultWords, voidAnswer, voidKeepsKey, voidKeyName, voidLine, voidOutcome,
 } from './printedModel'
 import type { ShipRow } from './shipmentsModel'
 
@@ -17,8 +17,16 @@ const row = (over: Partial<ShipRow> = {}): ShipRow => ({
 })
 
 describe('Mark shipped, one row', () => {
-  it('done: the notice names where the tracking goes', () => {
-    expect(shipAnswer(200, null, '402-1', 'Amazon IT')).toEqual({ kind: 'done', banner: { tone: 'success', title: '402-1 marked shipped', desc: 'Its tracking goes to Amazon IT.' } })
+  it('done: the notice says where the tracking goes and WHEN, per carrier (finishShip queues it for MANUAL only)', () => {
+    expect(shipAnswer(200, null, '402-1', 'Amazon IT', 'MANUAL')).toEqual({ kind: 'done', banner: { tone: 'success', title: '402-1 marked shipped', desc: 'Its tracking goes to Amazon IT now.' } })
+    expect(shipAnswer(200, null, '402-1', 'Amazon IT', 'SENDCLOUD').banner.desc).toBe('Its tracking goes to Amazon IT when the carrier first scans it.')
+    expect(shipAnswer(200, null, '402-1', 'Amazon IT', 'AMAZON_BUY_SHIPPING').banner.desc).toBe('Amazon already has its tracking from the Buy Shipping label.')
+    expect(shipTrackingWords('SENDCLOUD', 'eBay IT')).not.toContain('now')
+  })
+  it('the bulk line names only the carriers ticked, in one sentence', () => {
+    expect(shipTrackingLine([{ carrierCode: 'SENDCLOUD' }])).toBe('Carrier parcels send it at the carrier’s first scan.')
+    expect(shipTrackingLine([{ carrierCode: 'MANUAL' }, { carrierCode: 'SENDCLOUD' }])).toBe('Manual-carrier parcels send their tracking to the channel now and carrier parcels send it at the carrier’s first scan.')
+    expect(shipTrackingLine([{ carrierCode: 'MANUAL' }, { carrierCode: 'SENDCLOUD' }, { carrierCode: 'AMAZON_BUY_SHIPPING' }])).toBe('Manual-carrier parcels send their tracking to the channel now, carrier parcels send it at the carrier’s first scan and Buy Shipping labels gave Amazon their tracking already.')
   })
   it('no answer, a gateway, a bare 500: not sure, held until the next read (never "failed")', () => {
     for (const [status, body] of [[null, null], [502, null], [500, null]] as const) {
@@ -96,6 +104,17 @@ describe('Void', () => {
     expect(voidAnswer(409, { code: 'VOID_IN_SELLER_CENTRAL', error: 'Void it in Seller Central' }, '402-1').kind).toBe('refused')
     expect(voidAnswer(409, { code: 'SHIPMENT_STATE' }, '402-1')).toMatchObject({ kind: 'refused', banner: { title: 'This parcel already has a label' } })
   })
+  it('a carrier refusal that answers a RE-SENT unknown attempt proves nothing: not sure, never failed, never retried', () => {
+    const a = voidAnswer(502, { code: 'CARRIER_REFUSED', carrier: 'SENDCLOUD', reason: 'Parcel already cancelled' }, '402-1', { resend: true })
+    expect(a).toMatchObject({ kind: 'unsure', reason: VOID_UNSURE, banner: { desc: VOID_UNSURE, action: { label: 'Open the order', kind: 'order' } } })
+    expect(voidOutcome(row(), a).kind).toBe('unsure')
+    expect(stepResultWords('void', [voidOutcome(row(), a)]).retryIds).toEqual([])
+    // A first attempt's refusal is still a plain failure.
+    expect(voidAnswer(502, { code: 'CARRIER_REFUSED', carrier: 'SENDCLOUD', reason: 'no' }, '402-1').kind).toBe('refused')
+  })
+  it('the unsure words: check at the carrier before shipping or voiding again', () => {
+    expect(VOID_UNSURE).toBe('Nexus is not sure the label was voided at the carrier. Check it at the carrier before you ship or void again.')
+  })
   it('the bulk result: partial, each kind with its tag; Retry only the refused', () => {
     const w = stepResultWords('void', [
       { id: 'a', orderRef: 'A', kind: 'done' }, { id: 'b', orderRef: 'B', kind: 'refused', reason: 'Sendcloud refused' },
@@ -137,9 +156,25 @@ describe('Held reasons on Label printed', () => {
   it('the bulk steps: held while a run runs, for a row not settled, over the caps, Reprint without a label', () => {
     expect(printedBulkHeld([row()], {}, false)).toEqual({ ship: null, void: null, reprint: null })
     expect(printedBulkHeld([row()], {}, true).ship).toBe(PRINTED_HELD.running)
-    expect(printedBulkHeld([row()], { s1: VOID_UNSURE }, false).void).toBe(PRINTED_HELD.blocked)
+    expect(printedBulkHeld([row()], { s1: SHIP_UNSURE }, false).void).toBe(PRINTED_HELD.blocked)
+    expect(printedBulkHeld([row()], { s1: VOID_UNSURE }, false)).toEqual({ ship: VOID_UNSURE, void: VOID_UNSURE, reprint: VOID_UNSURE })
     const many = Array.from({ length: 51 }, (_, i) => row({ id: `s${i}` }))
     expect(printedBulkHeld(many, {}, false)).toMatchObject({ ship: null, void: PRINTED_HELD.voidMax })
     expect(printedBulkHeld([row({ labelUrl: null })], {}, false).reprint).toBe('A ticked parcel has no label to open: untick it')
+  })
+})
+
+describe('A void with no known outcome (kept marks, settleVoidMarks)', () => {
+  const mark = { ref: '402-1', orderId: 'o1', stamp: voidKeyName(row()) }
+  const marks = { s1: mark }
+  it('a read of Label printed that still shows the same label proves nothing: kept (complete or not)', () => {
+    expect(settleVoidMarks(marks, { tab: 'label_printed', complete: true, rows: [row()] })).toBe(marks)
+    expect(settleVoidMarks(marks, { tab: 'label_printed', complete: false, rows: [] })).toBe(marks)
+    expect(settleVoidMarks(marks, { tab: 'in_transit', complete: true, rows: [] })).toBe(marks)
+  })
+  it('gone when the row left Label printed, when a complete read lacks it, or when its label changed', () => {
+    expect(settleVoidMarks(marks, { tab: 'label_to_buy', complete: false, rows: [row({ status: 'PACKED' })] })).toEqual({})
+    expect(settleVoidMarks(marks, { tab: 'label_printed', complete: true, rows: [] })).toEqual({})
+    expect(settleVoidMarks(marks, { tab: 'label_printed', complete: false, rows: [row({ trackingNumber: 'GLS9' })] })).toEqual({})
   })
 })

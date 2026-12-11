@@ -35,6 +35,8 @@ export interface ShipGridContext {
   tracked: ReadonlySet<string>
   /** The person may not change shipments: the reason, else null. */
   heldReason: string | null
+  /** A step runs on the page (a buy, a Mark shipped, a void run): every other row's steps wait for it. */
+  running: boolean
   orderLink: (orderId: string) => string
   buy: (row: ShipRow) => void
   track: (row: ShipRow) => void

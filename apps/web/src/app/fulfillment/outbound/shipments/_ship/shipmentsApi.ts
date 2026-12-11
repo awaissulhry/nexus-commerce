@@ -132,8 +132,10 @@ export const reprintLabel = (id: string) =>
  * VOIDED_STATE_CHANGED (the server stored that final answer for the key and replays it): the carrier never voids twice.
  * Only a done void or a definite refusal drops the key.
  */
-export async function voidLabel(row: Pick<ShipRow, 'id' | 'trackingNumber' | 'labelUrl' | 'labelPrintedAt'>): Promise<Answer<Refusal & { status?: string }>> {
+export async function voidLabel(row: Pick<ShipRow, 'id' | 'trackingNumber' | 'labelUrl' | 'labelPrintedAt'>): Promise<Answer<Refusal & { status?: string }> & { resend: boolean }> {
   const slot = commandKeyFor(voidKeyName(row))
+  // A kept key means an earlier attempt's outcome is not known: this press re-sends it (printedModel voidAnswer `resend`).
+  const resend = slot.pending !== null
   const key = slot.take()
   let res: Response
   try {
@@ -141,11 +143,12 @@ export async function voidLabel(row: Pick<ShipRow, 'id' | 'trackingNumber' | 'la
       method: 'POST', cache: 'no-store', headers: { ...JSON_HEADERS, [IDEMPOTENCY_KEY_HEADER]: key }, body: '{}',
     })
   } catch {
-    return { ok: false, status: null, body: null }
+    return { ok: false, status: null, body: null, resend }
   }
   const answer = (await res.json().catch(() => null)) as (Refusal & { status?: string }) | null
   // A definite answer (done, or a coded refusal such as a 502 CARRIER_REFUSED, which lib/command-key alone would keep as
   // a gateway) ends the command: settled as final, so the next press is a new one.
-  if (!voidKeepsKey(res.status, answer)) slot.settle(key, 200, answer)
-  return { ok: res.ok, status: res.status, body: answer }
+  // After a re-sent attempt a carrier refusal proves nothing (the first may have cancelled the label): the key stays.
+  if (!voidKeepsKey(res.status, answer) && !(resend && answer?.code === 'CARRIER_REFUSED')) slot.settle(key, 200, answer)
+  return { ok: res.ok, status: res.status, body: answer, resend }
 }

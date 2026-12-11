@@ -89,6 +89,14 @@ describe('voidLabel keys (one per parcel and label)', () => {
     for (let i = 0; i < 4; i++) await voidLabel(label())
     expect(new Set(keys).size).toBe(1)
   })
+  it('says when a press re-sends an unknown attempt; a carrier refusal then keeps the key (it may answer the first void)', async () => {
+    const keys = answers({ status: 502, json: { code: 'VOID_STATE_UNKNOWN', outcomeUnknown: true } }, { status: 502, json: { code: 'CARRIER_REFUSED', reason: 'already cancelled' } }, { status: 200, json: {} })
+    const first = await voidLabel(label('R1'))
+    const again = await voidLabel(label('R1'))
+    const third = await voidLabel(label('R1'))
+    expect([first.resend, again.resend, third.resend]).toEqual([false, true, true])
+    expect(new Set(keys).size).toBe(1)
+  })
   it('dropped after a done void or a definite refusal; a new label is a new key', async () => {
     const keys = answers({ status: 502, json: { code: 'CARRIER_REFUSED', reason: 'no' } }, { status: 200, json: {} }, { status: 200, json: {} }, { status: 200, json: {} })
     await voidLabel(label('T2'))

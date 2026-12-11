@@ -37,8 +37,33 @@ export const PRINTED_HELD = {
 /** Why a row's own step is held: being changed now, or its last step is not settled until the next read. */
 export const STEP_RUNNING = 'Working…'
 export const SHIP_UNSURE = 'Not sure it was marked shipped: it waits for the next read'
-export const VOID_UNSURE = 'Not sure the label was voided: check it with the carrier; it waits for the next read'
+/**
+ * A void with no known outcome. The row still shows its label, so a list read proves nothing: the mark stays (this tab's
+ * session storage, VoidMark) until the row leaves Label printed or its label changes, and holds Void, Mark shipped and
+ * Reprint (row, ticked, the s key) — a label that may be cancelled must never ship.
+ */
+export const VOID_UNSURE = 'Nexus is not sure the label was voided at the carrier. Check it at the carrier before you ship or void again.'
 export const VOID_MOVED = 'The label was voided at the carrier, but the parcel changed meanwhile: open the order'
+
+/** A parcel whose void did not say (VOID_UNSURE), by id: its order, and the label it was about (voidKeyName). */
+export interface VoidMark { ref: string; orderId: string | null; stamp: string }
+export type VoidMarks = Readonly<Record<string, VoidMark>>
+
+/**
+ * What a list read proves about the marked parcels: seen on another tab (it left Label printed: voided, shipped, moved),
+ * seen on Label printed with ANOTHER label (a new one was bought), or absent from a COMPLETE Label printed read → the
+ * mark goes. Seen with the same label, or a filtered / partial read → it stays.
+ */
+export function settleVoidMarks(marks: VoidMarks, read: { tab: string; complete: boolean; rows: ReadonlyArray<Pick<ShipRow, 'id' | 'trackingNumber' | 'labelUrl' | 'labelPrintedAt'>> }): VoidMarks {
+  const seen = new Map(read.rows.map((r) => [r.id, voidKeyName(r)]))
+  const out: Record<string, VoidMark> = {}
+  for (const [id, m] of Object.entries(marks)) {
+    const stamp = seen.get(id)
+    const left = read.tab !== 'label_printed' ? stamp !== undefined : stamp === undefined ? read.complete : stamp !== m.stamp
+    if (!left) out[id] = m
+  }
+  return Object.keys(out).length === Object.keys(marks).length ? marks : out
+}
 
 export type StepKind = 'ship' | 'void'
 export type StepOutcomeKind = 'done' | 'refused' | 'unsure' | 'moved'
@@ -89,10 +114,35 @@ function refused(status: number, body: RefusalBody | null, orderRef: string): St
   return { kind: 'refused', reason: body?.error || b.title, banner: { tone: b.tone, title: b.title, desc: b.desc ?? '' } }
 }
 
+/**
+ * Where a shipped parcel's tracking goes, and when (apps/api ship-shipment.service finishShip): a MANUAL carrier's upload
+ * is queued when it is marked shipped; a Sendcloud parcel's goes with the carrier's first scan (the webhook); a Buy
+ * Shipping label gave Amazon its tracking when it was bought. `where` = "Amazon IT".
+ */
+export function shipTrackingWords(carrierCode: string, where: string): string {
+  if (carrierCode === 'MANUAL') return `Its tracking goes to ${where} now.`
+  if (carrierCode === 'AMAZON_BUY_SHIPPING') return 'Amazon already has its tracking from the Buy Shipping label.'
+  return `Its tracking goes to ${where} when the carrier first scans it.`
+}
+
+/** The same for several parcels (the bulk confirm and notice): one line naming only the carriers ticked. */
+export function shipTrackingLine(rows: ReadonlyArray<Pick<ShipRow, 'carrierCode'>>): string {
+  const has = (c: string) => rows.some((r) => r.carrierCode === c)
+  const other = rows.some((r) => r.carrierCode !== 'MANUAL' && r.carrierCode !== 'AMAZON_BUY_SHIPPING')
+  const parts = [
+    has('MANUAL') ? 'manual-carrier parcels send their tracking to the channel now' : null,
+    other ? 'carrier parcels send it at the carrier’s first scan' : null,
+    has('AMAZON_BUY_SHIPPING') ? 'Buy Shipping labels gave Amazon their tracking already' : null,
+  ].filter(Boolean) as string[]
+  if (parts.length === 0) return 'Tracking goes to each channel.'
+  const line = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+  return `${line.charAt(0).toUpperCase()}${line.slice(1)}.`
+}
+
 /** One row's Mark shipped answer (POST /:id/mark-shipped). `where` = "Amazon IT". */
-export function shipAnswer(status: number | null, body: RefusalBody | null, orderRef: string, where: string): StepAnswer {
+export function shipAnswer(status: number | null, body: RefusalBody | null, orderRef: string, where: string, carrierCode = 'SENDCLOUD'): StepAnswer {
   if (status != null && status >= 200 && status < 300) {
-    return { kind: 'done', banner: { tone: 'success', title: `${orderRef} marked shipped`, desc: `Its tracking goes to ${where}.` } }
+    return { kind: 'done', banner: { tone: 'success', title: `${orderRef} marked shipped`, desc: shipTrackingWords(carrierCode, where) } }
   }
   if (unknownOutcome(status, body)) {
     return { kind: 'unsure', reason: SHIP_UNSURE, banner: { tone: 'warning', title: `Not sure ${orderRef} was marked shipped`, desc: 'The server did not say. Nexus reads the list again; Mark shipped stays held until then. Marking it twice never ships it twice.' } }
@@ -100,8 +150,12 @@ export function shipAnswer(status: number | null, body: RefusalBody | null, orde
   return refused(status ?? 0, body, orderRef)
 }
 
-/** One label's void answer (POST /:id/void-label, keyed). */
-export function voidAnswer(status: number | null, body: RefusalBody | null, orderRef: string): StepAnswer {
+/**
+ * One label's void answer (POST /:id/void-label, keyed). `resend`: this press re-sent the key of an attempt whose outcome
+ * was not known. Then "the carrier refused" proves nothing — the first attempt may have cancelled the label, so the
+ * carrier now refuses an already-cancelled one: it is Not sure, never Failed, never retried.
+ */
+export function voidAnswer(status: number | null, body: RefusalBody | null, orderRef: string, opts: { resend?: boolean } = {}): StepAnswer {
   if (status != null && status >= 200 && status < 300) {
     return { kind: 'done', banner: { tone: 'success', title: `Label voided for ${orderRef}`, desc: 'The parcel is back in Label to buy. Refunds follow the carrier’s own rules.' } }
   }
@@ -112,12 +166,12 @@ export function voidAnswer(status: number | null, body: RefusalBody | null, orde
       banner: { tone: 'danger', title: `The label for ${orderRef} was voided, but the parcel changed meanwhile`, desc: `${body.error ?? 'The carrier cancelled the label; the parcel did not record it.'} Open the order and check the parcel with the carrier before anything else.`, action: { label: 'Open the order', kind: 'order' } },
     }
   }
-  if (unknownOutcome(status, body)) {
+  if (unknownOutcome(status, body) || (opts.resend && body?.code === 'CARRIER_REFUSED')) {
     const b = refusalBanner(status ?? 502, body)
     return {
       kind: 'unsure',
       reason: VOID_UNSURE,
-      banner: { tone: 'warning', title: body?.code === 'VOID_STATE_UNKNOWN' ? b.title : `Not sure the label for ${orderRef} was voided`, desc: body?.code === 'VOID_STATE_UNKNOWN' ? (b.desc ?? '') : 'The server did not say. The label is kept on screen: check it with the carrier. Void stays held until the next read; pressing again never voids twice.' },
+      banner: { tone: 'warning', title: body?.code === 'VOID_STATE_UNKNOWN' ? b.title : `Not sure the label for ${orderRef} was voided`, desc: VOID_UNSURE, action: { label: 'Open the order', kind: 'order' } },
     }
   }
   return refused(status ?? 0, body, orderRef)
@@ -191,7 +245,10 @@ export function stepResultWords(kind: StepKind, outcomes: readonly StepOutcome[]
 
 /** The ticked rows' bulk buttons on Label printed: held reasons (null = free). */
 export function printedBulkHeld(ticked: readonly ShipRow[], blocked: Readonly<Record<string, string>>, running: boolean) {
-  const base = running ? PRINTED_HELD.running : ticked.some((r) => blocked[r.id]) ? PRINTED_HELD.blocked : null
+  // A ticked label that may be cancelled holds everything, in its own words.
+  const base = running ? PRINTED_HELD.running
+    : ticked.some((r) => blocked[r.id] === VOID_UNSURE) ? VOID_UNSURE
+      : ticked.some((r) => blocked[r.id]) ? PRINTED_HELD.blocked : null
   return {
     ship: base ?? (ticked.length > SHIP_MAX ? PRINTED_HELD.shipMax : null),
     void: base ?? (ticked.length > VOID_MAX ? PRINTED_HELD.voidMax : null),

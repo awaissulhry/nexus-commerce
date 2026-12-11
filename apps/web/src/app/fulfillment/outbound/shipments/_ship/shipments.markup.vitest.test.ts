@@ -35,7 +35,7 @@ const RATE = { id: 's1', priceEur: 6.2, carrier: 'GLS', serviceName: 'GLS Busine
 function ctx(over: Partial<Ctx> = {}): { ref: RefObject<Ctx> } {
   const c: Ctx = {
     tab: 'label_to_buy', now: new Date(2026, 11, 9, 12, 0), rates: { s1: { state: 'read', rate: RATE } }, blocked: {},
-    tracked: new Set(), heldReason: null, orderLink: (id) => `/fulfillment/outbound/shipments?order=${id}`, buy: () => {}, track: () => {},
+    tracked: new Set(), heldReason: null, running: false, orderLink: (id) => `/fulfillment/outbound/shipments?order=${id}`, buy: () => {}, track: () => {},
     ship: () => {}, reprint: () => {}, voidOne: () => {}, openOrder: () => {},
     ...over,
   }
@@ -116,6 +116,16 @@ describe('Label printed, In transit, Delivered actions (O19, O19c, O19d)', () =>
     expect(cell('ActionCell', { tab: 'label_printed' }, { ...printed, labelUrl: null })).toContain('aria-description="This parcel has no label to open."')
   })
 
+  it('Label printed: while another step runs on the page, every row’s steps are held with the reason (no dead buttons)', () => {
+    const out = cell('ActionCell', { tab: 'label_printed', running: true }, printed)
+    expect(out.match(/aria-description="A step is running on the ticked parcels: wait for it to finish"/g)?.length).toBe(2)
+    expect(out).toContain('aria-disabled="true"')
+  })
+  it('Label printed: a void with no known outcome holds Mark shipped and Reprint in its own words', () => {
+    const words = 'Nexus is not sure the label was voided at the carrier. Check it at the carrier before you ship or void again.'
+    const out = cell('ActionCell', { tab: 'label_printed', blocked: { s1: words } }, printed)
+    expect(out.match(new RegExp(`aria-description="${words}"`, 'g'))?.length).toBe(2)
+  })
   it('In transit: Mark delivered held, Coming later (no parcel-level delivered route)', () => {
     const out = cell('ActionCell', { tab: 'in_transit' }, { ...printed, status: 'IN_TRANSIT' })
     expect(text(out)).toBe('Mark delivered')

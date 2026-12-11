@@ -351,11 +351,35 @@ test.describe('Shipments @outbound', () => {
       expect(reprints).toHaveLength(1)
     })
 
-    test('Void label…: asks ("Keep the labels"), one keyed call; VOID_STATE_UNKNOWN → not sure, held until a read, the SAME key again', async ({ page, fences }) => {
+    /**
+     * The void as the real server answers it: a keyed call's stored answer (a success, a 409 VOIDED_STATE_CHANGED, a 502
+     * with outcomeUnknown) is replayed for the same Idempotency-Key and never runs again (command-idempotency
+     * storesResponse); every other answer releases the key.
+     */
+    async function fakeKeyedVoid(page: Page, answer: (n: number) => { status: number; json: Record<string, unknown> }) {
+      const calls: Call[] = []
+      const stored = new Map<string, { status: number; json: Record<string, unknown> }>()
+      let ran = 0
+      await page.route('**/api/fulfillment/shipments/*/void-label', async (route: Route) => {
+        const key = route.request().headers()['idempotency-key']
+        calls.push({ key, path: new URL(route.request().url()).pathname })
+        const replay = key ? stored.get(key) : undefined
+        if (replay) return route.fulfill({ status: replay.status, json: replay.json })
+        const a = answer(++ran)
+        const keeps = (a.status >= 200 && a.status < 300) || (a.status === 502 && a.json.outcomeUnknown === true) || (a.status === 409 && a.json.code === 'VOIDED_STATE_CHANGED')
+        if (key && keeps) stored.set(key, a)
+        await route.fulfill({ status: a.status, json: a.json })
+      })
+      return { calls, ran: () => ran }
+    }
+
+    test('Void label…: asks ("Keep the labels"), one keyed call; VOID_STATE_UNKNOWN → not sure, every step held across reads and a reload', async ({ page, fences }) => {
       fences.allowConsoleError(/502/)
-      const calls = await fakeVoid(page, (n) => (n === 1
-        ? { status: 502, json: { code: 'VOID_STATE_UNKNOWN', carrier: 'SENDCLOUD', error: 'Sendcloud did not answer' } }
-        : { status: 200, json: { id: 'x', status: 'PACKED' } }))
+      const UNSURE = 'Nexus is not sure the label was voided at the carrier. Check it at the carrier before you ship or void again.'
+      const carrier = await fakeKeyedVoid(page, (n) => (n === 1
+        ? { status: 502, json: { code: 'VOID_STATE_UNKNOWN', carrier: 'SENDCLOUD', error: 'Sendcloud did not answer', outcomeUnknown: true } }
+        // A second carrier void (never reached: the key replays, and the row is held) would find it cancelled.
+        : { status: 502, json: { code: 'CARRIER_REFUSED', carrier: 'SENDCLOUD', reason: 'Parcel already cancelled' } }))
       const ref = await labelPrinted(page)
       const action = await actionOf(page, ref)
       await action.getByRole('button', { name: `More actions for ${ref}` }).click()
@@ -364,17 +388,31 @@ test.describe('Shipments @outbound', () => {
       await expect(ask.getByText('The carrier cancels each label. Refunds follow the carrier’s own rules.')).toBeVisible()
       await expect(ask.getByRole('button', { name: 'Keep the labels' })).toBeVisible()
       await ask.getByRole('button', { name: 'Void 1 label' }).click()
-      await expect(page.getByText('Unknown whether the label was voided')).toBeVisible()
-      // The list read that follows shows the label still there: the row is free again, and the next void sends the same key.
-      const ship = action.getByRole('button', { name: 'Mark shipped' })
-      await expect(ship).not.toHaveAttribute('aria-disabled', 'true')
-      await action.getByRole('button', { name: `More actions for ${ref}` }).click()
-      await page.getByRole('menuitem', { name: 'Void label…' }).click()
-      await page.getByRole('dialog', { name: 'Void 1 label?' }).getByRole('button', { name: 'Void 1 label' }).click()
-      await expect(page.getByText(`Label voided for ${ref}`)).toBeVisible()
-      expect(calls).toHaveLength(2)
-      expect(calls[0].key).toBeTruthy()
-      expect(calls[1].key).toBe(calls[0].key)
+      const held = async () => {
+        const banner = page.locator('.nds-banner').filter({ hasText: `Not sure the label for ${ref} was voided` })
+        await expect(banner.first()).toBeVisible()
+        await expect(banner.first().getByText(UNSURE)).toBeVisible()
+        await expect(banner.first().getByRole('link', { name: 'Open the order' })).toBeVisible()
+        const a = await actionOf(page, ref)
+        await expect(a.getByRole('button', { name: 'Mark shipped' })).toHaveAttribute('aria-description', UNSURE)
+        await expect(a.getByRole('button', { name: `Reprint the label for ${ref}` })).toHaveAttribute('aria-description', UNSURE)
+        await a.getByRole('button', { name: `More actions for ${ref}` }).click()
+        await expect(page.getByRole('menuitem', { name: 'Void label…' })).toHaveAttribute('aria-disabled', 'true')
+        await page.keyboard.press('Escape')
+        await rowOf(page, ref).first().getByRole('checkbox').first().click()
+        await expect(page.getByRole('button', { name: 'Mark 1 shipped' })).toHaveAttribute('aria-description', UNSURE)
+        await expect(page.getByRole('button', { name: 'Void labels' })).toHaveAttribute('aria-description', UNSURE)
+        await rowOf(page, ref).first().getByRole('checkbox').first().click()
+      }
+      await held()
+      // The list read shows the label still there: that proves nothing, so the row stays held (Refresh, then a reload).
+      await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+      await held()
+      await page.reload()
+      await expect(rows(page).first()).toBeVisible()
+      await held()
+      expect(carrier.calls).toHaveLength(1)
+      expect(carrier.ran()).toBe(1)
     })
 
     test('bulk Void with two labels: one voided, one VOIDED_STATE_CHANGED → honest words, no Retry for it', async ({ page, fences }) => {
@@ -411,7 +449,7 @@ test.describe('Shipments @outbound', () => {
       expect(calls[0].key).not.toBe(calls[1].key)
     })
 
-    test('bulk Mark shipped: asks (tracking goes to each channel), one call; a refused parcel → Failed, Retry failed (1) asks again', async ({ page }) => {
+    test('bulk Mark shipped: asks (where the tracking goes, per carrier), one call; a refused parcel → Failed, Retry failed (1) asks again', async ({ page }) => {
       const sent: string[][] = []
       await page.route('**/api/fulfillment/shipments/bulk-mark-shipped', async (route) => {
         const ids = (route.request().postDataJSON() as { shipmentIds: string[] }).shipmentIds
@@ -422,7 +460,8 @@ test.describe('Shipments @outbound', () => {
       await rowOf(page, ref).first().getByRole('checkbox').first().click()
       await page.getByRole('button', { name: 'Mark 1 shipped' }).click()
       const ask = page.getByRole('dialog', { name: 'Mark 1 parcel shipped?' })
-      await expect(ask.getByText('They move to In transit. Their tracking goes to each channel.')).toBeVisible()
+      // The seeded parcel is an Amazon Buy Shipping label: Amazon got its tracking when the label was bought.
+      await expect(ask.getByText('They move to In transit. Buy Shipping labels gave Amazon their tracking already.')).toBeVisible()
       await expect(ask.getByText('Only parcels with a printed label move. Up to 200 at a time.')).toBeVisible()
       await ask.getByRole('button', { name: 'Mark 1 shipped' }).click()
       const result = page.getByRole('dialog', { name: '0 of 1 parcel marked shipped' })
@@ -486,7 +525,8 @@ test.describe('Shipments @outbound', () => {
       await (await actionOf(page, ref)).getByRole('button', { name: 'Mark shipped' }).click()
       expect((await answer).status()).toBe(200)
       await expect(page.getByText(`${ref} marked shipped`)).toBeVisible()
-      await expect(page.getByText(/^Its tracking goes to /)).toBeVisible()
+      // A Buy Shipping label (the seed): Amazon already has the tracking; Nexus never says it sends it now.
+      await expect(page.getByText('Amazon already has its tracking from the Buy Shipping label.')).toBeVisible()
       await tab(page, 'In transit').click()
       await expect(rowOf(page, ref).first()).toBeVisible()
     })
