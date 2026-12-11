@@ -498,7 +498,13 @@ export function phoneHideLeftover(hidden: readonly string[]): boolean {
   return PHONE_HIDDEN.every((c) => hidden.includes(c))
 }
 
-/** The card list's count line (board O02ShipQueuePhone): "12 orders · Ship by, soonest first" ("match" while filtered). */
+/** The count line: "12 orders", while filtered "12 orders match" / "1 order matches". */
+export function orderCountWords(total: number, filtered: boolean): string {
+  if (!filtered) return `${total} ${total === 1 ? 'order' : 'orders'}`
+  return total === 1 ? '1 order matches' : `${total} orders match`
+}
+
+/** The card list's count line (board O02ShipQueuePhone): "12 orders · Ship by, soonest first". */
 export function cardCountWords(total: number, filtered: boolean, sortLabel: string): string {
-  return `${total} ${total === 1 ? 'order' : 'orders'}${filtered ? ' match' : ''} · ${sortLabel}`
+  return `${orderCountWords(total, filtered)} · ${sortLabel}`
 }

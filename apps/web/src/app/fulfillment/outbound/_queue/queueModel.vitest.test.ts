@@ -8,7 +8,7 @@ import {
   SHIP_QUEUE_CSV_COLUMNS, TAB_DEFS, URGENCY_DEFS, carrierBanner, countryOf, createResultWords, shipByWords, shipToCountryOfRow, shipQueueApiQuery, skipWords,
   partShipConfirm, partShipResultWords, snoozeUntil, stockWords, tabActions, tabCount, toggleUrgency, urgencyCount, urgencyOfRow, verbResultWords,
   BULK_RATES_MAX, KNOWN_MARKETS, chunk, createWords, failedRates, heldRateIds, holdsLinkShown,
-  cardCountWords, marketOptions, mergeRates, needsCarrier, PHONE_HIDDEN, phoneHideLeftover, queuePersistKeys, queueLines, rateCellOf, rateNames,
+  cardCountWords, orderCountWords, marketOptions, mergeRates, needsCarrier, PHONE_HIDDEN, phoneHideLeftover, queuePersistKeys, queueLines, rateCellOf, rateNames,
   type BulkRate, type QueueAnswer, type QueueOrder,
 } from './queueModel'
 
@@ -300,6 +300,8 @@ describe('phone', () => {
   })
   it('the card list counts the orders and says the sort (board O02ShipQueuePhone)', () => {
     expect(cardCountWords(12, false, 'Ship by, soonest first')).toBe('12 orders · Ship by, soonest first')
-    expect(cardCountWords(1, true, 'Value, highest first')).toBe('1 order match · Value, highest first')
+    expect(cardCountWords(1, true, 'Value, highest first')).toBe('1 order matches · Value, highest first')
+    expect(orderCountWords(1, false)).toBe('1 order')
+    expect(orderCountWords(3, true)).toBe('3 orders match')
   })
 })

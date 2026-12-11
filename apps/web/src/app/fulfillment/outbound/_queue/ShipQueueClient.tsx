@@ -71,7 +71,7 @@ import { actionWidthToSet, partShipShown, shipQueueColumns, type RowVerbs } from
 import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
-  PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier, cardCountWords,
+  PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier, cardCountWords, orderCountWords,
   type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
@@ -261,6 +261,7 @@ function ShipQueue() {
   // ── Search (debounced into the address) ──
   const [searchDraft, setSearchDraft] = useState(state.q)
   const searchRef = useRef<HTMLInputElement>(null)
+  const hostRef = useRef<HTMLDivElement>(null)
   // The address changed by something else (a saved view, Clear filters, back): the box follows; a trailing space typed
   // a moment ago stays.
   useEffect(() => { setSearchDraft((draft) => (draft.trim() === state.q ? draft : state.q)) }, [state.q])
@@ -410,7 +411,8 @@ function ShipQueue() {
   // focus would fall to the page.
   const closeResult = useCallback(() => {
     setCreateFailed(null)
-    requestAnimationFrame(() => searchRef.current?.focus())
+    // On a phone in select mode the search is not drawn: the page's first control takes the focus instead.
+    requestAnimationFrame(() => (searchRef.current ?? hostRef.current?.querySelector<HTMLElement>('input, button, a[href]'))?.focus())
   }, [])
 
   // ── "Select all N matching" (O02d): every matching order, read 200 a page under the same tab and filters ──
@@ -518,6 +520,15 @@ function ShipQueue() {
       step(c.gen, typeof shipments === 'string' ? { type: 'reread-failed' } : { type: 'reread', shipments })
     }
   }, [step, readOrderShipments, rows])
+  // On a phone the banner sits above a long card list: a new one is scrolled into view and takes the focus.
+  const createdHost = useRef<HTMLDivElement>(null)
+  const createdGenShown = created?.gen ?? null
+  useEffect(() => {
+    if (createdGenShown === null || !narrow) return
+    const el = createdHost.current
+    el?.scrollIntoView({ block: 'nearest' })
+    el?.focus({ preventScroll: true })
+  }, [createdGenShown, narrow])
   // A new tab is a new list: the banner of the last create goes (not while its label is being bought).
   useEffect(() => { closeCreated() }, [state.tab, closeCreated])
 
@@ -680,7 +691,6 @@ function ShipQueue() {
   }), [runner, selected, bulkTargets, rows, state, toast])
 
   // ── Keys (ONE info icon in the footer lists them) ──
-  const hostRef = useRef<HTMLDivElement>(null)
   const focusedRow = useCallback((): QueueOrder | null => {
     const api = liveApi()
     const cell = api?.getFocusedCell()
@@ -715,7 +725,8 @@ function ShipQueue() {
     ...TAB_DEFS.map((t) => ({ key: t.key, label: t.label, run: () => setState((q) => ({ ...q, tab: t.id, page: 1 })) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
   ]
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !orderOpen })
+  // The keys walk the grid: none on a phone (no grid, no key hint).
+  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !orderOpen && !narrow })
   const keysTip = `Keys: ${hints.filter((h) => !h.disabled).map((h) => `${h.keyLabel} ${h.label}`).join(' · ')} · Shift+click ticks a range`
 
   // ── Tabs, tiles, filters ──
@@ -797,7 +808,7 @@ function ShipQueue() {
 
   const count = selected.length
     ? <SelectAllMatching ticked={selected.length} onPage={rows.length} total={total} all={allMatching} noun={NOUN} onSelectAll={() => setAllMatching(true)} />
-    : failed ? 'Not read' : answer ? `${total} ${total === 1 ? 'order' : 'orders'}${filtered ? ' match' : ''}` : 'Reading…'
+    : failed ? 'Not read' : answer ? orderCountWords(total, filtered) : 'Reading…'
 
   // ── Shared by the grid and the cards ──
   const readFailed = (
@@ -827,7 +838,11 @@ function ShipQueue() {
           {refreshErrorWords(current.error, current.at)}
         </Banner>
       )}
-      {created && <CreatedBanner created={created} heldReason={!canManage ? MANAGE : checking ? CHECKING : null} openOrderHref={withOrderSection(query, created.orderId)} onBuy={() => void buyCreated()} onDismiss={closeCreated} />}
+      {created && (
+        <div ref={createdHost} tabIndex={-1} role="group" aria-label={`Shipment created for ${created.ref}`}>
+          <CreatedBanner created={created} heldReason={!canManage ? MANAGE : checking ? CHECKING : null} openOrderHref={withOrderSection(query, created.orderId)} onBuy={() => void buyCreated()} onDismiss={closeCreated} />
+        </div>
+      )}
     </>
   )
   const pager = (
@@ -840,6 +855,7 @@ function ShipQueue() {
       onPageSize={onPageSize}
       left={narrow ? undefined : <InfoTip tip={keysTip} />}
       hidePageSize={narrow}
+      touch={narrow}
     />
   )
 
@@ -868,7 +884,7 @@ function ShipQueue() {
         {actions.release && <Button onClick={() => void onTargets(BULK_VERB_WORDS.release, (o) => doVerb('release', o))()} heldReason={held}>Release</Button>}
         {actions.snooze && (held
           ? <Button heldReason={held}>Snooze…</Button>
-          : <Menu label="Snooze…" items={snoozeItems} triggerProps={{ 'aria-label': 'Snooze the ticked orders until' }} />)}
+          : <Menu touch label="Snooze…" items={snoozeItems} triggerProps={{ 'aria-label': 'Snooze the ticked orders until' }} />)}
         <Button variant="link" onClick={clearSelection}>Clear</Button>
       </>
     )
@@ -886,7 +902,7 @@ function ShipQueue() {
         <div ref={hostRef} className={s.phone}>
           <ScanBox scope={scanScope} />
           {banners}
-          <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
+          <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" touch />
           <MetricStrip metrics={metrics} minTileWidth={120} />
           <QueueCards
             rows={failed ? [] : answer ? rows : null}

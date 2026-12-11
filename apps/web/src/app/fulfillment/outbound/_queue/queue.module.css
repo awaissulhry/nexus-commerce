@@ -34,8 +34,8 @@
 
 /*
  * Phone (≤ 760 px, board O02ShipQueuePhone): ONE column — the scan box, the banners, the tabs, the ship-by tiles (2 a
- * row), then the card list — 10 px apart at the board's 12 px edge. Every tap target is 44 px tall (the board's
- * `.ob-tall`): the buttons, the tabs, the pager and the card's tick box (its 22 px box in a 44 px hit area).
+ * row), then the card list — 10 px apart at the board's 12 px edge. The 44 px tap targets (the board's `.ob-tall`)
+ * are the DS touch size (`touch` on the card list, the tabs, the pager and the Snooze menu).
  */
 .phone {
   display: flex;
@@ -44,31 +44,6 @@
   min-width: 0;
   padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-16);
   font-size: var(--nds-font-size-base);
-}
-.phone :global(.nds-btn),
-.phone :global(.nds-tab) {
-  min-height: 44px;
-}
-.phone :global(.nds-pgbtn) {
-  min-width: 44px;
-  min-height: 44px;
-}
-
-/* The card list's tick boxes: the board's 22 px box, its hit area 44 px (the label around it), the card not taller. */
-.cards :global(.nds-cardlist-box .nds-check) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  margin: -11px;
-}
-.cards :global(.nds-cardlist-bar .nds-check) {
-  min-height: 44px;
-}
-.cards :global(.nds-cardlist-box input[type='checkbox']) {
-  width: 22px;
-  height: 22px;
 }
 
 /* The card's first line: the urgency tag, then when it ships (board: "Overdue  21h late"). */

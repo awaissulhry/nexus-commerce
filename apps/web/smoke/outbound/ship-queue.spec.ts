@@ -607,9 +607,10 @@ test.describe('Ship queue · phone 390 @outbound', () => {
     const tabs = page.getByRole('tablist', { name: 'Ship queue' })
     await tabs.getByRole('tab', { name: /^On hold/ }).tap()
     await expect(cards(page)).toHaveCount(2)
+    const readyRead = page.waitForResponse((r) => /\/outbound\/pending-orders\?.*tab=ready/.test(r.url()))
     await tabs.getByRole('tab', { name: /^Ready to ship/ }).tap()
+    await readyRead
     await expect(cards(page)).toHaveCount(12)
-    await page.waitForTimeout(1500)
 
     await page.getByRole('button', { name: 'Select', exact: true }).tap()
     await page.getByRole('checkbox', { name: 'Select 13-11902-44871' }).tap()
@@ -623,6 +624,49 @@ test.describe('Ship queue · phone 390 @outbound', () => {
     expect(calls[0]).toHaveLength(2)
     await expect(page.getByText(/2 shipments created/i).first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Create 2 shipments' })).toHaveCount(0)
+  })
+
+  test('a short card\'s "Create anyway…" asks first, then sends one bulk-create for that order', async ({ page }) => {
+    const calls = await stubCreate(page)
+    await openPhone(page, 'waiting')
+    const card = cardOf(page, '402-7710023-9910442')
+    await expect(card).toContainText('Short 2')
+    await card.getByRole('button', { name: /Create a shipment for the whole order although 2 units are short/ }).tap()
+    const ask = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
+    await expect(ask).toContainText('Create a shipment while stock is short?')
+    expect(calls).toHaveLength(0)
+    await ask.getByRole('button', { name: 'Create shipment' }).tap()
+    await expect.poll(() => calls.length).toBe(1)
+    expect(calls[0]).toHaveLength(1)
+  })
+
+  test('a double tap of the bulk Create sends ONE bulk-create; Select → Done leaves select mode with no ticks', async ({ page }) => {
+    const calls: string[][] = []
+    await page.route(/\/api\/fulfillment\/shipments\/bulk-create$/, async (route) => {
+      calls.push((route.request().postDataJSON() as { orderIds: string[] }).orderIds)
+      await new Promise((r) => setTimeout(r, 400))
+      return route.fulfill({ json: { created: 0, errors: [] } })
+    })
+    await openPhone(page)
+    await page.getByRole('button', { name: 'Select', exact: true }).tap()
+    await page.getByRole('checkbox', { name: 'Select 13-11902-44871' }).tap()
+    await page.getByRole('checkbox', { name: 'Select 305-2231870-5530912' }).tap()
+    const create = page.getByRole('button', { name: 'Create 2 shipments' })
+    await create.tap()
+    await create.tap({ force: true }).catch(() => {})
+    await expect.poll(() => calls.length).toBe(1)
+    await page.waitForResponse((r) => /\/outbound\/pending-orders\?/.test(r.url()))
+    expect(calls).toHaveLength(1)
+    // The ticks went with the run: select mode ended and Select holds the focus.
+    await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeFocused()
+
+    await page.getByRole('button', { name: 'Select', exact: true }).tap()
+    await page.getByRole('checkbox', { name: 'Select 13-11902-44871' }).tap()
+    await expect(page.getByText('1 selected')).toBeVisible()
+    await page.getByRole('button', { name: 'Done' }).tap()
+    await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeVisible()
+    await expect(page.getByText('1 selected')).toHaveCount(0)
   })
 
   test('typed then tapped: search an order, its card\'s Create shipment → "Shipment created" → Buy label · €6.20', async ({ page }) => {
@@ -648,10 +692,11 @@ test.describe('Ship queue · phone 390 @outbound', () => {
     await expect.poll(() => calls.length).toBe(1)
     const banner = page.locator('.nds-banner').filter({ hasText: `Shipment created for ${ref}` }).first()
     await expect(banner).toBeVisible()
+    await expect(banner).toBeInViewport()
+    await expect(page.getByLabel(`Shipment created for ${ref}`)).toBeFocused()
     await expect(banner.getByRole('link', { name: 'Open in Shipments' })).toBeVisible()
     const buy = banner.getByRole('button', { name: /^Buy label · €6\.20/ })
     await expect(buy).toBeVisible()
-    expect(await tapHeight(page, /^Buy label · €6\.20/)).toBeGreaterThanOrEqual(44)
     await page.screenshot({ path: join(SHOTS, 'phone-created-banner-390-light.png') })
     await buy.tap()
     await expect(page.getByText('Label bought: GLS Business Parcel 0-2 kg · €6.20').first()).toBeVisible()

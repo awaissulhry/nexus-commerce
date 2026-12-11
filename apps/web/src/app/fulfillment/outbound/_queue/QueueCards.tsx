@@ -113,7 +113,7 @@ function cardFields(v: RowVerbs, now: number) {
 export function QueueCards({ rows, verbs, count, search, tools, state, selected, onSelect, actions }: QueueCardsProps) {
   return (
     <GridCardList<QueueOrder>
-      className={s.cards}
+      touch
       label="Ship queue"
       rows={rows}
       rowId={(r) => r.id}
