@@ -68,7 +68,7 @@ const MarketRateCell = ({ data }: ICellRendererParams<MarketRow>) => (data ? <Ra
 function OldEntryTag() {
   return (
     <InfoTip tip={OLD_ENTRY_TIP}>
-      <span className="nds-tag-tip" tabIndex={0} role="note" aria-label={`old free-text entry: ${OLD_ENTRY_TIP}`}>
+      <span className={`nds-tag-tip ${s.cellTip}`} tabIndex={0} role="note" aria-label={`old free-text entry: ${OLD_ENTRY_TIP}`}>
         <Tag tone="neutral">old free-text entry</Tag>
       </span>
     </InfoTip>
@@ -95,19 +95,21 @@ const SOURCE_COLUMNS: ColDef<CostSourceRow>[] = [
   { sortable: false, colId: 'share', headerName: 'Share', cellRenderer: SourceShareCell, minWidth: 140, flex: 0.9 },
 ]
 const CARRIER_COLUMNS: ColDef<CarrierRow>[] = [
-  { sortable: false, colId: 'carrier', headerName: 'Carrier', cellRenderer: CarrierCell, minWidth: 190, flex: 1.4 },
-  { sortable: false, colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 90, flex: 0.6, ...numericColumn },
-  { sortable: false, colId: 'avg', headerName: 'Average per shipment', field: 'avg', minWidth: 120, flex: 0.9, ...numericColumn },
-  { sortable: false, colId: 'total', headerName: 'Total cost', field: 'total', minWidth: 120, flex: 0.9, ...numericColumn },
-  { sortable: false, colId: 'late', headerName: 'Late rate', cellRenderer: CarrierLateCell, minWidth: 90, flex: 0.6, ...numericColumn },
+  { sortable: false, colId: 'carrier', headerName: 'Carrier', cellRenderer: CarrierCell, minWidth: 170, flex: 1.1 },
+  { sortable: false, colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 78, flex: 0.5, ...numericColumn },
+  // Board widths (176 · 79 · 161 · 124 · 83 of 623): the header "Average per shipment" is never cut.
+  { sortable: false, colId: 'avg', headerName: 'Average per shipment', field: 'avg', minWidth: 160, flex: 1, ...numericColumn },
+  { sortable: false, colId: 'total', headerName: 'Total cost', field: 'total', minWidth: 120, flex: 0.8, ...numericColumn },
+  { sortable: false, colId: 'late', headerName: 'Late rate', cellRenderer: CarrierLateCell, minWidth: 82, flex: 0.5, ...numericColumn },
 ]
 const CHANNEL_COLUMNS: ColDef<ChannelRow>[] = [
-  { sortable: false, colId: 'channel', headerName: 'Channel', field: 'name', cellClass: 'nds-cell-strong', minWidth: 110, flex: 0.9 },
-  { sortable: false, colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 85, flex: 0.6, ...numericColumn },
+  { sortable: false, colId: 'channel', headerName: 'Channel', field: 'name', cellClass: 'nds-cell-strong', minWidth: 85, flex: 0.55 },
+  { sortable: false, colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 78, flex: 0.5, ...numericColumn },
   { sortable: false, colId: 'share', headerName: 'Share', cellRenderer: ChannelShareCell, minWidth: 130, flex: 1 },
-  { sortable: false, colId: 'late', headerName: 'Late', field: 'late', minWidth: 70, flex: 0.5, ...numericColumn },
-  { sortable: false, colId: 'rate', headerName: 'Late rate', cellRenderer: ChannelRateCell, minWidth: 90, flex: 0.6, ...numericColumn },
-  { sortable: false, colId: 'tts', headerName: 'Average time to ship', field: 'tts', minWidth: 120, flex: 0.8, ...numericColumn },
+  { sortable: false, colId: 'late', headerName: 'Late', field: 'late', minWidth: 57, flex: 0.35, ...numericColumn },
+  { sortable: false, colId: 'rate', headerName: 'Late rate', cellRenderer: ChannelRateCell, minWidth: 82, flex: 0.5, ...numericColumn },
+  // Board widths (85 · 81 · 158 · 57 · 85 · 157 of 623): the header "Average time to ship" is never cut.
+  { sortable: false, colId: 'tts', headerName: 'Average time to ship', field: 'tts', minWidth: 155, flex: 1, ...numericColumn },
 ]
 const MARKET_COLUMNS: ColDef<MarketRow>[] = [
   { sortable: false, colId: 'market', headerName: 'Channel · market', field: 'name', cellClass: 'nds-cell-strong', minWidth: 160, flex: 1.4 },
@@ -151,7 +153,7 @@ export function AnalyticsTables({ answer, phone }: { answer: AnalyticsAnswer; ph
     <>
       <TableCard title="Label cost by source" sub={cost.sub}>
         {cost.rows.length > 0
-          ? <NexusGrid<CostSourceRow> plain rows="two-line" rowData={cost.rows} columnDefs={SOURCE_COLUMNS} getRowId={ROW_ID} />
+          ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<CostSourceRow> plain rows="two-line" rowData={cost.rows} columnDefs={SOURCE_COLUMNS} getRowId={ROW_ID} /></div>
           : <Empty text={EMPTY.cost} />}
         <div className={s.coverage}>
           <div className={s.row}><b>Coverage</b><span className={s.muted}>{cost.coverage}</span></div>
@@ -163,7 +165,7 @@ export function AnalyticsTables({ answer, phone }: { answer: AnalyticsAnswer; ph
 
       <TableCard title="Carriers" sub="Shipped shipments per carrier in this window">
         {carriers.length > 0
-          ? <NexusGrid<CarrierRow> plain rowData={carriers} columnDefs={CARRIER_COLUMNS} getRowId={ROW_ID} />
+          ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<CarrierRow> plain rowData={carriers} columnDefs={CARRIER_COLUMNS} getRowId={ROW_ID} /></div>
           : <Empty text={EMPTY.carriers} />}
         <Note>{CARRIERS_NOTE} {metricsLink}.</Note>
       </TableCard>
@@ -175,15 +177,15 @@ export function AnalyticsTables({ answer, phone }: { answer: AnalyticsAnswer; ph
         <div {...tabPanelProps(ON_TIME_ID, slaBy)}>
           {onTime.channels.length === 0 ? <Empty text={EMPTY.onTime} />
             : slaBy === 'channel'
-              ? <NexusGrid<ChannelRow> plain rowData={onTime.channels} columnDefs={CHANNEL_COLUMNS} getRowId={ROW_ID} />
-              : <NexusGrid<MarketRow> plain rowData={onTime.markets} columnDefs={MARKET_COLUMNS} getRowId={ROW_ID} />}
+              ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<ChannelRow> plain rowData={onTime.channels} columnDefs={CHANNEL_COLUMNS} getRowId={ROW_ID} /></div>
+              : <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<MarketRow> plain rowData={onTime.markets} columnDefs={MARKET_COLUMNS} getRowId={ROW_ID} /></div>}
         </div>
         <Note>{ON_TIME_NOTE}{onTime.note && ` ${onTime.note}`}</Note>
       </TableCard>
 
       <TableCard title="Packed by" sub="People who packed the shipped parcels">
         {packers.length > 0
-          ? <NexusGrid<PackerRow> plain rowData={packers} columnDefs={PACKER_COLUMNS} getRowId={ROW_ID} />
+          ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<PackerRow> plain rowData={packers} columnDefs={PACKER_COLUMNS} getRowId={ROW_ID} /></div>
           : <Empty text={EMPTY.packed} />}
         <Note>{PACKED_NOTE}</Note>
       </TableCard>

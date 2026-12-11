@@ -69,8 +69,20 @@
   min-width: 60px;
 }
 
-/* Board `.an-cov` (12 · 16 · 16 inset): the coverage line, its meter and the notes. */
+/*
+ * Board `.nds-card-body.flush` + `.kit-ag`: the table meets the card's edges with no frame of its own. The grid sits in the
+ * DS `.nds-gridcard`, whose rule drops the grid's own frame (grid.css PN.1); the card around it already draws the border,
+ * so the grid card draws none.
+ */
+.inCard:global(.nds-gridcard) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* Board `.an-cov` (12 · 16 · 16 inset): the coverage line, its meter and the notes; the card body's 13 px. */
 .coverage {
+  font-size: var(--nds-font-size-base);
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -112,6 +124,13 @@
   list-style: none;
   margin: 0;
   padding: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+/* The right side of a list row (count, "3.4% late") stays on one line, as on the board. */
+.item .row > :last-child {
+  flex: none;
+  white-space: nowrap;
 }
 
 .item {
@@ -136,4 +155,12 @@
 
 .grow {
   flex: 1 1 auto;
+}
+
+/*
+ * The "old free-text entry" tag focused in a grid cell: the cell clips its value to its line, which cut the DS ring
+ * (`.nds-tag-tip:focus-visible`, 1 px outside the pill) at the top and bottom. Drawn on the pill's own edge here.
+ */
+.cellTip:focus-visible {
+  outline-offset: -2px;
 }

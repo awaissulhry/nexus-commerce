@@ -25,7 +25,7 @@ import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import {
-  ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_TITLE, analyticsUrl, costInsight, daysQuery, parseDays, readFailedWords,
+  ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_SUB_PHONE, PAGE_TITLE, analyticsUrl, costInsight, daysQuery, parseDays, readFailedWords,
   tilesFor, trendView, windowOptions, windowWords, type AnalyticsAnswer, type AnalyticsDays,
 } from './analyticsModel'
 import { AnalyticsTables } from './AnalyticsTables'
@@ -123,7 +123,7 @@ export default function AnalyticsClient() {
   return (
     <OutboundFrame
       title={PAGE_TITLE}
-      subtitle={PAGE_SUB}
+      subtitle={phone ? PAGE_SUB_PHONE : PAGE_SUB}
       actions={(
         <>
           {!phone && (

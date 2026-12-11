@@ -612,6 +612,8 @@ export const EXPORT_HELD = 'Coming later: the analytics read has no CSV export y
 
 export const PAGE_TITLE = 'Analytics'
 export const PAGE_SUB = 'How fast we ship, how often we are late and what labels cost'
+/** Board O29AnalyticsPhone's shorter line under the title. */
+export const PAGE_SUB_PHONE = 'Shipping speed, late rate, label cost'
 
 /** A refused read (403) in words; any other failure keeps the server's own words. */
 export function readFailedWords(status: number, serverWords: string | null): string {
