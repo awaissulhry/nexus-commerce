@@ -474,3 +474,23 @@ export function mergeRates(
   for (const r of results) map.set(r.id, r)
   return { at: answerAt, map }
 }
+
+// ── Phone columns (P3 §3: a phone shows Order · Ship by · Action) ───────────────────────────────────────────────────
+
+/** The columns a phone hides; they come back on a wider screen. */
+export const PHONE_HIDDEN = ['customer', 'shipTo', 'items', 'stock', 'value', 'rate'] as const
+
+type GridStateKeyName = 'columnSizing' | 'columnOrder' | 'columnVisibility' | 'columnPinning'
+
+/** What the grid remembers between visits. On a phone, never the column visibility: the phone's hide must not stay on the desktop. */
+export function queuePersistKeys(narrow: boolean): GridStateKeyName[] {
+  return narrow ? ['columnSizing', 'columnOrder', 'columnPinning'] : ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning']
+}
+
+/**
+ * A wide screen that opens with EVERY phone column hidden: that is the phone's hide, left over from a visit saved before
+ * the rule above (a person who hides columns by hand does not hide exactly these six). They are shown again.
+ */
+export function phoneHideLeftover(hidden: readonly string[], narrow: boolean): boolean {
+  return !narrow && PHONE_HIDDEN.every((c) => hidden.includes(c))
+}

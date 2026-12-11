@@ -14,7 +14,7 @@
  *                   rate (RateChip, queue form), "Reading…", "No rate" (why in the tip) or "Needs a carrier" (O06)
  *   Action          Create shipment / "Create anyway…" (short: asks first) · Wake (snoozed) · Release (On hold)
  */
-import { memo, type MouseEvent, type RefObject } from 'react'
+import { memo, type MouseEvent, type ReactElement, type RefObject } from 'react'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
@@ -148,32 +148,39 @@ function ActionCell({ data, verbs }: Cell) {
   )
 }
 
-/** The columns, built once. `verbs` is read when a cell draws. */
+/**
+ * A cell that reads page state, bound to the LIVE ref. Never through `cellRendererParams`: AG Grid deep-copies plain
+ * objects of a colDef (`_mergeDeep`), so a `{ verbs }` there hands each cell a frozen COPY of the ref (stale verbs, stale
+ * rates, a Create that skips the short-stock confirm). The closure keeps the ref itself.
+ */
+function live(Render: (p: Cell) => ReactElement | null, verbs: RefObject<RowVerbs>, name: string) {
+  const Bound = (p: ICellRendererParams<QueueOrder>) => <Render {...p} verbs={verbs} />
+  Bound.displayName = name
+  return Bound
+}
+
+/** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
 export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
-  const withVerbs = { verbs }
   return [
     {
-      colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: OrderCell, cellRendererParams: withVerbs, minWidth: 210, flex: 1.3,
+      colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 150, flex: 1.1,
       sortable: false, lockPosition: 'left',
     },
-    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 170, flex: 1.1, sortable: false },
-    { colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 80, width: 90, sortable: false },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 220, flex: 1.4, sortable: false },
+    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 120, flex: 1, sortable: false },
+    { colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 64, width: 72, sortable: false },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 180, flex: 1.6, sortable: false },
     {
-      colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: StockCell, cellRendererParams: withVerbs,
-      minWidth: 170, flex: 1, sortable: false,
+      colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: live(StockCell, verbs, 'QueueStockCell'),
+      minWidth: 110, flex: 0.9, sortable: false,
     },
     {
       colId: 'value', headerName: 'Value', valueGetter: (p) => (p.data ? moneyWords(p.data.totalPrice, p.data.currencyCode) : ''),
-      minWidth: 100, width: 110, sortable: false, type: 'rightAligned',
+      minWidth: 84, width: 90, sortable: false, type: 'rightAligned',
     },
-    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 130, width: 140, sortable: false },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 110, width: 116, sortable: false },
+    { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: 150, flex: 1, sortable: false },
     {
-      colId: 'rate', headerName: 'Carrier · rate', cellRenderer: RateCell, cellRendererParams: withVerbs, minWidth: 190, flex: 1,
-      sortable: false,
-    },
-    {
-      colId: 'action', headerName: 'Action', cellRenderer: ActionCell, cellRendererParams: withVerbs, minWidth: 200, width: 220,
+      colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: 150, width: 170,
       sortable: false, resizable: false, suppressHeaderMenuButton: true,
     },
   ]

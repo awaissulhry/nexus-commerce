@@ -8,7 +8,7 @@ import {
   SHIP_QUEUE_CSV_COLUMNS, TAB_DEFS, URGENCY_DEFS, carrierBanner, countryOf, createResultWords, shipByWords, shipToCountryOfRow, shipQueueApiQuery, skipWords,
   partShipConfirm, partShipResultWords, snoozeUntil, stockWords, tabActions, tabCount, toggleUrgency, urgencyCount, urgencyOfRow, verbResultWords,
   BULK_RATES_MAX, KNOWN_MARKETS, chunk, createWords, failedRates, heldRateIds, holdsLinkShown,
-  marketOptions, mergeRates, needsCarrier, queueLines, rateCellOf, rateNames,
+  marketOptions, mergeRates, needsCarrier, PHONE_HIDDEN, phoneHideLeftover, queuePersistKeys, queueLines, rateCellOf, rateNames,
   type BulkRate, type QueueAnswer, type QueueOrder,
 } from './queueModel'
 
@@ -285,5 +285,19 @@ describe('mergeRates: a bulk-rates answer into the page', () => {
   it('an answer for a new page drops the old map', () => {
     const old = mergeRates(null, 10, 10, [a])
     expect([...mergeRates(old, 20, 20, [b])!.map.keys()]).toEqual(['s2'])
+  })
+})
+
+describe('phone columns', () => {
+  it('a phone never remembers column visibility; a wide screen does', () => {
+    expect(queuePersistKeys(true)).not.toContain('columnVisibility')
+    expect(queuePersistKeys(false)).toContain('columnVisibility')
+    expect(queuePersistKeys(true)).toEqual(['columnSizing', 'columnOrder', 'columnPinning'])
+  })
+  it('a wide screen that opens with every phone column hidden shows them again; a hand-hidden column stays hidden', () => {
+    expect(phoneHideLeftover([...PHONE_HIDDEN], false)).toBe(true)
+    expect(phoneHideLeftover([...PHONE_HIDDEN, 'shipBy'], false)).toBe(true)
+    expect(phoneHideLeftover([...PHONE_HIDDEN], true)).toBe(false)
+    expect(phoneHideLeftover(['customer', 'value'], false)).toBe(false)
   })
 })

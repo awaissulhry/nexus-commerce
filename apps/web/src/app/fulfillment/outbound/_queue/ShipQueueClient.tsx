@@ -25,7 +25,7 @@
  * a bookmark or a shared link opens the same view. Mutations: the call, then a fresh read, then the server's own count
  * in a toast. A row opens its order in the shell's popup (`?order=`, OrderModalHost).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, BellOff, BellRing, Download, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Menu, MetricStrip, Modal, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
@@ -60,7 +60,7 @@ import { shipQueueColumns, type RowVerbs } from './queueColumns'
 import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
-  chunk, failedRates, heldRateIds, marketOptions, mergeRates, needsCarrier,
+  PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier,
   type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
@@ -79,9 +79,7 @@ const KNOWN_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE', 'MAN
 const ROW_ID: NonNullable<NexusGridProps<QueueOrder>['getRowId']> = (p) => p.data.id
 const SELECTION = gridSelection<QueueOrder>({ selectAll: 'currentPage' }) as NexusGridProps<QueueOrder>['rowSelection']
 const LOADING_PARAMS = { rows: 8 }
-const PERSIST_KEYS: readonly GridStateKey[] = ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning']
-/** A phone shows Order · Ship by · Action (P3 §3 rule); the rest comes back on a wider screen. */
-const PHONE_HIDDEN = ['customer', 'shipTo', 'items', 'stock', 'value', 'rate']
+/** A phone shows Order · Ship by · Action (P3 §3 rule; `PHONE_HIDDEN` in queueModel); the rest comes back on a wider screen. */
 /** The cells that read page state through the verbs ref (redrawn when it changes). */
 const REF_COLUMNS = ['order', 'stock', 'rate', 'action']
 
@@ -176,12 +174,15 @@ function ShipQueue() {
   // ── Carriers: the onboarding banner when none is connected ──
   const [carrierConnected, setCarrierConnected] = useState<boolean | null>(null)
   const [amazonConnected, setAmazonConnected] = useState<boolean | null>(null)
+  // The carriers read has answered (or failed): the held rates wait for it, so no rate is asked for a row no carrier can buy.
+  const [carrierRead, setCarrierRead] = useState(false)
   useEffect(() => {
     let live = true
     fetch(`${getBackendUrl()}/api/fulfillment/carriers`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((body: { items?: { isActive: boolean }[] } | null) => { if (live && body) setCarrierConnected((body.items ?? []).some((c) => c.isActive)) })
       .catch(() => {})
+      .finally(() => { if (live) setCarrierRead(true) })
     // Amazon Buy Shipping is not a Carrier row: it buys labels through the business's Amazon account (same read as the nav rail).
     fetch(`${getBackendUrl()}/api/connections`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
@@ -203,7 +204,7 @@ function ShipQueue() {
   const heldAtRef = useRef(heldAnswerAt)
   heldAtRef.current = heldAnswerAt
   useEffect(() => {
-    if (heldAnswerAt === null) return
+    if (heldAnswerAt === null || !carrierRead) return
     const ids = heldRateIds(rowsRef.current, carrierRef.current)
     if (ids.length === 0) return
     const controller = new AbortController()
@@ -220,7 +221,7 @@ function ShipQueue() {
         .catch((e) => merge(failedRates(part, e instanceof Error ? e.message : 'The rates could not be read.')))
     }
     return () => controller.abort()
-  }, [heldAnswerAt])
+  }, [heldAnswerAt, carrierRead])
   const rateMap = rates && rates.at === heldAnswerAt ? rates.map : null
 
   // ── Search (debounced into the address) ──
@@ -244,6 +245,8 @@ function ShipQueue() {
     create: () => {}, release: () => {}, wake: () => {}, orderHref: () => OUTBOUND_ROOT, busy, heldReason: null, tab: state.tab, carrierConnected: null, rates: null,
   })
   const columnDefs = useMemo(() => shipQueueColumns(verbsRef), [])
+  const narrow = useNarrow()
+  const persistKeys = useMemo(() => queuePersistKeys(narrow), [narrow])
   // True only while the grid hands itself over: that is when useGridState restores the last-used view.
   const restoringRef = useRef(false)
   const gridState = useGridState<ViewState>({
@@ -259,17 +262,18 @@ function ShipQueue() {
       const picked = restoringRef.current ? rememberedViewUnderAddress(view, queryRef.current) : view
       setState((q) => parseShipQueueParams(serializeShipQueueParams({ ...q, ...picked, page: 1 })))
     },
-    persistKeys: PERSIST_KEYS,
+    // A phone never remembers the column visibility (its hide would stay on the desktop).
+    persistKeys: persistKeys as GridStateKey[],
   })
   const bindState = useRef(gridState.bind)
   bindState.current = gridState.bind
-  const narrow = useNarrow()
   const narrowRef = useRef(narrow)
   narrowRef.current = narrow
   const wasNarrow = useRef(false)
   const fitPhone = useCallback((api: GridApi<QueueOrder>) => {
-    if (narrowRef.current) api.setColumnsVisible(PHONE_HIDDEN, false)
-    else if (wasNarrow.current) api.setColumnsVisible(PHONE_HIDDEN, true)
+    const hidden = (api.getColumns() ?? []).filter((c) => !c.isVisible()).map((c) => c.getColId())
+    if (narrowRef.current) api.setColumnsVisible([...PHONE_HIDDEN], false)
+    else if (wasNarrow.current || phoneHideLeftover(hidden, false)) api.setColumnsVisible([...PHONE_HIDDEN], true)
     wasNarrow.current = narrowRef.current
   }, [])
   const onGridReady = useCallback((e: GridReadyEvent<QueueOrder>) => {
@@ -630,14 +634,14 @@ function ShipQueue() {
         <div className={s.above}>
           {banner === 'no-carrier' && (
             <Banner tone="info" title="No carrier is connected yet">
-              Shipments can be created, but labels need a carrier. Set up <Link href="/fulfillment/carriers">Carriers</Link>,{' '}
-              <Link href="/fulfillment/outbound/rules">Shipping rules</Link> and <Link href="/fulfillment/routing-rules">Warehouse routing</Link>.
+              Shipments can be created, but labels need a carrier. Set up <InlineLink href="/fulfillment/carriers">Carriers</InlineLink>,{' '}
+              <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/routing-rules">Warehouse routing</InlineLink>.
             </Banner>
           )}
           {banner === 'no-sendcloud-amazon-ok' && (
             <Banner tone="info" title="Sendcloud is not connected">
-              Amazon orders can still buy labels with Amazon Buy Shipping. For other orders, set up <Link href="/fulfillment/carriers">Carriers</Link>,{' '}
-              <Link href="/fulfillment/outbound/rules">Shipping rules</Link> and <Link href="/fulfillment/routing-rules">Warehouse routing</Link>.
+              Amazon orders can still buy labels with Amazon Buy Shipping. For other orders, set up <InlineLink href="/fulfillment/carriers">Carriers</InlineLink>,{' '}
+              <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/routing-rules">Warehouse routing</InlineLink>.
             </Banner>
           )}
           {current?.error && answer && (
@@ -703,6 +707,7 @@ function ShipQueue() {
             <NexusGrid<QueueOrder>
               domLayout="autoHeight"
               rows="media"
+              density="compact"
               rowData={rows}
               getRowId={ROW_ID}
               columnDefs={columnDefs}
@@ -768,7 +773,12 @@ function CreatedBanner({ created, heldReason, openOrderHref, onBuy, onDismiss }:
         </>
       )}
     >
-      {v.carriersLink ? <>{v.desc} <Link href="/fulfillment/carriers">Carriers</Link>.</> : v.desc}
+      {v.carriersLink ? <>{v.desc} <InlineLink href="/fulfillment/carriers">Carriers</InlineLink>.</> : v.desc}
     </Banner>
   )
+}
+
+/** A link inside a banner's sentence: the DS link button, inline, so it reads as a link (Link alone draws plain text). */
+function InlineLink({ href, children }: { href: string; children: ReactNode }) {
+  return <Button variant="link" size="xs" inline asChild><Link href={href}>{children}</Link></Button>
 }

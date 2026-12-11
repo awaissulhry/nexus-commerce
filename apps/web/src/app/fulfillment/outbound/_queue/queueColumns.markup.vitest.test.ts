@@ -38,12 +38,32 @@ const verbs = (over: Partial<Verbs> = {}): { current: Verbs } => ({
 
 function cell(colId: string, data: Row, v = verbs()): string {
   const col = shipQueueColumns(v).find((c) => c.colId === colId)!
-  const params = { data, ...(col.cellRendererParams as object | undefined) }
+  // As AG Grid draws it: the row's params only (AG copies a colDef's plain objects, so nothing may ride there).
+  const params = { data }
   return renderToStaticMarkup(createElement(col.cellRenderer as ComponentType<typeof params>, params))
 }
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 
 describe('ship queue cells', () => {
+  it('no colDef carries page state: AG Grid deep-copies cellRendererParams, which would freeze the ref', () => {
+    for (const col of shipQueueColumns(verbs())) expect(col.cellRendererParams, col.colId).toBeUndefined()
+  })
+
+  it('a cell reads the LIVE ref: a change after the columns are built shows on the next draw', () => {
+    const v = verbs()
+    const cols = shipQueueColumns(v)
+    const held = row({ hold: { shipmentId: 's1', heldAt: null, reason: null } })
+    const draw = (colId: string, data: Row) => {
+      const col = cols.find((c) => c.colId === colId)!
+      return renderToStaticMarkup(createElement(col.cellRenderer as ComponentType<{ data: Row }>, { data }))
+    }
+    expect(text(draw('rate', held))).toBe('Reading…')
+    v.current = { ...v.current, rates: new Map<string, BulkRate>([['s1', { id: 's1', priceEur: 6.2, carrier: 'GLS', serviceName: 'GLS Business', serviceCode: '101', source: 'SENDCLOUD' }]]) }
+    expect(text(draw('rate', held))).toBe('€6.20 · GLS Business Sendcloud')
+    v.current = { ...v.current, carrierConnected: false }
+    expect(text(draw('rate', { ...held, channel: 'EBAY' }))).toContain('Needs a carrier')
+  })
+
   it('columns in board order', () => {
     expect(shipQueueColumns(verbs()).map((c) => c.headerName)).toEqual(['Order', 'Customer', 'Ship to', 'Items', 'Stock', 'Value', 'Ship by', 'Carrier · rate', 'Action'])
   })
