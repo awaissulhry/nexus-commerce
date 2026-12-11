@@ -14,6 +14,7 @@
  * switch and Delete repeat safely and carry no key; the Test (POST …/preview) is a read.
  */
 import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command-key'
+import { statusTone } from '../../_ui/statusTone'
 
 export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
 
@@ -302,14 +303,19 @@ export function testBody(t: TestInput) {
   return { channel: t.channel || null, marketplace: code(t.marketplace), shippingCountry: code(t.country) }
 }
 
-const METHOD: Record<string, { word: string; tone: Tone }> = {
-  RULE_MATCH: { word: 'Rule match', tone: 'info' },
-  SCORED: { word: 'Scored', tone: 'neutral' },
-  SHARED_STOCK: { word: 'Shared stock', tone: 'neutral' },
-  DEFAULT_WAREHOUSE: { word: 'Fallback', tone: 'warning' },
-  FALLBACK_OVERRIDE: { word: 'Fallback', tone: 'warning' },
-  NONE: { word: 'No warehouse', tone: 'danger' },
+/** A routing method's word with its one tone (R4, `_ui/statusTone.ts`); the log and the order detail use the same words. */
+export function tonedMethods(words: Readonly<Record<string, string>>): Record<string, { word: string; tone: Tone }> {
+  return Object.fromEntries(Object.entries(words).map(([k, word]) => [k, { word, tone: statusTone(word) }]))
 }
+
+const METHOD: Record<string, { word: string; tone: Tone }> = tonedMethods({
+  RULE_MATCH: 'Rule match',
+  SCORED: 'Scored',
+  SHARED_STOCK: 'Shared stock',
+  DEFAULT_WAREHOUSE: 'Fallback',
+  FALLBACK_OVERRIDE: 'Fallback',
+  NONE: 'No warehouse',
+})
 
 export const methodOf = (source: string) => METHOD[source] ?? { word: source, tone: 'neutral' as Tone }
 

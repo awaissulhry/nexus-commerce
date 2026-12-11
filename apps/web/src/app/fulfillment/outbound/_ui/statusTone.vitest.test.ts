@@ -51,4 +51,11 @@ describe('statusTone (R4: one word, one tone)', () => {
   it('tonedWords: a page’s words with each word’s tone', () => {
     expect(tonedWords({ FAILED: 'Failed', SUCCESS: 'Sent' })).toEqual({ FAILED: { label: 'Failed', tone: 'danger' }, SUCCESS: { label: 'Sent', tone: 'success' } })
   })
+
+  it('routing methods (O32bRoutingLog) and the O33 order words have one tone', () => {
+    expect(['Rule match', 'Scored', 'Shared stock', 'Fallback', 'No warehouse', 'Held stock', 'Chosen by hand', 'Default warehouse'].map(statusTone))
+      .toEqual(['info', 'neutral', 'neutral', 'warning', 'danger', 'neutral', 'neutral', 'neutral'])
+    expect(['Shipped, tracking failed', 'Amazon MCF sends it', 'Shipped by Amazon', 'Shipped by Amazon (MCF)'].map(statusTone))
+      .toEqual(['danger', 'info', 'success', 'success'])
+  })
 })

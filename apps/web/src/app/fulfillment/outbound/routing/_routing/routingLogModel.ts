@@ -12,7 +12,7 @@
  */
 import { comingLater } from '../../_lib/heldWords'
 import { whenWords } from '../../_lib/whenWords'
-import { channelWord, type RoutingRule, type Tone, type Warehouse } from './routingModel'
+import { channelWord, tonedMethods, type RoutingRule, type Tone, type Warehouse } from './routingModel'
 
 export type RoutingTab = 'rules' | 'log'
 
@@ -60,16 +60,16 @@ export const LOG_KEY_HINTS: readonly { keyLabel: string; label: string }[] = [
 ]
 
 /** How a decision was made: its word and tone (the API's `method`, routingDecisionMethod). */
-const METHODS: Record<string, { word: string; tone: Tone }> = {
-  rule: { word: 'Rule match', tone: 'info' },
-  scored: { word: 'Scored', tone: 'neutral' },
-  'shared-stock': { word: 'Shared stock', tone: 'neutral' },
-  fallback: { word: 'Fallback', tone: 'warning' },
-  none: { word: 'No warehouse', tone: 'danger' },
-  hold: { word: 'Held stock', tone: 'neutral' },
-  explicit: { word: 'Chosen by hand', tone: 'neutral' },
-  default: { word: 'Default warehouse', tone: 'neutral' },
-}
+const METHODS: Record<string, { word: string; tone: Tone }> = tonedMethods({
+  rule: 'Rule match',
+  scored: 'Scored',
+  'shared-stock': 'Shared stock',
+  fallback: 'Fallback',
+  none: 'No warehouse',
+  hold: 'Held stock',
+  explicit: 'Chosen by hand',
+  default: 'Default warehouse',
+})
 
 /** The board's five tiles, in order. */
 export const TILE_METHODS = ['rule', 'scored', 'shared-stock', 'fallback', 'none'] as const

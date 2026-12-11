@@ -19,6 +19,7 @@ import { moneyWords } from '../../../fulfillment/outbound/_lib/money'
 import { clockWords, dayWords, whenInSentence, whenWords } from '../../../fulfillment/outbound/_lib/whenWords'
 import { awaitingPayment, orderTotalString } from '../../_lib/money'
 import { needsLabel, orderState, shipByTag, type OutboundOrder, type Tone } from '../../../fulfillment/outbound/_order/orderModalModel'
+import { statusTone } from '../../../fulfillment/outbound/_ui/statusTone'
 import { itemsCard, stockFacts, type OverviewOrder } from '../../../fulfillment/outbound/_order/overviewModel'
 import { NO_COST, parcelList, sizeWords, SOURCE_WORD, STATUS, weightWords, type ParcelShipment } from '../../../fulfillment/outbound/_order/parcelsModel'
 
@@ -276,10 +277,10 @@ export type RoutingNames =
   | { state: 'failed' }
   | { state: 'read'; rules: ReadonlyMap<string, string>; warehouses: ReadonlyMap<string, { code: string; name: string }> }
 
-const METHOD: Record<string, [Tone, string]> = {
-  rule: ['info', 'Rule match'], scored: ['success', 'Scored'], default: ['neutral', 'Default warehouse'],
-  fallback: ['warning', 'Fallback'], explicit: ['neutral', 'Chosen by a person'], hold: ['warning', 'Hold warehouse'],
-  'shared-stock': ['info', 'Shared stock'], none: ['warning', 'No warehouse'],
+/** The routing log's words for each method (O32bRoutingLog), each with its one tone (R4, `_ui/statusTone.ts`). */
+const METHOD_WORDS: Record<string, string> = {
+  rule: 'Rule match', scored: 'Scored', default: 'Default warehouse', fallback: 'Fallback', explicit: 'Chosen by hand',
+  hold: 'Held stock', 'shared-stock': 'Shared stock', none: 'No warehouse',
 }
 export const ROUTING_EMPTY = 'No decision saved. Routing saves one when a shipment is made for this order.'
 export const ROUTING_LINK = outboundRouteHref('routing')
@@ -295,7 +296,8 @@ export function routingView(o: DetailOrder, names: RoutingNames) {
     if (w) return w.name && w.name !== w.code ? `${w.code} · ${w.name}` : w.code
     return names.state === 'reading' ? 'Reading the name…' : names.state === 'failed' ? 'Name not read' : 'A warehouse no longer in Nexus'
   }
-  const [tone, word] = METHOD[d.method] ?? ['neutral', d.method]
+  const word = METHOD_WORDS[d.method] ?? d.method
+  const tone: Tone = statusTone(word)
   const rule = !d.ruleId ? '— (no rule)'
     : names.state === 'read' ? names.rules.get(d.ruleId) ?? 'A rule since deleted'
       : names.state === 'reading' ? 'Reading the name…' : 'Name not read'

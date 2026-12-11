@@ -7,6 +7,7 @@ import { commandConflict, keepsKey } from '@/lib/command-key'
 import { daysWords, type PickupWarehouse } from './pickupForm'
 import { centsWords } from '../../_lib/money'
 import { dayWords, whenWords } from '../../_lib/whenWords'
+import { statusTone } from '../../_ui/statusTone'
 import { ordersFromWords, type TagTone } from './carrierWindowModel'
 
 // ── Pickups ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -58,12 +59,14 @@ function timeWords(p: Pick<Pickup, 'windowStart' | 'windowEnd'>): string {
   return 'Carrier\'s window'
 }
 
+/** A pickup's status word; its tone is the word's (R4, `_ui/statusTone.ts`). */
 function statusOf(p: Pickup): { label: string; tone: TagTone } {
-  if (p.status === 'CANCELLATION_REQUESTED') return { label: 'Cancelling', tone: 'warning' }
-  if (p.status === 'CANCELLED') return { label: 'Cancelled', tone: 'neutral' }
-  if (p.status !== 'ACTIVE') return { label: p.status, tone: 'neutral' }
-  if (p.isRecurring) return { label: 'Active', tone: 'success' }
-  return p.externalRef ? { label: 'Booked', tone: 'info' } : { label: 'Not booked', tone: 'warning' }
+  const label = p.status === 'CANCELLATION_REQUESTED' ? 'Cancelling'
+    : p.status === 'CANCELLED' ? 'Cancelled'
+      : p.status !== 'ACTIVE' ? p.status
+        : p.isRecurring ? 'Active'
+          : p.externalRef ? 'Booked' : 'Not booked'
+  return { label, tone: statusTone(label) }
 }
 
 export function pickupRows(pickups: readonly Pickup[], warehouses: readonly PickupWarehouse[], now: number): PickupRow[] {

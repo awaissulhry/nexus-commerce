@@ -7,7 +7,7 @@
  *   statusDot(word)    true for the words a status Pill draws with its dot (board O25: Ready to ship, Shipped, …)
  *
  * The table is the boards' (O02 urgency, O07 order state, O08 parcels, O12 batches, O18 shipments, O23 tracking,
- * O25 FBA, O27 MCF, O28 removals, O33 orders) with the ruling where they disagreed: Processing = info (O27; O33 had
+ * O25 FBA, O27 MCF, O28 removals, O32b routing methods, O33 orders) with the ruling where they disagreed: Processing = info (O27; O33 had
  * warning), Shipped = success, Label printed = info (O18), Picked = success (O12's picked batch; lead ruling 12-11:
  * the page's own board wins; O08 drew it neutral), Returned = danger (O18; the order list had neutral).
  */
@@ -18,22 +18,25 @@ export const STATUS_TONES: Readonly<Record<StatusTone, readonly string[]>> = {
   neutral: [
     'Draft', 'To pick', 'Ready to pick', 'Not packed', 'Cancelled', 'Cancelling', 'Closed', 'Pending', 'Awaiting payment',
     'Refunded', 'No shipment yet', 'Not sent yet', 'This week', 'Later', 'No ship-by date', 'Coming later',
+    // How routing chose a warehouse (O32bRoutingLog): one tone on the routing page, its log and the order detail.
+    'Scored', 'Shared stock', 'Default warehouse', 'Held stock', 'Chosen by hand',
   ],
   info: [
     'Packed', 'Label printed', 'Processing', 'Planning', 'Open', 'In progress', 'Sending', 'Sending to Amazon',
     'Pending at Amazon', 'Upload pending', 'Ready to hand over', 'Due tomorrow', 'Queued', 'Creating at Amazon', 'Packing',
     'Sending boxes', 'Getting placement', 'Getting carriers', 'Confirming', 'Getting labels', 'Amazon MCF sends it',
+    'Rule match', 'Booked',
   ],
   success: [
     'Picked', 'Shipped', 'In transit', 'Delivered', 'Complete', 'Completed', 'Partly complete', 'At Amazon', 'Ready', 'Label bought',
-    'Tracking saved', 'Live', 'Sent', 'Shipped by Amazon', 'Shipped by Amazon (MCF)',
+    'Tracking saved', 'Live', 'Sent', 'Shipped by Amazon', 'Shipped by Amazon (MCF)', 'Active',
   ],
   warning: [
     'On hold', 'Held', 'Partially shipped', 'Ready to ship', 'New', 'Received', 'Waiting', 'Not sent', 'Picking',
     'Due today', 'Short', 'Not linked', 'Label to buy', 'Tracking to enter', 'Off', 'Needs a carrier', 'Action needed',
-    'Pick where it goes',
+    'Pick where it goes', 'Fallback', 'Not booked',
   ],
-  danger: ['Failed', 'Stopped', 'Returned', 'Unfulfillable', 'Invalid', 'Overdue', 'Rejected by Amazon', 'Shipped, tracking failed'],
+  danger: ['Failed', 'Stopped', 'Returned', 'Unfulfillable', 'Invalid', 'Overdue', 'Rejected by Amazon', 'Shipped, tracking failed', 'No warehouse'],
 }
 
 const key = (word: string) => word.trim().replace(/\s+/g, ' ').toLowerCase()

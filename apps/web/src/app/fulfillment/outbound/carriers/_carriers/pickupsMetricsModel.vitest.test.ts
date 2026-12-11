@@ -49,7 +49,7 @@ describe('the pickups', () => {
     // Open first.
     expect(rows.map((r) => r.id)).toEqual(['err', 'asking', 'bare', 'lost', 'gone'])
     expect(rows[0]).toMatchObject({ status: { label: 'Booked' }, last: 'Sendcloud refused the cancel: too late.', lastFailed: true, open: true })
-    expect(rows[1]).toMatchObject({ status: { label: 'Cancelling', tone: 'warning' }, last: 'Sendcloud Support is cancelling it with the carrier', open: true })
+    expect(rows[1]).toMatchObject({ status: { label: 'Cancelling', tone: 'neutral' }, last: 'Sendcloud Support is cancelling it with the carrier', open: true })
     expect(rows[2]).toMatchObject({ warehouse: 'Sendcloud default', status: { label: 'Not booked' }, time: 'Carrier\'s window', ref: '—' })
     expect(rows[3]).toMatchObject({ warehouse: 'A warehouse that no longer exists', time: 'From 09:00' })
     expect(rows[4]).toMatchObject({ status: { label: 'Cancelled', tone: 'neutral' }, open: false })

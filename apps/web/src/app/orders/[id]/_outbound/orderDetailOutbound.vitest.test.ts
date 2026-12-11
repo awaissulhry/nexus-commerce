@@ -129,6 +129,10 @@ describe('routing decision', () => {
   it('scored: each warehouse by its code; a deleted rule or warehouse is said in words; reading / failed say so', () => {
     const scored = { ...decision, method: 'scored', ruleId: null, warehouseId: 'w2', scoreSummary: { w1: { total: 0.4 }, w2: { total: 0.82 } } }
     expect(routingView(order({ routingDecisions: [scored] }), read)!.scores).toBe('IT-MAIN 0.4 · DE-1 0.82')
+    // R4: the routing log's words and tones (Scored was success here, neutral on the log).
+    expect(routingView(order({ routingDecisions: [scored] }), read)!.tag).toEqual({ tone: 'neutral', word: 'Scored' })
+    expect(routingView(order({ routingDecisions: [{ ...decision, method: 'hold' }] }), read)!.tag).toEqual({ tone: 'neutral', word: 'Held stock' })
+    expect(routingView(order({ routingDecisions: [{ ...decision, method: 'explicit' }] }), read)!.tag).toEqual({ tone: 'neutral', word: 'Chosen by hand' })
     expect(routingView(order({ routingDecisions: [{ ...decision, ruleId: 'gone', warehouseId: 'w9' }] }), read)).toMatchObject({ rule: 'A rule since deleted', warehouse: 'A warehouse no longer in Nexus', ruleLinked: false })
     expect(routingView(order({ routingDecisions: [{ ...decision, warehouseId: 'w9' }] }), { state: 'reading' })).toMatchObject({ rule: 'Reading the name…', warehouse: 'Reading the name…' })
     expect(routingView(order({ routingDecisions: [{ ...decision, warehouseId: 'w9' }] }), { state: 'failed' })).toMatchObject({ rule: 'Name not read', warehouse: 'Name not read' })

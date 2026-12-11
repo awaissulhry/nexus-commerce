@@ -18,7 +18,7 @@ import { comingLater, needsPermission } from '../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { statusWords } from '../_lib/shipmentAnswer'
 import { moneyWords } from '../_lib/money'
-import { whenInSentence } from '../_lib/whenWords'
+import { clockWords, whenInSentence } from '../_lib/whenWords'
 import type { FulfilmentInput } from '../_lib/outboundWords'
 import { viaWords, type RateRead } from './packHomeModel'
 
@@ -138,13 +138,9 @@ export function scanNotice(outcome: ScanOutcome | null, ref: string): Notice | n
   return { tone: 'success', title: `Counted ${outcome.item.sku}`, detail: [`${outcome.scanned} of ${outcome.quantity}`, what].filter(Boolean).join(' · ') }
 }
 
-/** "14:02" in the browser's own clock: the Scan log's own stamp (board O15 draws it bare, one session, one screen). */
-export function clockWords(at: Date): string {
-  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
-}
-
 /** One Scan log line: "14:02 AIREON-PNT-GRY-32 1/1", "14:03 MOSS-BOOT-BRN-43 — not in this parcel". */
 export function logLine(outcome: ScanOutcome, at: Date): string | null {
+  // "14:02": the Scan log's own stamp (board O15 draws it bare: one session, one screen); R5's one helper.
   const t = clockWords(at)
   if (outcome.kind === 'empty') return null
   if (outcome.kind === 'notHere') return `${t} ${outcome.code} — not in this parcel`
