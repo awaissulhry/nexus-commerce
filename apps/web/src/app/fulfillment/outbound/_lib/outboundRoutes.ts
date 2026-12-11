@@ -97,7 +97,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'endOfDay', label: 'End of day', path: `${R}/end-of-day`, group: 'work', icon: Clock, frame: 'page',
-    permission: 'outbound.manage', live: false,
+    permission: 'outbound.manage', live: true,
     palette: { label: 'Go to End of day (pickup, manifest)', keywords: 'end of day pickup manifest closing ritiro fine giornata' },
   },
   {

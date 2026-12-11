@@ -28,7 +28,7 @@ describe('outbound navigation — the panel', () => {
       ['work', 'Outbound', true], ['amazon', 'Amazon ships', false], ['insights', 'Insights', true], ['settings', 'Settings', false],
     ])
     expect(groups.map(g => g.items.map(i => i.label))).toEqual([
-      ['Ship queue', 'Pick lists', 'Pack', 'Shipments', 'Tracking to channels'], ['FBA shipments', 'FBA automation', 'FNSKU labels', 'MCF orders', 'Removals'], ['Analytics'], ['Shipping rules', 'Carriers', 'Warehouse routing'],
+      ['Ship queue', 'Pick lists', 'Pack', 'Shipments', 'End of day', 'Tracking to channels'], ['FBA shipments', 'FBA automation', 'FNSKU labels', 'MCF orders', 'Removals'], ['Analytics'], ['Shipping rules', 'Carriers', 'Warehouse routing'],
     ])
     expect(groups.flatMap(g => g.items).every(i => i.icon != null)).toBe(true)
   })
@@ -36,7 +36,7 @@ describe('outbound navigation — the panel', () => {
   it('keeps the business in native links', () => {
     const r = rows(`${W}${O}/analytics`)
     expect(r.map(i => i.href)).toEqual([
-      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/pack`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/fba/automation`, `${W}${O}/fba/labels`, `${W}${O}/mcf`, `${W}${O}/removals`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`, `${W}${O}/routing`,
+      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/pack`, `${W}${O}/shipments`, `${W}${O}/end-of-day`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/fba/automation`, `${W}${O}/fba/labels`, `${W}${O}/mcf`, `${W}${O}/removals`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`, `${W}${O}/routing`,
     ])
   })
 
@@ -79,7 +79,7 @@ describe('outbound navigation — the panel', () => {
     expect(rows(`${W}${O}`, inventoryOnly).map(i => i.label)).toEqual(['Pick lists', 'MCF orders', 'Shipping rules'])
 
     const outboundOnly = (p: string) => p === 'pages.fulfillment' || p === 'outbound.manage'
-    expect(rows(`${W}${O}`, outboundOnly).map(i => i.label)).toEqual(['Ship queue', 'Pack', 'Shipments', 'Tracking to channels', 'Analytics'])
+    expect(rows(`${W}${O}`, outboundOnly).map(i => i.label)).toEqual(['Ship queue', 'Pack', 'Shipments', 'End of day', 'Tracking to channels', 'Analytics'])
   })
 
   it("shows a row's count only above 0, in the row's tone", () => {
@@ -102,6 +102,7 @@ describe('outbound navigation — the panel', () => {
       'Pick lists': 'inventory.view',
       Pack: 'outbound.manage',
       Shipments: 'outbound.manage',
+      'End of day': 'outbound.manage',
       'Tracking to channels': 'outbound.manage',
       'FBA shipments': 'inbound.manage',
       'FBA automation': 'inbound.manage',

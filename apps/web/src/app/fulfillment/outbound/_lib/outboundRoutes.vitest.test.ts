@@ -68,8 +68,10 @@ describe('outbound routes — which row an address belongs to', () => {
     expect(row(`${O}/pack/s1`)).toBe('pack')
     expect(row(`${O}/pack`)).toBe('pack')
   })
-  it('a page of a row that is not live yet belongs to no row', () => {
-    expect(row(`${O}/end-of-day`)).toBeUndefined()
+  it('End of day is its own row, a page in the work group', () => {
+    expect(row(`${O}/end-of-day`)).toBe('endOfDay')
+    expect(trail(`${O}/end-of-day`)).toEqual(['Fulfillment', 'Outbound', 'End of day*'])
+    expect(outboundTitle(`${O}/end-of-day?order=o1`)).toBe('End of day')
   })
   it('FNSKU labels is its own row, under FBA shipments in the crumbs', () => {
     expect(row(`${O}/fba/labels?plan=pl1`)).toBe('fnskuLabels')
@@ -124,7 +126,7 @@ describe('outbound routes — titles and Cmd+K', () => {
     expect(commands.map(c => c.href)).toEqual(live.map(r => r.path))
     expect(commands.find(c => c.href === O)?.chord).toBe('g f')
     expect(commands.find(c => c.href === `${O}/pick-list`)?.chord).toBe('g k')
-    expect(commands.some(c => c.href.endsWith('/end-of-day'))).toBe(false)
+    expect(commands.some(c => c.href.endsWith('/end-of-day'))).toBe(true)
     expect(commands.some(c => c.href.endsWith('/routing'))).toBe(true)
     expect(commands.some(c => c.href.endsWith('/carriers'))).toBe(true)
     expect(new Set(commands.map(c => c.id)).size).toBe(commands.length)

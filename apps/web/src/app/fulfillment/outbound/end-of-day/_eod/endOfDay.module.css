@@ -1,0 +1,131 @@
+/*
+ * Outbound › End of day — layout only (the parts are the design system's). Board O34EndOfDay: the tiles, then step 1's
+ * card across the page, then steps 2 and 3 side by side (each at least 380 px; one column below that), 16 px apart.
+ * Board O34EndOfDayPhone: the same, stacked.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: var(--nds-space-16);
+  align-items: stretch;
+}
+
+/* Step 1's toolbar, grid and pager sit in the step's card: the card draws the frame, not a second one inside it. */
+.inCard:global(.nds-gridcard) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* Phone: the card list's bar and cards 12 px in from the step's card. */
+.phoneList {
+  padding: var(--nds-space-12);
+}
+
+/* "① Ship what is printed": the step's number in a round primary wash. */
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.stepN {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-wash-primary);
+  color: var(--nds-primary);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.pickups {
+  display: flex;
+  font-size: var(--nds-font-size-base);
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pickup {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-10) 0;
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+.pickup:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.pickupMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.pickupTitle {
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-strong);
+}
+
+.pickupSide {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.muted {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.danger {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-danger-text);
+}
+
+.p {
+  margin: 0 0 var(--nds-space-8);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+/* The done state and the empty state sit in the card body with the card's own padding. */
+.state {
+  padding: var(--nds-space-16);
+}
