@@ -29,6 +29,25 @@ async function open(page: Page, id = ORDER) {
   await expect(page.getByRole('status').filter({ hasText: 'Reading the order…' })).toHaveCount(0)
 }
 
+/**
+ * Every write that would reach a marketplace, SDI or a buyer, stubbed for the whole file (a test may route one again to
+ * read what was sent): Issue invoice, Send to SDI, Request a review, Contact buyer drafts, and any other channel write.
+ */
+const EXTERNAL = /\/api\/orders\/(bulk-issue-invoices|[^/]+\/(fattura-pa\/dispatch|request-review|buyer-messages\/[^/]+|ship|cancel|refund|sync[^/]*))$/
+async function stubExternal(page: Page) {
+  await page.route(EXTERNAL, (route) => route.request().method() === 'GET' ? route.fallback()
+    : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stubbed: true }) }))
+}
+
+/** Shows the seed order with some facts changed (issued invoice, delivered): the read is real, only the shape is bent. */
+async function bendOrder(page: Page, patch: Record<string, unknown>) {
+  await page.route(new RegExp(`/api/orders/${ORDER}$`), async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const res = await route.fetch()
+    return route.fulfill({ response: res, json: { ...(await res.json()), ...patch } })
+  })
+}
+
 async function moreMenu(page: Page) {
   await page.getByRole('button', { name: 'More actions for this order' }).click()
   return page.getByRole('menu')
@@ -39,6 +58,7 @@ test.describe.serial('Orders · order detail @outbound', () => {
     if (!existsSync(STACK)) throw new Error(`${STACK} is missing: the spec reseeds through stack.sh`)
     execFileSync('zsh', [STACK, 'reseed'], { stdio: 'pipe', timeout: 180_000 })
   })
+  test.beforeEach(async ({ page }) => { await stubExternal(page) })
   test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
 
   test('O35: the board cards; parcels read-only; no removed parts; held controls say why', async ({ page }) => {
@@ -111,12 +131,88 @@ test.describe.serial('Orders · order detail @outbound', () => {
     expect(sent!.body).toEqual({ template: 'shipping-update', message: 'Il secondo pacco parte oggi con GLS.' })
   })
 
-  test('Issue invoice (stubbed) answers in words', async ({ page }) => {
-    await page.route(/\/api\/orders\/bulk-issue-invoices$/, (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, scanned: 1, newlyIssued: 1, alreadyIssued: 0, failed: 0, errors: [] }) }))
+  test('Issue invoice… asks first (Not now sends nothing), then issues (stubbed); Open link always there', async ({ page }) => {
+    let issues = 0
+    await page.route(/\/api\/orders\/bulk-issue-invoices$/, (route) => {
+      issues += 1
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, scanned: 1, newlyIssued: 1, alreadyIssued: 0, failed: 0, errors: [] }) })
+    })
     await open(page)
-    await card(page, 'Invoice · Fiscal Italia').getByRole('button', { name: 'Issue invoice' }).click()
+    const inv = card(page, 'Invoice · Fiscal Italia')
+    await expect(inv.getByRole('link', { name: /Open (draft )?invoice/ })).toHaveAttribute('href', new RegExp(`/api/orders/${ORDER}/invoice\\.html$`))
+    await inv.getByRole('button', { name: 'Issue invoice…' }).click()
+    let ask = page.getByRole('dialog', { name: 'Issue the invoice?' })
+    await expect(ask).toContainText('This takes the next invoice number. It cannot be undone.')
+    await ask.getByRole('button', { name: 'Not now' }).click()
+    await expect(ask).toBeHidden()
+    expect(issues).toBe(0)
+    await inv.getByRole('button', { name: 'Issue invoice…' }).click()
+    ask = page.getByRole('dialog', { name: 'Issue the invoice?' })
+    await ask.getByRole('button', { name: 'Issue invoice' }).click()
     await expect(page.getByText('Invoice issued', { exact: true })).toBeVisible()
+    expect(issues).toBe(1)
+  })
+
+  test('Send to SDI (stubbed) on an issued B2B invoice answers in words', async ({ page }) => {
+    let sent = 0
+    await page.route(new RegExp(`/api/orders/${ORDER}/fattura-pa/dispatch$`), (route) => {
+      sent += 1
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'PENDING', message: 'Queued for the SDI run.' }) })
+    })
+    await bendOrder(page, { fiscalKind: 'B2B', fiscalInvoice: { invoiceNumber: 'FT-TEST-1', issuedAt: '2026-12-09T09:00:00Z', sdiStatus: null } })
+    await open(page)
+    const inv = card(page, 'Invoice · Fiscal Italia')
+    await expect(inv.getByRole('link', { name: 'Open invoice' })).toBeVisible()
+    await inv.getByRole('button', { name: 'Send to SDI' }).click()
+    await expect(page.getByText('Queued, not sent to SDI', { exact: true })).toBeVisible()
+    expect(sent).toBe(1)
+  })
+
+  test('Request a review on a delivered order (stubbed) sends one keyed request', async ({ page }) => {
+    let key: string | undefined
+    await page.route(new RegExp(`/api/orders/${ORDER}/request-review$`), (route) => {
+      key = route.request().headers()['idempotency-key']
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ outcome: 'sent', words: 'Amazon asked the buyer.' }) })
+    })
+    await bendOrder(page, { deliveredAt: '2026-12-05T10:00:00Z', reviewRequests: [] })
+    await open(page)
+    const menu = await moreMenu(page)
+    await menu.getByRole('menuitem', { name: 'Request a review' }).click()
+    await expect(page.getByText('Review request sent', { exact: true })).toBeVisible()
+    expect(key).toBeTruthy()
+  })
+
+  test('VAT per line: picking 10% saves it (real) and the line shows the new VAT', async ({ page }) => {
+    await open(page)
+    const items = card(page, 'Items')
+    const vat = items.getByRole('combobox', { name: /Italian VAT rate of/ }).first()
+    const saved = page.waitForResponse((r) => /\/items\/[^/]+\/vat$/.test(r.url()) && r.request().method() === 'PATCH')
+    await vat.selectOption('10')
+    expect((await saved).ok()).toBe(true)
+    await expect(page.getByText('VAT set to 10%', { exact: true })).toBeVisible()
+    await expect(vat).toHaveValue('10')
+    await vat.selectOption('')
+    await expect(page.getByText('VAT set to the default 22%', { exact: true })).toBeVisible()
+  })
+
+  test('Seller notes: Pin then Unpin, then Delete the typed note (real)', async ({ page }) => {
+    await open(page)
+    const notes = card(page, 'Seller notes')
+    const box = notes.getByLabel('Note for the team')
+    await box.click()
+    await box.pressSequentially('Delete me: spec note.')
+    await notes.getByRole('button', { name: 'Save note' }).click()
+    await expect(notes).toContainText('Delete me: spec note.')
+    await expect(notes.getByRole('button', { name: 'Save note' })).toHaveAttribute('aria-disabled', 'true')
+    await notes.getByRole('button', { name: 'Pin' }).first().click()
+    await expect(notes.getByText('Pinned', { exact: true })).toBeVisible()
+    await notes.getByRole('button', { name: 'Unpin' }).first().click()
+    await expect(notes.getByText('Pinned', { exact: true })).toHaveCount(0)
+    const deleted = page.waitForResponse((r) => /\/notes\/[^/]+$/.test(r.url()) && r.request().method() === 'DELETE')
+    // Newest first: the note just saved is the first row.
+    await notes.getByRole('button', { name: 'Delete' }).first().click()
+    expect((await deleted).ok()).toBe(true)
+    await expect(notes).not.toContainText('Delete me: spec note.')
   })
 
   test('Move to Trash… asks; Keep it writes nothing; Move to Trash then Restore from Trash (real)', async ({ page }) => {
@@ -151,7 +247,7 @@ test.describe.serial('Orders · order detail @outbound', () => {
       await expect(page.getByRole('heading', { name: 'Tags', exact: true })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       const more = page.getByRole('button', { name: 'More actions for this order' })
-      const invoice = page.locator('.nds-pagehdr-actions').getByRole('button', { name: /Invoice/ }).or(page.locator('.nds-pagehdr-actions').getByRole('link', { name: /Invoice/ }))
+      const invoice = page.locator('.nds-pagehdr-actions').getByRole('link', { name: /invoice|pro forma/i })
       for (const target of [more, invoice.first()]) {
         const box = (await target.boundingBox())!
         expect(box.height).toBeGreaterThanOrEqual(44)

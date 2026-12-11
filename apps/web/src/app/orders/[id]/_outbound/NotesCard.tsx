@@ -26,15 +26,19 @@ export function NotesCard({ orderId, onAnswer }: { orderId: string; onAnswer: (f
   const last = useRef<NoteIntent | null>(null)
   const url = `${getBackendUrl()}/api/orders/${encodeURIComponent(orderId)}/notes`
 
+  const seq = useRef(0)
+  /** Reads the notes; the latest read wins (an older answer arriving late is dropped). */
   const load = useCallback(async (): Promise<OrderNoteRow[] | null> => {
+    const mine = ++seq.current
     try {
       const res = await fetch(url, { cache: 'no-store' })
       const body = await res.json().catch(() => null)
+      if (mine !== seq.current) return null
       if (!res.ok || !Array.isArray(body?.notes)) { setRead({ state: 'failed' }); return null }
       setRead({ state: 'read', notes: body.notes })
       return body.notes as OrderNoteRow[]
     } catch {
-      setRead({ state: 'failed' })
+      if (mine === seq.current) setRead({ state: 'failed' })
       return null
     }
   }, [url])
@@ -118,11 +122,10 @@ export function NotesCard({ orderId, onAnswer }: { orderId: string; onAnswer: (f
       <Field label="Note for the team" hint={read.state === 'read' && rows.length === 0 ? 'No notes yet. Notes stay in Nexus; the buyer never sees them.' : 'Notes stay in Nexus; the buyer never sees them.'}>
         <Textarea rows={3} honourRows value={text} readOnly={noteBoxLocked({ saving })} onChange={(e) => setText(e.target.value)} />
       </Field>
-      {(text.trim() || saving || unsure) && (
-        <div className={`${styles.row} ${styles.end}`}>
-          <Button variant="primary" size="sm" heldReason={held} onClick={() => void save()}>Save note</Button>
-        </div>
-      )}
+      {/* Always rendered (held while empty), so focus stays on it after a save clears the box. */}
+      <div className={`${styles.row} ${styles.end}`}>
+        <Button variant="primary" size="sm" heldReason={held} onClick={() => void save()}>Save note</Button>
+      </div>
     </Card>
   )
 }

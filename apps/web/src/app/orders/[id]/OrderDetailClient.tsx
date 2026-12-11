@@ -13,10 +13,12 @@
  *   cards   _outbound/OrderDetailCards.tsx, NotesCard.tsx; words in _outbound/orderDetailOutbound.ts
  *
  * Reads: GET /api/orders/:id, /timeline, /financials; /api/fulfillment/routing-rules for the routing card's names.
- * Every write goes through sendCommand with one key per intent (commandKeyFor): an unknown answer keeps the key, so a
- * second press cannot run it twice, and the page reads the order again.
+ * Every write goes through sendCommand with one key per intent (commandKeyFor). Today the server honours the key only
+ * for POST /notes and POST /buyer-messages/draft; the other writes carry one so they become retry-safe the day the
+ * server registers them (a NEED routed by the lead). Until then an unknown answer keeps the key, says "Not sure", and
+ * the page reads the order again before anyone presses twice.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, ArrowRight, FileText, MoreHorizontal, RotateCw } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { Banner, EmptyState, Menu, Modal, useNarrow, type MenuItemDef } from '@/design-system/components'
@@ -38,7 +40,7 @@ import {
   CustomerCard, FinancialsCard, InvoiceCard, ItemsCard, ParcelsCard, ReturnsCard, RoutingCard, ShipToCard, TagsCard, TimelineCard,
 } from './_outbound/OrderDetailCards'
 import {
-  chName, headerView, issueAnswer, outboundHref, reviewHeld, trashWords,
+  headerView, invoiceView, ISSUE_CONFIRM, issueAnswer, outboundHref, reviewHeld, trashWords,
   type DetailOrder, type Financials, type RoutingNames, type TimelineEvent,
 } from './_outbound/orderDetailOutbound'
 import styles from './_outbound/orderDetail.module.css'
@@ -71,30 +73,47 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const [financials, setFinancials] = useState<Financials | null>(null)
   const [names, setNames] = useState<RoutingNames>({ state: 'reading' })
   const [flash, setFlash] = useState<Flash | null>(null)
-  const [modal, setModal] = useState<'contact' | 'trash' | null>(null)
+  const [modal, setModal] = useState<'contact' | 'trash' | 'issue' | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  const seq = useRef(0)
+  const shown = useRef(false)
+  const [rereadFailed, setRereadFailed] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const narrow = useNarrow()
   const enc = encodeURIComponent(id)
 
+  /** Reads the order; the latest read wins. Once the page shows an order, a failed re-read keeps it and says so. */
   const load = useCallback(async () => {
+    const mine = ++seq.current
+    const failed = (status: number) => {
+      if (mine !== seq.current) return
+      if (shown.current) setRereadFailed(true)
+      else setReadStatus(status)
+    }
     try {
       const [oRes, tRes, fRes] = await Promise.all([
         fetch(api(`/orders/${enc}`), { cache: 'no-store' }),
         fetch(api(`/orders/${enc}/timeline`), { cache: 'no-store' }).catch(() => null),
         fetch(api(`/orders/${enc}/financials`), { cache: 'no-store' }).catch(() => null),
       ])
-      if (!oRes.ok) { setReadStatus(oRes.status); return }
+      if (!oRes.ok) { failed(oRes.status); return }
       const o = (await oRes.json()) as Order
+      const evs = tRes?.ok ? (((await tRes.json().catch(() => ({}))).events ?? []) as TimelineEvent[]) : null
+      const fin = fRes?.ok ? ((await fRes.json().catch(() => null)) as Financials | null) : null
+      if (mine !== seq.current) return
+      shown.current = true
       setOrder(o)
       setReadStatus('read')
-      setTimelineRead(!!tRes?.ok)
-      if (tRes?.ok) setEvents(((await tRes.json()).events ?? []) as TimelineEvent[])
-      setFinancials(fRes?.ok ? ((await fRes.json()) as Financials) : null)
+      setRereadFailed(false)
+      setTimelineRead(!!evs)
+      if (evs) setEvents(evs)
+      setFinancials(fin)
       if (o.routingDecisions?.length) {
         const rRes = await fetch(api('/fulfillment/routing-rules'), { cache: 'no-store' }).catch(() => null)
         const r = rRes?.ok ? await rRes.json().catch(() => null) : null
+        if (mine !== seq.current) return
         setNames(r ? {
           state: 'read',
           rules: new Map((r.rules ?? []).map((x: { id: string; name: string }) => [x.id, x.name])),
@@ -102,18 +121,20 @@ export default function OrderDetailClient({ id }: { id: string }) {
         } : { state: 'failed' })
       }
     } catch {
-      setReadStatus(0)
+      failed(0)
     }
   }, [enc])
   useEffect(() => { void load() }, [load])
 
   /** One write: busy while it runs, its answer as the banner, then the order read again. */
   const run = async (step: () => Promise<Flash>) => {
-    if (busy) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     try {
       setFlash(await step())
     } finally {
+      busyRef.current = false
       setBusy(false)
       void load()
     }
@@ -122,6 +143,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const refused = (r: Answer, title: string): Flash => ({ tone: 'danger', title, desc: r.body?.error ?? `The server said ${r.status || 'nothing'}. Nothing was changed.` })
 
   const issueInvoice = () => void run(async () => {
+    setModal(null)
     const r = await keyed(`order-invoice-issue:${id}`, '/orders/bulk-issue-invoices', { orderIds: [id] })
     if (r.unknown) return unsure('the invoice was issued')
     return r.ok ? issueAnswer(r.body) : refused(r, 'The invoice was not issued')
@@ -166,7 +188,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
 
   if (readStatus !== 'read' || !order) {
     const failed = readStatus !== 'reading'
-    const description = readStatus === 404 ? 'Nexus has no order with this id. It may be in Trash or in another business.'
+    const description = readStatus === 404 ? 'Nexus has no order with this id in this business. Orders in Trash still open here, so it may belong to another business.'
       : readStatus === 403 ? needsPermission('View orders', 'open this order')
         : `The server did not answer${typeof readStatus === 'number' && readStatus ? ` (${readStatus})` : ''}. Nothing was changed. Try again.`
     return (
@@ -184,6 +206,8 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const invoiceHref = api(`/orders/${enc}/invoice.html`)
   const held = reviewHeld(order)
   const working = busy ? 'Working…' : null
+  const inv = invoiceView(order)
+  const askIssue = () => setModal('issue')
   const ws = browserWorkspaceId()
   const channelLink = deepLinkForOrder({ channel: order.channel, marketplace: order.marketplace, channelOrderId: order.channelOrderId })
   const menuItems: MenuItemDef[] = [
@@ -194,6 +218,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
     held
       ? { id: 'review', label: 'Request a review', disabled: true, description: held }
       : { id: 'review', label: 'Request a review', onSelect: requestReview },
+    ...(inv.italy && !inv.issued ? [{ id: 'issue', label: 'Issue invoice…', onSelect: askIssue }] : []),
     { id: 'refund', label: 'Refund order', description: 'Refunds start from a return: see Returns below', onSelect: () => document.getElementById('returns')?.scrollIntoView({ block: 'start' }) },
     ...(channelLink ? [{ id: 'channel', label: channelLink.label, href: channelLink.url, target: '_blank' as const }] : []),
     { id: 'sync', label: 'Sync activity', href: workspaceHref(ws, `/sync-logs/api-calls?orderId=${enc}`) },
@@ -211,18 +236,21 @@ export default function OrderDetailClient({ id }: { id: string }) {
       <PageHeader eyebrow={crumbs} title={head.title}
         subtitle={<>{head.sub}<span className={styles.meta}>{head.tags.map((t) => <Tag key={t.word} tone={t.tone}>{t.word}</Tag>)}</span></>}
         actions={<>
-          {order.fiscalInvoice
-            ? <Button size="sm" className={narrow ? styles.touch : undefined} asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens the invoice in a new tab, ready to print or save as PDF"><FileText size={13} aria-hidden /> Invoice</a></Button>
-            : <Button size="sm" className={narrow ? styles.touch : undefined} heldReason={working} title="Issue the invoice: Nexus takes its number" onClick={issueInvoice}><FileText size={13} aria-hidden /> Invoice</Button>}
+          <Button size="sm" className={narrow ? styles.touch : undefined} asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens it in a new tab, ready to print or save as PDF"><FileText size={13} aria-hidden /> {inv.open}</a></Button>
           <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen} touch={narrow}
-            triggerProps={{ className: 'nds-btn sm', 'aria-label': 'More actions for this order' }} />
+            triggerProps={{ 'aria-label': 'More actions for this order' }} />
           {!narrow && <Button variant="primary" size="sm" asChild><Link href={outboundHref(order.id)} title="Opens Outbound in Nexus"><ArrowRight size={13} aria-hidden /> Open in Outbound</Link></Button>}
         </>} />
     }>
       <div className={styles.page}>
         {order.deletedAt && (
           <Banner tone="warning" title="This order is in Trash" action={<Button size="sm" heldReason={working} onClick={restore}>Restore from Trash</Button>}>
-            It is in no list. The order on {chName(order)} is unaffected.
+            {words.banner}
+          </Banner>
+        )}
+        {rereadFailed && (
+          <Banner tone="warning" title="The order could not be read again" action={<Button size="sm" onClick={() => void load()}><RotateCw size={14} aria-hidden /> Try again</Button>}>
+            What you see is the last read. Check it before you press anything again.
           </Banner>
         )}
         {flash && <Banner tone={flash.tone} title={flash.title} onDismiss={() => setFlash(null)}>{flash.desc}</Banner>}
@@ -240,7 +268,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
           <div className={styles.col}>
             <CustomerCard order={order} onContact={() => setModal('contact')} contactHeld={order.deletedAt ? IN_TRASH : null} onProfile={() => setProfileOpen(true)} />
             <ShipToCard shipTo={order.shipTo} order={order} />
-            <InvoiceCard order={order} invoiceHref={invoiceHref} xmlHref={api(`/orders/${enc}/fattura-pa.xml`)} busy={busy} onIssue={issueInvoice} onSendSdi={sendSdi} />
+            <InvoiceCard order={order} invoiceHref={invoiceHref} xmlHref={api(`/orders/${enc}/fattura-pa.xml`)} busy={busy} onIssue={askIssue} onSendSdi={sendSdi} />
             <FinancialsCard order={order} financials={financials} />
             <ReturnsCard order={order} />
             <TagsCard order={order} />
@@ -256,6 +284,13 @@ export default function OrderDetailClient({ id }: { id: string }) {
       {modal === 'contact' && (
         <ContactBuyerModal order={order} onClose={() => setModal(null)} onSaved={(f) => { setModal(null); setFlash(f) }} />
       )}
+      <Modal open={modal === 'issue'} onClose={() => setModal(null)} size="md" title={ISSUE_CONFIRM.title} subtitle={ISSUE_CONFIRM.sub}
+        footer={<>
+          <Button data-autofocus onClick={() => setModal(null)}>Not now</Button>
+          <Button variant="primary" heldReason={working} onClick={issueInvoice}>Issue invoice</Button>
+        </>}>
+        <p className={styles.note}>{ISSUE_CONFIRM.body}</p>
+      </Modal>
       <Modal open={modal === 'trash'} onClose={() => setModal(null)} size="md" title={words.title} subtitle={words.sub}
         footer={<>
           <Button data-autofocus onClick={() => setModal(null)}>Keep it</Button>

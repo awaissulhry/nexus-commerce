@@ -60,12 +60,14 @@ describe('order page cards (O35)', () => {
     expect(text(all)).not.toMatch(/Mark delivered|Print packing slip|packing-slip|Get rates|Amazon Buy Shipping card/i)
   })
 
-  it('held controls keep their reason: Add tag (Coming later), Save note only once something is typed', () => {
+  it('held controls keep their reason: Add tag (Coming later), Save note held while empty (stays rendered for focus)', () => {
     const tags = html(createElement(TagsCard, { order: ORDER }))
     expect(tags).toContain('aria-disabled="true"')
     expect(tags).toContain(ADD_TAG_HELD)
     expect(text(tags)).toContain('Split parcels')
-    expect(text(all)).not.toContain('Save note')
+    const notes = html(createElement(NotesCard, { orderId: 'ord_d', onAnswer: noop }))
+    expect(notes).toMatch(/aria-disabled="true"[^>]*>[^<]*Save note|Save note/)
+    expect(notes).toContain('aria-disabled="true"')
     const held = html(createElement(CustomerCard, { order: ORDER, onContact: noop, contactHeld: 'Restore the order from Trash first' }))
     expect(held).toContain('Restore the order from Trash first')
   })
@@ -76,10 +78,16 @@ describe('order page cards (O35)', () => {
     expect(c).toContain('Contact buyer…')
   })
 
-  it('Invoice: Issue invoice when none; Download PDF + Send to SDI once issued; routing empty state; Edited in Nexus', () => {
-    expect(text(all)).toContain('Issue invoice')
+  it('Invoice: always an Open link (invoice.html); Issue invoice… only in Italy before issuing; Send to SDI once issued', () => {
+    expect(text(all)).toContain('Issue invoice…')
+    expect(text(all)).toContain('Open draft invoice')
+    const de = text(html(createElement(InvoiceCard, { order: { ...ORDER, marketplace: 'DE' }, invoiceHref: '/x', busy: false, onIssue: noop, onSendSdi: noop })))
+    expect(de).toContain('Open pro forma')
+    expect(de).toContain('Pro forma')
+    expect(de).not.toContain('Issue invoice')
     const issued = html(createElement(InvoiceCard, { order: { ...ORDER, fiscalInvoice: { invoiceNumber: 'FT-1', issuedAt: '2026-12-09T09:00:00Z' } }, invoiceHref: '/x', busy: false, onIssue: noop, onSendSdi: noop }))
-    expect(text(issued)).toContain('Download PDF')
+    expect(text(issued)).toContain('Open invoice')
+    expect(text(issued)).not.toContain('Issue invoice')
     expect(text(issued)).toContain('Send to SDI')
     expect(issued).toContain('target="_blank"')
     expect(text(all)).toContain(ROUTING_EMPTY)

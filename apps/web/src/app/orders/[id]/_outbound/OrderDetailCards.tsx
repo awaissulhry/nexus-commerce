@@ -34,6 +34,8 @@ export function ItemsCard({ order, onVat }: { order: DetailOrder; onVat?: (itemI
               {l.productHref ? <Link className="nds-cell-title-link" href={l.productHref} title="Opens Product in Nexus">{l.title}</Link> : l.title}
             </div>
             <div className={styles.muted}><span className="nds-cell-sku">{l.sku}</span></div>
+            {l.ids && <div className={`${styles.muted} ${styles.mono}`}>{l.ids}</div>}
+            {l.vatWords && <div className={styles.muted}>{l.vatWords}</div>}
           </div>
           {v.italy && onVat && (
             <Select size="sm" aria-label={`Italian VAT rate of ${l.sku}`} value={l.vat}
@@ -45,6 +47,13 @@ export function ItemsCard({ order, onVat }: { order: DetailOrder; onVat?: (itemI
           <span className={`${styles.right} ${styles.lineTotal} nds-cell-strong`}>{l.lineTotal}</span>
         </div>
       ))}
+      {v.subtotal && (
+        <div className={styles.line}>
+          <dl className={`${styles.sum} ${styles.grow}`}>
+            {v.subtotal.map((r) => [<dt key={`t-${r.label}`}>{r.label}</dt>, <dd key={`d-${r.label}`}>{r.value}</dd>])}
+          </dl>
+        </div>
+      )}
     </Card>
   )
 }
@@ -92,6 +101,12 @@ export function RoutingCard({ order, names }: { order: DetailOrder; names: Routi
             { label: 'Decided', value: v.decided },
             { label: 'Scores', value: v.scores },
           ]} />
+          {v.breakdown.length > 0 && (
+            <details className={styles.actions}>
+              <summary className={styles.muted}>Score breakdown</summary>
+              <KeyValue labelCase="sentence" items={v.breakdown} />
+            </details>
+          )}
         </>
       )}
     </Card>
@@ -140,10 +155,12 @@ export function ShipToCard({ shipTo, order }: { shipTo: ShipTo | null | undefine
 
 export interface InvoiceCardProps {
   order: DetailOrder
+  /** invoice.html: the fiscal invoice once issued, else a pro forma / draft. */
   invoiceHref: string
   /** FatturaPA XML download (B2B), for a manual SDI upload. */
   xmlHref?: string
   busy: boolean
+  /** Opens the confirm (Italy only): issuing takes the next invoice number. */
   onIssue: () => void
   onSendSdi: () => void
 }
@@ -153,19 +170,14 @@ export function InvoiceCard({ order, invoiceHref, xmlHref, busy, onIssue, onSend
   const working = busy ? 'Working…' : null
   const fi = order.fiscalInvoice
   const items: Array<{ label: string; value: ReactNode; hint?: ReactNode }> = [{ label: 'Status', value: <Tag tone={v.tag.tone}>{v.tag.word}</Tag>, hint: fi ? `Issued ${whenWords(fi.issuedAt) ?? ''}` : undefined }]
-  if (v.italy) items.push({ label: 'Buyer tax ids', value: v.taxIds }, { label: 'Format', value: v.format })
+  if (v.italy) items.push({ label: 'Buyer tax ids', value: v.taxIds, hint: v.taxHint ?? undefined }, { label: 'Format', value: v.format })
   return (
     <Card header={v.title} headingLevel={3}>
       <KeyValue labelCase="sentence" items={items} />
       <div className={`${styles.row} ${styles.actions}`}>
-        {!v.issued
-          ? <Button variant="primary" size="sm" heldReason={working} onClick={onIssue}><FileText size={13} aria-hidden /> Issue invoice</Button>
-          : (
-            <>
-              <Button size="sm" asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens the invoice in a new tab, ready to print or save as PDF"><Download size={13} aria-hidden /> Download PDF</a></Button>
-              {v.italy && <Button size="sm" heldReason={v.sdiHeld ?? working} onClick={onSendSdi}><Send size={13} aria-hidden /> Send to SDI</Button>}
-            </>
-          )}
+        {v.italy && !v.issued && <Button variant="primary" size="sm" heldReason={working} onClick={onIssue}><FileText size={13} aria-hidden /> Issue invoice…</Button>}
+        <Button size="sm" asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens it in a new tab, ready to print or save as PDF"><Download size={13} aria-hidden /> {v.open}</a></Button>
+        {v.italy && v.issued && <Button size="sm" heldReason={v.sdiHeld ?? working} onClick={onSendSdi}><Send size={13} aria-hidden /> Send to SDI</Button>}
         {v.italy && order.fiscalKind === 'B2B' && xmlHref && (
           <Button size="sm" variant="link" inline asChild><a href={xmlHref} download title="FatturaPA XML, for a manual SDI upload">FatturaPA XML</a></Button>
         )}
@@ -184,6 +196,17 @@ export function FinancialsCard({ order, financials }: { order: DetailOrder; fina
           <dd key={`d-${r.label}`} className={r.total ? styles.tot : undefined}>{r.value}</dd>,
         ])}
       </dl>
+      {v.transactions.length > 0 && (
+        <div className={styles.actions}>
+          <p className={styles.muted}>Transactions</p>
+          {v.transactions.map((t) => (
+            <div key={t.key} className={styles.tx}>
+              <span>{t.refund ? <Tag tone="danger">{t.type}</Tag> : t.type} <span className={styles.muted}>{t.on}</span></span>
+              <span className={styles.mono}>{t.amount}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <p className={`${styles.note} ${styles.noteGap}`}>{v.note}</p>
     </Card>
   )
@@ -208,7 +231,7 @@ export function TagsCard({ order }: { order: DetailOrder }) {
   return (
     <Card header="Tags" headingLevel={3}>
       <div className={styles.row}>
-        {tags.map((t) => <Tag key={t.key} tone="neutral">{t.word}</Tag>)}
+        {tags.map((t) => <Tag key={t.key} tone="neutral">{t.color && <span className={styles.swatch} style={{ background: t.color }} aria-hidden />}{t.word}</Tag>)}
         {tags.length === 0 && <span className={styles.muted}>No tags</span>}
         <Button size="sm" heldReason={ADD_TAG_HELD}><Plus size={13} aria-hidden /> Add tag <Tag tone="neutral">Coming later</Tag></Button>
       </div>

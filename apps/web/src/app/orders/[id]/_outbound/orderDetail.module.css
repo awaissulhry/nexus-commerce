@@ -36,3 +36,6 @@
 }
 /* Phone header (coordinator check at 390): the first action and the ⋯ trigger are 44 px targets. */
 .touch { min-height: 44px; }
+/* A tag's own colour (Tags card), as a dot before its name. */
+.swatch { display: inline-block; width: 8px; height: 8px; border-radius: var(--nds-radius-full); margin-right: 6px; vertical-align: middle; }
+.tx { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--nds-border-subtle); }

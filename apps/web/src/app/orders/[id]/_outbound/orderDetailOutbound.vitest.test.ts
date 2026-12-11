@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ADD_TAG_HELD, buyerName, contactHeld, contactView, customerFacts, financialsView, headerView, invoiceView, issueAnswer,
   itemsView, ordersWithUs, outboundHref, parcelsView, returnsView, reviewHeld, ROUTING_EMPTY, routingView, tagsView,
-  timelineSteps, trashWords, type DetailOrder,
+  timelineSteps, trashWords, ISSUE_CONFIRM, type DetailOrder,
   channelMessagesLink, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions,
 } from './orderDetailOutbound'
 
@@ -139,16 +139,47 @@ describe('invoice and financials', () => {
     expect(issueAnswer({ failed: 1, errors: [{ error: 'Set the business P.IVA first' }] } as never)).toMatchObject({ tone: 'danger', desc: 'Set the business P.IVA first' })
   })
 
-  it('items · VAT in it · shipping · total; fees and payout only once the channel settled', () => {
-    const v = financialsView(order(), { rollup: { gross: 98.9, fees: 14.84, net: 84.06 }, transactions: [{}] })
+  it('items · VAT in it · total · VAT in the total; no invented shipping; gross, fees, payout and transactions once settled', () => {
+    const v = financialsView(order({ totalPrice: 104.9 }), { rollup: { gross: 104.9, fees: 14.84, net: 90.06 }, transactions: [
+      { id: 'tx1', transactionType: 'Order', transactionDate: '2026-12-10T00:00:00Z', amount: 104.9 },
+      { id: 'tx2', transactionType: 'Refund', transactionDate: '2026-12-11T00:00:00Z', amount: -39.9 },
+    ] })
     expect(v.rows).toEqual([
-      { label: 'Items', value: '€98.90' }, { label: 'VAT in it', value: '€17.83' }, { label: 'Shipping charged', value: '€0.00' },
-      { label: 'Order total', value: '€98.90', total: true }, { label: 'Paid with', value: 'Standard' }, { label: 'Amazon fees', value: '−€14.84' }, { label: 'Payout', value: '€84.06', total: true },
+      { label: 'Items', value: '€98.90' }, { label: 'VAT in it', value: '€17.83' },
+      { label: 'Order total', value: '€104.90', total: true }, { label: 'VAT in the total', value: '€18.92' },
+      { label: 'Paid with', value: 'Standard' }, { label: 'Gross', value: '€104.90' }, { label: 'Amazon fees', value: '−€14.84' }, { label: 'Payout', value: '€90.06', total: true },
+    ])
+    expect(v.rows.map((r) => r.label)).not.toContain('Shipping charged')
+    expect(v.transactions).toEqual([
+      { key: 'tx1', type: 'Order', on: '10 Dec 2026', amount: '€104.90', refund: false },
+      { key: 'tx2', type: 'Refund', on: '11 Dec 2026', amount: '-€39.90', refund: true },
     ])
     const none = financialsView(order(), null)
-    expect(none.rows.map((r) => r.label)).toEqual(['Items', 'VAT in it', 'Shipping charged', 'Order total', 'Paid with'])
+    expect(none.rows.map((r) => r.label)).toEqual(['Items', 'VAT in it', 'Order total', 'VAT in the total', 'Paid with'])
+    expect(none.transactions).toEqual([])
     expect(none.note).toMatch(/^Amazon has not settled this order yet/)
-    expect(financialsView(order({ status: 'PENDING', totalPrice: 0 }), null).rows[3].value).toBe('Awaiting payment')
+    expect(financialsView(order({ status: 'PENDING', totalPrice: 0 }), null).rows[2].value).toBe('Awaiting payment')
+  })
+
+  it('items (IT): unit price without VAT and VAT per line, subtotals; ASIN and Order Item ID under the SKU (the old maths)', () => {
+    const v = itemsView(order({ items: [
+      { id: 'i1', sku: 'A', quantity: 2, price: 61, productId: null, externalLineItemId: '0123456789', product: { name: 'A', amazonAsin: 'B0TEST1234' } },
+      { id: 'i2', sku: 'B', quantity: 1, price: 10.4, productId: null, itVatRatePct: 4, product: null },
+    ] }))
+    expect(v.lines[0]).toMatchObject({ ids: 'ASIN B0TEST1234 · Order Item ID 0123456789', vatWords: '€50.00 each without VAT · VAT €22.00' })
+    expect(v.lines[1]).toMatchObject({ ids: null, vatWords: '€10.00 each without VAT · VAT €0.40' })
+    expect(v.subtotal).toEqual([{ label: 'Items without VAT', value: '€110.00' }, { label: 'Items with VAT', value: '€132.40' }, { label: 'VAT in it', value: '€22.40' }])
+    const de = itemsView(order({ marketplace: 'DE' }))
+    expect(de.subtotal).toBeNull()
+    expect(de.lines[0].vatWords).toBeNull()
+  })
+
+  it('invoice: open link always (pro forma outside Italy); empty tax ids say what a B2B invoice needs', () => {
+    expect(invoiceView(order({ marketplace: 'DE' }))).toMatchObject({ open: 'Open pro forma', tag: { word: 'Pro forma' } })
+    expect(invoiceView(order()).open).toBe('Open draft invoice')
+    expect(invoiceView(order({ fiscalInvoice: { invoiceNumber: 'FT-1', issuedAt: '2026-12-09T09:00:00Z' } })).open).toBe('Open invoice')
+    expect(invoiceView(order({ partitaIva: null, codiceDestinatario: null })).taxHint).toMatch(/^A B2B invoice needs/)
+    expect(ISSUE_CONFIRM.sub).toBe('This takes the next invoice number. It cannot be undone.')
   })
 })
 
@@ -164,7 +195,8 @@ describe('returns, timeline, tags, actions', () => {
   })
 
   it('tags by name; Add tag is Coming later with its reason', () => {
-    expect(tagsView(order({ tags: [{ id: 't1', name: 'B2B' }] }))).toEqual([{ key: 't1', word: 'B2B' }])
+    expect(tagsView(order({ tags: [{ id: 't1', name: 'B2B', color: '#2563eb' }, { id: 't2', name: 'X', color: 'red;x' }] })))
+      .toEqual([{ key: 't1', word: 'B2B', color: '#2563eb' }, { key: 't2', word: 'X', color: null }])
     expect(ADD_TAG_HELD).toBe('Coming later: there is no route to add a tag to an order yet.')
   })
 
@@ -217,5 +249,22 @@ describe('kept from the old page (only the three U18 removals go)', () => {
     expect(shopifyPromotions(order({ channel: 'SHOPIFY', shopifyMetadata: {} }))).toBeNull()
     expect(shopifyPromotions(order({ channel: 'SHOPIFY', shopifyMetadata: { discount_codes: [{ code: 'BF10', amount: '10', type: 'percentage' }], total_discounts: '9.89' } })))
       .toMatchObject({ codes: [{ code: 'BF10', off: '−10%' }], total: '€9.89' })
+  })
+})
+
+describe('review fixes: parcels, routing breakdown, trash date', () => {
+  it('parcel lines name the product; the shipped date stays after delivery', () => {
+    const v = parcelsView(order({ shipments: [{ id: 's1', status: 'DELIVERED', carrierCode: 'SENDCLOUD', serviceName: 'GLS', trackingNumber: 'T1', costCents: 500, currencyCode: 'EUR',
+      shippedAt: '2026-12-08T10:00:00Z', deliveredAt: '2026-12-09T10:00:00Z', items: [{ id: 'si1', sku: 'AIREON-PNT-GRY-32', quantity: 1, orderItemId: 'i1' }] } as never] }))
+    expect(v.rows[0].items).toContain('AIREON Rain Trousers')
+    expect(v.rows[0].when).toMatch(/^Shipped .* · Delivered /)
+  })
+  it('routing: the score breakdown per warehouse, with names', () => {
+    const v = routingView(order({ routingDecisions: [{ id: 'd1', warehouseId: 'w1', method: 'scored', ruleId: null, createdAt: '2026-12-09T07:02:00Z',
+      scoreSummary: { w1: { total: 0.9, stock: 1, distance: 0.8 } } } as never] }), { state: 'failed' })
+    expect(v?.breakdown).toEqual([{ label: 'IT-MAIN · Riccione main warehouse', value: 'total 0.9 · stock 1 · distance 0.8' }])
+  })
+  it('trash banner says since when', () => {
+    expect(trashWords(order({ deletedAt: '2026-12-09T08:00:00Z' })).banner).toMatch(/^In Trash since /)
   })
 })

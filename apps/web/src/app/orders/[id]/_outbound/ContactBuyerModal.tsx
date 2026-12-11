@@ -26,15 +26,20 @@ export function ContactBuyerModal({ order, onClose, onSaved }: ContactBuyerModal
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
-  // One opening of the window = one draft intent: its key is kept while an answer is unknown.
-  const intent = useRef(`buyer-message-draft:${order.id}:${crypto.randomUUID()}`)
+  // One draft intent per (kind, words), like noteIntent: the same draft pressed again reuses its key (an unknown answer
+  // cannot make a second draft); a changed kind or text is a new draft with a new key.
+  const intent = useRef<{ template: string; text: string; name: string } | null>(null)
   const held = contactHeld({ amazon: v.templateRequired, template, text, saving })
 
   const save = async () => {
     if (held) return
     setSaving(true)
     setRefusal(null)
-    const slot = commandKeyFor(intent.current)
+    const words = text.trim()
+    if (!intent.current || intent.current.template !== template || intent.current.text !== words) {
+      intent.current = { template, text: words, name: `buyer-message-draft:${order.id}:${crypto.randomUUID()}` }
+    }
+    const slot = commandKeyFor(intent.current.name)
     try {
       const { response, body } = await sendCommand<{ error?: string }>(slot, `${getBackendUrl()}/api/orders/${encodeURIComponent(order.id)}/buyer-messages/draft`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
