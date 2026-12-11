@@ -61,7 +61,10 @@ const ChannelShareCell = ({ data }: ICellRendererParams<ChannelRow>) => (data ? 
 const ChannelRateCell = ({ data }: ICellRendererParams<ChannelRow>) => (data ? <Rate hot={data.hot} words={data.rate} /> : null)
 const MarketRateCell = ({ data }: ICellRendererParams<MarketRow>) => (data ? <Rate hot={data.hot} words={data.rate} /> : null)
 
-/** The "old free-text entry" tag with its reason, reached by Tab and read as "old free-text entry: …". */
+/**
+ * The "old free-text entry" tag with its reason, read as "old free-text entry: …". In the grid it is the cell's one
+ * control: the DS read-grid keys reach it (Tab to the grid, the arrows to the cell, Enter), and focus opens the tip.
+ */
 function OldEntryTag() {
   return (
     <InfoTip tip={OLD_ENTRY_TIP}>

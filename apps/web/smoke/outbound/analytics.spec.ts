@@ -293,12 +293,22 @@ test.describe('Analytics @outbound', () => {
     await open(page)
     const packed = card(page, 'Packed by')
     const tip = packed.getByRole('note', { name: /^old free-text entry: / })
-    // Real Tab presses from the card's own heading area (a real click on its sub line) into the table.
-    await packed.getByText('People who packed the shipped parcels').click()
-    for (let i = 0; i < 20; i++) {
-      await page.keyboard.press('Tab')
-      if (await tip.evaluate((el) => el === document.activeElement)) break
+    // The DS rule for a grid that reads (readGridKeys.ts): the grid is ONE Tab stop, the arrows move between cells, and
+    // Enter on a cell moves to its one control. Real keys from the card before it (a real click on its "By channel" tab,
+    // already chosen): Tab past that card's table into this one, the arrows to the old entry's cell, Enter.
+    await expect(rowOf(packed, 'magazzino2')).toBeVisible()
+    await card(page, 'On time').getByRole('tab', { name: 'By channel' }).click()
+    const grid = packed.locator('.ag-root-wrapper')
+    const inGrid = () => grid.evaluate((el) => el.contains(document.activeElement))
+    for (let i = 0; i < 5 && !(await inGrid()); i++) await page.keyboard.press('Tab')
+    expect(await inGrid()).toBe(true)
+    const focusedCell = page.locator('.ag-cell:focus')
+    for (let i = 0; i < 8; i++) {
+      if (await focusedCell.count() && (await focusedCell.locator('.nds-tag-tip').count())) break
+      await page.keyboard.press(await focusedCell.count() && (await rowOf(packed, 'magazzino2').locator('.ag-cell:focus').count()) ? 'ArrowLeft' : 'ArrowDown')
     }
+    await expect(rowOf(packed, 'magazzino2').locator('.ag-cell:focus .nds-tag-tip')).toHaveCount(1)
+    await page.keyboard.press('Enter')
     await expect(tip).toBeFocused()
     await expect(page.getByRole('tooltip')).toHaveText('Saved before names were stored with each pack')
   })
