@@ -1,7 +1,7 @@
 # Nexus Commerce on a server of its own
 
-`compose.yml` runs Commerce on one Linux server (Ubuntu LTS, Docker Engine with the compose plugin) with Docker
-Compose: PostgreSQL 17 with pgvector, Redis, the checks before start, the migrations, the API, the worker, the
+`compose.yml` runs Commerce on one Linux server (Debian 13 or Ubuntu LTS, Docker Engine with the compose plugin) with
+Docker Compose: PostgreSQL 17 with pgvector, Redis, the checks before start, the migrations, the API, the worker, the
 scheduler and the web. GitHub builds the images (`.github/workflows/images.yml`: `nexus-api` and `nexus-web-home`).
 The server only downloads them; it never builds them, and it holds no repository checkout with dev tools and no `.env`.
 
@@ -13,6 +13,7 @@ Files here:
 | File | What |
 |---|---|
 | `compose.yml` | the stack; its top lists every variable |
+| `bootstrap.sh` | prepares a fresh Debian or Ubuntu server once (SSH, firewall, updates, Docker, swap, restic, cloudflared); `--check` |
 | `initdb/10-roles.sh` | roles and the empty database `nexus_production`, made once on a new volume |
 | `env-check.sh` | the one-shot that refuses settings pointing at Railway/Neon (also runs alone) |
 | `check-web-image.sh` | refuses a `nexus-web-home` image whose baked API address names Railway |
@@ -23,9 +24,66 @@ Files here:
 | `cloudflared.example.yml` | EXAMPLE tunnel ingress (`app.` → web, `api.` → API, 404 for the rest) |
 | `settings.example.env`, `programs.example.env`, `web.example.env`, `db.example.env` | EXAMPLE files: names only |
 
+## Set up the server (bootstrap.sh)
+Once, on a fresh Debian 13 (trixie) or Ubuntu 24.04 / 26.04 LTS server (x86_64 or arm64), as root, logged in with
+your SSH key. The provider
+may put no firewall in front of the server: the script makes `ufw` the firewall.
+
+    scp infra/commerce/server/bootstrap.sh root@server.example.com:
+    ssh root@server.example.com
+    bash bootstrap.sh ops            # ops = the admin user it makes; pick any name
+
+It refuses to start when `/root/.ssh/authorized_keys` is empty (it switches root login and passwords off, so a key must
+work first). It is safe to run again: each step looks first and changes only what is not right yet. The log is
+`/var/log/commerce-bootstrap.log`.
+
+What it does:
+- `apt full-upgrade`; unattended-upgrades for **security updates only**, with **no automatic reboot** (a reboot stops the
+  shop). A pending reboot (Ubuntu's `/run/reboot-required`, or a newer kernel in `/boot` than the one running) is
+  logged each morning (`journalctl -t commerce-reboot-pending`) and `--check` warns. Docker,
+  cloudflared and restic are updated by hand (a Docker update restarts every container).
+- Time zone UTC; NTP on (chrony when installed, else systemd-timesyncd).
+- The admin user: root's `authorized_keys` copied (a provider's `command="Please login as…"` option is dropped), groups
+  `sudo` and `docker`, sudo without a password (the account has no password; the SSH key is the login). The group
+  `docker` is as good as root.
+- sshd (`/etc/ssh/sshd_config.d/00-commerce-hardening.conf`): keys only, no root login, no passwords. `sshd -t` checks
+  it first (on a refusal the old file comes back and nothing reloads); then a reload, which keeps open sessions open.
+- `ufw`: deny incoming, allow outgoing, SSH only (the port sshd uses); enabled. fail2ban guards sshd (5 failures in
+  10 minutes: banned for an hour).
+- A 4 GB `/swapfile`, `vm.swappiness=10`: a safety net under the memory caps, not for normal use.
+- Docker Engine + the compose plugin from Docker's apt repository for the distribution (`linux/debian` or
+  `linux/ubuntu`; the key's fingerprint is checked). `daemon.json`:
+  json-file logs, 5 × 10 MB per container, and **127.0.0.1 as the default address of a published port**.
+- restic (the release binary: its signature and a pinned checksum are checked) and cloudflared (Cloudflare's apt
+  repository, key fingerprint checked): **installed only**. The tunnel token and the backup repository are the Owner's
+  steps (§ Cloudflare tunnel, § Backups).
+- `/opt/commerce-server` (the admin, mode 750) for the settings file, and `/opt/commerce-server/secrets` (the admin,
+  mode 700) for the secrets files, each mode 600. The script never writes, reads or prints a secret. Below, wherever
+  this README says `/etc/commerce/settings.env` and `/etc/commerce/secrets/…`, use `/opt/commerce-server/settings.env`
+  and `/opt/commerce-server/secrets/…`.
+
+**Before you close the root session:** in a new terminal `ssh ops@server.example.com`, then `sudo -v`. Both must work.
+Only then log out. A reboot it reports pending is fine now, while nothing runs yet (`sudo reboot`).
+
+Docker writes its own iptables rules, so a port Docker publishes on `0.0.0.0` is open to the internet **whatever ufw
+says**. `compose.yml` publishes only on 127.0.0.1 (the tunnel reaches the web and the API there), `daemon.json` makes
+127.0.0.1 the default, and `--check` fails when a container port is published on `0.0.0.0` / `[::]` or anything but SSH
+listens on a public address.
+
+### The check
+    sudo bash bootstrap.sh --check
+
+prints one row per check (PASS / WARN / FAIL) and ends 1 on any FAIL: root login off, passwords off, keys on; the
+admin's sudo and keys; ufw on with SSH alone open; the fail2ban jail; security-only updates without automatic reboot
+(WARN: a reboot is pending); Docker, the compose plugin, log rotation, the 127.0.0.1 default; **no container port on
+0.0.0.0**, no public TCP listener but SSH; swap and swappiness; UTC and NTP; restic ≥ 0.17 and cloudflared (WARN until
+the tunnel runs); the folders' owners and modes, and every secrets file at 600 (modes only: no file is opened). Run it
+after the set-up, after `dc up -d`, and after any change to the server.
+
 ## What you need first
-1. The server: 16 GB, Docker Engine + compose plugin, SSH by key only, the firewall on with SSH alone open. The web is
-   reached through the Cloudflare tunnel only: no port 80/443 opens.
+1. The server: 16 GB, Debian 13 or Ubuntu LTS, Docker Engine + compose plugin, SSH by key only, the firewall on with
+   SSH alone open (§ Set up the server: `bootstrap.sh` does all of it). The web is reached through the Cloudflare
+   tunnel only: no port 80/443 opens.
 2. This folder on the server, e.g. a checkout of the repository at `/srv/nexus-commerce` used for these files only (no
    `npm install`).
 3. Three secrets files OUTSIDE the repository, mode 600 (`chmod 600`), made on the server: the programs' file
