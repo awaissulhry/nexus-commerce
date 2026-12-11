@@ -32,8 +32,8 @@ describe('outbound routes — the table', () => {
     for (const route of OUTBOUND_ROUTES) expect([route.id, pageOnDisk(route.path)]).toEqual([route.id, route.live])
   })
 
-  it('the boards mark FBA automation and Removals "Later"; the counts sit on their rows', () => {
-    expect(OUTBOUND_ROUTES.filter(r => r.badge === 'later').map(r => r.id)).toEqual(['fbaAutomation', 'removals'])
+  it('a live page shows no "Later" unless its board holds it (Removals); FBA automation is live; the counts sit on their rows', () => {
+    expect(OUTBOUND_ROUTES.filter(r => r.badge === 'later').map(r => r.id)).toEqual(['removals'])
     expect(OUTBOUND_ROUTES.filter(r => r.count).map(r => [r.id, r.count, r.countTone])).toEqual([
       ['shipQueue', 'shipQueue', 'blue'], ['shipments', 'labelToBuy', 'yellow'], ['tracking', 'trackingFailed', 'red'],
     ])
