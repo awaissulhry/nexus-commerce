@@ -228,7 +228,7 @@ const SHIP_WIDTHS: Record<ShipTab, { order: number; items: number; status: numbe
   label_printed: { order: 331, items: 280, status: 150, carrier: 240, date: 116, money: 110, upload: 110, action: 200 },
   in_transit: { order: 262, items: 293, status: 86, carrier: 251, date: 114, money: 90, upload: 82, action: 150 },
   delivered: { order: 300, items: 280, status: 150, carrier: 240, date: 164, money: 104, upload: 100, action: 120 },
-  exceptions: { order: 250, items: 260, status: 180, carrier: 225, date: 118, money: 92, upload: 88, action: 190 },
+  exceptions: { order: 250, items: 252, status: 180, carrier: 225, date: 126, money: 92, upload: 88, action: 190 },
   trash: { order: 300, items: 280, status: 150, carrier: 260, date: 140, money: 110, upload: 110, action: 130 },
 }
 
