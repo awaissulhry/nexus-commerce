@@ -617,7 +617,7 @@ export default function TrackingClient() {
           {!phone && filterBar}
         </div>
 
-        <div className={s.card}>
+        <div className={phone ? s.card : s.sheet}>
           {phone ? (
             <>
               <TrackingCards
@@ -642,6 +642,7 @@ export default function TrackingClient() {
             </>
           ) : (
             <GridCard
+              dock
               toolbar={(
                 <GridToolbar
                   count={count}
@@ -671,7 +672,7 @@ export default function TrackingClient() {
               ) : rows.length === 0 ? emptyCard : (
                 <NexusGrid<TrackingRowView>
                   key={state.tab}
-                  domLayout="autoHeight"
+                  fill
                   rows="two-line"
                   rowData={rows}
                   getRowId={ROW_ID}

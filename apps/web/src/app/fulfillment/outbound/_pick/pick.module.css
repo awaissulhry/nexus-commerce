@@ -1,8 +1,9 @@
 /*
  * Outbound › Pick lists — layout only (the parts are the design system's). Boards O11PickLists / O14EmptyCap: the frame's
  * sheet slot is full width; above the card the notices, the tabs and the warehouse switch at the band's 16 px inner edge,
- * 10 px apart; the card 16 px in from the sides and the bottom. Board O11PickListsPhone: the floor frame fills the sheet.
- * Print keeps the list and drops the controls.
+ * 10 px apart; the card edge to edge with nothing under it, docked under the pinned band (Owner D15/D16 over the board's
+ * 16 px; `GridCard dock`). Board O11PickListsPhone: the floor frame fills the sheet. Print keeps the list and drops the
+ * controls.
  */
 .page {
   display: flex;
@@ -10,8 +11,15 @@
   flex-direction: column;
   gap: var(--nds-space-10);
   min-width: 0;
-  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
   font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
 }
 
 /* A phone: the floor frame fills the sheet edge to edge (board O11p); notices and states keep the 16 px inset. */

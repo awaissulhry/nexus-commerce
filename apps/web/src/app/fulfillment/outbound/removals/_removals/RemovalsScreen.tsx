@@ -124,7 +124,7 @@ export default function RemovalsScreen() {
           <Banner tone="info" title={LATER_BANNER.title}>{LATER_BANNER.description}</Banner>
           <Tabs ariaLabel="Removals" tabs={tabs} active={view} onChange={(id) => setView(id as RemovalsView)} overflow="scroll" size={phone ? 'sm' : 'md'} />
         </div>
-        <div className={s.card}>
+        <div className={phone ? s.card : s.sheet}>
           {phone ? (
             <>
             <GridCardList<RemovalRow>
@@ -141,6 +141,7 @@ export default function RemovalsScreen() {
             </>
           ) : (
             <GridCard
+              dock
               toolbar={<GridToolbar count={TOOLBAR_COUNT} right={<span id="removals-sample-note"><Tag tone="neutral">{SAMPLE_TAG}</Tag></span>} />}
               footer={(
                 <div className="nds-grid-pager">
@@ -154,10 +155,10 @@ export default function RemovalsScreen() {
                 <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_WORDS.title} description={EMPTY_WORDS.description} />
               ) : (
                 // The one row is the board's example: screen readers hear "Sample row, not live data" with the grid.
-                <div aria-describedby="removals-sample-note">
+                <div className="nds-grid-card-fill" aria-describedby="removals-sample-note">
                 <NexusGrid<RemovalRow>
                   key={view}
-                  domLayout="autoHeight"
+                  fill
                   rows="media"
                   density="compact"
                   rowData={rows}

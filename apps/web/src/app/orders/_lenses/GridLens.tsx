@@ -198,7 +198,7 @@ export function GridLens({ lens, rows, sort, onSort, initialState, density = 'co
     <GridDensityProvider value={density}>
       <NexusGrid<OrderRowView>
         key={lens}
-        domLayout="autoHeight"
+        fill
         rows="media"
         rowData={rows}
         getRowId={ROW_ID}

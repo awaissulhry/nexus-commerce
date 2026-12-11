@@ -739,7 +739,7 @@ export default function ShipmentsScreen() {
     body = (
       <NexusGrid<ShipRow>
         key={`${state.tab}:${filtered}`}
-        domLayout="autoHeight"
+        fill
         // R1: the board's compact rows (40 px, 28 px header, 32 px thumbnails), as End of day draws the same row parts.
         rows="two-line"
         density="compact"
@@ -792,7 +792,7 @@ export default function ShipmentsScreen() {
       more={cards.more ? { label: cards.more, onMore: () => setAllCards(true) } : null}
     />
   ) : (
-    <GridCard toolbar={toolbar} footer={footer}>
+    <GridCard dock toolbar={toolbar} footer={footer}>
       {body}
     </GridCard>
   )

@@ -432,7 +432,7 @@ export default function FbaShipmentsClient() {
           )}
           <Tabs ariaLabel={PAGE_COPY.tabsLabel} tabs={tabs} active={view} onChange={(id) => go({ view: id as FbaPlanListView })} overflow="scroll" size={phone ? 'sm' : 'md'} />
         </div>
-        <div className={s.card}>
+        <div className={phone ? s.card : s.sheet}>
           {phone ? (
             <>
               <GridCardList<Row>
@@ -448,11 +448,11 @@ export default function FbaShipmentsClient() {
               {pageCount > 1 && pager}
             </>
           ) : (
-            <GridCard toolbar={<GridToolbar count={answered ? countWords(total) : PAGE_COPY.tabsLabel} />} footer={pager}>
+            <GridCard dock toolbar={<GridToolbar count={answered ? countWords(total) : PAGE_COPY.tabsLabel} />} footer={pager}>
               {failed ? failedCard : !current ? <GridLoadingOverlay rows={4} /> : rows.length === 0 ? emptyCard : (
                 <NexusGrid<Row>
                   key={view}
-                  domLayout="autoHeight"
+                  fill
                   rows="media"
                   density="compact"
                   rowData={rows}

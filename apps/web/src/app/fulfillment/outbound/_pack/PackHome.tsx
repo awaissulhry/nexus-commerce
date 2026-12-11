@@ -432,7 +432,7 @@ export default function PackHome() {
   else {
     body = (
       <NexusGrid<PackRow>
-        domLayout="autoHeight"
+        fill
         rows="two-line"
         rowData={rows}
         getRowId={ROW_ID}
@@ -452,20 +452,23 @@ export default function PackHome() {
 
   return (
     <OutboundFrame kind="sheet" title="Pack" subtitle={PACK_SUBTITLE} actions={refreshButton}>
-      <div ref={hostRef} className={s.page}>
-        <Card padded>
-          <div className={s.scanCard}>
-            {/* Floor size on the desk too (board O15aPackHome: 17 px label, 66 px field, 24 px icon): the scan field reads
-                its sizes from the page density, and the console page is `standard`; the phone gets it from its FloorFrame. */}
-            <DensityProvider value="floor">
-              <div className={s.scanBox}>{scanBox(false)}</div>
-            </DensityProvider>
-            <ScanNotice notice={notice} onClear={clear} />
-          </div>
-        </Card>
-        {refreshError}
-        {cutNote}
+      <div ref={hostRef} className={s.desk}>
+        <div className={s.above}>
+          <Card padded>
+            <div className={s.scanCard}>
+              {/* Floor size on the desk too (board O15aPackHome: 17 px label, 66 px field, 24 px icon): the scan field reads
+                  its sizes from the page density, and the console page is `standard`; the phone gets it from its FloorFrame. */}
+              <DensityProvider value="floor">
+                <div className={s.scanBox}>{scanBox(false)}</div>
+              </DensityProvider>
+              <ScanNotice notice={notice} onClear={clear} />
+            </div>
+          </Card>
+          {refreshError}
+          {cutNote}
+        </div>
         <GridCard
+          dock
           toolbar={<GridToolbar count={answer ? count : undefined} right={<>{shelfLink}{pickLink}</>} />}
           footer={answer && rows.length > 0 ? (
             <GridPager

@@ -396,7 +396,8 @@ test.describe('Tracking to channels @outbound', () => {
         return { right: Math.round(card.right), width: document.documentElement.scrollWidth, vw: innerWidth }
       })
       expect(geo.width).toBe(geo.vw)
-      expect(geo.vw - geo.right).toBe(16)
+      // Edge to edge (Owner D15, sweep-dock): the grid card ends at the window's right edge, no side gutter.
+      expect(geo.vw - geo.right).toBe(0)
     })
   }
 
