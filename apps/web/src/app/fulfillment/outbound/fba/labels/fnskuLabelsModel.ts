@@ -1135,12 +1135,76 @@ export const outputFailed = (kind: OutputKind, reason: string): Notice =>
 export const templateSaved = (name: string, updated: boolean): Notice => ({
   tone: 'success',
   title: updated ? 'Template updated' : 'Template saved',
-  description: `“${name}” is saved for everyone in this business: size, marketplace and the three switches.`,
+  description: `“${name}” is saved for everyone in this business, with every setting of the label.`,
 })
 /** A refused save changed nothing; a save whose answer never came may or may not have happened (`unknown`). */
 export const templateFailed = (reason: string, unknown = false): Notice => (unknown
   ? { tone: 'danger', title: 'The template may or may not be saved', description: `${reason} Look in Saved template before you save again: the list is read again now.` }
   : { tone: 'danger', title: 'The template could not be saved', description: `${reason} Nothing was changed.` })
+
+/* ── Manage templates (plan PR 6) ─────────────────────────────────────────────────────────────── */
+
+export type ManageVerb = 'new' | 'copy' | 'default' | 'rename' | 'delete'
+
+/** A name no template has yet: "Name (copy)", then "Name (copy 2)", … */
+export function copyName(templates: readonly SavedTemplate[], base: string): string {
+  const root = base.trim().replace(/ \(copy(?: \d+)?\)$/, '') || 'Labels'
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? `${root} (copy)` : `${root} (copy ${n})`
+    if (!sameName(templates, name)) return name
+  }
+}
+
+/** Why a manage button waits, else undefined (the button stays live and says why on focus, R-held). */
+export function manageHeld(verb: ManageVerb, active: SavedTemplate | null, typed: string, templates: readonly SavedTemplate[], busy: string | undefined): string | undefined {
+  if (busy) return busy
+  if (verb !== 'new' && !active) return 'Pick a saved template first.'
+  if (verb === 'default' && active?.isDefault) return 'This template is the default already.'
+  if (verb === 'rename') {
+    const name = typed.trim()
+    if (!name) return 'Type the new name in Template name first.'
+    const other = sameName(templates, name)
+    if (other && other.id !== active?.id) return `A template is called “${other.name}” already.`
+    if (other && other.id === active?.id && other.name === name) return 'That is its name already.'
+  }
+  if (verb === 'new') {
+    const other = typed.trim() ? sameName(templates, typed) : null
+    if (other) return `A template is called “${other.name}” already: Save as template saves over it.`
+  }
+  return undefined
+}
+
+export const MANAGE_COPY = {
+  saveNew: 'Save as new',
+  copy: 'Duplicate',
+  setDefault: 'Set as default',
+  rename: 'Rename',
+  remove: 'Delete',
+  keep: 'Keep template',
+  hint: 'Template name names a new template or a renamed one; the default is what the page opens with.',
+  done: {
+    new: (n: string) => ({ tone: 'success', title: 'Template saved', description: `“${n}” is a new template, with every setting of the label.` }),
+    copy: (n: string) => ({ tone: 'success', title: 'Template duplicated', description: `“${n}” is a copy of the saved template.` }),
+    default: (n: string) => ({ tone: 'success', title: 'Default template set', description: `The page opens with “${n}” for everyone in this business.` }),
+    rename: (n: string) => ({ tone: 'success', title: 'Template renamed', description: `It is called “${n}” now.` }),
+    delete: (n: string) => ({ tone: 'success', title: 'Template deleted', description: `“${n}” is gone. The label keeps its settings until you pick another template.` }),
+  } satisfies Record<ManageVerb, (n: string) => Notice>,
+  failed: {
+    new: 'The template could not be saved', copy: 'The template could not be duplicated', default: 'The default could not be set',
+    rename: 'The template could not be renamed', delete: 'The template could not be deleted',
+  } satisfies Record<ManageVerb, string>,
+} as const
+
+/** The Delete question (R7 exception: the dismiss keeps the template). */
+export const deleteQuestion = (t: SavedTemplate) => ({
+  level: 'confirm' as const,
+  title: `Delete “${t.name}”?`,
+  confirmLabel: 'Delete template',
+  consequences: [
+    `The template is deleted for everyone in this business.${t.isDefault ? ' It is the default: the page then opens with the Nexus default.' : ''}`,
+    'Labels already printed or downloaded do not change.',
+  ],
+})
 
 /** Where the saved templates stand: being read, read, or the read failed. */
 export type TemplatesRead = 'reading' | 'read' | 'failed'

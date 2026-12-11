@@ -414,3 +414,10 @@
 .mmFs {
   font-size: var(--fs);
 }
+
+/* Manage templates: the buttons wrap, 8 px apart. */
+.manage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}

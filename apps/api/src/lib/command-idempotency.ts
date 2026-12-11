@@ -253,6 +253,10 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   // One note Pin / Unpin and one note Delete per press: a resend replays the answer (a second delete never answers 404).
   'PATCH /api/orders/:id/notes/:noteId': 'order-note-change',
   'DELETE /api/orders/:id/notes/:noteId': 'order-note-delete',
+  // Outbound v2 FNSKU labels (plan PR 6): Save over a template, Set default, Rename and Delete, one per press; a resend
+  // after a lost answer replays it (a second Delete never answers 404, a second Set default never flips twice).
+  'PUT /api/fulfillment/fnsku/templates/:id': 'fnsku-template-update',
+  'DELETE /api/fulfillment/fnsku/templates/:id': 'fnsku-template-delete',
 }
 
 /**

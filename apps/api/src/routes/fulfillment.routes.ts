@@ -234,6 +234,7 @@ import {
   createTemplate as createFnskuTemplate,
   updateTemplate as updateFnskuTemplate,
   deleteTemplate as deleteFnskuTemplate,
+  isMissing as isMissingFnskuTemplate,
 } from '../services/fnsku-template.service.js'
 import { barcodeProblem, streamFnskuLabelPdf } from '../services/fnsku-label-pdf.service.js'
 import { ZplFitError, renderFnskuLabelsZpl } from '../services/fnsku-label-zpl.service.js'
@@ -13165,9 +13166,11 @@ Return ONLY valid JSON, no prose:
     try {
       const { id } = request.params as { id: string }
       const body = request.body as { name?: string; config?: any; isDefault?: boolean }
+      if (body?.name !== undefined && !String(body.name).trim()) return reply.code(400).send({ error: 'A template needs a name.' })
       const item = await updateFnskuTemplate(id, body)
       return item
     } catch (err: any) {
+      if (isMissingFnskuTemplate(err)) return reply.code(404).send({ error: 'This template is not there any more: another person may have deleted it.' })
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
   })
@@ -13178,6 +13181,7 @@ Return ONLY valid JSON, no prose:
       await deleteFnskuTemplate(id)
       return reply.code(204).send()
     } catch (err: any) {
+      if (isMissingFnskuTemplate(err)) return reply.code(404).send({ error: 'This template is not there any more: another person may have deleted it.' })
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
   })

@@ -23,12 +23,12 @@ import { Download, FileText, Package, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 
 import { Code128, snapModulePx } from '@/design-system/components/LabelPreview'
-import { Banner, Card, EmptyState, Field, Thumbnail } from '@/design-system/components'
+import { Banner, Card, Disclosure, EmptyState, Field, Thumbnail, useActionConfirm } from '@/design-system/components'
 import { GridDensityProvider, GridKeyHint } from '@/design-system/grid'
 import { Button, Input, NumberStepper, Select, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
+import { commandConflictMessage, commandKeyFor, sendCommand, useCommandKey } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 
@@ -36,7 +36,7 @@ import { FBA_ROUTES, readOnePlanAnswer } from '@/app/products/[id]/edit/_studio/
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import {
-  KEY_HINTS, LIST_KEY, SECTION_COPY, barsReadout, fillSheets, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, addVariant, answerFor, claim, defaultTemplate,
+  KEY_HINTS, LIST_KEY, MANAGE_COPY, SECTION_COPY, copyName, deleteQuestion, manageHeld, type ManageVerb, barsReadout, fillSheets, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, addVariant, answerFor, claim, defaultTemplate,
   failLookup, filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, markLoading, marketOf, mergeLookup, needsLookup, newHits,
   outputDone, outputFailed, outputFileName, outputHold, outputKey, outputPlan, outputRequest, printableLabels, saveStep, parseLabelsParams, planSource, previewWords, qtyOf, readCatalogue,
   readStoredList, readTemplates, refusal, removeLine, saveName, setQty, shipmentSource, skusTag, stepSelection, stillOwn,
@@ -232,15 +232,13 @@ export default function FnskuLabelsClient() {
       }
       if (step.kind === 'put') {
         const over = step.target
-        let res: Response
+        let sent: Awaited<ReturnType<typeof sendCommand>>
         try {
-          res = await api(`${TEMPLATES}/${encodeURIComponent(over.id)}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ config }) })
+          sent = await sendCommand(commandKeyFor(`fnsku-template-save:${over.id}`), `${getBackendUrl()}${TEMPLATES}/${encodeURIComponent(over.id)}`, { method: 'PUT', cache: 'no-store', headers: JSON_HEADERS, body: JSON.stringify({ config }) })
         } catch { unknown = true; throw new Error(refusal(null, '')) }
-        const text = await res.text().catch(() => '')
-        if (!res.ok) throw new Error(refusal(res.status, text))
-        let body: unknown = null
-        try { body = JSON.parse(text) } catch { /* no body: the values sent are what was saved */ }
-        const saved = readTemplates({ items: [body] })[0] ?? { ...over, config }
+        if (sent.conflict) { unknown = sent.conflict === 'running'; throw new Error(commandConflictMessage(sent.conflict, 'template save')) }
+        if (!sent.response.ok) throw new Error(refusal(sent.response.status, sent.body ? JSON.stringify(sent.body) : ''))
+        const saved = readTemplates({ items: [sent.body] })[0] ?? { ...over, config }
         setTemplates((prev) => prev.map((t) => (t.id === over.id ? saved : t)))
         setActiveId(over.id)
         setLook(saved.config)
@@ -269,6 +267,63 @@ export default function FnskuLabelsClient() {
       setBusy(null)
     }
   }, [tplName, active, look, templates, market, saveKey, tplRead, readTemplateList])
+
+  // ── Manage templates (plan PR 6): Save as new, Duplicate, Set as default, Rename, Delete. Each press is one keyed
+  // command (a resend after a lost answer replays it); a failure shows in the Manage section, nothing half-done. ──
+  const deleteConfirm = useActionConfirm({ cancel: MANAGE_COPY.keep })
+  const [manageFailed, setManageFailed] = useState<{ title: string; reason: string } | null>(null)
+  const manage = useCallback(async (verb: ManageVerb) => {
+    if (busyRef.current) return
+    if (manageHeld(verb, active, tplName, templates, undefined)) return
+    const target = active
+    if (verb === 'delete' && target && !(await deleteConfirm.ask(deleteQuestion(target)))) return
+    busyRef.current = true
+    setBusy('save')
+    setNotice(null)
+    setManageFailed(null)
+    let unknown = false
+    try {
+      const send = async (key: string, path: string, method: string, body?: unknown) => {
+        let sent: Awaited<ReturnType<typeof sendCommand>>
+        try {
+          sent = await sendCommand(commandKeyFor(key), `${getBackendUrl()}${path}`, { method, cache: 'no-store', headers: JSON_HEADERS, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+        } catch { unknown = true; throw new Error(refusal(null, '')) }
+        if (sent.conflict) { unknown = sent.conflict === 'running'; throw new Error(commandConflictMessage(sent.conflict, 'template change')) }
+        if (!sent.response.ok) throw new Error(refusal(sent.response.status, sent.body ? JSON.stringify(sent.body) : ''))
+        return sent.body
+      }
+      const one = (path: string) => `${TEMPLATES}/${encodeURIComponent(path)}`
+      if (verb === 'new' || verb === 'copy') {
+        const name = verb === 'new' ? (tplName.trim() || copyName(templates, saveName('', target, look))) : copyName(templates, target!.name)
+        const config = verb === 'new' ? templateConfig(look, market) : target!.config
+        const saved = readTemplates({ items: [await send(`fnsku-template-${verb}:${target?.id ?? ''}`, TEMPLATES, 'POST', { name, config })] })[0]
+        if (saved) { setTemplates((prev) => [...prev, saved]); setActiveId(saved.id); setLook(saved.config) }
+        setNotice(MANAGE_COPY.done[verb](name))
+      } else if (verb === 'default') {
+        await send(`fnsku-template-default:${target!.id}`, one(target!.id), 'PUT', { isDefault: true })
+        setTemplates((prev) => prev.map((t) => ({ ...t, isDefault: t.id === target!.id })))
+        setNotice(MANAGE_COPY.done.default(target!.name))
+      } else if (verb === 'rename') {
+        const name = tplName.trim()
+        await send(`fnsku-template-rename:${target!.id}`, one(target!.id), 'PUT', { name })
+        setTemplates((prev) => prev.map((t) => (t.id === target!.id ? { ...t, name } : t)))
+        setNotice(MANAGE_COPY.done.rename(name))
+      } else {
+        await send(`fnsku-template-delete:${target!.id}`, one(target!.id), 'DELETE')
+        setTemplates((prev) => prev.filter((t) => t.id !== target!.id))
+        setActiveId(null)
+        setNotice(MANAGE_COPY.done.delete(target!.name))
+      }
+      setTplName('')
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e)
+      setManageFailed({ title: MANAGE_COPY.failed[verb], reason: unknown ? `${reason} Look in Saved template before you try again: the list is read again now.` : `${reason} Nothing was changed.` })
+      if (unknown) { unsure.current = true; void readTemplateList(false) }
+    } finally {
+      busyRef.current = false
+      setBusy(null)
+    }
+  }, [active, tplName, templates, look, market, deleteConfirm, readTemplateList])
 
   // ── The outputs: a file made by the server, downloaded or opened in a new tab; the notice says which ──
   const lookRef = useRef(look)
@@ -424,6 +479,7 @@ export default function FnskuLabelsClient() {
     <OutboundFrame kind="page" title={PAGE_COPY.title} subtitle={PAGE_COPY.subtitle} actions={actions}>
       <div className={s.page}>
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
+        {deleteConfirm.element}
         <SourceBanner source={source} onRetry={() => void readSource()} onDetach={detach} detachHeld={keepable ? undefined : PAGE_COPY.cannotDetach} />
         <div className={s.columns}>
           <Card header={PAGE_COPY.skus} headerAction={<Tag tone="neutral">{skusTag(lines)}</Tag>}>
@@ -466,6 +522,10 @@ export default function FnskuLabelsClient() {
             onLook={setLook}
             readout={preview ? barsReadout(preview.geometry) : null}
             onFill={(n) => change(fillSheets(linesRef.current, lookRef.current, n))}
+            onManage={(v) => void manage(v)}
+            manageWhy={(v) => manageHeld(v, active, tplName, templates, saveHeld)}
+            manageFailed={manageFailed}
+            onManageDismiss={() => setManageFailed(null)}
             fillHeld={printing > 0 ? undefined : SECTION_COPY.fillHeld}
             onMarket={changeMarket}
             onName={setTplName}
@@ -512,7 +572,7 @@ export function SourceBanner({ source, onRetry, onDetach, detachHeld }: { source
  * Board O26's third column: a saved template, the marketplace, every option of the old designer in collapsible sections
  * (plan D3: Size & layout · Text & fonts · Barcode · Logo), the name and Save as template.
  */
-export function TemplateCard({ templates, active, look, market, name, held, readout, onPick, onLook, onMarket, onName, onSave, onFill, fillHeld }: {
+export function TemplateCard({ templates, active, look, market, name, held, readout, onPick, onLook, onMarket, onName, onSave, onFill, fillHeld, onManage, manageWhy, manageFailed, onManageDismiss }: {
   templates: readonly SavedTemplate[]
   active: SavedTemplate | null
   look: TemplateLook | null
@@ -529,6 +589,11 @@ export function TemplateCard({ templates, active, look, market, name, held, read
   onSave: () => void
   onFill?: (sheets: number) => void
   fillHeld?: string
+  /** Manage templates (plan PR 6): a press, why each button waits, the last failure. */
+  onManage?: (verb: ManageVerb) => void
+  manageWhy?: (verb: ManageVerb) => string | undefined
+  manageFailed?: { title: string; reason: string } | null
+  onManageDismiss?: () => void
 }) {
   const markets = MARKETS.some((m) => m.code === market) ? MARKETS : [{ code: market, label: `Amazon ${market}` }, ...MARKETS]
   return (
@@ -550,6 +615,22 @@ export function TemplateCard({ templates, active, look, market, name, held, read
           <Input size="sm" value={name} placeholder={saveName('', active, look)} onChange={(e) => onName(e.target.value)} />
         </Field>
         <Button size="sm" className={s.save} heldReason={held} onClick={onSave}>{PAGE_COPY.save}</Button>
+        {onManage && (
+          <Disclosure summary={SECTION_COPY.manage} open={!!manageFailed || undefined}>
+            <div className={s.settings}>
+              <span className={s.muted}>{MANAGE_COPY.hint}</span>
+              {manageFailed && <Banner tone="danger" title={manageFailed.title} onDismiss={onManageDismiss}>{manageFailed.reason}</Banner>}
+              <div className={s.manage}>
+                {(['new', 'copy', 'default', 'rename'] as const).map((v) => (
+                  <Button key={v} size="sm" heldReason={manageWhy?.(v)} onClick={() => onManage(v)}>
+                    {v === 'new' ? MANAGE_COPY.saveNew : v === 'copy' ? MANAGE_COPY.copy : v === 'default' ? `★ ${MANAGE_COPY.setDefault}` : MANAGE_COPY.rename}
+                  </Button>
+                ))}
+                <Button size="sm" variant="danger-outline" heldReason={manageWhy?.('delete')} onClick={() => onManage('delete')}>{MANAGE_COPY.remove}</Button>
+              </div>
+            </div>
+          </Disclosure>
+        )}
       </div>
     </Card>
   )

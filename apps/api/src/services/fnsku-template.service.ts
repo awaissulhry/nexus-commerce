@@ -99,18 +99,23 @@ export async function createTemplate(name: string, config?: Partial<TemplateConf
 }
 
 export async function updateTemplate(id: string, data: { name?: string; config?: Partial<TemplateConfig>; isDefault?: boolean }) {
-  if (data.isDefault) {
-    await prisma.fnskuLabelTemplate.updateMany({ where: { isDefault: true }, data: { isDefault: false } })
+  const write = {
+    ...(data.name !== undefined && { name: data.name }),
+    ...(data.isDefault !== undefined && { isDefault: data.isDefault }),
+    ...(data.config !== undefined && { config: data.config as any }),
   }
-  return prisma.fnskuLabelTemplate.update({
-    where: { id },
-    data: {
-      ...(data.name !== undefined && { name: data.name }),
-      ...(data.isDefault !== undefined && { isDefault: data.isDefault }),
-      ...(data.config !== undefined && { config: data.config as any }),
-    },
-  })
+  // Set default (plan PR 6): the old default loses its star in the same transaction, so there is never none or two.
+  if (data.isDefault) {
+    return prisma.$transaction(async (tx) => {
+      await tx.fnskuLabelTemplate.updateMany({ where: { isDefault: true, NOT: { id } }, data: { isDefault: false } })
+      return tx.fnskuLabelTemplate.update({ where: { id }, data: write })
+    })
+  }
+  return prisma.fnskuLabelTemplate.update({ where: { id }, data: write })
 }
+
+/** Prisma's "record to update / delete not found". */
+export const isMissing = (err: unknown): boolean => (err as { code?: string } | null)?.code === 'P2025'
 
 export async function deleteTemplate(id: string) {
   return prisma.fnskuLabelTemplate.delete({ where: { id } })

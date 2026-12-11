@@ -378,7 +378,7 @@ describe('the Template card', () => {
   })
 
   it('the notices: saved or updated for everyone; a refusal says nothing changed; no answer says the outcome is not known', () => {
-    expect(templateSaved('Helmets', false)).toEqual({ tone: 'success', title: 'Template saved', description: '“Helmets” is saved for everyone in this business: size, marketplace and the three switches.' })
+    expect(templateSaved('Helmets', false)).toEqual({ tone: 'success', title: 'Template saved', description: '“Helmets” is saved for everyone in this business, with every setting of the label.' })
     expect(templateSaved('Helmets', true).title).toBe('Template updated')
     expect(templateFailed('Nexus answered 500.')).toEqual({ tone: 'danger', title: 'The template could not be saved', description: 'Nexus answered 500. Nothing was changed.' })
     const lost = templateFailed('No answer from Nexus.', true)
@@ -628,5 +628,35 @@ describe('rows and A4 sheets (plan §2)', () => {
     const filled = m.fillSheets(lines, look, 2)
     expect(filled.filter((l) => l.fnsku).reduce((n, l) => n + l.quantity, 0)).toBe(60)
     expect(filled.map((l) => l.quantity)).toEqual([15, 45, 5])
+  })
+})
+
+describe('manage templates (plan PR 6)', () => {
+  const T = (id: string, name: string, isDefault = false) => ({ id, name, isDefault, config: {} })
+  it('a copy name no template has: (copy), (copy 2), …', async () => {
+    const { copyName } = await import('./fnskuLabelsModel')
+    expect(copyName([], 'Moto 50')).toBe('Moto 50 (copy)')
+    expect(copyName([T('a', 'Moto 50 (copy)')], 'Moto 50')).toBe('Moto 50 (copy 2)')
+    expect(copyName([T('a', 'Moto 50 (copy)'), T('b', 'moto 50 (copy 2)')], 'Moto 50 (copy)')).toBe('Moto 50 (copy 3)')
+  })
+  it('each button says why it waits', async () => {
+    const { manageHeld } = await import('./fnskuLabelsModel')
+    const a = T('a', 'Moto 50', true), b = T('b', 'Helmets')
+    expect(manageHeld('copy', null, '', [a], undefined)).toBe('Pick a saved template first.')
+    expect(manageHeld('default', a, '', [a], undefined)).toBe('This template is the default already.')
+    expect(manageHeld('default', b, '', [a, b], undefined)).toBeUndefined()
+    expect(manageHeld('rename', b, '', [a, b], undefined)).toBe('Type the new name in Template name first.')
+    expect(manageHeld('rename', b, 'moto 50', [a, b], undefined)).toBe('A template is called “Moto 50” already.')
+    expect(manageHeld('rename', b, 'Helmets 70', [a, b], undefined)).toBeUndefined()
+    expect(manageHeld('new', null, 'Helmets', [a, b], undefined)).toMatch(/already/)
+    expect(manageHeld('new', null, '', [a, b], undefined)).toBeUndefined()
+    expect(manageHeld('delete', b, '', [a, b], 'Saving the template: wait for it.')).toBe('Saving the template: wait for it.')
+  })
+  it('the Delete question names the template and says when it is the default', async () => {
+    const { deleteQuestion, MANAGE_COPY } = await import('./fnskuLabelsModel')
+    const q = deleteQuestion(T('a', 'Moto 50', true))
+    expect(q.title).toBe('Delete “Moto 50”?')
+    expect(q.consequences[0]).toMatch(/default/)
+    expect(MANAGE_COPY.keep).toBe('Keep template')
   })
 })

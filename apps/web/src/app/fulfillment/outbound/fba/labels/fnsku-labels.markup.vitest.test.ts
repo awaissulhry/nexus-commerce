@@ -228,6 +228,17 @@ describe('the Template card', () => {
     expect(card({ onFill: noop, fillHeld: 'No SKU with an FNSKU to fill the sheets with.' })).toContain('No SKU with an FNSKU to fill the sheets with.')
   })
 
+  it('Manage templates: Save as new, Duplicate, Set as default, Rename, Delete, each held with why; a failure in a Banner', () => {
+    const why = (v: string) => (v === 'default' ? 'This template is the default already.' : undefined)
+    const out = card({ onManage: noop, manageWhy: why })
+    expect(out).toContain('<span>Manage templates</span>')
+    for (const b of ['Save as new', 'Duplicate', '★ Set as default', 'Rename', 'Delete']) expect(out).toContain(`>${b}</button>`)
+    expect(out).toContain('This template is the default already.')
+    const failed = card({ onManage: noop, manageWhy: why, manageFailed: { title: 'The template could not be deleted', reason: 'No answer from Nexus. Nothing was changed.' } })
+    expect(failed).toMatch(/<details class="nds-disclosure" open="">(?:(?!<details).)*Manage templates/s)
+    expect(failed).toContain('The template could not be deleted')
+  })
+
   it('the barcode readout and its warning in the Barcode section', () => {
     const out = card({ readout: { text: 'Bars 0.13 mm (1 dot @203) · 21 mm wide', caption: '', warn: 'Bars of 0.13 mm are too thin to scan reliably.' } })
     expect(out).toContain('Bars 0.13 mm (1 dot @203) · 21 mm wide')
