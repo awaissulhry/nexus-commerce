@@ -4,17 +4,15 @@
  *   parseShipQueueParams(search)      the Ship queue's state from its address (tab, urgency, channel, market, q, sort,
  *                                     page, pageSize)
  *   serializeShipQueueParams(state)   back to a query string; defaults are left out, so a plain visit stays `/fulfillment/outbound`
- *   legacyRootRedirect(search)        where an old root-page address goes now (`?tab=shipments`, `?tab=pending`), or null
  *   rememberedViewUnderAddress(v, s)  the remembered view with what the address names put over it (the address wins)
  *
- * The root page redirects the old query addresses itself (a `next.config` rule that matches on the query would loop:
- * Next carries the old query along). The order popup's keys (`?order=&parcel=`, and the old `?drawer=`) are not part of
+ * The old root-page addresses are redirected by the request proxy (legacyRootRedirect.ts). The order popup's keys (`?order=&parcel=`, and the old `?drawer=`) are not part of
  * this state: `_lib/orderParam.ts` owns them and the shell's OrderModalHost reads them.
  */
 
-import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
+import { toSearchParams, type SearchInput } from './legacyRootRedirect'
 
-export const OUTBOUND_SHIPMENTS = `${OUTBOUND_ROOT}/shipments`
+export { OUTBOUND_SHIPMENTS, toSearchParams } from './legacyRootRedirect'
 
 export const SHIP_QUEUE_TABS = ['ready', 'waiting', 'held', 'snoozed'] as const
 export type ShipQueueTab = (typeof SHIP_QUEUE_TABS)[number]
@@ -46,19 +44,6 @@ export const DEFAULT_SHIP_QUEUE_PARAMS: ShipQueueParams = {
   tab: 'ready', urgency: [], channel: [], market: [], q: '', sort: 'ship-by-asc', page: 1, pageSize: DEFAULT_PAGE_SIZE,
 }
 
-type SearchInput = string | URLSearchParams | Record<string, string | string[] | undefined>
-
-/** Any address form → URLSearchParams (a Next `searchParams` object keeps the first value of a repeated key). */
-export function toSearchParams(input: SearchInput): URLSearchParams {
-  if (input instanceof URLSearchParams) return new URLSearchParams(input)
-  if (typeof input === 'string') return new URLSearchParams(input.startsWith('?') ? input.slice(1) : input)
-  const out = new URLSearchParams()
-  for (const [key, value] of Object.entries(input)) {
-    const first = Array.isArray(value) ? value[0] : value
-    if (typeof first === 'string') out.set(key, first)
-  }
-  return out
-}
 
 /** A tab from the address; the API's aliases too. Anything else → ready (the default). */
 export function parseTab(value: string | null | undefined): ShipQueueTab {
@@ -146,41 +131,3 @@ export function rememberedViewUnderAddress<T extends Partial<Pick<ShipQueueParam
   return out
 }
 
-/** The old order key `?drawer=<orderId>` as today's `?order=` (an `order` already there wins); the rest kept. */
-function drawerToOrder(p: URLSearchParams): boolean {
-  const drawer = p.get('drawer')
-  if (!p.has('drawer')) return false
-  p.delete('drawer')
-  if (drawer && !p.get('order')) p.set('order', drawer)
-  return true
-}
-
-/**
- * Where an old root-page address goes now (workspace-free; the page adds the business), or null to stay. Done on the
- * server, before the Ship queue's grid writes its own address (a client-side change could be lost under it).
- *   ?tab=shipments[&search=…][&deleted=true][&order=…&parcel=…][&drawer=…]
- *                                                        → /fulfillment/outbound/shipments (its own page; the Ship
- *                                                          queue's filters stay behind; the order popup goes along)
- *   ?tab=pending[&…]                                      → the Ship queue without `tab` (Ready to ship is the default)
- *   ?drawer=<orderId>[&…]                                 → the same page with `?order=<orderId>`
- * `?id=<shipmentId>` stays: only the API knows its order; the shell's OrderModalHost reads it (the queue keeps it).
- */
-export function legacyRootRedirect(input: SearchInput): string | null {
-  const p = toSearchParams(input)
-  const tab = (p.get('tab') ?? '').trim().toLowerCase()
-  if (tab === 'shipments') {
-    drawerToOrder(p)
-    const keep = new URLSearchParams()
-    for (const key of ['search', 'deleted', 'order', 'parcel', 'id']) {
-      const value = p.get(key)
-      if (value) keep.set(key, value)
-    }
-    const s = keep.toString()
-    return s ? `${OUTBOUND_SHIPMENTS}?${s}` : OUTBOUND_SHIPMENTS
-  }
-  const moved = drawerToOrder(p)
-  if (tab === 'pending') p.delete('tab')
-  if (tab !== 'pending' && !moved) return null
-  const s = p.toString()
-  return s ? `${OUTBOUND_ROOT}?${s}` : OUTBOUND_ROOT
-}

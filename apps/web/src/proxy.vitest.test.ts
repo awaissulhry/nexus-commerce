@@ -58,3 +58,21 @@ it('keeps Next’s `_rsc` out of the picker’s `next`, and keeps the page’s o
   // The control: a page's own query was always kept.
   expect(new URL(at('/products?search=SKU').headers.get('location')!).searchParams.get('next')).toBe('/products?search=SKU')
 })
+
+// 2026-12-11 — Outbound's old root addresses redirect here, before any page renders (a redirect() thrown from the
+// page left a discarded render whose dev timing React replayed: "'OutboundPage' cannot have a negative time stamp").
+it('sends Outbound’s old root addresses to today’s address, keeping the business and dropping Next’s _rsc', () => {
+  const drawer = at('/w/ws_test123/fulfillment/outbound?drawer=o1&_rsc=abc')
+  expect(drawer.status).toBe(307)
+  const to = new URL(drawer.headers.get('location')!)
+  expect(to.pathname + to.search).toBe('/w/ws_test123/fulfillment/outbound?order=o1')
+  const tab = new URL(at('/w/ws_test123/fulfillment/outbound?tab=shipments&search=1Z9').headers.get('location')!)
+  expect(tab.pathname + tab.search).toBe('/w/ws_test123/fulfillment/outbound/shipments?search=1Z9')
+})
+
+it('leaves today’s Outbound addresses and a write alone (the control)', () => {
+  expect(at('/w/ws_test123/fulfillment/outbound?order=o1').headers.get('x-middleware-rewrite')).toContain('/fulfillment/outbound?order=o1')
+  expect(at('/w/ws_test123/fulfillment/outbound/shipments?drawer=o1').headers.get('location')).toBeNull()
+  const post = proxy(new NextRequest('https://web.example.test/w/ws_test123/fulfillment/outbound?drawer=o1', { method: 'POST' }))
+  expect(post.headers.get('location')).toBeNull()
+})
