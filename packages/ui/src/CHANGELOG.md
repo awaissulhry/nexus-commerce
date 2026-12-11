@@ -1,3 +1,20 @@
+## Touch sizes, FloorButton links, focus rings on Close and a tab panel; the shell's one blue — 2026-12-11
+
+- **`Button touch`** and **`Input touch`**: at least 44 px tall (an icon button 44 px wide) whatever the size tier — the
+  same `touch` flag as Tabs, Menu, GridCardList and GridPager. For phone banner actions and a station's fields.
+- **`FloorButton`** `href` + `linkAs`: the same look and size as an `<a>` that navigates (the host passes its workspace
+  `Link`; default Next's). Held, it stays a button and does not navigate.
+- **`FloorTile.icon`** is optional: without it no icon slot is drawn (word + number tiles, board O15aPackHomePhone).
+- **`.nds-btn.inline` beats `.xs`**: the `xs` rule moved above `.inline`, so an `xs inline` button keeps no padding
+  and the sentence's font (it kept 4px/9px and 11.5px).
+- **Focus rings**: `.nds-modal-x:focus-visible` and `.nds-detail-body[role=tabpanel]:focus-visible` draw a 2 px
+  primary outline (they had none; the Outbound order popup patched it with `:has()`).
+- **Detail popup title wraps on a phone** (≤ 760 px), long ids break anywhere; it was cut with an ellipsis.
+- **`GridCardList` Select** is a bordered `secondary` button at the list's size (board O18ShipmentsPhone); it was `quiet`.
+- **Shell (R11)**: the rail's current item, the brand mark and the avatar draw `--nds-text-inverse` on the primary
+  (white light, navy dark) — the app shell no longer sets a blue-600 `--nds-primary` of its own. Phone controls of the
+  area navigation (`WorkspaceSubheader` toggle, its drawer buttons, links and chevrons) are 44 px (were 40).
+
 ## GridCardList `sortChoices`; a field may step aside in select mode — 2026-12-11
 
 - **`GridCardList`** `sortChoices` (`[{ sort: CardSort | null, label }]`): the sort control shows only these choices, in this

@@ -75,6 +75,15 @@ describe('select mode and touch size', () => {
     expect(render(h(GridCardList<Order>, { ...props, touch: true }))).toContain('class="nds-cardlist touch"')
     expect(render(h(GridCardList<Order>, props))).toContain('class="nds-cardlist"')
   })
+  it('draws Select as the board\'s bordered button (secondary, the list\'s size), not a quiet word', () => {
+    const html = render(h(GridCardList<Order>, {
+      label: 'Orders', rows: ROWS, rowId: (row: Order) => row.id, columns: COLUMNS, touch: true,
+      selection: { selected: [], onChange: () => {}, actions: null },
+    }))
+    const select = html.match(/<button[^>]*>Select<\/button>/)?.[0] ?? ''
+    expect(select).toMatch(/class="nds-btn sm"/)
+    expect(select).not.toMatch(/quiet/)
+  })
 })
 
 describe('GridCardList', () => {
