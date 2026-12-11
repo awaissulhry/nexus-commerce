@@ -126,3 +126,24 @@ describe('the card link focus ring', () => {
     expect(css).not.toMatch(/outline:[^;]*--nds-focus-ring/)
   })
 })
+
+describe('the page sets its own sort choices; a field steps aside in select mode', () => {
+  const base = { label: 'Shipments', rows: ROWS, rowId: (row: Order) => row.id, columns: COLUMNS, linkAs: Link }
+  it('sortChoices: only these, in this order, with these words (no list order, no field arrows)', () => {
+    const html = render(h(GridCardList<Order>, {
+      ...base, sort: { colId: 'total', dir: 'asc' }, onSortChange: () => {},
+      sortChoices: [{ sort: null, label: 'Newest first' }, { sort: { colId: 'total', dir: 'asc' }, label: 'Oldest first' }],
+    }))
+    expect(html).toMatch(/<option value="">Newest first<\/option><option value="total:asc" selected="">Oldest first<\/option><\/select>/)
+    expect(html).not.toContain('List order')
+    expect(html).not.toContain('Total ↓')
+  })
+  it('hideWhileSelecting: drawn outside select mode, left out in it', () => {
+    const fields = { status: { role: 'subtitle' as const, hideWhileSelecting: true, draw: () => h('button', { type: 'button' }, 'Buy label') } }
+    const selection = { selected: [] as string[], onChange: () => {}, actions: null }
+    expect(render(h(GridCardList<Order>, { ...base, fields, selection }))).toContain('Buy label')
+    expect(render(h(GridCardList<Order>, { ...base, fields, selection, selectMode: true }))).not.toContain('Buy label')
+    // Without the flag the field stays in select mode too.
+    expect(render(h(GridCardList<Order>, { ...base, fields: { status: { ...fields.status, hideWhileSelecting: false } }, selection, selectMode: true }))).toContain('Buy label')
+  })
+})

@@ -1,3 +1,11 @@
+## GridCardList `sortChoices`; a field may step aside in select mode — 2026-12-11
+
+- **`GridCardList`** `sortChoices` (`[{ sort: CardSort | null, label }]`): the sort control shows only these choices, in this
+  order, with these words ("Newest first / Oldest first", board O18ShipmentsPhone). Left out: the list order, then every
+  sortable field up and down, as before.
+- **`CardFieldOverride.hideWhileSelecting`**: the field is not drawn while select mode is on, so a card's own buttons step
+  aside for the ticks (board `showAct`). Replaces Outbound Shipments' `:has(.nds-cardlist-all)` CSS rule. Off by default.
+
 ## Header tick says what it selects; DS grid words survive a page's localeText — 2026-12-11
 
 - **`NexusGrid`** names the header tick from `rowSelection.selectAll`: `currentPage` (the `gridSelection()` default)
