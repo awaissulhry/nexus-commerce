@@ -192,6 +192,8 @@ export interface ShipRow {
   } | null
   exceptionReason?: ExceptionReason | null
   trackingUpload?: { id: string; status: string; lastError?: string | null } | null
+  /** The API's word (audit, no column): a void of this label has no known outcome; Mark shipped and Void are refused. */
+  voidUnconfirmed?: boolean
 }
 
 export interface ShipListAnswer {

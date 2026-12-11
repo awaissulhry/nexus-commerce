@@ -122,7 +122,7 @@ describe('Label printed, In transit, Delivered actions (O19, O19c, O19d)', () =>
     expect(out).toContain('aria-disabled="true"')
   })
   it('Label printed: a void with no known outcome holds Mark shipped and Reprint in its own words', () => {
-    const words = 'Nexus is not sure the label was voided at the carrier. Check it at the carrier before you ship or void again.'
+    const words = 'Nexus is not sure the label was voided at the carrier. Check it at the carrier, then confirm what you found.'
     const out = cell('ActionCell', { tab: 'label_printed', blocked: { s1: words } }, printed)
     expect(out.match(new RegExp(`aria-description="${words}"`, 'g'))?.length).toBe(2)
   })

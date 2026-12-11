@@ -373,14 +373,49 @@ test.describe('Shipments @outbound', () => {
       return { calls, ran: () => ran }
     }
 
-    test('Void label…: asks ("Keep the labels"), one keyed call; VOID_STATE_UNKNOWN → not sure, every step held across reads and a reload', async ({ page, fences }) => {
+    test('Void label…: VOID_STATE_UNKNOWN → the API holds the parcel (voidUnconfirmed) across reads and a reload, in the order popup too; "It was not voided" frees it', async ({ page, fences }) => {
       fences.allowConsoleError(/502/)
-      const UNSURE = 'Nexus is not sure the label was voided at the carrier. Check it at the carrier before you ship or void again.'
-      const carrier = await fakeKeyedVoid(page, (n) => (n === 1
-        ? { status: 502, json: { code: 'VOID_STATE_UNKNOWN', carrier: 'SENDCLOUD', error: 'Sendcloud did not answer', outcomeUnknown: true } }
-        // A second carrier void (never reached: the key replays, and the row is held) would find it cancelled.
-        : { status: 502, json: { code: 'CARRIER_REFUSED', carrier: 'SENDCLOUD', reason: 'Parcel already cancelled' } }))
+      const UNSURE = 'Nexus is not sure the label was voided at the carrier. Check it at the carrier, then confirm what you found.'
+      // The API as it answers after an unknown void (void-unconfirmed.ts): its reads flag the parcel until void-checked.
+      let flagged = false
+      let orderId = ''
       const ref = await labelPrinted(page)
+      await page.route(/\/api\/fulfillment\/shipments\?/, async (route) => {
+        try {
+          const response = await route.fetch()
+          const json = await response.json() as { items?: Array<Record<string, unknown> & { order?: { channelOrderId?: string } | null }> }
+          for (const item of json.items ?? []) {
+            if (item.order?.channelOrderId === ref) { item.voidUnconfirmed = flagged; orderId = String(item.orderId ?? '') }
+          }
+          await route.fulfill({ response, json })
+        } catch {
+          // The page aborted this read (a newer read replaced it): nothing to answer.
+        }
+      })
+      await page.route(/\/api\/fulfillment\/outbound\/orders\/[^/?]+(\?.*)?$/, async (route) => {
+        try {
+          const response = await route.fetch()
+          const json = await response.json() as { shipments?: Array<Record<string, unknown>> }
+          for (const sh of json.shipments ?? []) if (sh.status === 'LABEL_PRINTED') sh.voidUnconfirmed = flagged
+          await route.fulfill({ response, json })
+        } catch {
+          // Aborted read.
+        }
+      })
+      const checked: unknown[] = []
+      await page.route('**/api/fulfillment/shipments/*/void-checked', async (route) => {
+        checked.push(route.request().postDataJSON())
+        flagged = false
+        await route.fulfill({ json: { id: 'x', status: 'LABEL_PRINTED' } })
+      })
+      const carrier = await fakeKeyedVoid(page, (n) => {
+        if (n === 1) flagged = true
+        return n === 1
+          ? { status: 502, json: { code: 'VOID_STATE_UNKNOWN', carrier: 'SENDCLOUD', error: 'Sendcloud did not answer', outcomeUnknown: true } }
+          : { status: 409, json: { code: 'VOID_UNCONFIRMED', error: UNSURE } }
+      })
+      await page.reload()
+      await expect(rows(page).first()).toBeVisible()
       const action = await actionOf(page, ref)
       await action.getByRole('button', { name: `More actions for ${ref}` }).click()
       await page.getByRole('menuitem', { name: 'Void label…' }).click()
@@ -388,11 +423,12 @@ test.describe('Shipments @outbound', () => {
       await expect(ask.getByText('The carrier cancels each label. Refunds follow the carrier’s own rules.')).toBeVisible()
       await expect(ask.getByRole('button', { name: 'Keep the labels' })).toBeVisible()
       await ask.getByRole('button', { name: 'Void 1 label' }).click()
+      const banner = () => page.locator('.nds-banner').filter({ hasText: `Not sure the label for ${ref} was voided` }).first()
       const held = async () => {
-        const banner = page.locator('.nds-banner').filter({ hasText: `Not sure the label for ${ref} was voided` })
-        await expect(banner.first()).toBeVisible()
-        await expect(banner.first().getByText(UNSURE)).toBeVisible()
-        await expect(banner.first().getByRole('link', { name: 'Open the order' })).toBeVisible()
+        await expect(banner()).toBeVisible()
+        await expect(banner().getByText(UNSURE)).toBeVisible()
+        await expect(banner().getByRole('button', { name: 'It was voided' })).toBeVisible()
+        await expect(banner().getByRole('link', { name: 'Open the order' })).toBeVisible()
         const a = await actionOf(page, ref)
         await expect(a.getByRole('button', { name: 'Mark shipped' })).toHaveAttribute('aria-description', UNSURE)
         await expect(a.getByRole('button', { name: `Reprint the label for ${ref}` })).toHaveAttribute('aria-description', UNSURE)
@@ -405,14 +441,29 @@ test.describe('Shipments @outbound', () => {
         await rowOf(page, ref).first().getByRole('checkbox').first().click()
       }
       await held()
-      // The list read shows the label still there: that proves nothing, so the row stays held (Refresh, then a reload).
+      // A list read shows the label still there: the API flag keeps it held (Refresh, then a reload: a new tab's view).
       await page.getByRole('button', { name: 'Refresh', exact: true }).click()
       await held()
+      await page.evaluate(() => window.sessionStorage.clear())
       await page.reload()
       await expect(rows(page).first()).toBeVisible()
       await held()
+      // The order popup reads the same flag: its Parcels card holds Void and Mark shipped and asks what the carrier shows.
+      await page.goto(`${PAGE}?tab=label_printed&order=${orderId}&section=parcels`)
+      const popup = page.getByRole('dialog').first()
+      await expect(popup.getByText(UNSURE).first()).toBeVisible()
+      await expect(popup.getByRole('button', { name: 'Mark shipped' })).toHaveAttribute('aria-description', UNSURE)
+      await expect(popup.getByRole('button', { name: 'It was not voided' })).toBeVisible()
+      await page.goto(`${PAGE}?tab=label_printed`)
+      await expect(rows(page).first()).toBeVisible()
+      // "It was not voided" → asked → the label stands: the row is free again.
+      await banner().getByRole('button', { name: 'It was not voided' }).click()
+      const confirm = page.getByRole('dialog', { name: 'The label was not voided at the carrier?' })
+      await confirm.getByRole('button', { name: 'It was not voided' }).click()
+      await expect(page.getByText(`Label kept for ${ref}`)).toBeVisible()
+      await expect((await actionOf(page, ref)).getByRole('button', { name: 'Mark shipped' })).not.toHaveAttribute('aria-disabled', 'true')
+      expect(checked).toEqual([{ found: 'not-voided' }])
       expect(carrier.calls).toHaveLength(1)
-      expect(carrier.ran()).toBe(1)
     })
 
     test('bulk Void with two labels: one voided, one VOIDED_STATE_CHANGED → honest words, no Retry for it', async ({ page, fences }) => {

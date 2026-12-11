@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  PRINTED_HELD, SHIP_UNSURE, VOID_MOVED, VOID_UNSURE, bulkShipOutcomes, printedBulkHeld, reprintUrl, reprintWords, settleVoidMarks, shipAnswer,
+  PRINTED_HELD, SHIP_UNSURE, VOID_MOVED, VOID_UNSURE, bulkShipOutcomes, printedBulkHeld, reprintUrl, reprintWords, settleVoidMarks, shipAnswer, voidCheckedAnswer, voidHeldIds,
   shipLine, shipTrackingLine, shipTrackingWords, stepResultWords, voidAnswer, voidKeepsKey, voidKeyName, voidLine, voidOutcome,
 } from './printedModel'
 import type { ShipRow } from './shipmentsModel'
@@ -18,15 +18,22 @@ const row = (over: Partial<ShipRow> = {}): ShipRow => ({
 
 describe('Mark shipped, one row', () => {
   it('done: the notice says where the tracking goes and WHEN, per carrier (finishShip queues it for MANUAL only)', () => {
-    expect(shipAnswer(200, null, '402-1', 'Amazon IT', 'MANUAL')).toEqual({ kind: 'done', banner: { tone: 'success', title: '402-1 marked shipped', desc: 'Its tracking goes to Amazon IT now.' } })
-    expect(shipAnswer(200, null, '402-1', 'Amazon IT', 'SENDCLOUD').banner.desc).toBe('Its tracking goes to Amazon IT when the carrier first scans it.')
-    expect(shipAnswer(200, null, '402-1', 'Amazon IT', 'AMAZON_BUY_SHIPPING').banner.desc).toBe('Amazon already has its tracking from the Buy Shipping label.')
-    expect(shipTrackingWords('SENDCLOUD', 'eBay IT')).not.toContain('now')
+    const manual = { carrierCode: 'MANUAL', trackingNumber: 'BRT1', order: { channel: 'AMAZON' } }
+    expect(shipAnswer(200, null, '402-1', 'Amazon IT', manual)).toEqual({ kind: 'done', banner: { tone: 'success', title: '402-1 marked shipped', desc: 'Its tracking goes to Amazon IT now.' } })
+    expect(shipAnswer(200, null, '402-1', 'Amazon IT', { carrierCode: 'SENDCLOUD' }).banner.desc).toBe('Its tracking goes to Amazon IT when the carrier first scans it.')
+    expect(shipAnswer(200, null, '402-1', 'Amazon IT', { carrierCode: 'AMAZON_BUY_SHIPPING' }).banner.desc).toBe('Amazon already has its tracking from the Buy Shipping label.')
+    expect(shipTrackingWords({ carrierCode: 'SENDCLOUD' }, 'eBay IT')).not.toContain('now')
+  })
+  it('MANUAL says "now" only with a tracking number on a channel Nexus uploads to; else nothing is uploaded', () => {
+    expect(shipTrackingWords({ carrierCode: 'MANUAL', trackingNumber: null, order: { channel: 'EBAY' } }, 'eBay IT')).toBe('No tracking number: nothing is uploaded to the channel.')
+    expect(shipTrackingWords({ carrierCode: 'MANUAL', trackingNumber: 'X1', order: { channel: 'WOOCOMMERCE' } }, 'WooCommerce')).toBe('Nexus does not upload tracking to WooCommerce: nothing is uploaded.')
+    expect(shipTrackingLine([{ carrierCode: 'MANUAL', trackingNumber: null, order: { channel: 'EBAY' } }])).toBe('Manual-carrier parcels without a tracking number (or on a channel Nexus does not upload to) upload nothing.')
   })
   it('the bulk line names only the carriers ticked, in one sentence', () => {
     expect(shipTrackingLine([{ carrierCode: 'SENDCLOUD' }])).toBe('Carrier parcels send it at the carrier’s first scan.')
-    expect(shipTrackingLine([{ carrierCode: 'MANUAL' }, { carrierCode: 'SENDCLOUD' }])).toBe('Manual-carrier parcels send their tracking to the channel now and carrier parcels send it at the carrier’s first scan.')
-    expect(shipTrackingLine([{ carrierCode: 'MANUAL' }, { carrierCode: 'SENDCLOUD' }, { carrierCode: 'AMAZON_BUY_SHIPPING' }])).toBe('Manual-carrier parcels send their tracking to the channel now, carrier parcels send it at the carrier’s first scan and Buy Shipping labels gave Amazon their tracking already.')
+    const m = { carrierCode: 'MANUAL', trackingNumber: 'T', order: { channel: 'EBAY' } }
+    expect(shipTrackingLine([m, { carrierCode: 'SENDCLOUD' }])).toBe('Manual-carrier parcels with a tracking number send it to the channel now and carrier parcels send it at the carrier’s first scan.')
+    expect(shipTrackingLine([m, { carrierCode: 'SENDCLOUD' }, { carrierCode: 'AMAZON_BUY_SHIPPING' }])).toBe('Manual-carrier parcels with a tracking number send it to the channel now, carrier parcels send it at the carrier’s first scan and Buy Shipping labels gave Amazon their tracking already.')
   })
   it('no answer, a gateway, a bare 500: not sure, held until the next read (never "failed")', () => {
     for (const [status, body] of [[null, null], [502, null], [500, null]] as const) {
@@ -113,7 +120,7 @@ describe('Void', () => {
     expect(voidAnswer(502, { code: 'CARRIER_REFUSED', carrier: 'SENDCLOUD', reason: 'no' }, '402-1').kind).toBe('refused')
   })
   it('the unsure words: check at the carrier before shipping or voiding again', () => {
-    expect(VOID_UNSURE).toBe('Nexus is not sure the label was voided at the carrier. Check it at the carrier before you ship or void again.')
+    expect(VOID_UNSURE).toBe('Nexus is not sure the label was voided at the carrier. Check it at the carrier, then confirm what you found.')
   })
   it('the bulk result: partial, each kind with its tag; Retry only the refused', () => {
     const w = stepResultWords('void', [
@@ -171,6 +178,26 @@ describe('A void with no known outcome (kept marks, settleVoidMarks)', () => {
     expect(settleVoidMarks(marks, { tab: 'label_printed', complete: true, rows: [row()] })).toBe(marks)
     expect(settleVoidMarks(marks, { tab: 'label_printed', complete: false, rows: [] })).toBe(marks)
     expect(settleVoidMarks(marks, { tab: 'in_transit', complete: true, rows: [] })).toBe(marks)
+  })
+  it('a LABEL_PRINTED row seen on Exceptions (old labels show there) keeps the mark; the API saying "not held" drops it', () => {
+    expect(settleVoidMarks(marks, { tab: 'exceptions', complete: true, rows: [row()] })).toBe(marks)
+    expect(settleVoidMarks(marks, { tab: 'exceptions', complete: true, rows: [row({ voidUnconfirmed: true })] })).toBe(marks)
+    expect(settleVoidMarks(marks, { tab: 'label_printed', complete: true, rows: [row({ voidUnconfirmed: false })] })).toEqual({})
+  })
+  it('the API flag holds a row with no mark in this tab (another tab, the order popup, a teammate)', () => {
+    expect(voidHeldIds([row({ id: 'a', voidUnconfirmed: true }), row({ id: 'b' })], { c: mark })).toEqual(['a', 'c'])
+  })
+  it('void-checked: done clears; NO_UNCONFIRMED_VOID clears with words; no answer keeps it held', () => {
+    expect(voidCheckedAnswer(200, null, '402-1', 'voided')).toMatchObject({ tone: 'success', title: 'Void recorded for 402-1', clear: true })
+    expect(voidCheckedAnswer(200, null, '402-1', 'not-voided')).toMatchObject({ title: 'Label kept for 402-1', clear: true })
+    expect(voidCheckedAnswer(409, { code: 'NO_UNCONFIRMED_VOID' }, '402-1', 'voided')).toMatchObject({ tone: 'info', clear: true })
+    expect(voidCheckedAnswer(null, null, '402-1', 'voided')).toMatchObject({ tone: 'warning', clear: false })
+  })
+  it('VOID_UNCONFIRMED from the API: a void is Not sure (never Failed); a bulk ship of a held parcel is Not sure, not retried', () => {
+    expect(voidAnswer(409, { code: 'VOID_UNCONFIRMED', error: VOID_UNSURE }, '402-1').kind).toBe('unsure')
+    const out = bulkShipOutcomes([row()], 200, { refused: [{ id: 's1', error: VOID_UNSURE }] })
+    expect(out).toEqual([{ id: 's1', orderRef: '402-1', kind: 'unsure', reason: VOID_UNSURE }])
+    expect(stepResultWords('ship', out).retryIds).toEqual([])
   })
   it('gone when the row left Label printed, when a complete read lacks it, or when its label changed', () => {
     expect(settleVoidMarks(marks, { tab: 'label_to_buy', complete: false, rows: [row({ status: 'PACKED' })] })).toEqual({})

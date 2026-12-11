@@ -73,7 +73,7 @@ export function usePrintedSteps(input: PrintedStepsInput) {
     try {
       const r = await markShipped(row.id)
       const where = row.order ? channelWords(row.order.channel, row.order.marketplace) : 'the channel'
-      a = shipAnswer(r.status, r.body, ref(row), where, row.carrierCode)
+      a = shipAnswer(r.status, r.body, ref(row), where, row)
     } finally {
       if (!a || a.kind === 'unsure') markWaiting([{ id: row.id, reason: SHIP_UNSURE }])
       toggle([row.id], false)

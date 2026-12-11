@@ -42,7 +42,7 @@ export const SHIP_UNSURE = 'Not sure it was marked shipped: it waits for the nex
  * session storage, VoidMark) until the row leaves Label printed or its label changes, and holds Void, Mark shipped and
  * Reprint (row, ticked, the s key) — a label that may be cancelled must never ship.
  */
-export const VOID_UNSURE = 'Nexus is not sure the label was voided at the carrier. Check it at the carrier before you ship or void again.'
+export const VOID_UNSURE = 'Nexus is not sure the label was voided at the carrier. Check it at the carrier, then confirm what you found.'
 export const VOID_MOVED = 'The label was voided at the carrier, but the parcel changed meanwhile: open the order'
 
 /** A parcel whose void did not say (VOID_UNSURE), by id: its order, and the label it was about (voidKeyName). */
@@ -50,19 +50,40 @@ export interface VoidMark { ref: string; orderId: string | null; stamp: string }
 export type VoidMarks = Readonly<Record<string, VoidMark>>
 
 /**
- * What a list read proves about the marked parcels: seen on another tab (it left Label printed: voided, shipped, moved),
- * seen on Label printed with ANOTHER label (a new one was bought), or absent from a COMPLETE Label printed read → the
- * mark goes. Seen with the same label, or a filtered / partial read → it stays.
+ * The mark is only the instant hint; the API's `voidUnconfirmed` is the truth. A read drops the mark when it shows the
+ * parcel with `voidUnconfirmed: false` (checked at the carrier, or never held), no longer LABEL_PRINTED (by its status:
+ * Exceptions lists old LABEL_PRINTED parcels too), with ANOTHER label, or when a COMPLETE Label printed read lacks it.
+ * Otherwise (same label still held, a filtered or partial read) it stays.
  */
-export function settleVoidMarks(marks: VoidMarks, read: { tab: string; complete: boolean; rows: ReadonlyArray<Pick<ShipRow, 'id' | 'trackingNumber' | 'labelUrl' | 'labelPrintedAt'>> }): VoidMarks {
-  const seen = new Map(read.rows.map((r) => [r.id, voidKeyName(r)]))
+export function settleVoidMarks(marks: VoidMarks, read: { tab: string; complete: boolean; rows: ReadonlyArray<Pick<ShipRow, 'id' | 'status' | 'trackingNumber' | 'labelUrl' | 'labelPrintedAt' | 'voidUnconfirmed'>> }): VoidMarks {
+  const seen = new Map(read.rows.map((r) => [r.id, r]))
   const out: Record<string, VoidMark> = {}
   for (const [id, m] of Object.entries(marks)) {
-    const stamp = seen.get(id)
-    const left = read.tab !== 'label_printed' ? stamp !== undefined : stamp === undefined ? read.complete : stamp !== m.stamp
-    if (!left) out[id] = m
+    const r = seen.get(id)
+    const gone = r
+      ? r.voidUnconfirmed === false || r.status !== 'LABEL_PRINTED' || voidKeyName(r) !== m.stamp
+      : read.tab === 'label_printed' && read.complete
+    if (!gone) out[id] = m
   }
   return Object.keys(out).length === Object.keys(marks).length ? marks : out
+}
+
+/** The parcels held for an unconfirmed void: the API's flag on the rows read, and this tab's marks (until a read). */
+export function voidHeldIds(rows: ReadonlyArray<Pick<ShipRow, 'id' | 'voidUnconfirmed'>>, marks: VoidMarks): string[] {
+  return [...new Set([...rows.filter((r) => r.voidUnconfirmed).map((r) => r.id), ...Object.keys(marks)])]
+}
+
+/** "It was voided" / "It was not voided" (POST void-checked): what the answer means. */
+export function voidCheckedAnswer(status: number | null, body: RefusalBody | null, orderRef: string, found: 'voided' | 'not-voided'): StepBanner & { clear: boolean } {
+  if (status != null && status >= 200 && status < 300) {
+    return found === 'voided'
+      ? { tone: 'success', title: `Void recorded for ${orderRef}`, desc: 'The parcel is back in Label to buy. The carrier was not asked again.', clear: true }
+      : { tone: 'success', title: `Label kept for ${orderRef}`, desc: 'Mark shipped and Void label work again.', clear: true }
+  }
+  if (body?.code === 'NO_UNCONFIRMED_VOID') return { tone: 'info', title: `${orderRef} no longer waits for a check`, desc: 'Someone answered already, or its label changed. The list shows it as it is.', clear: true }
+  if (unknownOutcome(status, body)) return { tone: 'warning', title: 'Not sure your answer was saved', desc: 'The server did not say. Nexus reads the list again; the parcel stays held until it shows the answer.', clear: false }
+  const b = refusalBanner(status ?? 0, body)
+  return { tone: b.tone, title: b.title, desc: b.desc ?? '', clear: false }
 }
 
 export type StepKind = 'ship' | 'void'
@@ -114,25 +135,40 @@ function refused(status: number, body: RefusalBody | null, orderRef: string): St
   return { kind: 'refused', reason: body?.error || b.title, banner: { tone: b.tone, title: b.title, desc: b.desc ?? '' } }
 }
 
+/** The channels whose ship confirmation Nexus sends (apps/api tracking-upload.service TRACKING_UPLOAD_CHANNELS). */
+export const TRACKING_UPLOAD_CHANNELS: readonly string[] = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']
+
+/** What the tracking words need of a parcel: its carrier, its tracking number and its order's channel. */
+export type TrackedParcel = Pick<ShipRow, 'carrierCode'> & { trackingNumber?: string | null; order?: { channel?: string | null } | null }
+
+/** A MANUAL parcel whose Mark shipped queues an upload: it has a tracking number and its channel takes one. */
+const manualUploads = (p: TrackedParcel) => !!p.trackingNumber && TRACKING_UPLOAD_CHANNELS.includes(p.order?.channel ?? '')
+
 /**
  * Where a shipped parcel's tracking goes, and when (apps/api ship-shipment.service finishShip): a MANUAL carrier's upload
- * is queued when it is marked shipped; a Sendcloud parcel's goes with the carrier's first scan (the webhook); a Buy
- * Shipping label gave Amazon its tracking when it was bought. `where` = "Amazon IT".
+ * is queued when it is marked shipped — only with a tracking number, to a channel that takes uploads (as Claude's
+ * confirm-shipment preview says); a Sendcloud parcel's goes with the carrier's first scan (the webhook); a Buy Shipping
+ * label gave Amazon its tracking when it was bought. `where` = "Amazon IT".
  */
-export function shipTrackingWords(carrierCode: string, where: string): string {
-  if (carrierCode === 'MANUAL') return `Its tracking goes to ${where} now.`
-  if (carrierCode === 'AMAZON_BUY_SHIPPING') return 'Amazon already has its tracking from the Buy Shipping label.'
+export function shipTrackingWords(p: TrackedParcel, where: string): string {
+  if (p.carrierCode === 'MANUAL') {
+    if (!p.trackingNumber) return 'No tracking number: nothing is uploaded to the channel.'
+    if (!manualUploads(p)) return `Nexus does not upload tracking to ${where}: nothing is uploaded.`
+    return `Its tracking goes to ${where} now.`
+  }
+  if (p.carrierCode === 'AMAZON_BUY_SHIPPING') return 'Amazon already has its tracking from the Buy Shipping label.'
   return `Its tracking goes to ${where} when the carrier first scans it.`
 }
 
 /** The same for several parcels (the bulk confirm and notice): one line naming only the carriers ticked. */
-export function shipTrackingLine(rows: ReadonlyArray<Pick<ShipRow, 'carrierCode'>>): string {
-  const has = (c: string) => rows.some((r) => r.carrierCode === c)
+export function shipTrackingLine(rows: ReadonlyArray<TrackedParcel>): string {
+  const manual = rows.filter((r) => r.carrierCode === 'MANUAL')
   const other = rows.some((r) => r.carrierCode !== 'MANUAL' && r.carrierCode !== 'AMAZON_BUY_SHIPPING')
   const parts = [
-    has('MANUAL') ? 'manual-carrier parcels send their tracking to the channel now' : null,
+    manual.some(manualUploads) ? 'manual-carrier parcels with a tracking number send it to the channel now' : null,
+    manual.some((r) => !manualUploads(r)) ? 'manual-carrier parcels without a tracking number (or on a channel Nexus does not upload to) upload nothing' : null,
     other ? 'carrier parcels send it at the carrier’s first scan' : null,
-    has('AMAZON_BUY_SHIPPING') ? 'Buy Shipping labels gave Amazon their tracking already' : null,
+    rows.some((r) => r.carrierCode === 'AMAZON_BUY_SHIPPING') ? 'Buy Shipping labels gave Amazon their tracking already' : null,
   ].filter(Boolean) as string[]
   if (parts.length === 0) return 'Tracking goes to each channel.'
   const line = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
@@ -140,9 +176,9 @@ export function shipTrackingLine(rows: ReadonlyArray<Pick<ShipRow, 'carrierCode'
 }
 
 /** One row's Mark shipped answer (POST /:id/mark-shipped). `where` = "Amazon IT". */
-export function shipAnswer(status: number | null, body: RefusalBody | null, orderRef: string, where: string, carrierCode = 'SENDCLOUD'): StepAnswer {
+export function shipAnswer(status: number | null, body: RefusalBody | null, orderRef: string, where: string, parcel: TrackedParcel = { carrierCode: 'SENDCLOUD' }): StepAnswer {
   if (status != null && status >= 200 && status < 300) {
-    return { kind: 'done', banner: { tone: 'success', title: `${orderRef} marked shipped`, desc: shipTrackingWords(carrierCode, where) } }
+    return { kind: 'done', banner: { tone: 'success', title: `${orderRef} marked shipped`, desc: shipTrackingWords(parcel, where) } }
   }
   if (unknownOutcome(status, body)) {
     return { kind: 'unsure', reason: SHIP_UNSURE, banner: { tone: 'warning', title: `Not sure ${orderRef} was marked shipped`, desc: 'The server did not say. Nexus reads the list again; Mark shipped stays held until then. Marking it twice never ships it twice.' } }
@@ -166,7 +202,8 @@ export function voidAnswer(status: number | null, body: RefusalBody | null, orde
       banner: { tone: 'danger', title: `The label for ${orderRef} was voided, but the parcel changed meanwhile`, desc: `${body.error ?? 'The carrier cancelled the label; the parcel did not record it.'} Open the order and check the parcel with the carrier before anything else.`, action: { label: 'Open the order', kind: 'order' } },
     }
   }
-  if (unknownOutcome(status, body) || (opts.resend && body?.code === 'CARRIER_REFUSED')) {
+  // VOID_UNCONFIRMED: an earlier void of this label has no known outcome (another tab, the order popup, a teammate).
+  if (unknownOutcome(status, body) || body?.code === 'VOID_UNCONFIRMED' || (opts.resend && body?.code === 'CARRIER_REFUSED')) {
     const b = refusalBanner(status ?? 502, body)
     return {
       kind: 'unsure',
@@ -189,7 +226,9 @@ export function bulkShipOutcomes(
 ): StepOutcome[] {
   if (status != null && status >= 200 && status < 300 && body) {
     const no = new Map((body.refused ?? []).map((r) => [r.id, r.error]))
-    return rows.map((r) => (no.has(r.id) ? { id: r.id, orderRef: ref(r), kind: 'refused', reason: no.get(r.id) } : { id: r.id, orderRef: ref(r), kind: 'done' }))
+    // A parcel held for an unconfirmed void is not a failure to retry: Not sure, with the words.
+    return rows.map((r) => (no.get(r.id) === VOID_UNSURE ? { id: r.id, orderRef: ref(r), kind: 'unsure', reason: VOID_UNSURE }
+      : no.has(r.id) ? { id: r.id, orderRef: ref(r), kind: 'refused', reason: no.get(r.id) } : { id: r.id, orderRef: ref(r), kind: 'done' }))
   }
   if (unknownOutcome(status, body)) return rows.map((r) => ({ id: r.id, orderRef: ref(r), kind: 'unsure', reason: 'The server did not answer: it may have been marked shipped' }))
   return rows.map((r) => ({ id: r.id, orderRef: ref(r), kind: 'refused', reason: body?.error || `Nexus answered ${status}` }))

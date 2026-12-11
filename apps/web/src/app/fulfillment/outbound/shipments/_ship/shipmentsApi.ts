@@ -152,3 +152,23 @@ export async function voidLabel(row: Pick<ShipRow, 'id' | 'trackingNumber' | 'la
   if (!voidKeepsKey(res.status, answer) && !(resend && answer?.code === 'CARRIER_REFUSED')) slot.settle(key, 200, answer)
   return { ok: res.ok, status: res.status, body: answer, resend }
 }
+
+/**
+ * After a void with no known outcome: what the person found at the carrier (POST void-checked, keyed per parcel, label
+ * and answer — a resend after a lost answer replays it). The key is settled from the answer (lib/command-key).
+ */
+export async function voidChecked(row: Pick<ShipRow, 'id' | 'trackingNumber' | 'labelUrl' | 'labelPrintedAt'>, found: 'voided' | 'not-voided'): Promise<Answer<Refusal>> {
+  const slot = commandKeyFor(`void-checked:${voidKeyName(row)}:${found}`)
+  const key = slot.take()
+  let res: Response
+  try {
+    res = await fetch(api(`/fulfillment/shipments/${encodeURIComponent(row.id)}/void-checked`), {
+      method: 'POST', cache: 'no-store', headers: { ...JSON_HEADERS, [IDEMPOTENCY_KEY_HEADER]: key }, body: JSON.stringify({ found }),
+    })
+  } catch {
+    return { ok: false, status: null, body: null }
+  }
+  const answer = (await res.json().catch(() => null)) as Refusal | null
+  slot.settle(key, res.status, answer)
+  return { ok: res.ok, status: res.status, body: answer }
+}
