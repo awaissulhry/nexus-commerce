@@ -13,7 +13,11 @@ import {
   code128ModuleString,
   encodeCode128,
   isCode128Text,
+  snapModulePx,
 } from './code128Model'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { Code128 } from './Code128'
 
 /**
  * Known vectors. Each symbol list and module string below was decoded back to its value by ZXing's own Code 128 reader
@@ -125,5 +129,44 @@ describe('Code 128 encoding (G11)', () => {
     expect(ink).toBe([...code128ModuleString(enc)].filter((c) => c === '1').length)
     const [x, w] = bars[bars.length - 1]
     expect(x + w).toBe(CODE128_QUIET_MODULES + enc.modules)
+  })
+})
+
+describe('to scale on screen (FNSKU labels plan §3.5)', () => {
+  it('one module is a whole number of device pixels, at any ratio; never wider than the slot, never under one device px', () => {
+    // 0.25 mm at 6 px/mm = 1.5 px: 2 device px at ratio 1, 3 at ratio 2 (1.5 CSS px), 4 at ratio 3 → 1.333… CSS px.
+    expect(snapModulePx({ moduleMm: 0.25, pxPerMm: 6 })).toBe(2)
+    expect(snapModulePx({ moduleMm: 0.25, pxPerMm: 6, pixelRatio: 2 })).toBe(1.5)
+    expect(snapModulePx({ moduleMm: 0.25, pxPerMm: 6, pixelRatio: 3 }) * 3).toBe(5)
+    // 165 modules × 2 px = 330 px would run past a 300 px slot: round down to 1 px.
+    expect(snapModulePx({ moduleMm: 0.25, pxPerMm: 6, totalModules: 165, maxPx: 300 })).toBe(1)
+    expect(snapModulePx({ moduleMm: 0.01, pxPerMm: 1, pixelRatio: 2 })).toBe(0.5)
+    for (const dpr of [1, 1.25, 1.5, 2, 3]) {
+      for (const pxPerMm of [2.3, 3.7, 5.71, 6, 9.4]) {
+        const k = snapModulePx({ moduleMm: 0.2502, pxPerMm, pixelRatio: dpr })
+        expect(Math.abs(k * dpr - Math.round(k * dpr))).toBeLessThan(1e-9)
+        expect(k * dpr).toBeGreaterThanOrEqual(1)
+      }
+    }
+  })
+
+  it('modulePx: a fixed px width of (modules + 20) × k, one black rect per bar, no stretching', () => {
+    const enc = encodeCode128('X001ABCDEF')!
+    const out = renderToStaticMarkup(createElement(Code128, { value: 'X001ABCDEF', modulePx: 1.5, showText: false }))
+    expect(out).toContain(`width="${(enc.modules + 20) * 1.5}"`)
+    expect(out).not.toContain('preserveAspectRatio')
+    expect(out).not.toContain('viewBox')
+    expect(out).toContain('is-to-scale')
+    const rects = out.match(/<rect [^>]*>/g) ?? []
+    expect(rects).toHaveLength(code128Bars(enc).length)
+    expect(rects.every((r) => r.includes('fill="#000"'))).toBe(true)
+    // Every bar starts and ends on a whole module of 1.5 px.
+    for (const r of rects) {
+      const x = Number(r.match(/ x="([\d.]+)"/)![1])
+      const w = Number(r.match(/ width="([\d.]+)"/)![1])
+      expect(Number.isInteger(x / 1.5) && Number.isInteger(w / 1.5)).toBe(true)
+    }
+    // Without modulePx: the old fill-the-width drawing, unchanged for every other page.
+    expect(renderToStaticMarkup(createElement(Code128, { value: 'X001ABCDEF' }))).toContain('preserveAspectRatio="none"')
   })
 })

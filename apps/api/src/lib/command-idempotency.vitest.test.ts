@@ -425,13 +425,15 @@ describe('durable API command idempotency', () => {
       expect(await receipts()).toHaveLength(0)
     })
 
-    it('lists the scopes: the six POST routes, and the three PATCH / DELETE routes as METHOD url', async () => {
+    it('lists the scopes: the six POST routes, and the PATCH / PUT / DELETE routes as METHOD url', async () => {
       const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
       for (const write of ORDER_WRITES.filter(w => w.method === 'POST')) expect(COMMAND_SCOPE_ROUTES).toContain(write.url)
       expect([...METHOD_COMMAND_SCOPE_ROUTES].sort()).toEqual([
+        'DELETE /api/fulfillment/fnsku/templates/:id',
         'DELETE /api/orders/:id/notes/:noteId',
         'PATCH /api/orders/:id/items/:itemId/vat',
         'PATCH /api/orders/:id/notes/:noteId',
+        'PUT /api/fulfillment/fnsku/templates/:id',
       ])
     })
   })
@@ -485,11 +487,13 @@ describe('Outbound v2 Warehouse routing: the rule create the editor sends a key 
   })
 })
 
-describe('Outbound v2 FNSKU labels: the template create the page sends a key for', () => {
-  it('honours the key on a new template only; a save over one, a delete and the PDF / ZPL files are never keyed', async () => {
-    const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+describe('Outbound v2 FNSKU labels: the template writes the page sends a key for', () => {
+  it('honours the key on a new template (POST) and on a save over one or a delete (PUT / DELETE by METHOD url); the PDF / ZPL files are never keyed', async () => {
+    const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
     expect(COMMAND_SCOPE_ROUTES).toContain('/api/fulfillment/fnsku/templates')
     expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/templates/:id')
+    expect(METHOD_COMMAND_SCOPE_ROUTES).toContain('PUT /api/fulfillment/fnsku/templates/:id')
+    expect(METHOD_COMMAND_SCOPE_ROUTES).toContain('DELETE /api/fulfillment/fnsku/templates/:id')
     expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/pdf')
     expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/zpl')
     expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/lookup')

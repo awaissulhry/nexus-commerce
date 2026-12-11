@@ -14,6 +14,7 @@ export {
   code128ModuleString,
   encodeCode128,
   isCode128Text,
+  snapModulePx,
   type Code128Encoding,
 } from './code128Model'
 export {

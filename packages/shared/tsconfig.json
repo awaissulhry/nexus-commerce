@@ -15,6 +15,6 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["*.ts"],
-  "exclude": ["node_modules", "dist", "*.vitest.test.ts"]
+  "include": ["*.ts", "src/barcode/*.ts"],
+  "exclude": ["node_modules", "dist", "*.vitest.test.ts", "src/barcode/*.vitest.test.ts"]
 }

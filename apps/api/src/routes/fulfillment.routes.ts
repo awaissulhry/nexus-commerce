@@ -234,9 +234,10 @@ import {
   createTemplate as createFnskuTemplate,
   updateTemplate as updateFnskuTemplate,
   deleteTemplate as deleteFnskuTemplate,
+  isMissing as isMissingFnskuTemplate,
 } from '../services/fnsku-template.service.js'
-import { streamFnskuLabelPdf } from '../services/fnsku-label-pdf.service.js'
-import { renderFnskuLabelsZpl } from '../services/fnsku-label-zpl.service.js'
+import { barcodeProblem, streamFnskuLabelPdf } from '../services/fnsku-label-pdf.service.js'
+import { ZplFitError, renderFnskuLabelsZpl } from '../services/fnsku-label-zpl.service.js'
 import {
   publishInboundEvent,
   subscribeInboundEvents,
@@ -13169,9 +13170,11 @@ Return ONLY valid JSON, no prose:
     try {
       const { id } = request.params as { id: string }
       const body = request.body as { name?: string; config?: any; isDefault?: boolean }
+      if (body?.name !== undefined && !String(body.name).trim()) return reply.code(400).send({ error: 'A template needs a name.' })
       const item = await updateFnskuTemplate(id, body)
       return item
     } catch (err: any) {
+      if (isMissingFnskuTemplate(err)) return reply.code(404).send({ error: 'This template is not there any more: another person may have deleted it.' })
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
   })
@@ -13180,8 +13183,10 @@ Return ONLY valid JSON, no prose:
     try {
       const { id } = request.params as { id: string }
       await deleteFnskuTemplate(id)
-      return reply.code(204).send()
+      // An object answer, so the idempotency layer stores it: a resend after a lost answer replays it (never a 404).
+      return { deleted: id }
     } catch (err: any) {
+      if (isMissingFnskuTemplate(err)) return reply.code(404).send({ error: 'This template is not there any more: another person may have deleted it.' })
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
   })
@@ -13194,7 +13199,15 @@ Return ONLY valid JSON, no prose:
         dpi?: 203 | 300
       }
       if (!items?.length) return reply.code(400).send({ error: 'items[] required' })
-      const zpl  = renderFnskuLabelsZpl(items, template, dpi ?? 203)
+      // The printer's dpi: the one sent, else the template's (203 when it names none). A barcode that cannot fit the
+      // label (bars + quiet zones past ^PW) or an FNSKU Code 128 cannot carry is refused with the reason: 422.
+      let zpl: string
+      try {
+        zpl = renderFnskuLabelsZpl(items, template, dpi === 300 || dpi === 203 ? dpi : template?.dpi === 300 ? 300 : 203)
+      } catch (err) {
+        if (err instanceof ZplFitError) return reply.code(422).send({ error: err.message })
+        throw err
+      }
       const datePart = new Date().toISOString().slice(0, 10)
       const filename = `fnsku-${datePart}.zpl`
       reply
@@ -13216,6 +13229,11 @@ Return ONLY valid JSON, no prose:
         mode?: 'label' | 'a4'
       }
       if (!items?.length) return reply.code(400).send({ error: 'items[] required' })
+      if (!template?.labelSize) return reply.code(400).send({ error: 'template required' })
+      // Checked before the stream starts: an FNSKU Code 128 cannot carry, or bars that cannot fit their slot even at one
+      // printer dot per module, are refused with the reason (never a "?" barcode, never a squeezed one).
+      const problem = barcodeProblem(items, template, mode === 'a4' ? 'a4' : 'label')
+      if (problem) return reply.code(422).send({ error: problem })
 
       // Timestamped filename keeps multiple downloads distinct in the user's
       // Downloads folder. Client may override via Save-As; this is the default.
