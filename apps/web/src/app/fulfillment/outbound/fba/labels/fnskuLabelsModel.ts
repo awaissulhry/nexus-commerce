@@ -780,8 +780,13 @@ export function outputTemplate(look: TemplateLook | null): TemplateLook {
   const t = { ...DEFAULT_LOOK, ...(look ?? {}) }
   const z = sizeOf(look)
   const rowDefault = { customValue: '', show: true, fontScale: 1, textTransform: 'uppercase', boldValue: true }
+  // The layout is sent as drawn (a new small custom template would else come back Stacked from the server), and a saved
+  // column count the barcode cannot take comes down to the safe count the Columns select offers.
+  const safe = maxSafeCols({ ...t, layout: t.layout, dpi: dpiOf(t.dpi) })
   return {
     ...t,
+    layout: layoutOf(t.layout),
+    ...(t.sheetCols && t.sheetCols > safe ? { sheetCols: safe } : {}),
     labelSize: { ...(look?.labelSize ?? {}), widthMm: z.widthMm, heightMm: z.heightMm },
     rows: (t.rows ?? []).map((r, i) => ({ id: String(i + 1), ...rowDefault, ...r })),
   }
@@ -969,7 +974,10 @@ export function sheetColChoices(look: TemplateLook | null): Array<{ value: strin
   const safe = maxSafeCols({ ...(look ?? {}), layout: look?.layout, dpi: dpiOf(look?.dpi) })
   return [{ value: '', label: 'Auto' }, ...Array.from({ length: safe }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))]
 }
-export const sheetColsValue = (look: TemplateLook | null): string => (look?.sheetCols && look.sheetCols > 0 ? String(look.sheetCols) : '')
+export const sheetColsValue = (look: TemplateLook | null): string => {
+  if (!look?.sheetCols || look.sheetCols <= 0) return ''
+  return String(Math.min(look.sheetCols, maxSafeCols({ ...look, layout: look.layout, dpi: dpiOf(look.dpi) })))
+}
 export const perSheetWords = (look: TemplateLook | null): string => `${perSheet(look)} labels per sheet`
 
 /**
@@ -1102,7 +1110,7 @@ export function outputRequest(kind: OutputKind, items: ReadonlyArray<Record<stri
 /** Labels on one A4 sheet: the ONE sheet formula the PDF service lays them out with (`@nexus/shared/barcode`). */
 export function perSheet(look: TemplateLook | null): number {
   const { widthMm, heightMm } = sizeOf(look)
-  return sheetLayout(widthMm, heightMm, look ?? {}).total
+  return sheetLayout(widthMm, heightMm, outputTemplate(look)).total
 }
 
 /** The file's name: the plan or shipment it came from, the day, the kind. */

@@ -231,7 +231,7 @@ test.describe('FNSKU labels @outbound', () => {
         const at = new URL(response.url())
         const url = `${at.origin}${at.pathname.replace(/\/templates(\/.*)?$/, '/templates')}/${encodeURIComponent(created.id)}`
         const status = await page.evaluate(async (u) => (await fetch(u, { method: 'DELETE', credentials: 'include' })).status, url)
-        expect(status).toBe(204)
+        expect([200, 204]).toContain(status)
       }
     }
   })
@@ -355,7 +355,7 @@ test.describe('FNSKU labels @outbound', () => {
       const gone = page.waitForResponse((r) => r.request().method() === 'DELETE' && new URL(r.url()).pathname.includes('/api/fulfillment/fnsku/templates/'))
       await page.getByRole('button', { name: 'Delete', exact: true }).click()
       await page.getByRole('dialog').getByRole('button', { name: 'Delete template' }).click()
-      expect((await gone).status()).toBe(204)
+      expect([200, 204]).toContain((await gone).status())
       await expect(page.getByText('Template deleted')).toBeVisible()
       if (created) created.id = undefined
     } finally {

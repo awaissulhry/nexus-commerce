@@ -730,3 +730,24 @@ describe('the SKU tools (plan PR 7)', () => {
     for (const w of widths) expect(Math.abs(w / (25.4 / 203) - Math.round(w / (25.4 / 203)))).toBeLessThan(1e-3)
   })
 })
+
+describe('review fixes', () => {
+  it('the template sent names its layout and caps a column count the bars cannot take', async () => {
+    const { outputTemplate, sheetColsValue, withCustomSize } = await import('./fnskuLabelsModel')
+    const custom = withCustomSize(withSize({}, '101.6x76.2'), 'widthMm', 60)
+    expect(outputTemplate({ ...custom, layout: undefined }).layout).toBe('two-column')
+    const look = { ...withSize({}, '101.6x76.2'), sheetCols: 9 }
+    const sent = outputTemplate(look)
+    expect(sent.sheetCols).toBeLessThan(9)
+    expect(sheetColsValue(look)).toBe(String(sent.sheetCols))
+  })
+  it('SVG: the stacked rows sit one line apart', async () => {
+    const { buildLabelsSvg } = await import('./svgExport')
+    const { previewWords } = await import('./fnskuLabelsModel')
+    const w = previewWords({ ...GALE, fnsku: 'X00AAAAAAA' }, withSize({}, '62x29'), 'DE')
+    const band = w.geometry.stacked!.band!
+    const svg = buildLabelsSvg([w])
+    const ys = [...svg.matchAll(/<text x="[\d.]+" y="([\d.]+)" font-size="([\d.]+)"/g)].slice(0, band.rows).map((m) => Number(m[1]))
+    expect(ys[0]).toBeLessThan(band.y + band.h + 0.01)
+  })
+})

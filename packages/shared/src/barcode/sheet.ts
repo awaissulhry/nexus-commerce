@@ -63,7 +63,9 @@ export function maxSafeCols(t: SheetInput & { columnSplitPct?: number; paddingMm
 export function sheetLayout(widthMm: number, heightMm: number, t: SheetInput): SheetLayout {
   const marginMm = num(t.sheetMarginMm, 5)
   const gapMm = num(t.sheetGapMm, 2)
-  const asked = typeof t.sheetCols === 'number' && t.sheetCols > 0 ? Math.floor(t.sheetCols) : 0
+  let asked = typeof t.sheetCols === 'number' && t.sheetCols > 0 ? Math.floor(t.sheetCols) : 0
+  // A column count that leaves a label no width (a big gap) comes down to the most that keep 5 mm each.
+  while (asked > 1 && stretchedWidth(asked, t) < 5) asked--
   const cols = asked || autoSheetCols(widthMm, t)
   const effectiveLabelW = asked ? stretchedWidth(cols, t) : widthMm
   const rows = Math.max(1, Math.floor((A4_MM.height - 2 * marginMm + gapMm) / (heightMm + gapMm)))

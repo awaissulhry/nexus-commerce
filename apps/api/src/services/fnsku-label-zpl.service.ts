@@ -21,8 +21,14 @@
  */
 
 import { Code128Error, barcodeSlot, dpiOf, encodeCode128, layoutOf, placeBarcode, stackedLayout } from '@nexus/shared/barcode'
+import { smartTruncateTitle } from './fnsku-label-pdf.service.js'
 
 /** A label whose barcode cannot be drawn inside the label: the route answers 422 with the message. */
+/** The title as the PDF and the preview print it: in "First + last words" mode, the first N … last M words. */
+function zplTitle(title: string, template: any): string {
+  return template?.titleTruncationMode === 'smart' ? smartTruncateTitle(title, template.titleFirstWords ?? 5, template.titleLastWords ?? 4) : title
+}
+
 export class ZplFitError extends Error {
   constructor(message: string) {
     super(message)
@@ -279,7 +285,7 @@ function buildLabelZpl(item: LabelItem, template: TemplateConfig, dpi: number): 
   }
 
   if (showTitle && item.listingTitle) {
-    cmds.push(`^FO${rx},${ry}^A0N,${titleFs},${titleFs}^FB${innerRightW},${titleLines},0,C,0^FD${fdEscape(item.listingTitle)}^FS`)
+    cmds.push(`^FO${rx},${ry}^A0N,${titleFs},${titleFs}^FB${innerRightW},${titleLines},0,C,0^FD${fdEscape(zplTitle(item.listingTitle, template))}^FS`)
     ry += titleH
   }
 
@@ -349,7 +355,7 @@ function buildStackedZpl(item: LabelItem, template: TemplateConfig, dpi: number)
   }
   if (L.title && item.listingTitle) {
     const fs = Math.max(10, dots(L.title.fs, dpi))
-    cmds.push(`^FO${pad},${dots(L.title.y, dpi)}^A0N,${fs},${fs}^FB${innerW},${L.title.lines},0,C,0^FD${fdEscape(item.listingTitle)}^FS`)
+    cmds.push(`^FO${pad},${dots(L.title.y, dpi)}^A0N,${fs},${fs}^FB${innerW},${L.title.lines},0,C,0^FD${fdEscape(zplTitle(item.listingTitle, template))}^FS`)
   }
   if (L.condition) cmds.push(centred(template.condition || 'New', dots(L.condition.y, dpi), Math.max(10, dots(L.condition.fs, dpi))))
   cmds.push('^XZ')

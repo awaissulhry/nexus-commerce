@@ -208,3 +208,12 @@ describe('the one A4 sheet formula', () => {
     expect(maxSafeCols({ layout: 'two-column', dpi: 203 })).toBeLessThan(stacked)
   })
 })
+
+describe('the A4 sheet formula keeps every label a width', () => {
+  it('a column count that would leave no width comes down', async () => {
+    const { sheetLayout } = await import('./index.js')
+    const l = sheetLayout(50, 25, { sheetCols: 20, sheetGapMm: 10 })
+    expect(l.effectiveLabelW).toBeGreaterThanOrEqual(5)
+    expect(l.cols).toBeLessThan(20)
+  })
+})

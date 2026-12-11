@@ -13179,7 +13179,8 @@ Return ONLY valid JSON, no prose:
     try {
       const { id } = request.params as { id: string }
       await deleteFnskuTemplate(id)
-      return reply.code(204).send()
+      // An object answer, so the idempotency layer stores it: a resend after a lost answer replays it (never a 404).
+      return { deleted: id }
     } catch (err: any) {
       if (isMissingFnskuTemplate(err)) return reply.code(404).send({ error: 'This template is not there any more: another person may have deleted it.' })
       return reply.code(500).send({ error: err?.message ?? String(err) })

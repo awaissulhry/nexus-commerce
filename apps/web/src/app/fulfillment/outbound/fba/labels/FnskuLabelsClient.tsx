@@ -519,7 +519,14 @@ export default function FnskuLabelsClient() {
       // area's own ⌘P (go to Products, on window) never sees a press this page took.
       if (event.metaKey || event.ctrlKey) {
         const kind = outputKey(event, /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent))
-        if (kind) { event.preventDefault(); event.stopPropagation(); if (!event.repeat) void k.output(kind) }
+        if (kind) {
+          event.preventDefault(); event.stopPropagation()
+          if (event.repeat) return
+          // From a field (the FNSKU being typed): blur commits it first, and the output runs once that has rendered, so
+          // the file never carries the barcode the field held before.
+          const field = typingIn(event.target) ? (document.activeElement as HTMLElement | null) : null
+          if (field) { field.blur(); setTimeout(() => void keys.current.output(kind), 0) } else void k.output(kind)
+        }
         return
       }
       if (typingIn(event.target)) return

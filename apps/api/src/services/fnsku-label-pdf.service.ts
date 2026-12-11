@@ -164,7 +164,7 @@ function applyTextTransform(s: string, tx?: string): string {
   return s
 }
 
-function smartTruncateTitle(title: string, firstN: number, lastN: number): string {
+export function smartTruncateTitle(title: string, firstN: number, lastN: number): string {
   const words = title.trim().split(/\s+/)
   if (words.length <= firstN + lastN) return title
   return words.slice(0, firstN).join(' ') + ' ...' + words.slice(-lastN).join(' ')

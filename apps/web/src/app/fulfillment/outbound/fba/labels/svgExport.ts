@@ -54,7 +54,7 @@ function label(w: PreviewWords, top: number): string {
     if (st.band) {
       const shown = g.rows.slice(0, st.band.rows)
       shown.forEach((r, i) => {
-        const y = st.band!.y + i * st.band!.rowFs * st.band!.rowLine
+        const y = st.band!.y + i * st.band!.rowLine
         parts.push(text(g.pad, y + st.band!.rowFs, st.band!.rowFs, `${r.badge}  ${r.value}`, { weight: r.weight }))
       })
       if (st.band.sizeBox && g.size) {

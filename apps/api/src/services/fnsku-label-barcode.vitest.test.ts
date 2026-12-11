@@ -139,3 +139,12 @@ describe('the same modules on the PDF, the ZPL and the screen', () => {
     }
   })
 })
+
+describe('ZPL long titles as the PDF prints them', () => {
+  it('"First + last words" mode prints first N … last M words', () => {
+    const t = template(101.6, 76.2, 203, 'two-column', { titleTruncationMode: 'smart', titleFirstWords: 2, titleLastWords: 1 })
+    const zpl = renderFnskuLabelsZpl([{ ...item('X001ABCDEF'), listingTitle: 'One two three four five six' }], t)
+    expect(zpl).toMatch(/\^FDOne two.*six\^FS/)
+    expect(zpl).not.toContain('three four')
+  })
+})
