@@ -1724,8 +1724,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const carriersForCost = carriersOut.filter(
         (c) => c.count >= 5 && c.costCount >= 5 && c.avgCostCents != null,
       )
-      // Reliability keeps its own volume list: it does not depend on costs.
-      const carriersWithVolume = carriersOut.filter((c) => c.count >= 5)
+      // Reliability keeps its own volume list: it does not depend on costs. ov2 B2 — the volume is the shipments with
+      // a ship-by (the late rate's own denominator), so one late shipment out of one with a ship-by is never "100% late".
+      const carriersWithVolume = carriersOut.filter((c) => c.lateCount + c.onTimeCount >= 5)
       if (carriersForCost.length >= 2) {
         const cheapest = carriersForCost.reduce((a, b) =>
           (a.avgCostCents ?? Infinity) < (b.avgCostCents ?? Infinity) ? a : b,

@@ -160,6 +160,7 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
 type Carrier = { carrierCode: string; count: number; costCount: number; avgCostCents: number | null; lateCount: number; onTimeCount: number; lateRate: number | null }
 type Sla = { onTime: number; late: number; lateRate: number | null }
 type ChannelSla = { channel: string; lateCount: number; onTimeCount: number; lateRate: number | null }
+type MarketSla = { channel: string; marketplace: string | null; lateCount: number; onTimeCount: number; lateRate: number | null }
 type Insight = { kind: 'cost' | 'reliability'; message: string; carrierCode?: string }
 
 /**
@@ -169,8 +170,8 @@ type Insight = { kind: 'cost' | 'reliability'; message: string; carrierCode?: st
  */
 function carrierSet(
   title: string,
-  rows: Array<{ carrier: string; cost: number | null; late?: boolean; noShipBy?: boolean }>,
-  check: (body: { byCarrier: Carrier[]; insights: Insight[]; sla: Sla; byChannelSLA: ChannelSla[] }) => void,
+  rows: Array<{ carrier: string; cost: number | null; late?: boolean; noShipBy?: boolean; onTheDot?: boolean }>,
+  check: (body: { byCarrier: Carrier[]; insights: Insight[]; sla: Sla; byChannelSLA: ChannelSla[]; byMarketplaceSLA: MarketSla[] }) => void,
 ) {
   describe(title, () => {
     let app: FastifyInstance
@@ -187,7 +188,7 @@ function carrierSet(
               id: `test-order-set-${n}`, channel: 'EBAY', channelOrderId: `TEST-SET-${n}`, marketplace: 'IT', status: 'SHIPPED', currencyCode: 'EUR',
               totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: {},
               purchaseDate: new Date(Date.now() - 30 * HOUR),
-              shipByDate: row.noShipBy ? null : new Date(shipped.getTime() + (row.late ? -HOUR : HOUR)),
+              shipByDate: row.noShipBy ? null : new Date(shipped.getTime() + (row.onTheDot ? 0 : row.late ? -HOUR : HOUR)),
             } as never,
           })
           await database.client.shipment.create({
@@ -262,7 +263,7 @@ carrierSet(
   },
 )
 
-const rowsOf = (carrier: string, n: number, extra: { late?: boolean; noShipBy?: boolean } = {}) =>
+const rowsOf = (carrier: string, n: number, extra: { late?: boolean; noShipBy?: boolean; onTheDot?: boolean } = {}) =>
   Array.from({ length: n }, () => ({ carrier, cost: null, ...extra }))
 
 carrierSet(
@@ -289,5 +290,28 @@ carrierSet(
     expect(body.byChannelSLA).toEqual([expect.objectContaining({ channel: 'EBAY', lateCount: 2, onTimeCount: 4, lateRate: 2 / 6 })])
     // MANUAL has volume but no rate: never flagged as unreliable.
     expect(body.insights.filter((i) => i.kind === 'reliability' && i.carrierCode === 'MANUAL')).toEqual([])
+  },
+)
+
+carrierSet(
+  'ov2 B2 — reliability needs 5 shipments with a ship-by; shipped exactly at the ship-by is on time',
+  [
+    // 6 shipments, only 1 with a ship-by (late): 100% of one is not a trend, so no reliability warning.
+    ...rowsOf('MANUAL', 1, { late: true }),
+    ...rowsOf('MANUAL', 5, { noShipBy: true }),
+    ...rowsOf('SENDCLOUD', 6),
+    ...rowsOf('AMAZON_BUY_SHIPPING', 5),
+    // Boundary: shippedAt === shipByDate.
+    ...rowsOf('AMAZON_BUY_SHIPPING', 1, { onTheDot: true }),
+  ],
+  (body) => {
+    const carriers = Object.fromEntries(body.byCarrier.map((c) => [c.carrierCode, c]))
+    expect(carriers.MANUAL).toMatchObject({ count: 6, lateCount: 1, onTimeCount: 0, lateRate: 1 })
+    expect(body.insights.filter((i) => i.kind === 'reliability')).toEqual([])
+    // On the dot = on time, in every table that reads the verdict.
+    expect(carriers.AMAZON_BUY_SHIPPING).toMatchObject({ count: 6, lateCount: 0, onTimeCount: 6, lateRate: 0 })
+    expect(body.sla).toEqual({ late: 1, onTime: 12, lateRate: 1 / 13 })
+    expect(body.byChannelSLA).toEqual([expect.objectContaining({ channel: 'EBAY', lateCount: 1, onTimeCount: 12 })])
+    expect(body.byMarketplaceSLA).toEqual([expect.objectContaining({ channel: 'EBAY', marketplace: 'IT', lateCount: 1, onTimeCount: 12 })])
   },
 )
