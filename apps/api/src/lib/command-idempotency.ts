@@ -265,6 +265,8 @@ export const FINAL_REFUSAL_CODES: readonly string[] = Object.freeze(['LABEL_BOUG
  * book a second pickup; stored, a resend with the same key replays "outcome unknown, check the Sendcloud panel" and
  * never runs again. Only the pickup booking and the label void (VOID_STATE_UNKNOWN) answer a 502 with outcomeUnknown (grep, 2026-12-11); a plain 502 (a
  * gateway, a carrier that refused before anything was sent) still releases the key.
+ * The SDI dispatch (order-sdi-dispatch) has no real provider call yet: when one lands, a lost answer must be a 502 with
+ * `outcomeUnknown: true`, or a resend with the same key submits the e-invoice to SDI twice.
  */
 export function storesResponse(statusCode: number, payload: unknown): boolean {
   if (statusCode >= 200 && statusCode < 300) return true

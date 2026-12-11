@@ -199,16 +199,20 @@ describe('sendCommand', () => {
 })
 
 /**
- * The code of a file without its comments: a route named in a doc comment is not a call. Block comments, and a `//` at a
- * line's start or after a space (never `https://` inside a string).
+ * The code of a file without its comments: a route named in a doc comment is not a call. A `/*` counts only at a line's
+ * start, after a space or after `{` (a JSX comment), a `//` only at a line's start or after a space, so `accept="image/*"` and `https://` inside a string never start one.
  */
 function withoutComments(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
+  return text.replace(/(^|[\s{])\/\*[\s\S]*?\*\//gm, '$1').replace(/(^|\s)\/\/.*$/gm, '$1')
 }
 
 describe('withoutComments', () => {
   it('drops block and line comments, keeps code and URLs in strings', () => {
     expect(withoutComments("/** POST /api/x */\nfetch('/api/y') // POST /api/z\nconst u = 'https://a.test/api/w'")).toBe("\nfetch('/api/y') \nconst u = 'https://a.test/api/w'")
+  })
+  it('keeps code after a `/*` inside a string (accept="image/*")', () => {
+    const code = '<input accept="image/*" />\nfetch(\'/api/y\', { method: \'POST\' })\n{/* note */}'
+    expect(withoutComments(code)).toBe('<input accept="image/*" />\nfetch(\'/api/y\', { method: \'POST\' })\n{}')
   })
 })
 
@@ -464,6 +468,14 @@ describe('the API’s command receipts', () => {
     for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
       path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
       expect(readFileSync(path.join(src, door), 'utf8'), door).toMatch(/\bsendCommand(<[^>]*>)?\(/)
+    }
+    // And they write orders through nothing else: no bare fetch of an /orders/ path with a write method.
+    for (const door of [path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
+      const code = withoutComments(readFileSync(path.join(src, door), 'utf8'))
+      // Each fetch( call up to the next `;` or the next fetch( (a write's method follows its path).
+      const bareWrites = code.split(/\bfetch\(/).slice(1).map((call) => call.split(';')[0]!)
+        .filter((call) => /\/orders\b/.test(call) && /method:\s*['"](POST|PATCH|PUT|DELETE)['"]/.test(call))
+      expect(bareWrites, door).toEqual([])
     }
   })
 })

@@ -313,16 +313,30 @@ describe('Outbound v2 B7 — the order page\'s PATCH / DELETE / Trash writes, ke
     })
     app = Fastify()
     app.addHook('onRequest', (request, _reply, done) => {
-      ;(request as any).authUser = { id: 'test-u-picker', email: 'picker@example.test' }
+      ;(request as any).authUser = { id: 'test-u-picker', email: 'picker@example.test', roleKeys: ['OWNER'], permissionsVersion: 0 }
       withWorkspace(business, done)
     })
     const { registerCommandIdempotency } = await import('../../lib/command-idempotency.js')
     registerCommandIdempotency(app)
     const { ordersRoutes } = await import('../../routes/orders.routes.js')
     await app.register(ordersRoutes)
+    const { default: ordersReviewsRoutes } = await import('../../routes/orders-reviews.routes.js')
+    await app.register(ordersReviewsRoutes, { prefix: '/api' })
     await app.ready()
   }, 180_000)
   afterAll(async () => { await app?.close() })
+
+  const receipts = () => inside(() => database.client.commandReceipt.count())
+
+  it('a refusal releases the key: Issue invoice without the business identity (400) and a held review request (404) keep no receipt', async () => {
+    const before = await receipts()
+    const invoice = await app.inject({ method: 'POST', url: '/api/orders/bulk-issue-invoices', payload: { orderIds: ['t-b7'] }, headers: { 'idempotency-key': 'test-invoice-key-1' } })
+    expect(invoice.statusCode, invoice.body).toBe(400)
+    const review = await app.inject({ method: 'POST', url: '/api/orders/test-none/request-review', payload: {}, headers: { 'idempotency-key': 'test-review-key-1' } })
+    expect(review.statusCode, review.body).toBe(404)
+    expect(review.json()).toMatchObject({ held: true })
+    expect(await receipts()).toBe(before)
+  })
 
   it('VAT: the same key twice writes once (a change made between them stays); another key writes again; no key writes every time', async () => {
     const vat = (rate: number, key?: string) => app.inject({ method: 'PATCH', url: '/api/orders/t-b7/items/item-t-b7-0/vat', payload: { rate }, headers: key ? { 'idempotency-key': key } : {} })
@@ -383,4 +397,31 @@ describe('Outbound v2 B7 — the order page\'s PATCH / DELETE / Trash writes, ke
     expect((await flip('bulk-restore')).json()).toMatchObject({ changed: 1 })
     expect(await deletedAt()).toBeNull()
   })
+})
+
+describe('Outbound v2 B7 — every keyed order route exists as registered (method and URL)', () => {
+  it('the route plugins register every B7 scope of COMMAND_SCOPE_ROUTES and every METHOD_COMMAND_SCOPE_ROUTES entry', async () => {
+    const app = Fastify()
+    try {
+      const { ordersRoutes } = await import('../../routes/orders.routes.js')
+      const { default: ordersReviewsRoutes } = await import('../../routes/orders-reviews.routes.js')
+      const { default: fulfillmentRoutes } = await import('../../routes/fulfillment.routes.js')
+      await app.register(ordersRoutes)
+      await app.register(ordersReviewsRoutes, { prefix: '/api' })
+      await app.register(fulfillmentRoutes, { prefix: '/api' })
+      await app.ready()
+      const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('../../lib/command-idempotency.js')
+      const b7Posts = ['/api/orders/:id/request-review', '/api/orders/:id/fattura-pa/dispatch', '/api/orders/bulk-issue-invoices',
+        '/api/orders/bulk-soft-delete', '/api/orders/bulk-restore', '/api/fulfillment/shipments/bulk-mark-shipped']
+      for (const url of b7Posts) {
+        expect(COMMAND_SCOPE_ROUTES, url).toContain(url)
+        expect(app.hasRoute({ method: 'POST', url }), `POST ${url}`).toBe(true)
+      }
+      expect(METHOD_COMMAND_SCOPE_ROUTES.length).toBeGreaterThan(0)
+      for (const entry of METHOD_COMMAND_SCOPE_ROUTES) {
+        const [method, url] = entry.split(' ') as ['PATCH' | 'DELETE', string]
+        expect(app.hasRoute({ method, url }), entry).toBe(true)
+      }
+    } finally { await app.close() }
+  }, 180_000)
 })
