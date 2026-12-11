@@ -88,6 +88,21 @@ export interface GridViewsMenuProps<TPage> {
   headings?: boolean
   afterPresets?: readonly MenuItemDef[]
   endItems?: readonly MenuItemDef[]
+  /**
+   * The person may not save or change views (Outbound v2, board O02c: saving needs 'Edit products'): every verb that
+   * writes — New view…, Save as view…, Update, Rename…, Duplicate…, the defaults, sharing, Delete… — stays in the menu,
+   * held with this reason as its second line. The views still apply. Left out, nothing changes.
+   */
+  heldReason?: string | null
+}
+
+/** The menu's verbs that write a view (held as one by `heldReason`). */
+const WRITE_VERBS = new Set(['new', 'save-new', 'update', 'rename', 'duplicate', 'default', 'type-default', 'share', 'delete'])
+
+/** Every writing verb held with `reason` (no action, the reason under its label); other items as they are. */
+export function heldViewVerbs(items: readonly MenuItemDef[], reason: string | null | undefined): MenuItemDef[] {
+  if (!reason) return [...items]
+  return items.map((item) => (WRITE_VERBS.has(item.id) ? { ...item, disabled: true, description: reason, onSelect: undefined } : item))
 }
 
 /**
@@ -150,6 +165,7 @@ export function GridViewsMenu<TPage>({
   headings = false,
   afterPresets = [],
   endItems = [],
+  heldReason = null,
 }: GridViewsMenuProps<TPage>) {
   const { toast, inline } = useSafeToast()
   const [prompt, setPrompt] = useState<Prompt | null>(null)
@@ -324,7 +340,7 @@ export function GridViewsMenu<TPage>({
     <span className="nds-grid-views" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
       <span ref={anchorRef}><Menu
         label={<>{triggerLabel ?? (active ? `${active.name}${countOf(active)}` : activePreset ? `${activePreset.label}${count(activePreset.columns.length)}` : emptyLabel)} <ChevronDown size={11} /></>}
-        items={items}
+        items={heldViewVerbs(items, heldReason)}
         triggerProps={{ className: 'nds-btn sm', disabled: !!prompt || busy, ...(triggerAriaLabel ? { 'aria-label': triggerAriaLabel } : {}) }}
       /></span>
       {promptPanel}
