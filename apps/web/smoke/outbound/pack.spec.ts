@@ -142,7 +142,9 @@ test.describe('Pack home @outbound', () => {
     await expect(page).toHaveURL(new RegExp(`/fulfillment/outbound/pack/${late.shipmentId}$`))
   })
 
-  test('scan: a picked parcel past the list opens by itself; a held one says why and never opens', async ({ page }) => {
+  test('scan: a picked parcel past the list opens by itself; a held one says why and never opens', async ({ page, fences }) => {
+    // The station then reads the made-up parcel for real: the API answers 404 there (not this screen's read).
+    fences.allowConsoleError(/404/)
     await pickAll(page)
     let status = 'PICKED'
     await page.route(/\/api\/fulfillment\/shipments\/search\?/, (route) => route.fulfill({
