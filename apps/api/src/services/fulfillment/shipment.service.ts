@@ -535,18 +535,20 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
         labelPrintedAt: new Date(),
       })
       if (!recorded.ok) {
-        log.error({ shipmentId: id, attemptId, amazonShipmentId: purchased.amazonShipmentId }, '[print-label] Buy Shipping label bought but the claim was lost; not recorded')
-        const held = await holdUnrecordedLabel(id, {
-          attemptId, carrier: 'AMAZON_BUY_SHIPPING', labelCarrier: purchased.carrierName ?? null,
+        // buy-shipping.ts answers 'Unknown' / 0 when Amazon named no carrier / no rate: never shown as a fact.
+        const amount = Number(purchased.rate?.amount)
+        const outcome = await handleUnrecordedLabel(id, {
+          attemptId, carrier: 'AMAZON_BUY_SHIPPING', labelCarrier: purchased.carrierName && purchased.carrierName !== 'Unknown' ? purchased.carrierName : null,
           carrierShipmentId: purchased.amazonShipmentId ?? null, trackingNumber: purchased.trackingId ?? null,
-          costCents: Number.isFinite(purchased.rate?.amount) ? Math.round(purchased.rate.amount * 100) : null, currencyCode: purchased.rate?.currencyCode ?? null,
+          costCents: Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : null, currencyCode: purchased.rate?.currencyCode ?? null, priceIsEstimate: false,
         }, log)
+        if (outcome.recorded) return outcome.row
         return reply.code(409).send({
           ...labelBoughtStateChanged({
             from: shipment.status, carrier: 'AMAZON_BUY_SHIPPING', carrierShipmentId: purchased.amazonShipmentId ?? null, trackingNumber: purchased.trackingId ?? null,
-            error: `A label was bought (Amazon shipment ${purchased.amazonShipmentId}) but the shipment changed meanwhile, so it is not on the parcel; check it in Seller Central.`,
+            error: outcome.error,
           }),
-          held,
+          held: outcome.held,
         })
       }
       const updated = recorded.row
@@ -701,18 +703,18 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
     const estimate = sendcloudCostEstimate(methods, parcel)
     const recorded = await recordLabel(id, attemptId, { ...sendcloudLabelData(id, parcel), ...(estimate ?? {}) })
     if (!recorded.ok) {
-      log.error({ shipmentId: id, attemptId, parcelId: parcel.id }, '[print-label] Sendcloud label made but the claim was lost; not recorded')
-      const held = await holdUnrecordedLabel(id, {
+      const outcome = await handleUnrecordedLabel(id, {
         attemptId, carrier: 'SENDCLOUD', labelCarrier: parcel.carrier?.code ?? null,
         carrierShipmentId: String(parcel.id), trackingNumber: parcel.tracking_number ?? null,
-        costCents: estimate?.costCents ?? null, currencyCode: estimate?.currencyCode ?? null,
+        costCents: estimate?.costCents ?? null, currencyCode: estimate?.currencyCode ?? null, priceIsEstimate: true,
       }, log)
+      if (outcome.recorded) return outcome.row
       return reply.code(409).send({
         ...labelBoughtStateChanged({
           from: shipment.status, carrier: 'SENDCLOUD', carrierShipmentId: String(parcel.id), trackingNumber: parcel.tracking_number ?? null,
-          error: `A Sendcloud parcel was made (${parcel.id}) but the shipment changed meanwhile, so it is not on the parcel; check it in Sendcloud.`,
+          error: outcome.error,
         }),
-        held,
+        held: outcome.held,
       })
     }
     const updated = recorded.row
@@ -772,55 +774,118 @@ interface UnrecordedLabel {
   labelCarrier: string | null
   carrierShipmentId: string | null
   trackingNumber: string | null
+  /** null = not known (Amazon answered no rate / 0; no Sendcloud estimate). */
   costCents: number | null
   currencyCode: string | null
+  /** Sendcloud's price is the method estimate, not the charge. */
+  priceIsEstimate: boolean
 }
 
-/** "Label bought at the carrier but not recorded: Amazon Buy Shipping (DPD), Amazon shipment …, tracking …, €6.40. …" */
-export function unrecordedLabelReason(label: UnrecordedLabel): string {
+/** "Amazon Buy Shipping (DPD), Amazon shipment …, tracking …, €6.40" — the paid label, in the words every answer uses. */
+export function unrecordedLabelWords(label: UnrecordedLabel): string {
   const where = `${carrierName(label.carrier)}${label.labelCarrier ? ` (${label.labelCarrier})` : ''}`
   const shipmentWord = label.carrier === 'SENDCLOUD' ? 'Sendcloud parcel' : label.carrier === 'AMAZON_BUY_SHIPPING' ? 'Amazon shipment' : 'carrier shipment'
   const ids = [
     label.carrierShipmentId ? `${shipmentWord} ${label.carrierShipmentId}` : null,
     label.trackingNumber ? `tracking ${label.trackingNumber}` : null,
   ].filter(Boolean).join(', ') || 'ids not returned'
-  const price = label.costCents != null && label.currencyCode ? formatMoney(label.costCents, label.currencyCode.toUpperCase()) : 'price unknown'
-  return `Label bought at the carrier but not recorded: ${where}, ${ids}, ${price}. Void it at the carrier or record it before buying again.`
+  const known = label.costCents != null && label.costCents > 0 && !!label.currencyCode
+  const price = !known ? 'price unknown'
+    : label.priceIsEstimate ? `about ${formatMoney(label.costCents!, label.currencyCode!.toUpperCase())} (estimate)`
+    : formatMoney(label.costCents!, label.currencyCode!.toUpperCase())
+  return `${where}, ${ids}, ${price}`
 }
+
+/** The heldReason: "Label bought at the carrier but not recorded: <label>. Void it at the carrier or record it before buying again." */
+export function unrecordedLabelReason(label: UnrecordedLabel): string {
+  return `Label bought at the carrier but not recorded: ${unrecordedLabelWords(label)}. Void it at the carrier or record it before buying again.`
+}
+
+/** The 409's `error` (web and Claude's tool read only code + error): the paid label and whether the shipment is held. */
+export function unrecordedLabelError(label: UnrecordedLabel, held: boolean, whyNotHeld?: string): string {
+  const bought = `A label was bought at the carrier (${unrecordedLabelWords(label)}) but not recorded.`
+  if (held) return `${bought} The shipment is now on hold: void it at the carrier or record it before buying again.`
+  return `${bought} It could NOT be put on hold${whyNotHeld ? ` (${whyNotHeld})` : ''}, so another label could still be bought: void it at the carrier now.`
+}
+
+const CLAIM_RUNNING = 'another label purchase is running for this parcel; check it before buying again'
+
+export type UnrecordedOutcome =
+  | { recorded: true; row: any; held?: undefined; error?: undefined }
+  | { recorded: false; row?: undefined; held: boolean; error: string }
 
 /**
  * ov2/api-label-not-recorded — the label was bought and paid, but the shipment's claim was lost before it could be
  * recorded (e.g. the reconcile cleared a slow Buy Shipping claim), so the shipment would stay printable with no label and
- * anyone could buy a second one. It goes ON_HOLD through the hold route's own path (heldAt, heldReason naming the paid
- * label), and an audit row keeps the label's ids so a person can void it. Never throws: the caller's 409 always goes
- * out; a failed hold or audit write is logged loudly. Returns whether the shipment is now held.
+ * anyone could buy a second one.
+ *
+ *   - the row already carries THIS label (the Sendcloud reconcile found the parcel by its attempt id, or its tracking
+ *     was entered by hand) → it is recorded: `recorded: true` with the row, no hold, no alarm (print-label answers 200);
+ *   - another purchase holds a claim on the row → no hold (it may be recording its own label), `held: false`;
+ *   - else ON_HOLD through the hold route's own path (heldAt, heldReason naming the paid label), only while no claim
+ *     runs (a conditional write).
+ * Not recorded → an audit row keeps the label's ids (and an earlier heldReason it replaced) so a person can void it.
+ * Never throws: a failed read, hold or audit write is logged loudly and the 409 still goes out.
  */
-async function holdUnrecordedLabel(id: string, label: UnrecordedLabel, log: RouteLog): Promise<boolean> {
+async function handleUnrecordedLabel(id: string, label: UnrecordedLabel, log: RouteLog): Promise<UnrecordedOutcome> {
+  let before: { status: string; heldReason: string | null; labelAttemptId: string | null; sendcloudParcelId: string | null; carrierShipmentId: string | null; trackingNumber: string | null } | null = null
+  try {
+    before = await prisma.shipment.findUnique({
+      where: { id },
+      select: { status: true, heldReason: true, labelAttemptId: true, sendcloudParcelId: true, carrierShipmentId: true, trackingNumber: true },
+    }) as typeof before
+  } catch (error) {
+    log.error({ err: error, shipmentId: id, label }, '[print-label] PAID LABEL NOT RECORDED and the shipment could not be read')
+  }
+  const isThisLabel = !!before && (
+    (label.carrierShipmentId != null && (before.sendcloudParcelId === label.carrierShipmentId || before.carrierShipmentId === label.carrierShipmentId))
+    || (label.trackingNumber != null && before.trackingNumber === label.trackingNumber))
+  if (isThisLabel) {
+    log.warn({ shipmentId: id, attemptId: label.attemptId, carrierShipmentId: label.carrierShipmentId }, '[print-label] the claim was lost, but this label is already recorded on the shipment')
+    const row = await prisma.shipment.findUnique({ where: { id } }).catch(() => null)
+    if (row) return { recorded: true, row }
+  }
+
   const reason = unrecordedLabelReason(label)
   let held = false
+  let whyNotHeld: string | undefined
   let holdRefusal: unknown = null
-  try {
-    const answer = await holdShipment(id, { reason }, log)
-    held = answer.ok
-    if (!held) {
-      holdRefusal = answer.body
-      log.error({ shipmentId: id, attemptId: label.attemptId, refusal: answer.body, label }, '[print-label] PAID LABEL NOT RECORDED and the shipment could not be held; void it at the carrier')
+  if (before?.labelAttemptId) {
+    whyNotHeld = CLAIM_RUNNING
+    holdRefusal = { code: 'LABEL_IN_PROGRESS' }
+  } else {
+    try {
+      const answer = await holdShipment(id, { reason }, log, { where: { labelAttemptId: null } })
+      held = answer.ok
+      if (!held) {
+        holdRefusal = answer.body
+        const now = await prisma.shipment.findUnique({ where: { id }, select: { labelAttemptId: true } }).catch(() => null)
+        if (now?.labelAttemptId) whyNotHeld = CLAIM_RUNNING
+      }
+    } catch (error) {
+      holdRefusal = String((error as Error)?.message ?? error).slice(0, 300)
     }
-  } catch (error) {
-    holdRefusal = String((error as Error)?.message ?? error).slice(0, 300)
-    log.error({ err: error, shipmentId: id, attemptId: label.attemptId, label }, '[print-label] PAID LABEL NOT RECORDED and the hold write failed; void it at the carrier')
+  }
+  if (!held) {
+    log.error({ shipmentId: id, attemptId: label.attemptId, refusal: holdRefusal, label }, '[print-label] PAID LABEL NOT RECORDED and the shipment could NOT be held; void it at the carrier now')
+  } else {
+    log.error({ shipmentId: id, attemptId: label.attemptId, label }, '[print-label] PAID LABEL NOT RECORDED; shipment put on hold')
   }
   try {
     await prisma.auditLog.create({
       data: {
         entityType: 'Shipment', entityId: id, action: 'label-bought-not-recorded',
-        metadata: { ...label, held, heldReason: reason, ...(holdRefusal ? { holdRefusal } : {}) } as never,
+        metadata: {
+          ...label, held, heldReason: reason,
+          ...(held && before?.status === 'ON_HOLD' && before.heldReason ? { previousHeldReason: before.heldReason } : {}),
+          ...(holdRefusal ? { holdRefusal } : {}),
+        } as never,
       },
     })
   } catch (error) {
     log.error({ err: error, shipmentId: id, label }, '[print-label] PAID LABEL NOT RECORDED and its audit row failed; the ids are only in this log line')
   }
-  return held
+  return { recorded: false, held, error: unrecordedLabelError(label, held, whyNotHeld) }
 }
 
 /** POST /fulfillment/shipments/:id/release — ON_HOLD back to DRAFT. */
@@ -851,7 +916,8 @@ export async function releaseShipment(id: string, log: RouteLog): Promise<RouteA
 }
 
 /** POST /fulfillment/shipments/:id/hold — a shipment without a label goes ON_HOLD with a reason. */
-export async function holdShipment(id: string, body: { reason?: string }, log: RouteLog): Promise<RouteAnswer> {
+// `options.where`: an extra condition for the conditional write (print-label holds an unrecorded label only while no claim runs).
+export async function holdShipment(id: string, body: { reason?: string }, log: RouteLog, options: { where?: Record<string, unknown> } = {}): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   return answered(await (async () => {
     const shipment = await prisma.shipment.findUnique({ where: { id } })
@@ -862,7 +928,7 @@ export async function holdShipment(id: string, body: { reason?: string }, log: R
       })
     }
     const heldReason = body.reason?.trim() || 'Manually held by operator'
-    const moved = await moveShipment({ id, from: shipment.status, to: 'ON_HOLD', data: { heldAt: new Date(), heldReason, version: { increment: 1 } } })
+    const moved = await moveShipment({ id, from: shipment.status, to: 'ON_HOLD', where: options.where, data: { heldAt: new Date(), heldReason, version: { increment: 1 } } })
     if (!moved.ok) return reply.code(409).send(moved.refusal)
     const updated = moved.row
     const { publishOutboundEvent } = await import('../outbound-events.service.js')

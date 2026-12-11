@@ -414,6 +414,7 @@ describe('a paid label that could not be recorded holds the shipment (ov2/api-la
     expect(row).toMatchObject({ status: 'ON_HOLD', labelUrl: null, labelAttemptId: null })
     expect(row.heldAt).toBeTruthy()
     expect(row.heldReason).toBe('Label bought at the carrier but not recorded: Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9, €5.50. Void it at the carrier or record it before buying again.')
+    expect(answer.body.error).toBe('A label was bought at the carrier (Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9, €5.50) but not recorded. The shipment is now on hold: void it at the carrier or record it before buying again.')
     const [audit] = await audits(id, 'label-bought-not-recorded')
     expect(audit?.metadata).toMatchObject({ carrier: 'AMAZON_BUY_SHIPPING', carrierShipmentId: 'TEST-AMZ-SHIP-9', trackingNumber: 'TEST-BS-TRACK-9', costCents: 550, currencyCode: 'EUR', held: true })
   })
@@ -427,7 +428,8 @@ describe('a paid label that could not be recorded holds the shipment (ov2/api-la
     const parcelId = answer.body.carrierShipmentId
     const row = await read(id)
     expect(row.status).toBe('ON_HOLD')
-    expect(row.heldReason).toBe(`Label bought at the carrier but not recorded: Sendcloud (brt), Sendcloud parcel ${parcelId}, tracking TEST-SC-${parcelId}, €12.50. Void it at the carrier or record it before buying again.`)
+    expect(row.heldReason).toBe(`Label bought at the carrier but not recorded: Sendcloud (brt), Sendcloud parcel ${parcelId}, tracking TEST-SC-${parcelId}, about €12.50 (estimate). Void it at the carrier or record it before buying again.`)
+    expect(answer.body.error).toBe(`A label was bought at the carrier (Sendcloud (brt), Sendcloud parcel ${parcelId}, tracking TEST-SC-${parcelId}, about €12.50 (estimate)) but not recorded. The shipment is now on hold: void it at the carrier or record it before buying again.`)
     const [audit] = await audits(id, 'label-bought-not-recorded')
     expect(audit?.metadata).toMatchObject({ carrier: 'SENDCLOUD', carrierShipmentId: parcelId, trackingNumber: `TEST-SC-${parcelId}`, costCents: 1250, held: true })
   })
@@ -459,9 +461,54 @@ describe('a paid label that could not be recorded holds the shipment (ov2/api-la
     const answer = await buy(id)
     expect(answer.status).toBe(409)
     expect(answer.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED', held: false })
+    expect(answer.body.error).toBe('A label was bought at the carrier (Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9, €5.50) but not recorded. It could NOT be put on hold, so another label could still be bought: void it at the carrier now.')
     expect((await read(id)).status).toBe('CANCELLED')
     const [audit] = await audits(id, 'label-bought-not-recorded')
     expect(audit?.metadata).toMatchObject({ carrierShipmentId: 'TEST-AMZ-SHIP-9', trackingNumber: 'TEST-BS-TRACK-9', held: false })
+  })
+
+  it('the reconcile already recorded THIS parcel (by its attempt id) → 200 with the label; no hold, no alarm', async () => {
+    const id = await shipment('SENDCLOUD')
+    carrier.during = async () => {
+      const parcelId = String(carrier.next + 1) // the parcel this create call answers
+      await meanwhile(id, { labelAttemptId: null, labelAttemptAt: null, status: 'LABEL_PRINTED', sendcloudParcelId: parcelId, carrierShipmentId: parcelId, trackingNumber: `TEST-SC-${parcelId}`, labelUrl: `https://label.example.test/${parcelId}.pdf` })()
+    }
+    const answer = await buy(id, sendcloudPick())
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(answer.body).toMatchObject({ id, status: 'LABEL_PRINTED', sendcloudParcelId: String(carrier.next), heldReason: null })
+    expect(await audits(id, 'label-bought-not-recorded')).toHaveLength(0)
+    expect(carrier.parcels).toHaveLength(1)
+  })
+
+  it('another purchase holds a claim meanwhile → not held (held: false), the words say a purchase is running; audit kept', async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING')
+    carrier.during = meanwhile(id, { labelAttemptId: 'test-other-attempt', labelAttemptAt: new Date() })
+    const answer = await buy(id)
+    expect(answer.status).toBe(409)
+    expect(answer.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED', held: false })
+    expect(answer.body.error).toBe('A label was bought at the carrier (Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9, €5.50) but not recorded. It could NOT be put on hold (another label purchase is running for this parcel; check it before buying again), so another label could still be bought: void it at the carrier now.')
+    expect(await read(id)).toMatchObject({ status: 'PACKED', labelAttemptId: 'test-other-attempt', heldReason: null })
+    const [audit] = await audits(id, 'label-bought-not-recorded')
+    expect(audit?.metadata).toMatchObject({ held: false, holdRefusal: { code: 'LABEL_IN_PROGRESS' } })
+  })
+
+  it('a hold that replaces an earlier reason keeps it in the audit row (previousHeldReason)', async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING')
+    carrier.during = meanwhile(id, { labelAttemptId: null, labelAttemptAt: null, status: 'ON_HOLD', heldAt: new Date(), heldReason: 'Test address check' })
+    const answer = await buy(id)
+    expect(answer.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED', held: true })
+    expect((await read(id)).heldReason).toMatch(/^Label bought at the carrier but not recorded: /)
+    const [audit] = await audits(id, 'label-bought-not-recorded')
+    expect(audit?.metadata).toMatchObject({ held: true, previousHeldReason: 'Test address check' })
+  })
+
+  it("Amazon answered no carrier ('Unknown') and no rate (0) → \"Amazon Buy Shipping\" and \"price unknown\", never 'Unknown' or €0.00", async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING')
+    carrier.eligibility = [{ ...DPD, carrierName: 'Unknown', rate: { currencyCode: 'EUR', amount: 0 } }]
+    carrier.during = meanwhile(id, { labelAttemptId: null, labelAttemptAt: null })
+    const answer = await buy(id)
+    expect(answer.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED', held: true })
+    expect((await read(id)).heldReason).toBe('Label bought at the carrier but not recorded: Amazon Buy Shipping, Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9, price unknown. Void it at the carrier or record it before buying again.')
   })
 
   it('VOIDED_STATE_CHANGED: the void label still shown on the moved shipment → an audit row keeps its ids and says so', async () => {
