@@ -144,8 +144,11 @@ test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
     await toPick(page)
     await page.goto(outbound('/pick-list'))
     await expect(page.getByRole('button', { name: /^Show the shipments for / }).first()).toBeVisible()
-    const hint = page.locator('.nds-grid-pager [aria-label^="Keys: "]').first()
-    await expect(hint).toHaveAttribute('aria-label', /^Keys: j Next row · k Previous row · x Tick the row · .*1–3 Tabs · Esc Clear the ticks/)
+    // The ONE key hint is the sheet footer's `?` (round 2, L2): its tooltip says the keys.
+    const help = page.locator('.nds-grid-sheetfoot button.nds-grid-sheet-help')
+    await expect(help).toHaveCount(1)
+    await help.hover()
+    await expect(page.getByRole('tooltip')).toHaveText(/^Keys: j Next row · k Previous row · x Tick the row · .*1–3 Tabs · Esc Clear the ticks/)
   })
 
   test('pack home desktop: the floor-size scan field; Items SKU first in 49 px rows with 32 px photos', async ({ page }) => {
