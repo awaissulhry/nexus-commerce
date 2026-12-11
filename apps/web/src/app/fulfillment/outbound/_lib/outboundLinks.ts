@@ -43,6 +43,14 @@ export function crossLinkHref(id: CrossLinkId, arg?: string): string {
   return CROSS_LINKS[id].to(arg)
 }
 
+/**
+ * The Returns list searched for one return or order (`?q=`, the page's own search: RMA number, channel return id, order
+ * number, buyer …), since the page opens no return from its address. No search: the plain list.
+ */
+export function returnsSearchHref(q?: string | null): string {
+  return q ? `${crossLinkHref('returns')}?q=${enc(q)}` : crossLinkHref('returns')
+}
+
 /** One row of board O99Links: where the link goes on the board, and the live address the build uses for it. */
 export interface O99Link {
   /** The board's kind: to another canvas, to a Nexus page no lane draws, or between Outbound pages. */

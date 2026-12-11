@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { CROSS_LINKS, crossLinkHref, O99_LINKS, type CrossLinkId } from './outboundLinks'
+import { CROSS_LINKS, crossLinkHref, O99_LINKS, returnsSearchHref, type CrossLinkId } from './outboundLinks'
 
 const APP = join(__dirname, '..', '..', '..')
 const OUTBOUND = join(__dirname, '..')
@@ -44,6 +44,9 @@ describe('crossPageLinks: the one map', () => {
     expect(crossLinkHref('order', 'o1')).toBe('/orders/o1')
     expect(crossLinkHref('product', 'p 1')).toBe('/products/p%201')
     expect(crossLinkHref('returns')).toBe('/fulfillment/returns')
+    // One return or order: the Returns page's own search (it reads no `?id=`).
+    expect(returnsSearchHref('RMA 1/2')).toBe('/fulfillment/returns?q=RMA%201%2F2')
+    expect(returnsSearchHref(null)).toBe('/fulfillment/returns')
     expect(crossLinkHref('ordersTrash')).toBe('/orders?showDeleted=true')
   })
 

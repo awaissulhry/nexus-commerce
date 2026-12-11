@@ -12,6 +12,8 @@
  *   reviewHeld · contactHeld · issueAnswer · TRASH words
  */
 import { channelWords, fulfilmentWord } from '../../../fulfillment/outbound/_lib/outboundWords'
+import { returnsSearchHref } from '../../../fulfillment/outbound/_lib/outboundLinks'
+import { outboundHref as outboundRouteHref } from '../../../fulfillment/outbound/_lib/outboundRoutes'
 import { comingLater } from '../../../fulfillment/outbound/_lib/heldWords'
 import { moneyWords } from '../../../fulfillment/outbound/_queue/queueModel'
 import { formatOrderTotal, orderTotalString } from '../../_lib/money'
@@ -262,7 +264,7 @@ const METHOD: Record<string, [Tone, string]> = {
   'shared-stock': ['info', 'Shared stock'], none: ['warning', 'No warehouse'],
 }
 export const ROUTING_EMPTY = 'No decision saved. Routing saves one when a shipment is made for this order.'
-export const ROUTING_LINK = '/fulfillment/outbound/routing'
+export const ROUTING_LINK = outboundRouteHref('routing')
 
 /** The latest decision, every id turned into a name (from the decision's parcels, else the rules read); null = none. */
 export function routingView(o: DetailOrder, names: RoutingNames) {
@@ -377,7 +379,8 @@ export function financialsView(o: DetailOrder, fin: Financials | null) {
 export function returnsView(o: DetailOrder) {
   const rows = (o.returns ?? []).map((r) => ({
     key: r.id, rma: r.rmaNumber || 'Return without a number', status: r.status.charAt(0) + r.status.slice(1).toLowerCase().replace(/_/g, ' '),
-    href: `/fulfillment/returns?id=${encodeURIComponent(r.id)}`,
+    // The Returns page reads no `?id=`: its search finds the return by its RMA number, else the order's returns.
+    href: returnsSearchHref(r.rmaNumber || o.channelOrderId),
   }))
   return {
     rows,
