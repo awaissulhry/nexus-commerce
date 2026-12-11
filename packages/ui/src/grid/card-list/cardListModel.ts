@@ -118,6 +118,14 @@ export function cardFieldsOf<T>(columns: readonly ColDef<T>[], overrides: Readon
   return fields
 }
 
+/**
+ * Select mode follows a selection emptied from OUTSIDE the list (the page cleared its ticks after a bulk run, or its own
+ * Clear): it ends, so the bar is the search and Select again. A box unticked on the list itself keeps select mode.
+ */
+export function cardSelectModeEnds(before: number, after: number, ownChange: boolean): boolean {
+  return before > 0 && after === 0 && !ownChange
+}
+
 export interface CardSort {
   colId: string
   dir: 'asc' | 'desc'
@@ -127,7 +135,7 @@ export interface CardSort {
 export function cardSortChoices<T>(fields: readonly CardField<T>[]): Array<{ value: string; colId: string | null; dir: CardSort['dir'] | null; label: string }> {
   const choices: Array<{ value: string; colId: string | null; dir: CardSort['dir'] | null; label: string }> = [{ value: '', colId: null, dir: null, label: '' }]
   for (const field of fields) {
-    if (!field.sortable || field.role === 'actions') continue
+    if (!field.sortable || field.role === 'actions' || field.role === 'footer') continue
     choices.push({ value: `${field.id}:asc`, colId: field.id, dir: 'asc', label: field.label })
     choices.push({ value: `${field.id}:desc`, colId: field.id, dir: 'desc', label: field.label })
   }

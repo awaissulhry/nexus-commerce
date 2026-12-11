@@ -19,11 +19,13 @@
  * - **Select mode** (bulk on a phone): Select → a box on each card, the header box selects every loaded row that may be
  *   selected (mixed when some), the bulk actions appear while rows are selected, Done leaves and clears. A row that may
  *   not be selected keeps a held box with the reason. `x` toggles the card that holds the focus.
+ * - Select mode ends when the page empties the selection itself (after a bulk run), and Select takes the lost focus.
+ * - `touch`: 44 px targets for a phone (buttons, tick boxes).
  * - States: `rows === null` → three skeleton cards ("Reading…" heard once); `state` replaces the cards (a failed read,
  *   nothing yet, nothing matching); `more` is the list's "Show N more".
  * Its own entry point (`grid/card-list`), not in the grid barrel. Every word from `labels` or the app.
  */
-import { useMemo, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 import NextLink from 'next/link'
 import type { ColDef } from 'ag-grid-community'
 
@@ -35,7 +37,7 @@ import { Tooltip } from '../../primitives/Tooltip'
 import { mergeLabels } from '../../lib/labels'
 import { CARD_LIST_LABELS, type CardListLabels } from './CardListLabels'
 import {
-  CARD_LIST_BELOW, cardFieldsOf, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggle, cardToggleAll,
+  CARD_LIST_BELOW, cardFieldsOf, cardSelectModeEnds, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggle, cardToggleAll,
   type CardField, type CardFieldOverride, type CardSort,
 } from './cardListModel'
 import './card-list.css'
@@ -83,6 +85,11 @@ export interface GridCardListProps<T> {
   linkAs?: CardListLinkComponent
   labels?: Partial<CardListLabels>
   className?: string
+  /**
+   * Touch size (a phone, a floor screen): every button and tick box of the list is a 44 px target, the card's tick box
+   * a 22 px box in it. Left out, the list keeps the desktop sizes.
+   */
+  touch?: boolean
 }
 
 const QUERY = (below: number) => `(max-width: ${below - 0.02}px)`
@@ -105,11 +112,32 @@ const isTyping = (target: EventTarget | null) =>
 
 export function GridCardList<T>({
   label, rows, rowId, columns, fields: overrides, hrefOf, count, search, tools, sort, onSortChange, selection, isRowSelectable,
-  selectMode, state, more, linkAs, labels, className,
+  selectMode, state, more, linkAs, labels, className, touch,
 }: GridCardListProps<T>) {
   const words = mergeLabels(CARD_LIST_LABELS, labels)
   const fields = useMemo(() => cardFieldsOf(columns, overrides ?? {}), [columns, overrides])
   const [selecting, setSelecting] = useState(selectMode ?? (selection ? selection.selected.length > 0 : false))
+  // A selection emptied from outside (the page's bulk run, its Clear) ends select mode (`cardSelectModeEnds`); the focus,
+  // lost with the bulk bar, goes to Select. A change made on the list itself is marked `own`.
+  const own = useRef(false)
+  const selectButton = useRef<HTMLButtonElement>(null)
+  const ticked = selection?.selected.length ?? 0
+  const before = useRef(ticked)
+  useEffect(() => {
+    const ends = cardSelectModeEnds(before.current, ticked, own.current)
+    before.current = ticked
+    own.current = false
+    if (!ends) return
+    setSelecting(false)
+    requestAnimationFrame(() => {
+      const at = document.activeElement
+      if (!at || at === document.body || !at.isConnected) selectButton.current?.focus()
+    })
+  }, [ticked])
+  const change = (ids: string[]) => {
+    own.current = true
+    selection?.onChange(ids)
+  }
   const items = rows ?? []
   const sel = selection ? cardSelection(items, selection.selected, rowId, isRowSelectable) : null
   const Link = linkAs ?? NextLink
@@ -122,7 +150,7 @@ export function GridCardList<T>({
     if (!selection) return
     if (isRowSelectable?.(row)) return
     if (!selecting) setSelecting(true)
-    selection.onChange(cardToggle(selection.selected, rowId(row)))
+    change(cardToggle(selection.selected, rowId(row)))
   }
   const onKey = (event: KeyboardEvent<HTMLLIElement>, row: T) => {
     if (event.key !== 'x' && event.key !== 'X') return
@@ -131,7 +159,7 @@ export function GridCardList<T>({
     toggleRow(row)
   }
 
-  const cls = ['nds-cardlist', className ?? ''].filter(Boolean).join(' ')
+  const cls = ['nds-cardlist', touch ? 'touch' : '', className ?? ''].filter(Boolean).join(' ')
   return (
     <section className={cls} aria-label={label}>
       <div className="nds-cardlist-bar">
@@ -146,14 +174,14 @@ export function GridCardList<T>({
               }}
               aria-label={words.selectAll}
               label={words.selected(sel.count)}
-              onChange={() => selection.onChange(cardToggleAll(sel, selection.selected))}
+              onChange={() => change(cardToggleAll(sel, selection.selected))}
             />
             <Button
               size="sm"
               variant="quiet"
               onClick={() => {
                 setSelecting(false)
-                selection.onChange([])
+                change([])
               }}
             >
               {words.done}
@@ -164,7 +192,7 @@ export function GridCardList<T>({
             {search != null && <div className="nds-cardlist-search">{search}</div>}
             {tools}
             {selection && (
-              <Button size="sm" variant="quiet" onClick={() => setSelecting(true)} heldReason={sel && sel.selectable.length === 0 && rows !== null ? words.nothingToSelect : null}>
+              <Button ref={selectButton} size="sm" variant="quiet" onClick={() => setSelecting(true)} heldReason={sel && sel.selectable.length === 0 && rows !== null ? words.nothingToSelect : null}>
                 {words.select}
               </Button>
             )}
