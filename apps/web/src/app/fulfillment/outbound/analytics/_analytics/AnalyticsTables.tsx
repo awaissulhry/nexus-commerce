@@ -208,7 +208,7 @@ function PhoneLists({ cost, carriers, onTime, packers }: {
               <li key={r.id} className={s.item}>
                 <div className={s.row}><b>{r.word}</b><span>{r.cost}</span></div>
                 <div className={s.row}>
-                  <span className={s.muted}>{r.count} shipments{r.estimated && <> · <Estimated /></>}</span>
+                  <span className={s.muted}>{r.countWords}{r.estimated && <> · <Estimated /></>}</span>
                   <span className={s.muted}>{r.share}</span>
                 </div>
               </li>

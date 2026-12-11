@@ -8,7 +8,7 @@ import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
 import { carrierListExtras } from '../services/fulfillment/carrier-list.service.js'
-import { labelCostSummary, lastLabelAt } from '../services/fulfillment/carrier-metrics.js'
+import { knownLabelCostCents, labelCostSummary, lastLabelAt } from '../services/fulfillment/carrier-metrics.js'
 import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentRatesBulk, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
 import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
 import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
@@ -1553,7 +1553,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             : null
         if (slaOutcome === 'late') lateCount++
         else if (slaOutcome === 'onTime') onTimeCount++
-        const costEur = s.costCents != null ? toEurCents(s.costCents, s.currencyCode) : null
+        // No stored cost (0 or none, lead RULING R12; carrier-metrics.ts) is "not known", never €0: a manual label stays
+        // out of the totals, the average, the source table and the coverage, so "Label cost by source", "Carriers" and
+        // the tiles count the same costed shipments (Σ bySource.count = Σ byCarrier.costCount = coverage.withCost).
+        const knownCents = knownLabelCostCents(s.costCents)
+        const costEur = knownCents != null ? toEurCents(knownCents, s.currencyCode) : null
         const estimated = isEstimatedCostSource(s.costSource)
         if (costEur != null) {
           totalCostCents += costEur

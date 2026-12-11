@@ -266,6 +266,15 @@ describe('notices and the mode strip', () => {
     }])
   })
 
+  it('on a phone the notice is short: no switch name to break mid-word, the list stays near the top', () => {
+    const [phone] = switchOffNotices(mode, true)
+    expect(phone).toEqual({
+      tone: 'warning', title: 'Etsy: nothing is sent on this server',
+      description: 'The Etsy ship confirmation switch is off. Etsy tries wait until it is on or the tries run out.',
+    })
+    expect(phone.description).not.toContain('NEXUS_')
+  })
+
   it('rate-limited rows give one notice per channel with the earliest next try', () => {
     const rows = [
       upload({ status: 'PENDING', lastErrorCode: 'RATE_LIMITED_LOCAL', nextAttemptAt: at(10, 10, 52) }),

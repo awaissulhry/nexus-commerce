@@ -52,7 +52,7 @@
 /* The tab column's first line (an error can be long: one line, the whole text on hover). */
 .clip {
   display: block;
-  max-width: 280px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -64,9 +64,9 @@
   white-space: nowrap;
 }
 
-/* A switch's name is one long word: it breaks on a phone instead of running out of its notice. */
+/* A long word (a switch's name) moves to its own line, and breaks only when even that line is too short. */
 .wrap {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* ── The upload's detail (board O24b): the Overview's stack, the Items lines, the small print ── */
@@ -124,4 +124,9 @@
   flex: 1;
   min-height: 44px;
   justify-content: center;
+}
+
+/* The page holds the focus while a tab key reads the next tab (tabIndex -1): no ring around the whole page. */
+.page:focus {
+  outline: none;
 }

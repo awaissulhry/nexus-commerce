@@ -361,6 +361,11 @@ export function busiestFirst<T>(rows: readonly T[], count: (row: T) => number, n
 
 const n = (value: number) => value.toLocaleString('en-GB')
 
+/** 1 → "1 shipment", 6 → "6 shipments" (the noun's plural with an s). */
+export function countNoun(count: number, noun: string): string {
+  return `${n(count)} ${noun}${count === 1 ? '' : 's'}`
+}
+
 // ── Label cost by source ─────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Where a cost came from (`Shipment.costSource`), in words, with its line under it. */
@@ -383,6 +388,8 @@ export interface CostSourceRow {
   hint: string
   estimated: boolean
   count: string
+  /** "1 shipment" · "6 shipments" (the phone list). */
+  countWords: string
   cost: string
   /** "69.1%" of all the cost; "—" with no cost at all. */
   share: string
@@ -414,6 +421,7 @@ export function costView(a: AnalyticsAnswer): CostView {
     ...sourceWords(s.source),
     estimated: s.estimated,
     count: n(s.count),
+    countWords: countNoun(s.count, 'shipment'),
     cost: eurWords(s.totalCostCents),
     share: percentWords(s.totalCostCents, total),
     bar: shareBar(s.totalCostCents, total),
@@ -427,14 +435,16 @@ export function costView(a: AnalyticsAnswer): CostView {
     rows,
     sub: `${eurWords(total)} in all · ${eurWords(est)} estimated`,
     coverage: shipped > 0
-      ? `${n(withCost)} of ${n(shipped)} shipped shipments carry a cost (${percentWords(withCost, shipped)})`
+      ? `${n(withCost)} of ${countNoun(shipped, 'shipped shipment')} ${withCost === 1 ? 'carries' : 'carry'} a cost (${percentWords(withCost, shipped)})`
       : 'Nothing shipped in this window',
     coverageBar: shareBar(withCost, shipped),
     coverageWhy: none > 0
-      ? `${n(none)} have none${perCarrier.length > 0 ? ` (${perCarrier.join(', ')})` : ''}. They are left out of the average.`
+      ? `${n(none)} ${none === 1 ? 'has' : 'have'} none${perCarrier.length > 0 ? ` (${perCarrier.join(', ')})` : ''}. ${none === 1 ? 'It is' : 'They are'} left out of the average.`
       : null,
     estimate: est > 0 ? `${eurWords(est)} of ${eurWords(total)} (${percentWords(est, total)}) is estimated.` : null,
-    noCost: none > 0 ? `${n(none)} shipped shipments have no cost and are left out of the average.` : null,
+    noCost: none > 0
+      ? `${countNoun(none, 'shipped shipment')} ${none === 1 ? 'has' : 'have'} no cost and ${none === 1 ? 'is' : 'are'} left out of the average.`
+      : null,
   }
 }
 
@@ -556,7 +566,9 @@ export function onTimeView(a: AnalyticsAnswer): OnTimeView {
     sub: `${n(shipped)} shipped · ${n(a.sla.late)} late`,
     channels,
     markets,
-    note: outside > 0 ? `${n(outside)} shipped shipments have no order channel and are in no row.` : null,
+    note: outside > 0
+      ? `${countNoun(outside, 'shipped shipment')} ${outside === 1 ? 'has' : 'have'} no order channel and ${outside === 1 ? 'is' : 'are'} in no row.`
+      : null,
   }
 }
 
@@ -607,7 +619,7 @@ export const EMPTY = {
   cost: 'No shipped shipment carries a cost in this window.',
   carriers: 'Nothing shipped in this window.',
   onTime: 'No shipped shipment names its order channel in this window.',
-  packed: 'No shipped parcel names who packed it in this window.',
+  packed: 'No packer is stored for the parcels shipped in this window.',
 } as const
 
 // ── Held controls and states ─────────────────────────────────────────────────────────────────────────────────────────

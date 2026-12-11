@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  EMPTY, EXPORT_HELD, analyticsUrl, busiestFirst, carrierRows, carrierWords, channelWords, costInsight, costView, dayWords,
+  EMPTY, EXPORT_HELD, analyticsUrl, busiestFirst, carrierRows, carrierWords, channelWords, costInsight, costView, countNoun, dayWords,
   daysQuery, eurWords, hoursWords, lateHot, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
   readFailedWords, shareBar, sourceWords, tilesFor, trendView, wholeEurWords, windowOptions, windowWords,
   type AnalyticsAnswer,
@@ -274,6 +274,32 @@ describe('Label cost by source', () => {
     expect(v.noCost).toBe('45 shipped shipments have no cost and are left out of the average.')
   })
 
+  it('one is one: "1 shipment", "1 has none", "1 shipped shipment has no cost" (audit: "1 shipments")', () => {
+    expect(countNoun(1, 'shipment')).toBe('1 shipment')
+    expect(countNoun(6, 'shipment')).toBe('6 shipments')
+    expect(countNoun(1234, 'shipment')).toBe('1,234 shipments')
+    // After R12: 6 Sendcloud method prices, 1 Buy Shipping quote, 1 manual label with no cost stored.
+    const v = costView(answer({
+      totals: { shipped: 8, totalCostCents: 5812, avgCostCents: 830 },
+      cost: {
+        bySource: [
+          { source: 'SENDCLOUD_ESTIMATE', count: 6, totalCostCents: 4912, estimated: true },
+          { source: 'BUY_SHIPPING_QUOTE', count: 1, totalCostCents: 900, estimated: false },
+        ],
+        estimatedCostCents: 4912, estimated: true, coverage: { withCost: 7, total: 8 },
+      },
+      byCarrier: [
+        { carrierCode: 'SENDCLOUD', count: 6, costCount: 6, totalCostCents: 4912, avgCostCents: 819, lateCount: 0, onTimeCount: 6, lateRate: 0, estimated: true },
+        { carrierCode: 'AMAZON_BUY_SHIPPING', count: 1, costCount: 1, totalCostCents: 900, avgCostCents: 900, lateCount: 0, onTimeCount: 1, lateRate: 0, estimated: false },
+        { carrierCode: 'MANUAL', count: 1, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 0, onTimeCount: 1, lateRate: 0, estimated: false },
+      ],
+    }))
+    expect(v.rows.map((r) => r.countWords)).toEqual(['6 shipments', '1 shipment'])
+    expect(v.coverage).toBe('7 of 8 shipped shipments carry a cost (87.5%)')
+    expect(v.coverageWhy).toBe('1 has none (Manual carrier 1). It is left out of the average.')
+    expect(v.noCost).toBe('1 shipped shipment has no cost and is left out of the average.')
+  })
+
   it('empty: nothing shipped, nothing estimated, every shipment with a cost', () => {
     const none = costView(answer({
       totals: { shipped: 0, totalCostCents: 0, avgCostCents: null },
@@ -300,6 +326,8 @@ describe('Carriers', () => {
     expect(rows[2]).toMatchObject({ avg: '—', total: 'No cost stored', late: '—', hot: false })
     expect(carrierRows(answer({ byCarrier: [] }))).toEqual([])
     expect(EMPTY.carriers).toBe('Nothing shipped in this window.')
+    // A sentence a person reads (audit: "No shipped parcel names who packed it" was not one).
+    expect(EMPTY.packed).toBe('No packer is stored for the parcels shipped in this window.')
   })
 })
 
