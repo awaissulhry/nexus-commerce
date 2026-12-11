@@ -15,7 +15,7 @@ import { clockText, planName, type TimeOptions } from '@/app/products/[id]/edit/
 import { comingLater } from '../../../_lib/heldWords'
 import { outboundHref } from '../../../_lib/outboundRoutes'
 import { fnskuHref, statusWord } from '../../fbaShipments'
-import { BAND_TONE, BAND_WORDS, draftReviewHref, rowBand, type FbaSkuAnswer } from '../fbaAutoModel'
+import { BAND_TONE, BAND_WORDS, COST_PRICE_LABEL, costText, draftReviewHref, rowBand, type FbaSkuAnswer } from '../fbaAutoModel'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 const kg = (n: number) => `${(Math.round(n * 10) / 10).toLocaleString('en-GB', { maximumFractionDigits: 1 })} kg`
@@ -97,13 +97,23 @@ export const GONE = {
   text: 'It was discarded. No stock was held for a draft.',
 } as const
 
-/* ── the tiles (board: Units · Boxes · Weight) ────────────────────────────────────────────────── */
+/* ── the tiles (board: Units · Boxes · Weight · Value; Value = cost price, Owner 12-11) ──────────── */
 
-export function reviewTiles(summary: Pick<FbaSendSummary, 'units' | 'skus' | 'boxes' | 'weightKg'> | null): Metric[] {
+/** The saved draft's Σ units × cost price (no currency: Product stores none) and its lines without a cost. */
+export type DraftCost = Pick<FbaPlanView, 'totalCostPrice' | 'costMissingLines'>
+
+/** "1 line without a cost"; a total with every line costed → "units × cost price"; nothing sent → no hint. */
+function costHint(cost: DraftCost | null): string | undefined {
+  if (cost?.costMissingLines) return `${plural(cost.costMissingLines, 'line')} without a cost`
+  return cost?.totalCostPrice != null ? 'units × cost price' : undefined
+}
+
+export function reviewTiles(summary: Pick<FbaSendSummary, 'units' | 'skus' | 'boxes' | 'weightKg'> | null, cost: DraftCost | null = null): Metric[] {
   return [
     { label: 'Units', value: summary ? summary.units.toLocaleString('en-GB') : '—', hint: summary ? plural(summary.skus, 'SKU') : undefined },
     { label: 'Boxes', value: summary ? summary.boxes.toLocaleString('en-GB') : '—', hint: 'sealed cases + mixed' },
     { label: 'Weight', value: summary ? kg(summary.weightKg) : '—', hint: 'boxes ≤ 23 kg' },
+    { label: COST_PRICE_LABEL, value: costText(cost?.totalCostPrice), hint: costHint(cost) },
   ]
 }
 

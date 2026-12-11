@@ -6,7 +6,7 @@
  *
  *   header   Back to FBA automation
  *   above    Today banner · a notice · the open drafts as link tabs (1–9)
- *   draft    made by · Draft · Discard · Send to Amazon… — tiles Units · Boxes · Weight — Compare packing (held)
+ *   draft    made by · Draft · Discard · Send to Amazon… — tiles Units · Boxes · Weight · Cost price (the board's Value, Owner 12-11) — Compare packing (held)
  *            left: Lines (FBA shipments' own draft form: cases, loose, Add SKUs; saved as typed) · At Amazon
  *            right: Box plan · After Send to Amazon (See the placement step held · FBA shipments)
  *   phone    the same in one column; Discard · Send to Amazon… then FBA shipments · FNSKU labels as 44 px buttons
@@ -113,6 +113,8 @@ export default function DraftReviewClient({ planId }: { planId: string }) {
   const state = planRead.error && !planRead.data ? 'failed' : reviewState(plan, deleted, sent)
   const name = plan ? planName(plan) : ''
   const summary = editor.summary
+  // The cost tile follows each save: the drafts list is read again after a save (onSaved), the plan read is not.
+  const cost = drafts.data?.plans.find((p) => p.id === planId) ?? plan ?? null
   const answer = skus.data?.ok ? skus.data.answer : null
   const atAmazon = plan ? atAmazonRows(answer, plan) : []
   const atAmazonNote = skus.data && !skus.data.ok ? skus.data.message : skus.error ? `${skus.error} Nothing was changed.` : !answer ? 'Reading the FBA numbers…' : null
@@ -209,7 +211,7 @@ export default function DraftReviewClient({ planId }: { planId: string }) {
     body = phone ? (
       <div className={s.stack}>
         <p className={s.muted}>{madeLine(plan)}</p>
-        <ReviewTiles summary={summary} />
+        <ReviewTiles summary={summary} cost={cost} />
         <div className={s.row}><ComparePacking /></div>
         {lines}
         {boxes}
@@ -226,7 +228,7 @@ export default function DraftReviewClient({ planId }: { planId: string }) {
           <span className={s.row}><span className={s.muted}>{madeLine(plan)}</span><Tag tone="neutral">Draft</Tag></span>
           <span className={s.row}>{actions}</span>
         </div>
-        <ReviewTiles summary={summary} />
+        <ReviewTiles summary={summary} cost={cost} />
         <div className={s.row}><ComparePacking /></div>
         <div className={s.split}>
           <div className={s.stack}>{lines}{at}</div>
