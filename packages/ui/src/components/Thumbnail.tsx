@@ -25,7 +25,7 @@
  */
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { createPortal } from 'react-dom'
-import { Image as ImageIcon } from 'lucide-react'
+import { Image as ImageIcon, type LucideIcon } from 'lucide-react'
 
 import { cdnFit, cdnSquare } from '../lib/cdn-image'
 import { useGridDensity } from '../lib/density'
@@ -47,6 +47,12 @@ export interface ThumbnailProps {
    * line (Outbound v2, KIT §T).
    */
   size?: ThumbnailSize
+  /**
+   * The placeholder's icon when there is no picture (no `src`, or it failed to load); default the image icon. A thing
+   * that is not a product draws its own (a parcel: `Package`, board O35OrderDetail). With `alt=""` the box is
+   * decorative (hidden from a screen reader) instead of "No image".
+   */
+  icon?: LucideIcon
 }
 
 export type ThumbnailSize = 'grid' | 'lg'
@@ -72,7 +78,13 @@ const sizedFor = (url: string, px: number): string => cdnSquare(url, px)
 
 const previewFor = (url: string): string => cdnFit(url, PREVIEW_SIZE_PX)
 
-function ThumbnailImpl({ src, photoCount = 0, alt = '', hoverPreview = true, onClick, title, size = 'grid' }: ThumbnailProps) {
+/** How the empty box is named: decorative (`hidden`) for an own icon with no alt, else an image named by alt or "No image". */
+export function emptyThumbLabel(alt: string, ownIcon: boolean): { hidden: true } | { hidden: false; label: string } {
+  if (ownIcon && !alt) return { hidden: true }
+  return { hidden: false, label: alt || 'No image' }
+}
+
+function ThumbnailImpl({ src, photoCount = 0, alt = '', hoverPreview = true, onClick, title, size = 'grid', icon }: ThumbnailProps) {
   const density = useGridDensity()
   const { px, iconPx } = thumbnailBox(size, density)
   const [imgFailed, setImgFailed] = useState(false)
@@ -142,11 +154,19 @@ function ThumbnailImpl({ src, photoCount = 0, alt = '', hoverPreview = true, onC
       {/* Skeleton underlay until onLoad fires — the swap reads as a fade, not a layout shift. */}
       {!loaded && <div aria-hidden="true" style={box} className="nds-thumb-skel" />}
     </>
-  ) : (
-    <div role="img" aria-label={alt || 'No image'} style={box} className="nds-thumb-empty">
-      <ImageIcon size={iconPx} aria-hidden="true" />
-    </div>
-  )
+  ) : (() => {
+    const Icon = icon ?? ImageIcon
+    const name = emptyThumbLabel(alt, !!icon)
+    return name.hidden ? (
+      <div aria-hidden="true" style={box} className="nds-thumb-empty">
+        <Icon size={iconPx} aria-hidden="true" />
+      </div>
+    ) : (
+      <div role="img" aria-label={name.label} style={box} className="nds-thumb-empty">
+        <Icon size={iconPx} aria-hidden="true" />
+      </div>
+    )
+  })()
 
   const shared = { onMouseEnter: handleMouseEnter, onMouseLeave: handleMouseLeave }
   const host = onClick ? (

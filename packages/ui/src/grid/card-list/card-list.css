@@ -123,6 +123,22 @@
   color: var(--nds-text-2);
   overflow-wrap: anywhere;
 }
+/* A grid cell's sub-line inside a card (an order line: "SKU × 1 · Grey · 32 · +1 more"): the SKU stays whole on a
+   phone (board O33OrdersListPhone, O18LabelToBuyPhone); the rest of the line wraps under it rather than cutting the
+   SKU with an ellipsis, as the grid row does. A SKU wider than the card breaks between characters. */
+.nds-cardlist-card .nds-cell-sub {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.nds-cardlist-card .nds-cell-sub > .nds-cell-sku {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .nds-cardlist-fields {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);

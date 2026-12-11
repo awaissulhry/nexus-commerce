@@ -10,7 +10,7 @@
  *          Financials · Returns · Tags (Add tag: Coming later)
  */
 import type { ReactNode } from 'react'
-import { ArrowRight, Download, ExternalLink, FileText, Mail, Plus, Send } from 'lucide-react'
+import { ArrowRight, Download, ExternalLink, FileText, Mail, Package, Plus, Send } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { Card, KeyValue, Thumbnail, Timeline, useNarrow } from '@/design-system/components'
 import { Button, Select, Tag } from '@/design-system/primitives'
@@ -69,7 +69,7 @@ export function ParcelsCard({ order }: { order: DetailOrder }) {
       {v.rows.length === 0 && <div className={styles.line}><p className={styles.note}>{v.empty}</p></div>}
       {v.rows.map((p) => (
         <div key={p.key} className={styles.line}>
-          <Thumbnail size="lg" src={null} alt="" hoverPreview={false} />
+          <Thumbnail size="lg" src={null} alt="" icon={Package} hoverPreview={false} />
           <div className={styles.grow}>
             <div className={styles.row}><b>{p.title}</b><Tag tone={p.tone}>{p.word}</Tag></div>
             <div className={styles.muted}>{p.service} · {p.cost}</div>

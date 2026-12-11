@@ -1,3 +1,12 @@
+## Thumbnail `icon`; a SKU in a phone card stays whole — 2026-12-11
+
+- **`Thumbnail icon`**: the empty box (no `src`, or the picture failed) draws this icon instead of the image icon — a
+  parcel uses `Package` (board O35OrderDetail). With `alt=""` the box is decorative (`aria-hidden`), not "No image".
+  Left out, nothing changes.
+- **`GridCardList` cards**: a grid cell's sub-line (`.nds-cell-sub`) wraps inside a card and its `.nds-cell-sku` keeps
+  every character (a SKU wider than the card breaks between characters); the grid row keeps its ellipsis
+  (boards O33OrdersListPhone, O18LabelToBuyPhone: "MOSS-BOOT-BRN-43 × 1", not "MOSS-BOO…").
+
 ## Code128 to scale; Select touch; GridCardList sort and card link 44 px; detail tabs 44 px on a phone — 2026-12-11
 
 - **`Code128 modulePx`**: to scale — the symbol is (modules + 20) × `modulePx` CSS px wide, never stretched to its

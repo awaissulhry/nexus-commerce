@@ -186,3 +186,16 @@ describe('the header box: visible "n selected", the name for a screen reader (le
     expect(box.replace(/<[^>]+>/g, '')).toBe('2 selected')
   })
 })
+
+describe('a SKU in a card stays whole (boards O33OrdersListPhone, O18LabelToBuyPhone; last sweep 2026-12-11)', () => {
+  const css = readFileSync(new URL('./card-list.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const grid = readFileSync(new URL('../theme/grid.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  it('the card sub-line wraps and its SKU has no ellipsis; the grid row keeps its ellipsis', () => {
+    expect(css).toMatch(/\n\.nds-cardlist-card \.nds-cell-sub \{\s*flex-wrap: wrap;/)
+    const sku = css.match(/\n\.nds-cardlist-card \.nds-cell-sub > \.nds-cell-sku \{([^}]*)\}/)?.[1] ?? ''
+    expect(sku).toContain('text-overflow: clip;')
+    expect(sku).toContain('white-space: normal;')
+    expect(sku).toContain('overflow-wrap: anywhere;')
+    expect(grid).toMatch(/\.nds-cell-sub > \.nds-cell-sku \{[^}]*text-overflow: ellipsis/)
+  })
+})
