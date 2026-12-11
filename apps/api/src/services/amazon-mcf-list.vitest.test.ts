@@ -24,6 +24,8 @@ vi.mock('../lib/queue.js', () => {
   }
 })
 
+afterAll(async () => { await database?.close() })
+
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 
@@ -40,18 +42,60 @@ describe('Outbound v2 — MCF list rows', () => {
         items: { create: [{ id: 'test-oi-mcf', sku: 'TEST-MCF-SKU', productId: 'test-p-mcf', quantity: 1, price: '10.00' }] },
       } })
       await db.mCFShipment.create({ data: { id: 'test-mcf-1', orderId: 'test-order-mcf', amazonFulfillmentOrderId: 'TEST-MCF-1', status: 'PROCESSING' } })
+      // The cancel's answers (below): one Amazon refuses, one Amazon cancels and the hand-back fails.
+      await db.mCFShipment.create({ data: { id: 'test-mcf-2', orderId: 'test-order-mcf', amazonFulfillmentOrderId: 'TEST-MCF-2', status: 'PLANNING' } })
     })
   }, 180_000)
-  afterAll(async () => { await database?.close() })
 
   it('keeps every old key and adds the order with its tags and the order lines', async () => {
     const { listMCFShipments } = await import('./amazon-mcf.service.js')
-    const [row] = await inside(() => listMCFShipments({ status: 'all' }))
+    const row = (await inside(() => listMCFShipments({ status: 'all' }))).find((r) => r.id === 'test-mcf-1')!
     expect(row).toMatchObject({
       id: 'test-mcf-1', orderId: 'test-order-mcf', channelOrderId: '#TEST-1', channel: 'SHOPIFY', amazonFulfillmentOrderId: 'TEST-MCF-1', status: 'PROCESSING',
       order: { id: 'test-order-mcf', channel: 'SHOPIFY', marketplace: null, channelOrderId: '#TEST-1', customerName: 'Test Buyer', fulfilment: 'MCF', isBusinessOrder: false, isPrime: false },
       items: [{ sku: 'TEST-MCF-SKU', quantity: 1, title: 'Test jacket', variant: 'Black · L', thumbnailUrl: 'https://img.example.test/jacket.jpg' }],
     })
     expect(row.order).not.toHaveProperty('amazonMetadata')
+  })
+})
+
+describe('Outbound v2 — MCF cancel answers a code the screen can trust', () => {
+  const adapter = (cancel: () => Promise<{ raw: unknown }>) => ({
+    createFulfillmentOrder: async () => { throw new Error('not used') },
+    getFulfillmentOrder: async () => { throw new Error('not used') },
+    cancelFulfillmentOrder: cancel,
+  }) as any
+
+  it('isAmazonRefusal: a 4xx from SP-API, never a 429, a 5xx or a local error', async () => {
+    const { isAmazonRefusal } = await import('./amazon-mcf.service.js')
+    expect(isAmazonRefusal(new Error('HTTP 400 — {"errors":[{"code":"InvalidInput"}]}'))).toBe(true)
+    expect(isAmazonRefusal(new Error('HTTP 409 — conflict'))).toBe(true)
+    expect(isAmazonRefusal(new Error('HTTP 429 — QuotaExceeded'))).toBe(false)
+    expect(isAmazonRefusal(new Error('HTTP 503 — unavailable'))).toBe(false)
+    expect(isAmazonRefusal(new Error('MCF: SP-API not configured'))).toBe(false)
+  })
+
+  it('Amazon says no → AMAZON_REFUSED, the row unchanged', async () => {
+    const { cancelMCFShipment, McfCancelError } = await import('./amazon-mcf.service.js')
+    const err = await inside(() => cancelMCFShipment(adapter(async () => { throw new Error('HTTP 400 — already processing') }), 'TEST-MCF-2')).catch((e) => e)
+    expect(err).toBeInstanceOf(McfCancelError)
+    expect(err).toMatchObject({ code: 'AMAZON_REFUSED', message: 'HTTP 400 — already processing' })
+    const row = await inside(() => (database.client as any).mCFShipment.findUnique({ where: { id: 'test-mcf-2' } }))
+    expect(row.status).toBe('PLANNING')
+  })
+
+  it('not configured (nothing reached Amazon) stays a plain error with its message', async () => {
+    const { cancelMCFShipment, McfCancelError, unconfiguredAdapter } = await import('./amazon-mcf.service.js')
+    const err = await inside(() => cancelMCFShipment(unconfiguredAdapter, 'TEST-MCF-2')).catch((e) => e)
+    expect(err).not.toBeInstanceOf(McfCancelError)
+    expect(err.message).toBe('MCF: SP-API not configured')
+  })
+
+  it('Amazon cancelled, then Nexus could not mark it → HANDBACK_FAILED', async () => {
+    const { cancelMCFShipment } = await import('./amazon-mcf.service.js')
+    // The row goes away while Amazon answers: the update after Amazon's yes fails.
+    const gone = adapter(async () => { await (database.client as any).mCFShipment.delete({ where: { id: 'test-mcf-2' } }); return { raw: {} } })
+    const err = await inside(() => cancelMCFShipment(gone, 'TEST-MCF-2')).catch((e) => e)
+    expect(err).toMatchObject({ code: 'HANDBACK_FAILED' })
   })
 })

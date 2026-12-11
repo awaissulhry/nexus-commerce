@@ -393,6 +393,14 @@ describe('Outbound v2 Carriers commands the carrier window sends a key for', () 
   })
 })
 
+describe('Outbound v2 MCF orders', () => {
+  it('honours the key on Cancel at Amazon, never on Sync (a read at Amazon)', async () => {
+    const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+    expect(COMMAND_SCOPE_ROUTES).toContain('/api/stock/mcf/:id/cancel')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/stock/mcf/:id/sync')
+  })
+})
+
 describe('Outbound v2 Warehouse routing: the rule create the editor sends a key for', () => {
   it('honours the key on a new rule only; the Test (preview) is a read and is never keyed', async () => {
     const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')

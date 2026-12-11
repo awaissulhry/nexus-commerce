@@ -88,6 +88,7 @@ import {
   createMCFShipment,
   syncMCFStatus,
   cancelMCFShipment,
+  McfCancelError,
   listMCFShipments,
   resolveMcfAdapter,
   type MCFAdapter,
@@ -2130,6 +2131,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       return r
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/mcf/:id/cancel] failed')
+      // Outbound v2: the screen says "Amazon refused" only for AMAZON_REFUSED, "cancelled, not handed back" for
+      // HANDBACK_FAILED; any other 400 is "Not sent: <reason>".
+      if (error instanceof McfCancelError) return reply.code(400).send({ error: error.message, code: error.code })
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
   })
