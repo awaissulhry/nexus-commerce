@@ -1,0 +1,60 @@
+/*
+ * Outbound › FBA automation — layout only (boards F01FbaAutoHome / F01FbaAutoHomePhone `.fa-stack`). The banner, the
+ * Status card, the tiles, the tabs and the cards are the design system's; the page frame (kind "page") gives the insets.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+/* The tabs sit on the card they switch, 10 px above it. */
+.tabbed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+/* Automation OFF and the locked Level side by side. */
+.inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+}
+
+/* "In open plans / drafts": the number, and what it is made of under it, right-aligned. */
+.num {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+
+.sub,
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* Phone (board F01p `.fa-phone-act`): the buttons share the row, 44 px tall for a thumb. */
+.phoneActions {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin-top: 6px;
+}
+
+.phoneActions > * {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}

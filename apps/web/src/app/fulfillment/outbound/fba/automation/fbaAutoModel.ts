@@ -1,0 +1,514 @@
+/**
+ * Outbound › FBA automation (`/fulfillment/outbound/fba/automation`, plan U12 PR 1; boards F01FbaAutoHome,
+ * F01FbaAutoHomePhone, F08FbaStates) — the pure part: the address (`?tab=&band=&market=`), the reads' answers, the tiles,
+ * the status card, the rows of the three tabs, the states' banners, the held reasons and the key hints. Framework-free:
+ * the tests import it in Node.
+ *
+ * Today half only (plan D4): rules that make drafts by themselves have no backend yet (R-13), so every rule control is
+ * held "Coming later" with the board's reason. What the page shows is live: FBA cover, bands and "Ours" come from
+ * `GET /api/fulfillment/replenishment/fba` — the server runs the ONE shared R-14 maths (`@nexus/shared/fba-send-qty`);
+ * the band here is that same `fbaBand`, imported, never copied. Drafts come from `GET /api/fba/inbound/plans`, made by a
+ * person in a product's Matrix or in FBA shipments. Nothing here writes: no FBA quantity, no draft, no setting.
+ */
+import { FBA_PLAN_VIEWS, type FbaPlanListView, type FbaPlanView } from '@nexus/shared/fba-send'
+import { fbaBand, type FbaBand, type FbaSendQtyResult, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
+import type { Tone } from '@/design-system/primitives'
+
+import { clockText, planName, type TimeOptions } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { crossLinkHref } from '../../_lib/outboundLinks'
+import { outboundHref } from '../../_lib/outboundRoutes'
+import { fnskuHref } from '../fbaShipments'
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/* ── the address ──────────────────────────────────────────────────────────────────────────────── */
+
+export const AUTO_TABS = [
+  { id: 'rules', label: 'Rules' },
+  { id: 'drafts', label: 'Drafts waiting' },
+  { id: 'skus', label: 'SKUs to send' },
+] as const
+export type AutoTab = (typeof AUTO_TABS)[number]['id']
+
+/** The bands a tile filters the SKUs tab by (the board's Critical · High · Reorder point). */
+export const BAND_FILTERS = ['critical', 'high', 'reorder'] as const
+export type BandFilter = (typeof BAND_FILTERS)[number]
+const BAND_OF_FILTER: Record<BandFilter, FbaBand> = { critical: 'CRITICAL', high: 'HIGH', reorder: 'REORDER' }
+
+export interface AutoParams {
+  tab: AutoTab
+  /** A tile pressed: the SKUs tab shows only that band. */
+  band: BandFilter | null
+  /** The Amazon market "Amazon says" reads (two letters); null = the server's default (IT). */
+  market: string | null
+}
+
+const tabOf = (raw: string | null): AutoTab => (AUTO_TABS.some((t) => t.id === raw) ? (raw as AutoTab) : 'rules')
+const bandOf = (raw: string | null): BandFilter | null => ((BAND_FILTERS as readonly string[]).includes(raw ?? '') ? (raw as BandFilter) : null)
+const marketOf = (raw: string | null): string | null => {
+  const m = (raw ?? '').trim().toUpperCase()
+  return /^[A-Z]{2}$/.test(m) ? m : null
+}
+
+/** An address's state. A band always means the SKUs tab (a saved `?band=high` opens there); anything unknown → default. */
+export function parseAutoParams(query: string): AutoParams {
+  const q = new URLSearchParams(query)
+  const band = bandOf(q.get('band'))
+  return { tab: band ? 'skus' : tabOf(q.get('tab')), band, market: marketOf(q.get('market')) }
+}
+
+/** The query after a change. Another tab drops the band; a band opens the SKUs tab. Other keys stay. */
+export function withAutoParams(current: string, change: Partial<AutoParams>): string {
+  const next = new URLSearchParams(current)
+  const set = (key: string, value: string | null) => (value ? next.set(key, value) : next.delete(key))
+  if (change.tab !== undefined) {
+    set('tab', change.tab === 'rules' ? null : change.tab)
+    if (change.tab !== 'skus') next.delete('band')
+  }
+  if (change.band !== undefined) {
+    set('band', change.band)
+    if (change.band) next.set('tab', 'skus')
+  }
+  if (change.market !== undefined) set('market', change.market)
+  const q = next.toString()
+  return q ? `?${q}` : ''
+}
+
+/* ── the reads ────────────────────────────────────────────────────────────────────────────────── */
+
+export const READS = {
+  /** R-14: every FBA SKU's numbers from the default From warehouse; `market` for "Amazon says". */
+  skus: (market: string | null) => `/api/fulfillment/replenishment/fba${market ? `?market=${encodeURIComponent(market)}` : ''}`,
+  /** The Restock report's age per market (the status card and the "report old" state). */
+  restock: () => '/api/fulfillment/replenishment/fba-restock/status',
+} as const
+
+/** One SKU row as `GET /fulfillment/replenishment/fba` sends it (apps/api fba-send-qty.service.ts `FbaSendQtyRow`). */
+export interface FbaSkuRow extends FbaSendQtyResult {
+  productId: string
+  sku: string
+  name: string | null
+  amazonSays: { qty: number | null; market: string; daysOfSupply: number | null; asOf: string } | null
+  sendQty: number | null
+}
+
+export interface FbaSkuAnswer {
+  from: { id: string; code: string }
+  market: string
+  pool: { locationId: string; code: string; markets: string[] }
+  settings: FbaSendSettings
+  settingsSource: 'BUSINESS' | 'DEFAULTS'
+  speedWindowDays: number
+  generatedAt: string
+  truncated: boolean
+  rows: FbaSkuRow[]
+}
+
+/** Why the SKU read gave no rows: the server's own refusals (fba-send-qty.service `FbaSendQtyError`) and the rest. */
+export type SkuRefusal = 'forbidden' | 'noPool' | 'noFrom' | 'unknownFrom' | 'failed'
+
+export type SkuRead = { ok: true; answer: FbaSkuAnswer } | { ok: false; refusal: SkuRefusal; message: string }
+
+const errorText = (body: unknown, status: number): string =>
+  isRecord(body) && typeof body.error === 'string' && body.error.trim() ? body.error : `Nexus answered ${status}.`
+
+const looksLikeRow = (v: unknown): v is FbaSkuRow =>
+  isRecord(v) && typeof v.productId === 'string' && typeof v.sku === 'string' && typeof v.fbaAvailable === 'number' && Array.isArray(v.flags)
+
+/** The SKU read's answer: rows that look right, or the refusal in its own words. */
+export function readSkuAnswer(status: number, body: unknown): SkuRead {
+  if (status >= 200 && status < 300 && isRecord(body) && Array.isArray(body.rows) && isRecord(body.settings) && isRecord(body.pool) && isRecord(body.from)) {
+    const pool = body.pool as Record<string, unknown>
+    return {
+      ok: true,
+      answer: {
+        ...(body as unknown as FbaSkuAnswer),
+        pool: { ...(pool as unknown as FbaSkuAnswer['pool']), markets: Array.isArray(pool.markets) ? pool.markets.filter((m): m is string => typeof m === 'string') : [] },
+        rows: body.rows.filter(looksLikeRow),
+      },
+    }
+  }
+  const code = isRecord(body) && typeof body.code === 'string' ? body.code : ''
+  const refusal: SkuRefusal = status === 403 ? 'forbidden'
+    : code === 'NO_FBA_POOL' ? 'noPool'
+      : code === 'NO_FROM' ? 'noFrom'
+        : code === 'UNKNOWN_FROM' ? 'unknownFrom'
+          : 'failed'
+  return { ok: false, refusal, message: errorText(body, status) }
+}
+
+export interface RestockMarket { market: string; lastReadAt: string | null; fresh: boolean }
+export interface RestockStatus { staleDays: number; markets: RestockMarket[] }
+
+/** The Restock report's status (`fba-restock.service` getStatusSummary); null when the answer is not one. */
+export function readRestockStatus(status: number, body: unknown): RestockStatus | null {
+  if (status < 200 || status >= 300 || !isRecord(body) || !Array.isArray(body.items)) return null
+  const markets = body.items.flatMap((raw): RestockMarket[] => {
+    if (!isRecord(raw) || typeof raw.marketplaceCode !== 'string') return []
+    return [{ market: raw.marketplaceCode, lastReadAt: typeof raw.lastIngestedAt === 'string' ? raw.lastIngestedAt : null, fresh: raw.hasFreshData === true }]
+  })
+  return { staleDays: typeof body.staleDays === 'number' ? body.staleDays : 7, markets }
+}
+
+/* ── the page's words ─────────────────────────────────────────────────────────────────────────── */
+
+export const PAGE_COPY = {
+  title: 'FBA automation',
+  subtitle: 'Rules that make FBA drafts when stock at Amazon runs low. A person sends every draft to Amazon.',
+  tabsLabel: 'FBA automation',
+  runNow: 'Run now (dry run)',
+  stop: 'Emergency stop',
+  newRule: 'New rule',
+  dryRun: 'Dry run',
+  stopAll: 'Stop all',
+  settings: 'FBA settings',
+  fbaShipments: 'FBA shipments',
+  allDrafts: 'All drafts in FBA shipments',
+  stockAtAmazon: 'FBA stock at Amazon',
+  review: 'Review',
+  openDraft: 'Open draft',
+  fnsku: 'FNSKU labels',
+} as const
+
+/** The banner above everything (the board's mode banner, Today words): what Nexus does now, what comes later. */
+export const TODAY_BANNER = {
+  title: 'Coming later: rules that make FBA drafts',
+  text: 'Today a person starts every send: they type the quantity in the Send to FBA draft (a product’s Matrix, or New draft in FBA shipments) and read Amazon’s Restock number as advice. The FBA cover, the bands and our send quantity below are live; every rule control is held until the rules are built. Sending to Amazon and confirming the placement stay a person’s steps.',
+} as const
+
+/** The held reasons, in the board's words (every Planned control of F01 / F08). */
+export const HELD = {
+  runNow: comingLater('a dry run needs FBA rules; it will log what a rule would draft and save nothing'),
+  stop: comingLater('no FBA rule runs yet, so there is nothing to stop. It will turn the business and every rule OFF; drafts already made stay'),
+  newRule: comingLater('FBA rules have no service yet; a new rule will start OFF'),
+  level: comingLater('levels come with the rules: OFF, OBSERVE (dry run, log only), PROPOSE (a rule makes a draft). AUTO stays locked until 14 days, 10 real runs and 1 match, the Owner’s switch and Amazon writes on'),
+  settings: comingLater('the FBA settings page comes next; the numbers shown are the ones the server uses today'),
+  explain: comingLater('the calculator that explains every number comes with SKU settings'),
+} as const
+
+/** The SKU read's permission (`/api/fulfillment/replenishment` → replenishment.view). */
+export const NO_SKU_PERMISSION = needsPermission('View replenishment', 'see FBA cover and what to send')
+
+/* ── tiles ────────────────────────────────────────────────────────────────────────────────────── */
+
+export const BAND_WORDS: Record<FbaBand, string> = { CRITICAL: 'Critical', HIGH: 'High', REORDER: 'Reorder point', OK: 'OK' }
+export const BAND_TONE: Record<FbaBand, Tone> = { CRITICAL: 'danger', HIGH: 'warning', REORDER: 'info', OK: 'success' }
+/** The tile's dot: the band's tone token. */
+export const BAND_ACCENT: Record<BandFilter, string> = { critical: 'var(--nds-danger)', high: 'var(--nds-warning)', reorder: 'var(--nds-info)' }
+
+const days = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} d`
+
+/** The band of a row: the shared R-14 `fbaBand` on the server's cover, with the server's settings. */
+export const rowBand = (row: Pick<FbaSkuRow, 'fbaCover'>, settings: Pick<FbaSendSettings, 'daysToAmazon' | 'safetyDays'>): FbaBand | null =>
+  fbaBand(row.fbaCover, settings)
+
+/** The band tile's hint, from the settings the server used (the board: "cover ≤ 4.5 d"). */
+export function bandHint(band: BandFilter, settings: Pick<FbaSendSettings, 'daysToAmazon' | 'safetyDays'> | null): string {
+  if (!settings) return band === 'high' ? 'cover up to the days to Amazon' : band === 'critical' ? 'cover up to half the days to Amazon' : 'cover up to the reorder point'
+  const L = settings.daysToAmazon
+  if (band === 'critical') return `cover ≤ ${days(L / 2)}`
+  if (band === 'high') return `cover ≤ ${days(L)}, days to Amazon`
+  return `cover ≤ ${days(L + settings.safetyDays)}`
+}
+
+export interface BandCounts { critical: number; high: number; reorder: number }
+
+/** The rows at or under the reorder point, per band. */
+export function bandCounts(answer: Pick<FbaSkuAnswer, 'rows' | 'settings'>): BandCounts {
+  const out: BandCounts = { critical: 0, high: 0, reorder: 0 }
+  for (const row of answer.rows) {
+    const band = rowBand(row, answer.settings)
+    if (band === 'CRITICAL') out.critical += 1
+    else if (band === 'HIGH') out.high += 1
+    else if (band === 'REORDER') out.reorder += 1
+  }
+  return out
+}
+
+/** "Drafts waiting": the drafts' count (the server's) and their units when every draft is in the read. */
+export function draftsHint(drafts: readonly Pick<FbaPlanView, 'units'>[], count: number | null): string {
+  if (count === null) return 'not sent to Amazon'
+  if (count > drafts.length) return 'not sent to Amazon'
+  return `${plural(drafts.reduce((n, d) => n + d.units, 0), 'unit')}, not sent`
+}
+
+export const LAST_RUN = { label: 'Last run', value: '—', hint: 'No rule has run: rules come later' } as const
+
+/* ── the status card ──────────────────────────────────────────────────────────────────────────── */
+
+export interface StatusItem { label: string; value: string; hint?: string; tone?: Tone }
+
+/** Restock report ages: "IT 2 d · DE 2 d · FR 9 d" (markets the pool serves first; a market never read: "never"). */
+export function restockText(status: RestockStatus | null, poolMarkets: readonly string[], now = Date.now()): string {
+  if (!status || status.markets.length === 0) return '—'
+  const shown = poolMarkets.length ? status.markets.filter((m) => poolMarkets.includes(m.market)) : status.markets
+  const list = shown.length ? shown : status.markets
+  return list.map((m) => `${m.market} ${m.lastReadAt ? days(Math.max(0, Math.floor((now - Date.parse(m.lastReadAt)) / DAY_MS))) : 'never'}`).join(' · ')
+}
+
+/**
+ * The Status card (board F01 "Status", Today half): what the server works with now. Automation and Level are shown OFF
+ * and locked (no rule exists); the numbers come from the reads, "—" while one has not answered.
+ */
+export function statusItems(i: {
+  answer: FbaSkuAnswer | null
+  restock: RestockStatus | null
+  heldPlans: number | null
+  opts?: TimeOptions
+}): StatusItem[] {
+  const { answer, restock, heldPlans } = i
+  const s = answer?.settings
+  return [
+    { label: 'Automation', value: 'OFF', hint: 'No rule exists yet', tone: 'neutral' },
+    {
+      label: 'FBA settings',
+      value: s ? `${s.daysToAmazon} d to Amazon · ${s.safetyDays} d safety · ${s.targetCoverDays} d target` : '—',
+      hint: answer ? (answer.settingsSource === 'BUSINESS' ? 'Saved for this business' : 'The defaults: none saved yet') : undefined,
+    },
+    {
+      label: 'From → FBA pool',
+      value: answer ? `${answer.from.code} → ${answer.pool.code}` : '—',
+      hint: answer?.pool.markets.length ? `Pool markets: ${answer.pool.markets.join(', ')}` : undefined,
+    },
+    {
+      label: 'Sending to Amazon',
+      value: heldPlans === null ? '—' : heldPlans > 0 ? `${plural(heldPlans, 'plan')} held` : 'No plan held',
+      hint: heldPlans ? 'Send waits as Held while Amazon writes are off' : undefined,
+      tone: heldPlans ? 'warning' : undefined,
+    },
+    {
+      label: 'Restock report',
+      value: restockText(restock, answer?.pool.markets ?? [], i.opts?.now),
+      hint: restock ? `older than ${restock.staleDays} d: stale` : undefined,
+    },
+    {
+      label: 'FBA numbers read',
+      value: answer ? clockText(answer.generatedAt, i.opts) : '—',
+      hint: answer ? `Amazon sales a day over ${answer.speedWindowDays} days` : undefined,
+    },
+  ]
+}
+
+/* ── Drafts waiting ───────────────────────────────────────────────────────────────────────────── */
+
+export interface DraftRow {
+  id: string
+  name: string
+  madeBy: string
+  route: string
+  skus: number
+  units: number
+  made: string
+  /** The draft in FBA shipments (its window), until the draft review page lands (U12 PR 3). */
+  reviewHref: string
+  fnskuHref: string
+  /** Phone card: "2 SKUs · 7 units". */
+  sizeText: string
+}
+
+export function draftRow(plan: FbaPlanView, opts: TimeOptions = {}): DraftRow {
+  return {
+    id: plan.id,
+    name: planName(plan),
+    madeBy: plan.source === 'claude' ? 'Made by Claude, for a person to send' : 'Made by a person',
+    route: `${plan.from?.code || plan.from?.name || '—'} → ${plan.market ? `Amazon ${plan.market}` : '—'}`,
+    skus: plan.skus,
+    units: plan.units,
+    made: clockText(plan.createdAt, opts),
+    reviewHref: outboundHref('fbaShipments', { view: 'drafts', plan: plan.id }),
+    fnskuHref: fnskuHref(plan.id),
+    sizeText: `${plural(plan.skus, 'SKU')} · ${plural(plan.units, 'unit')}`,
+  }
+}
+
+export const draftsCount = (n: number): string => `${plural(n, 'draft')} in FBA shipments · not sent to Amazon`
+export const DRAFTS_FOOT = 'One open draft per business, From warehouse and market.'
+export const DRAFTS_EMPTY = {
+  title: 'No drafts waiting',
+  description: 'Send to FBA… in a product’s Matrix, or New draft in FBA shipments, starts one. A rule will make drafts here later.',
+} as const
+
+/* ── SKUs to send ─────────────────────────────────────────────────────────────────────────────── */
+
+export interface SkuRowView {
+  id: string
+  sku: string
+  name: string
+  band: FbaBand
+  bandWord: string
+  tone: Tone
+  cover: string
+  available: string
+  inTransit: string
+  open: string
+  /** "plan 12 + draft 6"; '' when nothing is planned. */
+  openSub: string
+  speed: string
+  amazonSays: string
+  ours: string
+  /** Today's run · rule: no rule covers any SKU yet; a skipped SKU says why. */
+  result: string
+  resultTone: Tone
+  resultSub: string
+  /** The skip's or flag's full sentence (the result's tip). */
+  why: string | null
+}
+
+const n0 = (n: number) => n.toLocaleString('en-GB')
+const n1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+export function skuRowView(row: FbaSkuRow, band: FbaBand): SkuRowView {
+  const skip = row.skip
+  return {
+    id: row.productId,
+    sku: row.sku,
+    name: row.name ?? '',
+    band,
+    bandWord: BAND_WORDS[band],
+    tone: BAND_TONE[band],
+    cover: row.fbaCover === null ? '—' : days(row.fbaCover),
+    available: n0(row.fbaAvailable),
+    inTransit: n0(row.fbaInTransit),
+    open: n0(row.inOpenPlansOrDrafts),
+    openSub: [row.inOpenPlans ? `plan ${n0(row.inOpenPlans)}` : '', row.inDrafts ? `draft ${n0(row.inDrafts)}` : ''].filter(Boolean).join(' + '),
+    speed: n1(row.speed),
+    amazonSays: row.amazonSays?.qty != null ? n0(row.amazonSays.qty) : '—',
+    ours: skip || !row.ours ? '—' : n0(row.ours.units),
+    result: skip ? (skip.code === 'INBOUND_STALE' ? 'Skipped: data stale' : 'Skipped: no case size') : 'No rule',
+    resultTone: skip ? 'warning' : 'neutral',
+    resultSub: 'Rules come later',
+    why: skip?.words ?? (row.flags.length ? row.flags.map((f) => f.words).join(' ') : null),
+  }
+}
+
+/** The SKUs tab: every SKU at or under the reorder point (or the pressed band's), lowest cover first. */
+export function skuRows(answer: Pick<FbaSkuAnswer, 'rows' | 'settings'>, band: BandFilter | null): SkuRowView[] {
+  const want = band ? BAND_OF_FILTER[band] : null
+  return answer.rows
+    .flatMap((row) => {
+      const b = rowBand(row, answer.settings)
+      if (!b || b === 'OK' || (want && b !== want)) return []
+      return [{ row, b }]
+    })
+    .sort((x, y) => (x.row.fbaCover ?? 0) - (y.row.fbaCover ?? 0) || x.row.sku.localeCompare(y.row.sku))
+    .map(({ row, b }) => skuRowView(row, b))
+}
+
+export function skusCount(n: number, band: BandFilter | null, settings: FbaSendSettings | null): string {
+  if (!band) return `${plural(n, 'SKU')} at or under the reorder point`
+  return `${plural(n, 'SKU')} · ${BAND_WORDS[BAND_OF_FILTER[band]]}: ${bandHint(band, settings)}`
+}
+
+export const SKUS_FOOT = 'EU pool. Amazon sales a day = Amazon FBA units a day over the speed window, all pool markets.'
+export const SKUS_EMPTY = {
+  title: 'No SKU at or under the reorder point',
+  description: 'Every FBA SKU has more cover at Amazon than the reorder point.',
+} as const
+export const SKUS_EMPTY_BAND = (band: BandFilter): { title: string; description: string } => ({
+  title: `No SKU in ${BAND_WORDS[BAND_OF_FILTER[band]]}`,
+  description: 'Press the tile again to see every SKU at or under the reorder point.',
+})
+
+/** The SKU read's refusal as the tab's empty state (F08 words). */
+export function skuRefusalState(refusal: SkuRefusal, message: string): { title: string; description: string; retry: boolean } {
+  switch (refusal) {
+    case 'forbidden': return { title: 'You cannot see FBA cover', description: NO_SKU_PERMISSION, retry: false }
+    case 'noPool': return { title: 'No Amazon FBA stock location', description: 'This business has no FBA pool yet, so there is no FBA cover to work out. Send a first shipment by hand in FBA shipments.', retry: false }
+    case 'noFrom': return { title: 'No default warehouse', description: 'The send quantity needs a From warehouse. Set a default warehouse for this business.', retry: false }
+    case 'unknownFrom': return { title: 'The From warehouse is not there', description: message, retry: false }
+    default: return { title: 'FBA cover could not be read', description: `${message} Nothing was changed.`, retry: true }
+  }
+}
+
+/* ── states (board F08, Today half + the read's own) ──────────────────────────────────────────── */
+
+export interface StateBanner { tone: 'info' | 'warning' | 'danger'; title: string; text: string }
+
+const listed = (skus: readonly string[], max = 3): string =>
+  skus.length <= max ? skus.join(', ') : `${skus.slice(0, max).join(', ')} and ${skus.length - max} more`
+
+/** SKUs the R-14 maths skipped, one banner per reason (F08 "FBA data old", "SKU without a case size"). */
+export function skipBanners(rows: readonly FbaSkuRow[]): StateBanner[] {
+  const stale = rows.filter((r) => r.skip?.code === 'INBOUND_STALE').map((r) => r.sku)
+  const noCase = rows.filter((r) => r.skip?.code === 'NO_CASE_SIZE').map((r) => r.sku)
+  const out: StateBanner[] = []
+  if (stale.length) {
+    out.push({
+      tone: 'warning',
+      title: `${stale.length === 1 ? stale[0] : plural(stale.length, 'SKU')} skipped: data stale`,
+      text: `Amazon’s FBA in transit numbers of ${listed(stale)} are older than 48 h, so they are not counted and no send quantity is worked out until the next fresh read.`,
+    })
+  }
+  if (noCase.length) {
+    out.push({
+      tone: 'warning',
+      title: `${noCase.length === 1 ? `${noCase[0]} has` : `${plural(noCase.length, 'SKU')} have`} no sealed case free`,
+      text: `Case only is set, but ${listed(noCase)} ${noCase.length === 1 ? 'has' : 'have'} no sealed case free at the From warehouse. Add a case size in the product’s packaging, or send loose.`,
+    })
+  }
+  return out
+}
+
+/** Markets whose Restock report is old or was never read (F08 "Restock report old"); only the pool's markets. */
+export function restockBanner(status: RestockStatus | null, poolMarkets: readonly string[], now = Date.now()): StateBanner | null {
+  if (!status) return null
+  const mine = status.markets.filter((m) => !poolMarkets.length || poolMarkets.includes(m.market))
+  const old = mine.filter((m) => !m.fresh)
+  if (!old.length) return null
+  const fresh = mine.filter((m) => m.fresh).map((m) => `${m.market} ${days(Math.floor((now - Date.parse(m.lastReadAt ?? '')) / DAY_MS))}`)
+  const word = (m: RestockMarket) => (m.lastReadAt ? `${m.market} is ${plural(Math.max(0, Math.floor((now - Date.parse(m.lastReadAt)) / DAY_MS)), 'day')} old` : `${m.market} was never read`)
+  return {
+    tone: 'warning',
+    title: old.length === 1 ? `Amazon says for ${word(old[0])}` : `Amazon says is old for ${old.map((m) => m.market).join(', ')}`,
+    text: `Amazon’s Restock report ${old.map(word).join(', ')}: older than ${status.staleDays} days, so its number is not shown.${fresh.length ? ` ${fresh.join(' and ')} ${fresh.length === 1 ? 'is' : 'are'} fresh.` : ''} The report is read once a day.`,
+  }
+}
+
+/** Plans held (F08 "Amazon writes off"): the writes switch is off or Amazon asked Nexus to wait. */
+export function heldBanner(plans: readonly Pick<FbaPlanView, 'status' | 'message'>[]): StateBanner | null {
+  const held = plans.filter((p) => p.status === 'HELD')
+  if (!held.length) return null
+  return {
+    tone: 'warning',
+    title: `Held: ${held.length === 1 ? '1 plan waits' : `${plural(held.length, 'plan')} wait`} — Amazon writes are off`,
+    text: held[0].message || 'Send to Amazon checks the plan and stops. When the Owner turns writes on, Amazon returns placement options with fees; a person confirms one.',
+  }
+}
+
+export const TRUNCATED = 'Only the first 2,000 FBA SKUs are read.'
+
+/* ── links and keys ───────────────────────────────────────────────────────────────────────────── */
+
+export const LINKS = {
+  fbaShipments: outboundHref('fbaShipments'),
+  activePlans: outboundHref('fbaShipments', { view: 'active' }),
+  allDrafts: outboundHref('fbaShipments', { view: 'drafts' }),
+  stockFba: crossLinkHref('stockFba'),
+  restock: crossLinkHref('replenishFba'),
+} as const
+
+/** The FBA plan list's tabs, as the plans read names them. */
+export const PLAN_VIEWS: readonly FbaPlanListView[] = FBA_PLAN_VIEWS
+
+export interface KeyHintLine { keyLabel: string; label: string }
+export function keyHints(tab: AutoTab): KeyHintLine[] {
+  return [
+    { keyLabel: 'j', label: 'Next row' },
+    { keyLabel: 'k', label: 'Previous row' },
+    ...(tab === 'drafts' ? [{ keyLabel: 'Enter', label: 'Review the draft' }] : []),
+    { keyLabel: '1–3', label: 'Tabs' },
+  ]
+}
+
+/** Keys 1–3 → the tab; anything else null. */
+export const tabForKey = (key: string): AutoTab | null => (key === '1' || key === '2' || key === '3' ? AUTO_TABS[Number(key) - 1].id : null)
+
+export const RULES_COUNT = 'No rules yet · first match wins, top to bottom'
+export const RULES_FOOT = 'One target market per rule: the EU pool need is worked out once.'
+export const RULES_EMPTY = {
+  title: 'No FBA rules',
+  description: 'A rule will say which products, from which warehouse, to which Amazon market. New rules start OFF.',
+} as const
