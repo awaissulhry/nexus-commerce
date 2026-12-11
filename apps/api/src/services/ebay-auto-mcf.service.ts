@@ -9,7 +9,7 @@
  * which would just churn reserve→release). Conservative eligibility: EVERY
  * order item must map to a product with an MCF-backed eBay listing, otherwise
  * we skip and leave the order for the operator to fulfil manually via the
- * /fulfillment/stock/mcf dashboard. createMCFShipment is idempotent (one active
+ * Outbound › MCF orders screen (/fulfillment/outbound/mcf). createMCFShipment is idempotent (one active
  * shipment per order), so a re-run is safe.
  */
 

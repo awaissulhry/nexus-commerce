@@ -59,13 +59,13 @@ test.describe('MCF orders @outbound', () => {
   })
 
   test('a row\'s Sync: Amazon\'s answer in the notice (skipped, with a note, when the stack cannot reach Amazon)', async ({ page, fences }) => {
-    // Without AMAZON_MCF_LIVE the API answers Sync with 400 "MCF: SP-API not configured"; the browser logs that 400.
-    fences.allowConsoleError(/status of 400/)
     await open(page)
     await rowOf(page, '#4460').getByRole('button', { name: 'Sync #4460 from Amazon' }).click()
     const notice = page.getByText(/^(Read from Amazon: |Not read: )MCF-4460/)
     await expect(notice).toBeVisible()
     if ((await notice.textContent())?.startsWith('Not read')) {
+      // Without AMAZON_MCF_LIVE the API answers Sync with 400 "MCF: SP-API not configured"; the browser logs that 400.
+      fences.allowConsoleError(/status of 400/)
       // The local stack runs without AMAZON_MCF_LIVE: the API answers "MCF: SP-API not configured" and nothing changes.
       test.info().annotations.push({ type: 'stack', description: 'Amazon MCF is not configured on this stack: Sync answered "Not read"' })
       await expect(page.getByText(/SP-API not configured/).first()).toBeVisible()
