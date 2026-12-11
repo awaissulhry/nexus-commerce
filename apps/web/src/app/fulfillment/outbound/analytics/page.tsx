@@ -1,12 +1,11 @@
-import AnalyticsClient from './AnalyticsClient'
+import AnalyticsClient from './_analytics/AnalyticsClient'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 /**
- * O.31 — Outbound analytics. Cycle time, cost, late rate, carrier
- * performance, daily trend. Powers operator decisions about which
- * carriers to keep using and where SLA risk lives.
+ * Outbound › Analytics (plan U13; board O29Analytics): how fast we ship, how often we are late and what labels cost, over
+ * 7, 30 or 90 days. The screen lives in `./_analytics/` with its pure model (`analyticsModel.ts`, tested).
  */
 export default function AnalyticsPage() {
   return <AnalyticsClient />

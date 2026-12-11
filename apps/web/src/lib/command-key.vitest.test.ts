@@ -304,7 +304,8 @@ describe('the API’s command receipts', () => {
       // one key per editor session, kept while the outcome is unknown).
       '/api/fulfillment/routing-rules',
       // Outbound v2 — Buy label (one press, one label), Split (one press, one parcel) and Void (one press, one void): the
-      // shipments list's Print label, bulk print and Void (ShipmentsClient.tsx), the pack station's Split (PackStation.tsx).
+      // Shipments sheet's Buy label and bulk Buy (shipments/_ship/ShipmentsScreen.tsx), the order popup's parcels Buy label and
+      // Void (_order/ParcelsTab.tsx), the pack station's Split (PackStation.tsx).
       '/api/fulfillment/shipments/:id/print-label',
       '/api/fulfillment/shipments/:id/split',
       '/api/fulfillment/shipments/:id/void-label',

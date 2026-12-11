@@ -194,7 +194,8 @@ cmd_prove() {
   print "P3 API remote hosts: ${remotes:-none}"
   for h in ${=remotes}; do [[ "$h" == 127.0.0.1 || "$h" == "[::1]" || "$h" == localhost ]] || { ok=0; print "   ✗ $h"; }; done
   # P4 — no worker, no scheduler
-  local bg; bg=$(pgrep -fl 'background.ts|dev:worker|dev:scheduler' || true)
+  # Only real node/npm programs count: a shell whose command TEXT names these words (a builder's own check) is not a worker.
+  local bg; bg=$(ps -ax -o pid=,command= | grep -E '^ *[0-9]+ (node|npm|npx)[^ ]* .*(background\.ts|dev:worker|dev:scheduler)' || true)
   print "P4 worker/scheduler processes: ${bg:-none}"; [[ -z "$bg" ]] || ok=0
   # P5 — the seed's rows
   local p5; p5=$(psql_admin -c "SELECT (SELECT count(*) FROM \"Order\" WHERE id LIKE 'ov2\\_%') || ' / ' ||

@@ -1,0 +1,150 @@
+'use client'
+
+/**
+ * Outbound › Removals (`/fulfillment/outbound/removals`, plan U11; board O28Removals). Coming later.
+ *
+ *   Header   Removals [Coming later] · How it will work · New removal (primary, held)
+ *   Banner   why removals cannot be made or read here yet
+ *   Tabs     Open · Done (keys 1–2)
+ *   Card     "Preview of the list" · "Sample row, not live data" · the board's one MOSS sample row (Open) or the empty
+ *            state (Done) · pager: the ONE key hint · "Coming later: this list reads nothing yet"
+ *   Modal    "New removal: how it will work": three steps, Back / Next step; the last step's Send to Amazon is held.
+ *
+ * Reads nothing and writes nothing (no fetch at all): the FBA removal tables have no service or route yet. Every control
+ * that would write is held with its reason (aria-disabled + aria-description), never plain disabled.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Eye, Inbox, Plus } from 'lucide-react'
+import { Banner, EmptyState, Modal, Tabs, Timeline, useNarrow } from '@/design-system/components'
+import { GridCard, GridKeyHint, NexusGrid, useGridShortcuts, type GridShortcut, type NexusGridProps } from '@/design-system/grid'
+import { GridToolbar } from '@/design-system/patterns'
+import { Button, Tag } from '@/design-system/primitives'
+import { OutboundFrame } from '../../_shell/OutboundShell'
+import { REMOVAL_COLUMNS, REMOVAL_DEFAULT_COLDEF } from './removalsColumns'
+import {
+  EMPTY_WORDS, FOOT_WORDS, LAST_STEP, LATER_BANNER, LATER_TAG, NEW_REMOVAL_HELD, REMOVALS_KEY_HINTS, REMOVALS_SUBTITLE, REMOVALS_TABS,
+  REMOVALS_TITLE, SAMPLE_TAG, SEND_HELD, STEPS_SUBTITLE, STEPS_TITLE, TOOLBAR_COUNT, clampStep, removalRows, removalSteps,
+  type RemovalRow, type RemovalsView,
+} from './removalsModel'
+import s from './removals.module.css'
+
+const ROW_ID: NonNullable<NexusGridProps<RemovalRow>['getRowId']> = (p) => p.data.id
+const TIMELINE_WORDS = { notYet: '' }
+
+/** The heading: the page name and its "Coming later" tag. */
+export function RemovalsTitle() {
+  return <>{REMOVALS_TITLE} <Tag tone="neutral" className={s.laterTag}>{LATER_TAG}</Tag></>
+}
+
+/** The header's actions: How it will work opens the steps; New removal is held. */
+export function RemovalsActions({ onSteps }: { onSteps: () => void }) {
+  return (
+    <>
+      <Button size="sm" onClick={onSteps}><Eye size={13} aria-hidden /> How it will work</Button>
+      <Button size="sm" variant="primary" heldReason={NEW_REMOVAL_HELD}><Plus size={13} aria-hidden /> New removal</Button>
+    </>
+  )
+}
+
+/** The steps modal's footer: Close · Back (after the first step) · Next step, or the held Send to Amazon at the end. */
+export function StepsFooter({ step, onClose, onBack, onNext }: { step: number; onClose: () => void; onBack: () => void; onNext: () => void }) {
+  return (
+    <>
+      <Button onClick={onClose}>Close</Button>
+      {step > 0 && <Button onClick={onBack} data-removals-back="">Back</Button>}
+      {step < LAST_STEP
+        ? <Button variant="primary" onClick={onNext} data-removals-next="">Next step</Button>
+        : <Button variant="primary" heldReason={SEND_HELD} data-removals-send="">Send to Amazon</Button>}
+    </>
+  )
+}
+
+export function StepsBody({ step }: { step: number }) {
+  return <Timeline label="How a removal will work" steps={removalSteps(step)} labels={TIMELINE_WORDS} />
+}
+
+export default function RemovalsScreen() {
+  const narrow = useNarrow()
+  const [view, setView] = useState<RemovalsView>('open')
+  const [stepsOpen, setStepsOpen] = useState(false)
+  const [step, setStep] = useState(0)
+  const rows = useMemo(() => removalRows(view), [view])
+
+  const openSteps = useCallback(() => { setStep(0); setStepsOpen(true) }, [])
+  const go = useCallback((by: number) => setStep((n) => clampStep(n + by)), [])
+  // A step change removes the button that was pressed (Next step at the end, Back at the start): the focus goes to the
+  // button now in its place, so it never falls out of the dialog.
+  const pressed = useRef(false)
+  useEffect(() => {
+    if (!pressed.current) return
+    pressed.current = false
+    const active = document.activeElement
+    if (active && active !== document.body && active.isConnected) return
+    const target = step === LAST_STEP ? '[data-removals-send]' : '[data-removals-next]'
+    document.querySelector<HTMLElement>(`[role="dialog"] ${target}`)?.focus()
+  }, [step])
+  const press = useCallback((by: number) => { pressed.current = true; go(by) }, [go])
+
+  // ── Keys (ONE info glyph left of the pager lists them) ──
+  const hostRef = useRef<HTMLDivElement>(null)
+  const shortcuts: GridShortcut[] = REMOVALS_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setView(t.id) }))
+  useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && !stepsOpen })
+
+  const tabs = useMemo(() => REMOVALS_TABS.map((t) => ({ id: t.id, label: t.label })), [])
+
+  return (
+    <OutboundFrame
+      kind="sheet"
+      title={<RemovalsTitle />}
+      subtitle={REMOVALS_SUBTITLE}
+      actions={<RemovalsActions onSteps={openSteps} />}
+    >
+      <div ref={hostRef} className={s.page}>
+        <div className={s.above}>
+          <Banner tone="info" title={LATER_BANNER.title}>{LATER_BANNER.description}</Banner>
+          <Tabs ariaLabel="Removals" tabs={tabs} active={view} onChange={(id) => setView(id as RemovalsView)} overflow="scroll" />
+        </div>
+        <div className={s.card}>
+          <GridCard
+            toolbar={<GridToolbar count={TOOLBAR_COUNT} right={<span id="removals-sample-note"><Tag tone="neutral">{SAMPLE_TAG}</Tag></span>} />}
+            footer={(
+              <div className="nds-grid-pager">
+                {!narrow && <GridKeyHint placement="pager" hints={REMOVALS_KEY_HINTS} />}
+                <span className="nds-grid-pager-grow" />
+                <span className="nds-grid-pager-count">{FOOT_WORDS}</span>
+              </div>
+            )}
+          >
+            {rows.length === 0 ? (
+              <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_WORDS.title} description={EMPTY_WORDS.description} />
+            ) : (
+              // The one row is the board's example: screen readers hear "Sample row, not live data" with the grid.
+              <div aria-describedby="removals-sample-note">
+              <NexusGrid<RemovalRow>
+                key={view}
+                domLayout="autoHeight"
+                rows="media"
+                rowData={rows}
+                getRowId={ROW_ID}
+                columnDefs={REMOVAL_COLUMNS}
+                defaultColDef={REMOVAL_DEFAULT_COLDEF}
+              />
+              </div>
+            )}
+          </GridCard>
+        </div>
+      </div>
+
+      <Modal
+        open={stepsOpen}
+        onClose={() => setStepsOpen(false)}
+        size="md"
+        title={STEPS_TITLE}
+        subtitle={STEPS_SUBTITLE}
+        footer={<StepsFooter step={step} onClose={() => setStepsOpen(false)} onBack={() => press(-1)} onNext={() => press(1)} />}
+      >
+        <StepsBody step={step} />
+      </Modal>
+    </OutboundFrame>
+  )
+}
