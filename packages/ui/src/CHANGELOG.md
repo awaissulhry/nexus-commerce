@@ -1,3 +1,16 @@
+## GridCard can dock under a sheet page's pinned band (Outbound v2 sweep) — 2026-12-11
+
+- **`GridCard dock`**: on a sheet page (`AreaFrame kind="sheet"`, whose band stays pinned while the head above the card
+  scrolls away) the card is exactly the viewport below the band — it reads the frame's measured `--nds-grid-sheet-dock`,
+  as `GridSheet` does — with the sheet's floor (`--nds-grid-sheet-min`). The grid inside is `fill` (not `autoHeight`), so
+  once the page is scrolled to the card its toolbar and column headers sit under the band and the rows scroll inside it
+  (Owner D16). A wrapper the page needs around the grid passes the room on with `nds-grid-card-fill`. Off by default:
+  every other GridCard is unchanged. On paper (`@media print`) the card grows with its rows.
+- **`useSheetDockEnd(band, enabled)`** and **`sheetDockStyle(dock, end?)`**: the room the viewport keeps under the app's
+  scroll container (the shell's Ask AI strip, R11: `#main-content` ends 72 px above the window's edge), stamped by
+  `AreaFrame kind="sheet"` as `--nds-grid-sheet-dock-end` and read by `GridCard dock`, so the card ends where the page's
+  scroll area ends. `GridSheet`'s own height is unchanged.
+
 ## Code128 to scale; Select touch; GridCardList sort and card link 44 px; detail tabs 44 px on a phone — 2026-12-11
 
 - **`Code128 modulePx`**: to scale — the symbol is (modules + 20) × `modulePx` CSS px wide, never stretched to its

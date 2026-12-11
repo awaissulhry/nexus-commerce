@@ -1410,6 +1410,18 @@
    gutter. Deliberately NOT registered with @property: a registered <length> always has a value (its initial 0px), so the
    fallback below would never apply. */
 .nds-grid-sheet { display: flex; flex-direction: column; height: calc(100dvh - var(--nds-grid-sheet-dock, calc(var(--nds-grid-sheet-top, 0px) + var(--nds-grid-sheet-gutter, 8px)))); min-height: var(--nds-grid-sheet-min, 360px); }
+/* A docked GridCard (`GridCard dock`, Outbound v2 sweep, Owner D16, 2026-12-11): the card of a sheet page whose head scrolls
+   away above it. Exactly the viewport below the pinned band (the AreaFrame's measured --nds-grid-sheet-dock; 0 until it is
+   measured) and above the strip the shell keeps under its scroll container for Ask AI (--nds-grid-sheet-dock-end, R11),
+   with the sheet's floor; the toolbar and pager keep their height and the `fill` grid takes the rest. */
+.nds-grid-card-dock { display: flex; flex-direction: column; height: calc(100dvh - var(--nds-grid-sheet-dock, 0px) - var(--nds-grid-sheet-dock-end, 0px)); min-height: var(--nds-grid-sheet-min, 360px); }
+/* A wrapper the page needs around the grid (an aria-describedby box) passes the room on: `nds-grid-card-fill`. */
+.nds-grid-card-dock > .nds-grid-card-fill { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+/* On paper the card grows with its rows (a page that prints switches its grid to AG's `domLayout: 'print'`). */
+@media print {
+  .nds-grid-card-dock { height: auto; min-height: 0; }
+  .nds-grid-card-dock > .nds-ag-fill, .nds-grid-card-dock > .nds-grid-card-fill { flex: none; }
+}
 /* 36px, not the base 40 — SCOPED to the sheet on purpose. The 4px is a layout-v2 budget line, and
    layout v2 is this host; the GridCard pages have no such budget and no reason to inherit a
    tighter footer from it. This is the opposite call to the 16px inset above, and for the opposite

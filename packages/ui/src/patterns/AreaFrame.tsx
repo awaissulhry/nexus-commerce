@@ -11,13 +11,14 @@
  * band stays pinned at the top of the app's scroll container while the page scrolls, and the DS sheet docks under it —
  * Owner D16: the page's head scrolls away, and once the sheet's toolbar meets the band both stay in view and the sheet has
  * the whole height below the band). The dock is measured (`useSheetDock`) and stamped on the sheet's slot as
- * `--nds-grid-sheet-dock` (`sheetDockStyle`).
+ * `--nds-grid-sheet-dock` (`sheetDockStyle`), with the room kept under the app's scroll container (the Ask AI strip,
+ * `useSheetDockEnd`) as `--nds-grid-sheet-dock-end`.
  *
  * App-free: the app builds the subheader (its navigation, crumbs, router and permissions) and passes it in.
  * `[data-area-frame]` marks the root, so an area's layout can tell a page that renders the frame from one that does not.
  */
 import { forwardRef, useRef, type ReactNode } from 'react'
-import { sheetDockStyle, useSheetDock } from './sheetDock'
+import { sheetDockStyle, useSheetDock, useSheetDockEnd } from './sheetDock'
 
 export type AreaFrameKind = 'page' | 'sheet'
 
@@ -32,11 +33,12 @@ export interface AreaFrameProps {
 export const AreaFrame = forwardRef<HTMLDivElement, AreaFrameProps>(function AreaFrame({ subheader, kind = 'page', children }, ref) {
   const band = useRef<HTMLDivElement>(null)
   const dock = useSheetDock(band, kind === 'sheet')
+  const end = useSheetDockEnd(band, kind === 'sheet')
   return (
     <div ref={ref} className="nds-area-frame" data-area-frame="">
       {kind === 'sheet' ? <div ref={band} className="nds-area-frame-band">{subheader}</div> : subheader}
       <div className={kind === 'sheet' ? 'nds-area-frame-sheet' : 'nds-area-frame-content'}
-        style={kind === 'sheet' ? sheetDockStyle(dock) : undefined}>{children}</div>
+        style={kind === 'sheet' ? sheetDockStyle(dock, end) : undefined}>{children}</div>
     </div>
   )
 })
