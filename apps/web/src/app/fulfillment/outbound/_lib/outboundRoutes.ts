@@ -18,7 +18,8 @@ import {
 } from 'lucide-react'
 import type { NavBadgeTone } from '@/design-system/patterns/navBadgeTone'
 
-export const OUTBOUND_ROOT = '/fulfillment/outbound'
+export { OUTBOUND_ROOT } from './outboundRoot'
+import { OUTBOUND_ROOT } from './outboundRoot'
 export const OUTBOUND_TITLE = 'Outbound'
 export const OUTBOUND_SUBTITLE = 'Orders we ship, stock we send'
 

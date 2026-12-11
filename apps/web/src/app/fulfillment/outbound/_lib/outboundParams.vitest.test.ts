@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_SHIP_QUEUE_PARAMS, clearFilters, hasFilters, legacyRootRedirect, parseShipQueueParams, rememberedViewUnderAddress, parseTab, parseUrgency,
+  DEFAULT_SHIP_QUEUE_PARAMS, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, parseTab, parseUrgency,
   serializeShipQueueParams, type ShipQueueParams,
 } from './outboundParams'
+import { legacyRootRedirect } from './legacyRootRedirect'
 
 describe('ship queue address — parse and serialize', () => {
   it('a plain visit is the defaults, and the defaults write no query', () => {
