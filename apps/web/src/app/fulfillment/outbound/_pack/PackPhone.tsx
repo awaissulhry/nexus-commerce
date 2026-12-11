@@ -1,0 +1,104 @@
+'use client'
+
+/**
+ * Outbound › Pack station on a phone (board O17PackPhone): the floor frame with the parcel's order no. as its title;
+ * channel · buyer and the tags; ONE scan target (what is left under it); the last scan's notice; the lines with n/m;
+ * the weight, pre-filled; one line with the label's service, carrier and price; at the bottom, at thumb reach, Problem
+ * and the ONE main button "Pack + print label · €" that says why it waits. Split, the box size and customs stay on the
+ * desktop station (not on the board).
+ */
+import type { ReactNode } from 'react'
+import { Field, Thumbnail } from '@/design-system/components'
+import { FloorActionBar, FloorFrame, FloorHeader, FloorList, FloorListRow, ScanInput } from '@/design-system/floor'
+import { Input } from '@/design-system/primitives'
+import { lineState, productWords, type PackItem, type ScanCounts } from './packModel'
+import s from './pack.module.css'
+
+export interface PackPhoneProps {
+  parcelRef: string
+  who: string
+  tags: ReactNode
+  /** Above everything: the end after a buy, a status banner, a result. */
+  top: ReactNode
+  /** The end after a buy replaces the scan, the weight and the buttons. */
+  ended: boolean
+  items: readonly PackItem[]
+  counts: ScanCounts
+  onScan: (code: string) => void
+  notice: ReactNode
+  leftText: string
+  weight: string
+  onWeight: (value: string) => void
+  weightHint: string
+  /** "Label: Poste Italiane Crono · Amazon Buy Shipping · €5.92." */
+  labelLine: ReactNode
+  printWord: string
+  printHeld: string | null
+  onPrint: () => void
+  problemHeld: string | null
+  onProblem: () => void
+}
+
+export function PackPhone(p: PackPhoneProps) {
+  const lines = (
+    <FloorList label="Lines">
+      {p.items.map((item) => {
+        const scanned = p.counts[item.id] ?? 0
+        return (
+          <FloorListRow
+            key={item.id}
+            icon={<Thumbnail src={item.thumbnailUrl ?? null} alt={productWords(item) || item.sku} size="lg" hoverPreview={false} />}
+            title={<span className={s.mono}>{item.sku}</span>}
+            meta={productWords(item) || undefined}
+            count={`${scanned}/${item.quantity}`}
+            countLabel={lineState(item.quantity, scanned).label}
+          />
+        )
+      })}
+    </FloorList>
+  )
+  return (
+    <div className={s.phone}>
+      <FloorFrame
+        fill={false}
+        label="Pack"
+        header={<FloorHeader title={p.parcelRef} />}
+        actions={p.ended ? undefined : (
+          <FloorActionBar
+            label="Pack"
+            actions={[
+              { label: 'Problem', onPress: p.onProblem, heldReason: p.problemHeld },
+              { label: p.printWord, onPress: p.onPrint, heldReason: p.printHeld },
+            ]}
+          />
+        )}
+      >
+        <div className={s.floorMain}>
+          {p.top}
+          <p className={s.phoneWho}>{p.who} <span className={s.tags}>{p.tags}</span></p>
+          {!p.ended && (
+            <ScanInput
+              id="pack-station-scan"
+              label="Scan items"
+              hint={p.leftText}
+              scannedLabel={(code) => `Read ${code}`}
+              keepFocus={false}
+              onScan={(code) => p.onScan(code)}
+            />
+          )}
+          {!p.ended && p.notice}
+          {lines}
+          {!p.ended && (
+            <>
+              <Field label="Weight" htmlFor="pack-phone-weight" hint={p.weightHint}>
+                <Input id="pack-phone-weight" type="number" inputMode="decimal" min={1} value={p.weight} onChange={(e) => p.onWeight(e.target.value)} suffix="g" />
+              </Field>
+              <p className={s.mutedLine}>{p.labelLine}</p>
+              {p.printHeld && <p className={s.mutedLine}>{p.printWord} waits: {p.printHeld}.</p>}
+            </>
+          )}
+        </div>
+      </FloorFrame>
+    </div>
+  )
+}

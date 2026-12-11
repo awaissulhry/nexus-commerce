@@ -3,11 +3,12 @@
 /**
  * Outbound › Pack station — the parts the page draws (boards O15PackStation, O16SplitMeasureCustoms), kept apart from the
  * page so the markup test renders them in Node: a line's Item cell, its move control (Split), the Scan log, the Label
- * card's body and the Customs card.
+ * card's body, the Customs card, and the end after Pack + print label (O15bPackPrint).
  */
 import type { ReactNode } from 'react'
 import { Minus, Plus, Printer } from 'lucide-react'
 import { Card } from '@/design-system/components'
+import { EndState } from '@/design-system/components/EndState'
 import { IdentityCell, SkuTag } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import { OpensInNexus } from '../_ui/OpensInNexus'
@@ -16,6 +17,7 @@ import {
   type CustomsPreflight, type PackItem,
 } from './packModel'
 import type { RateRead } from './packHomeModel'
+import { autoNextStatus, boughtHead, nextFacts, openNextHeld, type NextRead, type PackEnd } from './autoNext'
 import s from './pack.module.css'
 
 /** Item: photo · SKU on the title row · "Title · Variant" under it. */
@@ -106,5 +108,73 @@ export function CustomsCard({ customs }: { customs: CustomsPreflight }) {
         </p>
       )}
     </Card>
+  )
+}
+
+export interface PackEndViewProps {
+  end: PackEnd
+  parcelRef: string
+  next: NextRead
+  stay: boolean
+  onOpenNext: () => void
+  onStay: () => void
+  onReprint: () => void
+  onPackHome: () => void
+  /** Refused: buy again at the rate on screen ("Try again · €5.92"). */
+  tryAgain: { word: string; held: string | null; onPress: () => void }
+  /** Refused: the order popup on this parcel's rates; null without an order. */
+  onOtherRate: (() => void) | null
+  onLabelToBuy: () => void
+  /** Unclear: the order, where the label is checked. */
+  onOpenOrder: (() => void) | null
+}
+
+/** The end after Pack + print label: bought (next parcel, Stay here, Reprint), refused, or unclear (money not sure). */
+export function PackEndView(p: PackEndViewProps) {
+  const { end } = p
+  if (end.kind === 'bought') {
+    const auto = autoNextStatus(end, p.next, p.stay)
+    return (
+      <EndState
+        tone="success"
+        title="Packed, label printed"
+        body={<>{boughtHead(p.parcelRef, end)}{end.tracking ? <> <span className={s.mono}>{end.tracking}</span></> : null}</>}
+        facts={p.next.state === 'found' ? nextFacts(p.next.row) : undefined}
+        labels={{ receipt: 'Next parcel' }}
+        actions={[
+          { label: 'Open the next parcel now', variant: 'primary', heldReason: openNextHeld(p.next), onClick: p.onOpenNext },
+          ...(auto.going ? [{ label: 'Stay here', onClick: p.onStay }] : []),
+          { label: 'Reprint label', onClick: p.onReprint },
+          { label: 'Pack home', onClick: p.onPackHome },
+        ]}
+      >
+        <p className={s.mutedLine} role="status">{auto.words}</p>
+      </EndState>
+    )
+  }
+  if (end.kind === 'refused') {
+    return (
+      <EndState
+        tone="warning"
+        title="Packed, but the label was not bought"
+        body={end.body}
+        actions={[
+          { label: p.tryAgain.word, variant: 'primary', heldReason: p.tryAgain.held, onClick: p.tryAgain.onPress },
+          { label: 'Choose another rate', onClick: p.onOtherRate ?? undefined, heldReason: p.onOtherRate ? null : 'This parcel has no order to compare rates on' },
+          { label: 'Leave it in Label to buy', onClick: p.onLabelToBuy },
+        ]}
+      />
+    )
+  }
+  return (
+    <EndState
+      tone={end.tone}
+      title={end.title}
+      body={end.body}
+      actions={[
+        { label: 'Open the order', variant: 'primary', onClick: p.onOpenOrder ?? undefined, heldReason: p.onOpenOrder ? null : 'This parcel has no order' },
+        { label: 'Pack home', onClick: p.onPackHome },
+      ]}
+    />
   )
 }

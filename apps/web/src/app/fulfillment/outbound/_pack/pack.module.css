@@ -170,3 +170,37 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Board O17PackPhone: the floor frame fills the sheet; its main column 12 px in, 12 px apart. */
+.phone {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.floorMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12);
+}
+
+/* "Amazon DE · Lukas Berger" then the tags (board `.oc-muted` + `.oc-sub`). */
+.phoneWho {
+  margin: 0;
+  color: var(--nds-text-2);
+}
+
+/* Board `.oc-frow`: a line has no status column, so its three parts take the row (photo · words · n/m). */
+.floorMain :global(.nds-floor-row) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+/* The end after a buy (O15b): the lines and the Scan log under it, one column. */
+.endCol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}

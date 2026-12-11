@@ -153,7 +153,7 @@ describe('Label card', () => {
   it('the rule\'s service, price and when the rate was read', () => {
     expect(labelCard(RATE, AT)).toEqual({ desc: 'Chosen by the shipping rule · rate read 14:02', price: '€5.92', service: 'Poste Italiane Crono', via: 'Amazon Buy Shipping' })
     expect(printWord(RATE)).toBe('Pack + print label · €5.92')
-    expect(printLine(RATE)).toBe('One click packs, buys this label for €5.92 and opens the PDF.')
+    expect(printLine(RATE)).toBe('One click packs, buys this label for €5.92 and opens the PDF; then the next parcel opens.')
   })
 
   it('a rate no rule chose says so; no price never shows one', () => {

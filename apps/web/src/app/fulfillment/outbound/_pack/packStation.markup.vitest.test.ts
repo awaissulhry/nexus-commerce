@@ -10,10 +10,10 @@ vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children?: unknown }) => createElement('a', { href, ...rest }, children as never),
 }))
 
-const { CustomsCard, ItemIdentity, LabelCard, MoveControl, ScanLog } = await import('./PackStationParts')
+const { CustomsCard, ItemIdentity, LabelCard, MoveControl, PackEndView, ScanLog } = await import('./PackStationParts')
 type CustomsPreflight = import('./packModel').CustomsPreflight
 
-const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim()
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el)
 const ITEM = { id: 'l2', sku: 'AIREON-VEST-YEL-L', quantity: 2, productId: 'p2', title: 'AIREON Hi-Vis Vest', variant: 'Yellow · L', thumbnailUrl: null }
 const noop = () => undefined
@@ -53,7 +53,7 @@ describe('Label card', () => {
 
   it('free: the price on the button and in the head, the line under it', () => {
     const out = text(html(createElement(LabelCard, { rate, readAt: new Date(2026, 11, 8, 14, 2), compare: null, printHeld: null, packHeld: null, onPrint: noop, onPack: noop })))
-    expect(out).toBe('Label Chosen by the shipping rule · rate read 14:02 €5.92 Poste Italiane Crono Amazon Buy Shipping Pack + print label · €5.92 One click packs, buys this label for €5.92 and opens the PDF. Mark packed only')
+    expect(out).toBe('Label Chosen by the shipping rule · rate read 14:02 €5.92 Poste Italiane Crono Amazon Buy Shipping Pack + print label · €5.92 One click packs, buys this label for €5.92 and opens the PDF; then the next parcel opens. Mark packed only')
   })
 
   it('held: the reason on the button and under it; Mark packed only held too', () => {
@@ -86,5 +86,37 @@ describe('Customs card', () => {
     const out = text(html(createElement(CustomsCard, { customs: { ...customs, ready: true } })))
     expect(out).toContain('Ready')
     expect(out).not.toContain('The label is held')
+  })
+})
+
+describe('the end after Pack + print label (O15b)', () => {
+  const ROW = { id: 'p2', orderRef: '#4466', channel: 'SHOPIFY', market: null, customer: 'Léa Rochat', units: 2 } as import('./packHomeModel').PackRow
+  const base = {
+    parcelRef: '305-7712004-6620138', stay: false, onOpenNext: noop, onStay: noop, onReprint: noop, onPackHome: noop,
+    tryAgain: { word: 'Try again · €5.92', held: null, onPress: noop }, onOtherRate: noop, onLabelToBuy: noop, onOpenOrder: noop,
+  }
+  const bought = { kind: 'bought' as const, service: 'Poste Italiane Crono', via: 'Amazon Buy Shipping', paid: '€5.92', tracking: 'PQ0420139857IT', labelUrl: null }
+
+  it('bought: head, Next parcel, opening in 3 s, Open now · Stay here · Reprint · Pack home', () => {
+    const out = text(html(createElement(PackEndView, { ...base, end: bought, next: { state: 'found', row: ROW } })))
+    expect(out).toBe('Packed, label printed 305-7712004-6620138 · Poste Italiane Crono via Amazon Buy Shipping · €5.92 · tracking PQ0420139857IT Next parcel Order #4466 For Shopify · Léa Rochat · 2 units Open the next parcel now Stay here Reprint label Pack home Opening it in 3 seconds…')
+  })
+
+  it('stayed: no Stay here, says it stays', () => {
+    const out = text(html(createElement(PackEndView, { ...base, stay: true, end: bought, next: { state: 'found', row: ROW } })))
+    expect(out).not.toContain('Stay here')
+    expect(out).toContain('Staying on this parcel.')
+  })
+
+  it('nothing else picked: says so, Open now held with the reason', () => {
+    const markup = html(createElement(PackEndView, { ...base, end: bought, next: { state: 'none' } }))
+    expect(text(markup)).toContain('Nothing else is picked: no parcel opens by itself.')
+    expect(markup).toContain('aria-description="Nothing else is picked"')
+    expect(text(markup)).not.toContain('Next parcel')
+  })
+
+  it('refused: the carrier words; Try again · € · Choose another rate · Leave it in Label to buy', () => {
+    const out = text(html(createElement(PackEndView, { ...base, end: { kind: 'refused', title: 't', body: 'Amazon Buy Shipping answered: "x." No money was spent.', rereadRate: false }, next: { state: 'reading' } })))
+    expect(out).toBe('Packed, but the label was not bought Amazon Buy Shipping answered: "x." No money was spent. Try again · €5.92 Choose another rate Leave it in Label to buy')
   })
 })
