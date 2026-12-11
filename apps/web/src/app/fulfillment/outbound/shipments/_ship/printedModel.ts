@@ -17,6 +17,7 @@
  *               never retried, the key is kept (the server replays its stored answer), open the order.
  */
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
+import { commandConflictMessage, type CommandConflict } from '@/lib/command-key'
 import { carrierWord, conflictWords, lineWords, type ConflictWords, type ShipRow } from './shipmentsModel'
 
 /** The board's caps: bulk-mark-shipped takes 200 ids, a void run 50 labels. */
@@ -224,7 +225,11 @@ export function bulkShipOutcomes(
   rows: readonly ShipRow[],
   status: number | null,
   body: { refused?: Array<{ id: string; error: string }>; error?: string; code?: string } | null,
+  conflict: CommandConflict | null = null,
 ): StepOutcome[] {
+  // The key layer answered, not the step: still running = it may finish (Not sure); reused = it never ran (Failed, Retry).
+  if (conflict === 'running') return rows.map((r) => ({ id: r.id, orderRef: ref(r), kind: 'unsure', reason: commandConflictMessage(conflict, 'mark shipped') }))
+  if (conflict) return rows.map((r) => ({ id: r.id, orderRef: ref(r), kind: 'refused', reason: commandConflictMessage(conflict, 'mark shipped') }))
   if (status != null && status >= 200 && status < 300 && body) {
     const no = new Map((body.refused ?? []).map((r) => [r.id, r.error]))
     // A parcel held for an unconfirmed void is not a failure to retry: Not sure, with the words.

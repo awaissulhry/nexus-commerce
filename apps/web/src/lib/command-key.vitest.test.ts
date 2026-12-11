@@ -335,8 +335,8 @@ describe('the API’s command receipts', () => {
       // After an unknown void: "It was voided / It was not voided" (shipmentsApi voidChecked, ParcelsTab sendKeyed).
       '/api/fulfillment/shipments/:id/void-checked',
       '/api/fulfillment/shipments/:id/void-label',
-      // Outbound v2 (B7) — the Shipments sheet's bulk "Mark shipped". No keyed web caller yet: shipmentsApi.ts sends it
-      // without a key until its own unit moves it to sendCommand.
+      // Outbound v2 (B7) — the Shipments sheet's bulk "Mark shipped" (shipments/_ship/shipmentsApi.ts bulkMarkShipped,
+      // sendCommand, one key per set of parcels).
       '/api/fulfillment/shipments/bulk-mark-shipped',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.

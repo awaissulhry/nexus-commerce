@@ -205,4 +205,14 @@ describe('A void with no known outcome (kept marks, settleVoidMarks)', () => {
     expect(settleVoidMarks(marks, { tab: 'label_printed', complete: true, rows: [] })).toEqual({})
     expect(settleVoidMarks(marks, { tab: 'label_printed', complete: false, rows: [row({ trackingNumber: 'GLS9' })] })).toEqual({})
   })
+
+  it('bulk Mark shipped: the key layer\'s answers (still running = Not sure, reused = Failed with the words)', () => {
+    const rows = [row({ id: 'c1' }), row({ id: 'c2' })]
+    const running = bulkShipOutcomes(rows, 409, { error: 'x' }, 'running')
+    expect(running.map((o) => o.kind)).toEqual(['unsure', 'unsure'])
+    expect(running[0].reason).toContain('still running')
+    const reused = bulkShipOutcomes(rows, 422, { error: 'x' }, 'reused')
+    expect(reused.map((o) => o.kind)).toEqual(['refused', 'refused'])
+    expect(reused[0].reason).toContain('was not applied')
+  })
 })
