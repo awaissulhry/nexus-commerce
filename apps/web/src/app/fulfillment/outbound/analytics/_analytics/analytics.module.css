@@ -1,0 +1,37 @@
+/*
+ * Outbound › Analytics — layout only (board O29Analytics `.an-top`). The tiles, the banner, the card, the switch and the
+ * day bars are the design system's; the page frame (kind "page") gives the insets.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+/* The window switch, and the window's dates at the right (they wrap under it on a narrow screen). */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-12);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+/* Board O29 `.nds-metric .lbl`: a label with its "estimated" tag wraps the tag under the words in a narrow tile (390). */
+.page :global(.nds-metric .lbl) {
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-6);
+}
+
+.muted {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+}
