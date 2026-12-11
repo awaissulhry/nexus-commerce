@@ -125,6 +125,11 @@ export function buyerName(o: Pick<DetailOrder, 'customerName'>): string | null {
   return n && !n.includes('@') ? n : null
 }
 
+/** GET /api/orders/:id sends no isBusinessOrder: Amazon's own flag is in amazonMetadata.IsBusinessOrder. */
+export function isBusiness(o: Pick<DetailOrder, 'isBusinessOrder' | 'amazonMetadata'>): boolean {
+  return o.isBusinessOrder ?? o.amazonMetadata?.IsBusinessOrder === true
+}
+
 export function headerView(o: DetailOrder, now: number) {
   const out = asOutbound(o)
   const state = orderState(out)
@@ -133,7 +138,7 @@ export function headerView(o: DetailOrder, now: number) {
     { tone: state.tone, word: closed ? state.word : `Unshipped · ${state.word.charAt(0).toLowerCase()}${state.word.slice(1)}` },
   ]
   if (o.isPrime) tags.push({ tone: 'info', word: 'Prime' })
-  if (o.isBusinessOrder) tags.push({ tone: 'neutral', word: 'Business' })
+  if (isBusiness(o)) tags.push({ tone: 'neutral', word: 'Business' })
   const f = fulfilmentWord(o.channel, o.fulfillmentMethod)
   if (f) tags.push({ tone: 'neutral', word: f })
   const due = shipByTag(out, now)
@@ -158,7 +163,7 @@ export function customerFacts(o: DetailOrder) {
     { label: 'E-mail', value: o.customerEmail?.trim() || 'No e-mail on file' },
     { label: 'Orders with us', value: ordersWithUs(o) },
   ]
-  if (o.isBusinessOrder || o.partitaIva) facts.push({ label: 'Business', value: o.partitaIva ? `P.IVA ${o.partitaIva}` : 'Business order · no P.IVA on it' })
+  if (isBusiness(o) || o.partitaIva) facts.push({ label: 'Business', value: o.partitaIva ? `P.IVA ${o.partitaIva}` : 'Business order · no P.IVA on it' })
   return facts
 }
 

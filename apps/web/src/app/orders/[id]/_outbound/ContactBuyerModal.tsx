@@ -13,6 +13,7 @@ import { Button, Select, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { BUYER_TEMPLATES, contactHeld, contactView, type DetailOrder } from './orderDetailOutbound'
+import styles from './orderDetail.module.css'
 
 export interface ContactBuyerModalProps {
   order: DetailOrder
@@ -62,15 +63,17 @@ export function ContactBuyerModal({ order, onClose, onSaved }: ContactBuyerModal
         <Button variant="primary" heldReason={held} onClick={() => void save()}>Save draft</Button>
       </>}>
       {refusal && <Banner tone="danger" title="No draft saved yet">{refusal}</Banner>}
-      <Field label="Kind of message" hint={v.templateRequired ? 'Amazon allows only its own kinds of message; your words are added below it.' : 'Optional: a ready-made opening in the buyer’s language.'}>
-        <Select value={template} onChange={(e) => setTemplate(e.target.value)}>
-          <option value="">{v.templateRequired ? 'Pick one…' : 'Only my own words'}</option>
-          {BUYER_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-        </Select>
-      </Field>
-      <Field label="Message" hint={v.hint}>
-        <Textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} />
-      </Field>
+      <div className={styles.form}>
+        <Field label="Kind of message" hint={v.templateRequired ? 'Amazon allows only its own kinds of message; your words are added below it.' : 'Optional: a ready-made opening in the buyer’s language.'}>
+          <Select value={template} onChange={(e) => setTemplate(e.target.value)}>
+            <option value="">{v.templateRequired ? 'Pick one…' : 'Only my own words'}</option>
+            {BUYER_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </Select>
+        </Field>
+        <Field label="Message" hint={v.hint}>
+          <Textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} />
+        </Field>
+      </div>
     </Modal>
   )
 }

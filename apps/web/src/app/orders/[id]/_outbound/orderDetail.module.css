@@ -17,6 +17,8 @@
 .spread { justify-content: space-between; margin-bottom: 12px; }
 .end { justify-content: flex-end; margin-top: 8px; }
 .actions { margin-top: 12px; }
+/* A DS `inline` link button takes `font: inherit`; in a card that is the page's 16 px, not the card's small text. */
+.page :global(.nds-btn.inline) { font-size: var(--nds-font-size-sm); }
 .note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .noteGap { margin-top: 8px; }
 .strong { color: var(--nds-text); }
@@ -28,11 +30,16 @@
 .sum dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .sum .tot { font-weight: 700; color: var(--nds-text); }
 .notes { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
-.noteBody { margin: 2px 0 0; white-space: pre-wrap; }
+.noteBody { margin: 2px 0 0; white-space: pre-wrap; font-size: var(--nds-font-size-sm); }
+/* Modal fields: the DS Modal body does not space its Fields, so a hint ran into the next label. */
+.form { display: flex; flex-direction: column; gap: 16px; }
 
 @media (max-width: 760px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
-  .line { padding: 10px 12px; }
+  .line { padding: 10px 12px; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+  /* Phone: a line's text keeps the row next to its photo; VAT, quantity and total move to a second row. */
+  .line > .grow { flex: 1 1 calc(100% - 72px); }
+  .mono { overflow-wrap: anywhere; }
 }
 /* Phone header (coordinator check at 390): the first action and the ⋯ trigger are 44 px targets. */
 .touch { min-height: 44px; }

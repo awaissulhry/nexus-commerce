@@ -41,6 +41,13 @@ describe('header', () => {
     expect(h.tags.map((t) => t.word)).toEqual(['Unshipped · label to buy', 'Prime', 'Business', 'FBM', expect.stringMatching(/^Due today \d\d:\d\d$/)])
   })
 
+  it('Business from amazonMetadata.IsBusinessOrder when the read sends no isBusinessOrder (GET /api/orders/:id)', () => {
+    const words = (o: DetailOrder) => headerView(o, NOW).tags.map((t) => t.word)
+    expect(words(order({ isBusinessOrder: undefined, amazonMetadata: { IsBusinessOrder: true } }))).toContain('Business')
+    expect(words(order({ isBusinessOrder: undefined, amazonMetadata: { IsBusinessOrder: false } }))).not.toContain('Business')
+    expect(words(order({ isBusinessOrder: undefined, amazonMetadata: null }))).not.toContain('Business')
+  })
+
   it('never shows an e-mail as the buyer name', () => {
     expect(buyerName({ customerName: 'buyer@example.it' })).toBeNull()
     expect(headerView(order({ customerName: 'buyer@example.it' }), NOW).sub).toContain('No buyer name')
