@@ -6,9 +6,11 @@
  * Plain fetch, not sendCommand: these routes are not in the API's COMMAND_SCOPES (apps/api/src/lib/command-idempotency.ts)
  * and take no Idempotency-Key. A second press after a lost answer is safe for PATCH and DELETE (same end state); a lost
  * POST answer is followed by a re-read, so a doubled copy would show in the list. Reads need inventory.view, writes
- * inventory.adjust (permissions-manifest: `/api/fulfillment` RW).
+ * inventory.adjust (permissions-manifest: `/api/fulfillment` RW). The test is a POST (simulate: nothing is written) and
+ * so needs inventory.adjust too; its orders come from the ship queue's read (`outbound/pending-orders`).
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import type { SaveBody, SimulateAnswer, TestOrder } from './ruleForm'
 import type { ShippingRule } from './rulesModel'
 
 const RULES_PATH = '/api/fulfillment/shipping-rules'
@@ -31,9 +33,17 @@ const one = (id: string) => `${RULES_PATH}/${encodeURIComponent(id)}`
 
 export const readRules = (signal?: AbortSignal) => call<{ items: ShippingRule[] }>(RULES_PATH, { signal })
 
-export type RulePatch = Partial<Pick<ShippingRule, 'priority' | 'isActive'>>
+export type RulePatch = Partial<Pick<ShippingRule, 'priority' | 'isActive'>> | SaveBody
 export const patchRule = (id: string, patch: RulePatch) => call<ShippingRule>(one(id), json('PATCH', patch))
 
-export const createRule = (body: Partial<ShippingRule>) => call<ShippingRule>(RULES_PATH, json('POST', body))
+export const createRule = (body: Partial<ShippingRule> | (SaveBody & { priority: number; isActive: boolean })) => call<ShippingRule>(RULES_PATH, json('POST', body))
 
 export const deleteRule = (id: string) => call<{ ok: boolean }>(one(id), { method: 'DELETE' })
+
+/** The orders to test with: the ship queue, due first (`{ items, total }`). */
+export const readTestOrders = (pageSize: number, signal?: AbortSignal) =>
+  call<{ items: TestOrder[]; total: number }>(`/api/fulfillment/outbound/pending-orders?pageSize=${pageSize}`, { signal })
+
+/** The rules walked against one order, as at shipment create; nothing is saved. */
+export const simulateRules = (orderId: string, signal?: AbortSignal) =>
+  call<SimulateAnswer>(`${RULES_PATH}/simulate`, { ...json('POST', { orderId }), signal })
