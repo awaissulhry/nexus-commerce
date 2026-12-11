@@ -1234,6 +1234,15 @@
     min-height: 44px;
     margin-block: -12px;
   }
+  /* Outbound v2 (2026-12-11, R9): the detail's tabs are 44 px tall targets on a phone, as Tabs `touch`. A link tab
+     centres its words in that height as a button tab does. */
+  .nds-modal.detail .nds-modal-sh .nds-tab {
+    min-height: 44px;
+  }
+  .nds-modal.detail .nds-modal-sh :is(a, span).nds-tab {
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
 /* ── Sticky action bar (BulkActionBar / EditModeBar) ─────────────── */

@@ -1154,6 +1154,12 @@ input.nds-tracetree-box:not(:checked):not(:indeterminate):disabled {
 .nds-select.sm .chev  { right: 8px; }
 .nds-select.xs select { padding: 4px 24px 4px 9px; font-size: var(--nds-font-size-xs-plus); }
 .nds-select.xs .chev  { right: 7px; }
+/* `Select touch` (Outbound v2, 2026-12-11): at least 44 px tall whatever the tier, as `Button touch` / `Input touch`. After
+   the tiers: `sm` pins 28 px at the same weight. */
+.nds-select.touch select {
+  height: auto;
+  min-height: 44px;
+}
 
 /* Track and knob scale together: knob + 2px inset either side = track height, and the travel is
    what is left over. Getting this wrong parks the knob short of the end in the `on` state. */

@@ -1109,9 +1109,9 @@ test.describe('Shipments @outbound', () => {
         // Select all shown reaches the two cards behind "Show 2 more" too (board toggleAll), and unticks all seven.
         await page.getByRole('button', { name: 'Select', exact: true }).click()
         await page.getByRole('checkbox', { name: 'Select all shown' }).check()
-        await expect(page.getByText('7 selected')).toBeVisible()
+        await expect(page.getByText('7 selected', { exact: true })).toBeVisible()
         await page.getByRole('checkbox', { name: 'Select all shown' }).uncheck()
-        await expect(page.getByText('0 selected')).toBeVisible()
+        await expect(page.getByText('0 selected', { exact: true })).toBeVisible()
         await page.getByRole('button', { name: 'Done' }).click()
         await page.getByRole('button', { name: 'Show 2 more' }).click()
         await expect(cards(page)).toHaveCount(7)

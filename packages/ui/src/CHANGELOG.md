@@ -1,3 +1,19 @@
+## Code128 to scale; Select touch; GridCardList sort and card link 44 px; detail tabs 44 px on a phone — 2026-12-11
+
+- **`Code128 modulePx`**: to scale — the symbol is (modules + 20) × `modulePx` CSS px wide, never stretched to its
+  container; each bar a rect of whole modules in pure black. Left out, it fills the container's width as before. The
+  encoder moved to `@nexus/shared/barcode` (re-exported here), so the preview, the label PDF and the ZPL draw the same
+  modules (FNSKU labels plan §3.1).
+- **`snapModulePx({ moduleMm, pxPerMm, pixelRatio, totalModules, maxPx })`**: one module in CSS px such that every bar is
+  a whole number of device pixels (round, or round down when the symbol would pass `maxPx`; never under one device px),
+  so equal bars draw equal and nothing shimmers on a resize. Exported from `components/LabelPreview`.
+- **`Select touch`**: at least 44 px tall whatever the size tier, as `Button touch` and `Input touch`.
+- **`GridCardList touch`**: the sort select is `Select touch` (44 px, was 28); the card's title link gets a 44 px tall
+  hit area (a box of its own, centred on its line), so a thumb finds it and the card does not move (R9).
+- **`GridCardList` header box**: its visible words are "n selected" again, the name (`labels.selectAll`, e.g. "Select
+  all shown") for a screen reader only (board O18ShipmentsPhone; Outbound Shipments had made the name visible).
+- **`DetailModal`** on a phone (≤ 760 px): every tab of its tab row is a 44 px tall target; a link tab centres its words.
+
 ## Touch sizes, FloorButton links, focus rings on Close and a tab panel; the shell's one blue — 2026-12-11
 
 - **`Button touch`** and **`Input touch`**: at least 44 px tall (an icon button 44 px wide) whatever the size tier — the

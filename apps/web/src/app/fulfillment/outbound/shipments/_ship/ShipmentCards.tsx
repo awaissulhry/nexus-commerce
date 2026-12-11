@@ -41,10 +41,10 @@ const CARD_COLUMNS: ColDef<ShipRow>[] = [
 ]
 
 /**
- * The select-all box (it ticks the cards shown, not the ones behind "Show n more"): its name, and its visible words say
- * so too (lead brief 12-11: "Select all shown" on the phone, beside the count).
+ * The select-all box's name (it ticks the cards shown, not the ones behind "Show n more"), for a screen reader; its
+ * visible words stay the DS "n selected" (board O18ShipmentsPhone, lead ruling 12-11 15:29 (a)).
  */
-const CARD_WORDS = { selectAll: 'Select all shown', selected: (n: number) => `Select all shown · ${n} selected` }
+const CARD_WORDS = { selectAll: 'Select all shown' }
 
 /** The card's one button, in the board's words. */
 function CardButton({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
