@@ -12,7 +12,8 @@
  *
  * - **Cards from the columns** (`cardFieldsOf`): the first shown column is the title (a real link with `hrefOf`), a
  *   column without a header the actions (the ⋯ menu), the rest label: value lines drawn by the column's own renderer.
- *   `fields` moves a column (`subtitle`, `aside`, `hidden`) or draws it differently on a card.
+ *   `fields` moves a column (`subtitle`, `aside`, `footer`, `hidden`) or draws it differently on a card; a `footer`
+ *   column is the card's own buttons, full width under the fields (44 px for a thumb).
  * - **Sort and filter are the list's**: the search and the filter tools are the list's own controls passed in; the sort
  *   control writes the list's sort (`onSortChange`), the rows come in already sorted.
  * - **Select mode** (bulk on a phone): Select → a box on each card, the header box selects every loaded row that may be
@@ -252,6 +253,9 @@ export function GridCardList<T>({
                       })}
                     </dl>
                   )}
+                  {byRole('footer').map((field) => (
+                    <div key={field.id} className="nds-cardlist-foot">{field.draw(row)}</div>
+                  ))}
                 </div>
               </li>
             )
