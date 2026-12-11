@@ -230,6 +230,8 @@ test.describe('Ship queue · order line @outbound', () => {
 
   test('keyboard: tabs ←/→, a tile by Enter, search, grid arrows, Enter opens ?order=, Esc back to the row', async ({ page }) => {
     await openTab(page, 'ready')
+    // The Create tests above moved orders out of Ready: count what is there now.
+    const readyCount = await dataRows(page).count()
     const tabs = page.getByRole('tablist', { name: 'Ship queue' })
     await tabs.getByRole('tab', { name: /^Ready to ship/ }).focus()
     await page.keyboard.press('ArrowRight')
@@ -255,7 +257,7 @@ test.describe('Ship queue · order line @outbound', () => {
     await expect(dataRows(page)).toHaveCount(1)
     await search.fill('')
     await expect(page).not.toHaveURL(/[?&]q=/)
-    await expect(dataRows(page)).toHaveCount(12)
+    await expect(dataRows(page)).toHaveCount(readyCount)
     // Grid: a cell of row 1, ArrowDown to row 2, Enter opens it; Esc gives the focus back to that row.
     await dataRows(page).nth(0).locator('[col-id="customer"]').click()
     await expect(page).toHaveURL(/[?&]order=ov2_order_1(&|$)/)
