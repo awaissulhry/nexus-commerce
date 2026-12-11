@@ -1,3 +1,14 @@
+## Header tick says what it selects; DS grid words survive a page's localeText — 2026-12-11
+
+- **`NexusGrid`** names the header tick from `rowSelection.selectAll`: `currentPage` (the `gridSelection()` default)
+  "Select all rows on this page", `filtered` "Select all shown rows", `all` (AG's default) "Select all rows"; its
+  keyboard hint says the same reach. Row hints: "Space selects this row" / "Space clears this row".
+- **`NexusGrid`** merges a page's `localeText` over the DS words: the page overrides only the keys it names (before,
+  it replaced the whole table — the products page lost every DS word).
+- **Density reach, said plainly:** a grid's loading skeleton (`GridLoadingOverlay`) now follows the grid's `density`
+  prop; `DataGrid` cells read its `size` tier (a Thumbnail in a cozy DataGrid is 40 px); a grid nested in another
+  grid's cell without its own prop follows the outer grid, on purpose.
+
 ## NexusGrid `density` reaches the cells; selection ticks named — 2026-12-11
 
 - **`NexusGrid`** `density` now reaches the grid's own cells: the grid wraps its subtree in a `GridDensityProvider`

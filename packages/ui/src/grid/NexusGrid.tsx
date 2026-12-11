@@ -34,7 +34,7 @@ import { compareSortValues, type SortValue } from './sortValues'
 import { plainFirstGuess, plainGridHeight } from './plainGrid'
 import { heldLimits, widthMoved, widthsAsDefaults } from './columns/columnWidths'
 import { interactionDefaults, readsOnly } from './gridDefaults'
-import { GRID_LOCALE_TEXT } from './locale'
+import { GRID_LOCALE_TEXT, selectAllWords } from './locale'
 import { GridEmptyStateContext, GridEmptyStateOverlay, GridNoRowsOverlay } from './renderers/overlays'
 import { rowHeightFor, type GridRowKind } from './rowHeight'
 
@@ -117,6 +117,8 @@ export interface NexusGridProps<T> extends AgGridReactProps<T> {
    * density it settled on to its own cells (it wraps its subtree in a `GridDensityProvider`), so a
    * `Thumbnail` or any part that reads `useGridDensity()` sizes itself to the row it sits in —
    * `density="compact"` alone gives a compact photo, no outer provider needed (2026-12-11).
+   * A grid nested in another grid's cell (a detail grid) without its own prop follows the outer grid's density —
+   * on purpose: it sits in that grid's rows. Give it the prop to break away.
    */
   density?: GridDensity
   /**
@@ -252,6 +254,10 @@ export function NexusGrid<T>({
   const contextDensity = useGridDensity()
   const density = densityProp ?? contextDensity
   const tier = gridDensity[density]
+  const localeText = useMemo(
+    () => ({ ...GRID_LOCALE_TEXT, ...selectAllWords(agProps.rowSelection), ...agProps.localeText }),
+    [agProps.rowSelection, agProps.localeText],
+  )
   const rowHeight = agProps.rowHeight ?? rowHeightFor(rows, density)
   const headerHeight = agProps.headerHeight ?? tier.header
 
@@ -677,9 +683,8 @@ export function NexusGrid<T>({
           processUnpinnedColumns={keepPinsOnPhone}
           suppressColumnVirtualisation={openedOnPhone}
           {...interaction}
-          // AG's words in the DS's voice; the DS empty state; one tooltip pace for every grid (300 ms — AG's own 2 s
-          // read as "no tooltip", Matrix audit 2026-10-08). A page's own value still wins.
-          localeText={GRID_LOCALE_TEXT}
+          // The DS empty state; one tooltip pace for every grid (300 ms — AG's own 2 s read as "no tooltip", Matrix
+          // audit 2026-10-08). A page's own value still wins. (`localeText` is merged after the spread, below.)
           noRowsOverlayComponent={emptyState != null ? GridEmptyStateOverlay : GridNoRowsOverlay}
           tooltipShowDelay={300}
           // Popups (header menus, dialogs, tooltips) go on the document, not inside the grid. AG
@@ -689,6 +694,9 @@ export function NexusGrid<T>({
           // itself below the fold. Against the document, AG fits them to the window.
           popupParent={typeof document !== 'undefined' ? document.body : undefined}
           {...agProps}
+          // AG's words in the DS's voice, the header tick named for what it selects; a page's own `localeText`
+          // overrides only the keys it names (before, it replaced the whole table and lost the DS words).
+          localeText={localeText}
           columnDefs={columnDefs}
           initialState={initialState}
         />
