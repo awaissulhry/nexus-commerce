@@ -303,7 +303,10 @@ test.describe('Ship queue · order line @outbound', () => {
     for (const mode of ['light', 'dark'] as const) {
       await page.setViewportSize(PHONE)
       await theme(page, mode)
-      await openTab(page, 'ready')
+      // A phone shows cards, not the grid.
+      await page.goto(outbound('?tab=ready'))
+      await expect(page.getByRole('list', { name: 'Ship queue' }).getByRole('listitem').first()).toBeVisible()
+      await expect(page.getByRole('grid')).toHaveCount(0)
       await expectTheme(page, mode)
       await page.waitForTimeout(500)
       await page.screenshot({ path: join(SHOTS, `queue-390-${mode}.png`) })
@@ -534,6 +537,10 @@ test.describe('Ship queue · select and bulk @outbound', () => {
 test.describe('Ship queue · phone 390 @outbound', () => {
   // A phone: real taps need a touch screen.
   test.use({ viewport: PHONE, hasTouch: true })
+  // The order-line describe really creates shipments (Ready 12 → 10): start from the seed again.
+  test.beforeAll(() => {
+    execFileSync('zsh', [STACK, 'reseed'], { stdio: 'pipe', timeout: 180_000 })
+  })
   // NEVER a real label purchase: print-label answers here, in every test.
   test.beforeEach(async ({ page }) => {
     await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/, (route) => route.fulfill({
