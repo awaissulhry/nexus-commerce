@@ -44,7 +44,7 @@
 /* brand: compact "N" mark when collapsed, full "Nexus Ads" wordmark on hover */
 .h10-brand { display: flex; align-items: center; gap: 12px; height: 66px; padding-left: 19px; flex-shrink: 0; }
 .h10-brandmark { position: relative; display: flex; flex-shrink: 0; }
-.h10-brand .logo { width: 28px; height: 28px; border-radius: 7px; background: var(--nds-primary); color: var(--nds-white); font-weight: 800; font-size: 15px; letter-spacing: -0.02em; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.h10-brand .logo { width: 28px; height: 28px; border-radius: 7px; background: var(--nds-primary); color: var(--nds-text-inverse); font-weight: 800; font-size: 15px; letter-spacing: -0.02em; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .h10-brand .word { white-space: nowrap; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; opacity: 0; transition: opacity .14s ease; }
 .h10-brand .word .mk { color: var(--nds-rail-text-strong); }
 .h10-brand .word b { color: var(--nds-rail-chip-active-fg); font-weight: 800; } /* the rail is dark chrome: --nds-primary measured 1.9:1 on it */
@@ -117,8 +117,10 @@
 .h10-rail:hover .h10-item .lbl { opacity: 1; }
 .h10-item:hover { background: var(--nds-rail-item-hover); color: var(--nds-rail-text-strong); }
 .h10-item:hover .ico svg { color: var(--nds-rail-text-2); }
-.h10-item.on { background: var(--nds-primary); color: var(--nds-white); }
-.h10-item.on .ico svg { color: var(--nds-white); }
+/* R11: the current item is the page's primary with the DS ink ON primary (`--nds-text-inverse`: white light, navy dark),
+   as the boards draw it — white on the dark primary #98bbf0 would be 1.9:1. */
+.h10-item.on { background: var(--nds-primary); color: var(--nds-text-inverse); }
+.h10-item.on .ico svg { color: var(--nds-text-inverse); }
 /* Section-active: you're on a child of this parent. A subtle blue wash + blue
    icon/label (distinct from the solid-fill exact-active), so the collapsed icon
    still signals which section you're in. */
@@ -142,7 +144,7 @@ button.h10-item { appearance: none; -webkit-appearance: none; border: 0; backgro
 .h10-item .ext { margin-left: 8px; flex-shrink: 0; color: var(--nds-rail-chev); opacity: 0; transition: opacity .14s ease; }
 .h10-rail:hover .h10-item .chev, .h10-rail:hover .h10-item .ext { opacity: 1; }
 .h10-item:hover .chev, .h10-item:hover .ext { color: var(--nds-rail-text-2); }
-.h10-item.on .chev { color: var(--nds-white); }
+.h10-item.on .chev { color: var(--nds-text-inverse); }
 .h10-item .chev.open { transform: rotate(180deg); }
 
 /* Two-target parent row: the .h10-item wrapper carries the active fill + hover;

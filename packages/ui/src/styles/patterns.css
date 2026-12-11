@@ -1982,11 +1982,12 @@
 @media (max-width: 1023px) { .nds-workspace-subheader.pinned { display: none; } }
 @media (max-width: 719px) {
   .nds-secondary-navigation { width: 100% !important; }
+  /* R11 (Outbound v2): phone touch targets are 44 px (the touch density's --nds-density-target-min), not 40. */
   .nds-workspace-subheader-toggle .nds-tbtn,
-  .nds-secondary-navigation .nds-tbtn { width: var(--nds-space-40); height: var(--nds-space-40); }
+  .nds-secondary-navigation .nds-tbtn { width: 44px; height: 44px; }
   .nds-secondary-nav-link,
-  .nds-secondary-nav-children .nds-secondary-nav-link { min-height: var(--nds-space-40); }
-  .nds-secondary-nav-toggle { width: var(--nds-space-40); height: var(--nds-space-40); }
+  .nds-secondary-nav-children .nds-secondary-nav-link { min-height: 44px; }
+  .nds-secondary-nav-toggle { width: 44px; height: 44px; }
   .nds-workspace-subheader .nds-detailhdr.dense { height: auto; }
   .nds-workspace-subheader .nds-detailhdr.dense .nds-detailhdr-row { height: auto; min-height: var(--nds-space-48); flex-wrap: wrap; padding-block: var(--nds-space-8); gap: var(--nds-space-8); }
   .nds-workspace-subheader .nds-detailhdr.dense .nds-detailhdr-title { flex: 1 0 100%; flex-wrap: wrap; }
