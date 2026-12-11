@@ -91,8 +91,7 @@ function StockCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
   const stock = stockWords(data)
-  const extra = data.hold ? `Held: ${data.hold.reason ?? 'no reason given'}` : data.snoozedUntil ? `Snoozed until ${dateTimeWords(data.snoozedUntil)}` : null
-  const sub = extra ?? stock.detail
+  const sub = stockDetailOf(data)
   return (
     <IdentityCell
       noImage
@@ -137,9 +136,9 @@ function RateCell({ data, verbs }: Cell) {
 function ActionCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
-  const busy = v.busy.has(data.id)
-  const held = v.heldReason ?? (busy ? 'Working…' : undefined)
-  if (data.hold !== undefined) {
+  const act = rowActionsOf(data, v.tab)
+  const held = rowHeld(v, data.id)
+  if (act.release) {
     return <Button size="sm" onClick={() => v.release(data.id)} heldReason={held}>Release</Button>
   }
   const words = createWords(data)
@@ -147,10 +146,31 @@ function ActionCell({ data, verbs }: Cell) {
   return (
     <span>
       <Button size="sm" variant="primary" onClick={() => v.create(data.id)} heldReason={createHeld} aria-label={words.label} title={createHeld ? undefined : words.label}>{words.word}</Button>
-      {partShipShown(data, v.tab) ? <> <Button size="sm" onClick={() => v.partShip(data.id)} heldReason={held}>{PART_SHIP_LABEL}</Button></> : null}
-      {data.snoozedUntil ? <> <Button size="sm" onClick={() => v.wake(data.id)} heldReason={held}>Wake</Button></> : null}
+      {act.partShip ? <> <Button size="sm" onClick={() => v.partShip(data.id)} heldReason={held}>{PART_SHIP_LABEL}</Button></> : null}
+      {act.wake ? <> <Button size="sm" onClick={() => v.wake(data.id)} heldReason={held}>Wake</Button></> : null}
     </span>
   )
+}
+
+/** Why the row's buttons wait (no permission, access read, a run): the page's reason, else "Working…" while its call runs. */
+export function rowHeld(v: Pick<RowVerbs, 'heldReason' | 'busy'>, id: string): string | undefined {
+  return v.heldReason ?? (v.busy.has(id) ? 'Working…' : undefined)
+}
+
+/**
+ * The row's own buttons, for the Action column and the phone card alike: On hold → Release alone; else Create shipment,
+ * "Ship what we have" for a short order (every tab but On hold) and Wake for a snoozed one.
+ */
+export function rowActionsOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState'>, tab: ShipQueueTab): { create: boolean; partShip: boolean; wake: boolean; release: boolean } {
+  if (row.hold !== undefined) return { create: false, partShip: false, wake: false, release: true }
+  return { create: true, partShip: partShipShown(row, tab), wake: !!row.snoozedUntil, release: false }
+}
+
+/** The Stock line under the tag (column and card): "Held: <reason>", "Snoozed until …", else the stock words' detail. */
+export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines' | 'shortUnits'>): string {
+  if (row.hold) return `Held: ${row.hold.reason ?? 'no reason given'}`
+  if (row.snoozedUntil) return `Snoozed until ${dateTimeWords(row.snoozedUntil)}`
+  return stockWords(row).detail
 }
 
 /**

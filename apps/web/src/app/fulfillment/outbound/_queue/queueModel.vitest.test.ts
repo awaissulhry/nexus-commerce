@@ -8,7 +8,7 @@ import {
   SHIP_QUEUE_CSV_COLUMNS, TAB_DEFS, URGENCY_DEFS, carrierBanner, countryOf, createResultWords, shipByWords, shipToCountryOfRow, shipQueueApiQuery, skipWords,
   partShipConfirm, partShipResultWords, snoozeUntil, stockWords, tabActions, tabCount, toggleUrgency, urgencyCount, urgencyOfRow, verbResultWords,
   BULK_RATES_MAX, KNOWN_MARKETS, chunk, createWords, failedRates, heldRateIds, holdsLinkShown,
-  marketOptions, mergeRates, needsCarrier, PHONE_HIDDEN, phoneHideLeftover, queuePersistKeys, queueLines, rateCellOf, rateNames,
+  cardCountWords, marketOptions, mergeRates, needsCarrier, PHONE_HIDDEN, phoneHideLeftover, queuePersistKeys, queueLines, rateCellOf, rateNames,
   type BulkRate, type QueueAnswer, type QueueOrder,
 } from './queueModel'
 
@@ -288,16 +288,18 @@ describe('mergeRates: a bulk-rates answer into the page', () => {
   })
 })
 
-describe('phone columns', () => {
-  it('a phone never remembers column visibility; a wide screen does', () => {
-    expect(queuePersistKeys(true)).not.toContain('columnVisibility')
-    expect(queuePersistKeys(false)).toContain('columnVisibility')
-    expect(queuePersistKeys(true)).toEqual(['columnSizing', 'columnOrder', 'columnPinning'])
+describe('phone', () => {
+  it('the grid remembers column visibility, but not on Waiting for stock', () => {
+    expect(queuePersistKeys()).toContain('columnVisibility')
+    expect(queuePersistKeys('waiting')).toEqual(['columnSizing', 'columnOrder', 'columnPinning'])
   })
-  it('a wide screen that opens with every phone column hidden shows them again; a hand-hidden column stays hidden', () => {
-    expect(phoneHideLeftover([...PHONE_HIDDEN], false)).toBe(true)
-    expect(phoneHideLeftover([...PHONE_HIDDEN, 'shipBy'], false)).toBe(true)
-    expect(phoneHideLeftover([...PHONE_HIDDEN], true)).toBe(false)
-    expect(phoneHideLeftover(['customer', 'value'], false)).toBe(false)
+  it('a grid that opens with every older-phone column hidden shows them again; a hand-hidden column stays hidden', () => {
+    expect(phoneHideLeftover([...PHONE_HIDDEN])).toBe(true)
+    expect(phoneHideLeftover([...PHONE_HIDDEN, 'shipBy'])).toBe(true)
+    expect(phoneHideLeftover(['customer', 'value'])).toBe(false)
+  })
+  it('the card list counts the orders and says the sort (board O02ShipQueuePhone)', () => {
+    expect(cardCountWords(12, false, 'Ship by, soonest first')).toBe('12 orders · Ship by, soonest first')
+    expect(cardCountWords(1, true, 'Value, highest first')).toBe('1 order match · Value, highest first')
   })
 })

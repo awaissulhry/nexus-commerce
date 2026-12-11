@@ -475,25 +475,30 @@ export function mergeRates(
   return { at: answerAt, map }
 }
 
-// ── Phone columns (P3 §3: a phone shows Order · Ship by · Action) ───────────────────────────────────────────────────
+// ── Phone (board O02ShipQueuePhone: a card list, not the grid) ──────────────────────────────────────────────────────
 
-/** The columns a phone hides; they come back on a wider screen. */
+/** The columns an older page hid on a phone (it drew the grid there, with Order · Ship by · Action alone). */
 export const PHONE_HIDDEN = ['customer', 'shipTo', 'items', 'stock', 'value', 'rate'] as const
 
 type GridStateKeyName = 'columnSizing' | 'columnOrder' | 'columnVisibility' | 'columnPinning'
 
 /**
- * What the grid remembers between visits. Never the column visibility on a phone (the phone's hide must not stay on the
- * desktop), nor on Waiting for stock (its hidden Carrier · rate column, board O03, must not stay on the other tabs).
+ * What the grid remembers between visits. Never the column visibility on Waiting for stock (its hidden Carrier · rate
+ * column, board O03, must not stay on the other tabs).
  */
-export function queuePersistKeys(narrow: boolean, tab: ShipQueueTab = 'ready'): GridStateKeyName[] {
-  return narrow || tab === 'waiting' ? ['columnSizing', 'columnOrder', 'columnPinning'] : ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning']
+export function queuePersistKeys(tab: ShipQueueTab = 'ready'): GridStateKeyName[] {
+  return tab === 'waiting' ? ['columnSizing', 'columnOrder', 'columnPinning'] : ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning']
 }
 
 /**
- * A wide screen that opens with EVERY phone column hidden: that is the phone's hide, left over from a visit saved before
- * the rule above (a person who hides columns by hand does not hide exactly these six). They are shown again.
+ * A grid that opens with EVERY one of those columns hidden: the older phone's hide, remembered before visibility was
+ * kept off a phone (a person who hides columns by hand does not hide exactly these six). They are shown again.
  */
-export function phoneHideLeftover(hidden: readonly string[], narrow: boolean): boolean {
-  return !narrow && PHONE_HIDDEN.every((c) => hidden.includes(c))
+export function phoneHideLeftover(hidden: readonly string[]): boolean {
+  return PHONE_HIDDEN.every((c) => hidden.includes(c))
+}
+
+/** The card list's count line (board O02ShipQueuePhone): "12 orders · Ship by, soonest first" ("match" while filtered). */
+export function cardCountWords(total: number, filtered: boolean, sortLabel: string): string {
+  return `${total} ${total === 1 ? 'order' : 'orders'}${filtered ? ' match' : ''} · ${sortLabel}`
 }

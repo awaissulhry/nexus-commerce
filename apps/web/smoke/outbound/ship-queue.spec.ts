@@ -524,3 +524,140 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await page.keyboard.press('Escape')
   })
 })
+
+/**
+ * Outbound v2 ov2/queue-phone (U2 PR 3; board O02ShipQueuePhone) — the Ship queue at 390×844 by real taps: the DS card
+ * list instead of the grid, scrolling tabs, Select → ticks → Create n shipments, a card's own Create shipment → the
+ * created banner → Buy label. Every write is stubbed (bulk-create, print-label) and so is the created order's read (no
+ * real shipment exists after a stubbed create): the seed is never changed here.
+ */
+test.describe('Ship queue · phone 390 @outbound', () => {
+  // A phone: real taps need a touch screen.
+  test.use({ viewport: PHONE, hasTouch: true })
+  // NEVER a real label purchase: print-label answers here, in every test.
+  test.beforeEach(async ({ page }) => {
+    await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/, (route) => route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ id: 'stub', status: 'LABEL_PRINTED', carrierCode: 'SENDCLOUD', serviceCode: RATE.serviceCode, serviceName: RATE.serviceName,
+        costCents: 620, currencyCode: 'EUR', trackingNumber: 'GLS0001', labelUrl: null }),
+    }))
+  })
+  test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
+
+  const cards = (page: Page) => page.getByRole('list', { name: 'Ship queue' }).getByRole('listitem')
+  const cardOf = (page: Page, ref: string) => cards(page).filter({ hasText: ref })
+  async function openPhone(page: Page, tab: 'ready' | 'waiting' | 'held' | 'snoozed' = 'ready', extra = '') {
+    await page.goto(outbound(`?tab=${tab}${extra}`))
+    await expect(cards(page).first()).toBeVisible()
+  }
+  /** bulk-create answers "all created" and records each call's order ids. */
+  async function stubCreate(page: Page) {
+    const calls: string[][] = []
+    await page.route(/\/api\/fulfillment\/shipments\/bulk-create$/, (route) => {
+      const ids = (route.request().postDataJSON() as { orderIds: string[] }).orderIds
+      calls.push(ids)
+      return route.fulfill({ json: { created: ids.length, errors: [] } })
+    })
+    return calls
+  }
+  const tapHeight = async (page: Page, name: string | RegExp) => (await page.getByRole('button', { name }).first().boundingBox())?.height ?? 0
+
+  test('cards instead of the grid, no sideways scroll, tabs switch by a tap, the order number opens the order', async ({ page }) => {
+    await openPhone(page)
+    await expect(page.getByRole('grid')).toHaveCount(0)
+    await expect(cards(page)).toHaveCount(12)
+    const card = cardOf(page, '402-8812345-1102231')
+    for (const words of ['Amazon IT', 'FBM', 'Prime', 'GALE Touring Jacket', 'Customer', 'Stock', 'Value']) await expect(card).toContainText(words)
+    await expect(card.getByRole('button', { name: 'Create shipment' })).toBeVisible()
+    expect(await tapHeight(page, 'Create shipment')).toBeGreaterThanOrEqual(44)
+    await expect(page.getByText(/^\d+ orders · Ship by, soonest first$/)).toBeVisible()
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(over, 'no sideways scroll at 390').toBeLessThanOrEqual(0)
+
+    const tabs = page.getByRole('tablist', { name: 'Ship queue' })
+    await tabs.getByRole('tab', { name: /^Waiting for stock/ }).tap()
+    await expect(page).toHaveURL(/[?&]tab=waiting/)
+    await expect(cards(page)).toHaveCount(4)
+    await expect(cards(page).first().getByRole('button', { name: /Create a shipment for the whole order|Create anyway/ })).toBeVisible()
+    await tabs.getByRole('tab', { name: /^Ready to ship/ }).tap()
+    await expect(cards(page)).toHaveCount(12)
+
+    await cardOf(page, '13-11902-44871').getByRole('link', { name: '13-11902-44871' }).tap()
+    await expect(page).toHaveURL(/[?&]order=ov2_order_2(&|$)/)
+    const dialog = page.getByRole('dialog').first()
+    await expect(dialog).toContainText('13-11902-44871')
+    await page.keyboard.press('Escape')
+    await expect(page).not.toHaveURL(/[?&]order=/)
+  })
+
+  test('Filters (n) opens the filter sheet; Done closes it', async ({ page }) => {
+    await openPhone(page)
+    await page.getByRole('button', { name: /^Filters/ }).tap()
+    const sheet = page.getByRole('dialog', { name: 'Filters' })
+    await expect(sheet).toBeVisible()
+    await expect(sheet).toContainText('Channel')
+    await expect(sheet).toContainText('Market')
+    await sheet.getByRole('button', { name: 'Done' }).tap()
+    await expect(sheet).toBeHidden()
+  })
+
+  test('Select → tick two cards → Create 2 shipments sends ONE bulk-create with both (old state: the tabs moved first)', async ({ page }) => {
+    const calls = await stubCreate(page)
+    await openPhone(page)
+    const tabs = page.getByRole('tablist', { name: 'Ship queue' })
+    await tabs.getByRole('tab', { name: /^On hold/ }).tap()
+    await expect(cards(page)).toHaveCount(2)
+    await tabs.getByRole('tab', { name: /^Ready to ship/ }).tap()
+    await expect(cards(page)).toHaveCount(12)
+    await page.waitForTimeout(1500)
+
+    await page.getByRole('button', { name: 'Select', exact: true }).tap()
+    await page.getByRole('checkbox', { name: 'Select 13-11902-44871' }).tap()
+    await page.getByRole('checkbox', { name: 'Select 305-2231870-5530912' }).tap()
+    await expect(page.getByText('2 selected')).toBeVisible()
+    const create = page.getByRole('button', { name: 'Create 2 shipments' })
+    await expect(create).toBeVisible()
+    expect(await tapHeight(page, 'Create 2 shipments')).toBeGreaterThanOrEqual(44)
+    await create.tap()
+    await expect.poll(() => calls.length).toBe(1)
+    expect(calls[0]).toHaveLength(2)
+    await expect(page.getByText(/2 shipments created/i).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create 2 shipments' })).toHaveCount(0)
+  })
+
+  test('typed then tapped: search an order, its card\'s Create shipment → "Shipment created" → Buy label · €6.20', async ({ page }) => {
+    const ref = '13-11902-44902'
+    const calls = await stubCreate(page)
+    // The stubbed create made no shipment: the order's read answers with the one it would have made.
+    await page.route(/\/api\/fulfillment\/outbound\/orders\/[^/?]+$/, (route) => (route.request().method() !== 'GET' ? route.fallback() : route.fulfill({
+      json: { shipments: [{ id: 'ship_stub_1', status: 'DRAFT', carrierCode: 'SENDCLOUD', serviceCode: null, serviceName: null, version: 1, labelPrintedAt: null,
+        carrierShipmentId: null, labelUrl: null, createdAt: new Date().toISOString() }] },
+    })))
+    await page.route(/\/api\/fulfillment\/shipments\/ship_stub_1\/rates$/, (route) => route.fulfill({ json: { rates: [RATE], weightKg: 0.4, destinationCountry: 'IT' } }))
+    const buys: Array<string | null> = []
+    await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/, (route) => {
+      buys.push(route.request().headers()['idempotency-key'] ?? null)
+      return route.fallback()
+    })
+
+    await openPhone(page)
+    await page.getByLabel('Search order number, customer, email or SKU').fill(ref)
+    await expect(page).toHaveURL(new RegExp(`[?&]q=${ref}`))
+    await expect(cards(page)).toHaveCount(1)
+    await cardOf(page, ref).getByRole('button', { name: 'Create shipment' }).tap()
+    await expect.poll(() => calls.length).toBe(1)
+    const banner = page.locator('.nds-banner').filter({ hasText: `Shipment created for ${ref}` }).first()
+    await expect(banner).toBeVisible()
+    await expect(banner.getByRole('link', { name: 'Open in Shipments' })).toBeVisible()
+    const buy = banner.getByRole('button', { name: /^Buy label · €6\.20/ })
+    await expect(buy).toBeVisible()
+    expect(await tapHeight(page, /^Buy label · €6\.20/)).toBeGreaterThanOrEqual(44)
+    await page.screenshot({ path: join(SHOTS, 'phone-created-banner-390-light.png') })
+    await buy.tap()
+    await expect(page.getByText('Label bought: GLS Business Parcel 0-2 kg · €6.20').first()).toBeVisible()
+    expect(buys).toHaveLength(1)
+    expect(buys[0]).toBeTruthy()
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(over, 'no sideways scroll at 390').toBeLessThanOrEqual(0)
+  })
+})
