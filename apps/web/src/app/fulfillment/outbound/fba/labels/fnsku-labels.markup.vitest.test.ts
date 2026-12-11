@@ -13,7 +13,8 @@ vi.mock('@/lib/workspaces/Link', () => ({
   default: ({ href, children, ...rest }: { href: string; children?: unknown }) => createElement('a', { href, ...rest }, children as never),
 }))
 
-const { LabelFace, Offers, SkuList, SourceBanner, TemplateCard } = await import('./FnskuLabelsClient')
+const { LabelFace, Offers, SourceBanner, TemplateCard } = await import('./FnskuLabelsClient')
+const { SkuList, PasteSkus, ScanSku, FnskuField } = await import('./SkuList')
 const { previewWords, withSize, withSwitch } = await import('./fnskuLabelsModel')
 
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el)
@@ -159,6 +160,25 @@ describe('the label face', () => {
     expect(out).not.toContain('nds-code128')
     expect(out).toContain('No FNSKU')
     expect(out).not.toContain('>New<')
+  })
+})
+
+describe('the SKU tools (PR 7)', () => {
+  it('each line has its check; the list reorders by grip; the selected line shows its FNSKU field with the hint', () => {
+    const out = html(createElement(SkuList, { lines: [GALE, { ...BARE, fnsku: 'B07XYZ1234', manuallyEdited: true }], sel: BARE.sku, onPick: noop, onQty: noop, checked: new Set([GALE.sku]), onCheck: noop, onOrder: noop, onFnsku: noop }))
+    expect(out).toContain(`aria-label="Select ${GALE.sku}"`)
+    expect(out).toMatch(new RegExp(`checked=""[^>]*aria-label="Select ${GALE.sku}"|aria-label="Select ${GALE.sku}"[^>]*checked=""`))
+    expect(out).toContain('aria-label="SKUs on the labels"')
+    expect(out).toContain('nds-ordered-list-grip')
+    expect(out).toContain(`FNSKU · ${BARE.sku}`)
+    expect(out).toContain('Looks like an ASIN: an FNSKU starts with X.')
+    expect(out).toContain('Typed: no look-up replaces it. Clear it to read it again.')
+  })
+  it('Paste and Scan fields', () => {
+    expect(html(createElement(PasteSkus, { onAdd: noop, said: 'Added 2, skipped 1 already on the list.' }))).toContain('Added 2, skipped 1 already on the list.')
+    expect(html(createElement(PasteSkus, { onAdd: noop, said: null }))).toContain('Paste or type at least one SKU.')
+    expect(html(createElement(ScanSku, { onScan: noop, said: null }))).toContain('Scan a SKU or an FNSKU')
+    void FnskuField
   })
 })
 

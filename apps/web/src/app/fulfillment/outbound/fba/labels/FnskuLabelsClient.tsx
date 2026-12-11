@@ -19,13 +19,13 @@
  * kept in this browser.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Download, FileText, Package, Search } from 'lucide-react'
+import { Download, FileText, MoreHorizontal, Package, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 
 import { Code128, snapModulePx } from '@/design-system/components/LabelPreview'
-import { Banner, Card, Disclosure, EmptyState, Field, Thumbnail, useActionConfirm } from '@/design-system/components'
+import { Banner, Card, Disclosure, EmptyState, Field, Menu, Thumbnail, useActionConfirm } from '@/design-system/components'
 import { GridDensityProvider, GridKeyHint } from '@/design-system/grid'
-import { Button, Input, NumberStepper, Select, Tag } from '@/design-system/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Select, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand, useCommandKey } from '@/lib/command-key'
@@ -36,14 +36,16 @@ import { FBA_ROUTES, readOnePlanAnswer } from '@/app/products/[id]/edit/_studio/
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import {
-  KEY_HINTS, LIST_KEY, MANAGE_COPY, SECTION_COPY, copyName, deleteQuestion, manageHeld, type ManageVerb, barsReadout, fillSheets, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, addVariant, answerFor, claim, defaultTemplate,
-  failLookup, filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, markLoading, marketOf, mergeLookup, needsLookup, newHits,
-  outputDone, outputFailed, outputFileName, outputHold, outputKey, outputPlan, outputRequest, printableLabels, saveStep, parseLabelsParams, planSource, previewWords, qtyOf, readCatalogue,
+  KEY_HINTS, LIST_KEY, MANAGE_COPY, SKU_TOOLS_COPY, addPasted, outputDoubts, pastedSkus, pastedWords, refetchable, removeLines, reorderLines, scanned, setFnsku, SECTION_COPY, copyName, deleteQuestion, manageHeld, type ManageVerb, barsReadout, fillSheets, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, addVariant, answerFor, claim, defaultTemplate,
+  failLookup, filterLines, keepSelection, linesFromPlan, linesFromShipment, markLoading, marketOf, mergeLookup, needsLookup, newHits,
+  outputDone, outputFailed, outputFileName, outputHold, outputKey, outputPlan, outputRequest, printableLabels, saveStep, parseLabelsParams, planSource, previewWords, readCatalogue,
   readStoredList, readTemplates, refusal, removeLine, saveName, setQty, shipmentSource, skusTag, stepSelection, stillOwn,
   storedList, templateConfig, templateFailed, templateSaved, totalLabels,
   type BarsReadout, type CatalogueAnswer, type LabelLine, type LookupHit, type Notice, type OutputKind, type PreviewWords, type SavedTemplate,
   type SourceWords, type TemplateLook, type TemplatesRead, type VariantHit,
 } from './fnskuLabelsModel'
+import { PasteSkus, ScanSku, SkuList } from './SkuList'
+import { buildLabelsSvg } from './svgExport'
 import { TemplateSections, sizeChange, type LookUpdate } from './TemplateSections'
 import s from './fnskuLabels.module.css'
 
@@ -286,7 +288,7 @@ export default function FnskuLabelsClient() {
       const send = async (key: string, path: string, method: string, body?: unknown) => {
         let sent: Awaited<ReturnType<typeof sendCommand>>
         try {
-          sent = await sendCommand(commandKeyFor(key), `${getBackendUrl()}${path}`, { method, cache: 'no-store', headers: JSON_HEADERS, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+          sent = await sendCommand(commandKeyFor(key), `${getBackendUrl()}${path}`, { method, cache: 'no-store', ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }) })
         } catch { unknown = true; throw new Error(refusal(null, '')) }
         if (sent.conflict) { unknown = sent.conflict === 'running'; throw new Error(commandConflictMessage(sent.conflict, 'template change')) }
         if (!sent.response.ok) throw new Error(refusal(sent.response.status, sent.body ? JSON.stringify(sent.body) : ''))
@@ -329,13 +331,20 @@ export default function FnskuLabelsClient() {
   const lookRef = useRef(look)
   lookRef.current = look
   const fileTag = params.plan ? `plan-${params.plan}` : params.shipmentId ? `shipment-${params.shipmentId}` : null
+  const doubtConfirm = useActionConfirm()
   const output = useCallback(async (kind: OutputKind) => {
     if (busyRef.current) return
     const chosen = lookRef.current
     const plan = outputPlan(linesRef.current, chosen)
     if (!plan.ok) { setNotice(outputFailed(kind, plan.reason)); return }
-    // A4 sheets and Print open in a new tab: it is opened now, inside the press, so no pop-up blocker stops it.
-    const tab = kind === 'a4' || kind === 'print' ? window.open('', '_blank') : null
+    // A malformed FNSKU or a missing title asks first (plan §2); the answer comes before any tab opens.
+    const doubts = outputDoubts(linesRef.current, chosen)
+    if (doubts.length > 0) {
+      if (!(await doubtConfirm.ask({ level: 'confirm', title: 'Print these labels anyway?', confirmLabel: 'Print anyway', consequences: doubts }))) return
+    }
+    // A4 sheets, Print and the preview open in a new tab: it is opened now, inside the press (or right after the
+    // question, still the person's own click), so no pop-up blocker stops it.
+    const tab = kind === 'a4' || kind === 'print' || kind === 'preview' ? window.open('', '_blank') : null
     if (tab) tab.opener = null
     busyRef.current = true
     setBusy(kind)
@@ -365,7 +374,7 @@ export default function FnskuLabelsClient() {
       busyRef.current = false
       setBusy(null)
     }
-  }, [fileTag])
+  }, [fileTag, doubtConfirm])
 
   /** Detach: the list stays, kept in this browser as a list of its own; the address forgets the plan or shipment. */
   const [keepable, setKeepable] = useState(true)
@@ -433,7 +442,71 @@ export default function FnskuLabelsClient() {
     setSel((prev) => keepSelection(next, prev))
   }, [change])
 
+  // ── The SKU tools (plan PR 7): Add by Search / Paste / Scan; checks for the bulk tools; print order; typed FNSKUs ──
+  const [addMode, setAddMode] = useState<'search' | 'paste' | 'scan'>('search')
+  const [pasteSaid, setPasteSaid] = useState<string | null>(null)
+  const [scanSaid, setScanSaid] = useState<string | null>(null)
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const listConfirm = useActionConfirm()
+  const paste = useCallback((text: string) => {
+    const { next, added, skipped } = addPasted(linesRef.current, pastedSkus(text))
+    change(next)
+    setPasteSaid(pastedWords(added.length, skipped))
+    if (added[0]) setSel(added[0])
+    void lookup(added, market)
+  }, [change, lookup, market])
+  const scan = useCallback((code: string) => {
+    const got = scanned(linesRef.current, code)
+    if (!got) return
+    change(got.next)
+    setSel(got.sku)
+    setScanSaid(got.words)
+    if (got.read) void lookup([got.read], market)
+  }, [change, lookup, market])
+  const check = useCallback((sku: string, on: boolean) => {
+    setChecked((prev) => { const n = new Set(prev); if (on) n.add(sku); else n.delete(sku); return n })
+  }, [])
+  const order = useCallback((skus: string[]) => change(reorderLines(linesRef.current, skus)), [change])
+  const typeFnsku = useCallback((sku: string, value: string) => {
+    const next = setFnsku(linesRef.current, sku, value)
+    change(next)
+    if (!value.trim()) void lookup([sku], market)
+  }, [change, lookup, market])
+  const deleteChecked = useCallback(async () => {
+    const gone = new Set([...checked].filter((k) => linesRef.current.some((l) => l.sku === k)))
+    if (gone.size === 0) return
+    if (!(await listConfirm.ask({ level: 'confirm', title: `Delete ${gone.size === 1 ? '1 SKU' : `${gone.size} SKUs`} from the list?`, confirmLabel: 'Delete from the list', consequences: ['Only this list changes: nothing at Amazon, no plan and no shipment.'] }))) return
+    const next = removeLines(linesRef.current, gone)
+    change(next)
+    setChecked(new Set())
+    setSel((prev) => keepSelection(next, prev && gone.has(prev) ? null : prev))
+  }, [checked, change, listConfirm])
+  const clearAll = useCallback(async () => {
+    if (linesRef.current.length === 0) return
+    if (!(await listConfirm.ask({ level: 'confirm', title: 'Clear the whole list?', confirmLabel: 'Clear all', consequences: [`${linesRef.current.length === 1 ? 'The SKU' : `All ${linesRef.current.length} SKUs`} leave this list. Nothing at Amazon, no plan and no shipment changes.`] }))) return
+    change([])
+    setChecked(new Set())
+    setSel(null)
+  }, [change, listConfirm])
+  const refetch = useCallback(() => { void lookup(refetchable(linesRef.current), market) }, [lookup, market])
+  const downloadSvg = useCallback(() => {
+    const chosen = lookRef.current
+    const ready = linesRef.current.filter((l) => l.quantity > 0 && l.fnsku && !l.loading)
+    if (ready.length === 0) { setNotice(outputFailed('pdf', outputHold(linesRef.current, chosen) ?? 'No labels to print.')); return }
+    const svg = buildLabelsSvg(ready.map((l) => previewWords(l, chosen, market)))
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = outputFileName('pdf', fileTag, new Date().toISOString().slice(0, 10)).replace(/-label\.pdf$/, '.svg')
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1_000)
+    setNotice({ tone: 'success', title: `SVG file: ${ready.length === 1 ? '1 label' : `${ready.length} labels`}`, description: 'One label per SKU, in millimetres, for a designer or a print shop. Print from the PDF: an SVG app may set the text in another font.' })
+  }, [market, fileTag])
+  const allChecked = lines.length > 0 && lines.every((l) => checked.has(l.sku))
+  const someChecked = lines.some((l) => checked.has(l.sku))
+
   // ── Keys (the ONE info icon in the SKUs card lists them) ──
+  const footRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const keys = useRef({ shown, sel, remove, output })
   keys.current = { shown, sel, remove, output }
@@ -450,8 +523,13 @@ export default function FnskuLabelsClient() {
         return
       }
       if (typingIn(event.target)) return
-      if (event.key === '/') { event.preventDefault(); searchRef.current?.focus() }
-      else if (event.key === 'j' || event.key === 'k') { event.preventDefault(); setSel(stepSelection(k.shown, k.sel, event.key === 'j' ? 1 : -1)) }
+      if (event.key === '/') { event.preventDefault(); setAddMode('search'); setTimeout(() => searchRef.current?.focus(), 0) }
+      else if (event.key === 'j' || event.key === 'k' || event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        // ↑ ↓ walk the list like j / k, except on a control that uses them (a grip, a stepper, a radio group).
+        if (event.key.startsWith('Arrow') && (event.target as HTMLElement | null)?.closest?.('button, [role="radiogroup"], [role="menu"], select')) return
+        event.preventDefault(); setSel(stepSelection(k.shown, k.sel, event.key === 'j' || event.key === 'ArrowDown' ? 1 : -1))
+      }
+      else if (event.key === '?') { event.preventDefault(); footRef.current?.querySelector<HTMLElement>('button, [tabindex]')?.focus() }
       else if (event.key === 'Delete' && k.sel) { event.preventDefault(); k.remove(k.sel) }
     }
     document.addEventListener('keydown', onKey)
@@ -464,6 +542,16 @@ export default function FnskuLabelsClient() {
       <Button size="sm" className={s.touch} heldReason={outputsHeld} onClick={() => void output('a4')}><FileText size={13} aria-hidden /> {PAGE_COPY.a4}</Button>
       <Button size="sm" className={s.touch} heldReason={outputsHeld} onClick={() => void output('zpl')}><Download size={13} aria-hidden /> {PAGE_COPY.zpl}</Button>
       <Button size="sm" variant="primary" className={s.touch} heldReason={outputsHeld} onClick={() => void output('pdf')}><Download size={13} aria-hidden /> {PAGE_COPY.pdf(printing)}</Button>
+      <Menu
+        label={<><MoreHorizontal size={13} aria-hidden /> {SKU_TOOLS_COPY.more}</>}
+        align="right"
+        triggerProps={{ 'aria-label': SKU_TOOLS_COPY.moreLabel }}
+        items={[
+          { id: 'print', label: SKU_TOOLS_COPY.print, disabled: !!outputsHeld, description: outputsHeld ?? SKU_TOOLS_COPY.printHint, onSelect: () => void output('print') },
+          { id: 'svg', label: SKU_TOOLS_COPY.svg, disabled: !!outputsHeld, description: outputsHeld, onSelect: downloadSvg },
+          { id: 'preview', label: SKU_TOOLS_COPY.preview, disabled: !!outputsHeld, description: outputsHeld, onSelect: () => void output('preview') },
+        ]}
+      />
     </>
   )
 
@@ -480,10 +568,23 @@ export default function FnskuLabelsClient() {
       <div className={s.page}>
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
         {deleteConfirm.element}
+        {doubtConfirm.element}
+        {listConfirm.element}
         <SourceBanner source={source} onRetry={() => void readSource()} onDetach={detach} detachHeld={keepable ? undefined : PAGE_COPY.cannotDetach} />
         <div className={s.columns}>
           <Card header={PAGE_COPY.skus} headerAction={<Tag tone="neutral">{skusTag(lines)}</Tag>}>
-            <Input
+            <div className={s.addMode}>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={SKU_TOOLS_COPY.addMode}
+                options={[{ value: 'search', label: SKU_TOOLS_COPY.search }, { value: 'paste', label: SKU_TOOLS_COPY.paste }, { value: 'scan', label: SKU_TOOLS_COPY.scan }]}
+                value={addMode}
+                onChange={(v) => setAddMode(v === 'paste' ? 'paste' : v === 'scan' ? 'scan' : 'search')}
+              />
+            </div>
+            {addMode === 'paste' && <PasteSkus onAdd={paste} said={pasteSaid} />}
+            {addMode === 'scan' && <ScanSku onScan={scan} said={scanSaid} />}
+            {addMode === 'search' && <Input
               ref={searchRef}
               type="search"
               size="sm"
@@ -494,17 +595,34 @@ export default function FnskuLabelsClient() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && offers?.[0]) { e.preventDefault(); add(offers[0]) } }}
-            />
+            />}
             {source.kind === 'loading' ? <p className={s.muted}>{PAGE_COPY.readingSource}</p> : lines.length === 0 ? (
               <EmptyState icon={<Package size={20} aria-hidden />} title={PAGE_COPY.empty.title} description={PAGE_COPY.empty.description} />
             ) : (
-              <SkuList lines={shown} sel={sel} onPick={setSel} onQty={quantity} />
+              <SkuList lines={shown} sel={sel} onPick={setSel} onQty={quantity} checked={checked} onCheck={check} onOrder={order} onFnsku={typeFnsku} />
+            )}
+            {lines.length > 0 && (
+              <div className={s.bulk}>
+                <Checkbox
+                  label={SKU_TOOLS_COPY.selectAll}
+                  checked={allChecked}
+                  ref={(el) => { if (el) el.indeterminate = someChecked && !allChecked }}
+                  onChange={(e) => setChecked(e.target.checked ? new Set(lines.map((l) => l.sku)) : new Set())}
+                />
+                <Button size="sm" variant="danger-outline" heldReason={someChecked ? undefined : SKU_TOOLS_COPY.noneSelected} onClick={() => void deleteChecked()}>
+                  <Trash2 size={13} aria-hidden /> {SKU_TOOLS_COPY.deleteSelected([...checked].filter((k) => lines.some((l) => l.sku === k)).length)}
+                </Button>
+                <Button size="sm" heldReason={refetchable(lines).length > 0 ? undefined : SKU_TOOLS_COPY.refetchHeld} onClick={refetch}>
+                  <RefreshCw size={13} aria-hidden /> {SKU_TOOLS_COPY.refetch}
+                </Button>
+                <Button size="sm" variant="quiet" onClick={() => void clearAll()}>{SKU_TOOLS_COPY.clear}</Button>
+              </div>
             )}
             {lines.length > 0 && shown.length === 0 && <p className={s.muted}>{PAGE_COPY.noMatch}</p>}
             {(searching || answered) && (
               <Offers hits={offers} failed={answered && 'failed' in answered ? answered.failed : null} searching={searching} onAdd={add} />
             )}
-            <div className={s.foot}><GridKeyHint placement="pager" hints={KEY_HINTS} /></div>
+            <div className={s.foot} ref={footRef}><GridKeyHint placement="pager" hints={KEY_HINTS} /></div>
           </Card>
           <Card className={s.previewCard} header={preview?.heading ?? 'Preview'} headerAction={preview ? <span className={s.muted}>{preview.meta}</span> : undefined}>
             {preview ? <LabelFace words={preview} /> : (
@@ -633,47 +751,6 @@ export function TemplateCard({ templates, active, look, market, name, held, read
         )}
       </div>
     </Card>
-  )
-}
-
-export function SkuList({ lines, sel, onPick, onQty }: {
-  lines: readonly LabelLine[]
-  sel: string | null
-  onPick: (sku: string) => void
-  onQty: (sku: string, n: number) => void
-}) {
-  return (
-    <GridDensityProvider value="compact">
-      <ul className={s.list} aria-label={PAGE_COPY.listLabel}>
-        {lines.map((l) => {
-          const w = lineWords(l)
-          return (
-            <li key={l.sku} className={s.line} data-selected={l.sku === sel ? 'true' : undefined}>
-              <Thumbnail src={l.imageUrl} alt={w.title} hoverPreview={false} />
-              <Button variant="quiet" size="sm" wrap className={s.pick} aria-pressed={l.sku === sel} onClick={() => onPick(l.sku)}>
-                <span className={s.pickText}>
-                  <span className={s.title}>{w.title}</span>
-                  <span className={`${s.muted} ${s.sub}`}>
-                    <span className="nds-cell-sku">{w.sku}</span> · <span className={w.missing ? s.warn : 'nds-cell-sku'}>{w.fnsku}</span>
-                  </span>
-                </span>
-              </Button>
-              {w.tag && <Tag tone="neutral">{w.tag}</Tag>}
-              <NumberStepper
-                size="sm"
-                className={s.qty}
-                value={w.qty}
-                min={0}
-                onChange={(n) => onQty(l.sku, qtyOf(n))}
-                aria-label={PAGE_COPY.qty(l.sku)}
-                decrementLabel={PAGE_COPY.fewer(l.sku)}
-                incrementLabel={PAGE_COPY.more(l.sku)}
-              />
-            </li>
-          )
-        })}
-      </ul>
-    </GridDensityProvider>
   )
 }
 

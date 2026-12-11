@@ -1021,7 +1021,7 @@ export function outputKey(e: { key: string; shiftKey: boolean; metaKey: boolean;
 /** Most labels in one file (the old designer's cap: a bigger PDF crashes a browser). */
 export const MAX_LABELS_PER_FILE = 5000
 
-export type OutputKind = 'pdf' | 'a4' | 'zpl' | 'print'
+export type OutputKind = 'pdf' | 'a4' | 'zpl' | 'print' | 'preview'
 
 /** Amazon FNSKUs: X and 9 letters or digits. */
 const FNSKU_RE = /^X[A-Z0-9]{9}$/
@@ -1124,11 +1124,12 @@ export function outputDone(kind: OutputKind, total: number, look: TemplateLook |
     return { tone: 'success', title: `A4 sheets ready: ${plural(sheets, 'sheet')}`, description: `${plural(total, 'label')}, ${each} to a sheet, for a regular printer. ${where}${extra}` }
   }
   if (kind === 'zpl') return { tone: 'success', title: 'ZPL file ready', description: `${plural(total, 'label')} in Zebra ZPL II at ${dpiOf(look?.dpi)} dpi. ${where}${extra}` }
-  if (kind === 'print') return { tone: 'success', title: `Ready to print: ${plural(total, 'label')}`, description: `One label per page at ${size}. ${opened ? 'It opens in a new tab: print it from there.' : 'It is in your downloads: print it from there.'}${extra}` }
+  if (kind === 'preview') return { tone: 'success', title: `PDF preview: ${plural(total, 'label')}`, description: `One label per page at ${size}. ${opened ? 'It opens in a new tab: nothing is downloaded.' : 'It is in your downloads.'}${extra}` }
+  if (kind === 'print') return { tone: 'success', title: `Ready to print: ${plural(total, 'label')}`, description: `One label per page at ${size}. ${opened ? 'It opens in a new tab: print it from there at 100 % (Actual size), never “Fit to page”.' : 'It is in your downloads: print it at 100 % (Actual size), never “Fit to page”.'}${extra}` }
   return { tone: 'success', title: `PDF ready: ${plural(total, 'label')}`, description: `One label per page at ${size}, for a thermal printer. ${where}${extra}` }
 }
 
-const OUTPUT_NAME: Record<OutputKind, string> = { pdf: 'The PDF', a4: 'The A4 sheets', zpl: 'The ZPL file', print: 'The labels to print' }
+const OUTPUT_NAME: Record<OutputKind, string> = { pdf: 'The PDF', a4: 'The A4 sheets', zpl: 'The ZPL file', print: 'The labels to print', preview: 'The PDF preview' }
 export const outputFailed = (kind: OutputKind, reason: string): Notice =>
   ({ tone: 'danger', title: `${OUTPUT_NAME[kind]} could not be made`, description: `${reason} Nothing was printed.` })
 
@@ -1141,6 +1142,111 @@ export const templateSaved = (name: string, updated: boolean): Notice => ({
 export const templateFailed = (reason: string, unknown = false): Notice => (unknown
   ? { tone: 'danger', title: 'The template may or may not be saved', description: `${reason} Look in Saved template before you save again: the list is read again now.` }
   : { tone: 'danger', title: 'The template could not be saved', description: `${reason} Nothing was changed.` })
+
+/* ── The SKU tools (plan §2 SKUs card, PR 7) ───────────────────────────────────────────────────── */
+
+const ASIN_RE = /^B0[A-Z0-9]{8}$/
+/** The old designer's format hint for a typed FNSKU, or null when it looks right (or is empty). */
+export function fnskuHint(value: string): string | null {
+  const v = value.trim().toUpperCase()
+  if (!v || FNSKU_RE.test(v)) return null
+  if (ASIN_RE.test(v)) return 'Looks like an ASIN: an FNSKU starts with X.'
+  if (v.length !== 10) return `An FNSKU has 10 letters and digits; this has ${v.length}.`
+  if (!v.startsWith('X')) return 'An FNSKU starts with X.'
+  return 'Only the letters A–Z and the digits 0–9.'
+}
+
+/** An FNSKU typed by a person: it locks the line (no look-up replaces it); cleared, it unlocks and is read again. */
+export function setFnsku(lines: readonly LabelLine[], sku: string, typed: string): LabelLine[] {
+  const v = typed.trim().toUpperCase()
+  return lines.map((l) => (l.sku !== sku ? l : v ? { ...l, fnsku: v, manuallyEdited: true, error: undefined } : { ...l, fnsku: '', manuallyEdited: false, error: undefined }))
+}
+
+/** The SKUs in pasted text: one per line or comma, trimmed, each once. */
+export const pastedSkus = (text: string): string[] => [...new Set(text.split(/[\n,;\t]+/).map((t) => t.trim()).filter(Boolean))]
+
+/** Pasted SKUs added at 1 label each (the look-up fills them in); one already on the list is skipped. */
+export function addPasted(lines: readonly LabelLine[], skus: readonly string[]): { next: LabelLine[]; added: string[]; skipped: number } {
+  const have = new Set(lines.map((l) => l.sku))
+  const added = skus.filter((k) => !have.has(k))
+  return { next: [...lines, ...added.map((k) => bare(k, 1))], added, skipped: skus.length - added.length }
+}
+export const pastedWords = (added: number, skipped: number): string =>
+  `Added ${added}${skipped > 0 ? `, skipped ${skipped} already on the list` : ''}.`
+
+/**
+ * A scan: an FNSKU (X and 9) adds a label for it, or one more if a line has it; any other code is a SKU, added (and
+ * read) or one more. Returns the list, the SKU to select, the SKU to read (or null) and what the field says.
+ */
+export function scanned(lines: readonly LabelLine[], raw: string): { next: LabelLine[]; sku: string; read: string | null; words: string } | null {
+  const v = raw.trim()
+  if (!v) return null
+  const up = v.toUpperCase()
+  if (FNSKU_RE.test(up)) {
+    const had = lines.find((l) => l.fnsku === up)
+    if (had) return { next: lines.map((l) => (l === had ? { ...l, quantity: clampQty(l.quantity + 1) } : l)), sku: had.sku, read: null, words: `${up}: one more label.` }
+    return { next: [...lines, { ...bare(up, 1), fnsku: up, manuallyEdited: true }], sku: up, read: null, words: `${up}: added as a label of its own.` }
+  }
+  const had = lines.find((l) => l.sku === v)
+  if (had) return { next: lines.map((l) => (l === had ? { ...l, quantity: clampQty(l.quantity + 1) } : l)), sku: v, read: null, words: `${v}: one more label.` }
+  return { next: [...lines, bare(v, 1)], sku: v, read: v, words: `${v}: added; reading its FNSKU.` }
+}
+
+/** The list in a new order: `order` is the shown SKUs (a search may hide some); the hidden ones keep their places. */
+export function reorderLines(lines: readonly LabelLine[], order: readonly string[]): LabelLine[] {
+  const moved = new Set(order)
+  const queue = order.map((k) => lines.find((l) => l.sku === k)).filter((l): l is LabelLine => !!l)
+  return lines.map((l) => (moved.has(l.sku) ? queue.shift() ?? l : l))
+}
+
+export const removeLines = (lines: readonly LabelLine[], skus: ReadonlySet<string>): LabelLine[] => lines.filter((l) => !skus.has(l.sku))
+
+/** The SKUs a re-read asks for: every line not typed by a person. */
+export const refetchable = (lines: readonly LabelLine[]): string[] => lines.filter((l) => !l.manuallyEdited).map((l) => l.sku)
+
+/**
+ * What the outputs ask before they print (plan §2: "a malformed FNSKU or a missing title asks first"): one sentence per
+ * kind of doubt, or none. Only lines that print count.
+ */
+export function outputDoubts(lines: readonly LabelLine[], look: TemplateLook | null): string[] {
+  const ready = lines.filter((l) => l.quantity > 0 && l.fnsku && !l.loading)
+  const odd = ready.filter((l) => !FNSKU_RE.test(l.fnsku)).map((l) => l.sku)
+  const titleOn = (look?.showListingTitle ?? true) !== false
+  const untitled = titleOn ? ready.filter((l) => !(l.listingTitle ?? '').trim() && !(l.productName ?? '').trim()).map((l) => l.sku) : []
+  const out: string[] = []
+  if (odd.length) out.push(`${plural(odd.length, 'FNSKU')} ${odd.length === 1 ? 'does' : 'do'} not look like Amazon's (X and 9 letters or digits): ${skuList(odd)}. A wrong barcode sends the units to the wrong listing.`)
+  if (untitled.length) out.push(`${plural(untitled.length, 'label')} ${untitled.length === 1 ? 'has' : 'have'} no title: ${skuList(untitled)}. Amazon asks for one.`)
+  return out
+}
+
+export const SKU_TOOLS_COPY = {
+  addMode: 'Add SKUs by',
+  search: 'Search',
+  paste: 'Paste',
+  scan: 'Scan',
+  pasteLabel: 'SKUs, one per line or comma',
+  pasteAdd: 'Add SKUs',
+  pasteEmpty: 'Paste or type at least one SKU.',
+  scanLabel: 'Scan a SKU or an FNSKU',
+  scanHint: 'A scanner types the code and Enter. An FNSKU adds a label of its own; a SKU is read from Amazon.',
+  fnsku: 'FNSKU',
+  fnskuLocked: 'Typed: no look-up replaces it. Clear it to read it again.',
+  locked: 'Typed',
+  selectAll: 'Select all',
+  select: (sku: string) => `Select ${sku}`,
+  deleteSelected: (n: number) => `Delete ${n} selected`,
+  noneSelected: 'Select SKUs first.',
+  refetch: 'Read FNSKUs again',
+  refetchHeld: 'No SKU to read: every FNSKU on the list was typed.',
+  clear: 'Clear all',
+  clearHeld: 'The list is empty.',
+  more: 'More',
+  moreLabel: 'More outputs',
+  print: 'Print',
+  printHint: 'Print at 100 % (Actual size), never “Fit to page”.',
+  svg: 'SVG file',
+  preview: 'Preview PDF',
+} as const
 
 /* ── Manage templates (plan PR 6) ─────────────────────────────────────────────────────────────── */
 
@@ -1281,10 +1387,11 @@ export const PAGE_COPY = {
 export interface KeyHintLine { keyLabel: string; label: string }
 export const KEY_HINTS: readonly KeyHintLine[] = [
   { keyLabel: '/', label: 'Search' },
-  { keyLabel: 'j', label: 'Next SKU' },
-  { keyLabel: 'k', label: 'Previous SKU' },
+  { keyLabel: 'j / ↓', label: 'Next SKU' },
+  { keyLabel: 'k / ↑', label: 'Previous SKU' },
   { keyLabel: 'Delete', label: 'Remove the SKU' },
   { keyLabel: '⌘D', label: 'Download PDF' },
   { keyLabel: '⌘⇧D', label: 'A4 sheets' },
   { keyLabel: '⌘P', label: 'Print' },
+  { keyLabel: '?', label: 'These keys' },
 ]

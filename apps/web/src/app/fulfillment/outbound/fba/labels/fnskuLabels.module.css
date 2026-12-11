@@ -49,7 +49,36 @@
   border-bottom: 1px solid var(--nds-border-subtle);
 }
 
-.line:last-child { border-bottom: 0; }
+.list li:last-child .line { border-bottom: 0; }
+
+/* The SKUs card's tools (plan PR 7): the Add mode above the field, the bulk row under the list, the FNSKU field. */
+.addMode { margin-bottom: var(--nds-space-8); }
+
+.addTool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin-bottom: var(--nds-space-8);
+}
+
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-10);
+  align-items: center;
+}
+
+.bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+  margin-top: var(--nds-space-10);
+}
+
+.fnskuEdit { margin-top: var(--nds-space-10); }
+
+.list .line { flex: 1; min-width: 0; }
 
 .pick {
   flex: 1 1 auto;
@@ -330,7 +359,7 @@
    least 44 px (R9): the − / + squares, the page's buttons and the header's outputs (.touch). */
 @media (max-width: 600px) {
   .line { flex-wrap: wrap; }
-  .pick { flex-basis: calc(100% - 44px); }
+  .pick { flex-basis: calc(100% - 84px); }
   .qty { margin-left: auto; }
   .list .line .qty { min-height: 44px; }
   .list .line .qty > button:not(.nds-btn):not(.nds-tbtn) { min-width: 44px; min-height: 44px; }

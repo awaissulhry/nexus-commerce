@@ -319,7 +319,7 @@ describe('the page\'s words', () => {
     expect(PAGE_COPY.pdf(7)).toBe('Download PDF · 7 labels')
     expect(PAGE_COPY.noPermission).toBe('You need the FNSKU labels permission to print FNSKU labels.')
     expect(KEY_HINTS.map((k) => `${k.keyLabel} ${k.label}`)).toEqual([
-      '/ Search', 'j Next SKU', 'k Previous SKU', 'Delete Remove the SKU', '⌘D Download PDF', '⌘⇧D A4 sheets', '⌘P Print',
+      '/ Search', 'j / ↓ Next SKU', 'k / ↑ Previous SKU', 'Delete Remove the SKU', '⌘D Download PDF', '⌘⇧D A4 sheets', '⌘P Print', '? These keys',
     ])
   })
 })
@@ -658,5 +658,75 @@ describe('manage templates (plan PR 6)', () => {
     expect(q.title).toBe('Delete “Moto 50”?')
     expect(q.consequences[0]).toMatch(/default/)
     expect(MANAGE_COPY.keep).toBe('Keep template')
+  })
+})
+
+describe('the SKU tools (plan PR 7)', () => {
+  const L = (sku: string, over: Record<string, unknown> = {}) => ({ ...GALE, sku, fnsku: 'X00AAAAAAA', quantity: 1, ...over })
+  it('the old FNSKU format hints', async () => {
+    const { fnskuHint } = await import('./fnskuLabelsModel')
+    expect([fnskuHint(''), fnskuHint('X0029S704D'), fnskuHint('x001hhjsxj')]).toEqual([null, null, null])
+    expect(fnskuHint('B07XYZ1234')).toBe('Looks like an ASIN: an FNSKU starts with X.')
+    expect(fnskuHint('X00123')).toBe('An FNSKU has 10 letters and digits; this has 6.')
+    expect(fnskuHint('Y001234567')).toBe('An FNSKU starts with X.')
+    expect(fnskuHint('X00123-567')).toBe('Only the letters A–Z and the digits 0–9.')
+  })
+  it('a typed FNSKU locks the line; cleared it unlocks', async () => {
+    const { setFnsku, refetchable } = await import('./fnskuLabelsModel')
+    const typed = setFnsku([L('A', { fnsku: '' })], 'A', ' x00bbbbbbb ')
+    expect(typed[0]).toMatchObject({ fnsku: 'X00BBBBBBB', manuallyEdited: true })
+    expect(refetchable(typed)).toEqual([])
+    const cleared = setFnsku(typed, 'A', '')
+    expect(cleared[0]).toMatchObject({ fnsku: '', manuallyEdited: false })
+    expect(refetchable(cleared)).toEqual(['A'])
+  })
+  it('paste: one per line or comma, each once; one on the list is skipped', async () => {
+    const { pastedSkus, addPasted, pastedWords } = await import('./fnskuLabelsModel')
+    expect(pastedSkus('A, B\nC\n\nA\tD')).toEqual(['A', 'B', 'C', 'D'])
+    const r = addPasted([L('B')], ['A', 'B', 'C'])
+    expect(r.added).toEqual(['A', 'C'])
+    expect(r.next.map((l) => [l.sku, l.quantity])).toEqual([['B', 1], ['A', 1], ['C', 1]])
+    expect(pastedWords(2, 1)).toBe('Added 2, skipped 1 already on the list.')
+    expect(pastedWords(3, 0)).toBe('Added 3.')
+  })
+  it('scan: an FNSKU adds a label of its own or one more; a SKU is added and read, or one more', async () => {
+    const { scanned } = await import('./fnskuLabelsModel')
+    expect(scanned([], '  ')).toBeNull()
+    const a = scanned([L('A')], 'x00aaaaaaa')!
+    expect([a.next[0].quantity, a.read, a.sku]).toEqual([2, null, 'A'])
+    const b = scanned([], 'X00CCCCCCC')!
+    expect(b.next[0]).toMatchObject({ sku: 'X00CCCCCCC', fnsku: 'X00CCCCCCC', manuallyEdited: true })
+    const c = scanned([], 'GALE-JKT-BLK-M')!
+    expect([c.read, c.next[0].fnsku]).toEqual(['GALE-JKT-BLK-M', ''])
+  })
+  it('the print order: the shown SKUs reorder, the hidden keep their places', async () => {
+    const { reorderLines, removeLines } = await import('./fnskuLabelsModel')
+    const lines = ['A', 'B', 'C', 'D'].map((k) => L(k))
+    expect(reorderLines(lines, ['D', 'A', 'B', 'C']).map((l) => l.sku)).toEqual(['D', 'A', 'B', 'C'])
+    // B hidden by a search: A, C, D shown and moved to C, D, A
+    expect(reorderLines(lines, ['C', 'D', 'A']).map((l) => l.sku)).toEqual(['C', 'B', 'D', 'A'])
+    expect(removeLines(lines, new Set(['B', 'D'])).map((l) => l.sku)).toEqual(['A', 'C'])
+  })
+  it('the outputs ask first about an FNSKU that is not Amazon\'s or a label without a title', async () => {
+    const { outputDoubts } = await import('./fnskuLabelsModel')
+    expect(outputDoubts([L('A')], null)).toEqual([])
+    const d = outputDoubts([L('A', { fnsku: 'B07XYZ1234' }), L('B', { listingTitle: null, productName: null })], null)
+    expect(d[0]).toMatch(/1 FNSKU does not look like Amazon's.*A\./)
+    expect(d[1]).toMatch(/1 label has no title: B\./)
+    // the title switched off: no title is fine
+    expect(outputDoubts([L('B', { listingTitle: null, productName: null })], { showListingTitle: false })).toEqual([])
+  })
+  it('the SVG file: one vector label per SKU, the bars on the dot grid, in mm', async () => {
+    const { buildLabelsSvg } = await import('./svgExport')
+    const { previewWords } = await import('./fnskuLabelsModel')
+    const svg = buildLabelsSvg([previewWords(L('A'), withSize({}, '50x25'), 'DE'), previewWords(L('B'), withSize({}, '50x25'), 'DE')])
+    expect(svg).toMatch(/^<\?xml/)
+    expect(svg).toContain('width="50mm" height="55mm" viewBox="0 0 50 55"')
+    expect(svg).not.toContain('foreignObject')
+    expect(svg).toContain('X00AAAAAAA')
+    // 50 × 25 stacked at 203 dpi: 2 dots a module, every bar a whole number of dots (0.125 mm each)
+    const widths = [...svg.matchAll(/<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="[\d.]+"\/>/g)].map((m) => Number(m[1]))
+    expect(widths.length).toBeGreaterThan(20)
+    for (const w of widths) expect(Math.abs(w / (25.4 / 203) - Math.round(w / (25.4 / 203)))).toBeLessThan(1e-3)
   })
 })
