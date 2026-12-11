@@ -1,32 +1,39 @@
-/** Outbound v2 cross links (P1 §2f): every target is a page on disk, with the board's words. */
+/**
+ * Outbound v2 cross-page links (P1 §2f, R5 §2, board O99Links): every target of the ONE map is a page on disk, every O99
+ * row has a live address, and no Outbound file writes a cross-page address, a `#` link or a canvas URL by hand.
+ */
 import { describe, expect, it } from 'vitest'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { CROSS_LINKS, crossLinkHref, type CrossLinkId } from './outboundLinks'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { CROSS_LINKS, crossLinkHref, O99_LINKS, type CrossLinkId } from './outboundLinks'
 
 const APP = join(__dirname, '..', '..', '..')
+const OUTBOUND = join(__dirname, '..')
 
-/** The page a workspace-free address lands on; a dynamic segment `[x]` stands for any value. */
+/** The page a workspace-free address lands on; a dynamic folder `[x]` stands for any one segment. */
 function pageExists(address: string): boolean {
   const parts = address.split(/[?#]/)[0].split('/').filter(Boolean)
   let dir = APP
   for (const part of parts) {
     const exact = join(dir, part)
-    if (existsSync(exact)) { dir = exact; continue }
-    const dyn = ['[id]'].map(d => join(dir, d)).find(existsSync)
+    if (existsSync(exact) && statSync(exact).isDirectory()) { dir = exact; continue }
+    const dyn = readdirSync(dir).find(name => /^\[[^.\]]+\]$/.test(name))
     if (!dyn) return false
-    dir = dyn
+    dir = join(dir, dyn)
   }
   return existsSync(join(dir, 'page.tsx'))
 }
 
-describe('outbound cross links', () => {
-  it('every target is a page on disk', () => {
+describe('crossPageLinks: the one map', () => {
+  it('every target is a page on disk (and a missing page is caught)', () => {
     for (const id of Object.keys(CROSS_LINKS) as CrossLinkId[]) {
       const href = crossLinkHref(id, 'sample-1')
       expect([id, href, pageExists(href)]).toEqual([id, href, true])
     }
+    // Positive control: the check can fail.
     expect(pageExists('/fulfillment/no-such-page')).toBe(false)
+    expect(pageExists('/fulfillment/outbound/no-such-page')).toBe(false)
+    expect(pageExists('/fulfillment/outbound/pack/sample-1')).toBe(true)
   })
 
   it('lands where the boards point', () => {
@@ -35,8 +42,8 @@ describe('outbound cross links', () => {
     expect(crossLinkHref('stockFba')).toBe('/fulfillment/stock/fba-pan-eu')
     expect(crossLinkHref('replenishFba')).toBe('/fulfillment/replenishment')
     expect(crossLinkHref('order', 'o1')).toBe('/orders/o1')
+    expect(crossLinkHref('product', 'p 1')).toBe('/products/p%201')
     expect(crossLinkHref('returns')).toBe('/fulfillment/returns')
-    expect(crossLinkHref('returns', 'r1')).toBe('/fulfillment/returns?id=r1')
     expect(crossLinkHref('ordersTrash')).toBe('/orders?showDeleted=true')
   })
 
@@ -44,5 +51,66 @@ describe('outbound cross links', () => {
     for (const link of Object.values(CROSS_LINKS)) {
       if (link.board === 'outside (R-9)') expect(link.words).toMatch(/^Opens .+ in Nexus$/)
     }
+  })
+})
+
+describe('crossPageLinks: board O99Links', () => {
+  it('has the board’s 28 rows, each at a live page, none a `#` or a canvas URL', () => {
+    expect(O99_LINKS).toHaveLength(28)
+    for (const row of O99_LINKS) {
+      expect([row.to, row.href, pageExists(row.href)]).toEqual([row.to, row.href, true])
+      expect(row.href).toMatch(/^\/[a-z]/)
+      expect(row.href).not.toMatch(/#|claude\.ai|\.dc\.html/)
+    }
+  })
+
+  it('the canvas and Nexus rows use the map', () => {
+    const map = new Set(Object.keys(CROSS_LINKS).map(id => crossLinkHref(id as CrossLinkId, 'sample-1')))
+    for (const row of O99_LINKS.filter(r => r.kind === 'nexus')) expect([row.to, map.has(row.href)]).toEqual([row.to, true])
+    expect(O99_LINKS.find(r => r.to === 'Stock · S05Holds')?.href).toBe(crossLinkHref('stockHolds'))
+    expect(O99_LINKS.find(r => r.to === 'Stock · S09AmazonFba')?.href).toBe(crossLinkHref('stockFba'))
+    expect(O99_LINKS.find(r => r.to === 'Replenishment · R08FbaSend')?.href).toBe(crossLinkHref('replenishFba'))
+  })
+})
+
+/** Every source file under the Outbound area; tests, this map and the redirect table (old addresses) left out. */
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap(name => {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) return sources(path)
+    return /\.(tsx?|cjs)$/.test(name) && !/\.vitest\.test\.ts$/.test(name) && !/(outboundLinks\.ts|outboundMoves\.cjs)$/.test(name) ? [path] : []
+  })
+}
+
+/**
+ * A quoted page address of another area: '/orders/…', '/products/…', '/fulfillment/<not outbound>…'. API helpers name
+ * some of the same paths without /api (`send('DELETE', '/orders/…')`), so a line that calls one is left out.
+ */
+const OTHER_PAGE = /['"`]\/(orders|products|fulfillment\/(?!outbound|shipments|carriers\/tracking|pick-list|pick-batches|warehouses))[^'"`]*['"`]?/
+const API_CALL = /\b(fetch|api|call|post|send|readJson|sendCommand|get)\s*(<[^>]*>)?\(|\/api\/|notesPath|path:/
+
+/** Code lines only: a line that is part of a comment is left out. */
+function codeLines(text: string): string[] {
+  return text.split('\n').filter(line => !/^\s*(\*|\/\/|\/\*)/.test(line))
+}
+
+describe('crossPageLinks: the Outbound files', () => {
+  const files = sources(OUTBOUND).map(path => ({ path: relative(OUTBOUND, path), lines: codeLines(readFileSync(path, 'utf8')) }))
+
+  it('no `#` link and no canvas URL', () => {
+    const bad = files.flatMap(f => f.lines.filter(l => /href=["'{`]*#|href:\s*['"`]#|claude\.ai\/|\.dc\.html/.test(l)).map(l => `${f.path}: ${l.trim()}`))
+    expect(bad).toEqual([])
+  })
+
+  it('no hand-written address of a page outside Outbound (the map builds them)', () => {
+    const bad = files.flatMap(f => f.lines.filter(l => OTHER_PAGE.test(l) && !API_CALL.test(l)).map(l => `${f.path}: ${l.trim()}`))
+    expect(bad).toEqual([])
+  })
+
+  it('the guard catches a hand-written cross-page link (positive control)', () => {
+    expect(OTHER_PAGE.test('<Link href="/fulfillment/stock/reservations">')).toBe(true)
+    expect(OTHER_PAGE.test('const ordersHref = `/orders/${id}`')).toBe(true)
+    expect(OTHER_PAGE.test("outboundHref('carriers')")).toBe(false)
+    expect(API_CALL.test("const r = await send('DELETE', `/orders/${id}/ship-to`)")).toBe(true)
   })
 })

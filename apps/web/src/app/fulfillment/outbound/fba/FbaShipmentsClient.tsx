@@ -41,7 +41,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 
 import { FBA_ROUTES, isFbaPlanEvent, isRunning, readOnePlanAnswer, readPlanListAnswer } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { OutboundFrame } from '../_shell/OutboundShell'
-import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
+import { outboundHref } from '../_lib/outboundRoutes'
 import { FbaPlanModal } from './FbaPlanModal'
 import { NewDraftModal } from './NewDraftModal'
 import {
@@ -50,7 +50,7 @@ import {
 } from './fbaShipments'
 import s from './fbaShipments.module.css'
 
-const FBA_PATH = `${OUTBOUND_ROOT}/fba`
+const FBA_PATH = outboundHref('fbaShipments')
 const LIVE_DEBOUNCE_MS = 400
 const RUNNING_POLL_MS = 8_000
 

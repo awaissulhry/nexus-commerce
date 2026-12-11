@@ -26,7 +26,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, keepsKey, sendCommand } from '@/lib/command-key'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
-import { OUTBOUND_ROOT } from '../../_shell/outbound-nav'
+import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../_lib/heldWords'
 import { CarrierWindow } from './CarrierWindow'
 import {
@@ -35,7 +35,7 @@ import {
 } from './carrierWindowModel'
 import s from './carriers.module.css'
 
-const CARRIERS_PATH = `${OUTBOUND_ROOT}/carriers`
+const CARRIERS_PATH = outboundHref('carriers')
 
 /** The card's button of a carrier: where its window gives the focus back. */
 const cardButton = (code: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-carrier-open="${CSS.escape(code)}"]`)

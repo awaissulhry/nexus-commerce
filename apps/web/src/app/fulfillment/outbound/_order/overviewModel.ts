@@ -11,6 +11,7 @@ import { moneyWords } from '../_queue/queueModel'
 import { channelWords, fulfilmentWord, type FulfilmentInput } from '../_lib/outboundWords'
 import { gone, liveParcels, needsLabel, needsTracking, type OutboundOrder, type Tone } from './orderModalModel'
 import type { OrderLineItem, ParcelShipment } from './parcelsModel'
+import { crossLinkHref } from '../_lib/outboundLinks'
 
 export interface OverviewOrder extends OutboundOrder {
   items: ReadonlyArray<OrderLineItem & { price: number; productId?: string | null; itVatRatePct?: number | string | null }>
@@ -69,7 +70,7 @@ export function itemsCard(o: OverviewOrder) {
       sku: it.sku,
       variant: it.variant ?? null,
       image: it.thumbnailUrl ?? it.product?.imageUrl ?? null,
-      productHref: it.productId ? `/products/${encodeURIComponent(it.productId)}` : null,
+      productHref: it.productId ? crossLinkHref('product', it.productId) : null,
       tags,
       lineTotal: moneyWords(Number(it.price) * it.quantity, o.currencyCode),
       qtyPrice: `${it.quantity} × ${moneyWords(Number(it.price), o.currencyCode)}`,

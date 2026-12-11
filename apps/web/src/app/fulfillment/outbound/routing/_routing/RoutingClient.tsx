@@ -36,6 +36,7 @@ import { CommandKey, sendCommand } from '@/lib/command-key'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useSearchParams } from 'next/navigation'
 import { orderHref, withOrder } from '../../_lib/orderParam'
+import { outboundHref } from '../../_lib/outboundRoutes'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../_lib/heldWords'
 import { MatchesTags, ShipsFrom, TestResult } from './RoutingParts'
@@ -50,7 +51,7 @@ import {
 import s from './routing.module.css'
 
 const API = '/api/fulfillment/routing-rules'
-const ROUTING_PATH = '/fulfillment/outbound/routing'
+const ROUTING_PATH = outboundHref('routing')
 const TABS_ID = 'routing-tabs'
 
 interface Loaded { answer: RulesAnswer | null; error: string | null; status: number | null }

@@ -16,6 +16,7 @@
 import { moneyWords } from '../_queue/queueModel'
 import type { Tone } from './orderModalModel'
 import type { OrderLineItem } from './parcelsModel'
+import { crossLinkHref } from '../_lib/outboundLinks'
 
 export interface PreflightLine {
   sku: string
@@ -90,7 +91,7 @@ export interface CustomsView {
   weight: WeightView
 }
 
-const productHref = (id: string) => `/products/${encodeURIComponent(id)}`
+const productHref = (id: string) => crossLinkHref('product', id)
 
 /** One parcel's Customs block. `n` / `of` name the parcel when the order has several ("Parcel 2 of 2 · …"). */
 export function customsView(pre: CustomsPreflight, ctx: { items: readonly CustomsItem[]; from?: string | null; n?: number; of?: number }): CustomsView {
