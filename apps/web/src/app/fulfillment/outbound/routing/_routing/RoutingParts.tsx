@@ -33,6 +33,7 @@ export function TestResult({ view }: { view: TestView }) {
         <>
           <SummaryTable
             label="Scores per warehouse"
+            stackOnPhone
             columns={['Warehouse', 'Same country', 'Default warehouse', 'Total']}
             align={[undefined, 'right', 'right', 'right']}
             widths={['46%', undefined, undefined, undefined]}

@@ -114,14 +114,16 @@ const ActionCell = memo(function ActionCell({ data, context }: CellProps) {
   )
 })
 
-const COLUMNS: ColDef<GridRow>[] = [
+/** Space belongs to the page's "Switch on or off" key, not to AG (which would take it and stop it). */
+const SPACE_IS_OURS: ColDef<GridRow>['suppressKeyboardEvent'] = (p) => p.event.key === ' ' && !p.editing
+const COLUMNS: ColDef<GridRow>[] = ([
   { colId: 'priority', field: 'priority', headerName: 'Priority', ...numericColumn, minWidth: 90, maxWidth: 110 },
   { colId: 'rule', headerName: 'Rule', cellRenderer: NameCell, minWidth: 240, flex: 1.4 },
   { colId: 'matches', headerName: 'Matches', cellRenderer: MatchesCell, minWidth: 180, flex: 1 },
   { colId: 'from', headerName: 'Ships from', cellRenderer: ShipsFromCell, minWidth: 200, flex: 1 },
   { colId: 'on', headerName: 'On', cellRenderer: OnCell, minWidth: 70, maxWidth: 80 },
   { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 150, maxWidth: 160 },
-]
+] as ColDef<GridRow>[]).map((c) => ({ ...c, suppressKeyboardEvent: SPACE_IS_OURS }))
 const ROW_ID: NonNullable<NexusGridProps<GridRow>['getRowId']> = (p) => p.data.id
 
 // ── The page ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -413,7 +415,8 @@ export default function RoutingClient() {
               />
             ) : (
               <NexusGrid<GridRow>
-                domLayout="autoHeight"
+                plain
+                plainMaxHeight={1200}
                 rows="two-line"
                 rowData={rows}
                 getRowId={ROW_ID}

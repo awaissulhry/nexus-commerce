@@ -19,17 +19,17 @@ async function open(page: Page) {
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('heading', { name: 'Warehouse routing' }).first()).toBeVisible()
   // The list has answered: the toolbar counts the rules, or the empty state says there are none.
-  await expect(page.getByText(/top to bottom, the first match wins/).or(page.getByText('No routing rules'))).toBeVisible()
+  await expect(page.getByText(/top to bottom, the first match wins/)).toBeVisible()
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const row = (page: Page, name: string): Locator => page.locator('.ag-center-cols-container [role="row"]').filter({ hasText: name })
+const row = (page: Page, name: string): Locator => page.getByRole('row').filter({ hasText: name })
 const editor = (page: Page) => page.getByRole('dialog', { name: /routing rule$/ })
 
 /** Deletes every rule this spec made, by the row menu's Delete… (real clicks). */
 async function sweep(page: Page) {
   for (;;) {
-    const left = page.locator('.ag-center-cols-container [role="row"]').filter({ has: page.getByRole('button', { name: new RegExp(`^${escape(PREFIX)}`) }) })
+    const left = page.getByRole('row').filter({ has: page.getByRole('button', { name: new RegExp(`^${escape(PREFIX)}`) }) })
     if ((await left.count()) === 0) return
     const name = (await left.first().getByRole('button', { name: new RegExp(`^${escape(PREFIX)}`) }).textContent())!.trim()
     await page.getByRole('button', { name: `More for ${name}` }).first().click()
@@ -93,14 +93,14 @@ test.describe('Warehouse routing @outbound', () => {
 
   test('Edit by the name, Esc gives the focus back; Save says it counts for the next orders', async ({ page }) => {
     await addRule(page, { name: NAME, priority: '1', to: 'DE' })
-    const edit = row(page, NAME).getByRole('button', { name: 'Edit' })
+    const edit = row(page, NAME).getByRole('button', { name: 'Edit', exact: true })
     await edit.click()
     await expect(editor(page)).toHaveAccessibleName('Edit routing rule')
     await page.keyboard.press('Escape')
     await expect(editor(page)).toBeHidden()
     await expect(edit).toBeFocused()
 
-    await row(page, NAME).getByRole('button', { name: NAME }).click()
+    await row(page, NAME).getByRole('button', { name: NAME, exact: true }).click()
     const dialog = editor(page)
     await expect(dialog.getByLabel('Ships to')).toHaveValue('DE')
     await dialog.getByLabel('Channel').selectOption({ label: 'eBay' })
@@ -141,7 +141,7 @@ test.describe('Warehouse routing @outbound', () => {
     await expect(dialog.getByText('Rule match', { exact: true })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Run the test' }).click()
     await expect(dialog.getByText('Scored', { exact: true })).toBeVisible()
-    await expect(dialog.getByText('No rule matched')).toBeVisible()
+    await expect(dialog.getByText('Scored No rule matched')).toBeVisible()
     // The seed's one warehouse, IT-MAIN (Italy, the default): not in France (0), the default (+1), total 1 — it ships.
     await expect(dialog.getByText(/^Ships from .*\(IT-MAIN\)$/)).toBeVisible()
     const table = dialog.getByRole('table', { name: 'Scores per warehouse' })
@@ -194,7 +194,7 @@ test.describe('Warehouse routing @outbound', () => {
     await expect(r.getByText('eBay')).toBeVisible()
     await expect(r.getByText('→ FR')).toBeVisible()
     await expect(page.getByRole('switch', { name: `${OLD} on` })).toHaveAttribute('aria-checked', 'false')
-    await r.getByRole('button', { name: 'Edit' }).click()
+    await r.getByRole('button', { name: 'Edit', exact: true }).click()
     const dialog = editor(page)
     await expect(dialog.getByLabel('Priority')).toHaveValue('2')
     await expect(dialog.getByLabel('Channel')).toHaveValue('EBAY')
