@@ -38,8 +38,8 @@ import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Menu, MetricStrip, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, GridViewsMenu, NexusGrid,
-  SelectAllMatching, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
-  type GridApi, type GridReadyEvent, type GridShortcut, type GridStateKey, type NexusGridProps,
+  SelectAllMatching, SelectionLabel, csvFileName, downloadCsv, gridSelection, pickGridState, toCsv, useGridShortcuts, useGridState,
+  type GridApi, type GridReadyEvent, type GridState, type GridShortcut, type GridStateKey, type NexusGridProps,
 } from '@/design-system/grid'
 import { BulkResultModal, FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, InfoTip, Input } from '@/design-system/primitives'
@@ -114,6 +114,11 @@ interface CreateResult { kind: ResultKind; tally: CreateTally; asked: QueueOrder
 
 /** The "Shipment created" banner (O02b): which create it belongs to, and its state (`createdBanner.ts`). */
 interface Created { gen: number; orderId: string; ref: string; state: BannerState }
+
+/** The same view on screen: the tab and filters of two addresses, the page number aside. */
+function sameView(a: ShipQueueParams, b: ShipQueueParams): boolean {
+  return serializeShipQueueParams({ ...a, page: 1 }) === serializeShipQueueParams({ ...b, page: 1 })
+}
 
 async function readError(res: Response): Promise<string> {
   const body = await res.json().catch(() => null) as { error?: string } | null
@@ -272,8 +277,12 @@ function ShipQueue() {
   const columnDefs = useMemo(() => shipQueueColumns(verbsRef), [])
   const narrow = useNarrow()
   const persistKeys = useMemo(() => queuePersistKeys(narrow, state.tab), [narrow, state.tab])
-  // True only while the grid hands itself over: that is when useGridState restores the last-used view.
-  const restoringRef = useRef(false)
+  // Set only while the grid hands itself over: that is when useGridState restores the last-used view. 'first' on the
+  // visit's first grid, 'again' when the grid comes back after an empty tab or a failed read (it unmounts in between).
+  const restoringRef = useRef<'no' | 'first' | 'again'>('no')
+  const boundBefore = useRef(false)
+  // The address this visit opened with: a link's ?tab= is read from it even after the page rewrote the address.
+  const landingQuery = useRef(query)
   const gridState = useGridState<ViewState>({
     surface: 'outbound-ship-queue',
     baseUrl: getBackendUrl(),
@@ -284,12 +293,25 @@ function ShipQueue() {
     // A view's filters, read back through the address parser (a view saved by an older page cannot set a bad value).
     // The remembered view restored when the grid comes up goes UNDER the address: a link's ?tab= wins, then the memory.
     applyPageState: (view) => {
-      const picked = restoringRef.current ? rememberedViewUnderAddress(view, queryRef.current) : view
+      // The memory applies once a visit: never on a grid that comes back (it would undo the tab and filters on screen),
+      // and not when the view already moved before the grid first came up (a tab clicked while the first read failed).
+      const restoring = restoringRef.current
+      if (restoring === 'again') return
+      if (restoring === 'first' && !sameView(parseShipQueueParams(landingQuery.current), stateRef.current)) return
+      const picked = restoring === 'first' ? rememberedViewUnderAddress(view, landingQuery.current) : view
       setState((q) => parseShipQueueParams(serializeShipQueueParams({ ...q, ...picked, page: 1 })))
     },
     // A phone never remembers the column visibility (its hide would stay on the desktop).
     persistKeys: persistKeys as GridStateKey[],
   })
+  // The columns on screen, kept while the grid is away (an empty tab or a failed read unmounts it): the grid that comes
+  // back starts from them, not from the visit's first memory, so a saved view applied since stays applied.
+  const shownColumns = useRef<GridState | null>(null)
+  const persistKeysRef = useRef(persistKeys)
+  persistKeysRef.current = persistKeys
+  const onStateUpdated = useCallback<NonNullable<NexusGridProps<QueueOrder>['onStateUpdated']>>((e) => {
+    shownColumns.current = pickGridState(e.state, persistKeysRef.current as GridStateKey[])
+  }, [])
   const bindState = useRef(gridState.bind)
   bindState.current = gridState.bind
   const narrowRef = useRef(narrow)
@@ -331,8 +353,9 @@ function ShipQueue() {
   const onGridReady = useCallback((e: GridReadyEvent<QueueOrder>) => {
     apiRef.current = e.api
     rateHiddenByTab.current = false
-    restoringRef.current = true
-    try { bindState.current(e.api) } finally { restoringRef.current = false }
+    restoringRef.current = boundBefore.current ? 'again' : 'first'
+    boundBefore.current = true
+    try { bindState.current(e.api) } finally { restoringRef.current = 'no' }
     fitPhone(e.api)
     fitRate(e.api)
     fitAction(e.api)
@@ -381,6 +404,12 @@ function ShipQueue() {
 
   // ── Verbs ──
   const [createFailed, setCreateFailed] = useState<CreateResult | null>(null)
+  // The bulk result closes onto the search box: the bulk button that opened it is gone (the ticks were cleared), and the
+  // focus would fall to the page.
+  const closeResult = useCallback(() => {
+    setCreateFailed(null)
+    requestAnimationFrame(() => searchRef.current?.focus())
+  }, [])
 
   // ── "Select all N matching" (O02d): every matching order, read 200 a page under the same tab and filters ──
   const total = answer?.total ?? 0
@@ -873,7 +902,8 @@ function ShipQueue() {
                 getRowId={ROW_ID}
                 columnDefs={columnDefs}
                 rowSelection={SELECTION}
-                initialState={gridState.initialState}
+                initialState={shownColumns.current ?? gridState.initialState}
+                onStateUpdated={onStateUpdated}
                 loading={!answer}
                 loadingOverlayComponent={GridLoadingOverlay}
                 loadingOverlayComponentParams={LOADING_PARAMS}
@@ -889,7 +919,7 @@ function ShipQueue() {
         </GridCard>
       </div>
 
-      {createFailed && <CreateResultModal result={createFailed} heldReason={held ?? null} onClose={() => setCreateFailed(null)} onRetry={(failedIds) => {
+      {createFailed && <CreateResultModal result={createFailed} heldReason={held ?? null} onClose={closeResult} onRetry={(failedIds) => {
         const again = retryOrders(failedIds, createFailed.asked)
         void (createFailed.kind === 'part' ? shipWhatWeHave(again) : createShipments(again))
       }} />}

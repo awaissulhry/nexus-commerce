@@ -423,6 +423,8 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(result).toContainText('The part shipments moved to Shipments; the rest of each order waits on hold.')
     await page.keyboard.press('Escape')
     await expect(result).toBeHidden()
+    // The bulk button that opened it is gone (ticks cleared): the focus lands on the search box, not the page.
+    await expect(page.getByLabel('Search order number, customer, email or SKU')).toBeFocused()
   })
 
   test('O03: Waiting has no Carrier · rate column; a short row ships what we have (asks first, one call for that order)', async ({ page }) => {
@@ -469,6 +471,39 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     const banner = page.getByRole('alert').filter({ hasText: 'The ship queue could not be refreshed' })
     await expect(banner).toContainText(/The rows below are from the last read \(\d\d:\d\d\)\./)
     await expect(dataRows(page).first()).toBeVisible()
+  })
+
+  test('O05: the grid that comes back after an empty tab or a failed read keeps the tab on screen, not the remembered one', async ({ page, fences }) => {
+    fences.allowConsoleError(/503|Failed to load resource/) // the 503 below is this test's own stub
+    const selected = () => page.getByRole('tablist', { name: 'Ship queue' }).getByRole('tab', { selected: true })
+    await openTab(page, 'snoozed') // the last-used memory now says Snoozed
+    await page.waitForTimeout(1200)
+    await page.goto(outbound())
+    await expect(selected()).toHaveText(/^Snoozed/)
+    await page.getByRole('tablist', { name: 'Ship queue' }).getByRole('tab', { name: /^Ready to ship/ }).click()
+    await expect(dataRows(page).first()).toBeVisible()
+    await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?.*tab=ready/, async (route) => {
+      const body = await (await route.fetch()).json() as Record<string, unknown>
+      return route.fulfill({ json: { ...body, items: [], total: 0, totalPages: 1 } })
+    })
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await expect(page.getByText('Nothing to ship — all caught up')).toBeVisible()
+    await page.unroute(/\/api\/fulfillment\/outbound\/pending-orders\?.*tab=ready/)
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await expect(dataRows(page).first()).toBeVisible()
+    await page.waitForTimeout(800)
+    await expect(selected()).toHaveText(/^Ready to ship/)
+
+    await openTab(page, 'snoozed') // remembered again
+    await page.waitForTimeout(1200)
+    await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?/, (route) => route.fulfill({ status: 503, json: { error: 'Nexus answered 503.' } }))
+    await page.goto(outbound('?tab=ready')) // a link to Ready while the first read fails
+    await expect(page.getByText('The ship queue could not be read')).toBeVisible()
+    await page.unroute(/\/api\/fulfillment\/outbound\/pending-orders\?/)
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(dataRows(page).first()).toBeVisible()
+    await page.waitForTimeout(800)
+    await expect(selected()).toHaveText(/^Ready to ship/)
   })
 
   test('O05: a filter that matches nothing says "No orders match"; Clear filters brings the rows back', async ({ page }) => {
