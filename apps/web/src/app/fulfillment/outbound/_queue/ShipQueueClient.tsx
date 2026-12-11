@@ -63,7 +63,7 @@ import {
   OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
   type ShipQueueParams, type ShipQueueSort, type ShipQueueTab,
 } from '../_lib/outboundParams'
-import { actionWidthToSet, shipQueueColumns, type RowVerbs } from './queueColumns'
+import { actionWidthToSet, partShipShown, shipQueueColumns, type RowVerbs } from './queueColumns'
 import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
@@ -301,14 +301,17 @@ function ShipQueue() {
     else if (wasNarrow.current || phoneHideLeftover(hidden, false)) api.setColumnsVisible([...PHONE_HIDDEN], true)
     wasNarrow.current = narrowRef.current
   }, [])
-  // The Action column's default width follows the tab (board O02: 206 on Snoozed for Create shipment + Wake, else 150);
-  // a width a person or a saved view set is kept (actionWidthToSet).
+  // The Action column's default width follows the tab and, on Snoozed, whether a row on the page is short (boards O02 /
+  // O03: 150, Waiting 292, Snoozed 206 or 352); a width a person or a saved view set is kept (actionWidthToSet).
   const tabRef = useRef(state.tab)
   tabRef.current = state.tab
+  const shortOnPage = useMemo(() => rows.some((r) => partShipShown(r, state.tab)), [rows, state.tab])
+  const shortRef = useRef(shortOnPage)
+  shortRef.current = shortOnPage
   const fitAction = useCallback((api: GridApi<QueueOrder>) => {
     const col = api.getColumn('action')
     if (!col || !col.isVisible()) return
-    const next = actionWidthToSet(tabRef.current, col.getActualWidth())
+    const next = actionWidthToSet(tabRef.current, col.getActualWidth(), shortRef.current)
     // applyColumnState, not setColumnWidths: AG re-flexes only the columns right of a resized one, and Action is last.
     if (next !== null) api.applyColumnState({ state: [{ colId: 'action', width: next }] })
   }, [])
@@ -336,6 +339,7 @@ function ShipQueue() {
   }, [fitPhone, fitRate, fitAction])
   useEffect(() => { const api = liveApi(); if (api) { fitPhone(api); fitRate(api) } }, [narrow, fitPhone, fitRate, liveApi])
   useEffect(() => { const api = liveApi(); if (api) { fitRate(api); fitAction(api) } }, [state.tab, fitRate, fitAction, liveApi])
+  useEffect(() => { const api = liveApi(); if (api) fitAction(api) }, [shortOnPage, fitAction, liveApi])
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   // "Select all N matching" (O02d) was taken: the bulk acts on every order of the tab under the filters, not the page.

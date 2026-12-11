@@ -170,21 +170,24 @@ export function partShipShown(row: Pick<QueueOrder, 'stockState'>, tab: ShipQueu
 }
 
 /**
- * The Action column's default width per tab, as board O02's table sizes it: one button (Create shipment, Release) needs
- * 150 px; Waiting for stock holds "Create anyway…" + "Ship what we have", 280 px (the Carrier · rate column it hides gives
- * the room); Snoozed can hold "Create anyway…" + "Ship what we have" + Wake on a short row, 340 px. A width that is not
- * one of these defaults (or PR 1's Snoozed default, 206) came from a person (or a saved view) and is kept.
+ * The Action column's default width per tab, as boards O02 / O03 size it (measured at 1440, 2026-12-11): one button
+ * (Create shipment, Release) needs 150 px; Waiting for stock holds "Create anyway…" + "Ship what we have", 292 px (the
+ * Carrier · rate column it hides gives the room); Snoozed holds Create shipment + Wake, 206 px, and grows to 352 px only
+ * while a row on the page is short ("Create anyway…" + "Ship what we have" + Wake), as the board's table grows with its
+ * widest cell. A width that is not one of these defaults (or an earlier default, OLD_DEFAULTS) came from a person (or a
+ * saved view) and is kept.
  */
-export const ACTION_WIDTH = { one: 150, snoozed: 340, waiting: 280 } as const
-/** Defaults an earlier page set (Snoozed was 206 before its short rows gained Ship what we have): still a default. */
-const OLD_DEFAULTS = [206]
-export function actionWidthFor(tab: ShipQueueTab): number {
-  return tab === 'snoozed' ? ACTION_WIDTH.snoozed : tab === 'waiting' ? ACTION_WIDTH.waiting : ACTION_WIDTH.one
+export const ACTION_WIDTH = { one: 150, snoozed: 206, snoozedShort: 352, waiting: 292 } as const
+/** Defaults an earlier page set (Waiting 280 and Snoozed 340 cut or scrolled the buttons): still a default. */
+const OLD_DEFAULTS = [280, 340]
+export function actionWidthFor(tab: ShipQueueTab, shortOnPage = false): number {
+  if (tab === 'snoozed') return shortOnPage ? ACTION_WIDTH.snoozedShort : ACTION_WIDTH.snoozed
+  return tab === 'waiting' ? ACTION_WIDTH.waiting : ACTION_WIDTH.one
 }
-/** The width to set on a tab change, or null: only while the column still has a default width. */
-export function actionWidthToSet(tab: ShipQueueTab, current: number): number | null {
+/** The width to set on a tab or page change, or null: only while the column still has a default width. */
+export function actionWidthToSet(tab: ShipQueueTab, current: number, shortOnPage = false): number | null {
   const isDefault = [...Object.values(ACTION_WIDTH), ...OLD_DEFAULTS].some((w) => Math.abs(w - current) < 1)
-  const next = actionWidthFor(tab)
+  const next = actionWidthFor(tab, shortOnPage)
   return isDefault && Math.abs(next - current) >= 1 ? next : null
 }
 
@@ -192,8 +195,8 @@ export function actionWidthToSet(tab: ShipQueueTab, current: number): number | n
 export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
   // Widths at 1440 (board O02, measured 2026-12-11): the grid has 1372 px, the tick 43, the nine columns 1329. Fixed
   // where a word must stay whole — Order 196 ("Amazon DE · FBM · Business"), Stock 178 ("Snoozed until Fri 11 Dec 03:59"),
-  // Ship by 116 ("Due tomorrow"), the rate 148 ("Create shipment first"). Action follows the tab (actionWidthFor: 150, or
-  // 206 on Snoozed, set by ShipQueueClient). Items and Customer share what is left, Items first (flex 1 : 0.6): ~249 / 150
+  // Ship by 116 ("Due tomorrow"), the rate 148 ("Create shipment first"). Action follows the tab (actionWidthFor: 150, 292 on
+  // Waiting, 206 / 352 on Snoozed, set by ShipQueueClient). Items and Customer share what is left, Items first (flex 1 : 0.6): ~249 / 150
   // at 1440 with one action button, their minimums 203 / 140 on Snoozed.
   return [
     {

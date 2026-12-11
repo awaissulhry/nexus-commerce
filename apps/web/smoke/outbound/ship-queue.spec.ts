@@ -347,7 +347,8 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     })
     await openTab(page, 'ready')
     const onPage = await dataRows(page).count()
-    await grid(page).getByRole('checkbox', { name: /select all|Tick every row/i }).first().click()
+    // The header tick (AG names it "Column with Header Selection"; other specs click it the same way).
+    await page.locator('.nds-gridcard .ag-header-select-all').first().click()
     const toolbar = page.locator('.nds-toolbar').first()
     await expect(toolbar).toContainText(`Selected ${onPage} of ${onPage} on this page`)
     const total = onPage + 2
@@ -382,6 +383,48 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(page.getByLabel('Search order number, customer, email or SKU')).toBeVisible()
   })
 
+  test('O04: a double press of the bulk Create sends ONE bulk-create call', async ({ page }) => {
+    const calls: string[][] = []
+    await page.route(/\/api\/fulfillment\/shipments\/bulk-create$/, async (route) => {
+      calls.push((route.request().postDataJSON() as { orderIds: string[] }).orderIds)
+      await new Promise((r) => setTimeout(r, 400))
+      return route.fulfill({ json: { created: 0, errors: [] } })
+    })
+    await openTab(page, 'ready')
+    for (const i of [0, 1, 2]) await dataRows(page).nth(i).getByRole('checkbox').click()
+    await page.locator('.nds-toolbar').first().getByRole('button', { name: 'Create 3 shipments' }).dblclick()
+    await expect.poll(() => calls.length).toBe(1)
+    await page.waitForTimeout(1200)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toHaveLength(3)
+  })
+
+  test('O03: bulk Ship what we have names every order that got no part shipment, with the API\'s reason', async ({ page, fences }) => {
+    fences.allowConsoleError(/409|Failed to load resource/) // the 409s below are this test's own stubs
+    const asked: string[] = []
+    await page.route(/\/api\/fulfillment\/outbound\/orders\/[^/]+\/ship-what-we-have$/, (route) => {
+      asked.push(route.request().url())
+      return asked.length === 1
+        ? route.fulfill({ json: { ok: true } })
+        : route.fulfill({ status: 409, json: { error: 'stubbed: the stock moved' } })
+    })
+    await openTab(page, 'waiting')
+    const short = ['402-7710023-9910442', '13-11902-44955', '#4468']
+    for (const ref of short) await rowOf(page, ref).getByRole('checkbox').click()
+    await page.locator('.nds-toolbar').first().getByRole('button', { name: 'Ship what we have' }).click()
+    const ask = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
+    await expect(ask).toContainText('Ship what we have for 3 orders?')
+    await ask.getByRole('button', { name: 'Ship what we have' }).click()
+    await expect.poll(() => asked.length).toBe(3)
+    const result = page.getByRole('dialog').filter({ hasText: '2 orders got no part shipment' })
+    await expect(result).toBeVisible()
+    await expect(result).toContainText('1 of 3 part shipments were created.')
+    await expect(result.getByText('stubbed: the stock moved')).toHaveCount(2)
+    await expect(result).toContainText('The part shipments moved to Shipments; the rest of each order waits on hold.')
+    await page.keyboard.press('Escape')
+    await expect(result).toBeHidden()
+  })
+
   test('O03: Waiting has no Carrier · rate column; a short row ships what we have (asks first, one call for that order)', async ({ page }) => {
     const parts: string[] = []
     await page.route(/\/api\/fulfillment\/outbound\/orders\/[^/]+\/ship-what-we-have$/, (route) => {
@@ -401,7 +444,8 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(grid(page).getByRole('columnheader', { name: 'Carrier · rate' })).toBeVisible()
   })
 
-  test('O05: empty Ready offers the waiting orders; a failed read says so and Try again reads; a failed refresh keeps the rows', async ({ page }) => {
+  test('O05: empty Ready offers the waiting orders; a failed read says so and Try again reads; a failed refresh keeps the rows', async ({ page, fences }) => {
+    fences.allowConsoleError(/503|Failed to load resource/) // the 503s below are this test's own stubs
     await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?.*tab=ready/, async (route) => {
       const body = await (await route.fetch()).json() as Record<string, unknown>
       return route.fulfill({ json: { ...body, items: [], total: 0, totalPages: 1 } })
