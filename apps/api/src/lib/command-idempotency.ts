@@ -226,6 +226,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/transfer-orders/:id/cancel': 'stock-transfer-cancel',
   // Stock W2-4 — one conversion of an old Inbound TRANSFER shipment per press: a resent one replays its answer.
   '/api/stock/transfer-orders/inbound-cutover/:inboundId': 'stock-transfer-inbound-cutover',
+  // Outbound v2 MCF orders — one Cancel at Amazon per order per press: a resend after a lost answer replays it, never
+  // hands the order back to the warehouse twice. Never the MCF Sync: it is a read at Amazon, and a replayed answer would
+  // show an old status.
+  '/api/stock/mcf/:id/cancel': 'mcf-cancel',
 }
 
 /**

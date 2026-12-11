@@ -28,7 +28,7 @@ describe('outbound navigation — the panel', () => {
       ['work', 'Outbound', true], ['amazon', 'Amazon ships', false], ['insights', 'Insights', true], ['settings', 'Settings', false],
     ])
     expect(groups.map(g => g.items.map(i => i.label))).toEqual([
-      ['Ship queue', 'Pick lists', 'Pack', 'Shipments', 'Tracking to channels'], ['FBA shipments', 'FBA automation', 'FNSKU labels', 'Removals'], ['Analytics'], ['Shipping rules', 'Carriers', 'Warehouse routing'],
+      ['Ship queue', 'Pick lists', 'Pack', 'Shipments', 'Tracking to channels'], ['FBA shipments', 'FBA automation', 'FNSKU labels', 'MCF orders', 'Removals'], ['Analytics'], ['Shipping rules', 'Carriers', 'Warehouse routing'],
     ])
     expect(groups.flatMap(g => g.items).every(i => i.icon != null)).toBe(true)
   })
@@ -36,7 +36,7 @@ describe('outbound navigation — the panel', () => {
   it('keeps the business in native links', () => {
     const r = rows(`${W}${O}/analytics`)
     expect(r.map(i => i.href)).toEqual([
-      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/pack`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/fba/automation`, `${W}${O}/fba/labels`, `${W}${O}/removals`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`, `${W}${O}/routing`,
+      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/pack`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/fba/automation`, `${W}${O}/fba/labels`, `${W}${O}/mcf`, `${W}${O}/removals`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`, `${W}${O}/routing`,
     ])
   })
 
@@ -55,6 +55,7 @@ describe('outbound navigation — the panel', () => {
     expect(active(`${W}${O}/pack/s1`)).toEqual(['Pack'])
     expect(active(`${W}${O}/pick-list`)).toEqual(['Pick lists'])
     expect(active(`${W}${O}/fba?view=open`)).toEqual(['FBA shipments'])
+    expect(active(`${W}${O}/mcf?tab=all&order=o1`)).toEqual(['MCF orders'])
     expect(active(`${W}${O}/fba/labels?plan=pl1`)).toEqual(['FNSKU labels'])
     expect(active(`${W}${O}/fba/automation?tab=skus&band=high`)).toEqual(['FBA automation'])
     expect(active(`${W}${O}/analytics?days=30`)).toEqual(['Analytics'])
@@ -67,14 +68,15 @@ describe('outbound navigation — the panel', () => {
   })
 
   it('drops a row the person may not open (the API read rule), and a group left empty', () => {
-    const noInbound = (p: string) => p !== 'inbound.manage' && p !== 'fnsku.generate'
-    const groups = nav.buildOutboundNavigation(`${W}${O}`, noInbound)
+    // MCF orders reads with inventory.view: without it, inbound.manage and fnsku.generate, Amazon ships is empty and goes.
+    const noAmazon = (p: string) => p !== 'inbound.manage' && p !== 'fnsku.generate' && p !== 'inventory.view'
+    const groups = nav.buildOutboundNavigation(`${W}${O}`, noAmazon)
     expect(groups.map(g => g.id)).toEqual(['work', 'insights', 'settings'])
     // FNSKU labels needs its own permission, not FBA inbound's: it stays without inbound.manage.
     expect(rows(`${W}${O}`, (p: string) => p !== 'inbound.manage').filter(i => i.href.includes('/fba')).map(i => i.label)).toEqual(['FNSKU labels'])
 
     const inventoryOnly = (p: string) => p === 'pages.fulfillment' || p === 'inventory.view'
-    expect(rows(`${W}${O}`, inventoryOnly).map(i => i.label)).toEqual(['Pick lists', 'Shipping rules'])
+    expect(rows(`${W}${O}`, inventoryOnly).map(i => i.label)).toEqual(['Pick lists', 'MCF orders', 'Shipping rules'])
 
     const outboundOnly = (p: string) => p === 'pages.fulfillment' || p === 'outbound.manage'
     expect(rows(`${W}${O}`, outboundOnly).map(i => i.label)).toEqual(['Ship queue', 'Pack', 'Shipments', 'Tracking to channels', 'Analytics'])
@@ -104,6 +106,7 @@ describe('outbound navigation — the panel', () => {
       'FBA shipments': 'inbound.manage',
       'FBA automation': 'inbound.manage',
       'FNSKU labels': 'fnsku.generate',
+      'MCF orders': 'inventory.view',
       Removals: 'inbound.manage',
       Analytics: 'outbound.manage',
       'Shipping rules': 'inventory.view',

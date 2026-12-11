@@ -13,7 +13,7 @@ vi.mock('@/lib/workspaces/navigation', () => ({ useRouter: () => ({ push: () => 
 const { buildAppNav } = await import('@/app/_shared/app-nav')
 const { COMMANDS, commandAllowed, pendingOrderCommand } = await import('@/components/CommandPalette')
 const { filterNavByPermission, navPagePermission } = await import('@/lib/auth/nav-permissions')
-const { OUTBOUND_ROOT, liveOutboundRoutes, outboundCommands } = await import('../_lib/outboundRoutes')
+const { OUTBOUND_ROOT, liveOutboundRoutes, outboundCommands, outboundRoute } = await import('../_lib/outboundRoutes')
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { OUTBOUND_MOVES } = require('../_lib/outboundMoves.cjs') as {
   OUTBOUND_MOVES: { source: string; destination: string; live: boolean }[]
@@ -70,6 +70,10 @@ describe('Cmd+K — the Outbound rows come from the route table', () => {
   it('no command points at an address that moved into the area', () => {
     const moved = OUTBOUND_MOVES.filter((move) => move.live).map((move) => move.source)
     expect(COMMANDS.filter((c) => c.href && moved.includes(pathOf(c.href))).map((c) => c.id)).toEqual([])
+    // MCF orders live in the Outbound menu (ov2/mcf): the old Stock goto is gone, the route table's one stays.
+    expect(COMMANDS.filter((c) => c.href === '/fulfillment/stock/mcf')).toEqual([])
+    // MCF is live (ov2/mcf merged): the route table's MCF orders goto exists.
+    expect(outboundRoute('mcf').live).toBe(true)
   })
 
   it('commands follow the permissions: a Carriers goto needs carriers.manage as well as the page permission', () => {

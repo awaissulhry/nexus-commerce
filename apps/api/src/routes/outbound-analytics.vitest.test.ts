@@ -7,6 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
+import { createHash } from 'node:crypto'
 import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
@@ -44,6 +45,9 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
     database = await formulaDatabase()
     await inside(async () => {
       await database.client.userProfile.create({ data: { id: 'test-user-anna', email: 'anna@example.test', displayName: 'Anna Test' } as never })
+      await database.client.userProfile.create({ data: { id: 'test-user-noname', email: 'noname@example.test' } as never })
+      await database.client.userProfile.create({ data: { id: 'test-user-mailname', email: 'mail@example.test', displayName: 'mail@example.test' } as never })
+      await database.client.userProfile.create({ data: { id: 'test-user-blank', email: 'blank@example.test', displayName: '   ' } as never })
       const shipped = new Date(Date.now() - 2 * HOUR)
       const make = async (key: string, data: Record<string, unknown>) => {
         await database.client.order.create({
@@ -60,6 +64,13 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
       await make('sc1', { carrierCode: 'SENDCLOUD', costCents: 490, costSource: 'SENDCLOUD_ESTIMATE', pickedBy: 'test-user-anna' })
       await make('sc2', { carrierCode: 'SENDCLOUD', costCents: 510, costSource: 'SENDCLOUD_ESTIMATE', packedBy: 'legacy free text' })
       await make('old', { carrierCode: 'SENDCLOUD', costCents: 700, costSource: null })
+      await make('nn', { carrierCode: 'MANUAL', packedBy: 'test-user-noname' })
+      await make('mn', { carrierCode: 'MANUAL', packedBy: 'test-user-mailname' })
+      await make('lm', { carrierCode: 'MANUAL', packedBy: 'legacy.packer@example.test' })
+      await make('lm2', { carrierCode: 'MANUAL', packedBy: 'legacy.packer@example.test' })
+      await make('fw', { carrierCode: 'MANUAL', packedBy: 'wide\uFF20example.test' })
+      await make('at', { carrierCode: 'MANUAL', packedBy: 'bracket [at] example.test' })
+      await make('bl', { carrierCode: 'MANUAL', packedBy: 'test-user-blank' })
       await make('none', { carrierCode: 'MANUAL' })
       await make('bin', { carrierCode: 'SENDCLOUD', costCents: 9900, costSource: 'SENDCLOUD_ESTIMATE', deletedAt: new Date(), packedBy: 'test-user-anna' })
     })
@@ -79,7 +90,7 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
     const response = await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })
     expect(response.statusCode).toBe(200)
     const body = JSON.parse(response.body)
-    expect(body.totals).toEqual({ shipped: 5, totalCostCents: 2250, avgCostCents: 563 })
+    expect(body.totals).toEqual({ shipped: 12, totalCostCents: 2250, avgCostCents: 563 })
     expect(body.cost).toEqual({
       bySource: [
         { source: 'SENDCLOUD_ESTIMATE', count: 2, totalCostCents: 1000, estimated: true },
@@ -88,21 +99,61 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
       ],
       estimatedCostCents: 1000,
       estimated: true,
-      coverage: { withCost: 4, total: 5 },
+      coverage: { withCost: 4, total: 12 },
     })
     const carriers = Object.fromEntries(body.byCarrier.map((c: { carrierCode: string }) => [c.carrierCode, c]))
     expect(carriers.SENDCLOUD).toMatchObject({ count: 3, totalCostCents: 1700, estimated: true })
     expect(carriers.AMAZON_BUY_SHIPPING).toMatchObject({ count: 1, totalCostCents: 550, estimated: false })
-    expect(carriers.MANUAL).toMatchObject({ count: 1, costCount: 0, totalCostCents: 0, avgCostCents: null, estimated: false })
+    expect(carriers.MANUAL).toMatchObject({ count: 8, costCount: 0, totalCostCents: 0, avgCostCents: null, estimated: false })
     expect(carriers.SENDCLOUD).toMatchObject({ costCount: 3, avgCostCents: 567 })
   })
 
   it('the leaderboard names the signed-in user; an old free-text value has no name', async () => {
     const body = JSON.parse((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })).body)
-    expect(body.byPicker).toEqual([
-      expect.objectContaining({ operator: 'test-user-anna', name: 'Anna Test', count: 2 }),
-      expect.objectContaining({ operator: 'legacy free text', name: null, count: 1 }),
-    ])
+    expect(body.byPicker[0]).toEqual(expect.objectContaining({ operator: 'test-user-anna', displayName: 'Anna Test', known: true, name: 'Anna Test', count: 2 }))
+    const byOperator = Object.fromEntries(body.byPicker.map((p: { operator: string }) => [p.operator, p]))
+    expect(byOperator['legacy free text']).toEqual(expect.objectContaining({ displayName: null, known: false, name: null, count: 1 }))
+  })
+
+  it('ov2 B1 — never sends an e-mail address or anything worked out from one', async () => {
+    const response = await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })
+    expect(response.statusCode).toBe(200)
+    expect(response.body).not.toContain('@')
+    expect(response.body).not.toContain('\uFF20')
+    expect(response.body.toLowerCase()).not.toContain('[at]')
+    const body = JSON.parse(response.body)
+    type Row = { operator: string; displayName: string | null; known: boolean; hidden: boolean; name: string | null; count: number }
+    const rows: Row[] = body.byPicker
+    const seeded = [
+      'anna@example.test', 'noname@example.test', 'mail@example.test', 'blank@example.test',
+      'legacy.packer@example.test', 'wide\uFF20example.test', 'bracket [at] example.test',
+    ]
+    const sha = (v: string) => createHash('sha256').update(v).digest('hex').slice(0, 12)
+    for (const row of rows) {
+      for (const value of [row.operator, row.name, row.displayName]) {
+        if (value == null) continue
+        const v = value.toLowerCase()
+        for (const mail of seeded) {
+          expect(v).not.toContain(mail.toLowerCase())
+          expect(v).not.toContain(mail.split(/@|\uFF20| \[at\] /)[0].toLowerCase() + '@')
+          expect(v).not.toContain(sha(mail))
+        }
+      }
+    }
+    const byOperator = Object.fromEntries(rows.map((p) => [p.operator, p]))
+    expect(byOperator['test-user-anna']).toMatchObject({ displayName: 'Anna Test', known: true, hidden: false, name: 'Anna Test' })
+    // Known, no name (never the e-mail): the deprecated alias says "A teammate" so today's web reads it right.
+    expect(byOperator['test-user-noname']).toMatchObject({ displayName: null, known: true, hidden: false, name: 'A teammate' })
+    // A display name that is itself an e-mail is not a name; a whitespace-only name is none.
+    expect(byOperator['test-user-mailname']).toMatchObject({ displayName: null, known: true, hidden: false, name: 'A teammate' })
+    expect(byOperator['test-user-blank']).toMatchObject({ displayName: null, known: true, hidden: false, name: 'A teammate' })
+    // Plain old free text: as before, no name and shown as itself.
+    expect(byOperator['legacy free text']).toMatchObject({ displayName: null, known: false, hidden: false, name: null })
+    // E-mail-shaped free text (plain, fullwidth ＠, [at]) → per-answer keys in leaderboard order; the busiest (2) first.
+    expect(byOperator['hidden-1']).toEqual(expect.objectContaining({ displayName: null, known: false, hidden: true, name: 'A teammate', count: 2 }))
+    const hidden = rows.filter((r) => r.hidden).map((r) => r.operator).sort()
+    expect(hidden).toEqual(['hidden-1', 'hidden-2', 'hidden-3'])
+    expect(rows).toHaveLength(8)
   })
 })
 

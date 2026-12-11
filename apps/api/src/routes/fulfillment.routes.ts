@@ -1644,23 +1644,49 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       }
       // T3 (S3) — pickedBy / packedBy hold the signed-in user's id: the leaderboard shows the person's name (null for
       // an old free-text value that names no user).
-      const pickerIds = Object.keys(byPicker)
-      const pickerNames = new Map<string, string>()
-      if (pickerIds.length > 0) {
-        const users = await prisma.userProfile.findMany({ where: { id: { in: pickerIds } }, select: { id: true, displayName: true, email: true } })
-        for (const u of users) pickerNames.set(u.id, u.displayName || u.email)
+      // ov2 B1 — no e-mail address, nor anything worked out from one, leaves the server here. displayName is the
+      // user's trimmed name (null when none is set or when it is itself e-mail-shaped); `known`: the value is a Nexus
+      // user's id; an old free-text value that names no user and looks like an e-mail goes out as a per-answer key
+      // (`hidden-1`, `hidden-2` … in leaderboard order) with `hidden: true`. `name` (deprecated) keeps the current web
+      // working: the name, else "A teammate" for a known user or a hidden entry, else null (plain old free text).
+      const TEAMMATE = 'A teammate'
+      // NFKC first so a fullwidth ＠ counts; "(at)" / "[at]" spellings count too.
+      const looksLikeEmail = (value: string) => {
+        const v = value.normalize('NFKC').toLowerCase()
+        return v.includes('@') || /[([{]\s*at\s*[)\]}]/.test(v)
       }
-      const pickersOut = Object.entries(byPicker).map(([who, v]) => {
-        const sorted = [...v.cycleMinutes].sort((a, b) => a - b)
-        const median = sorted.length === 0 ? null : sorted[Math.floor(sorted.length / 2)]
-        return {
-          operator: who,
-          name: pickerNames.get(who) ?? null,
-          count: v.count,
-          medianCycleMinutes: median,
-          samples: sorted.length,
+      const pickerIds = Object.keys(byPicker)
+      const pickerNames = new Map<string, string | null>()
+      if (pickerIds.length > 0) {
+        const users = await prisma.userProfile.findMany({ where: { id: { in: pickerIds } }, select: { id: true, displayName: true } })
+        for (const u of users) {
+          const trimmed = u.displayName?.trim() ?? ''
+          pickerNames.set(u.id, trimmed && !looksLikeEmail(trimmed) ? trimmed : null)
         }
-      }).sort((a, b) => b.count - a.count)
+      }
+      let hiddenSeq = 0
+      const pickersOut = Object.entries(byPicker)
+        .map(([who, v]) => {
+          const sorted = [...v.cycleMinutes].sort((a, b) => a - b)
+          return { who, count: v.count, median: sorted.length === 0 ? null : sorted[Math.floor(sorted.length / 2)], samples: sorted.length }
+        })
+        .sort((a, b) => b.count - a.count)
+        .map(({ who, count, median, samples }) => {
+          const known = pickerNames.has(who)
+          const displayName = pickerNames.get(who) ?? null
+          const hidden = !known && looksLikeEmail(who)
+          return {
+            operator: hidden ? `hidden-${++hiddenSeq}` : who,
+            displayName,
+            known,
+            hidden,
+            /** @deprecated read displayName / known / hidden; kept so the current web keeps working. */
+            name: displayName ?? (known || hidden ? TEAMMATE : null),
+            count,
+            medianCycleMinutes: median,
+            samples,
+          }
+        })
 
       const carriersOut = Object.entries(byCarrier).map(([code, v]) => ({
         carrierCode: code,
