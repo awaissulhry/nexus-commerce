@@ -19,13 +19,13 @@ import {
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
 import s from './fbaAuto.module.css'
 
-/** The header (desktop): Run now (dry run) · Emergency stop · New rule — all held until the rules exist. */
+/** The header (desktop): Run now (dry run) · Emergency stop held; New rule opens the rule editor (held there). */
 export function AutoActions() {
   return (
     <>
       <Button size="sm" heldReason={HELD.runNow}><Play size={13} aria-hidden /> {PAGE_COPY.runNow}</Button>
       <Button size="sm" variant="danger-outline" heldReason={HELD.stop}><OctagonX size={13} aria-hidden /> {PAGE_COPY.stop}</Button>
-      <Button size="sm" variant="primary" heldReason={HELD.newRule}><Plus size={13} aria-hidden /> {PAGE_COPY.newRule}</Button>
+      <Button size="sm" variant="primary" asChild><Link href={LINKS.newRule}><Plus size={13} aria-hidden /> {PAGE_COPY.newRule}</Link></Button>
     </>
   )
 }
@@ -121,14 +121,14 @@ export function StatusCard({ items, phone }: { items: readonly StatusItem[]; pho
   )
 }
 
-/** The Rules tab with no rule (F08 "No rules yet"): New rule held. */
+/** The Rules tab with no rule (F08 "No rules yet"): New rule opens the rule editor. */
 export function RulesEmpty() {
   return (
     <EmptyState
       icon={<ListChecks size={20} aria-hidden />}
       title={RULES_EMPTY.title}
       description={RULES_EMPTY.description}
-      action={<Button variant="primary" heldReason={HELD.newRule}><Plus size={14} aria-hidden /> {PAGE_COPY.newRule}</Button>}
+      action={<Button variant="primary" asChild><Link href={LINKS.newRule}><Plus size={14} aria-hidden /> {PAGE_COPY.newRule}</Link></Button>}
     />
   )
 }

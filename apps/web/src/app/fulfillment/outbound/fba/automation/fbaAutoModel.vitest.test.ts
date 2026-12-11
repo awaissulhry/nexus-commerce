@@ -268,6 +268,7 @@ describe('held controls and links', () => {
       home: '/fulfillment/outbound/fba/automation',
       settings: '/fulfillment/outbound/fba/automation/settings',
       runs: '/fulfillment/outbound/fba/automation/runs',
+      newRule: '/fulfillment/outbound/fba/automation/rules/new',
     })
     const dir = path.dirname(new URL(import.meta.url).pathname)
     for (const sub of ['settings', 'runs', 'rules/new']) expect(existsSync(path.join(dir, sub, 'page.tsx')), sub).toBe(true)

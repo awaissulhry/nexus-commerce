@@ -184,7 +184,6 @@ export const TODAY_BANNER = {
 export const HELD = {
   runNow: comingLater('a dry run needs FBA rules; it will log what a rule would draft and save nothing'),
   stop: comingLater('no FBA rule runs yet, so there is nothing to stop. It will turn the business and every rule OFF; drafts already made stay'),
-  newRule: comingLater('FBA rules have no service yet; a new rule will start OFF'),
   level: comingLater('levels come with the rules: OFF, OBSERVE (dry run, log only), PROPOSE (a rule makes a draft). AUTO stays locked until 14 days, 10 real runs and 1 match, the Owner’s switch and Amazon writes on'),
   explain: comingLater('the calculator that explains every number comes with SKU settings'),
 } as const
@@ -548,6 +547,7 @@ export const LINKS = {
   restock: crossLinkHref('replenishFba'),
   home: AUTO_PATH,
   settings: `${AUTO_PATH}/settings`,
+  newRule: `${AUTO_PATH}/rules/new`,
   runs: `${AUTO_PATH}/runs`,
 } as const
 

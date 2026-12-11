@@ -44,6 +44,20 @@ export const SETTINGS_HELD = {
   runs: comingLater('one clustered run for every business at the time set here; no FBA run is scheduled yet'),
 } as const
 
+/**
+ * The FBA numbers' refusal, said for this page: the settings exist for the business, but the page reads them with the
+ * FBA numbers, which need an FBA pool (and a From warehouse).
+ */
+export function settingsRefusal(refusal: 'forbidden' | 'noPool' | 'noFrom' | 'unknownFrom' | 'failed', message: string): { title: string; text: string; retry: boolean } {
+  switch (refusal) {
+    case 'noPool': return { title: 'The settings cannot be shown yet', text: 'FBA settings exist for this business, but this page reads them with the FBA numbers, and those need an Amazon FBA stock location (the FBA pool). Send a first shipment by hand in FBA shipments.', retry: false }
+    case 'noFrom': return { title: 'The settings cannot be shown yet', text: 'FBA settings exist for this business, but this page reads them with the FBA numbers, and those need a default warehouse to send from.', retry: false }
+    case 'unknownFrom': return { title: 'The From warehouse is not there', text: message, retry: false }
+    case 'forbidden': return { title: 'FBA settings cannot be shown', text: 'You need the View replenishment permission to see the FBA settings.', retry: false }
+    default: return { title: 'FBA settings could not be read', text: `${message} Nothing was changed.`, retry: true }
+  }
+}
+
 export interface SettingsItem { label: string; value: string; hint?: string }
 
 export interface SettingsSection {

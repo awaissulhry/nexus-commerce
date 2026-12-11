@@ -55,12 +55,13 @@ export { draftReviewHref }
 /* ── the draft's state ────────────────────────────────────────────────────────────────────────── */
 
 /**
- * What the page shows: reading · gone (404, or deleted here) · moved (it is not a draft any more: sent, cancelled) ·
- * draft (the review).
+ * What the page shows: reading · gone (404, or discarded here) · sent (sent here: never Send again, even while the plan is
+ * read again) · moved (it is not a draft any more: sent elsewhere, cancelled) · draft (the review).
  */
-export type ReviewState = 'reading' | 'gone' | 'moved' | 'draft'
-export function reviewState(plan: FbaPlanView | null | undefined, deleted: boolean): ReviewState {
+export type ReviewState = 'reading' | 'gone' | 'sent' | 'moved' | 'draft'
+export function reviewState(plan: FbaPlanView | null | undefined, deleted: boolean, sent = false): ReviewState {
   if (deleted || plan === null) return 'gone'
+  if (sent && (plan === undefined || plan.status === 'DRAFT')) return 'sent'
   if (plan === undefined) return 'reading'
   return plan.status === 'DRAFT' ? 'draft' : 'moved'
 }
@@ -93,7 +94,7 @@ export function movedState(plan: FbaPlanView): { title: string; text: string; hr
 
 export const GONE = {
   title: 'This draft is not there any more',
-  text: 'It was discarded or sent. No stock was held for a draft.',
+  text: 'It was discarded. No stock was held for a draft.',
 } as const
 
 /* ── the tiles (board: Units · Boxes · Weight) ────────────────────────────────────────────────── */
@@ -151,6 +152,16 @@ export const discardAsk = (name: string): { title: string; subtitle: string } =>
   subtitle: 'The draft and your edits go away. No stock was held.',
 })
 
+export const NOTICE_DISCARDED = { tone: 'success' as const, title: 'Draft discarded', description: 'No stock was held.' }
+
+/** Where Discard goes (board F05): the next open draft's review, or FBA automation's Drafts tab when none is left. */
+export function afterDiscard(tabs: readonly { id: string; href: string }[], discarded: string, home: string): string {
+  return tabs.find((t) => t.id !== discarded)?.href ?? home
+}
+
+/** A sent draft until the plan is read again: it went, so Send is never offered twice. */
+export const SENT_STATE = { title: 'Sent to Amazon', text: 'The units are held at the warehouse. FBA shipments shows the plan while Amazon’s steps run.' } as const
+
 export const NOTICE_SENT = { tone: 'success' as const, title: 'Sent to Amazon', description: 'The units are held at the warehouse. FBA shipments shows the plan while Amazon’s steps run.' }
 
 /* ── At Amazon: the draft's SKUs in the FBA numbers (board columns Amazon says · Ours · FBA cover) ── */
@@ -189,6 +200,18 @@ export const KEY_HINTS = [
   { keyLabel: 'Shift Tab', label: 'Previous line' },
   { keyLabel: '1–9', label: 'Drafts' },
 ] as const
+
+/**
+ * The key went to a field or a popup (a listbox, a menu, a combobox): it is the person's typing or choosing, not a
+ * page command. Duck-typed on the event target, so Node tests can call it.
+ */
+export interface KeyTarget { isContentEditable?: boolean; tagName?: string; closest?: (selector: string) => unknown }
+export function typingIn(target: KeyTarget | EventTarget | null): boolean {
+  const el = target as KeyTarget | null
+  if (!el || typeof el.tagName !== 'string') return false
+  if (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName.toUpperCase())) return true
+  return typeof el.closest === 'function' && !!el.closest('[role="listbox"], [role="menu"], [role="combobox"]')
+}
 
 /** Keys 1–9 → the n-th draft tab; anything else null. */
 export const draftForKey = (key: string, count: number): number | null => {

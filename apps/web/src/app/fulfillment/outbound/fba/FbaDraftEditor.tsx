@@ -42,6 +42,8 @@ export interface FbaDraftEditorOptions {
   onDeleted: () => void
   /** The draft changed (saved, a SKU added or removed): the list reads again. */
   onSaved: () => void
+  /** Send to Amazon got no clear answer (it may have run): the host reads the plan again. Optional. */
+  onUnknown?: (notice: Notice) => void
 }
 
 export interface FbaDraftEditorParts {
@@ -63,7 +65,7 @@ export interface FbaDraftEditorParts {
 
 type Save = { state: 'idle' | 'saving' | 'saved' } | { state: 'error'; message: string; code: string | null }
 
-export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraftEditorOptions): FbaDraftEditorParts {
+export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved, onUnknown }: FbaDraftEditorOptions): FbaDraftEditorParts {
   const planId = plan?.id ?? null
 
   const [draft, setDraft] = useState<FbaSendDraft | null>(null)
@@ -242,6 +244,7 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
     const unknown = () => {
       const n = NOTICES.unknown('Send to Amazon')
       setFailure({ tone: 'warning', title: n.title, message: n.description, problems: [] })
+      onUnknown?.(n)
     }
     try {
       if (!(await flush())) return false
@@ -269,7 +272,7 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
     } finally {
       setSending(false)
     }
-  }, [planId, draft, form, primary.held, flush, onSent])
+  }, [planId, draft, form, primary.held, flush, onSent, onUnknown])
 
   /** DELETE the draft: null when it is gone; else what to say (refused, or the outcome unknown). */
   const deleteNow = useCallback(async (): Promise<Notice | null> => {

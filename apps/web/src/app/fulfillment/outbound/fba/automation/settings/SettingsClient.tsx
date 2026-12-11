@@ -18,10 +18,10 @@ import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
 import { OutboundFrame } from '../../../_shell/OutboundShell'
-import { useGet } from '../FbaAutoClient'
-import { LINKS, READS, readFailure, readRestockStatus, readSkuAnswer, skuRefusalState, type RestockStatus, type SkuRead } from '../fbaAutoModel'
+import { useGet } from '../useGet'
+import { LINKS, READS, readFailure, readRestockStatus, readSkuAnswer, type RestockStatus, type SkuRead } from '../fbaAutoModel'
 import { OwnerSwitches, SettingsFooter, SettingsSectionCard } from './SettingsParts'
-import { SETTINGS_COPY, settingsSections } from './settingsModel'
+import { SETTINGS_COPY, settingsRefusal, settingsSections } from './settingsModel'
 import s from '../automationPages.module.css'
 
 export default function SettingsClient() {
@@ -30,7 +30,7 @@ export default function SettingsClient() {
   const phone = useNarrow()
 
   const answer = skus.data?.ok ? skus.data.answer : null
-  const refusal = skus.data && !skus.data.ok ? skuRefusalState(skus.data.refusal, skus.data.message) : null
+  const refusal = skus.data && !skus.data.ok ? settingsRefusal(skus.data.refusal, skus.data.message) : null
   const sections = settingsSections({ answer, restock: restock.data ?? null })
   const failures = ([['skus', skus], ['restock', restock]] as const).flatMap(([name, read]) =>
     read.error ? [{ name, reload: read.reload, ...readFailure(name, read.status, read.error, !!read.data) }] : [])
@@ -46,7 +46,7 @@ export default function SettingsClient() {
         <Banner tone="info" title={SETTINGS_COPY.todayTitle}>{SETTINGS_COPY.todayText}</Banner>
         {refusal && (
           <Banner tone="warning" title={refusal.title} action={refusal.retry ? <Button size="sm" onClick={skus.reload}>Try again</Button> : undefined}>
-            {refusal.description}
+            {refusal.text}
           </Banner>
         )}
         {failures.map((f) => (

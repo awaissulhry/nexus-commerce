@@ -10,7 +10,7 @@ import { FBA_SEND_DEFAULTS, fbaSendQty } from '@nexus/shared/fba-send-qty'
 
 import type { FbaSkuAnswer, FbaSkuRow } from '../fbaAutoModel'
 import {
-  AFTER_SEND, GONE, REVIEW_HELD, atAmazonRows, boxLines, discardAsk, draftForKey, draftReviewHref, draftTabs, linesTitle, madeLine, movedState,
+  AFTER_SEND, GONE, NOTICE_DISCARDED, REVIEW_HELD, afterDiscard, typingIn, atAmazonRows, boxLines, discardAsk, draftForKey, draftReviewHref, draftTabs, linesTitle, madeLine, movedState,
   reviewLinks, reviewState, reviewTiles, sendAsk,
 } from './draftReviewModel'
 
@@ -151,5 +151,31 @@ describe('links', () => {
       fbaShipments: '/fulfillment/outbound/fba?view=drafts&plan=d1',
       fnsku: '/fulfillment/outbound/fba/labels?plan=d1',
     })
+  })
+})
+
+describe('the review fixes', () => {
+  it('typingIn: a field, an editable, or inside a listbox / menu / combobox; a button or the page is not', () => {
+    const el = (tagName: string, inside: string | null = null, isContentEditable = false) =>
+      ({ tagName, isContentEditable, closest: (sel: string) => (inside && sel.includes(`[role="${inside}"]`) ? {} : null) })
+    for (const tag of ['INPUT', 'TEXTAREA', 'SELECT', 'input']) expect(typingIn(el(tag))).toBe(true)
+    expect(typingIn(el('DIV', null, true))).toBe(true)
+    for (const role of ['listbox', 'menu', 'combobox']) expect(typingIn(el('LI', role))).toBe(true)
+    expect(typingIn(el('BUTTON'))).toBe(false)
+    expect(typingIn(el('DIV', 'dialog'))).toBe(false)
+    expect(typingIn(null)).toBe(false)
+    expect(typingIn({} as EventTarget)).toBe(false)
+  })
+  it('Discard goes to the next open draft, else home; the notice says discarded', () => {
+    const tabs = [{ id: 'a', href: '/x/a' }, { id: 'b', href: '/x/b' }]
+    expect(afterDiscard(tabs, 'a', '/home')).toBe('/x/b')
+    expect(afterDiscard(tabs, 'b', '/home')).toBe('/x/a')
+    expect(afterDiscard([{ id: 'a', href: '/x/a' }], 'a', '/home')).toBe('/home')
+    expect(NOTICE_DISCARDED.title).toBe('Draft discarded')
+    expect(GONE.text).toBe('It was discarded. No stock was held for a draft.')
+  })
+  it('sent here: never the draft again while the plan is read again; a 404 is still gone', () => {
+    expect(reviewState(undefined, false, true)).toBe('sent')
+    expect(reviewState(null, false, true)).toBe('gone')
   })
 })

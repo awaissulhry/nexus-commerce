@@ -13,7 +13,7 @@ import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
 import { OutboundFrame } from '../../../_shell/OutboundShell'
-import { useGet } from '../FbaAutoClient'
+import { useGet } from '../useGet'
 import { LINKS, READS, readFailure, readSkuAnswer, type SkuRead } from '../fbaAutoModel'
 import { RuleFooter, RuleStepCard, RuleTestCard } from './RuleEditorParts'
 import { RULE_COPY, ruleSteps } from './ruleEditorModel'

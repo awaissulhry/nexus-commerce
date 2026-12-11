@@ -49,7 +49,8 @@ test.describe('FBA automation @outbound', () => {
     await expect(page.getByText('Coming later: rules that make FBA drafts')).toBeVisible()
     await expect(page.getByText(/Today a person starts every send/)).toBeVisible()
 
-    for (const name of ['Run now (dry run)', 'Emergency stop', 'New rule']) {
+    await expect(page.getByRole('link', { name: 'New rule' }).first()).toHaveAttribute('href', /\/fba\/automation\/rules\/new$/)
+    for (const name of ['Run now (dry run)', 'Emergency stop']) {
       const held = await expectHeld(page, name)
       await held.click({ force: true }) // a real click on a held control: nothing opens, nothing is sent
     }
@@ -175,14 +176,40 @@ test.describe('FBA automation pages @outbound', () => {
   /** A write to the draft routes FBA shipments already uses: the only writes the draft review may make. */
   const draftWrite = (w: string) => /^(PATCH|DELETE) \/api\/fba\/inbound\/plans\/[^/]+$|^POST \/api\/fba\/inbound\/plans\/[^/]+\/send$/.test(w)
 
-  /** The first draft's review from the Drafts tab (old saved address `?tab=drafts`), or null when there is none. */
-  async function firstDraft(page: Page): Promise<string | null> {
+  /**
+   * A draft to review: the seed's first (from the Drafts tab, the old saved address `?tab=drafts`), else one made here
+   * with FBA shipments' New draft — `made` then names it, and the test deletes it at the end whatever happens. null: the
+   * stack has no draft and no Amazon market with an account (New draft is held there).
+   */
+  async function aDraft(page: Page, make = true): Promise<{ id: string; made: { origin: string; id: string } | null } | null> {
     await open(page, '?tab=drafts')
     const review = page.getByRole('link', { name: 'Review', exact: true }).first()
-    if (!(await review.count())) return null
-    await review.click()
-    await expect(page).toHaveURL(/\/fba\/automation\/drafts\/[^/?]+$/)
-    return page.url()
+    if (await review.count()) {
+      await review.click()
+      await expect(page).toHaveURL(/\/fba\/automation\/drafts\/[^/?]+$/)
+      return { id: decodeURIComponent(new URL(page.url()).pathname.split('/').pop() ?? ''), made: null }
+    }
+    if (!make) return null
+    const listRead = page.waitForResponse((r) => /\/api\/fba\/inbound\/plans/.test(r.url()))
+    await page.goto(outbound('/fba'))
+    const listUrl = (await listRead).url()
+    const origin = listUrl.slice(0, listUrl.indexOf('/api/'))
+    await page.getByRole('button', { name: 'New draft' }).click()
+    const modal = page.getByRole('dialog', { name: 'New draft' })
+    await modal.getByRole('searchbox', { name: 'Search a SKU or a name' }).fill('GALE-JKT')
+    await modal.getByRole('checkbox').first().click()
+    const add = modal.getByRole('button', { name: /^Add/ })
+    await expect.poll(async () => ((await add.getAttribute('aria-disabled')) !== 'true' ? 'free'
+      : /No Amazon account sells/.test((await add.getAttribute('aria-description')) ?? '') ? 'held' : 'waiting')).not.toBe('waiting')
+    if ((await add.getAttribute('aria-disabled')) === 'true') return null
+    await add.click()
+    await expect.poll(() => param(page, 'plan')).not.toBeNull()
+    const id = param(page, 'plan')!
+    await page.goto(SUB(`/drafts/${encodeURIComponent(id)}`))
+    return { id, made: { origin, id } }
+  }
+  const deleteMade = async (page: Page, made: { origin: string; id: string } | null) => {
+    if (made) await page.evaluate(async (url) => { await fetch(url, { method: 'DELETE' }).catch(() => null) }, `${made.origin}/api/fba/inbound/plans/${encodeURIComponent(made.id)}`)
   }
 
   test('New rule: the five steps for reference, every control held; nothing writes', async ({ page }) => {
@@ -222,9 +249,9 @@ test.describe('FBA automation pages @outbound', () => {
     await expect(page).toHaveURL(/\/fba\/automation\/settings$/)
     await expect(page.getByRole('heading', { name: 'FBA settings' }).first()).toBeVisible()
     for (const words of ['Business level', 'Days and cover', 'Warehouses that may feed FBA', 'Runs and limits', 'Owner switches']) {
-      await expect(page.getByText(words, { exact: true }).first()).toBeVisible()
+      await expect(page.getByText(words).first()).toBeVisible()
     }
-    await expect(page.getByText(/^\d+ d$/).or(page.getByText(/could not be read|cannot be shown|No Amazon FBA stock location|No default warehouse/)).first()).toBeVisible()
+    await expect(page.getByText(/^Days to Amazon \d+(\.\d)? · reorder point = FBA cover/).or(page.getByText(/could not be read|cannot be shown|The From warehouse/)).first()).toBeVisible()
     for (const name of ['Level: OFF', 'Choose warehouses', 'Set the runs', 'Reset', 'Save']) await expectHeld(page, name)
     expect(seen).toEqual([])
   })
@@ -235,40 +262,72 @@ test.describe('FBA automation pages @outbound', () => {
     await expect(page).toHaveURL(/\/fba\/automation\/runs$/)
   })
 
-  test('Review draft: the board\'s parts, Compare packing held; type then click saves through the draft route only', async ({ page }) => {
+  test('Review draft: the board\'s parts, Compare packing held; type then click saves through the draft route only; Discard deletes', async ({ page, fences }) => {
+    fences.allowConsoleError(/404|Failed to load resource/) // the draft read again after it is discarded
     const seen = writes(page)
-    const at = await firstDraft(page)
-    test.skip(!at, 'no draft in the seed')
-    await expect(page.getByRole('heading', { name: 'Review draft' }).first()).toBeVisible()
-    await expect(page.getByText('Today: drafts are made by a person')).toBeVisible()
-    await expect(page.getByText(/^Made by (a person|Claude, for a person to send) · /)).toBeVisible()
-    await expect(page.getByText(/@/)).toHaveCount(0) // never an e-mail as a name
-    for (const label of ['Units', 'Boxes', 'Weight']) await expect(page.locator('.nds-metric').filter({ hasText: label }).first()).toBeVisible()
-    await expectHeld(page, 'Compare packing')
-    await expectHeld(page, 'See the placement step')
-    await expect(page.getByText(/^Box plan · /)).toBeVisible()
-    await expect(page.getByText('After Send to Amazon')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'FNSKU labels' }).first()).toHaveAttribute('href', /\/fba\/labels\?plan=/)
+    const at = await aDraft(page)
+    test.skip(!at, 'no draft in the seed and no Amazon market with an account')
+    try {
+      await expect(page.getByRole('heading', { name: 'Review draft' }).first()).toBeVisible()
+      await expect(page.getByText('Today: drafts are made by a person')).toBeVisible()
+      await expect(page.getByText(/^Made by (a person|Claude, for a person to send) · /)).toBeVisible()
+      await expect(page.getByText(/@/)).toHaveCount(0) // never an e-mail as a name
+      for (const label of ['Units', 'Boxes', 'Weight']) await expect(page.locator('.nds-metric').filter({ hasText: label }).first()).toBeVisible()
+      await expectHeld(page, 'Compare packing')
+      await expectHeld(page, 'See the placement step')
+      await expect(page.getByText(/^Box plan · /)).toBeVisible()
+      await expect(page.getByText('After Send to Amazon').first()).toBeVisible()
+      await expect(page.getByRole('link', { name: 'FNSKU labels' }).first()).toHaveAttribute('href', /\/fba\/labels\?plan=/)
 
-    // Type then click: a loose units field, then Discard opens its confirm; Keep draft closes it, nothing deleted.
-    const field = page.locator('input[type="text"], input[inputmode="numeric"]').first()
-    if (await field.count()) {
-      await field.fill('1')
-      await expect(page.getByText(/^(Saving…|Saved)$/).first()).toBeVisible()
+      // Type then click: a quantity field (the seed's value comes back after), then Send asks and is kept.
+      const field = page.locator('main input[inputmode="numeric"], main input[type="number"]').first()
+      if (await field.count()) {
+        const was = await field.inputValue()
+        try {
+          await field.fill(was === '1' ? '0' : '1')
+          await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible()
+        } finally {
+          await field.fill(was)
+          await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible()
+        }
+      }
+      const send = page.getByRole('button', { name: 'Send to Amazon…' })
+      if ((await send.getAttribute('aria-disabled')) !== 'true') {
+        await send.click()
+        const ask = page.getByRole('dialog', { name: /^Send .+ to Amazon\?$/ })
+        await expect(ask).toContainText('waits as Held')
+        await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+        await expect(ask).toHaveCount(0)
+      } else {
+        await expect(send).toHaveAttribute('aria-description', /.+/)
+      }
+
+      await page.getByRole('button', { name: 'Discard', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: /^Discard / })
+      await expect(dialog).toContainText('No stock was held')
+      if (at!.made) {
+        // The draft this test made: Discard deletes it through the draft route.
+        await dialog.getByRole('button', { name: 'Discard draft' }).click()
+        await expect(page.getByText('This draft is not there any more')).toBeVisible()
+        expect(seen.some((w) => w.startsWith('DELETE '))).toBe(true)
+      } else {
+        await dialog.getByRole('button', { name: 'Keep draft' }).click()
+        await expect(dialog).toHaveCount(0)
+        expect(seen.filter((w) => w.startsWith('DELETE'))).toEqual([])
+      }
+      expect(seen.filter((w) => !draftWrite(w) && !w.startsWith('POST /api/fba/inbound/drafts'))).toEqual([])
+      expect(seen.some((w) => /\/send$/.test(w))).toBe(false) // never sent to Amazon from a test
+    } finally {
+      await deleteMade(page, at?.made ?? null)
     }
-    await page.getByRole('button', { name: 'Discard', exact: true }).click()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('No stock was held')
-    await dialog.getByRole('button', { name: 'Keep draft' }).click()
-    await expect(dialog).toHaveCount(0)
-    expect(seen.filter((w) => !draftWrite(w))).toEqual([])
-    expect(seen.filter((w) => w.startsWith('DELETE') || w.startsWith('POST'))).toEqual([])
   })
 
-  test('Review draft: an old link to a draft that is gone says so, with a way back', async ({ page }) => {
+  test('Review draft: an old link to a draft that is gone says so, with a way back', async ({ page, fences }) => {
+    fences.allowConsoleError(/404|Failed to load resource/)
     const seen = writes(page)
     await page.goto(SUB('/drafts/no-such-plan'))
-    await expect(page.getByText('This draft is not there any more').or(page.getByText('The draft could not be read'))).toBeVisible()
+    await expect(page.getByText('This draft is not there any more', { exact: true })).toBeVisible()
+    await expect(page.getByText('It was discarded. No stock was held for a draft.', { exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Back to FBA automation' }).first()).toBeVisible()
     expect(seen).toEqual([])
   })
@@ -289,13 +348,18 @@ test.describe('FBA automation pages @outbound', () => {
         await expect(page.locator('h1').first()).toBeVisible()
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
       }
-      const at = await firstDraft(page)
-      if (at) {
-        await expect(page.getByRole('button', { name: 'Discard', exact: true })).toBeVisible()
-        await expect(page.getByRole('link', { name: 'FNSKU labels' }).last()).toBeVisible()
-        await expect(page.getByRole('button', { name: 'Show the keyboard shortcuts' })).toHaveCount(0)
+      const at = await aDraft(page, false) // the seed's draft only: on a phone this test makes none
+      try {
+        if (at) {
+          await expect(page.getByRole('button', { name: 'Discard', exact: true })).toBeVisible()
+          await expect(page.getByRole('link', { name: 'FNSKU labels' }).last()).toBeVisible()
+          await expect(page.getByRole('button', { name: 'Show the keyboard shortcuts' })).toHaveCount(0)
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+        }
+      } finally {
+        await deleteMade(page, at?.made ?? null)
       }
-      expect(seen.filter((w) => !draftWrite(w))).toEqual([])
+      expect(seen.filter((w) => !w.startsWith('PATCH '))).toEqual([])
     })
   })
 
