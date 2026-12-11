@@ -1,0 +1,347 @@
+# Nexus Commerce on one server of its own (the move off Railway and Neon): PostgreSQL 17 + pgvector, Redis, the
+# checks before start, the migrations, the API, the worker, the scheduler and the web, from the images
+# .github/workflows/images.yml builds on GitHub (nexus-api and nexus-web-home). The server only downloads them; it never
+# builds them. How to start, stop, update, back up and restore: README.md beside this file.
+#
+# NOT a development stack. Never point a development checkout, a test or a `.env` at this database. It publishes no
+# database port: admin access is `docker compose exec postgres psql`.
+#
+# Reachable from outside the containers: ONLY the web on 127.0.0.1:3100 and the API on 127.0.0.1:8180 of this machine,
+# for cloudflared (cloudflared.example.yml). Two networks: `data` (PostgreSQL, Redis, the programs and the web, which
+# opens the database itself; internal, no way out) and `app` (the programs and the web, with internet access).
+#
+# Order at start: postgres and redis healthy -> env-check (the programs' settings point at this server, never at
+# Railway or Neon) -> db-guard (refuses a database without migration history: an empty database is RESTORED, never
+# migrated from zero) -> migrate (packages/database/scripts/migrate-direct.mjs, as the owner login) -> app-login (the
+# runtime login gets its password) -> api -> web once the API is healthy. The four one-shots stop when done: "exited (0)"
+# is their success.
+#
+# worker and scheduler sit in the profile `background`: a plain `up -d` never starts them. They start only when the
+# settings file says COMPOSE_PROFILES=background, which is set on the move day alone, after Railway's worker and
+# scheduler are stopped (root CLAUDE.md hard rule 2: two schedulers on two Redis instances run every cron twice).
+#
+# --- Variables of this file (the settings file, `--env-file`; none is a secret; settings.example.env) ---------------
+#   COMMERCE_REGISTRY            ghcr.io/<the GitHub owner, lower case>
+#   COMMERCE_IMAGE_TAG           the full commit SHA of a release (nexus-api and nexus-web-home share it)
+#   COMMERCE_SECRETS_FILE        absolute path of the programs' secrets file (api, worker, scheduler), mode 600
+#   COMMERCE_WEB_SECRETS_FILE    absolute path of the web's secrets file, mode 600
+#   COMMERCE_DB_SECRETS_FILE     absolute path of the database's secrets file, mode 600
+#   COMMERCE_APP_DB_LOGIN        the runtime login's name (read on Neon: the login DATABASE_URL uses there)
+#   COMMERCE_DB_LOCALE_PROVIDER, COMMERCE_DB_COLLATE, COMMERCE_DB_CTYPE
+#                                the new database's locale, the same as Neon's (read there before the first start)
+#   COMMERCE_DB_LOCALE           only for the icu or builtin provider: Neon's datlocale
+#   COMMERCE_DB_PLACEHOLDER_ROLES  optional: Neon's role names the dump's grants mention (default neondb_owner)
+#   COMMERCE_MODE                rehearsal (no channel credential allowed, no background profile) or live
+#   COMPOSE_PROFILES             empty, or `background` on and after the move day only
+#   COMMERCE_POSTGRES_IMAGE      optional: another pgvector build (same major, 17)
+#
+# The secrets files hold names and values the README lists (programs.example.env, web.example.env, db.example.env).
+
+name: commerce-server
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+x-db-secrets: &db-secrets
+  - '${COMMERCE_DB_SECRETS_FILE:?set COMMERCE_DB_SECRETS_FILE to the absolute path of the database secrets file}'
+
+x-api-image: &api-image '${COMMERCE_REGISTRY:?set COMMERCE_REGISTRY to ghcr.io/OWNER}/nexus-api:${COMMERCE_IMAGE_TAG:?set COMMERCE_IMAGE_TAG to the release commit SHA}'
+x-postgres-image: &postgres-image '${COMMERCE_POSTGRES_IMAGE:-pgvector/pgvector:0.8.2-pg17-bookworm}'
+
+# What every program sees on top of its secrets file (compose wins over the file): this file's own services.
+x-program-env: &program-env
+  REDIS_URL: redis://redis:6379
+  NEXUS_API_HOST: 0.0.0.0
+
+# The API, the worker and the scheduler: one image, three commands.
+x-program: &program
+  image: *api-image
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 35s
+  logging: *logging
+  env_file:
+    - '${COMMERCE_SECRETS_FILE:?set COMMERCE_SECRETS_FILE to the absolute path of the programs secrets file}'
+  volumes:
+    # Export and flat-file artifacts (services/flat-file/artifact-store.ts, STORAGE_PROVIDER unset = local disk): one
+    # volume for all three, so a file the worker writes is the one the API serves, and it survives an update.
+    - exports:/app/apps/api/public/exports
+  networks: [data, app]
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    env-check:
+      condition: service_completed_successfully
+    migrate:
+      condition: service_completed_successfully
+    app-login:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: *postgres-image
+    restart: unless-stopped
+    stop_grace_period: 60s
+    logging: *logging
+    env_file: *db-secrets
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      # Read by initdb/10-roles.sh, which runs once, on an empty volume.
+      COMMERCE_APP_DB_LOGIN: '${COMMERCE_APP_DB_LOGIN:?set COMMERCE_APP_DB_LOGIN to the runtime login name}'
+      COMMERCE_DB_LOCALE_PROVIDER: '${COMMERCE_DB_LOCALE_PROVIDER:?set COMMERCE_DB_LOCALE_PROVIDER (as on Neon)}'
+      COMMERCE_DB_COLLATE: '${COMMERCE_DB_COLLATE:?set COMMERCE_DB_COLLATE (as on Neon)}'
+      COMMERCE_DB_CTYPE: '${COMMERCE_DB_CTYPE:?set COMMERCE_DB_CTYPE (as on Neon)}'
+      COMMERCE_DB_LOCALE: '${COMMERCE_DB_LOCALE:-}'
+      COMMERCE_DB_PLACEHOLDER_ROLES: '${COMMERCE_DB_PLACEHOLDER_ROLES:-neondb_owner}'
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - max_connections=60
+      - -c
+      - work_mem=8MB
+    shm_size: 256m
+    mem_limit: 2g
+    memswap_limit: 2g
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    networks: [data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -q -h 127.0.0.1 -U postgres -d postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    logging: *logging
+    # AOF, fsync each second: BullMQ jobs, cron leases and the event stream survive a restart. noeviction: a full
+    # Redis refuses writes (a loud error) instead of silently dropping a job; maxmemory stays under the container cap,
+    # so Redis says "full" before the kernel kills it.
+    command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'everysec', '--maxmemory', '400mb', '--maxmemory-policy', 'noeviction']
+    mem_limit: 512m
+    memswap_limit: 512m
+    volumes:
+      - redis_data:/data
+    networks: [data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # The programs' settings, checked before anything else starts: every public address is https and none points at
+  # Railway or Neon; the database and Redis URLs point at this file's services. Prints names only, never a value.
+  env-check:
+    image: *api-image
+    restart: 'no'
+    logging: *logging
+    network_mode: none
+    env_file:
+      - '${COMMERCE_SECRETS_FILE:?set COMMERCE_SECRETS_FILE to the absolute path of the programs secrets file}'
+    environment:
+      <<: *program-env
+      COMMERCE_MODE: '${COMMERCE_MODE:?set COMMERCE_MODE to rehearsal or live}'
+      COMMERCE_APP_DB_LOGIN: '${COMMERCE_APP_DB_LOGIN:?set COMMERCE_APP_DB_LOGIN to the runtime login name}'
+      COMMERCE_PROFILES: '${COMPOSE_PROFILES:-}'
+    volumes:
+      - ./env-check.sh:/commerce/env-check.sh:ro
+      - '${COMMERCE_WEB_SECRETS_FILE:?set COMMERCE_WEB_SECRETS_FILE to the absolute path of the web secrets file}:/commerce/web.env:ro'
+    entrypoint: ['/bin/sh', '/commerce/env-check.sh']
+    command: []
+
+  # Refuses a database that has no migration history. `migrate deploy` on an empty database would try to replay the
+  # history from zero, which does not work (root CLAUDE.md hard rule 6): restore a dump first (README § Restore).
+  db-guard:
+    image: *postgres-image
+    restart: 'no'
+    logging: *logging
+    env_file: *db-secrets
+    networks: [data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      env-check:
+        condition: service_completed_successfully
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        case "$${COMMERCE_OWNER_DB_PASSWORD:-}" in *[!A-Za-z0-9]*|'') echo 'db-guard: COMMERCE_OWNER_DB_PASSWORD must be letters and digits only' >&2; exit 1;; esac
+        export PGPASSWORD="$${COMMERCE_OWNER_DB_PASSWORD}"
+        q() { psql -X -At -v ON_ERROR_STOP=1 -h postgres -U nexus_owner -d nexus_production -c "$$1"; }
+        applied=0
+        if [ "$$(q "select to_regclass('public._prisma_migrations') is not null")" = t ]; then
+          applied=$$(q 'select count(*) from public._prisma_migrations where finished_at is not null and rolled_back_at is null')
+        fi
+        if [ "$$applied" -le 0 ]; then
+          echo 'db-guard: REFUSED. nexus_production has no migration history: it is empty. Restore a dump first (README.md § Restore); never migrate it from zero.' >&2
+          exit 1
+        fi
+        echo "db-guard: nexus_production holds $$applied applied migrations"
+
+  # The migrations, as the owner login nexus_owner (BYPASSRLS, not a superuser), the same command as Railway's
+  # pre-deploy step: the applied-but-missing gate, then `prisma migrate deploy`.
+  migrate:
+    image: *api-image
+    restart: 'no'
+    logging: *logging
+    env_file: *db-secrets
+    environment:
+      CHECKPOINT_DISABLE: '1'
+      PRISMA_HIDE_UPDATE_MESSAGE: '1'
+      NODE_OPTIONS: '--max-old-space-size=768'
+    mem_limit: 1g
+    memswap_limit: 1g
+    networks: [data]
+    depends_on:
+      db-guard:
+        condition: service_completed_successfully
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        case "$${COMMERCE_OWNER_DB_PASSWORD:-}" in *[!A-Za-z0-9]*|'') echo 'migrate: COMMERCE_OWNER_DB_PASSWORD must be letters and digits only' >&2; exit 1;; esac
+        export MIGRATION_DATABASE_URL="postgresql://nexus_owner:$${COMMERCE_OWNER_DB_PASSWORD}@postgres:5432/nexus_production"
+        exec node packages/database/scripts/migrate-direct.mjs
+
+  # The logins' passwords, set again at every start from the database secrets file (a restored dump carries roles
+  # without passwords). Changing COMMERCE_APP_DB_PASSWORD (and DATABASE_URL in both programs' files with it) takes
+  # effect at the next start.
+  app-login:
+    image: *postgres-image
+    restart: 'no'
+    logging: *logging
+    env_file: *db-secrets
+    environment:
+      COMMERCE_APP_DB_LOGIN: '${COMMERCE_APP_DB_LOGIN:?set COMMERCE_APP_DB_LOGIN to the runtime login name}'
+    networks: [data]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        for name in POSTGRES_PASSWORD COMMERCE_OWNER_DB_PASSWORD COMMERCE_APP_DB_PASSWORD; do
+          value=$$(printenv "$$name" || true)
+          case "$$value" in *[!A-Za-z0-9]*|'') echo "app-login: $$name must be letters and digits only" >&2; exit 1;; esac
+          [ "$${#value}" -ge 32 ] || { echo "app-login: $$name must be 32 characters or more" >&2; exit 1; }
+        done
+        PGPASSWORD="$${POSTGRES_PASSWORD}" psql -X -q -v ON_ERROR_STOP=1 -h postgres -U postgres -d nexus_production <<'SQL'
+        \getenv app_login COMMERCE_APP_DB_LOGIN
+        \getenv app_password COMMERCE_APP_DB_PASSWORD
+        \getenv owner_password COMMERCE_OWNER_DB_PASSWORD
+        SELECT set_config('commerce.app_login', :'app_login', false) \g /dev/null
+        DO $$body$$
+        BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_setting('commerce.app_login')
+              AND rolcanlogin AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb) THEN
+            RAISE EXCEPTION 'app-login: the runtime login % is missing (initdb/10-roles.sh makes it) or not restricted',
+              current_setting('commerce.app_login');
+          END IF;
+        END
+        $$body$$;
+        ALTER ROLE :"app_login" PASSWORD :'app_password';
+        ALTER ROLE nexus_owner PASSWORD :'owner_password';
+        SQL
+        echo 'app-login: the runtime login and nexus_owner have their passwords'
+
+  api:
+    <<: *program
+    command: ['node', 'apps/api/dist/index.js']
+    environment:
+      <<: *program-env
+      PORT: '8080'
+      NODE_OPTIONS: '--max-old-space-size=1536'
+    mem_limit: 2g
+    memswap_limit: 2g
+    ports:
+      - '127.0.0.1:8180:8080'
+    healthcheck:
+      # /api/health/ready = SELECT 1 + the build SHA (apps/api/src/routes/health.ts). Not /api/health: that one is the
+      # heavy diagnostics page.
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8080/api/health/ready').then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 300s
+
+  worker:
+    <<: *program
+    profiles: [background]
+    command: ['node', 'apps/api/dist/background.js', 'worker']
+    environment:
+      <<: *program-env
+      PORT: '8081'
+      NODE_OPTIONS: '--max-old-space-size=1024'
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    healthcheck: &background-health
+      # 200 only when started and Redis is ready (apps/api/src/background.ts).
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8081/health/ready').then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+  scheduler:
+    <<: *program
+    profiles: [background]
+    command: ['node', 'apps/api/dist/background.js', 'scheduler']
+    environment:
+      <<: *program-env
+      PORT: '8081'
+      # 2.55 GB peak measured on Railway.
+      NODE_OPTIONS: '--max-old-space-size=2304'
+    mem_limit: 3g
+    memswap_limit: 3g
+    healthcheck: *background-health
+
+  web:
+    image: '${COMMERCE_REGISTRY:?set COMMERCE_REGISTRY to ghcr.io/OWNER}/nexus-web-home:${COMMERCE_IMAGE_TAG:?set COMMERCE_IMAGE_TAG to the release commit SHA}'
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 35s
+    logging: *logging
+    env_file:
+      - '${COMMERCE_WEB_SECRETS_FILE:?set COMMERCE_WEB_SECRETS_FILE to the absolute path of the web secrets file}'
+    environment:
+      NODE_OPTIONS: '--max-old-space-size=768'
+    mem_limit: 1g
+    memswap_limit: 1g
+    ports:
+      - '127.0.0.1:3100:3000'
+    # data: the web reads some pages straight from PostgreSQL (apps/web/src/lib/workspaces/server.ts).
+    # app: /backend/api/* is rewritten to http://api:8080, frozen into the nexus-web-home image.
+    networks: [data, app]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # No health page in the web: any answer below 500 from / (a sign-in redirect is fine).
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/', { redirect: 'manual' }).then((r) => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+networks:
+  data:
+    internal: true
+  app: {}
+
+volumes:
+  postgres_data:
+  redis_data:
+  exports:

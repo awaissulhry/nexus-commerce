@@ -1,0 +1,225 @@
+# Nexus Commerce on a server of its own
+
+`compose.yml` runs Commerce on one Linux server (Ubuntu LTS, Docker Engine with the compose plugin) with Docker
+Compose: PostgreSQL 17 with pgvector, Redis, the checks before start, the migrations, the API, the worker, the
+scheduler and the web. GitHub builds the images (`.github/workflows/images.yml`: `nexus-api` and `nexus-web-home`).
+The server only downloads them; it never builds them, and it holds no repository checkout with dev tools and no `.env`.
+
+Until the move day Railway and Neon stay production. Nothing in this folder talks to them, except `compare-db.sh`, which
+reads a source database you name, and only with a read-only login.
+
+Files here:
+
+| File | What |
+|---|---|
+| `compose.yml` | the stack; its top lists every variable |
+| `initdb/10-roles.sh` | roles and the empty database `nexus_production`, made once on a new volume |
+| `env-check.sh` | the one-shot that refuses settings pointing at Railway/Neon (also runs alone) |
+| `check-web-image.sh` | refuses a `nexus-web-home` image whose baked API address names Railway |
+| `check-db-urls.sql` | lists the `ChannelApp` redirect URIs in the database that still name Railway |
+| `compare-db.sh` | Neon vs this database after a restore: counts, migrations, policies, sequences, checksums |
+| `backup.sh`, `restore-test.sh` | restic backups (every 2 h + nightly) and the restore test |
+| `systemd/*` | EXAMPLE timer and service units for the backups |
+| `cloudflared.example.yml` | EXAMPLE tunnel ingress (`app.` → web, `api.` → API, 404 for the rest) |
+| `settings.example.env`, `programs.example.env`, `web.example.env`, `db.example.env` | EXAMPLE files: names only |
+
+## What you need first
+1. The server: 16 GB, Docker Engine + compose plugin, SSH by key only, the firewall on with SSH alone open. The web is
+   reached through the Cloudflare tunnel only: no port 80/443 opens.
+2. This folder on the server, e.g. a checkout of the repository at `/srv/nexus-commerce` used for these files only (no
+   `npm install`).
+3. Three secrets files OUTSIDE the repository, mode 600 (`chmod 600`), made on the server: the programs' file
+   (`programs.example.env`), the web's (`web.example.env`) and the database's (`db.example.env`). Make every key new with
+   `openssl rand -hex 32`. Never copy one from a note, a chat or another machine. Never print one.
+4. A settings file outside the repository (`settings.example.env`), e.g. `/etc/commerce/settings.env`. No secret in it.
+   Fill in the database locale and the runtime login's name as they are on Neon (rehearsal step 1 reads them):
+
+       select datlocprovider, datcollate, datctype, datlocale from pg_database where datname = current_database();
+       select rolname from pg_roles where rolcanlogin and not rolbypassrls;   -- the runtime login
+
+5. The images are public on GHCR; no `docker login` is needed.
+
+Below, `dc` stands for:
+
+    docker compose --env-file /etc/commerce/settings.env -f /srv/nexus-commerce/infra/commerce/server/compose.yml
+
+## Start
+    dc up -d
+    dc ps
+
+PostgreSQL and Redis start first. Then four one-shots run in order and stop ("exited (0)" is right):
+`env-check` → `db-guard` → `migrate` → `app-login`. Then the API, and the web once the API is healthy. `api` and `web`
+should say "healthy". A plain `up -d` never starts `worker` and `scheduler`: they are in the profile `background`, and
+only the move day sets `COMPOSE_PROFILES=background` in the settings file, after Railway's worker and scheduler are
+stopped. Never two schedulers on two Redis instances: every cron would run twice.
+
+- `env-check` REFUSED: it names the variable (never the value). Fix the secrets file, `dc up -d` again.
+- `db-guard` REFUSED: the database is empty. That is right on a new volume: restore a dump first (§ Restore). Never
+  get past it by migrating: the migration history does not replay from zero.
+
+The web answers on `http://127.0.0.1:3100`, the API on `http://127.0.0.1:8180`, on this machine only (for the tunnel).
+Logs: `dc logs api` (also `web`, `worker`, `scheduler`, `migrate`, `env-check`); each container keeps 5 × 10 MB.
+
+Check the settings alone, without starting anything: `dc run --rm --no-deps env-check`.
+
+## Stop
+    dc stop      # everything stops; nothing is deleted
+    dc down      # the containers go; the database, Redis and the exports stay
+
+Never `dc down -v` on a live server: it deletes the database, Redis and every export. (The rehearsal's tear-down is the
+one exception, once, while the volumes hold only the rehearsal.)
+
+## Update to a new release
+1. `backup.sh SETTINGS` (a fresh copy before the migrations run).
+2. Take the full commit SHA of the release; the "Images" job of its Deploy API run pushed `nexus-api:<sha>` and
+   `nexus-web-home:<sha>`.
+3. `./check-web-image.sh ghcr.io/OWNER/nexus-web-home:<sha> https://api.example.com` (your real API address).
+4. Put the SHA in `COMMERCE_IMAGE_TAG` of the settings file. `dc pull`, then `dc up -d`.
+
+`migrate` runs the new migrations first, then the programs start again on the new images. Going back to an older tag is
+safe only when the newer build added no migration: a migration does not undo itself.
+
+## After the server restarts
+Docker starts everything again by itself (`restart: unless-stopped`), in the same order. cloudflared and the backup
+timers are systemd units and start by themselves too.
+
+## The secrets
+- They live only in the three files named in the settings file: outside the repository, mode 600.
+- To change one: edit the file, then `dc up -d`.
+- `NEXUS_CREDENTIAL_ENC_KEY` decrypts the channel tokens stored in the database. Never change it on a live server, and
+  keep it with the backups (the nightly `secrets` snapshot holds it): a database copy without it cannot use a channel.
+- `POSTGRES_PASSWORD` is set only when the volume is first made. `COMMERCE_OWNER_DB_PASSWORD` and
+  `COMMERCE_APP_DB_PASSWORD` are set again by `app-login` at every start; the runtime password must also be the one in
+  both `DATABASE_URL`s (programs and web).
+- The programs' file never holds `MIGRATION_DATABASE_URL`: `migrate` builds the owner's URL from the database file.
+
+## The database: roles and restore
+`initdb/10-roles.sh` runs once, on a new volume, and makes: `nexus_owner` (LOGIN, NOSUPERUSER, **BYPASSRLS**: the
+definer functions read 0 rows without it, with no error), `nexus_workspace_runtime`, the three `nexus_ebay_quarantine_*`
+roles, placeholder roles for Neon's own names (`neondb_owner`), the runtime login (no password; `app-login` sets it),
+and the empty database `nexus_production` with Neon's locale. The superuser `postgres` is for admin only.
+
+### Restore (from Neon on the rehearsal and the move day, or from a backup)
+1. `dc up -d postgres` on a new volume (initdb makes the roles and the empty database). Nothing else yet.
+2. The dump, from Neon's DIRECT host with a read-only login that has BYPASSRLS, made in the pgvector container so the
+   tools match the server's major version. The URL sits in a mode-600 file and reaches the container through the
+   environment only (never on a command line); the dump folder is root-only:
+
+       install -d -m 700 /var/lib/commerce-move
+       SRC=$(cat /path/to/source-url-file) docker run --rm -e SRC -v /var/lib/commerce-move:/move \
+         --entrypoint sh pgvector/pgvector:0.8.2-pg17-bookworm -c 'pg_dump "$SRC" -Fc -f /move/neon.dump'
+
+3. Restore as `nexus_owner` over the stack's own network, keeping the grants (never `--no-privileges`: it drops every
+   grant the row-level security needs), then `ANALYZE`:
+
+       docker run --rm --network commerce-server_data --env-file /etc/commerce/secrets/db.env \
+         -v /var/lib/commerce-move:/move --entrypoint sh pgvector/pgvector:0.8.2-pg17-bookworm -c \
+         'pg_restore -l /move/neon.dump | grep -v "COMMENT - EXTENSION vector" > /move/restore.list &&
+          PGPASSWORD="$COMMERCE_OWNER_DB_PASSWORD" pg_restore -h postgres -U nexus_owner -d nexus_production \
+            --no-owner --exit-on-error -j 4 -L /move/restore.list /move/neon.dump'
+       dc exec -T postgres psql -U postgres -d nexus_production -c 'ANALYZE'
+
+   The list leaves out one line: `COMMENT ON EXTENSION vector`. pgvector is not a trusted extension, so initdb made it
+   as `postgres`, and only its owner may comment on it; everything else restores as `nexus_owner`.
+
+   An error naming a missing role: add it to `COMMERCE_DB_PLACEHOLDER_ROLES`, start again from a new volume. Delete
+   `/var/lib/commerce-move` once the copy is checked (it holds every row, unlocked).
+4. `./compare-db.sh SETTINGS /path/to/source-url-file` (exit 0 = the same) and `check-db-urls.sql` (§ Move day).
+5. `dc up -d`: `migrate` must say that nothing is pending.
+
+From a backup instead of Neon: § Backups › Restore a lost server.
+
+## Rehearsal (no worker, no scheduler, no channel credential)
+- Settings: `COMMERCE_MODE=rehearsal`, `COMPOSE_PROFILES` empty. env-check then refuses any `AMAZON_*`, `EBAY_*`,
+  `SHOPIFY_*`, `ETSY_*`, `WOOCOMMERCE_*`, `GOOGLE_ADS_*`, `META_*`, `NEXUS_SENDCLOUD_*`, `NEXUS_AMS_*`, `AWS_*`,
+  `RESEND_API_KEY`, `NEXUS_KMS_KEY_ID` name, and the background profile.
+- The programs' file gets a NEW `NEXUS_CREDENTIAL_ENC_KEY`: the copied database's channel tokens cannot be decrypted, so
+  nothing can reach a channel.
+- Restore as above, time the dump and the restore, `compare-db.sh`, `dc up -d`, then through Cloudflare Access: sign in,
+  a live page stays live 10 minutes, the upload and time limits below, the logged client IP. `docker stats` for 24 h.
+- Tear-down once, while the volumes hold only the rehearsal: `dc down -v`. The move day restores into new volumes.
+
+## Cloudflare tunnel and limits
+cloudflared runs as a systemd service on the server (not in this stack, so it survives a `dc down`). Install the
+release package from Cloudflare (check its checksum), then either `cloudflared service install <tunnel token>` (ingress
+set in the dashboard, as in `cloudflared.example.yml`) or a config file at `/etc/cloudflared/config.yml` from the
+example. `systemctl status cloudflared`; it starts at boot.
+
+- Ingress: `app.<domain>` → `http://127.0.0.1:3100`, `api.<domain>` → `http://127.0.0.1:8180`, everything else 404.
+- During the rehearsal both hostnames sit behind a Cloudflare Access policy (the Owner's e-mail only).
+- Cache bypass on both hostnames; Bot Fight Mode off and a WAF skip rule for `/webhooks/*`, `/api/cx/callback/*` and
+  `/mcp`, or channel POSTs get a challenge they cannot answer.
+- **100 MB**: Cloudflare refuses a request body over 100 MB (free and Pro plans). The app allows 512 MB proxied uploads
+  (the Content Hub ZIP); through the tunnel the limit is 100 MB. Test 90 MB (passes) and 110 MB (fails cleanly).
+- **100 s**: Cloudflare ends a request that has had no answer byte for 100 seconds (error 524). The Amazon media ZIP may
+  wait ~90 s for its first byte: time the slowest export in the rehearsal. Live updates (SSE) ping every ≤ 25 s: fine.
+- The client IP: the API trusts one proxy hop today (`trustProxy: 1`); behind cloudflared check the logged IP is the
+  real one (a separate code change makes it a setting).
+
+## Backups
+`backup.sh` puts locked (restic, https://restic.net, 0.17 or newer) copies into a repository on this server, and copies
+them on. Two modes:
+- every 2 hours: the database (`pg_dump -Fc -Z0`) and its roles; to the main repository and `COMMERCE_BACKUP_COPIES`;
+- nightly (`backup.sh SETTINGS nightly`): also the exports volume and the secrets files with the settings file, tagged
+  `nightly`; old snapshots thinned (12 two-hourly, 14 daily, 8 weekly, 12 monthly) and pruned; then the nightly snapshots
+  alone to `COMMERCE_BACKUP_NIGHTLY_COPIES` (Cloudflare R2: 7 daily, 4 weekly, 6 monthly; the free 10 GB is shared with
+  the factory, so check the bucket's size after a week); Sundays `restic check` reads back a tenth of the data.
+A failed copy does not stop the others; the run ends 1. A good run fetches `COMMERCE_BACKUP_HEARTBEAT_URL`, so an
+uptime check alarms when backups stop.
+
+### Set up once
+1. Install restic from its release page (check `SHA256SUMS` and its signature).
+2. Make the backup password ON the server, then put a copy in the Owner's password manager. Without it no backup opens:
+
+       (umask 077; openssl rand -base64 33 | tr -d '\n' > /etc/commerce/secrets/backup-password)
+
+3. The R2 token (scoped to the one bucket) in a mode-600 file: `AWS_ACCESS_KEY_ID=…` and `AWS_SECRET_ACCESS_KEY=…`.
+4. Fill the backup lines of the settings file, then `./backup.sh /etc/commerce/settings.env init`.
+5. The timers: copy `systemd/*` to `/etc/systemd/system/`, put in the real paths, then
+   `systemctl daemon-reload && systemctl enable --now commerce-backup.timer commerce-backup-nightly.timer`.
+   `systemctl list-timers commerce-*` shows the next runs; `journalctl -u commerce-backup` the logs.
+
+### Restore test
+    ./restore-test.sh /etc/commerce/settings.env                 # the main repository
+    ./restore-test.sh /etc/commerce/settings.env REPOSITORY      # a copy (e.g. the R2 one)
+    ./restore-test.sh SETTINGS REPOSITORY --no-live              # on another machine, without the stack
+
+PASS means: the newest dump restored without an error into a throwaway PostgreSQL (no network, removed at the end); it
+holds every migration, every table and as many row-level-security policies as the live database; `nexus_owner` keeps
+BYPASSRLS; the exports archive opens; the secrets snapshot holds the files and the live `NEXUS_CREDENTIAL_ENC_KEY`.
+
+Run it after each copy is set up and once a month on ANOTHER machine from the R2 copy (`--no-live`). There the settings
+file needs `COMMERCE_BACKUP_PASSWORD_FILE`, `COMMERCE_BACKUP_S3_ENV_FILE`, the database locale lines, and the three
+secrets-file paths exactly as the server names them (the snapshot stores those paths).
+
+### Restore a lost server
+`REPO` is the repository you restore from; every `restic` command needs `RESTIC_PASSWORD_FILE`.
+1. Set up the server (§ What you need first). Install restic. Put the backup password file back from the password manager.
+2. The secrets and the settings file: `restic -r REPO restore latest --host commerce-server --tag commerce,secrets
+   --target /restored`, then move the four files where the settings file names them (mode 600).
+3. `dc up -d postgres` (a new volume: initdb makes the roles and the empty database). Nothing else yet.
+4. The database (as `postgres`, owners kept; the roles are already there):
+
+       restic -r REPO dump --host commerce-server --tag commerce,database latest /commerce.dump \
+         | dc exec -T postgres pg_restore -U postgres -d nexus_production --exit-on-error
+       dc exec -T postgres psql -U postgres -d nexus_production -c 'ANALYZE'
+
+5. The exports:
+
+       restic -r REPO dump --host commerce-server --tag commerce,exports latest /commerce-exports.tar \
+         | docker run --rm -i -v commerce-server_exports:/files --entrypoint tar pgvector/pgvector:0.8.2-pg17-bookworm -C /files -xf -
+
+6. `dc up -d`. `migrate` finds every migration done; `app-login` sets the passwords again.
+
+## Move day
+The order is in the move plan; the parts that touch this folder:
+1. `check-db-urls.sql` after the restore: every `ChannelApp` redirect URI it lists is changed with the channel's console.
+
+       dc exec -T postgres psql -X -U postgres -d nexus_production -f - < check-db-urls.sql
+
+2. The live programs' file: the Railway API service's variables exported straight into a mode-600 file (never printed),
+   addresses rewritten to the new hostnames, `DATABASE_URL` to `postgres`, every `RAILWAY_*`, `PUBLIC_API_URL`,
+   `MIGRATION_DATABASE_URL` and `DIRECT_DATABASE_URL` dropped. `COMMERCE_MODE=live`, then `dc run --rm --no-deps
+   env-check` must end 0 before anything starts with it.
+3. `COMPOSE_PROFILES=background` only after the API and web are up at home and Railway's worker and scheduler are
+   stopped; the scheduler last.

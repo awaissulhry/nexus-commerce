@@ -1,0 +1,14 @@
+# EXAMPLE (README.md § Backups): the every-2-hours backup. Copy to /etc/systemd/system/, replace /srv/nexus-commerce
+# (the infra checkout) and /etc/commerce/settings.env (the settings file) with the real paths, then:
+#   systemctl daemon-reload && systemctl enable --now commerce-backup.timer
+[Unit]
+Description=Nexus Commerce backup (database + roles, every 2 hours)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /srv/nexus-commerce/infra/commerce/server/backup.sh /etc/commerce/settings.env
+Nice=10
+IOSchedulingClass=idle
+# The run ends 1 when a copy failed and 2 when it stopped: `systemctl status` and the journal show it.

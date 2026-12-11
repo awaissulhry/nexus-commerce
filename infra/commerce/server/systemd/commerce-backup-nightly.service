@@ -1,0 +1,12 @@
+# EXAMPLE (README.md § Backups): the nightly backup (+ exports + secrets, copy to R2). Same paths as
+# commerce-backup.service. Enable with: systemctl enable --now commerce-backup-nightly.timer
+[Unit]
+Description=Nexus Commerce nightly backup (database, roles, exports, secrets; off-site copy)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /srv/nexus-commerce/infra/commerce/server/backup.sh /etc/commerce/settings.env nightly
+Nice=10
+IOSchedulingClass=idle
