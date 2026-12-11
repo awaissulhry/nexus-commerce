@@ -6,6 +6,7 @@ import {
   ADD_TAG_HELD, buyerName, contactHeld, contactView, customerFacts, financialsView, headerView, invoiceView, issueAnswer,
   itemsView, ordersWithUs, outboundHref, parcelsView, returnsView, reviewHeld, ROUTING_EMPTY, routingView, tagsView,
   timelineSteps, trashWords, type DetailOrder,
+  channelMessagesLink, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions,
 } from './orderDetailOutbound'
 
 const NOW = Date.parse('2026-12-09T09:30:00Z')
@@ -142,10 +143,10 @@ describe('invoice and financials', () => {
     const v = financialsView(order(), { rollup: { gross: 98.9, fees: 14.84, net: 84.06 }, transactions: [{}] })
     expect(v.rows).toEqual([
       { label: 'Items', value: '€98.90' }, { label: 'VAT in it', value: '€17.83' }, { label: 'Shipping charged', value: '€0.00' },
-      { label: 'Order total', value: '€98.90', total: true }, { label: 'Amazon fees', value: '−€14.84' }, { label: 'Payout', value: '€84.06', total: true },
+      { label: 'Order total', value: '€98.90', total: true }, { label: 'Paid with', value: 'Standard' }, { label: 'Amazon fees', value: '−€14.84' }, { label: 'Payout', value: '€84.06', total: true },
     ])
     const none = financialsView(order(), null)
-    expect(none.rows.map((r) => r.label)).toEqual(['Items', 'VAT in it', 'Shipping charged', 'Order total'])
+    expect(none.rows.map((r) => r.label)).toEqual(['Items', 'VAT in it', 'Shipping charged', 'Order total', 'Paid with'])
     expect(none.note).toMatch(/^Amazon has not settled this order yet/)
     expect(financialsView(order({ status: 'PENDING', totalPrice: 0 }), null).rows[3].value).toBe('Awaiting payment')
   })
@@ -182,5 +183,39 @@ describe('returns, timeline, tags, actions', () => {
     expect(contactHeld({ amazon: false, template: '', text: ' ', saving: false })).toMatch(/^Write a message/)
     expect(contactHeld({ amazon: false, template: '', text: 'Ciao', saving: false })).toBeNull()
     expect(contactHeld({ amazon: true, template: 'shipping-update', text: '', saving: true })).toBe('Saving…')
+  })
+})
+
+describe('kept from the old page (only the three U18 removals go)', () => {
+  it('ship-by impact: Amazon FBM only, in words', () => {
+    expect(shipByImpact(order({ fulfillmentMethod: 'FBA' }), NOW)).toBeNull()
+    expect(shipByImpact(order({ channel: 'EBAY' }), NOW)).toBeNull()
+    expect(shipByImpact(order(), NOW)).toMatchObject({ tone: 'warning', word: 'At risk', tracking: true })
+    expect(shipByImpact(order({ shipByDate: '2026-12-09T08:00:00Z' }), NOW)).toMatchObject({ tone: 'danger', word: 'Overdue' })
+    expect(shipByImpact(order({ shippedAt: '2026-12-09T08:00:00Z' }), NOW)).toMatchObject({ tone: 'success', word: 'On time' })
+    expect(shipByImpact(order({ shippedAt: '2026-12-09T19:00:00Z' }), NOW)).toMatchObject({ word: 'Late', reason: /2 h after ship-by/ })
+  })
+  it('fees: the breakdown across transactions, only the fees that are there', () => {
+    expect(feeRows(order(), null)).toEqual([])
+    expect(feeRows(order(), { rollup: { gross: 98.9, fees: 15, net: 83.9 }, transactions: [{ amazonFee: 10 }, { amazonFee: 2, fbaFee: 0, otherFees: 3 }] }))
+      .toEqual([{ label: 'Amazon referral', value: '−€12.00' }, { label: 'Other fees', value: '−€3.00' }])
+  })
+  it('payment, delivery facts and the channel messages link', () => {
+    expect(paymentMethod(order())).toBe('Standard')
+    expect(paymentMethod(order({ channel: 'SHOPIFY', shopifyMetadata: { payment_gateway_names: ['paypal'] } }))).toBe('paypal')
+    expect(deliveryFacts(order()).map((f) => f.label)).toEqual(['Ship by', 'Deliver by'])
+    expect(channelMessagesLink(order())?.href).toMatch(/^https:\/\/sellercentral\.amazon\.it\/messaging/)
+    expect(channelMessagesLink(order({ channel: 'SHOPIFY', customerEmail: 'a@b.it' }))?.href).toBe('mailto:a@b.it')
+  })
+  it('review request, feedback, eBay note, Shopify promotions', () => {
+    expect(reviewCard(order()).note).toMatch(/^Wait until the order is delivered/)
+    expect(reviewCard(order({ reviewRequests: [{ status: 'SENT', statusWords: 'Sent', sentAt: '2026-12-09T08:00:00Z' }] })).status).toBe('Sent')
+    expect(feedbackView(order({ feedback: { channel: 'none', read: false, words: '', feedback: null } }))).toBeNull()
+    expect(feedbackView(order({ feedback: { channel: 'amazon', read: true, words: '', feedback: { id: 'f1', postedAt: '2026-12-01T00:00:00Z', rating: 5, text: 'Ottimo' } } }))?.feedback?.kind).toBe('5-star feedback')
+    expect(ebayMessages(order())).toBeNull()
+    expect(ebayMessages(order({ channel: 'EBAY', ebayMetadata: { buyerCheckoutNotes: 'Lasciare al portiere', buyer: { username: 'mr_b' } } }))).toMatchObject({ note: 'Lasciare al portiere', buyer: 'mr_b' })
+    expect(shopifyPromotions(order({ channel: 'SHOPIFY', shopifyMetadata: {} }))).toBeNull()
+    expect(shopifyPromotions(order({ channel: 'SHOPIFY', shopifyMetadata: { discount_codes: [{ code: 'BF10', amount: '10', type: 'percentage' }], total_discounts: '9.89' } })))
+      .toMatchObject({ codes: [{ code: 'BF10', off: '−10%' }], total: '€9.89' })
   })
 })

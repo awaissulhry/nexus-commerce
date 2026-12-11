@@ -9,19 +9,20 @@
  *   right  Customer (Contact buyer…) · Ship to · Invoice · Fiscal Italia (Issue invoice · Download PDF · Send to SDI) ·
  *          Financials · Returns · Tags (Add tag: Coming later)
  */
-import { ArrowRight, Download, FileText, Mail, Plus, Send } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArrowRight, Download, ExternalLink, FileText, Mail, Plus, Send } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { Card, KeyValue, Thumbnail, Timeline } from '@/design-system/components'
-import { Button, Tag } from '@/design-system/primitives'
+import { Button, Select, Tag } from '@/design-system/primitives'
 import { shipToLines, type ShipTo } from '../../../fulfillment/outbound/_shipto/shipToModel'
 import {
-  ADD_TAG_HELD, customerFacts, financialsView, invoiceView, itemsView, PARCELS_READ_ONLY, parcelsView, returnsView,
+  ADD_TAG_HELD, channelMessagesLink, customerFacts, deliveryFacts, VAT_OPTIONS, whenWords, financialsView, invoiceView, itemsView, PARCELS_READ_ONLY, parcelsView, returnsView,
   ROUTING_EMPTY, ROUTING_LINK, routingView, tagsView, timelineSteps,
   type DetailOrder, type Financials, type RoutingNames, type TimelineEvent,
 } from './orderDetailOutbound'
 import styles from './orderDetail.module.css'
 
-export function ItemsCard({ order }: { order: DetailOrder }) {
+export function ItemsCard({ order, onVat }: { order: DetailOrder; onVat?: (itemId: string, rate: number | null) => void }) {
   const v = itemsView(order)
   return (
     <Card header="Items" description={v.sub} headingLevel={3} padded={false} headerAction={<Tag tone={v.stock.tone}>{v.stock.word}</Tag>}>
@@ -34,6 +35,12 @@ export function ItemsCard({ order }: { order: DetailOrder }) {
             </div>
             <div className={styles.muted}><span className="nds-cell-sku">{l.sku}</span></div>
           </div>
+          {v.italy && onVat && (
+            <Select size="sm" aria-label={`Italian VAT rate of ${l.sku}`} value={l.vat}
+              onChange={(e) => onVat(l.key, e.target.value === '' ? null : Number(e.target.value))}>
+              {VAT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </Select>
+          )}
           <span className={`${styles.right} ${styles.muted}`}>{l.qtyPrice}</span>
           <span className={`${styles.right} ${styles.lineTotal} nds-cell-strong`}>{l.lineTotal}</span>
         </div>
@@ -56,8 +63,11 @@ export function ParcelsCard({ order }: { order: DetailOrder }) {
             <div className={styles.muted}>{p.items} · {p.size}</div>
           </div>
           <div className={styles.right}>
-            {p.track && <div className={styles.mono}>{p.track}</div>}
+            {p.track && (p.trackingUrl
+              ? <a className={`${styles.mono} nds-cell-title-link`} href={p.trackingUrl} target="_blank" rel="noopener noreferrer" title="Opens the carrier's tracking page">{p.track}</a>
+              : <div className={styles.mono}>{p.track}</div>)}
             <div className={styles.muted}>{p.when}</div>
+            {p.from && <div className={styles.muted}>{p.from}</div>}
           </div>
         </div>
       ))}
@@ -99,18 +109,23 @@ export function TimelineCard({ events, read }: { events: readonly TimelineEvent[
   )
 }
 
-export function CustomerCard({ order, onContact, contactHeld }: { order: DetailOrder; onContact: () => void; contactHeld: string | null }) {
+export interface CustomerCardProps { order: DetailOrder; onContact: () => void; contactHeld: string | null; onProfile?: () => void }
+
+export function CustomerCard({ order, onContact, contactHeld, onProfile }: CustomerCardProps) {
+  const messages = channelMessagesLink(order)
   return (
     <Card header="Customer" headingLevel={3}>
       <KeyValue labelCase="sentence" items={customerFacts(order)} />
       <div className={`${styles.row} ${styles.actions}`}>
         <Button size="sm" heldReason={contactHeld} onClick={onContact}><Mail size={13} aria-hidden /> Contact buyer…</Button>
+        {onProfile && order.customerEmail && <Button size="sm" variant="link" inline onClick={onProfile}>Buyer profile · cross-channel orders</Button>}
+        {messages && <Button size="sm" variant="link" inline asChild><a href={messages.href} target="_blank" rel="noopener noreferrer">{messages.words} <ExternalLink size={12} aria-hidden /></a></Button>}
       </div>
     </Card>
   )
 }
 
-export function ShipToCard({ shipTo }: { shipTo: ShipTo | null | undefined }) {
+export function ShipToCard({ shipTo, order }: { shipTo: ShipTo | null | undefined; order?: DetailOrder }) {
   const lines = shipToLines(shipTo)
   return (
     <Card header="Ship to" headingLevel={3}>
@@ -118,6 +133,7 @@ export function ShipToCard({ shipTo }: { shipTo: ShipTo | null | undefined }) {
         {lines.length ? lines.map((l, i) => <span key={i} className={styles.block}>{l}</span>) : 'No address on this order'}
       </p>
       {shipTo?.edited && <p className={`${styles.note} ${styles.noteGap}`}><Tag tone="info">Edited in Nexus</Tag> Labels use this address, not the channel&apos;s.</p>}
+      {order && <KeyValue className={styles.actions} labelCase="sentence" columns={2} phoneColumns={2} items={deliveryFacts(order)} />}
     </Card>
   )
 }
@@ -125,16 +141,19 @@ export function ShipToCard({ shipTo }: { shipTo: ShipTo | null | undefined }) {
 export interface InvoiceCardProps {
   order: DetailOrder
   invoiceHref: string
+  /** FatturaPA XML download (B2B), for a manual SDI upload. */
+  xmlHref?: string
   busy: boolean
   onIssue: () => void
   onSendSdi: () => void
 }
 
-export function InvoiceCard({ order, invoiceHref, busy, onIssue, onSendSdi }: InvoiceCardProps) {
+export function InvoiceCard({ order, invoiceHref, xmlHref, busy, onIssue, onSendSdi }: InvoiceCardProps) {
   const v = invoiceView(order)
   const working = busy ? 'Working…' : null
-  const items = [{ label: 'Status', value: <Tag tone={v.tag.tone}>{v.tag.word}</Tag> }]
-  if (v.italy) items.push({ label: 'Buyer tax ids', value: <>{v.taxIds}</> }, { label: 'Format', value: <>{v.format}</> })
+  const fi = order.fiscalInvoice
+  const items: Array<{ label: string; value: ReactNode; hint?: ReactNode }> = [{ label: 'Status', value: <Tag tone={v.tag.tone}>{v.tag.word}</Tag>, hint: fi ? `Issued ${whenWords(fi.issuedAt) ?? ''}` : undefined }]
+  if (v.italy) items.push({ label: 'Buyer tax ids', value: v.taxIds }, { label: 'Format', value: v.format })
   return (
     <Card header={v.title} headingLevel={3}>
       <KeyValue labelCase="sentence" items={items} />
@@ -147,6 +166,9 @@ export function InvoiceCard({ order, invoiceHref, busy, onIssue, onSendSdi }: In
               {v.italy && <Button size="sm" heldReason={v.sdiHeld ?? working} onClick={onSendSdi}><Send size={13} aria-hidden /> Send to SDI</Button>}
             </>
           )}
+        {v.italy && order.fiscalKind === 'B2B' && xmlHref && (
+          <Button size="sm" variant="link" inline asChild><a href={xmlHref} download title="FatturaPA XML, for a manual SDI upload">FatturaPA XML</a></Button>
+        )}
       </div>
     </Card>
   )
@@ -170,7 +192,7 @@ export function FinancialsCard({ order, financials }: { order: DetailOrder; fina
 export function ReturnsCard({ order }: { order: DetailOrder }) {
   const v = returnsView(order)
   return (
-    <Card header="Returns" headingLevel={3}>
+    <Card id="returns" header="Returns" headingLevel={3}>
       {v.rows.length === 0 ? <p className={styles.note}>{v.empty}</p> : v.rows.map((r) => (
         <div key={r.key} className={styles.row}>
           <Link className="nds-cell-title-link" href={r.href} title="Opens Returns in Nexus">{r.rma}</Link>

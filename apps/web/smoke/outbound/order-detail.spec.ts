@@ -146,10 +146,20 @@ test.describe.serial('Orders · order detail @outbound', () => {
 
   test.describe('phone', () => {
     test.use({ viewport: PHONE })
-    test('390: the cards stack, no sideways scroll', async ({ page }) => {
+    test('390: the cards stack, no sideways scroll; header = Invoice + ⋯ (44 px), Open in Outbound in the menu', async ({ page }) => {
       await open(page)
       await expect(page.getByRole('heading', { name: 'Tags', exact: true })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      const more = page.getByRole('button', { name: 'More actions for this order' })
+      const invoice = page.locator('.nds-pagehdr-actions').getByRole('button', { name: /Invoice/ }).or(page.locator('.nds-pagehdr-actions').getByRole('link', { name: /Invoice/ }))
+      for (const target of [more, invoice.first()]) {
+        const box = (await target.boundingBox())!
+        expect(box.height).toBeGreaterThanOrEqual(44)
+        expect(box.x + box.width).toBeLessThanOrEqual(390)
+      }
+      await expect(page.locator('.nds-pagehdr-actions').getByRole('link', { name: 'Open in Outbound' })).toHaveCount(0)
+      await more.click()
+      await expect(page.getByRole('menuitem', { name: 'Open in Outbound' })).toBeVisible()
     })
   })
 })

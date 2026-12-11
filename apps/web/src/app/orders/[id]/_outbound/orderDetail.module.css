@@ -34,3 +34,5 @@
   .grid { grid-template-columns: minmax(0, 1fr); }
   .line { padding: 10px 12px; }
 }
+/* Phone header (coordinator check at 390): the first action and the ⋯ trigger are 44 px targets. */
+.touch { min-height: 44px; }

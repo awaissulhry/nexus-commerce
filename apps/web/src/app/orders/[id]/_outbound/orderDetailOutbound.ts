@@ -20,6 +20,7 @@ import { parcelList, sizeWords, SOURCE_WORD, STATUS, weightWords, type ParcelShi
 
 export interface DetailShipment extends ParcelShipment {
   warehouseId?: string | null
+  trackingUrl?: string | null
   deliveredAt?: string | null
   items?: ReadonlyArray<{ id: string; sku: string; quantity: number; orderItemId?: string | null }>
 }
@@ -68,12 +69,18 @@ export interface DetailOrder {
   pecEmail?: string | null
   codiceDestinatario?: string | null
   customerHistory?: readonly unknown[]
-  reviewRequests?: ReadonlyArray<{ status: string; sentAt?: string | null }>
+  reviewRequests?: ReadonlyArray<{ status: string; sentAt?: string | null; statusWords?: string | null; reasonWords?: string | null }>
+  latestDeliveryDate?: string | null
+  shippedAt?: string | null
+  amazonMetadata?: Record<string, any> | null
+  ebayMetadata?: Record<string, any> | null
+  shopifyMetadata?: Record<string, any> | null
+  feedback?: { channel: string; read: boolean; words: string; feedback: { id: string; postedAt: string; rating: number | null; text: string } | null } | null
 }
 
 export interface Financials {
   rollup: { gross: number; fees: number; net: number }
-  transactions: readonly unknown[]
+  transactions: ReadonlyArray<Partial<Record<'amazonFee' | 'fbaFee' | 'paymentServicesFee' | 'ebayFee' | 'paypalFee' | 'otherFees', number>>>
 }
 
 export interface TimelineEvent { at: string; kind: string; label: string }
@@ -159,7 +166,11 @@ export function itemsView(o: DetailOrder) {
   return {
     sub: card.sub,
     stock: o.shipments.some((s) => s.status !== 'CANCELLED') ? stockFacts(ov).stock : { tone: 'neutral' as Tone, word: 'No shipment yet' },
-    lines: card.lines.map((l) => ({ key: l.key, title: l.title, sku: l.sku, image: l.image, productHref: l.productHref, qtyPrice: l.qtyPrice, lineTotal: l.lineTotal })),
+    italy: o.marketplace === 'IT',
+    lines: card.lines.map((l) => {
+      const rate = o.items.find((it) => it.id === l.key)?.itVatRatePct
+      return { key: l.key, title: l.title, sku: l.sku, image: l.image, productHref: l.productHref, qtyPrice: l.qtyPrice, lineTotal: l.lineTotal, vat: rate == null ? '' : String(rate) }
+    }),
   }
 }
 
@@ -186,7 +197,9 @@ export function parcelsView(o: DetailOrder) {
       items: [skus.length ? skus.join(' · ') : 'No lines of its own', from ? `split from parcel ${from}` : null].filter(Boolean).join(' · '),
       size: `${weightWords(p)} · ${sizeWords(p)}`,
       track: p.trackingNumber || null,
-      when: p.shippedAt ? `Shipped ${whenWords(p.shippedAt)}` : p.labelPrintedAt ? `Label ${whenWords(p.labelPrintedAt)}` : 'No label yet',
+      when: p.deliveredAt ? `Delivered ${whenWords(p.deliveredAt)}` : p.shippedAt ? `Shipped ${whenWords(p.shippedAt)}` : p.labelPrintedAt ? `Label ${whenWords(p.labelPrintedAt)}` : 'No label yet',
+      trackingUrl: p.trackingUrl || null,
+      from: p.warehouse?.code ? `Ships from ${p.warehouse.code}` : null,
     }
   })
   const toBuy = numbered.find(({ p }) => needsLabel(p))
@@ -289,9 +302,12 @@ export function financialsView(o: DetailOrder, fin: Financials | null) {
   if (itVat) rows.push({ label: 'VAT in it', value: money(o, vat) })
   rows.push({ label: 'Shipping charged', value: pending ? '—' : money(o, shipping) })
   rows.push({ label: 'Order total', value: pending ? 'Awaiting payment' : money(o, Number(o.totalPrice)), total: true })
+  rows.push({ label: 'Paid with', value: paymentMethod(o) })
   const settled = !!fin && fin.transactions.length > 0
   if (settled) {
-    rows.push({ label: `${chName(o)} fees`, value: `−${money(o, fin!.rollup.fees)}` })
+    const fees = feeRows(o, fin)
+    if (fees.length) rows.push(...fees)
+    else rows.push({ label: `${chName(o)} fees`, value: `−${money(o, fin!.rollup.fees)}` })
     rows.push({ label: 'Payout', value: money(o, fin!.rollup.net), total: true })
   }
   return {
@@ -373,4 +389,131 @@ export function contactHeld(s: { amazon: boolean; template: string; text: string
   if (s.amazon && !s.template) return 'Pick a kind of message first: Amazon allows only its own kinds'
   if (!s.template && !s.text.trim()) return 'Write a message or pick a kind of message first'
   return null
+}
+
+// ── Kept from the old page (lead ruling: nothing goes except the three U18 removals), in the board's cards ──────────
+
+export const OPEN_DAY = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : null)
+
+/** Ship by · Deliver by · the channel's service level (the old "Order summary" and "Shipping service" facts). */
+export function deliveryFacts(o: DetailOrder) {
+  const meta = o.amazonMetadata ?? {}
+  const level = meta.ShipmentServiceLevelCategory ?? meta.ShipServiceLevel ?? null
+  const facts = [
+    { label: 'Ship by', value: whenWords(o.shipByDate) ?? 'No ship-by date' },
+    { label: 'Deliver by', value: OPEN_DAY(o.latestDeliveryDate) ?? `Not sent by ${chName(o)}` },
+  ]
+  if (level) facts.push({ label: 'Shipping', value: String(level) })
+  return facts
+}
+
+/** The channel's own buyer-messages page (Amazon), else a mail to the buyer; null when there is neither. */
+export function channelMessagesLink(o: DetailOrder): { href: string; words: string } | null {
+  if (o.channel === 'AMAZON' && o.marketplace) return { href: `https://sellercentral.amazon.${o.marketplace.toLowerCase()}/messaging/inbox?orderId=${encodeURIComponent(o.channelOrderId)}`, words: 'Buyer messages in Seller Central' }
+  if (o.customerEmail) return { href: `mailto:${o.customerEmail}`, words: 'E-mail the buyer' }
+  return null
+}
+
+export function paymentMethod(o: DetailOrder): string {
+  if (o.channel === 'AMAZON') return o.amazonMetadata?.PaymentMethod ?? 'Standard'
+  if (o.channel === 'EBAY') return o.ebayMetadata?.paymentSummary?.payments?.[0]?.paymentMethod ?? o.ebayMetadata?.paymentMethod ?? 'eBay payments'
+  if (o.channel === 'SHOPIFY') return o.shopifyMetadata?.payment_gateway_names?.[0] ?? o.shopifyMetadata?.gateway ?? 'Shopify Payments'
+  return 'Standard'
+}
+
+const FEES: Array<[keyof Financials['transactions'][number], string]> = [
+  ['amazonFee', 'Amazon referral'], ['fbaFee', 'FBA fee'], ['paymentServicesFee', 'Payment services'],
+  ['ebayFee', 'eBay fee'], ['paypalFee', 'PayPal fee'], ['otherFees', 'Other fees'],
+]
+
+/** The fee breakdown across the settlement's transactions (only the fees that are there). */
+export function feeRows(o: DetailOrder, fin: Financials | null) {
+  if (!fin?.transactions.length) return []
+  return FEES.map(([k, label]) => ({ label, n: fin.transactions.reduce((s, tx) => s + Number(tx[k] ?? 0), 0) }))
+    .filter((r) => r.n > 0).map((r) => ({ label: r.label, value: `−${money(o, r.n)}` }))
+}
+
+export const VAT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: '', label: '22% (default)' }, { value: '22', label: '22%' }, { value: '10', label: '10%' }, { value: '4', label: '4%' }, { value: '0', label: '0% (esente)' },
+]
+
+/** Amazon FBM: what this order does to Late Shipment Rate and Valid Tracking Rate; null when it cannot say. */
+export function shipByImpact(o: DetailOrder, now: number): { tone: Tone; word: string; reason: string; tracking: boolean } | null {
+  if (o.channel !== 'AMAZON' || o.fulfillmentMethod !== 'FBM') return null
+  const shipBy = o.shipByDate ? Date.parse(o.shipByDate) : null
+  const shipped = o.shippedAt ? Date.parse(o.shippedAt) : null
+  const tracking = o.shipments.some((s) => !!s.trackingNumber?.trim())
+  const h = (ms: number) => Math.round(ms / 3_600_000)
+  if (shipped) {
+    if (shipBy && shipped > shipBy) return { tone: 'danger', word: 'Late', reason: `Shipped ${h(shipped - shipBy)} h after ship-by: counts toward Late Shipment Rate`, tracking }
+    if (!tracking) return { tone: 'danger', word: 'No tracking', reason: 'Shipped without tracking: counts against Valid Tracking Rate', tracking }
+    return { tone: 'success', word: 'On time', reason: 'Shipped on time with tracking', tracking }
+  }
+  if (!shipBy) return null
+  if (shipBy < now) return { tone: 'danger', word: 'Overdue', reason: `Past ship-by by ${h(now - shipBy)} h: Late Shipment Rate risk`, tracking }
+  if (shipBy - now < 86_400_000) return { tone: 'warning', word: 'At risk', reason: `${h(shipBy - now)} h until ship-by`, tracking }
+  return { tone: 'success', word: 'On track', reason: 'On track', tracking }
+}
+
+/** The review request the one sender keeps for this order, in the queue's words. */
+export function reviewCard(o: DetailOrder) {
+  const last = o.reviewRequests?.[0]
+  return {
+    sub: o.channel === 'AMAZON' ? 'Amazon’s own request' : o.channel === 'EBAY' ? 'eBay asks the buyer itself' : 'Our review e-mail',
+    status: last ? last.statusWords ?? last.status : null,
+    sent: last?.sentAt ? `Sent ${whenWords(last.sentAt)}` : null,
+    reason: last?.reasonWords ?? null,
+    note: !o.deliveredAt ? 'Wait until the order is delivered before requesting.'
+      : o.channel === 'AMAZON' ? 'Amazon allows one request per order, 5–30 days after its delivery date, with no custom message. Nexus first tries on day 4 of its own delivery date.'
+        : o.channel === 'EBAY' ? 'Nexus sends eBay buyers no review e-mail: eBay asks them for feedback itself.'
+          : 'One review e-mail per order, asking for an honest review. Pausing sending on Reviews › Requests holds it.',
+  }
+}
+
+/** The buyer's seller feedback as far as Nexus knows it, and the channel's own feedback page; null = a channel with none. */
+export function feedbackView(o: DetailOrder) {
+  const f = o.feedback
+  if (f && f.channel === 'none') return null
+  const fb = f?.feedback ?? null
+  const kind = !fb ? null : o.channel === 'EBAY'
+    ? (fb.rating == null ? 'Feedback' : fb.rating >= 4 ? 'Positive feedback' : fb.rating <= 2 ? 'Negative feedback' : 'Neutral feedback')
+    : `${fb.rating ?? '—'}-star feedback`
+  const link = o.channel === 'AMAZON' && o.marketplace
+    ? { href: `https://sellercentral.amazon.${o.marketplace.toLowerCase()}/feedback-manager/index.html?orderId=${encodeURIComponent(o.channelOrderId)}`, words: 'Open in Seller Central' }
+    : o.channel === 'EBAY'
+      ? { href: `https://www.ebay.${o.marketplace?.toLowerCase() === 'uk' ? 'co.uk' : (o.marketplace?.toLowerCase() ?? 'com')}/fdbk/feedback_left_for_others`, words: 'Open in eBay Feedback' }
+      : null
+  return {
+    words: fb ? null : f?.words ?? 'Nexus cannot say whether this buyer left feedback.',
+    feedback: fb ? { kind: kind!, on: OPEN_DAY(fb.postedAt), text: fb.text, href: `/marketing/reviews/inbox?period=all&review=${encodeURIComponent(fb.id)}` } : null,
+    link,
+  }
+}
+
+/** eBay: the buyer's checkout note and their inbox. */
+export function ebayMessages(o: DetailOrder) {
+  if (o.channel !== 'EBAY') return null
+  const m = o.ebayMetadata ?? {}
+  const buyer: string | null = m.buyer?.username ?? null
+  return {
+    note: (m.buyerCheckoutNotes ?? m.checkoutMessage ?? null) as string | null,
+    buyer,
+    inbox: `https://www.ebay.com/mesh/msg/inbox?buyerUsername=${encodeURIComponent(buyer ?? '')}`,
+    updated: m.lastModifiedDate ? `Updated ${whenWords(m.lastModifiedDate)}` : 'No recent activity',
+  }
+}
+
+/** Shopify: discount codes, automatic discounts, the total discount and a gift card; null when there is none. */
+export function shopifyPromotions(o: DetailOrder) {
+  if (o.channel !== 'SHOPIFY' || !o.shopifyMetadata) return null
+  const m = o.shopifyMetadata
+  const codes = (Array.isArray(m.discount_codes) ? m.discount_codes : []).map((d: any) => ({
+    code: String(d.code), off: d.amount ? (d.type === 'percentage' ? `−${d.amount}%` : `−${money(o, Number(d.amount))}`) : null,
+  }))
+  const automatic = (Array.isArray(m.discount_applications) ? m.discount_applications : []).map((a: any) =>
+    `${a.title || a.description || 'Automatic discount'}${a.value ? ` (${a.value_type === 'percentage' ? `${a.value}%` : money(o, Number(a.value))})` : ''}`)
+  const total = Number(m.total_discounts ?? 0)
+  const giftCard = (Array.isArray(m.payment_gateway_names) ? m.payment_gateway_names : []).some((g: string) => /gift_card|giftcard/i.test(g))
+  if (!codes.length && !automatic.length && !(total > 0) && !giftCard) return null
+  return { codes, automatic, total: total > 0 ? money(o, total) : null, giftCard }
 }

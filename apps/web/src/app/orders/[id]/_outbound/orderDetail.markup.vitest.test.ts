@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CustomerCard, FinancialsCard, InvoiceCard, ItemsCard, ParcelsCard, ReturnsCard, RoutingCard, ShipToCard, TagsCard, TimelineCard,
 } from './OrderDetailCards'
+import { EbayMessagesCard, FeedbackCard, ReviewRequestCard, ShipByImpactCard, ShopifyPromotionsCard } from './ChannelCards'
 import { NotesCard } from './NotesCard'
 import { ADD_TAG_HELD, PARCELS_READ_ONLY, ROUTING_EMPTY, type DetailOrder } from './orderDetailOutbound'
 
@@ -83,5 +84,21 @@ describe('order page cards (O35)', () => {
     expect(issued).toContain('target="_blank"')
     expect(text(all)).toContain(ROUTING_EMPTY)
     expect(text(all)).toContain('Edited in Nexus')
+  })
+})
+
+describe('kept cards (lead ruling: only Mark delivered, Print packing slip and Buy Shipping go)', () => {
+  it('review request (#review), feedback, ship-by impact draw; eBay and Shopify cards stay away on an Amazon order', () => {
+    const all = [ReviewRequestCard, FeedbackCard, ShipByImpactCard, EbayMessagesCard, ShopifyPromotionsCard]
+      .map((C) => html(createElement(C as any, { order: ORDER, now: Date.parse('2026-12-09T09:30:00Z') }))).join('')
+    expect(all).toContain('id="review"')
+    for (const h of ['Review request', 'Manage feedback']) expect(text(all)).toContain(h)
+    expect(text(all)).not.toContain('eBay messages')
+    expect(text(all)).not.toContain('Shopify promotions')
+    expect(text(all)).not.toMatch(/Mark delivered|Print packing slip|Buy Shipping/)
+  })
+  it('VAT per line on an Italian order', () => {
+    const items = html(createElement(ItemsCard, { order: ORDER, onVat: noop }))
+    expect(items).toMatch(/aria-label="Italian VAT rate of [^"]+"/)
   })
 })

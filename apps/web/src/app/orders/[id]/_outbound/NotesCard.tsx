@@ -8,7 +8,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Card, Field } from '@/design-system/components'
-import { Button, Textarea } from '@/design-system/primitives'
+import { Pin, PinOff, Trash2 } from 'lucide-react'
+import { Button, Tag, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { addNoteHeld, noteBoxLocked, noteIntent, noteRows, savedSince, type NoteIntent, type OrderNoteRow } from '../../../fulfillment/outbound/_order/activityModel'
@@ -21,6 +22,7 @@ export function NotesCard({ orderId, onAnswer }: { orderId: string; onAnswer: (f
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [unsure, setUnsure] = useState<{ body: string; at: number } | null>(null)
+  const [changing, setChanging] = useState<string | null>(null)
   const last = useRef<NoteIntent | null>(null)
   const url = `${getBackendUrl()}/api/orders/${encodeURIComponent(orderId)}/notes`
 
@@ -68,7 +70,29 @@ export function NotesCard({ orderId, onAnswer }: { orderId: string; onAnswer: (f
     }
   }
 
-  const rows = read.state === 'read' ? noteRows(read.notes, Date.now()) : []
+  /** Pin / Unpin / Delete one note (kept from the old card), keyed per press-intent. */
+  const change = async (n: OrderNoteRow, verb: 'pin' | 'unpin' | 'delete') => {
+    if (changing) return
+    setChanging(n.id)
+    const slot = commandKeyFor(`order-note-${verb}:${orderId}:${n.id}`)
+    try {
+      const { response, body } = await sendCommand<{ error?: string }>(slot, `${url}/${encodeURIComponent(n.id)}`, verb === 'delete'
+        ? { method: 'DELETE' }
+        : { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pinned: verb === 'pin' }) })
+      if (slot.pending !== null) onAnswer({ tone: 'warning', title: 'Not sure if the note changed', desc: 'Nexus reads the notes again: check them before you press again.' })
+      else if (!response.ok) onAnswer({ tone: 'danger', title: 'The note was not changed', desc: body?.error ?? `The server said ${response.status}.` })
+    } catch {
+      onAnswer({ tone: 'warning', title: 'Not sure if the note changed', desc: 'Nexus reads the notes again: check them before you press again.' })
+    } finally {
+      setChanging(null)
+      void load()
+    }
+  }
+
+  const byId = new Map(read.state === 'read' ? read.notes.map((n) => [n.id, n]) : [])
+  const rows = read.state === 'read'
+    ? noteRows(read.notes, Date.now()).sort((a, b) => Number(!!byId.get(b.key)?.pinned) - Number(!!byId.get(a.key)?.pinned))
+    : []
   const held = addNoteHeld({ text, saving, unsure: !!unsure })
   return (
     <Card header="Seller notes" headingLevel={3}>
@@ -77,7 +101,15 @@ export function NotesCard({ orderId, onAnswer }: { orderId: string; onAnswer: (f
         <div className={styles.notes}>
           {rows.map((n) => (
             <div key={n.key}>
-              <span className={styles.muted}>{n.who} · {n.when}</span>
+              <div className={styles.row}>
+                <span className={`${styles.muted} ${styles.grow}`}>{byId.get(n.key)?.pinned && <Tag tone="warning">Pinned</Tag>} {n.who} · {n.when}</span>
+                <Button size="xs" variant="ghost" heldReason={changing ? 'Working…' : null} onClick={() => void change(byId.get(n.key)!, byId.get(n.key)?.pinned ? 'unpin' : 'pin')}>
+                  {byId.get(n.key)?.pinned ? <PinOff size={12} aria-hidden /> : <Pin size={12} aria-hidden />} {byId.get(n.key)?.pinned ? 'Unpin' : 'Pin'}
+                </Button>
+                <Button size="xs" variant="ghost" tone="danger" heldReason={changing ? 'Working…' : null} onClick={() => void change(byId.get(n.key)!, 'delete')}>
+                  <Trash2 size={12} aria-hidden /> Delete
+                </Button>
+              </div>
               <p className={styles.noteBody}>{n.body}</p>
             </div>
           ))}

@@ -4,8 +4,12 @@
  * Order detail — /orders/[id], Outbound v2 U18 (board O35OrderDetail). The order as Orders keeps it; shipping lives in
  * Outbound, so parcels are read-only here and "Open in Outbound" goes to /fulfillment/outbound?order=<id>.
  *
- *   header  order number, channel · buyer · ordered, tags; Invoice · ⋯ (Contact buyer…, Request a review, Move to
- *           Trash… / Restore from Trash) · Open in Outbound
+ *   header  order number, channel · buyer · ordered, tags; Invoice · ⋯ (Contact buyer…, Request a review, Refund order,
+ *           the channel's own page, Sync activity, Export JSON, Refresh, Move to Trash… / Restore from Trash) · Open in
+ *           Outbound. Phone (DS useNarrow): Invoice + the ⋯ menu only (Open in Outbound moves into it), 44 px targets.
+ *   kept    everything of the old page except the three U18 removals (lead ruling): VAT per line, fee breakdown and
+ *           payment method, FatturaPA XML, ship-by / deliver-by, buyer profile, note pin/delete, review request
+ *           (#review), feedback, eBay messages, Shopify promotions, Amazon ship-by impact
  *   cards   _outbound/OrderDetailCards.tsx, NotesCard.tsx; words in _outbound/orderDetailOutbound.ts
  *
  * Reads: GET /api/orders/:id, /timeline, /financials; /api/fulfillment/routing-rules for the routing card's names.
@@ -15,15 +19,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, ArrowRight, FileText, MoreHorizontal, RotateCw } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
-import { Banner, EmptyState, Menu, Modal, type MenuItemDef } from '@/design-system/components'
+import { Banner, EmptyState, Menu, Modal, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { AreaFrame, PageHeader } from '@/design-system/patterns'
 import { Breadcrumbs } from '@/design-system/patterns/shell'
 import '@/design-system/styles/tokens.css'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
+import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
+import { deepLinkForOrder } from '../_lib/deep-links'
 import { needsPermission } from '../../fulfillment/outbound/_lib/heldWords'
 import type { ShipTo } from '../../fulfillment/outbound/_shipto/shipToModel'
+import { BuyerProfileDrawer } from './_outbound/BuyerProfileDrawer'
+import { EbayMessagesCard, FeedbackCard, ReviewRequestCard, ShipByImpactCard, ShopifyPromotionsCard } from './_outbound/ChannelCards'
 import { ContactBuyerModal } from './_outbound/ContactBuyerModal'
 import { NotesCard } from './_outbound/NotesCard'
 import {
@@ -43,11 +51,11 @@ const IN_TRASH = 'Restore the order from Trash first'
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 
 /** One keyed POST; `unknown` = no answer, or one that leaves the outcome open (the key is kept for the retry). */
-async function keyed(intent: string, path: string, body: unknown): Promise<Answer> {
+async function keyed(intent: string, path: string, body: unknown, method = 'POST'): Promise<Answer> {
   const slot = commandKeyFor(intent)
   try {
     const { response, body: answer } = await sendCommand<any>(slot, api(path), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}),
+      method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}),
     })
     return { ok: response.ok, status: response.status, body: answer, unknown: slot.pending !== null }
   } catch {
@@ -66,6 +74,8 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const [modal, setModal] = useState<'contact' | 'trash' | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const narrow = useNarrow()
   const enc = encodeURIComponent(id)
 
   const load = useCallback(async () => {
@@ -136,6 +146,11 @@ export default function OrderDetailClient({ id }: { id: string }) {
     if (r.unknown) return unsure('the order moved to Trash')
     return r.ok ? trashWords(order!).done : refused(r, 'The order was not moved to Trash')
   })
+  const setVat = (itemId: string, rate: number | null) => void run(async () => {
+    const r = await keyed(`order-item-vat:${id}:${itemId}:${rate ?? 'default'}`, `/orders/${enc}/items/${encodeURIComponent(itemId)}/vat`, { rate }, 'PATCH')
+    if (r.unknown) return unsure('the VAT rate changed')
+    return r.ok ? { tone: 'success', title: `VAT set to ${rate ?? 'the default 22'}%` } : refused(r, 'The VAT rate was not changed')
+  })
   const restore = () => void run(async () => {
     const r = await keyed(`order-restore:${id}`, '/orders/bulk-restore', { ids: [id] })
     if (r.unknown) return unsure('the order was restored')
@@ -169,13 +184,21 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const invoiceHref = api(`/orders/${enc}/invoice.html`)
   const held = reviewHeld(order)
   const working = busy ? 'Working…' : null
+  const ws = browserWorkspaceId()
+  const channelLink = deepLinkForOrder({ channel: order.channel, marketplace: order.marketplace, channelOrderId: order.channelOrderId })
   const menuItems: MenuItemDef[] = [
+    ...(narrow ? [{ id: 'outbound', label: 'Open in Outbound', href: workspaceHref(ws, outboundHref(order.id)) }] : []),
     order.deletedAt
       ? { id: 'contact', label: 'Contact buyer…', disabled: true, description: IN_TRASH }
       : { id: 'contact', label: 'Contact buyer…', onSelect: () => setModal('contact') },
     held
       ? { id: 'review', label: 'Request a review', disabled: true, description: held }
       : { id: 'review', label: 'Request a review', onSelect: requestReview },
+    { id: 'refund', label: 'Refund order', description: 'Refunds start from a return: see Returns below', onSelect: () => document.getElementById('returns')?.scrollIntoView({ block: 'start' }) },
+    ...(channelLink ? [{ id: 'channel', label: channelLink.label, href: channelLink.url, target: '_blank' as const }] : []),
+    { id: 'sync', label: 'Sync activity', href: workspaceHref(ws, `/sync-logs/api-calls?orderId=${enc}`) },
+    { id: 'export', label: 'Export JSON', href: api(`/orders/${enc}/export.json`), target: '_blank' },
+    { id: 'refresh', label: 'Refresh', onSelect: () => void load() },
     { id: 'sep', separator: true },
     order.deletedAt
       ? { id: 'restore', label: 'Restore from Trash', onSelect: restore }
@@ -189,11 +212,11 @@ export default function OrderDetailClient({ id }: { id: string }) {
         subtitle={<>{head.sub}<span className={styles.meta}>{head.tags.map((t) => <Tag key={t.word} tone={t.tone}>{t.word}</Tag>)}</span></>}
         actions={<>
           {order.fiscalInvoice
-            ? <Button size="sm" asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens the invoice in a new tab, ready to print or save as PDF"><FileText size={13} aria-hidden /> Invoice</a></Button>
-            : <Button size="sm" heldReason={working} title="Issue the invoice: Nexus takes its number" onClick={issueInvoice}><FileText size={13} aria-hidden /> Invoice</Button>}
-          <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen}
+            ? <Button size="sm" className={narrow ? styles.touch : undefined} asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens the invoice in a new tab, ready to print or save as PDF"><FileText size={13} aria-hidden /> Invoice</a></Button>
+            : <Button size="sm" className={narrow ? styles.touch : undefined} heldReason={working} title="Issue the invoice: Nexus takes its number" onClick={issueInvoice}><FileText size={13} aria-hidden /> Invoice</Button>}
+          <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen} touch={narrow}
             triggerProps={{ className: 'nds-btn sm', 'aria-label': 'More actions for this order' }} />
-          <Button variant="primary" size="sm" asChild><Link href={outboundHref(order.id)} title="Opens Outbound in Nexus"><ArrowRight size={13} aria-hidden /> Open in Outbound</Link></Button>
+          {!narrow && <Button variant="primary" size="sm" asChild><Link href={outboundHref(order.id)} title="Opens Outbound in Nexus"><ArrowRight size={13} aria-hidden /> Open in Outbound</Link></Button>}
         </>} />
     }>
       <div className={styles.page}>
@@ -205,23 +228,31 @@ export default function OrderDetailClient({ id }: { id: string }) {
         {flash && <Banner tone={flash.tone} title={flash.title} onDismiss={() => setFlash(null)}>{flash.desc}</Banner>}
         <div className={styles.grid}>
           <div className={styles.col}>
-            <ItemsCard order={order} />
+            <ItemsCard order={order} onVat={setVat} />
             <ParcelsCard order={order} />
             <RoutingCard order={order} names={names} />
             <TimelineCard events={events} read={timelineRead} />
             <NotesCard orderId={order.id} onAnswer={setFlash} />
+            <ShipByImpactCard order={order} now={Date.now()} />
+            <EbayMessagesCard order={order} />
+            <ShopifyPromotionsCard order={order} />
           </div>
           <div className={styles.col}>
-            <CustomerCard order={order} onContact={() => setModal('contact')} contactHeld={order.deletedAt ? IN_TRASH : null} />
-            <ShipToCard shipTo={order.shipTo} />
-            <InvoiceCard order={order} invoiceHref={invoiceHref} busy={busy} onIssue={issueInvoice} onSendSdi={sendSdi} />
+            <CustomerCard order={order} onContact={() => setModal('contact')} contactHeld={order.deletedAt ? IN_TRASH : null} onProfile={() => setProfileOpen(true)} />
+            <ShipToCard shipTo={order.shipTo} order={order} />
+            <InvoiceCard order={order} invoiceHref={invoiceHref} xmlHref={api(`/orders/${enc}/fattura-pa.xml`)} busy={busy} onIssue={issueInvoice} onSendSdi={sendSdi} />
             <FinancialsCard order={order} financials={financials} />
             <ReturnsCard order={order} />
             <TagsCard order={order} />
+            <ReviewRequestCard order={order} />
+            <FeedbackCard order={order} />
           </div>
         </div>
       </div>
 
+      {profileOpen && order.customerEmail && (
+        <BuyerProfileDrawer email={order.customerEmail} excludeOrderId={order.id} onClose={() => setProfileOpen(false)} />
+      )}
       {modal === 'contact' && (
         <ContactBuyerModal order={order} onClose={() => setModal(null)} onSaved={(f) => { setModal(null); setFlash(f) }} />
       )}
