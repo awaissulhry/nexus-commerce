@@ -39,6 +39,7 @@ import { ActivityTab } from './ActivityTab'
 import type { OverviewOrder } from './overviewModel'
 import { moneyButtonHeld } from '../_ui/moneyButtonWords'
 import styles from './orderModal.module.css'
+import { crossLinkHref } from '../_lib/outboundLinks'
 
 export interface OrderModalProps {
   orderId: string
@@ -213,7 +214,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   const state = data ? orderState(data) : null
   const menu = data ? orderMenu(data) : null
   const parcels = data ? liveParcels(data) : []
-  const ordersHref = `/orders/${encodeURIComponent(orderId)}`
+  const ordersHref = crossLinkHref('order', orderId)
 
   const shipBy = data ? shipByTag(data, Date.now()) : null
   const title: ReactNode = loading ? <Skeleton width={220} height={18} /> : data ? data.channelOrderId : (row?.ref ?? 'Order')

@@ -18,7 +18,7 @@ import { Box, ChevronDown, ChevronRight } from 'lucide-react'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
+import { outboundHref } from '../_lib/outboundRoutes'
 import { crossLinkHref } from '../_lib/outboundLinks'
 import { OrderTags } from '../_ui/OrderTags'
 import { itemWords, lineForWords, lineShipmentsWords, stockWords, type PickLine, type PickLineShipment } from './pickModel'
@@ -37,7 +37,7 @@ type Cell = ICellRendererParams<PickLine, unknown, { ref: RefObject<PickGridCont
 /** Chips shown per row before "+n more". */
 const SHOWN_SHIPMENTS = 3
 
-export const packHref = (shipmentId: string) => `${OUTBOUND_ROOT}/pack/${shipmentId}`
+export const packHref = (shipmentId: string) => `${outboundHref('pack')}/${encodeURIComponent(shipmentId)}`
 
 /** The chevron: shows or hides the row's shipments, and follows the row when AG opens or closes it. */
 function ExpandCell({ data, node }: Cell) {

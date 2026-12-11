@@ -37,7 +37,7 @@ import { Button, Input, Select, Tag, Toggle } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, commandKeyFor, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
-import { OUTBOUND_ROOT } from '../../_shell/outbound-nav'
+import { outboundHref } from '../../_lib/outboundRoutes'
 import { MetricsTab } from './MetricsTab'
 import { PickupsTab } from './PickupsTab'
 import {
@@ -857,7 +857,7 @@ function PrefsTab({ code, answer, heldReason, say, reload }: {
           </div>
         ))}
       </div>
-      <p className={s.p}>To pick a carrier for some orders, use <Link className="nds-cell-title-link" href={`${OUTBOUND_ROOT}/rules`}>Shipping rules</Link>.</p>
+      <p className={s.p}>To pick a carrier for some orders, use <Link className="nds-cell-title-link" href={outboundHref('shippingRules')}>Shipping rules</Link>.</p>
     </div>
   )
 }

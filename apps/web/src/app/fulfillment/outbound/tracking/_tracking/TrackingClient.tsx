@@ -37,7 +37,7 @@ import { CommandKey, commandConflictMessage, keepsKey, sendCommand } from '@/lib
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
-import { OUTBOUND_ROOT } from '../../_shell/outbound-nav'
+import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../_lib/heldWords'
 import { orderHref } from '../../_lib/orderParam'
 import { CountConfirm } from '../../_ui/CountConfirm'
@@ -55,7 +55,7 @@ import { TrackingCards } from './TrackingCards'
 import { UploadDetail } from './UploadDetail'
 import s from './tracking.module.css'
 
-const TRACKING_PATH = `${OUTBOUND_ROOT}/tracking`
+const TRACKING_PATH = outboundHref('tracking')
 const API = '/api/fulfillment/outbound/tracking-uploads'
 const SEARCH_DEBOUNCE_MS = 300
 const CHANNEL_OPTIONS = TRACKING_CHANNELS.map((c) => ({ value: c, label: { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }[c] }))

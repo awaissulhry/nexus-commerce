@@ -63,6 +63,7 @@ import { queueScan } from '../_lib/scan'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { ScanBox } from '../_ui/ScanBox'
 import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
+import { outboundHref } from '../_lib/outboundRoutes'
 import {
   OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
   type ShipQueueParams, type ShipQueueSort, type ShipQueueTab,
@@ -841,14 +842,14 @@ function ShipQueue() {
     <>
       {banner === 'no-carrier' && (
         <Banner tone="info" title="No carrier is connected yet">
-          Shipments can be created, but labels need a carrier. Set up <InlineLink href="/fulfillment/outbound/carriers">Carriers</InlineLink>,{' '}
-          <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/outbound/routing">Warehouse routing</InlineLink>.
+          Shipments can be created, but labels need a carrier. Set up <InlineLink href={outboundHref('carriers')}>Carriers</InlineLink>,{' '}
+          <InlineLink href={outboundHref('shippingRules')}>Shipping rules</InlineLink> and <InlineLink href={outboundHref('routing')}>Warehouse routing</InlineLink>.
         </Banner>
       )}
       {banner === 'no-sendcloud-amazon-ok' && (
         <Banner tone="info" title="Sendcloud is not connected">
-          Amazon orders can still buy labels with Amazon Buy Shipping. For other orders, set up <InlineLink href="/fulfillment/outbound/carriers">Carriers</InlineLink>,{' '}
-          <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/outbound/routing">Warehouse routing</InlineLink>.
+          Amazon orders can still buy labels with Amazon Buy Shipping. For other orders, set up <InlineLink href={outboundHref('carriers')}>Carriers</InlineLink>,{' '}
+          <InlineLink href={outboundHref('shippingRules')}>Shipping rules</InlineLink> and <InlineLink href={outboundHref('routing')}>Warehouse routing</InlineLink>.
         </Banner>
       )}
       {current?.error && answer && (
@@ -1095,7 +1096,7 @@ function CreatedBanner({ created, heldReason, openOrderHref, onBuy, onDismiss }:
         </>
       )}
     >
-      {v.carriersLink ? <>{v.desc} <InlineLink href="/fulfillment/outbound/carriers">Carriers</InlineLink>.</> : v.desc}
+      {v.carriersLink ? <>{v.desc} <InlineLink href={outboundHref('carriers')}>Carriers</InlineLink>.</> : v.desc}
     </Banner>
   )
 }

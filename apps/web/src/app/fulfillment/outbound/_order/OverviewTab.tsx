@@ -21,6 +21,7 @@ import { itemsCard, lifeSteps, shippingFacts, stockFacts, type OverviewOrder } f
 import { refusalBanner, unknownOutcome } from './refusals'
 import { send, type Flash } from './ParcelsTab'
 import styles from './orderModal.module.css'
+import { crossLinkHref } from '../_lib/outboundLinks'
 
 export interface OverviewTabProps {
   order: OverviewOrder & { shipTo?: ShipTo | null; status: string }
@@ -46,7 +47,7 @@ export function OverviewTab({ order, channel, state, shipByTag, run, busy, onAdd
   const shipments = order.shipments.map((s) => ({ status: s.status, labelUrl: s.labelUrl, carrierShipmentId: s.carrierShipmentId }))
   const editHeld = shipToEditHeldReason({ channel: order.channel, status: order.status, shipments })
   const revertHeld = shipToEditHeldReason({ channel: order.channel, status: order.status, shipments }, true)
-  const ordersHref = `/orders/${encodeURIComponent(order.id)}`
+  const ordersHref = crossLinkHref('order', order.id)
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(lines.join('\n')); setCopied('yes') } catch { setCopied('no') }
@@ -95,9 +96,9 @@ export function OverviewTab({ order, channel, state, shipByTag, run, busy, onAdd
 
         <Card header="Stock, invoice, returns" headingLevel={3}>
           <KeyValue labelCase="sentence" columns={3} items={[
-            { label: 'Stock', value: facts.stock.sub, hint: <Button variant="link" size="xs" inline asChild><Link href="/fulfillment/stock/reservations" title="Opens Stock holds in Nexus">See the holds in Stock <ExternalLink size={12} aria-hidden /></Link></Button> },
+            { label: 'Stock', value: facts.stock.sub, hint: <Button variant="link" size="xs" inline asChild><Link href={crossLinkHref('stockHolds')} title="Opens Stock holds in Nexus">See the holds in Stock <ExternalLink size={12} aria-hidden /></Link></Button> },
             { label: 'Invoice', value: facts.invoice, hint: <>{facts.fiscal}<br /><Button variant="link" size="xs" inline asChild><Link href={ordersHref} title="Opens Orders in Nexus">Opens Orders in Nexus</Link></Button></> },
-            { label: 'Returns', value: facts.returns, hint: <Button variant="link" size="xs" inline asChild><Link href={`/fulfillment/returns?orderId=${encodeURIComponent(order.id)}`} title="Opens Returns in Nexus">Opens Returns in Nexus</Link></Button> },
+            { label: 'Returns', value: facts.returns, hint: <Button variant="link" size="xs" inline asChild><Link href={crossLinkHref('returns')} title="Opens Returns in Nexus">Opens Returns in Nexus</Link></Button> },
           ]} />
         </Card>
 

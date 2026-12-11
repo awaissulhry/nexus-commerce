@@ -58,11 +58,6 @@ export interface OutboundRoute {
   countTone?: NavBadgeTone
   /** The row this one sits under in the crumbs (FBA shipments › FNSKU labels). */
   parent?: RouteId
-  /**
-   * While this row is not live, the live row its existing sub-pages belong to. The pack station (`/pack/<shipment>`) works
-   * today, its home (`/pack`) lands with U5: until then the station sits under Shipments, as it does on main.
-   */
-  standIn?: RouteId
   /** The row owns its own address only, never the pages under it (the Ship queue at the root). */
   exact?: boolean
   subPages?: readonly OutboundSubPage[]
@@ -237,12 +232,10 @@ export function findOutboundLocation(address: string): OutboundLocation | undefi
   return { route: best, onRoute, subPage: onRoute ? undefined : matchSubPage(best, path.slice(best.path.length)) }
 }
 
-/** The LIVE menu row an address belongs to (a not-live row hands its working sub-pages to its stand-in). None → undefined. */
+/** The LIVE menu row an address belongs to. None → undefined. */
 export function findOutboundRoute(address: string): OutboundRoute | undefined {
   const at = findOutboundLocation(address)
-  if (!at) return undefined
-  if (at.route.live) return at.route
-  return at.route.standIn && at.subPage ? outboundRoute(at.route.standIn) : undefined
+  return at?.route.live ? at.route : undefined
 }
 
 export interface OutboundCrumb {
@@ -273,16 +266,7 @@ export function outboundCrumbTrail(address: string, lastLabel?: string): Outboun
     { label: 'Fulfillment', href: '/fulfillment', current: false },
     { label: OUTBOUND_TITLE, href: OUTBOUND_ROOT, current: path === OUTBOUND_ROOT },
   ]
-  if (!at || at.route.id === 'shipQueue') return trail
-
-  // A not-live row: its working sub-pages sit under its stand-in, ending on the row's own name.
-  if (!at.route.live) {
-    if (!at.route.standIn || !at.subPage) return trail
-    const standIn = outboundRoute(at.route.standIn)
-    trail.push({ label: standIn.label, href: standIn.path, current: false })
-    trail.push({ label: lastLabel ?? at.route.label, href: path, current: true })
-    return trail
-  }
+  if (!at || at.route.id === 'shipQueue' || !at.route.live) return trail
 
   const group = OUTBOUND_GROUPS.find(g => g.id === at.route.group)
   if (group?.crumb) trail.push({ label: group.label, href: groupHref(group.id), current: false })
@@ -300,7 +284,7 @@ export function outboundTitle(address: string): string {
   const at = findOutboundLocation(address)
   if (!at) return OUTBOUND_TITLE
   if (at.route.id === 'shipQueue') return at.route.label
-  if (!at.route.live) return at.route.standIn && at.subPage ? at.route.label : OUTBOUND_TITLE
+  if (!at.route.live) return OUTBOUND_TITLE
   return at.subPage ? labelOf(at.subPage, outboundPath(address)) : at.route.label
 }
 

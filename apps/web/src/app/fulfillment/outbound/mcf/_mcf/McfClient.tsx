@@ -31,7 +31,7 @@ import { CommandKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
-import { OUTBOUND_ROOT } from '../../_shell/outbound-nav'
+import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../_lib/heldWords'
 import { orderHref } from '../../_lib/orderParam'
 import { CountConfirm } from '../../_ui/CountConfirm'
@@ -45,7 +45,7 @@ import {
 import { McfCards, type McfVerbs } from './McfCards'
 import s from './mcf.module.css'
 
-const MCF_PATH = `${OUTBOUND_ROOT}/mcf`
+const MCF_PATH = outboundHref('mcf')
 const API = '/api/stock/mcf'
 const ROW_ID: NonNullable<NexusGridProps<McfRowView>['getRowId']> = (p) => p.data.id
 
