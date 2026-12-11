@@ -18,6 +18,7 @@
 
 import { URGENCIES, urgencyOf, urgencyShipByWhere, urgencyWindows, type Urgency } from './ship-by-urgency.js'
 import prisma from '../../db.js'
+import { voidUnconfirmedIds } from './void-unconfirmed.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
@@ -555,10 +556,13 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
 
   // Outbound v2 — each line's title · variant · photo and the order's tags (3 queries for the page).
   const display = await rowDisplay({ productIds: items.flatMap((s) => s.items.map((it) => it.productId)), orderIds: items.map((s) => s.orderId) })
+  // A label whose void has no known outcome (void-unconfirmed.ts): Mark shipped and Void are refused until checked.
+  const unconfirmed = await voidUnconfirmedIds(prisma, items)
   return {
     tab,
     items: items.map(({ trackingMessageLogs, ...s }) => ({
       ...s,
+      voidUnconfirmed: unconfirmed.has(s.id),
       // Outbound v2 — why it is an exception (null when it is not) and its newest tracking upload (null when none).
       exceptionReason: exceptionReasonOf(s, now),
       trackingUpload: trackingMessageLogs[0] ?? null,

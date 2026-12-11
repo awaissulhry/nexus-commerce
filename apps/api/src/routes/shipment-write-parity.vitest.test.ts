@@ -397,6 +397,59 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
       expect((await row(s.id))?.status).toBe('LABEL_PRINTED')
     })
 
+    // VOID_UNCONFIRMED (services/fulfillment/void-unconfirmed.ts): after an unknown void, nothing ships or voids that
+    // label — single, bulk, the Orders bulk, Claude's tools — until a person says what the carrier shows.
+    describe('an unknown void holds its label until a person checks it at the carrier', () => {
+      const UNCONFIRMED = { code: 'VOID_UNCONFIRMED', error: 'Nexus is not sure the label was voided at the carrier. Check it at the carrier, then confirm what you found.' }
+      const unknownVoid = async (data: Record<string, unknown>) => {
+        const { sendcloud } = await mocks()
+        const s = await labelled('SENDCLOUD', data)
+        sendcloud.voidParcel.mockResolvedValueOnce({ ok: false, reason: 'HTTP 503', httpStatus: 503 } as never)
+        expect((await post(`/fulfillment/shipments/${s.id}/void-label`)).body.code).toBe('VOID_STATE_UNKNOWN')
+        sendcloud.voidParcel.mockClear()
+        return { s, sendcloud }
+      }
+
+      it('refuses Mark shipped (single, bulk, Orders bulk, the agent path) and a second void; the carrier is never asked', async () => {
+        const { s, sendcloud } = await unknownVoid({ sendcloudParcelId: '7120', carrierShipmentId: '7120' })
+        expect(await post(`/fulfillment/shipments/${s.id}/mark-shipped`)).toMatchObject({ status: 409, body: UNCONFIRMED })
+        expect((await post('/fulfillment/shipments/bulk-mark-shipped', { shipmentIds: [s.id] })).body).toMatchObject({ shipped: 0, refused: [{ id: '<made>', error: UNCONFIRMED.error }] }) // post() masks ids
+        const { markShipmentShipped } = await import('../services/fulfillment/shipment.service.js')
+        const { shipShipments } = await import('../services/fulfillment/ship-shipment.service.js')
+        const agent = await inside(() => markShipmentShipped(s.id, { warn: () => {}, error: () => {}, info: () => {} } as never, 'agent'))
+        expect({ status: agent.status, body: agent.body }).toMatchObject({ status: 409, body: UNCONFIRMED })
+        expect((await inside(() => shipShipments([s.id], 'orders-bulk'))).refused).toEqual([{ id: s.id, error: UNCONFIRMED.error }])
+        expect(await post(`/fulfillment/shipments/${s.id}/void-label`)).toMatchObject({ status: 409, body: UNCONFIRMED })
+        expect((await post('/fulfillment/shipments/bulk-void-label', { shipmentIds: [s.id] })).body).toMatchObject({ voided: 0, results: [{ id: '<made>', ok: false, reason: UNCONFIRMED.error }] })
+        expect(sendcloud.voidParcel).not.toHaveBeenCalled()
+        expect((await row(s.id))?.status).toBe('LABEL_PRINTED')
+      })
+
+      it("'not-voided': the label stands, the parcel is free again (it ships)", async () => {
+        const { s } = await unknownVoid({ sendcloudParcelId: '7121', carrierShipmentId: '7121' })
+        expect(await post(`/fulfillment/shipments/${s.id}/void-checked`, { found: 'maybe' })).toMatchObject({ status: 400 })
+        expect((await post(`/fulfillment/shipments/${s.id}/void-checked`, { found: 'not-voided' })).status).toBe(200)
+        expect(await auditOf(s.id, 'void-checked')).toMatchObject({ userId: 'test-user-picker', metadata: { found: 'not-voided' } })
+        expect(await post(`/fulfillment/shipments/${s.id}/void-checked`, { found: 'not-voided' })).toMatchObject({ status: 409, body: { code: 'NO_UNCONFIRMED_VOID' } })
+        expect((await post(`/fulfillment/shipments/${s.id}/mark-shipped`)).status).toBe(200)
+      })
+
+      it("'voided': recorded as a void (label fields cleared, back to PACKED), without asking the carrier", async () => {
+        const { s, sendcloud } = await unknownVoid({ sendcloudParcelId: '7122', carrierShipmentId: '7122' })
+        expect((await post(`/fulfillment/shipments/${s.id}/void-checked`, { found: 'voided' })).status).toBe(200)
+        expect(await row(s.id)).toEqual({ status: 'PACKED', ...CLEARED })
+        expect(sendcloud.voidParcel).not.toHaveBeenCalled()
+        expect(await auditOf(s.id, 'void-label')).toMatchObject({ userId: 'test-user-picker', metadata: { checkedAtCarrier: true } })
+      })
+
+      it('a new label is not held by the old unknown void; without one, void-checked refuses', async () => {
+        const { s } = await unknownVoid({ sendcloudParcelId: '7123', carrierShipmentId: '7123' })
+        await inside(() => database.client.shipment.update({ where: { id: s.id }, data: { sendcloudParcelId: '7124', carrierShipmentId: '7124', trackingNumber: 'TEST-TRK-NEW' } }))
+        expect(await post(`/fulfillment/shipments/${s.id}/void-checked`, { found: 'not-voided' })).toMatchObject({ status: 409, body: { code: 'NO_UNCONFIRMED_VOID' } })
+        expect((await post(`/fulfillment/shipments/${s.id}/mark-shipped`)).status).toBe(200)
+      })
+    })
+
     it('only LABEL_PRINTED: a shipped label is refused 409; no carrier call', async () => {
       const s = await labelled('SENDCLOUD', { status: 'SHIPPED', sendcloudParcelId: '7105', carrierShipmentId: '7105' })
       carrier.voided.length = 0

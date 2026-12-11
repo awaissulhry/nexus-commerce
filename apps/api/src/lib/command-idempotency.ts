@@ -129,6 +129,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fulfillment/shipments/:id/split': 'shipment-split',
   // A void press voids once: a resend after VOIDED_STATE_CHANGED (the carrier voided it) replays, never voids again.
   '/api/fulfillment/shipments/:id/void-label': 'shipment-void-label',
+  // One "It was voided / It was not voided" press after an unknown void records one answer; a resend replays it.
+  '/api/fulfillment/shipments/:id/void-checked': 'shipment-void-checked',
   // Outbound B1 — one batch create, one Mark picked, one take-out and one cancel per press: a resend replays the answer,
   // so a double click never makes a second batch (the shipment row lock refuses it anyway) or re-stamps pickedAt.
   '/api/fulfillment/pick-batches': 'pick-batch-create',
