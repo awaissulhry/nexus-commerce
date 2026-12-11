@@ -1651,9 +1651,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       // ov2 B1 — no e-mail address, nor anything worked out from one, leaves the server here. displayName is the
       // user's trimmed name (null when none is set or when it is itself e-mail-shaped); `known`: the value is a Nexus
       // user's id; an old free-text value that names no user and looks like an e-mail goes out as a per-answer key
-      // (`hidden-1`, `hidden-2` … in leaderboard order) with `hidden: true`. `name` (deprecated) keeps the current web
-      // working: the name, else "A teammate" for a known user or a hidden entry, else null (plain old free text).
-      const TEAMMATE = 'A teammate'
+      // (`hidden-1`, `hidden-2` … in leaderboard order) with `hidden: true`. The web words the label from these three
+      // (analyticsModel.ts packerLabel); the old `name` alias is gone.
       // NFKC first so a fullwidth ＠ counts; "(at)" / "[at]" spellings count too.
       const looksLikeEmail = (value: string) => {
         const v = value.normalize('NFKC').toLowerCase()
@@ -1684,8 +1683,6 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             displayName,
             known,
             hidden,
-            /** @deprecated read displayName / known / hidden; kept so the current web keeps working. */
-            name: displayName ?? (known || hidden ? TEAMMATE : null),
             count,
             medianCycleMinutes: median,
             samples,
