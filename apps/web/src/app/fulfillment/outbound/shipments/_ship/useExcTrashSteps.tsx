@@ -55,9 +55,12 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
   const free = (row: ShipRow) => !heldRef.current && !blockedRef.current[row.id] && !running.current
 
   /** One write over `rows`, under the page's lock: the answer's banner, the wait marks, a fresh read. */
-  const run = useCallback(async (rows: readonly ShipRow[], send: () => Promise<RetryOutcome>, opts: { unsure: string; event: 'shipment.updated' | 'shipment.deleted'; clear?: boolean }) => {
+  const run = useCallback(async (rows: readonly ShipRow[], send: (list: readonly ShipRow[]) => Promise<RetryOutcome>, opts: { unsure: string; event: 'shipment.updated' | 'shipment.deleted'; clear?: boolean }) => {
     const list = rows.filter(free)
-    if (list.length === 0) return
+    if (list.length === 0) {
+      if (rows.length) setNotice({ tone: 'warning', title: 'Nothing was sent', desc: 'Those shipments are held right now. Reload to see them as they are.' })
+      return
+    }
     running.current = true
     setRunningNow(true)
     const ids = list.map((r) => r.id)
@@ -66,7 +69,7 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
     setConflict(null)
     let a: RetryOutcome | null = null
     try {
-      a = await send()
+      a = await send(list)
     } finally {
       if (!a || a.kind === 'unsure') markWaiting(ids.map((id) => ({ id, reason: opts.unsure })))
       toggle(ids, false)
@@ -74,7 +77,7 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
       setRunningNow(false)
     }
     if (a.kind === 'done') { setNotice(a.banner); emitInvalidation({ type: opts.event, meta: { count: ids.length } }) }
-    else setConflict({ ...a.banner, orderId: list[0]?.orderId })
+    else setConflict({ ...a.banner, orderId: (a.kind === 'refused' && a.orderId) || list[0]?.orderId })
     if (opts.clear) clearTicks()
     void load()
   }, [clearTicks, load])
@@ -83,7 +86,7 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
   const retry = useCallback((rows: readonly ShipRow[], fromTicks = false) => {
     const list = rows.filter(canRetry)
     if (list.length === 0) return
-    void run(list, async () => retryAnswer(list, await retryUploads(list.map((r) => r.trackingUpload!.id))), { unsure: EXC_WORDS.retryUnsure, event: 'shipment.updated', clear: fromTicks })
+    void run(list, async (sent) => retryAnswer(sent, await retryUploads(sent.map((r) => r.trackingUpload!.id))), { unsure: EXC_WORDS.retryUnsure, event: 'shipment.updated', clear: fromTicks })
   }, [run])
 
   // ── Release (a parcel on hold) ──
@@ -94,7 +97,7 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
 
   // ── Restore (row or ticked) ──
   const restore = useCallback((rows: readonly ShipRow[], fromTicks = false) => {
-    void run(rows, async () => { const r = await restoreShipments(rows.map((x) => x.id)); return trashAnswer('restore', rows, r.status, r.body) }, { unsure: UNSURE_WAIT, event: 'shipment.updated', clear: fromTicks })
+    void run(rows, async (sent) => { const r = await restoreShipments(sent.map((x) => x.id)); return trashAnswer('restore', sent, r.status, r.body) }, { unsure: UNSURE_WAIT, event: 'shipment.updated', clear: fromTicks })
   }, [run])
 
   // ── Delete permanently (ticked, typed DELETE) ──
@@ -102,7 +105,7 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
   const confirmDelete = useCallback(async () => {
     const rows = deleteAsk
     if (!rows) return
-    await run(rows, async () => { const r = await deleteShipments(rows.map((x) => x.id)); return trashAnswer('delete', rows, r.status, r.body) }, { unsure: UNSURE_WAIT, event: 'shipment.deleted', clear: true })
+    await run(rows, async (sent) => { const r = await deleteShipments(sent.map((x) => x.id)); return trashAnswer('delete', sent, r.status, r.body) }, { unsure: UNSURE_WAIT, event: 'shipment.deleted', clear: true })
     setDeleteAsk(null)
   }, [deleteAsk, run])
 

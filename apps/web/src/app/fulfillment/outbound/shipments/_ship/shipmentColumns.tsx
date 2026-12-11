@@ -160,12 +160,13 @@ export const SHIP_DEFAULT_COLDEF: ColDef<ShipRow> = { suppressHeaderMenuButton: 
 /** The columns of a tab: the board's rules decide which show and what their heads say. */
 export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
   const c = tabColumns(tab)
-  // In transit draws every column AND an action: each gives a little so the sheet fits 1440 without a sideways scroll.
-  const tight = tab === 'in_transit'
+  // In transit and Exceptions draw an action next to many columns: each gives a little so the sheet fits 1440 without a
+  // sideways scroll (Exceptions' Problem column keeps 220 px for its tag).
+  const tight = tab === 'in_transit' || tab === 'exceptions'
   return [
     { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: tight ? 250 : 300, flex: 1.4 },
     { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: tight ? 200 : 240, flex: 1.4 },
-    { colId: 'status', headerName: c.statusHead, valueGetter: (p) => p.data?.status ?? '', cellRenderer: StatusCell, minWidth: 140, width: tight ? 140 : 170, hide: !c.showStatus },
+    { colId: 'status', headerName: c.statusHead, valueGetter: (p) => p.data?.status ?? '', cellRenderer: StatusCell, minWidth: 140, width: tab === 'exceptions' ? 220 : tight ? 140 : 170, hide: !c.showStatus },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: tight ? 180 : 200, flex: 1.1 },
     { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 130, width: tight ? 130 : 150 },
     { colId: 'money', headerName: c.moneyHead, valueGetter: (p) => p.data?.costCents ?? null, cellRenderer: MoneyCell, minWidth: 100, width: tight ? 100 : 120, type: 'rightAligned', hide: !c.showMoney },

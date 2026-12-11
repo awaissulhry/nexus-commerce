@@ -107,7 +107,7 @@ const skipWord = (reason: string) => RETRY_SKIP_WORDS[reason] ?? (reason.startsW
 
 export type RetryOutcome =
   | { kind: 'done'; banner: StepBanner }
-  | { kind: 'refused'; banner: StepBanner }
+  | { kind: 'refused'; banner: StepBanner; orderId?: string }
   | { kind: 'unsure'; banner: StepBanner }
 
 /**
@@ -142,7 +142,7 @@ export function releaseAnswer(row: ShipRow, status: number | null, body: ({ rele
   if (status != null && status >= 200 && status < 300 && body) {
     return (body.released ?? 0) > 0
       ? { kind: 'done', banner: { tone: 'success', title: `${ref(row)} released`, desc: 'It left the Ship queue’s On hold tab.' } }
-      : { kind: 'refused', banner: { tone: 'warning', title: `${ref(row)} was not released`, desc: 'It is not on hold any more. Reload to see it as it is.' } }
+      : { kind: 'refused', banner: { tone: 'warning', title: `${ref(row)} was not released`, desc: 'Nothing was released. Reload to see it as it is.' } }
   }
   if (unknownOutcome(status, body)) return { kind: 'unsure', banner: { tone: 'warning', title: `Not sure ${ref(row)} was released`, desc: 'The server did not say. Nexus reads the list again; releasing twice never changes it twice.' } }
   const b = refusalBanner(status ?? 0, body)
@@ -209,6 +209,20 @@ export const DELETE_WORDS = {
   confirm: 'Delete permanently',
 } as const
 
+/** Where a restored shipment shows again: restore only clears the trash mark, its status stays (null = no one tab). */
+const LABEL_TO_BUY = new Set(['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED'])
+export function restoredPlace(status: string): string | null {
+  if (LABEL_TO_BUY.has(status)) return 'Label to buy'
+  if (status === 'ON_HOLD') return 'the Ship queue’s On hold tab'
+  if (status === 'LABEL_PRINTED') return 'Label printed'
+  return null
+}
+function restoredWords(rows: readonly ShipRow[], one: boolean): string {
+  const places = new Set(rows.map((r) => restoredPlace(r.status)))
+  const place = places.size === 1 ? [...places][0] : null
+  return place ? `${one ? 'It is' : 'They are'} back in ${place}.` : `${one ? 'It is' : 'They are'} out of the trash.`
+}
+
 /** What a restore or a delete did. `rows`: the shipments asked. */
 export function trashAnswer(
   verb: 'restore' | 'delete',
@@ -224,16 +238,21 @@ export function trashAnswer(
     if (done === 0) return { kind: 'refused', banner: { tone: 'warning', title: verb === 'restore' ? 'Nothing was restored' : 'Nothing was deleted', desc: `${one ? 'It is' : 'They are'} not in the trash any more. Reload to see the list as it is.` } }
     if (verb === 'restore') {
       return { kind: 'done', banner: one && done === 1
-        ? { tone: 'success', title: `${one} restored`, desc: 'It is back in Label to buy.' }
-        : { tone: 'success', title: `${plural(done, 'shipment')} restored`, desc: `They are back in Label to buy.${gone}` } }
+        ? { tone: 'success', title: `${one} restored`, desc: restoredWords(rows, true) }
+        : { tone: 'success', title: `${plural(done, 'shipment')} restored`, desc: `${restoredWords(rows, false)}${gone}` } }
     }
     return { kind: 'done', banner: { tone: 'success', title: `${plural(done, 'shipment')} deleted permanently`, desc: `Their audit history stays.${gone}` } }
   }
   if (unknownOutcome(status, body)) {
     return { kind: 'unsure', banner: { tone: 'warning', title: verb === 'restore' ? 'Not sure it was restored' : 'Not sure it was deleted', desc: 'The server did not say. Nexus reads the list again: check it before pressing again.' } }
   }
-  const c = conflictWords(body?.code, one ?? rows[0]?.order?.channelOrderId ?? 'this shipment', body?.shipments?.length || rows.length)
-  if (c) return { kind: 'refused', banner: c }
+  // The 409 names the shipments it refused ({ id, orderId, … }): the words and the order link follow the first of them,
+  // not the first row ticked.
+  const first = (body?.shipments?.[0] ?? null) as { id?: string; orderId?: string } | null
+  const hit = (first?.id && rows.find((r) => r.id === first.id)) || (first?.orderId && rows.find((r) => r.orderId === first.orderId)) || null
+  const named = hit ? ref(hit) : one ?? rows[0]?.order?.channelOrderId ?? 'this shipment'
+  const c = conflictWords(body?.code, named, body?.shipments?.length || rows.length)
+  if (c) return { kind: 'refused', banner: c, orderId: first?.orderId ?? hit?.orderId ?? undefined }
   const b = refusalBanner(status ?? 0, body)
   return { kind: 'refused', banner: { tone: b.tone, title: b.title, desc: b.desc ?? '' } }
 }

@@ -153,6 +153,22 @@ describe('Trash (O21)', () => {
     expect(trashBulkHeld([binned({ labelUrl: 'l' })], {}, true, null)).toEqual({ restore: PRINTED_HELD.running, delete: TRASH_HELD.labelled })
   })
 
+  it('Restore says where each shipment shows again: its status stays (review MUST 1)', () => {
+    expect(trashAnswer('restore', [binned({ status: 'ON_HOLD' })], 200, { changed: 1, skipped: 0 }).banner.desc).toBe('It is back in the Ship queue’s On hold tab.')
+    expect(trashAnswer('restore', [binned({ status: 'CANCELLED' })], 200, { changed: 1, skipped: 0 }).banner.desc).toBe('It is out of the trash.')
+    expect(trashAnswer('restore', [binned(), binned({ id: 's2', status: 'ON_HOLD' })], 200, { changed: 2, skipped: 0 }).banner.desc).toBe('They are out of the trash.')
+    expect(trashAnswer('restore', [binned(), binned({ id: 's2', status: 'DRAFT' })], 200, { changed: 2, skipped: 0 }).banner.desc).toBe('They are back in Label to buy.')
+  })
+
+  it('a 409 names the order the server refused, not the first row ticked (review MUST 2)', () => {
+    const a = binned({ id: 'sa', orderId: 'oa', order: { ...binned().order, channelOrderId: 'REF-A' } } as Partial<ShipRow>)
+    const c = binned({ id: 'sc', orderId: 'oc', order: { ...binned().order, channelOrderId: 'REF-C' } } as Partial<ShipRow>)
+    const out = trashAnswer('restore', [a, c], 409, { code: 'SHIPMENT_SECOND_ROOT', error: 'x', shipments: [{ id: 'sc', orderId: 'oc', liveShipmentId: 'live' }] })
+    expect(out).toMatchObject({ kind: 'refused', orderId: 'oc' })
+    expect(out.banner.desc).toContain('order REF-C')
+    expect(out.banner.desc).not.toContain('REF-A')
+  })
+
   it('the delete confirm’s words', () => {
     expect(DELETE_WORDS.title(2)).toBe('Delete 2 shipments permanently?')
     expect(DELETE_WORDS.title(1)).toBe('Delete 1 shipment permanently?')
