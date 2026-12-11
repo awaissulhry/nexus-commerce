@@ -66,8 +66,8 @@ test.describe('Removals @outbound', () => {
     const add = page.getByRole('button', { name: 'New removal' })
     await expect(add).toHaveAttribute('aria-disabled', 'true')
     await expect(add).toHaveAttribute('aria-description', NEW_REMOVAL_HELD)
-    await expect(add).not.toBeDisabled()
-    await add.click()
+    expect(await add.getAttribute('disabled'), 'never plain disabled').toBeNull()
+    await add.click({ force: true }) // a real click on a held control: Playwright counts aria-disabled as disabled
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     // The wizard, by real clicks, to its held last step.
@@ -83,9 +83,9 @@ test.describe('Removals @outbound', () => {
     const send = dialog.getByRole('button', { name: 'Send to Amazon' })
     await expect(send).toHaveAttribute('aria-disabled', 'true')
     await expect(send).toHaveAttribute('aria-description', SEND_HELD)
-    await expect(send).not.toBeDisabled()
+    expect(await send.getAttribute('disabled'), 'never plain disabled').toBeNull()
     await expect(dialog.getByRole('button', { name: 'Next step' })).toHaveCount(0)
-    await send.click()
+    await send.click({ force: true })
     await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: 'Back' }).click()
     await expect(dialog.getByRole('button', { name: 'Next step' })).toBeVisible()
