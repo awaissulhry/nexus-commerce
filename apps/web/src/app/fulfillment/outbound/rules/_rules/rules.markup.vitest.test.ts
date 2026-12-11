@@ -38,7 +38,7 @@ describe('cells', () => {
 })
 
 describe('Edit without Adjust inventory', () => {
-  it('the name and Edit are held with the reason (the legacy editor cannot be read-only)', () => {
+  it('the name and Edit are held with the reason (the editor has no read-only state)', () => {
     const name = renderToStaticMarkup(createElement(RuleCell, cell(rows[0]!, RULES_WRITE_HELD)))
     const action = renderToStaticMarkup(createElement(ActionCell, cell(rows[0]!, RULES_WRITE_HELD)))
     for (const out of [name, action]) {
