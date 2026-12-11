@@ -9,6 +9,8 @@
 # Exit 1 when a Next manifest (rewrites, server config) or server.js names Railway, when the rewrite target is not
 # http://api:8080, or when EXPECTED_PUBLIC_API_URL is given and no browser file holds it. Other files that mention
 # Railway (a code fallback that the build kept) are listed as a warning, not a failure. Exit 2: could not read the image.
+# The expected address is looked for in every built file, not only the browser's: with NEXT_PUBLIC_WORKSPACES_ENABLED=1
+# the browser calls its own /backend, so getBackendUrl() keeps NEXT_PUBLIC_API_URL only in the server's chunks.
 set -uo pipefail
 
 image=${1:?usage: check-web-image.sh IMAGE [EXPECTED_PUBLIC_API_URL]}
@@ -34,10 +36,10 @@ else
 fi
 
 if [ -n "$expected" ]; then
-  if run 'grep -rqF -e "$EXPECTED" /app/apps/web/.next/static 2>/dev/null'; then
-    echo "✓ the browser code holds the expected public API address"
+  if run 'grep -rqF -e "$EXPECTED" /app/apps/web/.next 2>/dev/null'; then
+    echo "✓ the built code holds the expected public API address"
   else
-    echo "✗ no browser file holds the expected public API address (NEXT_PUBLIC_API_URL of the build)"; failed=1
+    echo "✗ no built file holds the expected public API address (NEXT_PUBLIC_API_URL of the build)"; failed=1
   fi
 fi
 
