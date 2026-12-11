@@ -7,6 +7,7 @@
  *   tiles         Shipped · Median time to ship (p95 · p99) · Late rate · Average label cost (estimated) · Shipments with a cost
  *   trend         the "Shipments per day" bars: height, words per day, the card's sub line and the window's dates
  *   cost insight  the server's cost check (`insights[]`, kind 'cost') in the board's words, with the carriers' own averages
+ *   tables        Label cost by source (with the coverage) · Carriers · On time by channel / by market · Packed by
  */
 
 export const ANALYTICS_API = '/api/fulfillment/outbound/analytics'
@@ -32,10 +33,50 @@ export interface AnalyticsInsight {
   savingsCentsPerMonth?: number
 }
 
+/** The cost totals by where the cost came from (`Shipment.costSource`; null is "UNKNOWN"), shipments with a cost only. */
+export interface AnalyticsCostSource {
+  source: string
+  count: number
+  totalCostCents: number
+  estimated: boolean
+}
+
+/** On time per order channel: `lateRate` = late ÷ the shipments whose order has a ship-by (null when none has one). */
+export interface AnalyticsChannelSla {
+  channel: string
+  count: number
+  lateCount: number
+  onTimeCount: number
+  lateRate: number | null
+  /** The average purchase → shipped, over the shipments whose order has a purchase date. */
+  avgTimeToShipHours: number | null
+}
+
+/** On time per order channel and marketplace (`marketplace` null: the order names none). */
+export interface AnalyticsMarketSla {
+  channel: string
+  marketplace: string | null
+  count: number
+  lateCount: number
+  onTimeCount: number
+  lateRate: number | null
+}
+
+/** Who packed (else picked) the shipped parcels: `operator` is the stored value, `name` the user's (null: an old free-text entry). */
+export interface AnalyticsPacker {
+  operator: string
+  name: string | null
+  count: number
+  /** The median shipment created → packed, in minutes, over `samples` parcels (over 7 days left out). */
+  medianCycleMinutes: number | null
+  samples: number
+}
+
 export interface AnalyticsAnswer {
   windowDays: number
   totals: { shipped: number; totalCostCents: number; avgCostCents: number | null }
   cost: {
+    bySource: AnalyticsCostSource[]
     estimatedCostCents: number
     estimated: boolean
     coverage: { withCost: number; total: number }
@@ -43,6 +84,9 @@ export interface AnalyticsAnswer {
   timeToShipHours: { median: number | null; p95: number | null; p99: number | null; count: number }
   sla: { onTime: number; late: number; lateRate: number | null }
   byCarrier: AnalyticsCarrier[]
+  byChannelSLA: AnalyticsChannelSla[]
+  byMarketplaceSLA: AnalyticsMarketSla[]
+  byPicker: AnalyticsPacker[]
   trend: Array<{ date: string; ships: number }>
   insights: AnalyticsInsight[]
 }
@@ -282,6 +326,285 @@ function upperFirst(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+// ── Tables: shared words ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** 0.0412 → "4.1%" (a rate the server worked out); unknown → "—". */
+export function rateWords(rate: number | null | undefined): string {
+  return rate == null || !Number.isFinite(rate) ? '—' : `${(rate * 100).toFixed(1)}%`
+}
+
+/** A late rate above the board's 4 % draws as a danger tag; an unknown rate never does. */
+export function lateHot(rate: number | null | undefined): boolean {
+  return rate != null && rate > LATE_HOT
+}
+
+/** The width of a share bar, 0–100; null when there is nothing to divide by (an empty bar and "—"). */
+export function shareBar(part: number, whole: number): number | null {
+  return whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : null
+}
+
+/** Busiest first, then by name: the server's own order, kept if it ever sends another. */
+export function busiestFirst<T>(rows: readonly T[], count: (row: T) => number, name: (row: T) => string): T[] {
+  return [...rows].sort((x, y) => count(y) - count(x) || name(x).localeCompare(name(y)))
+}
+
+const n = (value: number) => value.toLocaleString('en-GB')
+
+// ── Label cost by source ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Where a cost came from (`Shipment.costSource`), in words, with its line under it. */
+const SOURCE_WORDS: Record<string, { word: string; hint: string }> = {
+  SENDCLOUD_ESTIMATE: { word: 'Sendcloud method price', hint: 'Sendcloud sends no price with the label' },
+  BUY_SHIPPING_QUOTE: { word: 'Amazon Buy Shipping quote', hint: 'Quoted by Amazon at label buy' },
+  CARRIER_INVOICE: { word: 'Carrier bill', hint: 'Imported from a carrier bill' },
+  MANUAL: { word: 'Typed in', hint: 'Entered by hand' },
+  UNKNOWN: { word: 'Source not recorded', hint: 'Saved before Nexus stored where a cost came from' },
+}
+
+/** A cost source in words; a source Nexus does not know yet keeps its code. */
+export function sourceWords(source: string): { word: string; hint: string } {
+  return SOURCE_WORDS[source] ?? { word: source, hint: 'Where this cost came from' }
+}
+
+export interface CostSourceRow {
+  id: string
+  word: string
+  hint: string
+  estimated: boolean
+  count: string
+  cost: string
+  /** "69.1%" of all the cost; "—" with no cost at all. */
+  share: string
+  bar: number | null
+}
+
+export interface CostView {
+  rows: CostSourceRow[]
+  /** The card's sub line: "€2,512.83 in all · €1,736.00 estimated". */
+  sub: string
+  /** "367 of 412 shipped shipments carry a cost (89.1%)" — the coverage line, and the phone card's sub line. */
+  coverage: string
+  coverageBar: number | null
+  /** Why some have none, from the carriers' own counts; null when every shipped shipment carries a cost. */
+  coverageWhy: string | null
+  /** "€1,736.00 of €2,512.83 (69.1%) is estimated." — null when nothing is estimated. */
+  estimate: string | null
+  /** The phone card's note: "45 shipped shipments have no cost and are left out of the average." (null: none). */
+  noCost: string | null
+}
+
+/** The "Label cost by source" card: every number is the server's (`cost.bySource`, `cost.coverage`, `byCarrier`). */
+export function costView(a: AnalyticsAnswer): CostView {
+  const total = a.totals.totalCostCents
+  const est = a.cost.estimatedCostCents
+  const { withCost, total: shipped } = a.cost.coverage
+  const rows = busiestFirst(a.cost.bySource, (s) => s.totalCostCents, (s) => s.source).map((s) => ({
+    id: s.source,
+    ...sourceWords(s.source),
+    estimated: s.estimated,
+    count: n(s.count),
+    cost: eurWords(s.totalCostCents),
+    share: percentWords(s.totalCostCents, total),
+    bar: shareBar(s.totalCostCents, total),
+  }))
+  const none = Math.max(0, shipped - withCost)
+  // Per carrier: its shipments with no stored cost (the server counts every shipment under one carrier).
+  const perCarrier = a.byCarrier
+    .filter((c) => c.count > c.costCount)
+    .map((c) => `${carrierWords(c.carrierCode)} ${n(c.count - c.costCount)}`)
+  return {
+    rows,
+    sub: `${eurWords(total)} in all · ${eurWords(est)} estimated`,
+    coverage: shipped > 0
+      ? `${n(withCost)} of ${n(shipped)} shipped shipments carry a cost (${percentWords(withCost, shipped)})`
+      : 'Nothing shipped in this window',
+    coverageBar: shareBar(withCost, shipped),
+    coverageWhy: none > 0
+      ? `${n(none)} have none${perCarrier.length > 0 ? ` (${perCarrier.join(', ')})` : ''}. They are left out of the average.`
+      : null,
+    estimate: est > 0 ? `${eurWords(est)} of ${eurWords(total)} (${percentWords(est, total)}) is estimated.` : null,
+    noCost: none > 0 ? `${n(none)} shipped shipments have no cost and are left out of the average.` : null,
+  }
+}
+
+/** After the estimate line, with a "Coming later" tag: what would replace the estimate. */
+export const BILL_IMPORT_LATER = 'A carrier bill import would replace it with what was billed:'
+
+// ── Carriers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface CarrierRow {
+  id: string
+  name: string
+  estimated: boolean
+  count: string
+  /** The server's average over the shipments that carry a cost; "—" when none does. */
+  avg: string
+  total: string
+  late: string
+  hot: boolean
+}
+
+export function carrierRows(a: AnalyticsAnswer): CarrierRow[] {
+  return busiestFirst(a.byCarrier, (c) => c.count, (c) => c.carrierCode).map((c) => ({
+    id: c.carrierCode,
+    name: carrierWords(c.carrierCode),
+    estimated: c.estimated,
+    count: n(c.count),
+    avg: c.costCount > 0 ? eurWords(c.avgCostCents) : '—',
+    total: c.costCount > 0 ? eurWords(c.totalCostCents) : 'No cost stored',
+    late: rateWords(c.lateRate),
+    hot: lateHot(c.lateRate),
+  }))
+}
+
+/** The carriers card's note: the server's own meaning of each column. */
+export const CARRIERS_NOTE = 'Costs here are in EUR (the server converts each label). Average per shipment = total cost ÷ the shipments that '
+  + 'carry a cost. Late rate = shipped after the ship-by ÷ every shipment of the carrier. Time to deliver per carrier:'
+
+// ── On time: by channel · by market ──────────────────────────────────────────────────────────────────────────────────
+
+const CHANNEL_WORDS: Record<string, string> = {
+  AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', WOOCOMMERCE: 'WooCommerce', ETSY: 'Etsy', MANUAL: 'Manual orders',
+}
+
+/** An order channel in words ("EBAY" → "eBay"); an unknown code stays as it is. */
+export function channelWords(code: string): string {
+  return CHANNEL_WORDS[code] ?? code
+}
+
+export const SLA_TABS = [{ id: 'channel', label: 'By channel' }, { id: 'market', label: 'By market' }] as const
+export type SlaBy = (typeof SLA_TABS)[number]['id']
+
+export interface ChannelRow {
+  id: string
+  name: string
+  count: string
+  share: string
+  bar: number | null
+  late: string
+  /** The server's late rate: late ÷ the shipments whose order has a ship-by. */
+  rate: string
+  hot: boolean
+  /** The average time to ship ("14.2 h"). */
+  tts: string
+}
+
+export interface MarketRow {
+  id: string
+  name: string
+  count: string
+  late: string
+  rate: string
+  hot: boolean
+}
+
+export interface OnTimeView {
+  /** "412 shipped · 23 late" — the card's sub line (the tiles' numbers). */
+  sub: string
+  channels: ChannelRow[]
+  markets: MarketRow[]
+  /** Shipped shipments whose order names no channel: they are in no row (null: none). */
+  note: string | null
+}
+
+export function onTimeView(a: AnalyticsAnswer): OnTimeView {
+  const shipped = a.totals.shipped
+  const channels = busiestFirst(a.byChannelSLA, (c) => c.count, (c) => c.channel).map((c) => ({
+    id: c.channel,
+    name: channelWords(c.channel),
+    count: n(c.count),
+    share: percentWords(c.count, shipped),
+    bar: shareBar(c.count, shipped),
+    late: n(c.lateCount),
+    rate: rateWords(c.lateRate),
+    hot: lateHot(c.lateRate),
+    tts: hoursWords(c.avgTimeToShipHours),
+  }))
+  // A channel with a market and a row with none: "Amazon · no market", so it never reads as Amazon's total.
+  const marketed = new Set(a.byMarketplaceSLA.filter((m) => m.marketplace).map((m) => m.channel))
+  // Grouped under their channel (the board's channels.flatMap): channels busiest first, then the busiest market inside.
+  const channelCount = new Map<string, number>()
+  for (const m of a.byMarketplaceSLA) channelCount.set(m.channel, (channelCount.get(m.channel) ?? 0) + m.count)
+  for (const c of a.byChannelSLA) channelCount.set(c.channel, c.count)
+  const grouped = [...a.byMarketplaceSLA].sort((x, y) =>
+    (channelCount.get(y.channel) ?? 0) - (channelCount.get(x.channel) ?? 0) || x.channel.localeCompare(y.channel)
+    || y.count - x.count || (x.marketplace ?? '').localeCompare(y.marketplace ?? ''))
+  const markets = grouped.map((m) => ({
+    id: `${m.channel}:${m.marketplace ?? '?'}`,
+    name: m.marketplace
+      ? `${channelWords(m.channel)} ${m.marketplace}`
+      : `${channelWords(m.channel)}${marketed.has(m.channel) ? ' · no market' : ''}`,
+    count: n(m.count),
+    late: n(m.lateCount),
+    rate: rateWords(m.lateRate),
+    hot: lateHot(m.lateRate),
+  }))
+  const inRows = a.byChannelSLA.reduce((sum, c) => sum + c.count, 0)
+  const outside = shipped - inRows
+  return {
+    sub: `${n(shipped)} shipped · ${n(a.sla.late)} late`,
+    channels,
+    markets,
+    note: outside > 0 ? `${n(outside)} shipped shipments have no order channel and are in no row.` : null,
+  }
+}
+
+/** The late rate's meaning under the on-time tables. */
+export const ON_TIME_NOTE = 'Late rate = shipped after the ship-by ÷ the shipments whose order has a ship-by.'
+
+// ── Packed by ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** 11 → "11 min"; an hour or more → hours ("2.3 h"); unknown → "—". */
+export function minutesWords(minutes: number | null | undefined): string {
+  if (minutes == null || !Number.isFinite(minutes)) return '—'
+  return minutes < 60 ? `${Math.round(minutes)} min` : hoursWords(minutes / 60)
+}
+
+/** A value shaped like an e-mail ("@" with a dot after it) never prints as a person (lead ruling 12-11). */
+export function looksLikeEmail(value: string): boolean {
+  return /@[^@\s]*\./.test(value)
+}
+
+export const TEAMMATE = 'A teammate'
+
+export interface PackerRow {
+  id: string
+  /** The person's name, or the old free-text value as it was saved; an e-mail of either kind is "A teammate". */
+  name: string
+  /** A value that names no user: drawn muted with the "old free-text entry" tag. */
+  old: boolean
+  count: string
+  cycle: string
+  /** "(198)" — the parcels the median counts; empty with no median. */
+  samples: string
+}
+
+export function packerRows(a: AnalyticsAnswer): PackerRow[] {
+  return busiestFirst(a.byPicker, (p) => p.count, (p) => p.name ?? p.operator).map((p) => {
+    const raw = p.name ?? p.operator
+    const email = looksLikeEmail(raw)
+    return {
+      id: p.operator,
+      name: email ? TEAMMATE : raw,
+      old: !email && p.name == null,
+    count: n(p.count),
+    cycle: minutesWords(p.medianCycleMinutes),
+      samples: p.medianCycleMinutes == null ? '' : `(${n(p.samples)})`,
+    }
+  })
+}
+
+export const OLD_ENTRY_TIP = 'Saved before names were stored with each pack'
+export const PACKED_NOTE = 'Created to packed = from the shipment being created to Packed; (n) = parcels counted (over 7 days left out). Packed by = who packed (else who picked).'
+
+/** The tables' empty states. */
+export const EMPTY = {
+  cost: 'No shipped shipment carries a cost in this window.',
+  carriers: 'Nothing shipped in this window.',
+  onTime: 'No shipped shipment names its order channel in this window.',
+  packed: 'No shipped parcel names who packed it in this window.',
+} as const
+
 // ── Held controls and states ─────────────────────────────────────────────────────────────────────────────────────────
 
 /** Export CSV is drawn held: the read has no CSV export yet (R3 §1.10). */
@@ -289,6 +612,8 @@ export const EXPORT_HELD = 'Coming later: the analytics read has no CSV export y
 
 export const PAGE_TITLE = 'Analytics'
 export const PAGE_SUB = 'How fast we ship, how often we are late and what labels cost'
+/** Board O29AnalyticsPhone's shorter line under the title. */
+export const PAGE_SUB_PHONE = 'Shipping speed, late rate, label cost'
 
 /** A refused read (403) in words; any other failure keeps the server's own words. */
 export function readFailedWords(status: number, serverWords: string | null): string {
