@@ -1,27 +1,23 @@
 /*
- * The Cmd+K command palette and its keyboard-shortcut help — design-system tokens only.
+ * The Cmd+K command palette — design-system tokens only. The keyboard-shortcut help is the DS
+ * Modal; only its list content is styled here.
  *
- * Both overlays were hand-written Tailwind (`bg-white`, `text-slate-900`, `bg-blue-50`), so in
- * dark mode they painted a white panel over a dark app. Every colour below is an `--nds-*`
- * token and follows the theme. The scrim and panel copy `.nds-backdrop` / `.nds-modal`
- * (packages/ui components.css): same scrim colour, surface and modal shadow.
+ * The palette was hand-written Tailwind (`bg-white`, `text-slate-900`, `bg-blue-50`), so in dark
+ * mode it painted a white panel over a dark app. Every colour below is an `--nds-*` token.
  */
 
+/* A deliberate copy of the DS scrim (`.nds-backdrop`, packages/ui components.css ~522): same
+   colour and stacking, but the palette is a command list anchored near the top, not a centred
+   modal, so it cannot reuse Modal's centring. */
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: var(--nds-z-overlay);
+  z-index: var(--nds-z-drawer);
   display: flex;
   align-items: flex-start;
   justify-content: center;
   padding-block-start: 15vh;
   background: rgb(var(--nds-shadow-rgb) / 0.42);
-}
-
-.helpBackdrop {
-  composes: backdrop;
-  z-index: calc(var(--nds-z-overlay) + 10);
-  padding-block-start: 12vh;
 }
 
 .panel {
@@ -33,11 +29,6 @@
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-lg);
   box-shadow: var(--nds-shadow-modal);
-}
-
-.helpPanel {
-  composes: panel;
-  inline-size: 560px;
 }
 
 /* ── Search row ─────────────────────────────────────────────────── */
@@ -118,6 +109,12 @@
   transition: background-color 120ms ease, color 120ms ease;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}
+
 .row:hover {
   background: var(--nds-surface-hover);
 }
@@ -155,12 +152,6 @@
   white-space: nowrap;
 }
 
-.rowActive .chord {
-  color: var(--nds-text-link);
-  background: var(--nds-primary-soft);
-  border-color: var(--nds-primary-soft);
-}
-
 /* ── Footer ─────────────────────────────────────────────────────── */
 .footer {
   display: flex;
@@ -189,8 +180,7 @@
   color: var(--nds-text-strong);
 }
 
-.linkButton:focus-visible,
-.closeButton:focus-visible {
+.linkButton:focus-visible {
   outline: 2px solid var(--nds-primary);
   outline-offset: 1px;
   border-radius: var(--nds-radius-sm);
@@ -201,59 +191,11 @@
   block-size: 12px;
 }
 
-/* ── Shortcut help ──────────────────────────────────────────────── */
-.helpHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  border-block-end: 1px solid var(--nds-border);
-}
-
-.helpTitle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.helpTitleIcon {
-  inline-size: 16px;
-  block-size: 16px;
-  color: var(--nds-text-2);
-}
-
-.helpHeading {
-  margin: 0;
-  font-size: var(--nds-font-size-lg);
-  font-weight: 600;
-  color: var(--nds-text-strong);
-}
-
-.closeButton {
-  display: inline-flex;
-  padding: 2px;
-  border: 0;
-  background: transparent;
-  color: var(--nds-text-muted);
-  cursor: pointer;
-}
-
-.closeButton:hover {
-  color: var(--nds-text-strong);
-}
-
-.closeIcon {
-  inline-size: 16px;
-  block-size: 16px;
-}
-
+/* ── Shortcut help (inside the DS Modal) ────────────────────────── */
 .helpBody {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 16px;
-  max-block-size: 60vh;
-  overflow-y: auto;
 }
 
 .helpSectionLabel {

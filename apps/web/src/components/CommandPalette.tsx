@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useRouter, usePathname } from '@/lib/workspaces/navigation'
 import type { useRouter as useRouterType } from 'next/navigation'
 import {
@@ -23,7 +23,6 @@ import {
   Keyboard,
   Plus,
   RefreshCw,
-  X,
   Truck,
   ShieldAlert,
   ArrowRightLeft,
@@ -41,6 +40,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Kbd } from '@/design-system/primitives/Kbd'
+import { Modal } from '@/design-system/components'
 import styles from './CommandPalette.module.css'
 import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
@@ -583,6 +583,7 @@ export default function CommandPalette() {
   const router = useRouter()
   const pathname = usePathname()
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const listId = useId()
 
   // U.2 — remote listing search. When the operator types 3+ chars in
   // the palette (and the palette is open), fire `/api/listings?search=`
@@ -1007,6 +1008,9 @@ export default function CommandPalette() {
     if (grouped[g]) flat.push(...grouped[g])
   }
 
+  const optionId = (cmd: Command) => `${listId}-opt-${cmd.id.replace(/[^\w-]/g, '_')}`
+  const activeCmd = flat[activeIdx]
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -1051,19 +1055,29 @@ export default function CommandPalette() {
             onKeyDown={onKeyDown}
             placeholder="Type a command or search…"
             className={styles.searchInput}
+            role="combobox"
+            aria-expanded={flat.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={activeCmd ? optionId(activeCmd) : undefined}
+            aria-autocomplete="list"
           />
           <Kbd>ESC</Kbd>
         </div>
 
-        <div className={styles.list}>
+        <div
+          id={listId}
+          className={styles.list}
+          role={flat.length > 0 ? 'listbox' : undefined}
+          aria-label={flat.length > 0 ? 'Commands' : undefined}
+        >
           {flat.length === 0 ? (
             <div className={styles.empty}>
               {remoteLoading ? 'Searching listings…' : 'No commands found'}
             </div>
           ) : (
             GROUP_ORDER.filter((g) => grouped[g]).map((group) => (
-              <div key={group} className={styles.group}>
-                <div className={styles.groupLabel}>{group}</div>
+              <div key={group} className={styles.group} role="group" aria-labelledby={`${listId}-g-${group.replace(/\W/g, '_')}`}>
+                <div id={`${listId}-g-${group.replace(/\W/g, '_')}`} className={styles.groupLabel}>{group}</div>
                 {grouped[group]!.map((cmd) => {
                   const flatIdx = flat.indexOf(cmd)
                   const isActive = flatIdx === activeIdx
@@ -1071,14 +1085,17 @@ export default function CommandPalette() {
                   return (
                     <button
                       key={cmd.id}
+                      id={optionId(cmd)}
                       type="button"
+                      role="option"
+                      aria-selected={isActive}
                       onMouseEnter={() => setActiveIdx(flatIdx)}
                       onClick={() => runCommand(cmd)}
                       className={cn(styles.row, isActive && styles.rowActive)}
                     >
                       <Icon className={styles.rowIcon} aria-hidden />
                       <span className={styles.rowLabel}>{cmd.label}</span>
-                      {cmd.chord && <Kbd className={styles.chord}>{cmd.chord}</Kbd>}
+                      {cmd.chord && <Kbd>{cmd.chord}</Kbd>}
                     </button>
                   )
                 })}
@@ -1114,16 +1131,7 @@ export default function CommandPalette() {
  * automatically.
  */
 function ShortcutHelp({ onClose }: { onClose: () => void }) {
-  // Esc closes when the palette isn't also open. The palette's
-  // global handler covers the case when both are open.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
+  // Esc, the focus trap and the focus return come from the DS Modal.
   const navChords = COMMANDS.filter((c) => c.chord)
   const generalShortcuts: Array<{ keys: string; label: string }> = [
     { keys: '⌘ K', label: 'Open command palette' },
@@ -1152,34 +1160,25 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
   })()
 
   return (
-    <div
-      className={styles.helpBackdrop}
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Keyboard shortcuts"
-    >
-      <div className={styles.helpPanel} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.helpHeader}>
-          <div className={styles.helpTitle}>
-            <Keyboard className={styles.helpTitleIcon} aria-hidden />
-            <h2 className={styles.helpHeading}>Keyboard shortcuts</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className={styles.closeButton}
-            aria-label="Close"
-          >
-            <X className={styles.closeIcon} aria-hidden />
-          </button>
-        </div>
+    <Modal open onClose={onClose} title="Keyboard shortcuts" size="md">
+      <div className={styles.helpBody}>
+        <section>
+          <div className={styles.helpSectionLabel}>General</div>
+          <ul className={styles.helpList}>
+            {generalShortcuts.map((s) => (
+              <li key={s.keys} className={styles.helpItem}>
+                <span>{s.label}</span>
+                <Kbd>{s.keys}</Kbd>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-        <div className={styles.helpBody}>
+        {pageShortcuts && (
           <section>
-            <div className={styles.helpSectionLabel}>General</div>
+            <div className={styles.helpSectionLabel}>On {pageShortcuts.title}</div>
             <ul className={styles.helpList}>
-              {generalShortcuts.map((s) => (
+              {pageShortcuts.items.map((s) => (
                 <li key={s.keys} className={styles.helpItem}>
                   <span>{s.label}</span>
                   <Kbd>{s.keys}</Kbd>
@@ -1187,42 +1186,28 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
               ))}
             </ul>
           </section>
+        )}
 
-          {pageShortcuts && (
-            <section>
-              <div className={styles.helpSectionLabel}>On {pageShortcuts.title}</div>
-              <ul className={styles.helpList}>
-                {pageShortcuts.items.map((s) => (
-                  <li key={s.keys} className={styles.helpItem}>
-                    <span>{s.label}</span>
-                    <Kbd>{s.keys}</Kbd>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+        <section>
+          <div className={styles.helpSectionLabel}>
+            Navigation (chord — press {'g'} then …)
+          </div>
+          <ul className={styles.helpList}>
+            {navChords.map((cmd) => (
+              <li key={cmd.id} className={styles.helpItem}>
+                <span>{cmd.label}</span>
+                <Kbd>{cmd.chord}</Kbd>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-          <section>
-            <div className={styles.helpSectionLabel}>
-              Navigation (chord — press {'g'} then …)
-            </div>
-            <ul className={styles.helpList}>
-              {navChords.map((cmd) => (
-                <li key={cmd.id} className={styles.helpItem}>
-                  <span>{cmd.label}</span>
-                  <Kbd>{cmd.chord}</Kbd>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <p className={styles.helpNote}>
-            Shortcuts are skipped while you&rsquo;re typing in a field. The
-            command palette also accepts ⌘ P / ⌘ L / ⌘ O / ⌘ , as direct
-            navigation (legacy).
-          </p>
-        </div>
+        <p className={styles.helpNote}>
+          Shortcuts are skipped while you&rsquo;re typing in a field. The
+          command palette also accepts ⌘ P / ⌘ L / ⌘ O / ⌘ , as direct
+          navigation (legacy).
+        </p>
       </div>
-    </div>
+    </Modal>
   )
 }
