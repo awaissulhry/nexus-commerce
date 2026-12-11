@@ -143,9 +143,10 @@ export function readSkuAnswer(status: number, body: unknown): SkuRead {
 export interface RestockMarket { market: string; lastReadAt: string | null; fresh: boolean }
 export interface RestockStatus { staleDays: number; markets: RestockMarket[] }
 
-/** The Restock report's status (`fba-restock.service` getStatusSummary); null when the answer is not one. */
-export function readRestockStatus(status: number, body: unknown): RestockStatus | null {
-  if (status < 200 || status >= 300 || !isRecord(body) || !Array.isArray(body.items)) return null
+/** The Restock report's status (`fba-restock.service` getStatusSummary). A refusal or a wrong answer throws its words. */
+export function readRestockStatus(status: number, body: unknown): RestockStatus {
+  if (status < 200 || status >= 300) throw new Error(errorText(body, status))
+  if (!isRecord(body) || !Array.isArray(body.items)) throw new Error('Nexus sent an answer this page cannot read.')
   const markets = body.items.flatMap((raw): RestockMarket[] => {
     if (!isRecord(raw) || typeof raw.marketplaceCode !== 'string') return []
     return [{ market: raw.marketplaceCode, lastReadAt: typeof raw.lastIngestedAt === 'string' ? raw.lastIngestedAt : null, fresh: raw.hasFreshData === true }]
@@ -201,6 +202,12 @@ export const BAND_ACCENT: Record<BandFilter, string> = { critical: 'var(--nds-da
 
 const days = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} d`
 
+/** Whole days since `iso`; null when there is no readable time (never NaN on screen). */
+export function ageDays(iso: string | null | undefined, now: number): number | null {
+  const t = iso ? Date.parse(iso) : NaN
+  return Number.isFinite(t) && Number.isFinite(now) ? Math.max(0, Math.floor((now - t) / DAY_MS)) : null
+}
+
 /** The band of a row: the shared R-14 `fbaBand` on the server's cover, with the server's settings. */
 export const rowBand = (row: Pick<FbaSkuRow, 'fbaCover'>, settings: Pick<FbaSendSettings, 'daysToAmazon' | 'safetyDays'>): FbaBand | null =>
   fbaBand(row.fbaCover, settings)
@@ -246,7 +253,7 @@ export function restockText(status: RestockStatus | null, poolMarkets: readonly 
   if (!status || status.markets.length === 0) return '—'
   const shown = poolMarkets.length ? status.markets.filter((m) => poolMarkets.includes(m.market)) : status.markets
   const list = shown.length ? shown : status.markets
-  return list.map((m) => `${m.market} ${m.lastReadAt ? days(Math.max(0, Math.floor((now - Date.parse(m.lastReadAt)) / DAY_MS))) : 'never'}`).join(' · ')
+  return list.map((m) => { const age = ageDays(m.lastReadAt, now); return `${m.market} ${age === null ? 'never' : days(age)}` }).join(' · ')
 }
 
 /**
@@ -256,7 +263,7 @@ export function restockText(status: RestockStatus | null, poolMarkets: readonly 
 export function statusItems(i: {
   answer: FbaSkuAnswer | null
   restock: RestockStatus | null
-  heldPlans: number | null
+  heldPlans: HeldCount | null
   opts?: TimeOptions
 }): StatusItem[] {
   const { answer, restock, heldPlans } = i
@@ -275,9 +282,12 @@ export function statusItems(i: {
     },
     {
       label: 'Sending to Amazon',
-      value: heldPlans === null ? '—' : heldPlans > 0 ? `${plural(heldPlans, 'plan')} held` : 'No plan held',
-      hint: heldPlans ? 'Send waits as Held while Amazon writes are off' : undefined,
-      tone: heldPlans ? 'warning' : undefined,
+      value: heldPlans === null ? '—'
+        : heldPlans.count > 0 ? `${heldPlans.partial ? 'At least ' : ''}${plural(heldPlans.count, 'plan')} held`
+          : heldPlans.partial ? 'None held in the plans read' : 'No plan held',
+      hint: heldPlans?.partial ? `Only the first ${PLAN_PAGE} plans under way were read`
+        : heldPlans?.count ? 'Each plan says why in FBA shipments' : undefined,
+      tone: heldPlans?.count ? 'warning' : undefined,
     },
     {
       label: 'Restock report',
@@ -397,9 +407,10 @@ export function skuRows(answer: Pick<FbaSkuAnswer, 'rows' | 'settings'>, band: B
     .map(({ row, b }) => skuRowView(row, b))
 }
 
-export function skusCount(n: number, band: BandFilter | null, settings: FbaSendSettings | null): string {
-  if (!band) return `${plural(n, 'SKU')} at or under the reorder point`
-  return `${plural(n, 'SKU')} · ${BAND_WORDS[BAND_OF_FILTER[band]]}: ${bandHint(band, settings)}`
+export function skusCount(n: number, band: BandFilter | null, settings: FbaSendSettings | null, capped = false): string {
+  const skus = capped ? `${countText(n, true)} SKUs` : plural(n, 'SKU')
+  if (!band) return `${skus} at or under the reorder point`
+  return `${skus} · ${BAND_WORDS[BAND_OF_FILTER[band]]}: ${bandHint(band, settings)}`
 }
 
 export const SKUS_FOOT = 'EU pool. Amazon sales a day = Amazon FBA units a day over the speed window, all pool markets.'
@@ -458,27 +469,71 @@ export function restockBanner(status: RestockStatus | null, poolMarkets: readonl
   const mine = status.markets.filter((m) => !poolMarkets.length || poolMarkets.includes(m.market))
   const old = mine.filter((m) => !m.fresh)
   if (!old.length) return null
-  const fresh = mine.filter((m) => m.fresh).map((m) => `${m.market} ${days(Math.floor((now - Date.parse(m.lastReadAt ?? '')) / DAY_MS))}`)
-  const word = (m: RestockMarket) => (m.lastReadAt ? `${m.market} is ${plural(Math.max(0, Math.floor((now - Date.parse(m.lastReadAt)) / DAY_MS)), 'day')} old` : `${m.market} was never read`)
+  const fresh = mine.filter((m) => m.fresh).flatMap((m) => { const age = ageDays(m.lastReadAt, now); return age === null ? [] : [`${m.market} ${days(age)}`] })
+  const word = (m: RestockMarket) => { const age = ageDays(m.lastReadAt, now); return age === null ? `${m.market} was never read` : `${m.market} is ${plural(age, 'day')} old` }
   return {
     tone: 'warning',
     title: old.length === 1 ? `Amazon says for ${word(old[0])}` : `Amazon says is old for ${old.map((m) => m.market).join(', ')}`,
-    text: `Amazon’s Restock report ${old.map(word).join(', ')}: older than ${status.staleDays} days, so its number is not shown.${fresh.length ? ` ${fresh.join(' and ')} ${fresh.length === 1 ? 'is' : 'are'} fresh.` : ''} The report is read once a day.`,
+    text: `Amazon’s Restock report for ${old.map(word).join(', ')}, so its number is not shown (a report older than ${status.staleDays} days is stale).${fresh.length ? ` ${fresh.join(' and ')} ${fresh.length === 1 ? 'is' : 'are'} fresh.` : ''} The report is read once a day.`,
   }
 }
 
-/** Plans held (F08 "Amazon writes off"): the writes switch is off or Amazon asked Nexus to wait. */
-export function heldBanner(plans: readonly Pick<FbaPlanView, 'status' | 'message'>[]): StateBanner | null {
+/** The plans under way as read: how many are Held, and whether every plan was read (one page of the list). */
+export interface HeldCount { count: number; partial: boolean }
+export function heldCount(plans: readonly Pick<FbaPlanView, 'status'>[], more: boolean): HeldCount {
+  return { count: plans.filter((p) => p.status === 'HELD').length, partial: more }
+}
+
+const HELD_DEFAULT = 'Nexus is not sending it to Amazon now. It goes on by itself when it may.'
+
+/**
+ * Plans Held (F08). Held has more than one cause (Amazon writes off, a rate limit, a sign-in to renew): the title names
+ * none, each plan says its own in the body. A list read in part says "at least".
+ */
+export function heldBanner(plans: readonly Pick<FbaPlanView, 'status' | 'message' | 'name' | 'id'>[], partial = false): StateBanner | null {
   const held = plans.filter((p) => p.status === 'HELD')
   if (!held.length) return null
+  const n = held.length
+  const lines = held.slice(0, 3).map((p) => `${planName(p)}: ${p.message?.trim() || HELD_DEFAULT}`)
+  const more = n > 3 ? ` And ${plural(n - 3, 'more plan')}.` : ''
   return {
     tone: 'warning',
-    title: `Held: ${held.length === 1 ? '1 plan waits' : `${plural(held.length, 'plan')} wait`} — Amazon writes are off`,
-    text: held[0].message || 'Send to Amazon checks the plan and stops. When the Owner turns writes on, Amazon returns placement options with fees; a person confirms one.',
+    title: `Held: ${partial ? 'at least ' : ''}${n === 1 ? '1 plan waits' : `${plural(n, 'plan')} wait`}`,
+    text: `${lines.join(' ')}${more}${partial ? ' Not every plan under way was read.' : ''}`,
   }
 }
 
-export const TRUNCATED = 'Only the first 2,000 FBA SKUs are read.'
+export const TRUNCATED = 'Only the first 2,000 FBA SKUs are read: the counts are at least these.'
+
+/** One page of each plan list is read (FBA shipments pages the rest). */
+export const PLAN_PAGE = 50
+
+/** A count of a read that stopped at its cap: "12+"; else the number. */
+export const countText = (n: number, capped: boolean): string => `${n.toLocaleString('en-GB')}${capped ? '+' : ''}`
+
+/** What failed, in the person's words: a refusal names the permission (no retry); anything else can be read again. */
+export type ReadName = 'drafts' | 'active' | 'restock' | 'skus'
+const READ_WHAT: Record<ReadName, string> = {
+  drafts: 'The drafts', active: 'The plans under way', restock: 'The Restock report status', skus: 'FBA cover',
+}
+export function readFailure(read: ReadName, status: number | null, error: string, hasOld: boolean): { title: string; text: string; retry: boolean } {
+  if (status === 403) {
+    const text = read === 'drafts' || read === 'active'
+      ? needsPermission('Manage inbound', 'see FBA drafts and plans')
+      : needsPermission('View replenishment', read === 'restock' ? 'see the Restock report' : 'see FBA cover and what to send')
+    return { title: `${READ_WHAT[read]} cannot be shown`, text, retry: false }
+  }
+  return {
+    title: `${READ_WHAT[read]} could not be read${hasOld ? ' again' : ''}`,
+    text: `${error}${hasOld ? ' What shows is from the last read.' : ''} Nothing was changed.`,
+    retry: true,
+  }
+}
+
+/** The markets the "Amazon says" select offers: the pool's, and the one the answer is for when it is not one of them. */
+export function marketOptions(answer: Pick<FbaSkuAnswer, 'market' | 'pool'>): string[] {
+  return [...new Set([...answer.pool.markets, answer.market])]
+}
 
 /* ── links and keys ───────────────────────────────────────────────────────────────────────────── */
 

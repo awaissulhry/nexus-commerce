@@ -222,7 +222,7 @@ test.describe('FBA shipments on a phone @outbound', () => {
   test('cards with Open; the window is a full-screen sheet; nothing scrolls sideways', async ({ page }) => {
     await open(page)
     await expect(page.getByRole('button', { name: 'New draft' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'FBA automation' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'FBA automation' }).first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     const card = page.locator('li').filter({ hasText: READY })
     await expect(card.getByText('Ready to ship')).toBeVisible()

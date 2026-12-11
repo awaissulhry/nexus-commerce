@@ -9,7 +9,7 @@ import type { FbaPlanView } from '@nexus/shared/fba-send'
 import { FBA_SEND_DEFAULTS, fbaBand, fbaSendQty, type FbaSendQtyInput } from '@nexus/shared/fba-send-qty'
 
 import {
-  AUTO_TABS, HELD, LINKS, READS, bandCounts, bandHint, draftRow, draftsHint, heldBanner, keyHints, parseAutoParams, readRestockStatus,
+  AUTO_TABS, HELD, LINKS, READS, bandCounts, countText, heldCount, marketOptions, readFailure, type HeldCount, bandHint, draftRow, draftsHint, heldBanner, keyHints, parseAutoParams, readRestockStatus,
   readSkuAnswer, restockBanner, restockText, rowBand, skipBanners, skuRefusalState, skuRows, skusCount, statusItems, tabForKey,
   withAutoParams, type FbaSkuAnswer, type FbaSkuRow, type RestockStatus,
 } from './fbaAutoModel'
@@ -83,7 +83,8 @@ describe('the reads (all GET, nothing written)', () => {
   it('the Restock status: per market, its last read and whether it is fresh', () => {
     expect(readRestockStatus(200, { staleDays: 7, items: [{ marketplaceCode: 'IT', lastIngestedAt: '2026-12-09T06:00:00Z', hasFreshData: true }, { marketplaceCode: 'FR', lastIngestedAt: null, hasFreshData: false }, 'x'] }))
       .toEqual({ staleDays: 7, markets: [{ market: 'IT', lastReadAt: '2026-12-09T06:00:00Z', fresh: true }, { market: 'FR', lastReadAt: null, fresh: false }] })
-    expect(readRestockStatus(403, {})).toBeNull()
+    expect(() => readRestockStatus(403, { error: 'Forbidden' })).toThrow('Forbidden')
+    expect(() => readRestockStatus(200, { nope: 1 })).toThrow()
   })
 })
 
@@ -138,6 +139,13 @@ describe('SKUs to send', () => {
   it('the toolbar count names the band\'s rule', () => {
     expect(skusCount(3, null, settings)).toBe('3 SKUs at or under the reorder point')
     expect(skusCount(1, 'critical', settings)).toBe('1 SKU · Critical: cover ≤ 4.5 d')
+    expect(skusCount(2000, null, settings, true)).toBe('2,000+ SKUs at or under the reorder point')
+    expect(countText(12, true)).toBe('12+')
+  })
+
+  it('the market select never lies: the answer\'s market is an option even when the pool does not serve it', () => {
+    expect(marketOptions({ market: 'IT', pool: { locationId: 'l', code: 'P', markets: ['IT', 'DE'] } })).toEqual(['IT', 'DE'])
+    expect(marketOptions({ market: 'US', pool: { locationId: 'l', code: 'P', markets: ['IT'] } })).toEqual(['IT', 'US'])
   })
 })
 
@@ -167,7 +175,7 @@ describe('the Status card', () => {
   ] }
 
   it('Automation OFF; the server\'s settings, From and pool; the plans held; the Restock ages', () => {
-    const items = statusItems({ answer: answer([]), restock, heldPlans: 1, opts: { now: NOW, timeZone: 'UTC' } })
+    const items = statusItems({ answer: answer([]), restock, heldPlans: { count: 1, partial: false }, opts: { now: NOW, timeZone: 'UTC' } })
     const by = Object.fromEntries(items.map((i) => [i.label, i]))
     expect(by.Automation).toMatchObject({ value: 'OFF', hint: 'No rule exists yet' })
     expect(by['FBA settings']).toMatchObject({ value: '9 d to Amazon · 7 d safety · 35 d target', hint: 'The defaults: none saved yet' })
@@ -203,13 +211,42 @@ describe('the states (F08)', () => {
     const b = restockBanner(status, ['IT', 'FR'], NOW)!
     expect(b.title).toBe('Amazon says for FR is 9 days old')
     expect(b.text).toContain('IT 2 d is fresh')
+    expect(b.text).toContain('for FR is 9 days old, so its number is not shown (a report older than 7 days is stale)')
     expect(b.text).not.toContain('PL')
     expect(restockBanner({ staleDays: 7, markets: [{ market: 'IT', lastReadAt: '2026-12-09T06:00:00Z', fresh: true }] }, ['IT'], NOW)).toBeNull()
   })
 
-  it('Held plans: Amazon writes are off', () => {
-    expect(heldBanner([{ status: 'HELD', message: null }, { status: 'WORKING' as FbaPlanView['status'], message: null }])?.title).toBe('Held: 1 plan waits — Amazon writes are off')
-    expect(heldBanner([{ status: 'READY_TO_SHIP', message: null }])).toBeNull()
+  it('Held plans: the title names no cause; each plan says its own (a sign-in to renew is one of them)', () => {
+    const signIn = 'The Amazon sign-in expired: a person signs in again in Channels.'
+    const b = heldBanner([
+      { id: 'p1', name: 'DE restock', status: 'HELD', message: signIn },
+      { id: 'p2', name: 'IT restock', status: 'WORKING' as FbaPlanView['status'], message: null },
+    ])!
+    expect(b.title).toBe('Held: 1 plan waits')
+    expect(b.text).toBe(`DE restock: ${signIn}`)
+    expect(`${b.title} ${b.text}`).not.toMatch(/writes are off/)
+    expect(heldBanner([{ id: 'p3', name: 'X', status: 'READY_TO_SHIP', message: null }])).toBeNull()
+    expect(heldBanner([{ id: 'p1', name: 'DE restock', status: 'HELD', message: null }], true)?.title).toBe('Held: at least 1 plan waits')
+  })
+
+  it('a list read in part says "at least", never "No plan held"', () => {
+    expect(heldCount([{ status: 'HELD' }, { status: 'DRAFT' }], true)).toEqual({ count: 1, partial: true })
+    const by = (held: HeldCount) => statusItems({ answer: null, restock: null, heldPlans: held }).find((i) => i.label === 'Sending to Amazon')!
+    expect(by({ count: 2, partial: true })).toMatchObject({ value: 'At least 2 plans held', hint: 'Only the first 50 plans under way were read' })
+    expect(by({ count: 0, partial: true }).value).toBe('None held in the plans read')
+    expect(by({ count: 0, partial: false }).value).toBe('No plan held')
+  })
+
+  it('never NaN: a fresh market with no read time is left out', () => {
+    const b = restockBanner({ staleDays: 7, markets: [{ market: 'IT', lastReadAt: null, fresh: true }, { market: 'FR', lastReadAt: 'garbage', fresh: false }] }, [], NOW)!
+    expect(`${b.title} ${b.text}`).not.toContain('NaN')
+    expect(b.title).toBe('Amazon says for FR was never read')
+  })
+
+  it('a read that failed: a refusal names the permission and offers no retry; the rest can be read again', () => {
+    expect(readFailure('restock', 403, 'Forbidden', false)).toEqual({ title: 'The Restock report status cannot be shown', text: 'You need the View replenishment permission to see the Restock report.', retry: false })
+    expect(readFailure('active', 403, 'Forbidden', false).text).toBe('You need the Manage inbound permission to see FBA drafts and plans.')
+    expect(readFailure('skus', 500, 'Timed out.', true)).toEqual({ title: 'FBA cover could not be read again', text: 'Timed out. What shows is from the last read. Nothing was changed.', retry: true })
   })
 })
 

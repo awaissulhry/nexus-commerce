@@ -13,7 +13,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
 import {
-  BAND_ACCENT, HELD, LAST_RUN, PAGE_COPY, RULES_EMPTY, TODAY_BANNER, bandHint,
+  BAND_ACCENT, HELD, LAST_RUN, PAGE_COPY, RULES_EMPTY, TODAY_BANNER, bandHint, countText,
   type BandCounts, type BandFilter, type StateBanner, type StatusItem,
 } from './fbaAutoModel'
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
@@ -69,8 +69,10 @@ export function StateBanners({ banners, onRetry, actionFor }: {
  * The tiles (board F01): Critical · High · Reorder point filter the SKUs tab; Drafts waiting opens its tab; Last run
  * (desktop only) says no rule has run. A count not read yet is "—". On a phone the tiles only show (no tabs there).
  */
-export function AutoTiles({ counts, settings, drafts, draftUnitsHint, band, onBand, onDrafts, phone }: {
+export function AutoTiles({ counts, capped, settings, drafts, draftUnitsHint, band, onBand, onDrafts, phone }: {
   counts: BandCounts | null
+  /** The SKU read stopped at its cap: the band counts are "at least" ("12+"). */
+  capped?: boolean
   settings: FbaSendSettings | null
   drafts: number | null
   draftUnitsHint: string
@@ -80,7 +82,7 @@ export function AutoTiles({ counts, settings, drafts, draftUnitsHint, band, onBa
   phone?: boolean
 }) {
   const tile = (id: BandFilter, label: string): Metric => {
-    const base = { label, value: counts ? String(counts[id]) : '—', hint: bandHint(id, settings), accent: BAND_ACCENT[id] }
+    const base = { label, value: counts ? countText(counts[id], !!capped) : '—', hint: bandHint(id, settings), accent: BAND_ACCENT[id] }
     return phone || !onBand ? base : { ...base, onClick: () => onBand(band === id ? null : id), active: band === id }
   }
   const draftsTile: Metric = phone || !onDrafts

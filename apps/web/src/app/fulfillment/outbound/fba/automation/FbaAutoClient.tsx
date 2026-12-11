@@ -42,7 +42,8 @@ import { outboundHref } from '../../_lib/outboundRoutes'
 import { AutoActions, AutoTiles, PhoneActions, RulesEmpty, StateBanners, StatusCard, TodayBanner } from './FbaAutoParts'
 import {
   AUTO_TABS, DRAFTS_EMPTY, DRAFTS_FOOT, HELD, LINKS, PAGE_COPY, READS, RULES_COUNT, RULES_FOOT, SKUS_EMPTY, SKUS_EMPTY_BAND, SKUS_FOOT,
-  TRUNCATED, bandCounts, draftRow, draftsCount, draftsHint, heldBanner, keyHints, parseAutoParams, readRestockStatus, readSkuAnswer,
+  PLAN_PAGE, TRUNCATED, bandCounts, draftRow, draftsCount, draftsHint, heldBanner, heldCount, keyHints, marketOptions, parseAutoParams, readFailure,
+  readRestockStatus, readSkuAnswer,
   restockBanner, skipBanners, skuRefusalState, skuRows, skusCount, statusItems, tabForKey, withAutoParams,
   type AutoParams, type AutoTab, type DraftRow, type RestockStatus, type SkuRead, type SkuRowView, type StateBanner,
 } from './fbaAutoModel'
@@ -50,15 +51,15 @@ import s from './fbaAuto.module.css'
 
 const PAGE_PATH = outboundHref('fbaAutomation')
 const LIVE_DEBOUNCE_MS = 400
-/** The plans read: one page of each list is plenty for a home page (FBA shipments pages the rest). */
-const PLAN_PAGE = 50
 
 /* ── one GET, kept with its last good answer ──────────────────────────────────────────────────── */
 
-interface Read<T> { data: T | null; error: string | null; loading: boolean }
+/** `status`: the HTTP status of the last answer (null: none). `data` is always the answer for THIS address: another
+ *  address (another market) starts empty, so a number of one market never shows under another. */
+interface Read<T> { url: string; data: T | null; error: string | null; status: number | null; loading: boolean }
 
 function useGet<T>(url: string, parse: (status: number, body: unknown) => T): Read<T> & { reload: () => void } {
-  const [state, setState] = useState<Read<T>>({ data: null, error: null, loading: true })
+  const [state, setState] = useState<Read<T>>({ url, data: null, error: null, status: null, loading: true })
   const abort = useRef<AbortController | null>(null)
   const parseRef = useRef(parse)
   parseRef.current = parse
@@ -66,7 +67,7 @@ function useGet<T>(url: string, parse: (status: number, body: unknown) => T): Re
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
-    setState((prev) => ({ ...prev, loading: true }))
+    setState((prev) => (prev.url === url ? { ...prev, loading: true } : { url, data: null, error: null, status: null, loading: true }))
     try {
       let res: Response
       try { res = await fetch(`${getBackendUrl()}${url}`, { cache: 'no-store', signal: controller.signal }) } catch (e) {
@@ -75,15 +76,22 @@ function useGet<T>(url: string, parse: (status: number, body: unknown) => T): Re
       }
       const body = await res.json().catch(() => null)
       if (controller.signal.aborted) return
-      setState({ data: parseRef.current(res.status, body), error: null, loading: false })
+      try {
+        const data = parseRef.current(res.status, body)
+        setState({ url, data, error: null, status: res.status, loading: false })
+      } catch (e) {
+        setState((prev) => ({ url, data: prev.url === url ? prev.data : null, error: e instanceof Error ? e.message : String(e), status: res.status, loading: false }))
+      }
     } catch (e) {
       if (controller.signal.aborted) return
-      setState((prev) => ({ data: prev.data, error: e instanceof Error ? e.message : String(e), loading: false }))
+      setState((prev) => ({ url, data: prev.url === url ? prev.data : null, error: e instanceof Error ? e.message : String(e), status: null, loading: false }))
     }
   }, [url])
   useEffect(() => { void load() }, [load])
   useEffect(() => () => abort.current?.abort(), [])
-  return { ...state, reload: load }
+  // While a new address is read, the old answer is not this address's.
+  const mine = state.url === url
+  return { ...state, data: mine ? state.data : null, error: mine ? state.error : null, status: mine ? state.status : null, loading: mine ? state.loading : true, reload: load }
 }
 
 /* ── cells ────────────────────────────────────────────────────────────────────────────────────── */
@@ -198,7 +206,7 @@ export default function FbaAutoClient() {
 
   // ── The reads (all GET) ──
   const skus = useGet<SkuRead>(READS.skus(state.market), readSkuAnswer)
-  const restock = useGet<RestockStatus | null>(READS.restock(), readRestockStatus)
+  const restock = useGet<RestockStatus>(READS.restock(), readRestockStatus)
   const drafts = useGet(FBA_ROUTES.list('drafts', null, PLAN_PAGE), readPlanListAnswer)
   const active = useGet(FBA_ROUTES.list('active', null, PLAN_PAGE), readPlanListAnswer)
 
@@ -206,10 +214,12 @@ export default function FbaAutoClient() {
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reloadDrafts = drafts.reload
   const reloadActive = active.reload
+  const reloadSkus = skus.reload
+  // A plan changes "In open plans / drafts" and Ours too: the SKU read is read again with the plans.
   const replans = useCallback(() => {
     if (debounce.current) return
-    debounce.current = setTimeout(() => { debounce.current = null; reloadDrafts(); reloadActive() }, LIVE_DEBOUNCE_MS)
-  }, [reloadDrafts, reloadActive])
+    debounce.current = setTimeout(() => { debounce.current = null; reloadDrafts(); reloadActive(); reloadSkus() }, LIVE_DEBOUNCE_MS)
+  }, [reloadDrafts, reloadActive, reloadSkus])
   useInvalidationChannel('inventory.stock_changed', (event) => { if (isFbaPlanEvent(event)) replans() })
   useEffect(() => () => { if (debounce.current) clearTimeout(debounce.current) }, [])
 
@@ -223,24 +233,34 @@ export default function FbaAutoClient() {
   const draftRows = useMemo<DraftGridRow[]>(() => draftPlans.map((plan) => ({ plan, row: draftRow(plan) })), [draftPlans])
   const skuGridRows = useMemo<SkuGridRow[]>(() => skuViews.map((row) => ({ row })), [skuViews])
 
+  const phone = useCardList()
+  const narrow = useNarrow()
+
   // ── The states (F08, Today half) ──
   const poolMarkets = answer?.pool.markets ?? []
   const banners: StateBanner[] = []
-  const held = active.data ? heldBanner(activePlans) : null
+  const heldNow = active.data ? heldCount(activePlans, !!active.data.next) : null
+  const held = active.data ? heldBanner(activePlans, heldNow?.partial) : null
   if (held) banners.push(held)
   const restockOld = restockBanner(restock.data ?? null, poolMarkets)
   if (restockOld) banners.push(restockOld)
   if (answer) banners.push(...skipBanners(answer.rows))
   const actionFor = (b: StateBanner) => (b === held ? { label: PAGE_COPY.fbaShipments, href: LINKS.activePlans } : b === restockOld ? { label: 'FBA restock', href: LINKS.restock } : null)
-  const failedReads = [
-    drafts.error && { what: 'The drafts', reload: drafts.reload, error: drafts.error },
-    active.error && { what: 'The plans under way', reload: active.reload, error: active.error },
-    restock.error && { what: 'The Restock report status', reload: restock.reload, error: restock.error },
-  ].filter(Boolean) as Array<{ what: string; reload: () => void; error: string }>
+  // Every read that failed, in words; the SKU read only when it failed again over an answer still shown (a first
+  // failure is the SKUs tab's own state). The drafts' first failure is the Drafts tab's state too.
+  const failedReads = ([
+    ['drafts', drafts, !!drafts.data],
+    ['active', active, !!active.data],
+    ['restock', restock, !!restock.data],
+    ['skus', skus, !!answer],
+  ] as const).flatMap(([name, read, hasOld]) => {
+    if (!read.error) return []
+    if (name === 'skus' && !hasOld) return []
+    if (name === 'drafts' && !hasOld && !phone) return []
+    return [{ name, reload: read.reload, ...readFailure(name, read.status, read.error, hasOld) }]
+  })
 
   // ── Keys: j / k / Enter in the grid; 1–3 pick a tab from anywhere (never while typing or in a dialog) ──
-  const phone = useCardList()
-  const narrow = useNarrow()
   const hostRef = useRef<HTMLDivElement>(null)
   const draftApi = useRef<GridApi<DraftGridRow> | null>(null)
   const skuApi = useRef<GridApi<SkuGridRow> | null>(null)
@@ -294,6 +314,7 @@ export default function FbaAutoClient() {
   const tiles = (
     <AutoTiles
       counts={counts}
+      capped={!!answer?.truncated}
       settings={answer?.settings ?? null}
       drafts={draftCount}
       draftUnitsHint={draftsHint(draftPlans, draftCount)}
@@ -303,12 +324,13 @@ export default function FbaAutoClient() {
       phone={phone}
     />
   )
-  const status = <StatusCard items={statusItems({ answer, restock: restock.data ?? null, heldPlans: active.data ? activePlans.filter((p) => p.status === 'HELD').length : null })} phone={phone} />
+  const status = <StatusCard items={statusItems({ answer, restock: restock.data ?? null, heldPlans: heldNow })} phone={phone} />
   const readFailures = failedReads.map((f) => (
-    <Banner key={f.what} tone="warning" title={`${f.what} could not be read`} action={<Button size="sm" onClick={f.reload}>Try again</Button>}>
-      {f.error} Nothing was changed.
+    <Banner key={f.name} tone="warning" title={f.title} action={f.retry ? <Button size="sm" onClick={f.reload}>Try again</Button> : undefined}>
+      {f.text}
     </Banner>
   ))
+  const truncatedNote = answer?.truncated ? <Banner tone="info" title={TRUNCATED} /> : null
   const skuRefusal = refusal ? skuRefusalState(refusal.refusal, refusal.message) : null
   const skuFailedCard = skuRefusal || (skus.error && !answer) ? (
     <EmptyState
@@ -325,6 +347,7 @@ export default function FbaAutoClient() {
           <TodayBanner />
           <StateBanners banners={banners} actionFor={actionFor} />
           {readFailures}
+          {truncatedNote}
           {tiles}
           {status}
           <GridCardList<DraftGridRow>
@@ -360,7 +383,8 @@ export default function FbaAutoClient() {
   const tabs = AUTO_TABS.map((t) => ({
     id: t.id,
     label: t.label,
-    count: t.id === 'drafts' ? draftCount : t.id === 'skus' ? (counts ? counts.critical + counts.high + counts.reorder : null) : null,
+    // A read cut at its cap has no exact count: no pill (the note beside the tiles says why).
+    count: t.id === 'drafts' ? draftCount : t.id === 'skus' && !answer?.truncated ? (counts ? counts.critical + counts.high + counts.reorder : null) : null,
   }))
   const footer = (right: string) => (
     <div className="nds-grid-pager">
@@ -377,6 +401,7 @@ export default function FbaAutoClient() {
         <StateBanners banners={banners} actionFor={actionFor} />
         {readFailures}
         {status}
+        {truncatedNote}
         {tiles}
         <div className={s.tabbed}>
           <Tabs ariaLabel={PAGE_COPY.tabsLabel} tabs={tabs} active={state.tab} onChange={(id) => go({ tab: id as AutoTab })} overflow="scroll" />
@@ -395,9 +420,10 @@ export default function FbaAutoClient() {
               />}
               footer={footer(DRAFTS_FOOT)}
             >
-              {drafts.error && !drafts.data ? (
-                <EmptyState title="The drafts could not be read" description={`${drafts.error} Nothing was changed.`} action={<Button size="sm" onClick={drafts.reload}>Try again</Button>} />
-              ) : !drafts.data ? <GridLoadingOverlay rows={3} /> : draftRows.length === 0 ? (
+              {drafts.error && !drafts.data ? (() => {
+                const f = readFailure('drafts', drafts.status, drafts.error, false)
+                return <EmptyState title={f.title} description={f.text} action={f.retry ? <Button size="sm" onClick={drafts.reload}>Try again</Button> : undefined} />
+              })() : !drafts.data ? <GridLoadingOverlay rows={3} /> : draftRows.length === 0 ? (
                 <EmptyState icon={<Inbox size={20} aria-hidden />} title={DRAFTS_EMPTY.title} description={DRAFTS_EMPTY.description} />
               ) : (
                 <NexusGrid<DraftGridRow>
@@ -416,17 +442,17 @@ export default function FbaAutoClient() {
           {state.tab === 'skus' && (
             <GridCard
               toolbar={<GridToolbar
-                count={answer ? skusCount(skuViews.length, state.band, answer.settings) : 'SKUs to send'}
+                count={answer ? skusCount(skuViews.length, state.band, answer.settings, answer.truncated) : 'SKUs to send'}
                 right={(
                   <span className={s.actions}>
-                    {answer && answer.pool.markets.length > 1 && (
-                      <MarketSelect markets={answer.pool.markets} value={answer.market} onChange={(market) => go({ market })} />
+                    {answer && marketOptions(answer).length > 1 && (
+                      <MarketSelect markets={marketOptions(answer)} value={answer.market} onChange={(market) => go({ market })} />
                     )}
                     <Button size="sm" asChild><Link href={LINKS.stockFba}><Warehouse size={13} aria-hidden /> {PAGE_COPY.stockAtAmazon}</Link></Button>
                   </span>
                 )}
               />}
-              footer={footer(answer?.truncated ? `${TRUNCATED} ${SKUS_FOOT}` : SKUS_FOOT)}
+              footer={footer(SKUS_FOOT)}
             >
               {skuFailedCard ?? (!answer ? <GridLoadingOverlay rows={5} /> : skuViews.length === 0 ? (
                 <EmptyState
