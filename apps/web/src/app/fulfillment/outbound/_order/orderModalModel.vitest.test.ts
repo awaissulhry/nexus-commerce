@@ -1,7 +1,7 @@
 /** Outbound v2 order popup (boards O07–O10): header words, state + the one primary, menu, tabs, refusals. */
 import { describe, expect, it } from 'vitest'
 import {
-  orderMenu, orderState, orderSubtitle, orderTabs, primaryWords, shipByTag, startTab, CANCEL_HELD,
+  dayWords, orderMenu, orderState, orderSubtitle, orderTabs, primaryWords, shipByTag, startTab, timeWords, CANCEL_HELD,
   type OrderShipment, type OutboundOrder,
 } from './orderModalModel'
 import { refusalBanner } from './refusals'
@@ -31,6 +31,24 @@ describe('header', () => {
     expect(shipByTag(order({ shipByDate: at(18) }), now)?.label).toBe('Ship by Fri 18 Dec')
     expect(shipByTag(order({ shipByDate: at(8), shipments: [parcel({ status: 'SHIPPED' })] }), now)).toBeNull()
     expect(shipByTag(order(), now)).toBeNull()
+  })
+})
+
+describe('the popup\'s one date form (R5)', () => {
+  const now = new Date(2026, 11, 10, 15, 0).getTime()
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString()
+  it('Today 09:20 · Yesterday 09:20 · Thu 10 Dec 15:18 — weekday, no comma, never "n days ago"', () => {
+    expect(timeWords(at(10, 9, 20), now)).toBe('Today 09:20')
+    expect(timeWords(at(9, 9, 20), now)).toBe('Yesterday 09:20')
+    expect(timeWords(at(7, 21, 14), now)).toBe('Mon 7 Dec 21:14')
+    expect(timeWords(new Date(2026, 11, 17, 15, 18).toISOString(), now)).toBe('Thu 17 Dec 15:18')
+    expect(timeWords(at(9, 16, 43), now)).not.toMatch(/,|ago/)
+    expect(timeWords(null, now)).toBeNull()
+    expect(timeWords('nope', now)).toBeNull()
+  })
+  it('the date alone: Thu 10 Dec', () => {
+    expect(dayWords(at(10, 9))).toBe('Thu 10 Dec')
+    expect(dayWords(undefined)).toBeNull()
   })
 })
 

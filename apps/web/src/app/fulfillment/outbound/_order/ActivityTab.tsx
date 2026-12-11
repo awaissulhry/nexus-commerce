@@ -4,7 +4,7 @@
  * Outbound v2 (U3, ov2/order-customs-activity) — the order popup's Activity tab, board O09Activity.
  *
  *   left   Shipment activity: every parcel's audit rows and the order's ship-to edits, newest first ("Label bought",
- *          "<when> · <who>", "Parcel 2 · Packed → Label printed"); "Newest 50 shown" when the read hit its cap
+ *          "<when> · <who>", "Packed → Label printed"; the parcel in the title, "Label bought · parcel 2"); "Newest 50 shown"
  *   right  Notes (count): the order's notes, newest first, each with its author ("You" · "A teammate", never an e-mail);
  *          Add a note → POST /orders/:id/notes, keyed (sendKeyed, scope 'order-note-add'): while it runs the box is
  *          read-only and Add holds "Saving…". An unknown answer keeps the text and its key, reads the notes again and holds

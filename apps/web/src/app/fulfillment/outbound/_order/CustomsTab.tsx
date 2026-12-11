@@ -19,6 +19,7 @@ import Link from '@/lib/workspaces/Link'
 import { getBackendUrl } from '@/lib/backend-url'
 import { Banner, Card, KeyValue, Thumbnail } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
+import { GridDensityProvider } from '@/design-system/lib/density'
 import { liveParcels } from './orderModalModel'
 import { customsView, type CustomsItem, type CustomsPreflight } from './customsModel'
 import type { ParcelOrder } from './ParcelsTab'
@@ -97,6 +98,8 @@ export function CustomsTab({ order }: CustomsTabProps) {
               headerAction={v.printHeld
                 ? <Button size="sm" heldReason={v.printHeld}><Printer size={14} aria-hidden /> Print customs form</Button>
                 : <Button size="sm" asChild><a href={form} target="_blank" rel="noopener noreferrer" title="Opens the CN22 / CN23 form"><Printer size={14} aria-hidden /> Print customs form</a></Button>}>
+              {/* R1: compact rows, 32 px photos (the board's), not the default spacious 56 px. */}
+              <GridDensityProvider value="compact">
               <div className={styles.scroll}>
                 <div role="table" aria-label={parcels.length > 1 ? `Customs lines of parcel ${i + 1}` : 'Customs lines'} className={styles.cuTable}>
                   <div role="row" className={`${styles.cu} ${styles.cuHead}`}>
@@ -133,6 +136,7 @@ export function CustomsTab({ order }: CustomsTabProps) {
                   </div>
                 </div>
               </div>
+              </GridDensityProvider>
             </Card>
 
             <Card header="Weight check" headingLevel={3} headerAction={<Tag tone={v.weight.tag.tone}>{v.weight.tag.word}</Tag>}>

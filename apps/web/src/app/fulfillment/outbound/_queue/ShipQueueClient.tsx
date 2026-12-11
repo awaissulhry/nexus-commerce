@@ -27,7 +27,7 @@
  *                                  "Filters (n)", Select → ticks → Create n shipments / Release / Snooze… / Clear; each
  *                                  card's own buttons are the grid's Action cell; the pager only past one page; no keys
  *
- * Columns (board O02ShipQueue): Order · Customer · Ship to · Items · Stock · Value · Ship by · Carrier · rate · Action.
+ * Columns (board O02ShipQueue): Order · Buyer · Ship to · Items · Stock · Value · Ship by · Carrier · rate · Action.
  * On hold rows have a shipment: their rate is read in one bulk-rates call per 50 (once per page answer). After Create
  * shipment for ONE order, a "Shipment created" banner (O02b) reads its cheapest rate and offers Buy label · €x through
  * the order popup's own keyed purchase (same Idempotency intent as the Parcels tab, so a second press never buys twice).
@@ -41,12 +41,12 @@ import { AlertTriangle, BellOff, BellRing, Download, Inbox, PackagePlus, PauseCi
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Menu, MetricStrip, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
-  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, GridViewsMenu, NexusGrid,
+  GridCard, GridDensityProvider, GridFooterStrip, GridKeyHint, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, GridViewsMenu, NexusGrid,
   SelectAllMatching, SelectionLabel, csvFileName, downloadCsv, gridSelection, pickGridState, toCsv, useGridShortcuts, useGridState,
   type GridApi, type GridReadyEvent, type GridState, type GridShortcut, type GridStateKey, type NexusGridProps,
 } from '@/design-system/grid'
 import { BulkResultModal, FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, InfoTip, Input } from '@/design-system/primitives'
+import { Button, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -68,11 +68,11 @@ import {
   OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
   type ShipQueueParams, type ShipQueueSort, type ShipQueueTab,
 } from '../_lib/outboundParams'
-import { actionWidthToSet, partShipShown, shipQueueColumns, type RowVerbs } from './queueColumns'
+import { actionWidthToSet, partShipShown, rateWidthToSet, shipQueueColumns, type RowVerbs } from './queueColumns'
 import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
-  PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier, cardCountWords, orderCountWords,
+  PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier, cardCountWords, orderCountWords, queueKeyHints,
   type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
@@ -348,12 +348,17 @@ function ShipQueue() {
   const shortOnPage = useMemo(() => rows.some((r) => partShipShown(r, state.tab)), [rows, state.tab])
   const shortRef = useRef(shortOnPage)
   shortRef.current = shortOnPage
+  // On hold the rate itself shows, so Carrier · rate widens and Action (Release alone) narrows (board O02b: 195 / 94).
   const fitAction = useCallback((api: GridApi<QueueOrder>) => {
+    const widths: Array<{ colId: string; width: number }> = []
+    const rate = api.getColumn('rate')
+    const rateNext = rate && rate.isVisible() ? rateWidthToSet(tabRef.current, rate.getActualWidth()) : null
+    if (rateNext !== null) widths.push({ colId: 'rate', width: rateNext })
     const col = api.getColumn('action')
-    if (!col || !col.isVisible()) return
-    const next = actionWidthToSet(tabRef.current, col.getActualWidth(), shortRef.current)
+    const next = col && col.isVisible() ? actionWidthToSet(tabRef.current, col.getActualWidth(), shortRef.current) : null
+    if (next !== null) widths.push({ colId: 'action', width: next })
     // applyColumnState, not setColumnWidths: AG re-flexes only the columns right of a resized one, and Action is last.
-    if (next !== null) api.applyColumnState({ state: [{ colId: 'action', width: next }] })
+    if (widths.length) api.applyColumnState({ state: widths })
   }, [])
   // Waiting for stock has no Carrier · rate column (board O03). Only a hide this page made is undone on another tab: a
   // column a person hid stays hidden. The hide is never remembered (queuePersistKeys leaves visibility out on Waiting).
@@ -746,7 +751,7 @@ function ShipQueue() {
   ]
   // The keys walk the grid: none on a phone (no grid, no key hint).
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !orderOpen && !narrow })
-  const keysTip = `Keys: ${hints.filter((h) => !h.disabled).map((h) => `${h.keyLabel} ${h.label}`).join(' · ')} · Shift+click ticks a range`
+  const keyHints = useMemo(() => queueKeyHints(hints), [hints])
 
   // ── Tabs, tiles, filters ──
   const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipQueueTab, page: 1 })), [setState])
@@ -872,10 +877,23 @@ function ShipQueue() {
       pageSizes={SHIP_QUEUE_PAGE_SIZES}
       onPage={onPage}
       onPageSize={onPageSize}
-      left={narrow ? undefined : <InfoTip tip={keysTip} />}
       hidePageSize={narrow}
       touch={narrow}
     />
+  )
+
+  // The sheet's footer (board O02 / O05, lead RULING R2, like Shipments): "12 orders" and the round `?` with the keys at
+  // the right; the pager only when there is more than one page (never on an empty tab).
+  const sheetFooter = (
+    <GridFooterStrip className="nds-grid-sheet-status">
+      {/* Only the count is live; the pager and the `?` sit beside the live region, never inside it (DS GridSheet rule). */}
+      <div className="nds-grid-sheet-status-live" role="status" aria-live="polite">
+        <span>{answer ? orderCountWords(total, filtered) : 'Reading…'}</span>
+      </div>
+      <span className="nds-grid-footstrip-grow" />
+      {pageCount > 1 && pager}
+      <GridKeyHint placement="sheet" hints={keyHints} />
+    </GridFooterStrip>
   )
 
   const dialogs = (
@@ -931,8 +949,9 @@ function ShipQueue() {
               <Input
                 ref={searchRef}
                 type="search"
-                aria-label="Search order number, customer, email or SKU"
-                placeholder="Search order, customer, SKU"
+                aria-label="Search order number, buyer, email or SKU"
+                placeholder="Search or scan"
+                fieldClassName={s.touchField}
                 leadingIcon={<Search size={15} aria-hidden />}
                 value={searchDraft}
                 onChange={(e) => setSearchDraft(e.target.value)}
@@ -992,8 +1011,8 @@ function ShipQueue() {
                     ref={searchRef}
                     size="sm"
                     type="search"
-                    aria-label="Search order number, customer, email or SKU"
-                    placeholder="Search order, customer, email or SKU"
+                    aria-label="Search order number, buyer, email or SKU"
+                    placeholder="Search order, buyer, email or SKU"
                     leadingIcon={<Search size={13} aria-hidden />}
                     value={searchDraft}
                     onChange={(e) => setSearchDraft(e.target.value)}
@@ -1002,7 +1021,7 @@ function ShipQueue() {
               )}
             </GridToolbar>
           )}
-          footer={failed ? undefined : pager}
+          footer={failed ? undefined : sheetFooter}
         >
           {failed ? readFailed : emptyTab ? (
             <EmptyState
@@ -1012,12 +1031,12 @@ function ShipQueue() {
               action={offerWaiting ? <Button size="sm" onClick={() => setTab('waiting')}>{offerWaiting}</Button> : undefined}
             />
           ) : (
-            // Compact (board O02): the rows AND the photos in them, which read the density from context (a NexusGrid
-            // `density` prop sizes the rows only, so a 56 px photo stood in a 52 px row).
+            // Compact (board O02, lead RULING R1): 40 px two-line rows with the 32 px photo, which reads the density from
+            // context (a NexusGrid `density` prop sizes the rows only).
             <GridDensityProvider value="compact">
               <NexusGrid<QueueOrder>
                 domLayout="autoHeight"
-                rows="media"
+                rows="two-line"
                 rowData={rows}
                 getRowId={ROW_ID}
                 columnDefs={columnDefs}

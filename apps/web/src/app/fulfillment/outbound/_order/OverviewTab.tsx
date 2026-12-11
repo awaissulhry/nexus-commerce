@@ -5,7 +5,7 @@
  *
  *   left   Items (lines with photo, tags, line total, "qty × price", VAT; Items · Order total · Tax) ·
  *          Stock, invoice, returns (links: Stock, Orders, Returns) · Where it is (the order's steps)
- *   right  Customer and ship-to (Edit address LIVE — held with its reason on Amazon, once a label exists or the order is
+ *   right  Buyer and ship-to (Edit address LIVE — held with its reason on Amazon, once a label exists or the order is
  *          closed; "Edited in Nexus" + Use the channel address; Copy address) · Shipping (ship by + source, deliver by,
  *          ordered, ships from, flags, order tags, buyer note)
  * Words: overviewModel.ts. Writes go through the popup's `run` (banner + read again).
@@ -19,7 +19,7 @@ import { ShipToModal } from '../_shipto/ShipToModal'
 import { formFromShipTo, shipToEditHeldReason, shipToLines, type ShipTo } from '../_shipto/shipToModel'
 import { itemsCard, lifeSteps, shippingFacts, stockFacts, type OverviewOrder } from './overviewModel'
 import { refusalBanner, unknownOutcome } from './refusals'
-import { send, type Flash } from './ParcelsTab'
+import { send, stepsWithWhen, type Flash } from './ParcelsTab'
 import styles from './orderModal.module.css'
 import { crossLinkHref } from '../_lib/outboundLinks'
 
@@ -96,22 +96,23 @@ export function OverviewTab({ order, channel, state, shipByTag, run, busy, onAdd
 
         <Card header="Stock, invoice, returns" headingLevel={3}>
           <KeyValue labelCase="sentence" columns={3} items={[
-            { label: 'Stock', value: facts.stock.sub, hint: <Button variant="link" size="xs" inline asChild><Link href={crossLinkHref('stockHolds')} title="Opens Stock holds in Nexus">See the holds in Stock <ExternalLink size={12} aria-hidden /></Link></Button> },
-            { label: 'Invoice', value: facts.invoice, hint: <>{facts.fiscal}<br /><Button variant="link" size="xs" inline asChild><Link href={ordersHref} title="Opens Orders in Nexus">Opens Orders in Nexus</Link></Button></> },
-            { label: 'Returns', value: facts.returns, hint: <Button variant="link" size="xs" inline asChild><Link href={crossLinkHref('returns')} title="Opens Returns in Nexus">Opens Returns in Nexus</Link></Button> },
+            // The board's links: `nds-btn link xs` flush with the text above (no side padding), all three alike.
+            { label: 'Stock', value: facts.stock.sub, hint: <Button className={styles.kvLink} variant="link" size="xs" asChild><Link href={crossLinkHref('stockHolds')} title="Opens Stock holds in Nexus">See the holds in Stock <ExternalLink size={12} aria-hidden /></Link></Button> },
+            { label: 'Invoice', value: facts.invoice, hint: <><span className={styles.block}>{facts.fiscal}</span><Button className={styles.kvLink} variant="link" size="xs" asChild><Link href={ordersHref} title="Opens Orders in Nexus">Opens Orders in Nexus</Link></Button></> },
+            { label: 'Returns', value: facts.returns, hint: <Button className={styles.kvLink} variant="link" size="xs" asChild><Link href={crossLinkHref('returns')} title="Opens Returns in Nexus">Opens Returns in Nexus</Link></Button> },
           ]} />
         </Card>
 
         <Card header="Where it is" headingLevel={3} headerAction={<Tag tone={state.tone}>{life.word}</Tag>}>
-          <Timeline label="Where the order is" steps={life.steps} />
+          <Timeline label="Where the order is" steps={stepsWithWhen(life.steps)} />
         </Card>
       </div>
 
       <div className={styles.col}>
-        <Card header="Customer and ship-to" headingLevel={3}
+        <Card header="Buyer and ship-to" headingLevel={3}
           headerAction={<Button size="sm" heldReason={editHeld ?? (busy ? 'Working…' : null)} onClick={() => setEditing(true)}>Edit address</Button>}>
           <KeyValue labelCase="sentence" items={[
-            { label: 'Customer', value: order.customerName || 'No buyer name', hint: order.customerEmail || 'No e-mail' },
+            { label: 'Buyer', value: order.customerName || 'No buyer name', hint: order.customerEmail || 'No e-mail' },
             {
               label: 'Ship to',
               value: lines.length ? lines.map((line, i) => <span key={i} className={styles.block}>{line}</span>) : 'No address on this order',

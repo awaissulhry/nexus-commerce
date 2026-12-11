@@ -46,7 +46,7 @@ describe('ship queue phone card', () => {
   it('draws the board parts in order: urgency + when, stock tag, order link, channel tags, the line, the fields, the button', () => {
     const html = draw()
     const t = text(html)
-    expect(t).toMatch(/Overdue .*Ready .*402-1 .*Amazon IT .*FBM .*Prime .*GALE jacket .*Customer Ada · IT Stock Stock covers every line Value €59\.90 Create shipment/)
+    expect(t).toMatch(/Overdue .*Ready .*402-1 .*Amazon IT .*FBM .*Prime .*GALE jacket .*Buyer Ada · IT Stock Stock covers every line Value €59\.90 Create shipment/)
     expect(html).toContain('href="/fulfillment/outbound?order=o1"')
     expect(html).toMatch(/<\/dl><div class="nds-cardlist-foot"><button[^>]*>Create shipment<\/button><\/div>/)
     expect(t).toContain('1 order · Ship by, soonest first')

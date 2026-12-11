@@ -97,11 +97,12 @@ describe('weightWords', () => {
     expect(weightWords(weight({ severity: 'pending', missingWeightMaster: true, expectedGrams: null })).tag).toEqual({ tone: 'neutral', word: 'A product has no weight' })
     // Product weights add up to 0 but the parcel was weighed: nothing to compare (lead follow-up), never "Wrong items?".
     expect(weightWords(weight({ expectedGrams: 0, declaredGrams: 2000, variancePct: null, severity: 'error' })))
-      .toMatchObject({ tag: { tone: 'neutral', word: 'No product weights to compare' }, expected: 'Not known', declared: '2 kg' })
+      .toMatchObject({ tag: { tone: 'neutral', word: 'No product weights to compare' }, expected: 'Not known', declared: '2.0 kg' })
     expect(weightWords(weight({ expectedGrams: 0, declaredGrams: null, variancePct: null, severity: 'pending' })).tag).toEqual({ tone: 'neutral', word: 'Not weighed yet' })
   })
   it('the three facts', () => {
-    expect(weightWords(weight())).toMatchObject({ expected: '1.95 kg', declared: '2 kg', diff: '2.6 %' })
+    // One form for both weights side by side (board "2.0 kg" next to "1.95 kg"), never "2 kg".
+    expect(weightWords(weight())).toMatchObject({ expected: '1.95 kg', declared: '2.0 kg', diff: '2.6 %' })
     expect(weightWords(weight({ expectedGrams: null, declaredGrams: null, variancePct: null, severity: 'pending' })))
       .toMatchObject({ expected: 'Not known', declared: 'Not weighed yet', diff: '—' })
     expect(kgWords(1234)).toBe('1.23 kg')

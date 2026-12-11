@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  boughtWords, chosenRateIndex, labelBody, labelIntent, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody, sizeWords, splitWords,
+  boughtWords, chosenRateIndex, labelBody, labelIntent, parcelStamp, parcelEvents, parcelList, parcelView, peopleWords, pickedIndex, rateCards, rateKey, serviceBody, sizeWords, splitWords,
   uploadWords, voidedWords, voidWords, weightWords, SPLIT_NO_LINES, SPLIT_ONE_UNIT, type ParcelShipment, type Rate,
 } from './parcelsModel'
 import { refusalBanner, unknownOutcome } from './refusals'
@@ -136,12 +136,24 @@ describe('parcelView', () => {
 describe('small words', () => {
   it('weight, size, upload', () => {
     expect(weightWords({ weightGrams: 900 })).toBe('0.9 kg')
+    expect(weightWords({ weightGrams: 2000 })).toBe('2.0 kg')
     expect(weightWords({ weightGrams: null })).toBe('Not weighed (rates use 1.5 kg)')
     expect(sizeWords({ lengthCm: '35', widthCm: 25, heightCm: 8 })).toBe('35 × 25 × 8 cm')
     expect(sizeWords({ lengthCm: null, widthCm: 25, heightCm: 8 })).toBe('Size not set')
     expect(uploadWords(parcel({ status: 'SHIPPED' }), 'eBay').word).toBe('Upload pending')
     expect(uploadWords(parcel({ status: 'SHIPPED', trackingPushedAt: 'x' }), 'eBay').word).toBe('Uploaded')
     expect(uploadWords(parcel({ status: 'SHIPPED', trackingPushError: 'eBay refused' }), 'eBay')).toMatchObject({ tone: 'danger', hint: 'eBay refused' })
+  })
+  it('people: names when stored; with none the words follow the status (a Packed parcel is never "Not picked yet")', () => {
+    expect(peopleWords({ status: 'PACKED', pickedByName: 'Luca', packedByName: 'Sara M.' })).toBe('Picked by Luca · packed by Sara M.')
+    expect(peopleWords({ status: 'PACKED', packedByName: 'Sara M.' })).toBe('Packed by Sara M.')
+    expect(peopleWords({ status: 'READY_TO_PICK' })).toBe('Not picked yet')
+    expect(peopleWords({ status: 'DRAFT' })).toBe('Not picked yet')
+    expect(peopleWords({ status: 'PICKED' })).toBe('Picked · no name recorded')
+    expect(peopleWords({ status: 'PACKED' })).toBe('Packed · no name recorded')
+    const packed = parcel({})
+    expect(parcelView(order([packed]), { p: packed, n: 1 }, { channel: 'Amazon', total: 1 }).people).toBe('Packed · no name recorded')
+    expect(peopleWords({ status: 'SHIPPED' })).toBe('No picker or packer recorded')
   })
   it('rate cards: Cheapest on the first, On the parcel on the parcel\'s own', () => {
     const cards = rateCards(RATES, 1, { index: 1, named: true })
@@ -165,6 +177,17 @@ describe('small words', () => {
     expect(parcelEvents(parcel({ status: 'SHIPPED', shippedAt: 't' }), 'eBay').map((s) => s.key)).toEqual(['shipped', 'wait'])
     const scans = parcelEvents(parcel({ status: 'SHIPPED', trackingEvents: [{ id: 'e2', occurredAt: 't2', description: 'Out for delivery' }, { id: 'e0', occurredAt: 't0', code: 'ANNOUNCED' }] }), 'eBay')
     expect(scans.map((s) => s.key)).toEqual(['e2', 'shipped'])
+  })
+  it('times in the popup\'s one form (R5): "Bought Today 10:12", scans "Thu 10 Dec 15:18" — no comma, no relative "ago"', () => {
+    const now = new Date(2026, 11, 11, 12, 0).getTime()
+    const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).toISOString()
+    const p = parcel({ status: 'LABEL_PRINTED', labelUrl: 'u', labelPrintedAt: at(11, 10, 12), carrierShipmentId: 'a' })
+    expect(parcelView(order([p]), { p, n: 1 }, { channel: 'Amazon', total: 1, now }).carrierHint).toBe('Bought Today 10:12')
+    const old = parcel({ status: 'LABEL_PRINTED', labelUrl: 'u', labelPrintedAt: at(9, 16, 43), carrierShipmentId: 'a' })
+    expect(parcelView(order([old]), { p: old, n: 1 }, { channel: 'Amazon', total: 1, now }).carrierHint).toBe('Bought Wed 9 Dec 16:43')
+    const ev = parcelEvents(parcel({ status: 'SHIPPED', shippedAt: at(10, 9, 0), trackingEvents: [{ id: 'e', occurredAt: at(10, 15, 18), description: 'In transit' }] }), 'eBay', now)
+    expect(ev.map((s) => s.when)).toEqual(['Yesterday 15:18', 'Yesterday 09:00'])
+    expect(ev.every((s) => s.at === undefined)).toBe(true)
   })
 })
 

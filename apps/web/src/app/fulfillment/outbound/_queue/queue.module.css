@@ -34,7 +34,7 @@
 
 /*
  * Phone (≤ 760 px, board O02ShipQueuePhone): ONE column — the scan box, the banners, the tabs, the ship-by tiles (2 a
- * row), then the card list — 10 px apart at the board's 12 px edge. The 44 px tap targets (the board's `.ob-tall`)
+ * row), then the card list — 10 px apart at a 16 px edge (lead RULING R9). The 44 px tap targets (the board's `.ob-tall`)
  * are the DS touch size (`touch` on the card list, the tabs, the pager and the Snooze menu).
  */
 .phone {
@@ -42,8 +42,14 @@
   flex-direction: column;
   gap: var(--nds-space-10);
   min-width: 0;
-  padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-16);
+  /* 16 px inset on every phone page (lead RULING R9). */
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
   font-size: var(--nds-font-size-base);
+}
+
+/* The phone search: a 44 px touch target (lead RULING R9; the DS field's own tiers stop at 34). */
+.touchField {
+  min-height: 44px;
 }
 
 /* The card's first line: the urgency tag, then when it ships (board: "Overdue  21h late"). */
@@ -57,4 +63,40 @@
 /* The order number on its own line, the board's 600 link. */
 .cardOrder {
   font-weight: var(--nds-font-weight-semibold);
+  /* A 44 px tap target (lead RULING R9): its own row, the number centred in it. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/*
+ * A grid sub-line that may not fit its column (board .ob-cell): one line, cut with "…", the whole text in its title. The
+ * DS sub-line row keeps its children at their own width (`flex: none`), so the cut needs a cap of its own.
+ */
+.cut {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * A sub-line whose meaning must stay whole ("MOSS-BOOT-BRN-43: need 2, have 0"): the name before the colon gives way
+ * first ("MOSS-BOOT-B…: need 2, have 0"); the words after it never cut.
+ */
+.keepTail {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.keepTail > .head {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.keepTail > .tail {
+  flex: none;
 }

@@ -217,7 +217,8 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   const ordersHref = crossLinkHref('order', orderId)
 
   const shipBy = data ? shipByTag(data, Date.now()) : null
-  const title: ReactNode = loading ? <Skeleton width={220} height={18} /> : data ? data.channelOrderId : (row?.ref ?? 'Order')
+  // The order number wraps whole on a phone (board O07OrderOverviewPhone), never "13-11902…": `.title` (orderModal.module.css).
+  const title: ReactNode = loading ? <Skeleton width={220} height={18} /> : <span className={styles.title}>{data ? data.channelOrderId : (row?.ref ?? 'Order')}</span>
   const subtitle: ReactNode = loading ? <Skeleton width={300} height={12} />
     : data ? orderSubtitle(data) : fromRowWords(list, row)
   const meta: ReactNode = loading ? (
