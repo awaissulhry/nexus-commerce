@@ -57,11 +57,11 @@ export type ChipTone = 'neutral' | 'info' | 'warning'
 export interface Chip { w: string; tone: ChipTone; title?: string; later?: boolean }
 
 /** The channels a rule can name, in the board's words. */
-export const RULE_CHANNELS: readonly (readonly [string, string])[] = [
+const RULE_CHANNELS: readonly (readonly [string, string])[] = [
   ['AMAZON', 'Amazon'], ['EBAY', 'eBay'], ['SHOPIFY', 'Shopify'], ['ETSY', 'Etsy'], ['WOOCOMMERCE', 'WooCommerce'], ['MANUAL', 'Manual orders'],
 ]
 const CH_WORD: Record<string, string> = Object.fromEntries(RULE_CHANNELS)
-export const CARRIER_WORD: Record<string, string> = { SENDCLOUD: 'Sendcloud', AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', MANUAL: 'Manual carrier' }
+const CARRIER_WORD: Record<string, string> = { SENDCLOUD: 'Sendcloud', AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', MANUAL: 'Manual carrier' }
 
 /** €500, €99.90 */
 export const money = (cents: number) => '€' + (cents / 100).toFixed(cents % 100 ? 2 : 0)
@@ -218,7 +218,9 @@ export const copiedNotice = (name: string): Notice => ({
 export const deletedNotice = (name: string): Notice => ({
   tone: 'success', title: `“${name}” deleted`, description: 'Shipments it already shaped keep their carrier and service.',
 })
-export const failedNotice = (title: string, error: string): Notice => ({ tone: 'danger', title, description: `${error} The list below is read again.` })
+export const failedNotice = (title: string, error: string): Notice => ({
+  tone: 'danger', title, description: error === RULE_GONE_WORDS ? error : `${error} The list below is read again.`,
+})
 
 export const deleteQuestion = (rule: Pick<ShippingRule, 'name' | 'triggerCount'>) => ({
   title: `Delete “${rule.name}”?`,
@@ -230,12 +232,49 @@ export const RERUN_HELD = 'Coming later: rules run once, when a shipment is crea
 export const RULES_WRITE_HELD = needsPermission('Adjust inventory', 'change the shipping rules')
 export const FOOT_WORDS = 'First match wins. Rules run once, when a shipment is created.'
 
-/** Why a read or a write failed, in words. */
-export function errorWords(status: number | null, body: { error?: unknown } | null): string {
-  if (status === 403) return needsPermission('View inventory', 'see the shipping rules')
-  if (typeof body?.error === 'string' && body.error.trim()) return body.error
-  return status ? `Nexus answered ${status}.` : 'No answer from Nexus.'
+/** The answer to a PATCH / DELETE of a rule someone else deleted (the API's 404). */
+export const RULE_GONE_WORDS = 'This rule was deleted by someone else. The list is read again.'
+
+/**
+ * Why a read or a write failed, in words. A refused read names View inventory, a refused write Adjust inventory. Server
+ * text that is an internal error (Prisma's "Invalid `prisma…` invocation") is never shown: the status is.
+ */
+export function errorWords(status: number | null, body: { error?: unknown } | null, kind: 'read' | 'write'): string {
+  if (status === 403) return kind === 'read' ? needsPermission('View inventory', 'see the shipping rules') : RULES_WRITE_HELD
+  if (status === 404 && kind === 'write') return RULE_GONE_WORDS
+  const text = typeof body?.error === 'string' ? body.error.trim() : ''
+  if (text && !/prisma|invocation/i.test(text)) return text
+  return status ? `The server answered ${status}.` : 'No answer from Nexus.'
 }
+
+/**
+ * A new order that was saved in part (a PATCH failed; the ones after it were not sent): how many moved, and the list is
+ * the server's order from now on.
+ */
+export function orderFailedNotice(saved: number, total: number, error: string): Notice {
+  return {
+    tone: 'danger',
+    title: saved > 0 ? `Part of the new order was saved (${saved} of ${total})` : 'The new order was not saved',
+    description: `${error} The list shows the order Nexus has now.`,
+  }
+}
+
+/** Duplicate: the copy exists, but its place under the original was saved only in part. */
+export const copyPlaceFailedNotice = (name: string, saved: number, total: number, error: string): Notice => ({
+  ...orderFailedNotice(saved, total, error),
+  title: `Copied as “${name} (copy)”, but ${saved > 0 ? `only part of its place was saved (${saved} of ${total})` : 'its place was not saved'}`,
+})
+
+/** A change was sent but the list could not be read after it: the rules shown are the last read, the order may differ. */
+export const ORDER_UNSURE = {
+  title: 'The order may have changed',
+  description: 'Nexus could not be read after the change. The rules below are from the last read; Try again shows the order Nexus has now.',
+}
+
+/** A rule the fresh read no longer holds, or holds at the end already: nothing is sent. */
+export const notMovedNotice = (name: string): Notice => ({
+  tone: 'danger', title: `“${name}” was not moved`, description: 'The list changed since it was shown. The list is read again.',
+})
 
 /** The page's ONE key hint (board O30, left of the pager). */
 export const RULES_KEY_HINTS = [

@@ -39,7 +39,7 @@ interface RuleActions {
   addLabel?: string
 }
 
-export interface ShippingRule {
+interface ShippingRule {
   id: string
   name: string
   description: string | null

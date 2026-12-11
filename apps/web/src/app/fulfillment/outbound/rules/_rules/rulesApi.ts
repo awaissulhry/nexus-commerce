@@ -11,7 +11,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import type { ShippingRule } from './rulesModel'
 
-export const RULES_PATH = '/api/fulfillment/shipping-rules'
+const RULES_PATH = '/api/fulfillment/shipping-rules'
 
 export interface Answer<T> { ok: boolean; status: number | null; body: (T & { error?: unknown }) | null }
 

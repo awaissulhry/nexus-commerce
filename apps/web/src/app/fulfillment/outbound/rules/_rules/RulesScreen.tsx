@@ -34,9 +34,9 @@ import { RuleEditModal, SimulatorModal } from '../RulesClient'
 import { createRule, deleteRule, patchRule, readRules } from './rulesApi'
 import { RULE_COLUMNS, RULE_DEFAULT_COLDEF, type RulesGridContext } from './rulesColumns'
 import {
-  FOOT_WORDS, RERUN_HELD, RULES_KEY_HINTS, RULES_WRITE_HELD, copiedNotice, copyBody, countWords, deleteQuestion,
-  deletedNotice, errorWords, failedNotice, movedNotice, moved, parseRulesParams, pausedCount, priorityPatches, ruleRows,
-  toggledNotice, withCopy, withRulesParams, type Notice, type RuleRow, type ShippingRule,
+  FOOT_WORDS, ORDER_UNSURE, RERUN_HELD, RULES_KEY_HINTS, RULES_WRITE_HELD, RULE_GONE_WORDS, copiedNotice, copyBody, copyPlaceFailedNotice, countWords,
+  deleteQuestion, deletedNotice, errorWords, failedNotice, movedNotice, moved, notMovedNotice, orderFailedNotice, parseRulesParams,
+  pausedCount, priorityPatches, ruleRows, toggledNotice, withCopy, withRulesParams, type Notice, type RuleRow, type ShippingRule,
 } from './rulesModel'
 import s from './rules.module.css'
 
@@ -44,16 +44,23 @@ const RULES_HREF = outboundHref('shippingRules')
 const ROW_ID: NonNullable<NexusGridProps<RuleRow>['getRowId']> = (p) => p.data.rule.id
 
 interface Read { rules: ShippingRule[] | null; error: string | null; forbidden: boolean }
+type Fresh = { ok: true; rules: ShippingRule[] } | { ok: false; error: string }
 
-/** Save the order: one PATCH per rule whose priority is not its slot's. Answers how many failed. */
-async function saveOrder(ordered: readonly ShippingRule[]): Promise<{ failed: number; error: string }> {
-  let failed = 0
-  let error = ''
-  for (const p of priorityPatches(ordered)) {
+/** The rules as Nexus has them now: every renumber is built on this, never on the list on screen (another person may
+ *  have moved or deleted a rule since it was read). */
+async function readFresh(): Promise<Fresh> {
+  const a = await readRules()
+  return a.ok && a.body ? { ok: true, rules: a.body.items ?? [] } : { ok: false, error: errorWords(a.status, a.body, 'read') }
+}
+
+/** Save the order: one PATCH per rule whose priority is not its slot's, in order, stopping at the first refusal. */
+async function saveOrder(ordered: readonly ShippingRule[]): Promise<{ saved: number; total: number; error: string | null }> {
+  const patches = priorityPatches(ordered)
+  for (const [i, p] of patches.entries()) {
     const a = await patchRule(p.id, { priority: p.priority })
-    if (!a.ok) { failed += 1; error = errorWords(a.status, a.body) }
+    if (!a.ok) return { saved: i, total: patches.length, error: errorWords(a.status, a.body, 'write') }
   }
-  return { failed, error }
+  return { saved: patches.length, total: patches.length, error: null }
 }
 
 export default function RulesScreen() {
@@ -64,88 +71,121 @@ export default function RulesScreen() {
   const canEdit = authStatus !== 'authed' || has('inventory.adjust')
   const narrow = useNarrow()
 
+  // `read` is the list as last read from Nexus; `pending` an order on its way (shown until the next read settles it).
   const [read, setRead] = useState<Read>({ rules: null, error: null, forbidden: false })
+  const [pending, setPending] = useState<ShippingRule[] | null>(null)
+  const [unsure, setUnsure] = useState(false)
   const abort = useRef<AbortController | null>(null)
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
     try {
       const a = await readRules(controller.signal)
-      if (controller.signal.aborted) return
-      if (a.ok && a.body) setRead({ rules: a.body.items ?? [], error: null, forbidden: false })
-      else setRead((r) => ({ rules: r.rules, error: errorWords(a.status, a.body), forbidden: a.status === 403 }))
+      if (controller.signal.aborted) return false
+      if (a.ok && a.body) {
+        setRead({ rules: a.body.items ?? [], error: null, forbidden: false })
+        setUnsure(false)
+        return true
+      }
+      setRead((r) => ({ rules: r.rules, error: errorWords(a.status, a.body, 'read'), forbidden: a.status === 403 }))
+      return false
     } catch {
-      // Aborted: a newer read is on its way.
+      return false // Aborted: a newer read is on its way.
     }
   }, [])
   useEffect(() => { void load(); return () => abort.current?.abort() }, [load])
 
-  const rules = read.rules
+  const rules = pending ?? read.rules
   const [showPaused, setShowPaused] = useState(false)
   const [q, setQ] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [delId, setDelId] = useState<string | null>(null)
   const rows = useMemo(() => (rules ? ruleRows(rules, { showPaused, q, now: new Date() }) : []), [rules, showPaused, q])
-  const held = !canEdit ? RULES_WRITE_HELD : busy ? 'Saving…' : null
+  const writeHeld = canEdit ? null : RULES_WRITE_HELD
+  const held = writeHeld ?? (busy ? 'Saving…' : null)
 
   // ── The address: the editor and the test ──
   const go = useCallback((next: { rule?: string | null; test?: boolean }) => {
     router.replace(`${RULES_HREF}${withRulesParams(query, next)}`, { scroll: false })
   }, [router, query])
-  const edit = useCallback((id: string) => go({ rule: id }), [go])
+  // The legacy editor cannot be read-only: without Adjust inventory it is held, like New rule.
+  const edit = useCallback((id: string) => { if (!writeHeld) go({ rule: id }) }, [go, writeHeld])
 
-  // ── Writes ──
-  const write = useCallback(async (work: () => Promise<Notice>) => {
+  // ── Writes: each one ends with a read; an order on screen that the read cannot confirm goes back to the last read ──
+  const write = useCallback(async (work: () => Promise<Notice>, after?: () => void) => {
     setBusy(true)
-    try { setNotice(await work()) } finally { setBusy(false); void load() }
+    try { setNotice(await work()) } finally {
+      const ok = await load()
+      setPending(null)
+      if (!ok) setUnsure(true)
+      setBusy(false)
+      after?.()
+    }
   }, [load])
   const toggle = useCallback((row: RuleRow) => void write(async () => {
     const on = !row.rule.isActive
     const a = await patchRule(row.rule.id, { isActive: on })
-    return a.ok ? toggledNotice(row.rule.name, on) : failedNotice(`“${row.rule.name}” could not be switched`, errorWords(a.status, a.body))
+    return a.ok ? toggledNotice(row.rule.name, on) : failedNotice(`“${row.rule.name}” could not be switched`, errorWords(a.status, a.body, 'write'))
   }), [write])
   const gridApi = useRef<GridApi<RuleRow> | null>(null)
   const move = useCallback((id: string, dir: -1 | 1) => {
-    const next = rules ? moved(rules, id, dir) : null
-    const rule = rules?.find((r) => r.id === id)
-    if (!next || !rule) return
-    setRead((r) => ({ ...r, rules: next }))
+    const name = rules?.find((r) => r.id === id)?.name
+    if (!name) return
     void write(async () => {
-      const { failed, error } = await saveOrder(next)
-      return failed ? failedNotice('The new order was not saved', error) : movedNotice(rule.name, dir)
+      const fresh = await readFresh()
+      if (!fresh.ok) return failedNotice('The new order was not saved', fresh.error)
+      const next = moved(fresh.rules, id, dir)
+      if (!next) return notMovedNotice(name)
+      setPending(next)
+      const { saved, total, error } = await saveOrder(next)
+      return error ? orderFailedNotice(saved, total, error) : movedNotice(name, dir)
     })
   }, [rules, write])
   const duplicate = useCallback((id: string) => {
-    const body = rules ? copyBody(rules, id) : null
-    const rule = rules?.find((r) => r.id === id)
-    if (!body || !rules || !rule) return
+    const name = rules?.find((r) => r.id === id)?.name
+    if (!name) return
     void write(async () => {
+      const fresh = await readFresh()
+      if (!fresh.ok) return failedNotice(`“${name}” could not be copied`, fresh.error)
+      const body = copyBody(fresh.rules, id)
+      if (!body) return failedNotice(`“${name}” could not be copied`, RULE_GONE_WORDS)
       const a = await createRule(body)
-      if (!a.ok || !a.body) return failedNotice(`“${rule.name}” could not be copied`, errorWords(a.status, a.body))
+      if (!a.ok || !a.body) return failedNotice(`“${name}” could not be copied`, errorWords(a.status, a.body, 'write'))
       setShowPaused(true)
-      const { failed, error } = await saveOrder(withCopy(rules, id, a.body))
-      return failed ? failedNotice('The copy was made, but the new order was not saved', error) : copiedNotice(rule.name)
+      const { saved, total, error } = await saveOrder(withCopy(fresh.rules, id, a.body))
+      return error ? copyPlaceFailedNotice(name, saved, total, error) : copiedNotice(name)
     })
   }, [rules, write])
   const delRule = rules?.find((r) => r.id === delId) ?? null
+  // After a delete the focus goes to the next row's name, else the previous one's, else New rule.
+  const focusAfter = useRef<string | null>(null)
   const confirmDelete = useCallback(() => {
     if (!delRule) return
+    const at = rows.findIndex((r) => r.rule.id === delRule.id)
+    focusAfter.current = rows[at + 1]?.rule.id ?? rows[at - 1]?.rule.id ?? null
     setDelId(null)
     void write(async () => {
       const a = await deleteRule(delRule.id)
-      return a.ok ? deletedNotice(delRule.name) : failedNotice(`“${delRule.name}” could not be deleted`, errorWords(a.status, a.body))
-    })
-  }, [delRule, write])
+      return a.ok ? deletedNotice(delRule.name) : failedNotice(`“${delRule.name}” could not be deleted`, errorWords(a.status, a.body, 'write'))
+    }, () => window.setTimeout(() => {
+      const id = focusAfter.current
+      const host = hostRef.current
+      const index = id ? gridApi.current?.getRowNode(id)?.rowIndex : null
+      if (id && index != null) gridApi.current?.ensureIndexVisible(index)
+      const target = id ? host?.querySelector<HTMLElement>(`[row-id="${CSS.escape(id)}"] [col-id="rule"] button`) : null
+      ;(target ?? document.querySelector<HTMLElement>('[data-rules-new]'))?.focus()
+    }, 50))
+  }, [delRule, rows, write])
 
   // ── Grid context (the cells read it through a ref: the columns stay stable) ──
   const ctxRef = useRef<RulesGridContext>(null as unknown as RulesGridContext)
-  ctxRef.current = { edit, toggle, move, duplicate, test: () => go({ test: true }), askDelete: setDelId, held }
+  ctxRef.current = { edit, toggle, move, duplicate, test: () => go({ test: true }), askDelete: setDelId, held, editHeld: writeHeld }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   const onGridReady = useCallback((e: GridReadyEvent<RuleRow>) => { gridApi.current = e.api }, [])
   // A switch or a menu inside the row re-renders with the new `held`.
-  useEffect(() => { gridApi.current?.refreshCells({ columns: ['on', 'action'], force: true }) }, [held])
+  useEffect(() => { gridApi.current?.refreshCells({ columns: ['rule', 'on', 'action'], force: true }) }, [held])
 
   // ── Keys (ONE info glyph left of the pager lists them) ──
   const hostRef = useRef<HTMLDivElement>(null)
@@ -167,7 +207,7 @@ export default function RulesScreen() {
     { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
     { key: 'j', label: 'Next row', run: () => step(1), repeat: true },
     { key: 'k', label: 'Previous row', run: () => step(-1), repeat: true },
-    { key: 'Enter', label: 'Edit', run: () => { const f = focused(); if (f) edit(f.row.rule.id) } },
+    { key: 'Enter', label: 'Edit', run: () => { const f = focused(); if (f) edit(f.row.rule.id) }, disabled: writeHeld ?? false },
     { key: 'Space', label: 'Switch on or off', run: () => { const f = focused(); if (f && !held) toggle(f.row) }, disabled: held ?? false },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !narrow })
@@ -242,13 +282,18 @@ export default function RulesScreen() {
       actions={(
         <>
           <Button size="sm" onClick={() => go({ test: true })} heldReason={held}><FlaskConical size={13} aria-hidden /> Test rules</Button>
-          <Button size="sm" variant="primary" onClick={newRule} heldReason={held}><Plus size={13} aria-hidden /> New rule</Button>
+          <Button size="sm" variant="primary" onClick={newRule} heldReason={held} data-rules-new=""><Plus size={13} aria-hidden /> New rule</Button>
         </>
       )}
     >
       <div ref={hostRef} className={s.page}>
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
-        {rules && read.error && (
+        {unsure && (
+          <Banner tone="danger" title={ORDER_UNSURE.title} action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+            {ORDER_UNSURE.description}
+          </Banner>
+        )}
+        {rules && read.error && !unsure && (
           <Banner tone="danger" title="The shipping rules could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
             {read.error} The rules below are from the last read.
           </Banner>
@@ -303,14 +348,14 @@ export default function RulesScreen() {
         <p className={s.p}>{del?.body}</p>
       </Modal>
 
-      {params.rule && (params.rule === 'new' || legacyRule) && (
+      {params.rule && !writeHeld && (params.rule === 'new' || legacyRule) && (
         <RuleEditModal
           rule={legacyRule ? { ...legacyRule, conditions: legacyRule.conditions ?? {}, actions: legacyRule.actions ?? {} } : null}
           onClose={() => go({ rule: null })}
           onSaved={() => { go({ rule: null }); void load() }}
         />
       )}
-      {params.test && <SimulatorModal onClose={() => go({ test: false })} />}
+      {params.test && !writeHeld && <SimulatorModal onClose={() => go({ test: false })} />}
     </OutboundFrame>
   )
 }

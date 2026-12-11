@@ -41,9 +41,10 @@ async function seedRules() {
     await c.query('BEGIN')
     await c.query(`DELETE FROM "ShippingRule" WHERE "workspaceId" = $1`, [WORKSPACE])
     for (const [i, r] of RULES.entries()) {
-      await c.query(`INSERT INTO "ShippingRule" ("workspaceId", id, name, description, priority, "isActive", conditions, actions, "triggerCount", "lastFiredAt", "updatedAt")
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())`,
-      [WORKSPACE, `ov2_rule_${r.id}`, r.name, r.description, (i + 1) * 10, r.on, JSON.stringify(r.c), JSON.stringify(r.a), r.fired, r.last])
+      // createdAt one second apart: two rules with one priority (a reorder saved in part) keep one order in every read.
+      await c.query(`INSERT INTO "ShippingRule" ("workspaceId", id, name, description, priority, "isActive", conditions, actions, "triggerCount", "lastFiredAt", "createdAt", "updatedAt")
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + make_interval(secs => $11), now())`,
+      [WORKSPACE, `ov2_rule_${r.id}`, r.name, r.description, (i + 1) * 10, r.on, JSON.stringify(r.c), JSON.stringify(r.a), r.fired, r.last, i - 10])
     }
     await c.query('COMMIT')
   })
@@ -146,8 +147,28 @@ test.describe('Shipping rules @outbound', () => {
     await menu(page, 'Outside the EU', 'Delete…')
     await page.getByRole('dialog').getByRole('button', { name: 'Delete rule' }).click()
     await expect(page.getByText('“Outside the EU” deleted')).toBeVisible()
+    // The focus lands on the next rule's name (the deleted row's menu is gone).
+    await expect(row(page, 'Small parcels IT').getByRole('button', { name: 'Small parcels IT', exact: true })).toBeFocused()
     await expect(row(page, 'Outside the EU')).toHaveCount(0)
     expect((await stored()).map((r) => r.name)).not.toContain('Outside the EU')
+  })
+
+  test('a reorder refused part way says how much was saved and shows the order Nexus has', async ({ page, fences }) => {
+    fences.allowConsoleError(/status of 500/)
+    await open(page)
+    let patches = 0
+    await page.route('**/api/fulfillment/shipping-rules/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue()
+      patches += 1
+      if (patches === 2) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Invalid `prisma.shippingRule.update()` invocation: boom' }) })
+      return route.continue()
+    })
+    await menu(page, 'Small parcels IT', 'Move up')
+    await expect(page.getByText('Part of the new order was saved (1 of 2)')).toBeVisible()
+    await expect(page.getByText('The server answered 500. The list shows the order Nexus has now.')).toBeVisible()
+    await expect(page.getByText(/prisma|invocation/i)).toHaveCount(0)
+    const server = (await stored()).filter((r) => r.isActive).map((r) => r.name)
+    await expect.poll(() => rowNames(page)).toEqual(server)
   })
 
   test('Edit, New rule and Test open from the address (the legacy editor and test until ov2/rules-editor-test)', async ({ page }) => {

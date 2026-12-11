@@ -2608,6 +2608,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // rules decide carrier + service + insurance + signature + packaging
   // when a shipment is created. The applier (services/shipping-rules/
   // applier.ts) is invoked from bulk-create-shipments below.
+  // A PATCH or DELETE of a rule someone else deleted: 404 in words, never Prisma's text.
+  const RULE_GONE = 'This rule no longer exists.'
   fastify.get('/fulfillment/shipping-rules', async (_request, reply) => {
     try {
       const rules = await prisma.shippingRule.findMany({
@@ -2672,6 +2674,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       })
       return updated
     } catch (error: any) {
+      if (error?.code === 'P2025') return reply.code(404).send({ error: RULE_GONE })
       fastify.log.error({ err: error }, '[shipping-rules] update failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -2798,6 +2801,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       await prisma.shippingRule.delete({ where: { id } })
       return { ok: true }
     } catch (error: any) {
+      if (error?.code === 'P2025') return reply.code(404).send({ error: RULE_GONE })
       fastify.log.error({ err: error }, '[shipping-rules] delete failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }

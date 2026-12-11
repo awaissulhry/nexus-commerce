@@ -3,8 +3,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  actChips, condChips, copyBody, countWords, deleteQuestion, errorWords, matchedWords, moved, movedNotice, parseRulesParams,
-  priorityPatches, ruleRows, toggledNotice, withCopy, withRulesParams, type ShippingRule,
+  RULE_GONE_WORDS, actChips, condChips, copyBody, copyPlaceFailedNotice, countWords, deleteQuestion, errorWords, failedNotice,
+  matchedWords, moved, movedNotice, notMovedNotice, orderFailedNotice, parseRulesParams, priorityPatches, ruleRows, toggledNotice,
+  withCopy, withRulesParams, type ShippingRule,
 } from './rulesModel'
 
 const HELMETS = ['XAVIA-HLM-WHT-S', 'XAVIA-HLM-WHT-M', 'XAVIA-HLM-WHT-L', 'XAVIA-HLM-BLK-M']
@@ -123,11 +124,31 @@ describe('words', () => {
     })
     expect(deleteQuestion(RULES[6]!).subtitle).toBe('It never matched. This cannot be undone.')
   })
-  it('errors: 403 names the permission; else the API words, the status or no answer', () => {
-    expect(errorWords(403, null)).toBe('You need the View inventory permission to see the shipping rules.')
-    expect(errorWords(500, { error: 'boom' })).toBe('boom')
-    expect(errorWords(502, null)).toBe('Nexus answered 502.')
-    expect(errorWords(null, null)).toBe('No answer from Nexus.')
+  it('errors: a refused read names View inventory, a refused write Adjust inventory', () => {
+    expect(errorWords(403, null, 'read')).toBe('You need the View inventory permission to see the shipping rules.')
+    expect(errorWords(403, { error: 'Forbidden' }, 'write')).toBe('You need the Adjust inventory permission to change the shipping rules.')
+  })
+  it('errors: a write on a rule someone deleted (404) says so; the list is read again', () => {
+    expect(errorWords(404, { error: 'This rule no longer exists.' }, 'write')).toBe(RULE_GONE_WORDS)
+    expect(failedNotice('“A” could not be deleted', RULE_GONE_WORDS).description).toBe('This rule was deleted by someone else. The list is read again.')
+  })
+  it('errors: never raw server text with prisma or invocation in it; else the API words, the status or no answer', () => {
+    const prisma = 'Invalid `prisma.shippingRule.update()` invocation:\n\nAn operation failed because it depends on one or more records'
+    expect(errorWords(500, { error: prisma }, 'write')).toBe('The server answered 500.')
+    expect(errorWords(500, { error: 'Bad PRISMA thing' }, 'read')).toBe('The server answered 500.')
+    expect(errorWords(400, { error: 'name is required' }, 'write')).toBe('name is required')
+    expect(errorWords(502, null, 'read')).toBe('The server answered 502.')
+    expect(errorWords(null, null, 'write')).toBe('No answer from Nexus.')
+  })
+  it('a reorder that stopped part way says how many moved, and that the list is the server order', () => {
+    expect(orderFailedNotice(2, 5, 'The server answered 500.')).toEqual({
+      tone: 'danger', title: 'Part of the new order was saved (2 of 5)',
+      description: 'The server answered 500. The list shows the order Nexus has now.',
+    })
+    expect(orderFailedNotice(0, 2, 'No answer from Nexus.').title).toBe('The new order was not saved')
+    expect(copyPlaceFailedNotice('Outside the EU', 1, 3, 'x').title).toBe('Copied as “Outside the EU (copy)”, but only part of its place was saved (1 of 3)')
+    expect(copyPlaceFailedNotice('Outside the EU', 0, 3, 'x').title).toBe('Copied as “Outside the EU (copy)”, but its place was not saved')
+    expect(notMovedNotice('A').title).toBe('“A” was not moved')
   })
 })
 

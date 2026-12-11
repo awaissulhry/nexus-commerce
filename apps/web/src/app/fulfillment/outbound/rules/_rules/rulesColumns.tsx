@@ -23,6 +23,8 @@ export interface RulesGridContext {
   askDelete: (id: string) => void
   /** Why the writes are held (no permission, a write running); null when they may be pressed. */
   held: string | null
+  /** Why Edit is held (no Adjust inventory: the editor cannot be read-only); null when it opens. */
+  editHeld: string | null
 }
 type Cell = ICellRendererParams<RuleRow, unknown, { ref: RefObject<RulesGridContext> }>
 
@@ -40,13 +42,13 @@ const OrderCell = memo(function OrderCell({ data }: Cell) {
   )
 })
 
-const RuleCell = memo(function RuleCell({ data, context }: Cell) {
+export const RuleCell = memo(function RuleCell({ data, context }: Cell) {
   if (!data) return null
   return (
     <div className="nds-cell-identity">
       <div className="nds-cell-identity-meta">
         <div className="nds-cell-title-row">
-          <Button variant="link" size="sm" inline onClick={() => context?.ref.current?.edit(data.rule.id)}>{data.rule.name}</Button>
+          <Button variant="link" size="sm" inline heldReason={context?.ref.current?.editHeld} onClick={() => context?.ref.current?.edit(data.rule.id)}>{data.rule.name}</Button>
         </div>
         {data.rule.description && <div className="nds-cell-sub" title={data.rule.description}><span>{data.rule.description}</span></div>}
       </div>
@@ -107,12 +109,12 @@ export function rowMenuItems(row: RuleRow, ctx: RulesGridContext | null): MenuIt
   ]
 }
 
-const ActionCell = memo(function ActionCell({ data, context }: Cell) {
+export const ActionCell = memo(function ActionCell({ data, context }: Cell) {
   if (!data) return null
   const ctx = context?.ref.current ?? null
   return (
     <span className={s.actions}>
-      <Button size="sm" onClick={() => ctx?.edit(data.rule.id)}><Pencil size={13} aria-hidden /> Edit</Button>
+      <Button size="sm" heldReason={ctx?.editHeld} onClick={() => ctx?.edit(data.rule.id)}><Pencil size={13} aria-hidden /> Edit</Button>
       <Menu
         label={<MoreHorizontal size={14} aria-hidden />}
         align="right"

@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { keyHintWords } from '@/design-system/grid/toolbars'
 
-const { Chips, OnCell, rowMenuItems } = await import('./rulesColumns')
+const { Chips, OnCell, RuleCell, ActionCell, rowMenuItems } = await import('./rulesColumns')
 const { RULES_KEY_HINTS, RULES_WRITE_HELD, ruleRows } = await import('./rulesModel')
 
 const RULES = [
@@ -15,7 +15,7 @@ const RULES = [
   { id: 'r7', name: 'Heavy parcels (over 2 kg)', description: null, priority: 20, isActive: false, conditions: { weightGramsMin: 2000 }, actions: { requireSignature: true }, triggerCount: 0, lastFiredAt: null },
 ]
 const rows = ruleRows(RULES, { showPaused: true, q: '', now: new Date('2026-12-09T15:00:00') })
-const ctx = (held: string | null) => ({ edit: () => {}, toggle: () => {}, move: () => {}, duplicate: () => {}, test: () => {}, askDelete: () => {}, held })
+const ctx = (held: string | null) => ({ edit: () => {}, toggle: () => {}, move: () => {}, duplicate: () => {}, test: () => {}, askDelete: () => {}, held, editHeld: held })
 const cell = (row: (typeof rows)[number], held: string | null) => ({ data: row, context: { ref: { current: ctx(held) } } }) as never
 
 describe('cells', () => {
@@ -34,6 +34,18 @@ describe('cells', () => {
     expect(held).toContain('aria-disabled="true"')
     expect(held).toContain(`aria-description="${RULES_WRITE_HELD}"`)
     expect(held).not.toMatch(/\sdisabled=""/)
+  })
+})
+
+describe('Edit without Adjust inventory', () => {
+  it('the name and Edit are held with the reason (the legacy editor cannot be read-only)', () => {
+    const name = renderToStaticMarkup(createElement(RuleCell, cell(rows[0]!, RULES_WRITE_HELD)))
+    const action = renderToStaticMarkup(createElement(ActionCell, cell(rows[0]!, RULES_WRITE_HELD)))
+    for (const out of [name, action]) {
+      expect(out).toContain('aria-disabled="true"')
+      expect(out).toContain(`aria-description="${RULES_WRITE_HELD}"`)
+    }
+    expect(renderToStaticMarkup(createElement(RuleCell, cell(rows[0]!, null)))).not.toContain('aria-disabled')
   })
 })
 
