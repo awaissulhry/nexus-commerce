@@ -4,19 +4,19 @@
  * Outbound › FBA automation (`/fulfillment/outbound/fba/automation`, plan U12 PR 1; boards F01FbaAutoHome,
  * F01FbaAutoHomePhone, F08FbaStates). Today half only (plan D4): what Nexus knows now, live; every rule control held.
  *
- *   header   Run now (dry run) · Emergency stop · New rule — held "Coming later"         (phone: none; Dry run · Stop all
+ *   header   Run now (dry run) · Emergency stop — held "Coming later"; New rule opens the held editor (phone: Dry run · Stop all
  *            under the drafts, held)
  *   above    the Today banner · the states (plans held, Restock report old, SKUs skipped, a read that failed) ·
  *            the Status card (Automation OFF, Level shown locked, FBA settings held) · the tiles Critical · High ·
  *            Reorder point (filter SKUs to send) · Drafts waiting (opens its tab) · Last run
- *   tabs     Rules (none yet: New rule held) · Drafts waiting (the drafts in FBA shipments; Review opens the draft there)
+ *   tabs     Rules (none yet: New rule opens the editor) · Drafts waiting (the drafts in FBA shipments; Review opens the draft there)
  *            · SKUs to send (every SKU at or under the reorder point; Explain opens the calculator, U12 PR 2)
  *
  * The address is the state (`?tab=&band=&market=`). Reads, all GET: /api/fulfillment/replenishment/fba (R-14, the
  * server's shared maths), /api/fulfillment/replenishment/fba-restock/status, /api/fba/inbound/plans (drafts, and the
  * plans under way for Held). A plan event re-reads the plans. Nothing on this page writes.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import { Barcode, Calculator, ExternalLink, Inbox, Warehouse } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 
@@ -30,7 +30,6 @@ import {
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Select, Tag } from '@/design-system/primitives'
-import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import Link from '@/lib/workspaces/Link'
@@ -38,6 +37,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 
 import { FBA_ROUTES, isFbaPlanEvent, readPlanListAnswer } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { OutboundFrame } from '../../_shell/OutboundShell'
+import { useGet } from './useGet'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { AutoActions, AutoTiles, PhoneActions, RulesEmpty, StateBanners, StatusCard, TodayBanner } from './FbaAutoParts'
 import {
@@ -52,48 +52,6 @@ import s from './fbaAuto.module.css'
 
 const PAGE_PATH = outboundHref('fbaAutomation')
 const LIVE_DEBOUNCE_MS = 400
-
-/* ── one GET, kept with its last good answer ──────────────────────────────────────────────────── */
-
-/** `status`: the HTTP status of the last answer (null: none). `data` is always the answer for THIS address: another
- *  address (another market) starts empty, so a number of one market never shows under another. */
-interface Read<T> { url: string; data: T | null; error: string | null; status: number | null; loading: boolean }
-
-function useGet<T>(url: string, parse: (status: number, body: unknown) => T): Read<T> & { reload: () => void } {
-  const [state, setState] = useState<Read<T>>({ url, data: null, error: null, status: null, loading: true })
-  const abort = useRef<AbortController | null>(null)
-  const parseRef = useRef(parse)
-  parseRef.current = parse
-  const load = useCallback(async () => {
-    abort.current?.abort()
-    const controller = new AbortController()
-    abort.current = controller
-    setState((prev) => (prev.url === url ? { ...prev, loading: true } : { url, data: null, error: null, status: null, loading: true }))
-    try {
-      let res: Response
-      try { res = await fetch(`${getBackendUrl()}${url}`, { cache: 'no-store', signal: controller.signal }) } catch (e) {
-        if (controller.signal.aborted) return
-        throw new Error(e instanceof Error && e.message ? e.message : 'No answer from the server.')
-      }
-      const body = await res.json().catch(() => null)
-      if (controller.signal.aborted) return
-      try {
-        const data = parseRef.current(res.status, body)
-        setState({ url, data, error: null, status: res.status, loading: false })
-      } catch (e) {
-        setState((prev) => ({ url, data: prev.url === url ? prev.data : null, error: e instanceof Error ? e.message : String(e), status: res.status, loading: false }))
-      }
-    } catch (e) {
-      if (controller.signal.aborted) return
-      setState((prev) => ({ url, data: prev.url === url ? prev.data : null, error: e instanceof Error ? e.message : String(e), status: null, loading: false }))
-    }
-  }, [url])
-  useEffect(() => { void load() }, [load])
-  useEffect(() => () => abort.current?.abort(), [])
-  // While a new address is read, the old answer is not this address's.
-  const mine = state.url === url
-  return { ...state, data: mine ? state.data : null, error: mine ? state.error : null, status: mine ? state.status : null, loading: mine ? state.loading : true, reload: load }
-}
 
 /* ── cells ────────────────────────────────────────────────────────────────────────────────────── */
 

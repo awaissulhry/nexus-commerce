@@ -37,10 +37,11 @@ function heldReasons(out: string): string[] {
 }
 
 describe('the header and the phone', () => {
-  it('Run now (dry run) · Emergency stop · New rule, each held with the board\'s reason', () => {
+  it('Run now (dry run) · Emergency stop held with the board\'s reason; New rule opens the rule editor', () => {
     const out = html(createElement(AutoActions))
     for (const words of ['Run now (dry run)', 'Emergency stop', 'New rule']) expect(out).toContain(words)
-    expect(heldReasons(out)).toEqual([HELD.runNow, HELD.stop, HELD.newRule])
+    expect(heldReasons(out)).toEqual([HELD.runNow, HELD.stop])
+    expect(out).toContain('href="/fulfillment/outbound/fba/automation/rules/new"')
   })
 
   it('phone: Dry run · Stop all, held', () => {
@@ -58,10 +59,11 @@ describe('above the tabs', () => {
     expect(out).toContain('Today a person starts every send')
   })
 
-  it('Status: Automation OFF with the Level shown locked, FBA settings held', () => {
+  it('Status: Automation OFF with the Level shown locked, FBA settings a link to its page', () => {
     const out = html(createElement(StatusCard, { items: statusItems({ answer: null, restock: null, heldPlans: { count: 0, partial: false } }) }))
     for (const words of ['Status', 'Automation', 'OFF', 'Level: OFF', 'FBA settings', 'Sending to Amazon', 'No plan held', 'Restock report']) expect(out).toContain(words)
-    expect(heldReasons(out).sort()).toEqual([HELD.level, HELD.settings].sort())
+    expect(heldReasons(out)).toEqual([HELD.level])
+    expect(out).toContain('href="/fulfillment/outbound/fba/automation/settings"')
   })
 
   it('tiles: Critical · High · Reorder point press (pressed state); a count not read yet is "—"; Last run on desktop only', () => {
@@ -70,6 +72,7 @@ describe('above the tabs', () => {
       band: 'high', onBand: () => {}, onDrafts: () => {},
     }))
     for (const words of ['Critical', 'High', 'Reorder point', 'Drafts waiting', '44 units, not sent', 'Last run', 'cover ≤ 4.5 d']) expect(desk).toContain(words)
+    expect(desk).toContain('href="/fulfillment/outbound/fba/automation/runs"')
     expect(desk.match(/aria-pressed="true"/g)).toHaveLength(1)
     const phone = html(createElement(AutoTiles, { counts: null, settings: null, drafts: null, draftUnitsHint: 'not sent to Amazon', band: null, phone: true }))
     expect(phone).not.toContain('Last run')
@@ -92,11 +95,12 @@ describe('above the tabs', () => {
 })
 
 describe('the Rules tab', () => {
-  it('no rule yet: the board\'s words, New rule held', () => {
+  it('no rule yet: the board\'s words, New rule a link to the editor', () => {
     const out = html(createElement(RulesEmpty))
     expect(out).toContain('No FBA rules')
     expect(out).toContain('New rules start OFF')
-    expect(heldReasons(out)).toEqual([HELD.newRule])
+    expect(heldReasons(out)).toEqual([])
+    expect(out).toContain('href="/fulfillment/outbound/fba/automation/rules/new"')
   })
 })
 
@@ -105,7 +109,7 @@ describe('nothing on this page writes', () => {
   const sources = readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !f.includes('.vitest.'))
 
   it('its files make GET requests only: no method, no keyed command, no FBA quantity', () => {
-    expect(sources.sort()).toEqual(['FbaAutoClient.tsx', 'FbaAutoParts.tsx', 'fbaAutoModel.ts', 'page.tsx'])
+    expect(sources.sort()).toEqual(['FbaAutoClient.tsx', 'FbaAutoParts.tsx', 'fbaAutoModel.ts', 'page.tsx', 'useGet.ts'])
     for (const file of sources) {
       const text = readFileSync(path.join(dir, file), 'utf8')
       expect(text, file).not.toMatch(/method:\s*['"`]/)

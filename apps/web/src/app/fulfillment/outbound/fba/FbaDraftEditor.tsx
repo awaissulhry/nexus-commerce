@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 
-import { FBA_SEND_COPY, type FbaPlanView, type FbaSendDraft, type FbaSendProblem, type FbaSendSku } from '@nexus/shared/fba-send'
+import { FBA_SEND_COPY, type FbaPlanView, type FbaSendDraft, type FbaSendProblem, type FbaSendSku, type FbaSendSummary } from '@nexus/shared/fba-send'
 
 import { Banner, EmptyState, ResourcePickerDialog } from '@/design-system/components'
 import type { MediaChoice } from '@/design-system/lib/media-choice'
@@ -42,6 +42,8 @@ export interface FbaDraftEditorOptions {
   onDeleted: () => void
   /** The draft changed (saved, a SKU added or removed): the list reads again. */
   onSaved: () => void
+  /** Send to Amazon got no clear answer (it may have run): the host reads the plan again. Optional. */
+  onUnknown?: (notice: Notice) => void
 }
 
 export interface FbaDraftEditorParts {
@@ -57,11 +59,13 @@ export interface FbaDraftEditorParts {
   busy: string | null
   /** "Saving…" / "Saved" / "". */
   saveWord: string
+  /** The shared `sendSummary` of what is typed now (units, boxes, weight, the box plan); null while reading. */
+  summary: FbaSendSummary | null
 }
 
 type Save = { state: 'idle' | 'saving' | 'saved' } | { state: 'error'; message: string; code: string | null }
 
-export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraftEditorOptions): FbaDraftEditorParts {
+export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved, onUnknown }: FbaDraftEditorOptions): FbaDraftEditorParts {
   const planId = plan?.id ?? null
 
   const [draft, setDraft] = useState<FbaSendDraft | null>(null)
@@ -240,6 +244,7 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
     const unknown = () => {
       const n = NOTICES.unknown('Send to Amazon')
       setFailure({ tone: 'warning', title: n.title, message: n.description, problems: [] })
+      onUnknown?.(n)
     }
     try {
       if (!(await flush())) return false
@@ -267,7 +272,7 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
     } finally {
       setSending(false)
     }
-  }, [planId, draft, form, primary.held, flush, onSent])
+  }, [planId, draft, form, primary.held, flush, onSent, onUnknown])
 
   /** DELETE the draft: null when it is gone; else what to say (refused, or the outcome unknown). */
   const deleteNow = useCallback(async (): Promise<Notice | null> => {
@@ -297,7 +302,7 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
     label: primary.label, held: primary.held, units: summary?.units ?? 0, skus: summary?.skus ?? 0,
     from: draft?.from?.code ?? null, market: draft?.market ?? null,
   }
-  if (!plan) return { body: null, send, sendNow, deleteNow, busy: busyWord, saveWord }
+  if (!plan) return { body: null, send, sendNow, deleteNow, busy: busyWord, saveWord, summary }
 
   const busy = sending || deleting
 
@@ -344,5 +349,5 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
     </div>
   )
 
-  return { body, send, sendNow, deleteNow, busy: busyWord, saveWord }
+  return { body, send, sendNow, deleteNow, busy: busyWord, saveWord, summary }
 }

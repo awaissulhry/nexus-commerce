@@ -49,7 +49,8 @@ test.describe('FBA automation @outbound', () => {
     await expect(page.getByText('Coming later: rules that make FBA drafts')).toBeVisible()
     await expect(page.getByText(/Today a person starts every send/)).toBeVisible()
 
-    for (const name of ['Run now (dry run)', 'Emergency stop', 'New rule']) {
+    await expect(page.getByRole('link', { name: 'New rule' }).first()).toHaveAttribute('href', /\/fba\/automation\/rules\/new$/)
+    for (const name of ['Run now (dry run)', 'Emergency stop']) {
       const held = await expectHeld(page, name)
       await held.click({ force: true }) // a real click on a held control: nothing opens, nothing is sent
     }
@@ -57,7 +58,7 @@ test.describe('FBA automation @outbound', () => {
 
     await expect(page.getByText('Status', { exact: true })).toBeVisible()
     await expectHeld(page, 'Level: OFF', /AUTO stays locked/)
-    await expectHeld(page, 'FBA settings')
+    await expect(page.getByRole('link', { name: 'FBA settings' })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/automation\/settings$/)
     for (const words of ['Automation', 'FBA settings', 'From → FBA pool', 'Sending to Amazon', 'Restock report', 'FBA numbers read']) {
       await expect(page.getByText(words, { exact: true }).first()).toBeVisible()
     }
@@ -125,7 +126,7 @@ test.describe('FBA automation @outbound', () => {
     await open(page, '?tab=drafts')
     await expect(tab(page, /^Drafts waiting/)).toHaveAttribute('aria-selected', 'true')
     const review = page.getByRole('link', { name: 'Review', exact: true }).first()
-    if (await review.count()) await expect(review).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\?view=drafts&plan=/)
+    if (await review.count()) await expect(review).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/automation\/drafts\/[^/?]+$/)
     else await expect(page.getByText('No drafts waiting')).toBeVisible()
   })
 
@@ -272,5 +273,354 @@ test.describe('FBA automation @outbound', () => {
   test('no permission: the page is refused (the route guard, as on every Outbound page)', async ({ noPermission }) => {
     await noPermission.goto(PAGE)
     await expect(noPermission.getByText("You don't have permission to view this page.")).toBeVisible()
+  })
+})
+
+/**
+ * The pages under FBA automation (ov2/fba-auto-drafts-settings, plan U12 PR 3; boards F02FbaRuleEditor,
+ * F05FbaDraftReview, F05FbaDraftReviewPhone, F06FbaRunLog, F07FbaSettings). Today half: New rule, Run log and FBA settings
+ * write nothing; the draft review writes only through FBA shipments' own draft routes (save, delete, the keyed send).
+ */
+test.describe('FBA automation pages @outbound', () => {
+  const SUB = (path: string) => outbound(`/fba/automation${path}`)
+  /** A write to the draft routes FBA shipments already uses: the only writes the draft review may make. */
+  const draftWrite = (w: string) => /^(PATCH|DELETE) \/api\/fba\/inbound\/plans\/[^/]+$|^POST \/api\/fba\/inbound\/plans\/[^/]+\/send$/.test(w)
+
+  /**
+   * A draft to review: the seed's first (from the Drafts tab, the old saved address `?tab=drafts`), else one made here
+   * with FBA shipments' New draft — `made` then names it, and the test deletes it at the end whatever happens. null: the
+   * stack has no draft and no Amazon market with an account (New draft is held there).
+   */
+  async function aDraft(page: Page, make = true): Promise<{ id: string; made: { origin: string; id: string } | null } | null> {
+    await open(page, '?tab=drafts')
+    const review = page.getByRole('link', { name: 'Review', exact: true }).first()
+    if (await review.count()) {
+      await review.click()
+      await expect(page).toHaveURL(/\/fba\/automation\/drafts\/[^/?]+$/)
+      return { id: decodeURIComponent(new URL(page.url()).pathname.split('/').pop() ?? ''), made: null }
+    }
+    if (!make) return null
+    const listRead = page.waitForResponse((r) => /\/api\/fba\/inbound\/plans/.test(r.url()))
+    await page.goto(outbound('/fba'))
+    const listUrl = (await listRead).url()
+    const origin = listUrl.slice(0, listUrl.indexOf('/api/'))
+    await page.getByRole('button', { name: 'New draft' }).click()
+    const modal = page.getByRole('dialog', { name: 'New draft' })
+    await modal.getByRole('searchbox', { name: 'Search a SKU or a name' }).fill('GALE-JKT')
+    await modal.getByRole('checkbox').first().click()
+    const add = modal.getByRole('button', { name: /^Add/ })
+    await expect.poll(async () => ((await add.getAttribute('aria-disabled')) !== 'true' ? 'free'
+      : /No Amazon account sells/.test((await add.getAttribute('aria-description')) ?? '') ? 'held' : 'waiting')).not.toBe('waiting')
+    if ((await add.getAttribute('aria-disabled')) === 'true') return null
+    await add.click()
+    await expect.poll(() => param(page, 'plan')).not.toBeNull()
+    const id = param(page, 'plan')!
+    await page.goto(SUB(`/drafts/${encodeURIComponent(id)}`))
+    return { id, made: { origin, id } }
+  }
+  const deleteMade = async (page: Page, made: { origin: string; id: string } | null) => {
+    if (made) await page.evaluate(async (url) => { await fetch(url, { method: 'DELETE' }).catch(() => null) }, `${made.origin}/api/fba/inbound/plans/${encodeURIComponent(made.id)}`)
+  }
+
+  test('New rule: the five steps for reference, every control held; nothing writes', async ({ page }) => {
+    const seen = writes(page)
+    await page.goto(SUB('/rules/new'))
+    await expect(page.getByRole('heading', { name: 'New rule' }).first()).toBeVisible()
+    await expect(page.getByText('Today: no FBA rules exist yet')).toBeVisible()
+    for (const name of ['Choose products', 'Set the days', 'Choose warehouses', 'Choose packing', 'Level: OFF', 'Save']) {
+      const held = await expectHeld(page, name)
+      await held.click({ force: true })
+    }
+    await expectHeld(page, /Test on today/)
+    await expectHeld(page, 'Run the test')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.getByRole('link', { name: 'Cancel' }).click()
+    await expect(page).toHaveURL(/\/fba\/automation$/)
+    expect(seen).toEqual([])
+  })
+
+  test('Run log: the Today state, Export CSV held, links to FBA shipments and FBA stock; nothing writes', async ({ page }) => {
+    const seen = writes(page)
+    await page.goto(SUB('/runs'))
+    await expect(page.getByRole('heading', { name: 'Run log' }).first()).toBeVisible()
+    await expect(page.getByText('Today: there are no FBA runs')).toBeVisible()
+    await expect(page.getByText('No runs yet')).toBeVisible()
+    await expectHeld(page, 'Export CSV')
+    await expect(page.getByRole('link', { name: 'FBA stock' })).toHaveAttribute('href', /\/fulfillment\/stock\/fba-pan-eu$/)
+    await page.getByRole('link', { name: 'Rules' }).click()
+    await expect(page).toHaveURL(/\/fba\/automation$/)
+    expect(seen).toEqual([])
+  })
+
+  test('FBA settings: live values read-only, every write held; reached from the Status card; nothing writes', async ({ page }) => {
+    const seen = writes(page)
+    await open(page)
+    await page.getByRole('link', { name: 'FBA settings' }).click()
+    await expect(page).toHaveURL(/\/fba\/automation\/settings$/)
+    await expect(page.getByRole('heading', { name: 'FBA settings' }).first()).toBeVisible()
+    for (const words of ['Business level', 'Days and cover', 'Warehouses that may feed FBA', 'Runs and limits', 'Owner switches']) {
+      await expect(page.getByText(words).first()).toBeVisible()
+    }
+    await expect(page.getByText(/^Days to Amazon \d+(\.\d)? · reorder point = FBA cover/).or(page.getByText(/could not be read|cannot be shown|The From warehouse/)).first()).toBeVisible()
+    for (const name of ['Level: OFF', 'Choose warehouses', 'Set the runs', 'Reset', 'Save']) await expectHeld(page, name)
+    expect(seen).toEqual([])
+  })
+
+  test('Last run opens the run log', async ({ page }) => {
+    await open(page)
+    await page.locator('a.nds-metric').filter({ hasText: 'Last run' }).click()
+    await expect(page).toHaveURL(/\/fba\/automation\/runs$/)
+  })
+
+  test('Review draft: the board\'s parts, Compare packing held; type then click saves through the draft route only; Discard deletes', async ({ page, fences }) => {
+    fences.allowConsoleError(/404|Failed to load resource/) // the draft read again after it is discarded
+    const seen = writes(page)
+    const at = await aDraft(page)
+    test.skip(!at, 'no draft in the seed and no Amazon market with an account')
+    try {
+      await expect(page.getByRole('heading', { name: 'Review draft' }).first()).toBeVisible()
+      await expect(page.getByText('Today: drafts are made by a person')).toBeVisible()
+      await expect(page.getByText(/^Made by (a person|Claude, for a person to send) · /)).toBeVisible()
+      await expect(page.getByText(/@/)).toHaveCount(0) // never an e-mail as a name
+      for (const label of ['Units', 'Boxes', 'Weight']) await expect(page.locator('.nds-metric').filter({ hasText: label }).first()).toBeVisible()
+      await expectHeld(page, 'Compare packing')
+      await expectHeld(page, 'See the placement step')
+      await expect(page.getByText(/^Box plan · /)).toBeVisible()
+      await expect(page.getByText('After Send to Amazon').first()).toBeVisible()
+      await expect(page.getByRole('link', { name: 'FNSKU labels' }).first()).toHaveAttribute('href', /\/fba\/labels\?plan=/)
+
+      // Type then click: a quantity field (the seed's value comes back after), then Send asks and is kept.
+      const field = page.locator('main input[inputmode="numeric"], main input[type="number"]').first()
+      if (await field.count()) {
+        const was = await field.inputValue()
+        try {
+          await field.fill(was === '1' ? '0' : '1')
+          await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible()
+        } finally {
+          await field.fill(was)
+          await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible()
+        }
+      }
+      const send = page.getByRole('button', { name: 'Send to Amazon…' })
+      if ((await send.getAttribute('aria-disabled')) !== 'true') {
+        await send.click()
+        const ask = page.getByRole('dialog', { name: /^Send .+ to Amazon\?$/ })
+        await expect(ask).toContainText('waits as Held')
+        await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+        await expect(ask).toHaveCount(0)
+      } else {
+        await expect(send).toHaveAttribute('aria-description', /.+/)
+      }
+
+      await page.getByRole('button', { name: 'Discard', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: /^Discard / })
+      await expect(dialog).toContainText('No stock was held')
+      if (at!.made) {
+        // The draft this test made: Discard deletes it through the draft route.
+        await dialog.getByRole('button', { name: 'Discard draft' }).click()
+        await expect(page.getByText('This draft is not there any more')).toBeVisible()
+        expect(seen.some((w) => w.startsWith('DELETE '))).toBe(true)
+      } else {
+        await dialog.getByRole('button', { name: 'Keep draft' }).click()
+        await expect(dialog).toHaveCount(0)
+        expect(seen.filter((w) => w.startsWith('DELETE'))).toEqual([])
+      }
+      expect(seen.filter((w) => !draftWrite(w) && !w.startsWith('POST /api/fba/inbound/drafts'))).toEqual([])
+      expect(seen.some((w) => /\/send$/.test(w))).toBe(false) // never sent to Amazon from a test
+    } finally {
+      await deleteMade(page, at?.made ?? null)
+    }
+  })
+
+  test('Review draft: an old link to a draft that is gone says so, with a way back', async ({ page, fences }) => {
+    fences.allowConsoleError(/404|Failed to load resource/)
+    const seen = writes(page)
+    await page.goto(SUB('/drafts/no-such-plan'))
+    await expect(page.getByText('This draft is not there any more', { exact: true })).toBeVisible()
+    await expect(page.getByText('It was discarded. No stock was held for a draft.', { exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Back to FBA automation' }).first()).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test('dark: the pages follow the theme', async ({ page }) => {
+    await theme(page, 'dark')
+    await page.goto(SUB('/settings'))
+    await expectTheme(page, 'dark')
+    await expect(page.getByText('Owner switches')).toBeVisible()
+  })
+
+  test.describe('phone', () => {
+    test.use({ viewport: PHONE })
+    test('390: the review in one column, Discard and Send at thumb size; settings and run log reflow; no sideways scroll', async ({ page }) => {
+      const seen = writes(page)
+      for (const path of ['/settings', '/runs', '/rules/new']) {
+        await page.goto(SUB(path))
+        await expect(page.locator('h1').first()).toBeVisible()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+      }
+      const at = await aDraft(page, false) // the seed's draft only: on a phone this test makes none
+      try {
+        if (at) {
+          await expect(page.getByRole('button', { name: 'Discard', exact: true })).toBeVisible()
+          await expect(page.getByRole('link', { name: 'FNSKU labels' }).last()).toBeVisible()
+          await expect(page.getByRole('button', { name: 'Show the keyboard shortcuts' })).toHaveCount(0)
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+        }
+      } finally {
+        await deleteMade(page, at?.made ?? null)
+      }
+      expect(seen.filter((w) => !w.startsWith('PATCH '))).toEqual([])
+    })
+  })
+
+  test('no permission: every page under FBA automation is refused', async ({ noPermission }) => {
+    for (const path of ['/rules/new', '/drafts/any', '/runs', '/settings']) {
+      await noPermission.goto(SUB(path))
+      await expect(noPermission.getByText("You don't have permission to view this page.")).toBeVisible()
+    }
+  })
+})
+
+/**
+ * Review draft with the draft routes MOCKED (page.route): the plan read, the drafts list, the editor's warehouse read,
+ * the save as typed, the delete and the keyed send are all answered here — no write reaches the server, and nothing is
+ * ever sent to Amazon. The FBA numbers (GET) still come from the stack. Runs on every stack, so the review's click
+ * path is never skipped (the real-seed test above skips when the seed has no draft).
+ */
+test.describe('Review draft, mocked draft routes @outbound', () => {
+  const SUB = (path: string) => outbound(`/fba/automation${path}`)
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+
+  const planView = (id: string, name: string, status = 'DRAFT') => ({
+    id, name, status, step: null, source: 'matrix', amazonPlanId: null, market: 'DE', marketplaceId: 'A1PM8MOCKDE',
+    from: { locationId: 'mock-loc', code: 'IT-MAIN', name: 'Main warehouse' }, readyToShipOn: day(5), mixedBox: null,
+    skus: 1, units: 5, shippedUnits: 0,
+    lines: [{ productId: `${id}-p`, sku: `MOCK-${id}`, msku: null, quantity: 5, cases: [], looseUnits: 5, prepOwner: null, labelOwner: null, shippedQuantity: 0, held: false }],
+    steps: [], options: null, choice: null, shipments: [], problems: [], message: null, nextCheckAt: null,
+    createdAt: new Date(Date.now() - 3_600_000).toISOString(), createdBy: null, confirmedAt: null, confirmedBy: null, cancelledAt: null,
+    can: { edit: status === 'DRAFT', send: status === 'DRAFT', discard: status === 'DRAFT', choose: false, newOptions: false, retry: false, cancel: false },
+  })
+  const sendDraft = (id: string) => ({
+    from: { id: 'mock-loc', code: 'IT-MAIN', name: 'Main warehouse', town: null, country: 'IT', isDefault: true },
+    locations: [{ id: 'mock-loc', code: 'IT-MAIN', name: 'Main warehouse', town: null, country: 'IT', isDefault: true }],
+    market: 'DE', markets: [{ code: 'DE', marketplaceId: 'A1PM8MOCKDE', name: 'Germany', accountId: 'mock-account' }],
+    readyToShipOn: day(5), today: day(0), address: { missing: [], summary: 'Mock street 1, Milano' },
+    mixedBox: null, draftId: id,
+    skus: [{ productId: `${id}-p`, sku: `MOCK-${id}`, msku: `MOCK-${id}`, caseSizes: [], unitWeightKg: 1, unit: { lengthCm: 10, widthCm: 10, heightCm: 10 },
+      name: 'Mock jacket', onHand: 50, free: 50, freeSealed: [], freeLoose: 50, prepOwner: 'SELLER', labelOwner: 'SELLER', openPlanUnits: 0 }],
+    lines: [{ productId: `${id}-p`, cases: [], looseUnits: 5 }],
+  })
+
+  interface Mock { sendStatus: number; sent: { key: string | null; body: unknown }[]; patched: unknown[]; deleted: string[]; other: string[]; gone: Set<string> }
+  async function mockDrafts(page: Page, sendStatus: number): Promise<Mock> {
+    const m: Mock = { sendStatus, sent: [], patched: [], deleted: [], other: [], gone: new Set() }
+    const plans = [planView('mock-a', 'Mock draft A'), planView('mock-b', 'Mock draft B')]
+    await page.route(/\/api\/fba\/inbound\/(plans|send-draft|drafts)(\/|\?|$)/, async (route) => {
+      const req = route.request()
+      const url = new URL(req.url())
+      const method = req.method()
+      const one = /\/api\/fba\/inbound\/plans\/([^/]+)$/.exec(url.pathname)
+      const send = /\/api\/fba\/inbound\/plans\/([^/]+)\/send$/.exec(url.pathname)
+      if (method === 'GET' && url.pathname.endsWith('/send-draft')) return route.fulfill({ json: sendDraft(url.searchParams.get('planId') ?? 'mock-a') })
+      if (method === 'GET' && url.pathname.endsWith('/plans')) {
+        const left = plans.filter((p) => !m.gone.has(p.id))
+        return route.fulfill({ json: { plans: url.searchParams.get('view') === 'drafts' ? left : [], next: null, counts: { drafts: left.length } } })
+      }
+      if (method === 'GET' && one) {
+        const p = plans.find((x) => x.id === decodeURIComponent(one[1]))
+        return p && !m.gone.has(p.id) ? route.fulfill({ json: p }) : route.fulfill({ status: 404, json: { ok: false, error: 'Not found' } })
+      }
+      if (method === 'PATCH' && one) { m.patched.push(req.postDataJSON()); return route.fulfill({ json: plans.find((x) => x.id === decodeURIComponent(one[1])) }) }
+      if (method === 'DELETE' && one) { const id = decodeURIComponent(one[1]); m.deleted.push(id); m.gone.add(id); return route.fulfill({ json: { ok: true } }) }
+      if (method === 'POST' && send) {
+        m.sent.push({ key: req.headers()['idempotency-key'] ?? null, body: req.postDataJSON() })
+        return m.sendStatus === 200
+          ? route.fulfill({ json: { ok: true, planId: decodeURIComponent(send[1]) } })
+          : route.fulfill({ status: m.sendStatus, json: { ok: false, error: 'Bad gateway' } })
+      }
+      m.other.push(`${method} ${url.pathname}`)
+      return route.abort() // anything else under the draft routes never reaches the server
+    })
+    // Any other write the page might make is stopped here too (registered later, so it runs first: the draft routes fall through).
+    await page.route(/\/api\//, (route) => {
+      const req = route.request()
+      const path = new URL(req.url()).pathname
+      if (req.method() === 'GET' || /\/api\/fba\/inbound\/(plans|send-draft|drafts)(\/|$)/.test(path)) return route.fallback()
+      m.other.push(`${req.method()} ${path}`)
+      return route.abort()
+    })
+    return m
+  }
+  const open = async (page: Page, id = 'mock-a') => {
+    await page.goto(SUB(`/drafts/${id}`))
+    await expect(page.getByRole('heading', { name: 'Review draft' }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Send to Amazon…' })).not.toHaveAttribute('aria-disabled', 'true')
+  }
+  const confirmSend = async (page: Page) => {
+    await page.getByRole('button', { name: 'Send to Amazon…' }).click()
+    const ask = page.getByRole('dialog', { name: /^Send .+ to Amazon\?$/ })
+    await ask.getByRole('button', { name: /^Send to Amazon/ }).click()
+    await expect(ask).toHaveCount(0)
+  }
+
+  test('type a quantity, then Save: the save as typed carries the new count', async ({ page }) => {
+    const m = await mockDrafts(page, 200)
+    await open(page)
+    const field = page.locator('main input[inputmode="numeric"], main input[type="number"]').first()
+    await field.fill('7')
+    await field.press('Tab') // the editor saves as you type; leaving the field is the person's "Save"
+    await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible()
+    expect(m.patched.length).toBeGreaterThan(0)
+    const body = m.patched.at(-1) as { lines: { productId: string; cases: unknown[]; looseUnits: number }[]; readyToShipOn: string }
+    expect(body.lines).toEqual([{ productId: 'mock-a-p', cases: [], looseUnits: 7 }])
+    expect(body.readyToShipOn).toBe(day(5))
+    expect(m.sent).toEqual([])
+    expect(m.other).toEqual([])
+  })
+
+  test('Discard: "Draft discarded", and the address moves to the next draft', async ({ page, fences }) => {
+    fences.allowConsoleError(/404|Failed to load resource/)
+    const m = await mockDrafts(page, 200)
+    await open(page)
+    await page.getByRole('button', { name: 'Discard', exact: true }).click()
+    await page.getByRole('dialog', { name: /^Discard / }).getByRole('button', { name: 'Discard draft' }).click()
+    await expect(page).toHaveURL(/\/fba\/automation\/drafts\/mock-b$/)
+    await expect(page.getByText('Draft discarded', { exact: true })).toBeVisible()
+    expect(m.deleted).toEqual(['mock-a'])
+    expect(m.sent).toEqual([])
+    expect(m.other).toEqual([])
+  })
+
+  test('Send → 200: the page says Sent to Amazon, and there is no Send button any more', async ({ page }) => {
+    const m = await mockDrafts(page, 200)
+    await open(page)
+    await confirmSend(page)
+    await expect(page.getByText('Sent to Amazon', { exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Send to Amazon/ })).toHaveCount(0)
+    expect(m.sent).toHaveLength(1)
+    expect(m.sent[0].key).toMatch(/.+/)
+    expect(m.other).toEqual([])
+  })
+
+  test('Send → 502: "Outcome unknown" stays with the draft across 2 then 1; the retry carries the same Idempotency-Key', async ({ page, fences }) => {
+    fences.allowConsoleError(/502|Failed to load resource/)
+    const m = await mockDrafts(page, 502)
+    await open(page)
+    await confirmSend(page)
+    await expect(page.getByText('Outcome unknown').first()).toBeVisible()
+    await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => null)
+    await page.keyboard.press('2')
+    await expect(page).toHaveURL(/\/drafts\/mock-b$/)
+    await expect(page.getByText('Outcome unknown')).toHaveCount(0)
+    await page.keyboard.press('1')
+    await expect(page).toHaveURL(/\/drafts\/mock-a$/)
+    await expect(page.getByText('Outcome unknown').first()).toBeVisible()
+
+    await expect(page.getByRole('button', { name: 'Send to Amazon…' })).not.toHaveAttribute('aria-disabled', 'true')
+    await confirmSend(page)
+    await expect.poll(() => m.sent.length).toBe(2)
+    expect(m.sent[0].key).toMatch(/.+/)
+    expect(m.sent[1].key).toBe(m.sent[0].key)
+    expect(m.other).toEqual([])
   })
 })
