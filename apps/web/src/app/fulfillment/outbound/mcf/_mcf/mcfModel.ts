@@ -171,8 +171,18 @@ export function emptyWords(tab: McfTab): { title: string; message: string } {
   }
 }
 
-export function keyHints(): string[] {
-  return ['j Next row', 'k Previous row', 'x Tick the row', 's Sync', '1–4 Tabs', 'Esc Clear the ticks']
+export interface KeyHintLine { keyLabel: string; label: string; disabled?: boolean }
+
+/** The board's key line: "j Next row · k Previous row · x Tick the row · s Sync · 1–4 Tabs · Esc Clear the ticks". */
+export function keyHints(canWrite: boolean): KeyHintLine[] {
+  return [
+    { keyLabel: 'j', label: 'Next row' },
+    { keyLabel: 'k', label: 'Previous row' },
+    { keyLabel: 'x', label: 'Tick the row' },
+    { keyLabel: 's', label: 'Sync', disabled: !canWrite },
+    { keyLabel: '1–4', label: 'Tabs' },
+    { keyLabel: 'Esc', label: 'Clear the ticks' },
+  ]
 }
 
 // ── Cancel at Amazon ─────────────────────────────────────────────────────────────────────────────────────────────────

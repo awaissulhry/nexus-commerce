@@ -348,7 +348,7 @@ export default function McfClient() {
               )}
               footer={(
                 <GridPager page={1} pageCount={1} pageSize={rows.length} onPage={() => {}} onPageSize={() => {}} hidePageSize
-                  left={narrow ? undefined : <GridKeyHint placement="pager" hints={keyHints()} />}
+                  left={narrow ? undefined : <GridKeyHint placement="pager" hints={keyHints(!held)} />}
                   count={answered ? mcfCount(rows.length) : undefined} />
               )}
             >

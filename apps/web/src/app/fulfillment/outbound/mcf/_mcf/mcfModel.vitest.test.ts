@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  MCF_TABS, READ_LIMIT, cancelNotice, cancelWords, canCancel, countWords, emptyWords, listQuery, mcfRowView, parseMcfTab,
+  MCF_TABS, READ_LIMIT, cancelNotice, cancelWords, canCancel, countWords, emptyWords, keyHints, listQuery, mcfRowView, parseMcfTab,
   refreshedNotice, statusWords, syncNotice, whenWords, withMcfTab, type McfAnswerRow,
 } from './mcfModel'
 
@@ -84,6 +84,11 @@ describe('a row', () => {
     expect(countWords(500)).toBe('The newest 500 MCF orders')
     expect(emptyWords('active').title).toBe('No MCF orders here')
     expect(emptyWords('cancelled').message).toBe('No MCF order is cancelled yet.')
+  })
+
+  it("the board's key line; Sync's key left out without the permission", () => {
+    expect(keyHints(true).map((h) => `${h.keyLabel} ${h.label}`).join(' · ')).toBe('j Next row · k Previous row · x Tick the row · s Sync · 1–4 Tabs · Esc Clear the ticks')
+    expect(keyHints(false).find((h) => h.keyLabel === 's')?.disabled).toBe(true)
   })
 
   it('whenWords: today, another day, nothing', () => {
