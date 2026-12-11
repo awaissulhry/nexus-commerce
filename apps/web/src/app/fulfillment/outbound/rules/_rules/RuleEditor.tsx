@@ -21,7 +21,7 @@ import { createRule, patchRule, readRules, readSendcloudServices } from './rules
 import {
   DISCARD, FIELD_ORDER, HAZMAT_OPTIONS, LATER_WORDS, PRIME_OPTIONS, SKU_MODE_OPTIONS, TAG_HELD, WHEN_HINT,
   bottomPriority, carrierOptions, channelChecks, editorSubtitle, editorTitle, formErrors, goneProblem, isDirty,
-  notReadProblem, saveBody, saveProblem, savedNotice, serviceHint, serviceOptions, toForm, type FormErrors, type RuleForm, type SaveProblem,
+  notReadProblem, saveBody, saveProblem, savedNotice, serviceCountry, serviceHint, serviceMissing, serviceOptions, toForm, type FormErrors, type RuleForm, type SaveProblem,
 } from './ruleForm'
 import { needsPermission } from '../../_lib/heldWords'
 import { LATER_TAG, errorWords, type Notice, type ShippingRule } from './rulesModel'
@@ -51,11 +51,14 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
   const [saving, setSaving] = useState(false)
   const [asking, setAsking] = useState(false)
 
-  // The Service select's list: Sendcloud's services, read live once when the editor opens.
+  // The Service select's list: Sendcloud's services to the rule's ship-to country, read live when the editor opens and
+  // again when that country changes.
   const [services, setServices] = useState<{ names: string[] } | { error: string } | null>(null)
+  const country = serviceCountry(form.dest)
   useEffect(() => {
     const c = new AbortController()
-    readSendcloudServices(c.signal)
+    setServices(null)
+    readSendcloudServices(country, c.signal)
       .then((a) => {
         const items = a.ok && Array.isArray(a.body?.items) ? a.body.items : null
         setServices(items
@@ -64,7 +67,9 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
       })
       .catch(() => { if (!c.signal.aborted) setServices({ error: 'Nexus did not answer.' }) })
     return () => c.abort()
-  }, [])
+  }, [country])
+
+  const listed = form.carrier === 'SENDCLOUD' && services && 'names' in services ? services.names : null
 
   const set = useCallback(<K extends keyof RuleForm>(k: K, v: RuleForm[K]) => {
     setForm((f) => ({ ...f, [k]: v }))
@@ -222,9 +227,9 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
                   {carrierOptions(start.carrier).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
                 </Select>
               </Field>
-              <Field label="Service" hint={serviceHint(form.carrier !== 'SENDCLOUD' ? 'other' : !services ? 'reading' : 'error' in services ? services.error : 'read')}>
+              <Field label="Service" hint={serviceHint(form.carrier !== 'SENDCLOUD' ? 'other' : !services ? 'reading' : 'error' in services ? services.error : 'read', serviceMissing(listed, form.service) ? { country } : undefined)}>
                 <Select id={id('service')} value={form.service} onChange={(e) => set('service', e.target.value)}>
-                  {serviceOptions(form.carrier === 'SENDCLOUD' && services && 'names' in services ? services.names : null, form.service).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                  {serviceOptions(listed, form.service).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
                 </Select>
               </Field>
             </div>

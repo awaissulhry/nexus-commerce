@@ -38,7 +38,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, commandKeyFor, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../_lib/money'
-import { outboundHref } from '../../_lib/outboundRoutes'
+import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
 import { MetricsTab } from './MetricsTab'
 import { PickupsTab } from './PickupsTab'
 import {
@@ -182,7 +182,9 @@ function ConnectTab({ code, answer, heldReason, say, reload, askDisconnect }: {
             { label: 'Mode', value: modeTag },
             { label: 'Keys', value: v.keys },
             { label: 'Checked', value: v.checked },
-            { label: 'Last label', value: v.lastLabel },
+            // A manual carrier buys no label (the tracking number is typed in): no "Last label —" beside Metrics' count of
+            // its parcels (audit r2 S6). Metrics counts its shipments.
+            ...(code === 'MANUAL' ? [] : [{ label: 'Last label', value: v.lastLabel }]),
           ]}
         />
         {v.problem && <p className={`${s.p} ${s.problem}`}>Last check failed: {v.problem}</p>}
@@ -865,6 +867,17 @@ function PrefsTab({ code, answer, heldReason, say, reload }: {
 
 // ── Webhook ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Board O99: Analytics and End of day from every carrier tab (O31, O31b, O31c, O31d), not only Metrics / Pickups. */
+function CarrierCrossLinks() {
+  const link = (id: 'analytics' | 'endOfDay', words: string) =>
+    outboundRoute(id).live ? <Link className="nds-cell-title-link" href={outboundHref(id)}>{words}</Link> : words
+  return (
+    <p className={s.p}>
+      All carriers side by side: {link('analytics', 'Analytics')}. Today&apos;s pickups for every carrier are on {link('endOfDay', 'End of day')}.
+    </p>
+  )
+}
+
 function WebhookTab({ answer, heldReason, askRotate }: { answer: CarriersAnswer | null; heldReason: string | null; askRotate: () => void }) {
   const w = webhookView(answer, Date.now())
   const connected = isOn(answer, 'SENDCLOUD')
@@ -987,6 +1000,7 @@ export function CarrierWindow({
             {tab === 'pickups' && code === 'SENDCLOUD' && <PickupsTab connected={isOn(answer, 'SENDCLOUD')} heldReason={heldReason} say={setNotice} />}
             {tab === 'metrics' && <MetricsTab key={code} code={code} say={setNotice} />}
             {tab === 'webhook' && <WebhookTab answer={answer} heldReason={heldReason} askRotate={() => setAsk('rotate')} />}
+            <CarrierCrossLinks />
           </div>
         )}
       </DetailModal>

@@ -52,5 +52,6 @@ export const simulateRules = (orderId: string, signal?: AbortSignal) =>
  * The services Sendcloud offers (to Italy, as Carriers › Services reads them: GET /api/fulfillment/carriers/SENDCLOUD/services
  * → `{ items: [{ externalId, name, … }] }`), for the editor's Service select.
  */
-export const readSendcloudServices = (signal?: AbortSignal) =>
-  call<{ items: { externalId: string; name: string }[] }>('/api/fulfillment/carriers/SENDCLOUD/services?toCountry=IT', { signal })
+/** Sendcloud's services to one ship-to country (the rule's own, audit r2; Italy when the rule names none). */
+export const readSendcloudServices = (country: string, signal?: AbortSignal) =>
+  call<{ items: { externalId: string; name: string }[] }>(`/api/fulfillment/carriers/SENDCLOUD/services?toCountry=${encodeURIComponent(country)}`, { signal })

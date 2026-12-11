@@ -50,7 +50,7 @@ export const RuleCell = memo(function RuleCell({ data, context }: Cell) {
         <div className="nds-cell-title-row">
           <Button variant="link" size="sm" inline heldReason={context?.ref.current?.editHeld} onClick={() => context?.ref.current?.edit(data.rule.id)}>{data.rule.name}</Button>
         </div>
-        {data.rule.description && <div className="nds-cell-sub" title={data.rule.description}><span>{data.rule.description}</span></div>}
+        {data.rule.description && <div className="nds-cell-sub" title={data.rule.description}><span className={s.giveWay}>{data.rule.description}</span></div>}
       </div>
     </div>
   )

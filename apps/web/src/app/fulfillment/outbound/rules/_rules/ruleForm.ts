@@ -267,13 +267,25 @@ export function carrierOptions(current: string): Option[] {
 export function serviceOptions(services: readonly string[] | null, current: string): Option[] {
   const names = Array.from(new Set((services ?? []).map((n) => n.trim()).filter(Boolean)))
   const out: Option[] = [{ v: '', l: 'Keep the default' }, ...names.map((n) => ({ v: n, l: n }))]
-  // The stored value exactly (a controlled select needs an option with its value), shown trimmed.
-  if (current && !names.includes(current)) out.push({ v: current, l: current.trim() })
+  // The stored value exactly (a controlled select needs an option with its value), shown trimmed; once the list is read
+  // and does not hold it, the option says so (audit r2: a rule that can never match must not look fine).
+  if (current && !names.includes(current)) out.push({ v: current, l: serviceMissing(services, current) ? `${current.trim()} (not in Sendcloud's list)` : current.trim() })
   return out
 }
 
-/** The Service field's hint: the board's, or why the list is short. */
-export function serviceHint(state: 'reading' | 'read' | 'other' | string): string {
+/** True when Sendcloud's list was read and does not hold the rule's stored service (compared trimmed). */
+export function serviceMissing(services: readonly string[] | null, current: string): boolean {
+  return !!services && !!current.trim() && !services.some((n) => n.trim() === current.trim())
+}
+
+/** The ship-to country Sendcloud's services are read for: the rule's first ship-to country, else Italy. */
+export function serviceCountry(dest: string): string {
+  return codes(dest).find((c) => /^[A-Z]{2}$/.test(c)) ?? 'IT'
+}
+
+/** The Service field's hint: the board's, or why the list is short, or that the stored service is not in it. */
+export function serviceHint(state: 'reading' | 'read' | 'other' | string, missing?: { country: string }): string {
+  if (state === 'read' && missing) return `Not one of Sendcloud's services to ${missing.country} now: pick one from the list, or Keep the default`
   if (state === 'read') return 'Used only with a carrier picked'
   if (state === 'other') return 'Services are listed for Sendcloud: pick Sendcloud as the carrier to choose one'
   if (state === 'reading') return "Reading Sendcloud's services…"

@@ -166,3 +166,13 @@
     min-width: 44px;
   }
 }
+
+/* A rule's description wider than its cell ends in "…", its whole text on hover (audit r2: it was cut mid-word). */
+.giveWay {
+  /* The DS sub-line sets its other children `flex: none`; max-width still caps it at the cell. */
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

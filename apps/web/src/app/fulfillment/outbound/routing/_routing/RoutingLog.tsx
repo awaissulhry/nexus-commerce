@@ -85,15 +85,16 @@ const MethodCell = memo(function MethodCell({ data }: CellProps) {
 })
 
 const COLUMNS: ColDef<LogRow>[] = [
-  // Board O32bRoutingLog at 1440: When 154 · Order 242 · Ships to 86 · Chosen by 120 · Warehouse 281 · Rule 192 · Scores
-  // the rest; "IT-MAIN · Riccione main warehouse" and "No rule; the default warehouse" whole.
+  // Board O32bRoutingLog at 1440: When 154 · Order · Ships to 86 · Chosen by · Warehouse · Rule · Scores, each whole:
+  // "IT-MAIN · Riccione main warehouse", "No rule; the default warehouse", "IT-MAIN 1 · IT-NORD 0" and the "No warehouse"
+  // tag (audit r2: Scores and Chosen by were cut; the Order column, with room to give, gives it).
   { colId: 'at', field: 'at', headerName: 'When', width: 154, minWidth: 140, cellClass: 'nds-cell-muted' },
-  { colId: 'order', headerName: 'Order', cellRenderer: OrderCell, minWidth: 200, flex: 1.2 },
+  { colId: 'order', headerName: 'Order', cellRenderer: OrderCell, minWidth: 180, flex: 0.8 },
   { colId: 'to', field: 'shipsTo', headerName: 'Ships to', width: 86, minWidth: 86 },
-  { colId: 'method', headerName: 'Chosen by', cellRenderer: MethodCell, width: 120, minWidth: 120 },
+  { colId: 'method', headerName: 'Chosen by', cellRenderer: MethodCell, width: 136, minWidth: 136 },
   { colId: 'warehouse', field: 'warehouse', headerName: 'Warehouse', minWidth: 260, flex: 1.4, tooltipField: 'warehouse' },
   { colId: 'rule', field: 'rule', headerName: 'Rule', minWidth: 230, flex: 1.1, tooltipField: 'rule' },
-  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 150, flex: 0.8, cellClass: 'nds-cell-muted' },
+  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 190, flex: 0.9, cellClass: 'nds-cell-muted', tooltipField: 'scores' },
 ]
 const ROW_ID: NonNullable<NexusGridProps<LogRow>['getRowId']> = (p) => p.data.id
 

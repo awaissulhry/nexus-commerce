@@ -751,6 +751,9 @@ export default function ShipmentsScreen() {
     )
   } else if (!answer) {
     body = <GridLoadingOverlay rows={5} />
+  } else if (state.tab === 'trash' && rows.length === 0 && !filtered) {
+    // Board O18b: an empty Trash is the empty state alone, no column header and no select-all box over nothing.
+    body = <GridNoRowsOverlay {...noRows} />
   } else {
     body = (
       <NexusGrid<ShipRow>

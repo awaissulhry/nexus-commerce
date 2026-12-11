@@ -17,8 +17,6 @@ import { RefreshCw } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, MetricStrip } from '@/design-system/components'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import Link from '@/lib/workspaces/Link'
-import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
 import type { CarrierCode, Notice } from './carrierWindowModel'
 import {
   METRICS_WORDS, METRIC_WINDOWS, freshNotice, marketLines, metricTiles, metricsAge, metricsPath, type CarrierMetrics, type MetricWindow,
@@ -79,7 +77,6 @@ export function MetricsTab({ code, say }: { code: CarrierCode; say: (n: Notice |
 
   const shown = data && data.windowDays === days ? data : null
   const markets = shown ? marketLines(shown) : null
-  const analytics = outboundRoute('analytics')
 
   return (
     <div className={s.body}>
@@ -115,10 +112,6 @@ export function MetricsTab({ code, say }: { code: CarrierCode; say: (n: Notice |
           </Card>
         </>
       )}
-      <p className={s.p}>
-        All carriers side by side:{' '}
-        {analytics.live ? <Link className="nds-cell-title-link" href={outboundHref('analytics')}>Analytics</Link> : 'Analytics'}.
-      </p>
     </div>
   )
 }

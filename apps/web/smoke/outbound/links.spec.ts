@@ -146,9 +146,12 @@ test.describe('links: cross-page clicks @outbound', () => {
     expect(writes, 'a write was attempted').toEqual([])
   })
 
-  test('Carriers › Pickups and Metrics: "End of day" and "Analytics" open their Outbound pages', async ({ page, fences }) => {
+  test('Carriers › every tab: "End of day" and "Analytics" open their Outbound pages (board O99)', async ({ page, fences }) => {
     const { writes } = await readOnly(page, fences)
-    for (const [tab, words, to] of [['pickups', 'End of day', /\/fulfillment\/outbound\/end-of-day$/], ['metrics', 'Analytics', /\/fulfillment\/outbound\/analytics$/]] as const) {
+    for (const [tab, words, to] of [
+      ['pickups', 'End of day', /\/fulfillment\/outbound\/end-of-day$/], ['metrics', 'Analytics', /\/fulfillment\/outbound\/analytics$/],
+      ['connect', 'Analytics', /\/fulfillment\/outbound\/analytics$/], ['prefs', 'End of day', /\/fulfillment\/outbound\/end-of-day$/],
+    ] as const) {
       await page.goto(outbound(`/carriers?carrier=sendcloud&tab=${tab}`))
       const link = page.getByRole('dialog').getByRole('link', { name: words, exact: true })
       await expect(link).toBeVisible()

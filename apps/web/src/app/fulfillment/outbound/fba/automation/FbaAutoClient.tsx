@@ -366,7 +366,7 @@ export default function FbaAutoClient() {
             }}
             count={drafts.data ? `Drafts waiting · ${draftCount ?? draftRows.length}` : undefined}
             state={drafts.data && draftRows.length === 0
-              ? <EmptyState icon={<Inbox size={20} aria-hidden />} title={DRAFTS_EMPTY.title} description={DRAFTS_EMPTY.description} action={<Button variant="primary" asChild><Link href={LINKS.fbaShipments}>{PAGE_COPY.fbaShipments}</Link></Button>} />
+              ? <EmptyState icon={<Inbox size={20} aria-hidden />} title={DRAFTS_EMPTY.title} description={DRAFTS_EMPTY.description} action={<Button variant="primary" asChild><Link href={LINKS.allDrafts}>{PAGE_COPY.fbaShipments}</Link></Button>} />
               : null}
             linkAs={Link}
           />

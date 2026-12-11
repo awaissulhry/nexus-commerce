@@ -19,8 +19,6 @@ import { GridCard, NexusGrid, type ColDef, type ICellRendererParams } from '@/de
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import Link from '@/lib/workspaces/Link'
-import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
 import { BookPickupForm, PICKUP_PATH, pickupCancelPath, useBookPickup } from './BookPickupForm'
 import { NOT_CONNECTED_HELD, type Notice } from './carrierWindowModel'
 import type { PickupCarrier, PickupWarehouse } from './pickupForm'
@@ -129,7 +127,6 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
   const context = useMemo<PickupsContext>(() => ({ askCancel: setCancel, heldReason, cancellingId }), [heldReason, cancellingId])
   const closeBook = () => { booking.reset(); setBook(false); setReturnFocus(true) }
   const words = cancel ? cancelWords(cancel) : null
-  const endOfDay = outboundRoute('endOfDay')
 
   return (
     <div className={s.body}>
@@ -166,10 +163,6 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
           </div>
         </Card>
       )}
-      <p className={s.p}>
-        Today&apos;s pickups for every carrier are on{' '}
-        {endOfDay.live ? <Link className="nds-cell-title-link" href={outboundHref('endOfDay')}>End of day</Link> : 'End of day'}.
-      </p>
       <Modal
         open={!!cancel && !!words}
         onClose={() => setCancel(null)}

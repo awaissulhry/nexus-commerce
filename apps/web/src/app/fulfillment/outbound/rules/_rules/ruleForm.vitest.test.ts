@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   EDITOR_NOT_LOADED, EDIT_NO_ROLE, NO_ROLE_TEST, addressRefusal, notANumber, numOf,
   AMOUNT_WRONG, COUNT_WRONG, NAME_MISSING, RANGE_WRONG, bottomPriority, carrierOptions, channelChecks, formErrors, fromForm,
-  channelMarketWords, isDirty, orderOptionWords, ordersHint, serviceHint, serviceOptions, saveBody, saveProblem, testProblem, testResult, toForm, type SimulateAnswer,
+  channelMarketWords, isDirty, orderOptionWords, ordersHint, serviceCountry, serviceHint, serviceMissing, serviceOptions, saveBody, saveProblem, testProblem, testResult, toForm, type SimulateAnswer,
 } from './ruleForm'
 import { RULES_WRITE_HELD, type ShippingRule } from './rulesModel'
 
@@ -249,6 +249,17 @@ describe('the Service select (board O30bRuleEditor: a select of the live service
     expect(serviceOptions(null, '').map((o) => o.v)).toEqual([''])
     // A stored value with outer spaces keeps its exact value (the select shows it, not "Keep the default").
     expect(serviceOptions(['BRT Express'], ' BRT Express ').at(-1)).toEqual({ v: ' BRT Express ', l: 'BRT Express' })
+  })
+  it('marks a stored service the read list does not hold, and reads the list for the rule’s own country (audit r2)', () => {
+    expect(serviceOptions(['BRT Express'], 'GLS Business Parcel 0-2 kg').at(-1)).toEqual({ v: 'GLS Business Parcel 0-2 kg', l: "GLS Business Parcel 0-2 kg (not in Sendcloud's list)" })
+    expect(serviceOptions(null, 'Poste Crono').at(-1)).toEqual({ v: 'Poste Crono', l: 'Poste Crono' })
+    expect(serviceMissing(['BRT Express'], ' BRT Express ')).toBe(false)
+    expect(serviceMissing(['BRT Express'], '')).toBe(false)
+    expect(serviceMissing(null, 'Poste Crono')).toBe(false)
+    expect(serviceHint('read', { country: 'DE' })).toBe("Not one of Sendcloud's services to DE now: pick one from the list, or Keep the default")
+    expect(serviceCountry('de, fr')).toBe('DE')
+    expect(serviceCountry('')).toBe('IT')
+    expect(serviceCountry('Germany')).toBe('IT')
   })
   it('the hint says when the list is being read or could not be', () => {
     expect(serviceHint('read')).toBe('Used only with a carrier picked')
