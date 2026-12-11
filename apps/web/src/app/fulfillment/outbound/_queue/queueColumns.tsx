@@ -161,31 +161,34 @@ function live(Render: (p: Cell) => ReactElement | null, verbs: RefObject<RowVerb
 
 /** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
 export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
-  // Widths at 1440 (board O02): the nine minimums + the tick column fit the grid's ~1370 px, so nothing scrolls sideways
-  // and Action stays whole; the spare width goes to Items, Order and the rate first.
+  // Widths at 1440 (board O02, measured 2026-12-11): the grid has 1372 px, the tick 43, the nine columns 1329. Fixed
+  // where a word must stay whole — Order 196 ("Amazon DE · FBM · Business"), Stock 178 ("Snoozed until Fri 11 Dec 03:59"),
+  // Ship by 116 ("Due tomorrow"), Action 206 (Create shipment + Wake, as on the board's Snoozed tab). The board's table
+  // sizes per tab (Action 149 on Ready, 206 on Snoozed); a grid column cannot, so Items gives the 47 px (board 250 → 203)
+  // and, with Customer and the rate, takes every px past 1440.
   return [
     {
-      colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 190, flex: 1.3,
+      colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 196, width: 196,
       sortable: false, lockPosition: 'left',
     },
-    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 140, flex: 1, sortable: false },
+    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 140, flex: 0.5, sortable: false },
     {
-      colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 80, width: 80,
+      colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 64, width: 64,
       sortable: false, suppressHeaderMenuButton: true,
     },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 240, flex: 1.7, sortable: false },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 203, flex: 1, sortable: false },
     {
       colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: live(StockCell, verbs, 'QueueStockCell'),
-      minWidth: 140, flex: 0.9, sortable: false,
+      minWidth: 178, width: 178, sortable: false,
     },
     {
       colId: 'value', headerName: 'Value', valueGetter: (p) => (p.data ? moneyWords(p.data.totalPrice, p.data.currencyCode) : ''),
-      minWidth: 84, width: 84, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
+      minWidth: 78, width: 78, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
     },
-    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 110, width: 110, sortable: false },
-    { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: 175, flex: 1.1, sortable: false },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 116, width: 116, sortable: false },
+    { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: 148, flex: 0.5, sortable: false },
     {
-      colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: 150, width: 150,
+      colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: 206, width: 206,
       sortable: false, resizable: false, suppressHeaderMenuButton: true,
     },
   ]
