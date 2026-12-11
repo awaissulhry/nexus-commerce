@@ -54,9 +54,10 @@ import {
   HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLine,
   buyPlan, chunks, clearedParams, conflictWords, countLabel, csvColumns, eur, filtersOn, footWords, holdResultWords,
   idsToRate, labelsWord, lineWords, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
-  serializeShipParams, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
-  type RateRead, type ShipListAnswer, type Waiting, type ShipParams, type ShipRow, type ShipTab, type TabCounts,
+  serializeShipParams, settleUnrecorded, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
+  type RateRead, type ShipListAnswer, type Waiting, type ShipParams, type ShipRow, type ShipTab, type TabCounts, type Unrecorded, type UnrecordedEntry,
 } from './shipmentsModel'
+import { readUnrecorded, writeUnrecorded } from './unrecordedStore'
 import s from './shipments.module.css'
 
 const SHIP_PATH = outboundHref('shipments')
@@ -70,7 +71,8 @@ const ROW_ID: NonNullable<NexusGridProps<ShipRow>['getRowId']> = (p) => p.data.i
 const SELECTION = gridSelection<ShipRow>({ selectAll: 'all' }) as NexusGridProps<ShipRow>['rowSelection']
 
 /** `at`: when the read started (ms, for rate freshness); `seq`: its place in the order of reads (settles a buy's wait). */
-interface Read { data: ShipListAnswer | null; error: number | null | 'none'; at: number; seq: number }
+/** A list read: `tab` and `complete` (no filter or search, every row of the tab on the page) say what it can prove. */
+interface Read { data: ShipListAnswer | null; error: number | null | 'none'; at: number; seq: number; tab: ShipTab; complete: boolean }
 type Notice = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; desc: string } | null
 type Conflict = (ConflictWords | { tone: 'warning' | 'danger' | 'info'; title: string; desc: string; action?: undefined }) & { orderId?: string | null }
 
@@ -100,7 +102,7 @@ export default function ShipmentsScreen() {
   const filtered = filtersOn(state) > 0
 
   // ── Reads: the tab under the filters; with a filter on, the tabs' own counts too ──
-  const [read, setRead] = useState<Read>({ data: null, error: null, at: 0, seq: 0 })
+  const [read, setRead] = useState<Read>({ data: null, error: null, at: 0, seq: 0, tab: state.tab, complete: false })
   const [allCounts, setAllCounts] = useState<TabCounts | null>(null)
   const [reading, setReading] = useState(false)
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
@@ -122,8 +124,8 @@ export default function ShipmentsScreen() {
       const [list, counts] = await Promise.all([readShipments(shipApiQuery(now), controller.signal), unfiltered])
       if (controller.signal.aborted) return
       setRead((prev) => (list.ok && list.body
-        ? { data: list.body, error: null, at: startedAt, seq }
-        : { data: prev.data, error: list.status ?? 'none', at: prev.at, seq: prev.seq }))
+        ? { data: list.body, error: null, at: startedAt, seq, tab: now.tab, complete: filtersOn(now) === 0 && list.body.items.length >= list.body.total }
+        : { ...prev, error: list.status ?? 'none' }))
       setAllCounts(counts?.ok ? counts.body?.counts?.tabs ?? null : null)
     } catch {
       // Aborted: a newer read is on its way.
@@ -132,7 +134,7 @@ export default function ShipmentsScreen() {
     }
   }, [])
   // A new tab or filter is a new list: its rows show only once read (O18b: counts appear when the tab answers).
-  useEffect(() => { setRead({ data: null, error: null, at: 0, seq: 0 }); void load() }, [apiQuery, load])
+  useEffect(() => { setRead({ data: null, error: null, at: 0, seq: 0, tab: stateRef.current.tab, complete: false }); void load() }, [apiQuery, load])
   useEffect(() => {
     const timer = window.setInterval(() => { void load() }, POLL_MS)
     const onFocus = () => { void load() }
@@ -144,6 +146,8 @@ export default function ShipmentsScreen() {
 
   const answer = read.data
   const rows = useMemo(() => answer?.items ?? [], [answer])
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
   const counts = filtered ? allCounts : answer?.counts?.tabs ?? null
   const tabTotal = tabCount(counts, state.tab)
   const shown = answer?.total ?? rows.length
@@ -157,7 +161,8 @@ export default function ShipmentsScreen() {
   const seqNext = useRef(0)
   useEffect(() => {
     // Not read yet, or read before the list read on screen (the minute poll, a tab or filter read): read again.
-    const ids = idsToRate(rows, state.tab, ratesRef.current, read.at)
+    // A parcel bought but not recorded is never priced again: its buy may only ever be resent as it was.
+    const ids = idsToRate(rows.filter((r) => !unrecordedRef.current[r.id]), state.tab, ratesRef.current, read.at)
     if (ids.length === 0) return
     const seq = ++seqNext.current
     for (const id of ids) rateSeq.current[id] = seq
@@ -220,8 +225,27 @@ export default function ShipmentsScreen() {
   // list read that STARTED after it. Both hold Buy, Hold and Move to trash for the row (blocked).
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [waiting, setWaiting] = useState<Waiting>({})
-  useEffect(() => { if (read.seq) setWaiting((w) => freedBy(w, read.seq)) }, [read.seq])
-  const blocked = useMemo(() => blockedRows(busy, waiting), [busy, waiting])
+  // Labels bought at the carrier but not recorded: kept in this tab's session storage, never freed by a list read, only by
+  // the row leaving Label to buy (settleUnrecorded). Read after mount, so the server markup never differs from the first paint.
+  const [unrecorded, setUnrecorded] = useState<Unrecorded>({})
+  useEffect(() => { setUnrecorded(readUnrecorded()) }, [])
+  const addUnrecorded = (entries: Record<string, UnrecordedEntry>) => {
+    if (Object.keys(entries).length === 0) return
+    const next = { ...readUnrecorded(), ...entries }
+    writeUnrecorded(next)
+    setUnrecorded(next)
+  }
+  useEffect(() => {
+    if (!read.seq || !read.data) return
+    setWaiting((w) => freedBy(w, read.seq))
+    const now = readUnrecorded()
+    const next = settleUnrecorded(now, { tab: read.tab, complete: read.complete, ids: read.data.items.map((r) => r.id) })
+    if (next !== now) writeUnrecorded(next)
+    setUnrecorded(next)
+  }, [read])
+  const unrecordedRef = useRef(unrecorded)
+  unrecordedRef.current = unrecorded
+  const blocked = useMemo(() => blockedRows(busy, waiting, unrecorded), [busy, waiting, unrecorded])
   const blockedRef = useRef(blocked)
   blockedRef.current = blocked
   const running = useRef(false)
@@ -249,7 +273,7 @@ export default function ShipmentsScreen() {
     const a = buyAnswer(r.status, r.body, ref)
     // The wait mark lands with the end of busy, so the row is never free in between.
     if (a.kind === 'unsure') markWaiting([{ id: row.id, reason: RELOAD_FIRST }])
-    if (a.kind === 'notRecorded') markWaiting([{ id: row.id, reason: NOT_RECORDED }])
+    if (a.kind === 'notRecorded') addUnrecorded({ [row.id]: { ref, orderId: row.orderId ?? null, key: r.key, body: r.sent } })
     setBusy((b) => mark(b, [row.id], false))
     if (a.kind === 'bought') {
       const opened = a.labelUrl ? !!window.open(a.labelUrl, '_blank', 'noopener') : false
@@ -258,7 +282,7 @@ export default function ShipmentsScreen() {
     } else if (a.kind === 'refused') {
       if (a.rereadRate) rereadRate([row.id])
       setConflict({ ...a.banner, orderId: row.orderId })
-    } else {
+    } else if (a.kind === 'unsure') {
       setConflict({ ...a.banner, orderId: row.orderId })
     }
     void load()
@@ -279,11 +303,13 @@ export default function ShipmentsScreen() {
     setNotice(null)
     setConflict(null)
     const out: BuyOutcome[] = []
+    const marks: Record<string, UnrecordedEntry> = {}
     try {
       // One parcel after the other, one key each: a parcel already being bought is refused, never bought twice.
       for (const it of free) {
         const r = await buyLabel(it.id, buyBody(it.rate))
         const a = buyAnswer(r.status, r.body, it.orderRef)
+        if (a.kind === 'notRecorded') marks[it.id] = { ref: it.orderRef, orderId: rowsRef.current.find((x) => x.id === it.id)?.orderId ?? null, key: r.key, body: r.sent }
         if (a.kind === 'bought') out.push({ id: it.id, orderRef: it.orderRef, rate: it.rate, kind: 'bought', paidEur: a.paidEur, tracking: a.tracking, labelUrl: a.labelUrl })
         else out.push({ id: it.id, orderRef: it.orderRef, rate: it.rate, kind: a.kind, reason: a.reason, rereadRate: a.kind === 'refused' && a.rereadRate })
       }
@@ -292,9 +318,9 @@ export default function ShipmentsScreen() {
       const answered = new Set(out.map((o) => o.id))
       markWaiting([
         ...out.filter((o) => o.kind === 'unsure').map((o) => ({ id: o.id, reason: RELOAD_FIRST })),
-        ...out.filter((o) => o.kind === 'notRecorded').map((o) => ({ id: o.id, reason: NOT_RECORDED })),
         ...ids.filter((id) => !answered.has(id)).map((id) => ({ id, reason: RELOAD_FIRST })),
       ])
+      addUnrecorded(marks)
       setBusy((b) => mark(b, ids, false))
       running.current = false
       setRunningNow(false)
@@ -614,6 +640,16 @@ export default function ShipmentsScreen() {
               {conflict.desc}
             </Banner>
           )}
+          {state.tab === 'label_to_buy' && rows.filter((r) => unrecorded[r.id]).map((r) => (
+            <Banner
+              key={`unrecorded-${r.id}`}
+              tone="danger"
+              title={`A label was already bought at the carrier for ${unrecorded[r.id].ref}`}
+              action={r.orderId ? <Button size="sm" asChild><Link href={orderLink(r.orderId)}>Open the order</Link></Button> : undefined}
+            >
+              {NOT_RECORDED}
+            </Banner>
+          ))}
           {read.error !== null && answer && (
             <Banner tone="danger" title="Shipments did not load" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
               {readErrorWords(read.error === 'none' ? null : read.error)} The rows below are from the last read.

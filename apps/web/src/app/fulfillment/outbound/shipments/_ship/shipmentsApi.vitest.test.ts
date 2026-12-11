@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/backend-url', () => ({ getBackendUrl: () => 'http://api.test' }))
 
 const { buyLabel } = await import('./shipmentsApi')
+const { writeUnrecorded } = await import('./unrecordedStore')
 
 const BODY = { source: 'SENDCLOUD', carrier: 'gls', serviceName: 'GLS', priceCents: 620, currencyCode: 'EUR' }
 
@@ -23,7 +24,7 @@ function answers(...list: Array<{ status: number; json?: unknown } | 'no-answer'
   return keys
 }
 
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals(); writeUnrecorded({}) })
 
 describe('buyLabel keys', () => {
   it('LABEL_BOUGHT_STATE_CHANGED keeps the key: the second press sends the same one', async () => {
@@ -45,12 +46,38 @@ describe('buyLabel keys', () => {
 
   it('no answer and a gateway keep it; a key is per parcel', async () => {
     const keys = answers('no-answer', { status: 502 }, { status: 200, json: {} }, { status: 200, json: {} })
-    expect(await buyLabel('p-net', BODY)).toEqual({ ok: false, status: null, body: null })
+    expect(await buyLabel('p-net', BODY)).toMatchObject({ ok: false, status: null, body: null })
     await buyLabel('p-net', BODY)
     await buyLabel('p-net', BODY)
     await buyLabel('p-other', BODY)
     expect(keys[1]).toBe(keys[0])
     expect(keys[2]).toBe(keys[0])
     expect(keys[3]).not.toBe(keys[0])
+  })
+})
+
+describe('a parcel marked "bought, not recorded"', () => {
+  it('is only resent with the key and body of the buy that got that answer, and a 422 or any later answer never drops it', async () => {
+    const bodies: unknown[] = []
+    const keys: string[] = []
+    const list = [
+      { status: 409, json: { code: 'LABEL_BOUGHT_STATE_CHANGED', labelBought: true } },
+      { status: 422, json: { error: 'This Idempotency-Key was already used for a different request.' } },
+      { status: 409, json: { code: 'PRICE_CHANGED' } },
+    ]
+    let n = 0
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      keys.push((init.headers as Record<string, string>)['Idempotency-Key'])
+      bodies.push(JSON.parse(String(init.body)))
+      const a = list[n++]
+      return new Response(JSON.stringify(a.json), { status: a.status })
+    }))
+    const first = await buyLabel('p-unrec', BODY)
+    writeUnrecorded({ 'p-unrec': { ref: '402-1', orderId: 'o1', key: first.key, body: first.sent } })
+    // A re-read rate would make a new body: it is never sent for this parcel.
+    await buyLabel('p-unrec', { ...BODY, priceCents: 710 })
+    await buyLabel('p-unrec', { ...BODY, priceCents: 710 })
+    expect(new Set(keys).size).toBe(1)
+    expect(bodies).toEqual([BODY, BODY, BODY])
   })
 })

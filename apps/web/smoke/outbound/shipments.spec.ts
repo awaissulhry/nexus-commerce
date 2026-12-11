@@ -43,6 +43,11 @@ async function fakeRates(page: Page, priceEur = 6.2) {
   })
 }
 
+/** A parcel's own rates (the order popup's Parcels tab), answered here: the popup never asks a carrier. */
+async function fakeParcelRates(page: Page) {
+  await page.route('**/api/fulfillment/shipments/*/rates', async (route: Route) => { await route.fulfill({ json: { rates: [] } }) })
+}
+
 interface Buy { body: Record<string, unknown>; key: string | undefined }
 /** print-label, answered here (never a carrier): each call's body and key, and the answer the test gives. */
 async function fakeBuy(page: Page, answer: (n: number) => { status: number; json?: unknown; body?: string }) {
@@ -131,6 +136,7 @@ test.describe('Shipments @outbound', () => {
 
     test('the order number opens the order popup (?order=)', async ({ page }) => {
       await fakeRates(page)
+      await fakeParcelRates(page)
       await open(page)
       await labelToBuy(page)
       const link = rowOf(page, AMAZON).first().locator('.nds-cell-title-link')
@@ -236,6 +242,28 @@ test.describe('Shipments @outbound', () => {
       await expect(result.getByText(/bought at the carrier but not recorded on its parcel/)).toBeVisible()
       await expect(result.getByText(/Nothing was charged/)).toHaveCount(0)
       await expect(result.getByRole('button', { name: /^Retry failed/ })).toHaveCount(0)
+      expect(calls).toHaveLength(2)
+
+      // The parcel stays on Label to buy with no label: a list read, and a reload of the page, never free it.
+      const NOT_RECORDED = 'A label was already bought at the carrier for this parcel, but Nexus did not record it. Open the order and check with the carrier before buying again.'
+      await page.keyboard.press('Escape')
+      await expect(result).toBeHidden()
+      const banner = page.locator('.nds-banner').filter({ hasText: 'A label was already bought at the carrier for' })
+      await expect(banner).toHaveCount(1)
+      const ref = (await banner.textContent())?.includes(AMAZON) ? AMAZON : EBAY
+      const heldBuy = async () => {
+        const buy = (await actionOf(page, ref)).getByRole('button', { name: /^Buy label/ })
+        await expect(buy).toHaveAttribute('aria-disabled', 'true')
+        await expect(buy).toHaveAttribute('aria-description', NOT_RECORDED)
+        await expect(banner.getByRole('link', { name: 'Open the order' })).toBeVisible()
+      }
+      await heldBuy()
+      await page.getByRole('button', { name: 'Refresh' }).click()
+      await expect(rows(page)).toHaveCount(2)
+      await heldBuy()
+      await page.reload()
+      await labelToBuy(page)
+      await heldBuy()
       expect(calls).toHaveLength(2)
     })
 

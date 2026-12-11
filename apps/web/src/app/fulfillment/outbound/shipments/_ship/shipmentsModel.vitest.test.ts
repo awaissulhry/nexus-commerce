@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  BUYING, DEFAULT_PARAMS, MANUAL_NO_LABEL, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, blockedRows, boughtNotice, freedBy, moneyMoved, retryPlan, stepHeldReason, bulkBuyWords, buyAnswer, buyBody, buyHeldReason, buyPlan,
+  BUYING, DEFAULT_PARAMS, MANUAL_NO_LABEL, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, blockedRows, boughtNotice, freedBy, moneyMoved, retryPlan, settleUnrecorded, stepHeldReason, bulkBuyWords, buyAnswer, buyBody, buyHeldReason, buyPlan,
   chunks, clearedParams, conflictWords, countLabel, csvColumns, dayWords, exceptionWords, filtersOn, footWords,
   holdResultWords, idsToRate, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
   serializeShipParams, shipApiQuery, shipRowView, tabColumns, tabCount, uploadWords,
@@ -187,7 +187,7 @@ describe('buying', () => {
   })
 
   it('a row being bought, or whose last buy is not settled, is in no plan; Buy says why', () => {
-    const plan = buyPlan(rows, new Set(['s1', 's2']), rates, { s1: BUYING, s2: NOT_RECORDED })
+    const plan = buyPlan(rows, new Set(['s1', 's2']), rates, { s1: BUYING, s2: RELOAD_FIRST })
     expect(plan.items).toEqual([])
     expect(plan.busy).toBe(2)
     expect(buyHeldReason(plan)).toBe('The ticked parcels are being bought or wait for a reload')
@@ -201,16 +201,50 @@ describe('buying', () => {
   it('Hold and Move to trash are held for a ticked row being bought or not settled', () => {
     expect(stepHeldReason([row()], {})).toBeNull()
     expect(stepHeldReason([row(), row({ id: 's2' })], { s2: BUYING })).toBe('A ticked parcel’s label is being bought: wait for it to finish')
-    expect(stepHeldReason([row()], { s1: NOT_RECORDED })).toBe('A ticked parcel’s last label buy is not settled: reload or open its order first')
-    expect(stepHeldReason([row()], { s1: RELOAD_FIRST })).not.toBeNull()
+    expect(stepHeldReason([row()], { s1: RELOAD_FIRST })).toBe('A ticked parcel’s last label buy is not settled: reload or open its order first')
+    expect(stepHeldReason([row(), row({ id: 's2' })], { s1: BUYING, s2: NOT_RECORDED })).toBe(NOT_RECORDED)
+  })
+
+  describe('a label bought but not recorded (LABEL_BOUGHT_STATE_CHANGED)', () => {
+    const mark = { ref: '402-1', orderId: 'o1', key: 'k-1', body: { priceCents: 620 } }
+    const marks = { s2: mark }
+
+    it('holds Buy, Hold and Trash with the words, whatever else is going on', () => {
+      expect(NOT_RECORDED).toBe('A label was already bought at the carrier for this parcel, but Nexus did not record it. Open the order and check with the carrier before buying again.')
+      expect(blockedRows(new Set(['s2']), { s2: { at: 1, reason: RELOAD_FIRST } }, marks)).toEqual({ s2: NOT_RECORDED })
+      expect(stepHeldReason([row({ id: 's2' })], blockedRows(new Set(), {}, marks))).toBe(NOT_RECORDED)
+    })
+
+    it('a bulk plan skips it and says why', () => {
+      const plan = buyPlan(rows, new Set(['s1', 's2']), rates, blockedRows(new Set(), {}, marks))
+      expect(plan.items.map((it) => it.id)).toEqual(['s1'])
+      expect(plan.unrecorded).toBe(1)
+      const only = buyPlan(rows, new Set(['s2']), rates, blockedRows(new Set(), {}, marks))
+      expect(buyHeldReason(only)).toBe(NOT_RECORDED)
+    })
+
+    it('a later list read never frees it while the row is on Label to buy', () => {
+      expect(settleUnrecorded(marks, { tab: 'label_to_buy', complete: true, ids: ['s1', 's2'] })).toBe(marks)
+      // A filtered or partial read without the row proves nothing.
+      expect(settleUnrecorded(marks, { tab: 'label_to_buy', complete: false, ids: ['s1'] })).toBe(marks)
+      // Another tab without it proves nothing either.
+      expect(settleUnrecorded(marks, { tab: 'label_printed', complete: true, ids: ['s9'] })).toBe(marks)
+      // A wait-mark read (freedBy) has no say over it: it is not in Waiting at all.
+      expect(blockedRows(new Set(), freedBy({}, 99), marks)).toEqual({ s2: NOT_RECORDED })
+    })
+
+    it('it clears only when the row leaves Label to buy', () => {
+      expect(settleUnrecorded(marks, { tab: 'label_printed', complete: false, ids: ['s2'] })).toEqual({})
+      expect(settleUnrecorded(marks, { tab: 'label_to_buy', complete: true, ids: ['s1'] })).toEqual({})
+    })
   })
 
   it('blocked rows: being bought wins; a wait mark is freed only by a read that started after it (by number)', () => {
-    expect(blockedRows(new Set(['a']), { a: { at: 5, reason: RELOAD_FIRST }, b: { at: 5, reason: NOT_RECORDED } })).toEqual({ a: BUYING, b: NOT_RECORDED })
+    expect(blockedRows(new Set(['a']), { a: { at: 5, reason: RELOAD_FIRST }, b: { at: 5, reason: RELOAD_FIRST } })).toEqual({ a: BUYING, b: RELOAD_FIRST })
     // Marked after reads 3 and 7 started: read 3 (or 7) frees nothing of its own; read 4 frees a, read 8 frees both.
-    const w = { a: { at: 3, reason: RELOAD_FIRST }, b: { at: 7, reason: NOT_RECORDED } }
+    const w = { a: { at: 3, reason: RELOAD_FIRST }, b: { at: 7, reason: RELOAD_FIRST } }
     expect(freedBy(w, 3)).toBe(w)
-    expect(freedBy(w, 4)).toEqual({ b: { at: 7, reason: NOT_RECORDED } })
+    expect(freedBy(w, 4)).toEqual({ b: { at: 7, reason: RELOAD_FIRST } })
     expect(freedBy(w, 8)).toEqual({})
   })
 

@@ -464,8 +464,11 @@ export function moreRowsWords(shown: number, total: number): string | null {
 export const MANUAL_NO_LABEL = 'A manual-carrier parcel has no label to buy: enter its tracking instead.'
 /** A row whose last buy has no known outcome waits for the list to be read again. */
 export const RELOAD_FIRST = 'Reload to check first: the last buy did not answer'
-/** A row whose label was bought at the carrier but not recorded on the parcel (LABEL_BOUGHT_STATE_CHANGED). */
-export const NOT_RECORDED = 'A label was bought but not recorded on this parcel: open the order and check it first'
+/**
+ * A row whose label was bought at the carrier but not recorded on the parcel (LABEL_BOUGHT_STATE_CHANGED). The parcel can
+ * stay on Label to buy with no label and no claim, so a list read never frees it (see Unrecorded).
+ */
+export const NOT_RECORDED = 'A label was already bought at the carrier for this parcel, but Nexus did not record it. Open the order and check with the carrier before buying again.'
 /** A row whose label is being bought now. */
 export const BUYING = 'Buying…'
 
@@ -487,10 +490,36 @@ export function freedBy(waiting: Waiting, readSeq: number): Waiting {
   return Object.keys(out).length === Object.keys(waiting).length ? waiting : out
 }
 
-export function blockedRows(busy: ReadonlySet<string>, waiting: Waiting): Blocked {
+/**
+ * Parcels whose label was bought at the carrier but not recorded (LABEL_BOUGHT_STATE_CHANGED), by id, kept in this tab's
+ * session storage. A list read never frees them (the parcel may stay on Label to buy with no label): only the row leaving
+ * Label to buy does. `key` and `body` are the buy that got that answer: a resend uses both, never a new key or a re-read
+ * rate, so the server replays its stored answer instead of buying a second label.
+ */
+export interface UnrecordedEntry { ref: string; orderId: string | null; key: string; body: unknown }
+export type Unrecorded = Readonly<Record<string, UnrecordedEntry>>
+
+/**
+ * What a list read says about the marked parcels. A row seen on another tab has left Label to buy (label recorded,
+ * moved, held or trashed): its mark goes. A COMPLETE Label to buy read (no filter, no search, every row on the page)
+ * without the row: it left too. Anything else (a filtered or partial read, the row still on Label to buy) keeps it.
+ */
+export function settleUnrecorded(marks: Unrecorded, read: { tab: ShipTab; complete: boolean; ids: readonly string[] }): Unrecorded {
+  const seen = new Set(read.ids)
+  const out: Record<string, UnrecordedEntry> = {}
+  for (const [id, m] of Object.entries(marks)) {
+    const left = read.tab !== 'label_to_buy' ? seen.has(id) : read.complete && !seen.has(id)
+    if (!left) out[id] = m
+  }
+  return Object.keys(out).length === Object.keys(marks).length ? marks : out
+}
+
+export function blockedRows(busy: ReadonlySet<string>, waiting: Waiting, unrecorded: Unrecorded = {}): Blocked {
   const out: Record<string, string> = {}
   for (const [id, w] of Object.entries(waiting)) out[id] = w.reason
   for (const id of busy) out[id] = BUYING
+  // Last: a parcel with a label bought but not recorded is held whatever else is going on.
+  for (const id of Object.keys(unrecorded)) out[id] = NOT_RECORDED
   return out
 }
 
@@ -498,6 +527,7 @@ export function blockedRows(busy: ReadonlySet<string>, waiting: Waiting): Blocke
 export function stepHeldReason(ticked: readonly ShipRow[], blocked: Blocked): string | null {
   const reasons = ticked.map((r) => blocked[r.id]).filter(Boolean)
   if (reasons.length === 0) return null
+  if (reasons.includes(NOT_RECORDED)) return NOT_RECORDED
   if (reasons.includes(BUYING)) return 'A ticked parcel’s label is being bought: wait for it to finish'
   return 'A ticked parcel’s last label buy is not settled: reload or open its order first'
 }
@@ -523,22 +553,25 @@ export function buyPlan(rows: readonly ShipRow[], ticked: ReadonlySet<string>, r
   let manual = 0
   let unknown = 0
   let busy = 0
+  let unrecorded = 0
   for (const row of rows) {
     if (!ticked.has(row.id)) continue
     if (row.carrierCode === 'MANUAL') { manual += 1; continue }
+    if (blocked[row.id] === NOT_RECORDED) { unrecorded += 1; continue }
     if (blocked[row.id]) { busy += 1; continue }
     const r = rates[row.id]
     if (r?.state !== 'read') { unknown += 1; continue }
     items.push({ id: row.id, orderRef: row.order?.channelOrderId || 'No order', line: lineWords(row), rate: r.rate })
   }
   const total = Math.round(items.reduce((sum, it) => sum + it.rate.priceEur, 0) * 100) / 100
-  return { items, total, manual, unknown, busy }
+  return { items, total, manual, unknown, busy, unrecorded }
 }
 
 /** Why "Buy labels" is held when nothing ticked can be bought. */
-export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown: number; busy?: number }, running = false): string | null {
+export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown: number; busy?: number; unrecorded?: number }, running = false): string | null {
   if (running) return 'Labels are being bought: wait for the run to finish'
   if (plan.items.length > 0) return null
+  if (plan.unrecorded && !plan.busy && plan.unknown === 0 && plan.manual === 0) return NOT_RECORDED
   if (plan.busy && plan.unknown === 0 && plan.manual === 0) return 'The ticked parcels are being bought or wait for a reload'
   if (plan.manual > 0 && plan.unknown === 0 && !plan.busy) return MANUAL_NO_LABEL
   return 'The price is not known yet for the ticked parcels'

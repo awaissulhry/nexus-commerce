@@ -17,6 +17,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { IDEMPOTENCY_KEY_HEADER, commandKeyFor } from '@/lib/command-key'
 import { moneyMoved, type BulkRate, type Refusal, type ShipListAnswer } from './shipmentsModel'
+import { readUnrecorded } from './unrecordedStore'
 
 export interface Answer<T> {
   ok: boolean
@@ -61,25 +62,30 @@ export const labelKey = (id: string) => commandKeyFor(`print-label:${id}`)
 
 /**
  * The keyed buy. The key is settled as lib/command-key does (dropped after a final answer, kept while the outcome is not
- * known), with one more rule: when the server says money moved but the parcel was not updated (LABEL_BOUGHT_STATE_CHANGED,
- * `labelBought: true`), the key is KEPT. The server stored that answer for the key, so any later press for this parcel
- * replays it instead of buying a second label.
+ * known), with two more rules:
+ * - when the server says money moved but the parcel was not updated (LABEL_BOUGHT_STATE_CHANGED, `labelBought: true`), the
+ *   key is KEPT: the server stored that answer for the key, so a later press replays it instead of buying a second label;
+ * - a parcel already marked "bought, not recorded" (unrecordedStore) is only ever sent again with the key AND body of the
+ *   buy that got that answer, never a new key or a re-read rate, and its key is never settled by any answer (422 included).
+ * `key` and `sent` say what went out, for the mark.
  */
-export async function buyLabel(id: string, body: unknown): Promise<Answer<LabelAnswer>> {
+export async function buyLabel(id: string, body: unknown): Promise<Answer<LabelAnswer> & { key: string; sent: unknown }> {
+  const mark = readUnrecorded()[id]
   const slot = labelKey(id)
-  const key = slot.take()
+  const key = mark?.key ?? slot.take()
+  const sent = mark ? mark.body : body
   let res: Response
   try {
     res = await fetch(api(`/fulfillment/shipments/${id}/print-label`), {
-      method: 'POST', cache: 'no-store', headers: { ...JSON_HEADERS, [IDEMPOTENCY_KEY_HEADER]: key }, body: JSON.stringify(body),
+      method: 'POST', cache: 'no-store', headers: { ...JSON_HEADERS, [IDEMPOTENCY_KEY_HEADER]: key }, body: JSON.stringify(sent),
     })
   } catch {
     // No answer: the key stays for the next press.
-    return { ok: false, status: null, body: null }
+    return { ok: false, status: null, body: null, key, sent }
   }
   const answer = (await res.json().catch(() => null)) as LabelAnswer | null
-  if (!moneyMoved(answer)) slot.settle(key, res.status, answer)
-  return { ok: res.ok, status: res.status, body: answer }
+  if (!mark && !moneyMoved(answer)) slot.settle(key, res.status, answer)
+  return { ok: res.ok, status: res.status, body: answer, key, sent }
 }
 
 export interface TrackingCarrierOption { key: string; label: string }
