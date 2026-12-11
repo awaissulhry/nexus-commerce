@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BOX_PRESETS_HELD, MANAGE, countScan, customsCard, customsHold, holdReasonText, holdToast, leftWords, lineState, logLine,
   labelCard, moveHeld, packBody, packOnlyHeld, parcelRef, phoneHeld, printHeld, printLine, printWord, problemHeld, scanNotice,
-  splitPlan, splitToast, startForm, statusBlock, stepMove, weightCheck, weightHint, whoWords,
+  notPickedNotice, splitPlan, splitToast, startForm, statusBlock, stepMove, weightCheck, weightHint, whoWords,
   type CustomsPreflight, type HoldInput, type PackItem, type PackShipment,
 } from './packModel'
 import type { RateRead } from './packHomeModel'
@@ -151,17 +151,17 @@ describe('why the buttons wait', () => {
 
 describe('Label card', () => {
   it('the rule\'s service, price and when the rate was read', () => {
-    expect(labelCard(RATE, AT)).toEqual({ desc: 'Chosen by the shipping rule · rate read 14:02', price: '€5.92', service: 'Poste Italiane Crono', via: 'Amazon Buy Shipping' })
+    expect(labelCard(RATE, AT, AT)).toEqual({ desc: 'Chosen by the shipping rule · rate read today 14:02', price: '€5.92', service: 'Poste Italiane Crono', via: 'Amazon Buy Shipping' })
     expect(printWord(RATE)).toBe('Pack + print label · €5.92')
     expect(printLine(RATE)).toBe('One click packs, buys this label for €5.92 and opens the PDF; then the next parcel opens.')
   })
 
   it('a rate no rule chose says so; no price never shows one', () => {
     const cheapest: RateRead = { state: 'ok', rate: { ...(RATE as Extract<RateRead, { state: 'ok' }>).rate, matched: 'CHEAPEST', source: 'SENDCLOUD', carrier: 'BRT' } }
-    expect(labelCard(cheapest, AT).desc).toBe('No rule chose a service: the cheapest rate · rate read 14:02')
-    expect(labelCard(cheapest, AT).via).toBe('Sendcloud · BRT')
+    expect(labelCard(cheapest, AT, AT).desc).toBe('No rule chose a service: the cheapest rate · rate read today 14:02')
+    expect(labelCard(cheapest, AT, AT).via).toBe('Sendcloud · BRT')
     const none: RateRead = { state: 'none', why: 'No carrier offers a rate for this parcel.' }
-    expect(labelCard(none, AT)).toEqual({ desc: 'No price · rate read 14:02', price: '—', service: 'No price', via: 'No carrier offers a rate for this parcel.' })
+    expect(labelCard(none, AT, AT)).toEqual({ desc: 'No price · rate read today 14:02', price: '—', service: 'No price', via: 'No carrier offers a rate for this parcel.' })
     expect(printWord(none)).toBe('Pack + print label')
     expect(printLine(none)).toBeNull()
     expect(labelCard(undefined, null).desc).toBe('Reading the rate…')
@@ -220,5 +220,18 @@ describe('phone held words (O17 has no Mark packed only)', () => {
     expect(phoneHeld('Customs: the customs check is not ready. Mark packed only still works.')).toBe('Customs: the customs check is not ready. To pack it without a label, use Mark packed only on a computer.')
     expect(phoneHeld('Type the weight first')).toBe('Type the weight first')
     expect(phoneHeld(null)).toBeNull()
+  })
+})
+
+describe('notPickedNotice (station for a parcel still on the pick list)', () => {
+  it('says "Not picked yet" with a Pick lists link for DRAFT and READY_TO_PICK; nothing for the rest', () => {
+    for (const status of ['DRAFT', 'READY_TO_PICK']) {
+      expect(notPickedNotice(status)).toEqual({
+        title: 'Not picked yet',
+        words: 'This parcel is still on the pick list. You can pack it now; it leaves the pick list when it is packed.',
+        link: 'Pick lists',
+      })
+    }
+    for (const status of ['PICKED', 'PACKED', 'ON_HOLD', 'SHIPPED', 'LABEL_PRINTED', '']) expect(notPickedNotice(status)).toBeNull()
   })
 })

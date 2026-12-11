@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AMAZON_SHIPS_IT, OPEN_IN_OUTBOUND, ORDER_TABS, TRASH_CONFIRM, countWords, fulfilmentOf, invoiceNotice, lensOf, moneyWords, orderLines,
-  orderRowView, outboundHref, parcelWords, returnWords, reviewNotice, shipsToWords, showMoreWords, statusWords, tabCount, tabOf, totalWords,
+  AMAZON_SHIPS_IT, OPEN_IN_OUTBOUND, ORDER_TABS, TRASH_CONFIRM, countWords, fulfilmentOf, invoiceNotice, lensOf, orderLines,
+  orderRowView, outboundHref, parcelWords, returnWords, reviewNotice, shipsToWords, showMoreWords, statusWords, tabCount, tabOf,
   trashNotice, type OrderListRow, REVIEWS_HELD, addressFilters, clearedQuery, columnOfSort, filtersOnCount, pageSizeOf, purgeNotice,
   restoreNotice, MARK_SHIPPED_CONFIRM, autoRefreshOf, itemsWords, densityOf, landsOnUnshipped, markShippedNotice, oldListOf,
 } from './ordersListOutbound'
+import { orderTotalString } from './money'
+import { moneyWords } from '../../fulfillment/outbound/_lib/money'
 
 const row = (over: Partial<OrderListRow> = {}): OrderListRow => ({
   id: 'o1',
@@ -81,7 +83,7 @@ describe('ordersListOutbound — a row', () => {
     ])
     expect(v.prime).toBe(true)
     expect(v.business).toBe(false)
-    expect(v.status).toEqual({ word: 'Processing', tone: 'warning' })
+    expect(v.status).toEqual({ word: 'Processing', tone: 'info' })
     expect(v.parcels).toBe('No parcel yet')
     expect(v.total).toBe('€228.90')
     expect(v.shipsTo).toBe('IT')
@@ -100,13 +102,13 @@ describe('ordersListOutbound — a row', () => {
     expect(outboundHref('a b')).toBe('/fulfillment/outbound?order=a%20b')
   })
   it('never shows €0.00 for an order Amazon has not priced yet', () => {
-    expect(totalWords({ totalPrice: 0, currencyCode: 'EUR', status: 'PENDING' })).toBe('Awaiting payment')
-    expect(totalWords({ totalPrice: 0, currencyCode: 'EUR', status: 'CANCELLED' })).toBe('€0.00')
+    expect(orderTotalString({ totalPrice: 0, currencyCode: 'EUR', status: 'PENDING' })).toBe('Awaiting payment')
+    expect(orderTotalString({ totalPrice: 0, currencyCode: 'EUR', status: 'CANCELLED' })).toBe('€0.00')
   })
-  it('formats money with grouping, and a currency without a symbol by its code', () => {
+  it('formats money with the one helper (R6): grouping, each currency its own sign', () => {
     expect(moneyWords(1347, 'EUR')).toBe('€1,347.00')
     expect(moneyWords(12.5, 'GBP')).toBe('£12.50')
-    expect(moneyWords(99, 'PLN')).toBe('99.00 PLN')
+    expect(moneyWords(99, 'PLN')).toBe('zł\u00a099.00')
   })
   it('words parcels, statuses, returns and the ship-to country', () => {
     expect(parcelWords({ shipmentCount: 1, fulfillmentMethod: 'FBM' })).toBe('1 parcel')

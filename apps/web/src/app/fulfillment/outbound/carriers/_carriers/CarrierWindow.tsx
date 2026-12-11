@@ -37,6 +37,7 @@ import { Button, Input, Select, Tag, Toggle } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, commandKeyFor, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
+import { moneyWords } from '../../_lib/money'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { MetricsTab } from './MetricsTab'
 import { PickupsTab } from './PickupsTab'
@@ -44,7 +45,7 @@ import {
   ACCOUNTS_INTRO, ACCOUNT_MODE_HINT, ACCOUNT_MODE_OPTIONS, AMAZON_TEST_HELD, CHANNEL_OPTIONS, DISCONNECT_WORDS, EMPTY_ACCOUNT, EMPTY_MAPPING,
   MAPPINGS_NOTE, MAPPINGS_TITLE, MARKET_OPTIONS, NOT_CONNECTED_HELD, ROTATE_WORDS, SERVICES_TITLE, TEST_MODE_HELD, WEBHOOK_PATH,
   accountRows, accountShown, accountTestNotice, loadMappingServices, mappingSaved, mappingServicesCountry,
-  mappingServicesNote, reusedNotice, servicesForForm, addAccountNotice, carrierName, carrierTabs, connectNotice, connectView, disconnectNotice, eur, isOn,
+  mappingServicesNote, reusedNotice, servicesForForm, addAccountNotice, carrierName, carrierTabs, connectNotice, connectView, disconnectNotice, isOn,
   keysWords, mappingHint, mappingNotice, mappingRows, newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, preferenceRows,
   prefsHeld, rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, webhookView,
   type AccountRow, type CarrierAccount, type CarrierCode, type CarrierPreferences, type CarrierTab, type CarriersAnswer, type Mapping,
@@ -442,7 +443,7 @@ const SERVICE_COLUMNS: ColDef<ServiceRow>[] = [
   { colId: 'name', headerName: 'Service', field: 'name', minWidth: 260, flex: 1.6, cellClass: 'nds-cell-strong', tooltipField: 'name' },
   {
     colId: 'price', headerName: 'Price to IT', field: 'price', minWidth: 120, flex: 0.6, ...numericColumn,
-    headerTooltip: 'Sendcloud\'s price for a 1.5 kg parcel to Italy', valueFormatter: (p) => eur(p.value ?? null),
+    headerTooltip: 'Sendcloud\'s price for a 1.5 kg parcel to Italy', valueFormatter: (p) => moneyWords(p.value ?? null),
   },
 ]
 const SERVICE_ROW_ID = (p: { data: ServiceRow }) => p.data.id

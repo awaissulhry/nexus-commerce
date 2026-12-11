@@ -16,7 +16,8 @@
 import Link from '@/lib/workspaces/Link'
 import { Card } from '@/components/ui/Card'
 import { useTranslations } from '@/lib/i18n/use-translations'
-import { formatOrderTotal } from '../_lib/money'
+import { moneyWords } from '../../fulfillment/outbound/_lib/money'
+import { awaitingPayment, orderTotalString } from '../_lib/money'
 import { channelTone } from '../_lib/tone'
 import { itemsWords } from '../_lib/ordersListOutbound'
 import s from '../orders.module.css'
@@ -54,7 +55,7 @@ export function FinancialsLens({ orders }: { orders: FinancialsOrder[] }) {
               {t('orders.financials.pageTotal')}
             </div>
             <div className={`text-[24px] font-semibold tabular-nums ${s.strong}`}>
-              €{totals.gross.toFixed(2)}
+              {moneyWords(totals.gross)}
             </div>
           </div>
           <div className="text-base text-slate-500">
@@ -105,21 +106,13 @@ export function FinancialsLens({ orders }: { orders: FinancialsOrder[] }) {
                     </span>
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">
-                    {(() => {
-                      const d = formatOrderTotal({
-                        totalPrice: o.totalPrice,
-                        currencyCode: o.currencyCode,
-                        status: o.status,
-                      })
-                      if (d.kind === 'pending') {
-                        return (
-                          <span className="text-xs font-medium text-amber-700">
-                            Awaiting payment
-                          </span>
-                        )
-                      }
-                      return `${d.symbol}${d.amount}${d.trailingCode ? ` ${d.trailingCode}` : ''}`
-                    })()}
+                    {awaitingPayment(o) ? (
+                      <span className="text-xs font-medium text-amber-700">
+                        Awaiting payment
+                      </span>
+                    ) : (
+                      orderTotalString(o)
+                    )}
                   </td>
                   <td className="px-3 py-2 text-base text-slate-700">
                     <Link

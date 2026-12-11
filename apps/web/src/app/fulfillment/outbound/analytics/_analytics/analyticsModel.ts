@@ -9,6 +9,7 @@
  *   cost insight  the server's cost check (`insights[]`, kind 'cost') in the board's words, with the carriers' own averages
  *   tables        Label cost by source (with the coverage) · Carriers · On time by channel / by market · Packed by
  */
+import { centsWords } from '../../_lib/money'
 
 export const ANALYTICS_API = '/api/fulfillment/outbound/analytics'
 
@@ -142,17 +143,6 @@ export function percentWords(part: number, whole: number): string {
   return whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : '—'
 }
 
-/** 173600 → "€1,736.00" (the server converts every cost to EUR cents). Unknown → "—". */
-export function eurWords(cents: number | null | undefined): string {
-  if (cents == null || !Number.isFinite(cents)) return '—'
-  return `€${(cents / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
-/** 123456 → "€1,235": whole euros, for a monthly saving. */
-export function wholeEurWords(cents: number): string {
-  return `€${Math.round(cents / 100).toLocaleString('en-GB')}`
-}
-
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -221,8 +211,8 @@ export function tilesFor(a: AnalyticsAnswer, days: number): TileView[] {
     },
     {
       label: 'Average label cost',
-      value: eurWords(a.totals.avgCostCents),
-      hint: a.totals.avgCostCents == null ? 'No shipment carries a cost' : `${eurWords(a.totals.totalCostCents)} in all`,
+      value: centsWords(a.totals.avgCostCents),
+      hint: a.totals.avgCostCents == null ? 'No shipment carries a cost' : `${centsWords(a.totals.totalCostCents)} in all`,
       hot: false,
       estimated: a.cost.estimated,
     },
@@ -323,8 +313,8 @@ export function costInsight(a: AnalyticsAnswer): CostInsightView | null {
   const cheap = cheapestCarrier(a.byCarrier)
   if (!dear || !cheap || dear.avgCostCents == null || cheap.avgCostCents == null || cheap.carrierCode === dear.carrierCode) return null
   const delta = dear.avgCostCents - cheap.avgCostCents
-  const text = `${carrierWords(dear.carrierCode)} costs ${eurWords(delta)} more per shipment than ${carrierWords(cheap.carrierCode)} on average. `
-    + `Moving its ${dear.count} shipments would save about ${wholeEurWords(best.savingsCentsPerMonth ?? 0)} a month at this volume.`
+  const text = `${carrierWords(dear.carrierCode)} costs ${centsWords(delta)} more per shipment than ${carrierWords(cheap.carrierCode)} on average. `
+    + `Moving its ${dear.count} shipments would save about ${centsWords(best.savingsCentsPerMonth ?? 0, 'EUR', { decimals: 'whole' })} a month at this volume.`
   const caveats: string[] = []
   if (cheap.carrierCode === 'AMAZON_BUY_SHIPPING') caveats.push('Buy Shipping only prints labels for Amazon orders')
   const estimated = [dear, cheap].find((c) => c.estimated)
@@ -422,7 +412,7 @@ export function costView(a: AnalyticsAnswer): CostView {
     estimated: s.estimated,
     count: n(s.count),
     countWords: countNoun(s.count, 'shipment'),
-    cost: eurWords(s.totalCostCents),
+    cost: centsWords(s.totalCostCents),
     share: percentWords(s.totalCostCents, total),
     bar: shareBar(s.totalCostCents, total),
   }))
@@ -433,7 +423,7 @@ export function costView(a: AnalyticsAnswer): CostView {
     .map((c) => `${carrierWords(c.carrierCode)} ${n(c.count - c.costCount)}`)
   return {
     rows,
-    sub: `${eurWords(total)} in all · ${eurWords(est)} estimated`,
+    sub: `${centsWords(total)} in all · ${centsWords(est)} estimated`,
     coverage: shipped > 0
       ? `${n(withCost)} of ${countNoun(shipped, 'shipped shipment')} ${withCost === 1 ? 'carries' : 'carry'} a cost (${percentWords(withCost, shipped)})`
       : 'Nothing shipped in this window',
@@ -441,7 +431,7 @@ export function costView(a: AnalyticsAnswer): CostView {
     coverageWhy: none > 0
       ? `${n(none)} ${none === 1 ? 'has' : 'have'} none${perCarrier.length > 0 ? ` (${perCarrier.join(', ')})` : ''}. ${none === 1 ? 'It is' : 'They are'} left out of the average.`
       : null,
-    estimate: est > 0 ? `${eurWords(est)} of ${eurWords(total)} (${percentWords(est, total)}) is estimated.` : null,
+    estimate: est > 0 ? `${centsWords(est)} of ${centsWords(total)} (${percentWords(est, total)}) is estimated.` : null,
     noCost: none > 0
       ? `${countNoun(none, 'shipped shipment')} ${none === 1 ? 'has' : 'have'} no cost and ${none === 1 ? 'is' : 'are'} left out of the average.`
       : null,
@@ -471,8 +461,8 @@ export function carrierRows(a: AnalyticsAnswer): CarrierRow[] {
     name: carrierWords(c.carrierCode),
     estimated: c.estimated,
     count: n(c.count),
-    avg: c.costCount > 0 ? eurWords(c.avgCostCents) : '—',
-    total: c.costCount > 0 ? eurWords(c.totalCostCents) : 'No cost stored',
+    avg: c.costCount > 0 ? centsWords(c.avgCostCents) : '—',
+    total: c.costCount > 0 ? centsWords(c.totalCostCents) : 'No cost stored',
     late: rateWords(c.lateRate),
     hot: lateHot(c.lateRate),
   }))

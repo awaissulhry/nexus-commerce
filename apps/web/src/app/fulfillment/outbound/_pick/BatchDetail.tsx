@@ -38,6 +38,7 @@ import { commandKeyFor } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { shipmentStatusWords } from '../_lib/statusWords'
+import { whenWords } from '../_lib/whenWords'
 import { CountConfirm } from '../_ui/CountConfirm'
 import { OrderTags } from '../_ui/OrderTags'
 import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
@@ -189,7 +190,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const pickers = useMemo(() => pickerView(pickerRead.read, me, [{ id: assigneeId, name: assigneeName }]), [pickerRead.read, me, assigneeId, assigneeName])
   const notes = answer ? notesView({ saved: savedNotes, draft: notesDraft, busy }) : null
   const notesLost = answer ? notesLostWords(notesDraft, savedNotes, !!head?.live) : null
-  const sheet = printing && answer ? batchPrintSheet(answer, shown, new Date().toLocaleString('en-GB')) : null
+  const sheet = printing && answer ? batchPrintSheet(answer, shown, whenWords(Date.now())) : null
 
   // ── Writes ──
   const reread = useCallback(() => { setReadAgain((n) => n + 1); onChanged() }, [onChanged])
@@ -319,7 +320,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const notices: ReactNode = (
     <>
       {readError && answer && (
-        <Banner tone="danger" title="The batch could not be refreshed" action={<Button size="sm" onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>
+        <Banner tone="danger" title="The batch could not be refreshed" action={<Button size="sm" touch={narrow} onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>
           {readError} What shows is from the last read.
         </Banner>
       )}
@@ -333,7 +334,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         <Banner
           tone="warning"
           title={result.title}
-          action={result.toQueue ? <Button asChild size="sm"><Link href={outboundHref('shipQueue', { tab: 'held' })}>Open the ship queue</Link></Button> : undefined}
+          action={result.toQueue ? <Button asChild size="sm" touch={narrow}><Link href={outboundHref('shipQueue', { tab: 'held' })}>Open the ship queue</Link></Button> : undefined}
         >
           {result.lines.map((l) => <div key={l}>{l}</div>)}
         </Banner>
@@ -359,6 +360,8 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       noun="shipment"
       title={cancel.title}
       confirmLabel="Cancel batch"
+      // Lead ruling (2026-12-11, R7 exception): never "Cancel" beside "Cancel batch"; the way back keeps the batch.
+      cancelLabel="Keep batch"
       subtitle={cancel.subtitle}
       lines={cancel.lines}
       asides={[cancel.aside]}
@@ -378,7 +381,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       return (
         <div className={s.phoneState}>
           {readError
-            ? <Banner tone="danger" title="The batch could not be read" action={<Button size="sm" onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>{readError} Nothing changed.</Banner>
+            ? <Banner tone="danger" title="The batch could not be read" action={<Button size="sm" touch={narrow} onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>{readError} Nothing changed.</Banner>
             : <p className={s.muted}>Reading…</p>}
         </div>
       )

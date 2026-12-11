@@ -29,11 +29,12 @@ import Link from '@/lib/workspaces/Link'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 
 import {
-  DRAWER_COPY, FBA_ROUTES, choiceHeld, choicePayload, clockText, commandSlot, defaultPicks, fcOf, fillDown, isPartnered, offeredPlacements,
+  DRAWER_COPY, FBA_ROUTES, choiceHeld, choicePayload, commandSlot, defaultPicks, fcOf, fillDown, isPartnered, offeredPlacements,
   placementLines, placementTitle, planProductIds, readLabelsAnswer, readPlanAnswer, shippedPayload, timelineItems, timelineTone,
   trackingHeld, trackingRows, transportText, windowText, windowsByStart, withTransport, withWindow, type ChoicePicks, type TrackingDraft,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { fetchSendDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
+import { whenWords } from '../_lib/whenWords'
 import { useFbaDraftEditor } from './FbaDraftEditor'
 import {
   DELETE_ASK, NOTICES, PAGE_COPY, R4, READY_NOTE, SKU_COLUMNS, cancelAsk, fnskuHref, heldBanner, overviewItems, planActions, planHead, planTabs,
@@ -500,7 +501,7 @@ function ChoiceSection({ plan, offered, chosen, picks, heldReason, onChoose, onP
             </div>
           )
         })}
-        {plan.options?.expiresAt && <p className={s.note}>{DRAWER_COPY.validUntil(clockText(plan.options.expiresAt))}</p>}
+        {plan.options?.expiresAt && <p className={s.note}>{DRAWER_COPY.validUntil(whenWords(plan.options.expiresAt))}</p>}
         <div className={s.row}>
           <Button variant="primary" heldReason={heldReason ?? held} onClick={onConfirm}>{FBA_SEND_COPY.confirm}</Button>
         </div>

@@ -5,10 +5,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMPTY, EXPORT_HELD, analyticsUrl, busiestFirst, carrierRows, carrierWords, channelWords, costInsight, costView, countNoun, dayWords,
-  daysQuery, eurWords, hoursWords, lateHot, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
-  readFailedWords, shareBar, sourceWords, tilesFor, trendView, wholeEurWords, windowOptions, windowWords,
+  daysQuery, hoursWords, lateHot, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
+  readFailedWords, shareBar, sourceWords, tilesFor, trendView, windowOptions, windowWords,
   type AnalyticsAnswer,
 } from './analyticsModel'
+import { centsWords } from '../../_lib/money'
 
 /** The board's 30-day sample (O29Analytics), in the server's shape. */
 function answer(over: Partial<AnalyticsAnswer> = {}): AnalyticsAnswer {
@@ -101,11 +102,11 @@ describe('number words', () => {
   })
 
   it('EUR cents in euros with thousands; whole euros for a saving', () => {
-    expect(eurWords(173600)).toBe('€1,736.00')
-    expect(eurWords(684)).toBe('€6.84')
-    expect(eurWords(null)).toBe('—')
-    expect(wholeEurWords(35464)).toBe('€355')
-    expect(wholeEurWords(123456)).toBe('€1,235')
+    expect(centsWords(173600)).toBe('€1,736.00')
+    expect(centsWords(684)).toBe('€6.84')
+    expect(centsWords(null)).toBe('—')
+    expect(centsWords(35464, 'EUR', { decimals: 'whole' })).toBe('€355')
+    expect(centsWords(123456, 'EUR', { decimals: 'whole' })).toBe('€1,235')
   })
 })
 

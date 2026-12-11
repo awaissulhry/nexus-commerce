@@ -52,6 +52,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { moneyWords } from '../../_lib/money'
 import { channelWords } from '../../_lib/outboundWords'
 import { usePublishOrderList, type OrderList } from '../../_lib/orderList'
 import { orderHref, withOrder } from '../../_lib/orderParam'
@@ -73,7 +74,7 @@ import {
 } from './shipmentsApi'
 import {
   HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLine,
-  buyPlan, chunks, clearedParams, conflictWords, countLabel, csvColumns, eur, filtersOn, footWords, holdResultWords,
+  buyPlan, chunks, clearedParams, conflictWords, countLabel, csvColumns, filtersOn, footWords, holdResultWords,
   idsToRate, labelsWord, lineWords, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
   serializeShipParams, settleUnrecorded, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
   type RateRead, type ShipListAnswer, type Waiting, type ShipParams, type ShipRow, type ShipTab, type TabCounts, type Unrecorded, type UnrecordedEntry,
@@ -865,12 +866,12 @@ export default function ShipmentsScreen() {
         count={buyAsk?.length ?? 0}
         noun="label"
         amount={buyAsk ? { value: Math.round(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0) * 100) / 100, currency: 'EUR' } : null}
-        title={buyAsk ? `Buy ${buyAsk.length} ${labelsWord(buyAsk.length)} for ${eur(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0))}?` : undefined}
+        title={buyAsk ? `Buy ${buyAsk.length} ${labelsWord(buyAsk.length)} for ${moneyWords(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0))}?` : undefined}
         subtitle="Each label is paid at the carrier, at the rate shown. One paid label per parcel."
         lines={(buyAsk ?? []).map((it) => { const w = buyLine(it); return <>{w.head} · <b>{w.price}</b></> })}
         body={buyAsk ? (
           <>
-            <div className={s.sum}><span>Total</span><span>{eur(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0))}</span></div>
+            <div className={s.sum}><span>Total</span><span>{moneyWords(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0))}</span></div>
             <div className={`nds-grid-confirm-aside ${s.aside}`}>Rates from each carrier for the chosen service. A label already being bought is skipped, never bought twice.</div>
           </>
         ) : null}

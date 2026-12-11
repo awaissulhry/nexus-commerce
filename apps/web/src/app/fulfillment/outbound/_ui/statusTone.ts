@@ -1,0 +1,64 @@
+/**
+ * Outbound v2 — THE status tone map (lead ruling R4, 2026-12-11): one status word, one tone, on every Outbound page and
+ * the order popup / order list / order detail. Pages keep their own WORDS (an API status → "To pick"); the TONE of a
+ * word comes from here and nowhere else. Pure: Node tests import it.
+ *
+ *   statusTone(word)   the tone of a status word (case and spaces do not matter); a word not in the map → neutral
+ *   statusDot(word)    true for the words a status Pill draws with its dot (board O25: Ready to ship, Shipped, …)
+ *
+ * The table is the boards' (O02 urgency, O07 order state, O08 parcels, O12 batches, O18 shipments, O23 tracking,
+ * O25 FBA, O27 MCF, O28 removals, O33 orders) with the ruling where they disagreed: Processing = info (O27; O33 had
+ * warning), Shipped = success, Label printed / Picked = info (O18; O08 drew Picked neutral, O12 a picked batch
+ * success), Returned = danger (O18; the order list had neutral).
+ */
+
+export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+
+export const STATUS_TONES: Readonly<Record<StatusTone, readonly string[]>> = {
+  neutral: [
+    'Draft', 'To pick', 'Ready to pick', 'Not packed', 'Cancelled', 'Cancelling', 'Closed', 'Pending', 'Awaiting payment',
+    'Refunded', 'No shipment yet', 'Not sent yet', 'This week', 'Later', 'No ship-by date', 'Coming later',
+  ],
+  info: [
+    'Picked', 'Packed', 'Label printed', 'Processing', 'Planning', 'Open', 'In progress', 'Sending', 'Sending to Amazon',
+    'Pending at Amazon', 'Upload pending', 'Ready to hand over', 'Due tomorrow', 'Queued', 'Creating at Amazon', 'Packing',
+    'Sending boxes', 'Getting placement', 'Getting carriers', 'Confirming', 'Getting labels',
+  ],
+  success: [
+    'Shipped', 'In transit', 'Delivered', 'Complete', 'Completed', 'Partly complete', 'At Amazon', 'Ready', 'Label bought',
+    'Tracking saved', 'Live', 'Sent',
+  ],
+  warning: [
+    'On hold', 'Held', 'Partially shipped', 'Ready to ship', 'New', 'Received', 'Waiting', 'Not sent', 'Picking',
+    'Due today', 'Short', 'Not linked', 'Label to buy', 'Tracking to enter', 'Off', 'Needs a carrier', 'Action needed',
+    'Pick where it goes',
+  ],
+  danger: ['Failed', 'Stopped', 'Returned', 'Unfulfillable', 'Invalid', 'Overdue', 'Rejected by Amazon'],
+}
+
+const key = (word: string) => word.trim().replace(/\s+/g, ' ').toLowerCase()
+
+const TONE_OF = new Map<string, StatusTone>(
+  (Object.entries(STATUS_TONES) as Array<[StatusTone, readonly string[]]>).flatMap(([tone, words]) => words.map((w) => [key(w), tone] as const)),
+)
+
+/** "Short 2" → Short: a status word followed by its count keeps the word's tone. */
+const head = (word: string) => key(word).replace(/\s+\d+$/, '')
+
+/** The one tone of a status word; a word the map does not know is neutral. */
+export function statusTone(word: string | null | undefined): StatusTone {
+  if (!word) return 'neutral'
+  return TONE_OF.get(key(word)) ?? TONE_OF.get(head(word)) ?? 'neutral'
+}
+
+const DOT = new Set(['Ready to ship', 'Shipped'].map(key))
+
+/** A status Pill draws its dot on these words (board O25: "Ready to ship", "Shipped"); a page adds its own running states. */
+export function statusDot(word: string | null | undefined): boolean {
+  return !!word && DOT.has(key(word))
+}
+
+/** A page's status words (API status → word) with each word's tone: `{ FAILED: 'Failed' }` → `{ FAILED: { label, tone } }`. */
+export function tonedWords<K extends string>(words: Readonly<Record<K, string>>): Record<K, { label: string; tone: StatusTone }> {
+  return Object.fromEntries(Object.entries<string>(words).map(([k, label]) => [k, { label, tone: statusTone(label) }])) as Record<K, { label: string; tone: StatusTone }>
+}

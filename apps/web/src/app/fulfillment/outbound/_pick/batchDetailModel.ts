@@ -20,6 +20,7 @@ import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command
 import { needsPermission } from '../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { shipmentStatusWords } from '../_lib/statusWords'
+import type { StatusTone } from '../_ui/statusTone'
 import { WAREHOUSE_GONE_HELD, batchModeWords, batchStatusTag, pickerChoices, type BatchWarehouse, type PickBatchRow, type PickerChoice } from './batchModel'
 import { itemWords, pickLines, shipmentWord, type PickLine, type PickListAnswer, type PickShipment } from './pickModel'
 
@@ -128,7 +129,7 @@ export interface BatchHead {
   title: string
   /** "IT-MAIN · Pick to pile · 4 shipments · 6 units" */
   subtitle: string
-  status: { label: string; tone: 'info' | 'warning' | 'success' | 'neutral' }
+  status: { label: string; tone: StatusTone }
   live: boolean
   open: boolean
   /** The shipments not picked yet. */

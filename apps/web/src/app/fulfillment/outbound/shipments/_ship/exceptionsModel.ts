@@ -15,7 +15,7 @@
  */
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
-import { comingLater } from '../../_lib/heldWords'
+import type { ContactOrder } from '../../../../orders/[id]/_outbound/orderDetailOutbound'
 import { CHANNEL_LABEL } from '../../_lib/outboundWords'
 import { PRINTED_HELD, printedBulkHeld, type StepBanner } from './printedModel'
 import { carrierWord, conflictWords, type ShipRow } from './shipmentsModel'
@@ -150,34 +150,22 @@ export function releaseAnswer(row: ShipRow, status: number | null, body: ({ rele
   return { kind: 'refused', banner: { tone: b.tone, title: b.title, desc: b.desc ?? '' } }
 }
 
-// ── Contact buyer (board O20 contact modal) ──────────────────────────────────────────────────────────────────────────
+// ── Contact buyer (R8: the order page's draft modal, orders/[id]/_outbound/ContactBuyerModal) ─────────────────────
 
-export const CONTACT_WORDS = {
-  subtitle: 'A draft. A person reads it and sends it; Nexus never sends it by itself.',
-  laterTitle: 'Sending from this screen is coming later',
-  laterDesc: 'Today ask Claude to write to the buyer: it prepares the same draft and a person approves it in Nexus.',
-  route: 'Goes through',
-  message: 'Message',
-  // The draft is English (no translation here): the hint says so, never "in the market's language" (lead ruling 12-11).
-  messageHint: 'In English. Change it to the buyer’s language before it is sent if needed.',
-  sendHeld: comingLater('the web has no send route yet. Ask Claude; a person approves the message'),
-} as const
-
-/** "Message to <buyer>" */
-export const contactTitle = (row: ShipRow) => `Message to ${row.order?.customerName || 'the buyer'}`
-
-/** The route the message goes through, per channel (the board's contactRoute). */
-export function contactRoute(row: ShipRow): string {
-  const order = ref(row)
-  const ch = row.order?.channel
-  if (ch === 'AMAZON') return `Amazon buyer messaging · order ${order}`
-  if (ch === 'EBAY') return `eBay messages · order ${order}`
-  return `E-mail to the buyer · order ${order}`
+/** The order Contact buyer… writes about; none when the parcel has no order. */
+export function contactOrderOf(row: ShipRow): ContactOrder | null {
+  const o = row.order
+  return o ? { id: o.id, channel: o.channel, marketplace: o.marketplace ?? null, customerName: o.customerName ?? '' } : null
 }
 
+export const CONTACT_NO_ORDER = 'This parcel has no order to write about'
+
+/** The Message hint: the draft is English (no translation here), never "in the market's language" (lead ruling 12-11). */
+export const CONTACT_HINT = 'In English. Change it to the buyer’s language before it is sent if needed.'
+
 /**
- * The draft the modal starts with: the board's contactText (a carrier delay) for a carrier problem, and words true to
- * the exception for the others (lead ruling 12-11: a failed tracking upload is not "delayed with the carrier").
+ * The draft the modal starts with: a carrier delay for a carrier problem, and words true to the exception for the others
+ * (lead ruling 12-11: a failed tracking upload is not "delayed with the carrier").
  */
 export function contactDraft(row: ShipRow): string {
   const item = row.items[0]

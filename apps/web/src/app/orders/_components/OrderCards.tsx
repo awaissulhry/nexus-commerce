@@ -16,9 +16,9 @@
 import { useMemo, type ReactNode } from 'react'
 import { GridCardList } from '@/design-system/grid/card-list'
 import type { ColDef } from '@/design-system/grid'
-import { Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { OrderLine } from '../../fulfillment/outbound/_ui/OrderLine'
+import { StatusTag } from '../../fulfillment/outbound/_ui/StatusTags'
 import type { OrderRowView } from '../_lib/ordersListOutbound'
 import { OutboundLink, RowTags } from '../_lenses/GridLens'
 import s from '../orders.module.css'
@@ -54,7 +54,7 @@ export function OrderCards({ rows, count, search, tools, state, more }: OrderCar
       role: 'subtitle' as const,
       draw: (r: OrderRowView) => (
         <span className={s.tags}>
-          <Tag tone={r.status.tone}>{r.status.word}</Tag>
+          <StatusTag word={r.status.word} />
           <RowTags row={r} />
         </span>
       ),

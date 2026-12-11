@@ -16,17 +16,6 @@
    `.t` keeps its overflow: hidden but grows with its content, so nothing is cut. */
 .title { display: block; white-space: normal; overflow-wrap: anywhere; }
 
-/* O10 focus: the DS Close (`.nds-modal-x`) and the tab panel (`.nds-detail-body`, tabindex 0) have no :focus-visible
-   rule of their own and showed the browser's auto 1 px ring. Scoped to this popup (its header holds `.title`), the
-   ring `.nds-btn:focus-visible` draws on every other control. The DS fix belongs in packages/ui (reported). */
-:global(.nds-modal):has(.title) :global(.nds-modal-x):focus-visible,
-:global(.nds-modal):has(.title) :global(.nds-detail-body):focus-visible {
-  outline: 2px solid var(--nds-text);
-  outline-offset: 1px;
-  box-shadow: var(--nds-focus-ring);
-}
-:global(.nds-modal):has(.title) :global(.nds-detail-body):focus-visible { border-radius: var(--nds-radius-sm); }
-
 /* A timeline step's time beside its label ("Ordered  Mon 7 Dec 21:14"), as the boards' `.nds-timeline-detail` in the head. */
 .stepWhen {
   margin-inline-start: var(--nds-space-6);

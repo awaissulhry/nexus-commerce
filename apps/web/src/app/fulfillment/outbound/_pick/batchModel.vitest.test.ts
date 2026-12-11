@@ -63,7 +63,7 @@ describe('Batches tab — the list', () => {
   it('words a batch status as the board does', () => {
     expect(batchStatusTag('OPEN')).toEqual({ label: 'Open', tone: 'info' })
     expect(batchStatusTag('PICKING')).toEqual({ label: 'Picking', tone: 'warning' })
-    expect(batchStatusTag('PICKED')).toEqual({ label: 'Picked', tone: 'success' })
+    expect(batchStatusTag('PICKED')).toEqual({ label: 'Picked', tone: 'info' })
     expect(batchStatusTag('CANCELLED')).toEqual({ label: 'Cancelled', tone: 'neutral' })
     expect(batchWord(1)).toBe('1 batch')
     expect(batchWord(5)).toBe('5 batches')
@@ -75,8 +75,8 @@ describe('Batches tab — the list', () => {
     const base = { createdAt: at(9, 8, 40), startedAt: null, pickedAt: null, cancelledAt: null }
     expect(batchWhenWords({ ...base, status: 'OPEN' }, now)).toBe('Created today 08:40')
     expect(batchWhenWords({ ...base, status: 'PICKING', startedAt: at(9, 9, 5) }, now)).toBe('Started today 09:05')
-    expect(batchWhenWords({ ...base, status: 'PICKED', pickedAt: at(8, 16, 10) }, now)).toBe('Picked Tue 8 Dec 16:10')
-    expect(batchWhenWords({ ...base, status: 'CANCELLED', cancelledAt: at(8, 9, 12) }, now)).toBe('Cancelled Tue 8 Dec 09:12')
+    expect(batchWhenWords({ ...base, status: 'PICKED', pickedAt: at(8, 16, 10) }, now)).toBe('Picked yesterday 16:10')
+    expect(batchWhenWords({ ...base, status: 'CANCELLED', cancelledAt: at(8, 9, 12) }, now)).toBe('Cancelled yesterday 09:12')
   })
 })
 

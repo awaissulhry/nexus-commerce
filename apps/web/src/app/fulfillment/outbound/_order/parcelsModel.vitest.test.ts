@@ -178,11 +178,11 @@ describe('small words', () => {
     const scans = parcelEvents(parcel({ status: 'SHIPPED', trackingEvents: [{ id: 'e2', occurredAt: 't2', description: 'Out for delivery' }, { id: 'e0', occurredAt: 't0', code: 'ANNOUNCED' }] }), 'eBay')
     expect(scans.map((s) => s.key)).toEqual(['e2', 'shipped'])
   })
-  it('times in the popup\'s one form (R5): "Bought Today 10:12", scans "Thu 10 Dec 15:18" — no comma, no relative "ago"', () => {
+  it('times in the popup\'s one form (R5): "Bought today 10:12" (in a sentence), scans "Thu 10 Dec 15:18" — no comma, no relative "ago"', () => {
     const now = new Date(2026, 11, 11, 12, 0).getTime()
     const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).toISOString()
     const p = parcel({ status: 'LABEL_PRINTED', labelUrl: 'u', labelPrintedAt: at(11, 10, 12), carrierShipmentId: 'a' })
-    expect(parcelView(order([p]), { p, n: 1 }, { channel: 'Amazon', total: 1, now }).carrierHint).toBe('Bought Today 10:12')
+    expect(parcelView(order([p]), { p, n: 1 }, { channel: 'Amazon', total: 1, now }).carrierHint).toBe('Bought today 10:12')
     const old = parcel({ status: 'LABEL_PRINTED', labelUrl: 'u', labelPrintedAt: at(9, 16, 43), carrierShipmentId: 'a' })
     expect(parcelView(order([old]), { p: old, n: 1 }, { channel: 'Amazon', total: 1, now }).carrierHint).toBe('Bought Wed 9 Dec 16:43')
     const ev = parcelEvents(parcel({ status: 'SHIPPED', shippedAt: at(10, 9, 0), trackingEvents: [{ id: 'e', occurredAt: at(10, 15, 18), description: 'In transit' }] }), 'eBay', now)

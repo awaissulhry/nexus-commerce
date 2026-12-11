@@ -15,8 +15,9 @@ import { channelWords, fulfilmentWord } from '../../../fulfillment/outbound/_lib
 import { returnsSearchHref } from '../../../fulfillment/outbound/_lib/outboundLinks'
 import { outboundHref as outboundRouteHref } from '../../../fulfillment/outbound/_lib/outboundRoutes'
 import { comingLater } from '../../../fulfillment/outbound/_lib/heldWords'
-import { moneyWords } from '../../../fulfillment/outbound/_queue/queueModel'
-import { formatOrderTotal, orderTotalString } from '../../_lib/money'
+import { moneyWords } from '../../../fulfillment/outbound/_lib/money'
+import { dayWords, whenInSentence, whenWords } from '../../../fulfillment/outbound/_lib/whenWords'
+import { awaitingPayment, orderTotalString } from '../../_lib/money'
 import { needsLabel, orderState, shipByTag, type OutboundOrder, type Tone } from '../../../fulfillment/outbound/_order/orderModalModel'
 import { itemsCard, stockFacts, type OverviewOrder } from '../../../fulfillment/outbound/_order/overviewModel'
 import { parcelList, sizeWords, SOURCE_WORD, STATUS, weightWords, type ParcelShipment } from '../../../fulfillment/outbound/_order/parcelsModel'
@@ -94,11 +95,6 @@ const chName = (o: Pick<DetailOrder, 'channel'>) => CH[o.channel] ?? o.channel
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const money = (o: Pick<DetailOrder, 'currencyCode'>, n: number) => moneyWords(n, o.currencyCode)
 
-export function whenWords(iso: string | null | undefined): string | null {
-  if (!iso) return null
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
 const timeWords = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 /** The Outbound popup's shape of this order (its rules decide the state and the ship-by tag the same way). */
@@ -145,7 +141,8 @@ export function headerView(o: DetailOrder, now: number) {
   if (f) tags.push({ tone: 'neutral', word: f })
   const due = shipByTag(out, now)
   if (due) tags.push({ tone: due.tone, word: ['Overdue', 'Due today', 'Due tomorrow'].includes(due.label) && o.shipByDate ? `${due.label} ${timeWords(o.shipByDate)}` : due.label })
-  const ordered = whenWords(o.purchaseDate ?? o.createdAt)
+  const orderedAt = o.purchaseDate ?? o.createdAt
+  const ordered = orderedAt ? whenInSentence(orderedAt) : null
   return {
     title: o.channelOrderId,
     sub: [channelWords(o.channel, o.marketplace), buyerName(o) ?? 'No buyer name', ordered ? `ordered ${ordered}` : null].filter(Boolean).join(' · '),
@@ -236,8 +233,8 @@ export function parcelsView(o: DetailOrder) {
       items: [skus.length ? skus.join(' · ') : 'No lines of its own', from ? `split from parcel ${from}` : null].filter(Boolean).join(' · '),
       size: `${weightWords(p)} · ${sizeWords(p)}`,
       track: p.trackingNumber || null,
-      when: [p.shippedAt ? `Shipped ${whenWords(p.shippedAt)}` : p.labelPrintedAt ? `Label ${whenWords(p.labelPrintedAt)}` : 'No label yet',
-        p.deliveredAt ? `Delivered ${whenWords(p.deliveredAt)}` : null].filter(Boolean).join(' · '),
+      when: [p.shippedAt ? `Shipped ${whenInSentence(p.shippedAt)}` : p.labelPrintedAt ? `Label ${whenInSentence(p.labelPrintedAt)}` : 'No label yet',
+        p.deliveredAt ? `Delivered ${whenInSentence(p.deliveredAt)}` : null].filter(Boolean).join(' · '),
       trackingUrl: p.trackingUrl || null,
       from: p.warehouse?.code ? `Ships from ${p.warehouse.code}` : null,
     }
@@ -297,7 +294,7 @@ export function routingView(o: DetailOrder, names: RoutingNames) {
     warehouse: nameOf(d.warehouseId) ?? 'No warehouse chosen',
     rule,
     ruleLinked: names.state === 'read' && !!d.ruleId && names.rules.has(d.ruleId),
-    decided: `${whenWords(d.createdAt) ?? 'Time not stored'} · shipment created`,
+    decided: `${d.createdAt ? whenWords(d.createdAt) : 'Time not stored'} · shipment created`,
     scores,
     more: n > 1 ? `The latest of ${n} decisions` : null,
   }
@@ -344,7 +341,7 @@ export function issueAnswer(body: { newlyIssued?: number; alreadyIssued?: number
 export function financialsView(o: DetailOrder, fin: Financials | null) {
   const itVat = o.marketplace === 'IT'
   const t = vatTotals(o)
-  const pending = formatOrderTotal({ totalPrice: o.totalPrice, currencyCode: o.currencyCode, status: o.status }).kind === 'pending'
+  const pending = awaitingPayment(o)
   const rows: Array<{ label: string; value: string; total?: boolean }> = [
     { label: 'Items', value: money(o, t.incl) },
   ]
@@ -364,7 +361,7 @@ export function financialsView(o: DetailOrder, fin: Financials | null) {
   const transactions = settled ? fin!.transactions.map((tx, i) => ({
     key: tx.id ?? `tx-${i}`,
     type: (tx.transactionType ?? 'Transaction').replace(/_/g, ' '),
-    on: tx.transactionDate ? new Date(tx.transactionDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—',
+    on: dayWords(tx.transactionDate),
     amount: money(o, Number(tx.amount ?? 0)),
     refund: /refund/i.test(tx.transactionType ?? '') || Number(tx.amount ?? 0) < 0,
   })) : []
@@ -409,14 +406,14 @@ export function reviewHeld(o: DetailOrder): string | null {
   if (!o.deliveredAt) return 'The order must be delivered first'
   if (o.channel === 'EBAY') return 'eBay asks its buyers for feedback itself: Nexus e-mails no eBay buyer'
   if (last?.status === 'SENT') {
-    const on = last.sentAt ? ` on ${new Date(last.sentAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''
+    const on = last.sentAt ? ` on ${dayWords(last.sentAt)}` : ''
     return `Already asked${on}: one review request per order`
   }
   return null
 }
 
 export function trashWords(o: DetailOrder) {
-  const since = o.deletedAt ? whenWords(o.deletedAt) : null
+  const since = o.deletedAt ? whenInSentence(o.deletedAt) : null
   return {
     banner: `In Trash since ${since ?? 'an unknown time'}. It is in no list. The order on ${chName(o)} is unaffected.`,
     title: 'Move this order to Trash?',
@@ -436,7 +433,10 @@ export const BUYER_TEMPLATES: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'address-check', label: 'Please confirm your address' },
 ]
 
-export function contactView(o: DetailOrder) {
+/** What Contact buyer… needs of an order: the order page and Shipments › Exceptions open the same draft (R8). */
+export type ContactOrder = Pick<DetailOrder, 'id' | 'channel' | 'marketplace' | 'customerName'>
+
+export function contactView(o: ContactOrder) {
   const route = o.channel === 'AMAZON' ? 'Amazon buyer messaging' : o.channel === 'EBAY' ? 'eBay Messages' : 'E-mail'
   return {
     title: `Message to ${buyerName(o) ?? 'the buyer'}`,
@@ -455,15 +455,13 @@ export function contactHeld(s: { amazon: boolean; template: string; text: string
 
 // ── Kept from the old page (lead ruling: nothing goes except the three U18 removals), in the board's cards ──────────
 
-const OPEN_DAY = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : null)
-
 /** Ship by · Deliver by · the channel's service level (the old "Order summary" and "Shipping service" facts). */
 export function deliveryFacts(o: DetailOrder) {
   const meta = o.amazonMetadata ?? {}
   const level = meta.ShipmentServiceLevelCategory ?? meta.ShipServiceLevel ?? null
   const facts = [
-    { label: 'Ship by', value: whenWords(o.shipByDate) ?? 'No ship-by date' },
-    { label: 'Deliver by', value: OPEN_DAY(o.latestDeliveryDate) ?? `Not sent by ${chName(o)}` },
+    { label: 'Ship by', value: o.shipByDate ? whenWords(o.shipByDate) : 'No ship-by date' },
+    { label: 'Deliver by', value: o.latestDeliveryDate ? dayWords(o.latestDeliveryDate) : `Not sent by ${chName(o)}` },
   ]
   if (level) facts.push({ label: 'Shipping', value: String(level) })
   return facts
@@ -523,7 +521,7 @@ export function reviewCard(o: DetailOrder) {
   return {
     sub: o.channel === 'AMAZON' ? 'Amazon’s own request' : o.channel === 'EBAY' ? 'eBay asks the buyer itself' : 'Our review e-mail',
     status: last ? last.statusWords ?? last.status : null,
-    sent: last?.sentAt ? `Sent ${whenWords(last.sentAt)}` : null,
+    sent: last?.sentAt ? `Sent ${whenInSentence(last.sentAt)}` : null,
     reason: last?.reasonWords ?? null,
     note: !o.deliveredAt ? 'Wait until the order is delivered before requesting.'
       : o.channel === 'AMAZON' ? 'Amazon allows one request per order, 5–30 days after its delivery date, with no custom message. Nexus first tries on day 4 of its own delivery date.'
@@ -547,7 +545,7 @@ export function feedbackView(o: DetailOrder) {
       : null
   return {
     words: fb ? null : f?.words ?? 'Nexus cannot say whether this buyer left feedback.',
-    feedback: fb ? { kind: kind!, on: OPEN_DAY(fb.postedAt), text: fb.text, href: `/marketing/reviews/inbox?period=all&review=${encodeURIComponent(fb.id)}` } : null,
+    feedback: fb ? { kind: kind!, on: fb.postedAt ? dayWords(fb.postedAt) : null, text: fb.text, href: `/marketing/reviews/inbox?period=all&review=${encodeURIComponent(fb.id)}` } : null,
     link,
   }
 }
@@ -561,7 +559,7 @@ export function ebayMessages(o: DetailOrder) {
     note: (m.buyerCheckoutNotes ?? m.checkoutMessage ?? null) as string | null,
     buyer,
     inbox: `https://www.ebay.com/mesh/msg/inbox?buyerUsername=${encodeURIComponent(buyer ?? '')}`,
-    updated: m.lastModifiedDate ? `Updated ${whenWords(m.lastModifiedDate)}` : 'No recent activity',
+    updated: m.lastModifiedDate ? `Updated ${whenInSentence(m.lastModifiedDate)}` : 'No recent activity',
   }
 }
 

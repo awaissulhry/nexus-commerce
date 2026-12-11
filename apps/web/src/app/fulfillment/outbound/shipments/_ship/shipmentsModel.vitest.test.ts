@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BUYING, DEFAULT_PARAMS, MANUAL_NO_LABEL, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, blockedRows, boughtNotice, freedBy, moneyMoved, retryPlan, settleUnrecorded, stepHeldReason, bulkBuyWords, buyAnswer, buyBody, buyHeldReason, buyPlan,
-  chunks, clearedParams, conflictWords, countLabel, csvColumns, dayWords, exceptionWords, filtersOn, footWords,
+  chunks, clearedParams, conflictWords, countLabel, csvColumns, exceptionWords, filtersOn, footWords,
   holdResultWords, idsToRate, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
   serializeShipParams, shipApiQuery, shipRowView, tabColumns, tabCount, uploadWords,
   type BuyOutcome, type RateRead, type ShipRow,
@@ -133,17 +133,16 @@ describe('row words', () => {
     expect(shipRowView(row({ order: null, orderId: null }), 'trash', NOW)).toMatchObject({ orderRef: 'No order', tracking: 'No label', stSub: 'Was packed' })
   })
 
-  it('days', () => {
-    expect(dayWords(new Date(2026, 11, 8, 16, 10).toISOString(), NOW)).toBe('Yesterday 16:10')
-    expect(dayWords(new Date(2026, 11, 7, 8, 10).toISOString(), NOW)).toBe('7 Dec 08:10')
-    expect(dayWords(null, NOW)).toBe('—')
+  it('days (R5: the one whenWords, weekday and no comma)', () => {
+    expect(shipRowView(row({ shippedAt: new Date(2026, 11, 8, 16, 10).toISOString() }), 'in_transit', NOW).date).toBe('Yesterday 16:10')
+    expect(shipRowView(row({ shippedAt: new Date(2026, 11, 7, 8, 10).toISOString() }), 'in_transit', NOW).date).toBe('Mon 7 Dec 08:10')
   })
 
   it('exceptions and the upload tag', () => {
     expect(exceptionWords(row({ exceptionReason: 'NO_PICKUP_48H', labelPrintedAt: new Date(2026, 11, 7, 10, 0).toISOString() }), NOW)).toMatchObject({ text: 'No pickup for 50 h', tone: 'warning' })
     expect(exceptionWords(row({ exceptionReason: 'UPLOAD_FAILED', trackingUpload: { id: 't', status: 'FAILED', lastError: 'Invalid carrier' } }), NOW)).toMatchObject({ text: 'Tracking upload failed', sub: 'Invalid carrier' })
     expect(uploadWords(row({ trackingUpload: { id: 't', status: 'SUCCESS' } }))).toEqual({ tone: 'success', text: 'Sent' })
-    expect(uploadWords(row({ trackingUpload: { id: 't', status: 'IN_FLIGHT' } }))).toEqual({ tone: 'warning', text: 'Pending' })
+    expect(uploadWords(row({ trackingUpload: { id: 't', status: 'IN_FLIGHT' } }))).toEqual({ tone: 'neutral', text: 'Pending' })
     expect(uploadWords(row({ trackingUpload: { id: 't', status: 'DEAD_LETTER' } }))).toEqual({ tone: 'danger', text: 'Failed' })
   })
 })

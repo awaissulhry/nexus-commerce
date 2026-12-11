@@ -7,7 +7,7 @@ import type { FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 import { OUTBOUND_NAV } from '../_shell/outbound-nav'
 import {
   NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
-  EMPTY, KEY_HINTS, NOTICES, R4, addedSkus, automationLink, cancelAsk, cardPlace, countWords, cursorWalk, dayText,
+  EMPTY, KEY_HINTS, NOTICES, R4, addedSkus, automationLink, cancelAsk, cardPlace, countWords, cursorWalk,
   defaultView, fnskuHref, heldBanner, linesOfPlan, linesWithAdded, overviewItems, pageCountOf, parseFbaParams, planActions, planHead,
   planTabs, productChoices, productSearchUrl, sendAsk, shipAsk, shipmentCards, shipmentRow, skuRows, SKU_COLUMNS, statusWord, tabLabel, viewOf,
   withFbaParams,
@@ -165,8 +165,6 @@ describe('the plan window', () => {
     expect(items).toMatchObject({ To: 'Amazon DE · LEJ1', From: 'IT-MAIN', 'Ready to ship': 'Thu 10 Dec', SKUs: '2', Units: '7', Boxes: '1', Shipment: 'FBA19X7K2M' })
     const draft = Object.fromEntries(overviewItems(draftPlan(), UTC).map((i) => [i.label, i.value]))
     expect(draft).toMatchObject({ 'Ready to ship': '—', 'Confirmed with Amazon': '—', Shipment: 'Not sent yet', Boxes: '—' })
-    expect(dayText('2026-12-10')).toBe('Thu 10 Dec')
-    expect(dayText('nope')).toBe('nope')
   })
 
   it('SKUs (board O25): Product (the title with the SKU under it), Amazon SKU, packing, owners, units', () => {

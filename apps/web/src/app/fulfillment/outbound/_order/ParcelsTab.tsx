@@ -26,7 +26,7 @@ import { Banner, Card, EmptyState, Field, KeyValue, Modal, Thumbnail, Timeline, 
 import { Button, Checkbox, Input, RadioCard, Select, Tag } from '@/design-system/primitives'
 import { MoneyButton } from '../_ui/MoneyButton'
 import { needsLabel, type OutboundOrder } from './orderModalModel'
-import { moneyWords } from '../_queue/queueModel'
+import { moneyWords } from '../_lib/money'
 import {
   boughtWords, chosenRateIndex, labelBody, labelIntent, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody,
   SOURCE_WORD, splitWords, voidedWords, voidWords,

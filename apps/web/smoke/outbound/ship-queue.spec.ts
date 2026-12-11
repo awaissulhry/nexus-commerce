@@ -472,7 +472,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?/, (route) => route.fulfill({ status: 503, json: { error: 'Nexus answered 503.' } }))
     await page.getByRole('button', { name: 'Refresh' }).click()
     const banner = page.getByRole('alert').filter({ hasText: 'The ship queue could not be refreshed' })
-    await expect(banner).toContainText(/The rows below are from the last read \(\d\d:\d\d\)\./)
+    await expect(banner).toContainText(/The rows below are from the last read \(today \d\d:\d\d\)\./)
     await expect(dataRows(page).first()).toBeVisible()
   })
 

@@ -15,8 +15,9 @@ import Link from '@/lib/workspaces/Link'
 import { Card, KeyValue, Thumbnail, Timeline } from '@/design-system/components'
 import { Button, Select, Tag } from '@/design-system/primitives'
 import { shipToLines, type ShipTo } from '../../../fulfillment/outbound/_shipto/shipToModel'
+import { whenInSentence } from '../../../fulfillment/outbound/_lib/whenWords'
 import {
-  ADD_TAG_HELD, channelMessagesLink, customerFacts, deliveryFacts, VAT_OPTIONS, whenWords, financialsView, invoiceView, itemsView, PARCELS_READ_ONLY, parcelsView, returnsView,
+  ADD_TAG_HELD, channelMessagesLink, customerFacts, deliveryFacts, VAT_OPTIONS, financialsView, invoiceView, itemsView, PARCELS_READ_ONLY, parcelsView, returnsView,
   ROUTING_EMPTY, ROUTING_LINK, routingView, tagsView, timelineSteps,
   type DetailOrder, type Financials, type RoutingNames, type TimelineEvent,
 } from './orderDetailOutbound'
@@ -169,7 +170,7 @@ export function InvoiceCard({ order, invoiceHref, xmlHref, busy, onIssue, onSend
   const v = invoiceView(order)
   const working = busy ? 'Working…' : null
   const fi = order.fiscalInvoice
-  const items: Array<{ label: string; value: ReactNode; hint?: ReactNode }> = [{ label: 'Status', value: <Tag tone={v.tag.tone}>{v.tag.word}</Tag>, hint: fi ? `Issued ${whenWords(fi.issuedAt) ?? ''}` : undefined }]
+  const items: Array<{ label: string; value: ReactNode; hint?: ReactNode }> = [{ label: 'Status', value: <Tag tone={v.tag.tone}>{v.tag.word}</Tag>, hint: fi ? `Issued ${whenInSentence(fi.issuedAt)}` : undefined }]
   if (v.italy) items.push({ label: 'Buyer tax ids', value: v.taxIds, hint: v.taxHint ?? undefined }, { label: 'Format', value: v.format })
   return (
     <Card header={v.title} headingLevel={3}>

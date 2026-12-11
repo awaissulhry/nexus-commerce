@@ -12,8 +12,10 @@
  *                             size, warehouse and people, the lines, which actions it offers and why one is held
  *   voidWords / splitWords    the two confirms (void the label · move lines to a new parcel)
  */
-import { moneyWords } from '../_queue/queueModel'
-import { gone, liveParcels, needsLabel, needsTracking, shippable, timeWords, type OrderShipment, type OutboundOrder, type Tone } from './orderModalModel'
+import { moneyWords } from '../_lib/money'
+import { NO_TIME, whenInSentence, whenWords } from '../_lib/whenWords'
+import { statusTone } from '../_ui/statusTone'
+import { gone, liveParcels, needsLabel, needsTracking, shippable, type OrderShipment, type OutboundOrder, type Tone } from './orderModalModel'
 
 /** A parcel as GET /fulfillment/outbound/orders/:id returns it (the Shipment row, its lines, events and names). */
 export interface ParcelShipment extends OrderShipment {
@@ -69,12 +71,15 @@ export type RatesRead = { state: 'reading' } | { state: 'read'; rates: Rate[] } 
 
 export const SOURCE_WORD: Record<string, string> = { AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', SENDCLOUD: 'Sendcloud', MANUAL: 'Manual carrier' }
 
-/** A parcel status in words (and its tag tone): the Parcels cards and the Activity rows say the same. */
-export const STATUS: Record<string, [Tone, string]> = {
-  DRAFT: ['neutral', 'Not packed'], READY_TO_PICK: ['neutral', 'Not packed'], PICKED: ['neutral', 'Picked'], PACKED: ['info', 'Packed'],
-  ON_HOLD: ['warning', 'On hold'], LABEL_PRINTED: ['info', 'Label printed'], SHIPPED: ['success', 'Shipped'],
-  IN_TRANSIT: ['success', 'In transit'], DELIVERED: ['success', 'Delivered'],
+const STATUS_WORD: Record<string, string> = {
+  DRAFT: 'Not packed', READY_TO_PICK: 'Not packed', PICKED: 'Picked', PACKED: 'Packed', ON_HOLD: 'On hold', LABEL_PRINTED: 'Label printed',
+  SHIPPED: 'Shipped', IN_TRANSIT: 'In transit', DELIVERED: 'Delivered',
 }
+
+/** A parcel status in words and its tag tone (the word's, R4): the Parcels cards and the Activity rows say the same. */
+export const STATUS: Record<string, [Tone, string]> = Object.fromEntries(
+  Object.entries(STATUS_WORD).map(([status, word]) => [status, [statusTone(word), word]]),
+)
 
 export interface NumberedParcel { p: ParcelShipment; n: number }
 
@@ -261,8 +266,7 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
     carrierHint = p.serviceName ? 'The service set on the parcel' : 'No service set yet: compare rates'
   } else {
     carrier = p.serviceName ? `${source} · ${p.serviceName}` : source
-    const at = timeWords(p.labelPrintedAt, ctx.now)
-    carrierHint = at ? `Bought ${at}` : 'Label bought'
+    carrierHint = p.labelPrintedAt ? `Bought ${whenInSentence(p.labelPrintedAt, { now: ctx.now })}` : 'Label bought'
   }
 
   // Before the label the parcel's cost is only an estimate: the card shows the chosen rate's price instead.
@@ -375,8 +379,9 @@ export function parcelEvents(p: ParcelShipment, channel: string, now: number = D
   const scans = (p.trackingEvents ?? []).filter((e) => e.code !== 'ANNOUNCED')
   // A step's time in the popup's one form (R5, `when`), never "2 days ago"; `at: null` = not yet.
   type Step = { key: string; label: string; tone: Tone; at?: null; when?: string | null; detail?: string }
-  const shipped: Step = { key: 'shipped', label: 'Marked shipped', tone: 'success', when: timeWords(p.shippedAt, now), detail: `Tracking queued for ${channel}` }
+  const when = (iso: string | null | undefined) => { const w = whenWords(iso, { now }); return w === NO_TIME ? null : w }
+  const shipped: Step = { key: 'shipped', label: 'Marked shipped', tone: 'success', when: when(p.shippedAt), detail: `Tracking queued for ${channel}` }
   // No scan yet: the board's two steps (shipped, then the wait). Scans: newest first, shipped last.
   if (!scans.length) return [shipped, { key: 'wait', label: 'Waiting for the first carrier scan', tone: 'neutral', at: null, detail: 'Up to 50 scans are shown, newest first' }] as Step[]
-  return [...scans.map((e): Step => ({ key: e.id, label: e.description || e.code || 'Carrier scan', tone: 'info', when: timeWords(e.occurredAt, now), detail: e.location ?? undefined })), shipped]
+  return [...scans.map((e): Step => ({ key: e.id, label: e.description || e.code || 'Carrier scan', tone: 'info', when: when(e.occurredAt), detail: e.location ?? undefined })), shipped]
 }

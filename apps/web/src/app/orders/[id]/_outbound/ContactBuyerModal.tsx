@@ -5,26 +5,30 @@
  * Save draft → POST /api/orders/:id/buyer-messages/draft { template?, message? }, keyed per opening of the window
  * (sendCommand): an unknown answer keeps the key, so pressing again cannot save a second draft. The API's refusal (an
  * Amazon order needs a kind of message, an opted-out buyer, no e-mail on file, words Amazon or eBay refuse) shows here
- * in its own sentence. A person sends the draft from Messages.
+ * in its own sentence. A person sends the draft from Messages. Shipments › Exceptions opens this same modal (R8).
  */
 import { useRef, useState } from 'react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Select, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
-import { BUYER_TEMPLATES, contactHeld, contactView, type DetailOrder } from './orderDetailOutbound'
+import { BUYER_TEMPLATES, contactHeld, contactView, type ContactOrder } from './orderDetailOutbound'
 import styles from './orderDetail.module.css'
 
 export interface ContactBuyerModalProps {
-  order: DetailOrder
+  order: ContactOrder
   onClose: () => void
   onSaved: (flash: { tone: 'success' | 'warning'; title: string; desc: string }) => void
+  /** The message the box starts with (Shipments › Exceptions: the exception's draft); none = an empty box. */
+  draft?: string
+  /** The Message field's hint in place of the order's own (Exceptions: the draft is English, it says so). */
+  hint?: string
 }
 
-export function ContactBuyerModal({ order, onClose, onSaved }: ContactBuyerModalProps) {
+export function ContactBuyerModal({ order, onClose, onSaved, draft, hint }: ContactBuyerModalProps) {
   const v = contactView(order)
   const [template, setTemplate] = useState('')
-  const [text, setText] = useState('')
+  const [text, setText] = useState(draft ?? '')
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   // One draft intent per (kind, words), like noteIntent: the same draft pressed again reuses its key (an unknown answer
@@ -70,7 +74,7 @@ export function ContactBuyerModal({ order, onClose, onSaved }: ContactBuyerModal
             {BUYER_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </Select>
         </Field>
-        <Field label="Message" hint={v.hint}>
+        <Field label="Message" hint={hint ?? v.hint}>
           <Textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} />
         </Field>
       </div>

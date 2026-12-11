@@ -660,6 +660,19 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
   background: var(--nds-surface-hover);
   color: var(--nds-text);
 }
+/* The DS ring on Close and on a detail's tab panel (Outbound v2, 2026-12-11): neither had a :focus-visible rule, so a
+   keyboard user got the browser's auto 1 px ring on Close and none on the panel (the order popup patched it locally
+   with :has()). A real outline — `--nds-focus-ring` is a box-shadow value and is dropped inside `outline`. */
+.nds-modal-x:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  /* Inside the box: on a phone Close reaches into the header's padding (negative margins) and an outer ring was clipped. */
+  outline-offset: -2px;
+}
+.nds-detail-body[role='tabpanel']:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: -2px;
+  border-radius: var(--nds-radius-sm);
+}
 /* A HELD close (Modal `closeHeld`): the X stays focusable so it can say why it does not close; it looks quieter, as a
    held button does. */
 .nds-modal-x[aria-disabled="true"] {
@@ -784,8 +797,8 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
     flex-wrap: wrap;
     padding: 12px 16px 8px;
   }
-  /* The title block and the controls flow into ONE wrapping row: the title (truncating), Prev / Next and Close on the
-     first line, the subtitle across the full width under it, a detail's own actions after that. */
+  /* The title block and the controls flow into ONE wrapping row: the title, Prev / Next and Close on the
+     first line, the subtitle across the full width under it (the title wraps, see below), a detail's own actions after that. */
   .nds-modal.detail .nds-modal-h {
     row-gap: 4px;
     column-gap: 8px;
@@ -794,12 +807,15 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
   .nds-modal.detail .nds-modal-h-actions {
     display: contents;
   }
+  /* The title WRAPS on a phone (Outbound v2, 2026-12-11): an order number or a long name was cut to "402-88…" at 390;
+     a long unbroken id breaks anywhere rather than widen the sheet. */
   .nds-modal.detail .nds-modal-h .t {
-    flex: 1 1 0;
+    /* `auto`, not 0: the title asks for its own width first, so Prev / Next (order 1, patterns.css) drop to the next line
+       when the two do not fit — a short title keeps them beside it. */
+    flex: 1 1 auto;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .nds-modal.detail .nds-modal-h .sub {
     order: 2;

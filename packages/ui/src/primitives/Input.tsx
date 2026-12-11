@@ -16,6 +16,8 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
    * omitted above — it sets a character-count width nobody wants on a styled field.
    */
   size?: Extract<Size, 'xs' | 'sm' | 'md'>
+  /** Touch size (a phone, a floor screen): the field is at least 44 px tall, as Button's and Tabs' `touch`. */
+  touch?: boolean
   /**
    * Where `prefix`/`suffix` sit relative to the field's border.
    *
@@ -38,10 +40,10 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
  * with `affix="outside"`. Requires `styles/primitives.css`.
  */
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { leadingIcon, prefix, suffix, fieldClassName, size = 'md', affix = 'inside', disabled, ...rest },
+  { leadingIcon, prefix, suffix, fieldClassName, size = 'md', affix = 'inside', touch, disabled, ...rest },
   ref,
 ) {
-  const cls = ['nds-field', size === 'md' ? '' : size, disabled ? 'disabled' : '', fieldClassName ?? ''].filter(Boolean).join(' ')
+  const cls = ['nds-field', size === 'md' ? '' : size, touch ? 'touch' : '', disabled ? 'disabled' : '', fieldClassName ?? ''].filter(Boolean).join(' ')
   const field = (
     <span className={cls}>
       {affix === 'inside' && prefix != null && <span className="ad pre">{prefix}</span>}

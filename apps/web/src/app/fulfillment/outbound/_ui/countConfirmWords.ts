@@ -2,7 +2,7 @@
  * Outbound v2 — the words of a count confirm (P1 §1b CountConfirm): title "Cancel 3 shipments?", button
  * "Cancel 3 shipments" (+ " · €18.60" with an amount). Framework-free: the tests import it in Node.
  */
-import { moneyWords } from '../_queue/queueModel'
+import { moneyWords } from '../_lib/money'
 import { nounFor, type CountNoun, type Money } from './moneyButtonWords'
 
 /** The phrase a destructive confirm asks to be typed. */

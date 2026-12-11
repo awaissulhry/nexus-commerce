@@ -27,10 +27,11 @@ import {
   GridDensityProvider, IdentityCell, NexusGrid, gridSelection,
   type ColDef, type GridReadyEvent, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
-import { Button, Tag } from '@/design-system/primitives'
+import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { OrderLine } from '../../fulfillment/outbound/_ui/OrderLine'
+import { StatusTag } from '../../fulfillment/outbound/_ui/StatusTags'
 import { OrderTags } from '../../fulfillment/outbound/_ui/OrderTags'
 import type { FulfilmentInput } from '../../fulfillment/outbound/_lib/outboundWords'
 import type { ListDensity, OrderLens, OrderRowView } from '../_lib/ordersListOutbound'
@@ -74,7 +75,7 @@ const BuyerCell = memo(function BuyerCell({ data }: Cell) {
 
 const StatusCell = memo(function StatusCell({ data }: Cell) {
   if (!data) return null
-  return <IdentityCell noImage title={<Tag tone={data.status.tone}>{data.status.word}</Tag>} sub={<span>{data.parcels}</span>} />
+  return <IdentityCell noImage title={<StatusTag word={data.status.word} />} sub={<span>{data.parcels}</span>} />
 })
 
 /** "Open in Outbound" → the order's popup in Outbound; FBA: "Amazon ships it". */

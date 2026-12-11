@@ -5,6 +5,7 @@
  * that is known (a 4xx).
  */
 import { commandConflict } from '@/lib/command-key'
+import { centsWords } from '../_lib/money'
 import type { Tone } from './orderModalModel'
 
 export interface RefusalBanner {
@@ -50,7 +51,7 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
     case 'SOURCE_MISMATCH':
       return { tone: 'info', title: 'The picked rate was not saved on the parcel yet', desc: body?.error || 'Nothing was bought. Pick the rate again, then buy.' }
     case 'PRICE_CHANGED':
-      return { tone: 'warning', title: `The price changed${body?.now?.priceCents != null ? ` to ${money(body.now.priceCents, body.now.currencyCode)}` : ''}`, desc: 'Nothing was bought. Check the rate, then buy again.' }
+      return { tone: 'warning', title: `The price changed${body?.now?.priceCents != null ? ` to ${centsWords(body.now.priceCents, body.now.currencyCode)}` : ''}`, desc: 'Nothing was bought. Check the rate, then buy again.' }
     // Money moved: the server's own words say what was bought or voided and where to check it.
     case 'LABEL_BOUGHT_STATE_CHANGED':
       return { tone: 'danger', title: 'A label was bought, but the parcel changed meanwhile', desc: body?.error || 'Check the label with the carrier before you buy again.', reload: true }
@@ -69,7 +70,6 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
  * (502 / 503 / 504) or a bare 500 without a code. The screen then never says "failed": it keeps the confirm open and
  * asks the person to check before pressing again. A coded answer (CARRIER_REFUSED, VOID_STATE_UNKNOWN, …) is a real one.
  */
-const money = (cents: number, currency = 'EUR') => new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(cents / 100)
 
 export function unknownOutcome(status: number | null, body: RefusalBody | null): boolean {
   if (status == null) return true

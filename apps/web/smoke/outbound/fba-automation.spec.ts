@@ -731,8 +731,8 @@ test.describe('FBA reads: stock read, thumbnails, weight and cost price @outboun
     const at = minutesAgo(20)
     await mockSkus(page, sync({ lastRunAt: at, status: 'FAILED', failed: true, errorMessage: 'Amazon rate limited the inventory read' }))
     await openAt(page)
-    await expect(statusValue(page, 'FBA stock read')).toContainText(`Failed at ${hhmm(at)}`)
-    await expect(page.getByText(`FBA stock read failed at ${hhmm(at)}`, { exact: true })).toBeVisible()
+    await expect(statusValue(page, 'FBA stock read')).toContainText(new RegExp(`Failed at (today|yesterday) ${hhmm(at)}`))
+    await expect(page.getByText(new RegExp(`^FBA stock read failed at (today|yesterday) ${hhmm(at)}$`))).toBeVisible()
     await expect(page.getByText('Amazon rate limited the inventory read. FBA available and in transit below may be from an earlier read.')).toBeVisible()
   })
 

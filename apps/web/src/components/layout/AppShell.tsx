@@ -144,7 +144,7 @@ export default function AppShell({
             `.h10-rail`. The rail therefore slides UNDER the bar when it hover-expands
             to 344px, which is why the bar is full-width rather than inset. */}
         <div
-          className="app-rail-host relative flex flex-1 min-h-0 bg-slate-50 dark:bg-slate-950 overflow-hidden"
+          className="app-rail-host relative flex flex-1 min-h-0 overflow-hidden"
           style={{ paddingLeft: 'var(--rail-reserve, 66px)' }}
         >
           {sidebar}

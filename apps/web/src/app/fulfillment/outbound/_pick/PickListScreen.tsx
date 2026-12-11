@@ -39,6 +39,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
 import { keyHintWords } from '../_lib/keyHintWords'
+import { whenInSentence } from '../_lib/whenWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
 import { ScanBox } from '../_ui/ScanBox'
@@ -381,7 +382,7 @@ function PickList() {
   const notices = (
     <>
       {current.error && answer && (
-        <Banner tone="danger" title="The pick list could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+        <Banner tone="danger" title="The pick list could not be refreshed" action={<Button size="sm" touch={narrow} onClick={() => void load()}>Try again</Button>}>
           {current.error} The rows below are from the last read.
         </Banner>
       )}
@@ -393,14 +394,14 @@ function PickList() {
     </>
   )
 
-  const shipQueueLink = <Button asChild size="sm"><Link href={outboundHref('shipQueue')}>Open the ship queue</Link></Button>
+  const shipQueueLink = <Button asChild size="sm" touch={narrow}><Link href={outboundHref('shipQueue')}>Open the ship queue</Link></Button>
   const errorCard = (
     <GridCard>
       <EmptyState
         icon={<AlertTriangle size={20} aria-hidden />}
         title="The pick list could not be read"
         description={`${current.error ?? ''} Nothing changed.`.trim()}
-        action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
+        action={<Button size="sm" touch={narrow} onClick={() => void load()}>Try again</Button>}
       />
     </GridCard>
   )
@@ -477,7 +478,7 @@ function PickList() {
       <Button size="sm" variant="primary" onClick={markTicked} heldReason={held}>
         <CheckCircle2 size={13} aria-hidden /> <SelectionLabel>{markWord(plan.complete.length)}</SelectionLabel>
       </Button>
-      <Button size="sm" variant="link" onClick={clearTicks}>Clear</Button>
+      <Button size="sm" variant="link" touch={narrow} onClick={clearTicks}>Clear</Button>
     </GridSelectionActions>
   ) : null
   const markAllButton = onToPick && ticked.size === 0 && everyShipment.length > 0 ? (
@@ -615,7 +616,7 @@ function PickList() {
             />
           </div>
         )}
-        <p className={s.printOnly}>{def.label} · {listWords} · printed {new Date().toLocaleString('en-GB')}</p>
+        <p className={s.printOnly}>{def.label} · {listWords} · printed {whenInSentence(Date.now())}</p>
         {card}
       </div>
       {batchView}

@@ -18,6 +18,8 @@
  */
 
 import { keepsKey } from '@/lib/command-key'
+import { moneyWords } from '../../_lib/money'
+import { whenWords } from '../../_lib/whenWords'
 
 export const CARRIER_CODES = ['SENDCLOUD', 'AMAZON_BUY_SHIPPING', 'MANUAL'] as const
 export type CarrierCode = (typeof CARRIER_CODES)[number]
@@ -115,27 +117,6 @@ const rowOf = (answer: CarriersAnswer | null, code: CarrierCode) => answer?.item
 /** Manual labels need no connection; the others are on when their row is active. */
 export const isOn = (answer: CarriersAnswer | null, code: CarrierCode) => code === 'MANUAL' || !!rowOf(answer, code)?.isActive
 
-// ── Times ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const DAY_MS = 86_400_000
-const two = (n: number) => String(n).padStart(2, '0')
-const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-/** "Today 07:00" · "Yesterday 18:12" · "Mon 7 Dec 09:12" (+ the year when it is not this year), in the screen's time. */
-export function whenWords(iso: string, now: number): string {
-  const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return '—'
-  const time = `${two(at.getHours())}:${two(at.getMinutes())}`
-  const today = new Date(now)
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
-  const startOfThat = new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()
-  if (startOfThat === startOfToday) return `Today ${time}`
-  if (startOfThat === startOfToday - DAY_MS) return `Yesterday ${time}`
-  const year = at.getFullYear() === today.getFullYear() ? '' : ` ${at.getFullYear()}`
-  return `${WEEKDAY[at.getDay()]} ${at.getDate()} ${MONTH[at.getMonth()]}${year} ${time}`
-}
-
 // ── The list ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const CATALOG: Record<CarrierCode, { name: string; d: string }> = {
@@ -195,8 +176,8 @@ export function cardView(answer: CarriersAnswer | null, code: CarrierCode, now: 
     on,
     status: statusWords(answer, code),
     mode: on ? modeWords(answer, code) : null,
-    verified: on && row?.lastVerifiedAt ? `Checked ${whenWords(row.lastVerifiedAt, now)}` : null,
-    used: on && row?.lastUsedAt ? `Last label ${whenWords(row.lastUsedAt, now)}` : null,
+    verified: on && row?.lastVerifiedAt ? `Checked ${whenWords(row.lastVerifiedAt, { now })}` : null,
+    used: on && row?.lastUsedAt ? `Last label ${whenWords(row.lastUsedAt, { now })}` : null,
     button: on ? 'Settings' : 'Connect',
   }
 }
@@ -269,9 +250,9 @@ export function connectView(answer: CarriersAnswer | null, code: CarrierCode, no
     status: statusWords(answer, code),
     mode,
     keys: keysWords(answer, code),
-    checked: on && row?.lastVerifiedAt ? whenWords(row.lastVerifiedAt, now) : '—',
-    lastLabel: on && row?.lastUsedAt ? whenWords(row.lastUsedAt, now) : '—',
-    problem: on && row?.lastError ? `${row.lastErrorAt ? `${whenWords(row.lastErrorAt, now)} · ` : ''}${row.lastError}` : null,
+    checked: on && row?.lastVerifiedAt ? whenWords(row.lastVerifiedAt, { now }) : '—',
+    lastLabel: on && row?.lastUsedAt ? whenWords(row.lastUsedAt, { now }) : '—',
+    problem: on && row?.lastError ? `${row.lastErrorAt ? `${whenWords(row.lastErrorAt, { now })} · ` : ''}${row.lastError}` : null,
     note,
   }
 }
@@ -479,7 +460,7 @@ export function webhookView(answer: CarriersAnswer | null, now: number): { secre
   const secret = w.secret === 'nexus' && w.secretEnd ? `••••${w.secretEnd}`
     : w.secret === 'server' ? 'The server\'s (NEXUS_SENDCLOUD_WEBHOOK_SECRET)'
       : w.secret === 'none' ? 'None: Sendcloud\'s updates are refused' : 'Set in Nexus'
-  const last = w.lastUpdateAt ? `${whenWords(w.lastUpdateAt, now)}${w.lastUpdate ? ` · ${w.lastUpdate}` : ''}` : 'None received yet'
+  const last = w.lastUpdateAt ? `${whenWords(w.lastUpdateAt, { now })}${w.lastUpdate ? ` · ${w.lastUpdate}` : ''}` : 'None received yet'
   return { secret, secretMono: w.secret === 'nexus' && !!w.secretEnd, last }
 }
 
@@ -520,8 +501,8 @@ function accountMode(mode: string): ModeWords {
 
 function lastTestWords(verifiedAt: string | null | undefined, error: string | null | undefined, errorAt: string | null | undefined, now: number) {
   const failedLast = !!error && (!verifiedAt || (!!errorAt && new Date(errorAt).getTime() >= new Date(verifiedAt).getTime()))
-  if (failedLast) return { lastTest: `Failed${errorAt ? ` ${whenWords(errorAt, now)}` : ''}`, lastTestTitle: error ?? null }
-  return { lastTest: verifiedAt ? whenWords(verifiedAt, now) : 'Not yet', lastTestTitle: null }
+  if (failedLast) return { lastTest: `Failed${errorAt ? ` ${whenWords(errorAt, { now })}` : ''}`, lastTestTitle: error ?? null }
+  return { lastTest: verifiedAt ? whenWords(verifiedAt, { now }) : 'Not yet', lastTestTitle: null }
 }
 
 /**
@@ -613,8 +594,6 @@ export const MAPPINGS_NOTE = 'A shipping rule that names a service wins over the
 export const serviceRows = (services: readonly Service[]): ServiceRow[] =>
   services.map((v) => ({ id: v.externalId, carrier: v.carrier, name: v.name, price: Number.isFinite(v.basePriceEur) ? v.basePriceEur : null }))
 
-/** €6.20 — the board's money, two decimals; '—' when Sendcloud gave none. */
-export const eur = (n: number | null) => (n == null ? '—' : `€${n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
 
 /** The answer of POST /carriers/SENDCLOUD/services/sync (carrier-service-sync.job: carriersScanned, servicesSynced, servicesDeactivated). */
 export function syncNotice(httpOk: boolean, body: { carriersScanned?: number; servicesSynced?: number; servicesDeactivated?: number; error?: string } | null): Notice {
@@ -669,7 +648,7 @@ export interface NewMapping { channel: string; marketplace: string; warehouseId:
 export const EMPTY_MAPPING: NewMapping = { channel: 'AMAZON', marketplace: 'IT', warehouseId: '', serviceId: '' }
 
 export function serviceOptions(services: readonly Service[]): Option[] {
-  return [{ value: '', label: 'Pick a service' }, ...services.map((v) => ({ value: v.externalId, label: `${v.carrier} · ${v.name} · ${eur(v.basePriceEur)}` }))]
+  return [{ value: '', label: 'Pick a service' }, ...services.map((v) => ({ value: v.externalId, label: `${v.carrier} · ${v.name} · ${moneyWords(v.basePriceEur)}` }))]
 }
 
 /** Why Save mapping cannot be pressed yet; null when it can. */

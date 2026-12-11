@@ -14,8 +14,9 @@
  * Who: an audit row's `userName` (the display name, never an e-mail) when the read gives one; else "A teammate" when a
  * person did it (`userId` set), "Nexus" when not (a step the system took).
  */
-import { timeWords, type Tone } from './orderModalModel'
+import type { Tone } from './orderModalModel'
 import { STATUS } from './parcelsModel'
+import { whenWords } from '../_lib/whenWords'
 
 /** One AuditLog row as the order read returns it (fulfillment.routes.ts outbound/orders/:id). */
 export interface AuditRow {
@@ -104,11 +105,6 @@ export function whoWords(row: Pick<AuditRow, 'userId' | 'userName'>): string {
   return row.userId ? 'A teammate' : 'Nexus'
 }
 
-/** "Today 10:12" · "Yesterday 18:40" · "Mon 7 Dec 21:02": the popup's one form (R5, orderModalModel `timeWords`). */
-export function whenWords(iso: string, now: number): string {
-  return timeWords(iso, now) ?? 'Time not known'
-}
-
 /** A parcel status in the Parcels tab's words; one it does not name (CANCELLED) in plain words. */
 export function statusWord(s: string): string {
   const named = STATUS[s]?.[1]
@@ -158,7 +154,7 @@ export function activityFeed(o: ActivityOrder, now: number): ActivityFeed {
       detail = before && after && before !== after ? `${statusWord(before)} → ${statusWord(after)}`
         : after && !before ? statusWord(after) : null
     }
-    return { key: row.id, label, tone: actionTone(row.action), byline: `${whenWords(row.createdAt, now)} · ${whoWords(row)}`, detail }
+    return { key: row.id, label, tone: actionTone(row.action), byline: `${whenWords(row.createdAt, { now })} · ${whoWords(row)}`, detail }
   })
   return {
     rows,
@@ -197,7 +193,7 @@ export function noteAuthor(n: Pick<OrderNoteRow, 'authorUserId' | 'authorName'>,
 export function noteRows(notes: readonly OrderNoteRow[], now: number, meId?: string | null) {
   return [...notes]
     .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
-    .map((n) => ({ key: n.id, who: noteAuthor(n, meId), when: whenWords(n.createdAt, now), body: n.body }))
+    .map((n) => ({ key: n.id, who: noteAuthor(n, meId), when: whenWords(n.createdAt, { now }), body: n.body }))
 }
 
 export const NOTE_EMPTY = 'Type a note first'

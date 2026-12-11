@@ -14,7 +14,8 @@ import { fbaCover, fbaNeed, fbaPack, type FbaBand, type FbaPack, type FbaPackMod
 import type { CaseCount } from '@nexus/shared/stock-cases'
 import type { Tone } from '@/design-system/primitives'
 
-import { clockText, type TimeOptions } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import type { TimeOptions } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { whenWords } from '../../../_lib/whenWords'
 import { comingLater } from '../../../_lib/heldWords'
 import { crossLinkHref } from '../../../_lib/outboundLinks'
 import { outboundHref } from '../../../_lib/outboundRoutes'
@@ -335,7 +336,7 @@ export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' |
   // The target at Amazon: the shared need with nothing there, coming or planned (R-14's own rounding).
   const target = fbaNeed({ speed: v, available: 0, inTransit: 0, inPlansOrDrafts: 0, settings: s })
   const band = rowBand(row, s)
-  const read = clockText(answer.generatedAt, opts)
+  const read = whenWords(answer.generatedAt, opts)
   // The same count the Status card uses (every SKU of the answer): when any SKU has FBA numbers, the stock was read at
   // some time, and this SKU's 0 may be a read 0 — "not read yet" would contradict the card (review 12-11).
   const stockRead = stockReadWords(answer.fbaSync, opts, fbaNumbersOnRecord(answer.rows ?? [row]))

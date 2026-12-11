@@ -22,7 +22,8 @@ import {
 import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command-key'
 import { needsPermission } from '../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
-import { dateTimeWords } from '../_lib/statusWords'
+import { whenInSentence } from '../_lib/whenWords'
+import { statusTone, type StatusTone } from '../_ui/statusTone'
 import type { PickListAnswer, PickShipment } from './pickModel'
 
 // ── The API answer ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -102,18 +103,13 @@ export function batchChips(counts: PickBatchListAnswer['counts'] | null | undefi
   return BATCH_CHIPS.map((c) => ({ id: c.id, label: c.label, count: batchTotal(counts, c.id), pressed: c.id === chip }))
 }
 
-const TONES: Record<PickBatchStatus, 'info' | 'warning' | 'success' | 'neutral'> = { OPEN: 'info', PICKING: 'warning', PICKED: 'success', CANCELLED: 'neutral' }
-
-export function batchStatusTag(status: PickBatchStatus): { label: string; tone: 'info' | 'warning' | 'success' | 'neutral' } {
-  return { label: PICK_BATCH_STATUS_WORDS[status] ?? status, tone: TONES[status] ?? 'neutral' }
+export function batchStatusTag(status: PickBatchStatus): { label: string; tone: StatusTone } {
+  const label = PICK_BATCH_STATUS_WORDS[status] ?? status
+  return { label, tone: statusTone(label) }
 }
 
 export function batchModeWords(mode: PickBatchMode): string {
   return PICK_BATCH_MODE_WORDS[mode] ?? mode
-}
-
-function sameDay(a: Date, b: Date): boolean {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 }
 
 /** "Created today 08:40" · "Started today 09:05" · "Picked Tue 8 Dec 16:10" · "Cancelled Tue 8 Dec 09:12". */
@@ -123,9 +119,7 @@ export function batchWhenWords(b: Pick<PickBatchRow, 'status' | 'createdAt' | 's
       : b.status === 'PICKING' && b.startedAt ? ['Started', b.startedAt]
         : ['Created', b.createdAt]
   if (!at) return verb
-  const d = new Date(at)
-  if (sameDay(d, now)) return `${verb} today ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`
-  return `${verb} ${dateTimeWords(at)}`
+  return `${verb} ${whenInSentence(at, { now })}`
 }
 
 export function batchWord(n: number): string {

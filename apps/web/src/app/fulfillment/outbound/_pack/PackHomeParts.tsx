@@ -6,7 +6,7 @@
  * the scan box said last.
  */
 import { AlertTriangle, PackageOpen } from 'lucide-react'
-import { Banner } from '@/design-system/components'
+import { Banner, useNarrow } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { orderHref } from '../_lib/orderParam'
@@ -88,6 +88,8 @@ export function PhoneRowMeta({ row }: { row: PackRow }) {
 
 /** What the scan box said last: a match (Open the parcel), a choice, already packed, still looking, or no match. */
 export function ScanNotice({ notice, onClear }: { notice: Notice | null; onClear: () => void }) {
+  // R9: a phone's banner actions are 44 px (Button touch).
+  const narrow = useNarrow()
   if (!notice) return null
   if (notice.kind === 'looking') return <Banner tone="info" title="Looking it up in Shipments…">{notice.code}</Banner>
   if (notice.kind === 'hit') {
@@ -96,7 +98,7 @@ export function ScanNotice({ notice, onClear }: { notice: Notice | null; onClear
       <Banner
         tone="success"
         title={w.title}
-        action={<Button asChild size="sm" variant="primary"><Link href={stationHref(notice.row.id)}><PackageOpen size={13} aria-hidden /> Open the parcel</Link></Button>}
+        action={<Button asChild size="sm" variant="primary" touch={narrow}><Link href={stationHref(notice.row.id)}><PackageOpen size={13} aria-hidden /> Open the parcel</Link></Button>}
       >
         {w.detail} <RowTags row={notice.row} />
       </Banner>
@@ -107,7 +109,7 @@ export function ScanNotice({ notice, onClear }: { notice: Notice | null; onClear
       <Banner
         tone="success"
         title={notice.title}
-        action={<Button asChild size="sm" variant="primary"><Link href={stationHref(notice.shipmentId)}><PackageOpen size={13} aria-hidden /> Open the parcel</Link></Button>}
+        action={<Button asChild size="sm" variant="primary" touch={narrow}><Link href={stationHref(notice.shipmentId)}><PackageOpen size={13} aria-hidden /> Open the parcel</Link></Button>}
       >
         {OPEN_UNLISTED}
       </Banner>
@@ -146,7 +148,7 @@ export function ScanNotice({ notice, onClear }: { notice: Notice | null; onClear
     )
   }
   return (
-    <Banner tone="danger" title="No match" action={<Button size="sm" onClick={onClear}>Clear</Button>}>
+    <Banner tone="danger" title="No match" action={<Button size="sm" touch={narrow} onClick={onClear}>Clear</Button>}>
       {notice.words}
     </Banner>
   )

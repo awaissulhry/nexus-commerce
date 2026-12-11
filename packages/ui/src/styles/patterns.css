@@ -1212,8 +1212,8 @@
   flex-direction: column;
   justify-content: center;
 }
-/* Phone (`breakpoint.sm`): Prev / Next sit on the TITLE row, before Close (audit S3, 2026-10-11: on their own row the
-   header was 128–131 px of 844); the title truncates to make room. The host's own `actions` keep a line of their own
+/* Phone (`breakpoint.sm`): until 2026-12-11 Prev / Next sat on the TITLE row, before Close (audit S3, 2026-10-11), and the
+   title truncated to make room; now the title wraps and keeps its row with Close, Prev / Next on the line under it. The host's own `actions` keep a line of their own
    under the title (components.css lets the header's controls flow into the header row). Touch targets are 44 px. */
 @media (max-width: 760px) {
   .nds-detail-actions {
@@ -1223,6 +1223,11 @@
   .nds-detail-actions + .nds-detail-nav {
     padding-left: 0;
     border-left: none;
+  }
+  /* Outbound v2 (2026-12-11): the title WRAPS on a phone, so it keeps its line with Close and Prev / Next take the next
+     one (before the subtitle). Beside them the title had ~86 px at 390 and an order number broke into three lines. */
+  .nds-detail-nav {
+    order: 1;
   }
   .nds-detail-nav .nds-btn {
     min-width: 44px;
@@ -1982,11 +1987,12 @@
 @media (max-width: 1023px) { .nds-workspace-subheader.pinned { display: none; } }
 @media (max-width: 719px) {
   .nds-secondary-navigation { width: 100% !important; }
+  /* R11 (Outbound v2): phone touch targets are 44 px (the touch density's --nds-density-target-min), not 40. */
   .nds-workspace-subheader-toggle .nds-tbtn,
-  .nds-secondary-navigation .nds-tbtn { width: var(--nds-space-40); height: var(--nds-space-40); }
+  .nds-secondary-navigation .nds-tbtn { width: 44px; height: 44px; }
   .nds-secondary-nav-link,
-  .nds-secondary-nav-children .nds-secondary-nav-link { min-height: var(--nds-space-40); }
-  .nds-secondary-nav-toggle { width: var(--nds-space-40); height: var(--nds-space-40); }
+  .nds-secondary-nav-children .nds-secondary-nav-link { min-height: 44px; }
+  .nds-secondary-nav-toggle { width: 44px; height: 44px; }
   .nds-workspace-subheader .nds-detailhdr.dense { height: auto; }
   .nds-workspace-subheader .nds-detailhdr.dense .nds-detailhdr-row { height: auto; min-height: var(--nds-space-48); flex-wrap: wrap; padding-block: var(--nds-space-8); gap: var(--nds-space-8); }
   .nds-workspace-subheader .nds-detailhdr.dense .nds-detailhdr-title { flex: 1 0 100%; flex-wrap: wrap; }

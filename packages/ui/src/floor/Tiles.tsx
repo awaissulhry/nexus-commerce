@@ -23,7 +23,8 @@ import type { FloorTone } from './tone'
 import './floor.css'
 
 export interface FloorTileProps {
-  icon: ReactNode
+  /** Optional (Outbound v2, 2026-12-11: the Pack phone board draws word + number tiles): absent, no icon slot is drawn. */
+  icon?: ReactNode
   /** One or two short words ("Taglio"). */
   label: string
   /** A number read at a glance (what waits). */
@@ -47,9 +48,11 @@ export interface FloorTileProps {
 export function FloorTile({ icon, label, count, countLabel, hint, tone = 'neutral', onPress, href, heldReason, current, id }: FloorTileProps) {
   const body = (
     <>
-      <span className="nds-floor-icon nds-floor-tone-icon nds-floor-tile-icon" aria-hidden>
-        {icon}
-      </span>
+      {icon ? (
+        <span className="nds-floor-icon nds-floor-tone-icon nds-floor-tile-icon" aria-hidden>
+          {icon}
+        </span>
+      ) : null}
       {count !== undefined && count !== null ? (
         <span className="nds-floor-tile-count" aria-hidden={countLabel ? true : undefined}>
           {count}

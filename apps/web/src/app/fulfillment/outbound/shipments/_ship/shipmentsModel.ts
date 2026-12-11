@@ -17,7 +17,9 @@
 import { channelWords, type FulfilmentInput } from '../../_lib/outboundWords'
 
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
-import { moneyWords } from '../../_queue/queueModel'
+import { moneyWords } from '../../_lib/money'
+import { dayWords, whenInSentence, whenWords } from '../../_lib/whenWords'
+import { statusTone } from '../../_ui/statusTone'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
 
 const FULFILMENTS: readonly string[] = ['FBM', 'FBA', 'MCF', 'OWN', 'Shopify', 'Own warehouse']
@@ -259,15 +261,15 @@ export function ratesFromAnswer(ids: readonly string[], results: readonly BulkRa
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
-/** The board's status words and tones (O18 STATUS_WORD). */
-const STATUS_WORD: Record<string, [string, Tone]> = {
-  DRAFT: ['Draft', 'neutral'], READY_TO_PICK: ['To pick', 'neutral'], PICKED: ['Picked', 'info'], PACKED: ['Packed', 'info'],
-  LABEL_PRINTED: ['Label printed', 'info'], SHIPPED: ['Shipped', 'success'], IN_TRANSIT: ['In transit', 'success'],
-  DELIVERED: ['Delivered', 'success'], RETURNED: ['Returned', 'danger'], CANCELLED: ['Cancelled', 'neutral'], ON_HOLD: ['On hold', 'warning'],
+/** The board's status words (O18 STATUS_WORD); the tone is the word's (R4, `_ui/statusTone.ts`). */
+const STATUS_WORD: Record<string, string> = {
+  DRAFT: 'Draft', READY_TO_PICK: 'To pick', PICKED: 'Picked', PACKED: 'Packed', LABEL_PRINTED: 'Label printed', SHIPPED: 'Shipped',
+  IN_TRANSIT: 'In transit', DELIVERED: 'Delivered', RETURNED: 'Returned', CANCELLED: 'Cancelled', ON_HOLD: 'On hold',
 }
 
 export function statusWord(status: string): [string, Tone] {
-  return STATUS_WORD[status] ?? [status.charAt(0) + status.slice(1).toLowerCase().replace(/_/g, ' '), 'neutral']
+  const word = STATUS_WORD[status]
+  return word ? [word, statusTone(word)] : [status.charAt(0) + status.slice(1).toLowerCase().replace(/_/g, ' '), 'neutral']
 }
 
 /** The carrier as the board names it: "Sendcloud", "Buy Shipping", "Manual carrier". */
@@ -283,27 +285,7 @@ export function carrierText(code: string, service: string | null | undefined): s
   return service ? `${carrierWord(code)} · ${service}` : carrierWord(code)
 }
 
-export function eur(value: number, currency: string | null = 'EUR'): string {
-  return moneyWords(value, currency)
-}
-
 const DAY_MS = 86_400_000
-const time = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-
-/** "Today 09:02", "Yesterday 16:10", "7 Dec 08:10"; '—' for no date. */
-export function dayWords(iso: string | null | undefined, now: Date): string {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
-  const days = Math.round((start(now) - start(d)) / DAY_MS)
-  if (days === 0) return `Today ${time(d)}`
-  if (days === 1) return `Yesterday ${time(d)}`
-  return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${time(d)}`
-}
-
-/** "7 Dec" */
-const shortDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 const hoursSince = (iso: string | null | undefined, now: Date) => (iso ? Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 3_600_000)) : null)
 
 /** Why a parcel is on Exceptions (O20): the problem tag, its tone and the line under it. */
@@ -315,18 +297,18 @@ export function exceptionWords(row: ShipRow, now: Date): { text: string; tone: T
     }
     case 'NO_SCAN_72H': {
       const h = hoursSince(row.lastTrackingAt ?? row.shippedAt, now)
-      return { text: `No carrier scan for ${h ?? 72} h`, tone: 'warning', sub: row.shippedAt ? `Shipped ${dayWords(row.shippedAt, now)}` : 'Shipped' }
+      return { text: `No carrier scan for ${h ?? 72} h`, tone: 'warning', sub: row.shippedAt ? `Shipped ${whenInSentence(row.shippedAt, { now })}` : 'Shipped' }
     }
     case 'DELIVERY_ATTEMPTED':
-      return { text: 'Delivery attempted', tone: 'warning', sub: row.lastTrackingAt ? `Last scan ${dayWords(row.lastTrackingAt, now).toLowerCase()}` : 'No scan time stored' }
+      return { text: 'Delivery attempted', tone: 'warning', sub: row.lastTrackingAt ? `Last scan ${whenInSentence(row.lastTrackingAt, { now })}` : 'No scan time stored' }
     case 'RETURNED_TO_SENDER':
-      return { text: 'Returned to sender', tone: 'danger', sub: row.lastTrackingAt ? `Carrier sent it back ${shortDay(row.lastTrackingAt)}` : 'Carrier sent it back' }
+      return { text: 'Returned to sender', tone: 'danger', sub: row.lastTrackingAt ? `Carrier sent it back ${dayWords(row.lastTrackingAt, { now })}` : 'Carrier sent it back' }
     case 'RETURNED':
       return { text: 'Returned', tone: 'danger', sub: 'The parcel came back' }
     case 'UPLOAD_FAILED':
       return { text: 'Tracking upload failed', tone: 'danger', sub: row.trackingUpload?.lastError || row.trackingPushError || 'The channel refused it' }
     case 'EXCEPTION':
-      return { text: 'Carrier exception', tone: 'danger', sub: row.lastTrackingAt ? `Last scan ${dayWords(row.lastTrackingAt, now).toLowerCase()}` : 'No scan time stored' }
+      return { text: 'Carrier exception', tone: 'danger', sub: row.lastTrackingAt ? `Last scan ${whenInSentence(row.lastTrackingAt, { now })}` : 'No scan time stored' }
     default: {
       const [text, tone] = statusWord(row.status)
       return { text, tone, sub: '' }
@@ -337,11 +319,12 @@ export function exceptionWords(row: ShipRow, now: Date): { text: string; tone: T
 /** The "To channel" tag (O19c, O19d): the newest tracking upload's state. */
 export function uploadWords(row: ShipRow): { tone: Tone; text: string } {
   const s = row.trackingUpload?.status
-  if (s === 'SUCCESS' || (!s && row.trackingPushedAt)) return { tone: 'success', text: 'Sent' }
-  if (s === 'FAILED' || s === 'DEAD_LETTER' || (!s && row.trackingPushError)) return { tone: 'danger', text: 'Failed' }
-  if (s === 'PENDING' || s === 'IN_FLIGHT') return { tone: 'warning', text: 'Pending' }
-  if (row.status === 'LABEL_PRINTED') return { tone: 'neutral', text: 'On ship' }
-  return { tone: 'neutral', text: '—' }
+  const word = (text: string) => ({ tone: statusTone(text), text })
+  if (s === 'SUCCESS' || (!s && row.trackingPushedAt)) return word('Sent')
+  if (s === 'FAILED' || s === 'DEAD_LETTER' || (!s && row.trackingPushError)) return word('Failed')
+  if (s === 'PENDING' || s === 'IN_FLIGHT') return word('Pending')
+  if (row.status === 'LABEL_PRINTED') return word('On ship')
+  return word('—')
 }
 
 /** Which columns a tab shows, and their heads (the board's rules). */
@@ -364,18 +347,18 @@ export function rowLines(row: ShipRow): OrderLineItem[] {
 /** The date a tab shows, and the line under it. */
 function dateOf(row: ShipRow, tab: ShipTab, now: Date): { date: string; sub: string } {
   switch (tab) {
-    case 'label_to_buy': return { date: dayWords(row.createdAt, now), sub: row.packedAt ? 'Packed' : statusWord(row.status)[0] }
-    case 'label_printed': return { date: dayWords(row.labelPrintedAt, now), sub: row.carrierCode === 'MANUAL' && row.trackingNumber ? 'Tracking typed in' : '' }
-    case 'in_transit': return { date: dayWords(row.shippedAt, now), sub: row.lastTrackingAt ? `Last scan ${time(new Date(row.lastTrackingAt))}` : 'No scan yet' }
+    case 'label_to_buy': return { date: whenWords(row.createdAt, { now }), sub: row.packedAt ? 'Packed' : statusWord(row.status)[0] }
+    case 'label_printed': return { date: whenWords(row.labelPrintedAt, { now }), sub: row.carrierCode === 'MANUAL' && row.trackingNumber ? 'Tracking typed in' : '' }
+    case 'in_transit': return { date: whenWords(row.shippedAt, { now }), sub: row.lastTrackingAt ? `Last scan ${whenInSentence(row.lastTrackingAt, { now })}` : 'No scan yet' }
     case 'delivered': {
       const days = row.shippedAt && row.deliveredAt ? Math.max(0, Math.round((new Date(row.deliveredAt).getTime() - new Date(row.shippedAt).getTime()) / DAY_MS)) : null
-      return { date: dayWords(row.deliveredAt, now), sub: row.shippedAt ? `Shipped ${shortDay(row.shippedAt)}${days != null ? ` · ${days} ${days === 1 ? 'day' : 'days'}` : ''}` : '' }
+      return { date: whenWords(row.deliveredAt, { now }), sub: row.shippedAt ? `Shipped ${dayWords(row.shippedAt, { now })}${days != null ? ` · ${days} ${days === 1 ? 'day' : 'days'}` : ''}` : '' }
     }
     case 'exceptions': {
       const since = row.exceptionReason === 'NO_PICKUP_48H' ? row.labelPrintedAt : row.shippedAt ?? row.labelPrintedAt ?? row.createdAt
-      return { date: dayWords(since, now), sub: row.shippedAt ? 'Shipped' : row.labelPrintedAt ? 'Label bought' : 'Created' }
+      return { date: whenWords(since, { now }), sub: row.shippedAt ? 'Shipped' : row.labelPrintedAt ? 'Label bought' : 'Created' }
     }
-    case 'trash': return { date: dayWords(row.deletedAt, now), sub: row.labelPrintedAt || row.trackingNumber ? 'Has a label' : '' }
+    case 'trash': return { date: whenWords(row.deletedAt, { now }), sub: row.labelPrintedAt || row.trackingNumber ? 'Has a label' : '' }
   }
 }
 
@@ -443,7 +426,7 @@ export function shipRowView(row: ShipRow, tab: ShipTab, now: Date, rate?: RateRe
     sep: !!serviceText && !!tracking,
     date: d.date,
     dateSub: d.sub,
-    money: cost == null ? '—' : eur(cost, row.currencyCode ?? 'EUR'),
+    money: cost == null ? '—' : moneyWords(cost, row.currencyCode ?? 'EUR'),
     moneySub: cost == null ? NO_COST : row.costSource === 'SENDCLOUD_ESTIMATE' ? 'estimated' : 'from carrier',
     upTone: up.tone,
     upText: up.text,
@@ -598,7 +581,7 @@ export function buyBody(rate: Extract<BulkRate, { priceEur: number }>) {
 
 /** A buy-confirm line: "402-… · XAVIA-GLV-RED-S × 1 · €6.20 · Sendcloud · GLS Business Parcel 0-2 kg". */
 export function buyLine(it: BuyItem): { head: string; price: string } {
-  return { head: `${it.orderRef} · ${it.line}`, price: `${eur(it.rate.priceEur)} · ${carrierText(it.rate.source, it.rate.serviceName)}` }
+  return { head: `${it.orderRef} · ${it.line}`, price: `${moneyWords(it.rate.priceEur)} · ${carrierText(it.rate.source, it.rate.serviceName)}` }
 }
 
 // ── Answers ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -714,7 +697,7 @@ export function retryPlan(outcomes: readonly BuyOutcome[], rates: Readonly<Recor
     total,
     /** The new total is higher than what was asked: the confirm shows it again before anything is bought. */
     wentUp: total > before,
-    label: items.length ? `Retry failed (${items.length}) · ${eur(total)}` : null,
+    label: items.length ? `Retry failed (${items.length}) · ${moneyWords(total)}` : null,
     heldReason: reading > 0 ? 'Reading the new price first' : items.length === 0 && gone > 0 ? 'No carrier offers a rate for these parcels now' : null,
   }
 }
@@ -729,7 +712,7 @@ export function bulkBuyWords(outcomes: readonly BuyOutcome[]) {
   const spent = Math.round(done.reduce((s, o) => s + (o.paidEur ?? 0), 0) * 100) / 100
   // A label bought but not recorded cost money the screen cannot name: the spent sum says so with "+".
   const paidKnown = done.every((o) => o.paidEur != null) && notRecorded.length === 0
-  const title = `${done.length} of ${outcomes.length} ${labelsWord(outcomes.length)} bought${done.length || notRecorded.length ? ` · ${eur(spent)}${paidKnown ? '' : '+'} spent` : ''}`
+  const title = `${done.length} of ${outcomes.length} ${labelsWord(outcomes.length)} bought${done.length || notRecorded.length ? ` · ${moneyWords(spent)}${paidKnown ? '' : '+'} spent` : ''}`
   const subtitle = refused.length + unsure.length + notRecorded.length === 0
     ? 'Every label was bought.'
     : [
@@ -742,8 +725,8 @@ export function bulkBuyWords(outcomes: readonly BuyOutcome[]) {
     label: o.orderRef,
     tag: OUTCOME_TAG[o.kind],
     detail: o.kind === 'bought'
-      ? [`${carrierWord(o.rate.source)} ${o.rate.serviceName}`, o.paidEur != null ? eur(o.paidEur) : null, o.tracking || null].filter(Boolean).join(' · ')
-      : `${carrierWord(o.rate.source)} ${o.rate.serviceName} · ${eur(o.rate.priceEur)}`,
+      ? [`${carrierWord(o.rate.source)} ${o.rate.serviceName}`, o.paidEur != null ? moneyWords(o.paidEur) : null, o.tracking || null].filter(Boolean).join(' · ')
+      : `${carrierWord(o.rate.source)} ${o.rate.serviceName} · ${moneyWords(o.rate.priceEur)}`,
     reason: o.kind === 'bought' ? undefined : o.reason,
   }))
   return {
@@ -756,7 +739,7 @@ export function bulkBuyWords(outcomes: readonly BuyOutcome[]) {
 
 /** The notice after one row's label was bought (the server's service and price, not the screen's). */
 export function boughtNotice(orderRef: string, paidEur: number | null, rate: Extract<BulkRate, { priceEur: number }>, opened: boolean) {
-  const price = paidEur != null ? eur(paidEur) : null
+  const price = paidEur != null ? moneyWords(paidEur) : null
   return {
     title: `Label bought for ${orderRef}`,
     desc: `${[price, `${carrierWord(rate.source)} ${rate.serviceName}`].filter(Boolean).join(' · ')}. ${opened ? 'It opens in a new tab to print.' : 'It is in Label printed: open it there to print.'}`,
@@ -828,7 +811,7 @@ export function buyAnswer(status: number | null, body: LabelAnswerBody | null, r
     return { kind: 'unsure', reason: 'No answer: it may have been bought. Reload before buying again.', banner: { tone: banner.tone === 'danger' ? 'danger' : 'warning', title: banner.title, desc: banner.desc } }
   }
   if (body?.code === 'PRICE_CHANGED') {
-    const now = body.now?.priceCents != null ? eur(body.now.priceCents / 100, body.now.currencyCode ?? 'EUR') : null
+    const now = body.now?.priceCents != null ? moneyWords(body.now.priceCents / 100, body.now.currencyCode ?? 'EUR') : null
     const title = `The price changed${now ? ` to ${now}` : ''}: nothing was bought`
     return { kind: 'refused', reason: title, rereadRate: true, banner: { tone: 'warning', title, desc: `Order ${ref}: check the new price on the row, then buy again.` } }
   }

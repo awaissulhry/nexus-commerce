@@ -71,7 +71,7 @@ describe('StatusTags', () => {
 
   it('ShipmentStatusTag: words and tone', () => {
     const out = html(createElement(ShipmentStatusTag, { status: 'LABEL_PRINTED' }))
-    expect(out).toContain('nds-tag warning')
+    expect(out).toContain('nds-tag info')
     expect(text(out)).toBe('Label printed')
   })
 })

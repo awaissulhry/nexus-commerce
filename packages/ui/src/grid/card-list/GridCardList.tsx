@@ -203,7 +203,7 @@ export function GridCardList<T>({
             {search != null && <div className="nds-cardlist-search">{search}</div>}
             {tools}
             {selection && (
-              <Button ref={selectButton} size="sm" variant="quiet" onClick={() => setSelecting(true)} heldReason={sel && sel.selectable.length === 0 && rows !== null ? words.nothingToSelect : null}>
+              <Button ref={selectButton} size="sm" variant="secondary" onClick={() => setSelecting(true)} heldReason={sel && sel.selectable.length === 0 && rows !== null ? words.nothingToSelect : null}>
                 {words.select}
               </Button>
             )}

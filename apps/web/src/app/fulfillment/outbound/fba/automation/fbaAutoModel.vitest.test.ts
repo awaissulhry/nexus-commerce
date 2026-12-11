@@ -163,7 +163,7 @@ describe('Drafts waiting', () => {
 
   it('a draft: made by a person (never their e-mail), its route, and links that exist today', () => {
     const r = draftRow(plan(), { now: NOW, timeZone: 'UTC' })
-    expect(r).toMatchObject({ name: 'DE restock GALE', madeBy: 'Made by a person', route: 'IT-MAIN → Amazon DE', skus: 2, units: 7, made: '06:00', sizeText: '2 SKUs · 7 units' })
+    expect(r).toMatchObject({ name: 'DE restock GALE', madeBy: 'Made by a person', route: 'IT-MAIN → Amazon DE', skus: 2, units: 7, made: 'Today 06:00', sizeText: '2 SKUs · 7 units' })
     expect(JSON.stringify(r)).not.toContain('example.it')
     expect(r.reviewHref).toBe('/fulfillment/outbound/fba/automation/drafts/pl1')
     expect(r.fnskuHref).toBe('/fulfillment/outbound/fba/labels?plan=pl1')
@@ -231,23 +231,23 @@ describe('the FBA stock read (fbaSync)', () => {
   })
 
   it('the Status card: the read\'s time; "Not read yet" with no run; a failed read in words', () => {
-    expect(stockReadItem(sync(), opts)).toEqual({ label: 'FBA stock read', value: '05:45' })
-    expect(stockReadItem(sync({ lastRunAt: '2026-12-09T05:45:00Z' }), opts).value).toBe('9 Dec 05:45')
+    expect(stockReadItem(sync(), opts)).toEqual({ label: 'FBA stock read', value: 'Today 05:45' })
+    expect(stockReadItem(sync({ lastRunAt: '2026-12-09T05:45:00Z' }), opts).value).toBe('Wed 9 Dec 05:45')
     expect(stockReadItem(NO_FBA_SYNC, opts)).toMatchObject({ value: 'Not read yet', hint: 'Nexus has no read of Amazon’s FBA stock on record' })
     expect(stockReadItem(undefined, opts).value).toBe('Not read yet')
-    expect(stockReadItem(sync({ status: 'RUNNING', finishedAt: null }), opts)).toMatchObject({ value: '05:45', hint: 'Reading now' })
+    expect(stockReadItem(sync({ status: 'RUNNING', finishedAt: null }), opts)).toMatchObject({ value: 'Today 05:45', hint: 'Reading now' })
     expect(stockReadItem(sync({ failed: true, status: 'FAILED', errorMessage: 'QuotaExceeded: rate limited' }), opts))
-      .toEqual({ label: 'FBA stock read', value: 'Failed at 05:45', hint: 'QuotaExceeded: rate limited.', tone: 'danger' })
+      .toEqual({ label: 'FBA stock read', value: 'Failed at today 05:45', hint: 'QuotaExceeded: rate limited.', tone: 'danger' })
     expect(stockReadItem(sync({ failed: true, errorCount: 1 }), opts).hint).toBe('The read ended with 1 error.')
     expect(stockReadItem(sync({ failed: true, errorCount: 3 }), opts).hint).toBe('The read ended with 3 errors.')
     expect(stockReadItem(sync({ failed: true, status: 'FAILED', errorCount: null }), opts).hint).toBe('The read failed; Nexus saved no reason.')
     const items = statusItems({ answer: { ...answer([]), fbaSync: sync() }, restock: null, heldPlans: null, opts })
-    expect(items.find((i) => i.label === 'FBA stock read')?.value).toBe('05:45')
+    expect(items.find((i) => i.label === 'FBA stock read')?.value).toBe('Today 05:45')
   })
 
   it('a failed read is a banner (F08); no banner when it worked or never ran', () => {
     expect(stockReadBanner(sync({ failed: true, status: 'FAILED', errorMessage: 'Amazon was rate limited.' }), opts)).toEqual({
-      tone: 'warning', title: 'FBA stock read failed at 05:45',
+      tone: 'warning', title: 'FBA stock read failed at today 05:45',
       text: 'Amazon was rate limited. FBA available and in transit below may be from an earlier read.',
     })
     expect(stockReadBanner(sync(), opts)).toBeNull()
@@ -256,8 +256,8 @@ describe('the FBA stock read (fbaSync)', () => {
   })
 
   it('in a sentence: the time, failed, or not read yet', () => {
-    expect(stockReadWords(sync(), opts)).toBe('FBA stock read 05:45')
-    expect(stockReadWords(sync({ failed: true }), opts)).toBe('FBA stock read failed at 05:45')
+    expect(stockReadWords(sync(), opts)).toBe('FBA stock read today 05:45')
+    expect(stockReadWords(sync({ failed: true }), opts)).toBe('FBA stock read failed at today 05:45')
     expect(stockReadWords(NO_FBA_SYNC, opts)).toBe('FBA stock not read yet')
   })
 })

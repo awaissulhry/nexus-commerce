@@ -7,11 +7,13 @@ import { describe, expect, it } from 'vitest'
 import {
   BUILT_TABS, CARRIER_CODES, EMPTY_ACCOUNT, accountShown, loadMappingServices, mappingSaved, mappingServicesCountry, mappingServicesNote,
   marketCountry, reusedNotice, servicesForForm, servicesPath, EMPTY_MAPPING, NOT_CONNECTED_HELD, accountRows, accountTestNotice, addAccountNotice, cardView,
-  carrierTabs, connectNotice, connectView, disconnectNotice, eur, keysWords, mappingHint, mappingNotice, mappingRows, modeWords,
+  carrierTabs, connectNotice, connectView, disconnectNotice, keysWords, mappingHint, mappingNotice, mappingRows, modeWords,
   newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, ordersFromWords, parseCarrierParams, preferenceRows, refreshNotice,
-  rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView, whenWords,
+  rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView,
   withCarrierParams, type CarrierAccount, type CarrierRow, type CarriersAnswer, type Mapping, type Service, type Warehouse,
 } from './carrierWindowModel'
+import { moneyWords } from '../../_lib/money'
+import { whenWords } from '../../_lib/whenWords'
 
 const NOW = new Date(2026, 11, 10, 12, 0).getTime()
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString()
@@ -61,11 +63,11 @@ describe('the tabs', () => {
 
 describe('times', () => {
   it('says today, yesterday, a weekday and date, and the year only when it is another', () => {
-    expect(whenWords(at(10, 7), NOW)).toBe('Today 07:00')
-    expect(whenWords(at(9, 18, 12), NOW)).toBe('Yesterday 18:12')
-    expect(whenWords(at(7, 9, 12), NOW)).toBe('Mon 7 Dec 09:12')
-    expect(whenWords(new Date(2025, 11, 7, 9, 12).toISOString(), NOW)).toBe('Sun 7 Dec 2025 09:12')
-    expect(whenWords('not a date', NOW)).toBe('—')
+    expect(whenWords(at(10, 7), { now: NOW })).toBe('Today 07:00')
+    expect(whenWords(at(9, 18, 12), { now: NOW })).toBe('Yesterday 18:12')
+    expect(whenWords(at(7, 9, 12), { now: NOW })).toBe('Mon 7 Dec 09:12')
+    expect(whenWords(new Date(2025, 11, 7, 9, 12).toISOString(), { now: NOW })).toBe('Sun 7 Dec 2025 09:12')
+    expect(whenWords('not a date', { now: NOW })).toBe('—')
   })
 })
 
@@ -294,9 +296,9 @@ describe('the services', () => {
       { id: '1001', carrier: 'BRT', name: 'BRT 0–2kg Standard', price: 4.5 },
       { id: '1002', carrier: 'GLS', name: 'GLS 0–3kg Business Parcel', price: 1234.5 },
     ])
-    expect(eur(4.5)).toBe('€4.50')
-    expect(eur(1234.5)).toBe('€1,234.50')
-    expect(eur(null)).toBe('—')
+    expect(moneyWords(4.5)).toBe('€4.50')
+    expect(moneyWords(1234.5)).toBe('€1,234.50')
+    expect(moneyWords(null)).toBe('—')
     expect(serviceOptions(services).map((o) => o.label)).toEqual(['Pick a service', 'BRT · BRT 0–2kg Standard · €4.50', 'GLS · GLS 0–3kg Business Parcel · €1,234.50'])
   })
 
