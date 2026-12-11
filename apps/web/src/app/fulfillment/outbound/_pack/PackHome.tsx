@@ -202,6 +202,9 @@ export default function PackHome() {
     document.getElementById(SCAN_ID)?.focus()
   }, [])
 
+  // The scan box has the focus on open (desktop and phone). Not kept there: a click into the list must stay in the list.
+  useEffect(() => { document.getElementById(SCAN_ID)?.focus({ preventScroll: true }) }, [narrow, allowed])
+
   // ── Grid + keys (ONE hint, left of the pager) ──
   const apiRef = useRef<GridApi<PackRow> | null>(null)
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])

@@ -70,3 +70,8 @@
   gap: 2px;
   overflow-wrap: anywhere;
 }
+
+/* Board O15a p (`.oc-frow`): a parcel row has no status column, so its three parts take the row (photo · words · units). */
+.floorMain :global(.nds-floor-row) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}

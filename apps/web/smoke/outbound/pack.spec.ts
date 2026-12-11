@@ -76,7 +76,7 @@ test.describe('Pack home @outbound', () => {
     await expect(page.getByRole('heading', { name: 'Pack' }).first()).toBeVisible()
     await expect(page.getByText('Scan anything on the parcel: it opens, you pack, the next one opens')).toBeVisible()
     await expect(page.locator('.ag-header-cell-text')).toHaveText(['Order', 'Items', 'Units', 'Batch', 'Label (shipping rule)', ''])
-    const grid = page.locator('.ag-center-cols-container')
+    const grid = page.getByRole('grid')
     await expect(grid.getByText('Next', { exact: true })).toHaveCount(1)
     await expect(grid.getByText('Poste Italiane Crono · €5.92')).toHaveCount(1)
     await expect(grid.getByText('Amazon Buy Shipping')).toHaveCount(1)
@@ -126,17 +126,22 @@ test.describe('Pack home @outbound', () => {
   })
 
   test('keys: / takes the scan box, j walks the rows, Enter opens the focused parcel; one key hint', async ({ page }) => {
-    const rows = await pickAll(page)
-    await expect(page.locator('.nds-grid-pager .info, .nds-grid-pager [aria-label^="Keys"]').first()).toBeVisible()
-    await page.locator('.ag-center-cols-container .ag-row').first().locator('.ag-cell').nth(2).click()
-    await page.keyboard.press('j')
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(new RegExp(`/fulfillment/outbound/pack/${rows.length > 1 ? '[^/?]+' : rows[0].shipmentId}$`))
-    await page.goBack()
-    await expect(page.locator('.ag-center-cols-container .ag-row').first()).toBeVisible()
-    await page.locator('.ag-center-cols-container .ag-row').first().locator('.ag-cell').nth(2).click()
+    await pickAll(page)
+    await expect(page.locator('.nds-grid-pager').getByLabel(/^Keys: \/ Scan box · Enter Open the match · J Next row · K Previous row/)).toHaveCount(1)
+    // AG numbers its rows from the header (1): the first parcel is row 2.
+    const units = (n: number) => page.locator(`[role=row][aria-rowindex="${n + 1}"] [col-id="units"]`)
+    await units(1).click()
     await page.keyboard.press('/')
     await expect(scanBox(page)).toBeFocused()
+    await units(1).click()
+    // A person's keys come slower than a scanner's burst (the scan box reads bursts anywhere on the page): wait as one.
+    await page.waitForTimeout(120)
+    await page.keyboard.press('j')
+    const focusedRow = () => page.evaluate(() => `${document.activeElement?.closest('[role=row]')?.getAttribute('aria-rowindex')} ${document.activeElement?.getAttribute('col-id')}`)
+    await expect.poll(focusedRow).toBe('3 units')
+    const second = await page.locator('[role=row][aria-rowindex="3"]').getByRole('link', { name: /^Pack / }).getAttribute('href')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`${second!.replace(/[.?#]/g, '\\$&')}$`))
   })
 
   test('a failed read says so with Try again; nothing picked → Nothing to pack', async ({ page, fences }) => {
