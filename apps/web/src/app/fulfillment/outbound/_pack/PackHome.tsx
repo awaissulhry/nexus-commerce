@@ -26,11 +26,12 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEven
 import { AlertTriangle, ClipboardList, Inbox, Package, RefreshCw } from 'lucide-react'
 import { usePathname as useAddressPathname } from 'next/navigation'
 import { Banner, Card, EmptyState, Thumbnail, useNarrow } from '@/design-system/components'
-import { FloorFrame, FloorHeader, FloorList, FloorListRow, FloorTile, FloorTileGrid, ScanInput } from '@/design-system/floor'
+import { FloorButton, FloorFrame, FloorHeader, FloorList, FloorListRow, FloorTile, FloorTileGrid, ScanInput } from '@/design-system/floor'
 import {
   GridCard, GridKeyHint, GridLoadingOverlay, GridPager, NexusGrid, useGridShortcuts,
   type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
+import { DensityProvider } from '@/design-system/lib/density'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -42,15 +43,17 @@ import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { needsPermission } from '../_lib/heldWords'
 import { orderHref } from '../_lib/orderParam'
+import { keyHintWords } from '../_lib/keyHintWords'
 import { outboundHref } from '../_lib/outboundRoutes'
-import { OrderLine } from '../_ui/OrderLine'
+import { MoreLines } from '../_ui/OrderLine'
+import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import type { PickListAnswer } from '../_pick/pickModel'
 import {
   EMPTY_HINT, EMPTY_TITLE, HELD_COUNT_QUERY, KEYS_WORDS, PACK_HOME_PAGE, PACK_HOME_POLL_MS, PACK_SUBTITLE, PICKED_QUERY,
   SCAN_HINT_DESKTOP, SCAN_HINT_PHONE, SCAN_LABEL_DESKTOP, SCAN_LABEL_PHONE, SHELF_TITLE,
   PACK_HOME_LIMIT, READ_PERMISSION,
   countWords, createCoalescedRead, heldCountFrom, isCut, lookupFailedWords, lookupWords, markReading, matchPicked, noMatchWords,
-  phoneTitle, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords, recheckWords, splitPicked, unitWord,
+  itemLineWords, phoneTitle, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords, recheckWords, splitPicked, unitWord,
   type BulkRate, type CoalescedRead, type HeldRow, type LookupAnswer, type PackRow, type RateRead, type ScanMatch, type SearchShipment,
 } from './packHomeModel'
 import { LabelIdentity, OrderIdentity, PackLink, PhoneRowMeta, SHELF_PATH, ScanNotice, stationHref, type Notice } from './PackHomeParts'
@@ -84,8 +87,19 @@ const OrderCell = memo(function OrderCell({ data, context }: Cell) {
   return data ? <OrderIdentity row={data} next={context?.ref.current?.firstId === data.id} /> : null
 })
 
+/** Items as the Pick list and the station draw them (board O15a): SKU first, "Title · Variant" under it, "+n more". */
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
-  return data ? <OrderLine lines={data.lines} /> : null
+  const first = data?.lines[0]
+  if (!data || !first) return null
+  const more = data.lines.length - 1
+  return (
+    <SmallPhotoCell
+      image={first.image}
+      sku={first.sku}
+      words={itemLineWords(first)}
+      tail={more > 0 ? <MoreLines lines={data.lines} more={more} /> : null}
+    />
+  )
 })
 
 const BatchCell = memo(function BatchCell({ data }: Cell) {
@@ -283,7 +297,7 @@ export default function PackHome() {
     { key: 'j', label: KEYS_WORDS.next, run: () => moveFocus(1), repeat: true },
     { key: 'k', label: KEYS_WORDS.previous, run: () => moveFocus(-1), repeat: true },
   ]
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow })
+  const hints = keyHintWords(useGridShortcuts(hostRef, shortcuts, { enabled: !narrow }))
 
   // ── Words and parts ──
   const answer = picked.data
@@ -338,6 +352,15 @@ export default function PackHome() {
   const emptyState = (
     <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_TITLE} description={EMPTY_HINT} action={pickLink} />
   )
+  // The phone's: the same, its button at thumb size (lead ruling R9: 44 px for every touch control).
+  const phoneEmptyState = (
+    <EmptyState
+      icon={<Inbox size={20} aria-hidden />}
+      title={EMPTY_TITLE}
+      description={EMPTY_HINT}
+      action={<FloorButton size="sm" icon={<ClipboardList aria-hidden />} onClick={() => router.push(PICK_PATH)}>Pick lists</FloorButton>}
+    />
+  )
 
   // ── No permission (the route's key: Manage outbound) ──
   if (!allowed) {
@@ -362,7 +385,7 @@ export default function PackHome() {
     return (
       <OutboundFrame kind="sheet" title="Pack">
         <div className={s.phone}>
-          <FloorFrame fill={false} label="Pack" header={<FloorHeader title={phoneTitle(rows)} />}>
+          <FloorFrame fill={false} label="Pack" header={<FloorHeader title={phoneTitle([...rows, ...split.held])} />}>
             <div className={s.floorMain}>
               {scanBox(true)}
               <ScanNotice notice={notice} onClear={clear} />
@@ -379,7 +402,7 @@ export default function PackHome() {
                 />
                 <FloorTile icon={<AlertTriangle aria-hidden />} label="Problem shelf" count={shelfCount ?? undefined} tone="warning" {...link(SHELF_PATH)} />
               </FloorTileGrid>
-              {failed ? <Card padded>{errorState}</Card> : !answer ? <GridLoadingOverlay rows={4} /> : rows.length === 0 ? <Card padded>{emptyState}</Card> : (
+              {failed ? <Card padded>{errorState}</Card> : !answer ? <GridLoadingOverlay rows={4} /> : rows.length === 0 ? <Card padded>{phoneEmptyState}</Card> : (
                 <FloorList label="Next to pack">
                   {rows.map((r) => (
                     <FloorListRow
@@ -410,7 +433,7 @@ export default function PackHome() {
     body = (
       <NexusGrid<PackRow>
         domLayout="autoHeight"
-        rows="media"
+        rows="two-line"
         rowData={rows}
         getRowId={ROW_ID}
         columnDefs={COLUMNS}
@@ -432,7 +455,11 @@ export default function PackHome() {
       <div ref={hostRef} className={s.page}>
         <Card padded>
           <div className={s.scanCard}>
-            <div className={s.scanBox}>{scanBox(false)}</div>
+            {/* Floor size on the desk too (board O15aPackHome: 17 px label, 66 px field, 24 px icon): the scan field reads
+                its sizes from the page density, and the console page is `standard`; the phone gets it from its FloorFrame. */}
+            <DensityProvider value="floor">
+              <div className={s.scanBox}>{scanBox(false)}</div>
+            </DensityProvider>
             <ScanNotice notice={notice} onClear={clear} />
           </div>
         </Card>
