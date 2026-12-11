@@ -20,7 +20,9 @@
  *   selected (mixed when some), the bulk actions appear while rows are selected, Done leaves and clears. A row that may
  *   not be selected keeps a held box with the reason. `x` toggles the card that holds the focus.
  * - Select mode ends when the page empties the selection itself (after a bulk run), and Select takes the lost focus.
- * - `touch`: 44 px targets for a phone (buttons, tick boxes).
+ * - `touch`: 44 px targets for a phone (buttons, tick boxes, the sort select; the card's title link keeps its line and gets
+ *   a 44 px tall hit area).
+ * - The header box says how many are selected ("3 selected"); its name (`labels.selectAll`) is for a screen reader only.
  * - States: `rows === null` → three skeleton cards ("Reading…" heard once); `state` replaces the cards (a failed read,
  *   nothing yet, nothing matching); `more` is the list's "Show N more".
  * Its own entry point (`grid/card-list`), not in the grid barrel. Every word from `labels` or the app.
@@ -91,8 +93,9 @@ export interface GridCardListProps<T> {
   labels?: Partial<CardListLabels>
   className?: string
   /**
-   * Touch size (a phone, a floor screen): every button and tick box of the list is a 44 px target, the card's tick box
-   * a 22 px box in it. Left out, the list keeps the desktop sizes.
+   * Touch size (a phone, a floor screen): every button, tick box and the sort select of the list is a 44 px target, the
+   * card's tick box a 22 px box in it, the card's title link a 44 px tall hit area on its own line (nothing moves). Left
+   * out, the list keeps the desktop sizes.
    */
   touch?: boolean
 }
@@ -219,7 +222,7 @@ export function GridCardList<T>({
           {choices.length > 1 && onSortChange && (
             <label className="nds-cardlist-sort">
               <span className="nds-vh">{words.sortBy}</span>
-              <Select size="sm" value={cardSortValue(sort)} onChange={(event) => onSortChange(cardSortFrom(event.target.value))} aria-label={words.sortBy}>
+              <Select size="sm" touch={touch} value={cardSortValue(sort)} onChange={(event) => onSortChange(cardSortFrom(event.target.value))} aria-label={words.sortBy}>
                 {choices.map((choice) => (
                   <option key={choice.value} value={choice.value}>{choice.text}</option>
                 ))}

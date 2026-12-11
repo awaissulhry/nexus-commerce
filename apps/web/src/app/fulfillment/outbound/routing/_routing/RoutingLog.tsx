@@ -5,7 +5,7 @@
  *
  *   tiles    Rule match · Scored · Shared stock · Fallback · No warehouse, "in the last 50 decisions"; a tile filters
  *   filters  How it was chosen (select) · More filters (held: Coming later) · Clear
- *   grid     When · Order (opens the order here, `?order=`) · Ships to · Chosen by · Warehouse · Rule · Scores
+ *   grid     When · Order (the number opens /orders/<id>; Enter opens the order popup here, `?order=`) · Ships to · Chosen by · Warehouse · Rule · Scores
  *
  * `useRoutingLog` reads GET /api/orders/routing-log?limit=50 (orders.routing.manage) once the page opens, so the Log tab
  * shows its count, again each time the Log tab is opened, and when a shipment is created (that is when a decision is
@@ -76,7 +76,7 @@ type CellProps = ICellRendererParams<LogRow> & { context: { current: { hrefFor: 
 
 const OrderCell = memo(function OrderCell({ data, context }: CellProps) {
   if (!data) return null
-  const link = <Link href={context.current.hrefFor(data.orderId)} className="nds-cell-title-link" title={`Open order ${data.order}`} onClick={(e) => e.stopPropagation()}>{data.order}</Link>
+  const link = <Link href={context.current.hrefFor(data.orderId)} className="nds-cell-title-link" title={`Opens Orders in Nexus: order ${data.order}`} onClick={(e) => e.stopPropagation()}>{data.order}</Link>
   return <IdentityCell noImage title={link} sub={data.orderSub ? <span>{data.orderSub}</span> : undefined} />
 })
 

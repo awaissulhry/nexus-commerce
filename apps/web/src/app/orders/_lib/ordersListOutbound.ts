@@ -13,6 +13,7 @@ import { channelWords } from '../../fulfillment/outbound/_lib/outboundWords'
 import { moneyWords } from '../../fulfillment/outbound/_lib/money'
 import { whenWords } from '../../fulfillment/outbound/_lib/whenWords'
 import { statusTone, type StatusTone } from '../../fulfillment/outbound/_ui/statusTone'
+import { orderOutboundHref, stageWhere } from '../../fulfillment/outbound/_lib/outboundLinks'
 import { orderTotalString } from './money'
 import type { OrderLineItem } from '../../fulfillment/outbound/_lib/orderLineModel'
 
@@ -25,6 +26,10 @@ export interface OrderListRow {
   channelOrderId: string
   status: string
   fulfillmentMethod: string | null
+  /** Who ships it, from the API (FBA · MCF · FBM · Shopify · Own warehouse); older answers send none. */
+  fulfilment?: string | null
+  /** Where the order stands in Outbound (the API's order-outbound-stage.ts); "Open in Outbound" goes there. */
+  outboundStage?: string | null
   totalPrice: number
   currencyCode: string | null
   customerName: string
@@ -128,7 +133,7 @@ export type OrderLens = 'grid' | 'customer' | 'financials' | 'returns'
 
 export const LENSES: ReadonlyArray<{ value: OrderLens; label: string }> = [
   { value: 'grid', label: 'Grid' },
-  { value: 'customer', label: 'Customer' },
+  { value: 'customer', label: 'Buyer' },
   { value: 'financials', label: 'Financials' },
   { value: 'returns', label: 'Returns' },
 ]
@@ -172,8 +177,10 @@ export interface OrderRowView {
   shipping: string
   moneyMoves: string
   returnWords: string
-  /** Where the row goes in Outbound; null for FBA (Amazon ships it). */
+  /** Where the row goes in Outbound (the page of its stage); null for FBA (Amazon ships it). */
   outboundHref: string | null
+  /** The page it opens ("Label to buy", "In transit", …): the link's title, as the board's `where`. */
+  outboundWhere: string
   /** "Open in Outbound" or "Amazon ships it". */
   outboundWords: string
 }
@@ -245,16 +252,12 @@ export function returnWords(row: Pick<OrderListRow, 'hasActiveReturn' | 'returnC
   return 'No return'
 }
 
-/** Outbound's address for an order: its popup over the Ship queue (`?order=`). */
-export function outboundHref(orderId: string): string {
-  return `/fulfillment/outbound?order=${encodeURIComponent(orderId)}`
-}
-
 export const OPEN_IN_OUTBOUND = 'Open in Outbound'
 export const AMAZON_SHIPS_IT = 'Amazon ships it'
 
 export function orderRowView(row: OrderListRow): OrderRowView {
-  const fba = isFba(row)
+  // Amazon ships it: FBA, or what the API's stage says (an Amazon order without merchant evidence, fail closed).
+  const fba = isFba(row) || row.outboundStage === 'amazon'
   const at = row.purchaseDate ?? row.createdAt
   const when = at ? whenWords(at) : ''
   return {
@@ -263,7 +266,7 @@ export function orderRowView(row: OrderListRow): OrderRowView {
     sub: [channelWords(row.channel, row.marketplace), when].filter(Boolean).join(' · '),
     channel: row.channel,
     market: row.marketplace,
-    fulfilment: row.fulfillmentMethod,
+    fulfilment: row.fulfilment ?? row.fulfillmentMethod,
     prime: !!row.isPrime,
     business: !!row.isBusinessOrder,
     lines: orderLines(row),
@@ -277,7 +280,8 @@ export function orderRowView(row: OrderListRow): OrderRowView {
     shipping: '—',
     moneyMoves: String(row.financialTxCount ?? 0),
     returnWords: returnWords(row),
-    outboundHref: fba ? null : outboundHref(row.id),
+    outboundHref: fba ? null : orderOutboundHref({ id: row.id, no: row.channelOrderId }, row.outboundStage),
+    outboundWhere: fba ? AMAZON_SHIPS_IT : stageWhere(row.outboundStage),
     outboundWords: fba ? AMAZON_SHIPS_IT : OPEN_IN_OUTBOUND,
   }
 }
@@ -414,7 +418,7 @@ export function markShippedNotice(a: { updated?: unknown; shipped?: unknown; ref
 
 /** The old list's own pages for Customers, Financials and Returns (`?list=`), next to the board's column sets. */
 export const OLD_LISTS = [
-  { value: 'customers', label: 'Customers list' },
+  { value: 'customers', label: 'Buyers list' },
   { value: 'financials', label: 'Financials list' },
   { value: 'returns', label: 'Returns list' },
 ] as const

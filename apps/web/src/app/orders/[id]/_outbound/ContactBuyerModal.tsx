@@ -8,7 +8,7 @@
  * in its own sentence. A person sends the draft from Messages. Shipments › Exceptions opens this same modal (R8).
  */
 import { useRef, useState } from 'react'
-import { Banner, Field, Modal } from '@/design-system/components'
+import { Banner, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Select, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
@@ -27,6 +27,7 @@ export interface ContactBuyerModalProps {
 
 export function ContactBuyerModal({ order, onClose, onSaved, draft, hint }: ContactBuyerModalProps) {
   const v = contactView(order)
+  const touch = useNarrow() // R9: 44 px select on a phone
   const [template, setTemplate] = useState('')
   const [text, setText] = useState(draft ?? '')
   const [saving, setSaving] = useState(false)
@@ -69,7 +70,7 @@ export function ContactBuyerModal({ order, onClose, onSaved, draft, hint }: Cont
       {refusal && <Banner tone="danger" title="No draft saved yet">{refusal}</Banner>}
       <div className={styles.form}>
         <Field label="Kind of message" hint={v.templateRequired ? 'Amazon allows only its own kinds of message; your words are added below it.' : 'Optional: a ready-made opening in the buyer’s language.'}>
-          <Select value={template} onChange={(e) => setTemplate(e.target.value)}>
+          <Select touch={touch} value={template} onChange={(e) => setTemplate(e.target.value)}>
             <option value="">{v.templateRequired ? 'Pick one…' : 'Only my own words'}</option>
             {BUYER_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </Select>

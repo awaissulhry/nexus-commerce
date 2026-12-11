@@ -29,6 +29,7 @@ import {
   Settings2,
   ShoppingCart,
   Sparkles,
+  Warehouse,
   X,
 } from 'lucide-react'
 import PageHeader from '@/components/layout/PageHeader'
@@ -38,6 +39,9 @@ import {
   ACTIVE_MARKETPLACES_OPTIONS,
 } from '@/components/ui/MultiSelectChips'
 import { Button } from '@/components/ui/Button'
+import { Button as DsButton } from '@/design-system/primitives'
+import Link from '@/lib/workspaces/Link'
+import { outboundHref } from '../outbound/_lib/outboundRoutes'
 import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -1347,6 +1351,14 @@ export default function ReplenishmentWorkspace() {
           { label: t('replenishment.breadcrumb.fulfillment'), href: '/fulfillment' },
           { label: t('replenishment.breadcrumb.self') },
         ]}
+        actions={
+          // Board O99 (F01FbaAutoHome ← R08 FBA restock): the FBA restock rules and drafts live in Outbound's FBA automation.
+          <DsButton size="sm" asChild>
+            <Link href={outboundHref('fbaAutomation')} title="Opens FBA automation in Outbound">
+              <Warehouse size={13} aria-hidden /> FBA automation
+            </Link>
+          </DsButton>
+        }
       />
 
       {/* U.67 — quick-filters strip. Single-select per dimension because

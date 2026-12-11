@@ -53,4 +53,9 @@ describe('phone sheet header (S3)', () => {
     // The title keeps its row with Close; Prev / Next on the next line (Outbound v2, 2026-12-11).
     expect(p).toMatch(/\.nds-detail-nav\s*\{\s*order:\s*1;\s*\}/)
   })
+  it('web: the detail\'s tabs are 44 px tall targets on a phone; a link tab centres its words (R9, 2026-12-11)', () => {
+    const p = phone('../styles/patterns.css')
+    expect(p).toMatch(/\.nds-modal\.detail \.nds-modal-sh \.nds-tab\s*\{\s*min-height:\s*44px;\s*\}/)
+    expect(p).toMatch(/\.nds-modal\.detail \.nds-modal-sh :is\(a, span\)\.nds-tab\s*\{\s*display:\s*inline-flex;\s*align-items:\s*center;\s*\}/)
+  })
 })

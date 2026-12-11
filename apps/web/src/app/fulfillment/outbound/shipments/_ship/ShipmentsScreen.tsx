@@ -589,8 +589,8 @@ export default function ShipmentsScreen() {
         ref={searchRef}
         size="sm"
         type="search"
-        aria-label="Search tracking, order number, customer or SKU"
-        placeholder="Search tracking, order, customer or SKU"
+        aria-label="Search tracking, order number, buyer or SKU"
+        placeholder="Search tracking, order, buyer or SKU"
         leadingIcon={<Search size={13} aria-hidden />}
         value={searchDraft}
         onChange={(e) => setSearchDraft(e.target.value)}
@@ -774,7 +774,7 @@ export default function ShipmentsScreen() {
           ref={searchRef}
           type="search"
           fieldClassName={s.touch}
-          aria-label="Search tracking, order, customer or SKU"
+          aria-label="Search tracking, order, buyer or SKU"
           placeholder="Search or scan"
           leadingIcon={<Search size={15} aria-hidden />}
           value={searchDraft}

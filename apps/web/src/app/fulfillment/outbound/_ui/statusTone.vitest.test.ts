@@ -7,10 +7,10 @@ describe('statusTone (R4: one word, one tone)', () => {
     ['Draft', 'neutral'], ['To pick', 'neutral'], ['Ready to pick', 'neutral'], ['Not packed', 'neutral'], ['Cancelled', 'neutral'],
     ['Pending', 'neutral'], ['Awaiting payment', 'neutral'], ['Refunded', 'neutral'], ['This week', 'neutral'], ['Closed', 'neutral'],
     // info
-    ['Processing', 'info'], ['Picked', 'info'], ['Packed', 'info'], ['Label printed', 'info'], ['Planning', 'info'], ['Open', 'info'],
+    ['Processing', 'info'], ['Packed', 'info'], ['Label printed', 'info'], ['Planning', 'info'], ['Open', 'info'],
     ['Sending', 'info'], ['In progress', 'info'], ['Due tomorrow', 'info'], ['Ready to hand over', 'info'], ['Pending at Amazon', 'info'],
     // success
-    ['Shipped', 'success'], ['In transit', 'success'], ['Delivered', 'success'], ['Complete', 'success'], ['Partly complete', 'success'],
+    ['Picked', 'success'], ['Shipped', 'success'], ['In transit', 'success'], ['Delivered', 'success'], ['Complete', 'success'], ['Partly complete', 'success'],
     ['At Amazon', 'success'], ['Sent', 'success'], ['Ready', 'success'], ['Completed', 'success'],
     // warning
     ['On hold', 'warning'], ['Held', 'warning'], ['Partially shipped', 'warning'], ['Ready to ship', 'warning'], ['New', 'warning'],

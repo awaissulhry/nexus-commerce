@@ -3,11 +3,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  ADD_TAG_HELD, buyerName, contactHeld, contactView, customerFacts, financialsView, headerView, invoiceView, issueAnswer,
+  ADD_TAG_HELD, buyerName, contactHeld, contactView, customerFacts, dueWords, financialsView, headerView, invoiceView, issueAnswer,
   itemsView, ordersWithUs, outboundHref, parcelsView, returnsView, reviewHeld, ROUTING_EMPTY, ROUTING_LINK, routingView, tagsView,
   timelineSteps, trashWords, ISSUE_CONFIRM, type DetailOrder,
   channelMessagesLink, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions,
 } from './orderDetailOutbound'
+import { clockWords, whenInSentence, whenWords } from '../../../fulfillment/outbound/_lib/whenWords'
 
 const NOW = Date.parse('2026-12-09T09:30:00Z')
 
@@ -52,6 +53,17 @@ describe('header', () => {
     expect(buyerName({ customerName: 'buyer@example.it' })).toBeNull()
     expect(headerView(order({ customerName: 'buyer@example.it' }), NOW).sub).toContain('No buyer name')
     expect(customerFacts(order({ customerName: '' }))[0]).toEqual({ label: 'Buyer', value: 'No buyer name' })
+  })
+
+  it('R5: the ship-by tag keeps the board words through the one helper (no own time format)', () => {
+    const at = '2026-12-08T17:00:00Z'
+    const clock = clockWords(at)
+    expect(clock).toMatch(/^\d\d:\d\d$/)
+    expect(dueWords('Due today', at)).toBe(`Due today ${clock}`)
+    expect(dueWords('Due tomorrow', at)).toBe(`Due tomorrow ${clock}`)
+    expect(dueWords('Overdue', at)).toBe(`Overdue since ${whenInSentence(at)}`)
+    expect(dueWords('This week', at)).toBe('This week')
+    expect(dueWords('Due today', null)).toBe('Due today')
   })
 
   it('a shipped order says Shipped, without "Unshipped" and without a ship-by tag', () => {
@@ -156,7 +168,7 @@ describe('invoice and financials', () => {
     expect(v.rows).toEqual([
       { label: 'Items', value: '€98.90' }, { label: 'VAT in it', value: '€17.83' },
       { label: 'Order total', value: '€104.90', total: true }, { label: 'VAT in the total', value: '€18.92' },
-      { label: 'Paid with', value: 'Standard' }, { label: 'Gross', value: '€104.90' }, { label: 'Amazon fees', value: '−€14.84' }, { label: 'Payout', value: '€90.06', total: true },
+      { label: 'Paid with', value: 'Paid at Amazon' }, { label: 'Gross', value: '€104.90' }, { label: 'Amazon fees', value: '−€14.84' }, { label: 'Payout', value: '€90.06', total: true },
     ])
     expect(v.rows.map((r) => r.label)).not.toContain('Shipping charged')
     expect(v.transactions).toEqual([
@@ -202,8 +214,13 @@ describe('returns, timeline, tags, actions', () => {
   })
 
   it('timeline newest first; the buyer placed it', () => {
-    const steps = timelineSteps([{ at: '2026-12-08T15:40:00Z', kind: 'placed', label: 'Order placed' }, { at: '2026-12-09T09:12:00Z', kind: 'shipped', label: 'Shipment  0001 shipped' }])
-    expect(steps.map((s) => [s.label, s.detail])).toEqual([['Shipment 0001 shipped', undefined], ['Order placed', 'Buyer']])
+    const steps = timelineSteps([{ at: '2026-12-08T15:40:00Z', kind: 'placed', label: 'Order placed' }, { at: '2026-12-09T09:12:00Z', kind: 'shipped', label: 'Shipment  0001 shipped' }], NOW)
+    // R5: the time in the one helper's words, never "24 hours ago"; who did it after it.
+    expect(steps.map((s) => [s.label, s.detail])).toEqual([
+      ['Shipment 0001 shipped', whenWords('2026-12-09T09:12:00Z', { now: NOW })],
+      ['Order placed', `${whenWords('2026-12-08T15:40:00Z', { now: NOW })} · Buyer`],
+    ])
+    expect(steps[0].detail).toMatch(/^Today \d\d:\d\d$/)
   })
 
   it('tags by name; Add tag is Coming later with its reason', () => {
@@ -245,7 +262,9 @@ describe('kept from the old page (only the three U18 removals go)', () => {
       .toEqual([{ label: 'Amazon referral', value: '−€12.00' }, { label: 'Other fees', value: '−€3.00' }])
   })
   it('payment, delivery facts and the channel messages link', () => {
-    expect(paymentMethod(order())).toBe('Standard')
+    expect(paymentMethod(order())).toBe('Paid at Amazon')
+    expect(paymentMethod(order({ amazonMetadata: { PaymentMethod: 'COD' } }))).toBe('Cash on delivery')
+    expect(paymentMethod(order({ channel: 'ETSY' }))).toBe('Not stored')
     expect(paymentMethod(order({ channel: 'SHOPIFY', shopifyMetadata: { payment_gateway_names: ['paypal'] } }))).toBe('paypal')
     expect(deliveryFacts(order()).map((f) => f.label)).toEqual(['Ship by', 'Deliver by'])
     expect(channelMessagesLink(order())?.href).toMatch(/^https:\/\/sellercentral\.amazon\.it\/messaging/)

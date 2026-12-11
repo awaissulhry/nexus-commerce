@@ -2,7 +2,9 @@
 
 /**
  * Order detail — /orders/[id], Outbound v2 U18 (board O35OrderDetail). The order as Orders keeps it; shipping lives in
- * Outbound, so parcels are read-only here and "Open in Outbound" goes to /fulfillment/outbound?order=<id>.
+ * Outbound, so parcels are read-only here and "Open in Outbound" goes to the Outbound page of the order's stage
+ * (`openInOutbound`: Label to buy, In transit, Tracking failed, …). The band is the Orders area's own (OrdersSubheader,
+ * as on the list): panel toggle, crumbs "Orders › All orders › <no.>".
  *
  *   header  order number, channel · buyer · ordered, tags; Invoice · ⋯ (Contact buyer…, Request a review, Refund order,
  *           the channel's own page, Sync activity, Export JSON, Refresh, Move to Trash… / Restore from Trash) · Open in
@@ -19,7 +21,7 @@
  * before anyone presses twice. A success forgets the kept key of the OPPOSITE intent on the same subject (Restore ↔
  * Trash, one item's VAT rates), so a later press of it is a new command, not a replay of an older "done".
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ArrowRight, FileText, MoreHorizontal, RotateCw } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { Banner, EmptyState, Menu, Modal, useNarrow, type MenuItemDef } from '@/design-system/components'
@@ -31,6 +33,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, forgetCommandKeys, sendCommand } from '@/lib/command-key'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { deepLinkForOrder } from '../_lib/deep-links'
+import { ORDERS_TRASH_HREF, OrdersSubheader } from '../_components/OrdersSubheader'
 import { needsPermission } from '../../fulfillment/outbound/_lib/heldWords'
 import type { ShipTo } from '../../fulfillment/outbound/_shipto/shipToModel'
 import { BuyerProfileDrawer } from './_outbound/BuyerProfileDrawer'
@@ -41,7 +44,7 @@ import {
   CustomerCard, FinancialsCard, InvoiceCard, ItemsCard, ParcelsCard, ReturnsCard, RoutingCard, ShipToCard, TagsCard, TimelineCard,
 } from './_outbound/OrderDetailCards'
 import {
-  headerView, invoiceView, ISSUE_CONFIRM, issueAnswer, outboundHref, reviewHeld, trashWords,
+  headerView, invoiceView, ISSUE_CONFIRM, issueAnswer, openInOutbound, reviewHeld, trashWords,
   type DetailOrder, type Financials, type RoutingNames, type TimelineEvent,
 } from './_outbound/orderDetailOutbound'
 import styles from './_outbound/orderDetail.module.css'
@@ -87,6 +90,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const [rereadFailed, setRereadFailed] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const narrow = useNarrow()
+  const root = useRef<HTMLDivElement>(null)
   const enc = encodeURIComponent(id)
 
   /** Reads the order; the latest read wins. Once the page shows an order, a failed re-read keeps it and says so. */
@@ -184,12 +188,16 @@ export default function OrderDetailClient({ id }: { id: string }) {
     return r.ok ? { tone: 'success', title: 'Order restored', desc: 'It is back in every list.' } : refused(r, 'The order was not restored')
   })
 
+  // Board O35: "Orders › All orders › <no.>" (an order in Trash: "› Trash ›").
+  const inTrash = !!order?.deletedAt
   const crumbs = (
     <Breadcrumbs LinkComponent={Link} items={[
       { label: 'Orders', href: '/orders' },
+      inTrash ? { label: 'Trash', href: ORDERS_TRASH_HREF } : { label: 'All orders', href: '/orders' },
       { label: order?.channelOrderId ?? 'Order', href: `/orders/${enc}`, current: true },
     ]} />
   )
+  const band = (header: ReactNode) => <OrdersSubheader root={root} active={inTrash ? 'trash' : 'all'} header={header} />
 
   if (readStatus !== 'read' || !order) {
     const failed = readStatus !== 'reading'
@@ -197,7 +205,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
       : readStatus === 403 ? needsPermission('View orders', 'open this order')
         : `The server did not answer${typeof readStatus === 'number' && readStatus ? ` (${readStatus})` : ''}. Nothing was changed. Try again.`
     return (
-      <AreaFrame subheader={<PageHeader eyebrow={crumbs} title={failed ? 'Order' : <Skeleton width={220} height={22} />} />}>
+      <AreaFrame ref={root} subheader={band(<PageHeader eyebrow={crumbs} title={failed ? 'Order' : <Skeleton width={220} height={22} />} />)}>
         {failed ? (
           <EmptyState icon={<AlertCircle size={20} aria-hidden />} title={readStatus === 404 ? 'Order not found' : readStatus === 403 ? 'No permission' : 'Could not read this order'}
             description={description}
@@ -215,8 +223,9 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const askIssue = () => setModal('issue')
   const ws = browserWorkspaceId()
   const channelLink = deepLinkForOrder({ channel: order.channel, marketplace: order.marketplace, channelOrderId: order.channelOrderId })
+  const outbound = openInOutbound(order)
   const menuItems: MenuItemDef[] = [
-    ...(narrow ? [{ id: 'outbound', label: 'Open in Outbound', href: workspaceHref(ws, outboundHref(order.id)) }] : []),
+    ...(narrow && outbound ? [{ id: 'outbound', label: 'Open in Outbound', href: workspaceHref(ws, outbound.href) }] : []),
     order.deletedAt
       ? { id: 'contact', label: 'Contact buyer…', disabled: true, description: IN_TRASH }
       : { id: 'contact', label: 'Contact buyer…', onSelect: () => setModal('contact') },
@@ -237,16 +246,16 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const words = trashWords(order)
 
   return (
-    <AreaFrame subheader={
+    <AreaFrame ref={root} subheader={band(
       <PageHeader eyebrow={crumbs} title={head.title}
         subtitle={<>{head.sub}<span className={styles.meta}>{head.tags.map((t) => <Tag key={t.word} tone={t.tone}>{t.word}</Tag>)}</span></>}
         actions={<>
-          <Button size="sm" className={narrow ? styles.touch : undefined} asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens it in a new tab, ready to print or save as PDF"><FileText size={13} aria-hidden /> {inv.open}</a></Button>
+          <Button size="sm" touch={narrow} asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens it in a new tab, ready to print or save as PDF"><FileText size={13} aria-hidden /> {inv.open}</a></Button>
           <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen} touch={narrow}
             triggerProps={{ 'aria-label': 'More actions for this order' }} />
-          {!narrow && <Button variant="primary" size="sm" asChild><Link href={outboundHref(order.id)} title="Opens Outbound in Nexus"><ArrowRight size={13} aria-hidden /> Open in Outbound</Link></Button>}
+          {!narrow && outbound && <Button variant="primary" size="sm" asChild><Link href={outbound.href} title={`Opens Outbound › ${outbound.where}`}><ArrowRight size={13} aria-hidden /> Open in Outbound</Link></Button>}
         </>} />
-    }>
+    )}>
       <div className={styles.page}>
         {order.deletedAt && (
           <Banner tone="warning" title="This order is in Trash" action={<Button size="sm" heldReason={working} onClick={restore}>Restore from Trash</Button>}>

@@ -270,10 +270,11 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
   }
 
   // Before the label the parcel's cost is only an estimate: the card shows the chosen rate's price instead.
-  const bought = !label && p.costCents != null
+  // R12 (lead ruling 12-11, as Shipments): a stored 0 is no cost, never "€0.00"; "—" with "No cost stored".
+  const bought = !label && p.costCents != null && p.costCents > 0
   const costHint = bought
     ? (p.carrierCode === 'AMAZON_BUY_SHIPPING' ? 'Label price from Amazon' : p.carrierCode === 'SENDCLOUD' ? 'Label price from Sendcloud' : 'Label price')
-    : label ? (rate ? 'Price of the chosen rate; paid when you buy' : 'Compare rates to see the price') : 'No label bought'
+    : label ? (rate ? 'Price of the chosen rate; paid when you buy' : 'Compare rates to see the price') : NO_COST
   const cost = bought ? moneyWords(p.costCents! / 100, p.currencyCode) : rate ? moneyWords(rate.priceEur, rate.currencyCode ?? 'EUR') : '—'
 
   const labelled = shippable(p) && !track
@@ -385,3 +386,6 @@ export function parcelEvents(p: ParcelShipment, channel: string, now: number = D
   if (!scans.length) return [shipped, { key: 'wait', label: 'Waiting for the first carrier scan', tone: 'neutral', at: null, detail: 'Up to 50 scans are shown, newest first' }] as Step[]
   return [...scans.map((e): Step => ({ key: e.id, label: e.description || e.code || 'Carrier scan', tone: 'info', when: when(e.occurredAt), detail: e.location ?? undefined })), shipped]
 }
+
+/** R12 (lead ruling 12-11): the words under "—" when no label cost is stored (Shipments says the same). */
+export const NO_COST = 'No cost stored'

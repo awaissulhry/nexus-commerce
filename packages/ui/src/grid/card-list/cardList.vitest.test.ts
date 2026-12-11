@@ -156,3 +156,33 @@ describe('the page sets its own sort choices; a field steps aside in select mode
     expect(render(h(GridCardList<Order>, { ...base, fields: { status: { ...fields.status, hideWhileSelecting: false } }, selection, selectMode: true }))).toContain('Buy label')
   })
 })
+
+describe('touch: the sort select and the card link are 44 px targets (Outbound v2 R9, 2026-12-11)', () => {
+  const base = { label: 'Shipments', rows: ROWS, rowId: (row: Order) => row.id, columns: COLUMNS, linkAs: Link, hrefOf: (row: Order) => `/o/${row.id}` }
+  const sorted = { sort: null, onSortChange: () => {} }
+  const css = readFileSync(new URL('./card-list.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  it('the sort select takes the DS touch size under touch; left out, it keeps the sm tier only', () => {
+    expect(render(h(GridCardList<Order>, { ...base, ...sorted, touch: true }))).toContain('class="nds-select sm touch"')
+    expect(render(h(GridCardList<Order>, { ...base, ...sorted }))).toContain('class="nds-select sm"')
+  })
+  it('the title link gets a 44 px tall hit area of its own box (no layout jump), only under touch', () => {
+    expect(css).toMatch(/\n\.nds-cardlist\.touch \.nds-cardlist-link \{\s*position: relative;\s*\}/)
+    expect(css).toMatch(/\n\.nds-cardlist\.touch \.nds-cardlist-link::before \{\s*content: '';\s*position: absolute;\s*left: 0;\s*right: 0;\s*top: 50%;\s*height: 44px;\s*transform: translateY\(-50%\);\s*\}/)
+    // The link's own box is untouched: no padding, height or display on the bare link.
+    expect(css).not.toMatch(/\.nds-cardlist-link \{[^}]*(padding|min-height|display)/)
+  })
+})
+
+describe('the header box: visible "n selected", the name for a screen reader (lead ruling 12-11 15:29 (a))', () => {
+  it('a host naming it "Select all shown" keeps the DS visible words', () => {
+    const html = render(h(GridCardList<Order>, {
+      label: 'Shipments', rows: ROWS, rowId: (row) => row.id, columns: COLUMNS, selectMode: true, linkAs: Link,
+      labels: { selectAll: 'Select all shown' },
+      selection: { selected: ['o1', 'o2'], onChange: () => {}, actions: null },
+    }))
+    const box = html.match(/<label class="nds-check nds-cardlist-all"[\s\S]*?<\/label>/)?.[0] ?? ''
+    expect(box).toContain('aria-label="Select all shown"')
+    expect(box).toMatch(/<span>2 selected<\/span><\/label>$/)
+    expect(box.replace(/<[^>]+>/g, '')).toBe('2 selected')
+  })
+})

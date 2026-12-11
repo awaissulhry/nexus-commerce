@@ -42,7 +42,7 @@ export function BuyerProfileDrawer({ email, excludeOrderId, onClose }: { email: 
       {!data && !error && <div role="status" aria-label="Reading the buyer profile"><Skeleton width={240} height={14} /></div>}
       {data && (
         <div className={styles.page}>
-          <KeyValue labelCase="sentence" columns={2} phoneColumns={2} items={[
+          <KeyValue columns={2} phoneColumns={2} items={[
             { label: 'Lifetime value', value: moneyWords(data.ltv, 'EUR') },
             { label: 'Orders', value: data.orderCount.toLocaleString('en-GB') },
             { label: 'AOV', value: moneyWords(data.aov, 'EUR') },

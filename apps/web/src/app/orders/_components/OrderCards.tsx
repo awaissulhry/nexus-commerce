@@ -59,7 +59,7 @@ export function OrderCards({ rows, count, search, tools, state, more }: OrderCar
         </span>
       ),
     },
-    outbound: { role: 'subtitle' as const, draw: (r: OrderRowView) => <span className={s.phoneAction}><OutboundLink row={r} size="md" /></span> },
+    outbound: { role: 'subtitle' as const, draw: (r: OrderRowView) => <span className={s.phoneAction}><OutboundLink row={r} size="md" touch /></span> },
   }), [])
   return (
     <GridCardList<OrderRowView>

@@ -3,7 +3,7 @@
 /**
  * Orders › All orders (`/orders`; Outbound v2 U17, boards O33OrdersList and O33OrdersListPhone). Every order from Amazon,
  * eBay, Shopify and Etsy. Shipping moved to Outbound: shipments, labels and tracking are no longer made here; each row
- * has an "Open in Outbound" button (`/fulfillment/outbound?order=<id>`).
+ * has an "Open in Outbound" button (the Outbound page of the order's stage, `outboundLinks.orderOutboundHref`).
  *
  *   Band             crumbs Orders › All orders, "Orders", its sub; Ship queue in Outbound · Trash (desktop only)
  *   Above the card   the banner ("Shipping moved to Outbound", then each bulk step's answer), the fulfilment control
@@ -40,7 +40,7 @@ import {
   GridCard, GridKeyHint, GridLoadingOverlay, GridPager, GridSearchSlot, GridViewsMenu, useGridShortcuts, useGridState,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
-import { AreaFrame, FilterBar, GridToolbar, PageHeader, WorkspaceSubheader, type FilterDimension } from '@/design-system/patterns'
+import { AreaFrame, FilterBar, GridToolbar, PageHeader, type FilterDimension } from '@/design-system/patterns'
 import { Breadcrumbs } from '@/design-system/patterns/shell'
 import { Button, FilterChip, Input, SegmentedControl } from '@/design-system/primitives'
 import { GlobalSnapshot } from '@/components/dashboard/GlobalSnapshot'
@@ -51,7 +51,6 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { usePathname, useRouter } from '@/lib/workspaces/navigation'
-import { useAreaChrome, useAreaNavigate } from '@/lib/workspaces/useAreaChrome'
 import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { needsPermission } from '../fulfillment/outbound/_lib/heldWords'
 import { BulkActionBar, type BulkHeld } from './_components/BulkActionBar'
@@ -61,6 +60,7 @@ import { CustomerLens } from './_lenses/CustomerLens'
 import { FinancialsLens } from './_lenses/FinancialsLens'
 import { ReturnsLens } from './_lenses/ReturnsLens'
 import { OrderCards } from './_components/OrderCards'
+import { ORDERS_TRASH_HREF, OrdersSubheader } from './_components/OrdersSubheader'
 import { GridLens, type GridSort } from './_lenses/GridLens'
 import {
   AUTO_REFRESH, CHANNEL_OPTIONS, DENSITIES, FULFILMENT_OPTIONS, KEY_HINTS, LENSES, OLD_LISTS, ORDER_TABS, PAGE_SIZES, PHONE_FIRST, PHONE_STEP, REVIEWS_HELD,
@@ -430,17 +430,9 @@ export default function OrdersWorkspace() {
 
   // ── The frame ──
   const root = useRef<HTMLDivElement>(null)
-  const chrome = useAreaChrome(root)
-  const navigate = useAreaNavigate()
-  const trashHref = '/orders?showDeleted=true'
-  // The menu's native links keep the business prefix (copied or opened in a new tab).
+  const trashHref = ORDERS_TRASH_HREF
+  // The menus' native links keep the business prefix (copied or opened in a new tab).
   const workspaceId = workspaceFromPath(address)
-  const groups = [{
-    id: 'orders', label: 'Orders', items: [
-      { id: 'all', label: 'All orders', href: workspaceHref(workspaceId, '/orders'), active: !showDeleted, icon: <ShoppingCart size={16} aria-hidden /> },
-      { id: 'trash', label: 'Trash', href: workspaceHref(workspaceId, trashHref), active: showDeleted, icon: <Trash2 size={16} aria-hidden /> },
-    ],
-  }]
   const crumb = showDeleted ? 'Trash' : 'All orders'
   // The old list's live chips (push health, Amazon sync, last read), before the header buttons.
   const live = (
@@ -463,25 +455,6 @@ export default function OrdersWorkspace() {
       <Button size="sm" asChild><Link href={trashHref} title="Opens the orders in Trash"><Trash2 size={13} aria-hidden /> Trash</Link></Button>
     </>
   )
-  const subheader = (
-    <WorkspaceSubheader
-      chrome={chrome}
-      navigationLabel="Orders navigation"
-      title="Orders"
-      subtitle="All channels"
-      groups={groups}
-      onNavigate={navigate}
-      header={(
-        <PageHeader
-          eyebrow={<Breadcrumbs items={[{ label: 'Orders', href: '/orders' }, { label: crumb, href: showDeleted ? trashHref : '/orders', current: true }]} LinkComponent={Link} />}
-          title="Orders"
-          subtitle={phone ? 'Every order, every channel' : 'Every order from Amazon, eBay, Shopify and Etsy'}
-          actions={actions}
-        />
-      )}
-    />
-  )
-
   // ── The card ──
   const words = phone ? SEARCH_WORDS.phone : SEARCH_WORDS.desk
   const searchBox = (
@@ -547,17 +520,30 @@ export default function OrdersWorkspace() {
   const moreMenu = (
     <Menu label={<MoreHorizontal size={14} aria-hidden />} items={moreItems} align="right" triggerProps={{ className: 'nds-btn sm', 'aria-label': 'More for the orders list' }} />
   )
-  // A phone has room for ONE ⋯: the lists and the More items together, every target 44 px (DS `touch`). It sits on the
-  // left of the screen, so its menu opens rightwards (end-aligned it ran 8 px off the left edge and wrapped every item).
-  const phoneMenu = (
+  // A phone has room for ONE ⋯: the lists and the More items together, every target 44 px (DS `touch`). In the band it
+  // sits on the right, so its menu opens leftwards; on an old list's bar it sits on the left and opens rightwards (end-
+  // aligned there it ran 8 px off the left edge and wrapped every item).
+  const phoneMenu = (align: 'left' | 'right') => (
     <Menu
       touch
       label={<MoreHorizontal size={16} aria-hidden />}
       items={[{ id: 'h-lists', heading: true, label: 'Lists' }, ...listItems, { id: 'sep-lists', separator: true }, ...moreItems]}
-      align="left"
+      align={align}
       triggerProps={{ className: 'nds-btn', 'aria-label': 'More for the orders list' }}
     />
   )
+  // Phone: the ONE ⋯ sits in the band beside the title (board O33p: search + Filters alone on the card's bar).
+  const subheader = (
+    <OrdersSubheader root={root} active={showDeleted ? 'trash' : 'all'} header={(
+      <PageHeader
+        eyebrow={<Breadcrumbs items={[{ label: 'Orders', href: '/orders' }, { label: crumb, href: showDeleted ? trashHref : '/orders', current: true }]} LinkComponent={Link} />}
+        title="Orders"
+        subtitle={phone ? 'Every order, every channel' : 'Every order from Amazon, eBay, Shopify and Etsy'}
+        actions={phone ? (oldList ? undefined : phoneMenu('right')) : actions}
+      />
+    )} />
+  )
+
   const toolbarRight = ticked.length > 0
     ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
     : <><GridViewsMenu views={views} />{exportButton}{lensControl}{listsMenu}{moreMenu}</>
@@ -618,7 +604,7 @@ export default function OrdersWorkspace() {
             <>
               <div className={s.listBar}>
                 <Button size={phone ? 'md' : 'sm'} onClick={() => updateUrl({ list: undefined })}><ArrowLeft size={13} aria-hidden /> Orders grid</Button>
-                {phone ? phoneMenu : <>{listsMenu}{moreMenu}</>}
+                {phone ? phoneMenu('left') : <>{listsMenu}{moreMenu}</>}
               </div>
               {oldList === 'customers' && <CustomerLens />}
               {oldList === 'financials' && <FinancialsLens orders={(answer?.orders ?? []) as unknown as Parameters<typeof FinancialsLens>[0]['orders']} />}
@@ -629,7 +615,7 @@ export default function OrdersWorkspace() {
               rows={failed ? [] : phoneRows}
               count={answer ? countWords(total) : undefined}
               search={searchBox}
-              tools={<>{filterBar}{phoneMenu}</>}
+              tools={filterBar}
               state={failed ? failedCard : answer && rows.length === 0 ? emptyCard : null}
               more={moreWords ? { label: moreWords, onMore: () => setPhoneLimit((n) => n + PHONE_STEP) } : null}
             />

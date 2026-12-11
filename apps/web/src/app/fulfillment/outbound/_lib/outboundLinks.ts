@@ -70,8 +70,58 @@ export interface O99Link {
  */
 export const CARRIER_METRICS_HREF = outboundHref('carriers', { carrier: 'SENDCLOUD', tab: 'metrics' })
 
+/**
+ * Where an order stands in Outbound (GET /api/orders and /api/orders/:id `outboundStage`, the API's
+ * order-outbound-stage.ts): the board O33 / O35 "Open in Outbound" goes to the page that shows the order in that state.
+ */
+export type OutboundStage =
+  | 'amazon' | 'mcf' | 'trackingFailed' | 'labelToBuy' | 'trackingMissing' | 'labelPrinted' | 'inTransit' | 'returned'
+  | 'delivered' | 'shipQueue'
+
+/** The board's `where` words of each stage (the link's title): the page the order opens on. */
+export const STAGE_WHERE: Readonly<Record<OutboundStage, string>> = {
+  amazon: 'Amazon ships it',
+  mcf: 'Amazon MCF',
+  trackingFailed: 'Tracking failed',
+  labelToBuy: 'Label to buy',
+  trackingMissing: 'Tracking to enter',
+  labelPrinted: 'Label printed',
+  inTransit: 'In transit',
+  returned: 'Exceptions',
+  delivered: 'Delivered',
+  shipQueue: 'Ship queue',
+}
+
+/**
+ * "Open in Outbound" for one order (O33 / O35, O99 rows O07 O18 O19c O23 O24 O27): the page of its stage, searched
+ * for its order number (`q`, the page's own search) so the row is the one in view; the Ship queue and MCF orders open
+ * the order popup (`?order=`; MCF on its All tab, so a finished request is listed too). FBA → null (Amazon ships it).
+ * An unknown or missing stage (an older API) → the Ship queue popup, as before.
+ */
+export function orderOutboundHref(order: { id: string; no: string }, stage: OutboundStage | string | null | undefined): string | null {
+  const q = order.no
+  switch (stage) {
+    case 'amazon': return null
+    case 'mcf': return outboundHref('mcf', { tab: 'all', order: order.id })
+    case 'trackingFailed': return outboundHref('tracking', { tab: 'failed', q })
+    case 'trackingMissing': return outboundHref('tracking', { tab: 'missing', q })
+    case 'labelToBuy': return outboundHref('shipments', { tab: 'label_to_buy', q })
+    case 'labelPrinted': return outboundHref('shipments', { tab: 'label_printed', q })
+    case 'inTransit': return outboundHref('shipments', { tab: 'in_transit', q })
+    case 'returned': return outboundHref('shipments', { tab: 'exceptions', q })
+    case 'delivered': return outboundHref('shipments', { tab: 'delivered', q })
+    default: return `${OUTBOUND_ROOT}?order=${enc(order.id)}`
+  }
+}
+
+/** The words of the page an order's link opens (the link's title); none for an unknown stage → the Ship queue. */
+export function stageWhere(stage: OutboundStage | string | null | undefined): string {
+  return STAGE_WHERE[(stage ?? '') as OutboundStage] ?? STAGE_WHERE.shipQueue
+}
+
 const SAMPLE = 'sample-1'
-const openOrder = `${OUTBOUND_ROOT}?order=${SAMPLE}`
+const sampleOrder = { id: SAMPLE, no: '402-1' }
+const openIn = (stage: OutboundStage) => orderOutboundHref(sampleOrder, stage)!
 
 /** Board O99Links, every row in the board's order. */
 export const O99_LINKS: readonly O99Link[] = [
@@ -87,16 +137,16 @@ export const O99_LINKS: readonly O99Link[] = [
   { kind: 'inner', to: 'F01FbaAutoHome', why: 'FBA automation (menu, header, Drafts empty text)', href: outboundHref('fbaAutomation') },
   { kind: 'inner', to: 'F01FbaAutoHomePhone', why: 'FBA automation (header, Drafts empty text)', href: outboundHref('fbaAutomation') },
   { kind: 'inner', to: 'O02ShipQueue', why: 'Shipping moved to Outbound', href: outboundHref('shipQueue') },
-  // The Orders pages open every Outbound order the same way: the order popup on the Ship queue (`?order=`).
-  { kind: 'inner', to: 'O07OrderOverview', why: 'Open in Outbound (ship queue order)', href: openOrder },
-  { kind: 'inner', to: 'O18LabelToBuy', why: 'Open in Outbound (label to buy)', href: openOrder },
-  { kind: 'inner', to: 'O19cInTransit', why: 'Open in Outbound (shipped)', href: openOrder },
-  { kind: 'inner', to: 'O23TrackingFailed', why: 'Open in Outbound (tracking failed)', href: openOrder },
-  { kind: 'inner', to: 'O24TrackingMissing', why: 'Open in Outbound (tracking to enter)', href: openOrder },
+  // The Orders pages open each order on the page of its stage (orderOutboundHref).
+  { kind: 'inner', to: 'O07OrderOverview', why: 'Open in Outbound (ship queue order)', href: openIn('shipQueue') },
+  { kind: 'inner', to: 'O18LabelToBuy', why: 'Open in Outbound (label to buy)', href: openIn('labelToBuy') },
+  { kind: 'inner', to: 'O19cInTransit', why: 'Open in Outbound (shipped)', href: openIn('inTransit') },
+  { kind: 'inner', to: 'O23TrackingFailed', why: 'Open in Outbound (tracking failed)', href: openIn('trackingFailed') },
+  { kind: 'inner', to: 'O24TrackingMissing', why: 'Open in Outbound (tracking to enter)', href: openIn('trackingMissing') },
   { kind: 'inner', to: 'O25FbaShipments', why: 'Drafts a rule made, in FBA shipments', href: outboundHref('fbaShipments', { view: 'drafts' }) },
   { kind: 'inner', to: 'O25FbaShipmentsPhone', why: 'Drafts a rule made, in FBA shipments', href: outboundHref('fbaShipments', { view: 'drafts' }) },
   { kind: 'inner', to: 'O26FnskuLabels', why: 'FNSKU labels for a draft', href: outboundHref('fnskuLabels', { plan: SAMPLE }) },
-  { kind: 'inner', to: 'O27McfOrders', why: 'Open in Outbound (MCF)', href: openOrder },
+  { kind: 'inner', to: 'O27McfOrders', why: 'Open in Outbound (MCF)', href: openIn('mcf') },
   { kind: 'inner', to: 'O29Analytics', why: 'All carriers side by side', href: outboundHref('analytics') },
   { kind: 'inner', to: 'O30ShippingRules', why: 'Rules / cost check', href: outboundHref('shippingRules') },
   { kind: 'inner', to: 'O31cCarrierMetrics', why: 'Time to deliver per carrier (Analytics › Carriers)', href: CARRIER_METRICS_HREF },

@@ -7,7 +7,7 @@
  * answer keeps the text and its key, reads the notes again, and Save holds until that read shows whether it landed.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Card, Field } from '@/design-system/components'
+import { Card, Field, useNarrow } from '@/design-system/components'
 import { Pin, PinOff, Trash2 } from 'lucide-react'
 import { Button, Tag, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -34,6 +34,8 @@ export async function sendNoteChange(orderId: string, noteId: string, verb: 'pin
 
 export function NotesCard({ orderId, onAnswer }: { orderId: string; onAnswer: (flash: { tone: 'success' | 'warning' | 'danger'; title: string; desc?: string }) => void }) {
   const [read, setRead] = useState<Read>({ state: 'reading' })
+  // R9: 44 px controls on a phone (DS touch).
+  const touch = useNarrow()
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [unsure, setUnsure] = useState<{ body: string; at: number } | null>(null)
@@ -119,10 +121,10 @@ export function NotesCard({ orderId, onAnswer }: { orderId: string; onAnswer: (f
             <div key={n.key}>
               <div className={styles.row}>
                 <span className={`${styles.muted} ${styles.grow}`}>{byId.get(n.key)?.pinned && <Tag tone="warning">Pinned</Tag>} {n.who} · {n.when}</span>
-                <Button size="xs" variant="ghost" heldReason={changing ? 'Working…' : null} onClick={() => void change(byId.get(n.key)!, byId.get(n.key)?.pinned ? 'unpin' : 'pin')}>
+                <Button size="xs" variant="ghost" touch={touch} heldReason={changing ? 'Working…' : null} onClick={() => void change(byId.get(n.key)!, byId.get(n.key)?.pinned ? 'unpin' : 'pin')}>
                   {byId.get(n.key)?.pinned ? <PinOff size={12} aria-hidden /> : <Pin size={12} aria-hidden />} {byId.get(n.key)?.pinned ? 'Unpin' : 'Pin'}
                 </Button>
-                <Button size="xs" variant="ghost" tone="danger" heldReason={changing ? 'Working…' : null} onClick={() => void change(byId.get(n.key)!, 'delete')}>
+                <Button size="xs" variant="ghost" tone="danger" touch={touch} heldReason={changing ? 'Working…' : null} onClick={() => void change(byId.get(n.key)!, 'delete')}>
                   <Trash2 size={12} aria-hidden /> Delete
                 </Button>
               </div>
@@ -136,7 +138,7 @@ export function NotesCard({ orderId, onAnswer }: { orderId: string; onAnswer: (f
       </Field>
       {/* Always rendered (held while empty), so focus stays on it after a save clears the box. */}
       <div className={`${styles.row} ${styles.end}`}>
-        <Button variant="primary" size="sm" heldReason={held} onClick={() => void save()}>Save note</Button>
+        <Button variant="primary" size="sm" touch={touch} heldReason={held} onClick={() => void save()}>Save note</Button>
       </div>
     </Card>
   )

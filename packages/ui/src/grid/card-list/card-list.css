@@ -174,6 +174,21 @@
   width: 22px;
   height: 22px;
 }
+/* The card's title link: a 44 px tall hit area centred on its line, drawn by a box of its own, so the card's layout does
+   not move (the link keeps its 17 px line; desktop draws nothing). Its width stays the link's: the aside and ⋯ beside it
+   keep their own targets. */
+.nds-cardlist.touch .nds-cardlist-link {
+  position: relative;
+}
+.nds-cardlist.touch .nds-cardlist-link::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
 .nds-cardlist-state {
   min-width: 0;
 }

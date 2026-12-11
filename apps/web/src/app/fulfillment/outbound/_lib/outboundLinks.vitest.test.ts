@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { parseCarrierParams } from '../carriers/_carriers/carrierWindowModel'
-import { CARRIER_METRICS_HREF, CROSS_LINKS, crossLinkHref, O99_LINKS, returnsSearchHref, type CrossLinkId } from './outboundLinks'
+import { CARRIER_METRICS_HREF, CROSS_LINKS, crossLinkHref, O99_LINKS, orderOutboundHref, returnsSearchHref, stageWhere, STAGE_WHERE, type CrossLinkId, type OutboundStage } from './outboundLinks'
+import { parseShipParams } from '../shipments/_ship/shipmentsModel'
+import { parseTrackingParams } from '../tracking/_tracking/trackingModel'
+import { parseMcfTab } from '../mcf/_mcf/mcfModel'
 
 const APP = join(__dirname, '..', '..', '..')
 const OUTBOUND = join(__dirname, '..')
@@ -81,6 +84,47 @@ describe('crossPageLinks: board O99Links', () => {
     expect(O99_LINKS.find(r => r.to === 'O31cCarrierMetrics')?.href).toBe(CARRIER_METRICS_HREF)
     // The carriers page reads the address as that carrier's window on Metrics (a tab it does not have would be Connect).
     expect(parseCarrierParams(CARRIER_METRICS_HREF.split('?')[1]!)).toEqual({ carrier: 'SENDCLOUD', tab: 'metrics' })
+  })
+})
+
+describe('Open in Outbound: each order stage opens its own page (O33 / O35, O99 O07 O18 O19c O23 O24 O27)', () => {
+  const o = { id: 'ord 1', no: '402-88/1' }
+  const at = (stage: OutboundStage) => orderOutboundHref(o, stage)!
+  const query = (href: string) => href.split('?')[1] ?? ''
+
+  it('lands on the page and tab of the stage, searched for the order number, and the page reads it so', () => {
+    const ship: Array<[OutboundStage, string]> = [
+      ['labelToBuy', 'label_to_buy'], ['labelPrinted', 'label_printed'], ['inTransit', 'in_transit'], ['returned', 'exceptions'], ['delivered', 'delivered'],
+    ]
+    for (const [stage, tab] of ship) {
+      expect(at(stage).split('?')[0]).toBe('/fulfillment/outbound/shipments')
+      expect(parseShipParams(query(at(stage)))).toMatchObject({ tab, q: o.no })
+    }
+    expect(at('trackingFailed').split('?')[0]).toBe('/fulfillment/outbound/tracking')
+    expect(parseTrackingParams(query(at('trackingFailed')))).toMatchObject({ tab: 'failed', q: o.no })
+    expect(parseTrackingParams(query(at('trackingMissing')))).toMatchObject({ tab: 'missing', q: o.no })
+    expect(at('mcf')).toBe('/fulfillment/outbound/mcf?tab=all&order=ord+1')
+    expect(parseMcfTab(query(at('mcf')))).toBe('all')
+    expect(at('shipQueue')).toBe('/fulfillment/outbound?order=ord%201')
+    for (const stage of Object.keys(STAGE_WHERE) as OutboundStage[]) if (stage !== 'amazon') expect([stage, pageExists(at(stage))]).toEqual([stage, true])
+  })
+
+  it('FBA has none; an unknown or missing stage (an older API) keeps the Ship queue popup', () => {
+    expect(orderOutboundHref(o, 'amazon')).toBeNull()
+    expect(orderOutboundHref(o, undefined)).toBe('/fulfillment/outbound?order=ord%201')
+    expect(orderOutboundHref(o, 'something-new')).toBe('/fulfillment/outbound?order=ord%201')
+    expect(stageWhere('trackingFailed')).toBe('Tracking failed')
+    expect(stageWhere(null)).toBe('Ship queue')
+  })
+
+  it('the O99 rows of the five states are five different pages', () => {
+    const rows = ['O07OrderOverview', 'O18LabelToBuy', 'O19cInTransit', 'O23TrackingFailed', 'O24TrackingMissing', 'O27McfOrders']
+    const hrefs = rows.map((to) => O99_LINKS.find((r) => r.to === to)?.href)
+    expect(new Set(hrefs).size).toBe(rows.length)
+    expect(hrefs[1]).toMatch(/^\/fulfillment\/outbound\/shipments\?/)
+    expect(hrefs[3]).toMatch(/^\/fulfillment\/outbound\/tracking\?tab=failed/)
+    expect(hrefs[4]).toMatch(/^\/fulfillment\/outbound\/tracking\?tab=missing/)
+    expect(hrefs[5]).toMatch(/^\/fulfillment\/outbound\/mcf\?/)
   })
 })
 

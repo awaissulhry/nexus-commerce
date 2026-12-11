@@ -94,7 +94,7 @@ test.describe('Shipments @outbound', () => {
       expect(await heads(page)).toEqual(['Order', 'Items', 'Status', 'Carrier · tracking', 'Created', 'Action'])
       await expect(page.locator('.nds-toolbar .cnt')).toHaveText('2 shipments')
       await expect(page.getByText('shipments in Label to buy')).toBeVisible()
-      await expect(page.getByRole('searchbox', { name: 'Search tracking, order number, customer or SKU' })).toBeVisible()
+      await expect(page.getByRole('searchbox', { name: 'Search tracking, order number, buyer or SKU' })).toBeVisible()
     })
 
     test('the rate on the row: Buy label · €6.20; the manual parcel: Enter tracking', async ({ page }) => {
@@ -134,7 +134,7 @@ test.describe('Shipments @outbound', () => {
       await expect(page).toHaveURL(/carrier=MANUAL/)
       await expect(rows(page)).toHaveCount(1)
       await expect(page.locator('.nds-toolbar .cnt')).toHaveText('1 shown of 2')
-      await page.getByRole('searchbox', { name: 'Search tracking, order number, customer or SKU' }).fill('no-such-order-zzz')
+      await page.getByRole('searchbox', { name: 'Search tracking, order number, buyer or SKU' }).fill('no-such-order-zzz')
       await expect(page).toHaveURL(/q=no-such-order-zzz/)
       await expect(page.getByText('No shipments match')).toBeVisible()
       await page.getByRole('button', { name: 'Clear filters' }).click()
@@ -961,7 +961,7 @@ test.describe('Shipments @outbound', () => {
           await expect(page.locator('.ag-root')).toHaveCount(0)
           await expect(page.getByText('From label to delivery', { exact: true })).toBeVisible()
           await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
-          await expect(page.getByRole('searchbox', { name: 'Search tracking, order, customer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
+          await expect(page.getByRole('searchbox', { name: 'Search tracking, order, buyer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
           await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
           await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeVisible()
           await expect(page.locator('.nds-cardlist-count')).toHaveText('2 shipments')
@@ -1109,9 +1109,9 @@ test.describe('Shipments @outbound', () => {
         // Select all shown reaches the two cards behind "Show 2 more" too (board toggleAll), and unticks all seven.
         await page.getByRole('button', { name: 'Select', exact: true }).click()
         await page.getByRole('checkbox', { name: 'Select all shown' }).check()
-        await expect(page.getByText('7 selected')).toBeVisible()
+        await expect(page.getByText('7 selected', { exact: true })).toBeVisible()
         await page.getByRole('checkbox', { name: 'Select all shown' }).uncheck()
-        await expect(page.getByText('0 selected')).toBeVisible()
+        await expect(page.getByText('0 selected', { exact: true })).toBeVisible()
         await page.getByRole('button', { name: 'Done' }).click()
         await page.getByRole('button', { name: 'Show 2 more' }).click()
         await expect(cards(page)).toHaveCount(7)
