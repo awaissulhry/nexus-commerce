@@ -201,6 +201,10 @@ button.nds-source-indicator.nds-source-indicator:hover { background: var(--nds-s
   white-space: nowrap;
   transition: color 0.12s ease;
 }
+/* Touch size (`Tabs touch`): each tab a 44 px tall target. */
+.nds-tabs.touch .nds-tab {
+  min-height: 44px;
+}
 .nds-tab:hover {
   color: var(--nds-text);
 }
@@ -1116,6 +1120,12 @@ body.nds-drawer-resizing * {
   padding: 8px 10px;
   border-radius: var(--nds-radius-md);
   cursor: pointer;
+}
+/* Touch size (`Menu touch`): the trigger and every item are 44 px tall targets. */
+.nds-menu-wrap.touch > .nds-btn,
+.nds-menu.touch button,
+.nds-menu.touch a[role='menuitem'] {
+  min-height: 44px;
 }
 .nds-menu button:hover,
 .nds-menu a[role='menuitem']:hover,

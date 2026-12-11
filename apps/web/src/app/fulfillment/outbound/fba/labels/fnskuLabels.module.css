@@ -1,7 +1,7 @@
 /*
- * Outbound › FNSKU labels — layout only (the parts are the design system's). Board O26: the SKUs card and the preview
- * side by side, 16 px apart (the Template card joins them as a third column with ov2/fnsku-labels-2); one column below
- * 1100 px. The label is printed paper: white with black print in both themes.
+ * Outbound › FNSKU labels — layout only (the parts are the design system's). Board O26: the SKUs card, the preview and
+ * the Template card side by side, 16 px apart; one column below 1100 px. The label is printed paper: white with black
+ * print in both themes.
  */
 .page {
   display: flex;
@@ -13,7 +13,7 @@
 
 .columns {
   display: grid;
-  grid-template-columns: minmax(330px, 1.25fr) minmax(0, 1.4fr);
+  grid-template-columns: minmax(330px, 1.25fr) minmax(0, 1.4fr) minmax(250px, 0.9fr);
   gap: var(--nds-space-16);
   align-items: stretch;
 }
@@ -295,4 +295,26 @@
   .line { flex-wrap: wrap; }
   .pick { flex-basis: calc(100% - 72px); }
   .qty { margin-left: auto; }
+}
+
+/* The Template card (board .kit-set / .kit-tog): fields 14 px apart, a switch row with its words left and the switch right. */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+}
+
+.switchRow {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--nds-font-size-sm);
+}
+
+.save { align-self: flex-start; }
+
+/* mm-scaled label text: the size comes from --fs, set per element (DS guard: no inline fontSize). Last, so it wins. */
+.mmFs {
+  font-size: var(--fs);
 }

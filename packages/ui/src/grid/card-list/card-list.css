@@ -139,6 +139,40 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* The card's own buttons (a `footer` field): under the fields, the card's width, 44 px for a thumb. */
+.nds-cardlist-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  margin-top: var(--nds-space-6);
+}
+.nds-cardlist-foot > * {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.nds-cardlist-foot .nds-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+/* Touch size (`touch`): every button and tick box a 44 px target; a card's tick a 22 px box centred in its 44 px label. */
+.nds-cardlist.touch .nds-btn,
+.nds-cardlist.touch .nds-cardlist-bar .nds-check {
+  min-height: 44px;
+}
+.nds-cardlist.touch .nds-cardlist-box .nds-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: calc((22px - 44px) / 2);
+}
+.nds-cardlist.touch .nds-cardlist-box input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
 .nds-cardlist-state {
   min-width: 0;
 }

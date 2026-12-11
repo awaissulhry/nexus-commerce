@@ -7,7 +7,7 @@ import type { FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 import { OUTBOUND_NAV } from '../_shell/outbound-nav'
 import {
   NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
-  EMPTY, KEY_HINTS, NOTICES, OLD_FNSKU_PATH, R4, addedSkus, automationLink, cancelAsk, cardPlace, countWords, cursorWalk, dayText,
+  EMPTY, KEY_HINTS, NOTICES, R4, addedSkus, automationLink, cancelAsk, cardPlace, countWords, cursorWalk, dayText,
   defaultView, fnskuHref, heldBanner, linesOfPlan, linesWithAdded, overviewItems, pageCountOf, parseFbaParams, planActions, planHead,
   planTabs, productChoices, productSearchUrl, sendAsk, shipAsk, shipmentCards, shipmentRow, skuRows, statusWord, tabLabel, viewOf,
   withFbaParams,
@@ -128,11 +128,11 @@ describe('the links: R-4, FBA automation, FNSKU labels', () => {
     expect(R4.restock).toEqual({ label: 'FBA restock', href: '/fulfillment/replenishment' })
   })
 
-  it('FBA automation is held with a reason while its page is not live; FNSKU labels opens the labels page there is', () => {
+  it('FBA automation opens its page (live since U12 PR 1); FNSKU labels opens the labels page with the plan', () => {
     const a = automationLink()
-    expect(a.href).toBeNull()
-    expect(a.held).toMatch(/^Coming later: /)
-    expect(fnskuHref('pl1')).toBe(OLD_FNSKU_PATH)
+    expect(a).toEqual({ href: '/fulfillment/outbound/fba/automation', held: null })
+    expect(fnskuHref('pl1')).toBe('/fulfillment/outbound/fba/labels?plan=pl1')
+    expect(fnskuHref()).toBe('/fulfillment/outbound/fba/labels')
   })
 
   it('the menu: Fulfillment › Outbound › Amazon ships › FBA shipments', () => {

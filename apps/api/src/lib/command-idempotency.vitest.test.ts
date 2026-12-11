@@ -402,6 +402,17 @@ describe('Outbound v2 Warehouse routing: the rule create the editor sends a key 
   })
 })
 
+describe('Outbound v2 FNSKU labels: the template create the page sends a key for', () => {
+  it('honours the key on a new template only; a save over one, a delete and the PDF / ZPL files are never keyed', async () => {
+    const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+    expect(COMMAND_SCOPE_ROUTES).toContain('/api/fulfillment/fnsku/templates')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/templates/:id')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/pdf')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/zpl')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/lookup')
+  })
+})
+
 describe('storesResponse — what a receipt keeps', () => {
   it('a success, and only the 409s whose code says money already moved', async () => {
     const { storesResponse } = await import('./command-idempotency.js')

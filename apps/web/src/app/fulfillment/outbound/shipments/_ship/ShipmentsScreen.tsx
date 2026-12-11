@@ -15,11 +15,15 @@
  *               pack slips, Hold, Move to trash. A 409 shows in the board's CONFLICTS words.
  *   States      skeleton (O18b), "Shipments did not load" + Try again, empty per tab, "No shipments match" + Clear filters
  *
- * The other tabs' row and bulk actions (Mark shipped, Reprint, Void, Exceptions menu, Restore, Delete) come with the next
- * PRs. The read follows the address, the window's focus, a minute's timer and other tabs' shipment changes.
+ *   Label printed (PR 2, O19)  row: Mark shipped, Reprint, ⋯ Void label… / Open the order; ticked: Mark n shipped
+ *               (asks), Reprint (n tabs), Print all as one PDF (Coming later), Void labels (asks), Hold and Move to trash
+ *               held ("Void the label first"); a bulk step that did not all go through shows its result (O19b's frame)
+ *   In transit  Mark delivered, Coming later (O19c) · Delivered: Open (O19d)
+ *
+ * Exceptions and Trash's actions (Exceptions menu, Restore, Delete) come with the next PR. The read follows the address, the window's focus, a minute's timer and other tabs' shipment changes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Pause, Printer, RefreshCw, Search, Tag as TagIcon, Trash2, Clock } from 'lucide-react'
+import { Ban, Download, Pause, Printer, RefreshCw, Search, Tag as TagIcon, Trash2, Truck, Clock } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, Field, Tabs } from '@/design-system/components'
 import {
@@ -45,10 +49,13 @@ import { CountConfirm } from '../../_ui/CountConfirm'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { BuyResultModal } from './BuyResultModal'
 import { EnterTrackingModal } from './EnterTrackingModal'
+import { PRINTED_HELD, STEP_RUNNING, VOID_UNSURE, printedBulkHeld, settleVoidMarks, voidCheckedAnswer, voidHeldIds, voidLine, type VoidMark, type VoidMarks } from './printedModel'
+import { StepResultModal } from './StepResultModal'
+import { usePrintedSteps } from './usePrintedSteps'
 import { ShipmentCards } from './ShipmentCards'
 import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
 import {
-  buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, trashShipments, type WarehouseRow,
+  buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, trashShipments, voidChecked, type WarehouseRow,
 } from './shipmentsApi'
 import {
   HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLine,
@@ -57,7 +64,7 @@ import {
   serializeShipParams, settleUnrecorded, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
   type RateRead, type ShipListAnswer, type Waiting, type ShipParams, type ShipRow, type ShipTab, type TabCounts, type Unrecorded, type UnrecordedEntry,
 } from './shipmentsModel'
-import { readUnrecorded, writeUnrecorded } from './unrecordedStore'
+import { readUnrecorded, readVoidMarks, writeUnrecorded, writeVoidMarks } from './unrecordedStore'
 import s from './shipments.module.css'
 
 const SHIP_PATH = outboundHref('shipments')
@@ -242,12 +249,54 @@ export default function ShipmentsScreen() {
     const next = settleUnrecorded(now, { tab: read.tab, complete: read.complete, ids: read.data.items.map((r) => r.id) })
     if (next !== now) writeUnrecorded(next)
     setUnrecorded(next)
+    const marks = readVoidMarks()
+    const kept = settleVoidMarks(marks, { tab: read.tab, complete: read.complete, rows: read.data.items })
+    if (kept !== marks) writeVoidMarks(kept)
+    setVoidMarks(kept)
   }, [read])
+  // Voids with no known outcome (VOID_UNSURE): the same kind of kept mark, by parcel and label (settleVoidMarks).
+  const [voidMarks, setVoidMarks] = useState<VoidMarks>({})
+  useEffect(() => { setVoidMarks(readVoidMarks()) }, [])
+  const markVoidUnsure = (marks: Record<string, VoidMark>) => {
+    if (Object.keys(marks).length === 0) return
+    const next = { ...readVoidMarks(), ...marks }
+    writeVoidMarks(next)
+    setVoidMarks(next)
+  }
   const unrecordedRef = useRef(unrecorded)
   unrecordedRef.current = unrecorded
-  const blocked = useMemo(() => blockedRows(busy, waiting, unrecorded), [busy, waiting, unrecorded])
-  const blockedRef = useRef(blocked)
-  blockedRef.current = blocked
+  const baseBlocked = useMemo(() => {
+    const out = blockedRows(busy, waiting, unrecorded)
+    // An unconfirmed void: the API's flag on the rows (the truth) and this tab's marks (the instant hint).
+    const ids = voidHeldIds(rows, voidMarks)
+    if (ids.length === 0) return out
+    return { ...out, ...Object.fromEntries(ids.map((id) => [id, VOID_UNSURE])) }
+  }, [busy, waiting, unrecorded, voidMarks, rows])
+  const voidHeld = useMemo(() => new Set(voidHeldIds(rows, voidMarks)), [rows, voidMarks])
+  // "It was voided" / "It was not voided": what the person found at the carrier (void-checked), asked first.
+  const [checkAsk, setCheckAsk] = useState<{ row: ShipRow; found: 'voided' | 'not-voided' } | null>(null)
+  const [checking, setChecking] = useState(false)
+  const answerCheck = async () => {
+    if (!checkAsk || checking) return
+    const { row, found } = checkAsk
+    setChecking(true)
+    const r = await voidChecked(row, found)
+    setChecking(false)
+    setCheckAsk(null)
+    const a = voidCheckedAnswer(r.status, r.body, row.order?.channelOrderId || 'this parcel', found)
+    if (a.clear) {
+      const marks = { ...readVoidMarks() }
+      delete marks[row.id]
+      writeVoidMarks(marks)
+      setVoidMarks(marks)
+    }
+    const banner = { tone: a.tone, title: a.title, desc: a.desc }
+    if (a.tone === 'success' || a.tone === 'info') setNotice(banner)
+    else setConflict(banner as Conflict)
+    if (r.ok) emitInvalidation({ type: 'shipment.updated', meta: { count: 1 } })
+    void load()
+  }
+  const blockedRef = useRef<Readonly<Record<string, string>>>(baseBlocked)
   const running = useRef(false)
   const [runningNow, setRunningNow] = useState(false)
   const mark = (set: ReadonlySet<string>, ids: readonly string[], on: boolean) => {
@@ -261,6 +310,20 @@ export default function ShipmentsScreen() {
     const at = readSeq.current
     setWaiting((w) => ({ ...w, ...Object.fromEntries(ids.map((x) => [x.id, { at, reason: x.reason }])) }))
   }
+
+  // ── Label printed: Mark shipped, Reprint, Void (usePrintedSteps); their rows are held while a step runs ──
+  const steps = usePrintedSteps({
+    rowsRef, blockedRef, held, running, setRunningNow, markWaiting, markVoidUnsure, load, clearTicks,
+    setNotice: (b) => setNotice(b),
+    setConflict: (b) => setConflict(b as Conflict | null),
+  })
+  const blocked = useMemo(() => {
+    if (steps.working.size === 0) return baseBlocked
+    const out: Record<string, string> = { ...baseBlocked }
+    for (const id of steps.working) out[id] = STEP_RUNNING
+    return out
+  }, [baseBlocked, steps.working])
+  blockedRef.current = blocked
 
   const buyOne = useCallback(async (row: ShipRow) => {
     const rate = ratesRef.current[row.id]
@@ -402,11 +465,13 @@ export default function ShipmentsScreen() {
   // ── The grid's context (what cells read now) ──
   const ctxRef = useRef<ShipGridContext>(null as unknown as ShipGridContext)
   ctxRef.current = {
-    tab: state.tab, now: new Date(), rates, blocked, tracked, heldReason: held, orderLink,
+    tab: state.tab, now: new Date(), rates, blocked, tracked, heldReason: held, running: runningNow, orderLink,
     buy: (row) => { void buyOne(row) }, track: (row) => setTrackRow(row),
+    ship: (row) => { void steps.shipOne(row) }, reprint: (row) => { void steps.reprint([row]) }, voidOne: (row) => steps.askVoid([row]),
+    openOrder: (orderId) => router.push(orderLink(orderId), { scroll: false }),
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
-  useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, blocked, tracked, held, liveApi])
+  useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, blocked, tracked, held, runningNow, liveApi])
   const onGridReady = useCallback((e: GridReadyEvent<ShipRow>) => { apiRef.current = e.api }, [])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<ShipRow>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
@@ -448,6 +513,7 @@ export default function ShipmentsScreen() {
   }, [liveApi])
   const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipTab })), [setState])
   const onBuyTab = state.tab === 'label_to_buy'
+  const onPrintedTab = state.tab === 'label_printed'
   const shortcuts: GridShortcut[] = [
     { key: '/', label: 'Search', run: (e) => { e.preventDefault(); searchRef.current?.focus() } },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
@@ -455,12 +521,13 @@ export default function ShipmentsScreen() {
     { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const n = r && liveApi()?.getRowNode(r.id); if (n) n.setSelected(!n.isSelected()) } },
     { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r?.orderId) router.push(orderLink(r.orderId), { scroll: false }) } },
     { key: 'l', label: 'Buy label', run: () => { const r = focusedRow(); if (r) void buyOne(r) }, disabled: !onBuyTab || !!held },
+    { key: 's', label: 'Mark shipped', run: () => { const r = focusedRow(); if (r) void steps.shipOne(r) }, disabled: !onPrintedTab || !!held },
     { key: 'h', label: 'Hold', run: () => { if (tickedRows.length && !stepHeld) { setHoldReason(''); setHoldAsk(tickedRows) } }, disabled: !onBuyTab || !!held },
     ...SHIP_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
   useGridShortcuts(hostRef, shortcuts)
-  const keyHints = useMemo(() => KEY_HINTS.filter((h) => onBuyTab || (h.keyLabel !== 'l' && h.keyLabel !== 'h')), [onBuyTab])
+  const keyHints = useMemo(() => KEY_HINTS.filter((h) => (h.keyLabel !== 'l' && h.keyLabel !== 'h') || onBuyTab).filter((h) => h.keyLabel !== 's' || onPrintedTab), [onBuyTab, onPrintedTab])
 
   // ── Words ──
   const tabs = SHIP_TABS.map((t) => ({ id: t.id, label: t.label, count: tabCount(counts, t.id) ?? null }))
@@ -506,6 +573,7 @@ export default function ShipmentsScreen() {
   const exportButton = <Button size="sm" onClick={() => exportRows(rows)} heldReason={rows.length ? null : 'No rows to export'}><Download size={13} aria-hidden /> Export CSV</Button>
   const n = tickedRows.length
   const buyHeld = held ?? buyHeldReason(plan, runningNow)
+  const printedHeld = printedBulkHeld(tickedRows, blocked, runningNow)
   const bulk = n > 0 ? (
     <GridSelectionActions>
       {onBuyTab && (
@@ -521,6 +589,28 @@ export default function ShipmentsScreen() {
             <Pause size={13} aria-hidden /> <SelectionLabel>Hold</SelectionLabel>
           </Button>
           <Button size="sm" onClick={() => setTrashAsk(tickedRows)} heldReason={stepHeld}>
+            <Trash2 size={13} aria-hidden /> <SelectionLabel>Move to trash</SelectionLabel>
+          </Button>
+        </>
+      )}
+      {onPrintedTab && (
+        <>
+          <Button size="sm" variant="primary" heldReason={held ?? printedHeld.ship} onClick={() => steps.askShip(tickedRows)}>
+            <Truck size={13} aria-hidden /> <SelectionLabel>{`Mark ${n} shipped`}</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={held ?? printedHeld.reprint} onClick={() => void steps.reprint(tickedRows)}>
+            <Printer size={13} aria-hidden /> <SelectionLabel>{`Reprint (${n} ${n === 1 ? 'tab' : 'tabs'})`}</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={PDF_LATER}>
+            <Printer size={13} aria-hidden /> <SelectionLabel>Print all as one PDF</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={held ?? printedHeld.void} onClick={() => steps.askVoid(tickedRows)}>
+            <Ban size={13} aria-hidden /> <SelectionLabel>Void labels</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={PRINTED_HELD.hold}>
+            <Pause size={13} aria-hidden /> <SelectionLabel>Hold</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={PRINTED_HELD.trash}>
             <Trash2 size={13} aria-hidden /> <SelectionLabel>Move to trash</SelectionLabel>
           </Button>
         </>
@@ -650,6 +740,20 @@ export default function ShipmentsScreen() {
               {NOT_RECORDED}
             </Banner>
           ))}
+          {rows.filter((r) => voidHeld.has(r.id)).map((r) => (
+            <Banner
+              key={`void-unsure-${r.id}`}
+              tone="warning"
+              title={`Not sure the label for ${r.order?.channelOrderId || voidMarks[r.id]?.ref || 'this parcel'} was voided`}
+              action={<>
+                <Button size="sm" heldReason={held ?? (checking ? 'Working…' : null)} onClick={() => setCheckAsk({ row: r, found: 'voided' })}>It was voided</Button>
+                <Button size="sm" heldReason={held ?? (checking ? 'Working…' : null)} onClick={() => setCheckAsk({ row: r, found: 'not-voided' })}>It was not voided</Button>
+                {r.orderId && <Button size="sm" asChild><Link href={orderLink(r.orderId)}>Open the order</Link></Button>}
+              </>}
+            >
+              {VOID_UNSURE}
+            </Banner>
+          ))}
           {read.error !== null && answer && (
             <Banner tone="danger" title="Shipments did not load" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
               {readErrorWords(read.error === 'none' ? null : read.error)} The rows below are from the last read.
@@ -732,6 +836,23 @@ export default function ShipmentsScreen() {
         onCancel={() => setTrashAsk(null)}
         onConfirm={() => void confirmTrash()}
       />
+
+      {steps.modals}
+      <CountConfirm
+        open={!!checkAsk}
+        verb="Confirm" count={1} noun="label"
+        title={checkAsk?.found === 'voided' ? 'The label was voided at the carrier?' : 'The label was not voided at the carrier?'}
+        subtitle={checkAsk?.found === 'voided'
+          ? 'Nexus records the void: the parcel goes back to Label to buy. The carrier is not asked again.'
+          : 'The label stands: Mark shipped, Reprint and Void label work again.'}
+        lines={checkAsk ? [voidLine(checkAsk.row)] : []}
+        tone={checkAsk?.found === 'voided' ? 'danger' : 'default'}
+        confirmLabel={checkAsk?.found === 'voided' ? 'It was voided' : 'It was not voided'}
+        busy={checking}
+        onConfirm={() => void answerCheck()}
+        onCancel={() => { if (!checking) setCheckAsk(null) }}
+      />
+      <StepResultModal words={steps.result} onClose={steps.closeResult} retry={steps.retry ? { ...steps.retry, heldReason: held ?? (runningNow ? PRINTED_HELD.running : steps.retry.heldReason) } : null} />
 
       <EnterTrackingModal row={trackRow} onClose={() => setTrackRow(null)} onSaved={trackSaved} customsHref={customsHref} />
     </OutboundFrame>

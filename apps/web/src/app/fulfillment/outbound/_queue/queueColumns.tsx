@@ -12,7 +12,8 @@
  *   Stock           Ready / Short n / Not linked; on Waiting for stock a "Holds" link to Stock › Holds (new tab)
  *   Carrier · rate  no shipment yet → "Create shipment first" (its tip by keyboard too); On hold → the held shipment's
  *                   rate (RateChip, queue form), "Reading…", "No rate" (why in the tip) or "Needs a carrier" (O06)
- *   Action          Create shipment / "Create anyway…" (short: asks first) · Wake (snoozed) · Release (On hold)
+ *   Action          Create shipment / "Create anyway…" (short: asks first) · Wake (snoozed) · Release (On hold); on
+ *                   every tab but On hold a short order adds "Ship what we have" (board O03; asks first, like the bulk bar)
  */
 import { memo, type MouseEvent, type ReactElement, type RefObject } from 'react'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
@@ -22,6 +23,7 @@ import { crossLinkHref } from '../_lib/outboundLinks'
 import { OrderLine } from '../_ui/OrderLine'
 import { OrderTags, TipTag } from '../_ui/OrderTags'
 import { RateChip } from '../_ui/RateChip'
+import { PART_SHIP_LABEL } from './PartShipButton'
 import {
   CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, createWords, dateTimeWords, holdsLinkShown, itemsWords,
   moneyWords, queueLines, rateCellOf, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type BulkRate, type QueueOrder,
@@ -32,6 +34,8 @@ export interface RowVerbs {
   create: (id: string) => void
   release: (id: string) => void
   wake: (id: string) => void
+  /** "Ship what we have" for one short order (Waiting for stock): the same confirm as the bulk bar. */
+  partShip: (id: string) => void
   /** The address that opens this order in the popup over the queue. */
   orderHref: (id: string) => string
   /** Ids whose call is running (their button waits). */
@@ -143,6 +147,7 @@ function ActionCell({ data, verbs }: Cell) {
   return (
     <span>
       <Button size="sm" variant="primary" onClick={() => v.create(data.id)} heldReason={createHeld} aria-label={words.label} title={createHeld ? undefined : words.label}>{words.word}</Button>
+      {partShipShown(data, v.tab) ? <> <Button size="sm" onClick={() => v.partShip(data.id)} heldReason={held}>{PART_SHIP_LABEL}</Button></> : null}
       {data.snoozedUntil ? <> <Button size="sm" onClick={() => v.wake(data.id)} heldReason={held}>Wake</Button></> : null}
     </span>
   )
@@ -159,28 +164,39 @@ function live(Render: (p: Cell) => ReactElement | null, verbs: RefObject<RowVerb
   return Bound
 }
 
-/** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
-/**
- * The Action column's default width per tab, as board O02's table sizes it: one button (Create shipment, Release) needs
- * 150 px; Snoozed holds Create shipment + Wake, 206 px. A width that is not one of these defaults came from a person (or
- * a saved view) and is kept.
- */
-export const ACTION_WIDTH = { one: 150, snoozed: 206 } as const
-export function actionWidthFor(tab: ShipQueueTab): number {
-  return tab === 'snoozed' ? ACTION_WIDTH.snoozed : ACTION_WIDTH.one
+/** The row's "Ship what we have" (board O03): a short order on every tab but On hold (Snoozed short rows too). */
+export function partShipShown(row: Pick<QueueOrder, 'stockState'>, tab: ShipQueueTab): boolean {
+  return tab !== 'held' && row.stockState === 'SHORT'
 }
-/** The width to set on a tab change, or null: only while the column still has a default width. */
-export function actionWidthToSet(tab: ShipQueueTab, current: number): number | null {
-  const isDefault = Object.values(ACTION_WIDTH).some((w) => Math.abs(w - current) < 1)
-  const next = actionWidthFor(tab)
+
+/**
+ * The Action column's default width per tab, as boards O02 / O03 size it (measured at 1440, 2026-12-11): one button
+ * (Create shipment, Release) needs 150 px; Waiting for stock holds "Create anyway…" + "Ship what we have", 292 px (the
+ * Carrier · rate column it hides gives the room); Snoozed holds Create shipment + Wake, 206 px, and grows to 352 px only
+ * while a row on the page is short ("Create anyway…" + "Ship what we have" + Wake), as the board's table grows with its
+ * widest cell. A width that is not one of these defaults (or an earlier default, OLD_DEFAULTS) came from a person (or a
+ * saved view) and is kept.
+ */
+export const ACTION_WIDTH = { one: 150, snoozed: 206, snoozedShort: 352, waiting: 292 } as const
+/** Defaults an earlier page set (Waiting 280 and Snoozed 340 cut or scrolled the buttons): still a default. */
+const OLD_DEFAULTS = [280, 340]
+export function actionWidthFor(tab: ShipQueueTab, shortOnPage = false): number {
+  if (tab === 'snoozed') return shortOnPage ? ACTION_WIDTH.snoozedShort : ACTION_WIDTH.snoozed
+  return tab === 'waiting' ? ACTION_WIDTH.waiting : ACTION_WIDTH.one
+}
+/** The width to set on a tab or page change, or null: only while the column still has a default width. */
+export function actionWidthToSet(tab: ShipQueueTab, current: number, shortOnPage = false): number | null {
+  const isDefault = [...Object.values(ACTION_WIDTH), ...OLD_DEFAULTS].some((w) => Math.abs(w - current) < 1)
+  const next = actionWidthFor(tab, shortOnPage)
   return isDefault && Math.abs(next - current) >= 1 ? next : null
 }
 
+/** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
 export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
   // Widths at 1440 (board O02, measured 2026-12-11): the grid has 1372 px, the tick 43, the nine columns 1329. Fixed
   // where a word must stay whole — Order 196 ("Amazon DE · FBM · Business"), Stock 178 ("Snoozed until Fri 11 Dec 03:59"),
-  // Ship by 116 ("Due tomorrow"), the rate 148 ("Create shipment first"). Action follows the tab (actionWidthFor: 150, or
-  // 206 on Snoozed, set by ShipQueueClient). Items and Customer share what is left, Items first (flex 1 : 0.6): ~249 / 150
+  // Ship by 116 ("Due tomorrow"), the rate 148 ("Create shipment first"). Action follows the tab (actionWidthFor: 150, 292 on
+  // Waiting, 206 / 352 on Snoozed, set by ShipQueueClient). Items and Customer share what is left, Items first (flex 1 : 0.6): ~249 / 150
   // at 1440 with one action button, their minimums 203 / 140 on Snoozed.
   return [
     {

@@ -126,19 +126,16 @@ export const EMPTY: Record<FbaPlanListView, { title: string; description: string
 /** "1 shipment", "3 shipments". */
 export const countWords = (n: number): string => plural(n, 'shipment')
 
-/**
- * Where "FBA automation" goes: its page while it is live (plan U12), else a held button that says why. Same for "FNSKU
- * labels": the Outbound page once it is live (U9 PR 2–3), the existing labels page until then.
- */
+/** Where "FBA automation" goes: its page while it is live (plan U12), else a held button that says why. */
 export function automationLink(): { href: string | null; held: string | null } {
   return outboundRoute('fbaAutomation').live
     ? { href: outboundHref('fbaAutomation'), held: null }
     : { href: null, held: comingLater('rules that make FBA drafts by themselves are built next') }
 }
 
-export const OLD_FNSKU_PATH = '/fulfillment/fnsku-labels'
+/** "FNSKU labels": the labels page, with the plan's SKUs when it is opened from a plan. */
 export function fnskuHref(planId?: string | null): string {
-  return outboundRoute('fnskuLabels').live ? outboundHref('fnskuLabels', { plan: planId ?? undefined }) : OLD_FNSKU_PATH
+  return outboundHref('fnskuLabels', { plan: planId ?? undefined })
 }
 
 /** The page's permission (`/api/fba/inbound` → `inbound.manage`): the reason a change button is held without it. */

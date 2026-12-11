@@ -112,7 +112,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'fbaAutomation', label: 'FBA automation', path: `${R}/fba/automation`, group: 'amazon', icon: ListChecks, frame: 'page',
-    permission: 'inbound.manage', live: false, badge: 'later',
+    permission: 'inbound.manage', live: true,
     subPages: [
       { match: '/rules/new', label: 'New rule' },
       { match: '/rules/[ruleId]', label: 'Rule' },
@@ -125,7 +125,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'fnskuLabels', label: 'FNSKU labels', path: `${R}/fba/labels`, group: 'amazon', icon: Barcode, frame: 'page',
-    permission: 'fnsku.generate', live: false, parent: 'fbaShipments',
+    permission: 'fnsku.generate', live: true, parent: 'fbaShipments',
     palette: { label: 'Go to FNSKU labels', keywords: 'fnsku labels barcode amazon etichette' },
   },
   {

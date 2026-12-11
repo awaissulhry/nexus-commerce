@@ -13,7 +13,8 @@ import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services
 import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
-import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
+import { voidUnconfirmedIds } from '../services/fulfillment/void-unconfirmed.js'
+import { bulkCreateShipments, confirmVoidChecked, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, listPickups, normalisePhone, normaliseProvinceCode, schedulePickup, type CancelPickupBody, type PickupBody } from '../services/fulfillment/pickup.service.js'
 import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
 import { shipShipments } from '../services/fulfillment/ship-shipment.service.js'
@@ -2250,6 +2251,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // Outbound v2 — after a void with no known outcome (VOID_UNCONFIRMED holds Mark shipped and Void), a person checked
+  // the label at the carrier: { found: 'voided' | 'not-voided' } (services/fulfillment/void-unconfirmed.ts).
+  fastify.post('/fulfillment/shipments/:id/void-checked', async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string }
+      const answer = await confirmVoidChecked(id, (request.body ?? {}) as { found?: unknown }, fastify.log, { userId: request.authUser?.id ?? null })
+      return reply.code(answer.status).send(answer.body)
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[shipments/:id/void-checked] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
   // ── O.34: re-print label (existing label PDF, no Sendcloud call) ───
   // The labelUrl is already stored; this endpoint exists so the UI
   // has a uniform "Reprint" button (vs. opening the URL directly,
@@ -2564,6 +2578,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       // Outbound v2 — the order popup's extras (tags, fiscal invoice, buyer note, repeat buyer, order tags, line
       // title/variant/photo, picker and packer names): services/fulfillment/outbound-order-extras.service.ts.
       const extras = await outboundOrderExtras(order, { actorIds: auditRows.map((a) => a.userId) })
+      // A label whose void has no known outcome (void-unconfirmed.ts): Mark shipped and Void are refused until checked.
+      const voidUnconfirmed = await voidUnconfirmedIds(prisma, order.shipments)
 
       // Decimal → number on the wire (D.2 lesson). Only fields the
       // drawer reads; preserves channel metadata blobs verbatim.
@@ -2587,6 +2603,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         shipments: order.shipments.map((s) => ({
           ...s,
           ...extras.shipment(s),
+          voidUnconfirmed: voidUnconfirmed.has(s.id),
           // O.49: per-shipment audit log entries (most-recent first).
           activity: (auditByShipment.get(s.id) ?? []).map(extras.activity),
         })),

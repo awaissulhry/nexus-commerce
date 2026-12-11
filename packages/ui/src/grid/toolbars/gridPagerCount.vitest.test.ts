@@ -34,3 +34,11 @@ describe('GridPager hidePageSize (board O11: the page buttons alone)', () => {
     expect(html).toContain('class="nds-pager"')
   })
 })
+
+describe('GridPager touch', () => {
+  it('touch marks the pager (44 px page buttons); left out, nothing changes', () => {
+    const props = { page: 1, pageCount: 3, pageSize: 50, onPage: noop, onPageSize: noop, hidePageSize: true }
+    expect(renderToStaticMarkup(createElement(GridPager, { ...props, touch: true }))).toContain('class="nds-grid-pager touch"')
+    expect(renderToStaticMarkup(createElement(GridPager, props))).toContain('class="nds-grid-pager"')
+  })
+})
