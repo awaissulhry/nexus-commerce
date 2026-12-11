@@ -1,46 +1,42 @@
 /*
- * Outbound › Pack — layout only (the parts are the design system's). Phone first: one column, 14 px apart, a scan box
- * as wide as the screen; the box measurements two across on a phone, four from 720 px. The bar with Mark packed stays at
- * the bottom of the screen while the page scrolls.
+ * Outbound › Pack station — layout only (the parts are the design system's). Boards O15PackStation and
+ * O16SplitMeasureCustoms: the frame's sheet slot is full width; 10 px under the band, 16 px in from the sides and the
+ * bottom. Two columns 1.7 : 1 (the right one at least 300 px), 16 px apart, each a stack of cards 16 px apart. Under
+ * 900 px one column (the box sizes stay three across, as the board's inline grid does).
  */
 .page {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
-  gap: var(--nds-space-14);
+  gap: var(--nds-space-16);
   min-width: 0;
-  font-size: var(--nds-font-size-base);
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
 }
 
-.section {
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+  gap: var(--nds-space-16);
+  align-items: start;
+}
+
+.col {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-10);
+  gap: var(--nds-space-16);
   min-width: 0;
 }
 
-.scanHead {
-  display: flex;
-  min-width: 0;
-}
-
-/* The scan box takes the row; Count sits beside it, level with the box. */
-.scanForm {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-.scanForm > :first-child {
-  flex: 1;
-  min-width: 0;
-}
-
-.split {
+.stack {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);
-  max-width: 100%;
+}
+
+.scan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
 }
 
 .row {
@@ -50,53 +46,127 @@
   gap: var(--nds-space-8);
 }
 
-.measures {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--nds-space-10);
-}
-
-@media (min-width: 720px) {
-  .measures {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.check {
+/* The scan box takes the row (at least 240 px); Count sits beside it, level with the box. */
+.scanForm {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--nds-space-8);
-  margin-top: var(--nds-space-10);
 }
 
-.muted {
-  margin: var(--nds-space-8) 0 0;
-  color: var(--nds-text-muted);
+.scanField {
+  flex: 1;
+  min-width: 240px;
 }
 
-.issues {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  margin: var(--nds-space-10) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* Stays on screen at the bottom while the page scrolls; opaque, above the content. */
-.bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  display: flex;
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-10);
-  padding: var(--nds-space-10) 0;
-  border-top: 1px solid var(--nds-border);
-  background: var(--nds-bg);
+  gap: var(--nds-space-4);
 }
 
 .grow {
   flex: 1;
+  min-width: 0;
+}
+
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.mutedLine {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+.count {
+  font-size: var(--nds-font-size-md);
+}
+
+.move {
+  min-width: 20px;
+  text-align: center;
+}
+
+.big {
+  font-size: var(--nds-font-size-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The Label card's two buttons take the card's width with their words centred (the DS `block` button starts them at
+   the left); the money button is a 44 px target. */
+.full:global(.nds-btn) {
+  display: flex;
+  width: 100%;
+}
+
+.tall {
+  min-height: 44px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
+
+.scanlog {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--nds-text-2);
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-sm);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-8) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.list > li:last-child {
+  border-bottom: 0;
+}
+
+.list + .mutedLine {
+  margin-top: var(--nds-space-8);
+}
+
+.value {
+  min-width: 96px;
+  text-align: right;
+}
+
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+@media (max-width: 900px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
