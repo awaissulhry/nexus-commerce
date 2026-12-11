@@ -110,9 +110,9 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
 
   it('the leaderboard names the signed-in user; an old free-text value has no name', async () => {
     const body = JSON.parse((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })).body)
-    expect(body.byPicker[0]).toEqual(expect.objectContaining({ operator: 'test-user-anna', displayName: 'Anna Test', known: true, name: 'Anna Test', count: 2 }))
+    expect(body.byPicker[0]).toEqual(expect.objectContaining({ operator: 'test-user-anna', displayName: 'Anna Test', known: true, count: 2 }))
     const byOperator = Object.fromEntries(body.byPicker.map((p: { operator: string }) => [p.operator, p]))
-    expect(byOperator['legacy free text']).toEqual(expect.objectContaining({ displayName: null, known: false, name: null, count: 1 }))
+    expect(byOperator['legacy free text']).toEqual(expect.objectContaining({ displayName: null, known: false, count: 1 }))
   })
 
   it('ov2 B1 — never sends an e-mail address or anything worked out from one', async () => {
@@ -122,7 +122,7 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
     expect(response.body).not.toContain('\uFF20')
     expect(response.body.toLowerCase()).not.toContain('[at]')
     const body = JSON.parse(response.body)
-    type Row = { operator: string; displayName: string | null; known: boolean; hidden: boolean; name: string | null; count: number }
+    type Row = { operator: string; displayName: string | null; known: boolean; hidden: boolean; name?: unknown; count: number }
     const rows: Row[] = body.byPicker
     const seeded = [
       'anna@example.test', 'noname@example.test', 'mail@example.test', 'blank@example.test',
@@ -130,7 +130,7 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
     ]
     const sha = (v: string) => createHash('sha256').update(v).digest('hex').slice(0, 12)
     for (const row of rows) {
-      for (const value of [row.operator, row.name, row.displayName]) {
+      for (const value of [row.operator, row.displayName]) {
         if (value == null) continue
         const v = value.toLowerCase()
         for (const mail of seeded) {
@@ -141,19 +141,21 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
       }
     }
     const byOperator = Object.fromEntries(rows.map((p) => [p.operator, p]))
-    expect(byOperator['test-user-anna']).toMatchObject({ displayName: 'Anna Test', known: true, hidden: false, name: 'Anna Test' })
-    // Known, no name (never the e-mail): the deprecated alias says "A teammate" so today's web reads it right.
-    expect(byOperator['test-user-noname']).toMatchObject({ displayName: null, known: true, hidden: false, name: 'A teammate' })
+    expect(byOperator['test-user-anna']).toMatchObject({ displayName: 'Anna Test', known: true, hidden: false })
+    // Known, no name (never the e-mail): displayName null; the web says "A teammate".
+    expect(byOperator['test-user-noname']).toMatchObject({ displayName: null, known: true, hidden: false })
     // A display name that is itself an e-mail is not a name; a whitespace-only name is none.
-    expect(byOperator['test-user-mailname']).toMatchObject({ displayName: null, known: true, hidden: false, name: 'A teammate' })
-    expect(byOperator['test-user-blank']).toMatchObject({ displayName: null, known: true, hidden: false, name: 'A teammate' })
+    expect(byOperator['test-user-mailname']).toMatchObject({ displayName: null, known: true, hidden: false })
+    expect(byOperator['test-user-blank']).toMatchObject({ displayName: null, known: true, hidden: false })
     // Plain old free text: as before, no name and shown as itself.
-    expect(byOperator['legacy free text']).toMatchObject({ displayName: null, known: false, hidden: false, name: null })
+    expect(byOperator['legacy free text']).toMatchObject({ displayName: null, known: false, hidden: false })
     // E-mail-shaped free text (plain, fullwidth ＠, [at]) → per-answer keys in leaderboard order; the busiest (2) first.
-    expect(byOperator['hidden-1']).toEqual(expect.objectContaining({ displayName: null, known: false, hidden: true, name: 'A teammate', count: 2 }))
+    expect(byOperator['hidden-1']).toEqual(expect.objectContaining({ displayName: null, known: false, hidden: true, count: 2 }))
     const hidden = rows.filter((r) => r.hidden).map((r) => r.operator).sort()
     expect(hidden).toEqual(['hidden-1', 'hidden-2', 'hidden-3'])
     expect(rows).toHaveLength(8)
+    // The deprecated `name` alias is gone from every row (the web reads displayName / known / hidden).
+    expect(rows.filter((r) => 'name' in r)).toEqual([])
   })
 })
 
