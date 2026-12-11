@@ -201,7 +201,8 @@ export function mergeLookup(lines: readonly LabelLine[], asked: readonly string[
       asin: hit.asin ?? l.asin,
       error: fnsku ? undefined : hit.error ?? NO_FNSKU,
       productName: l.productName ?? hit.productName,
-      listingTitle: hit.listingTitle ?? l.listingTitle,
+      // The title is per market: the answer's wins, none included (an Italian title never prints under Amazon DE).
+      listingTitle: hit.listingTitle ?? null,
       variationAttributes: Object.keys(l.variationAttributes).length > 0 ? l.variationAttributes : hit.variationAttributes ?? {},
       imageUrl: l.imageUrl ?? hit.imageUrl,
     }
@@ -718,6 +719,21 @@ export const templateConfig = (look: TemplateLook | null, market: string): Templ
 
 /* ── the outputs: A4 sheets, ZPL, PDF, Print ──────────────────────────────────────────────────── */
 
+/** Labels that will print: the lines with an FNSKU (not still being read). The SKUs card's tag counts every line. */
+export const printableLabels = (lines: readonly LabelLine[]): number => totalLabels(lines.filter((l) => l.fnsku && !l.loading))
+
+/**
+ * The output keys (board: ⌘D PDF, ⌘⇧D A4 sheets, ⌘P Print): ⌘ alone on a Mac, so Ctrl+D / Ctrl+P keep their own
+ * meaning in a field there; Ctrl alone elsewhere. A held key's repeats are not new presses.
+ */
+export function outputKey(e: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean; repeat: boolean }, mac: boolean): OutputKind | null {
+  if (e.repeat || e.altKey) return null
+  if (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return null
+  const key = e.key.toLowerCase()
+  if (key === 'd') return e.shiftKey ? 'a4' : 'pdf'
+  return key === 'p' && !e.shiftKey ? 'print' : null
+}
+
 /** Most labels in one file (the old designer's cap: a bigger PDF crashes a browser). */
 export const MAX_LABELS_PER_FILE = 5000
 
@@ -808,7 +824,26 @@ export const templateSaved = (name: string, updated: boolean): Notice => ({
   title: updated ? 'Template updated' : 'Template saved',
   description: `“${name}” is saved for everyone in this business: size, marketplace and the three switches.`,
 })
-export const templateFailed = (reason: string): Notice => ({ tone: 'danger', title: 'The template could not be saved', description: `${reason} Nothing was changed.` })
+/** A refused save changed nothing; a save whose answer never came may or may not have happened (`unknown`). */
+export const templateFailed = (reason: string, unknown = false): Notice => (unknown
+  ? { tone: 'danger', title: 'The template may or may not be saved', description: `${reason} Look in Saved template before you save again: the list is read again now.` }
+  : { tone: 'danger', title: 'The template could not be saved', description: `${reason} Nothing was changed.` })
+
+/** Where the saved templates stand: being read, read, or the read failed. */
+export type TemplatesRead = 'reading' | 'read' | 'failed'
+
+/**
+ * What a press of Save as template does. Never a twin: while the templates are being read it waits; when the read
+ * failed, or the last save's outcome is not known (no answer, or still running), it reads them again first; then a
+ * name a template has saves over it (PUT) and a new name makes one (POST).
+ */
+export function saveStep(read: TemplatesRead, unsure: boolean, templates: readonly SavedTemplate[], name: string):
+  { kind: 'wait' } | { kind: 'read' } | { kind: 'put'; target: SavedTemplate } | { kind: 'post' } {
+  if (read === 'reading') return { kind: 'wait' }
+  if (read === 'failed' || unsure) return { kind: 'read' }
+  const target = sameName(templates, name)
+  return target ? { kind: 'put', target } : { kind: 'post' }
+}
 
 /** The server's words for a refusal: its JSON `error`, else its text, else the status. */
 export function refusal(status: number | null, text: string): string {
@@ -829,6 +864,8 @@ export const PAGE_COPY = {
   a4: 'A4 sheets',
   zpl: 'ZPL',
   pdf: (total: number) => `Download PDF · ${plural(total, 'label')}`,
+  /** Lines without an FNSKU, said beside the button's count (they are not in the file). */
+  notPrinting: (labels: number) => `${plural(labels, 'label')} without an FNSKU will not print`,
   making: 'Making the file: wait for it.',
   template: 'Template',
   savedTemplate: 'Saved template',
@@ -840,6 +877,8 @@ export const PAGE_COPY = {
   nameHint: 'A name a template already has saves over it; a new name makes a new one.',
   save: 'Save as template',
   saving: 'Saving the template: wait for it.',
+  readingTemplates: 'Reading the saved templates…',
+  cannotDetach: 'This browser does not let the page keep the list, so Detach would lose it: the list stays on the plan.',
   detach: 'Detach',
   skus: 'SKUs',
   labels: (total: number) => plural(total, 'label'),

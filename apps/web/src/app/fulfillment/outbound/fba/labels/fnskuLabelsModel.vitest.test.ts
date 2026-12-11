@@ -9,7 +9,7 @@ import type { FbaPlanView } from '@nexus/shared/fba-send'
 import {
   DEFAULT_LOOK, KEY_HINTS, MAX_LABELS, MAX_LABELS_PER_FILE, NO_ANSWER_FOR_SKU, NO_FNSKU, OWNER_TAG, PAGE_COPY, SIZE_PRESETS, addVariant, answerFor,
   claim, defaultTemplate, failLookup, filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, linesOf, markLoading, marketOf,
-  mergeLookup, needsLookup, newHits, outputDone, outputFailed, outputFileName, outputPlan, outputRequest, outputTemplate, parseLabelsParams, perSheet,
+  mergeLookup, needsLookup, newHits, outputDone, outputFailed, outputFileName, outputPlan, outputKey, outputRequest, outputTemplate, parseLabelsParams, perSheet, printableLabels, saveStep,
   planSource, previewWords, qtyOf, readCatalogue, readStoredList, readTemplates, refusal, removeLine, sameName, saveName, setQty, shipmentSource,
   sizeOptions, sizeValue, sizeWords, stepSelection, stillOwn, storedList, switchOn, templateConfig, templateFailed, templateSaved, totalLabels,
   withSize, withSwitch, type LabelLine, type LookupHit, type SavedTemplate,
@@ -147,6 +147,13 @@ describe('the FNSKU look-up', () => {
     })])
     expect(merged[0]).toBe(loading[0])
     expect(merged[1]).toMatchObject({ loading: false, fnsku: 'X00XAVH01L', productName: 'XAVIA Carbon Helmet', listingTitle: 'XAVIA Carbon Helmet ECE', imageUrl: 'u', error: undefined })
+  })
+
+  it('the listing title is the market\'s: after a market change an answer without one clears the old title (and the PDF says so)', () => {
+    const merged = mergeLookup([GALE], [GALE.sku], [answer({ fnsku: 'X00GALE01L', listingTitle: null })])
+    expect(merged[0].listingTitle).toBeNull()
+    const plan = outputPlan(merged, null)
+    expect(plan.ok && plan.notes).toEqual(['No listing title for GALE-JKT-BLK-L: Amazon asks for one on the label.'])
   })
 
   it('never keeps a stale FNSKU: a conflict or own seller SKU answers none, and the line says why', () => {
@@ -367,15 +374,47 @@ describe('the Template card', () => {
     expect(templateConfig(null, 'DE')).toMatchObject({ marketplace: 'DE', labelSize: { widthMm: 101.6, heightMm: 76.2 } })
   })
 
-  it('the notices: saved or updated for everyone; a failure says nothing changed', () => {
+  it('the notices: saved or updated for everyone; a refusal says nothing changed; no answer says the outcome is not known', () => {
     expect(templateSaved('Helmets', false)).toEqual({ tone: 'success', title: 'Template saved', description: '“Helmets” is saved for everyone in this business: size, marketplace and the three switches.' })
     expect(templateSaved('Helmets', true).title).toBe('Template updated')
     expect(templateFailed('Nexus answered 500.')).toEqual({ tone: 'danger', title: 'The template could not be saved', description: 'Nexus answered 500. Nothing was changed.' })
+    const lost = templateFailed('No answer from Nexus.', true)
+    expect(lost.title).toBe('The template may or may not be saved')
+    expect(lost.description).not.toContain('Nothing was changed')
+    expect(lost.description).toMatch(/Look in Saved template before you save again/)
+  })
+
+  it('a save never makes a twin: it waits for the read, reads again after a failed read or an unknown outcome, then PUT or POST', () => {
+    const list = [saved('t1', 'Helmets')]
+    expect(saveStep('reading', false, list, 'Helmets')).toEqual({ kind: 'wait' })
+    expect(saveStep('failed', false, list, 'New one')).toEqual({ kind: 'read' })
+    expect(saveStep('read', true, list, 'New one')).toEqual({ kind: 'read' })
+    expect(saveStep('read', false, list, 'helmets')).toEqual({ kind: 'put', target: list[0] })
+    expect(saveStep('read', false, list, 'New one')).toEqual({ kind: 'post' })
   })
 })
 
 describe('the outputs', () => {
   const TYPED = line('GALE-JKT-BLK-L', { fnsku: 'X00GALE01L', quantity: 2, listingTitle: 'GALE Touring Jacket' })
+
+  it('the button counts the labels that will print: lines with an FNSKU, not still being read', () => {
+    expect(printableLabels([TYPED, XAVIA, { ...TYPED, sku: 'L', loading: true }])).toBe(2)
+    expect(totalLabels([TYPED, XAVIA])).toBe(6)
+  })
+
+  it('the keys: ⌘ alone on a Mac, Ctrl alone elsewhere; a held key\'s repeats are no new press', () => {
+    const k = (over: Partial<{ key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean; repeat: boolean }>) =>
+      ({ key: 'd', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, repeat: false, ...over })
+    expect(outputKey(k({ metaKey: true }), true)).toBe('pdf')
+    expect(outputKey(k({ metaKey: true, shiftKey: true, key: 'D' }), true)).toBe('a4')
+    expect(outputKey(k({ metaKey: true, key: 'p' }), true)).toBe('print')
+    expect(outputKey(k({ ctrlKey: true }), true)).toBeNull()
+    expect(outputKey(k({ ctrlKey: true, key: 'p' }), false)).toBe('print')
+    expect(outputKey(k({ metaKey: true }), false)).toBeNull()
+    expect(outputKey(k({ metaKey: true, repeat: true }), true)).toBeNull()
+    expect(outputKey(k({ metaKey: true, key: 'k' }), true)).toBeNull()
+    expect(outputKey(k({ metaKey: true, shiftKey: true, key: 'p' }), true)).toBeNull()
+  })
 
   it('one item per label, only lines with an FNSKU; a line without one is named, never printed', () => {
     const plan = outputPlan([TYPED, XAVIA], null)

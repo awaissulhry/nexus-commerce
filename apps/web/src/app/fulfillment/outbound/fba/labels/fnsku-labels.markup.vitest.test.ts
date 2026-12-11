@@ -47,6 +47,12 @@ describe('the source banner', () => {
       source: { kind: 'ready', market: null, words: { title: 'From the inbound shipment “INB-1”', description: '1 SKU.', back: null } }, onRetry: noop, onDetach: noop,
     }))
     expect(shipment).toContain('>Detach<')
+    // A browser that cannot keep the list: Detach is held with the reason, never a silent no-op.
+    const held = html(createElement(SourceBanner, {
+      source: { kind: 'ready', market: null, words: { title: 'From the inbound shipment “INB-1”', description: '1 SKU.', back: null } }, onRetry: noop, onDetach: noop,
+      detachHeld: 'This browser does not let the page keep the list',
+    }))
+    expect(held).toContain('This browser does not let the page keep the list')
   })
 
   it('a failed read says nothing changed and offers Try again; no source, no banner', () => {
@@ -138,7 +144,7 @@ describe('the Template card', () => {
   const card = (over: Record<string, unknown> = {}) => html(createElement(TemplateCard, {
     templates: [{ id: 't1', name: 'Moto apparel 50 × 25', isDefault: true, config: withSize(null, '50x25') }, { id: 't2', name: 'Helmets 70 × 30', isDefault: false, config: withSize(null, '70x30') }],
     active: { id: 't1', name: 'Moto apparel 50 × 25', isDefault: true, config: withSize(null, '50x25') },
-    look: withSwitch(withSize(null, '50x25'), 'showSizeBox', false), market: 'DE', name: '', saving: false,
+    look: withSwitch(withSize(null, '50x25'), 'showSizeBox', false), market: 'DE', name: '', held: undefined,
     onPick: noop, onSize: noop, onMarket: noop, onSwitch: noop, onName: noop, onSave: noop,
     ...over,
   }))
@@ -166,7 +172,8 @@ describe('the Template card', () => {
     expect(card()).toMatch(/<button[^>]*>Save as template<\/button>/)
     expect(card()).not.toMatch(/aria-disabled="true"[^>]*>Save as template/)
     expect(card()).toContain('placeholder="Moto apparel 50 × 25"')
-    expect(card({ saving: true })).toContain('Saving the template: wait for it.')
+    expect(card({ held: 'Saving the template: wait for it.' })).toContain('Saving the template: wait for it.')
+    expect(card({ held: 'Reading the saved templates…' })).toMatch(/aria-disabled="true"[^>]*aria-description="Reading the saved templates…"|aria-description="Reading the saved templates…"[^>]*aria-disabled="true"/)
   })
 
   it('a market outside the list is still shown as the one in use', () => {

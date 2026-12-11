@@ -72,7 +72,8 @@ test.describe('FNSKU labels @outbound', () => {
     const plan = await (await read).json() as { lines: Array<{ quantity: number; labelOwner: string | null }> }
     const expected = plan.lines.reduce((n, l) => n + (l.labelOwner === 'AMAZON' || l.labelOwner === 'NONE' ? 0 : l.quantity), 0)
     await expect(page.getByText(`${expected} ${expected === 1 ? 'label' : 'labels'}`, { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: `Download PDF · ${expected} ${expected === 1 ? 'label' : 'labels'}` })).toBeVisible()
+    // The button counts only the labels that will print (lines with an FNSKU; on this Mac SP-API is off, so maybe none).
+    await expect(page.getByRole('button', { name: /^Download PDF · \d+ labels?$/ })).toBeVisible()
     await expect(page.getByText(new RegExp(`From the FBA plan “${READY}”`))).toBeVisible()
     await expect(page.getByRole('link', { name: 'Back to the plan' })).toHaveAttribute('href', new RegExp(`/fulfillment/outbound/fba\\?plan=${id}$`))
     await expect(list(page).getByText(GALE).first()).toBeVisible()
@@ -97,6 +98,7 @@ test.describe('FNSKU labels @outbound', () => {
   test('Detach: the list stays as a list of its own, the address forgets the plan', async ({ page }) => {
     const id = await planId(page)
     await open(page, `?plan=${id}`)
+    await expect(list(page).getByText(GALE).first()).toBeVisible()
     const count = await list(page).getByRole('listitem').count()
     await page.getByRole('button', { name: 'Detach' }).click()
     await expect.poll(() => new URL(page.url()).searchParams.get('plan')).toBeNull()
@@ -109,6 +111,8 @@ test.describe('FNSKU labels @outbound', () => {
     await open(page)
     const sent = fnskuRequest(page, 'pdf')
     const download = page.waitForEvent('download')
+    await expect(page.getByRole('button', { name: 'Download PDF · 3 labels' })).toBeVisible()
+    await expect(page.getByText('4 labels without an FNSKU will not print')).toBeVisible()
     await page.getByRole('button', { name: /^Download PDF · / }).click()
     const body = (await sent).postDataJSON() as { mode: string; items: Array<{ sku: string; fnsku: string }>; template: { labelSize: { widthMm: number } } }
     expect(body.mode).toBe('label')
@@ -174,18 +178,31 @@ test.describe('FNSKU labels @outbound', () => {
 
     const NAME = 'E2E labels 62 × 29'
     await page.getByLabel('Template name').fill(NAME)
-    const saved = page.waitForRequest((r) => new URL(r.url()).pathname.includes('/api/fulfillment/fnsku/templates') && ['POST', 'PUT'].includes(r.method()))
+    const answer = page.waitForResponse((r) => new URL(r.url()).pathname.includes('/api/fulfillment/fnsku/templates') && ['POST', 'PUT'].includes(r.request().method()))
     await page.getByRole('button', { name: 'Save as template' }).click()
-    const request = await saved
-    const body = request.postDataJSON() as { name?: string; config: { labelSize: { widthMm: number; heightMm: number }; showSizeBox: boolean; marketplace: string } }
-    expect(body.config).toMatchObject({ labelSize: { widthMm: 62, heightMm: 29 }, showSizeBox: false, marketplace: 'FR' })
-    // A new template goes with its key (a second press after a lost answer never makes a twin); a save over one is a PUT.
-    if (request.method() === 'POST') {
-      expect(body.name).toBe(NAME)
-      expect(request.headers()['idempotency-key']).toBeTruthy()
+    const response = await answer
+    const created = (await response.json().catch(() => null)) as { id?: string } | null
+    try {
+      const request = response.request()
+      const body = request.postDataJSON() as { name?: string; config: { labelSize: { widthMm: number; heightMm: number }; showSizeBox: boolean; marketplace: string } }
+      expect(body.config).toMatchObject({ labelSize: { widthMm: 62, heightMm: 29 }, showSizeBox: false, marketplace: 'FR' })
+      // A new template goes with its key (a second press after a lost answer never makes a twin); a save over one is a PUT.
+      if (request.method() === 'POST') {
+        expect(body.name).toBe(NAME)
+        expect(request.headers()['idempotency-key']).toBeTruthy()
+      }
+      expect(response.ok()).toBe(true)
+      await expect(page.getByText(/^Template (saved|updated)$/)).toBeVisible()
+      await expect(page.getByLabel('Saved template').locator('option:checked')).toHaveText(new RegExp(`^${NAME}`))
+    } finally {
+      // Never leave data: the template this test saved is deleted again, through the same API the page used.
+      if (created?.id) {
+        const at = new URL(response.url())
+        const url = `${at.origin}${at.pathname.replace(/\/templates(\/.*)?$/, '/templates')}/${encodeURIComponent(created.id)}`
+        const status = await page.evaluate(async (u) => (await fetch(u, { method: 'DELETE', credentials: 'include' })).status, url)
+        expect(status).toBe(204)
+      }
     }
-    await expect(page.getByText(/^Template (saved|updated)$/)).toBeVisible()
-    await expect(page.getByLabel('Saved template').locator('option:checked')).toHaveText(new RegExp(`^${NAME}`))
   })
 
   test('quantities by click and by typing; the total follows', async ({ page }) => {
@@ -200,7 +217,7 @@ test.describe('FNSKU labels @outbound', () => {
     await field.fill('12')
     await field.press('Tab')
     await expect(field).toHaveValue('12')
-    await expect(page.getByRole('button', { name: /^Download PDF · \d+ labels$/ })).toBeVisible()
+    await expect(page.getByText(/^\d+ labels?$/).first()).toBeVisible()
   })
 
   test('back to the plan opens its window on FBA shipments', async ({ page }) => {

@@ -38,11 +38,11 @@ import { OutboundFrame } from '../../_shell/OutboundShell'
 import {
   KEY_HINTS, LIST_KEY, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, SWITCHES, addVariant, answerFor, claim, defaultTemplate,
   failLookup, filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, markLoading, marketOf, mergeLookup, needsLookup, newHits,
-  outputDone, outputFailed, outputFileName, outputPlan, outputRequest, parseLabelsParams, planSource, previewWords, qtyOf, readCatalogue,
-  readStoredList, readTemplates, refusal, removeLine, sameName, saveName, setQty, shipmentSource, sizeOptions, sizeValue, stepSelection, stillOwn,
+  outputDone, outputFailed, outputFileName, outputKey, outputPlan, outputRequest, printableLabels, saveStep, parseLabelsParams, planSource, previewWords, qtyOf, readCatalogue,
+  readStoredList, readTemplates, refusal, removeLine, saveName, setQty, shipmentSource, sizeOptions, sizeValue, stepSelection, stillOwn,
   storedList, switchOn, templateConfig, templateFailed, templateSaved, totalLabels, withSize, withSwitch,
   type CatalogueAnswer, type LabelLine, type LookSwitch, type LookupHit, type Notice, type OutputKind, type PreviewWords, type SavedTemplate,
-  type SourceWords, type TemplateLook, type VariantHit,
+  type SourceWords, type TemplateLook, type TemplatesRead, type VariantHit,
 } from './fnskuLabelsModel'
 import s from './fnskuLabels.module.css'
 
@@ -171,21 +171,31 @@ export default function FnskuLabelsClient() {
     try { storage()?.setItem(LIST_KEY, storedList(lines)) } catch { /* full or blocked: the list lives until the tab closes */ }
   }, [attached, source.kind, lines])
 
-  // The saved templates; the business's default one is what the label prints with until another is picked.
-  useEffect(() => {
-    if (!allowed) return
-    let live = true
-    api(TEMPLATES)
-      .then(async (r) => (r.ok ? await r.json().catch(() => null) : null))
-      .then((body) => {
-        if (!live || !body) return
-        setTemplates(readTemplates(body))
+  // The saved templates; the business's default one is what the label prints with until another is picked. Save waits
+  // for a good read (it decides between saving over a template and making one, never a twin).
+  const [tplRead, setTplRead] = useState<TemplatesRead>('reading')
+  const unsure = useRef(false)
+  const readTemplateList = useCallback(async (first: boolean): Promise<SavedTemplate[] | null> => {
+    setTplRead('reading')
+    try {
+      const r = await api(TEMPLATES)
+      const body = r.ok ? await r.json().catch(() => null) : null
+      if (!body) throw new Error('unread')
+      const list = readTemplates(body)
+      setTemplates(list)
+      setTplRead('read')
+      unsure.current = false
+      if (first) {
         const t = defaultTemplate(body)
         if (t) { setActiveId(t.id); setLook(t.config) }
-      })
-      .catch(() => { /* none read: the designer's default */ })
-    return () => { live = false }
-  }, [allowed])
+      }
+      return list
+    } catch {
+      setTplRead('failed')
+      return null
+    }
+  }, [])
+  useEffect(() => { if (allowed) void readTemplateList(true) }, [allowed, readTemplateList])
 
   // ── The Template card ──
   const changeMarket = useCallback((mp: string) => {
@@ -206,17 +216,25 @@ export default function FnskuLabelsClient() {
   const saveTemplate = useCallback(async () => {
     if (busyRef.current) return
     const name = saveName(tplName, active, look)
-    const over = sameName(templates, name)
     const config = templateConfig(look, market)
     busyRef.current = true
     setBusy('save')
     setNotice(null)
+    let unknown = false
     try {
-      if (over) {
+      let step = saveStep(tplRead, unsure.current, templates, name)
+      if (step.kind === 'wait') return
+      if (step.kind === 'read') {
+        const list = await readTemplateList(false)
+        if (!list) throw new Error('The saved templates could not be read, so Nexus cannot tell a new name from one it has.')
+        step = saveStep('read', false, list, name)
+      }
+      if (step.kind === 'put') {
+        const over = step.target
         let res: Response
         try {
           res = await api(`${TEMPLATES}/${encodeURIComponent(over.id)}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ config }) })
-        } catch { throw new Error(refusal(null, '')) }
+        } catch { unknown = true; throw new Error(refusal(null, '')) }
         const text = await res.text().catch(() => '')
         if (!res.ok) throw new Error(refusal(res.status, text))
         let body: unknown = null
@@ -226,14 +244,12 @@ export default function FnskuLabelsClient() {
         setActiveId(over.id)
         setLook(saved.config)
         setNotice(templateSaved(over.name, true))
-      } else {
+      } else if (step.kind === 'post') {
         let sent: Awaited<ReturnType<typeof sendCommand>>
         try {
           sent = await sendCommand(saveKey, `${getBackendUrl()}${TEMPLATES}`, { method: 'POST', cache: 'no-store', headers: JSON_HEADERS, body: JSON.stringify({ name, config }) })
-        } catch {
-          throw new Error('No answer from Nexus: the template may be saved. Press Save as template again: it never makes a second one.')
-        }
-        if (sent.conflict) throw new Error(commandConflictMessage(sent.conflict, 'template save'))
+        } catch { unknown = true; throw new Error(refusal(null, '')) }
+        if (sent.conflict) { unknown = sent.conflict === 'running'; throw new Error(commandConflictMessage(sent.conflict, 'template save')) }
         if (!sent.response.ok) throw new Error(refusal(sent.response.status, sent.body ? JSON.stringify(sent.body) : ''))
         const saved = readTemplates({ items: [sent.body] })[0]
         if (saved) {
@@ -245,12 +261,13 @@ export default function FnskuLabelsClient() {
       }
       setTplName('')
     } catch (e) {
-      setNotice(templateFailed(e instanceof Error ? e.message : String(e)))
+      setNotice(templateFailed(e instanceof Error ? e.message : String(e), unknown))
+      if (unknown) { unsure.current = true; void readTemplateList(false) }
     } finally {
       busyRef.current = false
       setBusy(null)
     }
-  }, [tplName, active, look, templates, market, saveKey])
+  }, [tplName, active, look, templates, market, saveKey, tplRead, readTemplateList])
 
   // ── The outputs: a file made by the server, downloaded or opened in a new tab; the notice says which ──
   const lookRef = useRef(look)
@@ -295,11 +312,21 @@ export default function FnskuLabelsClient() {
   }, [fileTag])
 
   /** Detach: the list stays, kept in this browser as a list of its own; the address forgets the plan or shipment. */
+  const [keepable, setKeepable] = useState(true)
+  useEffect(() => {
+    try { const st = storage(); if (!st) throw new Error('none'); st.setItem(`${LIST_KEY}-probe`, '1'); st.removeItem(`${LIST_KEY}-probe`) } catch { setKeepable(false) }
+  }, [])
   const detach = useCallback(() => {
     try {
-      storage()?.setItem(LIST_KEY, storedList(linesRef.current))
-      storage()?.setItem(MARKET_KEY, market)
-    } catch { /* blocked: the list is read again from the plan on reload */ }
+      const st = storage()
+      if (!st) throw new Error('none')
+      st.setItem(LIST_KEY, storedList(linesRef.current))
+      st.setItem(MARKET_KEY, market)
+    } catch {
+      // Not kept: the plan stays in the address, so its list is not lost.
+      setKeepable(false)
+      return
+    }
     router.replace(outboundHref('fnskuLabels'), { scroll: false })
   }, [market, router])
 
@@ -326,7 +353,10 @@ export default function FnskuLabelsClient() {
   const total = totalLabels(lines)
   const selected = lines.find((l) => l.sku === sel) ?? null
   const preview = selected ? previewWords(selected, look, market) : null
-  const making = busy && busy !== 'save' ? PAGE_COPY.making : undefined
+  const printing = printableLabels(lines)
+  // One thing at a time: while a file is made Save waits, and while a save runs the outputs wait, each saying why.
+  const outputsHeld = busy === 'save' ? PAGE_COPY.saving : busy ? PAGE_COPY.making : undefined
+  const saveHeld = busy === 'save' ? PAGE_COPY.saving : busy ? PAGE_COPY.making : tplRead === 'reading' ? PAGE_COPY.readingTemplates : undefined
 
   const add = useCallback((v: VariantHit) => {
     const next = addVariant(linesRef.current, v)
@@ -355,11 +385,11 @@ export default function FnskuLabelsClient() {
       if (event.defaultPrevented || event.altKey) return
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
       const k = keys.current
-      // ⌘D the PDF, ⌘⇧D the A4 sheets, ⌘P the labels to print (Ctrl on Windows and Linux), also from a field.
+      // ⌘D the PDF, ⌘⇧D the A4 sheets, ⌘P the labels to print (Ctrl on Windows and Linux), also from a field. The
+      // area's own ⌘P (go to Products, on window) never sees a press this page took.
       if (event.metaKey || event.ctrlKey) {
-        const key = event.key.toLowerCase()
-        const kind: OutputKind | null = key === 'd' ? (event.shiftKey ? 'a4' : 'pdf') : key === 'p' && !event.shiftKey ? 'print' : null
-        if (kind) { event.preventDefault(); void k.output(kind) }
+        const kind = outputKey(event, /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent))
+        if (kind) { event.preventDefault(); event.stopPropagation(); if (!event.repeat) void k.output(kind) }
         return
       }
       if (typingIn(event.target)) return
@@ -373,9 +403,10 @@ export default function FnskuLabelsClient() {
 
   const actions = (
     <>
-      <Button size="sm" heldReason={making} onClick={() => void output('a4')}><Printer size={13} aria-hidden /> {PAGE_COPY.a4}</Button>
-      <Button size="sm" heldReason={making} onClick={() => void output('zpl')}><FileText size={13} aria-hidden /> {PAGE_COPY.zpl}</Button>
-      <Button size="sm" variant="primary" heldReason={making} onClick={() => void output('pdf')}><Download size={13} aria-hidden /> {PAGE_COPY.pdf(total)}</Button>
+      {printing < total && <span className={s.muted}>{PAGE_COPY.notPrinting(total - printing)}</span>}
+      <Button size="sm" heldReason={outputsHeld} onClick={() => void output('a4')}><Printer size={13} aria-hidden /> {PAGE_COPY.a4}</Button>
+      <Button size="sm" heldReason={outputsHeld} onClick={() => void output('zpl')}><FileText size={13} aria-hidden /> {PAGE_COPY.zpl}</Button>
+      <Button size="sm" variant="primary" heldReason={outputsHeld} onClick={() => void output('pdf')}><Download size={13} aria-hidden /> {PAGE_COPY.pdf(printing)}</Button>
     </>
   )
 
@@ -391,7 +422,7 @@ export default function FnskuLabelsClient() {
     <OutboundFrame kind="page" title={PAGE_COPY.title} subtitle={PAGE_COPY.subtitle} actions={actions}>
       <div className={s.page}>
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
-        <SourceBanner source={source} onRetry={() => void readSource()} onDetach={detach} />
+        <SourceBanner source={source} onRetry={() => void readSource()} onDetach={detach} detachHeld={keepable ? undefined : PAGE_COPY.cannotDetach} />
         <div className={s.columns}>
           <Card header={PAGE_COPY.skus} headerAction={<Tag tone="neutral">{PAGE_COPY.labels(total)}</Tag>}>
             <Input
@@ -428,7 +459,7 @@ export default function FnskuLabelsClient() {
             look={look}
             market={market}
             name={tplName}
-            saving={busy === 'save'}
+            held={saveHeld}
             onPick={pickTemplate}
             onSize={(v) => setLook((prev) => withSize(prev, v))}
             onMarket={changeMarket}
@@ -450,7 +481,7 @@ function typingIn(target: EventTarget | null): boolean {
 
 /* ── parts (exported for the markup test) ─────────────────────────────────────────────────────── */
 
-export function SourceBanner({ source, onRetry, onDetach }: { source: Source; onRetry: () => void; onDetach?: () => void }) {
+export function SourceBanner({ source, onRetry, onDetach, detachHeld }: { source: Source; onRetry: () => void; onDetach?: () => void; detachHeld?: string }) {
   if (source.kind === 'failed') {
     return (
       <Banner tone="warning" title={PAGE_COPY.sourceFailed(source.what)} action={<Button size="sm" onClick={onRetry}>Try again</Button>}>
@@ -463,7 +494,7 @@ export function SourceBanner({ source, onRetry, onDetach }: { source: Source; on
   const action = (
     <>
       {words.back && <Button size="sm" asChild><Link href={words.back.href}>{words.back.label}</Link></Button>}
-      {onDetach && <Button size="sm" onClick={onDetach}>{PAGE_COPY.detach}</Button>}
+      {onDetach && <Button size="sm" heldReason={detachHeld} onClick={onDetach}>{PAGE_COPY.detach}</Button>}
     </>
   )
   return (
@@ -474,13 +505,14 @@ export function SourceBanner({ source, onRetry, onDetach }: { source: Source; on
 }
 
 /** Board O26's third column: a saved template, the label size, the marketplace, the three switches, Save as template. */
-export function TemplateCard({ templates, active, look, market, name, saving, onPick, onSize, onMarket, onSwitch, onName, onSave }: {
+export function TemplateCard({ templates, active, look, market, name, held, onPick, onSize, onMarket, onSwitch, onName, onSave }: {
   templates: readonly SavedTemplate[]
   active: SavedTemplate | null
   look: TemplateLook | null
   market: string
   name: string
-  saving: boolean
+  /** Why Save waits (a save or a file on its way, the templates being read), else undefined. */
+  held: string | undefined
   onPick: (id: string | null) => void
   onSize: (value: string) => void
   onMarket: (code: string) => void
@@ -517,7 +549,7 @@ export function TemplateCard({ templates, active, look, market, name, saving, on
         <Field label={PAGE_COPY.name} hint={PAGE_COPY.nameHint}>
           <Input size="sm" value={name} placeholder={saveName('', active, look)} onChange={(e) => onName(e.target.value)} />
         </Field>
-        <Button size="sm" className={s.save} heldReason={saving ? PAGE_COPY.saving : undefined} onClick={onSave}>{PAGE_COPY.save}</Button>
+        <Button size="sm" className={s.save} heldReason={held} onClick={onSave}>{PAGE_COPY.save}</Button>
       </div>
     </Card>
   )
