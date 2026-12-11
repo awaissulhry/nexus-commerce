@@ -1067,6 +1067,29 @@ test.describe('Shipments @outbound', () => {
         await expect(cards(page).getByRole('button', { name: /^(Buy label|Enter tracking)/ }).first()).toBeVisible()
       })
 
+      test('390: the cards’ sort is exactly Newest first / Oldest first, switching it re-orders the cards; no Sort in the Filters sheet', async ({ page }) => {
+        await fakeRates(page)
+        await open(page)
+        await expect(cards(page)).toHaveCount(2)
+        const sort = page.locator('.nds-cardlist-sort').getByRole('combobox', { name: 'Sort by' })
+        await expect(sort.locator('option')).toHaveText(['Newest first', 'Oldest first'])
+        await expect(sort.locator('option:checked')).toHaveText('Newest first')
+        const titles = async () => (await cards(page).getByRole('link').filter({ hasText: /^(402-|23-)/ }).allTextContents()).map((t) => t.trim())
+        const newest = await titles()
+        expect(newest).toHaveLength(2)
+        await sort.selectOption({ label: 'Oldest first' })
+        await expect(page).toHaveURL(/[?&]sort=oldest/)
+        await expect.poll(titles).toEqual([...newest].reverse())
+        await sort.selectOption({ label: 'Newest first' })
+        await expect(page).not.toHaveURL(/[?&]sort=/)
+        await expect.poll(titles).toEqual(newest)
+        // The phone has one sort control: the Filters sheet leaves it out.
+        await page.getByRole('button', { name: /^Filters/ }).click()
+        const sheet = page.getByRole('dialog', { name: 'Filters' })
+        await expect(sheet.getByText('Carrier', { exact: true })).toBeVisible()
+        await expect(sheet.getByText('Sort', { exact: true })).toHaveCount(0)
+      })
+
       test('five cards, then "Show 2 more"; the press shows all seven', async ({ page }) => {
         await fakeRates(page)
         // Label to buy answered with seven parcels made from the first seeded one (the read only; nothing is written).

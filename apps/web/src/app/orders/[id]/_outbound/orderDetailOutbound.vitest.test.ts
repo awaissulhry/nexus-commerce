@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ADD_TAG_HELD, buyerName, contactHeld, contactView, customerFacts, financialsView, headerView, invoiceView, issueAnswer,
-  itemsView, ordersWithUs, outboundHref, parcelsView, returnsView, reviewHeld, ROUTING_EMPTY, routingView, tagsView,
+  itemsView, ordersWithUs, outboundHref, parcelsView, returnsView, reviewHeld, ROUTING_EMPTY, ROUTING_LINK, routingView, tagsView,
   timelineSteps, trashWords, ISSUE_CONFIRM, type DetailOrder,
   channelMessagesLink, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions,
 } from './orderDetailOutbound'
@@ -125,6 +125,8 @@ describe('routing decision', () => {
   it('no decision → null (the card says it is empty); two decisions → "the latest of 2"', () => {
     expect(routingView(order(), read)).toBeNull()
     expect(ROUTING_EMPTY).toMatch(/^No decision saved/)
+    // The rule's link follows Outbound's route table (Settings › Warehouse routing).
+    expect(ROUTING_LINK).toBe('/fulfillment/outbound/routing')
     expect(routingView(order({ routingDecisions: [decision, decision] }), read)!.more).toBe('The latest of 2 decisions')
   })
 })
@@ -192,7 +194,10 @@ describe('invoice and financials', () => {
 
 describe('returns, timeline, tags, actions', () => {
   it('returns link to Returns; empty says when one can be opened', () => {
-    expect(returnsView(order({ returns: [{ id: 'r1', rmaNumber: 'RMA-1', status: 'IN_TRANSIT' }] })).rows[0]).toEqual({ key: 'r1', rma: 'RMA-1', status: 'In transit', href: '/fulfillment/returns?id=r1' })
+    // The Returns page reads no `?id=`: its search (`?q=`) by the RMA number, else the order's number.
+    expect(returnsView(order({ returns: [{ id: 'r1', rmaNumber: 'RMA-1', status: 'IN_TRANSIT' }] })).rows[0]).toEqual({ key: 'r1', rma: 'RMA-1', status: 'In transit', href: '/fulfillment/returns?q=RMA-1' })
+    const noRma = returnsView(order({ returns: [{ id: 'r2', rmaNumber: null, status: 'REQUESTED' }] })).rows[0]!
+    expect(noRma.href).toBe(`/fulfillment/returns?q=${encodeURIComponent(order().channelOrderId)}`)
     expect(returnsView(order()).empty).toBe('No return on this order. A return can be opened after delivery.')
   })
 

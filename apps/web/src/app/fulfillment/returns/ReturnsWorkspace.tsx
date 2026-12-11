@@ -9,6 +9,8 @@ import '@/design-system/styles/components.css'
 import { Listbox } from '@/design-system/components/Listbox'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
+import Link from '@/lib/workspaces/Link'
+import { outboundHref } from '../outbound/_lib/outboundRoutes'
 import {
   Undo2, Plus, X, CheckCircle2, Package, Search, Download,
   ChevronRight, ChevronLeft, ChevronsLeft, ChevronsRight,
@@ -1175,12 +1177,13 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
                       })()}
                     </div>
                     <div className="flex flex-col gap-1 shrink-0">
-                      <a
-                        href={`/fulfillment/outbound?drawer=${ret.order.id}`}
+                      {/* The Outbound order popup reads `?order=<orderId>` (the route table's address). */}
+                      <Link
+                        href={outboundHref('shipQueue', { order: ret.order.id })}
                         className="h-7 px-2 text-sm border border-default dark:border-slate-700 bg-white dark:bg-slate-900 rounded hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center gap-1"
                       >
                         <Package size={11} /> Open order
-                      </a>
+                      </Link>
                       {ret.order.shipments[0] && (
                         <a
                           href={`/fulfillment/outbound/pack/${ret.order.shipments[0].id}`}

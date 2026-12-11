@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { CROSS_LINKS, crossLinkHref, O99_LINKS, type CrossLinkId } from './outboundLinks'
+import { parseCarrierParams } from '../carriers/_carriers/carrierWindowModel'
+import { CARRIER_METRICS_HREF, CROSS_LINKS, crossLinkHref, O99_LINKS, returnsSearchHref, type CrossLinkId } from './outboundLinks'
 
 const APP = join(__dirname, '..', '..', '..')
 const OUTBOUND = join(__dirname, '..')
@@ -44,6 +45,9 @@ describe('crossPageLinks: the one map', () => {
     expect(crossLinkHref('order', 'o1')).toBe('/orders/o1')
     expect(crossLinkHref('product', 'p 1')).toBe('/products/p%201')
     expect(crossLinkHref('returns')).toBe('/fulfillment/returns')
+    // One return or order: the Returns page's own search (it reads no `?id=`).
+    expect(returnsSearchHref('RMA 1/2')).toBe('/fulfillment/returns?q=RMA%201%2F2')
+    expect(returnsSearchHref(null)).toBe('/fulfillment/returns')
     expect(crossLinkHref('ordersTrash')).toBe('/orders?showDeleted=true')
   })
 
@@ -70,6 +74,13 @@ describe('crossPageLinks: board O99Links', () => {
     expect(O99_LINKS.find(r => r.to === 'Stock · S05Holds')?.href).toBe(crossLinkHref('stockHolds'))
     expect(O99_LINKS.find(r => r.to === 'Stock · S09AmazonFba')?.href).toBe(crossLinkHref('stockFba'))
     expect(O99_LINKS.find(r => r.to === 'Replenishment · R08FbaSend')?.href).toBe(crossLinkHref('replenishFba'))
+  })
+
+  it('O31c: Analytics › "Settings › Carriers › Metrics" opens one carrier on its Metrics tab, never the carriers list', () => {
+    expect(CARRIER_METRICS_HREF).toBe('/fulfillment/outbound/carriers?carrier=SENDCLOUD&tab=metrics')
+    expect(O99_LINKS.find(r => r.to === 'O31cCarrierMetrics')?.href).toBe(CARRIER_METRICS_HREF)
+    // The carriers page reads the address as that carrier's window on Metrics (a tab it does not have would be Connect).
+    expect(parseCarrierParams(CARRIER_METRICS_HREF.split('?')[1]!)).toEqual({ carrier: 'SENDCLOUD', tab: 'metrics' })
   })
 })
 

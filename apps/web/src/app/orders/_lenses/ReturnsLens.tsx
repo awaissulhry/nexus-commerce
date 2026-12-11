@@ -4,8 +4,9 @@
  * O.8c — extracted from OrdersWorkspace.tsx. Shows the recent
  * Return ledger across channels (Amazon FBM/FBA mirror, eBay
  * cases, Shopify refunds/create webhook mirrors). Each row links
- * out to /fulfillment/returns?id=… where the inspection +
- * disposition workflow lives.
+ * out to /fulfillment/returns searched by its RMA number (`?q=`; the
+ * page reads no `?id=`), where the inspection + disposition workflow
+ * lives.
  *
  * Self-contained: own fetch against /api/fulfillment/returns, no
  * props from parent. The fulfillment surface is the canonical
@@ -21,6 +22,7 @@ import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { getBackendUrl } from '@/lib/backend-url'
+import { returnsSearchHref } from '../../fulfillment/outbound/_lib/outboundLinks'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { channelTone } from '../_lib/tone'
 import s from '../orders.module.css'
@@ -128,7 +130,7 @@ export function ReturnsLens() {
                 </td>
                 <td className="px-3 py-2 text-right">
                   <Link
-                    href={`/fulfillment/returns?id=${r.id}`}
+                    href={returnsSearchHref(r.rmaNumber)}
                     className="text-sm text-blue-600 hover:underline"
                   >
                     {t('orders.table.manage')}
