@@ -25,6 +25,7 @@ import styles from './orderDetail.module.css'
 
 export function ItemsCard({ order, onVat }: { order: DetailOrder; onVat?: (itemId: string, rate: number | null) => void }) {
   const v = itemsView(order)
+  const touch = useNarrow() // R9: the VAT select is 44 px on a phone (DS Select touch)
   return (
     <Card header="Items" description={v.sub} headingLevel={3} padded={false} headerAction={<Tag tone={v.stock.tone}>{v.stock.word}</Tag>}>
       {v.lines.map((l) => (
@@ -39,7 +40,7 @@ export function ItemsCard({ order, onVat }: { order: DetailOrder; onVat?: (itemI
             {l.vatWords && <div className={styles.muted}>{l.vatWords}</div>}
           </div>
           {v.italy && onVat && (
-            <Select size="sm" aria-label={`Italian VAT rate of ${l.sku}`} value={l.vat}
+            <Select size="sm" touch={touch} aria-label={`Italian VAT rate of ${l.sku}`} value={l.vat}
               onChange={(e) => onVat(l.key, e.target.value === '' ? null : Number(e.target.value))}>
               {VAT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </Select>
