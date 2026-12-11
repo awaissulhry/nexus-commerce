@@ -2308,3 +2308,73 @@
     padding-bottom: max(calc(var(--nds-space-24) + var(--nds-space-30)), var(--nds-fab-reserve-block));
   }
 }
+
+/* ── Phone touch (Outbound v2 round 2, lead ruling L3 / R9; `lib/phoneTouch.tsx`) ─────────────────────────────────────
+   `AreaFrame phoneTouch` marks its root (and the DS overlays it opens) with `.nds-phone-touch`. Under the DS sheet
+   breakpoint every DS control inside is a 44 px target, whatever its size tier — the same sizes as each part's own
+   `touch` flag, set once for the area instead of part by part. A word in a sentence (`.nds-btn.inline`) never grows a
+   box. Switches, ticks, crumbs and the "+n more" trigger keep their line and get a 44 px hit area of their own (a box
+   centred on them), so nothing moves. Desktop is unchanged. */
+@media (max-width: 760px) {
+  .nds-phone-touch .nds-btn:not(.inline),
+  .nds-phone-touch.nds-menu button,
+  .nds-phone-touch.nds-menu a[role='menuitem'],
+  .nds-phone-touch .nds-field,
+  .nds-phone-touch .nds-select select,
+  .nds-phone-touch .nds-listbox-btn,
+  .nds-phone-touch .nds-ms-btn,
+  .nds-phone-touch.nds-ms-pop [role='option'],
+  .nds-phone-touch.nds-listbox-pop [role='option'],
+  .nds-phone-touch .nds-tabs .nds-tab,
+  .nds-phone-touch .nds-seg-opt,
+  .nds-phone-touch .nds-fchip,
+  .nds-phone-touch .nds-nstep {
+    height: auto;
+    min-height: 44px;
+  }
+  .nds-phone-touch .nds-btn.icon:not(.inline),
+  .nds-phone-touch .nds-pgbtn,
+  .nds-phone-touch .nds-nstep > button,
+  .nds-phone-touch .nds-tabs-more {
+    min-width: 44px;
+  }
+  .nds-phone-touch .nds-pgbtn {
+    min-height: 44px;
+  }
+  .nds-phone-touch .nds-modal-x {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+  /* A hit area without a new layout: the switch, the tick, a crumb and the "+n more" trigger. */
+  .nds-phone-touch .nds-toggle,
+  .nds-phone-touch .nds-check,
+  .nds-phone-touch .nds-breadcrumbs a,
+  .nds-phone-touch .nds-detailpop-trigger {
+    position: relative;
+  }
+  .nds-phone-touch .nds-toggle::before,
+  .nds-phone-touch .nds-check::before,
+  .nds-phone-touch .nds-breadcrumbs a::before,
+  .nds-phone-touch .nds-detailpop-trigger::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* One focus ring for the area's crumbs, select triggers and links in a dialog (round 2): 2 px of the DS blue. The
+   multiselect trigger had no rule (the browser's 1 px auto ring). */
+.nds-breadcrumbs a:focus-visible,
+.nds-ms-btn:focus-visible,
+.nds-select select:focus-visible,
+.nds-listbox-btn:focus-visible,
+.nds-modal a:not(.nds-btn):focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+  border-radius: var(--nds-radius-xs);
+}

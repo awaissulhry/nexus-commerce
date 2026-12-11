@@ -1,6 +1,7 @@
 'use client'
 
 import { useId, useRef, useState, type ReactNode } from 'react'
+import { phoneTouchClass, usePhoneTouch } from '../lib/phoneTouch'
 import { createPortal } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import { useClickAway } from './useClickAway'
@@ -132,6 +133,7 @@ export function Listbox({ size = 'md', options, value, onChange, placeholder: pl
   const words = mergeLabels(LISTBOX_LABELS, labels)
   const placeholder = placeholderProp === undefined ? words.select : placeholderProp
   const [open, setOpen] = useState(false)
+  const phoneTouch = usePhoneTouch()
   const valueId = useId()
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -156,6 +158,7 @@ export function Listbox({ size = 'md', options, value, onChange, placeholder: pl
           <ListboxPanel
             panelRef={popRef}
             style={popStyle}
+            className={phoneTouchClass(phoneTouch) || undefined}
             options={options}
             value={value}
             onCommit={(v) => { onChange(v); close() }}

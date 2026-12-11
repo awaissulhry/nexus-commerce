@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { phoneTouchClass, usePhoneTouch } from '../lib/phoneTouch'
 import { createPortal } from 'react-dom'
 import { useClickAway } from './useClickAway'
 import { usePopoverPosition } from './usePopoverPosition'
@@ -110,6 +111,7 @@ function MenuItemBody({ item }: { item: MenuItemDef }) {
  */
 export function Menu({ label, items, align = 'left', triggerProps, className, open: controlledOpen, onOpenChange, selectedId, onNavigate, touch }: MenuProps) {
   const [localOpen, setLocalOpen] = useState(false)
+  const phoneTouch = usePhoneTouch()
   const open = controlledOpen ?? localOpen
   const setOpen = (next: boolean) => {
     if (controlledOpen === undefined) setLocalOpen(next)
@@ -151,7 +153,7 @@ export function Menu({ label, items, align = 'left', triggerProps, className, op
       </button>
       {open && (
         createPortal(
-          <div id={menuId} ref={popRef} style={popStyle} className={touch ? 'nds-menu touch' : 'nds-menu'} role="menu" tabIndex={-1} aria-label={triggerProps?.['aria-label']}
+          <div id={menuId} ref={popRef} style={popStyle} className={['nds-menu', touch ? 'touch' : '', phoneTouchClass(phoneTouch)].filter(Boolean).join(' ')} role="menu" tabIndex={-1} aria-label={triggerProps?.['aria-label']}
             onKeyDown={event => {
               const options = [...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])')]
               const index = options.indexOf(document.activeElement as HTMLElement)

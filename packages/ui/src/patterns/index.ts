@@ -52,6 +52,8 @@ export { NAV_BADGE_TONES, type NavBadgeTone } from './navBadgeTone'
 // Stock UI PR 0 (2026-12-09): an area page's frame (band, then the page; `sheet` pins the band and docks the DS sheet
 // under it), moved from Bulk operations.
 export { AreaFrame, type AreaFrameProps, type AreaFrameKind } from './AreaFrame'
+// Outbound v2 round 2 (L3) — an area's phone touch sizes, turned on once by `AreaFrame phoneTouch`; overlays read it.
+export { PhoneTouchProvider, usePhoneTouch, phoneTouchClass, PHONE_TOUCH_CLASS } from '../lib/phoneTouch'
 export { useSheetDock, sheetDockStyle } from './sheetDock'
 // Ads autonomy W1-4 (2026-10-06) — the fresh authenticator code before a raise; promoted from Settings › AI › Claude.
 export { StepUpModal, type StepUpModalProps } from './StepUpModal'

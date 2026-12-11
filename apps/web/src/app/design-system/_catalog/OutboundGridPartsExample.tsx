@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Button } from '@/design-system/primitives/Button'
 import { Thumbnail } from '@/design-system/components/Thumbnail'
 import { BulkResultModal, bulkResultWords, type BulkResultRow } from '@/design-system/patterns'
-import { GridKeyHint, GridPager, GridToolbar, SelectAllMatching } from '@/design-system/grid/toolbars'
+import { GridKeyHint, GridPager, GridSheetFooter, GridToolbar, SelectAllMatching } from '@/design-system/grid/toolbars'
 
 /**
  * Outbound v2 grid parts (2026-12-10): "Select all N matching" in the toolbar count (O02d), the ONE key hint of a grid
@@ -43,7 +43,9 @@ export function OutboundGridPartsExample() {
         <GridPager page={1} pageCount={2} pageSize={50} onPage={() => {}} onPageSize={() => {}} left={<GridKeyHint hints={HINTS} placement="pager" />} />
         <div style={{ display: 'flex', justifyContent: 'flex-end', padding: 'var(--nds-space-6) var(--nds-space-12)', borderTop: '1px solid var(--nds-border)' }}>
           <GridKeyHint hints={HINTS} placement="sheet" />
-        </div>
+          {/* The ONE footer of a docked sheet page (round 2, L2): count · pages + rows per page (past one page) · `?`. */}
+        <GridSheetFooter count="64 orders" hints={HINTS} pager={{ page: 1, pageCount: 2, pageSize: 50, onPage: () => {}, onPageSize: () => {} }} />
+      </div>
       </div>
       <div style={{ display: 'flex', gap: 'var(--nds-space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
         <Button onClick={() => setOpen('failed')}>Show a failed list</Button>

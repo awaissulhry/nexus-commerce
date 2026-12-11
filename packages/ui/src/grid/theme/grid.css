@@ -1415,6 +1415,8 @@
    measured) and above the strip the shell keeps under its scroll container for Ask AI (--nds-grid-sheet-dock-end, R11),
    with the sheet's floor; the toolbar and pager keep their height and the `fill` grid takes the rest. */
 .nds-grid-card-dock { display: flex; flex-direction: column; height: calc(100dvh - var(--nds-grid-sheet-dock, 0px) - var(--nds-grid-sheet-dock-end, 0px)); min-height: var(--nds-grid-sheet-min, 360px); }
+/* Edge to edge (round 2): a docked sheet runs to the viewport's sides, so it has square corners and no side rule. */
+.nds-gridcard.nds-grid-card-dock { border-radius: 0; border-left-width: 0; border-right-width: 0; }
 /* A wrapper the page needs around the grid (an aria-describedby box) passes the room on: `nds-grid-card-fill`. */
 .nds-grid-card-dock > .nds-grid-card-fill { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
 /* On paper the card grows with its rows (a page that prints switches its grid to AG's `domLayout: 'print'`). */
@@ -2315,6 +2317,11 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
 @media (max-width: 760px) {
   .nds-grid-sheet-status-start .nds-grid-sheet-status-wide { display: none; }
 }
+/* `GridSheetFooter` (Outbound v2 round 2, L2): the ONE footer of a docked sheet page — count · pages + rows per page
+   (more than one page only) · `?`. The pages keep to one line beside the count; a narrow card wraps them under it. */
+.nds-grid-sheetfoot { flex-wrap: wrap; row-gap: var(--nds-space-8); }
+.nds-grid-sheetfoot-pages { display: inline-flex; align-items: center; gap: var(--nds-space-8) var(--nds-space-16); flex-wrap: wrap; min-width: 0; }
+.nds-grid-sheetfoot.touch .nds-pgbtn { min-width: 44px; min-height: 44px; }
 /* A phone (≤ 760px, the DS sheet breakpoint; grid audit E9): pinned columns scroll with the rest. AG 36 holds a pinned
    part in place with `position: sticky` inside the row; here it stays in the row's flow, so a 320 px identity column (or
    43 px of checkboxes beside it) never covers the grid and a sideways swipe moves every column. Drawn only: the pins in
