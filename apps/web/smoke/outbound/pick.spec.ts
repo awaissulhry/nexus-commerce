@@ -168,7 +168,7 @@ test.describe('Pick lists @outbound', () => {
       test('the floor walk: scan a wrong SKU, scan the next one, tap Picked; no key hint', async ({ page }) => {
         await open(page)
         await expect(page.getByText('Next bin'), 'To pick is empty: the picking seed did not land').toBeVisible()
-        await expect(page.locator('.nds-grid-pager .info, [aria-label^="Keys:"]')).toHaveCount(0)
+        await expect(page.locator('.nds-grid-pager .info, button.nds-grid-sheet-help, [aria-label^="Keys:"]')).toHaveCount(0)
         const scan = page.getByLabel('Scan a SKU or bin to tick it')
         await scan.fill('MOSS-BOOT-BRN-43')
         await scan.press('Enter')

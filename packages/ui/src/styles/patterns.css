@@ -2313,8 +2313,8 @@
    `AreaFrame phoneTouch` marks its root (and the DS overlays it opens) with `.nds-phone-touch`. Under the DS sheet
    breakpoint every DS control inside is a 44 px target, whatever its size tier — the same sizes as each part's own
    `touch` flag, set once for the area instead of part by part. A word in a sentence (`.nds-btn.inline`) never grows a
-   box. Switches, ticks, crumbs and the "+n more" trigger keep their line and get a 44 px hit area of their own (a box
-   centred on them), so nothing moves. Desktop is unchanged. */
+   box. A tick's label is 44 px tall; switches, crumbs and the "+n more" trigger keep their line and get a 44 px hit area
+   of their own (a box centred on them), so nothing moves. Desktop is unchanged. */
 @media (max-width: 760px) {
   .nds-phone-touch .nds-btn:not(.inline),
   .nds-phone-touch.nds-menu button,
@@ -2346,15 +2346,17 @@
     min-width: 44px;
     height: 44px;
   }
-  /* A hit area without a new layout: the switch, the tick, a crumb and the "+n more" trigger. */
+  /* A tick's label is the 44 px target (its box stays 15 px; a pseudo box over it would take the tap from the input). */
+  .nds-phone-touch .nds-check {
+    min-height: 44px;
+  }
+  /* A hit area without a new layout: the switch, a crumb and the "+n more" trigger. */
   .nds-phone-touch .nds-toggle,
-  .nds-phone-touch .nds-check,
   .nds-phone-touch .nds-breadcrumbs a,
   .nds-phone-touch .nds-detailpop-trigger {
     position: relative;
   }
   .nds-phone-touch .nds-toggle::before,
-  .nds-phone-touch .nds-check::before,
   .nds-phone-touch .nds-breadcrumbs a::before,
   .nds-phone-touch .nds-detailpop-trigger::before {
     content: '';

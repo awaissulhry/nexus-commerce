@@ -10,7 +10,8 @@
   `PHONE_TOUCH_CLASS`; exported from `patterns`), L3 / R9: an area turns the phone touch sizes on ONCE. At ≤ 760 px every
   DS control in the frame is a 44 px target whatever its tier — buttons (not `inline`), fields, selects, Listbox and
   MultiSelect triggers and their options, tabs and the strip's arrows, segments, filter chips, steppers, page buttons,
-  menu items, Close; switches, ticks, crumbs and the "+n more" trigger get a 44 px hit area without moving their line.
+  menu items, Close, a tick's label; switches, crumbs and the "+n more" trigger get a 44 px hit area without moving
+  their line.
   Modal, Drawer, Menu, Listbox and MultiSelect put the class on their portal root inside such an area. Desktop and every
   other area are unchanged.
 - **`GridCardList`**: `touch` left out inside an `AreaFrame phoneTouch` on a phone-width screen is on. "Show n more" is a

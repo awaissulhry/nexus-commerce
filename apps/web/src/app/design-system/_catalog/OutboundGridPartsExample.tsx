@@ -33,6 +33,7 @@ export function OutboundGridPartsExample() {
   const [open, setOpen] = useState<null | 'failed' | 'all'>(null)
   const state = { ticked, onPage: 50, total: 64, all, noun: NOUN }
   return (
+    <>
     <div id="outbound-grid-parts-example" style={{ display: 'grid', gap: 'var(--nds-space-12)', maxWidth: 960, marginBottom: 'var(--nds-space-18)' }}>
       <div style={{ border: '1px solid var(--nds-border)', borderRadius: 'var(--nds-radius-lg)', overflow: 'hidden' }}>
         <GridToolbar count={<SelectAllMatching {...state} onSelectAll={() => setAll(true)} />}>
@@ -43,9 +44,7 @@ export function OutboundGridPartsExample() {
         <GridPager page={1} pageCount={2} pageSize={50} onPage={() => {}} onPageSize={() => {}} left={<GridKeyHint hints={HINTS} placement="pager" />} />
         <div style={{ display: 'flex', justifyContent: 'flex-end', padding: 'var(--nds-space-6) var(--nds-space-12)', borderTop: '1px solid var(--nds-border)' }}>
           <GridKeyHint hints={HINTS} placement="sheet" />
-          {/* The ONE footer of a docked sheet page (round 2, L2): count · pages + rows per page (past one page) · `?`. */}
-        <GridSheetFooter count="64 orders" hints={HINTS} pager={{ page: 1, pageCount: 2, pageSize: 50, onPage: () => {}, onPageSize: () => {} }} />
-      </div>
+        </div>
       </div>
       <div style={{ display: 'flex', gap: 'var(--nds-space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
         <Button onClick={() => setOpen('failed')}>Show a failed list</Button>
@@ -67,5 +66,10 @@ export function OutboundGridPartsExample() {
         extra={<Button variant="primary" onClick={() => setOpen(null)}>Open 1 label</Button>}
       />
     </div>
+    {/* The ONE footer of a docked sheet page (round 2, L2): count · pages + rows per page (past one page) · `?`. */}
+    <div id="outbound-sheet-footer-example" style={{ maxWidth: 960, marginBottom: 'var(--nds-space-18)', border: '1px solid var(--nds-border)', borderRadius: 'var(--nds-radius-lg)', overflow: 'hidden' }}>
+      <GridSheetFooter count="64 orders" hints={HINTS} pager={{ page: 1, pageCount: 2, pageSize: 50, onPage: () => {}, onPageSize: () => {} }} />
+    </div>
+    </>
   )
 }
