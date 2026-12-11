@@ -9,7 +9,7 @@ import { Banner, Card, MetricStrip, SummaryTable, Timeline } from '@/design-syst
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
-import { AFTER_SEND, REVIEW_COPY, REVIEW_HELD, reviewTiles, type AtAmazonRow, type BoxLine } from './draftReviewModel'
+import { AFTER_SEND, REVIEW_COPY, REVIEW_HELD, reviewTiles, type AtAmazonRow, type DraftCost, type BoxLine } from './draftReviewModel'
 import type { FbaSendSummary } from '@nexus/shared/fba-send'
 import s from '../automationPages.module.css'
 
@@ -18,8 +18,8 @@ export function TodayDraftBanner() {
 }
 
 /** Units · Boxes · Weight, from what is typed now (the shared `sendSummary`). */
-export function ReviewTiles({ summary }: { summary: FbaSendSummary | null }) {
-  return <MetricStrip metrics={reviewTiles(summary)} minTileWidth={120} />
+export function ReviewTiles({ summary, cost }: { summary: FbaSendSummary | null; cost: DraftCost | null }) {
+  return <MetricStrip metrics={reviewTiles(summary, cost)} minTileWidth={120} />
 }
 
 /** "Compare packing": re-planning by a rule's packing comes with FBA rules. */

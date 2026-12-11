@@ -86,11 +86,20 @@ const summary = {
 } as unknown as FbaSendSummary
 
 describe('tiles, lines and boxes', () => {
+  it('Cost price (the board\'s Value): Σ units × cost price, no currency; null → "—", never 0; missing lines said', () => {
+    const tile = (cost: Parameters<typeof reviewTiles>[1]) => reviewTiles(summary, cost)[3]
+    expect(tile({ totalCostPrice: 1234.5, costMissingLines: 0 })).toMatchObject({ label: 'Cost price', value: '1,234.50', hint: 'units × cost price' })
+    expect(tile({ totalCostPrice: 80, costMissingLines: 1 })).toMatchObject({ value: '80.00', hint: '1 line without a cost' })
+    expect(tile({ totalCostPrice: null, costMissingLines: 3 })).toMatchObject({ value: '—', hint: '3 lines without a cost' })
+    expect(tile({})).toMatchObject({ value: '—', hint: undefined })
+    expect(tile({ totalCostPrice: 1234.5 }).value).not.toMatch(/[€$£]/)
+  })
+
   it('Units · Boxes · Weight from the shared summary; "—" while it is read', () => {
     expect(reviewTiles(summary).map((m) => [m.label, m.value, m.hint])).toEqual([
-      ['Units', '19', '2 SKUs'], ['Boxes', '3', 'sealed cases + mixed'], ['Weight', '31.4 kg', 'boxes ≤ 23 kg'],
+      ['Units', '19', '2 SKUs'], ['Boxes', '3', 'sealed cases + mixed'], ['Weight', '31.4 kg', 'boxes ≤ 23 kg'], ['Cost price', '—', undefined],
     ])
-    expect(reviewTiles(null).map((m) => m.value)).toEqual(['—', '—', '—'])
+    expect(reviewTiles(null).map((m) => m.value)).toEqual(['—', '—', '—', '—'])
     expect(linesTitle(summary)).toBe('Lines · 2 SKUs · 19 units')
     expect(linesTitle(null)).toBe('Lines')
   })

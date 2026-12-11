@@ -514,7 +514,8 @@ test.describe('Review draft, mocked draft routes @outbound', () => {
   interface Mock { sendStatus: number; sent: { key: string | null; body: unknown }[]; patched: unknown[]; deleted: string[]; other: string[]; gone: Set<string> }
   async function mockDrafts(page: Page, sendStatus: number): Promise<Mock> {
     const m: Mock = { sendStatus, sent: [], patched: [], deleted: [], other: [], gone: new Set() }
-    const plans = [planView('mock-a', 'Mock draft A'), planView('mock-b', 'Mock draft B')]
+    // Draft A carries the saved cost (the board's Value = cost price, Owner 12-11): 123.40 with one line without a cost.
+    const plans = [{ ...planView('mock-a', 'Mock draft A'), totalCostPrice: 123.4, costMissingLines: 1 }, planView('mock-b', 'Mock draft B')]
     await page.route(/\/api\/fba\/inbound\/(plans|send-draft|drafts)(\/|\?|$)/, async (route) => {
       const req = route.request()
       const url = new URL(req.url())
@@ -562,6 +563,22 @@ test.describe('Review draft, mocked draft routes @outbound', () => {
     await ask.getByRole('button', { name: /^Send to Amazon/ }).click()
     await expect(ask).toHaveCount(0)
   }
+
+  test('the Cost price tile (the board\'s Value): the saved Σ units × cost price, no currency, the lines without a cost', async ({ page }) => {
+    await mockDrafts(page, 200)
+    await open(page)
+    const tile = page.locator('.nds-metric').filter({ hasText: 'Cost price' })
+    await expect(tile).toContainText('123.40')
+    await expect(tile).toContainText('1 line without a cost')
+    await expect(tile).not.toContainText(/[€$£]/)
+    // Draft B sends no total: "—", never 0, and no hint.
+    await page.goto(SUB('/drafts/mock-b'))
+    await expect(page.locator('.nds-metric').filter({ hasText: 'Cost price' })).toContainText('—')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(SUB('/drafts/mock-a'))
+    await expect(page.locator('.nds-metric').filter({ hasText: 'Cost price' })).toContainText('123.40')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
 
   test('type a quantity, then Save: the save as typed carries the new count', async ({ page }) => {
     const m = await mockDrafts(page, 200)
