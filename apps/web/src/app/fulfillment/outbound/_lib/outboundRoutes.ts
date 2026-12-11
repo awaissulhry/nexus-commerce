@@ -135,7 +135,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'removals', label: 'Removals', path: `${R}/removals`, group: 'amazon', icon: Undo2, frame: 'sheet',
-    permission: 'inbound.manage', live: false, badge: 'later',
+    permission: 'inbound.manage', live: true, badge: 'later',
     palette: { label: 'Go to Removals (FBA)', keywords: 'removal dispose return from amazon fba rimozione' },
   },
   {

@@ -28,7 +28,7 @@ describe('outbound navigation — the panel', () => {
       ['work', 'Outbound', true], ['amazon', 'Amazon ships', false], ['insights', 'Insights', true], ['settings', 'Settings', false],
     ])
     expect(groups.map(g => g.items.map(i => i.label))).toEqual([
-      ['Ship queue', 'Pick lists', 'Shipments', 'Tracking to channels'], ['FBA shipments'], ['Analytics'], ['Shipping rules', 'Carriers'],
+      ['Ship queue', 'Pick lists', 'Shipments', 'Tracking to channels'], ['FBA shipments', 'Removals'], ['Analytics'], ['Shipping rules', 'Carriers'],
     ])
     expect(groups.flatMap(g => g.items).every(i => i.icon != null)).toBe(true)
   })
@@ -36,7 +36,7 @@ describe('outbound navigation — the panel', () => {
   it('keeps the business in native links', () => {
     const r = rows(`${W}${O}/analytics`)
     expect(r.map(i => i.href)).toEqual([
-      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`,
+      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/removals`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`,
     ])
   })
 
@@ -95,6 +95,7 @@ describe('outbound navigation — the panel', () => {
       Shipments: 'outbound.manage',
       'Tracking to channels': 'outbound.manage',
       'FBA shipments': 'inbound.manage',
+      Removals: 'inbound.manage',
       Analytics: 'outbound.manage',
       'Shipping rules': 'inventory.view',
       Carriers: 'carriers.manage',
