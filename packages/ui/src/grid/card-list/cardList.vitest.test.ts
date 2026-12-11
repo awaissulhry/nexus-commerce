@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement as h, type ReactNode } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -115,5 +116,13 @@ describe('GridCardList', () => {
     expect(sorted).toContain('aria-label="Ordina per"')
     expect(sorted).toContain('Ordine della lista')
     expect(sorted).toMatch(/<option value="total:desc" selected="">Total ↓<\/option>/)
+  })
+})
+
+describe('the card link focus ring', () => {
+  it('is a real outline: the shadow-valued --nds-focus-ring never sits in an outline (the browser drops it)', () => {
+    const css = readFileSync(new URL('./card-list.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.nds-cardlist-link:focus-visible \{[^}]*outline: 2px solid var\(--nds-primary\)/)
+    expect(css).not.toMatch(/outline:[^;]*--nds-focus-ring/)
   })
 })

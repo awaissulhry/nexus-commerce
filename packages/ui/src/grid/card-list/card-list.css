@@ -107,7 +107,8 @@
   text-underline-offset: 2px;
 }
 .nds-cardlist-link:focus-visible {
-  outline: var(--nds-focus-ring);
+  /* A visible ring: --nds-focus-ring is a box-shadow value, so as an outline the browser dropped it (no ring at all). */
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
   border-radius: var(--nds-radius-xs);
 }
