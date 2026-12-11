@@ -158,7 +158,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
       },
     },
   ]
-  useGridShortcuts(hostRef, shortcuts, { enabled: keysOn })
+  useGridShortcuts(hostRef, shortcuts, { enabled: keysOn, fromPage: true })
 
   const empty = emptyWords(answer?.decisions.length ?? 0)
   return (

@@ -212,7 +212,7 @@ export default function RulesScreen() {
     { key: 'Enter', label: 'Edit', run: () => { const f = focused(); if (f) edit(f.row.rule.id) }, disabled: writeHeld ?? false },
     { key: 'Space', label: 'Switch on or off', run: () => { const f = focused(); if (f && !held) toggle(f.row) }, disabled: held ?? false },
   ]
-  useGridShortcuts(hostRef, shortcuts, { enabled: !narrow })
+  useGridShortcuts(hostRef, shortcuts, { enabled: !narrow, fromPage: true })
   // Alt+↑ / Alt+↓ move the focused rule (the shortcut hook leaves modifier keys alone). Caught on the way down, before
   // the grid's own ArrowUp / ArrowDown moves the focus to the next row.
   useEffect(() => {

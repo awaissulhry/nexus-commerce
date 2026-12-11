@@ -375,7 +375,7 @@ function PickList() {
     ...PICK_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks, disabled: !onToPick },
   ]
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow })
+  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow, fromPage: true })
   const keyHints = useMemo(() => [...keyHintWords(hints, PICK_TABS.map((t) => t.key)), ...(onToPick ? PICK_GESTURE_HINTS : [])], [hints, onToPick])
 
   // ── Words ──

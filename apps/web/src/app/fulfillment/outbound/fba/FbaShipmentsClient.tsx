@@ -327,7 +327,7 @@ export default function FbaShipmentsClient() {
       },
     },
   ]
-  useGridShortcuts(hostRef, shortcuts, { enabled: !state.plan && !newOpen })
+  useGridShortcuts(hostRef, shortcuts, { enabled: !state.plan && !newOpen, fromPage: true })
   // 1–3 pick a tab, and j / k take the grid's rows, from anywhere on the page as soon as it has loaded (not only once
   // the grid has the focus — the hint promises them on a fresh load): never while a window is open, while typing, or
   // with a modifier. Inside the page's host `useGridShortcuts` already answers j / k / Enter, so they are left to it there.

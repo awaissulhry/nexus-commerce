@@ -405,7 +405,7 @@ export default function RoutingClient() {
     { key: 'Space', label: 'Switch on or off', disabled: held ?? false, run: () => { const r = focusedRow(); if (r && !r.held) void flip(r) } },
   ]
   const modalOpen = !!draft || !!doomed || testOpen || orderOpen
-  useGridShortcuts(hostRef, shortcuts, { enabled: tab === 'rules' && !modalOpen })
+  useGridShortcuts(hostRef, shortcuts, { enabled: tab === 'rules' && !modalOpen, fromPage: true })
   // 1–2 pick a tab from anywhere on the page: never while a window is open, while typing, or with a modifier.
   useEffect(() => {
     if (modalOpen) return

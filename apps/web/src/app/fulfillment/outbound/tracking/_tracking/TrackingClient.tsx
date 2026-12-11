@@ -498,7 +498,7 @@ export default function TrackingClient() {
     ...TRACKING_TABS.map((t) => ({ key: t.key, label: t.label, run: () => tabByKey(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', disabled: !tickable, run: clearTicks },
   ]
-  useGridShortcuts(hostRef, shortcuts, { enabled: !ask && !state.upload })
+  useGridShortcuts(hostRef, shortcuts, { enabled: !ask && !state.upload, fromPage: true })
 
   // ── Tabs, tiles, filters ──
   const counts = uploads?.counts ?? null

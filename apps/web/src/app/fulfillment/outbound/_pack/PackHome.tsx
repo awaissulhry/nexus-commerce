@@ -297,7 +297,7 @@ export default function PackHome() {
     { key: 'j', label: KEYS_WORDS.next, run: () => moveFocus(1), repeat: true },
     { key: 'k', label: KEYS_WORDS.previous, run: () => moveFocus(-1), repeat: true },
   ]
-  const hints = keyHintWords(useGridShortcuts(hostRef, shortcuts, { enabled: !narrow }))
+  const hints = keyHintWords(useGridShortcuts(hostRef, shortcuts, { enabled: !narrow, fromPage: true }))
 
   // ── Words and parts ──
   const answer = picked.data

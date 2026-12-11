@@ -750,7 +750,7 @@ function ShipQueue() {
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
   ]
   // The keys walk the grid: none on a phone (no grid, no key hint).
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !orderOpen && !narrow })
+  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !orderOpen && !narrow, fromPage: true })
   const keyHints = useMemo(() => queueKeyHints(hints), [hints])
 
   // ── Tabs, tiles, filters ──

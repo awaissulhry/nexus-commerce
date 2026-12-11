@@ -108,7 +108,7 @@ export default function RemovalsScreen() {
   // ── Keys (ONE info glyph left of the pager lists them) ──
   const hostRef = useRef<HTMLDivElement>(null)
   const shortcuts: GridShortcut[] = REMOVALS_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setView(t.id) }))
-  useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && !stepsOpen })
+  useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && !stepsOpen, fromPage: true })
 
   const tabs = useMemo(() => REMOVALS_TABS.map((t) => ({ id: t.id, label: t.label })), [])
 

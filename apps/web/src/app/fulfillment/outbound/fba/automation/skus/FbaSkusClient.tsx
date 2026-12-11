@@ -277,7 +277,7 @@ export default function FbaSkusClient() {
     { key: 'Enter', label: 'Explain', run: () => { const sku = focused()?.data?.sku; if (sku) explain(sku) } },
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
-  useGridShortcuts(hostRef, shortcuts, { enabled: !phone && !state.calc })
+  useGridShortcuts(hostRef, shortcuts, { enabled: !phone && !state.calc, fromPage: true })
 
   const columnDefs = useMemo(() => columns(answer?.market ?? null), [answer?.market])
   const context = useMemo(() => ({ explain }), [explain])

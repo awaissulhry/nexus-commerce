@@ -426,7 +426,7 @@ export default function OrdersWorkspace() {
     ...ORDER_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
-  useGridShortcuts(hostRef, shortcuts, { enabled: !phone })
+  useGridShortcuts(hostRef, shortcuts, { enabled: !phone, fromPage: true })
 
   // ── The frame ──
   const root = useRef<HTMLDivElement>(null)

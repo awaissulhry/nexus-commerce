@@ -302,7 +302,7 @@ export default function McfClient() {
     ...MCF_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
-  useGridShortcuts(hostRef, shortcuts, { enabled: !ask })
+  useGridShortcuts(hostRef, shortcuts, { enabled: !ask, fromPage: true })
 
   // ── Toolbar, cards, states ──
   const cancellable = ticked.filter((r) => r.canCancel)

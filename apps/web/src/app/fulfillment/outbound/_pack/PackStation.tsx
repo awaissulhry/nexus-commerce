@@ -398,7 +398,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     { key: 'm', label: KEYS.pack, run: () => void packOnly(), disabled: packHeld ?? false },
     { key: 'h', label: KEYS.problem, run: openHold, disabled: holdHeld ?? false },
   ]
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !!shipment })
+  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !!shipment, fromPage: true })
   const keyHints = useMemo(() => [SCANNER_HINT, ...keyHintWords(hints).map((h) => ({ ...h, disabled: false }))], [hints])
 
   const actions = (

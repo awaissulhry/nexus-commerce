@@ -287,7 +287,7 @@ export default function FbaAutoClient() {
       },
     }] : []),
   ]
-  useGridShortcuts(hostRef, shortcuts, { enabled: !phone })
+  useGridShortcuts(hostRef, shortcuts, { enabled: !phone, fromPage: true })
   useEffect(() => {
     if (phone) return
     const onKey = (event: KeyboardEvent) => {
