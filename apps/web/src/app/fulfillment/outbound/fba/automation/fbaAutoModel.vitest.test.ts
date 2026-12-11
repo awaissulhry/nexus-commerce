@@ -53,7 +53,7 @@ describe('the address', () => {
     expect(AUTO_TABS.map((t) => t.label)).toEqual(['Rules', 'Drafts waiting', 'SKUs to send'])
     expect(['1', '2', '3', '4', 'j'].map(tabForKey)).toEqual(['rules', 'drafts', 'skus', null, null])
     expect(keyHints('drafts').map((k) => k.keyLabel)).toEqual(['j', 'k', 'Enter', '1–3'])
-    expect(keyHints('skus').map((k) => k.keyLabel)).toEqual(['j', 'k', '1–3'])
+    expect(keyHints('skus').map((k) => k.keyLabel)).toEqual(['j', 'k', 'Enter', '1–3'])
   })
 })
 
