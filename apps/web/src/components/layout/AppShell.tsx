@@ -75,13 +75,11 @@ const NO_CHROME_PREFIXES = [
 
 export default function AppShell({
   sidebar,
-  topBar,
   banners,
   overlays,
   children,
 }: {
   sidebar: ReactNode
-  topBar: ReactNode
   banners: ReactNode
   overlays: ReactNode
   children: ReactNode
@@ -151,7 +149,6 @@ export default function AppShell({
         >
           {sidebar}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-            <div data-print-hide>{topBar}</div>
             <main id="main-content" className="flex-1 overflow-auto" tabIndex={-1}>
               <div data-print-hide>{banners}</div>
               {/* Settings, Reviews, Bulk operations, Outbound and the orders list own their edge-to-edge subheader and padding. */}

@@ -77,7 +77,6 @@ import { AppNavRail } from "@/app/_shared/AppNavRail";
 import AppShell from "@/components/layout/AppShell";
 import CommandPalette from "@/components/CommandPalette";
 import CommandMatrixPanel from "@/components/CommandMatrixPanel";
-import MobileTopBar from "@/components/MobileTopBar";
 import { GlobalDlqBanner } from "@/components/dashboard/GlobalDlqBanner";
 import { GlobalAccountHealthBanner } from "@/components/dashboard/GlobalAccountHealthBanner";
 import { CompetitiveAlertWatcher } from "@/components/dashboard/CompetitiveAlertWatcher";
@@ -139,7 +138,6 @@ export default async function RootLayout({
                 Slots are server components rendered identically to before. */}
             <AppShell
               sidebar={<AppNavRail />}
-              topBar={<MobileTopBar />}
               banners={
                 <>
                   {/* RT.16 — account-health banner FIRST (top of stack). */}
