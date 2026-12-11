@@ -9,8 +9,8 @@
  *
  * Action: Label to buy — "Buy label · €price" (the rate read for the row; held with the reason while it is not known)
  * or "Enter tracking" for a manual carrier ("Tracking saved" after). Label printed, In transit, Delivered — the
- * LaterTabActions (Mark shipped, Reprint; Mark delivered (Coming later); Open). Exceptions and Trash come with
- * their PR: there the column is not shown.
+ * LaterTabActions (Mark shipped, Reprint; Mark delivered (Coming later); Open). Exceptions and Trash — the
+ * ExcTrashActions (the problem's button and the ⋯ menu; Restore).
  */
 import { memo, type RefObject } from 'react'
 import { Tag as TagIcon } from 'lucide-react'
@@ -20,6 +20,7 @@ import Link from '@/lib/workspaces/Link'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
+import { ExcTrashActions } from './ExcTrashActions'
 import { LaterTabActions } from './LaterTabActions'
 import { READING_RATE, shipRowView, tabColumns, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
 import s from './shipments.module.css'
@@ -45,6 +46,13 @@ export interface ShipGridContext {
   reprint: (row: ShipRow) => void
   voidOne: (row: ShipRow) => void
   openOrder: (orderId: string) => void
+  /** Exceptions and Trash: the row's steps (useExcTrashSteps). */
+  retry: (row: ShipRow) => void
+  release: (row: ShipRow) => void
+  contact: (row: ShipRow) => void
+  /** Exceptions: the carrier's tracking page (Track). */
+  openTracking: (row: ShipRow) => void
+  restore: (row: ShipRow) => void
 }
 
 type Cell = ICellRendererParams<ShipRow, unknown, { ref: RefObject<ShipGridContext> }>
@@ -120,6 +128,7 @@ const UploadCell = memo(function UploadCell({ data, context }: Cell) {
 function ActionCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
+  if (ctx.tab === 'exceptions' || ctx.tab === 'trash') return <ExcTrashActions row={data} ctx={ctx} />
   if (ctx.tab !== 'label_to_buy') return <LaterTabActions row={data} ctx={ctx} />
   if (data.carrierCode === 'MANUAL') {
     if (ctx.tracked.has(data.id)) return <span className={s.actions}><Tag tone="success">Tracking saved</Tag></span>
@@ -145,9 +154,6 @@ function ActionCell({ data, context }: Cell) {
   )
 }
 
-/** The tabs whose rows have actions (Exceptions and Trash: the next PR). */
-const ACTION_TABS: readonly ShipTab[] = ['label_to_buy', 'label_printed', 'in_transit', 'delivered']
-
 /** No column menus and no client sort: the server orders the rows (Sort filter). */
 export const SHIP_DEFAULT_COLDEF: ColDef<ShipRow> = { suppressHeaderMenuButton: true, sortable: false }
 
@@ -164,12 +170,12 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
     { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 130, width: tight ? 130 : 150 },
     { colId: 'money', headerName: c.moneyHead, valueGetter: (p) => p.data?.costCents ?? null, cellRenderer: MoneyCell, minWidth: 100, width: tight ? 100 : 120, type: 'rightAligned', hide: !c.showMoney },
     { colId: 'upload', headerName: 'To channel', valueGetter: (p) => p.data?.trackingUpload?.status ?? '', cellRenderer: UploadCell, minWidth: 100, width: tight ? 100 : 120, hide: !c.showTrack },
-    { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 120, width: ACTION_WIDTH[tab] ?? 190, pinned: 'right', resizable: false, hide: !ACTION_TABS.includes(tab) },
+    { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 120, width: ACTION_WIDTH[tab], pinned: 'right', resizable: false },
   ]
 }
 
-/** The Action column's width per tab: its buttons whole (Label printed: Mark shipped, Reprint). */
-const ACTION_WIDTH: Partial<Record<ShipTab, number>> = { label_to_buy: 190, label_printed: 200, in_transit: 170, delivered: 120 }
+/** The Action column's width per tab: its buttons whole (Label printed: Mark shipped, Reprint; Exceptions: Retry tracking, ⋯). */
+const ACTION_WIDTH: Record<ShipTab, number> = { label_to_buy: 190, label_printed: 200, in_transit: 170, delivered: 120, exceptions: 190, trash: 130 }
 
 /** The cells, for the markup test. */
 export const SHIP_CELLS = { OrderCell, ItemsCell, StatusCell, CarrierCell, DateCell, MoneyCell, UploadCell, ActionCell }

@@ -1,0 +1,183 @@
+/**
+ * Outbound › Shipments — Exceptions and Trash (exceptionsModel): which rows each verb takes and its count, the held
+ * reasons, every answer kind of Retry tracking, Release, Restore and Delete (done · refused · unsure), the O22 conflict
+ * words, and the Contact buyer draft's words.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  BULK_MAX, CONTACT_WORDS, DELETE_WORDS, EXC_WORDS, TRASH_HELD, canRelease, canRetry, canVoid, contactDraft, contactRoute, contactTitle,
+  deleteHeld, excBulk, excKind, excMain, hasLabel, isReturned, releaseAnswer, retryAnswer, trackWords, trashAnswer, trashBulkHeld,
+} from './exceptionsModel'
+import { PRINTED_HELD, VOID_UNSURE } from './printedModel'
+import type { ShipRow } from './shipmentsModel'
+
+const row = (over: Partial<ShipRow> = {}): ShipRow => ({
+  id: 's1', orderId: 'o1', status: 'SHIPPED', carrierCode: 'SENDCLOUD', serviceName: 'GLS Business Parcel 0-2 kg', trackingNumber: 'GLS1',
+  createdAt: '2026-12-09T09:00:00.000Z', items: [{ sku: 'GALE-JKT-BLK-M', quantity: 1, title: 'GALE Touring Jacket' }],
+  order: { id: 'o1', channel: 'EBAY', marketplace: 'IT', channelOrderId: '13-11901-88730', customerName: 'Carla Esposito' },
+  ...over,
+})
+const failed = (id = 's1', status = 'FAILED') => row({ id, exceptionReason: 'UPLOAD_FAILED', trackingUpload: { id: `u-${id}`, status } })
+const printed = (id = 's2') => row({ id, status: 'LABEL_PRINTED', exceptionReason: 'NO_PICKUP_48H', labelUrl: 'https://label.test/1.pdf' })
+
+describe('Exceptions rows (O20)', () => {
+  it('the kind of a row: no pickup, upload failed, returned (status or reason), otherwise Track', () => {
+    expect(excKind(printed())).toBe('nopickup')
+    expect(excKind(failed())).toBe('upload')
+    expect(excKind(row({ status: 'RETURNED', exceptionReason: 'RETURNED' }))).toBe('returned')
+    expect(excKind(row({ exceptionReason: 'RETURNED_TO_SENDER' }))).toBe('returned')
+    for (const reason of ['NO_SCAN_72H', 'DELIVERY_ATTEMPTED', 'EXCEPTION'] as const) expect(excKind(row({ exceptionReason: reason }))).toBe('track')
+  })
+
+  it('the problem’s button: words and held reason (a returned parcel has none: Open order instead)', () => {
+    expect(excMain(printed())).toEqual({ label: 'Mark shipped', held: null })
+    expect(excMain(failed())).toEqual({ label: 'Retry tracking', held: null })
+    expect(excMain(row({ exceptionReason: 'UPLOAD_FAILED', trackingPushError: 'refused' }))).toEqual({ label: 'Retry tracking', held: EXC_WORDS.noRetry })
+    expect(excMain(row({ exceptionReason: 'NO_SCAN_72H', trackingUrl: 'https://t.test/1' }))).toEqual({ label: 'Track', held: null })
+    expect(excMain(row({ exceptionReason: 'NO_SCAN_72H' }))).toEqual({ label: 'Track', held: 'No tracking page is stored for this parcel' })
+    expect(excMain(row({ status: 'RETURNED', exceptionReason: 'RETURNED' }))).toBeNull()
+  })
+
+  it('which rows a menu item takes: Void a printed label; Retry a FAILED or stopped upload; Release a held parcel; the return a returned one', () => {
+    expect(canVoid(printed())).toBe(true)
+    expect(canVoid(row())).toBe(false)
+    expect(canRetry(failed('a', 'FAILED'))).toBe(true)
+    expect(canRetry(failed('a', 'DEAD_LETTER'))).toBe(true)
+    expect(canRetry(failed('a', 'PENDING'))).toBe(false)
+    expect(canRetry(failed('a', 'SUCCESS'))).toBe(false)
+    expect(canRetry(row({ exceptionReason: 'UPLOAD_FAILED', trackingPushError: 'x' }))).toBe(false)
+    expect(canRelease(row({ status: 'ON_HOLD' }))).toBe(true)
+    expect(canRelease(printed())).toBe(false)
+    expect(isReturned(row({ status: 'RETURNED' }))).toBe(true)
+    expect(EXC_WORDS.releaseDesc).toBe('Only for held parcels (Ship queue, On hold tab)')
+  })
+
+  it('Track: the board’s notice, or the blocked tab said', () => {
+    expect(trackWords(row(), true)).toEqual({ tone: 'success', title: 'Opened the tracking page', desc: 'Sendcloud GLS Business Parcel 0-2 kg · GLS1' })
+    expect(trackWords(row(), false).tone).toBe('warning')
+  })
+})
+
+describe('Exceptions ticked: Retry tracking (n) · Void labels (n)', () => {
+  it('n counts only the ticked rows each verb takes', () => {
+    const b = excBulk([failed('a'), failed('b'), printed('c'), row({ id: 'd' })], {}, false, null)
+    expect(b.retry.map((r) => r.id)).toEqual(['a', 'b'])
+    expect(b.void.map((r) => r.id)).toEqual(['c'])
+    expect(b.retryHeld).toBeNull()
+    expect(b.voidHeld).toBeNull()
+  })
+
+  it('held with a reason: none of the ticked takes it, no permission, a step running, a row not settled, an unconfirmed void, over the cap', () => {
+    const none = excBulk([row()], {}, false, null)
+    expect(none.retryHeld).toBe(EXC_WORDS.retryNone)
+    expect(none.voidHeld).toBe(EXC_WORDS.voidNone)
+    expect(excBulk([failed()], {}, false, 'No permission').retryHeld).toBe('No permission')
+    expect(excBulk([printed()], {}, true, null).voidHeld).toBe(PRINTED_HELD.running)
+    expect(excBulk([failed('a')], { a: 'Working…' }, false, null).retryHeld).toBe(PRINTED_HELD.blocked)
+    expect(excBulk([printed('c')], { c: VOID_UNSURE }, false, null).voidHeld).toBe(VOID_UNSURE)
+    // A blocked row that the verb does not take never holds it.
+    expect(excBulk([failed('a'), printed('c')], { c: 'Working…' }, false, null).retryHeld).toBeNull()
+    expect(excBulk(Array.from({ length: 51 }, (_, i) => printed(`p${i}`)), {}, false, null).voidHeld).toBe(PRINTED_HELD.voidMax)
+    expect(excBulk(Array.from({ length: 201 }, (_, i) => failed(`f${i}`)), {}, false, null).retryHeld).toBe(PRINTED_HELD.shipMax)
+  })
+})
+
+describe('Retry tracking: every answer kind', () => {
+  const one = [failed()]
+  it('done: the board’s notice for a row and for the ticked rows; skipped rows named', () => {
+    expect(retryAnswer(one, { status: 200, body: { requeued: 1, skipped: [] }, conflict: null })).toEqual({
+      kind: 'done', banner: { tone: 'success', title: 'Retry queued for 13-11901-88730', desc: 'The paced upload job sends it in the next minutes.' },
+    })
+    const two = retryAnswer([failed('a'), failed('b'), failed('c')], { status: 200, body: { requeued: 2, skipped: [{ id: 'u-c', reason: 'ALREADY_SENT' }] }, conflict: null })
+    expect(two).toEqual({ kind: 'done', banner: { tone: 'success', title: 'Retry queued', desc: '2 tracking uploads go out with the paced job. Skipped 1: already sent.' } })
+    expect(retryAnswer([failed('a'), failed('b')], { status: 200, body: { requeued: 1, skipped: [] }, conflict: null }).banner.desc).toBe('1 tracking upload goes out with the paced job.')
+  })
+  it('refused: nothing queued (with why), a refusal, a reused key', () => {
+    expect(retryAnswer(one, { status: 200, body: { requeued: 0, skipped: [{ id: 'u-s1', reason: 'NOT_RETRYABLE_PENDING' }] }, conflict: null })).toEqual({
+      kind: 'refused', banner: { tone: 'warning', title: 'No upload was queued again', desc: 'Skipped 1: not failed or stopped.' },
+    })
+    expect(retryAnswer(one, { status: 403, body: { error: 'Forbidden' }, conflict: null })).toEqual({ kind: 'refused', banner: { tone: 'danger', title: 'The retry was not queued', desc: 'Forbidden' } })
+    expect(retryAnswer(one, { status: 422, body: { error: 'This Idempotency-Key was already used for a different request.' }, conflict: 'reused' }).kind).toBe('refused')
+  })
+  it('unsure: no answer, a gateway, a bare 500, still running — never "failed"', () => {
+    expect(retryAnswer(one, null)).toMatchObject({ kind: 'unsure', banner: { title: 'Not sure the retry for 13-11901-88730 was queued' } })
+    expect(retryAnswer(one, { status: 502, body: null, conflict: null }).kind).toBe('unsure')
+    expect(retryAnswer(one, { status: 500, body: null, conflict: null }).kind).toBe('unsure')
+    expect(retryAnswer(one, { status: 409, body: { error: 'The same request is still running.' }, conflict: 'running' })).toMatchObject({ kind: 'unsure', banner: { title: 'Still running' } })
+  })
+})
+
+describe('Release: every answer kind', () => {
+  const held = row({ status: 'ON_HOLD' })
+  it('done, skipped (not on hold any more), unsure, refused', () => {
+    expect(releaseAnswer(held, 200, { released: 1, skipped: 0 })).toMatchObject({ kind: 'done', banner: { title: '13-11901-88730 released' } })
+    expect(releaseAnswer(held, 200, { released: 0, skipped: 1 })).toMatchObject({ kind: 'refused', banner: { title: '13-11901-88730 was not released' } })
+    expect(releaseAnswer(held, null, null).kind).toBe('unsure')
+    expect(releaseAnswer(held, 400, { error: 'Max 200 shipments per call' })).toMatchObject({ kind: 'refused', banner: { title: 'Max 200 shipments per call' } })
+  })
+})
+
+describe('Contact buyer draft (O20 contact modal)', () => {
+  it('the board’s title, route per channel, draft and held Send', () => {
+    expect(contactTitle(row())).toBe('Message to Carla Esposito')
+    expect(contactRoute(row())).toBe('eBay messages · order 13-11901-88730')
+    expect(contactRoute(row({ order: { id: 'o', channel: 'AMAZON', channelOrderId: '402-1' } }))).toBe('Amazon buyer messaging · order 402-1')
+    expect(contactRoute(row({ order: { id: 'o', channel: 'SHOPIFY', channelOrderId: '#4441' } }))).toBe('E-mail to the buyer · order #4441')
+    expect(contactDraft(row())).toBe('Hello, your parcel for order 13-11901-88730 (GALE Touring Jacket) is delayed with the carrier. We are checking it now and will write again within one working day. Sorry for the wait.')
+    expect(CONTACT_WORDS.subtitle).toBe('A draft. A person reads it and sends it; Nexus never sends it by itself.')
+    expect(CONTACT_WORDS.sendHeld).toBe('Coming later: the web has no send route yet. Ask Claude; a person approves the message.')
+  })
+})
+
+describe('Trash (O21)', () => {
+  const binned = (over: Partial<ShipRow> = {}) => row({ status: 'PACKED', trackingNumber: null, deletedAt: '2026-12-08T09:40:00.000Z', ...over })
+
+  it('a label is any of the server’s label fields (binRefusalReason)', () => {
+    expect(hasLabel(binned())).toBe(false)
+    for (const f of ['labelUrl', 'sendcloudParcelId', 'carrierShipmentId', 'labelAttemptId'] as const) expect(hasLabel(binned({ [f]: 'x' }))).toBe(true)
+  })
+
+  it('Delete permanently: held where a label exists or a parcel left (the board’s delReason), over the cap', () => {
+    expect(deleteHeld([binned()])).toBeNull()
+    expect(deleteHeld([binned(), binned({ id: 'x4', labelUrl: 'l' })])).toBe(TRASH_HELD.labelled)
+    expect(deleteHeld([binned({ shippedAt: '2026-12-01T00:00:00.000Z' })])).toBe(TRASH_HELD.shipped)
+    expect(deleteHeld(Array.from({ length: BULK_MAX + 1 }, (_, i) => binned({ id: `b${i}` })))).toBe('Up to 200 at a time: untick some')
+    expect(TRASH_HELD.labelled).toBe('Not for shipments with a bought label: restore it and void the label first. Untick it to delete the others.')
+  })
+
+  it('Restore n and Delete: held by permission, a running step, a row not settled; the label reason first for Delete', () => {
+    expect(trashBulkHeld([binned()], {}, false, null)).toEqual({ restore: null, delete: null })
+    expect(trashBulkHeld([binned()], {}, false, 'No permission')).toEqual({ restore: 'No permission', delete: 'No permission' })
+    expect(trashBulkHeld([binned()], {}, true, null)).toEqual({ restore: PRINTED_HELD.running, delete: PRINTED_HELD.running })
+    expect(trashBulkHeld([binned()], { s1: 'Working…' }, false, null).restore).toBe(PRINTED_HELD.blocked)
+    expect(trashBulkHeld([binned({ labelUrl: 'l' })], {}, true, null)).toEqual({ restore: PRINTED_HELD.running, delete: TRASH_HELD.labelled })
+  })
+
+  it('the delete confirm’s words', () => {
+    expect(DELETE_WORDS.title(2)).toBe('Delete 2 shipments permanently?')
+    expect(DELETE_WORDS.title(1)).toBe('Delete 1 shipment permanently?')
+    expect(DELETE_WORDS.subtitle).toBe('This cannot be undone. Their audit history stays.')
+  })
+
+  it('Restore: done (row and ticked), nothing restored, the O22 SHIPMENT_SECOND_ROOT, unsure', () => {
+    expect(trashAnswer('restore', [binned()], 200, { changed: 1, skipped: 0 })).toEqual({ kind: 'done', banner: { tone: 'success', title: '13-11901-88730 restored', desc: 'It is back in Label to buy.' } })
+    expect(trashAnswer('restore', [binned(), binned({ id: 's2' })], 200, { changed: 2, skipped: 0 })).toEqual({ kind: 'done', banner: { tone: 'success', title: '2 shipments restored', desc: 'They are back in Label to buy.' } })
+    expect(trashAnswer('restore', [binned(), binned({ id: 's2' })], 200, { changed: 1, skipped: 1 }).banner.desc).toBe('They are back in Label to buy. 1 was not in the trash any more.')
+    expect(trashAnswer('restore', [binned()], 200, { changed: 0, skipped: 1 })).toMatchObject({ kind: 'refused', banner: { title: 'Nothing was restored' } })
+    expect(trashAnswer('restore', [binned()], 409, { code: 'SHIPMENT_SECOND_ROOT', error: 'x', shipments: [{}] })).toEqual({
+      kind: 'refused',
+      banner: { tone: 'danger', title: 'This order already has another live shipment', desc: '409 SHIPMENT_SECOND_ROOT · order 13-11901-88730: cancel that one or move it to the trash, then restore this one.', action: { label: 'Open the order', kind: 'order' } },
+    })
+    expect(trashAnswer('restore', [binned()], null, null).kind).toBe('unsure')
+    expect(trashAnswer('restore', [binned()], 503, null).kind).toBe('unsure')
+  })
+
+  it('Delete: done (audit stays), the O22 SHIPMENT_LABELLED with the count, a refusal, unsure', () => {
+    expect(trashAnswer('delete', [binned(), binned({ id: 's2' })], 200, { purged: 2, skipped: 0 })).toEqual({ kind: 'done', banner: { tone: 'success', title: '2 shipments deleted permanently', desc: 'Their audit history stays.' } })
+    expect(trashAnswer('delete', [binned(), binned({ id: 's2' })], 409, { code: 'SHIPMENT_LABELLED', shipments: [{}, {}] })).toMatchObject({
+      kind: 'refused', banner: { tone: 'danger', title: '2 shipments have a label: void the labels first', desc: '409 SHIPMENT_LABELLED: a moving parcel never goes to the trash. Nothing moved.' },
+    })
+    expect(trashAnswer('delete', [binned()], 400, { error: 'ids[] required' })).toMatchObject({ kind: 'refused', banner: { title: 'ids[] required', desc: 'Nothing was changed.' } })
+    expect(trashAnswer('delete', [binned()], null, null).kind).toBe('unsure')
+  })
+})
