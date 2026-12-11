@@ -287,6 +287,9 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/carriers/:code/services/sync',
       '/api/fulfillment/carriers/:code/test',
       '/api/fulfillment/carriers/metrics/refresh',
+      // Outbound v2 FNSKU labels — "Save as template" under a new name (fulfillment/outbound/fba/labels/FnskuLabelsClient.tsx
+      // `saveTemplate`, through sendCommand; a save over a template is a PUT and carries no key).
+      '/api/fulfillment/fnsku/templates',
       // Outbound T10 — Retry and "Send missing" on Tracking to channels (fulfillment/outbound/tracking/_tracking/TrackingClient.tsx
       // `confirmAsk`, through sendCommand).
       '/api/fulfillment/outbound/tracking-uploads/retry',
@@ -408,6 +411,8 @@ describe('the API’s command receipts', () => {
       path.join('app', 'products', '[id]', 'edit', '_studio', 'sheet', 'channel', 'useChannelSheet.ts'),
       // Outbound v2 — Pick lists: New batch, Batches by order shape, and a batch's Mark picked / Remove / Cancel.
       path.join('app', 'fulfillment', 'outbound', '_pick', 'batchApi.ts'),
+      // Outbound v2 — FNSKU labels: Save as template.
+      path.join('app', 'fulfillment', 'outbound', 'fba', 'labels', 'FnskuLabelsClient.tsx'),
     ]))
     // W2-B — the ads doors that key every call through sendCommand: a builder's launch (sendLaunch), an add (adsAdd,
     // adsKeyedPost). Each is held to sendCommand itself below.

@@ -1,6 +1,6 @@
 /**
- * Outbound › FNSKU labels — the markup (board O26): the source banner, the SKU list with its quantity controls, the
- * catalogue offers and the label face. Server markup only (Node, no clicks): the real clicks are
+ * Outbound › FNSKU labels — the markup (board O26): the source banner with Detach, the SKU list with its quantity
+ * controls, the catalogue offers, the label face and the Template card. Server markup only (Node, no clicks): the real clicks are
  * `smoke/outbound/fnsku-labels.spec.ts`.
  */
 import { createElement } from 'react'
@@ -13,8 +13,8 @@ vi.mock('@/lib/workspaces/Link', () => ({
   default: ({ href, children, ...rest }: { href: string; children?: unknown }) => createElement('a', { href, ...rest }, children as never),
 }))
 
-const { LabelFace, Offers, SkuList, SourceBanner } = await import('./FnskuLabelsClient')
-const { previewWords } = await import('./fnskuLabelsModel')
+const { LabelFace, Offers, SkuList, SourceBanner, TemplateCard } = await import('./FnskuLabelsClient')
+const { previewWords, withSize, withSwitch } = await import('./fnskuLabelsModel')
 
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el)
 const noop = () => {}
@@ -34,6 +34,25 @@ describe('the source banner', () => {
     expect(out).toContain('From the FBA plan “DE restock GALE 12-09” · FBA19X7K2M')
     expect(out).toContain('href="/fulfillment/outbound/fba?plan=pl1"')
     expect(out).toContain('Back to the plan')
+    expect(out).not.toContain('>Detach<')
+  })
+
+  it('Detach sits beside the way back when the page can detach', () => {
+    const out = html(createElement(SourceBanner, {
+      source: { kind: 'ready', market: 'DE', words: { title: 'From the FBA plan “DE restock GALE 12-09”', description: '2 SKUs.', back: { label: 'Back to the plan', href: '/fulfillment/outbound/fba?plan=pl1' } } },
+      onRetry: noop, onDetach: noop,
+    }))
+    expect(out.indexOf('Back to the plan')).toBeLessThan(out.indexOf('>Detach<'))
+    const shipment = html(createElement(SourceBanner, {
+      source: { kind: 'ready', market: null, words: { title: 'From the inbound shipment “INB-1”', description: '1 SKU.', back: null } }, onRetry: noop, onDetach: noop,
+    }))
+    expect(shipment).toContain('>Detach<')
+    // A browser that cannot keep the list: Detach is held with the reason, never a silent no-op.
+    const held = html(createElement(SourceBanner, {
+      source: { kind: 'ready', market: null, words: { title: 'From the inbound shipment “INB-1”', description: '1 SKU.', back: null } }, onRetry: noop, onDetach: noop,
+      detachHeld: 'This browser does not let the page keep the list',
+    }))
+    expect(held).toContain('This browser does not let the page keep the list')
   })
 
   it('a failed read says nothing changed and offers Try again; no source, no banner', () => {
@@ -118,5 +137,46 @@ describe('the label face', () => {
     expect(out).not.toContain('nds-code128')
     expect(out).toContain('No FNSKU')
     expect(out).not.toContain('>New<')
+  })
+})
+
+describe('the Template card', () => {
+  const card = (over: Record<string, unknown> = {}) => html(createElement(TemplateCard, {
+    templates: [{ id: 't1', name: 'Moto apparel 50 × 25', isDefault: true, config: withSize(null, '50x25') }, { id: 't2', name: 'Helmets 70 × 30', isDefault: false, config: withSize(null, '70x30') }],
+    active: { id: 't1', name: 'Moto apparel 50 × 25', isDefault: true, config: withSize(null, '50x25') },
+    look: withSwitch(withSize(null, '50x25'), 'showSizeBox', false), market: 'DE', name: '', held: undefined,
+    onPick: noop, onSize: noop, onMarket: noop, onSwitch: noop, onName: noop, onSave: noop,
+    ...over,
+  }))
+
+  it('the board\'s fields, each named by its label: saved template, label size, marketplace with its hint', () => {
+    const out = card()
+    for (const label of ['Saved template', 'Label size', 'Marketplace', 'Template name']) expect(out).toMatch(new RegExp(`<label[^>]*for="[^"]+"[^>]*>${label}`))
+    expect(out).toContain('Which listing title goes on the label')
+    expect(out).toMatch(/<option value="t1" selected="">Moto apparel 50 × 25 \(default\)<\/option>/)
+    expect(out).toContain('<option value="">Nexus default (not saved)</option>')
+    expect(out).toMatch(/<option value="50x25" selected="">50 × 25 mm<\/option>/)
+    expect(out).toMatch(/<option value="DE" selected="">Amazon DE<\/option>/)
+  })
+
+  it('the three switches, named by their words, showing the look', () => {
+    const out = card()
+    const state = (label: string) => {
+      const id = out.match(new RegExp(`<span id="([^"]+)">${label.replace(/[()]/g, '\\$&')}</span>`))?.[1]
+      return out.match(new RegExp(`role="switch" aria-checked="(true|false)"[^>]*aria-labelledby="${id}"`))?.[1]
+    }
+    expect([state('Listing title'), state('Size box'), state('Condition (New)')]).toEqual(['true', 'false', 'true'])
+  })
+
+  it('Save as template: live, held with its reason while a save runs; the name field shows the name it would use', () => {
+    expect(card()).toMatch(/<button[^>]*>Save as template<\/button>/)
+    expect(card()).not.toMatch(/aria-disabled="true"[^>]*>Save as template/)
+    expect(card()).toContain('placeholder="Moto apparel 50 × 25"')
+    expect(card({ held: 'Saving the template: wait for it.' })).toContain('Saving the template: wait for it.')
+    expect(card({ held: 'Reading the saved templates…' })).toMatch(/aria-disabled="true"[^>]*aria-description="Reading the saved templates…"|aria-description="Reading the saved templates…"[^>]*aria-disabled="true"/)
+  })
+
+  it('a market outside the list is still shown as the one in use', () => {
+    expect(card({ market: 'JP' })).toMatch(/<option value="JP" selected="">Amazon JP<\/option>/)
   })
 })
