@@ -331,7 +331,7 @@ test.describe('Pack station @outbound', () => {
   test('keys: one key hint with the board words; / takes the scan box, s switches to Split, h opens Problem', async ({ page }) => {
     const { rows } = await pickAll(page)
     await openStation(page, rows[0])
-    await expect(page.getByLabel(/^Keys: a scanner types the SKU and Enter · \/ Scan box · S Scan or split · P Pack \+ print label · M Mark packed only · H Problem shelf$/)).toHaveCount(1)
+    await expect(page.getByLabel(/^Keys: a scanner types the SKU and Enter · \/ Scan box · s Scan or split · p Pack \+ print label · m Mark packed only · h Problem shelf$/)).toHaveCount(1)
     await page.getByRole('heading', { name: 'Box' }).click()
     await page.getByRole('radio', { name: 'Scan' }).focus()
     await page.keyboard.press('s')

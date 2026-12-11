@@ -24,7 +24,7 @@
  * Who packed is the signed-in person (Outbound T3: the API reads the session; the page sends nothing).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Boxes, FileText, ScanLine } from 'lucide-react'
+import { AlertTriangle, Boxes, ChevronLeft, FileText, ScanLine } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridFooterStrip, GridKeyHint, NexusGrid, useGridShortcuts,
@@ -40,6 +40,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
+import { keyHintWords } from '../_lib/keyHintWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { refusalWords, type ShipmentRefusalBody } from '../_lib/shipmentAnswer'
 import { OrderTags } from '../_ui/OrderTags'
@@ -398,13 +399,13 @@ function Station({ shipmentId }: { shipmentId: string }) {
     { key: 'h', label: KEYS.problem, run: openHold, disabled: holdHeld ?? false },
   ]
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !!shipment })
-  const keyHints = useMemo(() => [SCANNER_HINT, ...hints.map((h) => ({ ...h, disabled: false }))], [hints])
+  const keyHints = useMemo(() => [SCANNER_HINT, ...keyHintWords(hints).map((h) => ({ ...h, disabled: false }))], [hints])
 
   const actions = (
     <>
       <Button size="sm" onClick={printSlip}><FileText size={13} aria-hidden /> Pack slip</Button>
       <Button size="sm" onClick={openHold} heldReason={holdHeld}><AlertTriangle size={13} aria-hidden /> Problem</Button>
-      <Button size="sm" asChild><Link href={PACK_HOME}><ArrowLeft size={13} aria-hidden /> Pack home</Link></Button>
+      <Button size="sm" asChild><Link href={PACK_HOME}><ChevronLeft size={13} aria-hidden /> Pack home</Link></Button>
     </>
   )
 
@@ -468,7 +469,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     >
       <NexusGrid<LineRow>
         domLayout="autoHeight"
-        rows="media"
+        rows="two-line"
         rowData={rows}
         getRowId={ROW_ID}
         columnDefs={mode === 'split' ? SPLIT_COLUMNS : BASE_COLUMNS}

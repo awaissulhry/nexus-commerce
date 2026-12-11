@@ -39,7 +39,8 @@ function LineSub({ line, form, tail }: { line: OrderLineItem; form: OrderLineFor
   )
 }
 
-function MoreLines({ lines, more, form }: { lines: readonly OrderLineItem[]; more: number; form: OrderLineForm }) {
+/** The "+n more" trigger and its panel of every line; a screen that draws its own first line (Pack home) ends it with this. */
+export function MoreLines({ lines, more, form = 'list' }: { lines: readonly OrderLineItem[]; more: number; form?: OrderLineForm }) {
   return (
     <span onClick={keepInCell}>
       <DetailPopover

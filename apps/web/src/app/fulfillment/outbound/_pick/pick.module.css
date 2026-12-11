@@ -29,7 +29,7 @@
   gap: var(--nds-space-10);
 }
 
-/* The chevron column is 40 px with no cell padding (board O11: td width 40, padding 0), so the button keeps its size. */
+/* The chevron column is 68 px with no cell padding (board O11: th width 68, padding 0), the button centred in it. */
 .chevronCell {
   --ag-cell-horizontal-padding: 0px;
 
@@ -46,9 +46,9 @@
   font-size: var(--nds-font-size-md);
 }
 
-/* The row's shipments, under it (board .oc-exp / .oc-lines): indented past the tick, the chevron and the bin. */
+/* The row's shipments, under it (board .oc-exp / .oc-lines): indented past the tick, the chevron and the bin. No
+   `height: 100%`: the row is `detailRowAutoHeight`, so AG sizes it FROM this box; a percentage of the row drew it 1 px high. */
 .detail {
-  height: 100%;
   background: var(--nds-surface-sunken);
   white-space: normal;
 }
@@ -57,7 +57,7 @@
   display: flex;
   flex-direction: column;
   margin: 0;
-  padding: var(--nds-space-4) var(--nds-space-16) var(--nds-space-4) 88px;
+  padding: var(--nds-space-4) var(--nds-space-16) var(--nds-space-4) 102px; /* board O11: the lines start 102 px in, past the tick and the 68 px chevron */
   list-style: none;
 }
 
@@ -96,7 +96,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
-  padding: var(--nds-space-12);
+  padding: var(--nds-space-12) 0; /* the floor frame gives the 16 px page inset (R9); no second inset inside it */
 }
 
 .nextBody {
