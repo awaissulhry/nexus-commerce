@@ -1,0 +1,162 @@
+/*
+ * Outbound › FBA automation › SKU settings — layout only (boards F03FbaSkuSettings, F04FbaCalculator). The banner, the
+ * grid card, the dialog, the metrics and the cards are the design system's; this places them and draws the calculator's
+ * numbered steps (the board's `.fa-calc`).
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+/* A number with what it is made of under it, right-aligned. */
+.num {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+
+.strong {
+  font-weight: 700;
+}
+
+.sub,
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* ── the calculator (F04) ── */
+.calc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.when {
+  margin: 0;
+}
+
+.calcCols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+  gap: var(--nds-space-20);
+  align-items: start;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 24px minmax(130px, 170px) minmax(0, 1fr) auto;
+  gap: var(--nds-space-10);
+  align-items: baseline;
+  padding: var(--nds-space-8) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.step:last-child {
+  border-bottom: 0;
+}
+
+.stepN {
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepLabel {
+  font-weight: 600;
+}
+
+.stepSource {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 500;
+}
+
+.stepEq {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.stepRes {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.sideHead {
+  margin: 0;
+  font-size: var(--nds-font-size-base);
+  font-weight: 600;
+}
+
+.sideOn {
+  border-color: var(--nds-primary);
+}
+
+.sideBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.big {
+  font-size: var(--nds-font-size-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .calcCols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .step {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .stepEq,
+  .stepRes {
+    grid-column: 2;
+  }
+}

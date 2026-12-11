@@ -10,7 +10,7 @@
  *            the Status card (Automation OFF, Level shown locked, FBA settings held) · the tiles Critical · High ·
  *            Reorder point (filter SKUs to send) · Drafts waiting (opens its tab) · Last run
  *   tabs     Rules (none yet: New rule held) · Drafts waiting (the drafts in FBA shipments; Review opens the draft there)
- *            · SKUs to send (every SKU at or under the reorder point; Explain held until SKU settings, U12 PR 2)
+ *            · SKUs to send (every SKU at or under the reorder point; Explain opens the calculator, U12 PR 2)
  *
  * The address is the state (`?tab=&band=&market=`). Reads, all GET: /api/fulfillment/replenishment/fba (R-14, the
  * server's shared maths), /api/fulfillment/replenishment/fba-restock/status, /api/fba/inbound/plans (drafts, and the
@@ -41,11 +41,12 @@ import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { AutoActions, AutoTiles, PhoneActions, RulesEmpty, StateBanners, StatusCard, TodayBanner } from './FbaAutoParts'
 import {
-  AUTO_TABS, DRAFTS_EMPTY, DRAFTS_FOOT, HELD, LINKS, PAGE_COPY, READS, RULES_COUNT, RULES_FOOT, SKUS_EMPTY, SKUS_EMPTY_BAND, SKUS_FOOT,
+  AUTO_TABS, DRAFTS_EMPTY, DRAFTS_FOOT, LINKS, PAGE_COPY, READS, RULES_COUNT, RULES_FOOT, SKUS_EMPTY, SKUS_EMPTY_BAND, SKUS_FOOT,
   TRUNCATED, bandCounts, draftRow, draftsCount, draftsHint, heldBanner, keyHints, parseAutoParams, readRestockStatus, readSkuAnswer,
   restockBanner, skipBanners, skuRefusalState, skuRows, skusCount, statusItems, tabForKey, withAutoParams,
   type AutoParams, type AutoTab, type DraftRow, type RestockStatus, type SkuRead, type SkuRowView, type StateBanner,
 } from './fbaAutoModel'
+import { calcHref } from './skus/fbaSkusModel'
 import s from './fbaAuto.module.css'
 
 const PAGE_PATH = outboundHref('fbaAutomation')
@@ -133,7 +134,11 @@ const SkuResultCell = memo(function SkuResultCell({ data }: SkuCell) {
 
 function SkuActionCell({ data }: SkuCell) {
   if (!data) return null
-  return <Button size="sm" heldReason={HELD.explain} aria-label={`Explain ${data.row.sku}`}><Calculator size={13} aria-hidden /></Button>
+  return (
+    <Button size="sm" asChild>
+      <Link href={calcHref(data.row.sku)} aria-label={`Explain ${data.row.sku}`} title="Explain the numbers"><Calculator size={13} aria-hidden /></Link>
+    </Button>
+  )
 }
 
 const fixed = { sortable: false, suppressHeaderMenuButton: true } as const
@@ -268,6 +273,15 @@ export default function FbaAutoClient() {
         const cell = api && !api.isDestroyed() ? api.getFocusedCell() : null
         const row = cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data : null
         if (row) router.push(row.row.reviewHref)
+      },
+    }] : []),
+    ...(state.tab === 'skus' ? [{
+      key: 'Enter', label: 'Explain the numbers',
+      run: () => {
+        const api = skuApi.current
+        const cell = api && !api.isDestroyed() ? api.getFocusedCell() : null
+        const row = cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data : null
+        if (row) router.push(calcHref(row.row.sku))
       },
     }] : []),
   ]

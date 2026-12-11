@@ -186,7 +186,6 @@ export const HELD = {
   newRule: comingLater('FBA rules have no service yet; a new rule will start OFF'),
   level: comingLater('levels come with the rules: OFF, OBSERVE (dry run, log only), PROPOSE (a rule makes a draft). AUTO stays locked until 14 days, 10 real runs and 1 match, the Owner’s switch and Amazon writes on'),
   settings: comingLater('the FBA settings page comes next; the numbers shown are the ones the server uses today'),
-  explain: comingLater('the calculator that explains every number comes with SKU settings'),
 } as const
 
 /** The SKU read's permission (`/api/fulfillment/replenishment` → replenishment.view). */
@@ -499,6 +498,7 @@ export function keyHints(tab: AutoTab): KeyHintLine[] {
     { keyLabel: 'j', label: 'Next row' },
     { keyLabel: 'k', label: 'Previous row' },
     ...(tab === 'drafts' ? [{ keyLabel: 'Enter', label: 'Review the draft' }] : []),
+    ...(tab === 'skus' ? [{ keyLabel: 'Enter', label: 'Explain the numbers' }] : []),
     { keyLabel: '1–3', label: 'Tabs' },
   ]
 }
