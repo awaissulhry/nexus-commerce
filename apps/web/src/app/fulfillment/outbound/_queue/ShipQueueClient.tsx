@@ -10,7 +10,7 @@
  *   Snoozed             put aside until a time; it comes back by itself
  *
  *   Above the grid (scrolls away)  the carrier onboarding banner, the tabs, the ship-by tiles (filters), the filter bar
- *   Grid (GridCard, autoHeight)    one API page at a time; real multi-select; ticking the whole page offers "Select all
+ *   Grid (GridCard dock, fill)     one API page at a time; real multi-select; ticking the whole page offers "Select all
  *                                  N matching" (O02d: the bulk then reads every matching order, 200 a page, and acts in
  *                                  calls of 200); the bulk bar (O04): Create n shipments · Hold (held: it works through
  *                                  a shipment) · Release · Snooze until… · Wake · Clear; Waiting for stock adds Ship what
@@ -993,6 +993,7 @@ function ShipQueue() {
         </div>
 
         <GridCard
+          dock
           toolbar={(
             <GridToolbar
               count={count}
@@ -1035,7 +1036,7 @@ function ShipQueue() {
             // context (a NexusGrid `density` prop sizes the rows only).
             <GridDensityProvider value="compact">
               <NexusGrid<QueueOrder>
-                domLayout="autoHeight"
+                fill
                 rows="two-line"
                 rowData={rows}
                 getRowId={ROW_ID}

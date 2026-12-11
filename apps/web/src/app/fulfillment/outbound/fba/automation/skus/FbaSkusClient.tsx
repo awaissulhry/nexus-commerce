@@ -331,7 +331,7 @@ export default function FbaSkusClient() {
           <AutoTodayBanner title={TODAY_BANNER.title}>{TODAY_BANNER.text}</AutoTodayBanner>
           {readFailed}
         </div>
-        <div className={s.card}>
+        <div className={phone ? s.card : s.sheet}>
           {phone ? (
             <GridCardList<SkuSettingRow>
               label={PAGE_COPY.title}
@@ -351,6 +351,7 @@ export default function FbaSkusClient() {
             />
           ) : (
             <GridCard
+              dock
               toolbar={(
                 <GridToolbar
                   count={ticked ? selectedText(ticked, rows.length) : answer ? countText(rows.length) : PAGE_COPY.title}
@@ -382,7 +383,7 @@ export default function FbaSkusClient() {
             >
               {failedCard ?? (!answer ? <GridLoadingOverlay rows={6} /> : emptyCard ?? (
                 <NexusGrid<SkuSettingRow>
-                  domLayout="autoHeight"
+                  fill
                   rows="media"
                   density="compact"
                   rowData={rows}

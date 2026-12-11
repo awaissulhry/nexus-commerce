@@ -25,6 +25,12 @@
   padding: 0 var(--nds-space-16) var(--nds-space-16);
 }
 
+/* The desktop grid's slot (Owner D15/D16): edge to edge and nothing under it, so the docked card (`GridCard dock`) is the
+   viewport below the pinned band. The phone's cards keep `.card`'s 16 px inset. */
+.sheet {
+  min-width: 0;
+}
+
 /* "Sending to  Amazon · live  eBay · live …  · the job runs every 2 minutes" */
 .modes {
   display: flex;

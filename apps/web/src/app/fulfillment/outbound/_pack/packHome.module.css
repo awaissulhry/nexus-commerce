@@ -1,8 +1,8 @@
 /*
  * Outbound › Pack home — layout only (the parts are the design system's). Board O15aPackHome: the frame's sheet slot is
- * full width; the scan card and the Next to pack card stack 16 px apart, 16 px in from the sides and the bottom, 10 px
- * under the band. The scan box is at most 720 px wide, centred. Board O15aPackHomePhone: the floor frame fills the sheet,
- * its main column 12 px in, 12 px apart.
+ * full width; the scan card and the Next to pack card stack 16 px apart, the scan card 16 px in from the sides, 10 px
+ * under the band; the Next to pack card edge to edge (Owner D15/D16 over the board's 16 px). The scan box is at most
+ * 720 px wide, centred. Board O15aPackHomePhone: the floor frame fills the sheet, its main column 12 px in, 12 px apart.
  */
 .page {
   display: flex;
@@ -11,6 +11,24 @@
   gap: var(--nds-space-16);
   min-width: 0;
   padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
+}
+
+/* The desk (Owner D15/D16, Outbound v2 sweep): the scan card and the notes keep the 16 px inset and scroll away; the Next to
+   pack card runs edge to edge with nothing under it, docked under the pinned band (`GridCard dock`). */
+.desk {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
 }
 
 .scanCard {

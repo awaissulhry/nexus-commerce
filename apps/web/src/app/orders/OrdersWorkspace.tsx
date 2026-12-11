@@ -599,7 +599,7 @@ export default function OrdersWorkspace() {
           {!phone && filterBar}
         </div>
 
-        <div className={s.card}>
+        <div className={phone || oldList ? s.card : s.sheet}>
           {oldList ? (
             <>
               <div className={s.listBar}>
@@ -621,6 +621,7 @@ export default function OrdersWorkspace() {
             />
           ) : (
             <GridCard
+              dock
               toolbar={(
                 <GridToolbar
                   count={count}

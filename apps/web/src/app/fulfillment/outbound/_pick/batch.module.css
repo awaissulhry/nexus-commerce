@@ -333,3 +333,8 @@
     font-weight: 700;
   }
 }
+
+/* The Batches tab's refresh notice keeps the page's 16 px inset above the edge-to-edge card (Owner D15). */
+.notice {
+  padding: 0 var(--nds-space-16);
+}

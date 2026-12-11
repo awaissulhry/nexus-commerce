@@ -234,6 +234,19 @@ function PickList() {
     apiRef.current = e.api
     readPager(e.api)
   }, [readPager])
+  // Paper gets every row of the page: the docked grid draws only the rows in view, so it lays out for print (AG's
+  // `domLayout: 'print'`) before the browser prints — the Print button, and ⌘P through `beforeprint` — and back after.
+  useEffect(() => {
+    const before = () => liveApi()?.setGridOption('domLayout', 'print')
+    const after = () => liveApi()?.setGridOption('domLayout', 'normal')
+    window.addEventListener('beforeprint', before)
+    window.addEventListener('afterprint', after)
+    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after) }
+  }, [liveApi])
+  const printList = useCallback(() => {
+    liveApi()?.setGridOption('domLayout', 'print')
+    window.setTimeout(() => window.print(), 0)
+  }, [liveApi])
 
   // A tick is kept by the row's key AND what the row held when it was ticked (lineStamp): a read every minute, on focus
   // or after another screen's change can add a shipment to a row with the same key, and that tick must not mark it.
@@ -515,13 +528,14 @@ function PickList() {
     card = loadingCard
   } else if (allRows.length === 0) {
     card = (
-      <GridCard toolbar={<GridToolbar count="0 rows" />}>
+      <GridCard dock toolbar={<GridToolbar count="0 rows" />}>
         <EmptyState icon={<Inbox size={20} aria-hidden />} title={def.empty} description={def.emptyHint} action={shipQueueLink} />
       </GridCard>
     )
   } else {
     card = (
       <GridCard
+        dock
         toolbar={(
           <GridToolbar count={count} right={toolbarRight}>
             {bulk ?? (
@@ -555,7 +569,7 @@ function PickList() {
       >
         <NexusGrid<PickLine>
           key={listTab}
-          domLayout="autoHeight"
+          fill
           rows="two-line"
           rowData={rows}
           getRowId={ROW_ID}
@@ -591,7 +605,7 @@ function PickList() {
       actions={(
         <>
           <ScanBox scope={scanScope} />
-          <Button size="sm" onClick={() => window.print()} heldReason={onBatches || allRows.length === 0 ? 'Nothing to print' : undefined}>
+          <Button size="sm" onClick={printList} heldReason={onBatches || allRows.length === 0 ? 'Nothing to print' : undefined}>
             <Printer size={13} aria-hidden /> Print
           </Button>
           <Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : undefined}>
@@ -601,22 +615,24 @@ function PickList() {
       )}
     >
       <div ref={hostRef} className={s.page}>
-        {!onBatches && notices}
-        <div className={s.noPrint}>
-          <Tabs ariaLabel="Pick lists" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
-        </div>
-        {!onBatches && choices.length > 0 && (
+        <div className={s.above}>
+          {!onBatches && notices}
           <div className={s.noPrint}>
-            <SegmentedControl
-              ariaLabel="Warehouse"
-              options={choices}
-              value={choices.some((c) => c.value === state.warehouse) ? state.warehouse : 'all'}
-              onChange={(warehouse) => setState((q) => ({ ...q, warehouse }))}
-              overflow="scroll"
-            />
+            <Tabs ariaLabel="Pick lists" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
           </div>
-        )}
-        <p className={s.printOnly}>{def.label} · {listWords} · printed {whenInSentence(Date.now())}</p>
+          {!onBatches && choices.length > 0 && (
+            <div className={s.noPrint}>
+              <SegmentedControl
+                ariaLabel="Warehouse"
+                options={choices}
+                value={choices.some((c) => c.value === state.warehouse) ? state.warehouse : 'all'}
+                onChange={(warehouse) => setState((q) => ({ ...q, warehouse }))}
+                overflow="scroll"
+              />
+            </div>
+          )}
+          <p className={s.printOnly}>{def.label} · {listWords} · printed {whenInSentence(Date.now())}</p>
+        </div>
         {card}
       </div>
       {batchView}

@@ -348,7 +348,7 @@ export default function McfClient() {
           {/* Phone: the small bar, so All · Active · Complete · Cancelled fit 390 px without the scroll arrow (look check). */}
           <Tabs ariaLabel="MCF orders" tabs={tabs} active={tab} onChange={setTab} overflow="scroll" size={phone ? 'sm' : 'md'} />
         </div>
-        <div className={s.card}>
+        <div className={phone ? s.card : s.sheet}>
           {phone ? (
             <McfCards
               rows={failed ? [] : answered ? rows : null}
@@ -358,6 +358,7 @@ export default function McfClient() {
             />
           ) : (
             <GridCard
+              dock
               toolbar={(
                 <GridToolbar
                   count={count}
@@ -377,7 +378,7 @@ export default function McfClient() {
               {failed ? failedCard : !answered ? <GridLoadingOverlay rows={5} /> : rows.length === 0 ? emptyCard : (
                 <NexusGrid<McfRowView>
                   key={tab}
-                  domLayout="autoHeight"
+                  fill
                   rows="media"
                   density="compact"
                   rowData={rows}

@@ -229,7 +229,7 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
   } else {
     body = (
       <NexusGrid<PickBatchRow>
-        domLayout="autoHeight"
+        fill
         rowData={rows}
         getRowId={ROW_ID}
         columnDefs={COLUMNS}
@@ -244,11 +244,14 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
   return (
     <>
       {read.error && data && (
-        <Banner tone="danger" title="The batches could not be refreshed" action={<Button size="sm" onClick={onChanged}>Try again</Button>}>
-          {read.error} The rows below are from the last read.
-        </Banner>
+        <div className={s.notice}>
+          <Banner tone="danger" title="The batches could not be refreshed" action={<Button size="sm" onClick={onChanged}>Try again</Button>}>
+            {read.error} The rows below are from the last read.
+          </Banner>
+        </div>
       )}
       <GridCard
+        dock
         toolbar={(
           <GridToolbar count={total !== null ? batchWord(total) : undefined} right={newButton}>
             <div className={s.chips} role="group" aria-label="Batch status">
