@@ -255,6 +255,20 @@ export function statusBlock(status: string, heldReason?: string | null): string 
   return `This parcel is ${statusWords(status)}: it can no longer be packed.${status === 'LABEL_PRINTED' ? ' Void the label first to pack it again.' : ''}`
 }
 
+/**
+ * A parcel that is not picked yet (DRAFT, READY_TO_PICK) still packs — POST …/pack accepts it — but the station said
+ * nothing about it (audit pick-pack O15, lead ruling 2026-12-11). The honest notice: it is still on the pick list.
+ * Null for every other status (PICKED, PACKED, and the blocked ones, which say their own words).
+ */
+export function notPickedNotice(status: string): { title: string; words: string; link: string } | null {
+  if (status !== 'DRAFT' && status !== 'READY_TO_PICK') return null
+  return {
+    title: 'Not picked yet',
+    words: 'This parcel is still on the pick list. You can pack it now; it leaves the pick list when it is packed.',
+    link: 'Pick lists',
+  }
+}
+
 export const MANAGE = needsPermission('Manage outbound', 'pack')
 
 // ── The two buttons ──────────────────────────────────────────────────────────────────────────────────────────────
