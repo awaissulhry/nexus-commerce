@@ -31,6 +31,13 @@
   gap: var(--nds-space-8);
 }
 
+/* Phone: "n parcels" first in the bar, as the board's toolbar count (`.nds-toolbar .cnt`). */
+.phoneCount {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm-plus);
+  white-space: nowrap;
+}
+
 /* Phone: the card list's bar and cards 12 px in from the step's card. */
 .phoneList {
   padding: var(--nds-space-12);

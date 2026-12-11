@@ -421,7 +421,7 @@ test.describe('Shipments @outbound', () => {
       await page.getByRole('button', { name: 'Void labels' }).click()
       const ask = page.getByRole('dialog', { name: 'Void 1 label?' })
       await expect(ask.getByText('The carrier cancels each label. Refunds follow the carrier’s own rules.')).toBeVisible()
-      await expect(ask.getByRole('button', { name: 'Keep the labels' })).toBeVisible()
+      await expect(ask.getByRole('button', { name: 'Keep the label', exact: true })).toBeVisible()
       await ask.getByRole('button', { name: 'Void 1 label' }).click()
       const banner = () => page.locator('.nds-banner').filter({ hasText: `Not sure the label for ${ref} was voided` }).first()
       const held = async () => {
@@ -753,7 +753,7 @@ test.describe('Shipments @outbound', () => {
       await rowOf(page, NOPICKUP).first().getByRole('checkbox').first().click()
       await page.getByRole('button', { name: 'Void labels (1)' }).click()
       const dialog = page.getByRole('dialog', { name: 'Void 1 label?' })
-      await expect(dialog.getByRole('button', { name: 'Keep the labels' })).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Keep the label', exact: true })).toBeVisible()
       await dialog.getByRole('button', { name: 'Void 1 label' }).click()
       await expect(page.getByText(`Label voided for ${NOPICKUP}`)).toBeVisible()
       expect(voids).toEqual([expect.stringMatching(/\/api\/fulfillment\/shipments\/exc-nopickup\/void-label$/)])
@@ -926,6 +926,11 @@ test.describe('Shipments @outbound', () => {
       await expect(page.getByText('1 shipment has a label: void the label first')).toBeVisible()
       await expect(page.getByText('409 SHIPMENT_LABELLED: a moving parcel never goes to the trash. Nothing moved.')).toBeVisible()
       await expect(rows(page)).toHaveCount(2)
+      // "Show them" (O22) ticks the shipment the 409 named.
+      await page.getByRole('button', { name: 'Show them' }).click()
+      await expect(page.getByText('1 shipment has a label: void the label first')).toHaveCount(0)
+      await expect(rowOf(page, FREE).first().getByRole('checkbox').first()).toBeChecked()
+      await rowOf(page, FREE).first().getByRole('checkbox').first().click()
 
       await (await actionOf(page, FREE)).getByRole('button', { name: 'Restore' }).click()
       await expect(page.getByText('This order already has another live shipment')).toBeVisible()

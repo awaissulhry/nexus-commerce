@@ -326,8 +326,11 @@ export default function EndOfDayScreen() {
           carrier: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return <>{[w.carrier, w.service].filter(Boolean).join(' · ')}{w.tracking && <> · <span className="nds-cell-sku">{w.tracking}</span></>}</> } },
         }}
         hrefOf={(r) => (r.orderId ? orderLink(r.orderId) : null)}
-        count={countWords}
-        tools={<>{chips}{openInShipments}</>}
+        tools={<>
+          {/* Board O34EndOfDayPhone: the count leads the bar, before the chips (the list's own count line sits under them). */}
+          <span className={s.phoneCount} role="status" aria-live="polite">{countWords}</span>
+          {chips}{openInShipments}
+        </>}
         state={empty}
         more={more ? { label: more, onMore: () => router.push(PRINTED_TAB) } : null}
         linkAs={Link}

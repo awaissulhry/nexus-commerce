@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BUYING, DEFAULT_PARAMS, MANUAL_NO_LABEL, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, blockedRows, boughtNotice, freedBy, moneyMoved, retryPlan, settleUnrecorded, stepHeldReason, bulkBuyWords, buyAnswer, buyBody, buyHeldReason, buyPlan,
-  chunks, clearedParams, conflictWords, countLabel, csvColumns, exceptionWords, filtersOn, footWords,
+  chunks, clearedParams, conflictWords, countLabel, refusedIds, csvColumns, exceptionWords, filtersOn, footWords,
   holdResultWords, idsToRate, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
   serializeShipParams, shipApiQuery, shipRowView, tabColumns, tabCount, uploadWords,
   type BuyOutcome, type RateRead, type ShipRow,
@@ -314,6 +314,10 @@ describe('a buy answer', () => {
 describe('409 words', () => {
   it('board CONFLICTS, with the order ref and count', () => {
     expect(conflictWords('SHIPMENT_LABELLED', 'R1', 2)?.title).toBe('2 shipments have a label: void the labels first')
+    // O22: "Show them" ticks the shipments the 409 named.
+    expect(conflictWords('SHIPMENT_LABELLED', 'R1', 2, ['s1', 's2'])?.action).toEqual({ label: 'Show them', kind: 'show', ids: ['s1', 's2'] })
+    expect(refusedIds([{ id: 's1', reason: 'LABELLED' }, {}, null, { id: 7 }])).toEqual(['s1'])
+    expect(refusedIds(undefined)).toEqual([])
     expect(conflictWords('SHIPMENT_STATE', 'R1')).toMatchObject({ title: 'This parcel already has a label', action: { kind: 'order' } })
     expect(conflictWords('SHIPMENT_SECOND_ROOT', 'R9')?.desc).toContain('order R9')
     expect(conflictWords('SOMETHING_ELSE', 'R1')).toBeNull()

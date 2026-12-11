@@ -199,8 +199,9 @@ describe('Trash (O21)', () => {
   it('Delete: done (audit stays), the O22 SHIPMENT_LABELLED with the count, a refusal, unsure', () => {
     expect(trashAnswer('delete', [binned(), binned({ id: 's2' })], 200, { purged: 2, skipped: 0 })).toEqual({ kind: 'done', banner: { tone: 'success', title: '2 shipments deleted permanently', desc: 'Their audit history stays.' } })
     expect(trashAnswer('delete', [binned(), binned({ id: 's2' })], 409, { code: 'SHIPMENT_LABELLED', shipments: [{}, {}] })).toMatchObject({
-      kind: 'refused', banner: { tone: 'danger', title: '2 shipments have a label: void the labels first', desc: '409 SHIPMENT_LABELLED: a moving parcel never goes to the trash. Nothing moved.' },
+      kind: 'refused', banner: { tone: 'danger', title: '2 shipments have a label: void the labels first', desc: '409 SHIPMENT_LABELLED: a moving parcel never goes to the trash. Nothing moved.', action: { label: 'Show them', kind: 'show', ids: [] } },
     })
+    expect(trashAnswer('delete', [binned()], 409, { code: 'SHIPMENT_LABELLED', shipments: [{ id: 's9', reason: 'LABELLED' }] })).toMatchObject({ banner: { action: { kind: 'show', ids: ['s9'] } } })
     expect(trashAnswer('delete', [binned()], 400, { error: 'ids[] required' })).toMatchObject({ kind: 'refused', banner: { title: 'ids[] required', desc: 'Nothing was changed.' } })
     expect(trashAnswer('delete', [binned()], null, null).kind).toBe('unsure')
   })

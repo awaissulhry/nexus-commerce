@@ -74,7 +74,7 @@ import {
 } from './shipmentsApi'
 import {
   HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLine,
-  buyPlan, chunks, clearedParams, conflictWords, countLabel, csvColumns, filtersOn, footWords, holdResultWords,
+  buyPlan, chunks, clearedParams, conflictWords, countLabel, refusedIds, csvColumns, filtersOn, footWords, holdResultWords,
   idsToRate, labelsWord, lineWords, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
   serializeShipParams, settleUnrecorded, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
   type RateRead, type ShipListAnswer, type Waiting, type ShipParams, type ShipRow, type ShipTab, type TabCounts, type Unrecorded, type UnrecordedEntry,
@@ -224,6 +224,17 @@ export default function ShipmentsScreen() {
     setTicked(new Set(e.api.getSelectedRows().map((r) => r.id)))
   }, [])
   const clearTicks = useCallback(() => { liveApi()?.deselectAll(); setTicked(new Set()) }, [liveApi])
+  // O22 SHIPMENT_LABELLED "Show them": tick the shipments the 409 named and bring the first into view. False when none is
+  // on screen (a phone card list, another page): the caller reads the list again instead.
+  const showRows = useCallback((ids: readonly string[]): boolean => {
+    const api = liveApi()
+    const nodes = api ? ids.map((id) => api.getRowNode(id)).filter((n): n is NonNullable<typeof n> => !!n) : []
+    if (!api || nodes.length === 0) return false
+    api.deselectAll()
+    for (const n of nodes) n.setSelected(true)
+    api.ensureNodeVisible(nodes[0])
+    return true
+  }, [liveApi])
   useEffect(() => { clearTicks() }, [apiQuery, clearTicks])
   // A phone shows five cards until "Show n more"; a new tab or filter starts at five again.
   const [allCards, setAllCards] = useState(false)
@@ -447,7 +458,7 @@ export default function ShipmentsScreen() {
   const [stepBusy, setStepBusy] = useState(false)
   const refusalOf = (status: number | null, body: { code?: string; error?: string; shipments?: unknown[] } | null, list: ShipRow[]): Conflict => {
     const ref = list[0]?.order?.channelOrderId ?? 'this shipment'
-    const c = conflictWords(body?.code, ref, body?.shipments?.length || list.length)
+    const c = conflictWords(body?.code, ref, body?.shipments?.length || list.length, refusedIds(body?.shipments))
     if (c) return { ...c, orderId: list[0]?.orderId }
     return { tone: 'danger', title: body?.error || (status == null ? 'The server did not answer' : `Nexus answered ${status}`), desc: status == null ? 'It may or may not have happened: reload before trying again.' : 'Nothing was changed.' }
   }
@@ -819,7 +830,7 @@ export default function ShipmentsScreen() {
               onDismiss={() => setConflict(null)}
               action={conflict.action ? (conflict.action.kind === 'order' && conflict.orderId
                 ? <Button size="sm" asChild><Link href={orderLink(conflict.orderId)}>{conflict.action.label}</Link></Button>
-                : <Button size="sm" onClick={() => { setConflict(null); void load() }}>{conflict.action.label}</Button>) : undefined}
+                : <Button size="sm" onClick={() => { const a = conflict.action; setConflict(null); if (!(a?.kind === 'show' && showRows(a.ids ?? []))) void load() }}>{conflict.action.label}</Button>) : undefined}
             >
               {conflict.desc}
             </Banner>

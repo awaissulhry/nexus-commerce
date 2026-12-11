@@ -18,7 +18,7 @@ import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/re
 import type { ContactOrder } from '../../../../orders/[id]/_outbound/orderDetailOutbound'
 import { CHANNEL_LABEL } from '../../_lib/outboundWords'
 import { PRINTED_HELD, printedBulkHeld, type StepBanner } from './printedModel'
-import { carrierWord, conflictWords, type ShipRow } from './shipmentsModel'
+import { carrierWord, conflictWords, refusedIds, type ShipRow } from './shipmentsModel'
 
 /** The most ids one bulk call takes (bulk-restore, bulk-hard-delete, bulk-release, tracking-uploads/retry). */
 export const BULK_MAX = 200
@@ -258,7 +258,7 @@ export function trashAnswer(
   const first = (body?.shipments?.[0] ?? null) as { id?: string; orderId?: string } | null
   const hit = (first?.id && rows.find((r) => r.id === first.id)) || (first?.orderId && rows.find((r) => r.orderId === first.orderId)) || null
   const named = hit ? ref(hit) : one ?? rows[0]?.order?.channelOrderId ?? 'this shipment'
-  const c = conflictWords(body?.code, named, body?.shipments?.length || rows.length)
+  const c = conflictWords(body?.code, named, body?.shipments?.length || rows.length, refusedIds(body?.shipments))
   if (c) return { kind: 'refused', banner: c, orderId: first?.orderId ?? hit?.orderId ?? undefined }
   const b = refusalBanner(status ?? 0, body)
   return { kind: 'refused', banner: { tone: b.tone, title: b.title, desc: b.desc ?? '' } }

@@ -209,7 +209,7 @@ export function usePrintedSteps(input: PrintedStepsInput) {
         count={voidAsk?.length ?? 0}
         noun="label"
         tone="danger"
-        cancelLabel="Keep the labels"
+        cancelLabel={(voidAsk?.length ?? 0) === 1 ? 'Keep the label' : 'Keep the labels'}
         subtitle="The carrier cancels each label. Refunds follow the carrier’s own rules."
         lines={(voidAsk ?? []).map(voidLine)}
         asides={['Up to 50 labels at a time. The parcels go back to Label to buy.']}

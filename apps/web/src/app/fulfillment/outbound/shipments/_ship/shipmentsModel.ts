@@ -607,15 +607,26 @@ export interface ConflictWords {
   tone: 'danger' | 'warning'
   title: string
   desc: string
-  /** The banner's button: reload the list, or open the order. */
-  action: { label: string; kind: 'reload' | 'order' | 'retry' }
+  /**
+   * The banner's button: reload the list, open the order, or (`show`) tick the shipments the 409 named so they stand out
+   * (`ids`; none on screen → the list is read again).
+   */
+  action: { label: string; kind: 'reload' | 'order' | 'retry' | 'show'; ids?: readonly string[] }
+}
+
+/** The shipment ids a 409 named (`shipments: [{ id, … }]`); anything else is left out. */
+export function refusedIds(shipments: readonly unknown[] | null | undefined): string[] {
+  return (shipments ?? []).flatMap((x) => {
+    const id = (x as { id?: unknown } | null)?.id
+    return typeof id === 'string' && id ? [id] : []
+  })
 }
 
 /**
  * A 409 in the board's CONFLICTS words (O22), with the order it was about. Null for a code the board does not draw (the
  * caller then uses the order popup's refusal words).
  */
-export function conflictWords(code: string | undefined, ref: string, count = 1): ConflictWords | null {
+export function conflictWords(code: string | undefined, ref: string, count = 1, ids: readonly string[] = []): ConflictWords | null {
   switch (code) {
     case 'LABEL_IN_PROGRESS':
       return { tone: 'danger', title: 'A label is being bought for this parcel right now', desc: `409 LABEL_IN_PROGRESS · order ${ref}: wait for it to finish, then reload. It is never bought twice.`, action: { label: 'Reload', kind: 'reload' } }
@@ -624,7 +635,7 @@ export function conflictWords(code: string | undefined, ref: string, count = 1):
     case 'LABEL_STATE_UNKNOWN':
       return { tone: 'warning', title: 'Could not check an earlier label purchase with the carrier', desc: `409 LABEL_STATE_UNKNOWN · order ${ref}: try again in a few minutes.`, action: { label: 'Try again', kind: 'retry' } }
     case 'SHIPMENT_LABELLED':
-      return { tone: 'danger', title: `${count} ${count === 1 ? 'shipment has' : 'shipments have'} a label: void the ${count === 1 ? 'label' : 'labels'} first`, desc: '409 SHIPMENT_LABELLED: a moving parcel never goes to the trash. Nothing moved.', action: { label: 'Reload', kind: 'reload' } }
+      return { tone: 'danger', title: `${count} ${count === 1 ? 'shipment has' : 'shipments have'} a label: void the ${count === 1 ? 'label' : 'labels'} first`, desc: '409 SHIPMENT_LABELLED: a moving parcel never goes to the trash. Nothing moved.', action: { label: 'Show them', kind: 'show', ids } }
     case 'SHIPMENT_SECOND_ROOT':
       return { tone: 'danger', title: 'This order already has another live shipment', desc: `409 SHIPMENT_SECOND_ROOT · order ${ref}: cancel that one or move it to the trash, then restore this one.`, action: { label: 'Open the order', kind: 'order' } }
     case 'SHIPMENT_EXISTS':
