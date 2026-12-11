@@ -92,6 +92,26 @@ describe('scan notices', () => {
     expect(out).toContain('href="/fulfillment/outbound/shipments?order=o9&amp;parcel=s9"')
   })
 
+  it('a tracking match is titled by the tracking no.', () => {
+    const out = html(createElement(ScanNotice, { notice: { kind: 'hit', via: 'Tracking', row: ROW, why: 'Tracking TRK-1', code: 'TRK-1' }, onClear: clear }))
+    expect(text(out)).toContain('Tracking: TRK-1 Tracking TRK-1 · Amazon DE')
+  })
+
+  it('picked after the list was read: success, Open the parcel to its station', () => {
+    const out = html(createElement(ScanNotice, { notice: { kind: 'opened', title: 'Order: NEW-77', shipmentId: 'n1' }, onClear: clear }))
+    expect(out).toContain('nds-banner success')
+    expect(text(out)).toContain('Order: NEW-77 Picked after this list was read: it opens on the station.')
+    expect(out).toContain('href="/fulfillment/outbound/pack/n1"')
+  })
+
+  it('on hold: warning, the reason, the Problem shelf, never a station link', () => {
+    const out = html(createElement(ScanNotice, { notice: { kind: 'held', title: 'Order: ref-p9', reason: 'Address check.' }, onClear: clear }))
+    expect(out).toContain('nds-banner warning')
+    expect(text(out)).toContain('Order: ref-p9 This parcel is on hold: Address check. It does not open here: release it on the Problem shelf first. Problem shelf')
+    expect(out).toContain('href="/fulfillment/outbound?tab=held"')
+    expect(out).not.toContain('/fulfillment/outbound/pack/')
+  })
+
   it('no match: danger, the words, Clear', () => {
     const out = html(createElement(ScanNotice, { notice: { kind: 'none', words: 'Nothing picked matches "X".' }, onClear: clear }))
     expect(out).toContain('nds-banner danger')

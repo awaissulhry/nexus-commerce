@@ -125,6 +125,82 @@ test.describe('Pack home @outbound', () => {
     await expect(banner.getByRole('link', { name: 'Open in Shipments' })).toHaveAttribute('href', /\/fulfillment\/outbound\/shipments\?order=ov2_order_x&parcel=ov2_ship_x$/)
   })
 
+  test('scan: a parcel picked after the page loaded opens (the list is read again), never "No match"', async ({ page }) => {
+    const origin = await open(page)
+    const toPick = await api<{ warehouses: { shipments: PickedRow[] }[] }>(page, origin, 'GET', '/api/fulfillment/pick-list?status=DRAFT,READY_TO_PICK&limit=500')
+    const rows = toPick.warehouses.flatMap((w) => w.shipments)
+    expect(rows.length, 'the picking seed has parcels to pick').toBeGreaterThan(1)
+    const late = rows[rows.length - 1]
+    for (const r of rows.slice(0, -1)) await api(page, origin, 'POST', `/api/fulfillment/pick-list/${r.shipmentId}/picked`, {})
+    await open(page)
+    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`${rows.length - 1} ${rows.length - 1 === 1 ? 'parcel' : 'parcels'} picked, waiting to pack`)
+    // Picked on another device while this page shows its list: the page does not know it yet.
+    await api(page, origin, 'POST', `/api/fulfillment/pick-list/${late.shipmentId}/picked`, {})
+    const box = scanBox(page)
+    await box.fill(late.orderRef)
+    await box.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/fulfillment/outbound/pack/${late.shipmentId}$`))
+  })
+
+  test('scan: a picked parcel past the list opens by itself; a held one says why and never opens', async ({ page }) => {
+    await pickAll(page)
+    let status = 'PICKED'
+    await page.route(/\/api\/fulfillment\/shipments\/search\?/, (route) => route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ items: [{ id: 'ov2_ship_ghost', orderId: 'ov2_order_ghost', status, trackingNumber: 'TRK-GHOST-1', order: { channelOrderId: '999-0000000-0000001', channel: 'AMAZON', marketplace: 'IT' } }] }),
+    }))
+    await page.route(/\/api\/fulfillment\/shipments\/ov2_ship_ghost$/, (route) => route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify(status === 'PICKED' ? { id: 'ov2_ship_ghost', status: 'PICKED', heldAt: null, heldReason: null } : { id: 'ov2_ship_ghost', status: 'ON_HOLD', heldAt: '2026-12-10T09:00:00.000Z', heldReason: 'Address check' }),
+    }))
+    const box = scanBox(page)
+
+    status = 'ON_HOLD'
+    await box.fill('TRK-GHOST-1')
+    await box.press('Enter')
+    const held = page.getByRole('status').filter({ hasText: 'This parcel is on hold' })
+    await expect(held).toContainText('Tracking: TRK-GHOST-1')
+    await expect(held).toContainText('This parcel is on hold: Address check.')
+    await expect(held.getByRole('link', { name: 'Problem shelf' })).toHaveAttribute('href', /\/fulfillment\/outbound\?tab=held$/)
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/pack$/)
+
+    status = 'PICKED'
+    await box.fill('999-0000000-0000001')
+    await box.press('Enter')
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/pack\/ov2_ship_ghost$/)
+  })
+
+  test('scan: a SKU in two parcels (or a batch of several) → a choice; nothing opens until one is picked', async ({ page }) => {
+    // Two parcels hold the same SKU: the second parcel's first line is given the first parcel's SKU.
+    let shared = ''
+    await page.route(/\/api\/fulfillment\/pick-list\?status=PICKED/, async (route) => {
+      const res = await route.fetch()
+      const body = await res.json() as { warehouses: { shipments: PickedRow[] }[] }
+      const all = body.warehouses.flatMap((w) => w.shipments)
+      if (all.length >= 2) { shared = all[0].items[0].sku; all[1].items[0].sku = shared }
+      await route.fulfill({ response: res, json: body })
+    })
+    await pickAll(page)
+    expect(shared).not.toBe('')
+    const box = scanBox(page)
+    await box.fill(shared)
+    await box.press('Enter')
+    const choice = page.getByRole('status').filter({ hasText: 'Several parcels match' })
+    await expect(choice).toContainText(`2 picked parcels hold ${shared}: choose the one in your hands.`)
+    const links = choice.getByRole('list', { name: 'Matching parcels' }).getByRole('link')
+    await expect(links).toHaveCount(2)
+    await page.waitForTimeout(300)
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/pack$/)
+
+    await box.fill('PL-0912')
+    await box.press('Enter')
+    await expect(choice).toContainText(/Batch PL-0912 has \d+ parcels to pack: choose the one in your hands\./)
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/pack$/)
+    const href = await links.nth(1).getAttribute('href')
+    await links.nth(1).click()
+    await expect(page).toHaveURL(new RegExp(`${href!.replace(/[.?]/g, '\\$&')}$`))
+  })
+
   test('keys: / takes the scan box, j walks the rows, Enter opens the focused parcel; one key hint', async ({ page }) => {
     await pickAll(page)
     await expect(page.locator('.nds-grid-pager').getByLabel(/^Keys: \/ Scan box · Enter Open the match · J Next row · K Previous row/)).toHaveCount(1)
@@ -154,6 +230,18 @@ test.describe('Pack home @outbound', () => {
     await page.getByRole('button', { name: 'Try again' }).click()
     await expect(page.getByText('Nothing to pack')).toBeVisible()
     await expect(page.getByText('Picked parcels wait here, oldest first. Mark them picked in Pick lists.')).toBeVisible()
+  })
+
+  test('a failed Refresh keeps the rows and their rates; no cell says it is reading', async ({ page, fences }) => {
+    fences.allowConsoleError(/500|Failed to load resource/)
+    await pickAll(page)
+    const grid = page.getByRole('grid')
+    await expect(grid.getByText('Poste Italiane Crono · €5.92')).toHaveCount(1)
+    await page.route(/\/api\/fulfillment\/pick-list\?status=PICKED/, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Database is resting.' }) }))
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await expect(page.getByText('The picked parcels could not be refreshed')).toBeVisible()
+    await expect(grid.getByText('Poste Italiane Crono · €5.92')).toHaveCount(1)
+    await expect(grid.getByText('Reading the rate…')).toHaveCount(0)
   })
 
   test('dark: the page follows the theme', async ({ page }) => {

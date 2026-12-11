@@ -5,23 +5,27 @@
  * the markup test renders them in Node: a row's Order and Label cells, its Pack link, the phone row's lines, and what
  * the scan box said last.
  */
-import { PackageOpen } from 'lucide-react'
+import { AlertTriangle, PackageOpen } from 'lucide-react'
 import { Banner } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { orderHref } from '../_lib/orderParam'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { OrderTags } from '../_ui/OrderTags'
-import { hitWords, labelWords, whoWords, type PackRow, type RateRead, type ScanKind } from './packHomeModel'
+import { OPEN_UNLISTED, SHELF_TITLE, heldWords, hitWords, labelWords, whoWords, type PackRow, type RateRead, type ScanKind } from './packHomeModel'
 import s from './packHome.module.css'
 
 export const PACK_PATH = outboundHref('pack')
 export const stationHref = (id: string) => `${PACK_PATH}/${encodeURIComponent(id)}`
+export const SHELF_PATH = outboundHref('shipQueue', { tab: 'held' })
 
 /** What the scan box said last. */
 export type Notice =
-  | { kind: 'hit'; via: ScanKind; row: PackRow; why: string }
+  | { kind: 'hit'; via: ScanKind; row: PackRow; why: string; code?: string }
+  /** Picked after the list was read (or past its first 500): opened by its id. */
+  | { kind: 'opened'; title: string; shipmentId: string }
   | { kind: 'several'; rows: PackRow[]; words: string }
+  | { kind: 'held'; title: string; reason: string | null }
   | { kind: 'packed'; why: string; href: string }
   | { kind: 'none'; words: string }
   | { kind: 'looking'; code: string }
@@ -87,7 +91,7 @@ export function ScanNotice({ notice, onClear }: { notice: Notice | null; onClear
   if (!notice) return null
   if (notice.kind === 'looking') return <Banner tone="info" title="Looking it up in Shipments…">{notice.code}</Banner>
   if (notice.kind === 'hit') {
-    const w = hitWords(notice.via, notice.row, notice.why)
+    const w = hitWords(notice.via, notice.row, notice.why, notice.code)
     return (
       <Banner
         tone="success"
@@ -95,6 +99,28 @@ export function ScanNotice({ notice, onClear }: { notice: Notice | null; onClear
         action={<Button asChild size="sm" variant="primary"><Link href={stationHref(notice.row.id)}><PackageOpen size={13} aria-hidden /> Open the parcel</Link></Button>}
       >
         {w.detail} <RowTags row={notice.row} />
+      </Banner>
+    )
+  }
+  if (notice.kind === 'opened') {
+    return (
+      <Banner
+        tone="success"
+        title={notice.title}
+        action={<Button asChild size="sm" variant="primary"><Link href={stationHref(notice.shipmentId)}><PackageOpen size={13} aria-hidden /> Open the parcel</Link></Button>}
+      >
+        {OPEN_UNLISTED}
+      </Banner>
+    )
+  }
+  if (notice.kind === 'held') {
+    return (
+      <Banner
+        tone="warning"
+        title={notice.title}
+        action={<Button asChild size="sm"><Link href={SHELF_PATH} title={SHELF_TITLE}><AlertTriangle size={13} aria-hidden /> Problem shelf</Link></Button>}
+      >
+        {heldWords(notice.reason)} It does not open here: release it on the Problem shelf first.
       </Banner>
     )
   }

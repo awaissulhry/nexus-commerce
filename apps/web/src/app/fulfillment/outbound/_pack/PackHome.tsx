@@ -13,8 +13,14 @@
  *               Label (the rule's service + price from bulk-rates; no price → why) · Pack. The pager holds the ONE key hint.
  *   Phone       the floor frame: the scan box, two tiles (Next to pack · Problem shelf), every parcel as a floor row.
  *
- * The page reads itself every minute, when the window gets the focus, and when another tab says shipments changed.
- * A failed read keeps the last rows and says so; unknown counts show none; a rate never read is never guessed.
+ * The page reads itself every minute, when the window gets the focus, and when another tab says shipments changed: one
+ * read at a time (createCoalescedRead), so an older answer never overwrites a newer one. Each list read that answers asks
+ * the visible page's rates again. A failed read keeps the last rows and rates and says so; unknown counts show none; a
+ * rate never read is never guessed. At the API's cap (500) the count says "The first 500", never an exact number.
+ *
+ * A scan nothing in the list matches is looked up in Shipments; a picked parcel the list does not show yet (picked after
+ * the read, on another device, past the first 500) → the list is read again, then the parcel itself: picked → it opens;
+ * on hold → "This parcel is on hold: <reason>" with the Problem shelf, never opened.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { AlertTriangle, ClipboardList, Inbox, Package, RefreshCw } from 'lucide-react'
@@ -42,26 +48,27 @@ import type { PickListAnswer } from '../_pick/pickModel'
 import {
   EMPTY_HINT, EMPTY_TITLE, HELD_COUNT_QUERY, KEYS_WORDS, PACK_HOME_PAGE, PACK_HOME_POLL_MS, PACK_SUBTITLE, PICKED_QUERY,
   SCAN_HINT_DESKTOP, SCAN_HINT_PHONE, SCAN_LABEL_DESKTOP, SCAN_LABEL_PHONE, SHELF_TITLE,
-  heldCountFrom, lookupFailedWords, lookupWords, matchPicked, nextToPack, noMatchWords, phoneTitle,
-  queueWords, rateChunks, ratesFailed, ratesFrom, readFailWords, unitWord,
-  type BulkRate, type PackRow, type RateRead, type SearchShipment,
+  PACK_HOME_LIMIT, READ_PERMISSION,
+  countWords, createCoalescedRead, heldCountFrom, isCut, lookupFailedWords, lookupWords, markReading, matchPicked, noMatchWords,
+  phoneTitle, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords, recheckWords, splitPicked, unitWord,
+  type BulkRate, type CoalescedRead, type HeldRow, type LookupAnswer, type PackRow, type RateRead, type ScanMatch, type SearchShipment,
 } from './packHomeModel'
-import { LabelIdentity, OrderIdentity, PackLink, PhoneRowMeta, ScanNotice, stationHref, type Notice } from './PackHomeParts'
+import { LabelIdentity, OrderIdentity, PackLink, PhoneRowMeta, SHELF_PATH, ScanNotice, stationHref, type Notice } from './PackHomeParts'
 import s from './packHome.module.css'
 
 const SHIPMENTS_PATH = outboundHref('shipments')
-const SHELF_PATH = outboundHref('shipQueue', { tab: 'held' })
 const PICK_PATH = outboundHref('pickLists')
 const SCAN_ID = 'pack-home-scan'
 const MANAGE = needsPermission('Manage outbound', 'pack')
 
 interface Read<T> { data: T | null; error: string | null }
+interface PageRead { list: Read<PickListAnswer>; shelf: Read<unknown> }
 
-async function readJson<T>(path: string, what: string, init?: RequestInit): Promise<Read<T>> {
+async function readJson<T>(path: string, what: string, permission: string, init?: RequestInit): Promise<Read<T>> {
   try {
     const res = await fetch(`${getBackendUrl()}${path}`, { cache: 'no-store', ...init })
     const body = await res.json().catch(() => null) as (T & { error?: unknown }) | null
-    if (!res.ok) return { data: null, error: readFailWords(res.status, body, what) }
+    if (!res.ok) return { data: null, error: readFailWords(res.status, body, what, permission) }
     return { data: body, error: null }
   } catch (e) {
     return { data: null, error: e instanceof Error ? e.message : 'No answer from Nexus.' }
@@ -113,27 +120,38 @@ export default function PackHome() {
   const allowed = authStatus !== 'authed' || has('outbound.manage')
   const workspace = workspaceFromPath(useAddressPathname() ?? '/')
 
-  // ── Reads: the Picked list and the On hold count, together ──
+  // ── Reads: the Picked list and the On hold count, together; one read at a time ──
   const [picked, setPicked] = useState<Read<PickListAnswer>>({ data: null, error: null })
   const [held, setHeld] = useState<number | null>(null)
   const [reading, setReading] = useState(false)
+  /** Counts the list reads that answered: a rate asked before the latest one is asked again. */
+  const [tick, setTick] = useState(0)
   const alive = useRef(true)
-  const load = useCallback(async () => {
-    if (!allowed) return
-    setReading(true)
-    try {
-      const [list, shelf] = await Promise.all([
-        readJson<PickListAnswer>(`/api/fulfillment/pick-list?${PICKED_QUERY}`, 'the picked parcels'),
-        readJson<unknown>(`/api/fulfillment/outbound/pending-orders?${HELD_COUNT_QUERY}`, 'the problem shelf'),
-      ])
-      if (!alive.current) return
-      // A failed read keeps the rows it had (and says so); a failed count shows none.
-      setPicked((prev) => (list.error && prev.data ? { data: prev.data, error: list.error } : list))
-      setHeld(shelf.error ? null : heldCountFrom(shelf.data))
-    } finally {
-      if (alive.current) setReading(false)
-    }
-  }, [allowed])
+  const reader = useRef<CoalescedRead<PageRead> | null>(null)
+  if (!reader.current) {
+    reader.current = createCoalescedRead<PageRead>(
+      async () => {
+        setReading(true)
+        try {
+          const [list, shelf] = await Promise.all([
+            readJson<PickListAnswer>(`/api/fulfillment/pick-list?${PICKED_QUERY}`, 'the picked parcels', READ_PERMISSION.pickList),
+            readJson<unknown>(`/api/fulfillment/outbound/pending-orders?${HELD_COUNT_QUERY}`, 'the problem shelf', READ_PERMISSION.outbound),
+          ])
+          return { list, shelf }
+        } finally {
+          if (alive.current) setReading(false)
+        }
+      },
+      ({ list, shelf }) => {
+        if (!alive.current) return
+        // A failed read keeps the rows it had (and says so); a failed count shows none.
+        setPicked((prev) => (list.error && prev.data ? { data: prev.data, error: list.error } : list))
+        if (!list.error) setTick((n) => n + 1)
+        setHeld(shelf.error ? null : heldCountFrom(shelf.data))
+      },
+    )
+  }
+  const load = useCallback((): Promise<PageRead | null> => (allowed ? reader.current!.request() : Promise.resolve(null)), [allowed])
   useEffect(() => {
     alive.current = true
     void load()
@@ -144,58 +162,84 @@ export default function PackHome() {
   }, [load])
   useInvalidationChannel(['shipment.created', 'shipment.updated', 'shipment.deleted'], () => { void load() })
 
-  const rows = useMemo(() => nextToPack(picked.data), [picked.data])
-  const rowsRef = useRef(rows)
-  rowsRef.current = rows
+  const split = useMemo(() => splitPicked(picked.data), [picked.data])
+  const rows = split.rows
+  const cut = isCut(picked.data)
+  const splitRef = useRef(split)
+  splitRef.current = split
 
-  // ── Rates: the visible page's parcels, ≤ 50 per call; each id read once until Refresh ──
+  // ── Rates: the visible page's parcels, ≤ 50 per call; asked again after each list read that answered ──
   const [rates, setRates] = useState<Record<string, RateRead>>({})
-  const asked = useRef(new Set<string>())
+  const asked = useRef(new Map<string, number>())
   const [pager, setPager] = useState({ page: 1, pageCount: 1 })
   const pageIds = useMemo(() => rows.slice((pager.page - 1) * PACK_HOME_PAGE, pager.page * PACK_HOME_PAGE).map((r) => r.id), [rows, pager.page])
   useEffect(() => {
     if (narrow) return
-    const missing = pageIds.filter((id) => !asked.current.has(id))
-    if (missing.length === 0) return
-    for (const id of missing) asked.current.add(id)
-    setRates((r) => ({ ...r, ...Object.fromEntries(missing.map((id) => [id, { state: 'reading' } as RateRead])) }))
+    const ids = ratesToRead(pageIds, asked.current, tick)
+    if (ids.length === 0) return
+    for (const id of ids) asked.current.set(id, tick)
+    setRates((r) => markReading(r, ids))
     void (async () => {
-      for (const ids of rateChunks(missing)) {
-        const answer = await readJson<{ results?: BulkRate[] }>('/api/fulfillment/shipments/bulk-rates', 'the rates', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
+      for (const chunk of rateChunks(ids)) {
+        const answer = await readJson<{ results?: BulkRate[] }>('/api/fulfillment/shipments/bulk-rates', 'the rates', READ_PERMISSION.outbound, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: chunk }),
         })
         if (!alive.current) return
-        setRates((r) => ({ ...r, ...(answer.error ? ratesFailed(ids, answer.error) : ratesFrom(ids, answer.data)) }))
+        // Only the newest ask of an id writes its cell.
+        const mine = chunk.filter((id) => asked.current.get(id) === tick)
+        if (mine.length === 0) continue
+        setRates((r) => ({ ...r, ...(answer.error ? ratesFailed(mine, answer.error) : ratesFrom(mine, answer.data)) }))
       }
     })()
-  }, [pageIds, narrow])
-  const refresh = useCallback(() => {
-    asked.current = new Set()
-    setRates({})
-    void load()
-  }, [load])
+  }, [pageIds, narrow, tick])
+  // Refresh reads the list again; its answer asks the rates again. A failed read asks nothing: every cell keeps its rate.
+  const refresh = useCallback(() => { void load() }, [load])
 
   // ── Scan ──
   const [notice, setNotice] = useState<Notice | null>(null)
   const scanSeq = useRef(0)
   const open = useCallback((id: string) => router.push(stationHref(id)), [router])
+  const show = useCallback((m: ScanMatch | Extract<LookupAnswer, { kind: 'open' }>, code: string): boolean => {
+    if (m.kind === 'hit') { setNotice({ kind: 'hit', via: m.via, row: m.row, why: m.why, code }); open(m.row.id); return true }
+    if (m.kind === 'open') { setNotice({ kind: 'opened', title: m.title, shipmentId: m.shipmentId }); open(m.shipmentId); return true }
+    if (m.kind === 'several') { setNotice({ kind: 'several', rows: m.rows, words: m.words }); return true }
+    if (m.kind === 'held') { setNotice({ kind: 'held', title: m.title, reason: m.reason }); return true }
+    return false
+  }, [open])
   const onScan = useCallback(async (code: string) => {
     const seq = ++scanSeq.current
-    const local = matchPicked(rowsRef.current, code)
-    if (local.kind === 'hit') { setNotice(local); open(local.row.id); return }
-    if (local.kind === 'several') { setNotice({ kind: 'several', rows: local.rows, words: local.words }); return }
+    const stale = () => seq !== scanSeq.current || !alive.current
+    if (show(matchPicked(splitRef.current.rows, code, splitRef.current.held), code)) return
     setNotice({ kind: 'looking', code })
-    const found = await readJson<{ items?: SearchShipment[] }>(`/api/fulfillment/shipments/search?q=${encodeURIComponent(code.trim())}&limit=5`, 'Shipments')
-    if (seq !== scanSeq.current || !alive.current) return
+    const found = await readJson<{ items?: SearchShipment[] }>(
+      `/api/fulfillment/shipments/search?q=${encodeURIComponent(code.trim())}&limit=5`, 'Shipments', READ_PERMISSION.outbound,
+    )
+    if (stale()) return
     if (found.error) { setNotice({ kind: 'none', words: lookupFailedWords(code, found.error) }); return }
-    const answer = lookupWords(rowsRef.current, code, found.data?.items ?? [])
-    if (answer.kind === 'hit') { setNotice({ kind: 'hit', via: 'Tracking', row: answer.row, why: answer.why }); open(answer.row.id); return }
+    const answer = lookupWords(splitRef.current.rows, code, found.data?.items ?? [], splitRef.current.held)
     if (answer.kind === 'packed') {
       setNotice({ kind: 'packed', why: answer.why, href: answer.orderId ? orderHref(SHIPMENTS_PATH, answer.orderId, answer.shipmentId) : SHIPMENTS_PATH })
       return
     }
-    setNotice({ kind: 'none', words: noMatchWords(code) })
-  }, [open])
+    if (answer.kind === 'recheck') {
+      // Picked (or held) but not in the list read: read the list once more, then match again.
+      const fresh = await load()
+      if (stale()) return
+      const now = fresh?.list.data ? splitPicked(fresh.list.data) : splitRef.current
+      const row = now.rows.find((r) => r.id === answer.shipmentId)
+      if (row) { show({ kind: 'hit', via: answer.via, row, why: answer.via === 'Tracking' ? `Tracking ${code.trim()}` : answer.via === 'Order' ? 'Order number' : 'Shipment' }, code); return }
+      const h: HeldRow | undefined = now.held.find((r) => r.id === answer.shipmentId)
+      if (h) { show({ kind: 'held', via: answer.via, title: answer.title, reason: h.reason }, code); return }
+      // Still not in the list (past the first 500, or the read failed): the parcel itself says picked or held.
+      const one = await readJson<{ status?: string; heldAt?: string | null; heldReason?: string | null }>(
+        `/api/fulfillment/shipments/${encodeURIComponent(answer.shipmentId)}`, 'the parcel', READ_PERMISSION.outbound,
+      )
+      if (stale()) return
+      if (!show(recheckWords(answer, one.data), code)) setNotice({ kind: 'none', words: noMatchWords(code) })
+      return
+    }
+    if (!show(answer, code)) setNotice({ kind: 'none', words: noMatchWords(code) })
+  }, [open, show, load])
   const clear = useCallback(() => {
     scanSeq.current += 1
     setNotice(null)
@@ -244,7 +288,7 @@ export default function PackHome() {
   // ── Words and parts ──
   const answer = picked.data
   const failed = !!picked.error && !answer
-  const count = queueWords(rows.length)
+  const count = countWords(rows.length, cut)
   const shelfCount = held === null ? null : String(held)
 
   const scanBox = (phone: boolean) => (
@@ -286,6 +330,11 @@ export default function PackHome() {
       action={<Button size="sm" onClick={refresh}>Try again</Button>}
     />
   )
+  const cutNote = cut ? (
+    <Banner tone="info" title={`The first ${PACK_HOME_LIMIT} picked parcels`}>
+      More may be picked: Nexus reads the oldest {PACK_HOME_LIMIT} at a time. Pack these; the rest show as these go.
+    </Banner>
+  ) : null
   const emptyState = (
     <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_TITLE} description={EMPTY_HINT} action={pickLink} />
   )
@@ -318,11 +367,12 @@ export default function PackHome() {
               {scanBox(true)}
               <ScanNotice notice={notice} onClear={clear} />
               {refreshError}
+              {cutNote}
               <FloorTileGrid label="Work">
                 <FloorTile
                   icon={<Package aria-hidden />}
                   label="Next to pack"
-                  count={answer ? rows.length : undefined}
+                  count={answer && !cut ? rows.length : undefined}
                   tone="info"
                   heldReason={!answer ? 'Reading…' : first ? null : EMPTY_TITLE}
                   {...(first ? link(stationHref(first.id)) : {})}
@@ -387,6 +437,7 @@ export default function PackHome() {
           </div>
         </Card>
         {refreshError}
+        {cutNote}
         <GridCard
           toolbar={<GridToolbar count={answer ? count : undefined} right={<>{shelfLink}{pickLink}</>} />}
           footer={answer && rows.length > 0 ? (

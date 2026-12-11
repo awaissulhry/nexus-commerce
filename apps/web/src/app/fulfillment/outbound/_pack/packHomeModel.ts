@@ -43,7 +43,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 // ── Rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A pick-list shipment as the Picked read answers it (the pick row, plus the hold the API adds). */
-type PickedShipment = PickListAnswer['warehouses'][number]['shipments'][number] & { held?: boolean }
+type PickedShipment = PickListAnswer['warehouses'][number]['shipments'][number] & { held?: boolean; heldReason?: string | null }
 
 export interface PackRow {
   id: string
@@ -62,14 +62,16 @@ export interface PackRow {
   createdAt: string
 }
 
-/** Every picked parcel not on hold, oldest first (the API reads oldest first per warehouse; the warehouses are merged). */
-export function nextToPack(answer: PickListAnswer | null): PackRow[] {
-  if (!answer) return []
+/** A picked parcel on hold: on the Problem shelf, never on the list; a scan of it says so. */
+export interface HeldRow extends PackRow { reason: string | null }
+
+/** The Picked read split: the parcels to pack (not on hold) and the held ones, each oldest first (warehouses merged). */
+export function splitPicked(answer: PickListAnswer | null): { rows: PackRow[]; held: HeldRow[] } {
   const rows: PackRow[] = []
-  for (const w of answer.warehouses) {
+  const held: HeldRow[] = []
+  for (const w of answer?.warehouses ?? []) {
     for (const s of w.shipments as PickedShipment[]) {
-      if (s.held) continue
-      rows.push({
+      const row: PackRow = {
         id: s.shipmentId,
         orderId: s.orderId,
         orderRef: s.orderRef || s.shipmentId,
@@ -84,10 +86,28 @@ export function nextToPack(answer: PickListAnswer | null): PackRow[] {
         batch: s.pickBatch?.code ?? null,
         warehouse: w.warehouseId ? w.code : null,
         createdAt: s.createdAt,
-      })
+      }
+      if (s.held) held.push({ ...row, reason: s.heldReason?.trim() || null })
+      else rows.push(row)
     }
   }
-  return rows.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+  const oldest = (a: PackRow, b: PackRow) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
+  return { rows: rows.sort(oldest), held: held.sort(oldest) }
+}
+
+/** Every picked parcel not on hold, oldest first. */
+export function nextToPack(answer: PickListAnswer | null): PackRow[] {
+  return splitPicked(answer).rows
+}
+
+/** The read hit the API's cap: there may be more picked parcels than were read. */
+export function isCut(answer: PickListAnswer | null): boolean {
+  return !!answer && answer.totals.shipments >= PACK_HOME_LIMIT
+}
+
+/** The toolbar / pager count. At the cap no exact number is claimed (held parcels are left out of the rows too). */
+export function countWords(n: number, cut: boolean): string {
+  return cut ? `The first ${PACK_HOME_LIMIT} picked parcels` : queueWords(n)
 }
 
 /** "5 parcels picked, waiting to pack". */
@@ -128,6 +148,22 @@ export type RateRead =
   | { state: 'reading' }
   | { state: 'ok'; rate: BulkRateOk }
   | { state: 'none'; why: string }
+
+/**
+ * The ids whose rate is older than the list read `stamp` (or never asked): each list read that answers asks the visible
+ * page's rates again (as the Shipments sheet does). A failed list read gives no new stamp, so nothing is asked and every
+ * cell keeps the rate it shows; a cell says "Reading the rate…" only while a read for it is in flight.
+ */
+export function ratesToRead(ids: readonly string[], asked: ReadonlyMap<string, number>, stamp: number): string[] {
+  return ids.filter((id) => (asked.get(id) ?? -1) < stamp)
+}
+
+/** While re-reading, a cell keeps the rate it had; only a cell with none says it is reading. */
+export function markReading(rates: Readonly<Record<string, RateRead>>, ids: readonly string[]): Record<string, RateRead> {
+  const out = { ...rates }
+  for (const id of ids) if (!out[id]) out[id] = { state: 'reading' }
+  return out
+}
 
 /** The ids in calls the API takes (≤ 50 each). */
 export function rateChunks(ids: readonly string[]): string[][] {
@@ -192,33 +228,49 @@ export type ScanKind = 'Order' | 'Shipment' | 'Batch' | 'SKU' | 'Tracking'
 export type ScanMatch =
   | { kind: 'hit'; via: ScanKind; row: PackRow; why: string }
   | { kind: 'several'; via: ScanKind; rows: PackRow[]; words: string }
+  | { kind: 'held'; via: ScanKind; title: string; reason: string | null }
   | { kind: 'none' }
 
 const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase().replace(/^#/, '')
 
+const CHOOSE = 'choose the one in your hands.'
+
+/** One parcel → a hit; several → a choice (never the oldest silently: the one in the hands may be another). */
+function oneOrChoice(via: ScanKind, list: PackRow[], why: string, several: string): ScanMatch {
+  return list.length === 1 ? { kind: 'hit', via, row: list[0], why } : { kind: 'several', via, rows: list, words: several }
+}
+
+/** The warning when the scanned parcel is on hold. */
+export function heldWords(reason: string | null | undefined): string {
+  const r = reason?.trim().replace(/[.!?]+$/, '')
+  return r ? `This parcel is on hold: ${r}.` : 'This parcel is on hold.'
+}
+
 /**
  * A scanned code against the picked rows (oldest first): an order no. (a "#" in front ignored), a shipment id, a batch
- * code (its next parcel), a SKU (the oldest parcel that holds it). An order with several picked parcels → a choice.
+ * code, a SKU. One parcel → it; several → a choice. Nothing in the list but a held picked parcel → "on hold".
  */
-export function matchPicked(rows: readonly PackRow[], raw: string): ScanMatch {
+export function matchPicked(rows: readonly PackRow[], raw: string, held: readonly HeldRow[] = []): ScanMatch {
   const q = norm(raw)
   if (!q) return { kind: 'none' }
   const byOrder = rows.filter((r) => norm(r.orderRef) === q)
-  if (byOrder.length === 1) return { kind: 'hit', via: 'Order', row: byOrder[0], why: 'Order number' }
-  if (byOrder.length > 1) {
-    return { kind: 'several', via: 'Order', rows: byOrder, words: `Order ${byOrder[0].orderRef} has ${byOrder.length} picked parcels: choose the one in your hands.` }
+  if (byOrder.length > 0) {
+    return oneOrChoice('Order', byOrder, 'Order number', `Order ${byOrder[0].orderRef} has ${byOrder.length} picked parcels: ${CHOOSE}`)
   }
   const byId = rows.find((r) => r.id.toLowerCase() === q)
   if (byId) return { kind: 'hit', via: 'Shipment', row: byId, why: 'Shipment' }
   const byBatch = rows.filter((r) => norm(r.batch) === q)
   if (byBatch.length > 0) {
-    return { kind: 'hit', via: 'Batch', row: byBatch[0], why: `Batch ${byBatch[0].batch} — its next parcel to pack (${byBatch.length} left)` }
+    const code = byBatch[0].batch
+    return oneOrChoice('Batch', byBatch, `Batch ${code} — its last parcel to pack`, `Batch ${code} has ${byBatch.length} parcels to pack: ${CHOOSE}`)
   }
-  const bySku = rows.find((r) => r.lines.some((l) => norm(l.sku) === q))
-  if (bySku) {
-    const sku = bySku.lines.find((l) => norm(l.sku) === q)!.sku
-    return { kind: 'hit', via: 'SKU', row: bySku, why: `${sku} — the oldest picked parcel that holds it` }
+  const bySku = rows.filter((r) => r.lines.some((l) => norm(l.sku) === q))
+  if (bySku.length > 0) {
+    const sku = bySku[0].lines.find((l) => norm(l.sku) === q)!.sku
+    return oneOrChoice('SKU', bySku, `${sku} — the only picked parcel that holds it`, `${bySku.length} picked parcels hold ${sku}: ${CHOOSE}`)
   }
+  const h = held.find((r) => norm(r.orderRef) === q || r.id.toLowerCase() === q)
+  if (h) return { kind: 'held', via: norm(h.orderRef) === q ? 'Order' : 'Shipment', title: `${norm(h.orderRef) === q ? 'Order' : 'Shipment'}: ${h.orderRef}`, reason: h.reason }
   return { kind: 'none' }
 }
 
@@ -235,21 +287,41 @@ export interface SearchShipment {
 const PAST_PACK = new Set(['PACKED', 'LABEL_PRINTED', 'SHIPPED', 'IN_TRANSIT', 'DELIVERED'])
 
 export type LookupAnswer =
-  | { kind: 'hit'; row: PackRow; why: string }
+  | ScanMatch
   | { kind: 'packed'; why: string; orderId: string | null; shipmentId: string }
-  | { kind: 'none' }
+  /** Picked (or held) but not in the list read: read the list again, then ask the parcel itself. */
+  | { kind: 'recheck'; via: ScanKind; title: string; shipmentId: string; status: string }
+  /** Picked after the list was read and not on hold: its station opens. */
+  | { kind: 'open'; via: ScanKind; title: string; shipmentId: string }
+
+/** What the code matched on a search row: its tracking no. or its order no. (or its id). */
+function matchedBy(s: SearchShipment, q: string): { via: ScanKind; title: string } {
+  if (norm(s.trackingNumber) === q) return { via: 'Tracking', title: `Tracking: ${s.trackingNumber!.trim()}` }
+  const no = s.order?.channelOrderId?.trim()
+  if (no && norm(no) === q) return { via: 'Order', title: `Order: ${no}` }
+  return { via: 'Shipment', title: `Shipment: ${s.id}` }
+}
 
 /**
- * A code nothing picked matched, against shipments/search: only a row whose tracking no. (or order no., or id) is the
- * code itself counts. Picked and in the list → that row; past packing → "Already packed" and where it is; else none.
+ * A code nothing in the list matched, against shipments/search: only a row whose tracking no. (or order no., or id) is
+ * the code itself counts. In the list → that row (several → a choice); held in the list → on hold; picked or held but
+ * not in the list → recheck; past packing → "Already packed" and where it is; else none.
  */
-export function lookupWords(rows: readonly PackRow[], raw: string, found: readonly SearchShipment[]): LookupAnswer {
+export function lookupWords(rows: readonly PackRow[], raw: string, found: readonly SearchShipment[], held: readonly HeldRow[] = []): LookupAnswer {
   const q = norm(raw)
   const same = found.filter((s) => norm(s.trackingNumber) === q || norm(s.order?.channelOrderId) === q || s.id.toLowerCase() === q)
-  for (const s of same) {
-    const row = rows.find((r) => r.id === s.id)
-    if (row) return { kind: 'hit', row, why: norm(s.trackingNumber) === q ? `Tracking ${raw.trim()}` : 'Order number' }
+  const listed = rows.filter((r) => same.some((s) => s.id === r.id))
+  if (listed.length > 0) {
+    const by = matchedBy(same.find((s) => s.id === listed[0].id)!, q)
+    const why = by.via === 'Tracking' ? `Tracking ${raw.trim()}` : by.via === 'Order' ? 'Order number' : 'Shipment'
+    return oneOrChoice(by.via, listed, why, `${listed.length} picked parcels match ${raw.trim()}: ${CHOOSE}`)
   }
+  for (const s of same) {
+    const h = held.find((r) => r.id === s.id)
+    if (h) return { kind: 'held', ...matchedBy(s, q), reason: h.reason }
+  }
+  const waiting = same.find((s) => s.status === 'PICKED' || s.status === 'ON_HOLD')
+  if (waiting) return { kind: 'recheck', ...matchedBy(waiting, q), shipmentId: waiting.id, status: waiting.status }
   const packed = same.find((s) => PAST_PACK.has(s.status))
   if (!packed) return { kind: 'none' }
   const no = packed.order?.channelOrderId?.trim()
@@ -258,6 +330,20 @@ export function lookupWords(rows: readonly PackRow[], raw: string, found: readon
   const status = shipmentStatusWords(packed.status).label.toLowerCase()
   const why = norm(packed.trackingNumber) === q ? `Tracking ${raw.trim()} is ${what}, ${status}` : `Order ${what} is ${status}`
   return { kind: 'packed', why, orderId: packed.orderId, shipmentId: packed.id }
+}
+
+/**
+ * A parcel still not in the list after a fresh read, as the parcel itself answers (GET /shipments/:id; null = that read
+ * failed): on hold (its reason) → never opened; picked → its station opens (it is picked, whatever the list says).
+ */
+export function recheckWords(
+  r: Extract<LookupAnswer, { kind: 'recheck' }>,
+  detail: { status?: string | null; heldAt?: string | null; heldReason?: string | null } | null,
+): ScanMatch | Extract<LookupAnswer, { kind: 'open' }> {
+  const status = detail?.status ?? r.status
+  if (status === 'ON_HOLD' || detail?.heldAt) return { kind: 'held', via: r.via, title: r.title, reason: detail?.heldReason ?? null }
+  if (status === 'PICKED') return { kind: 'open', via: r.via, title: r.title, shipmentId: r.shipmentId }
+  return { kind: 'none' }
 }
 
 /** The danger banner when nothing matches. */
@@ -270,13 +356,51 @@ export function lookupFailedWords(raw: string, why: string): string {
   return `Nothing picked matches "${raw.trim()}", and the tracking lookup in Shipments failed: ${why} Scan again to retry.`
 }
 
-/** The success banner's lines: title "Order: 305-…", detail "Order number · Amazon DE · Lukas Berger · 3 units". */
-export function hitWords(via: ScanKind, row: PackRow, why: string): { title: string; detail: string } {
-  return { title: `${via}: ${row.orderRef}`, detail: [why, whoWords(row), plural(row.units, 'unit', 'units')].filter(Boolean).join(' · ') }
+/**
+ * The success banner's lines: title "Order: 305-…" (a tracking match: "Tracking: <the tracking no.>"), detail
+ * "Order number · Amazon DE · Lukas Berger · 3 units".
+ */
+export function hitWords(via: ScanKind, row: PackRow, why: string, code?: string): { title: string; detail: string } {
+  const title = via === 'Tracking' && code?.trim() ? `Tracking: ${code.trim()}` : `${via}: ${row.orderRef}`
+  return { title, detail: [why, whoWords(row), plural(row.units, 'unit', 'units')].filter(Boolean).join(' · ') }
 }
 
-/** A read that failed, in words (403 names the permission). */
-export function readFailWords(status: number, body: { error?: unknown } | null, what: string): string {
-  if (status === 403) return `You need the View inventory permission to see ${what}.`
+/** A parcel opened that the list did not show yet. */
+export const OPEN_UNLISTED = 'Picked after this list was read: it opens on the station.'
+
+/** The permission each read needs (apps/api permissions-manifest): the pick list is inventory, the rest outbound. */
+export const READ_PERMISSION = { pickList: 'View inventory', outbound: 'Manage outbound' } as const
+
+/** A read that failed, in words (403 names the permission that read needs). */
+export function readFailWords(status: number, body: { error?: unknown } | null, what: string, permission: string = READ_PERMISSION.outbound): string {
+  if (status === 403) return `You need the ${permission} permission to see ${what}.`
   return typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : `Nexus answered ${status}.`
+}
+
+// ── One list read at a time ──────────────────────────────────────────────────────────────────────────────────────
+
+export interface CoalescedRead<T> {
+  /** A read that starts now, or — while one runs — ONE more after it (every caller in the meantime shares it). */
+  request(): Promise<T>
+}
+
+/**
+ * The page's list reads (poll, focus, another tab's change, Refresh, a scan's re-read) never overlap: one runs, the
+ * requests made meanwhile share one read after it. Answers are applied in the order the reads ran, so an older answer
+ * can never overwrite a newer one. A failed read rejects its callers and the next read still runs.
+ */
+export function createCoalescedRead<T>(run: () => Promise<T>, apply: (value: T) => void): CoalescedRead<T> {
+  let current: Promise<T> | null = null
+  let next: Promise<T> | null = null
+  const request = (): Promise<T> => {
+    if (!current) {
+      current = run().then((value) => { apply(value); return value }).finally(() => { current = null })
+      return current
+    }
+    if (!next) {
+      next = current.then(() => undefined, () => undefined).then(() => { next = null; return request() })
+    }
+    return next
+  }
+  return { request }
 }
