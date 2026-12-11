@@ -62,12 +62,13 @@ export const CHANNELS: readonly { value: string; label: string }[] = [
   { value: 'ETSY', label: 'Etsy' },
 ]
 
-/** The keys of the rules grid (the ONE info icon by the footer lists them; none on a phone). */
+/** The keys of the rules grid and the page's tab keys (the ONE info icon by the footer lists them; none on a phone). */
 export const KEY_HINTS: readonly { keyLabel: string; label: string }[] = [
   { keyLabel: 'j', label: 'Next row' },
   { keyLabel: 'k', label: 'Previous row' },
   { keyLabel: 'Enter', label: 'Edit' },
   { keyLabel: 'Space', label: 'Switch on or off' },
+  { keyLabel: '1–2', label: 'Tabs' },
 ]
 
 export const channelWord =(code: string): string => CHANNELS.find((c) => c.value === code)?.label ?? code

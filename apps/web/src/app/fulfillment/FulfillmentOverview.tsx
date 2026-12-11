@@ -248,7 +248,7 @@ export default function FulfillmentOverview() {
               icon={GitBranch}
               title="Routing Log"
               tone="bg-teal-50 text-teal-600"
-              href="/fulfillment/routing-log"
+              href="/fulfillment/outbound/routing?tab=log"
               stats={[]}
               cta="Warehouse routing decisions"
             />

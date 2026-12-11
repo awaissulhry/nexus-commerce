@@ -155,7 +155,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'routing', label: 'Warehouse routing', path: `${R}/routing`, group: 'settings', icon: ArrowLeftRight, frame: 'page',
-    permission: 'carriers.manage', live: false,
+    permission: 'carriers.manage', live: true,
     palette: { label: 'Go to Warehouse routing (order routing rules)', keywords: 'routing rules warehouse order log instradamento magazzino' },
   },
 ]
