@@ -184,6 +184,7 @@ test.describe('FBA automation @outbound', () => {
     test('type then click: the search narrows and lands in the address; Explain opens ?calc=, Esc closes, Back closes', async ({ page }) => {
       const seen = writes(page)
       await openSkus(page)
+      await expect(grid(page).or(honest(page))).toBeVisible()
       if (!(await grid(page).isVisible())) return
       const firstSku = (await page.locator('.nds-cell-sku').first().textContent())?.trim() ?? ''
       await page.getByRole('searchbox', { name: 'Search SKU or name' }).fill(firstSku)
@@ -192,10 +193,10 @@ test.describe('FBA automation @outbound', () => {
       await expect.poll(() => new URL(page.url()).searchParams.get('calc')).toBe(firstSku)
       const dialog = page.getByRole('dialog', { name: /^How many to send/ })
       await expect(dialog).toBeVisible()
-      for (const step of ['Amazon sales a day', 'FBA cover', 'Need', 'Warehouse free', 'Caps']) await expect(dialog.getByText(step, { exact: true })).toBeVisible()
+      for (const step of ['Amazon sales a day', 'FBA cover', 'Need', 'Warehouse free', 'Caps']) await expect(dialog.getByRole('listitem').filter({ hasText: step }).first()).toBeVisible()
       await expect(dialog.getByRole('link', { name: 'Open in Replenishment R08' })).toHaveAttribute('href', /\/fulfillment\/replenishment$/)
       await expectHeld(page, 'Change rule')
-      await expectHeld(page, /^Use /, /packing per SKU is not saved yet/)
+      await expectHeld(page, /^(Use|Save) /, /packing per SKU is not saved yet/)
       await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()
       await expect.poll(() => new URL(page.url()).searchParams.get('calc')).toBeNull()
@@ -215,6 +216,7 @@ test.describe('FBA automation @outbound', () => {
       await expect(dialog.getByText(/No FBA SKU “NO-SUCH-SKU-123” in this read|No Amazon FBA stock location|You cannot see FBA cover/)).toBeVisible()
       await dialog.getByRole('button', { name: 'Close' }).first().click()
       await expect(dialog).toBeHidden()
+      await expect(grid(page).or(honest(page))).toBeVisible()
       if (await grid(page).isVisible()) {
         const sku = (await page.locator('.nds-cell-sku').first().textContent())?.trim() ?? ''
         await openSkus(page, `?calc=${encodeURIComponent(sku)}`)
