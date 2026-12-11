@@ -13,7 +13,7 @@
  *   Carrier · rate  no shipment yet → "Create shipment first" (its tip by keyboard too); On hold → the held shipment's
  *                   rate (RateChip, queue form), "Reading…", "No rate" (why in the tip) or "Needs a carrier" (O06)
  *   Action          Create shipment / "Create anyway…" (short: asks first) · Wake (snoozed) · Release (On hold); on
- *                   Waiting for stock a short order adds "Ship what we have" (board O03; asks first, like the bulk bar)
+ *                   every tab but On hold a short order adds "Ship what we have" (board O03; asks first, like the bulk bar)
  */
 import { memo, type MouseEvent, type ReactElement, type RefObject } from 'react'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
@@ -165,24 +165,26 @@ function live(Render: (p: Cell) => ReactElement | null, verbs: RefObject<RowVerb
 }
 
 /** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
-/** The row's "Ship what we have" (board O03): a short order on Waiting for stock. */
+/** The row's "Ship what we have" (board O03): a short order on every tab but On hold (Snoozed short rows too). */
 export function partShipShown(row: Pick<QueueOrder, 'stockState'>, tab: ShipQueueTab): boolean {
-  return tab === 'waiting' && row.stockState === 'SHORT'
+  return tab !== 'held' && row.stockState === 'SHORT'
 }
 
 /**
  * The Action column's default width per tab, as board O02's table sizes it: one button (Create shipment, Release) needs
- * 150 px; Snoozed holds Create shipment + Wake, 206 px; Waiting for stock holds "Create anyway…" + "Ship what we have",
- * 280 px (the Carrier · rate column it hides gives the room). A width that is not one of these defaults came from a
- * person (or a saved view) and is kept.
+ * 150 px; Waiting for stock holds "Create anyway…" + "Ship what we have", 280 px (the Carrier · rate column it hides gives
+ * the room); Snoozed can hold "Create anyway…" + "Ship what we have" + Wake on a short row, 340 px. A width that is not
+ * one of these defaults (or PR 1's Snoozed default, 206) came from a person (or a saved view) and is kept.
  */
-export const ACTION_WIDTH = { one: 150, snoozed: 206, waiting: 280 } as const
+export const ACTION_WIDTH = { one: 150, snoozed: 340, waiting: 280 } as const
+/** Defaults an earlier page set (Snoozed was 206 before its short rows gained Ship what we have): still a default. */
+const OLD_DEFAULTS = [206]
 export function actionWidthFor(tab: ShipQueueTab): number {
   return tab === 'snoozed' ? ACTION_WIDTH.snoozed : tab === 'waiting' ? ACTION_WIDTH.waiting : ACTION_WIDTH.one
 }
 /** The width to set on a tab change, or null: only while the column still has a default width. */
 export function actionWidthToSet(tab: ShipQueueTab, current: number): number | null {
-  const isDefault = Object.values(ACTION_WIDTH).some((w) => Math.abs(w - current) < 1)
+  const isDefault = [...Object.values(ACTION_WIDTH), ...OLD_DEFAULTS].some((w) => Math.abs(w - current) < 1)
   const next = actionWidthFor(tab)
   return isDefault && Math.abs(next - current) >= 1 ? next : null
 }

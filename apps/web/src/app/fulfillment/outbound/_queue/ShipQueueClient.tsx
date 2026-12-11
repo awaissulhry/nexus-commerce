@@ -14,10 +14,11 @@
  *                                  N matching" (O02d: the bulk then reads every matching order, 200 a page, and acts in
  *                                  calls of 200); the bulk bar (O04): Create n shipments · Hold (held: it works through
  *                                  a shipment) · Release · Snooze until… · Wake · Clear; Waiting for stock adds Ship what
- *                                  we have (part shipment: the rest waits on hold), also on each short row (O03), and has
- *                                  no Carrier · rate column; Export CSV / Export ticked at the right; the row's own
- *                                  action; a row (or Enter) opens the order. A create that left orders without a shipment
- *                                  opens the bulk result (the API's reasons, "Retry n failed" for only those).
+ *                                  we have (part shipment: the rest waits on hold) and has no Carrier · rate column;
+ *                                  Export CSV / Export ticked at the right; the row's own action (a short row on every
+ *                                  tab but On hold also offers Ship what we have, O03); a row (or Enter) opens the
+ *                                  order. A create that left orders without a shipment opens the bulk result (the API's
+ *                                  reasons, "Retry n failed" for only those).
  *   Empty / error (O05)            "Nothing to ship — all caught up" (+ "Show waiting for stock (n)"), "No orders match"
  *                                  + Clear filters, the skeleton, the read error + Try again, the refresh-error banner
  *   Footer                         the pager, and ONE info icon with the keys
