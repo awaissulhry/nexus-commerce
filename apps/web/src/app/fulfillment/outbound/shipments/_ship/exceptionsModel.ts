@@ -16,6 +16,7 @@
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
 import type { ContactOrder } from '../../../../orders/[id]/_outbound/orderDetailOutbound'
+import { CHANNEL_LABEL } from '../../_lib/outboundWords'
 import { PRINTED_HELD, printedBulkHeld, type StepBanner } from './printedModel'
 import { carrierWord, conflictWords, type ShipRow } from './shipmentsModel'
 
@@ -158,6 +159,33 @@ export function contactOrderOf(row: ShipRow): ContactOrder | null {
 }
 
 export const CONTACT_NO_ORDER = 'This parcel has no order to write about'
+
+/** The Message hint: the draft is English (no translation here), never "in the market's language" (lead ruling 12-11). */
+export const CONTACT_HINT = 'In English. Change it to the buyer’s language before it is sent if needed.'
+
+/**
+ * The draft the modal starts with: a carrier delay for a carrier problem, and words true to the exception for the others
+ * (lead ruling 12-11: a failed tracking upload is not "delayed with the carrier").
+ */
+export function contactDraft(row: ShipRow): string {
+  const item = row.items[0]
+  const what = item?.title || item?.sku
+  const parcel = `your parcel for order ${ref(row)}${what ? ` (${what})` : ''}`
+  const back = 'We will write again within one working day.'
+  switch (excKind(row)) {
+    case 'upload': {
+      const where = CHANNEL_LABEL[row.order?.channel ?? ''] ?? 'the shop'
+      const tracking = row.trackingNumber ? ` Its tracking number is ${row.trackingNumber}.` : ''
+      return `Hello, ${parcel} has left our warehouse, but its tracking number did not reach ${where} yet. We are fixing that now.${tracking} Sorry for the trouble.`
+    }
+    case 'nopickup': return `Hello, ${parcel} is packed, but the carrier has not collected it yet. We are arranging the pickup now. ${back} Sorry for the wait.`
+    // A RETURNED_TO_SENDER scan: on its way back, not arrived yet.
+    case 'returned': return row.status === 'RETURNED'
+      ? `Hello, ${parcel} came back to us. We are checking it now. ${back}`
+      : `Hello, ${parcel} is on its way back to us: the carrier could not deliver it. We are checking it now. ${back}`
+    case 'track': return `Hello, ${parcel} is delayed with the carrier. We are checking it now and will write again within one working day. Sorry for the wait.`
+  }
+}
 
 // ── Trash ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

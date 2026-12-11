@@ -19,12 +19,16 @@ export interface ContactBuyerModalProps {
   order: ContactOrder
   onClose: () => void
   onSaved: (flash: { tone: 'success' | 'warning'; title: string; desc: string }) => void
+  /** The message the box starts with (Shipments › Exceptions: the exception's draft); none = an empty box. */
+  draft?: string
+  /** The Message field's hint in place of the order's own (Exceptions: the draft is English, it says so). */
+  hint?: string
 }
 
-export function ContactBuyerModal({ order, onClose, onSaved }: ContactBuyerModalProps) {
+export function ContactBuyerModal({ order, onClose, onSaved, draft, hint }: ContactBuyerModalProps) {
   const v = contactView(order)
   const [template, setTemplate] = useState('')
-  const [text, setText] = useState('')
+  const [text, setText] = useState(draft ?? '')
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   // One draft intent per (kind, words), like noteIntent: the same draft pressed again reuses its key (an unknown answer
@@ -70,7 +74,7 @@ export function ContactBuyerModal({ order, onClose, onSaved }: ContactBuyerModal
             {BUYER_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </Select>
         </Field>
-        <Field label="Message" hint={v.hint}>
+        <Field label="Message" hint={hint ?? v.hint}>
           <Textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} />
         </Field>
       </div>

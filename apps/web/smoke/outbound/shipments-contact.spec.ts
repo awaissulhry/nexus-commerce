@@ -1,6 +1,7 @@
 /**
  * Outbound v2 — Shipments › Exceptions "Contact buyer…" (lead ruling R8): the order page's draft modal (Cancel · Save
- * draft), a real click on the row's ⋯ menu. No reseed: the Exceptions list is made here from a parcel the stack already
+ * draft), a real click on the row's ⋯ menu. The box starts with the exception's draft (a failed upload: "did not reach …
+ * yet", never "delayed with the carrier") and the hint says it is English (lead ruling 12-11). No reseed: the Exceptions list is made here from a parcel the stack already
  * has (read only), the draft route is answered here and every other write is aborted, so nothing reaches a buyer, a
  * channel or the database.
  *
@@ -41,7 +42,7 @@ async function fakeExceptions(page: Page) {
 }
 
 test.describe('Shipments › Exceptions — Contact buyer… (R8) @outbound', () => {
-  test('opens the order page’s draft modal; Cancel closes it; Save draft saves ONE keyed draft (answered here)', async ({ page }) => {
+  test('opens the order page’s draft modal with the exception’s draft; Cancel sends nothing; Save draft saves ONE keyed draft (answered here)', async ({ page }) => {
     const drafts: Array<{ url: string; key: string | undefined; body: unknown }> = []
     const otherWrites: string[] = []
     await page.route('**/api/**', async (route: Route) => {
@@ -73,17 +74,27 @@ test.describe('Shipments › Exceptions — Contact buyer… (R8) @outbound', ()
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('saved as a draft')
     await expect(dialog.getByRole('button', { name: 'Send' })).toHaveCount(0)
+    // The exception's draft is in the box, with the honest hint.
+    const box = dialog.getByLabel('Message', { exact: true })
+    const draft = await box.inputValue()
+    expect(draft).toMatch(new RegExp(`^Hello, your parcel for order ${REF}\\b.* has left our warehouse, but its tracking number did not reach .+ yet\\. We are fixing that now\\.`))
+    expect(draft).not.toMatch(/delayed with the carrier/)
+    await expect(dialog).toContainText('In English. Change it to the buyer’s language before it is sent if needed.')
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     expect(drafts).toHaveLength(0)
 
-    // Save draft: held until there is something to save, then one keyed draft.
+    // Save draft: the draft is there again; held with an empty box; then one keyed draft of the exception's words.
     await trigger.click()
     await page.getByRole('menuitem', { name: 'Contact buyer…' }).click()
     dialog = page.getByRole('dialog', { name: /^Message to / })
     const save = dialog.getByRole('button', { name: 'Save draft' })
+    const message = dialog.getByLabel('Message', { exact: true })
+    await expect(message).toHaveValue(draft)
+    await message.fill('')
     await expect(save).toHaveAttribute('aria-disabled', 'true')
-    await dialog.getByLabel('Message', { exact: true }).fill('Hello, your parcel is on its way; the tracking follows.')
+    expect(drafts).toHaveLength(0)
+    await message.fill(draft)
     if (await dialog.getByRole('option', { name: 'Pick one…' }).count()) await dialog.getByLabel('Kind of message').selectOption('shipping-update')
     await expect(save).not.toHaveAttribute('aria-disabled', 'true')
     await save.click()
@@ -91,7 +102,7 @@ test.describe('Shipments › Exceptions — Contact buyer… (R8) @outbound', ()
     await expect(page.getByText('Draft saved', { exact: true })).toBeVisible()
     expect(drafts).toHaveLength(1)
     expect(drafts[0].key).toBeTruthy()
-    expect(drafts[0].body).toMatchObject({ message: 'Hello, your parcel is on its way; the tracking follows.' })
+    expect(drafts[0].body).toMatchObject({ message: draft })
     expect(otherWrites).toEqual([])
   })
 })

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  BULK_MAX, CONTACT_NO_ORDER, DELETE_WORDS, EXC_WORDS, TRASH_HELD, canRelease, canRetry, canVoid, contactOrderOf,
+  BULK_MAX, CONTACT_HINT, CONTACT_NO_ORDER, DELETE_WORDS, contactDraft, EXC_WORDS, TRASH_HELD, canRelease, canRetry, canVoid, contactOrderOf,
   deleteHeld, excBulk, excKind, excMain, hasLabel, isReturned, releaseAnswer, retryAnswer, trackWords, trashAnswer, trashBulkHeld,
 } from './exceptionsModel'
 import { PRINTED_HELD, VOID_UNSURE } from './printedModel'
@@ -118,6 +118,18 @@ describe('Release: every answer kind', () => {
 })
 
 describe('Contact buyer (R8: the order page’s draft modal)', () => {
+  it('the draft fits the exception (lead ruling 12-11): a failed upload is not a carrier delay; the hint never claims a translation', () => {
+    expect(contactDraft(row())).toBe('Hello, your parcel for order 13-11901-88730 (GALE Touring Jacket) is delayed with the carrier. We are checking it now and will write again within one working day. Sorry for the wait.')
+    const upload = contactDraft(failed())
+    expect(upload).toBe('Hello, your parcel for order 13-11901-88730 (GALE Touring Jacket) has left our warehouse, but its tracking number did not reach eBay yet. We are fixing that now. Its tracking number is GLS1. Sorry for the trouble.')
+    expect(upload).not.toMatch(/delayed with the carrier/)
+    expect(contactDraft(printed())).toMatch(/the carrier has not collected it yet/)
+    expect(contactDraft(row({ status: 'RETURNED', exceptionReason: 'RETURNED' }))).toMatch(/came back to us/)
+    expect(contactDraft(row({ exceptionReason: 'RETURNED_TO_SENDER' }))).toMatch(/on its way back to us/)
+    expect(contactDraft(row({ exceptionReason: 'DELIVERY_ATTEMPTED' }))).toMatch(/is delayed with the carrier/)
+    expect(CONTACT_HINT).toMatch(/^In English/)
+    expect(CONTACT_HINT).not.toMatch(/language of the order/)
+  })
   it('the order the draft is about; none without an order', () => {
     expect(contactOrderOf(row())).toEqual({ id: 'o1', channel: 'EBAY', marketplace: 'IT', customerName: 'Carla Esposito' })
     expect(contactOrderOf(row({ order: null }))).toBeNull()
