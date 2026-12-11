@@ -11,11 +11,26 @@ import { Card, Field } from '@/design-system/components'
 import { Pin, PinOff, Trash2 } from 'lucide-react'
 import { Button, Tag, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandKeyFor, sendCommand } from '@/lib/command-key'
+import { commandKeyFor, forgetCommandKeys, sendCommand } from '@/lib/command-key'
 import { addNoteHeld, noteBoxLocked, noteIntent, noteRows, savedSince, type NoteIntent, type OrderNoteRow } from '../../../fulfillment/outbound/_order/activityModel'
 import styles from './orderDetail.module.css'
 
 type Read = { state: 'reading' } | { state: 'read'; notes: OrderNoteRow[] } | { state: 'failed' }
+
+/**
+ * Pin / Unpin / Delete one note through sendCommand, one key slot per verb and note. `unknown` = the outcome is open (the
+ * key is kept for the retry). Pin ok forgets a kept Unpin key of the note and back, so the next opposite press is a new
+ * command, not a replay of an older "done" (forgetCommandKeys). Throws when no answer arrived.
+ */
+export async function sendNoteChange(orderId: string, noteId: string, verb: 'pin' | 'unpin' | 'delete') {
+  const slot = commandKeyFor(`order-note-${verb}:${orderId}:${noteId}`)
+  const url = `${getBackendUrl()}/api/orders/${encodeURIComponent(orderId)}/notes/${encodeURIComponent(noteId)}`
+  const { response, body } = await sendCommand<{ error?: string }>(slot, url, verb === 'delete'
+    ? { method: 'DELETE' }
+    : { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pinned: verb === 'pin' }) })
+  if (response.ok && verb !== 'delete') forgetCommandKeys(`order-note-${verb === 'pin' ? 'unpin' : 'pin'}:${orderId}:${noteId}`)
+  return { response, body, unknown: slot.pending !== null }
+}
 
 export function NotesCard({ orderId, onAnswer }: { orderId: string; onAnswer: (flash: { tone: 'success' | 'warning' | 'danger'; title: string; desc?: string }) => void }) {
   const [read, setRead] = useState<Read>({ state: 'reading' })
@@ -78,12 +93,9 @@ export function NotesCard({ orderId, onAnswer }: { orderId: string; onAnswer: (f
   const change = async (n: OrderNoteRow, verb: 'pin' | 'unpin' | 'delete') => {
     if (changing) return
     setChanging(n.id)
-    const slot = commandKeyFor(`order-note-${verb}:${orderId}:${n.id}`)
     try {
-      const { response, body } = await sendCommand<{ error?: string }>(slot, `${url}/${encodeURIComponent(n.id)}`, verb === 'delete'
-        ? { method: 'DELETE' }
-        : { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pinned: verb === 'pin' }) })
-      if (slot.pending !== null) onAnswer({ tone: 'warning', title: 'Not sure if the note changed', desc: 'Nexus reads the notes again: check them before you press again.' })
+      const { response, body, unknown } = await sendNoteChange(orderId, n.id, verb)
+      if (unknown) onAnswer({ tone: 'warning', title: 'Not sure if the note changed', desc: 'Nexus reads the notes again: check them before you press again.' })
       else if (!response.ok) onAnswer({ tone: 'danger', title: 'The note was not changed', desc: body?.error ?? `The server said ${response.status}.` })
     } catch {
       onAnswer({ tone: 'warning', title: 'Not sure if the note changed', desc: 'Nexus reads the notes again: check them before you press again.' })

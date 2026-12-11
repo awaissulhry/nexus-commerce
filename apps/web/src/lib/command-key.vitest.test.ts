@@ -342,8 +342,7 @@ describe('the API’s command receipts', () => {
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',
       '/api/listings/:id/channel-id/unlink',
-      // Outbound v2 — "Save draft" in Contact buyer. No web caller yet (the modal is ov2/ui-kit); the walk below holds the
-      // first one to sendCommand.
+      // Outbound v2 — "Save draft" in Contact buyer (orders/[id]/_outbound/ContactBuyerModal.tsx, through sendCommand).
       '/api/orders/:id/buyer-messages/draft',
       // Outbound v2 order page (B7) — Request a review, Send to SDI, Issue invoice, Move to Trash and Restore
       // (orders/[id]/OrderDetailClient.tsx `keyed`; the list's BulkActionBar.tsx runs the bulk ones through sendCommand).

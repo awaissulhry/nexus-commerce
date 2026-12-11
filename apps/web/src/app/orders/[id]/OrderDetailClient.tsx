@@ -13,10 +13,11 @@
  *   cards   _outbound/OrderDetailCards.tsx, NotesCard.tsx; words in _outbound/orderDetailOutbound.ts
  *
  * Reads: GET /api/orders/:id, /timeline, /financials; /api/fulfillment/routing-rules for the routing card's names.
- * Every write goes through sendCommand with one key per intent (commandKeyFor). Today the server honours the key only
- * for POST /notes and POST /buyer-messages/draft; the other writes carry one so they become retry-safe the day the
- * server registers them (a NEED routed by the lead). Until then an unknown answer keeps the key, says "Not sure", and
- * the page reads the order again before anyone presses twice.
+ * Every write goes through sendCommand with one key per intent (commandKeyFor); the server honours it on every write of
+ * this page (command-idempotency.ts: notes, buyer draft, request-review, SDI dispatch, issue invoice, trash, restore,
+ * item VAT, note pin/unpin/delete). An unknown answer keeps the key, says "Not sure", and the page reads the order again
+ * before anyone presses twice. A success forgets the kept key of the OPPOSITE intent on the same subject (Restore ↔
+ * Trash, one item's VAT rates), so a later press of it is a new command, not a replay of an older "done".
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, ArrowRight, FileText, MoreHorizontal, RotateCw } from 'lucide-react'
@@ -27,7 +28,7 @@ import { AreaFrame, PageHeader } from '@/design-system/patterns'
 import { Breadcrumbs } from '@/design-system/patterns/shell'
 import '@/design-system/styles/tokens.css'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandKeyFor, sendCommand } from '@/lib/command-key'
+import { commandKeyFor, forgetCommandKeys, sendCommand } from '@/lib/command-key'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { deepLinkForOrder } from '../_lib/deep-links'
 import { needsPermission } from '../../fulfillment/outbound/_lib/heldWords'
@@ -52,13 +53,17 @@ type Answer = { ok: boolean; status: number; body: any; unknown: boolean }
 const IN_TRASH = 'Restore the order from Trash first'
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 
-/** One keyed POST; `unknown` = no answer, or one that leaves the outcome open (the key is kept for the retry). */
-async function keyed(intent: string, path: string, body: unknown, method = 'POST'): Promise<Answer> {
+/**
+ * One keyed write; `unknown` = no answer, or one that leaves the outcome open (the key is kept for the retry). On a
+ * success it forgets the slots named by `opposite` (name prefixes): see forgetCommandKeys.
+ */
+export async function keyed(intent: string, path: string, body: unknown, method = 'POST', opposite: string[] = []): Promise<Answer> {
   const slot = commandKeyFor(intent)
   try {
     const { response, body: answer } = await sendCommand<any>(slot, api(path), {
       method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}),
     })
+    if (response.ok) opposite.forEach(forgetCommandKeys)
     return { ok: response.ok, status: response.status, body: answer, unknown: slot.pending !== null }
   } catch {
     return { ok: false, status: 0, body: null, unknown: true }
@@ -164,17 +169,17 @@ export default function OrderDetailClient({ id }: { id: string }) {
   })
   const trash = () => void run(async () => {
     setModal(null)
-    const r = await keyed(`order-trash:${id}`, '/orders/bulk-soft-delete', { ids: [id] })
+    const r = await keyed(`order-trash:${id}`, '/orders/bulk-soft-delete', { ids: [id] }, 'POST', [`order-restore:${id}`])
     if (r.unknown) return unsure('the order moved to Trash')
     return r.ok ? trashWords(order!).done : refused(r, 'The order was not moved to Trash')
   })
   const setVat = (itemId: string, rate: number | null) => void run(async () => {
-    const r = await keyed(`order-item-vat:${id}:${itemId}:${rate ?? 'default'}`, `/orders/${enc}/items/${encodeURIComponent(itemId)}/vat`, { rate }, 'PATCH')
+    const r = await keyed(`order-item-vat:${id}:${itemId}:${rate ?? 'default'}`, `/orders/${enc}/items/${encodeURIComponent(itemId)}/vat`, { rate }, 'PATCH', [`order-item-vat:${id}:${itemId}:`])
     if (r.unknown) return unsure('the VAT rate changed')
     return r.ok ? { tone: 'success', title: `VAT set to ${rate ?? 'the default 22'}%` } : refused(r, 'The VAT rate was not changed')
   })
   const restore = () => void run(async () => {
-    const r = await keyed(`order-restore:${id}`, '/orders/bulk-restore', { ids: [id] })
+    const r = await keyed(`order-restore:${id}`, '/orders/bulk-restore', { ids: [id] }, 'POST', [`order-trash:${id}`])
     if (r.unknown) return unsure('the order was restored')
     return r.ok ? { tone: 'success', title: 'Order restored', desc: 'It is back in every list.' } : refused(r, 'The order was not restored')
   })
