@@ -234,7 +234,7 @@ export const FINAL_REFUSAL_CODES: readonly string[] = Object.freeze(['LABEL_BOUG
  * The 502: the command reached a carrier and its answer was lost (a pickup booking: Sendcloud timed out, answered 5xx or
  * answered without the pickup's id — services/fulfillment/pickup.service.ts). Releasing the key would let a resend
  * book a second pickup; stored, a resend with the same key replays "outcome unknown, check the Sendcloud panel" and
- * never runs again. Only the pickup booking answers a 502 with outcomeUnknown (grep, 2026-12-11); a plain 502 (a
+ * never runs again. Only the pickup booking and the label void (VOID_STATE_UNKNOWN) answer a 502 with outcomeUnknown (grep, 2026-12-11); a plain 502 (a
  * gateway, a carrier that refused before anything was sent) still releases the key.
  */
 export function storesResponse(statusCode: number, payload: unknown): boolean {
