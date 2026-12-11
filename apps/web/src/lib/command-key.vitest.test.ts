@@ -410,11 +410,6 @@ describe('the API’s command receipts', () => {
     ]))
     // W2-B — the ads doors that key every call through sendCommand: a builder's launch (sendLaunch), an add (adsAdd,
     // adsKeyedPost). Each is held to sendCommand itself below.
-    // The old order page (app/orders, Builder A's) reads and adds notes without a key: a keyless note POST runs as before
-    // the scope. Only that file, and only the notes route: it leaves this list once the page sends it through sendCommand.
-    const legacyNotes = path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx')
-    const notRouteNotes = patterns.filter((_, i) => routes[i] !== '/api/orders/:id/notes')
-    expect(notRouteNotes.some((p) => p.test(readFileSync(path.join(src, legacyNotes), 'utf8')))).toBe(false)
     // The old Routing rules page (app/fulfillment/routing-rules, which Outbound › Warehouse routing replaces) adds a rule
     // without a key: the API runs a keyless create as before the scope. Only that file, and only the rule create: it
     // leaves this list when ov2/routing-log deletes the old page.
@@ -424,7 +419,6 @@ describe('the API’s command receipts', () => {
     expect(callers).toContain(path.join('app', 'fulfillment', 'outbound', 'routing', '_routing', 'RoutingClient.tsx'))
     for (const file of callers) {
       if (file === legacyRouting) continue
-      if (file === legacyNotes && !/\bsendCommand\b/.test(readFileSync(path.join(src, file), 'utf8'))) continue
       expect(readFileSync(path.join(src, file), 'utf8'), file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/)
     }
     for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts')]) {

@@ -312,3 +312,136 @@ test.describe('Ship queue · order line @outbound', () => {
     }
   })
 })
+
+/**
+ * Outbound v2 ov2/queue-select-bulk (U2 PR 2; boards O02d, O04, O03, O05, O02c) — by real clicks, with every write
+ * stubbed (bulk-create, ship-what-we-have) so the seed is never changed here; the reads are the local stack's own,
+ * except where a state needs an answer the seed cannot give (a second page, an empty tab, a failed read).
+ */
+test.describe('Ship queue · select and bulk @outbound', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/, (route) => route.fulfill({ status: 500, json: { error: 'stubbed: no label here' } }))
+  })
+  test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
+
+  /** The Ready page read (pageSize 50) answers with all but the last 2 rows and says there are 2 pages: "Select all" shows. */
+  async function secondPage(page: Page) {
+    await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?.*tab=ready.*pageSize=50/, async (route) => {
+      const res = await route.fetch()
+      const body = await res.json() as { items: { id: string }[]; total: number }
+      return route.fulfill({ json: { ...body, items: body.items.slice(0, Math.max(1, body.items.length - 2)), totalPages: 2 } })
+    })
+  }
+
+  test('O02d: tick the page → "Select all N matching" → Create N shipments in one call → 3 fail → Retry sends only those 3', async ({ page }) => {
+    await secondPage(page)
+    const calls: string[][] = []
+    await page.route(/\/api\/fulfillment\/shipments\/bulk-create$/, (route) => {
+      const ids = (route.request().postDataJSON() as { orderIds: string[] }).orderIds
+      calls.push(ids)
+      if (calls.length === 1) {
+        const errors = [{ orderId: ids[0], reason: 'shipment already exists' }, { orderId: ids[1], reason: 'order not found' }, { orderId: ids[2], reason: 'shipment already exists' }]
+        return route.fulfill({ json: { created: ids.length - 3, errors } })
+      }
+      return route.fulfill({ json: { created: 0, errors: ids.map((orderId) => ({ orderId, reason: 'shipment already exists' })) } })
+    })
+    await openTab(page, 'ready')
+    const onPage = await dataRows(page).count()
+    await grid(page).getByRole('checkbox', { name: /select all|Tick every row/i }).first().click()
+    const toolbar = page.locator('.nds-toolbar').first()
+    await expect(toolbar).toContainText(`Selected ${onPage} of ${onPage} on this page`)
+    const total = onPage + 2
+    await toolbar.getByRole('button', { name: `Select all ${total} matching` }).click()
+    await expect(toolbar).toContainText(`All ${total} matching orders are selected`)
+    await toolbar.getByRole('button', { name: `Create ${total} shipments` }).click()
+    await expect.poll(() => calls.length).toBe(1)
+    expect(calls[0]).toHaveLength(total)
+    const result = page.getByRole('dialog').filter({ hasText: '3 orders got no shipment' })
+    await expect(result).toBeVisible()
+    await expect(result).toContainText(`${total - 3} of ${total} shipments were created.`)
+    await expect(result).toContainText('order not found')
+    await expect(result).toContainText('The created shipments moved to Shipments. These orders stay in the queue.')
+    await result.getByRole('button', { name: 'Retry 3 failed' }).click()
+    await expect.poll(() => calls.length).toBe(2)
+    expect(calls[1]).toEqual(calls[0].slice(0, 3))
+  })
+
+  test('O04: three rows ticked — Create 3 shipments, Hold held with its reason, Snooze until…, Clear, Export ticked', async ({ page }) => {
+    await openTab(page, 'ready')
+    for (const i of [0, 1, 2]) await dataRows(page).nth(i).getByRole('checkbox').click()
+    const toolbar = page.locator('.nds-toolbar').first()
+    await expect(toolbar.getByRole('button', { name: 'Create 3 shipments' })).toBeVisible()
+    const hold = toolbar.getByRole('button', { name: 'Hold' })
+    await expect(hold).toHaveAttribute('aria-disabled', 'true')
+    await expect(hold).toHaveAttribute('aria-description', /An order is held through its shipment/)
+    await expect(toolbar.getByRole('button', { name: /Export ticked/ })).toBeVisible()
+    await toolbar.getByRole('button', { name: 'Snooze the ticked orders until' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText(['1 hour', '4 hours', 'Tomorrow 9:00', '3 days'])
+    await page.keyboard.press('Escape')
+    await toolbar.getByRole('button', { name: 'Clear' }).click()
+    await expect(page.getByLabel('Search order number, customer, email or SKU')).toBeVisible()
+  })
+
+  test('O03: Waiting has no Carrier · rate column; a short row ships what we have (asks first, one call for that order)', async ({ page }) => {
+    const parts: string[] = []
+    await page.route(/\/api\/fulfillment\/outbound\/orders\/[^/]+\/ship-what-we-have$/, (route) => {
+      parts.push(route.request().url())
+      return route.fulfill({ json: { ok: true } })
+    })
+    await openTab(page, 'waiting')
+    await expect(grid(page).getByRole('columnheader', { name: 'Carrier · rate' })).toHaveCount(0)
+    const row = rowOf(page, '402-7710023-9910442')
+    await expect(row.locator('[col-id="stock"]')).toContainText('need 2, have 0')
+    await row.getByRole('button', { name: 'Ship what we have' }).click()
+    const ask = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
+    await expect(ask).toContainText('Ship what we have for 402-7710023-9910442?')
+    await ask.getByRole('button', { name: 'Ship what we have' }).click()
+    await expect.poll(() => parts.length).toBe(1)
+    await page.getByRole('tablist', { name: 'Ship queue' }).getByRole('tab', { name: /^Ready to ship/ }).click()
+    await expect(grid(page).getByRole('columnheader', { name: 'Carrier · rate' })).toBeVisible()
+  })
+
+  test('O05: empty Ready offers the waiting orders; a failed read says so and Try again reads; a failed refresh keeps the rows', async ({ page }) => {
+    await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?.*tab=ready/, async (route) => {
+      const body = await (await route.fetch()).json() as Record<string, unknown>
+      return route.fulfill({ json: { ...body, items: [], total: 0, totalPages: 1 } })
+    })
+    await page.goto(outbound('?tab=ready'))
+    await expect(page.getByText('Nothing to ship — all caught up')).toBeVisible()
+    await page.getByRole('button', { name: /^Show waiting for stock \(\d+\)$/ }).click()
+    await expect(page).toHaveURL(/[?&]tab=waiting/)
+    await expect(dataRows(page).first()).toBeVisible()
+    await page.unroute(/\/api\/fulfillment\/outbound\/pending-orders\?.*tab=ready/)
+
+    await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?/, (route) => route.fulfill({ status: 503, json: { error: 'Nexus answered 503.' } }))
+    await page.goto(outbound('?tab=held'))
+    await expect(page.getByText('The ship queue could not be read')).toBeVisible()
+    await page.unroute(/\/api\/fulfillment\/outbound\/pending-orders\?/)
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(dataRows(page).first()).toBeVisible()
+
+    await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?/, (route) => route.fulfill({ status: 503, json: { error: 'Nexus answered 503.' } }))
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    const banner = page.getByRole('alert').filter({ hasText: 'The ship queue could not be refreshed' })
+    await expect(banner).toContainText(/The rows below are from the last read \(\d\d:\d\d\)\./)
+    await expect(dataRows(page).first()).toBeVisible()
+  })
+
+  test('O05: a filter that matches nothing says "No orders match"; Clear filters brings the rows back', async ({ page }) => {
+    await openTab(page, 'ready')
+    await page.getByLabel('Search order number, customer, email or SKU').fill('no-such-order-zzz')
+    await expect(page.getByText('No orders match')).toBeVisible()
+    await page.getByRole('button', { name: 'Clear filters' }).click()
+    await expect(dataRows(page).first()).toBeVisible()
+  })
+
+  test('O02c: the Views menu offers Save as view… and holds "Show my views as tabs" with the board\'s reason', async ({ page }) => {
+    await openTab(page, 'ready')
+    await page.getByRole('button', { name: /^Views/ }).click()
+    await expect(page.getByRole('menuitem', { name: /Save as view…/ })).toBeVisible()
+    const tabs = page.getByRole('menuitem', { name: /Show my views as tabs/ })
+    await expect(tabs).toHaveAttribute('aria-disabled', 'true')
+    await expect(tabs).toContainText('Coming later: views as tabs, each with its own filters and columns, need new backend (size S).')
+    await page.keyboard.press('Escape')
+  })
+})
