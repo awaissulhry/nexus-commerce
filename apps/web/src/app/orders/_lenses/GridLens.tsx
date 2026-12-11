@@ -101,7 +101,7 @@ function RowMenu({ row }: { row: OrderRowView }) {
       label={<MoreHorizontal size={14} aria-hidden />}
       items={items}
       align="right"
-      triggerProps={{ className: 'nds-btn sm', 'aria-label': `More for order ${row.no}`, onClick: (e) => e.stopPropagation() }}
+      triggerProps={{ className: 'nds-btn sm icon', 'aria-label': `More for order ${row.no}`, onClick: (e) => e.stopPropagation() }}
     />
   )
 }
@@ -132,8 +132,8 @@ export function orderColumns(lens: OrderLens): ColDef<OrderRowView>[] {
         : lens === 'returns'
           ? [{ colId: 'return', headerName: 'Return', field: 'returnWords', minWidth: 150, flex: 0.8, ...fixed }]
           : [
-              { colId: 'product', headerName: 'Product', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ProductCell, minWidth: 260, flex: 1.6, ...fixed },
-              { colId: 'fulfilment', headerName: 'Fulfilment', valueGetter: (p) => p.data?.fulfilment ?? '', cellRenderer: FulfilmentCell, minWidth: 170, width: 190, ...fixed },
+              { colId: 'product', headerName: 'Product', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ProductCell, minWidth: 260, flex: 1.7, ...fixed },
+              { colId: 'fulfilment', headerName: 'Fulfilment', valueGetter: (p) => p.data?.fulfilment ?? '', cellRenderer: FulfilmentCell, minWidth: 170, width: 209, ...fixed },
             ]
   return [
     { colId: 'order', headerName: 'Order', field: 'no', cellRenderer: OrderCell, minWidth: 210, flex: 1, lockPosition: 'left', ...fixed, ...serverSort },
