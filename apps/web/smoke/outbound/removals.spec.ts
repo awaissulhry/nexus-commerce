@@ -54,6 +54,8 @@ test.describe('Removals @outbound', () => {
       await expect(row.getByText(words, { exact: false }).first()).toBeVisible()
     }
     await expect(page.getByText(/AIRMESH/i)).toHaveCount(0)
+    // Compact rows, 32 px photo (lead R1; board 49 px rows).
+    expect((await row.first().boundingBox())?.height ?? 99).toBeLessThanOrEqual(52)
 
     await tab(page, 'Done').click()
     await expect(tab(page, 'Done')).toHaveAttribute('aria-selected', 'true')
@@ -147,6 +149,12 @@ test.describe('Removals @outbound', () => {
       await open(page)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
       await expect(page.getByLabel('Keys: 1–2 Tabs')).toHaveCount(0)
+      // A card list on a phone (as FBA shipments and MCF), not a grid that scrolls inside its card.
+      await expect(page.getByRole('grid')).toHaveCount(0)
+      const card = page.locator('li').filter({ hasText: 'RMV-2291' })
+      await expect(card).toHaveCount(1)
+      await expect(card.getByText('MOSS Tank Bag 12 L', { exact: false })).toBeVisible()
+      await expect(card.getByText('In progress')).toBeVisible()
       await page.getByRole('button', { name: 'How it will work' }).click()
       await expect(steps(page)).toBeVisible()
     })

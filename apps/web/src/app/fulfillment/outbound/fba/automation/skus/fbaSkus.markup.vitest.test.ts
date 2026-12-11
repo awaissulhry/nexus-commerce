@@ -104,3 +104,22 @@ describe('nothing on this page writes', () => {
     }
   })
 })
+
+describe('audit 12-11: the grid and the dialog follow the boards (source checks)', () => {
+  const src = (f: string) => readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), f), 'utf8')
+
+  it('SKU settings: compact rows (32 px photos) and the Product cell title first, the SKU (mono) under it', () => {
+    const client = src('FbaSkusClient.tsx')
+    expect(client).toMatch(/<NexusGrid<SkuSettingRow>[\s\S]*?rows="media"\s+density="compact"/)
+    expect(client).toMatch(/<IdentityCell image=\{data\.image\} title=\{data\.title !== data\.sku \? data\.title : [^\n]*sub=\{[^\n]*<span className="nds-cell-sku">\{data\.sku\}<\/span>/)
+  })
+
+  it('the calculator: a title that wraps, step numbers in round badges, formulas in mono, 44 px footer buttons on a phone', () => {
+    expect(src('FbaCalcModal.tsx')).toMatch(/title=\{<span className=\{s\.titleWrap\}>/)
+    const css = src('fbaSkus.module.css')
+    expect(css).toMatch(/\.titleWrap \{[^}]*white-space: normal/)
+    expect(css).toMatch(/\.stepN \{[^}]*border-radius: var\(--nds-radius-round\)/)
+    expect(css).toMatch(/\.stepEq \{[^}]*font-family: var\(--nds-font-mono\)/)
+    expect(css).toMatch(/@media \(max-width: 760px\) \{\s*\.footBtn \{\s*min-height: 44px/)
+  })
+})

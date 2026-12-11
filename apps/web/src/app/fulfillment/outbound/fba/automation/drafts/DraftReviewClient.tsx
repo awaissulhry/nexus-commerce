@@ -15,7 +15,7 @@
  * (`useFbaDraftEditor`: save as typed, delete, the keyed send), the same keys and unknown-outcome rule.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Send, Trash2 } from 'lucide-react'
+import { ChevronLeft, Send, Trash2 } from 'lucide-react'
 
 import { Banner, Card, EmptyState, Modal, Tabs } from '@/design-system/components'
 import { useCardList } from '@/design-system/grid/card-list'
@@ -154,7 +154,7 @@ export default function DraftReviewClient({ planId }: { planId: string }) {
   const askWords = plan && ask === 'send' ? sendAsk(name, editor.send, summary) : null
   const discardWords = plan && ask === 'discard' ? discardAsk(name) : null
 
-  const back = <Button size="sm" asChild><Link href={links.home}><ArrowLeft size={13} aria-hidden /> {REVIEW_COPY.back}</Link></Button>
+  const back = <Button size="sm" asChild><Link href={links.home}><ChevronLeft size={13} aria-hidden /> {REVIEW_COPY.back}</Link></Button>
   const sendHeld = held ?? busy ?? editor.send.held
   const actions = (
     <>
@@ -279,7 +279,7 @@ export default function DraftReviewClient({ planId }: { planId: string }) {
           closeHeld={busy}
           footer={(
             <>
-              <Button data-autofocus onClick={() => setAsk(null)} heldReason={busy}>Keep draft</Button>
+              <Button data-autofocus onClick={() => setAsk(null)} heldReason={busy}>Cancel</Button>
               <Button variant="danger" heldReason={held ?? busy} onClick={() => { if (!(held ?? busy)) void confirmDiscard() }}>Discard draft</Button>
             </>
           )}

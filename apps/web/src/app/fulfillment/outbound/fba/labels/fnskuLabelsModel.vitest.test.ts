@@ -9,7 +9,7 @@ import type { FbaPlanView } from '@nexus/shared/fba-send'
 import {
   DEFAULT_LOOK, KEY_HINTS, MAX_LABELS, MAX_LABELS_PER_FILE, NO_ANSWER_FOR_SKU, NO_FNSKU, OWNER_TAG, PAGE_COPY, SIZE_PRESETS, addVariant, answerFor,
   claim, defaultTemplate, failLookup, filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, linesOf, markLoading, marketOf,
-  mergeLookup, needsLookup, newHits, outputDone, outputFailed, outputFileName, outputPlan, outputKey, outputRequest, outputTemplate, parseLabelsParams, perSheet, printableLabels, saveStep,
+  mergeLookup, needsLookup, newHits, outputDone, outputFailed, outputFileName, outputPlan, outputKey, outputRequest, outputHold, outputTemplate, parseLabelsParams, perSheet, printableLabels, saveStep, skusTag,
   planSource, previewWords, qtyOf, readCatalogue, readStoredList, readTemplates, refusal, removeLine, sameName, saveName, setQty, shipmentSource,
   sizeOptions, sizeValue, sizeWords, stepSelection, stillOwn, storedList, switchOn, templateConfig, templateFailed, templateSaved, totalLabels,
   withSize, withSwitch, type LabelLine, type LookupHit, type SavedTemplate,
@@ -484,5 +484,33 @@ describe('the outputs', () => {
     expect(outputFileName('pdf', 'plan-pl1', '2026-12-11')).toBe('fnsku-plan-pl1-2026-12-11-label.pdf')
     expect(outputFileName('a4', null, '2026-12-11')).toBe('fnsku-2026-12-11-a4.pdf')
     expect(outputFileName('zpl', 'shipment-INB 1', '2026-12-11')).toBe('fnsku-shipment-INB_1-2026-12-11-203dpi.zpl')
+  })
+})
+
+describe('nothing to print: the counts agree and the outputs are held with the reason', () => {
+  const READY = line('GALE-JKT-BLK-L', { fnsku: 'X00GALE01L', quantity: 2 })
+
+  it('the SKUs card tag and the Download PDF count say the same thing', () => {
+    // A plan whose 7 labels have no FNSKU: the button says 0 labels, so the tag never says a bare "7 labels".
+    const bare = [line('A', { quantity: 3 }), line('B', { quantity: 4 })]
+    expect(PAGE_COPY.pdf(printableLabels(bare))).toBe('Download PDF · 0 labels')
+    expect(skusTag(bare)).toBe('7 labels · 0 printable')
+    expect(skusTag([READY, line('B', { quantity: 4 })])).toBe('6 labels · 2 printable')
+    // Everything prints: one number, as the board draws it.
+    expect(skusTag([READY])).toBe('2 labels')
+    expect(skusTag([])).toBe('0 labels')
+  })
+
+  it('held with an honest reason: no SKUs, quantities at 0, no FNSKU yet, the FNSKUs still being read, too many', () => {
+    expect(outputHold([])).toBe('No labels to print: add a SKU, or raise a quantity above 0.')
+    expect(outputHold([{ ...READY, quantity: 0 }])).toBe('No labels to print: add a SKU, or raise a quantity above 0.')
+    expect(outputHold([line('A', { quantity: 3 }), line('B', { quantity: 4 })])).toBe('No SKU on the list has an FNSKU yet (A, B).')
+    expect(outputHold([{ ...READY, loading: true }])).toBe('Reading the FNSKUs from Amazon: wait for them.')
+    expect(outputHold([{ ...READY, quantity: MAX_LABELS_PER_FILE + 1 }])).toMatch(/more than one file holds/)
+  })
+
+  it('something prints: nothing held', () => {
+    expect(outputHold([READY])).toBeUndefined()
+    expect(outputHold([READY, line('B', { quantity: 4 })])).toBeUndefined()
   })
 })

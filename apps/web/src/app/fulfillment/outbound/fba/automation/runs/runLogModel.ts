@@ -13,7 +13,7 @@ export const RUNS_COPY = {
   rules: 'Rules',
   exportCsv: 'Export CSV',
   todayTitle: 'Today: there are no FBA runs',
-  todayText: 'Nothing runs on a schedule. What a person sent is in FBA shipments; the FBA stock read runs every 15 minutes in Stock › Amazon FBA.',
+  todayText: 'Nothing runs on a schedule. What a person sent is in FBA shipments; Amazon’s FBA stock, as Nexus last read it, is in Stock › Amazon FBA.',
   count: 'No runs',
   foot: 'Runs will be kept 90 days.',
   emptyTitle: 'No runs yet',

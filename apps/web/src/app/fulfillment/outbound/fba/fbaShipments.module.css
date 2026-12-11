@@ -148,3 +148,16 @@
   flex-direction: column;
   gap: var(--nds-space-10);
 }
+
+/* The plan's name is the window's only identifier: on a phone it wraps instead of being cut (audit, board O25). */
+.titleWrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Footer buttons of the windows: 44 px to touch on a phone (lead R9). */
+@media (max-width: 760px) {
+  .touch {
+    min-height: 44px;
+  }
+}

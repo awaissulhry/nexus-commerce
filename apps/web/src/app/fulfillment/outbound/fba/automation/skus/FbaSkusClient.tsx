@@ -33,6 +33,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 
 import { OutboundFrame } from '../../../_shell/OutboundShell'
 import { readSkuAnswer, skuRefusalState, type SkuRead } from '../fbaAutoModel'
+import { AutoTodayBanner } from '../AutoTodayBanner'
 import { FbaCalcModal } from './FbaCalcModal'
 import {
   HELD, KEY_HINTS, NOT_YET, PAGE_COPY, RULES_HREF, SKUS_EMPTY, SKUS_NO_MATCH, SKUS_PATH, TODAY_BANNER, calcView, countText, csvName,
@@ -50,7 +51,8 @@ const ROW_ID: NonNullable<NexusGridProps<SkuSettingRow>['getRowId']> = (p) => p.
 
 const ProductCell = memo(function ProductCell({ data }: Cell) {
   if (!data) return null
-  return <IdentityCell image={data.image} title={<span className="nds-cell-sku">{data.sku}</span>} sub={data.name ? <span>{data.name}</span> : undefined} />
+  // Title first, the SKU (mono) under it — as MCF, Removals and FNSKU rows (board F03).
+  return <IdentityCell image={data.image} title={data.title !== data.sku ? data.title : <span className="nds-cell-sku">{data.sku}</span>} titleAttr={data.title} sub={data.title !== data.sku ? <span className="nds-cell-sku">{data.sku}</span> : undefined} />
 })
 
 const LevelCell = memo(function LevelCell() {
@@ -326,7 +328,7 @@ export default function FbaSkusClient() {
     <OutboundFrame kind="sheet" title={PAGE_COPY.title} subtitle={PAGE_COPY.subtitle} actions={actions}>
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
-          <Banner tone="neutral" title={TODAY_BANNER.title}>{TODAY_BANNER.text}</Banner>
+          <AutoTodayBanner title={TODAY_BANNER.title}>{TODAY_BANNER.text}</AutoTodayBanner>
           {readFailed}
         </div>
         <div className={s.card}>
@@ -382,6 +384,7 @@ export default function FbaSkusClient() {
                 <NexusGrid<SkuSettingRow>
                   domLayout="autoHeight"
                   rows="media"
+                  density="compact"
                   rowData={rows}
                   getRowId={ROW_ID}
                   columnDefs={columnDefs}

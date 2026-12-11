@@ -6,7 +6,7 @@
  * rule would start from (one GET: /api/fulfillment/replenishment/fba), and holds every control with the board's reason.
  * Nothing is written.
  */
-import { ArrowLeft } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 
 import { Banner, useNarrow } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
@@ -14,6 +14,7 @@ import Link from '@/lib/workspaces/Link'
 
 import { OutboundFrame } from '../../../_shell/OutboundShell'
 import { useGet } from '../useGet'
+import { AutoTodayBanner } from '../AutoTodayBanner'
 import { LINKS, READS, readFailure, readSkuAnswer, type SkuRead } from '../fbaAutoModel'
 import { RuleFooter, RuleStepCard, RuleTestCard } from './RuleEditorParts'
 import { RULE_COPY, ruleSteps } from './ruleEditorModel'
@@ -30,10 +31,10 @@ export default function RuleEditorClient() {
       kind="page"
       title={RULE_COPY.title}
       subtitle={RULE_COPY.subtitle}
-      actions={<Button size="sm" asChild><Link href={LINKS.home}><ArrowLeft size={13} aria-hidden /> {RULE_COPY.back}</Link></Button>}
+      actions={<Button size="sm" asChild><Link href={LINKS.home}><ChevronLeft size={13} aria-hidden /> {RULE_COPY.back}</Link></Button>}
     >
       <div className={s.page}>
-        <Banner tone="info" title={RULE_COPY.todayTitle}>{RULE_COPY.todayText}</Banner>
+        <AutoTodayBanner title={RULE_COPY.todayTitle}>{RULE_COPY.todayText}</AutoTodayBanner>
         {failed && (
           <Banner tone="warning" title={failed.title} action={failed.retry ? <Button size="sm" onClick={skus.reload}>Try again</Button> : undefined}>{failed.text}</Banner>
         )}

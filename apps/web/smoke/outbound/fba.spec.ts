@@ -3,7 +3,7 @@
  * clicks on the local stack. The seed has three Send-to-FBA plans (FIXTURES.json fbaShipments): one Ready to ship, two
  * Shipped; no draft, so the page opens on In progress.
  *
- * Nothing here sends to Amazon: "Send to Amazon" and "Cancel plan" are only opened and kept ("Keep the plan", "Cancel");
+ * Nothing here sends to Amazon: "Send to Amazon" and "Cancel plan" are only opened and kept ("Cancel");
  * the one write is a local draft (New draft → Delete draft), which never leaves Nexus. Every test fails on a console
  * error and on any request off this Mac (the fixtures' fences).
  *
@@ -111,7 +111,41 @@ test.describe('FBA shipments @outbound', () => {
     await expect.poll(() => param(page, 'plan')).toBeNull()
   })
 
-  test('Cancel plan asks once; "Keep the plan" sends nothing', async ({ page }) => {
+  test('fresh load (audit): j takes the first row with nothing focused, j / k walk, Enter opens; rows are compact', async ({ page }) => {
+    await open(page, '?view=active')
+    await expect(page.locator('.ag-row').first()).toBeVisible()
+    // Compact (lead R1): no row taller than the board's 52 px.
+    const heights = await page.locator('.ag-center-cols-container .ag-row').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
+    expect(Math.max(...heights)).toBeLessThanOrEqual(52)
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await page.keyboard.press('j')
+    await expect(page.locator('.ag-cell-focus')).toHaveCount(1)
+    const rowOf = () => page.locator('.ag-cell-focus').evaluate((c) => c.closest('.ag-row')?.getAttribute('row-index'))
+    expect(await rowOf()).toBe('0')
+    const count = await page.locator('.ag-center-cols-container .ag-row').count()
+    if (count > 1) {
+      await page.keyboard.press('j')
+      await expect.poll(rowOf).toBe('1')
+      await page.keyboard.press('k')
+      await expect.poll(rowOf).toBe('0')
+    }
+    const firstId = await page.locator('.ag-row[row-index="0"] [data-fba-open]').first().getAttribute('data-fba-open')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => param(page, 'plan')).toBe(firstId)
+  })
+
+  test('SKUs tab as the board: Product (title over SKU) · Amazon SKU · Cases · Prep by · Labels by · Units', async ({ page }) => {
+    await open(page)
+    await page.getByRole('row').filter({ hasText: READY }).getByRole('button', { name: 'Open', exact: true }).click()
+    const dialog = planWindow(page, READY)
+    await dialog.getByRole('tab', { name: /^SKUs/ }).click()
+    for (const header of ['Product', 'Amazon SKU', 'Cases', 'Prep by', 'Labels by', 'Units']) {
+      await expect(dialog.getByRole('columnheader', { name: header, exact: true })).toBeVisible()
+    }
+    await expect(dialog.getByRole('columnheader', { name: 'SKU', exact: true })).toHaveCount(0)
+  })
+
+  test('Cancel plan asks once; "Cancel" sends nothing', async ({ page }) => {
     const seen = writes(page)
     await open(page)
     await page.getByRole('row').filter({ hasText: READY }).getByRole('button', { name: 'Open', exact: true }).click()
@@ -120,7 +154,7 @@ test.describe('FBA shipments @outbound', () => {
     const confirm = page.getByRole('dialog', { name: `Cancel the plan ${READY}?` })
     await expect(confirm).toBeVisible()
     await expect(confirm.getByText(/stock holds are released/)).toBeVisible()
-    await confirm.getByRole('button', { name: 'Keep the plan' }).click()
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(confirm).toBeHidden()
     await expect(dialog).toBeVisible()
     expect(seen).toEqual([])
@@ -227,8 +261,18 @@ test.describe('FBA shipments on a phone @outbound', () => {
     const card = page.locator('li').filter({ hasText: READY })
     await expect(card.getByText('Ready to ship')).toBeVisible()
     await card.getByRole('button', { name: 'Open', exact: true }).click()
-    const box = await planWindow(page, READY).boundingBox()
+    const dialog = planWindow(page, READY)
+    const box = await dialog.boundingBox()
     expect(box?.width).toBe(PHONE.width)
+    // The name is the window's only identifier: it wraps, it is never cut (audit).
+    const title = dialog.locator('.nds-modal-h .t').first()
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    await expect(title).toHaveText(READY)
+    // 44 px to touch (lead R9).
+    for (const name of ['Close', 'Cancel plan']) {
+      const b = await dialog.locator('.nds-modal-f').getByRole('button', { name, exact: true }).boundingBox()
+      expect(b?.height ?? 0).toBeGreaterThanOrEqual(44)
+    }
   })
 })
 
@@ -245,7 +289,7 @@ test.describe('FBA shipments in dark @outbound', () => {
     const bg = await confirm.evaluate((e) => getComputedStyle(e).backgroundColor)
     const [r, g, b] = (bg.match(/\d+/g) ?? []).map(Number)
     expect((r! + g! + b!) / 3).toBeLessThan(100)
-    await confirm.getByRole('button', { name: 'Keep the plan' }).click()
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(confirm).toBeHidden()
   })
 })

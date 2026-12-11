@@ -109,7 +109,7 @@ describe('nothing on this page writes', () => {
   const sources = readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !f.includes('.vitest.'))
 
   it('its files make GET requests only: no method, no keyed command, no FBA quantity', () => {
-    expect(sources.sort()).toEqual(['FbaAutoClient.tsx', 'FbaAutoParts.tsx', 'fbaAutoModel.ts', 'page.tsx', 'useGet.ts'])
+    expect(sources.sort()).toEqual(['AutoTodayBanner.tsx', 'FbaAutoClient.tsx', 'FbaAutoParts.tsx', 'fbaAutoModel.ts', 'page.tsx', 'useGet.ts'])
     for (const file of sources) {
       const text = readFileSync(path.join(dir, file), 'utf8')
       expect(text, file).not.toMatch(/method:\s*['"`]/)

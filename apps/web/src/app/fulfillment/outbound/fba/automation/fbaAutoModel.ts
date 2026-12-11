@@ -288,12 +288,12 @@ export const draftReviewHref = (planId: string): string => `${AUTO_PATH}/drafts/
 
 export interface StatusItem { label: string; value: string; hint?: string; tone?: Tone }
 
-/** Restock report ages: "IT 2 d · DE 2 d · FR 9 d" (markets the pool serves first; a market never read: "never"). */
+/** Restock report ages: "IT 2 d · DE 2 d · FR 9 d" (markets the pool serves first; a market never read: "IT: never read"). */
 export function restockText(status: RestockStatus | null, poolMarkets: readonly string[], now = Date.now()): string {
   if (!status || status.markets.length === 0) return '—'
   const shown = poolMarkets.length ? status.markets.filter((m) => poolMarkets.includes(m.market)) : status.markets
   const list = shown.length ? shown : status.markets
-  return list.map((m) => { const age = ageDays(m.lastReadAt, now); return `${m.market} ${age === null ? 'never' : days(age)}` }).join(' · ')
+  return list.map((m) => { const age = ageDays(m.lastReadAt, now); return age === null ? `${m.market}: never read` : `${m.market} ${days(age)}` }).join(' · ')
 }
 
 /**
@@ -334,7 +334,7 @@ export function statusItems(i: {
       value: restockText(restock, answer?.pool.markets ?? [], i.opts?.now),
       hint: restock ? `older than ${restock.staleDays} d: stale` : undefined,
     },
-    answer ? stockReadItem(answer.fbaSync, i.opts) : { label: STOCK_READ_LABEL, value: '—' },
+    answer ? stockReadItem(answer.fbaSync, i.opts, fbaNumbersOnRecord(answer.rows)) : { label: STOCK_READ_LABEL, value: '—' },
   ]
 }
 
@@ -351,11 +351,22 @@ export function stockReadFailure(sync: FbaSync): string {
 }
 
 /**
- * The Status card's "FBA stock read" (board F01 "FBA stock read  Today 05:45"): the last read's start time, a failed
- * read in words, "Not read yet" when no run is on record (never the request's time).
+ * The SKUs whose FBA available or in transit is above 0: numbers Nexus holds for Amazon's FBA stock. They can be there
+ * with no read run on record (an import, an older read): then the time of the read is unknown, but "not read" is untrue.
  */
-export function stockReadItem(sync: FbaSync | undefined, opts?: TimeOptions): StatusItem {
+export const fbaNumbersOnRecord = (rows: readonly Pick<FbaSkuRow, 'fbaAvailable' | 'fbaInTransit'>[]): number =>
+  rows.filter((r) => r.fbaAvailable > 0 || r.fbaInTransit > 0).length
+
+/**
+ * The Status card's "FBA stock read" (board F01 "FBA stock read  Today 05:45"): the last read's start time, a failed
+ * read in words. No run on record: "Read time unknown" when FBA numbers are on record (`onRecord` SKUs), else "Not read
+ * yet" (never the request's time, never an interval Nexus does not know).
+ */
+export function stockReadItem(sync: FbaSync | undefined, opts?: TimeOptions, onRecord = 0): StatusItem {
   const s = sync ?? NO_FBA_SYNC
+  if (!s.lastRunAt && onRecord > 0) {
+    return { label: STOCK_READ_LABEL, value: 'Read time unknown', hint: `Nexus holds FBA numbers for ${plural(onRecord, 'SKU')} but no FBA stock read on record, so it cannot say when they were read` }
+  }
   if (!s.lastRunAt) return { label: STOCK_READ_LABEL, value: 'Not read yet', hint: 'Nexus has no read of Amazon’s FBA stock on record' }
   const at = clockText(s.lastRunAt, opts)
   if (s.failed) return { label: STOCK_READ_LABEL, value: `Failed at ${at}`, hint: stockReadFailure(s), tone: 'danger' }
@@ -363,10 +374,13 @@ export function stockReadItem(sync: FbaSync | undefined, opts?: TimeOptions): St
   return { label: STOCK_READ_LABEL, value: at }
 }
 
-/** The read in a sentence's words: "FBA stock read 05:45", "FBA stock read failed at 05:45", "FBA stock not read yet". */
-export function stockReadWords(sync: FbaSync | undefined, opts?: TimeOptions): string {
+/**
+ * The read in a sentence's words: "FBA stock read 05:45", "FBA stock read failed at 05:45", "FBA stock not read yet";
+ * no run on record but FBA numbers there (`onRecord` > 0): "FBA stock read time unknown".
+ */
+export function stockReadWords(sync: FbaSync | undefined, opts?: TimeOptions, onRecord = 0): string {
   const s = sync ?? NO_FBA_SYNC
-  if (!s.lastRunAt) return 'FBA stock not read yet'
+  if (!s.lastRunAt) return onRecord > 0 ? 'FBA stock read time unknown' : 'FBA stock not read yet'
   const at = clockText(s.lastRunAt, opts)
   return s.failed ? `FBA stock read failed at ${at}` : `FBA stock read ${at}`
 }
@@ -404,7 +418,7 @@ export interface DraftRow {
   costSub: string
 }
 
-/** The plan lists' cost column. ONE place: the Owner is still deciding what "value" means (cost or selling, currency). */
+/** The plan lists' cost column. ONE place: the Owner ruled (12-11) FBA value = "Cost price", with no currency sign. */
 export const COST_PRICE_LABEL = 'Cost price'
 export const WEIGHT_LABEL = 'Weight'
 
@@ -454,6 +468,8 @@ export interface SkuRowView {
   id: string
   sku: string
   name: string
+  /** The Product cell's first line: the product's title, else its SKU (see `productTitle`). */
+  title: string
   /** The product's thumbnail; null → the DS Thumbnail's empty box. */
   image: string | null
   band: FbaBand
@@ -479,12 +495,20 @@ export interface SkuRowView {
 const n0 = (n: number) => n.toLocaleString('en-GB')
 const n1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
+/**
+ * A Product cell's first line (boards F01 / F03 / F04, like MCF and Removals): the product's title, the SKU under it.
+ * The FBA SKU read sends the product's name only, no variant of its own, so the title is that name as stored (it
+ * carries "· Black · S" only when the name does); no name → the SKU.
+ */
+export const productTitle = (row: Pick<FbaSkuRow, 'name' | 'sku'>): string => row.name?.trim() || row.sku
+
 export function skuRowView(row: FbaSkuRow, band: FbaBand): SkuRowView {
   const skip = row.skip
   return {
     id: row.productId,
     sku: row.sku,
     name: row.name ?? '',
+    title: productTitle(row),
     image: row.thumbnailUrl ?? null,
     band,
     bandWord: BAND_WORDS[band],

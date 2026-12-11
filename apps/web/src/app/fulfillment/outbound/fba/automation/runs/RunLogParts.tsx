@@ -4,12 +4,13 @@
  */
 import { Download, History, ListChecks, Warehouse } from 'lucide-react'
 
-import { Banner, EmptyState } from '@/design-system/components'
+import { EmptyState } from '@/design-system/components'
 import { GridCard } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
+import { AutoTodayBanner } from '../AutoTodayBanner'
 import { RUNS_COPY, RUNS_HELD, RUNS_LINKS } from './runLogModel'
 import s from '../automationPages.module.css'
 
@@ -27,7 +28,7 @@ export function RunLogActions() {
 export function RunLogBody() {
   return (
     <>
-      <Banner tone="info" title={RUNS_COPY.todayTitle}>{RUNS_COPY.todayText}</Banner>
+      <AutoTodayBanner title={RUNS_COPY.todayTitle}>{RUNS_COPY.todayText}</AutoTodayBanner>
       <GridCard
         toolbar={<GridToolbar count={RUNS_COPY.count} />}
         footer={<div className="nds-grid-pager"><span className="nds-grid-pager-grow" /><span className="nds-grid-pager-count">{RUNS_COPY.foot}</span></div>}

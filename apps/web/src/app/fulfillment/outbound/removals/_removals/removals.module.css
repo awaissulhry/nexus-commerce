@@ -27,3 +27,14 @@
 .laterTag {
   vertical-align: middle;
 }
+
+.muted {
+  color: var(--nds-text-2);
+}
+
+/* Under the phone cards: what the grid's footer says on a desktop. */
+.foot {
+  margin: var(--nds-space-8) 0 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
