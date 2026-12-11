@@ -8,7 +8,8 @@
  *   grid     When · Order (opens the order here, `?order=`) · Ships to · Chosen by · Warehouse · Rule · Scores
  *
  * `useRoutingLog` reads GET /api/orders/routing-log?limit=50 (orders.routing.manage) once the page opens, so the Log tab
- * shows its count, and again when a shipment is created (that is when a decision is saved). The rule and warehouse names
+ * shows its count, again each time the Log tab is opened, and when a shipment is created (that is when a decision is
+ * saved; the outbound event stream is mounted here so that event arrives). The method filter is in the address (`?method=`). The rule and warehouse names
  * are joined in `routingLogModel` (a deleted rule shows its id).
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -23,6 +24,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
+import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { needsPermission } from '../../_lib/heldWords'
 import type { RoutingRule, Warehouse } from './routingModel'
@@ -50,7 +52,7 @@ export function useRoutingLog(): { read: LogRead | null; reload: () => void } {
       const body = (await res.json().catch(() => null)) as (LogAnswer & { error?: string }) | null
       if (controller.signal.aborted) return
       setRead((prev) => (res.ok && Array.isArray(body?.decisions)
-        ? { answer: { decisions: body.decisions }, error: null, status: res.status }
+        ? { answer: { decisions: body.decisions, warehouses: Array.isArray(body.warehouses) ? body.warehouses : [] }, error: null, status: res.status }
         : { answer: prev?.answer ?? null, error: body?.error ?? `Nexus answered ${res.status}.`, status: res.status }))
     } catch (e) {
       if (controller.signal.aborted) return
@@ -62,8 +64,10 @@ export function useRoutingLog(): { read: LogRead | null; reload: () => void } {
     else setRead({ answer: null, error: 'forbidden', status: 403 })
   }, [allowed, load])
   useEffect(() => () => abort.current?.abort(), [])
+  useOutboundEvents() // the SSE stream that brings shipment.created to this tab
   useInvalidationChannel(['shipment.created'], () => { if (allowed) void load() })
-  return { read, reload: () => void load() }
+  const reload = useCallback(() => { if (allowed) void load() }, [allowed, load])
+  return { read, reload }
 }
 
 // ── Cells ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -93,7 +97,7 @@ const ROW_ID: NonNullable<NexusGridProps<LogRow>['getRowId']> = (p) => p.data.id
 
 // ── The tab ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder, keysOn }: {
+export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder, keysOn, method, onMethod }: {
   read: LogRead | null
   reload: () => void
   rules: readonly RoutingRule[]
@@ -102,13 +106,16 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   openOrder: (orderId: string) => void
   /** Off while the order (or a modal) is open. */
   keysOn: boolean
+  /** The method filter, from the address ('' = all). */
+  method: string
+  onMethod: (method: string) => void
 }) {
   const narrow = useNarrow()
-  const [method, setMethod] = useState('')
+  const setMethod = onMethod
   const answer = read?.answer ?? null
   const forbidden = read?.status === 403
   const failed = !!read?.error && !answer
-  const all = useMemo(() => (answer ? logRows(answer.decisions, rules, warehouses) : []), [answer, rules, warehouses])
+  const all = useMemo(() => (answer ? logRows(answer.decisions, rules, warehouses, answer.warehouses) : []), [answer, rules, warehouses])
   const rows = useMemo(() => filterRows(all, method), [all, method])
 
   const metrics: Metric[] = tiles(all).map((t) => ({
@@ -116,7 +123,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
     value: answer ? String(t.count) : '—',
     hint: `in the last ${LOG_LIMIT} decisions`,
     active: method === t.method,
-    onClick: () => setMethod((m) => (m === t.method ? '' : t.method)),
+    onClick: () => setMethod(method === t.method ? '' : t.method),
   }))
   const dimensions: FilterDimension[] = [
     { key: 'method', label: 'How it was chosen', kind: 'select', options: [...METHOD_OPTIONS], value: method, onChange: setMethod },

@@ -2,11 +2,13 @@
  * Outbound › Warehouse routing — the pure part of the Log tab (plan U16, board O32bRoutingLog, drawn as its "Planned" half:
  * the log is live since #3167, every shipment create saves its decision). Framework-free: the Node tests import it.
  *
- *   log    GET orders/routing-log?limit=50 → { decisions } (needs orders.routing.manage), newest first
+ *   log    GET orders/routing-log?limit=50 → { decisions, warehouses } (needs orders.routing.manage), newest first; an
+ *          order carries only its channel, market, number, buyer name and ship-to country (`shipsTo`); `warehouses`
+ *          names every warehouse the decisions mention, the scored ones included
  *
  * Names are joined here: a rule or warehouse is named from the Rules tab's read first (it is the newest), then from the
  * log's own names; a rule deleted since shows its id ("Rule …a1b2c3d4 (deleted)"). The method tiles count the 50 read
- * and filter them in place, as the "How it was chosen" select does. No Today / Planned switch: the log is live.
+ * and filter them in place, as the "How it was chosen" select does (`?method=`). No Today / Planned switch: the log is live.
  */
 import { comingLater } from '../../_lib/heldWords'
 import { dateTimeWords } from '../../_lib/statusWords'
@@ -30,18 +32,21 @@ export interface LogDecision {
     marketplace: string | null
     channelOrderId: string
     customerName: string | null
-    shippingAddress: { country?: string | null } | null
+    /** The ship-to country (ISO-2), the edited address first. */
+    shipsTo: string | null
   } | null
 }
 
-export interface LogAnswer { decisions: LogDecision[] }
+export interface LogWarehouse { id: string; code: string; name: string }
+
+export interface LogAnswer { decisions: LogDecision[]; warehouses: LogWarehouse[] }
 
 // ── Words ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const LOG_LIMIT = 50
 export const LOG_PERMISSION = 'orders.routing.manage'
 export const LOG_PERMISSION_NAME = 'Manage order routing'
-export const LOG_FOOT_NOTE = 'New orders appear here as they come in.'
+export const LOG_FOOT_NOTE = 'A decision is saved each time a shipment is created.'
 export const MORE_FILTERS_HELD = comingLater('the log read filters by method only')
 export const TABS_LABEL = 'Warehouse routing'
 
@@ -87,12 +92,32 @@ export function tabOf(search: string | URLSearchParams | null | undefined): Rout
   return p.get('tab') === 'log' ? 'log' : 'rules'
 }
 
-/** The address with that tab (Rules drops the key); every other key is kept. */
+/** The address with that tab (Rules drops the key and the Log's `method`); every other key is kept. */
 export function withTab(search: string, tab: RoutingTab): string {
   const p = new URLSearchParams(search.replace(/^\?/, ''))
   if (tab === 'log') p.set('tab', 'log')
-  else p.delete('tab')
+  else { p.delete('tab'); p.delete('method') }
   return p.toString()
+}
+
+/** `?method=`: one of the known methods, else '' (all). */
+export function methodParam(search: string | URLSearchParams | null | undefined): string {
+  const p = typeof search === 'string' || !search ? new URLSearchParams(search ?? '') : search
+  const m = p.get('method') ?? ''
+  return Object.prototype.hasOwnProperty.call(METHODS, m) ? m : ''
+}
+
+/** The address with that method ('' drops the key); every other key is kept. */
+export function withMethod(search: string, method: string): string {
+  const p = new URLSearchParams(search.replace(/^\?/, ''))
+  if (method) p.set('method', method)
+  else p.delete('method')
+  return p.toString()
+}
+
+/** The Log tab's count: the rows read, or none when the read is full (there may be more than 50). */
+export function logTabCount(read: number | null): number | null {
+  return read === null || read >= LOG_LIMIT ? null : read
 }
 
 /** Keys 1–2 → the tab; anything else null. */
@@ -132,28 +157,35 @@ function noRuleWords(method: string): string {
   }
 }
 
-/** "IT-MAIN · Riccione main warehouse": the Rules read first, then the log's own names, else the id. */
-function warehouseWords(id: string | null, d: LogDecision, warehouses: readonly Warehouse[]): string {
+type Named = { id: string; code: string; name: string }
+const both = (w: { code: string; name: string | null }) => (w.name && w.name !== w.code ? `${w.code} · ${w.name}` : w.code)
+
+/** "IT-MAIN · Riccione main warehouse": the Rules read first, then the log's names, else the id. */
+function warehouseWords(id: string | null, d: LogDecision, warehouses: readonly Named[]): string {
   if (!id) return 'None'
   const w = warehouses.find((x) => x.id === id)
-  if (w) return w.name && w.name !== w.code ? `${w.code} · ${w.name}` : w.code
-  if (d.warehouseCode) return d.warehouseName && d.warehouseName !== d.warehouseCode ? `${d.warehouseCode} · ${d.warehouseName}` : d.warehouseCode
+  if (w) return both(w)
+  if (d.warehouseCode) return both({ code: d.warehouseCode, name: d.warehouseName ?? null })
   return `Warehouse ${tail(id)}`
 }
 
-function warehouseCode(id: string, d: LogDecision, warehouses: readonly Warehouse[]): string {
+function warehouseCode(id: string, d: LogDecision, warehouses: readonly Named[]): string {
   return warehouses.find((x) => x.id === id)?.code ?? (id === d.warehouseId ? d.warehouseCode : null) ?? tail(id)
 }
 
 /** "IT-MAIN 11 · IT-NORD 1", the highest total first (the chosen one first on a tie); '—' without a score. */
-function scoreWords(d: LogDecision, warehouses: readonly Warehouse[]): string {
+function scoreWords(d: LogDecision, warehouses: readonly Named[]): string {
   const entries = Object.entries(d.scoreSummary ?? {})
   if (!entries.length) return '—'
   entries.sort((a, b) => b[1].total - a[1].total || Number(b[0] === d.warehouseId) - Number(a[0] === d.warehouseId))
   return entries.map(([id, s]) => `${warehouseCode(id, d, warehouses)} ${s.total}`).join(' · ')
 }
 
-export function logRows(decisions: readonly LogDecision[], rules: readonly RoutingRule[], warehouses: readonly Warehouse[]): LogRow[] {
+/** `warehouses`: the Rules read (newest names); `logWarehouses`: the log's own, for any the Rules read lacks. */
+export function logRows(
+  decisions: readonly LogDecision[], rules: readonly RoutingRule[], warehouses: readonly Warehouse[], logWarehouses: readonly LogWarehouse[] = [],
+): LogRow[] {
+  const named: Named[] = [...warehouses, ...logWarehouses.filter((w) => !warehouses.some((x) => x.id === w.id))]
   return decisions.map((d) => {
     const o = d.order
     const m = logMethodOf(d.method)
@@ -165,13 +197,13 @@ export function logRows(decisions: readonly LogDecision[], rules: readonly Routi
       at: dateTimeWords(d.createdAt),
       order: o?.channelOrderId || tail(d.orderId),
       orderSub: [channel, o?.customerName].filter(Boolean).join(' · '),
-      shipsTo: o?.shippingAddress?.country || '—',
+      shipsTo: o?.shipsTo || '—',
       method: d.method,
       methodWord: m.word,
       methodTone: m.tone,
-      warehouse: warehouseWords(d.warehouseId, d, warehouses),
+      warehouse: warehouseWords(d.warehouseId, d, named),
       rule,
-      scores: scoreWords(d, warehouses),
+      scores: scoreWords(d, named),
     }
   })
 }

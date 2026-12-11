@@ -40,7 +40,7 @@ import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../_lib/heldWords'
 import { MatchesTags, ShipsFrom, TestResult } from './RoutingParts'
 import { RoutingLog, useRoutingLog } from './RoutingLog'
-import { TABS_LABEL, tabForKey, tabOf, withTab, type RoutingTab } from './routingLogModel'
+import { TABS_LABEL, logTabCount, methodParam, tabForKey, tabOf, withMethod, withTab, type RoutingTab } from './routingLogModel'
 import {
   CHANNELS, DELETE_WORDS, FOOT_NOTE, KEY_HINTS, PAGE_SUBTITLE, PAGE_TITLE, PERMISSION, PERMISSION_NAME, TEST_START, TEST_WORDS,
   FROZEN_HELD, answerFits, blankDraft, channelOptions, countWords, createKeyKept, createNotice, draftBody, draftErrors, draftOf, editorTitle, focusAfterDelete, hasErrors, ruleRows, testBody,
@@ -161,6 +161,18 @@ export default function RoutingClient() {
     router.replace(`${ROUTING_PATH}?${withOrder(searchRef.current, orderId)}`, { scroll: false })
   }, [router])
   const log = useRoutingLog()
+  const method = methodParam(search)
+  const goMethod = useCallback((next: string) => {
+    const q = withMethod(searchRef.current, next)
+    router.replace(q ? `${ROUTING_PATH}?${q}` : ROUTING_PATH, { scroll: false })
+  }, [router])
+  // Opening the Log tab reads the log again (the first read is the page's own).
+  const lastTab = useRef(tab)
+  const reloadLog = log.reload
+  useEffect(() => {
+    if (tab === 'log' && lastTab.current !== 'log') reloadLog()
+    lastTab.current = tab
+  }, [tab, reloadLog])
 
   // ── The read ──
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -414,7 +426,7 @@ export default function RoutingClient() {
     <OutboundFrame
       title={PAGE_TITLE}
       subtitle={PAGE_SUBTITLE}
-      actions={(
+      actions={tab !== 'rules' ? undefined : (
         <>
           <Button size="sm" onClick={openTest} heldReason={pageHeld}><FlaskConical size={13} aria-hidden /> Test routing</Button>
           <Button size="sm" variant="primary" data-routing-new onClick={openNew} heldReason={pageHeld}><Plus size={13} aria-hidden /> New rule</Button>
@@ -422,8 +434,8 @@ export default function RoutingClient() {
       )}
     >
       <div className={s.page}>
-        {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
-        {loaded?.error && (
+        {tab === 'rules' && notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
+        {tab === 'rules' && loaded?.error && (
           <Banner
             tone="danger"
             title={forbidden ? 'You cannot see warehouse routing' : 'The routing rules could not be read'}
@@ -440,7 +452,7 @@ export default function RoutingClient() {
           idBase={TABS_ID}
           tabs={[
             { id: 'rules', label: 'Rules', count: answer ? answer.rules.length : null },
-            { id: 'log', label: 'Log', count: log.read?.answer ? log.read.answer.decisions.length : null },
+            { id: 'log', label: 'Log', count: logTabCount(log.read?.answer ? log.read.answer.decisions.length : null) },
           ]}
           active={tab}
           onChange={(id) => goTab(id as RoutingTab)}
@@ -456,6 +468,8 @@ export default function RoutingClient() {
               hrefFor={hrefFor}
               openOrder={openOrder}
               keysOn={!modalOpen}
+              method={method}
+              onMethod={goMethod}
             />
           </div>
         ) : (

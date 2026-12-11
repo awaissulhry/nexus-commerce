@@ -240,23 +240,30 @@ test.describe('Warehouse routing in dark @outbound', () => {
 
 // ── Log (board O32bRoutingLog) ─────────────────────────────────────────────────────────────────────────────────────────
 
+/** The API's shape (routing-log-read.service.ts): an order has no address, only its ship-to country; `warehouses` names
+ * every warehouse a decision mentions. Rule e2e_d1's rule is deleted (its id shows). */
 const LOG = {
   decisions: [
     {
-      id: 'e2e_d1', orderId: 'ov2_order_1', warehouseId: null, method: 'rule', ruleId: 'rr_e2e_gone_a1b2c3d4', ruleName: null, scoreSummary: null,
-      createdAt: '2026-12-09T06:04:00.000Z', warehouseCode: null, warehouseName: null,
-      order: { channel: 'EBAY', marketplace: 'IT', channelOrderId: 'E2E-LOG-1', customerName: 'Carla Esposito', shippingAddress: { country: 'IT' } },
+      id: 'e2e_d1', orderId: 'ov2_order_1', warehouseId: 'e2e_wh_main', method: 'rule', ruleId: 'rr_e2e_gone_a1b2c3d4', ruleName: null, scoreSummary: null,
+      createdAt: '2026-12-09T06:04:00.000Z', warehouseCode: 'E2E-MAIN', warehouseName: 'E2E main warehouse',
+      order: { channel: 'EBAY', marketplace: 'IT', channelOrderId: 'E2E-LOG-1', customerName: 'Carla Esposito', shipsTo: 'IT' },
     },
     {
-      id: 'e2e_d2', orderId: 'ov2_order_1', warehouseId: null, method: 'scored', ruleId: null, scoreSummary: null,
-      createdAt: '2026-12-09T06:03:00.000Z',
-      order: { channel: 'SHOPIFY', marketplace: null, channelOrderId: 'E2E-LOG-2', customerName: 'Jean Dupont', shippingAddress: { country: 'FR' } },
+      id: 'e2e_d2', orderId: 'ov2_order_1', warehouseId: 'e2e_wh_main', method: 'scored', ruleId: null, ruleName: null,
+      scoreSummary: { e2e_wh_nord: { proximityScore: 0, stockScore: 0, total: 0 }, e2e_wh_main: { proximityScore: 0, stockScore: 1, total: 1 } },
+      createdAt: '2026-12-09T06:03:00.000Z', warehouseCode: 'E2E-MAIN', warehouseName: 'E2E main warehouse',
+      order: { channel: 'SHOPIFY', marketplace: null, channelOrderId: 'E2E-LOG-2', customerName: 'Jean Dupont', shipsTo: 'FR' },
     },
     {
-      id: 'e2e_d3', orderId: 'ov2_order_1', warehouseId: null, method: 'fallback', ruleId: null, scoreSummary: null,
-      createdAt: '2026-12-09T06:02:00.000Z',
-      order: { channel: 'AMAZON', marketplace: 'DE', channelOrderId: 'E2E-LOG-3', customerName: 'Hans Müller', shippingAddress: { country: 'DE' } },
+      id: 'e2e_d3', orderId: 'ov2_order_1', warehouseId: 'e2e_wh_main', method: 'fallback', ruleId: null, ruleName: null, scoreSummary: null,
+      createdAt: '2026-12-09T06:02:00.000Z', warehouseCode: 'E2E-MAIN', warehouseName: 'E2E main warehouse',
+      order: { channel: 'AMAZON', marketplace: 'DE', channelOrderId: 'E2E-LOG-3', customerName: 'Hans Müller', shipsTo: 'DE' },
     },
+  ],
+  warehouses: [
+    { id: 'e2e_wh_main', code: 'E2E-MAIN', name: 'E2E main warehouse' },
+    { id: 'e2e_wh_nord', code: 'E2E-NORD', name: 'E2E north warehouse' },
   ],
 }
 
@@ -276,8 +283,18 @@ test.describe('Warehouse routing · Log @outbound', () => {
     await expect(row(page, 'E2E-LOG-1')).toContainText('Rule …a1b2c3d4 (deleted)')
     await expect(row(page, 'E2E-LOG-1')).toContainText('eBay IT · Carla Esposito')
     await expect(row(page, 'E2E-LOG-2')).toContainText('No rule; best score')
+    // Names from the log's own list: the chosen warehouse, and every scored one by code (no id tails).
+    await expect(row(page, 'E2E-LOG-1')).toContainText('E2E-MAIN · E2E main warehouse')
+    await expect(row(page, 'E2E-LOG-2')).toContainText('E2E-MAIN 1 · E2E-NORD 0')
+    await expect(row(page, 'E2E-LOG-2')).toContainText('FR')
+    // The Log tab has no rule actions.
+    await expect(page.getByRole('button', { name: 'New rule' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Test routing' })).toHaveCount(0)
 
     await page.getByRole('button', { name: /^Scored/ }).click()
+    await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
+    await expect(page).toHaveURL(/[?&]method=scored/)
+    await page.reload()
     await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
     await expect(row(page, 'E2E-LOG-2')).toHaveCount(1)
     await expect(row(page, 'E2E-LOG-1')).toHaveCount(0)
@@ -327,8 +344,13 @@ test.describe('Warehouse routing · Log @outbound', () => {
     await expect(page.getByRole('tab', { name: /^Log/ })).toHaveAttribute('aria-selected', 'true')
   })
 
-  test('the real log answers', async ({ page }) => {
+  test('the real log answers in its shape: no address, only the ship-to country; warehouses named', async ({ page }) => {
+    const answer = page.waitForResponse((r) => /\/api\/orders\/routing-log/.test(r.url()) && r.request().method() === 'GET')
     await openLog(page, false)
+    const body = await (await answer).json() as { decisions: { order: Record<string, unknown> | null }[]; warehouses: unknown }
+    expect(Array.isArray(body.decisions)).toBe(true)
+    expect(Array.isArray(body.warehouses)).toBe(true)
+    for (const d of body.decisions) if (d.order) expect(Object.keys(d.order).sort()).toEqual(['channel', 'channelOrderId', 'customerName', 'marketplace', 'shipsTo'])
     await expect(page.getByText(/^(No decisions logged|\d+ of the last \d+ decisions?)$/)).toBeVisible()
   })
 })
