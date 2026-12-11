@@ -16,14 +16,15 @@ const NOW = new Date('2026-12-10T10:00:00Z')
 const DE = 'A1PA6795UKMFR9'
 const IT = 'APJ6JRA9NG5V4'
 
-type Over = { brand?: Record<string, unknown> | null; listings?: Array<{ productId: string; marketplace: string; fulfillmentMethod: string | null }>; fbaPools?: Array<{ id: string; code: string; servesMarketplaces: string[] }> }
+type CronRunRow = { startedAt: Date; finishedAt: Date | null; status: string; outputSummary: string | null; errorMessage: string | null }
+type Over = { cronRun?: CronRunRow | null; brand?: Record<string, unknown> | null; listings?: Array<{ productId: string; marketplace: string; fulfillmentMethod: string | null }>; fbaPools?: Array<{ id: string; code: string; servesMarketplaces: string[] }> }
 
 function setup(over: Over = {}) {
   const writes: string[] = []
   const write = (name: string) => vi.fn(async () => { writes.push(name); throw new Error(`write ${name}`) })
   const products = [
-    { id: 'p-vest', sku: 'AIREON-VEST-YEL-L', name: 'AIREON Hi-Vis Vest', totalStock: 0, fulfillmentMethod: 'FBA', fulfillmentChannel: null },
-    { id: 'p-helm', sku: 'XAVIA-HLM-WHT-S', name: 'XAVIA Carbon Helmet', totalStock: 0, fulfillmentMethod: 'FBA', fulfillmentChannel: null },
+    { id: 'p-vest', sku: 'AIREON-VEST-YEL-L', name: 'AIREON Hi-Vis Vest', totalStock: 0, fulfillmentMethod: 'FBA', fulfillmentChannel: null, images: [{ url: 'https://cdn.example/vest-front.jpg' }] },
+    { id: 'p-helm', sku: 'XAVIA-HLM-WHT-S', name: 'XAVIA Carbon Helmet', totalStock: 0, fulfillmentMethod: 'FBA', fulfillmentChannel: null, images: [] },
   ]
   const groupBy = vi.fn(async () => [
     // vest: 5.4 a day on Amazon in the pool (IT + DE = 162 units / 30 d); 3 on eBay; 99 on Amazon UK (another pool).
@@ -41,6 +42,7 @@ function setup(over: Over = {}) {
     },
     product: { findMany: vi.fn(async () => products), update: write('product') },
     dailySalesAggregate: { groupBy },
+    cronRun: { findFirst: vi.fn(async () => over.cronRun ?? null) },
     channelListing: { findMany: vi.fn(async () => over.listings ?? []) },
     stockLevel: {
       findMany: vi.fn(async () => [
@@ -166,5 +168,51 @@ describe('computeFbaSendQty — the reader', () => {
     await expect(computeFbaSendQty({ market: 'Germany', now: NOW }, db as never, deps)).rejects.toBeInstanceOf(FbaSendQtyError)
     const none = setup({ fbaPools: [] })
     await expect(computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, none.db as never, none.deps)).rejects.toMatchObject({ code: 'NO_FBA_POOL' })
+  })
+
+  it('thumbnailUrl: the first image (lowest sortOrder) when there is one, else null', async () => {
+    const { db, deps } = setup()
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)
+    expect(answer.rows.find((r) => r.productId === 'p-vest')!.thumbnailUrl).toBe('https://cdn.example/vest-front.jpg')
+    expect(answer.rows.find((r) => r.productId === 'p-helm')!.thumbnailUrl).toBeNull()
+    const select = (db.product.findMany.mock.calls[0] as unknown as [{ select: { images: unknown } }])[0].select
+    expect(select.images).toEqual({ select: { url: true }, orderBy: { sortOrder: 'asc' }, take: 1 })
+  })
+})
+
+describe('computeFbaSendQty — fbaSync, the latest Amazon FBA stock read', () => {
+  const STARTED = new Date('2026-12-10T08:00:00Z')
+  const FINISHED = new Date('2026-12-10T08:01:30Z')
+  const run = (over: Partial<CronRunRow>): CronRunRow => ({ startedAt: STARTED, finishedAt: FINISHED, status: 'SUCCESS', outputSummary: null, errorMessage: null, ...over })
+
+  it('a SUCCESS run whose summary counts errors=1 (a failed fetch) is failed', async () => {
+    const { db, deps } = setup({ cronRun: run({ outputSummary: 'marketplace=APJ6JRA9NG5V4 fetched=0 updated=0 errors=1 unmatched=0' }) })
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)
+    expect(answer.fbaSync).toEqual({
+      lastRunAt: '2026-12-10T08:00:00.000Z', finishedAt: '2026-12-10T08:01:30.000Z', status: 'SUCCESS',
+      failed: true, errorCount: 1, fetched: 0, errorMessage: null,
+    })
+    expect(answer.generatedAt).toBe(NOW.toISOString())
+    const args = (db.cronRun.findFirst.mock.calls[0] as unknown as [{ where: unknown; orderBy: unknown }])[0]
+    expect(args.where).toEqual({ jobName: 'amazon-inventory-sync' })
+    expect(args.orderBy).toEqual({ startedAt: 'desc' })
+  })
+
+  it('a FAILED run is failed and carries its error message', async () => {
+    const { db, deps } = setup({ cronRun: run({ status: 'FAILED', errorMessage: 'SP-API 403' }) })
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)
+    expect(answer.fbaSync).toMatchObject({ status: 'FAILED', failed: true, errorCount: null, fetched: null, errorMessage: 'SP-API 403' })
+  })
+
+  it('SUCCESS with errors=0 and fetched=0 is not failed', async () => {
+    const { db, deps } = setup({ cronRun: run({ outputSummary: 'marketplace=APJ6JRA9NG5V4 fetched=0 updated=0 errors=0 unmatched=0' }) })
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)
+    expect(answer.fbaSync).toMatchObject({ status: 'SUCCESS', failed: false, errorCount: 0, fetched: 0 })
+  })
+
+  it('no run: every field null, failed false', async () => {
+    const { db, deps } = setup()
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)
+    expect(answer.fbaSync).toEqual({ lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, errorMessage: null })
   })
 })

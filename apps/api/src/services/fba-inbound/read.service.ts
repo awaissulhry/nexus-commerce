@@ -9,7 +9,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import {
-  FBA_CLOSED_STATUSES, FBA_PLAN_VIEWS, fbaPlanCan, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanStatus, isFbaPlanStep, isFbaPlanUnderWay,
+  FBA_CLOSED_STATUSES, FBA_PLAN_VIEWS, fbaPlanCan, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanStatus, isFbaPlanStep, isFbaPlanUnderWay, unitWeightKg,
   type FbaAmazonProblem, type FbaChoiceRequest, type FbaMixedBox, type FbaPlanLineView, type FbaPlanListAnswer, type FbaPlanListView,
   type FbaPlanOptions, type FbaPlanStepEntry, type FbaPlanView, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport,
   type FbaShipmentView,
@@ -32,7 +32,8 @@ export const PLAN_VIEW_SELECT = {
   lines: {
     select: {
       productId: true, msku: true, quantity: true, caseCounts: true, looseUnits: true, prepOwner: true,
-      labelOwner: true, shippedQuantity: true, reservationId: true, createdAt: true, product: { select: { sku: true } },
+      labelOwner: true, shippedQuantity: true, reservationId: true, createdAt: true,
+      product: { select: { sku: true, weightValue: true, weightUnit: true, costPrice: true } },
     },
     orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
   },
@@ -52,6 +53,39 @@ const iso = (value: Date | null | undefined): string | null => (value ? value.to
 const day = (value: Date | null | undefined): string | null => (value ? value.toISOString().slice(0, 10) : null)
 const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
 const object = <T>(value: unknown): T | null => (value && typeof value === 'object' && !Array.isArray(value) ? (value as T) : null)
+
+/** A Prisma Decimal / number / string as a finite number; null when absent or not a number. */
+const numberOf = (value: unknown): number | null => {
+  if (value === null || value === undefined) return null
+  const n = Number(typeof value === 'object' ? String(value) : value)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * A plan's weight and cost from its lines' `quantity` (the same field `units` sums).
+ * Weight: quantity × unitWeightKg(product.weightValue, weightUnit), kg to 3 decimals; null when no line has a weight.
+ * Cost: quantity × Product.costPrice, to 2 decimals; null when no line has one. Product stores no currency; no basePrice fallback.
+ */
+export function planLineTotals(lines: ReadonlyArray<{ quantity: number; product: { weightValue: unknown; weightUnit: string | null; costPrice: unknown } }>): {
+  totalWeightKg: number | null; weightMissingLines: number; totalCostPrice: number | null; costMissingLines: number
+} {
+  let weight = 0, weighed = 0, weightMissingLines = 0
+  let cost = 0, costed = 0, costMissingLines = 0
+  for (const line of lines) {
+    const kg = unitWeightKg(numberOf(line.product.weightValue), line.product.weightUnit)
+    if (kg === null) weightMissingLines++
+    else { weight += kg * line.quantity; weighed++ }
+    const price = numberOf(line.product.costPrice)
+    if (price === null) costMissingLines++
+    else { cost += price * line.quantity; costed++ }
+  }
+  return {
+    totalWeightKg: weighed ? Math.round(weight * 1000) / 1000 : null,
+    weightMissingLines,
+    totalCostPrice: costed ? Math.round(cost * 100) / 100 : null,
+    costMissingLines,
+  }
+}
 
 /** Amazon's problems of the latest FAILED step entry (shown verbatim while the plan is FAILED). */
 function failedProblems(steps: FbaPlanStepEntry[]): FbaAmazonProblem[] {
@@ -127,6 +161,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       skus: lines.length,
       units: lines.reduce((sum, line) => sum + line.quantity, 0),
       shippedUnits: lines.reduce((sum, line) => sum + line.shippedQuantity, 0),
+      ...planLineTotals(row.lines),
       lines,
       steps,
       options,
