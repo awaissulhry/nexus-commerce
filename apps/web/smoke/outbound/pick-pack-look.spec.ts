@@ -140,8 +140,53 @@ test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
     expect(writes).toEqual([])
   })
 
+  test('pack station for a parcel not picked yet: "Not picked yet" with a Pick lists link; a picked one says nothing', async ({ page }) => {
+    const writes = await readOnly(page)
+    await page.goto(outbound('/pick-list'))
+    const href = await page.getByRole('link', { name: /^Pack / }).first().getAttribute('href')
+    const id = href!.split('/').pop()!
+    // The shipment read answered as the parcel really is, its status pinned per run (READY_TO_PICK, then PICKED).
+    let status = 'READY_TO_PICK'
+    await page.route(new RegExp(`/api/fulfillment/shipments/${id}$`), async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const res = await route.fetch()
+      const body = await res.json() as Record<string, unknown>
+      await route.fulfill({ response: res, json: { ...body, status } })
+    })
+    await page.goto(href!)
+    const notice = page.locator('.nds-banner', { hasText: 'Not picked yet' })
+    await expect(notice).toBeVisible()
+    await expect(notice).toContainText('This parcel is still on the pick list. You can pack it now; it leaves the pick list when it is packed.')
+    await notice.getByRole('link', { name: 'Pick lists' }).click()
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/pick-list$/)
+    status = 'PICKED'
+    await page.goto(href!)
+    await expect(page.getByRole('heading', { name: /^Pack / }).first()).toBeVisible()
+    await expect(page.locator('.ag-row').first()).toBeVisible()
+    await expect(page.getByText('Not picked yet')).toHaveCount(0)
+    expect(writes).toEqual([])
+  })
+
   test.describe('phone', () => {
     test.use({ viewport: PHONE })
+
+    test('pack home phone: word + number tiles without icons; the No match banner\'s Clear is 44 px', async ({ page }) => {
+      const writes = await readOnly(page)
+      await pickedFromToPick(page)
+      await page.goto(outbound('/pack'))
+      const tiles = page.locator('.nds-floor-tile')
+      await expect(tiles.first()).toBeVisible()
+      await expect(tiles).toHaveCount(2)
+      await expect(page.locator('.nds-floor-tile-icon')).toHaveCount(0)
+      // A code nobody has: the No match banner, its Clear at thumb size.
+      const scan = page.locator('#pack-home-scan')
+      await scan.fill('ZZ-NO-SUCH-CODE-1')
+      await scan.press('Enter')
+      const clear = page.locator('.nds-banner', { hasText: 'No match' }).getByRole('button', { name: 'Clear' })
+      await expect(clear).toBeVisible()
+      expect((await clear.evaluate((el) => el.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44)
+      expect(writes).toEqual([])
+    })
 
     test('pack home: the header names the warehouse; the page inset is 16 px; no sideways scroll', async ({ page }) => {
       const writes = await readOnly(page)
