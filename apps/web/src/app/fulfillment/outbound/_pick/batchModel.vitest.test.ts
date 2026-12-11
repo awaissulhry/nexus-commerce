@@ -63,7 +63,7 @@ describe('Batches tab — the list', () => {
   it('words a batch status as the board does', () => {
     expect(batchStatusTag('OPEN')).toEqual({ label: 'Open', tone: 'info' })
     expect(batchStatusTag('PICKING')).toEqual({ label: 'Picking', tone: 'warning' })
-    expect(batchStatusTag('PICKED')).toEqual({ label: 'Picked', tone: 'info' })
+    expect(batchStatusTag('PICKED')).toEqual({ label: 'Picked', tone: 'success' })
     expect(batchStatusTag('CANCELLED')).toEqual({ label: 'Cancelled', tone: 'neutral' })
     expect(batchWord(1)).toBe('1 batch')
     expect(batchWord(5)).toBe('5 batches')

@@ -1,6 +1,6 @@
 /**
  * Outbound v2 U17 — Orders › All orders (`/orders`; boards O33OrdersList, O33OrdersListPhone). Shipping moved to Outbound:
- * the banner says so, every order we ship has "Open in Outbound" (→ `/fulfillment/outbound?order=<id>`), FBA says "Amazon
+ * the banner says so, every order we ship has "Open in Outbound" (→ the Outbound page of its stage), FBA says "Amazon
  * ships it", and the old shipment steps (Create shipments, Print packing slip) are gone. Real clicks on the local stack.
  *
  * Needs the Outbound seed with FBA and FBM orders. The Trash step restores what it moved (real clicks), and the steps
@@ -60,7 +60,7 @@ test.describe('Orders list @outbound', () => {
 
     const scope = page.getByRole('radiogroup', { name: 'Fulfilment' })
     for (const name of ['All channels', 'Seller fulfilled (FBM)', 'Fulfilled by Amazon (FBA)']) await expect(scope.getByRole('radio', { name })).toBeVisible()
-    for (const name of ['Grid', 'Customer', 'Financials', 'Returns']) await expect(page.getByRole('radiogroup', { name: 'Columns' }).getByRole('radio', { name })).toBeVisible()
+    for (const name of ['Grid', 'Buyer', 'Financials', 'Returns']) await expect(page.getByRole('radiogroup', { name: 'Columns' }).getByRole('radio', { name })).toBeVisible()
 
     // The banner goes on Dismiss.
     await banner.getByRole('button', { name: 'Dismiss' }).click()
@@ -107,18 +107,18 @@ test.describe('Orders list @outbound', () => {
     await expect(page.getByText('Create shipments')).toHaveCount(0)
     await expect(page.getByText(/Print packing slip/)).toHaveCount(0)
 
+    // The page of the row's stage (orders-outbound-links.spec.ts clicks every stage); here: the first row's.
     const link = page.locator('.nds-gridcard [col-id="outbound"]').getByRole('link', { name: /Open in Outbound/ }).first()
-    const href = await link.getAttribute('href')
-    expect(href).toMatch(/\/fulfillment\/outbound\?order=[^&]+$/)
-    const id = new URL(href!, 'http://x').searchParams.get('order')
+    const href = (await link.getAttribute('href'))!
+    expect(href).toMatch(/\/fulfillment\/outbound(\/(shipments|tracking|mcf))?\?(order|tab)=[^&]+/)
     await link.click()
-    await expect(page).toHaveURL(new RegExp(`/fulfillment/outbound\\?order=${id}`))
+    await expect(page).toHaveURL((url) => url.pathname.endsWith(new URL(href, 'http://x').pathname) && url.search.includes(new URL(href, 'http://x').search.slice(1).split('&')[0]))
   })
 
   test('the lens swaps the columns between Order and Status', async ({ page }) => {
     await open(page)
     const lens = page.getByRole('radiogroup', { name: 'Columns' })
-    await lens.getByRole('radio', { name: 'Customer' }).click()
+    await lens.getByRole('radio', { name: 'Buyer' }).click()
     await expect(page).toHaveURL(/lens=customer/)
     await expect(page.getByRole('columnheader', { name: 'Buyer', exact: true })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: 'Ships to', exact: true })).toBeVisible()
@@ -309,13 +309,13 @@ test.describe('Orders list @outbound', () => {
     await dialog.getByRole('button', { name: 'Done' }).click()
   })
 
-  test('Lists ▾ opens the old Customers, Financials and Returns lists and comes back', async ({ page }) => {
+  test('Lists ▾ opens the old Buyers, Financials and Returns lists and comes back', async ({ page }) => {
     await open(page)
     await page.getByRole('button', { name: 'Open another list' }).click()
     await page.getByRole('menuitemcheckbox', { name: 'Returns list' }).click()
     await expect(page).toHaveURL(/list=returns/)
     await page.getByRole('button', { name: 'Open another list' }).click()
-    await page.getByRole('menuitemcheckbox', { name: 'Customers list' }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Buyers list' }).click()
     await expect(page).toHaveURL(/list=customers/)
     await page.getByRole('button', { name: 'Orders grid' }).click()
     await expect(page).not.toHaveURL(/list=/)

@@ -20,7 +20,7 @@
  * `FulfillmentPill` stays exported for the order page (`[id]/OrderDetailClient.tsx`), which still draws it.
  */
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
-import { ArrowUpRight, MoreHorizontal } from 'lucide-react'
+import { ArrowRight, MoreHorizontal } from 'lucide-react'
 import { usePathname as useAddressPathname } from 'next/navigation'
 import { Menu, type MenuItemDef } from '@/design-system/components'
 import {
@@ -78,13 +78,16 @@ const StatusCell = memo(function StatusCell({ data }: Cell) {
   return <IdentityCell noImage title={<StatusTag word={data.status.word} />} sub={<span>{data.parcels}</span>} />
 })
 
-/** "Open in Outbound" → the order's popup in Outbound; FBA: "Amazon ships it". */
-export function OutboundLink({ row, size = 'sm' }: { row: OrderRowView; size?: 'sm' | 'md' }) {
+/**
+ * "Open in Outbound" → the Outbound page of the order's stage (board O33: Label to buy, In transit, Tracking failed, …;
+ * its title names it, as the board's `where`); FBA: "Amazon ships it". `touch`: 44 px on a phone (R9).
+ */
+export function OutboundLink({ row, size = 'sm', touch }: { row: OrderRowView; size?: 'sm' | 'md'; touch?: boolean }) {
   if (!row.outboundHref) return <span className={s.muted}>{row.outboundWords}</span>
   return (
-    <Button size={size} asChild>
-      <Link href={row.outboundHref} title={`Open order ${row.no} in Outbound`} data-outbound-link={row.id} onClick={(e) => e.stopPropagation()}>
-        <ArrowUpRight size={13} aria-hidden /> {row.outboundWords}
+    <Button size={size} touch={touch} asChild>
+      <Link href={row.outboundHref} title={`Open order ${row.no} in Outbound › ${row.outboundWhere}`} data-outbound-link={row.id} onClick={(e) => e.stopPropagation()}>
+        <ArrowRight size={13} aria-hidden /> {row.outboundWords}
       </Link>
     </Button>
   )

@@ -43,7 +43,7 @@ describe('order page cards (O35)', () => {
   ].join('')
 
   it('draws every board card as a heading, in the board words', () => {
-    for (const h of ['Items', 'Parcels', 'Routing decision', 'Timeline', 'Seller notes', 'Customer', 'Ship to', 'Invoice · Fiscal Italia', 'Financials', 'Returns', 'Tags']) {
+    for (const h of ['Items', 'Parcels', 'Routing decision', 'Timeline', 'Seller notes', 'Buyer', 'Ship to', 'Invoice · Fiscal Italia', 'Financials', 'Returns', 'Tags']) {
       expect(all).toContain(`>${h}</h3>`)
     }
   })

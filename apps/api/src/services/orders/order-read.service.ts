@@ -17,6 +17,8 @@ import { orderFeedback } from '../reviews/review-order-feedback.js'
 import prisma from '../../db.js'
 import { shipToOf } from './ship-to.js'
 import { variantLabel } from '../supply/inbound-line-product.js'
+import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
+import { OUTBOUND_STAGE_SELECT, outboundStage } from './order-outbound-stage.js'
 
 export function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
@@ -271,6 +273,8 @@ export async function listOrders(q: any) {
         tags: { include: { tag: { select: { id: true, name: true, color: true } } } },
         reviewRequests: { select: { id: true, channel: true, status: true, sentAt: true, scheduledFor: true, providerResponseCode: true, nextRetryAt: true, attemptCount: true } },
         _count: { select: { items: true, shipments: true, returns: true, financialTransactions: true } },
+        // Outbound v2 (O33): the row's fulfilment tag and the Outbound page its "Open in Outbound" goes to.
+        ...OUTBOUND_STAGE_SELECT,
       },
     }),
   ])
@@ -322,6 +326,10 @@ export async function listOrders(q: any) {
         channelOrderId: o.channelOrderId,
         status: o.status,
         fulfillmentMethod: o.fulfillmentMethod,
+        // Outbound v2 (O33, lead ruling Q1 "widen the list read"): who ships it (FBA · MCF · FBM · Shopify · Own
+        // warehouse) and where it stands in Outbound (order-outbound-stage.ts).
+        fulfilment: fulfilmentTag(o, o.mcfShipments.some((m) => !(MCF_NOT_SHIPPING_STATUSES as readonly string[]).includes(m.status))),
+        outboundStage: outboundStage(o, listNow),
         totalPrice: Number(o.totalPrice),
         currencyCode: o.currencyCode,
         customerName: o.customerName,
@@ -409,6 +417,9 @@ export async function orderDetail(id: string) {
   })
   if (!order) return null
 
+  // Outbound v2 (O35): the Outbound page "Open in Outbound" goes to, read apart so the answer's own relations stay as they were.
+  const staged = await prisma.order.findUnique({ where: { id }, select: { channel: true, fulfillmentMethod: true, ...OUTBOUND_STAGE_SELECT } })
+
   // Customer history sidebar — last 10 orders from this email.
   // OX.0: include currencyCode so the widget renders in the order's
   // actual currency (not a hardcoded €) and so PENDING Amazon
@@ -447,6 +458,7 @@ export async function orderDetail(id: string) {
     // The effective ship-to (the Nexus override, else the channel address in any channel's spelling) for the page.
     shipTo: shipToOf(order),
     customerHistory: history.map((h) => ({ ...h, totalPrice: Number(h.totalPrice) })),
+    outboundStage: staged ? outboundStage(staged, now) : 'shipQueue',
     // Audit B10/C7 — the order's review request in the queue's own words (never a raw status, code or setting name).
     reviewRequests: order.reviewRequests.map((rr) => ({
       ...rr,

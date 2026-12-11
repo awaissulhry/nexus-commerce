@@ -111,6 +111,14 @@ describe('parcelView', () => {
     expect(w.canVoid).toBe(false)
     expect(w.voidInSellerCentral).toBe(true)
   })
+  it('R12: a label with a stored cost of 0, or none, shows "—" and "No cost stored", never €0.00', () => {
+    for (const costCents of [0, null]) {
+      const p = parcel({ status: 'LABEL_PRINTED', labelUrl: 'u', trackingNumber: '0099', costCents, serviceName: 'GLS' })
+      const v = parcelView(order([p]), { p, n: 1 }, { channel: 'Amazon', total: 1 })
+      expect(v.cost).toBe('—')
+      expect(v.costHint).toBe('No cost stored')
+    }
+  })
   it('manual carrier: tracking form until typed; then shippable with Print label held (no label)', () => {
     const m = parcel({ carrierCode: 'MANUAL' })
     const v = parcelView(order([m]), { p: m, n: 1 }, { channel: 'eBay', total: 1 })

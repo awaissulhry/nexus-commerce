@@ -63,7 +63,7 @@ test.describe.serial('Orders · order detail @outbound', () => {
 
   test('O35: the board cards; parcels read-only; no removed parts; held controls say why', async ({ page }) => {
     await open(page)
-    for (const heading of ['Items', 'Parcels', 'Routing decision', 'Timeline', 'Seller notes', 'Customer', 'Ship to', 'Invoice · Fiscal Italia', 'Financials', 'Returns', 'Tags']) {
+    for (const heading of ['Items', 'Parcels', 'Routing decision', 'Timeline', 'Seller notes', 'Buyer', 'Ship to', 'Invoice · Fiscal Italia', 'Financials', 'Returns', 'Tags']) {
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
     }
     await expect(card(page, 'Parcels')).toContainText('Read-only here. Labels are bought and printed in Outbound.')
@@ -86,11 +86,15 @@ test.describe.serial('Orders · order detail @outbound', () => {
     await expect(notes).not.toContainText('@')
   })
 
-  test('Open in Outbound (real click) opens the order popup by ?order=', async ({ page }) => {
+  test('the Parcels link (real click) opens Outbound: the popup by ?order= (Buy and print) or the page of the stage', async ({ page }) => {
     await open(page)
-    await card(page, 'Parcels').getByRole('link', { name: /in Outbound/ }).click()
-    await expect(page).toHaveURL(new RegExp(`/fulfillment/outbound\\?order=${ORDER}`))
-    await expect(page.getByRole('dialog').first()).toBeVisible()
+    const link = card(page, 'Parcels').getByRole('link', { name: /in Outbound/ })
+    const href = (await link.getAttribute('href'))!
+    expect(href).not.toMatch(/[?&]id=/)
+    await link.click()
+    await expect(page).toHaveURL((url) => url.pathname.endsWith(new URL(href, 'http://x').pathname))
+    if (/[?&]order=/.test(href)) await expect(page.getByRole('dialog').first()).toBeVisible()
+    else await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   })
 
   test('Seller notes: typed then clicked Save note saves it (real)', async ({ page }) => {
@@ -116,7 +120,7 @@ test.describe.serial('Orders · order detail @outbound', () => {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'bm_1', status: 'DRAFT' }) })
     })
     await open(page)
-    await card(page, 'Customer').getByRole('button', { name: 'Contact buyer…' }).click()
+    await card(page, 'Buyer').getByRole('button', { name: 'Contact buyer…' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText('Amazon buyer messaging · Italian · saved as a draft')
     const save = dialog.getByRole('button', { name: 'Save draft' })

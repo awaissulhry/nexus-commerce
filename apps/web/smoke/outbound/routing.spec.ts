@@ -336,9 +336,15 @@ test.describe('Warehouse routing · Log @outbound', () => {
     await expect(page).not.toHaveURL(/tab=log/)
   })
 
-  test('an order opens here (?order=), Esc closes it and the Log tab stays', async ({ page }) => {
+  test('the order number opens the order page (O99 O35 ← O32b); Enter opens the popup here, Esc closes it, the Log tab stays', async ({ page }) => {
     await openLog(page)
     await row(page, 'E2E-LOG-2').getByRole('link', { name: 'E2E-LOG-2' }).click()
+    await expect(page).toHaveURL(/\/orders\/ov2_order_1$/)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(/[?&]tab=log/)
+    await row(page, 'E2E-LOG-2').locator('[col-id="at"]').click()
+    await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/[?&]order=ov2_order_1/)
     await expect(page).toHaveURL(/[?&]tab=log/)
     await expect(page.getByRole('dialog').first()).toBeVisible()

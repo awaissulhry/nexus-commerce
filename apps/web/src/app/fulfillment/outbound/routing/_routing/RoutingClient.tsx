@@ -15,7 +15,8 @@
  *   Test     Test routing (DS Modal): channel, market, ships to → Run the test → "Ships from …", Rule match or Scored,
  *            and the score per warehouse when no rule matched (POST routing-rules/preview: the resolve shipment create runs)
  *
- *   Log      `RoutingLog.tsx`: method tiles, the filter, the last 50 decisions with names; an order opens here (`?order=`)
+ *   Log      `RoutingLog.tsx`: method tiles, the filter, the last 50 decisions with names; the order number opens the
+ *            order's page (/orders/<id>, board O99), Enter on a row opens the order popup here (`?order=`)
  *
  * The rules read and every write need carriers.manage (the API's permission for /fulfillment/routing*); the log read
  * needs orders.routing.manage. The routing writes carry no Idempotency-Key (the API keys none of them): a lost
@@ -35,7 +36,8 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useSearchParams } from 'next/navigation'
-import { orderHref, withOrder } from '../../_lib/orderParam'
+import { withOrder } from '../../_lib/orderParam'
+import { crossLinkHref } from '../../_lib/outboundLinks'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../_lib/heldWords'
@@ -158,7 +160,8 @@ export default function RoutingClient() {
     const q = withTab(withOrder(searchRef.current, null), next)
     router.replace(q ? `${ROUTING_PATH}?${q}` : ROUTING_PATH, { scroll: false })
   }, [router])
-  const hrefFor = useCallback((orderId: string) => orderHref(`${ROUTING_PATH}?${searchRef.current}`, orderId), [])
+  // Board O99 (O35OrderDetail ← O32b): the order NUMBER opens the order's page in Orders; Enter on a row opens it here.
+  const hrefFor = useCallback((orderId: string) => crossLinkHref('order', orderId), [])
   const openOrder = useCallback((orderId: string) => {
     router.replace(`${ROUTING_PATH}?${withOrder(searchRef.current, orderId)}`, { scroll: false })
   }, [router])

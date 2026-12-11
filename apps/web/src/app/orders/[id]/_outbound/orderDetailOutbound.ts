@@ -12,15 +12,15 @@
  *   reviewHeld · contactHeld · issueAnswer · TRASH words
  */
 import { channelWords, fulfilmentWord } from '../../../fulfillment/outbound/_lib/outboundWords'
-import { returnsSearchHref } from '../../../fulfillment/outbound/_lib/outboundLinks'
+import { orderOutboundHref, returnsSearchHref, stageWhere } from '../../../fulfillment/outbound/_lib/outboundLinks'
 import { outboundHref as outboundRouteHref } from '../../../fulfillment/outbound/_lib/outboundRoutes'
 import { comingLater } from '../../../fulfillment/outbound/_lib/heldWords'
 import { moneyWords } from '../../../fulfillment/outbound/_lib/money'
-import { dayWords, whenInSentence, whenWords } from '../../../fulfillment/outbound/_lib/whenWords'
+import { clockWords, dayWords, whenInSentence, whenWords } from '../../../fulfillment/outbound/_lib/whenWords'
 import { awaitingPayment, orderTotalString } from '../../_lib/money'
 import { needsLabel, orderState, shipByTag, type OutboundOrder, type Tone } from '../../../fulfillment/outbound/_order/orderModalModel'
 import { itemsCard, stockFacts, type OverviewOrder } from '../../../fulfillment/outbound/_order/overviewModel'
-import { parcelList, sizeWords, SOURCE_WORD, STATUS, weightWords, type ParcelShipment } from '../../../fulfillment/outbound/_order/parcelsModel'
+import { NO_COST, parcelList, sizeWords, SOURCE_WORD, STATUS, weightWords, type ParcelShipment } from '../../../fulfillment/outbound/_order/parcelsModel'
 
 interface DetailShipment extends ParcelShipment {
   warehouseId?: string | null
@@ -80,6 +80,8 @@ export interface DetailOrder {
   ebayMetadata?: Record<string, any> | null
   shopifyMetadata?: Record<string, any> | null
   feedback?: { channel: string; read: boolean; words: string; feedback: { id: string; postedAt: string; rating: number | null; text: string } | null } | null
+  /** Where the order stands in Outbound (the API's order-outbound-stage.ts); "Open in Outbound" goes there. */
+  outboundStage?: string | null
 }
 
 type FeeKey = 'amazonFee' | 'fbaFee' | 'paymentServicesFee' | 'ebayFee' | 'paypalFee' | 'otherFees'
@@ -94,8 +96,6 @@ const CH: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'S
 const chName = (o: Pick<DetailOrder, 'channel'>) => CH[o.channel] ?? o.channel
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const money = (o: Pick<DetailOrder, 'currencyCode'>, n: number) => moneyWords(n, o.currencyCode)
-
-const timeWords = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 /** The Outbound popup's shape of this order (its rules decide the state and the ship-by tag the same way). */
 function asOutbound(o: DetailOrder): OutboundOrder {
@@ -128,6 +128,17 @@ export function isBusiness(o: Pick<DetailOrder, 'isBusinessOrder' | 'amazonMetad
   return o.isBusinessOrder ?? o.amazonMetadata?.IsBusinessOrder === true
 }
 
+/**
+ * The ship-by tag with its time, through the R5 helper (board O35 "Due today 18:00"): the day is in the words, so the
+ * time follows alone; an overdue order names the whole moment ("Overdue since Tue 8 Dec 18:00").
+ */
+export function dueWords(label: string, shipBy: string | null | undefined): string {
+  if (!shipBy) return label
+  if (label === 'Due today' || label === 'Due tomorrow') return `${label} ${clockWords(shipBy)}`
+  if (label === 'Overdue') return `Overdue since ${whenInSentence(shipBy)}`
+  return label
+}
+
 export function headerView(o: DetailOrder, now: number) {
   const out = asOutbound(o)
   const state = orderState(out)
@@ -140,7 +151,7 @@ export function headerView(o: DetailOrder, now: number) {
   const f = fulfilmentWord(o.channel, o.fulfillmentMethod)
   if (f) tags.push({ tone: 'neutral', word: f })
   const due = shipByTag(out, now)
-  if (due) tags.push({ tone: due.tone, word: ['Overdue', 'Due today', 'Due tomorrow'].includes(due.label) && o.shipByDate ? `${due.label} ${timeWords(o.shipByDate)}` : due.label })
+  if (due) tags.push({ tone: due.tone, word: dueWords(due.label, o.shipByDate) })
   const orderedAt = o.purchaseDate ?? o.createdAt
   const ordered = orderedAt ? whenInSentence(orderedAt) : null
   return {
@@ -211,9 +222,18 @@ export function itemsView(o: DetailOrder) {
 
 export const PARCELS_READ_ONLY = 'Read-only here. Labels are bought and printed in Outbound.'
 
-/** Outbound's address for this order (U3 reads `?order=` and `&parcel=`); never the old dead `?id=`. */
+/** Outbound's popup for this order (U3 reads `?order=` and `&parcel=`); never the old dead `?id=`. */
 export function outboundHref(orderId: string, parcelId?: string | null): string {
   return `/fulfillment/outbound?order=${encodeURIComponent(orderId)}${parcelId ? `&parcel=${encodeURIComponent(parcelId)}` : ''}`
+}
+
+/**
+ * "Open in Outbound" (board O35, O99): the Outbound page of the order's stage, and that page's name for the link's
+ * title; null when Amazon ships it (FBA / MCF-less Amazon order: no Outbound page).
+ */
+export function openInOutbound(o: Pick<DetailOrder, 'id' | 'channelOrderId' | 'outboundStage'>): { href: string; where: string } | null {
+  const href = orderOutboundHref({ id: o.id, no: o.channelOrderId }, o.outboundStage)
+  return href ? { href, where: stageWhere(o.outboundStage) } : null
 }
 
 export function parcelsView(o: DetailOrder) {
@@ -229,7 +249,8 @@ export function parcelsView(o: DetailOrder) {
       title: `Parcel ${n}`,
       tone, word,
       service: [SOURCE_WORD[p.carrierCode] ?? p.carrierCode, p.serviceName].filter(Boolean).join(' · '),
-      cost: p.costCents != null ? money(o, p.costCents / 100) : needsLabel(p) ? 'Label to buy' : 'No label cost stored',
+      // R12: a stored 0 is no cost (never €0.00), the same words as Shipments and the order popup.
+      cost: p.costCents != null && p.costCents > 0 ? money(o, p.costCents / 100) : needsLabel(p) ? 'Label to buy' : NO_COST,
       items: [skus.length ? skus.join(' · ') : 'No lines of its own', from ? `split from parcel ${from}` : null].filter(Boolean).join(' · '),
       size: `${weightWords(p)} · ${sizeWords(p)}`,
       track: p.trackingNumber || null,
@@ -246,7 +267,7 @@ export function parcelsView(o: DetailOrder) {
     empty: 'No parcel yet. Shipments are made in Outbound.',
     link: toBuy
       ? { words: 'Buy and print in Outbound', href: outboundHref(o.id, toBuy.p.id) }
-      : { words: 'Open in Outbound', href: outboundHref(o.id) },
+      : { words: 'Open in Outbound', href: openInOutbound(o)?.href ?? outboundHref(o.id) },
   }
 }
 
@@ -387,11 +408,17 @@ export function returnsView(o: DetailOrder) {
 
 const WHO: Record<string, string> = { placed: 'Buyer' }
 
-/** The order's events, newest first (the board's order), each with who did it when the read knows. */
-export function timelineSteps(events: readonly TimelineEvent[]) {
+/**
+ * The order's events, newest first (the board's order), each with its time in the R5 words ("Today 10:12", "Tue 8 Dec
+ * 16:40"; never the DS Timeline's "24 hours ago") and who did it when the read knows.
+ */
+export function timelineSteps(events: readonly TimelineEvent[], now?: number) {
   return [...events]
     .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
-    .map((e, i) => ({ key: `${e.kind}-${i}`, label: e.label.replace(/\s+/g, ' ').trim(), tone: 'success' as Tone, at: e.at, detail: WHO[e.kind] }))
+    .map((e, i) => ({
+      key: `${e.kind}-${i}`, label: e.label.replace(/\s+/g, ' ').trim(), tone: 'success' as Tone,
+      detail: [whenWords(e.at, { now }), WHO[e.kind]].filter(Boolean).join(' · '),
+    }))
 }
 
 export const ADD_TAG_HELD = comingLater('there is no route to add a tag to an order yet')
@@ -474,11 +501,17 @@ export function channelMessagesLink(o: DetailOrder): { href: string; words: stri
   return null
 }
 
+/** Amazon's PaymentMethod codes in words (audit O35: "Standard" / "Other" told a person nothing). */
+const AMAZON_PAYMENT: Record<string, string> = { COD: 'Cash on delivery', CVS: 'Convenience store', Other: 'Paid at Amazon' }
+
 export function paymentMethod(o: DetailOrder): string {
-  if (o.channel === 'AMAZON') return o.amazonMetadata?.PaymentMethod ?? 'Standard'
+  if (o.channel === 'AMAZON') {
+    const code = o.amazonMetadata?.PaymentMethod
+    return (code && AMAZON_PAYMENT[code]) ?? code ?? 'Paid at Amazon'
+  }
   if (o.channel === 'EBAY') return o.ebayMetadata?.paymentSummary?.payments?.[0]?.paymentMethod ?? o.ebayMetadata?.paymentMethod ?? 'eBay payments'
   if (o.channel === 'SHOPIFY') return o.shopifyMetadata?.payment_gateway_names?.[0] ?? o.shopifyMetadata?.gateway ?? 'Shopify Payments'
-  return 'Standard'
+  return 'Not stored'
 }
 
 const FEES: Array<[keyof Financials['transactions'][number], string]> = [

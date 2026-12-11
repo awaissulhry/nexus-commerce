@@ -8,8 +8,8 @@
  *
  * The table is the boards' (O02 urgency, O07 order state, O08 parcels, O12 batches, O18 shipments, O23 tracking,
  * O25 FBA, O27 MCF, O28 removals, O33 orders) with the ruling where they disagreed: Processing = info (O27; O33 had
- * warning), Shipped = success, Label printed / Picked = info (O18; O08 drew Picked neutral, O12 a picked batch
- * success), Returned = danger (O18; the order list had neutral).
+ * warning), Shipped = success, Label printed = info (O18), Picked = success (O12's picked batch; lead ruling 12-11:
+ * the page's own board wins; O08 drew it neutral), Returned = danger (O18; the order list had neutral).
  */
 
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
@@ -20,12 +20,12 @@ export const STATUS_TONES: Readonly<Record<StatusTone, readonly string[]>> = {
     'Refunded', 'No shipment yet', 'Not sent yet', 'This week', 'Later', 'No ship-by date', 'Coming later',
   ],
   info: [
-    'Picked', 'Packed', 'Label printed', 'Processing', 'Planning', 'Open', 'In progress', 'Sending', 'Sending to Amazon',
+    'Packed', 'Label printed', 'Processing', 'Planning', 'Open', 'In progress', 'Sending', 'Sending to Amazon',
     'Pending at Amazon', 'Upload pending', 'Ready to hand over', 'Due tomorrow', 'Queued', 'Creating at Amazon', 'Packing',
     'Sending boxes', 'Getting placement', 'Getting carriers', 'Confirming', 'Getting labels',
   ],
   success: [
-    'Shipped', 'In transit', 'Delivered', 'Complete', 'Completed', 'Partly complete', 'At Amazon', 'Ready', 'Label bought',
+    'Picked', 'Shipped', 'In transit', 'Delivered', 'Complete', 'Completed', 'Partly complete', 'At Amazon', 'Ready', 'Label bought',
     'Tracking saved', 'Live', 'Sent',
   ],
   warning: [

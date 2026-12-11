@@ -5,6 +5,7 @@
  *   whenWords(at, opts)   "Today 09:20" · "Yesterday 09:20" · "Thu 10 Dec 15:18" · "Thu 10 Dec 2025 15:18" (another
  *                         year) — weekday, no comma, never a bare "06:13"; no time or an unreadable one → "—" (KIT §D)
  *   dayWords(at, opts)    a day with no time: "Thu 10 Dec" (+ the year when it is not this year); none → "—"
+ *   clockWords(at, opts)  the time alone, "18:00" — ONLY after words that already name the day ("Due today 18:00")
  *
  * The clock is the operator's own zone, as the app has always shown it (the browser's); `timeZone` and `now` are for
  * tests and for a page that reads its clock from the server.
@@ -81,6 +82,14 @@ export function dayWords(at: string | number | Date | null | undefined, opts: Wh
   const ms = msOf(at)
   if (ms == null) return NO_TIME
   return dayText(partsOf(ms, opts.timeZone), partsOf(nowMs(opts.now), opts.timeZone).y)
+}
+
+/** The time alone, "18:00", in the same zone; only after words that already name the day ("Due today 18:00"). */
+export function clockWords(at: string | number | Date | null | undefined, opts: WhenOptions = {}): string {
+  const ms = msOf(at)
+  if (ms == null) return NO_TIME
+  const p = partsOf(ms, opts.timeZone)
+  return `${p.hh}:${p.mm}`
 }
 
 /** The same inside a sentence: "snoozed until today 18:00", "Picked yesterday 09:12", "Picked Tue 8 Dec 16:10". */

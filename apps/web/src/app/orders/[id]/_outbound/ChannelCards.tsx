@@ -7,15 +7,17 @@
  */
 import { ExternalLink } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
-import { Card, KeyValue } from '@/design-system/components'
+import { Card, KeyValue, useNarrow } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { whenWords } from '../../../fulfillment/outbound/_lib/whenWords'
 import { ebayMessages, feedbackView, reviewCard, shipByImpact, shopifyPromotions, type DetailOrder } from './orderDetailOutbound'
 import styles from './orderDetail.module.css'
 
-const Out = ({ href, children }: { href: string; children: string }) => (
-  <Button size="sm" variant="link" inline asChild><a href={href} target="_blank" rel="noopener noreferrer">{children} <ExternalLink size={12} aria-hidden /></a></Button>
-)
+/** A link to the channel's own page; on a phone a 44 px target (R9: DS touch, so not `inline` there). */
+function Out({ href, children }: { href: string; children: string }) {
+  const touch = useNarrow()
+  return <Button size="sm" variant="link" inline={!touch} touch={touch} asChild><a href={href} target="_blank" rel="noopener noreferrer">{children} <ExternalLink size={12} aria-hidden /></a></Button>
+}
 
 export function ReviewRequestCard({ order }: { order: DetailOrder }) {
   const v = reviewCard(order)
@@ -31,6 +33,7 @@ export function ReviewRequestCard({ order }: { order: DetailOrder }) {
 }
 
 export function FeedbackCard({ order }: { order: DetailOrder }) {
+  const touch = useNarrow()
   const v = feedbackView(order)
   if (!v) return null
   return (
@@ -39,7 +42,7 @@ export function FeedbackCard({ order }: { order: DetailOrder }) {
         <>
           <p className={`${styles.note} ${styles.strong}`}>{v.feedback.kind}{v.feedback.on ? ` · ${v.feedback.on}` : ''}</p>
           <p className={`${styles.note} ${styles.noteGap}`}>“{v.feedback.text}”</p>
-          <Button size="sm" variant="link" inline asChild><Link href={v.feedback.href} title="Opens Reviews in Nexus">Open it in Reviews</Link></Button>
+          <Button size="sm" variant="link" inline={!touch} touch={touch} asChild><Link href={v.feedback.href} title="Opens Reviews in Nexus">Open it in Reviews</Link></Button>
         </>
       ) : <p className={styles.note}>{v.words}</p>}
       {v.link && <div className={styles.actions}><Out href={v.link.href}>{v.link.words}</Out></div>}
@@ -70,7 +73,7 @@ export function ShopifyPromotionsCard({ order }: { order: DetailOrder }) {
   if (v.giftCard) items.push({ label: 'Gift card', value: <Tag tone="warning">Gift card used</Tag> })
   return (
     <Card header="Shopify promotions" headingLevel={3}>
-      <KeyValue labelCase="sentence" items={items} />
+      <KeyValue items={items} />
     </Card>
   )
 }
@@ -81,7 +84,7 @@ export function ShipByImpactCard({ order, now }: { order: DetailOrder; now: numb
   return (
     <Card header="Amazon ship-by impact" headingLevel={3} headerAction={<Tag tone={v.tone}>{v.word}</Tag>}>
       <p className={styles.note}>{v.reason}</p>
-      <KeyValue className={styles.actions} labelCase="sentence" columns={2} phoneColumns={2} items={[
+      <KeyValue className={styles.actions} columns={2} phoneColumns={2} items={[
         { label: 'Ship by', value: whenWords(order.shipByDate) },
         { label: 'Shipped', value: whenWords(order.shippedAt) },
         { label: 'Tracking', value: v.tracking ? 'Yes' : 'No' },

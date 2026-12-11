@@ -12,7 +12,7 @@
 import type { ReactNode } from 'react'
 import { ArrowRight, Download, ExternalLink, FileText, Mail, Plus, Send } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
-import { Card, KeyValue, Thumbnail, Timeline } from '@/design-system/components'
+import { Card, KeyValue, Thumbnail, Timeline, useNarrow } from '@/design-system/components'
 import { Button, Select, Tag } from '@/design-system/primitives'
 import { shipToLines, type ShipTo } from '../../../fulfillment/outbound/_shipto/shipToModel'
 import { whenInSentence } from '../../../fulfillment/outbound/_lib/whenWords'
@@ -60,6 +60,8 @@ export function ItemsCard({ order, onVat }: { order: DetailOrder; onVat?: (itemI
 }
 
 export function ParcelsCard({ order }: { order: DetailOrder }) {
+  // R9: 44 px controls on a phone (DS touch); a link alone on its line drops `inline` there so it can grow.
+  const touch = useNarrow()
   const v = parcelsView(order)
   return (
     <Card header="Parcels" headingLevel={3} padded={false} headerAction={<span className={styles.muted}>{v.count}</span>}>
@@ -83,7 +85,7 @@ export function ParcelsCard({ order }: { order: DetailOrder }) {
       ))}
       <div className={styles.line}>
         <p className={`${styles.note} ${styles.grow}`}>{PARCELS_READ_ONLY}</p>
-        <Button size="sm" asChild><Link href={v.link.href} title="Opens Outbound in Nexus"><ArrowRight size={13} aria-hidden /> {v.link.words}</Link></Button>
+        <Button size="sm" touch={touch} asChild><Link href={v.link.href} title="Opens Outbound in Nexus"><ArrowRight size={13} aria-hidden /> {v.link.words}</Link></Button>
       </div>
     </Card>
   )
@@ -96,7 +98,7 @@ export function RoutingCard({ order, names }: { order: DetailOrder; names: Routi
       {!v ? <p className={styles.note}>{ROUTING_EMPTY}</p> : (
         <>
           <div className={`${styles.row} ${styles.spread}`}><Tag tone={v.tag.tone}>{v.tag.word}</Tag>{v.more && <span className={styles.muted}>{v.more}</span>}</div>
-          <KeyValue labelCase="sentence" columns={2} items={[
+          <KeyValue columns={2} items={[
             { label: 'Warehouse', value: v.warehouse },
             { label: 'Rule', value: v.ruleLinked ? <Link className="nds-cell-title-link" href={ROUTING_LINK} title="Opens Warehouse routing in Nexus">{v.rule}</Link> : v.rule },
             { label: 'Decided', value: v.decided },
@@ -105,7 +107,7 @@ export function RoutingCard({ order, names }: { order: DetailOrder; names: Routi
           {v.breakdown.length > 0 && (
             <details className={styles.actions}>
               <summary className={styles.muted}>Score breakdown</summary>
-              <KeyValue labelCase="sentence" items={v.breakdown} />
+              <KeyValue items={v.breakdown} />
             </details>
           )}
         </>
@@ -128,14 +130,16 @@ export function TimelineCard({ events, read }: { events: readonly TimelineEvent[
 export interface CustomerCardProps { order: DetailOrder; onContact: () => void; contactHeld: string | null; onProfile?: () => void }
 
 export function CustomerCard({ order, onContact, contactHeld, onProfile }: CustomerCardProps) {
+  // R9: 44 px controls on a phone (DS touch); a link alone on its line drops `inline` there so it can grow.
+  const touch = useNarrow()
   const messages = channelMessagesLink(order)
   return (
-    <Card header="Customer" headingLevel={3}>
-      <KeyValue labelCase="sentence" items={customerFacts(order)} />
+    <Card header="Buyer" headingLevel={3}>
+      <KeyValue items={customerFacts(order)} />
       <div className={`${styles.row} ${styles.actions}`}>
-        <Button size="sm" heldReason={contactHeld} onClick={onContact}><Mail size={13} aria-hidden /> Contact buyer…</Button>
-        {onProfile && order.customerEmail && <Button size="sm" variant="link" inline onClick={onProfile}>Buyer profile · cross-channel orders</Button>}
-        {messages && <Button size="sm" variant="link" inline asChild><a href={messages.href} target="_blank" rel="noopener noreferrer">{messages.words} <ExternalLink size={12} aria-hidden /></a></Button>}
+        <Button size="sm" touch={touch} heldReason={contactHeld} onClick={onContact}><Mail size={13} aria-hidden /> Contact buyer…</Button>
+        {onProfile && order.customerEmail && <Button size="sm" variant="link" inline={!touch} touch={touch} onClick={onProfile}>Buyer profile · cross-channel orders</Button>}
+        {messages && <Button size="sm" variant="link" inline={!touch} touch={touch} asChild><a href={messages.href} target="_blank" rel="noopener noreferrer">{messages.words} <ExternalLink size={12} aria-hidden /></a></Button>}
       </div>
     </Card>
   )
@@ -149,7 +153,7 @@ export function ShipToCard({ shipTo, order }: { shipTo: ShipTo | null | undefine
         {lines.length ? lines.map((l, i) => <span key={i} className={styles.block}>{l}</span>) : 'No address on this order'}
       </p>
       {shipTo?.edited && <p className={`${styles.note} ${styles.noteGap}`}><Tag tone="info">Edited in Nexus</Tag> Labels use this address, not the channel&apos;s.</p>}
-      {order && <KeyValue className={styles.actions} labelCase="sentence" columns={2} phoneColumns={2} items={deliveryFacts(order)} />}
+      {order && <KeyValue className={styles.actions} columns={2} phoneColumns={2} items={deliveryFacts(order)} />}
     </Card>
   )
 }
@@ -167,6 +171,8 @@ export interface InvoiceCardProps {
 }
 
 export function InvoiceCard({ order, invoiceHref, xmlHref, busy, onIssue, onSendSdi }: InvoiceCardProps) {
+  // R9: 44 px controls on a phone (DS touch); a link alone on its line drops `inline` there so it can grow.
+  const touch = useNarrow()
   const v = invoiceView(order)
   const working = busy ? 'Working…' : null
   const fi = order.fiscalInvoice
@@ -174,13 +180,13 @@ export function InvoiceCard({ order, invoiceHref, xmlHref, busy, onIssue, onSend
   if (v.italy) items.push({ label: 'Buyer tax ids', value: v.taxIds, hint: v.taxHint ?? undefined }, { label: 'Format', value: v.format })
   return (
     <Card header={v.title} headingLevel={3}>
-      <KeyValue labelCase="sentence" items={items} />
+      <KeyValue items={items} />
       <div className={`${styles.row} ${styles.actions}`}>
-        {v.italy && !v.issued && <Button variant="primary" size="sm" heldReason={working} onClick={onIssue}><FileText size={13} aria-hidden /> Issue invoice…</Button>}
-        <Button size="sm" asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens it in a new tab, ready to print or save as PDF"><Download size={13} aria-hidden /> {v.open}</a></Button>
-        {v.italy && v.issued && <Button size="sm" heldReason={v.sdiHeld ?? working} onClick={onSendSdi}><Send size={13} aria-hidden /> Send to SDI</Button>}
+        {v.italy && !v.issued && <Button variant="primary" size="sm" touch={touch} heldReason={working} onClick={onIssue}><FileText size={13} aria-hidden /> Issue invoice…</Button>}
+        <Button size="sm" touch={touch} asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens it in a new tab, ready to print or save as PDF"><Download size={13} aria-hidden /> {v.open}</a></Button>
+        {v.italy && v.issued && <Button size="sm" touch={touch} heldReason={v.sdiHeld ?? working} onClick={onSendSdi}><Send size={13} aria-hidden /> Send to SDI</Button>}
         {v.italy && order.fiscalKind === 'B2B' && xmlHref && (
-          <Button size="sm" variant="link" inline asChild><a href={xmlHref} download title="FatturaPA XML, for a manual SDI upload">FatturaPA XML</a></Button>
+          <Button size="sm" variant="link" inline={!touch} touch={touch} asChild><a href={xmlHref} download title="FatturaPA XML, for a manual SDI upload">FatturaPA XML</a></Button>
         )}
       </div>
     </Card>
@@ -228,13 +234,15 @@ export function ReturnsCard({ order }: { order: DetailOrder }) {
 }
 
 export function TagsCard({ order }: { order: DetailOrder }) {
+  // R9: 44 px controls on a phone (DS touch); a link alone on its line drops `inline` there so it can grow.
+  const touch = useNarrow()
   const tags = tagsView(order)
   return (
     <Card header="Tags" headingLevel={3}>
       <div className={styles.row}>
         {tags.map((t) => <Tag key={t.key} tone="neutral">{t.color && <span className={styles.swatch} style={{ background: t.color }} aria-hidden />}{t.word}</Tag>)}
         {tags.length === 0 && <span className={styles.muted}>No tags</span>}
-        <Button size="sm" heldReason={ADD_TAG_HELD}><Plus size={13} aria-hidden /> Add tag <Tag tone="neutral">Coming later</Tag></Button>
+        <Button size="sm" touch={touch} heldReason={ADD_TAG_HELD}><Plus size={13} aria-hidden /> Add tag <Tag tone="neutral">Coming later</Tag></Button>
       </div>
     </Card>
   )

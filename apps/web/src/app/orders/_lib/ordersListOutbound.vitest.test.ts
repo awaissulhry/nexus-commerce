@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   AMAZON_SHIPS_IT, OPEN_IN_OUTBOUND, ORDER_TABS, TRASH_CONFIRM, countWords, fulfilmentOf, invoiceNotice, lensOf, orderLines,
-  orderRowView, outboundHref, parcelWords, returnWords, reviewNotice, shipsToWords, showMoreWords, statusWords, tabCount, tabOf,
+  orderRowView, parcelWords, returnWords, reviewNotice, shipsToWords, showMoreWords, statusWords, tabCount, tabOf,
   trashNotice, type OrderListRow, REVIEWS_HELD, addressFilters, clearedQuery, columnOfSort, filtersOnCount, pageSizeOf, purgeNotice,
   restoreNotice, MARK_SHIPPED_CONFIRM, autoRefreshOf, itemsWords, densityOf, landsOnUnshipped, markShippedNotice, oldListOf,
 } from './ordersListOutbound'
@@ -99,7 +99,19 @@ describe('ordersListOutbound — a row', () => {
     expect(fba.outboundWords).toBe(AMAZON_SHIPS_IT)
     expect(fba.status.word).toBe('Shipped')
     expect(fba.parcels).toBe('No parcel')
-    expect(outboundHref('a b')).toBe('/fulfillment/outbound?order=a%20b')
+  })
+  it('O33: "Open in Outbound" opens the page of the row\'s stage, titled with its name; the API\'s fulfilment tag wins', () => {
+    const at = (outboundStage: string) => orderRowView(row({ channel: 'EBAY', channelOrderId: '13-1', fulfillmentMethod: null, outboundStage }))
+    expect(at('labelToBuy')).toMatchObject({ outboundHref: '/fulfillment/outbound/shipments?tab=label_to_buy&q=13-1', outboundWhere: 'Label to buy' })
+    expect(at('inTransit')).toMatchObject({ outboundHref: '/fulfillment/outbound/shipments?tab=in_transit&q=13-1', outboundWhere: 'In transit' })
+    expect(at('trackingFailed')).toMatchObject({ outboundHref: '/fulfillment/outbound/tracking?tab=failed&q=13-1', outboundWhere: 'Tracking failed' })
+    expect(at('trackingMissing')).toMatchObject({ outboundHref: '/fulfillment/outbound/tracking?tab=missing&q=13-1', outboundWhere: 'Tracking to enter' })
+    expect(at('mcf')).toMatchObject({ outboundHref: '/fulfillment/outbound/mcf?tab=all&order=o1', outboundWhere: 'Amazon MCF' })
+    expect(at('shipQueue')).toMatchObject({ outboundHref: '/fulfillment/outbound?order=o1', outboundWhere: 'Ship queue' })
+    // An Amazon order the API says Amazon ships (no merchant evidence) has no link, like FBA.
+    expect(orderRowView(row({ fulfillmentMethod: null, outboundStage: 'amazon' }))).toMatchObject({ outboundHref: null, outboundWords: AMAZON_SHIPS_IT })
+    expect(orderRowView(row({ channel: 'EBAY', fulfillmentMethod: null, fulfilment: 'Own warehouse' })).fulfilment).toBe('Own warehouse')
+    expect(orderRowView(row({ channel: 'EBAY', fulfillmentMethod: null })).fulfilment).toBeNull()
   })
   it('never shows €0.00 for an order Amazon has not priced yet', () => {
     expect(orderTotalString({ totalPrice: 0, currencyCode: 'EUR', status: 'PENDING' })).toBe('Awaiting payment')
