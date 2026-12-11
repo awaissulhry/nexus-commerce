@@ -10,10 +10,17 @@
  *   Snoozed             put aside until a time; it comes back by itself
  *
  *   Above the grid (scrolls away)  the carrier onboarding banner, the tabs, the ship-by tiles (filters), the filter bar
- *   Grid (GridCard, autoHeight)    one API page at a time; real multi-select; the bulk bar: Create shipments · Hold
- *                                  (held: it works through a shipment) · Release · Snooze until… · Wake · Clear;
- *                                  Waiting for stock adds Ship what we have (part shipment: the rest waits on hold);
- *                                  Export CSV at the right; the row's own action; a row (or Enter) opens the order
+ *   Grid (GridCard, autoHeight)    one API page at a time; real multi-select; ticking the whole page offers "Select all
+ *                                  N matching" (O02d: the bulk then reads every matching order, 200 a page, and acts in
+ *                                  calls of 200); the bulk bar (O04): Create n shipments · Hold (held: it works through
+ *                                  a shipment) · Release · Snooze until… · Wake · Clear; Waiting for stock adds Ship what
+ *                                  we have (part shipment: the rest waits on hold) and has no Carrier · rate column;
+ *                                  Export CSV / Export ticked at the right; the row's own action (a short row on every
+ *                                  tab but On hold also offers Ship what we have, O03); a row (or Enter) opens the
+ *                                  order. A create that left orders without a shipment opens the bulk result (the API's
+ *                                  reasons, "Retry n failed" for only those).
+ *   Empty / error (O05)            "Nothing to ship — all caught up" (+ "Show waiting for stock (n)"), "No orders match"
+ *                                  + Clear filters, the skeleton, the read error + Try again, the refresh-error banner
  *   Footer                         the pager, and ONE info icon with the keys
  *
  * Columns (board O02ShipQueue): Order · Customer · Ship to · Items · Stock · Value · Ship by · Carrier · rate · Action.
@@ -26,15 +33,15 @@
  * in a toast. A row opens its order in the shell's popup (`?order=`, OrderModalHost).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, BellOff, BellRing, Download, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
+import { AlertTriangle, BellOff, BellRing, Download, Inbox, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, EmptyState, Menu, MetricStrip, Modal, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
+import { Banner, EmptyState, Menu, MetricStrip, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, GridViewsMenu, NexusGrid,
-  SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
-  type GridApi, type GridReadyEvent, type GridShortcut, type GridStateKey, type NexusGridProps,
+  SelectAllMatching, SelectionLabel, csvFileName, downloadCsv, gridSelection, pickGridState, toCsv, useGridShortcuts, useGridState,
+  type GridApi, type GridReadyEvent, type GridState, type GridShortcut, type GridStateKey, type NexusGridProps,
 } from '@/design-system/grid'
-import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
+import { BulkResultModal, FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, InfoTip, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -56,7 +63,7 @@ import {
   OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
   type ShipQueueParams, type ShipQueueSort, type ShipQueueTab,
 } from '../_lib/outboundParams'
-import { actionWidthToSet, shipQueueColumns, type RowVerbs } from './queueColumns'
+import { actionWidthToSet, partShipShown, shipQueueColumns, type RowVerbs } from './queueColumns'
 import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
@@ -64,10 +71,22 @@ import {
   type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
+import {
+  BULK_VERB_WORDS, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, bulkChunks, bulkCreateLabel, countChangedAsk, createResult, matchingQuery, oneRun,
+  rateColumnShown, refreshErrorWords, retryOrders, uniqueOrders, verbFailedWords, waitingOffer, type BulkVerbWords, type CreateTally, type ResultKind,
+} from './bulkModel'
 import s from './queue.module.css'
 
 const SEARCH_DEBOUNCE_MS = 300
 const MANAGE = "You need 'Manage outbound' to change the ship queue."
+/** The access is still being read: a writing verb waits for it rather than offering what may be refused. */
+const CHECKING = 'Checking your access…'
+const WORKING = 'Working…'
+/** Saving a view writes `/api/saved-views`, which needs 'Edit products' (board O02c: held, the views still apply). */
+const SAVE_VIEWS = "You need 'Edit products' to save views."
+/** Board O02c: views as tabs are drawn "Coming later". */
+const VIEWS_AS_TABS = 'Coming later: views as tabs, each with its own filters and columns, need new backend (size S).'
+const NOUN = { one: 'order', other: 'orders' }
 const SORT_OPTIONS: { value: ShipQueueSort; label: string }[] = [
   { value: 'ship-by-asc', label: 'Ship by, soonest first' },
   { value: 'value-desc', label: 'Value, highest first' },
@@ -78,7 +97,7 @@ const KNOWN_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE', 'MAN
 /* ── stable grid options (GDS decision 12) ── */
 const ROW_ID: NonNullable<NexusGridProps<QueueOrder>['getRowId']> = (p) => p.data.id
 const SELECTION = gridSelection<QueueOrder>({ selectAll: 'currentPage' }) as NexusGridProps<QueueOrder>['rowSelection']
-const LOADING_PARAMS = { rows: 8 }
+const LOADING_PARAMS = { rows: 6 }
 /** A phone shows Order · Ship by · Action (P3 §3 rule; `PHONE_HIDDEN` in queueModel); the rest comes back on a wider screen. */
 /** The cells that read page state through the verbs ref (redrawn when it changes). */
 const REF_COLUMNS = ['order', 'stock', 'rate', 'action']
@@ -87,10 +106,19 @@ const REF_COLUMNS = ['order', 'stock', 'rate', 'action']
 type ViewState = Pick<ShipQueueParams, 'tab' | 'urgency' | 'channel' | 'market' | 'q' | 'sort' | 'pageSize'>
 
 interface Loaded { key: string; data: QueueAnswer | null; error: string | null; at: number }
-interface CreateErrors { created: number; asked: number; errors: { orderId: string; reason: string }[] }
+/**
+ * The last Create (or Ship what we have) that left orders without a shipment: its tally and the orders it asked for
+ * (Retry sends only the failed, through the same verb).
+ */
+interface CreateResult { kind: ResultKind; tally: CreateTally; asked: QueueOrder[] }
 
 /** The "Shipment created" banner (O02b): which create it belongs to, and its state (`createdBanner.ts`). */
 interface Created { gen: number; orderId: string; ref: string; state: BannerState }
+
+/** The same view on screen: the tab and filters of two addresses, the page number aside. */
+function sameView(a: ShipQueueParams, b: ShipQueueParams): boolean {
+  return serializeShipQueueParams({ ...a, page: 1 }) === serializeShipQueueParams({ ...b, page: 1 })
+}
 
 async function readError(res: Response): Promise<string> {
   const body = await res.json().catch(() => null) as { error?: string } | null
@@ -112,6 +140,8 @@ function ShipQueue() {
   const confirm = useActionConfirm()
   const { status: authStatus, has } = useAuth()
   const canManage = authStatus !== 'authed' || has('outbound.manage')
+  const canSaveViews = authStatus !== 'authed' || has('products.edit')
+  const checking = authStatus === 'loading'
   // Server events (a webhook, a channel upload) re-emit into the invalidation channel below.
   useOutboundEvents()
 
@@ -242,13 +272,17 @@ function ShipQueue() {
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const verbsRef = useRef<RowVerbs>({
-    create: () => {}, release: () => {}, wake: () => {}, orderHref: () => OUTBOUND_ROOT, busy, heldReason: null, tab: state.tab, carrierConnected: null, rates: null,
+    create: () => {}, release: () => {}, wake: () => {}, partShip: () => {}, orderHref: () => OUTBOUND_ROOT, busy, heldReason: null, tab: state.tab, carrierConnected: null, rates: null,
   })
   const columnDefs = useMemo(() => shipQueueColumns(verbsRef), [])
   const narrow = useNarrow()
-  const persistKeys = useMemo(() => queuePersistKeys(narrow), [narrow])
-  // True only while the grid hands itself over: that is when useGridState restores the last-used view.
-  const restoringRef = useRef(false)
+  const persistKeys = useMemo(() => queuePersistKeys(narrow, state.tab), [narrow, state.tab])
+  // Set only while the grid hands itself over: that is when useGridState restores the last-used view. 'first' on the
+  // visit's first grid, 'again' when the grid comes back after an empty tab or a failed read (it unmounts in between).
+  const restoringRef = useRef<'no' | 'first' | 'again'>('no')
+  const boundBefore = useRef(false)
+  // The address this visit opened with: a link's ?tab= is read from it even after the page rewrote the address.
+  const landingQuery = useRef(query)
   const gridState = useGridState<ViewState>({
     surface: 'outbound-ship-queue',
     baseUrl: getBackendUrl(),
@@ -259,12 +293,25 @@ function ShipQueue() {
     // A view's filters, read back through the address parser (a view saved by an older page cannot set a bad value).
     // The remembered view restored when the grid comes up goes UNDER the address: a link's ?tab= wins, then the memory.
     applyPageState: (view) => {
-      const picked = restoringRef.current ? rememberedViewUnderAddress(view, queryRef.current) : view
+      // The memory applies once a visit: never on a grid that comes back (it would undo the tab and filters on screen),
+      // and not when the view already moved before the grid first came up (a tab clicked while the first read failed).
+      const restoring = restoringRef.current
+      if (restoring === 'again') return
+      if (restoring === 'first' && !sameView(parseShipQueueParams(landingQuery.current), stateRef.current)) return
+      const picked = restoring === 'first' ? rememberedViewUnderAddress(view, landingQuery.current) : view
       setState((q) => parseShipQueueParams(serializeShipQueueParams({ ...q, ...picked, page: 1 })))
     },
     // A phone never remembers the column visibility (its hide would stay on the desktop).
     persistKeys: persistKeys as GridStateKey[],
   })
+  // The columns on screen, kept while the grid is away (an empty tab or a failed read unmounts it): the grid that comes
+  // back starts from them, not from the visit's first memory, so a saved view applied since stays applied.
+  const shownColumns = useRef<GridState | null>(null)
+  const persistKeysRef = useRef(persistKeys)
+  persistKeysRef.current = persistKeys
+  const onStateUpdated = useCallback<NonNullable<NexusGridProps<QueueOrder>['onStateUpdated']>>((e) => {
+    shownColumns.current = pickGridState(e.state, persistKeysRef.current as GridStateKey[])
+  }, [])
   const bindState = useRef(gridState.bind)
   bindState.current = gridState.bind
   const narrowRef = useRef(narrow)
@@ -276,37 +323,66 @@ function ShipQueue() {
     else if (wasNarrow.current || phoneHideLeftover(hidden, false)) api.setColumnsVisible([...PHONE_HIDDEN], true)
     wasNarrow.current = narrowRef.current
   }, [])
-  // The Action column's default width follows the tab (board O02: 206 on Snoozed for Create shipment + Wake, else 150);
-  // a width a person or a saved view set is kept (actionWidthToSet).
+  // The Action column's default width follows the tab and, on Snoozed, whether a row on the page is short (boards O02 /
+  // O03: 150, Waiting 292, Snoozed 206 or 352); a width a person or a saved view set is kept (actionWidthToSet).
   const tabRef = useRef(state.tab)
   tabRef.current = state.tab
+  const shortOnPage = useMemo(() => rows.some((r) => partShipShown(r, state.tab)), [rows, state.tab])
+  const shortRef = useRef(shortOnPage)
+  shortRef.current = shortOnPage
   const fitAction = useCallback((api: GridApi<QueueOrder>) => {
     const col = api.getColumn('action')
     if (!col || !col.isVisible()) return
-    const next = actionWidthToSet(tabRef.current, col.getActualWidth())
+    const next = actionWidthToSet(tabRef.current, col.getActualWidth(), shortRef.current)
     // applyColumnState, not setColumnWidths: AG re-flexes only the columns right of a resized one, and Action is last.
     if (next !== null) api.applyColumnState({ state: [{ colId: 'action', width: next }] })
   }, [])
+  // Waiting for stock has no Carrier · rate column (board O03). Only a hide this page made is undone on another tab: a
+  // column a person hid stays hidden. The hide is never remembered (queuePersistKeys leaves visibility out on Waiting).
+  const rateHiddenByTab = useRef(false)
+  const fitRate = useCallback((api: GridApi<QueueOrder>) => {
+    const col = api.getColumn('rate')
+    if (!col) return
+    if (!rateColumnShown(tabRef.current)) {
+      if (col.isVisible()) { api.setColumnsVisible(['rate'], false); rateHiddenByTab.current = true }
+    } else if (rateHiddenByTab.current) {
+      rateHiddenByTab.current = false
+      if (!narrowRef.current) api.setColumnsVisible(['rate'], true)
+    }
+  }, [])
   const onGridReady = useCallback((e: GridReadyEvent<QueueOrder>) => {
     apiRef.current = e.api
-    restoringRef.current = true
-    try { bindState.current(e.api) } finally { restoringRef.current = false }
+    rateHiddenByTab.current = false
+    restoringRef.current = boundBefore.current ? 'again' : 'first'
+    boundBefore.current = true
+    try { bindState.current(e.api) } finally { restoringRef.current = 'no' }
     fitPhone(e.api)
+    fitRate(e.api)
     fitAction(e.api)
-  }, [fitPhone, fitAction])
-  useEffect(() => { const api = liveApi(); if (api) fitPhone(api) }, [narrow, fitPhone, liveApi])
-  useEffect(() => { const api = liveApi(); if (api) fitAction(api) }, [state.tab, fitAction, liveApi])
+  }, [fitPhone, fitRate, fitAction])
+  useEffect(() => { const api = liveApi(); if (api) { fitPhone(api); fitRate(api) } }, [narrow, fitPhone, fitRate, liveApi])
+  useEffect(() => { const api = liveApi(); if (api) { fitRate(api); fitAction(api) } }, [state.tab, fitRate, fitAction, liveApi])
+  useEffect(() => { const api = liveApi(); if (api) fitAction(api) }, [shortOnPage, fitAction, liveApi])
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  // "Select all N matching" (O02d) was taken: the bulk acts on every order of the tab under the filters, not the page.
+  const [allMatching, setAllMatching] = useState(false)
+  const matchAbort = useRef<AbortController | null>(null)
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<QueueOrder>['onSelectionChanged']>>((e) => {
-    setSelectedIds(e.api.getSelectedRows().map((r) => r.id))
+    const ticked = e.api.getSelectedRows().map((r) => r.id)
+    setSelectedIds(ticked)
+    // Unticking a row (or Clear) gives the page back: "all matching" holds only while the whole page is ticked.
+    if (ticked.length < e.api.getDisplayedRowCount()) setAllMatching(false)
   }, [])
   const selected = useMemo(() => rows.filter((r) => selectedIds.includes(r.id)), [rows, selectedIds])
-  const clearSelection = useCallback(() => liveApi()?.deselectAll(), [liveApi])
+  const clearSelection = useCallback(() => { setAllMatching(false); liveApi()?.deselectAll() }, [liveApi])
   // A new tab, filter or page is a new list: nothing stays ticked from the old one.
   useEffect(() => {
     liveApi()?.deselectAll()
     setSelectedIds([])
+    setAllMatching(false)
+    // A select-all read for the old list stops (a write that already started is never stopped).
+    matchAbort.current?.abort()
   }, [readKey, liveApi])
 
   const openOrder = useCallback((id: string) => {
@@ -327,8 +403,58 @@ function ShipQueue() {
   }, [openOrder])
 
   // ── Verbs ──
-  const labelOf = useCallback((id: string) => rows.find((r) => r.id === id)?.channelOrderId ?? id, [rows])
-  const [createErrors, setCreateErrors] = useState<CreateErrors | null>(null)
+  const [createFailed, setCreateFailed] = useState<CreateResult | null>(null)
+  // The bulk result closes onto the search box: the bulk button that opened it is gone (the ticks were cleared), and the
+  // focus would fall to the page.
+  const closeResult = useCallback(() => {
+    setCreateFailed(null)
+    requestAnimationFrame(() => searchRef.current?.focus())
+  }, [])
+
+  // ── "Select all N matching" (O02d): every matching order, read 200 a page under the same tab and filters ──
+  const total = answer?.total ?? 0
+  const totalRef = useRef(total)
+  totalRef.current = total
+  // Page 1, then on to the answer's own page count. A change of tab or filter aborts it ('aborted': nothing is said).
+  const readMatching = useCallback(async (): Promise<QueueOrder[] | string | 'aborted'> => {
+    matchAbort.current?.abort()
+    const controller = new AbortController()
+    matchAbort.current = controller
+    const state = stateRef.current
+    const pages: QueueOrder[][] = []
+    try {
+      for (let page = 1, last = 1; page <= last; page++) {
+        const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/pending-orders?${matchingQuery(state, page)}`, { cache: 'no-store', signal: controller.signal })
+        if (controller.signal.aborted) return 'aborted'
+        if (!res.ok) return await readError(res)
+        const body = (await res.json()) as QueueAnswer
+        pages.push(body.items ?? [])
+        last = Math.max(1, body.totalPages ?? 1)
+      }
+    } catch (e) {
+      if (controller.signal.aborted) return 'aborted'
+      return e instanceof Error ? e.message : 'The matching orders could not be read.'
+    } finally {
+      if (matchAbort.current === controller) matchAbort.current = null
+    }
+    return controller.signal.aborted ? 'aborted' : uniqueOrders(pages)
+  }, [])
+  /**
+   * What the bulk bar acts on: the ticked rows, or with "all matching" every matching order. When that number is not
+   * the one the person saw, it asks first with the real number. Null: nothing to act on (a failed read says why; an
+   * aborted read or a "no" says nothing).
+   */
+  const bulkTargets = useCallback(async (verb: BulkVerbWords): Promise<QueueOrder[] | null> => {
+    if (!allMatching) return selected
+    const seen = totalRef.current
+    const all = await readMatching()
+    if (all === 'aborted') return null
+    if (typeof all === 'string') { toast(`The matching orders could not be read: ${all}`, 'danger'); return null }
+    if (all.length === 0) { toast('No order matches now.', 'warning'); return null }
+    const ask = countChangedAsk(seen, all.length, verb)
+    if (ask && !(await confirm.ask({ level: 'confirm', ...ask }))) return null
+    return all
+  }, [allMatching, selected, readMatching, toast, confirm])
 
   // ── "Shipment created" (O02b): the new shipment's rate, and Buy label through the popup's keyed purchase ──
   const [created, setCreated] = useState<Created | null>(null)
@@ -404,10 +530,13 @@ function ShipQueue() {
     }
   }, [])
 
-  const createShipments = useCallback(async (ids: string[]) => {
+  // Create shipments for these orders, in calls of at most 200 (bulk-create). Orders left without a shipment open the
+  // bulk result (O02d) with the API's own reasons; its Retry sends only those orders again.
+  const doCreate = useCallback(async (orders: QueueOrder[]) => {
+    const ids = orders.map((o) => o.id)
     if (ids.length === 0 || createdRef.current?.state.kind === 'buying') return
-    const short = rows.filter((r) => ids.includes(r.id) && r.stockState === 'SHORT').length
-    const one = ids.length === 1 ? rows.find((r) => r.id === ids[0]) ?? null : null
+    const short = orders.filter((r) => r.stockState === 'SHORT').length
+    const one = orders.length === 1 ? orders[0] : null
     if (short > 0) {
       const ok = await confirm.ask({
         level: 'confirm',
@@ -419,101 +548,134 @@ function ShipQueue() {
       if (!ok) return
     }
     closeCreated()
+    setCreateFailed(null)
     await withBusy(ids, async () => {
-      try {
-        const res = await fetch(`${getBackendUrl()}/api/fulfillment/shipments/bulk-create`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: ids }),
-        })
-        if (!res.ok) return toast(await readError(res), 'danger')
-        const out = await res.json() as { created?: number; errors?: { orderId: string; reason: string }[] }
-        const created = out.created ?? 0
-        const errors = out.errors ?? []
-        const words = createResultWords(created, ids.length, errors.length)
-        toast(words.words, words.tone)
-        if (errors.length > 0) setCreateErrors({ created, asked: ids.length, errors })
-        if (created > 0) emitInvalidation({ type: 'shipment.created', meta: { count: created } })
-        if (one && created === 1) showCreated(one)
-        clearSelection()
-        void load()
-      } catch (e) {
-        toast(e instanceof Error ? e.message : 'The shipments could not be created.', 'danger')
+      let tally = NO_CREATE
+      for (const part of bulkChunks(ids)) {
+        try {
+          const res = await fetch(`${getBackendUrl()}/api/fulfillment/shipments/bulk-create`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: part }),
+          })
+          if (!res.ok) tally = addCreateAnswer(tally, part, { ok: false, why: await readError(res) })
+          else {
+            const out = await res.json() as { created?: number; errors?: { orderId: string; reason: string }[] }
+            tally = addCreateAnswer(tally, part, { ok: true, created: out.created ?? 0, errors: out.errors ?? [] })
+          }
+        } catch (e) {
+          tally = addCreateAnswer(tally, part, { ok: false, why: e instanceof Error ? e.message : 'The shipments could not be created.' })
+        }
       }
+      const words = createResultWords(tally.created, tally.asked, tally.errors.length)
+      toast(words.words, words.tone)
+      if (tally.errors.length > 0) setCreateFailed({ kind: 'create', tally, asked: orders })
+      if (tally.created > 0) emitInvalidation({ type: 'shipment.created', meta: { count: tally.created } })
+      if (one && tally.created === 1) showCreated(one)
+      clearSelection()
+      void load()
     })
-  }, [rows, confirm, withBusy, toast, clearSelection, load, showCreated, closeCreated])
+  }, [confirm, withBusy, toast, clearSelection, load, showCreated, closeCreated])
 
   // Part shipments — "Ship what we have" (Waiting for stock): one call per ticked order; the confirm names every short
   // line (need, have, what ships now, what stays on the order in a held parcel).
-  const shipWhatWeHave = useCallback(async (ids: string[]) => {
-    const picked = rows.filter((r) => ids.includes(r.id) && r.stockState === 'SHORT')
-    if (picked.length === 0) return
+  // Every order that got no part shipment is named with the API's own reason in the bulk result (Retry: only those).
+  const doPartShip = useCallback(async (orders: QueueOrder[]) => {
+    const picked = orders.filter((r) => r.stockState === 'SHORT')
+    if (picked.length === 0) { toast('No matching order is short of stock.', 'warning'); return }
+    const label = (id: string) => picked.find((r) => r.id === id)?.channelOrderId ?? id
     const words = partShipConfirm(picked)
     const ok = await confirm.ask({ level: 'confirm', ...words })
     if (!ok) return
     const pickedIds = picked.map((r) => r.id)
+    setCreateFailed(null)
     await withBusy(pickedIds, async () => {
       let done = 0
-      let firstError: string | null = null
+      const errors: { orderId: string; reason: string }[] = []
       for (const id of pickedIds) {
         try {
           const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/orders/${encodeURIComponent(id)}/ship-what-we-have`, { method: 'POST' })
           if (res.ok) done++
-          else firstError ??= `${labelOf(id)}: ${await readError(res)}`
+          else errors.push({ orderId: id, reason: await readError(res) })
         } catch (e) {
-          firstError ??= `${labelOf(id)}: ${e instanceof Error ? e.message : 'Nexus could not do this.'}`
+          errors.push({ orderId: id, reason: e instanceof Error ? e.message : 'Nexus could not do this.' })
         }
       }
-      const result = partShipResultWords(done, pickedIds.length, firstError)
+      const result = partShipResultWords(done, pickedIds.length, errors[0] ? `${label(errors[0].orderId)}: ${errors[0].reason}` : null)
       toast(result.words, result.tone)
+      if (errors.length > 0) setCreateFailed({ kind: 'part', tally: { asked: pickedIds.length, created: done, errors }, asked: picked })
       if (done > 0) emitInvalidation({ type: 'shipment.created', meta: { count: done } })
       clearSelection()
       void load()
     })
-  }, [rows, confirm, withBusy, labelOf, toast, clearSelection, load])
+  }, [confirm, withBusy, toast, clearSelection, load])
 
-  const runVerb = useCallback(async (verb: QueueVerb, ids: string[], choice?: SnoozeChoice) => {
+  // Release · Snooze · Wake, in calls of at most 200 order ids; one toast from the server's own counts.
+  const doVerb = useCallback(async (verb: QueueVerb, orders: QueueOrder[], choice?: SnoozeChoice) => {
+    const ids = orders.map((o) => o.id)
     if (ids.length === 0) return
     const until = verb === 'snooze' && choice ? snoozeUntil(choice, new Date()).toISOString() : undefined
+    const label = (id: string) => orders.find((o) => o.id === id)?.channelOrderId ?? id
     await withBusy(ids, async () => {
-      try {
-        const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/orders/${verb}`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: ids, ...(until ? { until } : {}) }),
-        })
-        if (!res.ok) return toast(await readError(res), 'danger')
-        const out = await res.json() as { released?: number; snoozed?: number; woken?: number; until?: string; skipped?: Skipped[] }
-        const changed = out.released ?? out.snoozed ?? out.woken ?? 0
-        const skipped = out.skipped ?? []
-        const words = verbResultWords(verb, changed, skipped.length, out.until)
-        toast(skipped.length ? `${words.words} ${skipped.slice(0, 3).map((x) => skipWords(x, labelOf(x.orderId))).join('; ')}` : words.words, words.tone)
-        if (verb === 'release' && changed > 0) emitInvalidation({ type: 'shipment.updated', meta: { count: changed } })
-        clearSelection()
-        void load()
-      } catch (e) {
-        toast(e instanceof Error ? e.message : 'Nexus could not do this.', 'danger')
+      let tally = NO_VERB
+      for (const part of bulkChunks(ids)) {
+        try {
+          const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/orders/${verb}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: part, ...(until ? { until } : {}) }),
+          })
+          tally = addVerbAnswer(tally, part, res.ok
+            ? { ok: true, ...(await res.json() as { released?: number; snoozed?: number; woken?: number; until?: string; skipped?: Skipped[] }) }
+            : { ok: false, why: await readError(res) })
+        } catch (e) {
+          tally = addVerbAnswer(tally, part, { ok: false, why: e instanceof Error ? e.message : 'Nexus could not do this.' })
+        }
       }
+      const failed = verbFailedWords(tally)
+      if (failed && tally.changed === 0 && tally.skipped.length === 0) toast(tally.firstError ?? failed, 'danger')
+      else {
+        const words = verbResultWords(verb, tally.changed, tally.skipped.length, tally.until)
+        const skipped = tally.skipped.length ? ` ${tally.skipped.slice(0, 3).map((x) => skipWords(x, label(x.orderId))).join('; ')}` : ''
+        toast(`${words.words}${skipped}${failed ? ` ${failed}` : ''}`, failed ? 'warning' : words.tone)
+      }
+      if (verb === 'release' && tally.changed > 0) emitInvalidation({ type: 'shipment.updated', meta: { count: tally.changed } })
+      clearSelection()
+      void load()
     })
-  }, [withBusy, toast, labelOf, clearSelection, load])
+  }, [withBusy, toast, clearSelection, load])
+
+  // ── One bulk at a time (a second press while one is open sends nothing); the verbs hold with "Working…" meanwhile ──
+  const [running, setRunning] = useState(false)
+  const [runner] = useState(() => oneRun(setRunning))
+  const createShipments = useCallback((orders: QueueOrder[]) => runner.run(() => doCreate(orders)), [runner, doCreate])
+  const shipWhatWeHave = useCallback((orders: QueueOrder[]) => runner.run(() => doPartShip(orders)), [runner, doPartShip])
+  const runVerb = useCallback((verb: QueueVerb, orders: QueueOrder[], choice?: SnoozeChoice) => runner.run(() => doVerb(verb, orders, choice)), [runner, doVerb])
+  /** The bulk bar's verbs: on the ticked rows, or on every matching order (read, and asked about when the count moved). */
+  const onTargets = useCallback((words: BulkVerbWords, act: (orders: QueueOrder[]) => Promise<void>) => () => runner.run(async () => {
+    const orders = await bulkTargets(words)
+    if (orders && orders.length > 0) await act(orders)
+  }), [runner, bulkTargets])
+  const rowOf = useCallback((id: string) => rows.filter((r) => r.id === id), [rows])
 
   // The row action reads the latest verbs through the ref; a busy change redraws the action cells.
   verbsRef.current = {
-    create: (id) => void createShipments([id]),
-    release: (id) => void runVerb('release', [id]),
-    wake: (id) => void runVerb('wake', [id]),
+    create: (id) => void createShipments(rowOf(id)),
+    release: (id) => void runVerb('release', rowOf(id)),
+    wake: (id) => void runVerb('wake', rowOf(id)),
+    partShip: (id) => void shipWhatWeHave(rowOf(id)),
     orderHref: (id) => orderHref(`${OUTBOUND_ROOT}?${queryRef.current}`, id),
     busy,
-    heldReason: canManage ? null : MANAGE,
+    heldReason: !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : null,
     createHeld: buyingLabel ? BUYING : null,
     tab: state.tab,
     carrierConnected,
     rates: rateMap,
   }
-  useEffect(() => { liveApi()?.refreshCells({ columns: REF_COLUMNS, force: true }) }, [busy, canManage, buyingLabel, query, carrierConnected, rateMap, liveApi])
+  useEffect(() => { liveApi()?.refreshCells({ columns: REF_COLUMNS, force: true }) }, [busy, canManage, checking, running, buyingLabel, query, carrierConnected, rateMap, liveApi])
 
-  const exportCsv = useCallback(() => {
-    const picked = selected.length ? selected : rows
-    if (picked.length === 0) return
+  const exportCsv = useCallback(() => runner.run(async () => {
+    const picked = selected.length ? await bulkTargets(BULK_VERB_WORDS.export) : rows
+    if (!picked || picked.length === 0) return
     downloadCsv(csvFileName('ship-queue', { suffix: state.tab, filtered: selected.length > 0 || hasFilters(state) }), toCsv(picked, SHIP_QUEUE_CSV_COLUMNS))
     toast(`${picked.length} ${picked.length === 1 ? 'order' : 'orders'} exported.`, 'success')
-  }, [selected, rows, state, toast])
+  }), [runner, selected, bulkTargets, rows, state, toast])
 
   // ── Keys (ONE info icon in the footer lists them) ──
   const hostRef = useRef<HTMLDivElement>(null)
@@ -522,7 +684,12 @@ function ShipQueue() {
     const cell = api?.getFocusedCell()
     return cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data ?? null : null
   }, [liveApi])
-  const targetIds = useCallback(() => (selectedIds.length ? selectedIds : [focusedRow()?.id].filter((x): x is string => !!x)), [selectedIds, focusedRow])
+  /** A key acts on what the bulk bar would (the ticked rows, or every matching order), else on the focused row. */
+  const targetOrders = useCallback(async (words: BulkVerbWords): Promise<QueueOrder[]> => {
+    if (selectedIds.length) return (await bulkTargets(words)) ?? []
+    const r = focusedRow()
+    return r ? [r] : []
+  }, [selectedIds, bulkTargets, focusedRow])
   const moveFocus = useCallback((by: number) => {
     const api = liveApi()
     if (!api) return
@@ -540,8 +707,9 @@ function ShipQueue() {
     { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
     { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; node?.setSelected(!node.isSelected()) } },
     { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r) openOrder(r.id) } },
-    { key: 'c', label: 'Create shipment(s)', run: () => void createShipments(targetIds()), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : buyingLabel ? BUYING : false },
-    { key: 'z', label: 'Snooze 1 hour', run: () => void runVerb('snooze', targetIds(), '1h'), disabled: !actions.snooze ? 'Not on this tab' : !canManage ? MANAGE : false },
+    // A key starts at most one run, like the buttons (the runner refuses a second while one is open).
+    { key: 'c', label: 'Create shipment(s)', run: () => void runner.run(async () => doCreate(await targetOrders(BULK_VERB_WORDS.create))), disabled: !actions.create ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : buyingLabel ? BUYING : false },
+    { key: 'z', label: 'Snooze 1 hour', run: () => void runner.run(async () => doVerb('snooze', await targetOrders(BULK_VERB_WORDS.snooze), '1h')), disabled: !actions.snooze ? 'Not on this tab' : !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : false },
     ...TAB_DEFS.map((t) => ({ key: t.key, label: t.label, run: () => setState((q) => ({ ...q, tab: t.id, page: 1 })) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
   ]
@@ -575,29 +743,30 @@ function ShipQueue() {
     setState(clearFilters)
   }, [setState])
 
-  const noRowsParams = useMemo(() => {
-    const def = tabDef(state.tab)
-    return filtered
-      ? { title: 'No orders match', message: 'Clear a filter or the search to see more.', action: { label: 'Clear filters', onClick: clearAll } }
-      : { title: def.empty, message: def.emptyHint }
-  }, [state.tab, filtered, clearAll])
+  // "No orders match" (a filter is on) is the grid's own empty overlay; an empty tab with no filter is the card's empty
+  // state (board O05), which on Ready offers the orders that wait for stock.
+  const noRowsParams = useMemo(() => (
+    { title: 'No orders match', message: 'Clear a filter or the search to see more.', action: { label: 'Clear filters', onClick: clearAll } }
+  ), [clearAll])
+  const emptyTab = !!answer && rows.length === 0 && !filtered
+  const offerWaiting = waitingOffer(state.tab, filtered, answer)
 
   // ── Bulk bar ──
-  const ids = selected.map((r) => r.id)
-  const held = !canManage ? MANAGE : busy.size > 0 ? 'Working…' : undefined
-  const snoozeItems: MenuItemDef[] = SNOOZE_CHOICES.map((c) => ({ id: `snooze-${c.id}`, label: c.label, onSelect: () => void runVerb('snooze', ids, c.id) }))
+  const held = !canManage ? MANAGE : checking ? CHECKING : running || busy.size > 0 ? WORKING : undefined
+  const ticked = allMatching ? total : selected.length
+  const snoozeItems: MenuItemDef[] = SNOOZE_CHOICES.map((c) => ({ id: `snooze-${c.id}`, label: c.label, onSelect: () => void onTargets(BULK_VERB_WORDS.snooze, (o) => doVerb('snooze', o, c.id))() }))
   const bulkActions = selected.length === 0 ? null : (
     <GridSelectionActions>
       {actions.create && (
-        <Button size="sm" variant="primary" onClick={() => void createShipments(ids)} heldReason={held ?? (buyingLabel ? BUYING : undefined)}>
-          <PackagePlus size={13} aria-hidden /> <SelectionLabel>Create shipments</SelectionLabel>
+        <Button size="sm" variant="primary" onClick={() => void onTargets(BULK_VERB_WORDS.create, doCreate)()} heldReason={held ?? (buyingLabel ? BUYING : undefined)}>
+          <PackagePlus size={13} aria-hidden /> <SelectionLabel>{bulkCreateLabel(ticked)}</SelectionLabel>
         </Button>
       )}
       {actions.partShip && (
-        <PartShipButton onClick={() => void shipWhatWeHave(ids)} heldReason={held ?? (selected.some((r) => r.stockState === 'SHORT') ? undefined : 'No ticked order is short of stock')} />
+        <PartShipButton onClick={() => void onTargets(BULK_VERB_WORDS.partShip, doPartShip)()} heldReason={held ?? (allMatching || selected.some((r) => r.stockState === 'SHORT') ? undefined : 'No ticked order is short of stock')} />
       )}
       {actions.release ? (
-        <Button size="sm" onClick={() => void runVerb('release', ids)} heldReason={held}>
+        <Button size="sm" onClick={() => void onTargets(BULK_VERB_WORDS.release, (o) => doVerb('release', o))()} heldReason={held}>
           <PlayCircle size={13} aria-hidden /> <SelectionLabel>Release</SelectionLabel>
         </Button>
       ) : (
@@ -611,7 +780,7 @@ function ShipQueue() {
         <Menu label={<><BellOff size={13} aria-hidden /> <SelectionLabel>Snooze until…</SelectionLabel></>} items={snoozeItems} triggerProps={{ 'aria-label': 'Snooze the ticked orders until' }} />
       ))}
       {actions.wake && (
-        <Button size="sm" onClick={() => void runVerb('wake', ids)} heldReason={held}>
+        <Button size="sm" onClick={() => void onTargets(BULK_VERB_WORDS.wake, (o) => doVerb('wake', o))()} heldReason={held}>
           <BellRing size={13} aria-hidden /> <SelectionLabel>Wake</SelectionLabel>
         </Button>
       )}
@@ -620,13 +789,12 @@ function ShipQueue() {
   )
 
   // ── Pager ──
-  const total = answer?.total ?? 0
   const pageCount = Math.max(1, answer?.totalPages ?? 1)
   const onPage = useCallback((page: number) => setState((q) => ({ ...q, page })), [setState])
   const onPageSize = useCallback((pageSize: number) => setState((q) => ({ ...q, pageSize, page: 1 })), [setState])
 
   const count = selected.length
-    ? <>Selected <b>{selected.length}</b> of {rows.length} on this page</>
+    ? <SelectAllMatching ticked={selected.length} onPage={rows.length} total={total} all={allMatching} noun={NOUN} onSelectAll={() => setAllMatching(true)} />
     : failed ? 'Not read' : answer ? `${total} ${total === 1 ? 'order' : 'orders'}${filtered ? ' match' : ''}` : 'Reading…'
 
   return (
@@ -659,10 +827,10 @@ function ShipQueue() {
           )}
           {current?.error && answer && (
             <Banner tone="danger" title="The ship queue could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-              {current.error} The rows below are from the last read.
+              {refreshErrorWords(current.error, current.at)}
             </Banner>
           )}
-          {created && <CreatedBanner created={created} heldReason={canManage ? null : MANAGE} openOrderHref={withOrderSection(query, created.orderId)} onBuy={() => void buyCreated()} onDismiss={closeCreated} />}
+          {created && <CreatedBanner created={created} heldReason={!canManage ? MANAGE : checking ? CHECKING : null} openOrderHref={withOrderSection(query, created.orderId)} onBuy={() => void buyCreated()} onDismiss={closeCreated} />}
           <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} />
           <MetricStrip metrics={metrics} minTileWidth={120} />
           <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />
@@ -674,8 +842,8 @@ function ShipQueue() {
               count={count}
               right={(
                 <>
-                  <GridViewsMenu views={gridState} />
-                  <Button size="sm" onClick={exportCsv} heldReason={rows.length === 0 ? 'No orders on this page' : undefined}>
+                  <GridViewsMenu views={gridState} heldReason={checking ? CHECKING : canSaveViews ? null : SAVE_VIEWS} endItems={VIEWS_END} />
+                  <Button size="sm" onClick={() => void exportCsv()} heldReason={rows.length === 0 ? 'No orders on this page' : undefined}>
                     <Download size={13} aria-hidden /> {selected.length ? 'Export ticked' : 'Export CSV'}
                   </Button>
                 </>
@@ -716,6 +884,13 @@ function ShipQueue() {
               description={current?.error ?? undefined}
               action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
             />
+          ) : emptyTab ? (
+            <EmptyState
+              icon={<Inbox size={20} aria-hidden />}
+              title={tabDef(state.tab).empty}
+              description={tabDef(state.tab).emptyHint}
+              action={offerWaiting ? <Button size="sm" onClick={() => setTab('waiting')}>{offerWaiting}</Button> : undefined}
+            />
           ) : (
             // Compact (board O02): the rows AND the photos in them, which read the density from context (a NexusGrid
             // `density` prop sizes the rows only, so a 56 px photo stood in a 52 px row).
@@ -727,7 +902,8 @@ function ShipQueue() {
                 getRowId={ROW_ID}
                 columnDefs={columnDefs}
                 rowSelection={SELECTION}
-                initialState={gridState.initialState}
+                initialState={shownColumns.current ?? gridState.initialState}
+                onStateUpdated={onStateUpdated}
                 loading={!answer}
                 loadingOverlayComponent={GridLoadingOverlay}
                 loadingOverlayComponentParams={LOADING_PARAMS}
@@ -743,22 +919,37 @@ function ShipQueue() {
         </GridCard>
       </div>
 
-      <Modal
-        open={!!createErrors}
-        onClose={() => setCreateErrors(null)}
-        title={createErrors ? `${createErrors.errors.length} ${createErrors.errors.length === 1 ? 'order' : 'orders'} got no shipment` : undefined}
-        subtitle={createErrors ? `${createErrors.created} of ${createErrors.asked} shipments were created.` : undefined}
-        size="md"
-        footer={<Button variant="primary" onClick={() => setCreateErrors(null)}>Close</Button>}
-      >
-        <ul className={s.errors}>
-          {createErrors?.errors.map((e) => (
-            <li key={e.orderId}><b>{labelOf(e.orderId)}</b> — {e.reason}</li>
-          ))}
-        </ul>
-      </Modal>
+      {createFailed && <CreateResultModal result={createFailed} heldReason={held ?? null} onClose={closeResult} onRetry={(failedIds) => {
+        const again = retryOrders(failedIds, createFailed.asked)
+        void (createFailed.kind === 'part' ? shipWhatWeHave(again) : createShipments(again))
+      }} />}
       {confirm.element}
     </OutboundFrame>
+  )
+}
+
+/** The Views menu's end (board O02c): views as tabs, drawn "Coming later", held with the board's reason. */
+const VIEWS_END: MenuItemDef[] = [{ id: 'views-as-tabs', label: 'Show my views as tabs', disabled: true, description: VIEWS_AS_TABS }]
+
+/**
+ * The bulk result (board O02d): "3 orders got no shipment" · "61 of 64 shipments were created." · each order with the
+ * API's own reason · Close · "Retry 3 failed" (only those orders, through the same Create — a short order asks first).
+ */
+function CreateResultModal({ result, heldReason, onClose, onRetry }: {
+  result: CreateResult; heldReason: string | null; onClose: () => void; onRetry: (failedIds: string[]) => void
+}) {
+  const labelOf = (id: string) => result.asked.find((o) => o.id === id)?.channelOrderId ?? id
+  const v = createResult(result.tally, labelOf, result.kind)
+  return (
+    <BulkResultModal
+      open
+      onClose={onClose}
+      title={v.title}
+      subtitle={v.subtitle}
+      rows={v.rows}
+      note={v.note}
+      retry={{ label: v.retryLabel, onRetry, heldReason }}
+    />
   )
 }
 
@@ -789,7 +980,7 @@ function CreatedBanner({ created, heldReason, openOrderHref, onBuy, onDismiss }:
         </>
       )}
     >
-      {v.carriersLink ? <>{v.desc} <InlineLink href="/fulfillment/carriers">Carriers</InlineLink>.</> : v.desc}
+      {v.carriersLink ? <>{v.desc} <InlineLink href="/fulfillment/outbound/carriers">Carriers</InlineLink>.</> : v.desc}
     </Banner>
   )
 }

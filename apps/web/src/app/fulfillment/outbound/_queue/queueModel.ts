@@ -482,9 +482,12 @@ export const PHONE_HIDDEN = ['customer', 'shipTo', 'items', 'stock', 'value', 'r
 
 type GridStateKeyName = 'columnSizing' | 'columnOrder' | 'columnVisibility' | 'columnPinning'
 
-/** What the grid remembers between visits. On a phone, never the column visibility: the phone's hide must not stay on the desktop. */
-export function queuePersistKeys(narrow: boolean): GridStateKeyName[] {
-  return narrow ? ['columnSizing', 'columnOrder', 'columnPinning'] : ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning']
+/**
+ * What the grid remembers between visits. Never the column visibility on a phone (the phone's hide must not stay on the
+ * desktop), nor on Waiting for stock (its hidden Carrier · rate column, board O03, must not stay on the other tabs).
+ */
+export function queuePersistKeys(narrow: boolean, tab: ShipQueueTab = 'ready'): GridStateKeyName[] {
+  return narrow || tab === 'waiting' ? ['columnSizing', 'columnOrder', 'columnPinning'] : ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning']
 }
 
 /**
