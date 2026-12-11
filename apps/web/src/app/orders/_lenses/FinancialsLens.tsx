@@ -18,6 +18,7 @@ import { Card } from '@/components/ui/Card'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { formatOrderTotal } from '../_lib/money'
 import { channelTone } from '../_lib/tone'
+import { itemsWords } from '../_lib/ordersListOutbound'
 import s from '../orders.module.css'
 
 type FinancialsOrder = {
@@ -125,7 +126,7 @@ export function FinancialsLens({ orders }: { orders: FinancialsOrder[] }) {
                       href={`/orders/${o.id}#financials`}
                       className="text-blue-600 hover:underline"
                     >
-                      {o.itemCount} items
+                      {itemsWords(o.itemCount)}
                     </Link>
                   </td>
                 </tr>

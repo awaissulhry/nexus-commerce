@@ -3,7 +3,7 @@ import {
   AMAZON_SHIPS_IT, OPEN_IN_OUTBOUND, ORDER_TABS, TRASH_CONFIRM, countWords, fulfilmentOf, invoiceNotice, lensOf, moneyWords, orderLines,
   orderRowView, outboundHref, parcelWords, returnWords, reviewNotice, shipsToWords, showMoreWords, statusWords, tabCount, tabOf, totalWords,
   trashNotice, type OrderListRow, REVIEWS_HELD, addressFilters, clearedQuery, columnOfSort, filtersOnCount, pageSizeOf, purgeNotice,
-  restoreNotice, MARK_SHIPPED_CONFIRM, autoRefreshOf, densityOf, landsOnUnshipped, markShippedNotice, oldListOf,
+  restoreNotice, MARK_SHIPPED_CONFIRM, autoRefreshOf, itemsWords, densityOf, landsOnUnshipped, markShippedNotice, oldListOf,
 } from './ordersListOutbound'
 
 const row = (over: Partial<OrderListRow> = {}): OrderListRow => ({
@@ -240,5 +240,14 @@ describe('ordersListOutbound — kept from the old list until the Owner decides 
     expect(densityOf('spacious')).toBe('spacious')
     expect(autoRefreshOf('5')).toBe(5)
     expect(autoRefreshOf('7')).toBe(0)
+  })
+})
+
+describe('ordersListOutbound — plural words in the restored lists', () => {
+  it('says 1 item, never 1 items', () => {
+    expect(itemsWords(1)).toBe('1 item')
+    expect(itemsWords(0)).toBe('0 items')
+    expect(itemsWords(3)).toBe('3 items')
+    expect(itemsWords(1204)).toBe('1,204 items')
   })
 })

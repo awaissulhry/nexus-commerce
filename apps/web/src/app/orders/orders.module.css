@@ -66,10 +66,10 @@
   gap: var(--nds-space-8);
 }
 
-/* An old list (Customers, Financials, Returns): its switch back above it, on the card's left. */
+/* An old list (Customers, Financials, Returns): its switch back and its menus on ONE line (a phone too). */
 .listBar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--nds-space-8);
   align-items: center;
 }

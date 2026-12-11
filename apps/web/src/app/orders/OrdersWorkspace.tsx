@@ -547,6 +547,16 @@ export default function OrdersWorkspace() {
   const moreMenu = (
     <Menu label={<MoreHorizontal size={14} aria-hidden />} items={moreItems} align="right" triggerProps={{ className: 'nds-btn sm', 'aria-label': 'More for the orders list' }} />
   )
+  // A phone has room for ONE ⋯: the lists and the More items together, every target 44 px (DS `touch`).
+  const phoneMenu = (
+    <Menu
+      touch
+      label={<MoreHorizontal size={16} aria-hidden />}
+      items={[{ id: 'h-lists', heading: true, label: 'Lists' }, ...listItems, { id: 'sep-lists', separator: true }, ...moreItems]}
+      align="right"
+      triggerProps={{ className: 'nds-btn', 'aria-label': 'More for the orders list' }}
+    />
+  )
   const toolbarRight = ticked.length > 0
     ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
     : <><GridViewsMenu views={views} />{exportButton}{lensControl}{listsMenu}{moreMenu}</>
@@ -606,9 +616,8 @@ export default function OrdersWorkspace() {
           {oldList ? (
             <>
               <div className={s.listBar}>
-                <Button size="sm" onClick={() => updateUrl({ list: undefined })}><ArrowLeft size={13} aria-hidden /> Orders grid</Button>
-                {listsMenu}
-                {moreMenu}
+                <Button size={phone ? 'md' : 'sm'} onClick={() => updateUrl({ list: undefined })}><ArrowLeft size={13} aria-hidden /> Orders grid</Button>
+                {phone ? phoneMenu : <>{listsMenu}{moreMenu}</>}
               </div>
               {oldList === 'customers' && <CustomerLens />}
               {oldList === 'financials' && <FinancialsLens orders={(answer?.orders ?? []) as unknown as Parameters<typeof FinancialsLens>[0]['orders']} />}
@@ -619,7 +628,7 @@ export default function OrdersWorkspace() {
               rows={failed ? [] : phoneRows}
               count={answer ? countWords(total) : undefined}
               search={searchBox}
-              tools={filterBar}
+              tools={<>{filterBar}{phoneMenu}</>}
               state={failed ? failedCard : answer && rows.length === 0 ? emptyCard : null}
               more={moreWords ? { label: moreWords, onMore: () => setPhoneLimit((n) => n + PHONE_STEP) } : null}
             />

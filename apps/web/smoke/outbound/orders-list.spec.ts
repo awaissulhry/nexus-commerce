@@ -368,4 +368,23 @@ test.describe('Orders list on a phone @outbound', () => {
     // No horizontal scroll at 390.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
+
+  test('one ⋯ holds the old lists and the More items, 44 px targets; an old list keeps its bar on one line', async ({ page }) => {
+    await page.goto(`${PAGE}?status=ALL`)
+    const menu = page.getByRole('button', { name: 'More for the orders list' })
+    await expect(menu).toBeVisible()
+    expect((await menu.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await menu.click()
+    const returns = page.getByRole('menuitemcheckbox', { name: 'Returns list' })
+    await expect(returns).toBeVisible()
+    expect((await returns.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Spacious rows' })).toBeVisible()
+    await returns.click()
+    await expect(page).toHaveURL(/list=returns/)
+    const back = page.getByRole('button', { name: 'Orders grid' })
+    const more = page.getByRole('button', { name: 'More for the orders list' })
+    const [b, m] = [(await back.boundingBox())!, (await more.boundingBox())!]
+    expect(Math.abs(b.y - m.y)).toBeLessThan(8)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
 })

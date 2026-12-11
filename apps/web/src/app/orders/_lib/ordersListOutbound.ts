@@ -460,6 +460,11 @@ export function landsOnUnshipped(params: URLSearchParams): boolean {
   return !['status', 'noInvoice', 'customerEmail', 'search'].some((k) => params.has(k))
 }
 
+/** "1 item", "3 items" (the restored Financials list). */
+export function itemsWords(n: number): string {
+  return `${n.toLocaleString('en-GB')} ${n === 1 ? 'item' : 'items'}`
+}
+
 /** Request reviews runs for a person who may edit orders OR manage reviews (the route asks for either). */
 export const REVIEWS_HELD = 'You need the Edit orders or the Manage reviews permission to request reviews.'
 

@@ -147,7 +147,7 @@ export function BulkActionBar({ selectedIds, showDeleted, held, onDone }: BulkAc
         footer={(
           <>
             <Button data-autofocus onClick={() => setAsk(null)} heldReason={busyHeld}>{MARK_SHIPPED_CONFIRM.keep}</Button>
-            <Button variant="primary" onClick={markShipped} heldReason={busyHeld}>{MARK_SHIPPED_CONFIRM.confirm}</Button>
+            <Button variant="danger" onClick={markShipped} heldReason={busyHeld}>{MARK_SHIPPED_CONFIRM.confirm}</Button>
           </>
         )}
       >
