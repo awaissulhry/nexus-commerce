@@ -260,7 +260,7 @@ test.describe.serial('Orders · order detail @outbound', () => {
       }
       await expect(page.locator('.nds-pagehdr-actions').getByRole('link', { name: /invoice|pro forma/i })).toHaveCount(0)
       await more.click()
-      await expect(page.getByRole('menuitem', { name: /invoice|pro forma/i })).toBeVisible()
+      await expect(page.getByRole('menuitem', { name: /invoice|pro forma/i }).first()).toBeVisible()
     })
   })
 })

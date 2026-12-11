@@ -670,7 +670,9 @@ test.describe('Pick lists @outbound', () => {
         await open(page)
         const url = (await read).url()
         const pl = await pl0912(page, url.slice(0, url.indexOf('/api/')))
-        await open(page, `?status=batches&batch=${pl.id}`)
+        // Board O13p: the phone's floor walk is titled by the batch code, not the page name.
+        expect((await page.goto(`${PAGE}?status=batches&batch=${pl.id}`))?.status()).toBe(200)
+        await expect(page.getByRole('heading', { name: 'PL-0912' }).first()).toBeVisible()
         await expect(page.getByText('Pick to pile · Nobody yet')).toBeVisible()
         await expect(page.locator('[aria-label^="Keys:"]')).toHaveCount(0)
         await expect(page.getByRole('button', { name: 'Mark batch picked' })).toBeVisible()
