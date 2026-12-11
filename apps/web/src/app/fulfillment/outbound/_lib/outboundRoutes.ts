@@ -86,7 +86,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'pack', label: 'Pack', path: `${R}/pack`, group: 'work', icon: Box, frame: 'sheet',
-    permission: 'outbound.manage', live: false, standIn: 'shipments',
+    permission: 'outbound.manage', live: true,
     subPages: [{ match: '/[shipmentId]', label: 'Parcel' }],
     palette: { label: 'Go to Pack (pack station)', keywords: 'pack station scan parcel imballo' },
   },
