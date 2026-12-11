@@ -16,10 +16,10 @@ describe('ship queue address — parse and serialize', () => {
 
   it('round-trips every field', () => {
     const state: ShipQueueParams = {
-      tab: 'waiting', urgency: ['overdue', 'today'], channel: ['AMAZON', 'EBAY'], q: 'ord-1', sort: 'value-desc', page: 3, pageSize: 100,
+      tab: 'waiting', urgency: ['overdue', 'today'], channel: ['AMAZON', 'EBAY'], market: ['DE', 'IT'], q: 'ord-1', sort: 'value-desc', page: 3, pageSize: 100,
     }
     const query = serializeShipQueueParams(state)
-    expect(query).toBe('?tab=waiting&urgency=overdue%2Ctoday&channel=AMAZON%2CEBAY&q=ord-1&sort=value-desc&page=3&pageSize=100')
+    expect(query).toBe('?tab=waiting&urgency=overdue%2Ctoday&channel=AMAZON%2CEBAY&market=DE%2CIT&q=ord-1&sort=value-desc&page=3&pageSize=100')
     expect(parseShipQueueParams(query)).toEqual(state)
   })
 
@@ -53,7 +53,22 @@ describe('ship queue address — parse and serialize', () => {
     const state = parseShipQueueParams('?tab=held&urgency=today&channel=EBAY&q=x&sort=age-desc&page=4&pageSize=200&drawer=o9')
     expect(hasFilters(state)).toBe(true)
     expect(hasFilters(parseShipQueueParams('?tab=held&sort=age-desc&page=2'))).toBe(false)
-    expect(clearFilters(state)).toEqual({ ...state, urgency: [], channel: [], q: '', page: 1 })
+    expect(clearFilters(state)).toEqual({ ...state, urgency: [], channel: [], market: [], q: '', page: 1 })
+  })
+
+  it('market: upper-cased, de-duplicated, sorted; it counts as a filter and Clear drops it', () => {
+    const state = parseShipQueueParams('?market=it,de,IT,%20fr%20')
+    expect(state.market).toEqual(['DE', 'FR', 'IT'])
+    expect(serializeShipQueueParams(state)).toBe('?market=DE%2CFR%2CIT')
+    expect(parseShipQueueParams(serializeShipQueueParams(state))).toEqual(state)
+    expect(hasFilters(state)).toBe(true)
+    expect(clearFilters(state).market).toEqual([])
+    expect(parseShipQueueParams('?market=').market).toEqual([])
+  })
+
+  it('a ?market= in the address beats the remembered market', () => {
+    expect(rememberedViewUnderAddress({ tab: 'held' as const, market: ['DE'] }, '?market=it')).toEqual({ tab: 'held', market: ['IT'] })
+    expect(rememberedViewUnderAddress({ market: ['DE'] }, '')).toEqual({ market: ['DE'] })
   })
 })
 

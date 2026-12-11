@@ -1,3 +1,27 @@
+## Touch size; GridCardList select mode follows an emptied selection — 2026-12-11
+
+- **`touch`** on `GridCardList`, `Tabs`, `GridPager` and `Menu` (Outbound v2 ship queue on a phone, board
+  O02ShipQueuePhone; the Owner's floor rule): 44 px targets — the card list's buttons and tick boxes (a card's tick a
+  22 px box centred in its 44 px label), each tab, the page buttons, the menu's trigger and items. Left out, nothing
+  changes.
+- **`GridCardList`** select mode ends when the page empties the selection itself (its bulk run, its Clear:
+  `cardSelectModeEnds`), and Select takes the focus the bulk bar took with it. A box unticked on the list keeps select
+  mode. `cardSortChoices` never offers a `footer` column.
+
+## GridCardList `footer` field — 2026-12-11
+
+- **`GridCardList`** a column placed `footer` (`fields: { action: { role: 'footer' } }`; Outbound v2 ship queue, board
+  O02ShipQueuePhone) is drawn under the card's label: value lines as `.nds-cardlist-foot`: the card's own buttons, the
+  card's width, 44 px for a thumb. Before, a card's buttons could only sit in a subtitle line, above the fields. No other
+  role moves.
+
+## GridViewsMenu `heldReason` — 2026-12-11
+
+- **`GridViewsMenu`** `heldReason` (Outbound v2 ship queue, board O02c Views menu): when the person may not save views
+  (the API's `/api/saved-views` writes need 'Edit products'), every writing verb (New view…, Save as view…, Update,
+  Rename…, Duplicate…, defaults, sharing, Delete…) stays in the menu, held with the reason as its second line; the views
+  still apply. `heldViewVerbs(items, reason)` is the pure step. Left out, nothing changes.
+
 ## DayBars — 2026-12-11
 
 - **`DayBars`** (`charts/day-bars`, its own entry point; Outbound v2 analytics, board O29Analytics "Shipments per day"):

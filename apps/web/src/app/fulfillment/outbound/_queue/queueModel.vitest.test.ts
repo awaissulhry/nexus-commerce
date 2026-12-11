@@ -7,7 +7,9 @@ import { DEFAULT_SHIP_QUEUE_PARAMS, parseShipQueueParams } from '../_lib/outboun
 import {
   SHIP_QUEUE_CSV_COLUMNS, TAB_DEFS, URGENCY_DEFS, carrierBanner, countryOf, createResultWords, shipByWords, shipToCountryOfRow, shipQueueApiQuery, skipWords,
   partShipConfirm, partShipResultWords, snoozeUntil, stockWords, tabActions, tabCount, toggleUrgency, urgencyCount, urgencyOfRow, verbResultWords,
-  type QueueAnswer, type QueueOrder,
+  BULK_RATES_MAX, KNOWN_MARKETS, chunk, createWords, failedRates, heldRateIds, holdsLinkShown,
+  marketOptions, mergeRates, needsCarrier, PHONE_HIDDEN, phoneHideLeftover, queuePersistKeys, queueLines, rateCellOf, rateNames,
+  type BulkRate, type QueueAnswer, type QueueOrder,
 } from './queueModel'
 
 const order = (over: Partial<QueueOrder> = {}): QueueOrder => ({
@@ -175,5 +177,127 @@ describe('carrierBanner', () => {
   it('no carrier: Amazon Buy Shipping still works when Amazon is connected, else the onboarding banner', () => {
     expect(carrierBanner(false, true)).toBe('no-sendcloud-amazon-ok')
     expect(carrierBanner(false, false)).toBe('no-carrier')
+  })
+})
+
+describe('the market filter', () => {
+  it('goes to the API as marketplace=', () => {
+    expect(shipQueueApiQuery(parseShipQueueParams('?market=it,de'))).toBe('tab=ready&marketplace=DE%2CIT&sort=ship-by-asc&page=1&pageSize=50')
+  })
+
+  it('offers IT DE FR ES UK NL, then the two-letter markets seen in rows and the picked ones', () => {
+    expect(marketOptions([], [])).toEqual([...KNOWN_MARKETS])
+    expect(marketOptions([{ marketplace: 'pl' }, { marketplace: 'EBAY-GLOBAL' }, { marketplace: null }, { marketplace: 'IT' }], ['SE'])).toEqual(['IT', 'DE', 'FR', 'ES', 'UK', 'NL', 'PL', 'SE'])
+  })
+})
+
+describe('the row cells', () => {
+  it('Items: each line with its title, variant, qty and photo (unlinked → nulls)', () => {
+    const row = order({ items: [
+      { id: 'i1', sku: 'GALE-M', quantity: 2, productId: 'p1', price: 20, title: 'GALE jacket', variant: 'Black / M', thumbnailUrl: 'https://img/g.jpg' },
+      { id: 'i2', sku: 'X', quantity: 1, productId: null, price: 1 },
+    ] })
+    expect(queueLines(row)).toEqual([
+      { sku: 'GALE-M', title: 'GALE jacket', variant: 'Black / M', qty: 2, image: 'https://img/g.jpg' },
+      { sku: 'X', title: null, variant: null, qty: 1, image: null },
+    ])
+  })
+
+  it('Create: plain when stock covers it; "Create anyway…" on a short order, named with what is short', () => {
+    expect(createWords(order())).toEqual({ word: 'Create shipment', label: 'Create shipment' })
+    const short = order({ stockState: 'SHORT', shortUnits: 3, shortLines: [{ sku: 'A', productId: 'p', need: 4, have: 1, reason: 'SHORT' }] })
+    expect(createWords(short)).toEqual({ word: 'Create anyway…', label: 'Create a shipment for the whole order although 3 units are short; asks first' })
+    const one = order({ stockState: 'SHORT', shortUnits: 0, shortLines: [{ sku: 'A', productId: 'p', need: 2, have: 1, reason: 'SHORT' }] })
+    expect(createWords(one).label).toBe('Create a shipment for the whole order although 1 unit is short; asks first')
+    const unlinked = order({ stockState: 'SHORT', shortUnits: 0, shortLines: [{ sku: 'A', productId: null, need: 1, have: 0, reason: 'UNLINKED' }] })
+    expect(createWords(unlinked).label).toBe('Create a shipment for the whole order although a line has no product linked; asks first')
+  })
+
+  it('Holds link: Waiting for stock only, and only when a line is short (not merely unlinked)', () => {
+    const short = order({ stockState: 'SHORT', shortLines: [{ sku: 'A', productId: 'p', need: 2, have: 0, reason: 'SHORT' }] })
+    const unlinked = order({ stockState: 'SHORT', shortLines: [{ sku: 'A', productId: null, need: 1, have: 0, reason: 'UNLINKED' }] })
+    expect(holdsLinkShown(short, 'waiting')).toBe(true)
+    expect(holdsLinkShown(short, 'ready')).toBe(false)
+    expect(holdsLinkShown(unlinked, 'waiting')).toBe(false)
+  })
+})
+
+describe('On hold rates (bulk-rates)', () => {
+  const held = (id: string, channel = 'AMAZON', shipmentId = `s-${id}`) => order({ id, channel, hold: { shipmentId, heldAt: null, reason: 'Address check' } })
+
+  it('chunk: at most 50 ids a call, no empty call', () => {
+    const ids = Array.from({ length: 101 }, (_, i) => `s${i}`)
+    expect(BULK_RATES_MAX).toBe(50)
+    expect(chunk(ids).map((c) => c.length)).toEqual([50, 50, 1])
+    expect(chunk([])).toEqual([])
+    expect(chunk(['a', 'b', 'c'], 2)).toEqual([['a', 'b'], ['c']])
+  })
+
+  it('heldRateIds: each held shipment once; not the rows no carrier can buy (Sendcloud off, not Amazon)', () => {
+    const rows = [held('a'), held('b', 'EBAY'), held('c', 'AMAZON', 's-a'), order({ id: 'd' })]
+    expect(heldRateIds(rows, true)).toEqual(['s-a', 's-b'])
+    expect(heldRateIds(rows, null)).toEqual(['s-a', 's-b'])
+    expect(heldRateIds(rows, false)).toEqual(['s-a'])
+    expect(needsCarrier({ channel: 'SHOPIFY' }, false)).toBe(true)
+    expect(needsCarrier({ channel: 'AMAZON' }, false)).toBe(false)
+    expect(needsCarrier({ channel: 'SHOPIFY' }, null)).toBe(false)
+  })
+
+  it('rateNames: the carrier leads the service unless the service already names it; the source names the buyer', () => {
+    expect(rateNames({ source: 'AMAZON_BUY_SHIPPING', carrier: 'Poste Italiane', serviceName: 'Crono' })).toEqual({ service: 'Poste Italiane Crono', carrier: 'Amazon Buy Shipping' })
+    expect(rateNames({ source: 'SENDCLOUD', carrier: 'BRT', serviceName: 'BRT Express' })).toEqual({ service: 'BRT Express', carrier: 'Sendcloud' })
+    expect(rateNames({ source: 'OTHER', carrier: 'GLS', serviceName: 'Euro Business' })).toEqual({ service: 'GLS Euro Business', carrier: 'GLS' })
+  })
+
+  it('rateCellOf: no shipment → create first; Sendcloud off → needs a carrier; no answer → reading; error → no rate; else the chip', () => {
+    const rates = new Map<string, BulkRate>([
+      ['s-a', { id: 's-a', priceEur: 5.92, carrier: 'Poste Italiane', serviceName: 'Crono', serviceCode: 'x', source: 'AMAZON_BUY_SHIPPING', matched: 'CHEAPEST' }],
+      ['s-e', { id: 's-e', error: 'No carrier offers a rate for this parcel.' }],
+    ])
+    expect(rateCellOf(order(), true, rates)).toEqual({ kind: 'create-first' })
+    expect(rateCellOf(held('b', 'EBAY'), false, rates)).toEqual({ kind: 'needs-carrier' })
+    expect(rateCellOf(held('z'), true, rates)).toEqual({ kind: 'reading' })
+    expect(rateCellOf(held('z'), true, null)).toEqual({ kind: 'reading' })
+    expect(rateCellOf(held('e'), true, rates)).toEqual({ kind: 'no-rate', why: 'No carrier offers a rate for this parcel.' })
+    expect(rateCellOf(held('a'), false, rates)).toEqual({ kind: 'rate', amount: { value: 5.92, currency: 'EUR' }, service: 'Poste Italiane Crono', carrier: 'Amazon Buy Shipping', warehouse: null })
+    const withCode = order({ id: 'a', hold: { shipmentId: 's-a', heldAt: null, reason: null, warehouseCode: ' IT-MAIN ' } })
+    expect(rateCellOf(withCode, true, rates)).toMatchObject({ kind: 'rate', warehouse: 'IT-MAIN' })
+  })
+
+  it('failedRates: a failed call answers every id it asked for with its reason', () => {
+    expect(failedRates(['a', 'b'], 'Nexus answered 500.')).toEqual([{ id: 'a', error: 'Nexus answered 500.' }, { id: 'b', error: 'Nexus answered 500.' }])
+  })
+})
+
+describe('mergeRates: a bulk-rates answer into the page', () => {
+  const a: BulkRate = { id: 's1', error: 'x' }
+  const b: BulkRate = { id: 's2', priceEur: 5, carrier: 'BRT', serviceName: 'Express', serviceCode: 'e', source: 'SENDCLOUD' }
+  it('the first answer of a page starts a map; the next one adds to it', () => {
+    const one = mergeRates(null, 10, 10, [a])
+    expect([...one!.map.keys()]).toEqual(['s1'])
+    expect([...mergeRates(one, 10, 10, [b])!.map.keys()]).toEqual(['s1', 's2'])
+  })
+  it('a late answer for an older page is dropped', () => {
+    const now = mergeRates(null, 20, 20, [b])
+    expect(mergeRates(now, 10, 20, [a])).toBe(now)
+    expect(mergeRates(null, 10, null, [a])).toBeNull()
+  })
+  it('an answer for a new page drops the old map', () => {
+    const old = mergeRates(null, 10, 10, [a])
+    expect([...mergeRates(old, 20, 20, [b])!.map.keys()]).toEqual(['s2'])
+  })
+})
+
+describe('phone columns', () => {
+  it('a phone never remembers column visibility; a wide screen does', () => {
+    expect(queuePersistKeys(true)).not.toContain('columnVisibility')
+    expect(queuePersistKeys(false)).toContain('columnVisibility')
+    expect(queuePersistKeys(true)).toEqual(['columnSizing', 'columnOrder', 'columnPinning'])
+  })
+  it('a wide screen that opens with every phone column hidden shows them again; a hand-hidden column stays hidden', () => {
+    expect(phoneHideLeftover([...PHONE_HIDDEN], false)).toBe(true)
+    expect(phoneHideLeftover([...PHONE_HIDDEN, 'shipBy'], false)).toBe(true)
+    expect(phoneHideLeftover([...PHONE_HIDDEN], true)).toBe(false)
+    expect(phoneHideLeftover(['customer', 'value'], false)).toBe(false)
   })
 })

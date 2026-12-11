@@ -120,11 +120,21 @@ const COMMAND_SCOPES: Record<string, string> = {
   // Cancel press cancels once, never tells the carrier twice.
   '/api/fulfillment/carriers/:code/pickups': 'carrier-pickup-book',
   '/api/fulfillment/carriers/:code/pickups/:id/cancel': 'carrier-pickup-cancel',
+  // Outbound v2 Warehouse routing (O32) — one Save of a NEW rule makes one rule: the editor keeps its key while the
+  // outcome is unknown, so a second Save after a lost answer replays it, never adds a twin. Edit (PATCH), Delete and the
+  // switch repeat safely; the Test (POST …/preview) is a read and carries no key.
+  '/api/fulfillment/routing-rules': 'routing-rule-create',
+  // Outbound v2 FNSKU labels (O26) — one "Save as template" press under a new name makes one template: a resend after a
+  // lost answer replays it, never adds a twin. A save over a template (PUT) and a delete repeat safely; the PDF and ZPL
+  // routes make a file and change nothing, so they carry no key.
+  '/api/fulfillment/fnsku/templates': 'fnsku-template-create',
   // Outbound v2 — one Buy label press buys one label (a resend replays its answer); one Split press makes one parcel.
   '/api/fulfillment/shipments/:id/print-label': 'shipment-print-label',
   '/api/fulfillment/shipments/:id/split': 'shipment-split',
   // A void press voids once: a resend after VOIDED_STATE_CHANGED (the carrier voided it) replays, never voids again.
   '/api/fulfillment/shipments/:id/void-label': 'shipment-void-label',
+  // One "It was voided / It was not voided" press after an unknown void records one answer; a resend replays it.
+  '/api/fulfillment/shipments/:id/void-checked': 'shipment-void-checked',
   // Outbound B1 — one batch create, one Mark picked, one take-out and one cancel per press: a resend replays the answer,
   // so a double click never makes a second batch (the shipment row lock refuses it anyway) or re-stamps pickedAt.
   '/api/fulfillment/pick-batches': 'pick-batch-create',
@@ -234,7 +244,7 @@ export const FINAL_REFUSAL_CODES: readonly string[] = Object.freeze(['LABEL_BOUG
  * The 502: the command reached a carrier and its answer was lost (a pickup booking: Sendcloud timed out, answered 5xx or
  * answered without the pickup's id — services/fulfillment/pickup.service.ts). Releasing the key would let a resend
  * book a second pickup; stored, a resend with the same key replays "outcome unknown, check the Sendcloud panel" and
- * never runs again. Only the pickup booking answers a 502 with outcomeUnknown (grep, 2026-12-11); a plain 502 (a
+ * never runs again. Only the pickup booking and the label void (VOID_STATE_UNKNOWN) answer a 502 with outcomeUnknown (grep, 2026-12-11); a plain 502 (a
  * gateway, a carrier that refused before anything was sent) still releases the key.
  */
 export function storesResponse(statusCode: number, payload: unknown): boolean {

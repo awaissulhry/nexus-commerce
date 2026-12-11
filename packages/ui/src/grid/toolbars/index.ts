@@ -15,7 +15,7 @@ export { GridSelectionActions, SelectionLabel, SelectionNote, GridSearchSlot } f
 // icon-only when the two cheaper folds have already run and the bar is still over).
 export { GridToolbarFold, useToolbarOverflow, useToolbarOverflowTier, useToolbarStatusCompaction, nextToolbarOverflowWidth, type GridToolbarFoldProps } from './GridToolbarFold'
 // PES.2 — extracted from /products/next so every rebuilt surface shares one views menu.
-export { GridViewsMenu, type GridViewsMenuProps } from './GridViewsMenu'
+export { GridViewsMenu, heldViewVerbs, type GridViewsMenuProps } from './GridViewsMenu'
 // DS.1 — the sheet's honest message in the footer strip (v2 §6.2 r6 / §6.3, ruling #230).
 // Two kinds, kind owns the glyph and tone, and no dismiss prop exists by design.
 export { GridSheetNote, type GridSheetNoteProps, type GridSheetNoteKind } from './GridSheetNote'

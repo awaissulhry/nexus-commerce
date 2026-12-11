@@ -41,14 +41,16 @@ export interface GridPagerProps {
   hidePageSize?: boolean
   /** The page cannot change now: page buttons and other sizes are HELD with this reason, never disabled. */
   heldReason?: string | null
+  /** Touch size (a phone): the page buttons are 44 px targets. */
+  touch?: boolean
 }
 
 const PER_PAGE: Record<NonNullable<GridPagerProps['unit']>, string> = { rows: 'Rows per page', families: 'Families per page' }
 
-export const GridPager = memo(function GridPager({ page, pageCount, pageSize, onPage, onPageSize, pageSizes = GRID_PAGE_SIZES, left, count, unit = 'rows', heldReason, hidePageSize }: GridPagerProps) {
+export const GridPager = memo(function GridPager({ page, pageCount, pageSize, onPage, onPageSize, pageSizes = GRID_PAGE_SIZES, left, count, unit = 'rows', heldReason, hidePageSize, touch }: GridPagerProps) {
   const perPage = PER_PAGE[unit]
   return (
-    <div className="nds-grid-pager">
+    <div className={touch ? 'nds-grid-pager touch' : 'nds-grid-pager'}>
       {left}
       <span className="nds-grid-pager-grow" />
       {count != null && <span className="nds-grid-pager-count">{count}</span>}

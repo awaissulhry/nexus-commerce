@@ -57,11 +57,11 @@ export type ChipTone = 'neutral' | 'info' | 'warning'
 export interface Chip { w: string; tone: ChipTone; title?: string; later?: boolean }
 
 /** The channels a rule can name, in the board's words. */
-const RULE_CHANNELS: readonly (readonly [string, string])[] = [
+export const RULE_CHANNELS: readonly (readonly [string, string])[] = [
   ['AMAZON', 'Amazon'], ['EBAY', 'eBay'], ['SHOPIFY', 'Shopify'], ['ETSY', 'Etsy'], ['WOOCOMMERCE', 'WooCommerce'], ['MANUAL', 'Manual orders'],
 ]
-const CH_WORD: Record<string, string> = Object.fromEntries(RULE_CHANNELS)
-const CARRIER_WORD: Record<string, string> = { SENDCLOUD: 'Sendcloud', AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', MANUAL: 'Manual carrier' }
+export const CH_WORD: Record<string, string> = Object.fromEntries(RULE_CHANNELS)
+export const CARRIER_WORD: Record<string, string> = { SENDCLOUD: 'Sendcloud', AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', MANUAL: 'Manual carrier' }
 
 /** €500, €99.90 */
 export const money = (cents: number) => '€' + (cents / 100).toFixed(cents % 100 ? 2 : 0)

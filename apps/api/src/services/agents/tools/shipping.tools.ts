@@ -377,6 +377,21 @@ export function buyLabelWithinLimits(preview: unknown, limits: Record<string, un
 }
 
 type Bought = { shipmentId: string; status: string; carrier: string; trackingNumber: string | null; parcel: string | null }
+/**
+ * ov2/api-label-not-recorded — print-label answered 409 LABEL_BOUGHT_STATE_CHANGED: the label was PAID at the carrier but
+ * is not on its shipment (held: the shipment was put on hold). Never a "failed" buy: money moved. Nexus cannot void it.
+ */
+type PaidNotRecorded = { shipmentId: string; carrier: string; carrierShipmentId: string | null; trackingNumber: string | null; held: boolean; error: string }
+
+const unrecordedIds = (u: PaidNotRecorded[]) =>
+  u.map((l) => `${l.shipmentId} (${[l.carrier, l.carrierShipmentId, l.trackingNumber && `tracking ${l.trackingNumber}`].filter(Boolean).join(', ')})`).join('; ')
+
+/** The words for labels paid but not recorded: they must be voided at the carrier. */
+export function paidNotRecordedWarning(u: PaidNotRecorded[]): string {
+  return `${u.length} label${u.length > 1 ? 's were' : ' was'} PAID at the carrier but not recorded on ${u.length > 1 ? 'their shipments' : 'its shipment'}: `
+    + `${unrecordedIds(u)}. Nexus cannot void ${u.length > 1 ? 'them' : 'it'}: void ${u.length > 1 ? 'them' : 'it'} at the carrier (or record ${u.length > 1 ? 'them' : 'it'}) before buying again.`
+    + (u.some((l) => !l.held) ? ' At least one shipment could NOT be put on hold, so another label could still be bought for it.' : '')
+}
 
 const buyShippingLabel: AgentTool = {
   name: 'buy-shipping-label',
@@ -399,11 +414,20 @@ const buyShippingLabel: AgentTool = {
       return {
         shipments: (after.shipments ?? []).map((s) => { const r = rows.find((row) => row.id === s.shipmentId); return r ? { shipmentId: r.id, status: r.status, carrier: r.carrierCode, trackingNumber: r.trackingNumber, parcel: r.sendcloudParcelId } : { shipmentId: s.shipmentId, status: 'gone' } }),
         returns: (change.after as { returns?: unknown[] } | null)?.returns ?? [],
+        // Paid but not recorded: nothing in Nexus to compare; carried as written so the undo names them.
+        ...((change.after as { unrecorded?: unknown[] } | null)?.unrecorded ? { unrecorded: (change.after as { unrecorded: unknown[] }).unrecorded } : {}),
       }
     },
     request(change) {
-      const after = (change.after ?? {}) as { shipments?: Bought[]; returns?: unknown[] }
+      const after = (change.after ?? {}) as { shipments?: Bought[]; returns?: unknown[]; unrecorded?: PaidNotRecorded[] }
       const voidable = (after.shipments ?? []).filter((s) => s.parcel)
+      // A paid label that is not on its shipment is never left out silently: the undo refuses and names it.
+      if (after.unrecorded?.length) {
+        return {
+          refusal: `This buy cannot be undone from Nexus: ${paidNotRecordedWarning(after.unrecorded)}`
+            + (voidable.length ? ` The recorded Sendcloud labels can be voided with void-shipping-label: ${voidable.map((s) => s.shipmentId).join(', ')}.` : ''),
+        }
+      }
       if (!voidable.length) return { refusal: 'None of these labels can be voided from Nexus (only Sendcloud parcels can; Amazon Buy Shipping and return labels cannot).' }
       return { tool: 'void-shipping-label', args: { shipmentIds: voidable.map((s) => s.shipmentId) } }
     },
@@ -422,10 +446,18 @@ const buyShippingLabel: AgentTool = {
     const bought: Bought[] = []
     const before: Array<{ shipmentId: string; status: string }> = []
     const failed: Array<{ id: string; error: string }> = []
+    const unrecorded: PaidNotRecorded[] = []
     const returns: Array<{ returnId: string; trackingNumber: string | null }> = []
     for (const id of a.shipmentIds ?? []) {
       const prior = await prisma.shipment.findFirst({ where: { id }, select: { status: true } })
       const answer = await printShipmentLabel(id, toolLog)
+      if (!answer.ok && answer.body?.code === 'LABEL_BOUGHT_STATE_CHANGED') {
+        unrecorded.push({
+          shipmentId: id, carrier: answer.body.carrier, carrierShipmentId: answer.body.carrierShipmentId ?? null,
+          trackingNumber: answer.body.trackingNumber ?? null, held: answer.body.held === true, error: answer.body.error,
+        })
+        continue
+      }
       if (!answer.ok) { failed.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }
       before.push({ shipmentId: id, status: prior?.status ?? 'DRAFT' })
       bought.push({ shipmentId: id, status: answer.body.status, carrier: answer.body.carrierCode, trackingNumber: answer.body.trackingNumber ?? null, parcel: answer.body.sendcloudParcelId ?? null })
@@ -436,11 +468,15 @@ const buyShippingLabel: AgentTool = {
       returns.push({ returnId: id, trackingNumber: answer.body?.return?.returnTrackingNumber ?? null })
     }
     // What was bought is recorded (money left; it can be voided where the carrier allows); what failed is said.
-    if (!bought.length && !returns.length) return { ok: false, error: `No label bought: ${failed.map((f) => `${f.id} (${f.error})`).join('; ')}` }
+    // A label paid but not recorded is money that left: never "No label bought", never under `failed`.
+    if (!bought.length && !returns.length && !unrecorded.length) return { ok: false, error: `No label bought: ${failed.map((f) => `${f.id} (${f.error})`).join('; ')}` }
     return {
       ok: true,
-      data: { bought: bought.length, returnLabels: returns.length, failed, modes: carrierModes(), labels: bought },
-      change: { before: { shipments: before }, after: { shipments: bought, returns } },
+      data: {
+        bought: bought.length, returnLabels: returns.length, failed, modes: carrierModes(), labels: bought,
+        ...(unrecorded.length ? { paidNotRecorded: unrecorded, warning: paidNotRecordedWarning(unrecorded) } : {}),
+      },
+      change: { before: { shipments: before }, after: { shipments: bought, returns, ...(unrecorded.length ? { unrecorded } : {}) } },
     }
   },
 }

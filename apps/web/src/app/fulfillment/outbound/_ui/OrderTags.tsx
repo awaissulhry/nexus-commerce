@@ -33,7 +33,7 @@ export const BUSINESS_TIP = 'Amazon Business order: the buyer is a company and m
 export const GIFT_TIP = 'The buyer marked this Etsy order as a gift.'
 
 /** A Tag with its explanation: reached by Tab, read as "Prime: …", the tip shown on hover and focus. */
-function TipTag({ tone, label, tip }: { tone: TagTone; label: string; tip: string }) {
+export function TipTag({ tone, label, tip }: { tone: TagTone; label: string; tip: string }) {
   return (
     <InfoTip tip={tip}>
       <span className="nds-tag-tip" tabIndex={0} role="note" aria-label={`${label}: ${tip}`}>

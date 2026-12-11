@@ -163,10 +163,16 @@ const WEIGHT_TAG: Record<WeightCheck['severity'], { tone: Tone; word: string }> 
   pending: { tone: 'neutral', word: 'Not weighed yet' },
 }
 
+/** The product weights add up to 0 (none is set): a parcel weighed at pack has nothing to be compared with. */
+export const NO_PRODUCT_WEIGHTS = 'No product weights to compare'
+
 export function weightWords(w: WeightCheck): WeightView {
+  const noExpected = w.expectedGrams === 0
   return {
-    tag: w.missingWeightMaster ? { tone: 'neutral', word: 'A product has no weight' } : WEIGHT_TAG[w.severity] ?? WEIGHT_TAG.pending,
-    expected: w.expectedGrams != null ? kgWords(w.expectedGrams) : 'Not known',
+    tag: w.missingWeightMaster ? { tone: 'neutral', word: 'A product has no weight' }
+      : noExpected && w.declaredGrams != null ? { tone: 'neutral', word: NO_PRODUCT_WEIGHTS }
+        : WEIGHT_TAG[w.severity] ?? WEIGHT_TAG.pending,
+    expected: w.expectedGrams != null && !noExpected ? kgWords(w.expectedGrams) : 'Not known',
     declared: w.declaredGrams != null ? kgWords(w.declaredGrams) : 'Not weighed yet',
     diff: w.variancePct != null ? `${w.variancePct.toLocaleString('en-GB', { maximumFractionDigits: 1 })} %` : '—',
   }

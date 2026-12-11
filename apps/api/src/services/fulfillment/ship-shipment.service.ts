@@ -33,6 +33,7 @@ import { logger } from '../../utils/logger.js'
 import { afterOrderHoldsCommit, nothingAfter, owedToOrder, takeShippedUnitsInTx, type OrderHoldsAfterCommit } from '../stock-level.service.js'
 import { canTransition, moveShipment, shipmentStateRefusal, type ShipmentStateRefusal } from './shipment-state.js'
 import { enqueueTrackingUpload } from './tracking-upload.service.js'
+import { isVoidUnconfirmed, voidUnconfirmedRefusal } from './void-unconfirmed.js'
 import { publishEvent } from '../../lib/events/publish.js'
 
 /** NEXUS_SHIP_TAKES_STOCK=1 — Mark shipped takes the order's held stock (Owner flips it in Railway; default off). */
@@ -133,6 +134,11 @@ export async function shipShipmentInTx(tx: any, input: ShipInput): Promise<Done>
   const shipment = await tx.shipment.findFirst({ where: { id: input.id, deletedAt: null } })
   if (!shipment) return { result: { outcome: 'not_found' }, after }
   if (LEFT.includes(shipment.status)) return { result: { outcome: 'skipped', shipment }, after }
+  // A void of this label has no known outcome: the label may be cancelled at the carrier, so a person checks it there
+  // first (void-unconfirmed.ts). A carrier scan is not held: it proves the parcel travels.
+  if (input.source !== 'carrier-scan' && shipment.status === 'LABEL_PRINTED' && await isVoidUnconfirmed(tx, shipment)) {
+    return { result: { outcome: 'refused', status: 409, refusal: voidUnconfirmedRefusal() }, after }
+  }
   const promote = to === 'SHIPPED' && input.source !== 'carrier-scan' && shipsWithoutLabel(shipment)
   if (!promote && !canTransition(shipment.status, to)) {
     const error = shipment.status === 'ON_HOLD'

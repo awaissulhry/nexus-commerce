@@ -2441,3 +2441,9 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
 .nds-ag-cut-tip > .tip {
   white-space: pre-line;
 }
+
+/* Touch size (`GridPager touch`): the page buttons are 44 px targets. */
+.nds-grid-pager.touch .nds-pgbtn {
+  min-width: 44px;
+  min-height: 44px;
+}

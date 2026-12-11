@@ -1,0 +1,320 @@
+/*
+ * Outbound › FNSKU labels — layout only (the parts are the design system's). Board O26: the SKUs card, the preview and
+ * the Template card side by side, 16 px apart; one column below 1100 px. The label is printed paper: white with black
+ * print in both themes.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(330px, 1.25fr) minmax(0, 1.4fr) minmax(250px, 0.9fr);
+  gap: var(--nds-space-16);
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+.search {
+  display: flex;
+  width: 100%;
+  margin-bottom: var(--nds-space-8);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.line:last-child { border-bottom: 0; }
+
+.pick {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.pickText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sub {
+  overflow-wrap: anywhere;
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qty { flex: none; }
+
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.warn {
+  color: var(--nds-note-warn-fg);
+}
+
+.offers {
+  margin-top: var(--nds-space-10);
+  padding-top: var(--nds-space-10);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+.offersHead {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  margin-top: var(--nds-space-10);
+  padding-top: var(--nds-space-10);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+/* ── the label: the template's geometry comes inline, in container units of .stage (label millimetres) ── */
+
+.paper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: 24px var(--nds-space-16) 14px;
+  background: var(--nds-surface-sunken);
+  border-radius: var(--nds-radius-md);
+}
+
+.stage {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.label {
+  box-sizing: border-box;
+  display: grid;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--nds-white);
+  color: var(--nds-grey-900);
+  border: 1px solid var(--nds-grey-300);
+  box-shadow: var(--nds-shadow-card);
+}
+
+.labLeft {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--nds-grey-200);
+}
+
+.logo {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.logo img {
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.logoWord {
+  padding: 0.1em 0.25em;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.labRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.badge {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.value,
+.placeholder {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.placeholder {
+  color: var(--nds-grey-300);
+  font-style: italic;
+}
+
+.labRight {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sizeBox {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  border: 2px solid var(--nds-grey-900);
+  border-radius: var(--nds-radius-sm);
+}
+
+.sizeHead {
+  width: 100%;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.sizeValue {
+  font-weight: 900;
+  line-height: 1;
+}
+
+.code {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.bars {
+  color: var(--nds-grey-900);
+}
+
+.fnskuText {
+  margin-top: 2px;
+  overflow: hidden;
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleLines,
+.titleOne {
+  margin-top: 3px;
+  overflow: hidden;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.titleLines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+}
+
+.titleOne {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.condition {
+  margin-top: 2px;
+  text-align: center;
+}
+
+.noCode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--nds-grey-300);
+  border-radius: var(--nds-radius-sm);
+  color: var(--nds-grey-300);
+}
+
+.caption {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  text-align: center;
+}
+
+/* Phone: the quantity goes under the SKU's words, at the right (no row runs past the card). */
+@media (max-width: 600px) {
+  .line { flex-wrap: wrap; }
+  .pick { flex-basis: calc(100% - 72px); }
+  .qty { margin-left: auto; }
+}
+
+/* The Template card (board .kit-set / .kit-tog): fields 14 px apart, a switch row with its words left and the switch right. */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+}
+
+.switchRow {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--nds-font-size-sm);
+}
+
+.save { align-self: flex-start; }
+
+/* mm-scaled label text: the size comes from --fs, set per element (DS guard: no inline fontSize). Last, so it wins. */
+.mmFs {
+  font-size: var(--fs);
+}
