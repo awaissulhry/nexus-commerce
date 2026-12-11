@@ -6,16 +6,17 @@
  * of the old designer, in DS parts only; each change shows at once in the preview and goes into the PDF and the ZPL.
  * Size & layout starts open, the rest closed (plan §6: the card gets long).
  */
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 
 import { Banner, Disclosure, Field } from '@/design-system/components'
-import { Input, NumberStepper, SegmentedControl, Select, Toggle } from '@/design-system/primitives'
+import { Button, Input, NumberStepper, SegmentedControl, Select, Tag, Toggle } from '@/design-system/primitives'
 
 import {
   AMAZON_ASKS, CUSTOM_CONDITION, CUSTOM_SIZE, DPIS, FBA_CONDITIONS, FONTS, LAYOUTS, SECTION_COPY, SIZE_MAX_MM, SIZE_MIN_MM,
   conditionChoice, fontOf, isCustomSize, lookValue, pctOf, scaleOf, sizeOf, sizeOptions, sizeValue, withCustomSize, withLook,
-  withSize, type BarsReadout, type TemplateLook,
+  perSheetWords, sheetColChoices, sheetColsValue, withSize, type BarsReadout, type TemplateLook,
 } from './fnskuLabelsModel'
+import { RowsEditor } from './RowsEditor'
 import s from './fnskuLabels.module.css'
 
 export type LookUpdate = (update: (prev: TemplateLook | null) => TemplateLook) => void
@@ -43,6 +44,7 @@ function Num({ label, value, min, max, step, suffix, hint, onChange }: {
   return (
     <Field label={label} hint={hint}>
       <NumberStepper
+        className={s.stepper}
         size="sm"
         value={value}
         min={min}
@@ -57,9 +59,13 @@ function Num({ label, value, min, max, step, suffix, hint, onChange }: {
   )
 }
 
-export function TemplateSections({ look, onLook, readout, onSize }: {
+export function TemplateSections({ look, onLook, readout, onSize, onFill, fillHeld }: {
   look: TemplateLook | null
   onLook: LookUpdate
+  /** "Fill N sheets": sets the quantities so the labels fill N A4 sheets. */
+  onFill?: (sheets: number) => void
+  /** Why Fill waits (nothing to fill with), else undefined. */
+  fillHeld?: string
   /** The barcode's readout from the preview's geometry (the selected SKU), else null. */
   readout: BarsReadout | null
   /** A size picked in the select (the page's handler, which also keeps the custom steppers' state). */
@@ -74,6 +80,7 @@ export function TemplateSections({ look, onLook, readout, onSize }: {
   const showCond = lookValue(look, 'showCondition') !== false
   const smart = lookValue(look, 'titleTruncationMode') === 'smart'
   const condChoice = conditionChoice(look)
+  const [fillN, setFillN] = useState(1)
   return (
     <div className={s.sections}>
       <Disclosure summary={C.sizeLayout} open>
@@ -177,6 +184,10 @@ export function TemplateSections({ look, onLook, readout, onSize }: {
         </div>
       </Disclosure>
 
+      <Disclosure summary={C.rows}>
+        <RowsEditor look={look} onLook={onLook} />
+      </Disclosure>
+
       <Disclosure summary={C.barcode}>
         <div className={s.settings}>
           <Num label={C.barHeight} value={lookValue(look, 'barcodeHeightPct')} min={10} max={55} suffix="%" onChange={(n) => set({ barcodeHeightPct: n })} />
@@ -196,6 +207,27 @@ export function TemplateSections({ look, onLook, readout, onSize }: {
               </Field>
               <Num label={C.logoHeight} value={lookValue(look, 'logoHeightPct')} min={10} max={40} suffix="%" onChange={(n) => set({ logoHeightPct: n })} />
             </>
+          )}
+        </div>
+      </Disclosure>
+      <Disclosure summary={C.sheets}>
+        <div className={s.settings}>
+          <Tag tone="neutral">{perSheetWords(look)}</Tag>
+          <Field label={C.sheetCols} hint={C.sheetColsHint}>
+            <Select size="sm" value={sheetColsValue(look)} onChange={(e) => set({ sheetCols: e.target.value ? Number(e.target.value) : undefined })}>
+              {sheetColChoices(look).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </Select>
+          </Field>
+          <div className={s.pair}>
+            <Num label={C.sheetMargin} value={look?.sheetMarginMm ?? 5} min={0} max={20} step={0.5} suffix="mm" onChange={(n) => set({ sheetMarginMm: n })} />
+            <Num label={C.sheetGap} value={look?.sheetGapMm ?? 2} min={0} max={10} step={0.5} suffix="mm" onChange={(n) => set({ sheetGapMm: n })} />
+          </div>
+          <SwitchRow label={C.cropMarks} checked={look?.showCropMarks === true} onChange={(on) => set({ showCropMarks: on })} />
+          {onFill && (
+            <div className={s.fillRow}>
+              <Num label={C.fillN} value={fillN} min={1} max={99} onChange={setFillN} />
+              <Button size="sm" heldReason={fillHeld} onClick={() => onFill(fillN)}>{C.fill(fillN)}</Button>
+            </div>
           )}
         </div>
       </Disclosure>

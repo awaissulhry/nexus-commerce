@@ -590,3 +590,43 @@ describe('the Template card sections (plan §2)', () => {
     expect(outputRequest('pdf', [], look).body.template).toMatchObject({ layout: 'stacked', fontFamily: 'Courier', badgeFontScale: 1.5, condition: 'Used - Good', logoUrl: 'https://x/logo.png', logoHeightPct: 30, paddingMm: 1.5, dpi: 300 })
   })
 })
+
+describe('rows and A4 sheets (plan §2)', () => {
+  it('rows: ids filled, add, remove, update, reorder; the template sent carries them in order', async () => {
+    const m = await import('./fnskuLabelsModel')
+    const base = m.rowsOf(null)
+    expect(base.map((r) => r.id)).toEqual(['1', '2', '3'])
+    const added = m.addRow(null)
+    expect(m.rowsOf(added).map((r) => r.id)).toEqual(['1', '2', '3', '4'])
+    const edited = m.updateRow(added, '4', { badgeText: 'LOT', customValue: 'A12', boldValue: false })
+    expect(m.rowsOf(edited)[3]).toMatchObject({ id: '4', badgeText: 'LOT', valueSource: 'custom', customValue: 'A12', boldValue: false })
+    const moved = m.reorderRows(edited, ['4', '1', '2', '3'])
+    expect(m.outputRequest('pdf', [], moved).body.template).toMatchObject({ rows: [{ badgeText: 'LOT' }, { badgeText: 'MODEL' }, { badgeText: 'COLOR' }, { badgeText: 'GEN.' }] })
+    expect(m.rowsOf(m.removeRow(moved, '1')).map((r) => r.id)).toEqual(['4', '2', '3'])
+    // rows without ids, or with twins, get their own
+    expect(m.rowsOf({ rows: [{ badgeText: 'A' }, { id: 'x', badgeText: 'B' }, { id: 'x', badgeText: 'C' }] }).map((r) => r.id)).toEqual(['row-1', 'x', 'row-3'])
+  })
+
+  it('A4: labels per sheet from the ONE formula, column choices capped at the safe count', async () => {
+    const m = await import('./fnskuLabelsModel')
+    expect(m.perSheet(withSize({}, '50x25'))).toBe(30)
+    expect(m.perSheet({ ...withSize({}, '50x25'), sheetCols: 2 })).toBe(20)
+    const choices = m.sheetColChoices(withSize({}, '50x25'))
+    expect(choices[0]).toEqual({ value: '', label: 'Auto' })
+    expect(choices.length - 1).toBeGreaterThanOrEqual(4)
+    expect(m.sheetColChoices(null).length).toBeLessThan(choices.length)
+  })
+
+  it('Fill N sheets: quantities scaled to fill exactly N sheets, ratios kept, only lines that print', async () => {
+    const m = await import('./fnskuLabelsModel')
+    const lines = [
+      { ...GALE, sku: 'A', fnsku: 'X00AAAAAAA', quantity: 1 },
+      { ...GALE, sku: 'B', fnsku: 'X00BBBBBBB', quantity: 3 },
+      { ...GALE, sku: 'C', fnsku: '', quantity: 5 },
+    ]
+    const look = withSize({}, '50x25')
+    const filled = m.fillSheets(lines, look, 2)
+    expect(filled.filter((l) => l.fnsku).reduce((n, l) => n + l.quantity, 0)).toBe(60)
+    expect(filled.map((l) => l.quantity)).toEqual([15, 45, 5])
+  })
+})

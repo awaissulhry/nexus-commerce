@@ -193,3 +193,18 @@ describe('the stacked label (plan D1)', () => {
     expect(stackedLayout({ widthMm: 101.6, heightMm: 76.2, rowCount: 3, hasTitle: true }).band?.rows).toBe(3)
   })
 })
+
+describe('the one A4 sheet formula', () => {
+  it('auto columns, rows, a column count that stretches the labels, the safe-column cap', async () => {
+    const { sheetLayout, maxSafeCols } = await import('./index.js')
+    // The board: 30 at 50 × 25, 27 at 62 × 29, 18 at 70 × 30.
+    expect([sheetLayout(50, 25, {}).total, sheetLayout(62, 29, {}).total, sheetLayout(70, 30, {}).total]).toEqual([30, 27, 18])
+    const two = sheetLayout(50, 25, { sheetCols: 2 })
+    expect(two).toMatchObject({ cols: 2, rows: 10, total: 20 })
+    expect(two.effectiveLabelW).toBeCloseTo((210 - 10 - 2) / 2, 6)
+    // Stacked 50 mm labels: up to 4 columns keep 0.25 mm bars at 203 dpi; two columns of the 4 × 3 in look fewer.
+    const stacked = maxSafeCols({ layout: 'stacked', dpi: 203 })
+    expect(stacked).toBeGreaterThanOrEqual(4)
+    expect(maxSafeCols({ layout: 'two-column', dpi: 203 })).toBeLessThan(stacked)
+  })
+})

@@ -196,6 +196,8 @@ test.describe('FNSKU labels @outbound', () => {
     await open(page)
     await page.getByLabel('Label size').selectOption({ label: '62 × 29 mm' })
     await expect(page.getByText(/^62 × 29 mm · Amazon [A-Z]{2}$/)).toBeVisible()
+    // The options sit in collapsible sections (plan D3): Size & layout open, Text & fonts opened here.
+    await page.locator('summary', { hasText: 'Text & fonts' }).click()
     const sizeBox = page.getByRole('switch', { name: 'Size box' })
     await sizeBox.click()
     await expect(sizeBox).toHaveAttribute('aria-checked', 'false')
@@ -232,6 +234,36 @@ test.describe('FNSKU labels @outbound', () => {
         expect(status).toBe(204)
       }
     }
+  })
+
+  test('the barcode: bars drawn to scale on whole pixels, the readout names dots and dpi, a 300 dpi printer goes into the ZPL', async ({ page }) => {
+    await page.addInitScript((v) => window.localStorage.setItem('fnsku-label-items', v), TYPED_LIST)
+    await open(page)
+    await page.getByLabel('Label size').selectOption({ label: '50 × 25 mm' })
+    // A small label starts Stacked (Owner D1): the bars run the full width.
+    await expect(page.getByRole('radio', { name: 'Stacked' })).toHaveAttribute('aria-checked', 'true')
+    const face = page.locator('figure[data-layout="stacked"]').first()
+    await expect(face).toBeVisible()
+    const bars = face.locator('.nds-code128.is-to-scale svg').first()
+    await expect(bars).toBeVisible()
+    // To scale: the svg is as wide as its modules (k px each), never stretched by a viewBox.
+    expect(await bars.getAttribute('viewBox')).toBeNull()
+    expect(Number(await bars.getAttribute('width'))).toBeGreaterThan(0)
+    await expect(page.getByText(/^Bars 0\.\d+ mm \(\d+ dots? @203\) · \d+ mm wide$/).first()).toBeVisible()
+
+    await page.getByLabel('Printer').selectOption('300')
+    await expect(page.getByText(/^Bars 0\.\d+ mm \(\d+ dots? @300\) · \d+ mm wide$/).first()).toBeVisible()
+    const zpl = fnskuRequest(page, 'zpl')
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'ZPL' }).click()
+    expect(((await zpl).postDataJSON() as { dpi: number })).toMatchObject({ dpi: 300 })
+    expect((await download).suggestedFilename()).toMatch(/-300dpi\.zpl$/)
+
+    // Two columns on 50 × 25 at 203 dpi cannot fit the bars: the warning says so and the outputs are held.
+    await page.getByLabel('Printer').selectOption('203')
+    await page.getByRole('radio', { name: 'Two columns' }).click()
+    await expect(page.getByText('These bars may not scan').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Download PDF · / })).toHaveAttribute('aria-disabled', 'true')
   })
 
   test('quantities by click and by typing; the total follows', async ({ page }) => {

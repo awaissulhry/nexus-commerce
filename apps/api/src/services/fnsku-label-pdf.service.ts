@@ -17,7 +17,7 @@ import { WorkspaceCache } from '../lib/workspace-cache.js'
  */
 
 import PDFDocument from 'pdfkit'
-import { Code128Error, barcodeSlot, dpiOf, encodeCode128, layoutOf, placeBarcode, stackedLayout } from '@nexus/shared/barcode'
+import { Code128Error, barcodeSlot, dpiOf, encodeCode128, layoutOf, placeBarcode, sheetLayout, stackedLayout, type SheetLayout } from '@nexus/shared/barcode'
 import { PassThrough } from 'node:stream'
 
 // ── Types (mirrors frontend types.ts) ────────────────────────────────────────
@@ -721,32 +721,11 @@ function drawCropMarks(doc: InstanceType<typeof PDFDocument>, xPt: number, yPt: 
 
 // ── Sheet layout helpers ──────────────────────────────────────────────────────
 
-export interface SheetLayout {
-  cols: number
-  rows: number
-  total: number
-  marginMm: number
-  gapMm: number
-  effectiveLabelW: number  // mm (may differ from configured if cols override applied)
-}
+export type { SheetLayout } from '@nexus/shared/barcode'
 
+/** The ONE A4 sheet formula, shared with the web's "N labels per sheet" (`@nexus/shared/barcode` sheetLayout). */
 export function computeSheetLayout(widthMm: number, heightMm: number, template: TemplateConfig): SheetLayout {
-  const marginMm = template.sheetMarginMm ?? 5
-  const gapMm    = template.sheetGapMm    ?? 2
-  const userCols = template.sheetCols
-
-  // Auto-calculate or use override
-  const autoCols = Math.max(1, Math.floor((210 - 2 * marginMm + gapMm) / (widthMm + gapMm)))
-  const cols     = userCols && userCols > 0 ? userCols : autoCols
-
-  // When user specifies cols, compute the effective label width to fill that many columns
-  const effectiveLabelW = userCols && userCols > 0
-    ? (210 - 2 * marginMm - (cols - 1) * gapMm) / cols
-    : widthMm
-
-  const rows = Math.max(1, Math.floor((297 - 2 * marginMm + gapMm) / (heightMm + gapMm)))
-
-  return { cols, rows, total: cols * rows, marginMm, gapMm, effectiveLabelW }
+  return sheetLayout(widthMm, heightMm, template)
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────

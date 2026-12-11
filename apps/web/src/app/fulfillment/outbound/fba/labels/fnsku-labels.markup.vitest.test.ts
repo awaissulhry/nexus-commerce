@@ -197,7 +197,7 @@ describe('the Template card', () => {
   it('every old option, in DS Disclosure sections (Size & layout open, the rest closed)', () => {
     const out = card()
     const sections = [...out.matchAll(/<details class="nds-disclosure"( open="")?[^>]*><summary[^>]*>.*?<span>([^<]+)<\/span><\/summary>/g)].map((m) => `${m[2]}${m[1] ? ' (open)' : ''}`)
-    expect(sections).toEqual(['Size &amp; layout (open)', 'Text &amp; fonts', 'Barcode', 'Logo'])
+    expect(sections).toEqual(['Size &amp; layout (open)', 'Text &amp; fonts', 'Rows', 'Barcode', 'Logo', 'A4 sheets'])
     for (const label of ['Layout', 'Padding', 'Corner radius', 'Printer', 'Font', 'Badge size', 'Value size', 'FNSKU text size', 'Long titles',
       'Lines', 'Title size', 'Condition word', 'Condition size', 'Bar height', 'Bar width', 'Image URL', 'Logo height']) {
       expect(out, label).toMatch(new RegExp(`<label[^>]*>${label}`))
@@ -213,6 +213,19 @@ describe('the Template card', () => {
     expect(card({ look: withSize(null, '101.6x76.2') })).toContain('Right column')
     // A custom size shows the W / H steppers.
     expect(card({ look: { labelSize: { widthMm: 57, heightMm: 32 } } })).toMatch(/<option value="custom" selected="">Custom…/)
+  })
+
+  it('Rows: the old rows in an ordered list, each with its fields; A4 sheets: labels per sheet, columns capped, Fill N sheets', () => {
+    const out = card({ onFill: noop })
+    expect(out).toContain('aria-label="Rows on the label, top to bottom"')
+    expect(out.match(/data-row="/g)).toHaveLength(3)
+    for (const label of ['Badge', 'Shows', 'Case']) expect(out).toMatch(new RegExp(`<label[^>]*>${label}`))
+    expect(out).toContain('aria-label="Remove MODEL · Product name"')
+    expect(out).toContain(' Add row</button>')
+    expect(out).toContain('30 labels per sheet')
+    expect(out).toMatch(/<option value="" selected="">Auto<\/option>/)
+    expect(out).toContain('>Fill 1 sheet<')
+    expect(card({ onFill: noop, fillHeld: 'No SKU with an FNSKU to fill the sheets with.' })).toContain('No SKU with an FNSKU to fill the sheets with.')
   })
 
   it('the barcode readout and its warning in the Barcode section', () => {

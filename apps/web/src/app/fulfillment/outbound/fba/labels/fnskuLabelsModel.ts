@@ -10,7 +10,7 @@
  */
 import type { FbaPlanView } from '@nexus/shared/fba-send'
 import {
-  CODE128_QUIET_MODULES, barcodeSlot, dpiOf, encodeCode128, layoutFor, layoutOf, placeBarcode, stackedLayout,
+  CODE128_QUIET_MODULES, barcodeSlot, dpiOf, maxSafeCols, sheetLayout, encodeCode128, layoutFor, layoutOf, placeBarcode, stackedLayout,
   type BarcodePlacement, type LabelLayoutKind, type PrinterDpi, type StackedLayout,
 } from '@nexus/shared/barcode'
 
@@ -900,7 +900,96 @@ export const SECTION_COPY = {
   logoUrl: 'Image URL',
   logoUrlHint: 'Empty: a LOGO placeholder. The ZPL file always prints the placeholder (Zebra cannot fetch an image).',
   logoHeight: 'Logo height',
+  rowsLabel: 'Rows on the label, top to bottom',
+  badge: 'Badge',
+  source: 'Shows',
+  customText: 'Custom text',
+  rowSize: 'Size',
+  rowCase: 'Case',
+  bold: 'Bold',
+  showRow: 'Show',
+  addRow: 'Add row',
+  removeRow: (name: string) => `Remove ${name}`,
+  sheetCols: 'Columns',
+  sheetColsHint: 'Auto fits the label size; more columns narrow the labels, up to the most that keep the bars scannable.',
+  sheetMargin: 'Margin',
+  sheetGap: 'Gap',
+  cropMarks: 'Crop marks',
+  fillN: 'Sheets to fill',
+  fill: (n: number) => `Fill ${n} ${n === 1 ? 'sheet' : 'sheets'}`,
+  fillHeld: 'No SKU with an FNSKU to fill the sheets with.',
 } as const
+
+/* ── Rows (plan §2 Rows: the old per-row editor) ───────────────────────────────────────────────── */
+
+export type TemplateRowLook = NonNullable<TemplateLook['rows']>[number]
+export const ROW_SOURCES: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'productName', label: 'Product name' }, { value: 'color', label: 'Colour' }, { value: 'size', label: 'Size' },
+  { value: 'gender', label: 'Gender' }, { value: 'sku', label: 'SKU' }, { value: 'asin', label: 'ASIN' }, { value: 'custom', label: 'Custom text' },
+]
+export const ROW_CASES: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'uppercase', label: 'UPPER' }, { value: 'none', label: 'As typed' }, { value: 'capitalize', label: 'Capitalised' },
+]
+
+/** The look's rows, every one with an id (a saved row without one gets its place), the defaults filled. */
+export function rowsOf(look: TemplateLook | null): Array<Required<Pick<TemplateRowLook, 'id'>> & TemplateRowLook> {
+  const rows = look?.rows ?? DEFAULT_LOOK.rows
+  const seen = new Set<string>()
+  return rows.map((r, i) => {
+    let id = r.id && !seen.has(r.id) ? r.id : `row-${i + 1}`
+    while (seen.has(id)) id = `${id}x`
+    seen.add(id)
+    return { badgeText: '', valueSource: 'productName', customValue: '', show: true, fontScale: 1, textTransform: 'uppercase', boldValue: true, ...r, id }
+  })
+}
+export const withRows = (look: TemplateLook | null, rows: TemplateLook['rows']): TemplateLook => ({ ...(look ?? {}), rows })
+export function addRow(look: TemplateLook | null): TemplateLook {
+  const rows = rowsOf(look)
+  const next = Math.max(0, ...rows.map((r) => Number(r.id) || 0)) + 1
+  let id = String(next)
+  while (rows.some((r) => r.id === id)) id = `${id}x`
+  return withRows(look, [...rows, { id, badgeText: 'NEW', valueSource: 'custom', customValue: '', show: true, fontScale: 1, textTransform: 'uppercase', boldValue: true }])
+}
+export const removeRow = (look: TemplateLook | null, id: string): TemplateLook => withRows(look, rowsOf(look).filter((r) => r.id !== id))
+export const updateRow = (look: TemplateLook | null, id: string, patch: Partial<TemplateRowLook>): TemplateLook =>
+  withRows(look, rowsOf(look).map((r) => (r.id === id ? { ...r, ...patch, id } : r)))
+/** The rows in a new order (the OrderedList's ids). */
+export function reorderRows(look: TemplateLook | null, ids: readonly string[]): TemplateLook {
+  const rows = rowsOf(look)
+  return withRows(look, ids.map((id) => rows.find((r) => r.id === id)).filter((r): r is (typeof rows)[number] => !!r))
+}
+/** A row in words, for the list's names ("MODEL · Product name"). */
+export const rowName = (r: TemplateRowLook): string =>
+  `${(r.badgeText || '—').toUpperCase()} · ${ROW_SOURCES.find((s) => s.value === r.valueSource)?.label ?? 'Custom text'}`
+
+/* ── A4 sheets (plan §2 A4 sheets) ─────────────────────────────────────────────────────────────── */
+
+/** The column choices: Auto, or 1 to the most that keep the bars at 0.25 mm (the ONE formula's cap). */
+export function sheetColChoices(look: TemplateLook | null): Array<{ value: string; label: string }> {
+  const safe = maxSafeCols({ ...(look ?? {}), layout: look?.layout, dpi: dpiOf(look?.dpi) })
+  return [{ value: '', label: 'Auto' }, ...Array.from({ length: safe }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))]
+}
+export const sheetColsValue = (look: TemplateLook | null): string => (look?.sheetCols && look.sheetCols > 0 ? String(look.sheetCols) : '')
+export const perSheetWords = (look: TemplateLook | null): string => `${perSheet(look)} labels per sheet`
+
+/**
+ * "Fill N sheets": every quantity scaled so the labels fill exactly N sheets, the ratios kept (a SKU with 10 × the
+ * labels of another keeps 10 ×), at least 1 each; what rounding leaves over goes on the last line. Only lines that print
+ * (an FNSKU, not reading) are counted and changed.
+ */
+export function fillSheets(lines: readonly LabelLine[], look: TemplateLook | null, sheets: number): LabelLine[] {
+  const n = Math.max(1, Math.floor(sheets))
+  const ready = lines.filter((l) => l.fnsku && !l.loading)
+  if (ready.length === 0) return [...lines]
+  const target = Math.min(MAX_LABELS_PER_FILE, perSheet(look) * n)
+  const current = ready.reduce((sum, l) => sum + Math.max(1, l.quantity), 0)
+  const factor = target / current
+  const scaled = new Map(ready.map((l) => [l.sku, Math.max(1, Math.round(Math.max(1, l.quantity) * factor))]))
+  const diff = target - [...scaled.values()].reduce((a, b) => a + b, 0)
+  const last = ready[ready.length - 1].sku
+  scaled.set(last, Math.max(1, scaled.get(last)! + diff))
+  return lines.map((l) => (scaled.has(l.sku) ? { ...l, quantity: clampQty(scaled.get(l.sku)!) } : l))
+}
 
 /* ── the outputs: A4 sheets, ZPL, PDF, Print ──────────────────────────────────────────────────── */
 
@@ -1010,15 +1099,10 @@ export function outputRequest(kind: OutputKind, items: ReadonlyArray<Record<stri
   return { path: '/api/fulfillment/fnsku/pdf', body: { items, template, mode: kind === 'a4' ? 'a4' : 'label' } }
 }
 
-/** Labels on one A4 sheet, as the PDF service lays them out (margin 5 mm, gap 2 mm, columns overridable). */
+/** Labels on one A4 sheet: the ONE sheet formula the PDF service lays them out with (`@nexus/shared/barcode`). */
 export function perSheet(look: TemplateLook | null): number {
   const { widthMm, heightMm } = sizeOf(look)
-  const margin = num(look?.sheetMarginMm, 5)
-  const gap = num(look?.sheetGapMm, 2)
-  const auto = Math.max(1, Math.floor((210 - 2 * margin + gap) / (widthMm + gap)))
-  const cols = look?.sheetCols && look.sheetCols > 0 ? look.sheetCols : auto
-  const rows = Math.max(1, Math.floor((297 - 2 * margin + gap) / (heightMm + gap)))
-  return cols * rows
+  return sheetLayout(widthMm, heightMm, look ?? {}).total
 }
 
 /** The file's name: the plan or shipment it came from, the day, the kind. */

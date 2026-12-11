@@ -36,7 +36,7 @@ import { FBA_ROUTES, readOnePlanAnswer } from '@/app/products/[id]/edit/_studio/
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import {
-  KEY_HINTS, LIST_KEY, barsReadout, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, addVariant, answerFor, claim, defaultTemplate,
+  KEY_HINTS, LIST_KEY, SECTION_COPY, barsReadout, fillSheets, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, addVariant, answerFor, claim, defaultTemplate,
   failLookup, filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, markLoading, marketOf, mergeLookup, needsLookup, newHits,
   outputDone, outputFailed, outputFileName, outputHold, outputKey, outputPlan, outputRequest, printableLabels, saveStep, parseLabelsParams, planSource, previewWords, qtyOf, readCatalogue,
   readStoredList, readTemplates, refusal, removeLine, saveName, setQty, shipmentSource, skusTag, stepSelection, stillOwn,
@@ -450,7 +450,7 @@ export default function FnskuLabelsClient() {
             )}
             <div className={s.foot}><GridKeyHint placement="pager" hints={KEY_HINTS} /></div>
           </Card>
-          <Card header={preview?.heading ?? 'Preview'} headerAction={preview ? <span className={s.muted}>{preview.meta}</span> : undefined}>
+          <Card className={s.previewCard} header={preview?.heading ?? 'Preview'} headerAction={preview ? <span className={s.muted}>{preview.meta}</span> : undefined}>
             {preview ? <LabelFace words={preview} /> : (
               <EmptyState title={PAGE_COPY.pick.title} description={PAGE_COPY.pick.description} />
             )}
@@ -465,6 +465,8 @@ export default function FnskuLabelsClient() {
             onPick={pickTemplate}
             onLook={setLook}
             readout={preview ? barsReadout(preview.geometry) : null}
+            onFill={(n) => change(fillSheets(linesRef.current, lookRef.current, n))}
+            fillHeld={printing > 0 ? undefined : SECTION_COPY.fillHeld}
             onMarket={changeMarket}
             onName={setTplName}
             onSave={() => void saveTemplate()}
@@ -510,7 +512,7 @@ export function SourceBanner({ source, onRetry, onDetach, detachHeld }: { source
  * Board O26's third column: a saved template, the marketplace, every option of the old designer in collapsible sections
  * (plan D3: Size & layout · Text & fonts · Barcode · Logo), the name and Save as template.
  */
-export function TemplateCard({ templates, active, look, market, name, held, readout, onPick, onLook, onMarket, onName, onSave }: {
+export function TemplateCard({ templates, active, look, market, name, held, readout, onPick, onLook, onMarket, onName, onSave, onFill, fillHeld }: {
   templates: readonly SavedTemplate[]
   active: SavedTemplate | null
   look: TemplateLook | null
@@ -525,6 +527,8 @@ export function TemplateCard({ templates, active, look, market, name, held, read
   onMarket: (code: string) => void
   onName: (name: string) => void
   onSave: () => void
+  onFill?: (sheets: number) => void
+  fillHeld?: string
 }) {
   const markets = MARKETS.some((m) => m.code === market) ? MARKETS : [{ code: market, label: `Amazon ${market}` }, ...MARKETS]
   return (
@@ -541,7 +545,7 @@ export function TemplateCard({ templates, active, look, market, name, held, read
             {markets.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
           </Select>
         </Field>
-        <TemplateSections look={look} onLook={onLook} readout={readout} onSize={(v) => sizeChange(onLook, v)} />
+        <TemplateSections look={look} onLook={onLook} readout={readout} onSize={(v) => sizeChange(onLook, v)} onFill={onFill} fillHeld={fillHeld} />
         <Field label={PAGE_COPY.name} hint={PAGE_COPY.nameHint}>
           <Input size="sm" value={name} placeholder={saveName('', active, look)} onChange={(e) => onName(e.target.value)} />
         </Field>

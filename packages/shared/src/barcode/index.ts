@@ -2,3 +2,4 @@
 export * from './code128.js'
 export * from './fit.js'
 export * from './stacked.js'
+export * from './sheet.js'
