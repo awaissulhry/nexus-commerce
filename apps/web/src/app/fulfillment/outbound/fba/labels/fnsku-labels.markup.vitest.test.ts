@@ -167,7 +167,7 @@ describe('the Template card', () => {
     templates: [{ id: 't1', name: 'Moto apparel 50 × 25', isDefault: true, config: withSize(null, '50x25') }, { id: 't2', name: 'Helmets 70 × 30', isDefault: false, config: withSize(null, '70x30') }],
     active: { id: 't1', name: 'Moto apparel 50 × 25', isDefault: true, config: withSize(null, '50x25') },
     look: withSwitch(withSize(null, '50x25'), 'showSizeBox', false), market: 'DE', name: '', held: undefined,
-    onPick: noop, onSize: noop, onMarket: noop, onSwitch: noop, onName: noop, onSave: noop,
+    readout: null, onPick: noop, onLook: noop, onMarket: noop, onName: noop, onSave: noop,
     ...over,
   }))
 
@@ -175,19 +175,50 @@ describe('the Template card', () => {
     const out = card()
     for (const label of ['Saved template', 'Label size', 'Marketplace', 'Template name']) expect(out).toMatch(new RegExp(`<label[^>]*for="[^"]+"[^>]*>${label}`))
     expect(out).toContain('Which listing title goes on the label')
-    expect(out).toMatch(/<option value="t1" selected="">Moto apparel 50 × 25 \(default\)<\/option>/)
+    expect(out).toMatch(/<option value="t1" selected="">★ Moto apparel 50 × 25<\/option>/)
     expect(out).toContain('<option value="">Nexus default (not saved)</option>')
     expect(out).toMatch(/<option value="50x25" selected="">50 × 25 mm<\/option>/)
     expect(out).toMatch(/<option value="DE" selected="">Amazon DE<\/option>/)
   })
 
-  it('the three switches, named by their words, showing the look', () => {
-    const out = card()
-    const state = (label: string) => {
+  it('the switches, named by their words, showing the look; a title or condition switched off says Amazon asks for it', () => {
+    const state = (out: string, label: string) => {
       const id = out.match(new RegExp(`<span id="([^"]+)">${label.replace(/[()]/g, '\\$&')}</span>`))?.[1]
       return out.match(new RegExp(`role="switch" aria-checked="(true|false)"[^>]*aria-labelledby="${id}"`))?.[1]
     }
-    expect([state('Listing title'), state('Size box'), state('Condition (New)')]).toEqual(['true', 'false', 'true'])
+    const out = card()
+    expect([state(out, 'Listing title'), state(out, 'Size box'), state(out, 'Condition')]).toEqual(['true', 'false', 'true'])
+    expect(out).not.toContain('Amazon asks for it on the label.')
+    const off = card({ look: withSwitch(withSize(null, '50x25'), 'showListingTitle', false) })
+    expect(state(off, 'Listing title')).toBe('false')
+    expect(off).toContain('Amazon asks for it on the label.')
+  })
+
+  it('every old option, in DS Disclosure sections (Size & layout open, the rest closed)', () => {
+    const out = card()
+    const sections = [...out.matchAll(/<details class="nds-disclosure"( open="")?[^>]*><summary[^>]*>.*?<span>([^<]+)<\/span><\/summary>/g)].map((m) => `${m[2]}${m[1] ? ' (open)' : ''}`)
+    expect(sections).toEqual(['Size &amp; layout (open)', 'Text &amp; fonts', 'Barcode', 'Logo'])
+    for (const label of ['Layout', 'Padding', 'Corner radius', 'Printer', 'Font', 'Badge size', 'Value size', 'FNSKU text size', 'Long titles',
+      'Lines', 'Title size', 'Condition word', 'Condition size', 'Bar height', 'Bar width', 'Image URL', 'Logo height']) {
+      expect(out, label).toMatch(new RegExp(`<label[^>]*>${label}`))
+    }
+    // Stacked (a 50 × 25 template): no column split or divider; the printer at 203 dpi; Custom… in the size select.
+    expect(out).toMatch(/role="radio" aria-checked="true"[^>]*>.*?Stacked/s)
+    expect(out).not.toContain('>Right column<')
+    expect(out).toMatch(/<option value="203" selected="">203 dpi/)
+    expect(out).toContain('<option value="custom">Custom…</option>')
+    // Ten Amazon condition words and Custom…
+    expect(out).toContain('<option value="Collectible - Acceptable">')
+    // Two columns: the split and divider show.
+    expect(card({ look: withSize(null, '101.6x76.2') })).toContain('Right column')
+    // A custom size shows the W / H steppers.
+    expect(card({ look: { labelSize: { widthMm: 57, heightMm: 32 } } })).toMatch(/<option value="custom" selected="">Custom…/)
+  })
+
+  it('the barcode readout and its warning in the Barcode section', () => {
+    const out = card({ readout: { text: 'Bars 0.13 mm (1 dot @203) · 21 mm wide', caption: '', warn: 'Bars of 0.13 mm are too thin to scan reliably.' } })
+    expect(out).toContain('Bars 0.13 mm (1 dot @203) · 21 mm wide')
+    expect(out).toContain('These bars may not scan')
   })
 
   it('Save as template: live, held with its reason while a save runs; the name field shows the name it would use', () => {

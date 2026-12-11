@@ -349,6 +349,29 @@
 
 .save { align-self: stretch; }
 
+/* The option sections (plan D3): DS Disclosures stacked 8 px apart; two steppers side by side; a warning under a switch. */
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.sections .settings { padding-top: var(--nds-space-10); }
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
+
+.switchBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+}
+
+.hintLine { font-size: var(--nds-font-size-xs); }
+
 /* mm-scaled label text: the size comes from --fs, set per element (DS guard: no inline fontSize). Last, so it wins. */
 .mmFs {
   font-size: var(--fs);

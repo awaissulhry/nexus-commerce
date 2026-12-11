@@ -563,3 +563,30 @@ describe('the barcode (plan §3: one encoder, the dot grid, the readout)', () =>
     expect(outputDone('zpl', 2, { dpi: 300 }, [], false).description).toContain('at 300 dpi')
   })
 })
+
+describe('the Template card sections (plan §2)', () => {
+  it('custom size: 20–300 mm to 0.5 mm, the other side kept; a preset size is not custom', async () => {
+    const { withCustomSize, isCustomSize } = await import('./fnskuLabelsModel')
+    const a = withCustomSize(withSize({}, '50x25'), 'widthMm', 57.3)
+    expect(a.labelSize).toMatchObject({ widthMm: 57.5, heightMm: 25, preset: 'custom' })
+    expect(withCustomSize(a, 'heightMm', 5).labelSize).toMatchObject({ heightMm: 20 })
+    expect(withCustomSize(a, 'heightMm', 900).labelSize).toMatchObject({ heightMm: 300 })
+    expect(isCustomSize(a)).toBe(true)
+    expect(isCustomSize(withSize({}, '62x29'))).toBe(false)
+  })
+
+  it('scales as percents (50–200), the three fonts, Amazon\'s ten conditions plus a word of your own', async () => {
+    const { pctOf, scaleOf, fontOf, conditionChoice, FBA_CONDITIONS, CUSTOM_CONDITION, lookValue } = await import('./fnskuLabelsModel')
+    expect([pctOf(undefined), pctOf(1.25), scaleOf(150), scaleOf(20), scaleOf(400)]).toEqual([100, 125, 1.5, 0.5, 2])
+    expect([fontOf(null), fontOf({ fontFamily: 'Courier' }), fontOf({ fontFamily: 'Times-Roman' }), fontOf({ fontFamily: 'Georgia' })]).toEqual(['Helvetica', 'Courier', 'Times-Roman', 'Helvetica'])
+    expect(FBA_CONDITIONS).toHaveLength(10)
+    expect([conditionChoice(null), conditionChoice({ condition: 'Refurbished' }), conditionChoice({ condition: 'B-stock' })]).toEqual(['New', 'Refurbished', CUSTOM_CONDITION])
+    expect([lookValue(null, 'columnSplitPct'), lookValue({ columnSplitPct: 45 }, 'columnSplitPct')]).toEqual([38, 45])
+  })
+
+  it('every option reaches the PDF and the ZPL: the template sent carries it', async () => {
+    const { outputRequest, withLook } = await import('./fnskuLabelsModel')
+    const look = withLook(withSize({}, '70x30'), { fontFamily: 'Courier', badgeFontScale: 1.5, condition: 'Used - Good', logoUrl: 'https://x/logo.png', logoHeightPct: 30, paddingMm: 1.5, dpi: 300 })
+    expect(outputRequest('pdf', [], look).body.template).toMatchObject({ layout: 'stacked', fontFamily: 'Courier', badgeFontScale: 1.5, condition: 'Used - Good', logoUrl: 'https://x/logo.png', logoHeightPct: 30, paddingMm: 1.5, dpi: 300 })
+  })
+})

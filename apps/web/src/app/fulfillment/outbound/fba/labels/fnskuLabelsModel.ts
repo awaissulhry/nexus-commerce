@@ -316,7 +316,7 @@ export function shipmentSource(body: unknown, id: string, lines: readonly LabelL
 
 /** A saved template's config (the templates read, the old designer's `TemplateConfig`), all optional. */
 export interface TemplateLook {
-  labelSize?: { widthMm?: number; heightMm?: number }
+  labelSize?: { widthMm?: number; heightMm?: number; preset?: string }
   columnSplitPct?: number
   paddingMm?: number
   showColumnDivider?: boolean

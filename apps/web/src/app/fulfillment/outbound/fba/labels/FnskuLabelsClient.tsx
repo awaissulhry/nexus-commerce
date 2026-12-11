@@ -25,7 +25,7 @@ import { useSearchParams } from 'next/navigation'
 import { Code128, snapModulePx } from '@/design-system/components/LabelPreview'
 import { Banner, Card, EmptyState, Field, Thumbnail } from '@/design-system/components'
 import { GridDensityProvider, GridKeyHint } from '@/design-system/grid'
-import { Button, Input, NumberStepper, Select, Tag, Toggle } from '@/design-system/primitives'
+import { Button, Input, NumberStepper, Select, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
@@ -36,14 +36,15 @@ import { FBA_ROUTES, readOnePlanAnswer } from '@/app/products/[id]/edit/_studio/
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import {
-  KEY_HINTS, LIST_KEY, barsReadout, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, SWITCHES, addVariant, answerFor, claim, defaultTemplate,
+  KEY_HINTS, LIST_KEY, barsReadout, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, addVariant, answerFor, claim, defaultTemplate,
   failLookup, filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, markLoading, marketOf, mergeLookup, needsLookup, newHits,
   outputDone, outputFailed, outputFileName, outputHold, outputKey, outputPlan, outputRequest, printableLabels, saveStep, parseLabelsParams, planSource, previewWords, qtyOf, readCatalogue,
-  readStoredList, readTemplates, refusal, removeLine, saveName, setQty, shipmentSource, sizeOptions, skusTag, sizeValue, stepSelection, stillOwn,
-  storedList, switchOn, templateConfig, templateFailed, templateSaved, totalLabels, withSize, withSwitch,
-  type CatalogueAnswer, type LabelLine, type LookSwitch, type LookupHit, type Notice, type OutputKind, type PreviewWords, type SavedTemplate,
+  readStoredList, readTemplates, refusal, removeLine, saveName, setQty, shipmentSource, skusTag, stepSelection, stillOwn,
+  storedList, templateConfig, templateFailed, templateSaved, totalLabels,
+  type BarsReadout, type CatalogueAnswer, type LabelLine, type LookupHit, type Notice, type OutputKind, type PreviewWords, type SavedTemplate,
   type SourceWords, type TemplateLook, type TemplatesRead, type VariantHit,
 } from './fnskuLabelsModel'
+import { TemplateSections, sizeChange, type LookUpdate } from './TemplateSections'
 import s from './fnskuLabels.module.css'
 
 const SEARCH_DEBOUNCE_MS = 200
@@ -462,9 +463,9 @@ export default function FnskuLabelsClient() {
             name={tplName}
             held={saveHeld}
             onPick={pickTemplate}
-            onSize={(v) => setLook((prev) => withSize(prev, v))}
+            onLook={setLook}
+            readout={preview ? barsReadout(preview.geometry) : null}
             onMarket={changeMarket}
-            onSwitch={(key, on) => setLook((prev) => withSwitch(prev, key, on))}
             onName={setTplName}
             onSave={() => void saveTemplate()}
           />
@@ -505,8 +506,11 @@ export function SourceBanner({ source, onRetry, onDetach, detachHeld }: { source
   )
 }
 
-/** Board O26's third column: a saved template, the label size, the marketplace, the three switches, Save as template. */
-export function TemplateCard({ templates, active, look, market, name, held, onPick, onSize, onMarket, onSwitch, onName, onSave }: {
+/**
+ * Board O26's third column: a saved template, the marketplace, every option of the old designer in collapsible sections
+ * (plan D3: Size & layout · Text & fonts · Barcode · Logo), the name and Save as template.
+ */
+export function TemplateCard({ templates, active, look, market, name, held, readout, onPick, onLook, onMarket, onName, onSave }: {
   templates: readonly SavedTemplate[]
   active: SavedTemplate | null
   look: TemplateLook | null
@@ -514,10 +518,11 @@ export function TemplateCard({ templates, active, look, market, name, held, onPi
   name: string
   /** Why Save waits (a save or a file on its way, the templates being read), else undefined. */
   held: string | undefined
+  /** The barcode readout of the label in the preview, else null. */
+  readout: BarsReadout | null
   onPick: (id: string | null) => void
-  onSize: (value: string) => void
+  onLook: LookUpdate
   onMarket: (code: string) => void
-  onSwitch: (key: LookSwitch, on: boolean) => void
   onName: (name: string) => void
   onSave: () => void
 }) {
@@ -528,12 +533,7 @@ export function TemplateCard({ templates, active, look, market, name, held, onPi
         <Field label={PAGE_COPY.savedTemplate}>
           <Select size="sm" value={active?.id ?? ''} onChange={(e) => onPick(e.target.value || null)}>
             <option value="">{PAGE_COPY.noTemplate}</option>
-            {templates.map((t) => <option key={t.id} value={t.id}>{t.isDefault ? `${t.name} (default)` : t.name}</option>)}
-          </Select>
-        </Field>
-        <Field label={PAGE_COPY.size}>
-          <Select size="sm" value={sizeValue(look)} onChange={(e) => onSize(e.target.value)}>
-            {sizeOptions(look).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {templates.map((t) => <option key={t.id} value={t.id}>{t.isDefault ? `★ ${t.name}` : t.name}</option>)}
           </Select>
         </Field>
         <Field label={PAGE_COPY.market} hint={PAGE_COPY.marketHint}>
@@ -541,12 +541,7 @@ export function TemplateCard({ templates, active, look, market, name, held, onPi
             {markets.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
           </Select>
         </Field>
-        {SWITCHES.map((sw) => (
-          <div key={sw.key} className={s.switchRow}>
-            <span id={`fnsku-switch-${sw.key}`}>{sw.label}</span>
-            <Toggle size="sm" checked={switchOn(look, sw.key)} aria-labelledby={`fnsku-switch-${sw.key}`} onChange={(on) => onSwitch(sw.key, on)} />
-          </div>
-        ))}
+        <TemplateSections look={look} onLook={onLook} readout={readout} onSize={(v) => sizeChange(onLook, v)} />
         <Field label={PAGE_COPY.name} hint={PAGE_COPY.nameHint}>
           <Input size="sm" value={name} placeholder={saveName('', active, look)} onChange={(e) => onName(e.target.value)} />
         </Field>
