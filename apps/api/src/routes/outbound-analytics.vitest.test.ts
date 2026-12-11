@@ -164,6 +164,11 @@ type Sla = { onTime: number; late: number; lateRate: number | null }
 type ChannelSla = { channel: string; lateCount: number; onTimeCount: number; lateRate: number | null }
 type MarketSla = { channel: string; marketplace: string | null; lateCount: number; onTimeCount: number; lateRate: number | null }
 type Insight = { kind: 'cost' | 'reliability'; message: string; carrierCode?: string }
+type Totals = { shipped: number; totalCostCents: number; avgCostCents: number | null }
+type CostBlock = {
+  bySource: Array<{ source: string; count: number; totalCostCents: number; estimated: boolean }>
+  estimatedCostCents: number; estimated: boolean; coverage: { withCost: number; total: number }
+}
 
 /**
  * A shipment with no stored cost is unknown, not €0: the per-carrier average is over the shipments that carry a cost,
@@ -172,8 +177,11 @@ type Insight = { kind: 'cost' | 'reliability'; message: string; carrierCode?: st
  */
 function carrierSet(
   title: string,
-  rows: Array<{ carrier: string; cost: number | null; late?: boolean; noShipBy?: boolean; onTheDot?: boolean }>,
-  check: (body: { byCarrier: Carrier[]; insights: Insight[]; sla: Sla; byChannelSLA: ChannelSla[]; byMarketplaceSLA: MarketSla[] }) => void,
+  rows: Array<{ carrier: string; cost: number | null; source?: string; late?: boolean; noShipBy?: boolean; onTheDot?: boolean }>,
+  check: (body: {
+    byCarrier: Carrier[]; insights: Insight[]; sla: Sla; byChannelSLA: ChannelSla[]; byMarketplaceSLA: MarketSla[]
+    totals: Totals; cost: CostBlock
+  }) => void,
 ) {
   describe(title, () => {
     let app: FastifyInstance
@@ -196,7 +204,7 @@ function carrierSet(
           await database.client.shipment.create({
             data: {
               orderId: `test-order-set-${n}`, status: 'SHIPPED', shippedAt: shipped, currencyCode: 'EUR', carrierCode: row.carrier,
-              ...(row.cost != null ? { costCents: row.cost, costSource: 'BUY_SHIPPING_QUOTE' } : {}),
+              ...(row.cost != null ? { costCents: row.cost, costSource: row.source ?? 'BUY_SHIPPING_QUOTE' } : {}),
             } as never,
           })
         }
@@ -315,5 +323,34 @@ carrierSet(
     expect(body.sla).toEqual({ late: 1, onTime: 12, lateRate: 1 / 13 })
     expect(body.byChannelSLA).toEqual([expect.objectContaining({ channel: 'EBAY', lateCount: 1, onTimeCount: 12 })])
     expect(body.byMarketplaceSLA).toEqual([expect.objectContaining({ channel: 'EBAY', marketplace: 'IT', lateCount: 1, onTimeCount: 12 })])
+  },
+)
+
+carrierSet(
+  'ov2 R12 — a stored cost of 0 (a manual label) is no cost: out of the totals, the average, the sources and the coverage',
+  [
+    // The local seed's shape: a manual label stores 0 under a cost source (here the Sendcloud estimate).
+    ...Array.from({ length: 2 }, () => ({ carrier: 'MANUAL', cost: 0, source: 'SENDCLOUD_ESTIMATE' })),
+    ...Array.from({ length: 6 }, () => ({ carrier: 'SENDCLOUD', cost: 450, source: 'SENDCLOUD_ESTIMATE' })),
+    ...Array.from({ length: 3 }, () => ({ carrier: 'AMAZON_BUY_SHIPPING', cost: 700, source: 'BUY_SHIPPING_QUOTE' })),
+  ],
+  (body) => {
+    const carriers = Object.fromEntries(body.byCarrier.map((c) => [c.carrierCode, c]))
+    // "— / No cost stored" on the screen: no known cost, no average, never €0.00, never estimated.
+    expect(carriers.MANUAL).toMatchObject({ count: 2, costCount: 0, totalCostCents: 0, avgCostCents: null, estimated: false })
+    expect(carriers.SENDCLOUD).toMatchObject({ count: 6, costCount: 6, avgCostCents: 450, estimated: true })
+    // The average leaves the manual labels out: (6 × 450 + 3 × 700) ÷ 9 = 533, not ÷ 11 = 436.
+    expect(body.totals).toEqual({ shipped: 11, totalCostCents: 4800, avgCostCents: 533 })
+    expect(body.cost.coverage).toEqual({ withCost: 9, total: 11 })
+    // "Label cost by source" counts the Sendcloud price for the 6 Sendcloud shipments, as "Carriers" does (not 8).
+    expect(body.cost.bySource).toEqual([
+      { source: 'SENDCLOUD_ESTIMATE', count: 6, totalCostCents: 2700, estimated: true },
+      { source: 'BUY_SHIPPING_QUOTE', count: 3, totalCostCents: 2100, estimated: false },
+    ])
+    // The two cards and the coverage count the same shipments.
+    const sourced = body.cost.bySource.reduce((sum, r) => sum + r.count, 0)
+    const costed = body.byCarrier.reduce((sum, c) => sum + c.costCount, 0)
+    expect({ sourced, costed }).toEqual({ sourced: body.cost.coverage.withCost, costed: body.cost.coverage.withCost })
+    expect(body.cost.estimatedCostCents).toBe(2700)
   },
 )

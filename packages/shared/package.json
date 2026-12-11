@@ -325,6 +325,10 @@
     "./review-request-text": {
       "types": "./dist/review-request-text.d.ts",
       "default": "./dist/review-request-text.js"
+    },
+    "./barcode": {
+      "types": "./dist/src/barcode/index.d.ts",
+      "default": "./dist/src/barcode/index.js"
     }
   },
   "scripts": {

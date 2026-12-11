@@ -25,7 +25,8 @@ import { Banner, EmptyState, MetricStrip, Tabs, useNarrow, type Metric } from '@
 import { useCardList } from '@/design-system/grid/card-list'
 import type { DetailNav } from '@/design-system/patterns'
 import {
-  GridCard, GridKeyHint, GridLoadingOverlay, GridPager, GridSearchSlot, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel,
+  GridCard, GridDensityProvider, GridFooterStrip, GridKeyHint, GridLoadingOverlay, GridPager, GridSearchSlot, GridSelectionActions,
+  IdentityCell, NexusGrid, SelectionLabel,
   gridSelection, useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams,
   type NexusGridProps,
 } from '@/design-system/grid'
@@ -114,9 +115,12 @@ const OrderCell = memo(function OrderCell({ data, verbs }: Cell) {
   return <IdentityCell noImage title={<>{number}{tags}</>} sub={data.orderSub ? <span>{data.orderSub}</span> : undefined} />
 })
 
-/** The parcel's lines: the shared OrderLine, list form (board O23: "SKU · variant · × qty · +n more"). */
+/**
+ * The parcel's lines: the shared OrderLine, list form (board O23: "SKU · variant · × qty · +n more"), with the board's
+ * 32 px thumbnail (R1): the photo reads the compact size while the grid keeps its 49 px two-line rows.
+ */
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
-  return data ? <OrderLine lines={data.lines} /> : null
+  return data ? <GridDensityProvider value="compact"><OrderLine lines={data.lines} /></GridDensityProvider> : null
 })
 
 const CarrierCell = memo(function CarrierCell({ data }: Cell) {
@@ -163,13 +167,16 @@ function ActionCell({ data, verbs }: Cell) {
 function trackingColumns(tab: TrackingTab, verbs: RefObject<RowVerbs>): ColDef<TrackingRowView>[] {
   const params = { verbs }
   return [
-    { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 260, flex: 1, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 245, flex: 1.4, sortable: false, suppressHeaderMenuButton: true },
-    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 215, flex: 0.6, sortable: false, suppressHeaderMenuButton: true },
-    { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 150, width: 150, sortable: false, suppressHeaderMenuButton: true },
-    { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: 190, flex: 1, sortable: false, suppressHeaderMenuButton: true },
+    // Board O23 widths (248 · 275 · 220 · 90 · 308 · action): order, items and carrier keep a set width so the order
+    // number with its tag, the SKU and "Sendcloud · GLS Euro Business" are whole; the tab's own column (Last error,
+    // Shipped …) takes what is left, and the Action column always fits at 1440 (Missing: Send + Open the order).
+    { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 245, width: 245, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 285, width: 285, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 225, width: 225, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 100, width: tab === 'missing' ? 145 : 100, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: 140, flex: 1, sortable: false, suppressHeaderMenuButton: true },
     {
-      colId: 'action', headerName: 'Action', cellRenderer: ActionCell, cellRendererParams: params, minWidth: 190, width: tab === 'missing' ? 235 : 190,
+      colId: 'action', headerName: 'Action', cellRenderer: ActionCell, cellRendererParams: params, minWidth: 180, width: tab === 'missing' ? 228 : 180,
       sortable: false, resizable: false, suppressHeaderMenuButton: true,
     },
   ]
@@ -287,7 +294,23 @@ export default function TrackingClient() {
   const narrow = useNarrow()
   /** Below 720 px the rows are cards (board O23TrackingFailedPhone). */
   const phone = useCardList()
+  const phoneRef = useRef(phone)
+  phoneRef.current = phone
   const onGridReady = useCallback((e: GridReadyEvent<TrackingRowView>) => { apiRef.current = e.api }, [])
+  // A tab key (1–4) draws the new tab's grid in place of the old one, so the focused cell goes with it. The focus waits
+  // on the page (the host) while the tab reads, then lands on the new grid's first row: the next key works.
+  // The tab the focus waits for: an older tab's grid that draws its rows late (a key pressed again before it answered)
+  // must not take the focus and then go, leaving it on the body.
+  const focusAfterTab = useRef<TrackingTab | null>(null)
+  const gridTab = state.tab
+  const onFirstDataRendered = useCallback((e: { api: GridApi<TrackingRowView> }) => {
+    if (focusAfterTab.current !== gridTab) return
+    focusAfterTab.current = null
+    // Only while the page still holds it: a click or a search typed meanwhile keeps its focus.
+    const holder = document.activeElement
+    if (holder !== hostRef.current && holder !== document.body) return
+    if (e.api.getDisplayedRowCount() > 0) e.api.setFocusedCell(0, 'order')
+  }, [gridTab])
 
   const tickable = canTick(state.tab)
   const selection = useMemo(() => (tickable
@@ -447,6 +470,13 @@ export default function TrackingClient() {
     api.setFocusedCell(index, cell?.column ?? 'order')
   }, [liveApi])
   const setTab = useCallback((id: string) => setState((q) => switchTab(q, id as TrackingTab)), [setState])
+  const tabByKey = useCallback((id: TrackingTab) => {
+    if (id === stateRef.current.tab) return
+    // Cards (a phone) draw no grid: the page keeps the focus, nothing waits for a first row.
+    focusAfterTab.current = phoneRef.current ? null : id
+    hostRef.current?.focus({ preventScroll: true })
+    setTab(id)
+  }, [setTab])
   const shortcuts: GridShortcut[] = [
     { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
@@ -465,7 +495,7 @@ export default function TrackingClient() {
       },
     },
     { key: 'r', label: 'Retry', disabled: state.tab !== 'failed' || !!held, run: () => askRetry(ticked.length ? ticked : [focusedRow()].filter((x): x is TrackingRowView => !!x)) },
-    ...TRACKING_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
+    ...TRACKING_TABS.map((t) => ({ key: t.key, label: t.label, run: () => tabByKey(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', disabled: !tickable, run: clearTicks },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !ask && !state.upload })
@@ -496,7 +526,7 @@ export default function TrackingClient() {
   }, [setState])
 
   // ── Notices above the card ──
-  const switchOff = useMemo(() => switchOffNotices(mode), [mode])
+  const switchOff = useMemo(() => switchOffNotices(mode, phone), [mode, phone])
   const rateLimited = useMemo(() => rateLimitNotices(uploads?.items ?? [], Date.now()), [uploads])
   const tags = useMemo(() => modeTags(mode), [mode])
 
@@ -523,6 +553,8 @@ export default function TrackingClient() {
     </GridSelectionActions>
   ) : null
   const empty = emptyWords(state.tab)
+  // A tab with no rows (or a read that failed) draws no grid: the focus stays on the page, where the keys still work.
+  useEffect(() => { if (answered ? rows.length === 0 : failed) focusAfterTab.current = null }, [answered, failed, rows.length])
   const searchWords = phone ? SEARCH_WORDS.phone : SEARCH_WORDS.desk
   const searchBox = (
     <Input
@@ -559,7 +591,8 @@ export default function TrackingClient() {
         </Button>
       )}
     >
-      <div ref={hostRef} className={s.page}>
+      {/* tabIndex -1: the page holds the focus (never a Tab stop) while a tab key reads the next tab. */}
+      <div ref={hostRef} className={s.page} tabIndex={-1}>
         <div className={s.above}>
           {notice && (
             <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}><span className={s.wrap}>{notice.description}</span></Banner>
@@ -578,7 +611,8 @@ export default function TrackingClient() {
               <span>{MODE_NOTE}</span>
             </div>
           )}
-          <MetricStrip metrics={metrics} />
+          {/* A read that failed knows no count: no tiles of "—" (board O23b "Read failed": the notice and the card only). */}
+          {!failed && <MetricStrip metrics={metrics} />}
           <Tabs ariaLabel="Tracking to channels" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
           {!phone && filterBar}
         </div>
@@ -590,7 +624,7 @@ export default function TrackingClient() {
                 rows={failed ? [] : answered ? rows : null}
                 label="Uploads"
                 count={answered ? countWords(state.tab, total, state.old, state.today) : undefined}
-                search={searchBox}
+                search={failed ? null : searchBox}
                 tools={filterBar}
                 state={failed ? failedCard : answered && rows.length === 0 ? emptyCard : null}
                 verbs={verbsRef.current}
@@ -613,10 +647,13 @@ export default function TrackingClient() {
                   count={count}
                   right={ticked.length > 0 ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button> : undefined}
                 >
-                  {bulk ?? <GridSearchSlot>{searchBox}</GridSearchSlot>}
+                  {bulk ?? (failed ? null : <GridSearchSlot>{searchBox}</GridSearchSlot>)}
                 </GridToolbar>
               )}
-              footer={(
+              // A list that was never read has no pages: the key hint alone (board O23b "Read failed").
+              footer={failed ? (
+                <GridFooterStrip>{narrow ? null : <GridKeyHint placement="pager" hints={keyHints(state.tab)} />}</GridFooterStrip>
+              ) : (
                 <GridPager
                   page={state.page}
                   pageCount={pageCount}
@@ -635,13 +672,14 @@ export default function TrackingClient() {
                 <NexusGrid<TrackingRowView>
                   key={state.tab}
                   domLayout="autoHeight"
-                  rows="media"
+                  rows="two-line"
                   rowData={rows}
                   getRowId={ROW_ID}
                   columnDefs={columnDefs}
                   rowSelection={selection}
                   suppressCellFocus={false}
                   onGridReady={onGridReady}
+                  onFirstDataRendered={onFirstDataRendered}
                   onSelectionChanged={onSelectionChanged}
                 />
               )}

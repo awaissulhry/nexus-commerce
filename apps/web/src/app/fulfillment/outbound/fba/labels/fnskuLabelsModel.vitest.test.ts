@@ -319,7 +319,7 @@ describe('the page\'s words', () => {
     expect(PAGE_COPY.pdf(7)).toBe('Download PDF · 7 labels')
     expect(PAGE_COPY.noPermission).toBe('You need the FNSKU labels permission to print FNSKU labels.')
     expect(KEY_HINTS.map((k) => `${k.keyLabel} ${k.label}`)).toEqual([
-      '/ Search', 'j Next SKU', 'k Previous SKU', 'Delete Remove the SKU', '⌘D Download PDF', '⌘⇧D A4 sheets', '⌘P Print',
+      '/ Search', 'j / ↓ Next SKU', 'k / ↑ Previous SKU', 'Delete Remove the SKU', '⌘D Download PDF', '⌘⇧D A4 sheets', '⌘P Print', '? These keys',
     ])
   })
 })
@@ -342,7 +342,10 @@ describe('the Template card', () => {
     expect(sizeOptions(null)).toHaveLength(SIZE_PRESETS.length)
     expect(sizeOptions({ labelSize: { widthMm: 57, heightMm: 32 } })[0]).toEqual({ value: '57x32', label: '57 × 32 mm (this template)' })
     const z = withSize({ showLogo: false }, '50x25')
-    expect(z).toEqual({ showLogo: false, labelSize: { widthMm: 50, heightMm: 25, preset: '50x25mm' } })
+    // A look that names no layout takes the size's: under 75 mm wide starts stacked (plan D1); a chosen layout stays.
+    expect(z).toEqual({ showLogo: false, layout: 'stacked', labelSize: { widthMm: 50, heightMm: 25, preset: '50x25mm' } })
+    expect(withSize({}, '101.6x76.2').layout).toBe('two-column')
+    expect(withSize({ layout: 'two-column' }, '50x25').layout).toBe('two-column')
     expect(sizeWords(z)).toBe('50 × 25 mm')
     expect(previewWords(GALE, z, 'DE').meta).toBe('50 × 25 mm · Amazon DE')
   })
@@ -375,7 +378,7 @@ describe('the Template card', () => {
   })
 
   it('the notices: saved or updated for everyone; a refusal says nothing changed; no answer says the outcome is not known', () => {
-    expect(templateSaved('Helmets', false)).toEqual({ tone: 'success', title: 'Template saved', description: '“Helmets” is saved for everyone in this business: size, marketplace and the three switches.' })
+    expect(templateSaved('Helmets', false)).toEqual({ tone: 'success', title: 'Template saved', description: '“Helmets” is saved for everyone in this business, with every setting of the label.' })
     expect(templateSaved('Helmets', true).title).toBe('Template updated')
     expect(templateFailed('Nexus answered 500.')).toEqual({ tone: 'danger', title: 'The template could not be saved', description: 'Nexus answered 500. Nothing was changed.' })
     const lost = templateFailed('No answer from Nexus.', true)
@@ -512,5 +515,239 @@ describe('nothing to print: the counts agree and the outputs are held with the r
   it('something prints: nothing held', () => {
     expect(outputHold([READY])).toBeUndefined()
     expect(outputHold([READY, line('B', { quantity: 4 })])).toBeUndefined()
+  })
+})
+
+describe('the barcode (plan §3: one encoder, the dot grid, the readout)', () => {
+  it('the 4 × 3 in look: two columns, the slot the PDF uses, a module of whole dots at 203 dpi, and the readout', async () => {
+    const { barsReadout } = await import('./fnskuLabelsModel')
+    const g = previewWords({ ...GALE, fnsku: 'X001ABCDEF' }, null, 'DE').geometry
+    expect(g.layout).toBe('two-column')
+    expect(g.dpi).toBe(203)
+    expect(g.barcode.width).toBeCloseTo(101.6 * 0.38 - 4, 6)
+    expect(g.bars?.dotsPerModule).toBe(1)
+    const r = barsReadout(g)!
+    expect(r.text).toBe('Bars 0.13 mm (1 dot @203) · 21 mm wide')
+    expect(r.caption).toBe('Bars shown to scale; the printer draws them at 1 dot each.')
+    // too thin: the fix in words, with the width that would give 2 dots
+    expect(r.warn).toBe('Bars of 0.13 mm are too thin to scan reliably (under 0.25 mm, 1 printer dot). Raise Width to 120 %, use Stacked or pick a bigger label.')
+  })
+
+  it('50 × 25 stacked: the barcode across the full width at 2 dots (0.25 mm), no warning; 300 dpi gives 3 dots', async () => {
+    const { barsReadout } = await import('./fnskuLabelsModel')
+    const look = withSize({}, '50x25')
+    const g = previewWords({ ...GALE, fnsku: 'X001ABCDEF' }, look, 'DE').geometry
+    expect(g.layout).toBe('stacked')
+    expect(g.stacked?.bars.h).toBeGreaterThanOrEqual(5)
+    expect(g.barcode).toMatchObject({ x: 2, width: 46 })
+    expect(barsReadout(g)).toMatchObject({ text: 'Bars 0.25 mm (2 dots @203) · 41 mm wide', warn: null })
+    const g300 = previewWords({ ...GALE, fnsku: 'X001ABCDEF' }, { ...look, dpi: 300 }, 'DE').geometry
+    expect(barsReadout(g300)?.text).toBe('Bars 0.25 mm (3 dots @300) · 42 mm wide')
+  })
+
+  it('a barcode that cannot fit holds the outputs with the reason (the routes would refuse it)', async () => {
+    const { outputHold } = await import('./fnskuLabelsModel')
+    const line = { ...GALE, fnsku: 'X001ABCDEF', quantity: 1 }
+    const twoColSmall = { labelSize: { widthMm: 50, heightMm: 25 }, layout: 'two-column' as const }
+    expect(outputHold([line], twoColSmall)).toMatch(/^The barcode does not fit this label at 203 dpi.*Use Stacked or pick a bigger label\.$/)
+    expect(outputHold([line], withSize({}, '50x25'))).toBeUndefined()
+    expect(outputHold([{ ...line, fnsku: 'X00€ABC123' }], null)).toMatch(/cannot carry/)
+  })
+
+  it('the ZPL goes at the template\'s dpi, and says so', async () => {
+    const { outputRequest, outputFileName, outputDone } = await import('./fnskuLabelsModel')
+    expect(outputRequest('zpl', [], { dpi: 300 }).body.dpi).toBe(300)
+    expect(outputRequest('zpl', [], null).body.dpi).toBe(203)
+    expect(outputRequest('pdf', [], { dpi: 300 }).body.template).toMatchObject({ dpi: 300 })
+    expect(outputFileName('zpl', null, '2026-12-11', 300)).toBe('fnsku-2026-12-11-300dpi.zpl')
+    expect(outputDone('zpl', 2, { dpi: 300 }, [], false).description).toContain('at 300 dpi')
+  })
+})
+
+describe('the Template card sections (plan §2)', () => {
+  it('custom size: 20–300 mm to 0.5 mm, the other side kept; a preset size is not custom', async () => {
+    const { withCustomSize, isCustomSize } = await import('./fnskuLabelsModel')
+    const a = withCustomSize(withSize({}, '50x25'), 'widthMm', 57.3)
+    expect(a.labelSize).toMatchObject({ widthMm: 57.5, heightMm: 25, preset: 'custom' })
+    expect(withCustomSize(a, 'heightMm', 5).labelSize).toMatchObject({ heightMm: 20 })
+    expect(withCustomSize(a, 'heightMm', 900).labelSize).toMatchObject({ heightMm: 300 })
+    expect(isCustomSize(a)).toBe(true)
+    expect(isCustomSize(withSize({}, '62x29'))).toBe(false)
+  })
+
+  it('scales as percents (50–200), the three fonts, Amazon\'s ten conditions plus a word of your own', async () => {
+    const { pctOf, scaleOf, fontOf, conditionChoice, FBA_CONDITIONS, CUSTOM_CONDITION, lookValue } = await import('./fnskuLabelsModel')
+    expect([pctOf(undefined), pctOf(1.25), scaleOf(150), scaleOf(20), scaleOf(400)]).toEqual([100, 125, 1.5, 0.5, 2])
+    expect([fontOf(null), fontOf({ fontFamily: 'Courier' }), fontOf({ fontFamily: 'Times-Roman' }), fontOf({ fontFamily: 'Georgia' })]).toEqual(['Helvetica', 'Courier', 'Times-Roman', 'Helvetica'])
+    expect(FBA_CONDITIONS).toHaveLength(10)
+    expect([conditionChoice(null), conditionChoice({ condition: 'Refurbished' }), conditionChoice({ condition: 'B-stock' })]).toEqual(['New', 'Refurbished', CUSTOM_CONDITION])
+    expect([lookValue(null, 'columnSplitPct'), lookValue({ columnSplitPct: 45 }, 'columnSplitPct')]).toEqual([38, 45])
+  })
+
+  it('every option reaches the PDF and the ZPL: the template sent carries it', async () => {
+    const { outputRequest, withLook } = await import('./fnskuLabelsModel')
+    const look = withLook(withSize({}, '70x30'), { fontFamily: 'Courier', badgeFontScale: 1.5, condition: 'Used - Good', logoUrl: 'https://x/logo.png', logoHeightPct: 30, paddingMm: 1.5, dpi: 300 })
+    expect(outputRequest('pdf', [], look).body.template).toMatchObject({ layout: 'stacked', fontFamily: 'Courier', badgeFontScale: 1.5, condition: 'Used - Good', logoUrl: 'https://x/logo.png', logoHeightPct: 30, paddingMm: 1.5, dpi: 300 })
+  })
+})
+
+describe('rows and A4 sheets (plan §2)', () => {
+  it('rows: ids filled, add, remove, update, reorder; the template sent carries them in order', async () => {
+    const m = await import('./fnskuLabelsModel')
+    const base = m.rowsOf(null)
+    expect(base.map((r) => r.id)).toEqual(['1', '2', '3'])
+    const added = m.addRow(null)
+    expect(m.rowsOf(added).map((r) => r.id)).toEqual(['1', '2', '3', '4'])
+    const edited = m.updateRow(added, '4', { badgeText: 'LOT', customValue: 'A12', boldValue: false })
+    expect(m.rowsOf(edited)[3]).toMatchObject({ id: '4', badgeText: 'LOT', valueSource: 'custom', customValue: 'A12', boldValue: false })
+    const moved = m.reorderRows(edited, ['4', '1', '2', '3'])
+    expect(m.outputRequest('pdf', [], moved).body.template).toMatchObject({ rows: [{ badgeText: 'LOT' }, { badgeText: 'MODEL' }, { badgeText: 'COLOR' }, { badgeText: 'GEN.' }] })
+    expect(m.rowsOf(m.removeRow(moved, '1')).map((r) => r.id)).toEqual(['4', '2', '3'])
+    // rows without ids, or with twins, get their own
+    expect(m.rowsOf({ rows: [{ badgeText: 'A' }, { id: 'x', badgeText: 'B' }, { id: 'x', badgeText: 'C' }] }).map((r) => r.id)).toEqual(['row-1', 'x', 'row-3'])
+  })
+
+  it('A4: labels per sheet from the ONE formula, column choices capped at the safe count', async () => {
+    const m = await import('./fnskuLabelsModel')
+    expect(m.perSheet(withSize({}, '50x25'))).toBe(30)
+    expect(m.perSheet({ ...withSize({}, '50x25'), sheetCols: 2 })).toBe(20)
+    const choices = m.sheetColChoices(withSize({}, '50x25'))
+    expect(choices[0]).toEqual({ value: '', label: 'Auto' })
+    expect(choices.length - 1).toBeGreaterThanOrEqual(4)
+    expect(m.sheetColChoices(null).length).toBeLessThan(choices.length)
+  })
+
+  it('Fill N sheets: quantities scaled to fill exactly N sheets, ratios kept, only lines that print', async () => {
+    const m = await import('./fnskuLabelsModel')
+    const lines = [
+      { ...GALE, sku: 'A', fnsku: 'X00AAAAAAA', quantity: 1 },
+      { ...GALE, sku: 'B', fnsku: 'X00BBBBBBB', quantity: 3 },
+      { ...GALE, sku: 'C', fnsku: '', quantity: 5 },
+    ]
+    const look = withSize({}, '50x25')
+    const filled = m.fillSheets(lines, look, 2)
+    expect(filled.filter((l) => l.fnsku).reduce((n, l) => n + l.quantity, 0)).toBe(60)
+    expect(filled.map((l) => l.quantity)).toEqual([15, 45, 5])
+  })
+})
+
+describe('manage templates (plan PR 6)', () => {
+  const T = (id: string, name: string, isDefault = false) => ({ id, name, isDefault, config: {} })
+  it('a copy name no template has: (copy), (copy 2), …', async () => {
+    const { copyName } = await import('./fnskuLabelsModel')
+    expect(copyName([], 'Moto 50')).toBe('Moto 50 (copy)')
+    expect(copyName([T('a', 'Moto 50 (copy)')], 'Moto 50')).toBe('Moto 50 (copy 2)')
+    expect(copyName([T('a', 'Moto 50 (copy)'), T('b', 'moto 50 (copy 2)')], 'Moto 50 (copy)')).toBe('Moto 50 (copy 3)')
+  })
+  it('each button says why it waits', async () => {
+    const { manageHeld } = await import('./fnskuLabelsModel')
+    const a = T('a', 'Moto 50', true), b = T('b', 'Helmets')
+    expect(manageHeld('copy', null, '', [a], undefined)).toBe('Pick a saved template first.')
+    expect(manageHeld('default', a, '', [a], undefined)).toBe('This template is the default already.')
+    expect(manageHeld('default', b, '', [a, b], undefined)).toBeUndefined()
+    expect(manageHeld('rename', b, '', [a, b], undefined)).toBe('Type the new name in Template name first.')
+    expect(manageHeld('rename', b, 'moto 50', [a, b], undefined)).toBe('A template is called “Moto 50” already.')
+    expect(manageHeld('rename', b, 'Helmets 70', [a, b], undefined)).toBeUndefined()
+    expect(manageHeld('new', null, 'Helmets', [a, b], undefined)).toMatch(/already/)
+    expect(manageHeld('new', null, '', [a, b], undefined)).toBeUndefined()
+    expect(manageHeld('delete', b, '', [a, b], 'Saving the template: wait for it.')).toBe('Saving the template: wait for it.')
+  })
+  it('the Delete question names the template and says when it is the default', async () => {
+    const { deleteQuestion, MANAGE_COPY } = await import('./fnskuLabelsModel')
+    const q = deleteQuestion(T('a', 'Moto 50', true))
+    expect(q.title).toBe('Delete “Moto 50”?')
+    expect(q.consequences[0]).toMatch(/default/)
+    expect(MANAGE_COPY.keep).toBe('Keep template')
+  })
+})
+
+describe('the SKU tools (plan PR 7)', () => {
+  const L = (sku: string, over: Record<string, unknown> = {}) => ({ ...GALE, sku, fnsku: 'X00AAAAAAA', quantity: 1, ...over })
+  it('the old FNSKU format hints', async () => {
+    const { fnskuHint } = await import('./fnskuLabelsModel')
+    expect([fnskuHint(''), fnskuHint('X0029S704D'), fnskuHint('x001hhjsxj')]).toEqual([null, null, null])
+    expect(fnskuHint('B07XYZ1234')).toBe('Looks like an ASIN: an FNSKU starts with X.')
+    expect(fnskuHint('X00123')).toBe('An FNSKU has 10 letters and digits; this has 6.')
+    expect(fnskuHint('Y001234567')).toBe('An FNSKU starts with X.')
+    expect(fnskuHint('X00123-567')).toBe('Only the letters A–Z and the digits 0–9.')
+  })
+  it('a typed FNSKU locks the line; cleared it unlocks', async () => {
+    const { setFnsku, refetchable } = await import('./fnskuLabelsModel')
+    const typed = setFnsku([L('A', { fnsku: '' })], 'A', ' x00bbbbbbb ')
+    expect(typed[0]).toMatchObject({ fnsku: 'X00BBBBBBB', manuallyEdited: true })
+    expect(refetchable(typed)).toEqual([])
+    const cleared = setFnsku(typed, 'A', '')
+    expect(cleared[0]).toMatchObject({ fnsku: '', manuallyEdited: false })
+    expect(refetchable(cleared)).toEqual(['A'])
+  })
+  it('paste: one per line or comma, each once; one on the list is skipped', async () => {
+    const { pastedSkus, addPasted, pastedWords } = await import('./fnskuLabelsModel')
+    expect(pastedSkus('A, B\nC\n\nA\tD')).toEqual(['A', 'B', 'C', 'D'])
+    const r = addPasted([L('B')], ['A', 'B', 'C'])
+    expect(r.added).toEqual(['A', 'C'])
+    expect(r.next.map((l) => [l.sku, l.quantity])).toEqual([['B', 1], ['A', 1], ['C', 1]])
+    expect(pastedWords(2, 1)).toBe('Added 2, skipped 1 already on the list.')
+    expect(pastedWords(3, 0)).toBe('Added 3.')
+  })
+  it('scan: an FNSKU adds a label of its own or one more; a SKU is added and read, or one more', async () => {
+    const { scanned } = await import('./fnskuLabelsModel')
+    expect(scanned([], '  ')).toBeNull()
+    const a = scanned([L('A')], 'x00aaaaaaa')!
+    expect([a.next[0].quantity, a.read, a.sku]).toEqual([2, null, 'A'])
+    const b = scanned([], 'X00CCCCCCC')!
+    expect(b.next[0]).toMatchObject({ sku: 'X00CCCCCCC', fnsku: 'X00CCCCCCC', manuallyEdited: true })
+    const c = scanned([], 'GALE-JKT-BLK-M')!
+    expect([c.read, c.next[0].fnsku]).toEqual(['GALE-JKT-BLK-M', ''])
+  })
+  it('the print order: the shown SKUs reorder, the hidden keep their places', async () => {
+    const { reorderLines, removeLines } = await import('./fnskuLabelsModel')
+    const lines = ['A', 'B', 'C', 'D'].map((k) => L(k))
+    expect(reorderLines(lines, ['D', 'A', 'B', 'C']).map((l) => l.sku)).toEqual(['D', 'A', 'B', 'C'])
+    // B hidden by a search: A, C, D shown and moved to C, D, A
+    expect(reorderLines(lines, ['C', 'D', 'A']).map((l) => l.sku)).toEqual(['C', 'B', 'D', 'A'])
+    expect(removeLines(lines, new Set(['B', 'D'])).map((l) => l.sku)).toEqual(['A', 'C'])
+  })
+  it('the outputs ask first about an FNSKU that is not Amazon\'s or a label without a title', async () => {
+    const { outputDoubts } = await import('./fnskuLabelsModel')
+    expect(outputDoubts([L('A')], null)).toEqual([])
+    const d = outputDoubts([L('A', { fnsku: 'B07XYZ1234' }), L('B', { listingTitle: null, productName: null })], null)
+    expect(d[0]).toMatch(/1 FNSKU does not look like Amazon's.*A\./)
+    expect(d[1]).toMatch(/1 label has no title: B\./)
+    // the title switched off: no title is fine
+    expect(outputDoubts([L('B', { listingTitle: null, productName: null })], { showListingTitle: false })).toEqual([])
+  })
+  it('the SVG file: one vector label per SKU, the bars on the dot grid, in mm', async () => {
+    const { buildLabelsSvg } = await import('./svgExport')
+    const { previewWords } = await import('./fnskuLabelsModel')
+    const svg = buildLabelsSvg([previewWords(L('A'), withSize({}, '50x25'), 'DE'), previewWords(L('B'), withSize({}, '50x25'), 'DE')])
+    expect(svg).toMatch(/^<\?xml/)
+    expect(svg).toContain('width="50mm" height="55mm" viewBox="0 0 50 55"')
+    expect(svg).not.toContain('foreignObject')
+    expect(svg).toContain('X00AAAAAAA')
+    // 50 × 25 stacked at 203 dpi: 2 dots a module, every bar a whole number of dots (0.125 mm each)
+    const widths = [...svg.matchAll(/<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="[\d.]+"\/>/g)].map((m) => Number(m[1]))
+    expect(widths.length).toBeGreaterThan(20)
+    for (const w of widths) expect(Math.abs(w / (25.4 / 203) - Math.round(w / (25.4 / 203)))).toBeLessThan(1e-3)
+  })
+})
+
+describe('review fixes', () => {
+  it('the template sent names its layout and caps a column count the bars cannot take', async () => {
+    const { outputTemplate, sheetColsValue, withCustomSize } = await import('./fnskuLabelsModel')
+    const custom = withCustomSize(withSize({}, '101.6x76.2'), 'widthMm', 60)
+    expect(outputTemplate({ ...custom, layout: undefined }).layout).toBe('two-column')
+    const look = { ...withSize({}, '101.6x76.2'), sheetCols: 9 }
+    const sent = outputTemplate(look)
+    expect(sent.sheetCols).toBeLessThan(9)
+    expect(sheetColsValue(look)).toBe(String(sent.sheetCols))
+  })
+  it('SVG: the stacked rows sit one line apart', async () => {
+    const { buildLabelsSvg } = await import('./svgExport')
+    const { previewWords } = await import('./fnskuLabelsModel')
+    const w = previewWords({ ...GALE, fnsku: 'X00AAAAAAA' }, withSize({}, '62x29'), 'DE')
+    const band = w.geometry.stacked!.band!
+    const svg = buildLabelsSvg([w])
+    const ys = [...svg.matchAll(/<text x="[\d.]+" y="([\d.]+)" font-size="([\d.]+)"/g)].slice(0, band.rows).map((m) => Number(m[1]))
+    expect(ys[0]).toBeLessThan(band.y + band.h + 0.01)
   })
 })

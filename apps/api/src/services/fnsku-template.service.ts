@@ -1,3 +1,4 @@
+import { DEFAULT_DPI, layoutFor } from '@nexus/shared/barcode'
 import prisma from '../db.js'
 
 export interface TemplateRow {
@@ -42,6 +43,11 @@ export interface TemplateConfig {
   sheetCols?: number
   sheetMarginMm?: number
   sheetGapMm?: number
+  showCropMarks?: boolean
+  /** Printer resolution (plan D2): 203 or 300; an old template without it prints at 203. */
+  dpi?: 203 | 300
+  /** Plan D1: 'stacked' or the old 'two-column' (an old template without it keeps two columns). */
+  layout?: 'two-column' | 'stacked'
   rows: TemplateRow[]
 }
 
@@ -73,6 +79,7 @@ const DEFAULT_CONFIG: TemplateConfig = {
   titleTruncationMode: 'lines' as const,
   titleFirstWords: 5,
   titleLastWords: 4,
+  dpi: DEFAULT_DPI,
   rows: [
     { id: '1', badgeText: 'MODEL', valueSource: 'productName', customValue: '', show: true, fontScale: 1.0, textTransform: 'uppercase', boldValue: true },
     { id: '2', badgeText: 'COLOR', valueSource: 'color',       customValue: '', show: true, fontScale: 1.0, textTransform: 'uppercase', boldValue: true },
@@ -85,23 +92,30 @@ export async function listTemplates() {
 }
 
 export async function createTemplate(name: string, config?: Partial<TemplateConfig>) {
-  const merged = { ...DEFAULT_CONFIG, ...config }
+  const merged: TemplateConfig = { ...DEFAULT_CONFIG, ...config }
+  // A NEW template names its layout: under 75 mm wide it starts stacked (plan D1), else two columns.
+  if (merged.layout !== 'stacked' && merged.layout !== 'two-column') merged.layout = layoutFor(merged.labelSize?.widthMm ?? 101.6)
   return prisma.fnskuLabelTemplate.create({ data: { name, config: merged as any } })
 }
 
 export async function updateTemplate(id: string, data: { name?: string; config?: Partial<TemplateConfig>; isDefault?: boolean }) {
-  if (data.isDefault) {
-    await prisma.fnskuLabelTemplate.updateMany({ where: { isDefault: true }, data: { isDefault: false } })
+  const write = {
+    ...(data.name !== undefined && { name: data.name }),
+    ...(data.isDefault !== undefined && { isDefault: data.isDefault }),
+    ...(data.config !== undefined && { config: data.config as any }),
   }
-  return prisma.fnskuLabelTemplate.update({
-    where: { id },
-    data: {
-      ...(data.name !== undefined && { name: data.name }),
-      ...(data.isDefault !== undefined && { isDefault: data.isDefault }),
-      ...(data.config !== undefined && { config: data.config as any }),
-    },
-  })
+  // Set default (plan PR 6): the old default loses its star in the same transaction, so there is never none or two.
+  if (data.isDefault) {
+    return prisma.$transaction(async (tx) => {
+      await tx.fnskuLabelTemplate.updateMany({ where: { isDefault: true, NOT: { id } }, data: { isDefault: false } })
+      return tx.fnskuLabelTemplate.update({ where: { id }, data: write })
+    })
+  }
+  return prisma.fnskuLabelTemplate.update({ where: { id }, data: write })
 }
+
+/** Prisma's "record to update / delete not found". */
+export const isMissing = (err: unknown): boolean => (err as { code?: string } | null)?.code === 'P2025'
 
 export async function deleteTemplate(id: string) {
   return prisma.fnskuLabelTemplate.delete({ where: { id } })

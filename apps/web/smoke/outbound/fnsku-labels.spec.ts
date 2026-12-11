@@ -196,6 +196,8 @@ test.describe('FNSKU labels @outbound', () => {
     await open(page)
     await page.getByLabel('Label size').selectOption({ label: '62 × 29 mm' })
     await expect(page.getByText(/^62 × 29 mm · Amazon [A-Z]{2}$/)).toBeVisible()
+    // The options sit in collapsible sections (plan D3): Size & layout open, Text & fonts opened here.
+    await page.locator('summary', { hasText: 'Text & fonts' }).click()
     const sizeBox = page.getByRole('switch', { name: 'Size box' })
     await sizeBox.click()
     await expect(sizeBox).toHaveAttribute('aria-checked', 'false')
@@ -229,7 +231,137 @@ test.describe('FNSKU labels @outbound', () => {
         const at = new URL(response.url())
         const url = `${at.origin}${at.pathname.replace(/\/templates(\/.*)?$/, '/templates')}/${encodeURIComponent(created.id)}`
         const status = await page.evaluate(async (u) => (await fetch(u, { method: 'DELETE', credentials: 'include' })).status, url)
-        expect(status).toBe(204)
+        expect([200, 204]).toContain(status)
+      }
+    }
+  })
+
+  test('the barcode: bars drawn to scale on whole pixels, the readout names dots and dpi, a 300 dpi printer goes into the ZPL', async ({ page }) => {
+    await page.addInitScript((v) => window.localStorage.setItem('fnsku-label-items', v), TYPED_LIST)
+    await open(page)
+    await page.getByLabel('Label size').selectOption({ label: '50 × 25 mm' })
+    // A small label starts Stacked (Owner D1): the bars run the full width.
+    await expect(page.getByRole('radio', { name: 'Stacked' })).toHaveAttribute('aria-checked', 'true')
+    const face = page.locator('figure[data-layout="stacked"]').first()
+    await expect(face).toBeVisible()
+    const bars = face.locator('.nds-code128.is-to-scale svg').first()
+    await expect(bars).toBeVisible()
+    // To scale: the svg is as wide as its modules (k px each), never stretched by a viewBox.
+    expect(await bars.getAttribute('viewBox')).toBeNull()
+    expect(Number(await bars.getAttribute('width'))).toBeGreaterThan(0)
+    await expect(page.getByText(/^Bars 0\.\d+ mm \(\d+ dots? @203\) · \d+ mm wide$/).first()).toBeVisible()
+
+    await page.getByLabel('Printer').selectOption('300')
+    await expect(page.getByText(/^Bars 0\.\d+ mm \(\d+ dots? @300\) · \d+ mm wide$/).first()).toBeVisible()
+    const zpl = fnskuRequest(page, 'zpl')
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'ZPL' }).click()
+    expect(((await zpl).postDataJSON() as { dpi: number })).toMatchObject({ dpi: 300 })
+    expect((await download).suggestedFilename()).toMatch(/-300dpi\.zpl$/)
+
+    // Two columns on 50 × 25 at 203 dpi cannot fit the bars: the warning says so and the outputs are held.
+    await page.getByLabel('Printer').selectOption('203')
+    await page.getByRole('radio', { name: 'Two columns' }).click()
+    await expect(page.getByText('These bars may not scan').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Download PDF · / })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  test('the SKU tools: Paste and Scan add SKUs, a typed FNSKU locks with its hint, Delete selected asks first, Clear all', async ({ page }) => {
+    await page.addInitScript((v) => window.localStorage.setItem('fnsku-label-items', v), TYPED_LIST)
+    await open(page)
+    await expect(list(page).getByRole('listitem')).toHaveCount(2)
+
+    await page.getByRole('radio', { name: 'Paste' }).click()
+    await page.getByLabel('SKUs, one per line or comma').fill('E2E-PASTE-1, E2E-PASTE-2\nGALE-JKT-BLK-L')
+    await page.getByRole('button', { name: 'Add SKUs' }).click()
+    await expect(page.getByText('Added 2, skipped 1 already on the list.')).toBeVisible()
+    await expect(list(page).getByRole('listitem')).toHaveCount(4)
+
+    await page.getByRole('radio', { name: 'Scan' }).click()
+    const scan = page.getByLabel('Scan a SKU or an FNSKU')
+    await scan.fill('X00GALE01L')
+    await scan.press('Enter')
+    await expect(page.getByText('X00GALE01L: one more label.')).toBeVisible()
+    await expect(qty(page, 'GALE-JKT-BLK-L')).toHaveValue('4')
+
+    // The selected line's FNSKU: an ASIN typed shows the old hint; the line says Typed.
+    await list(page).locator('button[aria-pressed]', { hasText: 'E2E-PASTE-1' }).click()
+    const field = page.getByLabel('FNSKU · E2E-PASTE-1')
+    await field.fill('B07XYZ1234')
+    await expect(page.getByText('Looks like an ASIN: an FNSKU starts with X.')).toBeVisible()
+    await field.fill('X00E2E0001')
+    await field.press('Enter')
+    await expect(page.getByText('Typed: no look-up replaces it. Clear it to read it again.')).toBeVisible()
+
+    // Delete selected asks first; Cancel keeps the SKUs.
+    await page.getByRole('checkbox', { name: 'Select E2E-PASTE-1' }).check()
+    await page.getByRole('checkbox', { name: 'Select E2E-PASTE-2' }).check()
+    await page.getByRole('button', { name: 'Delete 2 selected' }).click()
+    const ask = page.getByRole('dialog', { name: 'Delete 2 SKUs from the list?' })
+    await expect(ask).toBeVisible()
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect(list(page).getByRole('listitem')).toHaveCount(4)
+    await page.getByRole('button', { name: 'Delete 2 selected' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete from the list' }).click()
+    await expect(list(page).getByRole('listitem')).toHaveCount(2)
+
+    await page.getByRole('button', { name: 'Clear all' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Clear all' }).click()
+    await expect(page.getByText('No SKUs yet')).toBeVisible()
+  })
+
+  test('More: Print says Actual size, Preview PDF opens in a tab, SVG file downloads', async ({ page }) => {
+    await page.addInitScript((v) => window.localStorage.setItem('fnsku-label-items', v), TYPED_LIST)
+    await stubNewTab(page)
+    await open(page)
+    await expect(list(page).getByRole('listitem')).toHaveCount(2)
+    await page.getByRole('button', { name: 'More outputs' }).click()
+    await expect(page.getByRole('menuitem', { name: /Print/ })).toBeVisible()
+    let sent = fnskuRequest(page, 'pdf')
+    await page.getByRole('menuitem', { name: /Preview PDF/ }).click()
+    expect(((await sent).postDataJSON() as { mode: string }).mode).toBe('label')
+    await expect(page.getByText('PDF preview: 3 labels')).toBeVisible()
+
+    await page.getByRole('button', { name: 'More outputs' }).click()
+    sent = fnskuRequest(page, 'pdf')
+    await page.getByRole('menuitem', { name: /Print/ }).click()
+    await sent
+    await expect(page.getByText(/print it from there at 100 % \(Actual size\)/)).toBeVisible()
+
+    await page.getByRole('button', { name: 'More outputs' }).click()
+    const download = page.waitForEvent('download')
+    await page.getByRole('menuitem', { name: /SVG file/ }).click()
+    expect((await download).suggestedFilename()).toMatch(/\.svg$/)
+    await expect(page.getByText('SVG file: 1 label')).toBeVisible()
+  })
+
+  test('Manage templates: Save as new, then Delete asks with Keep template, and deletes', async ({ page }) => {
+    await page.addInitScript((v) => window.localStorage.setItem('fnsku-label-items', v), TYPED_LIST)
+    await open(page)
+    const NAME = `E2E manage ${Date.now()}`
+    await page.locator('summary', { hasText: 'Manage templates' }).click()
+    await page.getByLabel('Template name').fill(NAME)
+    const made = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/api/fulfillment/fnsku/templates') && r.request().method() === 'POST')
+    await page.getByRole('button', { name: 'Save as new' }).click()
+    const created = (await (await made).json().catch(() => null)) as { id?: string } | null
+    try {
+      await expect(page.getByText('Template saved')).toBeVisible()
+      await expect(page.getByLabel('Saved template').locator('option:checked')).toHaveText(NAME)
+      await page.getByRole('button', { name: 'Delete', exact: true }).click()
+      const ask = page.getByRole('dialog', { name: `Delete “${NAME}”?` })
+      await expect(ask.getByRole('button', { name: 'Keep template' })).toBeVisible()
+      await ask.getByRole('button', { name: 'Keep template' }).click()
+      await expect(page.getByLabel('Saved template').locator('option:checked')).toHaveText(NAME)
+      const gone = page.waitForResponse((r) => r.request().method() === 'DELETE' && new URL(r.url()).pathname.includes('/api/fulfillment/fnsku/templates/'))
+      await page.getByRole('button', { name: 'Delete', exact: true }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Delete template' }).click()
+      expect([200, 204]).toContain((await gone).status())
+      await expect(page.getByText('Template deleted')).toBeVisible()
+      if (created) created.id = undefined
+    } finally {
+      if (created?.id) {
+        const url = `${(await made).url().replace(/\/$/, '')}/${encodeURIComponent(created.id)}`
+        await page.evaluate(async (u) => { await fetch(u, { method: 'DELETE', credentials: 'include' }) }, url)
       }
     }
   })

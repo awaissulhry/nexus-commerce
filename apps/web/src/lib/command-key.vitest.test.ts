@@ -423,13 +423,17 @@ describe('the API’s command receipts', () => {
     ])
   })
 
-  it('honours a PATCH / DELETE key on exactly the routes the web keys', () => {
+  it('honours a PATCH / PUT / DELETE key on exactly the routes the web keys', () => {
     expect(methodRoutes.sort()).toEqual([
       // Outbound v2 order page (B7) — a note's Delete and Pin / Unpin (orders/[id]/_outbound/NotesCard.tsx `change`), a
       // line's VAT rate (OrderDetailClient.tsx `setVat`), all through sendCommand.
+      // Outbound v2 FNSKU labels (PR 6) — Save over a template, Set as default, Rename, Delete (FnskuLabelsClient.tsx
+      // `saveTemplate` / `manage`, through sendCommand).
+      'DELETE /api/fulfillment/fnsku/templates/:id',
       'DELETE /api/orders/:id/notes/:noteId',
       'PATCH /api/orders/:id/items/:itemId/vat',
       'PATCH /api/orders/:id/notes/:noteId',
+      'PUT /api/fulfillment/fnsku/templates/:id',
     ])
   })
 
@@ -457,7 +461,7 @@ describe('the API’s command receipts', () => {
       path.join('app', 'products', '[id]', 'edit', '_studio', 'sheet', 'channel', 'useChannelSheet.ts'),
       // Outbound v2 — Pick lists: New batch, Batches by order shape, and a batch's Mark picked / Remove / Cancel.
       path.join('app', 'fulfillment', 'outbound', '_pick', 'batchApi.ts'),
-      // Outbound v2 — FNSKU labels: Save as template.
+      // Outbound v2 — FNSKU labels: Save as template, and Manage templates.
       path.join('app', 'fulfillment', 'outbound', 'fba', 'labels', 'FnskuLabelsClient.tsx'),
     ]))
     // W2-B — the ads doors that key every call through sendCommand: a builder's launch (sendLaunch), an add (adsAdd,

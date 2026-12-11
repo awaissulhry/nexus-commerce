@@ -40,6 +40,7 @@ const FIX_HELD = 'Coming later: a shipped parcel keeps its carrier. Settings ›
 
 test.describe('Tracking to channels @outbound', () => {
   test('tabs switch by click and by key; tiles and counts are the server\'s', async ({ page }) => {
+    reseed() // Failed has rows: the tab key's focus lands on the first one.
     await open(page)
     await expect(tab(page, 'Failed')).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByText('Sending to', { exact: true })).toBeVisible()
@@ -54,6 +55,13 @@ test.describe('Tracking to channels @outbound', () => {
     await page.keyboard.press('3')
     await expect(tab(page, 'Sent')).toHaveAttribute('aria-selected', 'true')
     await expect(page).toHaveURL(/tab=sent/)
+    await page.keyboard.press('1')
+    await expect(tab(page, 'Failed')).toHaveAttribute('aria-selected', 'true')
+    // The tab key keeps the focus in the page: it lands on the new grid's first row, so the next key works at once.
+    await expect(page.locator('.nds-gridcard .ag-cell-focus').first()).toBeVisible()
+    await page.keyboard.press('2')
+    await expect(tab(page, 'Pending')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.nds-gridcard .ag-cell-focus').or(page.getByText('Nothing waiting')).first()).toBeVisible()
     await page.keyboard.press('1')
     await expect(tab(page, 'Failed')).toHaveAttribute('aria-selected', 'true')
 
@@ -78,6 +86,19 @@ test.describe('Tracking to channels @outbound', () => {
     await today.click()
     await expect(today).toHaveAttribute('aria-pressed', 'false')
     await expect(page).not.toHaveURL(/today=1/)
+  })
+
+  test('read failed (O23b): the notice and the card only — no tiles of "—", no pager, no search', async ({ page, fences }) => {
+    fences.allowConsoleError(/500|Failed to load resource/)
+    await page.route('**/api/fulfillment/outbound/tracking-uploads?**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }))
+    await page.goto(PAGE)
+    await expect(page.getByText('Tracking uploads could not be read')).toBeVisible()
+    await expect(page.getByText('Could not read the list')).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Pending > 24 h/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Sent today/ })).toHaveCount(0)
+    await expect(page.getByText('Rows per page')).toHaveCount(0)
+    await expect(page.getByRole('searchbox')).toHaveCount(0)
+    await expect(page.locator('.nds-gridcard .info')).toHaveCount(1)
   })
 
   test('the detail opens by click and by Enter; J / K move; Esc and Close give the focus back to Details', async ({ page }) => {
