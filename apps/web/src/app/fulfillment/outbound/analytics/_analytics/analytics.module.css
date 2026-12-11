@@ -19,6 +19,12 @@
   min-width: 0;
 }
 
+/* Board O29 `.nds-metric .lbl`: a label with its "estimated" tag wraps the tag under the words in a narrow tile (390). */
+.page :global(.nds-metric .lbl) {
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-6);
+}
+
 .muted {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);

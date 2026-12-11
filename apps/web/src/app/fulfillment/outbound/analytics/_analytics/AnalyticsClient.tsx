@@ -170,7 +170,8 @@ export default function AnalyticsClient() {
               </Banner>
             )}
             <Card header="Shipments per day" description={trend.sub} headingLevel={3}>
-              <DayBars key={days} label={trend.label} days={trend.days} start={trend.start} end={trend.end} />
+              {/* 133 = the board's 120 px of bars + the track's 8 px top, 4 px bottom room and 1 px baseline. */}
+              <DayBars key={days} label={trend.label} days={trend.days} start={trend.start} end={trend.end} height={133} />
             </Card>
           </>
         )}
