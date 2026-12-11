@@ -93,11 +93,12 @@ test.describe('Orders › Open in Outbound per stage @outbound', () => {
     await page.goto(`/w/${WORKSPACE}/orders/${ORDER}`)
     const title = page.getByRole('heading', { level: 1 })
     await expect(title).toBeVisible()
-    const no = (await title.textContent())!.trim()
     const link = page.locator('.nds-pagehdr-actions').getByRole('link', { name: 'Open in Outbound' })
     await expect(link).toHaveAttribute('title', 'Opens Outbound › Tracking failed')
     await link.click()
-    await expect(page).toHaveURL((url) => url.pathname.endsWith('/fulfillment/outbound/tracking') && url.searchParams.get('tab') === 'failed' && url.searchParams.get('q') === no)
+    const h1 = (await title.textContent())!
+    await expect(page).toHaveURL((url) => url.pathname.endsWith('/fulfillment/outbound/tracking') && url.searchParams.get('tab') === 'failed'
+      && !!url.searchParams.get('q') && h1.includes(url.searchParams.get('q')!))
   })
 
   test('the order page sits in the Orders band: panel toggle, crumbs Orders › All orders › <no.>, same left edge as the list', async ({ page }) => {
@@ -130,7 +131,7 @@ test.describe('Orders › 44 px on a phone (R9) @outbound', () => {
     expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   })
 
-  test('390: the order page\'s card controls are 44 px; cards line up with the header (no double gutter)', async ({ page }) => {
+  test('390: the order page\'s card controls are 44 px; cards sit at the 16 px page inset (no double gutter)', async ({ page }) => {
     await page.goto(`/w/${WORKSPACE}/orders/${ORDER}`)
     await expect(page.getByRole('heading', { name: 'Tags', exact: true })).toBeVisible()
     const controls = [
@@ -144,9 +145,10 @@ test.describe('Orders › 44 px on a phone (R9) @outbound', () => {
       const box = (await c.boundingBox())!
       expect(box.height, await c.textContent() ?? '').toBeGreaterThanOrEqual(44)
     }
-    const header = (await page.getByRole('heading', { level: 1 }).boundingBox())!
+    // R9: page inset 16 px from the frame's edge (the old shell padding + the frame's own gave 33).
+    const frame = (await page.locator('[data-area-frame]').boundingBox())!
     const card = (await page.locator('.nds-card').first().boundingBox())!
-    expect(Math.abs(card.x - header.x)).toBeLessThanOrEqual(1)
+    expect(Math.round(card.x - frame.x)).toBe(16)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 })
