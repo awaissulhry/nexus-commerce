@@ -19,16 +19,13 @@ import { GridCard, NexusGrid, type ColDef, type ICellRendererParams } from '@/de
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandKeyFor, type CommandKey } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
-import { BookPickupForm, PICKUP_PATH, sendKeyed, useBookPickup } from './BookPickupForm'
+import { BookPickupForm, PICKUP_PATH, pickupCancelPath, useBookPickup } from './BookPickupForm'
 import { NOT_CONNECTED_HELD, type Notice } from './carrierWindowModel'
 import type { PickupCarrier, PickupWarehouse } from './pickupForm'
-import {
-  NEXUS_ONLY_WORDS, cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, pickupRows,
-  type CancelAnswer, type Pickup, type PickupRow,
-} from './pickupsMetricsModel'
+import { NEXUS_ONLY_WORDS, cancelWords, pickupRows, type Pickup, type PickupRow } from './pickupsMetricsModel'
+import { useCancelPickup } from './useCancelPickup'
 import s from './carriers.module.css'
 
 interface PickupsRead { items: Pickup[]; carriers: PickupCarrier[]; carriersError: string | null; warehouses: PickupWarehouse[] }
@@ -42,14 +39,6 @@ async function readPickups(): Promise<PickupsRead> {
   if (!w.ok) throw new Error(wb?.error ?? `Nexus answered ${w.status}.`)
   return { items: pb?.items ?? [], carriers: pb?.carriers ?? [], carriersError: pb?.carriersError ?? null, warehouses: wb?.items ?? [] }
 }
-
-/** Drop a key whose command a real answer or a re-read settled: the next press is a new command. */
-function dropKey(slot: CommandKey) {
-  const key = slot.pending
-  if (key) slot.settle(key, 200, null)
-}
-
-const cancelKey = (id: string, nexusOnly: boolean) => commandKeyFor(`carrier-pickup-cancel${nexusOnly ? '-nexus-only' : ''}:${id}`)
 
 interface PickupsContext { askCancel: (row: PickupRow) => void; heldReason: string | null; cancellingId: string | null }
 
@@ -101,10 +90,6 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
     setReturnFocus(false)
     bookButton.current?.focus()
   }, [returnFocus, book])
-  const [cancel, setCancel] = useState<PickupRow | null>(null)
-  // The refused cancel that may be cancelled in Nexus only, with Sendcloud's words.
-  const [nexusOnly, setNexusOnly] = useState<{ row: PickupRow; error: string } | null>(null)
-  const [cancellingId, setCancellingId] = useState<string | null>(null)
 
   const read = useCallback(async () => {
     setError(null)
@@ -134,53 +119,12 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
 
   const rows = useMemo(() => (data ? pickupRows(data.items, data.warehouses, Date.now()) : []), [data])
 
-  /** One cancel press. Answers whether the row is settled (the confirms close). */
-  // A second press before React re-renders the held button still sends one request.
-  const cancelInFlight = useRef(false)
-  const postCancel = async (row: PickupRow, onlyNexus: boolean) => {
-    if (cancellingId || cancelInFlight.current) return
-    cancelInFlight.current = true
-    setCancellingId(row.id)
-    say(null)
-    const slot = cancelKey(row.id, onlyNexus)
-    const then = 'Look at the pickup after the reload before you press Cancel again.'
-    const unknown = async (description: string) => {
-      say({ tone: 'danger', title: 'Outcome unknown', description })
-      const next = await read()
-      const fresh = next?.items.find((p) => p.id === row.id)
-      // The re-read shows it is no longer booked: done, the next press is a new command.
-      if (fresh && !isOpenPickup(fresh)) dropKey(slot)
-      setCancel(null)
-      setNexusOnly(null)
-    }
-    try {
-      const sent = await sendKeyed<CancelAnswer>(slot, `${getBackendUrl()}${PICKUP_PATH}/${encodeURIComponent(row.id)}/cancel`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(onlyNexus ? { nexusOnly: true } : {}),
-      }, (status, body) => cancelKeepsKey(cancelOutcome(status, body, onlyNexus)))
-      const outcome = cancelOutcome(sent.status, sent.body, onlyNexus)
-      // Sendcloud refused (409) or did not answer (502): the API's own answer, the pickup is still booked.
-      if (outcome === 'offer-nexus-only') {
-        setNexusOnly({ row, error: sent.body?.error ?? 'Sendcloud refused the cancel.' })
-        await read()
-        return
-      }
-      if (outcome === 'unknown') {
-        await unknown(`${sent.body?.error ?? `Nexus answered ${sent.status}.`} ${then}`)
-        return
-      }
-      say(outcome === 'reused'
-        ? { tone: 'warning', title: 'Cancel: this press was not sent again', description: 'An earlier cancel of this pickup already reached Nexus. Look at the pickup before you press it again.' }
-        : cancelNotice(sent.ok, sent.body, onlyNexus))
-      setCancel(null)
-      setNexusOnly(null)
-      await read()
-    } catch (e) {
-      await unknown(`${e instanceof Error ? e.message : 'No answer.'} ${then}`)
-    } finally {
-      cancelInFlight.current = false
-      setCancellingId(null)
-    }
-  }
+  const { cancel, askCancel: setCancel, nexusOnly, cancellingId, postCancel, close: closeCancel } = useCancelPickup<PickupRow, PickupsRead | null>({
+    url: (row) => `${getBackendUrl()}${pickupCancelPath('SENDCLOUD', row.id)}`,
+    reload: read,
+    find: (next, row) => next?.items.find((p) => p.id === row.id),
+    say,
+  })
 
   const context = useMemo<PickupsContext>(() => ({ askCancel: setCancel, heldReason, cancellingId }), [heldReason, cancellingId])
   const closeBook = () => { booking.reset(); setBook(false); setReturnFocus(true) }
@@ -243,13 +187,13 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
       </Modal>
       <Modal
         open={!!nexusOnly}
-        onClose={() => { setNexusOnly(null); setCancel(null) }}
+        onClose={closeCancel}
         title={NEXUS_ONLY_WORDS.title}
         subtitle={NEXUS_ONLY_WORDS.subtitle}
         closeHeld={cancellingId ? 'Cancelling…' : null}
         footer={(
           <>
-            <Button data-autofocus onClick={() => { setNexusOnly(null); setCancel(null) }} heldReason={cancellingId ? 'Cancelling…' : null}>{NEXUS_ONLY_WORDS.keep}</Button>
+            <Button data-autofocus onClick={closeCancel} heldReason={cancellingId ? 'Cancelling…' : null}>{NEXUS_ONLY_WORDS.keep}</Button>
             <Button variant="danger" onClick={() => { if (nexusOnly) void postCancel(nexusOnly.row, true) }} heldReason={cancellingId ? 'Cancelling…' : null}>{NEXUS_ONLY_WORDS.confirm}</Button>
           </>
         )}

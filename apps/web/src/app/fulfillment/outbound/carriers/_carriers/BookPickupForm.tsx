@@ -25,6 +25,10 @@ import {
 import s from './carriers.module.css'
 
 export const PICKUP_PATH = '/api/fulfillment/carriers/SENDCLOUD/pickups'
+/** One carrier's pickups (GET list, POST book): the route lives here, with the keyed send (`sendKeyed`). */
+export const carrierPickupsPath = (code: string) => `/api/fulfillment/carriers/${encodeURIComponent(code)}/pickups`
+/** POST …/pickups/:id/cancel, sent only through `sendKeyed` (useCancelPickup). */
+export const pickupCancelPath = (code: string, id: string) => `${carrierPickupsPath(code)}/${encodeURIComponent(id)}/cancel`
 
 /**
  * A keyed POST whose key is kept or dropped by the caller's rule (`keep`), not by `sendCommand`'s: a pickup's 5xx with a
