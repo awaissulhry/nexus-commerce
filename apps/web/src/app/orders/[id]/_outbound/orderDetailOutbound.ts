@@ -135,7 +135,9 @@ export function isBusiness(o: Pick<DetailOrder, 'isBusinessOrder' | 'amazonMetad
  */
 export function dueWords(label: string, shipBy: string | null | undefined): string {
   if (!shipBy) return label
-  if (label === 'Due today' || label === 'Due tomorrow') return `${label} ${clockWords(shipBy)}`
+  // The day word capital, as "Today 16:09" on the same page (lead L10): "Due Today 18:00", "Due Tomorrow 01:07".
+  if (label === 'Due today') return `Due Today ${clockWords(shipBy)}`
+  if (label === 'Due tomorrow') return `Due Tomorrow ${clockWords(shipBy)}`
   if (label === 'Overdue') return `Overdue since ${whenInSentence(shipBy)}`
   return label
 }
@@ -152,12 +154,14 @@ export function headerView(o: DetailOrder, now: number) {
   const f = fulfilmentWord(o.channel, o.fulfillmentMethod)
   if (f) tags.push({ tone: 'neutral', word: f })
   const due = shipByTag(out, now)
-  if (due) tags.push({ tone: due.tone, word: dueWords(due.label, o.shipByDate) })
+  // One tone for one fact (audit r2): due within a day is "At risk" on the ship-by card (amber), so the tag is amber too.
+  const soon = o.shipByDate ? Date.parse(o.shipByDate) - now : NaN
+  if (due) tags.push({ tone: due.tone === 'info' && soon >= 0 && soon < 86_400_000 ? 'warning' : due.tone, word: dueWords(due.label, o.shipByDate) })
   const orderedAt = o.purchaseDate ?? o.createdAt
-  const ordered = orderedAt ? whenInSentence(orderedAt) : null
+  const ordered = orderedAt ? whenWords(orderedAt) : null
   return {
     title: o.channelOrderId,
-    sub: [channelWords(o.channel, o.marketplace), buyerName(o) ?? 'No buyer name', ordered ? `ordered ${ordered}` : null].filter(Boolean).join(' · '),
+    sub: [channelWords(o.channel, o.marketplace), buyerName(o) ?? 'No buyer name', ordered ? `Ordered ${ordered}` : null].filter(Boolean).join(' · '),
     tags,
   }
 }
@@ -255,8 +259,9 @@ export function parcelsView(o: DetailOrder) {
       items: [skus.length ? skus.join(' · ') : 'No lines of its own', from ? `split from parcel ${from}` : null].filter(Boolean).join(' · '),
       size: `${weightWords(p)} · ${sizeWords(p)}`,
       track: p.trackingNumber || null,
-      when: [p.shippedAt ? `Shipped ${whenInSentence(p.shippedAt)}` : p.labelPrintedAt ? `Label ${whenInSentence(p.labelPrintedAt)}` : 'No label yet',
-        p.deliveredAt ? `Delivered ${whenInSentence(p.deliveredAt)}` : null].filter(Boolean).join(' · '),
+      // A parcel's facts in the R5 form, day capital ("Label Today 17:19", lead L10), as the board's "Label Today 10:12".
+      when: [p.shippedAt ? `Shipped ${whenWords(p.shippedAt)}` : p.labelPrintedAt ? `Label ${whenWords(p.labelPrintedAt)}` : 'No label yet',
+        p.deliveredAt ? `Delivered ${whenWords(p.deliveredAt)}` : null].filter(Boolean).join(' · '),
       trackingUrl: p.trackingUrl || null,
       from: p.warehouse?.code ? `Ships from ${p.warehouse.code}` : null,
     }
@@ -465,11 +470,19 @@ export const BUYER_TEMPLATES: ReadonlyArray<{ id: string; label: string }> = [
 /** What Contact buyer… needs of an order: the order page and Shipments › Exceptions open the same draft (R8). */
 export type ContactOrder = Pick<DetailOrder, 'id' | 'channel' | 'marketplace' | 'customerName'>
 
+/** The draft's language: the API's languageFor (Italian for an Italian market, English elsewhere); its opener follows it. */
+export function draftLanguage(o: Pick<ContactOrder, 'marketplace'>): 'Italian' | 'English' {
+  return (o.marketplace ?? '').toUpperCase() === 'IT' ? 'Italian' : 'English'
+}
+
+/** The Kind of message hint: the opener follows the draft's language, named once in the subtitle (lead L10). */
+export const OPENER_HINT = 'Optional: a ready-made opening in the draft’s language.'
+
 export function contactView(o: ContactOrder) {
   const route = o.channel === 'AMAZON' ? 'Amazon buyer messaging' : o.channel === 'EBAY' ? 'eBay Messages' : 'E-mail'
   return {
     title: `Message to ${buyerName(o) ?? 'the buyer'}`,
-    sub: `${route} · ${o.marketplace === 'IT' ? 'Italian' : 'English'} · saved as a draft`,
+    sub: `${route} · ${draftLanguage(o)} · saved as a draft`,
     templateRequired: o.channel === 'AMAZON',
     hint: 'Saving makes a draft. A person sends it from Messages; a sent message cannot be recalled.',
   }

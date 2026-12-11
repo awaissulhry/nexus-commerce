@@ -144,7 +144,7 @@ export function orderColumns(lens: OrderLens): ColDef<OrderRowView>[] {
     ...lensColumns,
     { colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.word ?? '', cellRenderer: StatusCell, minWidth: 170, width: 209, ...fixed, ...serverSort },
     { colId: 'total', headerName: 'Total', field: 'total', minWidth: 96, width: 104, ...num, ...serverSort },
-    { colId: 'outbound', headerName: 'Outbound', cellRenderer: OutboundCell, minWidth: 202, width: 202, pinned: 'right', lockPinned: true, resizable: false, ...fixed },
+    { colId: 'outbound', headerName: 'Outbound', cellRenderer: OutboundCell, minWidth: 206, width: 206, pinned: 'right', lockPinned: true, resizable: false, ...fixed },
   ]
 }
 

@@ -22,6 +22,7 @@ import { refusalBanner, unknownOutcome } from './refusals'
 import { send, stepsWithWhen, type Flash } from './ParcelsTab'
 import styles from './orderModal.module.css'
 import { crossLinkHref } from '../_lib/outboundLinks'
+import { TIMELINE_NOT_YET } from '../_lib/whenWords'
 
 export interface OverviewTabProps {
   order: OverviewOrder & { shipTo?: ShipTo | null; status: string }
@@ -104,7 +105,7 @@ export function OverviewTab({ order, channel, state, shipByTag, run, busy, onAdd
         </Card>
 
         <Card header="Where it is" headingLevel={3} headerAction={<Tag tone={state.tone}>{life.word}</Tag>}>
-          <Timeline label="Where the order is" steps={stepsWithWhen(life.steps)} />
+          <Timeline labels={TIMELINE_NOT_YET} label="Where the order is" steps={stepsWithWhen(life.steps)} />
         </Card>
       </div>
 

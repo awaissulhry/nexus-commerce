@@ -24,6 +24,7 @@ import { activityFeed, addNoteHeld, noteBoxLocked, noteIntent, noteRows, savedSi
 import { refusalBanner, unknownOutcome } from './refusals'
 import { sendKeyed, type Flash } from './ParcelsTab'
 import styles from './orderModal.module.css'
+import { TIMELINE_NOT_YET } from '../_lib/whenWords'
 
 type NotesRead = { state: 'reading' } | { state: 'read'; notes: OrderNoteRow[] } | { state: 'failed' }
 
@@ -131,7 +132,7 @@ export function ActivityTab({ order, channel, run, busy }: ActivityTabProps) {
       <Card header="Shipment activity" description="Every change to this order's parcels, newest first" headingLevel={3}>
         {feed.empty && <p className={styles.note}>{feed.empty}</p>}
         {feed.rows.length > 0 && (
-          <Timeline label="Shipment activity" steps={feed.rows.map((row) => ({
+          <Timeline labels={TIMELINE_NOT_YET} label="Shipment activity" steps={feed.rows.map((row) => ({
             key: row.key,
             label: row.label,
             tone: row.tone,

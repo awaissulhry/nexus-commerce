@@ -135,7 +135,7 @@ test.describe.serial('Orders · order detail @outbound', () => {
     expect(sent!.body).toEqual({ template: 'shipping-update', message: 'Il secondo pacco parte oggi con GLS.' })
   })
 
-  test('Issue invoice… asks first (Not now sends nothing), then issues (stubbed); Open link always there', async ({ page }) => {
+  test('Issue invoice… asks first (Cancel sends nothing), then issues (stubbed); Open link always there', async ({ page }) => {
     let issues = 0
     await page.route(/\/api\/orders\/bulk-issue-invoices$/, (route) => {
       issues += 1
@@ -147,7 +147,7 @@ test.describe.serial('Orders · order detail @outbound', () => {
     await inv.getByRole('button', { name: 'Issue invoice…' }).click()
     let ask = page.getByRole('dialog', { name: 'Issue the invoice?' })
     await expect(ask).toContainText('This takes the next invoice number. It cannot be undone.')
-    await ask.getByRole('button', { name: 'Not now' }).click()
+    await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(ask).toBeHidden()
     expect(issues).toBe(0)
     await inv.getByRole('button', { name: 'Issue invoice…' }).click()
@@ -246,20 +246,21 @@ test.describe.serial('Orders · order detail @outbound', () => {
 
   test.describe('phone', () => {
     test.use({ viewport: PHONE })
-    test('390: the cards stack, no sideways scroll; header = Invoice + ⋯ (44 px), Open in Outbound in the menu', async ({ page }) => {
+    test('390: the cards stack, no sideways scroll; header = Open in Outbound + ⋯ (44 px), the invoice in the menu', async ({ page }) => {
       await open(page)
       await expect(page.getByRole('heading', { name: 'Tags', exact: true })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       const more = page.getByRole('button', { name: 'More actions for this order' })
-      const invoice = page.locator('.nds-pagehdr-actions').getByRole('link', { name: /invoice|pro forma/i })
-      for (const target of [more, invoice.first()]) {
+      // Audit r2: the primary action stays on the phone, as on a desktop and the board; the invoice moves into ⋯.
+      const outbound = page.locator('.nds-pagehdr-actions').getByRole('link', { name: 'Open in Outbound' })
+      for (const target of [more, outbound]) {
         const box = (await target.boundingBox())!
         expect(box.height).toBeGreaterThanOrEqual(44)
         expect(box.x + box.width).toBeLessThanOrEqual(390)
       }
-      await expect(page.locator('.nds-pagehdr-actions').getByRole('link', { name: 'Open in Outbound' })).toHaveCount(0)
+      await expect(page.locator('.nds-pagehdr-actions').getByRole('link', { name: /invoice|pro forma/i })).toHaveCount(0)
       await more.click()
-      await expect(page.getByRole('menuitem', { name: 'Open in Outbound' })).toBeVisible()
+      await expect(page.getByRole('menuitem', { name: /invoice|pro forma/i })).toBeVisible()
     })
   })
 })

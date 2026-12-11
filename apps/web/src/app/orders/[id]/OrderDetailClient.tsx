@@ -8,7 +8,8 @@
  *
  *   header  order number, channel · buyer · ordered, tags; Invoice · ⋯ (Contact buyer…, Request a review, Refund order,
  *           the channel's own page, Sync activity, Export JSON, Refresh, Move to Trash… / Restore from Trash) · Open in
- *           Outbound. Phone (DS useNarrow): Invoice + the ⋯ menu only (Open in Outbound moves into it), 44 px targets.
+ *           Outbound. Phone (DS useNarrow): Open in Outbound (the main action, as on a desktop and the board) + the ⋯
+ *           menu (the invoice moves into it), 44 px targets.
  *   kept    everything of the old page except the three U18 removals (lead ruling): VAT per line, fee breakdown and
  *           payment method, FatturaPA XML, ship-by / deliver-by, buyer profile, note pin/delete, review request
  *           (#review), feedback, eBay messages, Shopify promotions, Amazon ship-by impact
@@ -225,7 +226,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const channelLink = deepLinkForOrder({ channel: order.channel, marketplace: order.marketplace, channelOrderId: order.channelOrderId })
   const outbound = openInOutbound(order)
   const menuItems: MenuItemDef[] = [
-    ...(narrow && outbound ? [{ id: 'outbound', label: 'Open in Outbound', href: workspaceHref(ws, outbound.href) }] : []),
+    ...(narrow ? [{ id: 'invoice', label: inv.open, href: invoiceHref, target: '_blank' as const, description: 'Opens it in a new tab, ready to print or save as PDF' }] : []),
     order.deletedAt
       ? { id: 'contact', label: 'Contact buyer…', disabled: true, description: IN_TRASH }
       : { id: 'contact', label: 'Contact buyer…', onSelect: () => setModal('contact') },
@@ -250,10 +251,10 @@ export default function OrderDetailClient({ id }: { id: string }) {
       <PageHeader eyebrow={crumbs} title={head.title}
         subtitle={<>{head.sub}<span className={styles.meta}>{head.tags.map((t) => <Tag key={t.word} tone={t.tone}>{t.word}</Tag>)}</span></>}
         actions={<>
-          <Button size="sm" touch={narrow} asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens it in a new tab, ready to print or save as PDF"><FileText size={13} aria-hidden /> {inv.open}</a></Button>
+          {!narrow && <Button size="sm" asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens it in a new tab, ready to print or save as PDF"><FileText size={13} aria-hidden /> {inv.open}</a></Button>}
           <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen} touch={narrow}
             triggerProps={{ 'aria-label': 'More actions for this order' }} />
-          {!narrow && outbound && <Button variant="primary" size="sm" asChild><Link href={outbound.href} title={`Opens Outbound › ${outbound.where}`}><ArrowRight size={13} aria-hidden /> Open in Outbound</Link></Button>}
+          {outbound && <Button variant="primary" size="sm" touch={narrow} asChild><Link href={outbound.href} title={`Opens Outbound › ${outbound.where}`}><ArrowRight size={13} aria-hidden /> Open in Outbound</Link></Button>}
         </>} />
     )}>
       <div className={styles.page}>
@@ -300,7 +301,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
       )}
       <Modal open={modal === 'issue'} onClose={() => setModal(null)} size="md" title={ISSUE_CONFIRM.title} subtitle={ISSUE_CONFIRM.sub}
         footer={<>
-          <Button data-autofocus onClick={() => setModal(null)}>Not now</Button>
+          <Button data-autofocus onClick={() => setModal(null)}>Cancel</Button>
           <Button variant="primary" heldReason={working} onClick={issueInvoice}>Issue invoice</Button>
         </>}>
         <p className={styles.note}>{ISSUE_CONFIRM.body}</p>

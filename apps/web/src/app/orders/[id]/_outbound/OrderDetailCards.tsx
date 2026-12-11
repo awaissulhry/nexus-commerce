@@ -15,7 +15,7 @@ import Link from '@/lib/workspaces/Link'
 import { Card, KeyValue, Thumbnail, Timeline, useNarrow } from '@/design-system/components'
 import { Button, Select, Tag } from '@/design-system/primitives'
 import { shipToLines, type ShipTo } from '../../../fulfillment/outbound/_shipto/shipToModel'
-import { whenInSentence } from '../../../fulfillment/outbound/_lib/whenWords'
+import { whenInSentence, TIMELINE_NOT_YET } from '../../../fulfillment/outbound/_lib/whenWords'
 import {
   ADD_TAG_HELD, channelMessagesLink, customerFacts, deliveryFacts, VAT_OPTIONS, financialsView, invoiceView, itemsView, PARCELS_READ_ONLY, parcelsView, returnsView,
   ROUTING_EMPTY, ROUTING_LINK, routingView, tagsView, timelineSteps,
@@ -122,7 +122,7 @@ export function TimelineCard({ events, read }: { events: readonly TimelineEvent[
   return (
     <Card header="Timeline" headingLevel={3}>
       {!read ? <p className={styles.note}>The timeline could not be read. Reload the page to try again.</p>
-        : steps.length ? <Timeline label="What happened to this order" steps={steps} />
+        : steps.length ? <Timeline labels={TIMELINE_NOT_YET} label="What happened to this order" steps={steps} />
           : <p className={styles.note}>No events yet.</p>}
     </Card>
   )

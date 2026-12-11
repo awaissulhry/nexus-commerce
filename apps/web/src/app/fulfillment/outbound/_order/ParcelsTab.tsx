@@ -34,6 +34,7 @@ import {
 } from './parcelsModel'
 import { refusalBanner, unknownOutcome, type RefusalBanner, type RefusalBody } from './refusals'
 import styles from './orderModal.module.css'
+import { TIMELINE_NOT_YET } from '../_lib/whenWords'
 
 export type ParcelOrder = OutboundOrder & { items: readonly OrderLineItem[]; shipments: readonly ParcelShipment[] }
 export type Flash = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; desc?: string; reload?: boolean }
@@ -453,7 +454,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
 
                 {v.gone && (
                   <>
-                    <Timeline className={styles.actions} label={`Tracking of parcel ${v.n}`} steps={stepsWithWhen(parcelEvents(p, channel))} />
+                    <Timeline labels={TIMELINE_NOT_YET} className={styles.actions} label={`Tracking of parcel ${v.n}`} steps={stepsWithWhen(parcelEvents(p, channel))} />
                     <p className={`${styles.note} ${styles.noteGap}`}><Tag tone="neutral">Coming later</Tag> Mark one parcel delivered: today Mark delivered sets the whole order.</p>
                   </>
                 )}

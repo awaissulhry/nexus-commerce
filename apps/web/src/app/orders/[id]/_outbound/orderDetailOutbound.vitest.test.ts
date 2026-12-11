@@ -38,8 +38,8 @@ describe('header', () => {
   it('O35: number, "channel · buyer · ordered", state + Prime + Business + FBM + due today with the hour', () => {
     const h = headerView(order(), NOW)
     expect(h.title).toBe('402-6630112-7781045')
-    expect(h.sub).toMatch(/^Amazon IT · Officina Esempio S\.r\.l\. · ordered Tue 8 Dec/)
-    expect(h.tags.map((t) => t.word)).toEqual(['Unshipped · label to buy', 'Prime', 'Business', 'FBM', expect.stringMatching(/^Due today \d\d:\d\d$/)])
+    expect(h.sub).toMatch(/^Amazon IT · Officina Esempio S\.r\.l\. · Ordered Tue 8 Dec/)
+    expect(h.tags.map((t) => t.word)).toEqual(['Unshipped · label to buy', 'Prime', 'Business', 'FBM', expect.stringMatching(/^Due Today \d\d:\d\d$/)])
   })
 
   it('Business from amazonMetadata.IsBusinessOrder when the read sends no isBusinessOrder (GET /api/orders/:id)', () => {
@@ -59,8 +59,8 @@ describe('header', () => {
     const at = '2026-12-08T17:00:00Z'
     const clock = clockWords(at)
     expect(clock).toMatch(/^\d\d:\d\d$/)
-    expect(dueWords('Due today', at)).toBe(`Due today ${clock}`)
-    expect(dueWords('Due tomorrow', at)).toBe(`Due tomorrow ${clock}`)
+    expect(dueWords('Due today', at)).toBe(`Due Today ${clock}`)
+    expect(dueWords('Due tomorrow', at)).toBe(`Due Tomorrow ${clock}`)
     expect(dueWords('Overdue', at)).toBe(`Overdue since ${whenInSentence(at)}`)
     expect(dueWords('This week', at)).toBe('This week')
     expect(dueWords('Due today', null)).toBe('Due today')

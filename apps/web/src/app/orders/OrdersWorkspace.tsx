@@ -367,7 +367,7 @@ export default function OrdersWorkspace() {
   )
   const dimensions = useMemo<FilterDimension[]>(() => [
     {
-      key: 'channel', label: 'Channel', kind: 'select', options: [...CHANNEL_OPTIONS], value: channel, placeholder: 'Every channel',
+      key: 'channel', label: 'Channel', kind: 'select', options: [...CHANNEL_OPTIONS], value: channel, placeholder: 'All channels',
       onChange: (next) => updateUrl({ channel: next || undefined, page: undefined }),
     },
     { key: 'from', label: 'Ordered from', kind: 'date', value: dateFrom, max: dateTo || undefined, onChange: (next) => updateUrl({ dateFrom: next || undefined, dateRange: undefined, page: undefined }) },

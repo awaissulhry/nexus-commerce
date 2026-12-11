@@ -96,3 +96,6 @@ export function clockWords(at: string | number | Date | null | undefined, opts: 
 export function whenInSentence(at: string | number | Date | null | undefined, opts: WhenOptions = {}): string {
   return whenWords(at, opts).replace(/^(Today|Yesterday) /, (m) => m.toLowerCase())
 }
+
+/** A Timeline step with no time yet, as the boards write it ("Not yet", R5 capital like "Today"): the DS Timeline's `labels`. */
+export const TIMELINE_NOT_YET = { notYet: 'Not yet' } as const

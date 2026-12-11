@@ -20,7 +20,7 @@ import { useCallback, useRef, useState, type MutableRefObject } from 'react'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { CountConfirm } from '../../_ui/CountConfirm'
 import { ContactBuyerModal } from '../../../../orders/[id]/_outbound/ContactBuyerModal'
-import { CONTACT_HINT, DELETE_WORDS, EXC_WORDS, canRelease, canRetry, contactDraft, contactOrderOf, releaseAnswer, retryAnswer, trackWords, trashAnswer, type RetryOutcome } from './exceptionsModel'
+import { contactHint, DELETE_WORDS, EXC_WORDS, canRelease, canRetry, contactDraft, contactOrderOf, releaseAnswer, retryAnswer, trackWords, trashAnswer, type RetryOutcome } from './exceptionsModel'
 import type { StepBanner } from './printedModel'
 import { deleteShipments, releaseShipments, restoreShipments, retryUploads } from './shipmentsApi'
 import { lineWords, type ShipRow } from './shipmentsModel'
@@ -141,7 +141,7 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
         onConfirm={() => void confirmDelete()}
       />
       {contactRow && contactOrder && (
-        <ContactBuyerModal order={contactOrder} draft={contactDraft(contactRow)} hint={CONTACT_HINT} onClose={() => setContactRow(null)} onSaved={(flash) => { setContactRow(null); setNotice(flash) }} />
+        <ContactBuyerModal order={contactOrder} draft={contactDraft(contactRow)} hint={contactHint(contactOrder)} onClose={() => setContactRow(null)} onSaved={(flash) => { setContactRow(null); setNotice(flash) }} />
       )}
     </>
   )

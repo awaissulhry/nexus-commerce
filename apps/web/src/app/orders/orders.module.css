@@ -49,9 +49,14 @@
 
 /* The Outbound column: the Outbound link and the row's ⋯ menu side by side, inside the board's 202 px. */
 .rowActions {
-  display: inline-flex;
+  display: flex;
+  width: 100%;
   gap: var(--nds-space-2);
   align-items: center;
+}
+/* The ⋯ at the column's end on every row, the FBA row's shorter "Amazon ships it" too (audit r2: ragged column). */
+.rowActions > :last-child {
+  margin-inline-start: auto;
 }
 
 /* The Outbound column: the link button, or "Amazon ships it" in muted words. */

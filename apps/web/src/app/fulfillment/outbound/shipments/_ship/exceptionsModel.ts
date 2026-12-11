@@ -15,7 +15,7 @@
  */
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
-import type { ContactOrder } from '../../../../orders/[id]/_outbound/orderDetailOutbound'
+import { draftLanguage, type ContactOrder } from '../../../../orders/[id]/_outbound/orderDetailOutbound'
 import { CHANNEL_LABEL } from '../../_lib/outboundWords'
 import { whenInSentence } from '../../_lib/whenWords'
 import { PRINTED_HELD, printedBulkHeld, type StepBanner } from './printedModel'
@@ -181,8 +181,17 @@ export function contactOrderOf(row: ShipRow): ContactOrder | null {
 
 export const CONTACT_NO_ORDER = 'This parcel has no order to write about'
 
-/** The Message hint: the draft is English (no translation here), never "in the market's language" (lead ruling 12-11). */
-export const CONTACT_HINT = 'In English. Change it to the buyer’s language before it is sent if needed.'
+/**
+ * The Message hint over the exception's starting words, which are English (no translation here; lead ruling 12-11). The
+ * draft's language is named once, in the modal's subtitle (lead L10): an English draft needs no word on it; an Italian
+ * one says its starting words are not Italian yet.
+ */
+export function contactHint(o: Pick<ContactOrder, 'marketplace'>): string {
+  const lang = draftLanguage(o)
+  return lang === 'English'
+    ? 'Ready-made words: change them before it is sent if needed.'
+    : `These words are in English: change them to ${lang} before it is sent.`
+}
 
 /**
  * The draft the modal starts with: a carrier delay for a carrier problem, and words true to the exception for the others
