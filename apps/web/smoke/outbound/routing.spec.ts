@@ -145,12 +145,13 @@ test.describe('Warehouse routing @outbound', () => {
     await expect(dialog.getByText('Scored No rule matched')).toBeVisible()
     // The seed's one warehouse, IT-MAIN (Italy, the default): not in France (0), the default (+1), total 1 — it ships.
     await expect(dialog.getByText(/^Ships from .*\(IT-MAIN\)$/)).toBeVisible()
-    const table = dialog.getByRole('table', { name: 'Scores per warehouse' })
+    // Board O32cRoutingTest: the scores in the DS grid.
+    const table = dialog.getByRole('region', { name: 'Scores per warehouse' })
     await expect(table.getByRole('columnheader')).toHaveText(['Warehouse', 'Same country', 'Default warehouse', 'Total'])
     const main = table.getByRole('row').filter({ hasText: 'IT-MAIN' })
     await expect(main).toHaveCount(1)
     await expect(main.getByText('Ships from here')).toBeVisible()
-    await expect(main.getByRole('cell')).toHaveText([/IT-MAIN/, '0', '1', '1'])
+    await expect(main.getByRole('gridcell')).toHaveText([/IT-MAIN/, '0', '1', '1'])
     await dialog.getByRole('button', { name: 'Done' }).click()
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('button', { name: 'Test routing' })).toBeFocused()
@@ -287,9 +288,9 @@ test.describe('Warehouse routing · Log @outbound', () => {
     await expect(row(page, 'E2E-LOG-1')).toContainText('E2E-MAIN · E2E main warehouse')
     await expect(row(page, 'E2E-LOG-2')).toContainText('E2E-MAIN 1 · E2E-NORD 0')
     await expect(row(page, 'E2E-LOG-2')).toContainText('FR')
-    // The Log tab has no rule actions.
-    await expect(page.getByRole('button', { name: 'New rule' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Test routing' })).toHaveCount(0)
+    // Board O32bRoutingLog: the header keeps Test routing and New rule on the Log tab.
+    await expect(page.getByRole('button', { name: 'New rule' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Test routing' })).toBeVisible()
 
     await page.getByRole('button', { name: /^Scored/ }).click()
     await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
@@ -314,6 +315,12 @@ test.describe('Warehouse routing · Log @outbound', () => {
     await expect(page.getByRole('button', { name: 'Clear', exact: true })).toHaveAttribute('aria-disabled', 'true')
     // Only 3 were read: the tiles say so.
     await expect(page.getByText('in the last 3 decisions').first()).toBeVisible()
+
+    // New rule from the Log tab opens the editor over the Rules tab (where the rule is added and its notice shows).
+    await page.getByRole('button', { name: 'New rule' }).click()
+    await expect(editor(page)).toHaveAccessibleName('New routing rule')
+    await expect(page.getByRole('tab', { name: /^Rules/ })).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('Escape')
   })
 
   test('1 and 2 pick a tab; the tab is in the address', async ({ page }) => {

@@ -400,7 +400,7 @@ function AccountsTab({ answer, heldReason, say, reload }: {
             />
           )}
         >
-          <NexusGrid<AccountRow> plain density="compact" rowData={rows} columnDefs={ACCOUNT_COLUMNS} getRowId={ACCOUNT_ROW_ID} context={context} />
+          <NexusGrid<AccountRow> plain rowData={rows} columnDefs={ACCOUNT_COLUMNS} getRowId={ACCOUNT_ROW_ID} context={context} />
         </GridCard>
       )}
       {adding && (
@@ -629,7 +629,7 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
         ) : !connected || servicesError ? (
           <EmptyState title="No services read" description={connected ? 'See the notice above.' : 'Connect Sendcloud to read its services.'} />
         ) : (
-          <NexusGrid<ServiceRow> plain density="compact" rowData={sRows} columnDefs={SERVICE_COLUMNS} getRowId={SERVICE_ROW_ID} loading={!services} />
+          <NexusGrid<ServiceRow> plain rowData={sRows} columnDefs={SERVICE_COLUMNS} getRowId={SERVICE_ROW_ID} loading={!services} />
         )}
       </GridCard>
       {mapsError ? (
@@ -651,7 +651,7 @@ function ServicesTab({ answer, heldReason, say }: { answer: CarriersAnswer; held
           {maps && !mRows.length ? (
             <EmptyState title="No mapping yet" description="Without one, the destination pick on the Preferences tab chooses the service." />
           ) : (
-            <NexusGrid<MappingRow> plain density="compact" rowData={mRows} columnDefs={MAPPING_COLUMNS} getRowId={MAPPING_ROW_ID} loading={!maps} />
+            <NexusGrid<MappingRow> plain rowData={mRows} columnDefs={MAPPING_COLUMNS} getRowId={MAPPING_ROW_ID} loading={!maps} />
           )}
         </GridCard>
       )}
@@ -800,7 +800,7 @@ function SenderTab({ heldReason, connected, say }: { heldReason: string | null; 
         <p className={s.p}>Reading…</p>
       ) : (
         <div className={s.grid}>
-          <NexusGrid<SenderRow> plain density="compact" rowData={rows} columnDefs={SENDER_COLUMNS} getRowId={SENDER_ROW_ID} context={context} />
+          <NexusGrid<SenderRow> plain rowData={rows} columnDefs={SENDER_COLUMNS} getRowId={SENDER_ROW_ID} context={context} />
         </div>
       )}
     </div>

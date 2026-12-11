@@ -262,7 +262,7 @@ export default function RulesScreen() {
     body = (
       <NexusGrid<RuleRow>
         domLayout="autoHeight"
-        rows="media"
+        rows="two-line"
         rowData={rows}
         getRowId={ROW_ID}
         columnDefs={RULE_COLUMNS}

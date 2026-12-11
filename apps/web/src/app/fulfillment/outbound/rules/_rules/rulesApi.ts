@@ -47,3 +47,10 @@ export const readTestOrders = (pageSize: number, signal?: AbortSignal) =>
 /** The rules walked against one order, as at shipment create; nothing is saved. */
 export const simulateRules = (orderId: string, signal?: AbortSignal) =>
   call<SimulateAnswer>(`${RULES_PATH}/simulate`, { ...json('POST', { orderId }), signal })
+
+/**
+ * The services Sendcloud offers (to Italy, as Carriers › Services reads them: GET /api/fulfillment/carriers/SENDCLOUD/services
+ * → `{ items: [{ externalId, name, … }] }`), for the editor's Service select.
+ */
+export const readSendcloudServices = (signal?: AbortSignal) =>
+  call<{ items: { externalId: string; name: string }[] }>('/api/fulfillment/carriers/SENDCLOUD/services?toCountry=IT', { signal })

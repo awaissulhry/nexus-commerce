@@ -14,7 +14,7 @@
  * of the latest run, for the order shown, is ever drawn.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FlaskConical } from 'lucide-react'
+import { Play } from 'lucide-react'
 import { Banner, Field, KeyValue, Modal } from '@/design-system/components'
 import { Button, Select, Skeleton, Tag } from '@/design-system/primitives'
 import { readTestOrders, simulateRules } from './rulesApi'
@@ -115,7 +115,7 @@ export function RuleTest({ onClose }: { onClose: () => void }) {
               )}
           </Field>
           <div>
-            <Button onClick={() => void run()} heldReason={runHeld}><FlaskConical size={13} aria-hidden /> Run the test</Button>
+            <Button onClick={() => void run()} heldReason={runHeld}><Play size={13} aria-hidden /> Run the test</Button>
           </div>
         </div>
 

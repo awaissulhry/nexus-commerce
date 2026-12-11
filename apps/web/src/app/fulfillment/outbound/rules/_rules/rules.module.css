@@ -20,6 +20,14 @@
   line-height: normal;
 }
 
+/* The When / Then grid cells grow with their chips (autoHeight): one line keeps the 49 px two-line row, more chips add
+   lines instead of being cut off. */
+.cellChips {
+  box-sizing: border-box;
+  min-height: 49px;
+  padding: 6px 0;
+}
+
 .order {
   display: inline-flex;
   align-items: center;
@@ -114,7 +122,8 @@
 /* The test: the order and Run the test on one line, the button on the field's bottom edge. */
 .pick {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* The order takes the room Run the test leaves, so its label (the total last) is never cut. */
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: var(--nds-space-12) var(--nds-space-16);
 }
@@ -147,5 +156,13 @@
   .g3,
   .pick {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* R9: on a phone every touch control is at least 44 px (the row's Edit and ⋯, the filters). */
+@media (max-width: 760px) {
+  .touch {
+    min-height: 44px;
+    min-width: 44px;
   }
 }

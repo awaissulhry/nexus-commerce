@@ -257,6 +257,28 @@ export function carrierOptions(current: string): Option[] {
   return out
 }
 
+/**
+ * The Service select (board O30bRuleEditor): "Keep the default", then the services Sendcloud offers (read live, the same
+ * list Carriers › Services shows), by name as rules store them; a service the rule already names that the list does not
+ * hold stays, so opening and saving never drops it. Null services = not read (yet), or the carrier is not Sendcloud: only
+ * the default and the stored one.
+ */
+export function serviceOptions(services: readonly string[] | null, current: string): Option[] {
+  const names = Array.from(new Set((services ?? []).map((n) => n.trim()).filter(Boolean)))
+  const out: Option[] = [{ v: '', l: 'Keep the default' }, ...names.map((n) => ({ v: n, l: n }))]
+  // The stored value exactly (a controlled select needs an option with its value), shown trimmed.
+  if (current && !names.includes(current)) out.push({ v: current, l: current.trim() })
+  return out
+}
+
+/** The Service field's hint: the board's, or why the list is short. */
+export function serviceHint(state: 'reading' | 'read' | 'other' | string): string {
+  if (state === 'read') return 'Used only with a carrier picked'
+  if (state === 'other') return 'Services are listed for Sendcloud: pick Sendcloud as the carrier to choose one'
+  if (state === 'reading') return "Reading Sendcloud's services…"
+  return `Sendcloud's services could not be read: ${state}`
+}
+
 /** The channel ticks: the board's six, then any other channel the rule names (its code as the word). */
 export const channelChecks = (ch: Record<string, boolean>) => Object.keys(ch).map((k) => ({ k, w: CH_WORD[k] ?? k }))
 
@@ -329,12 +351,23 @@ export interface TestOrder {
 
 export const TEST_ORDERS_SHOWN = 50
 
+/**
+ * An order's channel and market as Carrier Metrics writes them: "eBay IT"; a channel-wide key ("EBAY-GLOBAL", "GLOBAL":
+ * eBay has no per-market split) is "eBay · any market"; no market is the channel alone.
+ */
+export function channelMarketWords(channel: string, marketplace: string | null | undefined): string {
+  const name = CH_WORD[channel] ?? channel
+  const key = (marketplace ?? '').trim()
+  if (!key) return name
+  return /^([A-Za-z]+-)?GLOBAL$/i.test(key) ? `${name} · any market` : `${name} ${key}`
+}
+
 /** "13-11903-10288 · eBay IT · €449" */
 export function orderOptionWords(o: TestOrder): string {
   const total = typeof o.totalPrice === 'number' && Number.isFinite(o.totalPrice)
     ? (o.currencyCode && o.currencyCode !== 'EUR' ? `${o.currencyCode} ${o.totalPrice.toFixed(2)}` : money(Math.round(o.totalPrice * 100)))
     : null
-  return [o.channelOrderId || o.id, `${CH_WORD[o.channel] ?? o.channel}${o.marketplace ? ' ' + o.marketplace : ''}`, total].filter(Boolean).join(' · ')
+  return [o.channelOrderId || o.id, channelMarketWords(o.channel, o.marketplace), total].filter(Boolean).join(' · ')
 }
 
 /** The order field's hint: what the list holds (the first 50 due when there are more). */
@@ -381,7 +414,7 @@ export function testResult(a: SimulateAnswer): TestResult {
     evaluated: `${a.rulesEvaluated} ${a.rulesEvaluated === 1 ? 'rule' : 'rules'} checked (paused rules are skipped)`,
     used: [
       { label: 'Channel', value: CH_WORD[x.channel] ?? x.channel },
-      { label: 'Market', value: x.marketplace || '—' },
+      { label: 'Market', value: !x.marketplace ? '—' : /^([A-Za-z]+-)?GLOBAL$/i.test(x.marketplace.trim()) ? 'Any market' : x.marketplace },
       { label: 'Ships to', value: x.destinationCountry || 'Not known' },
       { label: 'Order total', value: isNum(x.orderTotalCents) ? money(x.orderTotalCents) : 'Not known' },
       { label: 'Order lines', value: String(x.itemCount) },

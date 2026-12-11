@@ -35,6 +35,7 @@ import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
+import { labelCostSummary } from '../services/fulfillment/carrier-metrics.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 let lastRunAt: Date | null = null
@@ -75,18 +76,14 @@ export async function runCarrierMetricsSweep(): Promise<{
           },
         })
 
-        let totalCost = 0
-        let costSamples = 0
+        // No stored cost (0 or none, R12) is "not known", never a price (services/fulfillment/carrier-metrics.ts).
+        const { totalCostCents: totalCost, avgCostCents } = labelCostSummary(shipments)
         let onTime = 0
         let late = 0
         let exceptions = 0
         const deliveryHours: number[] = []
 
         for (const s of shipments) {
-          if (s.costCents != null) {
-            totalCost += s.costCents
-            costSamples++
-          }
           if (s.shippedAt && s.order?.shipByDate) {
             if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) late++
             else onTime++
@@ -109,7 +106,7 @@ export async function runCarrierMetricsSweep(): Promise<{
             windowDays,
             shipmentCount: shipments.length,
             totalCostCents: totalCost,
-            avgCostCents: costSamples > 0 ? Math.round(totalCost / costSamples) : null,
+            avgCostCents,
             onTimeCount: onTime,
             lateCount: late,
             exceptionCount: exceptions,
@@ -118,7 +115,7 @@ export async function runCarrierMetricsSweep(): Promise<{
           update: {
             shipmentCount: shipments.length,
             totalCostCents: totalCost,
-            avgCostCents: costSamples > 0 ? Math.round(totalCost / costSamples) : null,
+            avgCostCents,
             onTimeCount: onTime,
             lateCount: late,
             exceptionCount: exceptions,
