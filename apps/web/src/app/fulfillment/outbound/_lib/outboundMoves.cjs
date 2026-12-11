@@ -17,8 +17,8 @@ const OUTBOUND_ROOT = '/fulfillment/outbound'
 /** `{ source, destination, unit, live }`, in P1 §2g order. */
 const OUTBOUND_MOVES = [
   { source: '/fulfillment/carriers', destination: `${OUTBOUND_ROOT}/carriers`, unit: 'U15', live: true },
-  { source: '/fulfillment/routing-rules', destination: `${OUTBOUND_ROOT}/routing`, unit: 'U16', live: false },
-  { source: '/fulfillment/routing-log', destination: `${OUTBOUND_ROOT}/routing?tab=log`, unit: 'U16', live: false },
+  { source: '/fulfillment/routing-rules', destination: `${OUTBOUND_ROOT}/routing`, unit: 'U16', live: true },
+  { source: '/fulfillment/routing-log', destination: `${OUTBOUND_ROOT}/routing?tab=log`, unit: 'U16', live: true },
   { source: '/fulfillment/fnsku-labels', destination: `${OUTBOUND_ROOT}/fba/labels`, unit: 'U9', live: true },
   { source: '/fulfillment/stock/mcf', destination: `${OUTBOUND_ROOT}/mcf`, unit: 'U10', live: false },
 ]

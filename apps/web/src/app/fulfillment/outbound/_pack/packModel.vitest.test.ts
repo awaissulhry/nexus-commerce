@@ -106,7 +106,7 @@ describe('Mark packed', () => {
   })
 
   it('goes on to Shipments with the order open', () => {
-    expect(afterPackHref('o 1')).toBe('/fulfillment/outbound/shipments?drawer=o%201')
+    expect(afterPackHref('o 1')).toBe('/fulfillment/outbound/shipments?order=o+1')
     expect(afterPackHref(null)).toBe('/fulfillment/outbound/shipments')
   })
 })

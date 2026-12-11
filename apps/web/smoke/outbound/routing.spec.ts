@@ -1,7 +1,8 @@
 /**
- * Outbound v2 — Warehouse routing, the Rules view (ov2/routing-rules; boards O32WarehouseRouting, O32cRoutingTest). Real
- * clicks on the local stack. The route is not on the menu yet (`live: false` until ov2/routing-log): every test opens the
- * page by its address. The seed has no routing rule; the tests add their own (names start with "E2E routing.spec ·") and delete
+ * Outbound v2 — Warehouse routing: the Rules view (ov2/routing-rules; boards O32WarehouseRouting, O32cRoutingTest) and the
+ * Log tab (ov2/routing-log; board O32bRoutingLog). Real clicks on the local stack; every test opens the page by its address.
+ * The seed saves no routing decision, so the Log tests that need rows answer the log read with three of their own
+ * (`page.route`); one test reads the real log. The seed has no routing rule; the tests add their own (names start with "E2E routing.spec ·") and delete
  * them by the screen's own Delete… before and after, so a failed run leaves nothing behind for the next.
  *
  *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts smoke/outbound/routing.spec.ts
@@ -234,5 +235,126 @@ test.describe('Warehouse routing in dark @outbound', () => {
     const bg = await dialog.evaluate((e) => getComputedStyle(e).backgroundColor)
     const [r, g, b] = (bg.match(/\d+/g) ?? []).map(Number)
     expect((r! + g! + b!) / 3).toBeLessThan(100)
+  })
+})
+
+// ── Log (board O32bRoutingLog) ─────────────────────────────────────────────────────────────────────────────────────────
+
+/** The API's shape (routing-log-read.service.ts): an order has no address, only its ship-to country; `warehouses` names
+ * every warehouse a decision mentions. Rule e2e_d1's rule is deleted (its id shows). */
+const LOG = {
+  decisions: [
+    {
+      id: 'e2e_d1', orderId: 'ov2_order_1', warehouseId: 'e2e_wh_main', method: 'rule', ruleId: 'rr_e2e_gone_a1b2c3d4', ruleName: null, scoreSummary: null,
+      createdAt: '2026-12-09T06:04:00.000Z', warehouseCode: 'E2E-MAIN', warehouseName: 'E2E main warehouse',
+      order: { channel: 'EBAY', marketplace: 'IT', channelOrderId: 'E2E-LOG-1', customerName: 'Carla Esposito', shipsTo: 'IT' },
+    },
+    {
+      id: 'e2e_d2', orderId: 'ov2_order_1', warehouseId: 'e2e_wh_main', method: 'scored', ruleId: null, ruleName: null,
+      scoreSummary: { e2e_wh_nord: { proximityScore: 0, stockScore: 0, total: 0 }, e2e_wh_main: { proximityScore: 0, stockScore: 1, total: 1 } },
+      createdAt: '2026-12-09T06:03:00.000Z', warehouseCode: 'E2E-MAIN', warehouseName: 'E2E main warehouse',
+      order: { channel: 'SHOPIFY', marketplace: null, channelOrderId: 'E2E-LOG-2', customerName: 'Jean Dupont', shipsTo: 'FR' },
+    },
+    {
+      id: 'e2e_d3', orderId: 'ov2_order_1', warehouseId: 'e2e_wh_main', method: 'fallback', ruleId: null, ruleName: null, scoreSummary: null,
+      createdAt: '2026-12-09T06:02:00.000Z', warehouseCode: 'E2E-MAIN', warehouseName: 'E2E main warehouse',
+      order: { channel: 'AMAZON', marketplace: 'DE', channelOrderId: 'E2E-LOG-3', customerName: 'Hans Müller', shipsTo: 'DE' },
+    },
+  ],
+  warehouses: [
+    { id: 'e2e_wh_main', code: 'E2E-MAIN', name: 'E2E main warehouse' },
+    { id: 'e2e_wh_nord', code: 'E2E-NORD', name: 'E2E north warehouse' },
+  ],
+}
+
+async function openLog(page: Page, mock = true) {
+  if (mock) await page.route(/\/api\/orders\/routing-log/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(LOG) }))
+  const response = await page.goto(`${PAGE}?tab=log`)
+  expect(response?.status()).toBe(200)
+  await expect(page.getByRole('tab', { name: /^Log/ })).toHaveAttribute('aria-selected', 'true')
+}
+
+test.describe('Warehouse routing · Log @outbound', () => {
+  test('tiles count and filter, the select filters, Clear; More filters is held as Coming later', async ({ page }) => {
+    await openLog(page)
+    await expect(page.getByText('3 of the last 3 decisions')).toBeVisible()
+    await expect(page.getByRole('tab', { name: /^Log/ })).toContainText('3')
+    // A deleted rule shows its id; a scored decision names no rule.
+    await expect(row(page, 'E2E-LOG-1')).toContainText('Rule …a1b2c3d4 (deleted)')
+    await expect(row(page, 'E2E-LOG-1')).toContainText('eBay IT · Carla Esposito')
+    await expect(row(page, 'E2E-LOG-2')).toContainText('No rule; best score')
+    // Names from the log's own list: the chosen warehouse, and every scored one by code (no id tails).
+    await expect(row(page, 'E2E-LOG-1')).toContainText('E2E-MAIN · E2E main warehouse')
+    await expect(row(page, 'E2E-LOG-2')).toContainText('E2E-MAIN 1 · E2E-NORD 0')
+    await expect(row(page, 'E2E-LOG-2')).toContainText('FR')
+    // The Log tab has no rule actions.
+    await expect(page.getByRole('button', { name: 'New rule' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Test routing' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: /^Scored/ }).click()
+    await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
+    await expect(page).toHaveURL(/[?&]method=scored/)
+    await page.reload()
+    await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
+    await expect(row(page, 'E2E-LOG-2')).toHaveCount(1)
+    await expect(row(page, 'E2E-LOG-1')).toHaveCount(0)
+    await page.getByRole('button', { name: /^Scored/ }).click()
+    await expect(page.getByText('3 of the last 3 decisions')).toBeVisible()
+
+    await page.getByLabel('How it was chosen').selectOption({ label: 'Fallback' })
+    await expect(page).toHaveURL(/[?&]method=fallback/)
+    await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
+    await expect(row(page, 'E2E-LOG-3')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await expect(page.getByText('3 of the last 3 decisions')).toBeVisible()
+
+    const more = page.getByRole('button', { name: /^More filters/ })
+    await expect(more).toHaveAttribute('aria-disabled', 'true')
+    await expect(more).toHaveAttribute('aria-description', 'Coming later: the log read filters by method only.')
+    await expect(page.getByRole('button', { name: 'Clear', exact: true })).toHaveAttribute('aria-disabled', 'true')
+    // Only 3 were read: the tiles say so.
+    await expect(page.getByText('in the last 3 decisions').first()).toBeVisible()
+  })
+
+  test('1 and 2 pick a tab; the tab is in the address', async ({ page }) => {
+    await openLog(page)
+    await page.getByText('3 of the last 3 decisions').click()
+    await page.keyboard.press('1')
+    await expect(page).not.toHaveURL(/tab=log/)
+    await expect(page.getByRole('tab', { name: /^Rules/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByText(/top to bottom, the first match wins/)).toBeVisible()
+    await page.keyboard.press('2')
+    await expect(page).toHaveURL(/[?&]tab=log/)
+    await page.getByRole('tab', { name: /^Rules/ }).click()
+    await expect(page).not.toHaveURL(/tab=log/)
+  })
+
+  test('an order opens here (?order=), Esc closes it and the Log tab stays', async ({ page }) => {
+    await openLog(page)
+    await row(page, 'E2E-LOG-2').getByRole('link', { name: 'E2E-LOG-2' }).click()
+    await expect(page).toHaveURL(/[?&]order=ov2_order_1/)
+    await expect(page).toHaveURL(/[?&]tab=log/)
+    await expect(page.getByRole('dialog').first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page).not.toHaveURL(/order=/)
+    await expect(page).toHaveURL(/[?&]tab=log/)
+  })
+
+  test('the old pages move here: Routing rules → Rules, Routing log → Log', async ({ page }) => {
+    await page.goto(PAGE.replace('/fulfillment/outbound/routing', '/fulfillment/routing-rules'))
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/routing$/)
+    await page.goto(PAGE.replace('/fulfillment/outbound/routing', '/fulfillment/routing-log'))
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/routing\?tab=log$/)
+    await expect(page.getByRole('tab', { name: /^Log/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('the real log answers in its shape: no address, only the ship-to country; warehouses named', async ({ page }) => {
+    const answer = page.waitForResponse((r) => /\/api\/orders\/routing-log/.test(r.url()) && r.request().method() === 'GET')
+    await openLog(page, false)
+    const body = await (await answer).json() as { decisions: { order: Record<string, unknown> | null }[]; warehouses: unknown }
+    expect(Array.isArray(body.decisions)).toBe(true)
+    expect(Array.isArray(body.warehouses)).toBe(true)
+    for (const d of body.decisions) if (d.order) expect(Object.keys(d.order).sort()).toEqual(['channel', 'channelOrderId', 'customerName', 'marketplace', 'shipsTo'])
+    await expect(page.getByText(/^(No decisions logged|\d+ of the last \d+ decisions?)$/)).toBeVisible()
   })
 })

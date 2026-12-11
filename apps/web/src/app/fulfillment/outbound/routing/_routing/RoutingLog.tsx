@@ -1,0 +1,223 @@
+'use client'
+
+/**
+ * Outbound › Warehouse routing › Log (plan U16, board O32bRoutingLog drawn as its "Planned" half — the log is live):
+ *
+ *   tiles    Rule match · Scored · Shared stock · Fallback · No warehouse, "in the last 50 decisions"; a tile filters
+ *   filters  How it was chosen (select) · More filters (held: Coming later) · Clear
+ *   grid     When · Order (opens the order here, `?order=`) · Ships to · Chosen by · Warehouse · Rule · Scores
+ *
+ * `useRoutingLog` reads GET /api/orders/routing-log?limit=50 (orders.routing.manage) once the page opens, so the Log tab
+ * shows its count, again each time the Log tab is opened, and when a shipment is created (that is when a decision is
+ * saved; the outbound event stream is mounted here so that event arrives). The method filter is in the address (`?method=`). The rule and warehouse names
+ * are joined in `routingLogModel` (a deleted rule shows its id).
+ */
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, History } from 'lucide-react'
+import { Banner, EmptyState, Field, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
+import {
+  GridCard, GridFooterSpacer, GridFooterStrip, GridKeyHint, GridLoadingOverlay, IdentityCell, NexusGrid,
+  useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
+} from '@/design-system/grid'
+import { GridToolbar } from '@/design-system/patterns'
+import { Button, Select, Tag } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { getBackendUrl } from '@/lib/backend-url'
+import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
+import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
+import Link from '@/lib/workspaces/Link'
+import { needsPermission } from '../../_lib/heldWords'
+import type { RoutingRule, Warehouse } from './routingModel'
+import { MethodTag } from './RoutingParts'
+import {
+  LOG_FOOT_NOTE, LOG_KEY_HINTS, LOG_LIMIT, tileHint, LOG_PERMISSION, LOG_PERMISSION_NAME, METHOD_OPTIONS, MORE_FILTERS_HELD,
+  emptyWords, filterRows, logCountWords, logRows, tiles, type LogAnswer, type LogRow,
+} from './routingLogModel'
+import s from './routing.module.css'
+
+export interface LogRead { answer: LogAnswer | null; error: string | null; status: number | null }
+
+/** The log read: once the page opens, again on every created shipment. Null until the first answer. */
+export function useRoutingLog(): { read: LogRead | null; reload: () => void } {
+  const { status: authStatus, has } = useAuth()
+  const allowed = authStatus !== 'authed' || has(LOG_PERMISSION)
+  const [read, setRead] = useState<LogRead | null>(null)
+  const abort = useRef<AbortController | null>(null)
+  const load = useCallback(async () => {
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/orders/routing-log?limit=${LOG_LIMIT}`, { cache: 'no-store', signal: controller.signal })
+      const body = (await res.json().catch(() => null)) as (LogAnswer & { error?: string }) | null
+      if (controller.signal.aborted) return
+      setRead((prev) => (res.ok && Array.isArray(body?.decisions)
+        ? { answer: { decisions: body.decisions, warehouses: Array.isArray(body.warehouses) ? body.warehouses : [] }, error: null, status: res.status }
+        : { answer: prev?.answer ?? null, error: body?.error ?? `Nexus answered ${res.status}.`, status: res.status }))
+    } catch (e) {
+      if (controller.signal.aborted) return
+      setRead((prev) => ({ answer: prev?.answer ?? null, error: e instanceof Error ? e.message : 'The routing log did not answer.', status: null }))
+    }
+  }, [])
+  useEffect(() => {
+    if (allowed) void load()
+    else setRead({ answer: null, error: 'forbidden', status: 403 })
+  }, [allowed, load])
+  useEffect(() => () => abort.current?.abort(), [])
+  useOutboundEvents() // the SSE stream that brings shipment.created to this tab
+  useInvalidationChannel(['shipment.created'], () => { if (allowed) void load() })
+  const reload = useCallback(() => { if (allowed) void load() }, [allowed, load])
+  return { read, reload }
+}
+
+// ── Cells ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type CellProps = ICellRendererParams<LogRow> & { context: { current: { hrefFor: (orderId: string) => string } } }
+
+const OrderCell = memo(function OrderCell({ data, context }: CellProps) {
+  if (!data) return null
+  const link = <Link href={context.current.hrefFor(data.orderId)} className="nds-cell-title-link" title={`Open order ${data.order}`} onClick={(e) => e.stopPropagation()}>{data.order}</Link>
+  return <IdentityCell noImage title={link} sub={data.orderSub ? <span>{data.orderSub}</span> : undefined} />
+})
+
+const MethodCell = memo(function MethodCell({ data }: CellProps) {
+  return data ? <MethodTag method={data.method} /> : null
+})
+
+const COLUMNS: ColDef<LogRow>[] = [
+  { colId: 'at', field: 'at', headerName: 'When', minWidth: 140, maxWidth: 170, cellClass: 'nds-cell-muted' },
+  { colId: 'order', headerName: 'Order', cellRenderer: OrderCell, minWidth: 220, flex: 1.3 },
+  { colId: 'to', field: 'shipsTo', headerName: 'Ships to', minWidth: 90, maxWidth: 110 },
+  { colId: 'method', headerName: 'Chosen by', cellRenderer: MethodCell, minWidth: 140, maxWidth: 170 },
+  { colId: 'warehouse', field: 'warehouse', headerName: 'Warehouse', minWidth: 180, flex: 1 },
+  { colId: 'rule', field: 'rule', headerName: 'Rule', minWidth: 200, flex: 1.2 },
+  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 160, flex: 1, cellClass: 'nds-cell-muted' },
+]
+const ROW_ID: NonNullable<NexusGridProps<LogRow>['getRowId']> = (p) => p.data.id
+
+// ── The tab ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder, keysOn, method, onMethod }: {
+  read: LogRead | null
+  reload: () => void
+  rules: readonly RoutingRule[]
+  warehouses: readonly Warehouse[]
+  hrefFor: (orderId: string) => string
+  openOrder: (orderId: string) => void
+  /** Off while the order (or a modal) is open. */
+  keysOn: boolean
+  /** The method filter, from the address ('' = all). */
+  method: string
+  onMethod: (method: string) => void
+}) {
+  const narrow = useNarrow()
+  const setMethod = onMethod
+  const answer = read?.answer ?? null
+  const forbidden = read?.status === 403
+  const failed = !!read?.error && !answer
+  const all = useMemo(() => (answer ? logRows(answer.decisions, rules, warehouses, answer.warehouses) : []), [answer, rules, warehouses])
+  const rows = useMemo(() => filterRows(all, method), [all, method])
+
+  const metrics: Metric[] = tiles(all).map((t) => ({
+    label: t.label,
+    value: answer ? String(t.count) : '—',
+    hint: tileHint(answer?.decisions.length ?? null),
+    active: method === t.method,
+    onClick: () => setMethod(method === t.method ? '' : t.method),
+  }))
+
+  const context = useRef({ hrefFor })
+  context.current = { hrefFor }
+  const apiRef = useRef<GridApi<LogRow> | null>(null)
+  const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
+  const onGridReady = useCallback((e: GridReadyEvent<LogRow>) => { apiRef.current = e.api }, [])
+  const moveFocus = useCallback((by: number) => {
+    const api = liveApi()
+    if (!api) return
+    const count = api.getDisplayedRowCount()
+    if (count === 0) return
+    const cell = api.getFocusedCell()
+    const index = Math.max(0, Math.min(count - 1, cell ? cell.rowIndex + by : 0))
+    api.ensureIndexVisible(index)
+    api.setFocusedCell(index, cell?.column ?? 'order')
+  }, [liveApi])
+  const hostRef = useRef<HTMLDivElement>(null)
+  const shortcuts: GridShortcut[] = [
+    { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
+    { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
+    {
+      key: 'Enter',
+      label: 'Open the order',
+      run: () => {
+        const api = liveApi()
+        const cell = api?.getFocusedCell()
+        const row = cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data : null
+        if (row) openOrder(row.orderId)
+      },
+    },
+  ]
+  useGridShortcuts(hostRef, shortcuts, { enabled: keysOn })
+
+  const empty = emptyWords(answer?.decisions.length ?? 0)
+  return (
+    <div className={s.page}>
+      {read?.error && (
+        <Banner
+          tone="danger"
+          title={forbidden ? 'You cannot see the routing log' : 'The routing log could not be read'}
+          action={forbidden ? undefined : <Button size="sm" onClick={reload}>Try again</Button>}
+        >
+          {forbidden
+            ? needsPermission(LOG_PERMISSION_NAME, 'see the routing log')
+            : answer ? `${read.error} The rows below are from the last read.` : read.error}
+        </Banner>
+      )}
+      <MetricStrip metrics={metrics} minTileWidth={140} size="sm" />
+      {/* Board O32b: the fields in one row, Clear at its end (one column on a phone). */}
+      <div className={s.filters}>
+        <Field label="How it was chosen">
+          <Select size="sm" value={method} onChange={(e) => setMethod(e.target.value)}>
+            {METHOD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+        </Field>
+        <Field label="Date, channel, warehouse">
+          <span><Button size="sm" heldReason={MORE_FILTERS_HELD}>More filters <Tag tone="neutral">Coming later</Tag></Button></span>
+        </Field>
+        <span className={s.filterGrow} />
+        <Button size="sm" onClick={() => setMethod('')} heldReason={method ? null : 'No filter is set.'}>Clear</Button>
+      </div>
+      <div ref={hostRef}>
+        <GridCard
+          toolbar={<GridToolbar count={answer ? logCountWords(rows.length, answer.decisions.length) : undefined} />}
+          footer={(
+            <GridFooterStrip>
+              {!narrow && <GridKeyHint placement="pager" hints={LOG_KEY_HINTS} />}
+              <GridFooterSpacer />
+              <span className={s.foot}>{LOG_FOOT_NOTE}</span>
+            </GridFooterStrip>
+          )}
+        >
+          {failed ? (
+            <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the log" description="See the notice above." />
+          ) : !answer ? (
+            <GridLoadingOverlay rows={4} />
+          ) : rows.length === 0 ? (
+            <EmptyState icon={<History size={20} aria-hidden />} title={empty.title} description={empty.description} />
+          ) : (
+            <NexusGrid<LogRow>
+              plain
+              plainMaxHeight={1600}
+              rows="two-line"
+              rowData={rows}
+              getRowId={ROW_ID}
+              columnDefs={COLUMNS}
+              context={context}
+              suppressCellFocus={false}
+              onGridReady={onGridReady}
+            />
+          )}
+        </GridCard>
+      </div>
+    </div>
+  )
+}
