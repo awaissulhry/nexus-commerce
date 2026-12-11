@@ -23,6 +23,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { channelTone } from '../_lib/tone'
+import s from '../orders.module.css'
 
 type ReturnRow = {
   id: string
@@ -67,31 +68,31 @@ export function ReturnsLens() {
     <Card noPadding>
       <div className="overflow-x-auto">
         <table className="w-full text-md">
-          <thead className="bg-slate-50 border-b border-default">
+          <thead className={`${s.oldHead} border-b border-default`}>
             <tr>
-              <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+              <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                 {t('orders.table.header.rma')}
               </th>
-              <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+              <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                 {t('orders.table.header.channel')}
               </th>
-              <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+              <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                 {t('orders.table.header.status')}
               </th>
-              <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+              <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                 {t('orders.table.header.order')}
               </th>
-              <th className="px-3 py-2 text-right text-sm font-semibold uppercase text-slate-700">
+              <th className="px-3 py-2 text-right text-sm font-semibold uppercase">
                 {t('orders.table.header.refund')}
               </th>
-              <th className="px-3 py-2 text-right text-sm font-semibold uppercase text-slate-700"></th>
+              <th className="px-3 py-2 text-right text-sm font-semibold uppercase"></th>
             </tr>
           </thead>
           <tbody>
             {items.map((r) => (
               <tr
                 key={r.id}
-                className="border-b border-subtle hover:bg-slate-50"
+                className={`${s.oldRow} border-b border-subtle`}
               >
                 <td className="px-3 py-2 font-mono text-base text-slate-700">
                   {r.rmaNumber ?? '—'}
