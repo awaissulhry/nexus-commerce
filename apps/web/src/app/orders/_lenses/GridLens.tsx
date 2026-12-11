@@ -33,7 +33,7 @@ import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { OrderLine } from '../../fulfillment/outbound/_ui/OrderLine'
 import { OrderTags } from '../../fulfillment/outbound/_ui/OrderTags'
 import type { FulfilmentInput } from '../../fulfillment/outbound/_lib/outboundWords'
-import type { OrderLens, OrderRowView } from '../_lib/ordersListOutbound'
+import type { ListDensity, OrderLens, OrderRowView } from '../_lib/ordersListOutbound'
 import s from '../orders.module.css'
 
 type Cell = ICellRendererParams<OrderRowView>
@@ -157,11 +157,13 @@ export interface GridLensProps {
   /** A header was clicked: the page puts the new sort in the address and reads the list again. */
   onSort: (sort: GridSort) => void
   initialState?: NexusGridProps<OrderRowView>['initialState']
+  /** Row density (the ⋯ menu; the old list's toggle). Default compact, as board O33. */
+  density?: ListDensity
   onGridReady: (e: GridReadyEvent<OrderRowView>) => void
   onSelectionChanged: NonNullable<NexusGridProps<OrderRowView>['onSelectionChanged']>
 }
 
-export function GridLens({ lens, rows, sort, onSort, initialState, onGridReady, onSelectionChanged }: GridLensProps) {
+export function GridLens({ lens, rows, sort, onSort, initialState, density = 'compact', onGridReady, onSelectionChanged }: GridLensProps) {
   const sortRef = useRef(sort)
   sortRef.current = sort
   const columnDefs = useMemo(
@@ -189,7 +191,7 @@ export function GridLens({ lens, rows, sort, onSort, initialState, onGridReady, 
   // Compact (board O33: 49 px rows, a small thumb): the rows AND the photos in them read the density from context, as
   // the ship queue's grid. A compact media row is the DS's 52 px (32 px thumb); a text row (28) would clip the stacks.
   return (
-    <GridDensityProvider value="compact">
+    <GridDensityProvider value={density}>
       <NexusGrid<OrderRowView>
         key={lens}
         domLayout="autoHeight"

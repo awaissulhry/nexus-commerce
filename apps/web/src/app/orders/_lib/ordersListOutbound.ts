@@ -72,7 +72,8 @@ export interface OrderTabDef {
 }
 
 export const ORDER_TABS: readonly OrderTabDef[] = [
-  { id: 'all', label: 'All', key: '1', status: undefined, noInvoice: false, count: (s) => s.total },
+  // `ALL`: the All tab named in the address, so the first-visit landing on Unshipped does not fire again (old page, OX.16).
+  { id: 'all', label: 'All', key: '1', status: 'ALL', noInvoice: false, count: (s) => s.total },
   { id: 'pending', label: 'Pending', key: '2', status: 'PENDING,AWAITING_PAYMENT', noInvoice: false, count: (s) => s.pending },
   { id: 'unshipped', label: 'Unshipped', key: '3', status: 'PROCESSING,ON_HOLD', noInvoice: false, count: (s) => s.unshipped },
   { id: 'shipped', label: 'Shipped', key: '4', status: 'SHIPPED,PARTIALLY_SHIPPED,DELIVERED', noInvoice: false, count: (s) => s.shipped },
@@ -204,16 +205,19 @@ export function orderLines(row: Pick<OrderListRow, 'items' | 'firstItem'>): Orde
 
 const isFba = (row: Pick<OrderListRow, 'fulfillmentMethod'>) => (row.fulfillmentMethod ?? '').toUpperCase() === 'FBA'
 
-/** The status Tag: the order's state in words. */
+/**
+ * The status Tag: the order's own status in plain words, and nothing it does not say (Q3, 2026-12-11). "Ready to ship"
+ * was a guess (PROCESSING says unshipped, not that stock, label or parcel are ready); "Amazon ships it" / "Shipped by
+ * Amazon" read the fulfilment into the status. The fulfilment has its own Tag and the Outbound column.
+ */
 export function statusWords(row: Pick<OrderListRow, 'status' | 'fulfillmentMethod'>): { word: string; tone: RowTone } {
-  const fba = isFba(row)
   switch (row.status) {
     case 'PENDING': return { word: 'Pending', tone: 'neutral' }
     case 'AWAITING_PAYMENT': return { word: 'Awaiting payment', tone: 'neutral' }
-    case 'PROCESSING': return fba ? { word: 'Amazon ships it', tone: 'info' } : { word: 'Ready to ship', tone: 'warning' }
+    case 'PROCESSING': return { word: 'Processing', tone: 'warning' }
     case 'ON_HOLD': return { word: 'On hold', tone: 'warning' }
-    case 'PARTIALLY_SHIPPED': return { word: 'Partly shipped', tone: 'warning' }
-    case 'SHIPPED': return { word: fba ? 'Shipped by Amazon' : 'Shipped', tone: 'success' }
+    case 'PARTIALLY_SHIPPED': return { word: 'Partially shipped', tone: 'warning' }
+    case 'SHIPPED': return { word: 'Shipped', tone: 'success' }
     case 'DELIVERED': return { word: 'Delivered', tone: 'success' }
     case 'CANCELLED': return { word: 'Cancelled', tone: 'neutral' }
     case 'REFUNDED': return { word: 'Refunded', tone: 'neutral' }
@@ -222,11 +226,11 @@ export function statusWords(row: Pick<OrderListRow, 'status' | 'fulfillmentMetho
   }
 }
 
-/** "1 parcel", "2 parcels"; none yet: "Amazon parcel" for FBA, else "No parcel yet". */
+/** "1 parcel", "2 parcels"; none in Nexus: "No parcel" for FBA (Amazon's own parcel is not ours), else "No parcel yet". */
 export function parcelWords(row: Pick<OrderListRow, 'shipmentCount' | 'fulfillmentMethod'>): string {
   const n = row.shipmentCount ?? 0
   if (n > 0) return `${n} ${n === 1 ? 'parcel' : 'parcels'}`
-  return isFba(row) ? 'Amazon parcel' : 'No parcel yet'
+  return isFba(row) ? 'No parcel' : 'No parcel yet'
 }
 
 /** The country the order ships to, from the stored address (the channels name the key differently). */
@@ -387,6 +391,73 @@ export function purgeNotice(a: { purged?: unknown; skipped?: unknown }): Notice 
 
 export function failedNotice(step: string, error: string | null | undefined): Notice {
   return { tone: 'danger', title: `${step} did not run`, description: error || 'Nexus did not answer. Nothing was changed.' }
+}
+
+/**
+ * Mark shipped (kept from the old list until the Owner decides, Q5): POST /api/orders/bulk-mark-shipped → { updated,
+ * shipped, refused[] }. Only PENDING orders move; each ships through the one shipment writer (an order with no parcel gets
+ * a manual one). The old list sent it on one click; it now asks once with the count.
+ */
+export const MARK_SHIPPED_CONFIRM = {
+  title: (n: number) => `Mark ${orders(n)} shipped?`,
+  subtitle: 'Only pending orders move. Each ships through Outbound\'s shipment writer; an order with no parcel gets a manual one.',
+  body: 'Their parcels are marked as left at once and their stock is taken. It cannot be undone from this list.',
+  keep: 'Keep them',
+  confirm: 'Mark shipped',
+}
+
+export function markShippedNotice(a: { updated?: unknown; shipped?: unknown; refused?: unknown }, asked: number): Notice {
+  const updated = typeof a.updated === 'number' ? a.updated : null
+  const refused = Array.isArray(a.refused) ? (a.refused as Array<{ reason?: unknown }>) : []
+  const reasons = [...new Set(refused.map((r) => (typeof r.reason === 'string' ? r.reason : '')).filter(Boolean))]
+  const notes: string[] = []
+  if (updated !== null && updated < asked) notes.push(`${orders(asked - updated)} did not move (only pending orders ship from here).`)
+  if (refused.length) notes.push(`${orders(refused.length)} refused: ${reasons.join(' · ') || 'no reason given'}.`)
+  return {
+    tone: refused.length || updated === 0 ? 'warning' : 'success',
+    title: updated === null ? 'Mark shipped answered' : `${orders(updated)} marked shipped`,
+    description: notes.join(' ') || 'Their parcels are marked as left.',
+  }
+}
+
+/** The old list's own pages for Customers, Financials and Returns (`?list=`), next to the board's column sets. */
+export const OLD_LISTS = [
+  { value: 'customers', label: 'Customers list' },
+  { value: 'financials', label: 'Financials list' },
+  { value: 'returns', label: 'Returns list' },
+] as const
+export type OldList = (typeof OLD_LISTS)[number]['value']
+export function oldListOf(param: string | null | undefined): OldList | null {
+  return OLD_LISTS.find((l) => l.value === param)?.value ?? null
+}
+
+/** Row density, as the old list's toggle (it stored `comfortable`, the DS calls it `cozy`). Default compact (board O33). */
+export const DENSITIES = [
+  { value: 'compact', label: 'Compact rows' },
+  { value: 'cozy', label: 'Comfortable rows' },
+  { value: 'spacious', label: 'Spacious rows' },
+] as const
+export type ListDensity = (typeof DENSITIES)[number]['value']
+export function densityOf(stored: string | null | undefined): ListDensity {
+  if (stored === 'comfortable' || stored === 'cozy') return 'cozy'
+  return stored === 'spacious' ? 'spacious' : 'compact'
+}
+
+/** The old list's auto-refresh choice (minutes; 0 = off): on top of the live feed and the 30 s read. */
+export const AUTO_REFRESH = [0, 5, 15] as const
+export type AutoRefreshMin = (typeof AUTO_REFRESH)[number]
+export function autoRefreshOf(stored: string | null | undefined): AutoRefreshMin {
+  const n = Number(stored)
+  return n === 5 || n === 15 ? n : 0
+}
+
+/**
+ * The old list's first landing (OX.16): an address with no status, no "No invoice" tab, no buyer and no search opens
+ * on Unshipped. Never in Trash, never on the old lists.
+ */
+export function landsOnUnshipped(params: URLSearchParams): boolean {
+  if (params.get('showDeleted') === 'true' || params.get('deleted') === 'true' || params.get('list')) return false
+  return !['status', 'noInvoice', 'customerEmail', 'search'].some((k) => params.has(k))
 }
 
 /** Request reviews runs for a person who may edit orders OR manage reviews (the route asks for either). */

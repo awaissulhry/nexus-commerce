@@ -15,8 +15,14 @@ import { PHONE, expect, expectTheme, test, theme } from './_fixtures/test'
 
 const PAGE = `/w/${WORKSPACE}/orders`
 
+/**
+ * A bare address lands on Unshipped (the old list's landing, kept until the Owner decides): every step that wants the
+ * whole list names the All tab (`status=ALL`); the landing has its own test.
+ */
 async function open(page: Page, query = '') {
-  const response = await page.goto(`${PAGE}${query}`)
+  const named = /[?&](status|noInvoice|showDeleted|search|customerEmail|list)=/.test(query)
+  const q = named ? query : `${query ? `${query}&` : '?'}status=ALL`
+  const response = await page.goto(`${PAGE}${q}`)
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('heading', { name: 'Orders', level: 1 })).toBeVisible()
   // The list has answered: a count in the toolbar (or the empty card).
@@ -29,6 +35,16 @@ const rowBoxes = (page: Page) => page.locator('.nds-gridcard .ag-row').getByRole
 const count = (page: Page) => page.locator('.nds-gridcard .nds-toolbar .cnt')
 
 test.describe('Orders list @outbound', () => {
+  test('a bare address lands on Unshipped, as the old list did; All stays All', async ({ page }) => {
+    const response = await page.goto(PAGE)
+    expect(response?.status()).toBe(200)
+    await expect(page).toHaveURL(/status=PROCESSING%2CON_HOLD/)
+    await expect(tab(page, 'Unshipped')).toHaveAttribute('aria-selected', 'true')
+    await tab(page, 'All').click()
+    await expect(page).toHaveURL(/status=ALL/)
+    await expect(tab(page, 'All')).toHaveAttribute('aria-selected', 'true')
+  })
+
   test('the band, the banner, the six tabs and the fulfilment control are as drawn', async ({ page }) => {
     await open(page)
     await expect(page.getByText('Every order from Amazon, eBay, Shopify and Etsy')).toBeVisible()
@@ -238,6 +254,72 @@ test.describe('Orders list @outbound', () => {
     await expect(page.getByRole('menuitem', { name: 'Manage invoice' })).toHaveAttribute('href', /\/orders\/[^/?]+\?tab=fiscal$/)
     await expect(page.getByRole('menuitem', { name: 'Refund' })).toHaveAttribute('href', /\/orders\/[^/?]+\?tab=fulfillment#refund$/)
     await page.keyboard.press('Escape')
+  })
+
+  test('Mark shipped… asks once with the count; Keep sends nothing; the answer is a banner (write stubbed)', async ({ page }) => {
+    let sent: { orderIds: string[] } | null = null
+    let key: string | null = null
+    await page.route('**/api/orders/bulk-mark-shipped', (route) => {
+      sent = route.request().postDataJSON() as { orderIds: string[] }
+      key = route.request().headers()['idempotency-key'] ?? null
+      return route.fulfill({ json: { ok: true, updated: 1, shipped: 1, refused: [], untaken: [] } })
+    })
+    await open(page)
+    await rowBoxes(page).first().click()
+    await page.getByRole('button', { name: 'Mark shipped…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Mark 1 order shipped?' })
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Keep them' }).click()
+    await expect(dialog).toBeHidden()
+    expect(sent).toBeNull()
+    await page.getByRole('button', { name: 'Mark shipped…' }).click()
+    await dialog.getByRole('button', { name: 'Mark shipped', exact: true }).click()
+    await expect(page.getByText('1 order marked shipped')).toBeVisible()
+    expect(sent!.orderIds).toHaveLength(1)
+    // Keyed: the write carries its Idempotency-Key.
+    expect(key).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  test('⋯ More keeps the old toolbar: density, auto-refresh, Refresh now, Columns…, the snapshot, Review rules', async ({ page }) => {
+    await open(page)
+    const more = page.getByRole('button', { name: 'More for the orders list' })
+    await more.click()
+    for (const name of ['Compact rows', 'Comfortable rows', 'Spacious rows', 'Off (live feed only)', 'Every 5 minutes', 'Every 15 minutes']) {
+      await expect(page.getByRole('menuitemcheckbox', { name })).toBeVisible()
+    }
+    await expect(page.getByRole('menuitem', { name: 'Review rules' })).toHaveAttribute('href', /\/marketing\/reviews\/requests\/rules$/)
+    // Density: spacious rows are taller than compact ones.
+    const height = async () => (await rows(page).first().boundingBox())!.height
+    const compact = await height()
+    await page.getByRole('menuitemcheckbox', { name: 'Spacious rows' }).click()
+    await expect.poll(height).toBeGreaterThan(compact)
+    // Refresh now reads the list again.
+    await more.click()
+    const read = page.waitForRequest((r) => r.url().includes('/api/orders?'))
+    await page.getByRole('menuitem', { name: 'Refresh now' }).click()
+    await read
+    // Columns…: untick Status, the column goes; tick it, it comes back.
+    await more.click()
+    await page.getByRole('menuitem', { name: 'Columns…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Columns' })
+    await dialog.getByRole('checkbox', { name: 'Status' }).click()
+    await expect(page.getByRole('columnheader', { name: 'Status', exact: true })).toHaveCount(0)
+    await dialog.getByRole('checkbox', { name: 'Status' }).click()
+    await expect(page.getByRole('columnheader', { name: 'Status', exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Done' }).click()
+  })
+
+  test('Lists ▾ opens the old Customers, Financials and Returns lists and comes back', async ({ page }) => {
+    await open(page)
+    await page.getByRole('button', { name: 'Open another list' }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Returns list' }).click()
+    await expect(page).toHaveURL(/list=returns/)
+    await page.getByRole('button', { name: 'Open another list' }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Customers list' }).click()
+    await expect(page).toHaveURL(/list=customers/)
+    await page.getByRole('button', { name: 'Orders grid' }).click()
+    await expect(page).not.toHaveURL(/list=/)
+    await expect(rows(page).first()).toBeVisible()
   })
 
   test('Esc clears the ticks; the ONE key hint sits by the pager', async ({ page }) => {

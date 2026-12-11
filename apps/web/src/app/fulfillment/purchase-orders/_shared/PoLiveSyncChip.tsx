@@ -2,8 +2,8 @@
 
 // PO.4 — connection-state chip for the PO SSE pipe.
 //
-// Differs from PushHealthChip, which reads the channels' push health
-// (Amazon SP-API, eBay, Shopify). POs don't depend on external push, so
+// Differs from /orders' LiveSyncBadge (LS.3) which talks to an Amazon
+// SP-API sync-health endpoint. POs don't depend on external push, so
 // this chip is simpler: it just reflects whether the in-process SSE
 // stream is open + how recently the last event landed.
 //

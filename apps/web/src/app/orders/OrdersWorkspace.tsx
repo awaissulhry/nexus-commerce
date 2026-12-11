@@ -18,15 +18,23 @@
  *   Trash            `?showDeleted=true` (the address Outbound's "Opens Trash in Nexus" uses; the old `?deleted=true` too):
  *                    the orders in Trash, Restore and Delete permanently
  *
+ * Kept from the old list until the Owner decides (lead ruling Q5 + Q6, 2026-12-11), placed so the board's layout holds:
+ *   band (desktop)   LivePulse · PushHealthChip · LiveSyncBadge · FreshnessIndicator before the header buttons
+ *   toolbar ⋯ More   row density · auto-refresh (off / 5 / 15 min) · Refresh now · Columns… · Show the snapshot
+ *                    (GlobalSnapshot above the tabs) · Review rules
+ *   toolbar Lists ▾  the old Customers, Financials and Returns lists (`?list=`), next to the board's column sets
+ *   bulk bar         Mark shipped… (BulkActionBar)
+ *   landing          a bare address opens on Unshipped, as the old list did (the All tab writes `status=ALL`)
+ *
  * Everything the list shows is in the address (the saved view too: `?view=<id>`), so a link or a reload lands on the
  * same list.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Download, ListTodo, Search, ShoppingCart, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Download, ListTodo, MoreHorizontal, Search, ShoppingCart, Trash2, X } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 // The address WITH its /w/<business> prefix, for the area menu's native links (as the Outbound and Bulk operations frames).
 import { usePathname as useAddressPathname } from 'next/navigation'
-import { Banner, EmptyState, Tabs, useNarrow } from '@/design-system/components'
+import { Banner, EmptyState, Menu, Tabs, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { useCardList } from '@/design-system/grid/card-list'
 import {
   GridCard, GridKeyHint, GridLoadingOverlay, GridPager, GridSearchSlot, GridViewsMenu, useGridShortcuts, useGridState,
@@ -35,6 +43,10 @@ import {
 import { AreaFrame, FilterBar, GridToolbar, PageHeader, WorkspaceSubheader, type FilterDimension } from '@/design-system/patterns'
 import { Breadcrumbs } from '@/design-system/patterns/shell'
 import { Button, FilterChip, Input, SegmentedControl } from '@/design-system/primitives'
+import { GlobalSnapshot } from '@/components/dashboard/GlobalSnapshot'
+import { LivePulse } from '@/components/dashboard/LivePulse'
+import { PushHealthChip } from '@/components/dashboard/PushHealthChip'
+import FreshnessIndicator from '@/components/filters/FreshnessIndicator'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
@@ -43,13 +55,18 @@ import { useAreaChrome, useAreaNavigate } from '@/lib/workspaces/useAreaChrome'
 import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { needsPermission } from '../fulfillment/outbound/_lib/heldWords'
 import { BulkActionBar, type BulkHeld } from './_components/BulkActionBar'
+import { ColumnsModal } from './_components/ColumnsModal'
+import { LiveSyncBadge } from './_components/LiveSyncBadge'
+import { CustomerLens } from './_lenses/CustomerLens'
+import { FinancialsLens } from './_lenses/FinancialsLens'
+import { ReturnsLens } from './_lenses/ReturnsLens'
 import { OrderCards } from './_components/OrderCards'
 import { GridLens, type GridSort } from './_lenses/GridLens'
 import {
-  CHANNEL_OPTIONS, FULFILMENT_OPTIONS, KEY_HINTS, LENSES, ORDER_TABS, PAGE_SIZES, PHONE_FIRST, PHONE_STEP, REVIEWS_HELD,
+  AUTO_REFRESH, CHANNEL_OPTIONS, DENSITIES, FULFILMENT_OPTIONS, KEY_HINTS, LENSES, OLD_LISTS, ORDER_TABS, PAGE_SIZES, PHONE_FIRST, PHONE_STEP, REVIEWS_HELD,
   SHIPPING_MOVED, SORT_BY_COLUMN, addressFilters, clearedQuery, columnOfSort, countWords, filtersOnCount, fulfilmentOf,
-  lensOf, orderRowView, pageSizeOf, showMoreWords, tabCount, tabOf,
-  type Notice, type OrderListRow, type OrderRowView, type OrderStats, type OrderTabId,
+  autoRefreshOf, densityOf, landsOnUnshipped, lensOf, oldListOf, orderRowView, pageSizeOf, showMoreWords, tabCount, tabOf,
+  type AutoRefreshMin, type ListDensity, type Notice, type OrderListRow, type OrderRowView, type OrderStats, type OrderTabId,
 } from './_lib/ordersListOutbound'
 import s from './orders.module.css'
 
@@ -96,6 +113,7 @@ export default function OrdersWorkspace() {
 
   // ── The address is the state ──
   const lens = lensOf(params.get('lens'))
+  const oldList = oldListOf(params.get('list'))
   const page = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1)
   const pageSize = pageSizeOf(params.get('pageSize'))
   const search = params.get('search') ?? ''
@@ -118,6 +136,28 @@ export default function OrdersWorkspace() {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
   }, [query, pathname, router])
 
+  // The old list's first landing (OX.16): a bare address opens on Unshipped. Once per visit, so it never fights a click.
+  const landed = useRef(false)
+  useEffect(() => {
+    if (landed.current) return
+    landed.current = true
+    if (landsOnUnshipped(new URLSearchParams(query))) updateUrl({ status: 'PROCESSING,ON_HOLD', page: undefined })
+  }, [query, updateUrl])
+
+  // ── Kept from the old list (Q6): density and auto-refresh, remembered on this browser as before ──
+  const [density, setDensity] = useState<ListDensity>('compact')
+  const [autoRefresh, setAutoRefresh] = useState<AutoRefreshMin>(0)
+  const [snapshot, setSnapshot] = useState(false)
+  useEffect(() => {
+    try {
+      setDensity(densityOf(window.localStorage.getItem('orders.density')))
+      setAutoRefresh(autoRefreshOf(window.localStorage.getItem('orders.autoRefreshMin')))
+      setSnapshot(window.localStorage.getItem('orders.snapshot') === 'true')
+    } catch { /* private mode: the defaults */ }
+  }, [])
+  const remember = (key: string, value: string) => { try { window.localStorage.setItem(key, value) } catch { /* not kept */ } }
+  const [columnsOpen, setColumnsOpen] = useState(false)
+
   // ── Phone ──
   const narrow = useNarrow()
   const phone = useCardList()
@@ -139,6 +179,8 @@ export default function OrdersWorkspace() {
 
   const [list, setList] = useState<{ key: string; base: string; answer: ListAnswer | null; error: string | null } | null>(null)
   const [stats, setStats] = useState<OrderStats | null>(null)
+  const [lastReadAt, setLastReadAt] = useState<number | null>(null)
+  const [reading, setReading] = useState(false)
   const abort = useRef<AbortController | null>(null)
   const load = useCallback(async () => {
     abort.current?.abort()
@@ -146,6 +188,7 @@ export default function OrdersWorkspace() {
     abort.current = controller
     const key = listQuery
     const base = baseQuery
+    setReading(true)
     try {
       const [res, st] = await Promise.all([
         fetch(`${getBackendUrl()}/api/orders?${key}`, { cache: 'no-store', signal: controller.signal }),
@@ -156,11 +199,14 @@ export default function OrdersWorkspace() {
       // Checked after BOTH reads: a newer read that started meanwhile owns the page.
       if (controller.signal.aborted) return
       setStats(counts)
+      setReading(false)
+      if (res.ok && body) setLastReadAt(Date.now())
       setList((prev) => (res.ok && body
         ? { key, base, answer: { orders: body.orders ?? [], total: body.total ?? 0, totalPages: body.totalPages ?? 1 }, error: null }
         : { key, base, answer: prev?.key === key ? prev.answer : null, error: body?.error ?? `Nexus answered ${res.status}.` }))
     } catch (e) {
       if (controller.signal.aborted) return
+      setReading(false)
       const error = e instanceof Error ? e.message : 'The list did not answer.'
       setList((prev) => ({ key, base, answer: prev?.key === key ? prev.answer : null, error }))
     }
@@ -182,6 +228,12 @@ export default function OrdersWorkspace() {
       es.close()
     }
   }, [load])
+  // The old list's auto-refresh (5 or 15 min), on top of the live feed and the 30 s read.
+  useEffect(() => {
+    if (!autoRefresh) return
+    const timer = window.setInterval(() => void load(), autoRefresh * 60_000)
+    return () => window.clearInterval(timer)
+  }, [autoRefresh, load])
 
   const current = list && (list.key === listQuery || (phone && list.base === baseQuery)) ? list : null
   // Another tab, filter or search starts the phone list short again.
@@ -390,10 +442,23 @@ export default function OrdersWorkspace() {
     ],
   }]
   const crumb = showDeleted ? 'Trash' : 'All orders'
+  // The old list's live chips (push health, Amazon sync, last read), before the header buttons.
+  const live = (
+    <span className={s.live}>
+      <LivePulse />
+      <PushHealthChip />
+      <LiveSyncBadge />
+      <FreshnessIndicator lastFetchedAt={lastReadAt} onRefresh={() => void load()} loading={reading} error={failed} />
+    </span>
+  )
   const actions = phone ? undefined : showDeleted ? (
-    <Button size="sm" asChild><Link href="/orders"><ArrowLeft size={13} aria-hidden /> Back to orders</Link></Button>
+    <>
+      {live}
+      <Button size="sm" asChild><Link href="/orders"><ArrowLeft size={13} aria-hidden /> Back to orders</Link></Button>
+    </>
   ) : (
     <>
+      {live}
       <Button size="sm" asChild><Link href="/fulfillment/outbound"><ListTodo size={13} aria-hidden /> Ship queue in Outbound</Link></Button>
       <Button size="sm" asChild><Link href={trashHref} title="Opens the orders in Trash"><Trash2 size={13} aria-hidden /> Trash</Link></Button>
     </>
@@ -448,9 +513,43 @@ export default function OrdersWorkspace() {
   ) : (
     <Button size="sm" heldReason={answer ? 'No orders to export' : 'Reading the orders…'}><Download size={13} aria-hidden /> Export CSV</Button>
   )
+  // The old list's own Customers, Financials and Returns lists, next to the board's column sets.
+  const listItems: MenuItemDef[] = [
+    { id: 'grid', label: 'Orders grid', checked: !oldList, onSelect: () => updateUrl({ list: undefined }) },
+    ...OLD_LISTS.map((l) => ({ id: l.value, label: l.label, checked: oldList === l.value, onSelect: () => updateUrl({ list: l.value, page: undefined }) })),
+  ]
+  const listsMenu = (
+    <Menu
+      label={<>{oldList ? OLD_LISTS.find((l) => l.value === oldList)?.label : 'Lists'} <ChevronDown size={13} aria-hidden /></>}
+      items={listItems}
+      align="right"
+      triggerProps={{ className: 'nds-btn sm', 'aria-label': 'Open another list' }}
+    />
+  )
+  // ⋯ More: what the old toolbar held that the board has no room for.
+  const moreItems: MenuItemDef[] = [
+    { id: 'h-rows', heading: true, label: 'Rows' },
+    ...DENSITIES.map((d) => ({ id: `density-${d.value}`, label: d.label, checked: density === d.value, onSelect: () => { setDensity(d.value); remember('orders.density', d.value) } })),
+    { id: 'h-refresh', heading: true, label: 'Auto-refresh' },
+    ...AUTO_REFRESH.map((m) => ({
+      id: `refresh-${m}`, label: m ? `Every ${m} minutes` : 'Off (live feed only)', checked: autoRefresh === m,
+      onSelect: () => { setAutoRefresh(m); remember('orders.autoRefreshMin', String(m)) },
+    })),
+    { id: 'refresh-now', label: 'Refresh now', onSelect: () => void load() },
+    { id: 'sep-1', separator: true },
+    oldList || phone
+      ? { id: 'columns', label: 'Columns…', disabled: true, description: 'Only on the orders grid' }
+      : { id: 'columns', label: 'Columns…', onSelect: () => setColumnsOpen(true) },
+    { id: 'snapshot', label: 'Show the snapshot', checked: snapshot, onSelect: () => { setSnapshot(!snapshot); remember('orders.snapshot', String(!snapshot)) } },
+    { id: 'sep-2', separator: true },
+    { id: 'review-rules', label: 'Review rules', href: workspaceHref(workspaceId, '/marketing/reviews/requests/rules') },
+  ]
+  const moreMenu = (
+    <Menu label={<MoreHorizontal size={14} aria-hidden />} items={moreItems} align="right" triggerProps={{ className: 'nds-btn sm', 'aria-label': 'More for the orders list' }} />
+  )
   const toolbarRight = ticked.length > 0
     ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
-    : <><GridViewsMenu views={views} />{exportButton}{lensControl}</>
+    : <><GridViewsMenu views={views} />{exportButton}{lensControl}{listsMenu}{moreMenu}</>
   const failedCard = (
     <EmptyState
       icon={<ShoppingCart size={20} aria-hidden />}
@@ -498,12 +597,24 @@ export default function OrdersWorkspace() {
               onChange={(v) => updateUrl({ fulfillment: v === 'ALL' ? undefined : v, page: undefined })}
             />
           </div>
+          {snapshot && <GlobalSnapshot />}
           <Tabs ariaLabel="Order status" tabs={tabs} active={tab satisfies OrderTabId} onChange={setTab} overflow="scroll" />
           {!phone && filterBar}
         </div>
 
         <div className={s.card}>
-          {phone ? (
+          {oldList ? (
+            <>
+              <div className={s.listBar}>
+                <Button size="sm" onClick={() => updateUrl({ list: undefined })}><ArrowLeft size={13} aria-hidden /> Orders grid</Button>
+                {listsMenu}
+                {moreMenu}
+              </div>
+              {oldList === 'customers' && <CustomerLens />}
+              {oldList === 'financials' && <FinancialsLens orders={(answer?.orders ?? []) as unknown as Parameters<typeof FinancialsLens>[0]['orders']} />}
+              {oldList === 'returns' && <ReturnsLens />}
+            </>
+          ) : phone ? (
             <OrderCards
               rows={failed ? [] : phoneRows}
               count={answer ? countWords(total) : undefined}
@@ -546,6 +657,7 @@ export default function OrdersWorkspace() {
                   sort={sort}
                   onSort={onSort}
                   initialState={gridState.initialState}
+                  density={density}
                   onGridReady={onGridReady}
                   onSelectionChanged={onSelectionChanged}
                 />
@@ -554,6 +666,7 @@ export default function OrdersWorkspace() {
           )}
         </div>
       </div>
+      <ColumnsModal open={columnsOpen} onClose={() => setColumnsOpen(false)} api={liveApi} />
     </AreaFrame>
   )
 }

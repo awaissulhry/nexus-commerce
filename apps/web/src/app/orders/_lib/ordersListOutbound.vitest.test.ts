@@ -3,7 +3,7 @@ import {
   AMAZON_SHIPS_IT, OPEN_IN_OUTBOUND, ORDER_TABS, TRASH_CONFIRM, countWords, fulfilmentOf, invoiceNotice, lensOf, moneyWords, orderLines,
   orderRowView, outboundHref, parcelWords, returnWords, reviewNotice, shipsToWords, showMoreWords, statusWords, tabCount, tabOf, totalWords,
   trashNotice, type OrderListRow, REVIEWS_HELD, addressFilters, clearedQuery, columnOfSort, filtersOnCount, pageSizeOf, purgeNotice,
-  restoreNotice,
+  restoreNotice, MARK_SHIPPED_CONFIRM, autoRefreshOf, densityOf, landsOnUnshipped, markShippedNotice, oldListOf,
 } from './ordersListOutbound'
 
 const row = (over: Partial<OrderListRow> = {}): OrderListRow => ({
@@ -81,7 +81,7 @@ describe('ordersListOutbound — a row', () => {
     ])
     expect(v.prime).toBe(true)
     expect(v.business).toBe(false)
-    expect(v.status).toEqual({ word: 'Ready to ship', tone: 'warning' })
+    expect(v.status).toEqual({ word: 'Processing', tone: 'warning' })
     expect(v.parcels).toBe('No parcel yet')
     expect(v.total).toBe('€228.90')
     expect(v.shipsTo).toBe('IT')
@@ -95,8 +95,8 @@ describe('ordersListOutbound — a row', () => {
     const fba = orderRowView(row({ fulfillmentMethod: 'FBA', status: 'SHIPPED' }))
     expect(fba.outboundHref).toBeNull()
     expect(fba.outboundWords).toBe(AMAZON_SHIPS_IT)
-    expect(fba.status.word).toBe('Shipped by Amazon')
-    expect(fba.parcels).toBe('Amazon parcel')
+    expect(fba.status.word).toBe('Shipped')
+    expect(fba.parcels).toBe('No parcel')
     expect(outboundHref('a b')).toBe('/fulfillment/outbound?order=a%20b')
   })
   it('never shows €0.00 for an order Amazon has not priced yet', () => {
@@ -199,5 +199,46 @@ describe('ordersListOutbound — paging, sorting and the address filters', () =>
     const p = new URLSearchParams('channel=AMAZON')
     expect(addressFilters(p)).toEqual([])
     expect(filtersOnCount(p)).toBe(1)
+  })
+})
+
+describe('ordersListOutbound — kept from the old list until the Owner decides (Q3, Q5, Q6)', () => {
+  it('names each status plainly, never a guess (Q3)', () => {
+    const word = (status: string, fulfillmentMethod: string | null = 'FBM') => statusWords({ status, fulfillmentMethod }).word
+    expect(word('PROCESSING')).toBe('Processing')
+    expect(word('PROCESSING', 'FBA')).toBe('Processing')
+    expect(word('SHIPPED', 'FBA')).toBe('Shipped')
+    expect(word('PARTIALLY_SHIPPED')).toBe('Partially shipped')
+    expect(word('ON_HOLD')).toBe('On hold')
+    expect(word('AWAITING_PAYMENT')).toBe('Awaiting payment')
+    expect(word('SOMETHING_NEW')).toBe('Something new')
+  })
+  it('lands a bare address on Unshipped, as the old list; never Trash, a search, a buyer or a named tab', () => {
+    expect(landsOnUnshipped(new URLSearchParams(''))).toBe(true)
+    expect(landsOnUnshipped(new URLSearchParams('fulfillment=FBM&lens=customer'))).toBe(true)
+    expect(landsOnUnshipped(new URLSearchParams('status=ALL'))).toBe(false)
+    expect(landsOnUnshipped(new URLSearchParams('noInvoice=true'))).toBe(false)
+    expect(landsOnUnshipped(new URLSearchParams('search=x'))).toBe(false)
+    expect(landsOnUnshipped(new URLSearchParams('customerEmail=a@b.it'))).toBe(false)
+    expect(landsOnUnshipped(new URLSearchParams('showDeleted=true'))).toBe(false)
+    expect(landsOnUnshipped(new URLSearchParams('list=returns'))).toBe(false)
+    expect(ORDER_TABS[0].status).toBe('ALL')
+  })
+  it('asks once before Mark shipped and reports the answer in words', () => {
+    expect(MARK_SHIPPED_CONFIRM.title(2)).toBe('Mark 2 orders shipped?')
+    expect(markShippedNotice({ updated: 2, shipped: 2, refused: [] }, 2)).toMatchObject({ tone: 'success', title: '2 orders marked shipped' })
+    const part = markShippedNotice({ updated: 1, shipped: 1, refused: [{ orderId: 'x', reason: 'No address' }] }, 3)
+    expect(part.tone).toBe('warning')
+    expect(part.description).toContain('2 orders did not move')
+    expect(part.description).toContain('No address')
+  })
+  it('reads the old lists, density and auto-refresh from what was stored', () => {
+    expect(oldListOf('returns')).toBe('returns')
+    expect(oldListOf('grid')).toBeNull()
+    expect(densityOf('comfortable')).toBe('cozy')
+    expect(densityOf(null)).toBe('compact')
+    expect(densityOf('spacious')).toBe('spacious')
+    expect(autoRefreshOf('5')).toBe(5)
+    expect(autoRefreshOf('7')).toBe(0)
   })
 })

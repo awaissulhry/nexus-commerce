@@ -4,9 +4,8 @@
  * RT.1 — Push health chip + expand modal.
  *
  * Single source of truth for "is the push pipeline alive?" across
- * /insights/live, the fulfillment overview and stock. Replaced the old
- * Amazon-only LiveSyncBadge of /orders (LS.3; removed with the Outbound v2
- * orders list) with one view that covers Amazon SP-API notifications,
+ * /orders + /insights/live. Replaces the Amazon-only LiveSyncBadge
+ * (LS.3) with a unified view that covers Amazon SP-API notifications,
  * eBay platform notifications, and Shopify REST webhooks.
  *
  * Chip states (overallStatus from /api/admin/push-health):
