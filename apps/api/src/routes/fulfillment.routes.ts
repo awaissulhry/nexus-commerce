@@ -1644,18 +1644,29 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       }
       // T3 (S3) — pickedBy / packedBy hold the signed-in user's id: the leaderboard shows the person's name (null for
       // an old free-text value that names no user).
+      // ov2 B1 — no e-mail address ever leaves the server here: the name is the user's displayName only (never the
+      // e-mail, null when none is set or when it is itself an e-mail), `known` says the value is a Nexus user's id, and
+      // an old free-text value shaped like an e-mail is sent as an opaque key instead of the address.
       const pickerIds = Object.keys(byPicker)
-      const pickerNames = new Map<string, string>()
+      const pickerNames = new Map<string, string | null>()
       if (pickerIds.length > 0) {
-        const users = await prisma.userProfile.findMany({ where: { id: { in: pickerIds } }, select: { id: true, displayName: true, email: true } })
-        for (const u of users) pickerNames.set(u.id, u.displayName || u.email)
+        const users = await prisma.userProfile.findMany({ where: { id: { in: pickerIds } }, select: { id: true, displayName: true } })
+        for (const u of users) pickerNames.set(u.id, u.displayName && !u.displayName.includes('@') ? u.displayName : null)
       }
+      const { createHash } = await import('node:crypto')
+      const safeOperator = (who: string) =>
+        who.includes('@') ? `hidden-${createHash('sha256').update(who).digest('hex').slice(0, 12)}` : who
       const pickersOut = Object.entries(byPicker).map(([who, v]) => {
         const sorted = [...v.cycleMinutes].sort((a, b) => a - b)
         const median = sorted.length === 0 ? null : sorted[Math.floor(sorted.length / 2)]
+        const known = pickerNames.has(who)
+        const displayName = pickerNames.get(who) ?? null
         return {
-          operator: who,
-          name: pickerNames.get(who) ?? null,
+          operator: safeOperator(who),
+          displayName,
+          known,
+          /** @deprecated same value as displayName; kept until the web reads displayName. */
+          name: displayName,
           count: v.count,
           medianCycleMinutes: median,
           samples: sorted.length,

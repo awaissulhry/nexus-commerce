@@ -44,6 +44,8 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
     database = await formulaDatabase()
     await inside(async () => {
       await database.client.userProfile.create({ data: { id: 'test-user-anna', email: 'anna@example.test', displayName: 'Anna Test' } as never })
+      await database.client.userProfile.create({ data: { id: 'test-user-noname', email: 'noname@example.test' } as never })
+      await database.client.userProfile.create({ data: { id: 'test-user-mailname', email: 'mail@example.test', displayName: 'mail@example.test' } as never })
       const shipped = new Date(Date.now() - 2 * HOUR)
       const make = async (key: string, data: Record<string, unknown>) => {
         await database.client.order.create({
@@ -60,6 +62,9 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
       await make('sc1', { carrierCode: 'SENDCLOUD', costCents: 490, costSource: 'SENDCLOUD_ESTIMATE', pickedBy: 'test-user-anna' })
       await make('sc2', { carrierCode: 'SENDCLOUD', costCents: 510, costSource: 'SENDCLOUD_ESTIMATE', packedBy: 'legacy free text' })
       await make('old', { carrierCode: 'SENDCLOUD', costCents: 700, costSource: null })
+      await make('nn', { carrierCode: 'MANUAL', packedBy: 'test-user-noname' })
+      await make('mn', { carrierCode: 'MANUAL', packedBy: 'test-user-mailname' })
+      await make('lm', { carrierCode: 'MANUAL', packedBy: 'legacy.packer@example.test' })
       await make('none', { carrierCode: 'MANUAL' })
       await make('bin', { carrierCode: 'SENDCLOUD', costCents: 9900, costSource: 'SENDCLOUD_ESTIMATE', deletedAt: new Date(), packedBy: 'test-user-anna' })
     })
@@ -79,7 +84,7 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
     const response = await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })
     expect(response.statusCode).toBe(200)
     const body = JSON.parse(response.body)
-    expect(body.totals).toEqual({ shipped: 5, totalCostCents: 2250, avgCostCents: 563 })
+    expect(body.totals).toEqual({ shipped: 8, totalCostCents: 2250, avgCostCents: 563 })
     expect(body.cost).toEqual({
       bySource: [
         { source: 'SENDCLOUD_ESTIMATE', count: 2, totalCostCents: 1000, estimated: true },
@@ -88,21 +93,37 @@ describe('Outbound T3 — analytics: cost by source, Sendcloud estimated, covera
       ],
       estimatedCostCents: 1000,
       estimated: true,
-      coverage: { withCost: 4, total: 5 },
+      coverage: { withCost: 4, total: 8 },
     })
     const carriers = Object.fromEntries(body.byCarrier.map((c: { carrierCode: string }) => [c.carrierCode, c]))
     expect(carriers.SENDCLOUD).toMatchObject({ count: 3, totalCostCents: 1700, estimated: true })
     expect(carriers.AMAZON_BUY_SHIPPING).toMatchObject({ count: 1, totalCostCents: 550, estimated: false })
-    expect(carriers.MANUAL).toMatchObject({ count: 1, costCount: 0, totalCostCents: 0, avgCostCents: null, estimated: false })
+    expect(carriers.MANUAL).toMatchObject({ count: 4, costCount: 0, totalCostCents: 0, avgCostCents: null, estimated: false })
     expect(carriers.SENDCLOUD).toMatchObject({ costCount: 3, avgCostCents: 567 })
   })
 
   it('the leaderboard names the signed-in user; an old free-text value has no name', async () => {
     const body = JSON.parse((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })).body)
-    expect(body.byPicker).toEqual([
-      expect.objectContaining({ operator: 'test-user-anna', name: 'Anna Test', count: 2 }),
-      expect.objectContaining({ operator: 'legacy free text', name: null, count: 1 }),
-    ])
+    expect(body.byPicker[0]).toEqual(expect.objectContaining({ operator: 'test-user-anna', displayName: 'Anna Test', known: true, name: 'Anna Test', count: 2 }))
+    const byOperator = Object.fromEntries(body.byPicker.map((p: { operator: string }) => [p.operator, p]))
+    expect(byOperator['legacy free text']).toEqual(expect.objectContaining({ displayName: null, known: false, name: null, count: 1 }))
+  })
+
+  it('ov2 B1 — never sends an e-mail address: name only, null + known:false for an unknown id, known:true without a name', async () => {
+    const response = await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })
+    expect(response.statusCode).toBe(200)
+    expect(response.body).not.toContain('@')
+    const body = JSON.parse(response.body)
+    const byOperator = Object.fromEntries(body.byPicker.map((p: { operator: string }) => [p.operator, p]))
+    expect(byOperator['test-user-anna']).toMatchObject({ displayName: 'Anna Test', known: true })
+    // A user with no display name: known, but no name (never the e-mail).
+    expect(byOperator['test-user-noname']).toMatchObject({ displayName: null, known: true, name: null })
+    // A display name that is itself an e-mail is not a name.
+    expect(byOperator['test-user-mailname']).toMatchObject({ displayName: null, known: true, name: null })
+    // An old free-text value shaped like an e-mail goes out as an opaque key.
+    const hidden = body.byPicker.filter((p: { operator: string }) => p.operator.startsWith('hidden-'))
+    expect(hidden).toEqual([expect.objectContaining({ displayName: null, known: false, name: null, count: 1 })])
+    expect(body.byPicker).toHaveLength(5)
   })
 })
 
