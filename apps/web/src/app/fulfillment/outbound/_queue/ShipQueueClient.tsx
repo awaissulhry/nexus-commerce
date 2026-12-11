@@ -120,6 +120,22 @@ interface CreateResult { kind: ResultKind; tally: CreateTally; asked: QueueOrder
 interface Created { gen: number; orderId: string; ref: string; state: BannerState }
 
 /** The same view on screen: the tab and filters of two addresses, the page number aside. */
+/**
+ * After `scrollIntoView`, the frame's pinned band (sticky) can still cover the element's top: scroll its scroller back
+ * by what the band hides, plus a 10 px gap, so the whole banner (title, Open in Shipments, ×) is on screen.
+ */
+function uncoverFromPinnedBand(el: HTMLElement) {
+  const r = el.getBoundingClientRect()
+  let cover: Element | null = document.elementFromPoint(r.left + r.width / 2, Math.max(r.top, 0) + 1)
+  while (cover && !el.contains(cover) && !['sticky', 'fixed'].includes(getComputedStyle(cover).position)) cover = cover.parentElement
+  if (!cover || el.contains(cover)) return
+  const hidden = cover.getBoundingClientRect().bottom - r.top
+  if (hidden <= 0) return
+  let scroller: HTMLElement | null = el.parentElement
+  while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement
+  ;(scroller ?? document.scrollingElement)?.scrollBy({ top: -(hidden + 10) })
+}
+
 function sameView(a: ShipQueueParams, b: ShipQueueParams): boolean {
   return serializeShipQueueParams({ ...a, page: 1 }) === serializeShipQueueParams({ ...b, page: 1 })
 }
@@ -526,8 +542,10 @@ function ShipQueue() {
   useEffect(() => {
     if (createdGenShown === null || !narrow) return
     const el = createdHost.current
-    el?.scrollIntoView({ block: 'nearest' })
-    el?.focus({ preventScroll: true })
+    if (!el) return
+    el.scrollIntoView({ block: 'nearest' })
+    uncoverFromPinnedBand(el)
+    el.focus({ preventScroll: true })
   }, [createdGenShown, narrow])
   // A new tab is a new list: the banner of the last create goes (not while its label is being bought).
   useEffect(() => { closeCreated() }, [state.tab, closeCreated])

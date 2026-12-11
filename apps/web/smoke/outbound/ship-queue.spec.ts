@@ -700,6 +700,13 @@ test.describe('Ship queue · phone 390 @outbound', () => {
     const banner = page.locator('.nds-banner').filter({ hasText: `Shipment created for ${ref}` }).first()
     await expect(banner).toBeVisible()
     await expect(banner).toBeInViewport()
+    // Its top (the title, Open in Shipments, ×) is not under the frame's pinned band.
+    const topShows = await banner.evaluate((b) => {
+      const r = b.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 2)
+      return r.top >= 0 && !!hit && b.contains(hit)
+    })
+    expect(topShows, 'the created banner top is on screen, not under the pinned band').toBe(true)
     await expect(page.getByLabel(`Shipment created for ${ref}`)).toBeFocused()
     await expect(banner.getByRole('link', { name: 'Open in Shipments' })).toBeVisible()
     const buy = banner.getByRole('button', { name: /^Buy label · €6\.20/ })
