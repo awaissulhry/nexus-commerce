@@ -40,6 +40,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Kbd } from '@/design-system/primitives/Kbd'
+import styles from './CommandPalette.module.css'
 import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
 import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes'
@@ -1029,18 +1031,15 @@ export default function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-50 flex items-start justify-center pt-[15vh]"
+      className={styles.backdrop}
       onClick={() => setOpen(false)}
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
     >
-      <div
-        className="bg-white rounded-lg shadow-2xl w-[600px] max-w-[90vw] overflow-hidden border border-default"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-default">
-          <Search className="w-4 h-4 text-tertiary" />
+      <div className={styles.panel} onClick={(e) => e.stopPropagation()}>
+        <div className={styles.searchRow}>
+          <Search className={styles.searchIcon} aria-hidden />
           <input
             ref={inputRef}
             type="text"
@@ -1051,24 +1050,20 @@ export default function CommandPalette() {
             }}
             onKeyDown={onKeyDown}
             placeholder="Type a command or search…"
-            className="flex-1 bg-transparent text-lg text-slate-900 placeholder:text-tertiary outline-none"
+            className={styles.searchInput}
           />
-          <kbd className="text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-500 font-mono">
-            ESC
-          </kbd>
+          <Kbd>ESC</Kbd>
         </div>
 
-        <div className="max-h-[400px] overflow-y-auto p-2">
+        <div className={styles.list}>
           {flat.length === 0 ? (
-            <div className="text-center text-md text-slate-500 py-8">
+            <div className={styles.empty}>
               {remoteLoading ? 'Searching listings…' : 'No commands found'}
             </div>
           ) : (
             GROUP_ORDER.filter((g) => grouped[g]).map((group) => (
-              <div key={group} className="mb-1 last:mb-0">
-                <div className="px-3 pt-2 pb-1 text-xs font-semibold text-tertiary uppercase tracking-wider">
-                  {group}
-                </div>
+              <div key={group} className={styles.group}>
+                <div className={styles.groupLabel}>{group}</div>
                 {grouped[group]!.map((cmd) => {
                   const flatIdx = flat.indexOf(cmd)
                   const isActive = flatIdx === activeIdx
@@ -1079,32 +1074,11 @@ export default function CommandPalette() {
                       type="button"
                       onMouseEnter={() => setActiveIdx(flatIdx)}
                       onClick={() => runCommand(cmd)}
-                      className={cn(
-                        'w-full flex items-center gap-3 px-3 py-2 rounded-md text-md text-left transition-colors',
-                        isActive
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'text-slate-700 hover:bg-slate-50'
-                      )}
+                      className={cn(styles.row, isActive && styles.rowActive)}
                     >
-                      <Icon
-                        className={cn(
-                          'w-4 h-4 flex-shrink-0',
-                          isActive ? 'text-blue-600' : 'text-tertiary'
-                        )}
-                      />
-                      <span className="flex-1 truncate">{cmd.label}</span>
-                      {cmd.chord && (
-                        <kbd
-                          className={cn(
-                            'text-xs font-mono px-1.5 py-0.5 rounded',
-                            isActive
-                              ? 'bg-blue-100 text-blue-700'
-                              : 'bg-slate-100 text-slate-500',
-                          )}
-                        >
-                          {cmd.chord}
-                        </kbd>
-                      )}
+                      <Icon className={styles.rowIcon} aria-hidden />
+                      <span className={styles.rowLabel}>{cmd.label}</span>
+                      {cmd.chord && <Kbd className={styles.chord}>{cmd.chord}</Kbd>}
                     </button>
                   )
                 })}
@@ -1113,7 +1087,7 @@ export default function CommandPalette() {
           )}
         </div>
 
-        <div className="border-t border-subtle px-3 py-1.5 text-xs text-tertiary flex items-center justify-between gap-2">
+        <div className={styles.footer}>
           <span>↑↓ navigate · ↵ open</span>
           <button
             type="button"
@@ -1121,9 +1095,9 @@ export default function CommandPalette() {
               setOpen(false)
               setHelpOpen(true)
             }}
-            className="hover:text-slate-700 inline-flex items-center gap-1"
+            className={styles.linkButton}
           >
-            <Keyboard className="w-3 h-3" />
+            <Keyboard className={styles.footerIcon} aria-hidden />
             Shortcuts
           </button>
         </div>
@@ -1179,48 +1153,36 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-[60] flex items-start justify-center pt-[12vh]"
+      className={styles.helpBackdrop}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts"
     >
-      <div
-        className="bg-white rounded-lg shadow-2xl w-[560px] max-w-[90vw] overflow-hidden border border-default"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-default">
-          <div className="flex items-center gap-2">
-            <Keyboard className="w-4 h-4 text-slate-500" />
-            <h2 className="text-lg font-semibold text-slate-900">
-              Keyboard shortcuts
-            </h2>
+      <div className={styles.helpPanel} onClick={(e) => e.stopPropagation()}>
+        <div className={styles.helpHeader}>
+          <div className={styles.helpTitle}>
+            <Keyboard className={styles.helpTitleIcon} aria-hidden />
+            <h2 className={styles.helpHeading}>Keyboard shortcuts</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-tertiary hover:text-slate-600 p-0.5"
+            className={styles.closeButton}
             aria-label="Close"
           >
-            <X className="w-4 h-4" />
+            <X className={styles.closeIcon} aria-hidden />
           </button>
         </div>
 
-        <div className="p-4 space-y-4 max-h-[60vh] overflow-y-auto">
+        <div className={styles.helpBody}>
           <section>
-            <div className="text-xs font-semibold text-tertiary uppercase tracking-wider mb-2">
-              General
-            </div>
-            <ul className="space-y-1.5">
+            <div className={styles.helpSectionLabel}>General</div>
+            <ul className={styles.helpList}>
               {generalShortcuts.map((s) => (
-                <li
-                  key={s.keys}
-                  className="flex items-center justify-between text-md text-slate-700"
-                >
+                <li key={s.keys} className={styles.helpItem}>
                   <span>{s.label}</span>
-                  <kbd className="text-xs font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-500">
-                    {s.keys}
-                  </kbd>
+                  <Kbd>{s.keys}</Kbd>
                 </li>
               ))}
             </ul>
@@ -1228,19 +1190,12 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
 
           {pageShortcuts && (
             <section>
-              <div className="text-xs font-semibold text-tertiary uppercase tracking-wider mb-2">
-                On {pageShortcuts.title}
-              </div>
-              <ul className="space-y-1.5">
+              <div className={styles.helpSectionLabel}>On {pageShortcuts.title}</div>
+              <ul className={styles.helpList}>
                 {pageShortcuts.items.map((s) => (
-                  <li
-                    key={s.keys}
-                    className="flex items-center justify-between text-md text-slate-700"
-                  >
+                  <li key={s.keys} className={styles.helpItem}>
                     <span>{s.label}</span>
-                    <kbd className="text-xs font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-500">
-                      {s.keys}
-                    </kbd>
+                    <Kbd>{s.keys}</Kbd>
                   </li>
                 ))}
               </ul>
@@ -1248,25 +1203,20 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
           )}
 
           <section>
-            <div className="text-xs font-semibold text-tertiary uppercase tracking-wider mb-2">
+            <div className={styles.helpSectionLabel}>
               Navigation (chord — press {'g'} then …)
             </div>
-            <ul className="space-y-1.5">
+            <ul className={styles.helpList}>
               {navChords.map((cmd) => (
-                <li
-                  key={cmd.id}
-                  className="flex items-center justify-between text-md text-slate-700"
-                >
+                <li key={cmd.id} className={styles.helpItem}>
                   <span>{cmd.label}</span>
-                  <kbd className="text-xs font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-500">
-                    {cmd.chord}
-                  </kbd>
+                  <Kbd>{cmd.chord}</Kbd>
                 </li>
               ))}
             </ul>
           </section>
 
-          <p className="text-sm text-slate-500 leading-relaxed">
+          <p className={styles.helpNote}>
             Shortcuts are skipped while you&rsquo;re typing in a field. The
             command palette also accepts ⌘ P / ⌘ L / ⌘ O / ⌘ , as direct
             navigation (legacy).

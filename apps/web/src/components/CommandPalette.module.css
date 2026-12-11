@@ -1,0 +1,287 @@
+/*
+ * The Cmd+K command palette and its keyboard-shortcut help — design-system tokens only.
+ *
+ * Both overlays were hand-written Tailwind (`bg-white`, `text-slate-900`, `bg-blue-50`), so in
+ * dark mode they painted a white panel over a dark app. Every colour below is an `--nds-*`
+ * token and follows the theme. The scrim and panel copy `.nds-backdrop` / `.nds-modal`
+ * (packages/ui components.css): same scrim colour, surface and modal shadow.
+ */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nds-z-overlay);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-block-start: 15vh;
+  background: rgb(var(--nds-shadow-rgb) / 0.42);
+}
+
+.helpBackdrop {
+  composes: backdrop;
+  z-index: calc(var(--nds-z-overlay) + 10);
+  padding-block-start: 12vh;
+}
+
+.panel {
+  inline-size: 600px;
+  max-inline-size: 90vw;
+  overflow: hidden;
+  color: var(--nds-text);
+  background: var(--nds-surface);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  box-shadow: var(--nds-shadow-modal);
+}
+
+.helpPanel {
+  composes: panel;
+  inline-size: 560px;
+}
+
+/* ── Search row ─────────────────────────────────────────────────── */
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-block-end: 1px solid var(--nds-border);
+}
+
+.searchIcon {
+  inline-size: 16px;
+  block-size: 16px;
+  flex-shrink: 0;
+  color: var(--nds-text-muted);
+}
+
+.searchInput {
+  flex: 1;
+  min-inline-size: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-lg);
+}
+
+.searchInput::placeholder {
+  color: var(--nds-text-muted);
+}
+
+/* ── Results ────────────────────────────────────────────────────── */
+.list {
+  max-block-size: 400px;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.empty {
+  padding-block: 32px;
+  text-align: center;
+  font-size: var(--nds-font-size-md);
+  color: var(--nds-text-2);
+}
+
+.group {
+  margin-block-end: 4px;
+}
+
+.group:last-child {
+  margin-block-end: 0;
+}
+
+.groupLabel {
+  padding: 8px 12px 4px;
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nds-text-muted);
+}
+
+.row {
+  inline-size: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--nds-radius-md);
+  background: transparent;
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-md);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.row:hover {
+  background: var(--nds-surface-hover);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: -2px;
+}
+
+/* The keyboard-selected row. A wash plus a primary inset bar, so it stays visible where the
+   wash alone sits close to the surface (dark mode). */
+.rowActive,
+.rowActive:hover {
+  background: var(--nds-wash-primary);
+  color: var(--nds-text-strong);
+  box-shadow: inset 3px 0 0 var(--nds-primary);
+}
+
+.rowIcon {
+  inline-size: 16px;
+  block-size: 16px;
+  flex-shrink: 0;
+  color: var(--nds-text-muted);
+}
+
+.rowActive .rowIcon {
+  color: var(--nds-primary);
+}
+
+.rowLabel {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowActive .chord {
+  color: var(--nds-text-link);
+  background: var(--nds-primary-soft);
+  border-color: var(--nds-primary-soft);
+}
+
+/* ── Footer ─────────────────────────────────────────────────────── */
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-block-start: 1px solid var(--nds-border-subtle);
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-muted);
+}
+
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  color: var(--nds-text-strong);
+}
+
+.linkButton:focus-visible,
+.closeButton:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 1px;
+  border-radius: var(--nds-radius-sm);
+}
+
+.footerIcon {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+/* ── Shortcut help ──────────────────────────────────────────────── */
+.helpHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-block-end: 1px solid var(--nds-border);
+}
+
+.helpTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.helpTitleIcon {
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--nds-text-2);
+}
+
+.helpHeading {
+  margin: 0;
+  font-size: var(--nds-font-size-lg);
+  font-weight: 600;
+  color: var(--nds-text-strong);
+}
+
+.closeButton {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--nds-text-muted);
+  cursor: pointer;
+}
+
+.closeButton:hover {
+  color: var(--nds-text-strong);
+}
+
+.closeIcon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.helpBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  max-block-size: 60vh;
+  overflow-y: auto;
+}
+
+.helpSectionLabel {
+  composes: groupLabel;
+  padding: 0 0 8px;
+}
+
+.helpList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.helpItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--nds-font-size-md);
+  color: var(--nds-text);
+}
+
+.helpNote {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  line-height: 1.6;
+  color: var(--nds-text-2);
+}
