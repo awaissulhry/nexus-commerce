@@ -35,3 +35,105 @@
   flex-direction: column;
   gap: var(--nds-space-16);
 }
+
+/* Board `.an-grid`: the trend across, the four table cards two to a row; one column from 900 px down. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-16);
+  align-items: start;
+  min-width: 0;
+}
+
+.span {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Board `.an-share`: a share's bar with its percentage. */
+.share {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  width: 100%;
+}
+
+.shareBar {
+  flex: 1 1 auto;
+  min-width: 60px;
+}
+
+/* Board `.an-cov` (12 · 16 · 16 inset): the coverage line, its meter and the notes. */
+.coverage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-12) var(--nds-space-16) var(--nds-space-16);
+}
+
+/* Board `.an-note` under a table (10 · 16 · 14 inset). */
+.note {
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-14);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.noteText {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.after {
+  margin-top: var(--nds-space-8);
+}
+
+.tabs {
+  padding: 0 var(--nds-space-16);
+}
+
+.empty {
+  padding: var(--nds-space-16);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+/* Board phone `.an-plist` / `.an-pli` / `.an-prow`: two lines a row, a rule between rows. */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  align-items: center;
+  min-width: 0;
+}
+
+.grow {
+  flex: 1 1 auto;
+}

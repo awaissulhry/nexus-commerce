@@ -4,8 +4,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  EXPORT_HELD, analyticsUrl, carrierWords, costInsight, dayWords, daysQuery, eurWords, hoursWords,
-  parseDays, percentWords, readFailedWords, tilesFor, trendView, wholeEurWords, windowOptions, windowWords,
+  EMPTY, EXPORT_HELD, analyticsUrl, busiestFirst, carrierRows, carrierWords, channelWords, costInsight, costView, dayWords,
+  daysQuery, eurWords, hoursWords, lateHot, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
+  readFailedWords, shareBar, sourceWords, tilesFor, trendView, wholeEurWords, windowOptions, windowWords,
   type AnalyticsAnswer,
 } from './analyticsModel'
 
@@ -14,13 +15,35 @@ function answer(over: Partial<AnalyticsAnswer> = {}): AnalyticsAnswer {
   return {
     windowDays: 30,
     totals: { shipped: 412, totalCostCents: 251283, avgCostCents: 684 },
-    cost: { estimatedCostCents: 173600, estimated: true, coverage: { withCost: 367, total: 412 } },
+    cost: {
+      bySource: [
+        { source: 'BUY_SHIPPING_QUOTE', count: 131, totalCostCents: 77683, estimated: false },
+        { source: 'SENDCLOUD_ESTIMATE', count: 236, totalCostCents: 173600, estimated: true },
+      ],
+      estimatedCostCents: 173600, estimated: true, coverage: { withCost: 367, total: 412 },
+    },
     timeToShipHours: { median: 18.6, p95: 41.2, p99: 63.5, count: 412 },
     sla: { onTime: 389, late: 23, lateRate: 23 / 412 },
     byCarrier: [
       { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, lateRate: 17 / 248, estimated: true },
       { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, lateRate: 4 / 131, estimated: false },
       { carrierCode: 'MANUAL', count: 33, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 2, lateRate: 2 / 33, estimated: false },
+    ],
+    byChannelSLA: [
+      { channel: 'EBAY', count: 112, lateCount: 9, onTimeCount: 100, lateRate: 9 / 109, avgTimeToShipHours: 22.8 },
+      { channel: 'AMAZON', count: 208, lateCount: 7, onTimeCount: 201, lateRate: 7 / 208, avgTimeToShipHours: 14.2 },
+      { channel: 'SHOPIFY', count: 71, lateCount: 0, onTimeCount: 0, lateRate: null, avgTimeToShipHours: null },
+    ],
+    byMarketplaceSLA: [
+      { channel: 'AMAZON', marketplace: 'IT', count: 150, lateCount: 3, onTimeCount: 147, lateRate: 3 / 150 },
+      { channel: 'AMAZON', marketplace: null, count: 58, lateCount: 4, onTimeCount: 54, lateRate: 4 / 58 },
+      { channel: 'EBAY', marketplace: 'IT', count: 112, lateCount: 9, onTimeCount: 100, lateRate: 9 / 109 },
+      { channel: 'SHOPIFY', marketplace: null, count: 71, lateCount: 0, onTimeCount: 0, lateRate: null },
+    ],
+    byPicker: [
+      { operator: 'u1', name: 'Sara M.', count: 231, medianCycleMinutes: 11, samples: 198 },
+      { operator: 'magazzino2', name: null, count: 17, medianCycleMinutes: 130, samples: 9 },
+      { operator: 'u2', name: 'Luca R.', count: 164, medianCycleMinutes: null, samples: 0 },
     ],
     trend: [
       { date: '2026-12-07', ships: 3 },
@@ -112,7 +135,7 @@ describe('the tiles', () => {
   it('no times, no costs: dashes with words, never a made-up zero', () => {
     const empty = answer({
       totals: { shipped: 4, totalCostCents: 0, avgCostCents: null },
-      cost: { estimatedCostCents: 0, estimated: false, coverage: { withCost: 0, total: 4 } },
+      cost: { bySource: [], estimatedCostCents: 0, estimated: false, coverage: { withCost: 0, total: 4 } },
       timeToShipHours: { median: null, p95: null, p99: null, count: 0 },
     })
     const [, median, , cost, cover] = tilesFor(empty, 90)
@@ -203,5 +226,112 @@ describe('held controls and failures', () => {
     expect(readFailedWords(403, 'Forbidden')).toBe('You need the Manage outbound permission to see outbound analytics.')
     expect(readFailedWords(500, 'db down')).toBe('db down')
     expect(readFailedWords(502, null)).toBe('Nexus answered 502.')
+  })
+})
+
+describe('tables: shared words', () => {
+  it('rates, the 4 % line, share bars and the busiest-first order', () => {
+    expect(rateWords(0.0412)).toBe('4.1%')
+    expect(rateWords(null)).toBe('—')
+    expect(rateWords(Number.NaN)).toBe('—')
+    expect(lateHot(0.041)).toBe(true)
+    expect(lateHot(0.04)).toBe(false)
+    expect(lateHot(null)).toBe(false)
+    expect(shareBar(1, 4)).toBe(25)
+    expect(shareBar(5, 4)).toBe(100)
+    expect(shareBar(1, 0)).toBeNull()
+    const rows = [{ k: 'b', c: 2 }, { k: 'a', c: 2 }, { k: 'z', c: 9 }]
+    expect(busiestFirst(rows, (r) => r.c, (r) => r.k).map((r) => r.k)).toEqual(['z', 'a', 'b'])
+    expect(rows.map((r) => r.k)).toEqual(['b', 'a', 'z'])
+  })
+
+  it('names channels, sources and minutes; unknown codes stay as they are', () => {
+    expect(channelWords('EBAY')).toBe('eBay')
+    expect(channelWords('TIKTOK')).toBe('TIKTOK')
+    expect(sourceWords('SENDCLOUD_ESTIMATE').word).toBe('Sendcloud method price')
+    expect(sourceWords('UNKNOWN').word).toBe('Source not recorded')
+    expect(sourceWords('NEW_THING').word).toBe('NEW_THING')
+    expect(minutesWords(11.4)).toBe('11 min')
+    expect(minutesWords(130)).toBe('2.2 h')
+    expect(minutesWords(null)).toBe('—')
+  })
+})
+
+describe('Label cost by source', () => {
+  it('the server\'s sources, dearest first, with their share of all the cost', () => {
+    const v = costView(answer())
+    expect(v.rows.map((r) => r.word)).toEqual(['Sendcloud method price', 'Amazon Buy Shipping quote'])
+    expect(v.rows[0]).toMatchObject({ estimated: true, count: '236', cost: '€1,736.00', share: '69.1%' })
+    expect(v.rows[0].bar).toBeCloseTo(69.08, 1)
+    expect(v.sub).toBe('€2,512.83 in all · €1,736.00 estimated')
+  })
+
+  it('coverage, why some have none (from the carriers), and what is estimated', () => {
+    const v = costView(answer())
+    expect(v.coverage).toBe('367 of 412 shipped shipments carry a cost (89.1%)')
+    expect(v.coverageWhy).toBe('45 have none (Sendcloud 12, Manual carrier 33). They are left out of the average.')
+    expect(v.estimate).toBe('€1,736.00 of €2,512.83 (69.1%) is estimated.')
+    expect(v.noCost).toBe('45 shipped shipments have no cost and are left out of the average.')
+  })
+
+  it('empty: nothing shipped, nothing estimated, every shipment with a cost', () => {
+    const none = costView(answer({
+      totals: { shipped: 0, totalCostCents: 0, avgCostCents: null },
+      cost: { bySource: [], estimatedCostCents: 0, estimated: false, coverage: { withCost: 0, total: 0 } },
+      byCarrier: [],
+    }))
+    expect(none.rows).toEqual([])
+    expect(none.coverage).toBe('Nothing shipped in this window')
+    expect(none.coverageBar).toBeNull()
+    expect(none.coverageWhy).toBeNull()
+    expect(none.estimate).toBeNull()
+    expect(none.noCost).toBeNull()
+    const all = costView(answer({ cost: { bySource: [], estimatedCostCents: 0, estimated: false, coverage: { withCost: 5, total: 5 } } }))
+    expect(all.coverageWhy).toBeNull()
+  })
+})
+
+describe('Carriers', () => {
+  it('the server\'s averages and late rates; a carrier with no cost says so', () => {
+    const rows = carrierRows(answer())
+    expect(rows.map((r) => r.name)).toEqual(['Sendcloud', 'Amazon Buy Shipping', 'Manual carrier'])
+    expect(rows[0]).toMatchObject({ estimated: true, count: '248', avg: '€7.36', total: '€1,736.00', late: '6.9%', hot: true })
+    expect(rows[1]).toMatchObject({ avg: '€5.93', late: '3.1%', hot: false })
+    expect(rows[2]).toMatchObject({ avg: '—', total: 'No cost stored', late: '6.1%' })
+    expect(carrierRows(answer({ byCarrier: [] }))).toEqual([])
+    expect(EMPTY.carriers).toBe('Nothing shipped in this window.')
+  })
+})
+
+describe('On time', () => {
+  it('by channel: busiest first, share of all shipped, the server\'s late rate, unknown as —', () => {
+    const v = onTimeView(answer())
+    expect(v.sub).toBe('412 shipped · 23 late')
+    expect(v.channels.map((c) => c.name)).toEqual(['Amazon', 'eBay', 'Shopify'])
+    expect(v.channels[0]).toMatchObject({ count: '208', share: '50.5%', late: '7', rate: '3.4%', hot: false, tts: '14.2 h' })
+    expect(v.channels[1]).toMatchObject({ rate: '8.3%', hot: true })
+    expect(v.channels[2]).toMatchObject({ rate: '—', hot: false, tts: '—' })
+    expect(v.note).toBe('21 shipped shipments have no order channel and are in no row.')
+  })
+
+  it('by market: a channel\'s row with no market says so; a channel with none is its name', () => {
+    const v = onTimeView(answer())
+    expect(v.markets.map((m) => m.name)).toEqual(['Amazon IT', 'eBay IT', 'Shopify', 'Amazon · no market'])
+    expect(v.markets[3]).toMatchObject({ count: '58', late: '4', rate: '6.9%', hot: true })
+  })
+
+  it('every shipment in a row: no note', () => {
+    expect(onTimeView(answer({ totals: { shipped: 391, totalCostCents: 0, avgCostCents: null } })).note).toBeNull()
+  })
+})
+
+describe('Packed by', () => {
+  it('names, the old free-text entry, the median with its count; no median → —', () => {
+    const rows = packerRows(answer())
+    expect(rows.map((r) => r.name)).toEqual(['Sara M.', 'Luca R.', 'magazzino2'])
+    expect(rows[0]).toMatchObject({ old: false, count: '231', cycle: '11 min', samples: '(198)' })
+    expect(rows[1]).toMatchObject({ cycle: '—', samples: '' })
+    expect(rows[2]).toMatchObject({ old: true, cycle: '2.2 h', samples: '(9)' })
+    expect(packerRows(answer({ byPicker: [] }))).toEqual([])
   })
 })

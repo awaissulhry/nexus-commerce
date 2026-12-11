@@ -1,8 +1,9 @@
 /**
- * Outbound v2 — Analytics, tiles and trend (ov2/analytics-tiles-trend; board O29Analytics). Real clicks on the local stack:
- * the 7 · 30 · 90 switch by click and by key, the five tiles against the server's own answer, the held Export CSV, Refresh,
- * the cost-check banner exactly when the server sends a cost insight, the trend's keyboard, a failed read and Try again,
- * light and dark at 1440, and 390 with nothing scrolling sideways. The tables land with ov2/analytics-tables-phone.
+ * Outbound v2 — Analytics (ov2/analytics-tiles-trend + ov2/analytics-tables-phone; boards O29Analytics, O29AnalyticsPhone).
+ * Real clicks on the local stack: the 7 · 30 · 90 switch by click and by key, the five tiles against the server's own
+ * answer, the held Export CSV, Refresh, the cost-check banner exactly when the server sends a cost insight, the trend's
+ * keyboard, a failed read and Try again, the four table cards (cost by source, carriers, On time by channel · by market by
+ * click and by key, packed by), light and dark at 1440, and 390 with the phone board's lists and nothing sideways.
  *
  *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts smoke/outbound/analytics.spec.ts
  */
@@ -41,6 +42,53 @@ const windowOption = (page: Page, days: number) => page.getByRole('radiogroup', 
 const chart = (page: Page) => page.getByRole('group', { name: /^Shipments per day, / })
 /** The line under the chart. */
 const live = (page: Page) => page.locator('.nds-daybars-tip')
+
+/** The table cards' numbers, served over the real answer: the seed may have too few carriers, channels or packers. */
+const TABLES = {
+  totals: { shipped: 412, totalCostCents: 251283, avgCostCents: 684 },
+  sla: { onTime: 389, late: 23, lateRate: 23 / 412 },
+  cost: {
+    bySource: [
+      { source: 'SENDCLOUD_ESTIMATE', count: 236, totalCostCents: 173600, estimated: true },
+      { source: 'BUY_SHIPPING_QUOTE', count: 131, totalCostCents: 77683, estimated: false },
+    ],
+    estimatedCostCents: 173600, estimated: true, coverage: { withCost: 367, total: 412 },
+  },
+  byCarrier: [
+    { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, lateRate: 17 / 248, estimated: true },
+    { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, lateRate: 4 / 131, estimated: false },
+    { carrierCode: 'MANUAL', count: 33, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 2, lateRate: 2 / 33, estimated: false },
+  ],
+  byChannelSLA: [
+    { channel: 'AMAZON', count: 208, lateCount: 7, onTimeCount: 201, lateRate: 7 / 208, avgTimeToShipHours: 14.2 },
+    { channel: 'EBAY', count: 112, lateCount: 9, onTimeCount: 100, lateRate: 9 / 109, avgTimeToShipHours: 22.8 },
+    { channel: 'SHOPIFY', count: 92, lateCount: 7, onTimeCount: 85, lateRate: 7 / 92, avgTimeToShipHours: 20.1 },
+  ],
+  byMarketplaceSLA: [
+    { channel: 'AMAZON', marketplace: 'IT', count: 150, lateCount: 3, onTimeCount: 147, lateRate: 3 / 150 },
+    { channel: 'EBAY', marketplace: 'IT', count: 112, lateCount: 9, onTimeCount: 100, lateRate: 9 / 109 },
+    { channel: 'SHOPIFY', marketplace: null, count: 92, lateCount: 7, onTimeCount: 85, lateRate: 7 / 92 },
+    { channel: 'AMAZON', marketplace: null, count: 58, lateCount: 4, onTimeCount: 54, lateRate: 4 / 58 },
+  ],
+  byPicker: [
+    { operator: 'u1', name: 'Sara M.', count: 231, medianCycleMinutes: 11, samples: 198 },
+    { operator: 'magazzino2', name: null, count: 17, medianCycleMinutes: 22, samples: 9 },
+  ],
+  insights: [],
+}
+
+/** Serves the real answer with TABLES on top. */
+async function serveTables(page: Page) {
+  await page.route(anyRead, async (route) => {
+    const real = await route.fetch()
+    const body = await real.json() as Record<string, unknown>
+    await route.fulfill({ response: real, json: { ...body, ...TABLES } })
+  })
+}
+
+const card = (page: Page, title: string) =>
+  page.locator('.nds-card').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+const rowOf = (scope: Locator, text: string) => scope.getByRole('row').filter({ hasText: text })
 
 /** Presses Tab (at most 12 times) until `target` has focus; fails if it never does. */
 async function tabTo(page: Page, target: Locator) {
@@ -198,6 +246,66 @@ test.describe('Analytics @outbound', () => {
     await expect(page.getByText('Could not read the analytics')).toHaveCount(0)
   })
 
+  test('the table cards: the server\'s cost sources, carriers, on time and packers, with their notes', async ({ page }) => {
+    await serveTables(page)
+    await open(page)
+
+    const cost = card(page, 'Label cost by source')
+    await expect(cost).toContainText('€2,512.83 in all · €1,736.00 estimated')
+    await expect(rowOf(cost, 'Sendcloud method price')).toContainText('estimated')
+    await expect(rowOf(cost, 'Sendcloud method price')).toContainText('€1,736.00')
+    await expect(rowOf(cost, 'Sendcloud method price')).toContainText('69.1%')
+    await expect(rowOf(cost, 'Amazon Buy Shipping quote')).toContainText('30.9%')
+    await expect(cost.getByRole('progressbar', { name: '367 of 412 shipped shipments carry a cost (89.1%)' })).toBeVisible()
+    await expect(cost).toContainText('45 have none (Sendcloud 12, Manual carrier 33). They are left out of the average.')
+    await expect(cost).toContainText('€1,736.00 of €2,512.83 (69.1%) is estimated.')
+    await expect(cost).toContainText('Coming later')
+
+    const carriers = card(page, 'Carriers')
+    await expect(rowOf(carriers, 'Sendcloud')).toContainText('€7.36')
+    // 6.9 % is over the board's 4 %: a danger tag.
+    await expect(rowOf(carriers, 'Sendcloud').locator('.nds-tag.danger')).toHaveText('6.9%')
+    await expect(rowOf(carriers, 'Amazon Buy Shipping')).toContainText('3.1%')
+    await expect(rowOf(carriers, 'Manual carrier')).toContainText('No cost stored')
+    // The note's link opens the carriers page (a real click).
+    await carriers.getByRole('link', { name: 'Settings › Carriers › Metrics' }).click()
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/carriers/)
+    await page.goBack()
+
+    const packed = card(page, 'Packed by')
+    await expect(rowOf(packed, 'Sara M.')).toContainText('11 min (198)')
+    await expect(rowOf(packed, 'magazzino2')).toContainText('old free-text entry')
+    await expect(packed).toContainText('Old free-text entry = saved before names were stored with each pack.')
+  })
+
+  test('On time: By channel · By market by click and by key; the tab bar is one stop', async ({ page }) => {
+    await serveTables(page)
+    await open(page)
+    const onTime = card(page, 'On time')
+    await expect(onTime).toContainText('412 shipped · 23 late')
+    const byChannel = onTime.getByRole('tab', { name: 'By channel' })
+    const byMarket = onTime.getByRole('tab', { name: 'By market' })
+    await expect(byChannel).toHaveAttribute('aria-selected', 'true')
+    await expect(rowOf(onTime, 'Amazon')).toContainText('14.2 h')
+    await expect(rowOf(onTime, 'eBay').locator('.nds-tag.danger')).toHaveText('8.3%')
+
+    await byMarket.click()
+    await expect(byMarket).toHaveAttribute('aria-selected', 'true')
+    await expect(onTime.getByRole('columnheader', { name: 'Channel · market' })).toBeVisible()
+    await expect(rowOf(onTime, 'Amazon · no market')).toContainText('6.9%')
+    await expect(rowOf(onTime, 'Amazon IT')).toContainText('150')
+
+    // ← goes back to By channel and keeps the focus on the bar.
+    await page.keyboard.press('ArrowLeft')
+    await expect(byChannel).toHaveAttribute('aria-selected', 'true')
+    await expect(byChannel).toBeFocused()
+    await expect(onTime.getByRole('columnheader', { name: 'Average time to ship' })).toBeVisible()
+    await page.keyboard.press('End')
+    await expect(byMarket).toBeFocused()
+    await expect(byMarket).toHaveAttribute('aria-selected', 'true')
+    expect(await onTime.getByRole('tab').evaluateAll((tabs) => tabs.filter((t) => t.getAttribute('tabindex') !== '-1').length)).toBe(1)
+  })
+
   for (const mode of ['light', 'dark'] as const) {
     test(`${mode}: the page lands in its theme and fits 1440 with nothing sideways`, async ({ page }) => {
       await theme(page, mode)
@@ -225,6 +333,42 @@ test.describe('Analytics @outbound', () => {
       // 90 bars share the width and every one is drawn.
       await expect(chart(page).getByRole('img')).toHaveCount(90)
       expect((await chart(page).getByRole('img').first().boundingBox())!.width).toBeGreaterThan(0)
+    })
+
+    test('390: the phone board\'s lists in place of the tables, no Export CSV, nothing sideways', async ({ page }) => {
+      await serveTables(page)
+      await open(page)
+      // The phone board draws no Export CSV; Refresh stays.
+      await expect(page.getByRole('button', { name: /Export CSV/ })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
+      // No grid, no tabs: the lists.
+      await expect(page.getByRole('grid')).toHaveCount(0)
+      await expect(page.getByRole('tab')).toHaveCount(0)
+
+      const cost = page.getByRole('list', { name: 'Label cost by source' })
+      await expect(card(page, 'Label cost')).toContainText('367 of 412 shipped shipments carry a cost (89.1%)')
+      await expect(cost.getByRole('listitem').first()).toContainText('Sendcloud method price€1,736.00')
+      await expect(cost.getByRole('listitem').first()).toContainText('236 shipments · estimated')
+      await expect(card(page, 'Label cost')).toContainText('45 shipped shipments have no cost and are left out of the average.')
+
+      const carriers = page.getByRole('list', { name: 'Carriers' }).getByRole('listitem')
+      await expect(carriers.first()).toContainText('Sendcloud248 shipped')
+      await expect(carriers.first().locator('.nds-tag.danger')).toHaveText('6.9% late')
+      await expect(carriers.nth(2)).toContainText('Average —')
+
+      const channels = page.getByRole('list', { name: 'On time by channel' }).getByRole('listitem')
+      await expect(channels.first()).toContainText('Amazon208 shipped · 14.2 h')
+      await expect(channels.first()).toContainText('3.4% late')
+      await expect(channels.first().getByRole('progressbar', { name: '50.5% of the shipped' })).toBeVisible()
+
+      const packers = page.getByRole('list', { name: 'Packed by' }).getByRole('listitem')
+      await expect(packers.first()).toContainText('Sara M.231 · 11 min')
+      await expect(packers.nth(1)).toContainText('old entry')
+
+      // Nothing scrolls sideways, and every card ends inside the screen.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
+      const rights = await page.locator('.nds-card').evaluateAll((cards) => cards.map((c) => c.getBoundingClientRect().right))
+      for (const right of rights) expect(right).toBeLessThanOrEqual(PHONE.width)
     })
   })
 
