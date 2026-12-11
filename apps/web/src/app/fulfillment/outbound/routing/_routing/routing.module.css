@@ -69,9 +69,10 @@
   }
 }
 
-/* Log tab (board O32bRoutingLog): the filter row, then "More filters" at its end; one column under 760 px. */
+/* Log tab (board O32bRoutingLog): How it was chosen · More filters, Clear at the row's end; one column under 760 px. */
 .filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
   min-width: 0;

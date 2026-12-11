@@ -14,13 +14,13 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, History } from 'lucide-react'
-import { Banner, EmptyState, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
+import { Banner, EmptyState, Field, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
 import {
   GridCard, GridFooterSpacer, GridFooterStrip, GridKeyHint, GridLoadingOverlay, IdentityCell, NexusGrid,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
-import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Tag } from '@/design-system/primitives'
+import { GridToolbar } from '@/design-system/patterns'
+import { Button, Select, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -30,7 +30,7 @@ import { needsPermission } from '../../_lib/heldWords'
 import type { RoutingRule, Warehouse } from './routingModel'
 import { MethodTag } from './RoutingParts'
 import {
-  LOG_FOOT_NOTE, LOG_KEY_HINTS, LOG_LIMIT, LOG_PERMISSION, LOG_PERMISSION_NAME, METHOD_OPTIONS, MORE_FILTERS_HELD,
+  LOG_FOOT_NOTE, LOG_KEY_HINTS, LOG_LIMIT, tileHint, LOG_PERMISSION, LOG_PERMISSION_NAME, METHOD_OPTIONS, MORE_FILTERS_HELD,
   emptyWords, filterRows, logCountWords, logRows, tiles, type LogAnswer, type LogRow,
 } from './routingLogModel'
 import s from './routing.module.css'
@@ -121,13 +121,10 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   const metrics: Metric[] = tiles(all).map((t) => ({
     label: t.label,
     value: answer ? String(t.count) : '—',
-    hint: `in the last ${LOG_LIMIT} decisions`,
+    hint: tileHint(answer?.decisions.length ?? null),
     active: method === t.method,
     onClick: () => setMethod(method === t.method ? '' : t.method),
   }))
-  const dimensions: FilterDimension[] = [
-    { key: 'method', label: 'How it was chosen', kind: 'select', options: [...METHOD_OPTIONS], value: method, onChange: setMethod },
-  ]
 
   const context = useRef({ hrefFor })
   context.current = { hrefFor }
@@ -176,11 +173,18 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
         </Banner>
       )}
       <MetricStrip metrics={metrics} minTileWidth={140} size="sm" />
+      {/* Board O32b: the fields in one row, Clear at its end (one column on a phone). */}
       <div className={s.filters}>
-        <div className={s.filterGrow}>
-          <FilterBar layout="inline" dimensions={dimensions} onClear={() => setMethod('')} activeCount={method ? 1 : 0} />
-        </div>
-        <Button size="sm" heldReason={MORE_FILTERS_HELD}>More filters <Tag tone="neutral">Coming later</Tag></Button>
+        <Field label="How it was chosen">
+          <Select size="sm" value={method} onChange={(e) => setMethod(e.target.value)}>
+            {METHOD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+        </Field>
+        <Field label="Date, channel, warehouse">
+          <span><Button size="sm" heldReason={MORE_FILTERS_HELD}>More filters <Tag tone="neutral">Coming later</Tag></Button></span>
+        </Field>
+        <span className={s.filterGrow} />
+        <Button size="sm" onClick={() => setMethod('')} heldReason={method ? null : 'No filter is set.'}>Clear</Button>
       </div>
       <div ref={hostRef}>
         <GridCard

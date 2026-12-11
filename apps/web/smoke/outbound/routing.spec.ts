@@ -302,6 +302,7 @@ test.describe('Warehouse routing · Log @outbound', () => {
     await expect(page.getByText('3 of the last 3 decisions')).toBeVisible()
 
     await page.getByLabel('How it was chosen').selectOption({ label: 'Fallback' })
+    await expect(page).toHaveURL(/[?&]method=fallback/)
     await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
     await expect(row(page, 'E2E-LOG-3')).toHaveCount(1)
     await page.getByRole('button', { name: 'Clear', exact: true }).click()
@@ -310,11 +311,14 @@ test.describe('Warehouse routing · Log @outbound', () => {
     const more = page.getByRole('button', { name: /^More filters/ })
     await expect(more).toHaveAttribute('aria-disabled', 'true')
     await expect(more).toHaveAttribute('aria-description', 'Coming later: the log read filters by method only.')
+    await expect(page.getByRole('button', { name: 'Clear', exact: true })).toHaveAttribute('aria-disabled', 'true')
+    // Only 3 were read: the tiles say so.
+    await expect(page.getByText('in the last 3 decisions').first()).toBeVisible()
   })
 
   test('1 and 2 pick a tab; the tab is in the address', async ({ page }) => {
     await openLog(page)
-    await page.locator('body').click({ position: { x: 5, y: 300 } })
+    await page.getByText('3 of the last 3 decisions').click()
     await page.keyboard.press('1')
     await expect(page).not.toHaveURL(/tab=log/)
     await expect(page.getByRole('tab', { name: /^Rules/ })).toHaveAttribute('aria-selected', 'true')

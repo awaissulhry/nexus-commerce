@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MethodTag } from './RoutingParts'
 import {
-  LOG_FOOT_NOTE, LOG_KEY_HINTS, METHOD_OPTIONS, logTabCount, methodParam, withMethod, MORE_FILTERS_HELD, emptyWords, filterRows, logCountWords, logMethodOf, logRows, tabForKey, tabOf, tiles, withTab,
+  LOG_FOOT_NOTE, LOG_KEY_HINTS, tileHint, METHOD_OPTIONS, logTabCount, methodParam, withMethod, MORE_FILTERS_HELD, emptyWords, filterRows, logCountWords, logMethodOf, logRows, tabForKey, tabOf, tiles, withTab,
   type LogDecision,
 } from './routingLogModel'
 import { KEY_HINTS, type RoutingRule, type Warehouse } from './routingModel'
@@ -125,6 +125,9 @@ describe('tiles, filter, counts', () => {
     expect(logCountWords(0, 0)).toBe('No decisions logged')
     expect(emptyWords(0).title).toBe('No routing decisions yet')
     expect(emptyWords(3).title).toBe('No decision of this kind')
+    expect(tileHint(7)).toBe('in the last 7 decisions')
+    expect(tileHint(1)).toBe('in the last 1 decision')
+    expect(tileHint(null)).toBe('in the last 50 decisions')
     expect(MORE_FILTERS_HELD).toBe('Coming later: the log read filters by method only.')
   })
   it('the method tag (markup)', () => {

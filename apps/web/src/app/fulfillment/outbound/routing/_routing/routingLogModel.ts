@@ -222,9 +222,15 @@ export function logCountWords(shown: number, read: number): string {
   return `${shown} of the last ${read} ${read === 1 ? 'decision' : 'decisions'}`
 }
 
+/** A tile's hint: "in the last 7 decisions" (what was read, at most 50); before the read, the read's size. */
+export function tileHint(read: number | null): string {
+  const n = read ?? LOG_LIMIT
+  return `in the last ${n} ${n === 1 ? 'decision' : 'decisions'}`
+}
+
 /** The empty card: nothing logged yet, or nothing of the picked kind. */
 export function emptyWords(read: number): { title: string; description: string } {
   return read === 0
-    ? { title: 'No routing decisions yet', description: 'A decision is saved each time a shipment is created.' }
+    ? { title: 'No routing decisions yet', description: 'Create a shipment: the warehouse it was routed to shows here.' }
     : { title: 'No decision of this kind', description: 'Pick another tile or clear the filter.' }
 }
