@@ -8,6 +8,8 @@
  *   asks        cancelWords: "Cancel 2 MCF orders at Amazon?" once for the ticked rows, with a line per order
  *   answers     syncNotice / cancelNotice: what Amazon said, per Amazon ref; an unknown outcome is said so
  */
+import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
+import { needsPermission } from '../../_lib/heldWords'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
 import { channelWords } from '../../_lib/outboundWords'
 
@@ -203,31 +205,71 @@ export function cancelWords(rows: readonly McfRowView[]): CancelWords {
   }
 }
 
-/** One row's answer to Sync or Cancel. `unknown`: no answer reached the page (Amazon may or may not have acted). */
+/**
+ * One row's answer to Sync or Cancel.
+ *   ok        Nexus answered 200 with the order's status
+ *   refused   Amazon said no (cancel: code AMAZON_REFUSED; sync: any refusal, said "Not read")
+ *   handback  Amazon cancelled, Nexus could not hand the order back to the warehouse (code HANDBACK_FAILED)
+ *   notSent   Nexus refused before Amazon said anything (a permission, a gone order, a key conflict, not configured)
+ *   unknown   no answer reached the page, or the earlier press still runs: Amazon may or may not have acted
+ */
 export type RowOutcome =
   | { id: string; ref: string; kind: 'ok'; status: string; changed?: boolean }
-  | { id: string; ref: string; kind: 'refused'; reason: string }
-  | { id: string; ref: string; kind: 'unknown'; reason: string }
+  | { id: string; ref: string; kind: 'refused' | 'handback' | 'notSent' | 'unknown'; reason: string }
+
+/** What `sendCommand` gave back for one order's cancel; `thrown` when no answer arrived at all. */
+export interface CancelAnswer {
+  status: number
+  body: { status?: string; error?: string; code?: string } | null
+  conflict: CommandConflict | null
+  thrown?: string
+}
+
+/**
+ * One order's cancel answer → its outcome, and whether its key must be kept (the outcome is unknown: the same press
+ * again must send the same key and body, so it cannot cancel twice).
+ */
+export function cancelOutcome(row: { id: string; ref: string }, a: CancelAnswer): { outcome: RowOutcome; keepKey: boolean } {
+  const base = { id: row.id, ref: row.ref }
+  if (a.thrown !== undefined) return { outcome: { ...base, kind: 'unknown', reason: a.thrown || 'No answer.' }, keepKey: true }
+  if (a.conflict === 'running') return { outcome: { ...base, kind: 'unknown', reason: commandConflictMessage('running', 'cancel') }, keepKey: true }
+  if (keepsKey(a.status, a.body)) return { outcome: { ...base, kind: 'unknown', reason: `Nexus answered ${a.status}.` }, keepKey: true }
+  if (a.conflict === 'reused') return { outcome: { ...base, kind: 'notSent', reason: commandConflictMessage('reused', 'cancel') }, keepKey: false }
+  if (a.status >= 200 && a.status < 300 && a.body?.status) return { outcome: { ...base, kind: 'ok', status: a.body.status }, keepKey: false }
+  const reason = a.body?.error ?? `Nexus answered ${a.status}.`
+  if (a.status === 400 && a.body?.code === 'AMAZON_REFUSED') return { outcome: { ...base, kind: 'refused', reason }, keepKey: false }
+  if (a.status === 400 && a.body?.code === 'HANDBACK_FAILED') return { outcome: { ...base, kind: 'handback', reason }, keepKey: false }
+  if (a.status === 403) return { outcome: { ...base, kind: 'notSent', reason: needsPermission('Adjust inventory', 'cancel MCF orders') }, keepKey: false }
+  if (a.status === 404) return { outcome: { ...base, kind: 'notSent', reason: 'Nexus has no such MCF order any more.' }, keepKey: false }
+  return { outcome: { ...base, kind: 'notSent', reason }, keepKey: false }
+}
 
 const refs = (list: readonly RowOutcome[]) => list.map((o) => o.ref).join(', ')
+const reasons = (list: readonly RowOutcome[]) => [...new Set(list.map((o) => ('reason' in o ? o.reason : '')))].filter(Boolean).join(' ')
 
-export function cancelNotice(outcomes: readonly RowOutcome[], channels: string): Notice {
+/** The notice after Cancel at Amazon. `rows`: the asked orders (their channel words, for the ones Amazon cancelled). */
+export function cancelNotice(outcomes: readonly RowOutcome[], rows: readonly { id: string; chmk: string }[]): Notice {
   const ok = outcomes.filter((o) => o.kind === 'ok' && o.status === 'CANCELLED')
   const done = outcomes.filter((o): o is Extract<RowOutcome, { kind: 'ok' }> => o.kind === 'ok' && o.status !== 'CANCELLED')
-  const refused = outcomes.filter((o): o is Extract<RowOutcome, { kind: 'refused' }> => o.kind === 'refused')
-  const unknown = outcomes.filter((o) => o.kind === 'unknown')
+  const by = (kind: RowOutcome['kind']) => outcomes.filter((o) => o.kind === kind)
+  const refused = by('refused'), handback = by('handback'), notSent = by('notSent'), unknown = by('unknown')
+  const channels = [...new Set(rows.filter((r) => ok.some((o) => o.id === r.id)).map((r) => r.chmk))].join(' and ')
   const title = [
     ok.length ? `Cancelled at Amazon: ${refs(ok)}` : '',
+    handback.length ? `Cancelled at Amazon, not handed back: ${refs(handback)}` : '',
     done.length ? `Not cancelled, Amazon already finished: ${done.map((o) => `${o.ref} (${statusWords(o.status).label.toLowerCase()})`).join(', ')}` : '',
     refused.length ? `Amazon refused: ${refs(refused)}` : '',
+    notSent.length ? `Not sent: ${refs(notSent)}` : '',
     unknown.length ? `Outcome unknown: ${refs(unknown)}` : '',
   ].filter(Boolean).join(' · ')
   const description = [
     ok.length ? `The ${channels} ${ok.length === 1 ? 'order stays' : 'orders stay'} open: ship ${ok.length === 1 ? 'it' : 'them'} from IT-MAIN or refund ${ok.length === 1 ? 'it' : 'them'} there.` : '',
-    refused.length ? `${[...new Set(refused.map((o) => o.reason))].join(' ')} A refused order is already being prepared at the fulfilment centre and ships as planned; handle it as a return if the buyer does not want it.` : '',
+    handback.length ? `Nexus could not hand ${handback.length === 1 ? 'it' : 'them'} back: ${reasons(handback)} Check the order in the ship queue.` : '',
+    refused.length ? `${reasons(refused)} A refused order is already being prepared at the fulfilment centre and ships as planned; handle it as a return if the buyer does not want it.` : '',
+    notSent.length ? `Nothing was sent to Amazon for ${notSent.length === 1 ? 'it' : 'them'}: ${reasons(notSent)}` : '',
     unknown.length ? 'No answer reached Nexus: Amazon may or may not have cancelled. Press Cancel… again on the same orders: it cannot cancel twice.' : '',
   ].filter(Boolean).join(' ')
-  const tone: Tone = unknown.length || refused.length ? 'danger' : done.length ? 'warning' : 'success'
+  const tone: Tone = unknown.length || refused.length || handback.length ? 'danger' : done.length || notSent.length ? 'warning' : 'success'
   return { tone, title: title || 'Nothing was cancelled', description: description || 'No order was sent to Amazon.' }
 }
 

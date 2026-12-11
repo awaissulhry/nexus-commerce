@@ -58,11 +58,50 @@ test.describe('MCF orders @outbound', () => {
     await expect(page.getByText('List read again')).toBeVisible()
   })
 
-  test('a row\'s Sync answers with a notice; nothing else changes', async ({ page }) => {
+  test('a row\'s Sync: Amazon\'s answer in the notice (skipped, with a note, when the stack cannot reach Amazon)', async ({ page }) => {
     await open(page)
     await rowOf(page, '#4460').getByRole('button', { name: 'Sync #4460 from Amazon' }).click()
-    await expect(page.getByText(/^(Read from Amazon: |Not read: )MCF-4460/)).toBeVisible()
-    await expect(count(page)).toHaveText('2 MCF orders')
+    const notice = page.getByText(/^(Read from Amazon: |Not read: )MCF-4460/)
+    await expect(notice).toBeVisible()
+    if ((await notice.textContent())?.startsWith('Not read')) {
+      // The local stack runs without AMAZON_MCF_LIVE: the API answers "MCF: SP-API not configured" and nothing changes.
+      test.info().annotations.push({ type: 'stack', description: 'Amazon MCF is not configured on this stack: Sync answered "Not read"' })
+      await expect(page.getByText(/SP-API not configured/)).toBeVisible()
+      await expect(count(page)).toHaveText('2 MCF orders')
+      test.skip(true, 'The stack cannot reach Amazon: the success notice is not reachable here')
+    }
+    await expect(page.getByText(/^Read from Amazon: MCF-4460 (still|now) /)).toBeVisible()
+    await expect(page.getByText(/Nexus also reads Amazon every 15 minutes/)).toBeVisible()
+  })
+
+  test('the old saved state: the address of a Complete tab with an order open', async ({ page }) => {
+    await open(page, '?tab=all')
+    const href = await rowOf(page, '13-11900-70415').getByRole('link', { name: '13-11900-70415' }).getAttribute('href')
+    const orderId = new URL(href!, 'http://x').searchParams.get('order')
+    expect(orderId).toBeTruthy()
+    await open(page, `?tab=complete&order=${orderId}`)
+    await expect(tab(page, 'Complete')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(/tab=complete/)
+    await expect(rowOf(page, '13-11900-70415')).toContainText('Complete')
+  })
+
+  test('type then click: a typed reason, then Keep it — no cancel is posted', async ({ page }) => {
+    await open(page)
+    const posts: string[] = []
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/cancel$/.test(new URL(r.url()).pathname)) posts.push(r.url()) })
+    await rowOf(page, '#4460').getByRole('button', { name: 'Cancel…' }).click()
+    const ask = page.getByRole('dialog', { name: 'Cancel 1 MCF order at Amazon?' })
+    await ask.getByLabel('Reason (optional)').pressSequentially('Buyer asked to stop it')
+    await expect(ask.getByLabel('Reason (optional)')).toHaveValue('Buyer asked to stop it')
+    await ask.getByRole('button', { name: 'Keep it' }).click()
+    await expect(ask).toBeHidden()
+    expect(posts).toEqual([])
+    // Asked again: a fresh field (nothing was sent, so nothing is kept).
+    await rowOf(page, '#4460').getByRole('button', { name: 'Cancel…' }).click()
+    await expect(ask.getByLabel('Reason (optional)')).toHaveValue('')
+    await ask.getByRole('button', { name: 'Keep it' }).click()
   })
 
   test('tick two, Cancel 2… asks once with the count; Keep it changes nothing and gives the focus back', async ({ page }) => {
@@ -134,7 +173,7 @@ test.describe('MCF orders on a phone @outbound', () => {
     await expect(card).toContainText('Shopify · ')
     await expect(card).toContainText('No tracking yet')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-    await card.getByRole('button', { name: 'Cancel' }).click()
+    await card.getByRole('button', { name: 'Cancel #4463 at Amazon…' }).click()
     const ask = page.getByRole('dialog', { name: 'Cancel 1 MCF order at Amazon?' })
     await expect(ask).toBeVisible()
     await ask.getByRole('button', { name: 'Keep it' }).click()

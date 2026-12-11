@@ -86,7 +86,11 @@ describe('the phone cards (O27McfOrdersPhone)', () => {
     expect(out).toContain('Shopify · Hanna Klein')
     expect(out).toContain('MCF-4460</span> · Tue 8 Dec 18:07')
     expect(out).toContain('DHL · JJD000390012345678')
-    expect(out.match(/> Sync</g)?.length ?? out.match(/Sync<\/button>/g)?.length).toBeGreaterThan(0)
-    expect(out.match(/>Cancel</g)).toHaveLength(1)
+    // Each card's buttons are named for their order.
+    expect(out).toContain('aria-label="Sync #4460 from Amazon"')
+    expect(out).toContain('aria-label="Sync 13-11900-70415 from Amazon"')
+    expect(out).toContain('aria-label="Cancel #4460 at Amazon…"')
+    expect(out).not.toContain('aria-label="Cancel 13-11900-70415 at Amazon…"')
+    expect(out.match(/>Cancel…</g)).toHaveLength(1)
   })
 })

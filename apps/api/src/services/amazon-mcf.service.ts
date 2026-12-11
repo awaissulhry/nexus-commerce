@@ -480,6 +480,28 @@ export async function syncMCFStatus(
 }
 
 /**
+ * Outbound v2 — why an operator cancel did not finish, for the screen (the route answers `{ error, code }`):
+ *   AMAZON_REFUSED   Amazon answered the cancel with a 4xx (not 429): it said no, nothing changed in Nexus
+ *   HANDBACK_FAILED  Amazon cancelled, then Nexus could not mark the row or hand the order back to the warehouse
+ * Any other failure (not configured, a gateway refusal, no answer, a 5xx, a 429) stays a plain Error with its message.
+ */
+export type McfCancelCode = 'AMAZON_REFUSED' | 'HANDBACK_FAILED'
+export class McfCancelError extends Error {
+  constructor(readonly code: McfCancelCode, message: string) {
+    super(message)
+    this.name = 'McfCancelError'
+  }
+}
+
+/** The SP-API client throws `HTTP <status> — <body>`: a 4xx other than 429 is Amazon saying no. */
+export function isAmazonRefusal(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  return /^HTTP 4(?!29)\d\d\b/.test(message)
+}
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+/**
  * Operator-initiated cancel. Posts to SP-API; on success releases
  * the reservations and marks the row CANCELLED. Amazon may reject
  * cancellation if the shipment is already shipped — we surface the
@@ -500,18 +522,28 @@ export async function cancelMCFShipment(
     return { id: shipment.id, status: shipment.status }
   }
 
-  await adapter.cancelFulfillmentOrder(amazonFulfillmentOrderId)
+  try {
+    await adapter.cancelFulfillmentOrder(amazonFulfillmentOrderId)
+  } catch (err) {
+    if (isAmazonRefusal(err)) throw new McfCancelError('AMAZON_REFUSED', errorText(err))
+    throw err
+  }
 
-  await prisma.mCFShipment.update({
-    where: { id: shipment.id },
-    data: {
-      status: 'CANCELLED',
-      cancelledAt: new Date(),
-      lastSyncedAt: new Date(),
-      lastError: null,
-    },
-  })
-  await handBackToWarehouse(shipment.orderId, 'amazon-mcf:operator-cancel', reason ?? 'operator cancelled')
+  try {
+    await prisma.mCFShipment.update({
+      where: { id: shipment.id },
+      data: {
+        status: 'CANCELLED',
+        cancelledAt: new Date(),
+        lastSyncedAt: new Date(),
+        lastError: null,
+      },
+    })
+    await handBackToWarehouse(shipment.orderId, 'amazon-mcf:operator-cancel', reason ?? 'operator cancelled')
+  } catch (err) {
+    logger.warn('amazon-mcf: cancelled at Amazon, the hand-back failed', { orderId: shipment.orderId, mcfId: shipment.id, error: errorText(err) })
+    throw new McfCancelError('HANDBACK_FAILED', errorText(err))
+  }
   logger.info('amazon-mcf: shipment cancelled by operator', {
     orderId: shipment.orderId, mcfId: shipment.id, reason,
   })

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  MCF_TABS, READ_LIMIT, cancelNotice, cancelWords, canCancel, countWords, emptyWords, keyHints, listQuery, mcfRowView, parseMcfTab,
+  MCF_TABS, READ_LIMIT, cancelNotice, cancelOutcome, cancelWords, canCancel, countWords, emptyWords, keyHints, listQuery, mcfRowView, parseMcfTab,
   refreshedNotice, statusWords, syncNotice, whenWords, withMcfTab, type McfAnswerRow,
 } from './mcfModel'
 
@@ -113,24 +113,79 @@ describe('cancel at Amazon', () => {
   })
 
   it('says per Amazon ref what happened: cancelled, already finished, refused, unknown', () => {
-    const ok = cancelNotice([{ id: '1', ref: 'MCF-4463', kind: 'ok', status: 'CANCELLED' }], 'Shopify')
+    const ok = cancelNotice([{ id: '1', ref: 'MCF-4463', kind: 'ok', status: 'CANCELLED' }], [{ id: '1', chmk: 'Shopify' }])
     expect(ok).toEqual({ tone: 'success', title: 'Cancelled at Amazon: MCF-4463', description: 'The Shopify order stays open: ship it from IT-MAIN or refund it there.' })
 
     const mixed = cancelNotice([
       { id: '1', ref: 'MCF-4463', kind: 'ok', status: 'CANCELLED' },
       { id: '2', ref: 'MCF-4460', kind: 'refused', reason: 'Amazon: the order is already being prepared.' },
-    ], 'Shopify')
+    ], [{ id: '1', chmk: 'Shopify' }, { id: '2', chmk: 'eBay' }])
     expect(mixed.tone).toBe('danger')
     expect(mixed.title).toBe('Cancelled at Amazon: MCF-4463 · Amazon refused: MCF-4460')
     expect(mixed.description).toContain('Amazon: the order is already being prepared. A refused order is already being prepared')
 
-    const done = cancelNotice([{ id: '3', ref: 'MCF-1', kind: 'ok', status: 'COMPLETE' }], '')
+    const done = cancelNotice([{ id: '3', ref: 'MCF-1', kind: 'ok', status: 'COMPLETE' }], [])
     expect(done).toMatchObject({ tone: 'warning', title: 'Not cancelled, Amazon already finished: MCF-1 (complete)' })
 
-    const unknown = cancelNotice([{ id: '4', ref: 'MCF-2', kind: 'unknown', reason: 'Failed to fetch' }], '')
+    const unknown = cancelNotice([{ id: '4', ref: 'MCF-2', kind: 'unknown', reason: 'Failed to fetch' }], [])
     expect(unknown.tone).toBe('danger')
     expect(unknown.title).toBe('Outcome unknown: MCF-2')
     expect(unknown.description).toContain('it cannot cancel twice')
+  })
+})
+
+describe('one order\'s cancel answer → its outcome and its key', () => {
+  const r = { id: 'mc1', ref: 'MCF-4460' }
+  const of = (status: number, body: Record<string, string> | null, conflict: 'running' | 'reused' | null = null) => cancelOutcome(r, { status, body, conflict })
+
+  it('200: cancelled (or already finished); the key goes', () => {
+    expect(of(200, { status: 'CANCELLED' })).toEqual({ outcome: { ...r, kind: 'ok', status: 'CANCELLED' }, keepKey: false })
+    expect(of(200, { status: 'COMPLETE' }).outcome).toMatchObject({ kind: 'ok', status: 'COMPLETE' })
+  })
+
+  it('no answer, a 504 and "still running" are unknown and keep the key', () => {
+    expect(cancelOutcome(r, { status: 0, body: null, conflict: null, thrown: 'Failed to fetch' })).toEqual({ outcome: { ...r, kind: 'unknown', reason: 'Failed to fetch' }, keepKey: true })
+    expect(of(504, null)).toEqual({ outcome: { ...r, kind: 'unknown', reason: 'Nexus answered 504.' }, keepKey: true })
+    const running = of(409, { error: 'The same request is still running.' }, 'running')
+    expect(running.keepKey).toBe(true)
+    expect(running.outcome.kind).toBe('unknown')
+  })
+
+  it('a key mismatch is "Not sent", never "Amazon refused"', () => {
+    const mismatch = of(422, { error: 'This Idempotency-Key was already used for a different request.' }, 'reused')
+    expect(mismatch.outcome.kind).toBe('notSent')
+    expect(mismatch.keepKey).toBe(false)
+  })
+
+  it('400 AMAZON_REFUSED is Amazon\'s no; 400 HANDBACK_FAILED cancelled but not handed back; other 400 not sent', () => {
+    expect(of(400, { error: 'HTTP 400 — already processing', code: 'AMAZON_REFUSED' }).outcome).toEqual({ ...r, kind: 'refused', reason: 'HTTP 400 — already processing' })
+    expect(of(400, { error: 'lock timeout', code: 'HANDBACK_FAILED' }).outcome).toEqual({ ...r, kind: 'handback', reason: 'lock timeout' })
+    expect(of(400, { error: 'MCF: SP-API not configured' }).outcome).toEqual({ ...r, kind: 'notSent', reason: 'MCF: SP-API not configured' })
+  })
+
+  it('403 and 404 are not sent, in words', () => {
+    expect(of(403, { error: 'Forbidden' }).outcome).toEqual({ ...r, kind: 'notSent', reason: 'You need the Adjust inventory permission to cancel MCF orders.' })
+    expect(of(404, { error: 'shipment not found' }).outcome).toEqual({ ...r, kind: 'notSent', reason: 'Nexus has no such MCF order any more.' })
+  })
+
+  it('the notice: "Amazon refused" and its sentence only for a real refusal; hand-back and not sent say so', () => {
+    const n = cancelNotice([
+      { ...r, kind: 'handback', reason: 'lock timeout' },
+      { id: 'mc2', ref: 'MCF-4463', kind: 'notSent', reason: 'MCF: SP-API not configured' },
+    ], [])
+    expect(n.title).toBe('Cancelled at Amazon, not handed back: MCF-4460 · Not sent: MCF-4463')
+    expect(n.description).toBe('Nexus could not hand it back: lock timeout Check the order in the ship queue. Nothing was sent to Amazon for it: MCF: SP-API not configured')
+    expect(n.title).not.toContain('Amazon refused')
+    expect(n.description).not.toContain('fulfilment centre')
+    expect(n.tone).toBe('danger')
+  })
+
+  it('the channel words name only the orders Amazon cancelled', () => {
+    const n = cancelNotice([
+      { ...r, kind: 'ok', status: 'CANCELLED' },
+      { id: 'mc3', ref: 'MCF-70415', kind: 'ok', status: 'COMPLETE' },
+    ], [{ id: 'mc1', chmk: 'Shopify' }, { id: 'mc3', chmk: 'eBay' }])
+    expect(n.description).toBe('The Shopify order stays open: ship it from IT-MAIN or refund it there.')
   })
 })
 

@@ -8,7 +8,7 @@
  *   [thumb]  GALE Touring Jacket · Black · L  /  GALE-JKT-BLK-L × 1   (OrderLine, card size)
  *   MCF-4460 · Tue 8 Dec 18:07
  *   DHL · JJD000390012345678  (or "No tracking yet")
- *   [ Sync ] [ Cancel ]
+ *   [ Sync ] [ Cancel… ]
  *
  * No key hint and no Refresh on a phone: the list still reads itself every 2 minutes and on focus.
  */
@@ -65,10 +65,12 @@ export function McfCards({ rows, count, state, verbs }: McfCardsProps) {
       role: 'subtitle' as const,
       draw: (r: McfRowView) => (
         <span className={s.phoneActions}>
-          <Button onClick={() => verbs.sync(r)} heldReason={verbs.heldReason ?? (verbs.syncing.has(r.id) ? 'Reading from Amazon…' : null)}>
+          <Button aria-label={`Sync ${r.orderNumber} from Amazon`} onClick={() => verbs.sync(r)} heldReason={verbs.heldReason ?? (verbs.syncing.has(r.id) ? 'Reading from Amazon…' : null)}>
             <RefreshCw size={14} aria-hidden /> Sync
           </Button>
-          {r.canCancel && <Button variant="danger-outline" onClick={() => verbs.cancel(r)} heldReason={verbs.heldReason}>Cancel</Button>}
+          {r.canCancel && (
+            <Button variant="danger-outline" aria-label={`Cancel ${r.orderNumber} at Amazon…`} onClick={() => verbs.cancel(r)} heldReason={verbs.heldReason}>Cancel…</Button>
+          )}
         </span>
       ),
     },

@@ -27,7 +27,7 @@ import { GridToolbar } from '@/design-system/patterns'
 import { Button, Tag, Textarea, Tooltip } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
-import { CommandKey, commandConflictMessage, keepsKey, sendCommand } from '@/lib/command-key'
+import { CommandKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
@@ -38,8 +38,9 @@ import { CountConfirm } from '../../_ui/CountConfirm'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import {
-  MCF_TABS, POLL_MS, READ_EVERY, cancelNotice, cancelWords, countWords, emptyWords, keyHints, listQuery, mcfCount, mcfRowView,
+  MCF_TABS, POLL_MS, READ_EVERY, cancelNotice, cancelOutcome, cancelWords, countWords, emptyWords, keyHints, listQuery, mcfCount, mcfRowView,
   parseMcfTab, refreshedNotice, syncNotice, withMcfTab, type McfAnswer, type McfRowView, type McfTab, type Notice, type RowOutcome,
+  type CancelAnswer,
 } from './mcfModel'
 import { McfCards, type McfVerbs } from './McfCards'
 import s from './mcf.module.css'
@@ -179,6 +180,8 @@ export default function McfClient() {
   const [ticked, setTicked] = useState<McfRowView[]>([])
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<McfRowView>['onSelectionChanged']>>((e) => setTicked(e.api.getSelectedRows()), [])
   const clearTicks = useCallback(() => { liveApi()?.deselectAll(); setTicked([]) }, [liveApi])
+  // A re-read keeps the ticks AG kept (same ids) and drops the rest: the toolbar counts what is ticked now.
+  const onRowDataUpdated = useCallback<NonNullable<NexusGridProps<McfRowView>['onRowDataUpdated']>>((e) => setTicked(e.api.getSelectedRows()), [])
   useEffect(() => { clearTicks() }, [tab, clearTicks])
 
   // ── Sync: a read at Amazon, one order after the other ──
@@ -209,45 +212,63 @@ export default function McfClient() {
   const [ask, setAsk] = useState<McfRowView[] | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
-  // A row's key lives until its outcome is known: the same order pressed again after a lost answer sends the same key.
-  const keys = useRef(new Map<string, CommandKey>())
+  // A row's key AND the body it was sent with live until its outcome is known: the same order pressed again after a lost
+  // answer sends the same key with the same reason (another reason under that key would be a mismatch, never a cancel).
+  const pending = useRef(new Map<string, { slot: CommandKey; reason: string }>())
+  // The reason an asked order already went out with: the field shows it and cannot change it.
+  const [sentReason, setSentReason] = useState<string | null>(null)
   const askCancel = useCallback((targets: McfRowView[]) => {
     const rowsToCancel = targets.filter((r) => r.canCancel)
     if (!rowsToCancel.length || held) return
-    setReason('')
+    const kept = rowsToCancel.map((r) => pending.current.get(r.id)).find((p) => !!p)
+    setSentReason(kept ? kept.reason : null)
+    setReason(kept ? kept.reason : '')
     setAsk(rowsToCancel)
   }, [held])
+  const focusAfterCancel = useCallback((id: string) => {
+    window.setTimeout(() => {
+      const api = liveApi()
+      const count = api?.getDisplayedRowCount() ?? 0
+      if (api && count > 0) {
+        const index = Math.min(count - 1, Math.max(0, api.getRowNode(id)?.rowIndex ?? 0))
+        api.ensureIndexVisible(index)
+        api.setFocusedCell(index, 'order')
+        return
+      }
+      // No grid row left (the tab emptied, or the phone cards): the selected tab, never the page body.
+      hostRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+    }, 0)
+  }, [liveApi])
   const confirmCancel = useCallback(async () => {
     if (!ask || busy) return
     setBusy(true)
     const outcomes: RowOutcome[] = []
-    const body = JSON.stringify(reason.trim() ? { reason: reason.trim() } : {})
     for (const r of ask) {
-      const slot = keys.current.get(r.id) ?? new CommandKey()
-      keys.current.set(r.id, slot)
+      const kept = pending.current.get(r.id)
+      const entry = kept ?? { slot: new CommandKey(), reason: reason.trim() }
+      pending.current.set(r.id, entry)
+      const body = JSON.stringify(entry.reason ? { reason: entry.reason } : {})
+      let answer: CancelAnswer
       try {
-        const { response, body: answer, conflict } = await sendCommand<{ status?: string; error?: string }>(
-          slot, `${getBackendUrl()}/api/stock/mcf/${encodeURIComponent(r.id)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body },
+        const sent = await sendCommand<CancelAnswer['body']>(
+          entry.slot, `${getBackendUrl()}/api/stock/mcf/${encodeURIComponent(r.id)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body },
         )
-        if (conflict === 'running' || keepsKey(response.status, answer)) {
-          outcomes.push({ id: r.id, ref: r.ref, kind: 'unknown', reason: conflict ? commandConflictMessage(conflict, 'cancel') : `Nexus answered ${response.status}.` })
-          continue
-        }
-        keys.current.delete(r.id)
-        if (conflict) outcomes.push({ id: r.id, ref: r.ref, kind: 'refused', reason: commandConflictMessage(conflict, 'cancel') })
-        else if (!response.ok || !answer?.status) outcomes.push({ id: r.id, ref: r.ref, kind: 'refused', reason: answer?.error ?? `Nexus answered ${response.status}.` })
-        else outcomes.push({ id: r.id, ref: r.ref, kind: 'ok', status: answer.status })
+        answer = { status: sent.response.status, body: sent.body, conflict: sent.conflict }
       } catch (e) {
-        outcomes.push({ id: r.id, ref: r.ref, kind: 'unknown', reason: e instanceof Error ? e.message : 'No answer.' })
+        answer = { status: 0, body: null, conflict: null, thrown: e instanceof Error ? e.message : 'No answer.' }
       }
+      const { outcome, keepKey } = cancelOutcome(r, answer)
+      if (!keepKey) pending.current.delete(r.id)
+      outcomes.push(outcome)
     }
-    const channels = [...new Set(ask.filter((r) => outcomes.some((o) => o.id === r.id && o.kind === 'ok')).map((r) => r.chmk))].join(' and ')
-    setNotice(cancelNotice(outcomes, channels))
+    setNotice(cancelNotice(outcomes, ask))
     setBusy(false)
     setAsk(null)
+    setSentReason(null)
     clearTicks()
-    void load()
-  }, [ask, busy, reason, clearTicks, load])
+    await load()
+    focusAfterCancel(ask[0].id)
+  }, [ask, busy, reason, clearTicks, load, focusAfterCancel])
   const words = useMemo(() => (ask ? cancelWords(ask) : null), [ask])
 
   // ── Row verbs (read by the cells through a ref) ──
@@ -364,6 +385,7 @@ export default function McfClient() {
                   suppressCellFocus={false}
                   onGridReady={onGridReady}
                   onSelectionChanged={onSelectionChanged}
+                  onRowDataUpdated={onRowDataUpdated}
                 />
               )}
             </GridCard>
@@ -386,13 +408,15 @@ export default function McfClient() {
         busyWords="Cancelling at Amazon…"
         body={(
           <div className={s.reason}>
-            <Field label="Reason (optional)" hint="Kept with the order in Nexus. Amazon's cancel takes no reason.">
-              <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <Field label="Reason (optional)" hint={sentReason === null
+              ? "Kept with the order in Nexus. Amazon's cancel takes no reason."
+              : 'Sent with the earlier press, whose answer never came: it goes again as it was, so the order cannot be cancelled twice.'}>
+              <Textarea rows={2} value={reason} readOnly={sentReason !== null} onChange={(e) => setReason(e.target.value)} />
             </Field>
           </div>
         )}
         onConfirm={() => void confirmCancel()}
-        onCancel={() => { if (!busy) setAsk(null) }}
+        onCancel={() => { if (!busy) { setAsk(null); setSentReason(null) } }}
       />
     </OutboundFrame>
   )
