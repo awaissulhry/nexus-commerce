@@ -522,7 +522,14 @@ export function onTimeView(a: AnalyticsAnswer): OnTimeView {
   }))
   // A channel with a market and a row with none: "Amazon · no market", so it never reads as Amazon's total.
   const marketed = new Set(a.byMarketplaceSLA.filter((m) => m.marketplace).map((m) => m.channel))
-  const markets = busiestFirst(a.byMarketplaceSLA, (m) => m.count, (m) => `${m.channel}:${m.marketplace ?? ''}`).map((m) => ({
+  // Grouped under their channel (the board's channels.flatMap): channels busiest first, then the busiest market inside.
+  const channelCount = new Map<string, number>()
+  for (const m of a.byMarketplaceSLA) channelCount.set(m.channel, (channelCount.get(m.channel) ?? 0) + m.count)
+  for (const c of a.byChannelSLA) channelCount.set(c.channel, c.count)
+  const grouped = [...a.byMarketplaceSLA].sort((x, y) =>
+    (channelCount.get(y.channel) ?? 0) - (channelCount.get(x.channel) ?? 0) || x.channel.localeCompare(y.channel)
+    || y.count - x.count || (x.marketplace ?? '').localeCompare(y.marketplace ?? ''))
+  const markets = grouped.map((m) => ({
     id: `${m.channel}:${m.marketplace ?? '?'}`,
     name: m.marketplace
       ? `${channelWords(m.channel)} ${m.marketplace}`
@@ -553,9 +560,16 @@ export function minutesWords(minutes: number | null | undefined): string {
   return minutes < 60 ? `${Math.round(minutes)} min` : hoursWords(minutes / 60)
 }
 
+/** A value shaped like an e-mail ("@" with a dot after it) never prints as a person (lead ruling 12-11). */
+export function looksLikeEmail(value: string): boolean {
+  return /@[^@\s]*\./.test(value)
+}
+
+export const TEAMMATE = 'A teammate'
+
 export interface PackerRow {
   id: string
-  /** The person's name, or the old free-text value as it was saved. */
+  /** The person's name, or the old free-text value as it was saved; an e-mail of either kind is "A teammate". */
   name: string
   /** A value that names no user: drawn muted with the "old free-text entry" tag. */
   old: boolean
@@ -566,18 +580,22 @@ export interface PackerRow {
 }
 
 export function packerRows(a: AnalyticsAnswer): PackerRow[] {
-  return busiestFirst(a.byPicker, (p) => p.count, (p) => p.name ?? p.operator).map((p) => ({
-    id: p.operator,
-    name: p.name ?? p.operator,
-    old: p.name == null,
+  return busiestFirst(a.byPicker, (p) => p.count, (p) => p.name ?? p.operator).map((p) => {
+    const raw = p.name ?? p.operator
+    const email = looksLikeEmail(raw)
+    return {
+      id: p.operator,
+      name: email ? TEAMMATE : raw,
+      old: !email && p.name == null,
     count: n(p.count),
     cycle: minutesWords(p.medianCycleMinutes),
-    samples: p.medianCycleMinutes == null ? '' : `(${n(p.samples)})`,
-  }))
+      samples: p.medianCycleMinutes == null ? '' : `(${n(p.samples)})`,
+    }
+  })
 }
 
 export const OLD_ENTRY_TIP = 'Saved before names were stored with each pack'
-export const PACKED_NOTE = 'Created to packed = from the shipment being created to Packed; (n) = parcels counted (over 7 days left out).'
+export const PACKED_NOTE = 'Created to packed = from the shipment being created to Packed; (n) = parcels counted (over 7 days left out). Packed by = who packed (else who picked).'
 
 /** The tables' empty states. */
 export const EMPTY = {

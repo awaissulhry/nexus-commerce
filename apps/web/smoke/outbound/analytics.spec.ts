@@ -73,16 +73,21 @@ const TABLES = {
   byPicker: [
     { operator: 'u1', name: 'Sara M.', count: 231, medianCycleMinutes: 11, samples: 198 },
     { operator: 'magazzino2', name: null, count: 17, medianCycleMinutes: 22, samples: 9 },
+    // An e-mail never prints as a person: neither as a name nor as an old free-text value.
+    { operator: 'u3', name: 'packer@example.com', count: 6, medianCycleMinutes: 15, samples: 5 },
+    { operator: 'old.packer@example.com', name: null, count: 4, medianCycleMinutes: 30, samples: 3 },
   ],
   insights: [],
 }
 
-/** Serves the real answer with TABLES on top. */
+/** Serves the real answer with TABLES on top; 7 days has its own Sendcloud count (61), so a switch shows in the tables. */
 async function serveTables(page: Page) {
   await page.route(anyRead, async (route) => {
     const real = await route.fetch()
     const body = await real.json() as Record<string, unknown>
-    await route.fulfill({ response: real, json: { ...body, ...TABLES } })
+    const seven = new URL(route.request().url()).searchParams.get('days') === '7'
+    const byCarrier = seven ? [{ ...TABLES.byCarrier[0], count: 61 }, ...TABLES.byCarrier.slice(1)] : TABLES.byCarrier
+    await route.fulfill({ response: real, json: { ...body, ...TABLES, byCarrier } })
   })
 }
 
@@ -275,7 +280,39 @@ test.describe('Analytics @outbound', () => {
     const packed = card(page, 'Packed by')
     await expect(rowOf(packed, 'Sara M.')).toContainText('11 min (198)')
     await expect(rowOf(packed, 'magazzino2')).toContainText('old free-text entry')
-    await expect(packed).toContainText('Old free-text entry = saved before names were stored with each pack.')
+    // E-mails: "A teammate", never the address and never the old-entry tag.
+    await expect(packed).not.toContainText('@example.com')
+    await expect(packed.getByRole('row').filter({ hasText: 'A teammate' })).toHaveCount(2)
+    await expect(packed.getByRole('row').filter({ hasText: 'A teammate' }).filter({ hasText: 'old free-text entry' })).toHaveCount(0)
+    // The tables are static: no sortable header.
+    await expect(page.locator('.nds-card [aria-sort]')).toHaveCount(0)
+  })
+
+  test('the old free-text entry explains itself to the keyboard', async ({ page }) => {
+    await serveTables(page)
+    await open(page)
+    const packed = card(page, 'Packed by')
+    const tip = packed.getByRole('note', { name: /^old free-text entry: / })
+    // Real Tab presses from the card's own heading area (a real click on its sub line) into the table.
+    await packed.getByText('People who packed the shipped parcels').click()
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press('Tab')
+      if (await tip.evaluate((el) => el === document.activeElement)) break
+    }
+    await expect(tip).toBeFocused()
+    await expect(page.getByRole('tooltip')).toHaveText('Saved before names were stored with each pack')
+  })
+
+  test('a window switch changes the tables: 7 → 30 days', async ({ page }) => {
+    await serveTables(page)
+    await open(page, '?days=7', 7)
+    const sendcloud = rowOf(card(page, 'Carriers'), 'Sendcloud')
+    await expect(sendcloud).toContainText('61')
+    const thirty = page.waitForResponse(isRead(30))
+    await windowOption(page, 30).click()
+    await thirty
+    await expect(sendcloud).toContainText('248')
+    await expect(sendcloud).not.toContainText('61')
   })
 
   test('On time: By channel · By market by click and by key; the tab bar is one stop', async ({ page }) => {
@@ -338,9 +375,9 @@ test.describe('Analytics @outbound', () => {
     test('390: the phone board\'s lists in place of the tables, no Export CSV, nothing sideways', async ({ page }) => {
       await serveTables(page)
       await open(page)
-      // The phone board draws no Export CSV; Refresh stays.
+      // The phone board draws neither Export CSV nor Refresh.
       await expect(page.getByRole('button', { name: /Export CSV/ })).toHaveCount(0)
-      await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
       // No grid, no tabs: the lists.
       await expect(page.getByRole('grid')).toHaveCount(0)
       await expect(page.getByRole('tab')).toHaveCount(0)
@@ -364,6 +401,8 @@ test.describe('Analytics @outbound', () => {
       const packers = page.getByRole('list', { name: 'Packed by' }).getByRole('listitem')
       await expect(packers.first()).toContainText('Sara M.231 · 11 min')
       await expect(packers.nth(1)).toContainText('old entry')
+      await expect(page.getByRole('list', { name: 'Packed by' })).not.toContainText('@example.com')
+      await expect(packers.filter({ hasText: 'A teammate' })).toHaveCount(2)
 
       // Nothing scrolls sideways, and every card ends inside the screen.
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)

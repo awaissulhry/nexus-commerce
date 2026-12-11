@@ -15,7 +15,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Card, EmptyState, ProgressBar, Tabs, tabPanelProps } from '@/design-system/components'
 import { IdentityCell, NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import { Tag } from '@/design-system/primitives'
+import { InfoTip, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import {
@@ -33,7 +33,8 @@ const Estimated = () => <Tag tone="warning">estimated</Tag>
 function Share({ bar, words, of }: { bar: number | null; words: string; of: string }) {
   return (
     <span className={s.share}>
-      <ProgressBar ariaLabel={`${words} of ${of}`} value={bar} height={6} className={s.shareBar} />
+      {/* The bar is decoration here: the words beside it are read. */}
+      <span aria-hidden="true" className={s.shareBar}><ProgressBar ariaLabel={`${words} of ${of}`} value={bar} height={6} /></span>
       <span className={s.muted}>{words}</span>
     </span>
   )
@@ -60,10 +61,21 @@ const ChannelShareCell = ({ data }: ICellRendererParams<ChannelRow>) => (data ? 
 const ChannelRateCell = ({ data }: ICellRendererParams<ChannelRow>) => (data ? <Rate hot={data.hot} words={data.rate} /> : null)
 const MarketRateCell = ({ data }: ICellRendererParams<MarketRow>) => (data ? <Rate hot={data.hot} words={data.rate} /> : null)
 
+/** The "old free-text entry" tag with its reason, reached by Tab and read as "old free-text entry: …". */
+function OldEntryTag() {
+  return (
+    <InfoTip tip={OLD_ENTRY_TIP}>
+      <span className="nds-tag-tip" tabIndex={0} role="note" aria-label={`old free-text entry: ${OLD_ENTRY_TIP}`}>
+        <Tag tone="neutral">old free-text entry</Tag>
+      </span>
+    </InfoTip>
+  )
+}
+
 function PackerCell({ data }: ICellRendererParams<PackerRow>) {
   if (!data) return null
   return data.old
-    ? <><span className={`nds-cell-muted ${s.mono}`}>{data.name}</span> <Tag tone="neutral">old free-text entry</Tag></>
+    ? <><span className={`nds-cell-muted ${s.mono}`}>{data.name}</span> <OldEntryTag /></>
     : <span className="nds-cell-strong">{data.name}</span>
 }
 function CycleCell({ data }: ICellRendererParams<PackerRow>) {
@@ -74,39 +86,38 @@ function CycleCell({ data }: ICellRendererParams<PackerRow>) {
 // ── Columns ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const SOURCE_COLUMNS: ColDef<CostSourceRow>[] = [
-  { colId: 'source', headerName: 'Where the cost came from', cellRenderer: SourceCell, minWidth: 220, flex: 1.6, tooltipField: 'hint' },
-  { colId: 'count', headerName: 'Shipments', field: 'count', minWidth: 100, flex: 0.6, ...numericColumn },
-  { colId: 'cost', headerName: 'Cost', field: 'cost', minWidth: 110, flex: 0.7, ...numericColumn },
-  { colId: 'share', headerName: 'Share', cellRenderer: SourceShareCell, minWidth: 140, flex: 0.9 },
+  { sortable: false, colId: 'source', headerName: 'Where the cost came from', cellRenderer: SourceCell, minWidth: 220, flex: 1.6 },
+  { sortable: false, colId: 'count', headerName: 'Shipments', field: 'count', minWidth: 100, flex: 0.6, ...numericColumn },
+  { sortable: false, colId: 'cost', headerName: 'Cost', field: 'cost', minWidth: 110, flex: 0.7, ...numericColumn },
+  { sortable: false, colId: 'share', headerName: 'Share', cellRenderer: SourceShareCell, minWidth: 140, flex: 0.9 },
 ]
 const CARRIER_COLUMNS: ColDef<CarrierRow>[] = [
-  { colId: 'carrier', headerName: 'Carrier', cellRenderer: CarrierCell, minWidth: 190, flex: 1.4 },
-  { colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 90, flex: 0.6, ...numericColumn },
-  { colId: 'avg', headerName: 'Average per shipment', field: 'avg', minWidth: 120, flex: 0.9, ...numericColumn },
-  { colId: 'total', headerName: 'Total cost', field: 'total', minWidth: 120, flex: 0.9, ...numericColumn },
-  { colId: 'late', headerName: 'Late rate', cellRenderer: CarrierLateCell, minWidth: 90, flex: 0.6, ...numericColumn },
+  { sortable: false, colId: 'carrier', headerName: 'Carrier', cellRenderer: CarrierCell, minWidth: 190, flex: 1.4 },
+  { sortable: false, colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 90, flex: 0.6, ...numericColumn },
+  { sortable: false, colId: 'avg', headerName: 'Average per shipment', field: 'avg', minWidth: 120, flex: 0.9, ...numericColumn },
+  { sortable: false, colId: 'total', headerName: 'Total cost', field: 'total', minWidth: 120, flex: 0.9, ...numericColumn },
+  { sortable: false, colId: 'late', headerName: 'Late rate', cellRenderer: CarrierLateCell, minWidth: 90, flex: 0.6, ...numericColumn },
 ]
 const CHANNEL_COLUMNS: ColDef<ChannelRow>[] = [
-  { colId: 'channel', headerName: 'Channel', field: 'name', cellClass: 'nds-cell-strong', minWidth: 110, flex: 0.9 },
-  { colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 85, flex: 0.6, ...numericColumn },
-  { colId: 'share', headerName: 'Share', cellRenderer: ChannelShareCell, minWidth: 130, flex: 1 },
-  { colId: 'late', headerName: 'Late', field: 'late', minWidth: 70, flex: 0.5, ...numericColumn },
-  { colId: 'rate', headerName: 'Late rate', cellRenderer: ChannelRateCell, minWidth: 90, flex: 0.6, ...numericColumn },
-  { colId: 'tts', headerName: 'Average time to ship', field: 'tts', minWidth: 120, flex: 0.8, ...numericColumn },
+  { sortable: false, colId: 'channel', headerName: 'Channel', field: 'name', cellClass: 'nds-cell-strong', minWidth: 110, flex: 0.9 },
+  { sortable: false, colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 85, flex: 0.6, ...numericColumn },
+  { sortable: false, colId: 'share', headerName: 'Share', cellRenderer: ChannelShareCell, minWidth: 130, flex: 1 },
+  { sortable: false, colId: 'late', headerName: 'Late', field: 'late', minWidth: 70, flex: 0.5, ...numericColumn },
+  { sortable: false, colId: 'rate', headerName: 'Late rate', cellRenderer: ChannelRateCell, minWidth: 90, flex: 0.6, ...numericColumn },
+  { sortable: false, colId: 'tts', headerName: 'Average time to ship', field: 'tts', minWidth: 120, flex: 0.8, ...numericColumn },
 ]
 const MARKET_COLUMNS: ColDef<MarketRow>[] = [
-  { colId: 'market', headerName: 'Channel · market', field: 'name', cellClass: 'nds-cell-strong', minWidth: 160, flex: 1.4 },
-  { colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 85, flex: 0.6, ...numericColumn },
-  { colId: 'late', headerName: 'Late', field: 'late', minWidth: 70, flex: 0.5, ...numericColumn },
-  { colId: 'rate', headerName: 'Late rate', cellRenderer: MarketRateCell, minWidth: 90, flex: 0.6, ...numericColumn },
+  { sortable: false, colId: 'market', headerName: 'Channel · market', field: 'name', cellClass: 'nds-cell-strong', minWidth: 160, flex: 1.4 },
+  { sortable: false, colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 85, flex: 0.6, ...numericColumn },
+  { sortable: false, colId: 'late', headerName: 'Late', field: 'late', minWidth: 70, flex: 0.5, ...numericColumn },
+  { sortable: false, colId: 'rate', headerName: 'Late rate', cellRenderer: MarketRateCell, minWidth: 90, flex: 0.6, ...numericColumn },
 ]
 const PACKER_COLUMNS: ColDef<PackerRow>[] = [
   {
-    colId: 'name', headerName: 'Packed by', cellRenderer: PackerCell, minWidth: 180, flex: 1.4,
-    tooltipValueGetter: (p) => (p.data?.old ? OLD_ENTRY_TIP : undefined),
+    sortable: false, colId: 'name', headerName: 'Packed by', cellRenderer: PackerCell, minWidth: 180, flex: 1.4,
   },
-  { colId: 'count', headerName: 'Shipments', field: 'count', minWidth: 95, flex: 0.6, ...numericColumn },
-  { colId: 'cycle', headerName: 'Median created to packed', cellRenderer: CycleCell, minWidth: 150, flex: 1, ...numericColumn },
+  { sortable: false, colId: 'count', headerName: 'Shipments', field: 'count', minWidth: 95, flex: 0.6, ...numericColumn },
+  { sortable: false, colId: 'cycle', headerName: 'Median created to packed', cellRenderer: CycleCell, minWidth: 150, flex: 1, ...numericColumn },
 ]
 const ROW_ID = (p: { data: { id: string } }) => p.data.id
 
@@ -171,7 +182,7 @@ export function AnalyticsTables({ answer, phone }: { answer: AnalyticsAnswer; ph
         {packers.length > 0
           ? <NexusGrid<PackerRow> plain rowData={packers} columnDefs={PACKER_COLUMNS} getRowId={ROW_ID} />
           : <Empty text={EMPTY.packed} />}
-        <Note>{PACKED_NOTE}{packers.some((p) => p.old) && ` Old free-text entry = ${OLD_ENTRY_TIP.toLowerCase()}.`}</Note>
+        <Note>{PACKED_NOTE}</Note>
       </TableCard>
     </>
   )

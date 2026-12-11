@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMPTY, EXPORT_HELD, analyticsUrl, busiestFirst, carrierRows, carrierWords, channelWords, costInsight, costView, dayWords,
-  daysQuery, eurWords, hoursWords, lateHot, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
+  daysQuery, eurWords, hoursWords, lateHot, looksLikeEmail, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
   readFailedWords, shareBar, sourceWords, tilesFor, trendView, wholeEurWords, windowOptions, windowWords,
   type AnalyticsAnswer,
 } from './analyticsModel'
@@ -314,10 +314,10 @@ describe('On time', () => {
     expect(v.note).toBe('21 shipped shipments have no order channel and are in no row.')
   })
 
-  it('by market: a channel\'s row with no market says so; a channel with none is its name', () => {
+  it('by market: grouped under the channel (busiest channel first, busiest market inside); no market says so', () => {
     const v = onTimeView(answer())
-    expect(v.markets.map((m) => m.name)).toEqual(['Amazon IT', 'eBay IT', 'Shopify', 'Amazon · no market'])
-    expect(v.markets[3]).toMatchObject({ count: '58', late: '4', rate: '6.9%', hot: true })
+    expect(v.markets.map((m) => m.name)).toEqual(['Amazon IT', 'Amazon · no market', 'eBay IT', 'Shopify'])
+    expect(v.markets[1]).toMatchObject({ count: '58', late: '4', rate: '6.9%', hot: true })
   })
 
   it('every shipment in a row: no note', () => {
@@ -333,5 +333,19 @@ describe('Packed by', () => {
     expect(rows[1]).toMatchObject({ cycle: '—', samples: '' })
     expect(rows[2]).toMatchObject({ old: true, cycle: '2.2 h', samples: '(9)' })
     expect(packerRows(answer({ byPicker: [] }))).toEqual([])
+  })
+
+  it('an e-mail never prints as a person: as a name or as old free text it is "A teammate", with no old-entry tag', () => {
+    const rows = packerRows(answer({
+      byPicker: [
+        { operator: 'u1', name: 'Sara M.', count: 3, medianCycleMinutes: 11, samples: 3 },
+        { operator: 'u9', name: 'sara@example.it', count: 2, medianCycleMinutes: 11, samples: 2 },
+        { operator: 'old.packer@example.com', name: null, count: 1, medianCycleMinutes: null, samples: 0 },
+      ],
+    }))
+    expect(rows.map((r) => [r.name, r.old])).toEqual([['Sara M.', false], ['A teammate', false], ['A teammate', false]])
+    expect(looksLikeEmail('a@b.c')).toBe(true)
+    expect(looksLikeEmail('team@home')).toBe(false)
+    expect(looksLikeEmail('magazzino2')).toBe(false)
   })
 })

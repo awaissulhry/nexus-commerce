@@ -4,7 +4,7 @@
  * Outbound › Analytics (`/fulfillment/outbound/analytics`, plan U13; boards O29Analytics, O29AnalyticsPhone): how fast we
  * ship, how often we are late and what labels cost, over the last 7, 30 or 90 days.
  *
- *   Header   held Export CSV (Coming later: the read has no CSV export; not on a phone, as the phone board) · Refresh
+ *   Header   held Export CSV (Coming later: the read has no CSV export) · Refresh; neither on a phone (the phone board has none)
  *   Top      the window switch (7 · 30 · 90 days, `?days=` in the address) and the window's dates
  *   Tiles    Shipped · Median time to ship (p95 · p99) · Late rate · Average label cost (estimated) · Shipments with a cost
  *   Banner   the server's cost check ("Cost check", Open shipping rules), dismissable
@@ -131,9 +131,11 @@ export default function AnalyticsClient() {
               <Download size={13} aria-hidden /> Export CSV <Tag tone="neutral">Coming later</Tag>
             </Button>
           )}
-          <Button size="sm" onClick={() => void load()}>
-            <RefreshCw size={13} aria-hidden /> Refresh
-          </Button>
+          {!phone && (
+            <Button size="sm" onClick={() => void load()}>
+              <RefreshCw size={13} aria-hidden /> Refresh
+            </Button>
+          )}
         </>
       )}
     >
