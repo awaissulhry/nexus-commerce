@@ -319,16 +319,13 @@ test.describe('Shipments @outbound', () => {
       return calls
     }
 
-    test('the row: Mark shipped, Reprint, ⋯; ticked: Mark 1 shipped, Reprint, PDF Coming later, Void, Hold and Trash held', async ({ page }) => {
+    test('the row: Mark shipped, Reprint, no ⋯ (board O19); ticked: Mark 1 shipped, Reprint, PDF Coming later, Void, Hold and Trash held', async ({ page }) => {
       const ref = await labelPrinted(page)
       expect(await heads(page)).toEqual(['Order', 'Items', 'Carrier · tracking', 'Label bought', 'Label cost', 'Action'])
       const action = await actionOf(page, ref)
       await expect(action.getByRole('button', { name: 'Mark shipped' })).toBeVisible()
       await expect(action.getByRole('button', { name: `Reprint the label for ${ref}` })).toBeVisible()
-      await action.getByRole('button', { name: `More actions for ${ref}` }).click()
-      await expect(page.getByRole('menuitem', { name: 'Void label…' })).toBeVisible()
-      await expect(page.getByRole('menuitem', { name: 'Open the order' })).toBeVisible()
-      await page.keyboard.press('Escape')
+      await expect(action.getByRole('button', { name: `More actions for ${ref}` })).toHaveCount(0)
       await rowOf(page, ref).first().getByRole('checkbox').first().click()
       await expect(page.getByRole('button', { name: 'Mark 1 shipped' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Reprint (1 tab)' })).toBeVisible()
@@ -419,9 +416,9 @@ test.describe('Shipments @outbound', () => {
       })
       await page.reload()
       await expect(rows(page).first()).toBeVisible()
-      const action = await actionOf(page, ref)
-      await action.getByRole('button', { name: `More actions for ${ref}` }).click()
-      await page.getByRole('menuitem', { name: 'Void label…' }).click()
+      // Void is tick + bulk bar (board O19 draws no row menu).
+      await rowOf(page, ref).first().getByRole('checkbox').first().click()
+      await page.getByRole('button', { name: 'Void labels' }).click()
       const ask = page.getByRole('dialog', { name: 'Void 1 label?' })
       await expect(ask.getByText('The carrier cancels each label. Refunds follow the carrier’s own rules.')).toBeVisible()
       await expect(ask.getByRole('button', { name: 'Keep the labels' })).toBeVisible()
@@ -435,9 +432,6 @@ test.describe('Shipments @outbound', () => {
         const a = await actionOf(page, ref)
         await expect(a.getByRole('button', { name: 'Mark shipped' })).toHaveAttribute('aria-description', UNSURE)
         await expect(a.getByRole('button', { name: `Reprint the label for ${ref}` })).toHaveAttribute('aria-description', UNSURE)
-        await a.getByRole('button', { name: `More actions for ${ref}` }).click()
-        await expect(page.getByRole('menuitem', { name: 'Void label…' })).toHaveAttribute('aria-disabled', 'true')
-        await page.keyboard.press('Escape')
         await rowOf(page, ref).first().getByRole('checkbox').first().click()
         await expect(page.getByRole('button', { name: 'Mark 1 shipped' })).toHaveAttribute('aria-description', UNSURE)
         await expect(page.getByRole('button', { name: 'Void labels' })).toHaveAttribute('aria-description', UNSURE)
@@ -752,7 +746,8 @@ test.describe('Shipments @outbound', () => {
       await expect(page.getByRole('button', { name: 'Void labels (0)' })).toHaveAttribute('aria-description', 'No ticked parcel has a printed label')
       await rowOf(page, NOPICKUP).first().getByRole('checkbox').first().click()
       await retry.click()
-      await expect(page.getByText('1 tracking upload goes out with the paced job.')).toBeVisible()
+      // One parcel taken: the board's one-parcel words.
+      await expect(page.getByText(`Retry queued for ${UPLOAD}`)).toBeVisible()
       expect(calls.map((c) => c.body)).toEqual([{ ids: ['exc-up-1'] }])
       // The ticks are cleared after a ticked step: tick the label-printed row again for Void.
       await rowOf(page, NOPICKUP).first().getByRole('checkbox').first().click()
@@ -761,7 +756,7 @@ test.describe('Shipments @outbound', () => {
       await expect(dialog.getByRole('button', { name: 'Keep the labels' })).toBeVisible()
       await dialog.getByRole('button', { name: 'Void 1 label' }).click()
       await expect(page.getByText(`Label voided for ${NOPICKUP}`)).toBeVisible()
-      expect(voids).toEqual(['/api/fulfillment/shipments/exc-nopickup/void-label'])
+      expect(voids).toEqual([expect.stringMatching(/\/api\/fulfillment\/shipments\/exc-nopickup\/void-label$/)])
     })
 
     test('Void label… from ⋯ asks; Esc gives the focus back to the row’s ⋯; Mark shipped and Track run', async ({ page, fences }) => {
@@ -813,9 +808,9 @@ test.describe('Shipments @outbound', () => {
       const send = dialog.getByRole('button', { name: 'Send' })
       await expect(send).toHaveAttribute('aria-disabled', 'true')
       await expect(send).toHaveAttribute('aria-description', 'Coming later: the web has no send route yet. Ask Claude; a person approves the message.')
-      await send.click()
+      await send.click({ force: true })
       await expect(dialog).toBeVisible()
-      await dialog.getByRole('button', { name: 'Close' }).click()
+      await dialog.getByRole('button', { name: 'Close', exact: true }).and(page.locator('.nds-btn')).click()
       await expect(dialog).toHaveCount(0)
       await expect(trigger).toBeFocused()
       expect(writes).toEqual([])
@@ -860,7 +855,7 @@ test.describe('Shipments @outbound', () => {
       await expect(dialog.getByText('This cannot be undone. Their audit history stays.')).toBeVisible()
       const confirm = dialog.getByRole('button', { name: 'Delete permanently' })
       await expect(confirm).toHaveAttribute('aria-disabled', 'true')
-      await confirm.click()
+      await confirm.click({ force: true })
       await expect(dialog).toBeVisible()
       await dialog.getByRole('textbox').fill('DELETE')
       await expect(confirm).not.toHaveAttribute('aria-disabled', 'true')
@@ -909,7 +904,7 @@ test.describe('Shipments @outbound', () => {
       const del = page.getByRole('button', { name: 'Delete permanently' })
       await expect(del).toHaveAttribute('aria-disabled', 'true')
       await expect(del).toHaveAttribute('aria-description', 'Not for shipments with a bought label: restore it and void the label first. Untick it to delete the others.')
-      await del.click()
+      await del.click({ force: true })
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await rowOf(page, LABELLED).first().getByRole('checkbox').first().click()
       await expect(page.getByRole('button', { name: 'Restore 1' })).toBeVisible()
