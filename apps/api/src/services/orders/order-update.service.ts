@@ -9,6 +9,20 @@ import prisma from '../../db.js'
 
 export type NoteInput = { body?: string; pinned?: boolean; authorEmail?: string | null; authorUserId?: string | null }
 
+/**
+ * GET /api/orders/:id/notes — pinned first, newest first. Outbound v2: each note also carries `authorName`, the author's
+ * display name, else null (no author = an API key or Nexus; a blank name stays null). Never an e-mail as a name.
+ */
+export async function listOrderNotes(orderId: string) {
+  const notes = await prisma.orderNote.findMany({ where: { orderId }, orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }] })
+  const userIds = Array.from(new Set(notes.map((n) => n.authorUserId).filter((x): x is string => !!x)))
+  const users = userIds.length
+    ? await prisma.userProfile.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })
+    : []
+  const nameOf = new Map(users.map((u) => [u.id, u.displayName?.trim() || null]))
+  return notes.map((n) => ({ ...n, authorName: (n.authorUserId && nameOf.get(n.authorUserId)) || null }))
+}
+
 /** Adds a note: 'invalid' without text, 'not_found' without the order. */
 export async function addOrderNote(orderId: string, body: NoteInput) {
   if (!body.body || body.body.trim() === '') return { status: 'invalid' as const }

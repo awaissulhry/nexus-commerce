@@ -1,0 +1,52 @@
+/*
+ * Outbound › Shipping rules — layout only (the parts are the design system's). Board O30ShippingRules: a `page` frame;
+ * the notice and the card 16 px apart; chips wrap in their cell; the order number beside its grip.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+  max-width: 360px;
+  white-space: normal;
+  line-height: normal;
+}
+
+.order {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.grip {
+  display: inline-flex;
+  padding: 0 2px;
+  color: var(--nds-text-muted);
+}
+
+.num {
+  min-width: 22px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--nds-text-2);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+/* The delete question's body (board: .sr-p). */
+.p {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
