@@ -282,7 +282,7 @@ for (const o of F.orders) {
     status, totalPrice: o.total, currencyCode: o.currency, customerName: o.buyer.name, customerEmail: o.buyer.email,
     shippingAddress: address(o.buyer), purchaseDate, paidAt: purchaseDate, shipByDate: shipBy, shipBySource: shipBy ? 'CHANNEL' : null,
     latestDeliveryDate: day(o.deliverBy), isPrime: o.prime,
-    fulfillmentMethod: o.channelCode === 'AMAZON' ? (o.fulfilment === 'FBA' ? 'AFN' : 'MFN') : null,
+    fulfillmentMethod: o.channelCode === 'AMAZON' ? (o.fulfilment === 'FBA' ? 'FBA' : 'FBM') : null,
     amazonMetadata: o.channelCode === 'AMAZON' ? { IsBusinessOrder: o.business, IsPrime: o.prime } : null,
     partitaIva: piva, codiceDestinatario: sdi, fiscalKind: piva ? 'BUSINESS' : null,
     shipSnoozedUntil: at(o.snoozedUntil), shipSnoozedBy: o.snoozedUntil ? 'Sara M.' : null,

@@ -28,7 +28,7 @@ describe('outbound navigation — the panel', () => {
       ['work', 'Outbound', true], ['amazon', 'Amazon ships', false], ['insights', 'Insights', true], ['settings', 'Settings', false],
     ])
     expect(groups.map(g => g.items.map(i => i.label))).toEqual([
-      ['Ship queue', 'Pick lists', 'Shipments', 'Tracking to channels'], ['FBA shipments'], ['Analytics'], ['Shipping rules', 'Carriers'],
+      ['Ship queue', 'Pick lists', 'Pack', 'Shipments', 'Tracking to channels'], ['FBA shipments', 'Removals'], ['Analytics'], ['Shipping rules', 'Carriers', 'Warehouse routing'],
     ])
     expect(groups.flatMap(g => g.items).every(i => i.icon != null)).toBe(true)
   })
@@ -36,7 +36,7 @@ describe('outbound navigation — the panel', () => {
   it('keeps the business in native links', () => {
     const r = rows(`${W}${O}/analytics`)
     expect(r.map(i => i.href)).toEqual([
-      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`,
+      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/pack`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/removals`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`, `${W}${O}/routing`,
     ])
   })
 
@@ -51,12 +51,14 @@ describe('outbound navigation — the panel', () => {
     expect(active(`${W}${O}?tab=waiting&urgency=overdue`)).toEqual(['Ship queue'])
     expect(active(`${W}${O}/shipments`)).toEqual(['Shipments'])
     expect(active(`${W}${O}/shipments?search=x&drawer=o1`)).toEqual(['Shipments'])
-    expect(active(`${W}${O}/pack/s1`)).toEqual(['Shipments'])
+    expect(active(`${W}${O}/pack`)).toEqual(['Pack'])
+    expect(active(`${W}${O}/pack/s1`)).toEqual(['Pack'])
     expect(active(`${W}${O}/pick-list`)).toEqual(['Pick lists'])
     expect(active(`${W}${O}/fba?view=open`)).toEqual(['FBA shipments'])
     expect(active(`${W}${O}/analytics?days=30`)).toEqual(['Analytics'])
     expect(active(`${W}${O}/rules/`)).toEqual(['Shipping rules'])
     expect(active(`${W}${O}/carriers?carrier=SENDCLOUD&tab=pickups`)).toEqual(['Carriers'])
+    expect(active(`${W}${O}/routing?tab=log&order=o1`)).toEqual(['Warehouse routing'])
     // A look-alike address and an address outside the rows claim none.
     expect(active(`${W}${O}x`)).toEqual([])
     expect(active(`${W}${O}/unknown`)).toEqual([])
@@ -71,7 +73,7 @@ describe('outbound navigation — the panel', () => {
     expect(rows(`${W}${O}`, inventoryOnly).map(i => i.label)).toEqual(['Pick lists', 'Shipping rules'])
 
     const outboundOnly = (p: string) => p === 'pages.fulfillment' || p === 'outbound.manage'
-    expect(rows(`${W}${O}`, outboundOnly).map(i => i.label)).toEqual(['Ship queue', 'Shipments', 'Tracking to channels', 'Analytics'])
+    expect(rows(`${W}${O}`, outboundOnly).map(i => i.label)).toEqual(['Ship queue', 'Pack', 'Shipments', 'Tracking to channels', 'Analytics'])
   })
 
   it("shows a row's count only above 0, in the row's tone", () => {
@@ -92,12 +94,15 @@ describe('outbound navigation — the panel', () => {
     expect(perms).toEqual({
       'Ship queue': 'outbound.manage',
       'Pick lists': 'inventory.view',
+      Pack: 'outbound.manage',
       Shipments: 'outbound.manage',
       'Tracking to channels': 'outbound.manage',
       'FBA shipments': 'inbound.manage',
+      Removals: 'inbound.manage',
       Analytics: 'outbound.manage',
       'Shipping rules': 'inventory.view',
       Carriers: 'carriers.manage',
+      'Warehouse routing': 'carriers.manage',
     })
   })
 })
@@ -113,10 +118,10 @@ describe('outbound navigation — crumbs and titles', () => {
     expect(trail(`${O}/rules`)).toEqual(['Fulfillment', 'Outbound', 'Settings', 'Shipping rules*'])
   })
 
-  it('the pack page ends on Shipments (a link) and Pack', () => {
+  it('the pack station ends on Pack (a link) and its parcel', () => {
     const crumbs = model.outboundCrumbTrail(`${O}/pack/s1`)
     expect(crumbs.map(c => [c.label, c.href, c.current])).toEqual([
-      ['Fulfillment', '/fulfillment', false], ['Outbound', O, false], ['Shipments', `${O}/shipments`, false], ['Pack', `${O}/pack/s1`, true],
+      ['Fulfillment', '/fulfillment', false], ['Outbound', O, false], ['Pack', `${O}/pack`, false], ['Parcel', `${O}/pack/s1`, true],
     ])
   })
 
@@ -128,7 +133,7 @@ describe('outbound navigation — crumbs and titles', () => {
     expect(model.outboundTitle(O)).toBe('Ship queue')
     expect(model.outboundTitle(`${O}/shipments`)).toBe('Shipments')
     expect(model.outboundTitle(`${O}/pick-list`)).toBe('Pick lists')
-    expect(model.outboundTitle(`${O}/pack/s1`)).toBe('Pack')
+    expect(model.outboundTitle(`${O}/pack/s1`)).toBe('Parcel')
     expect(model.outboundTitle(`${O}/unknown`)).toBe('Outbound')
   })
 })
