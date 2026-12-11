@@ -1,8 +1,8 @@
 /**
  * Outbound addresses, as pure functions (plan U2, P3 §1 and §2a). No React, no Next: the tests import it in Node.
  *
- *   parseShipQueueParams(search)      the Ship queue's state from its address (tab, urgency, channel, q, sort, page,
- *                                     pageSize)
+ *   parseShipQueueParams(search)      the Ship queue's state from its address (tab, urgency, channel, market, q, sort,
+ *                                     page, pageSize)
  *   serializeShipQueueParams(state)   back to a query string; defaults are left out, so a plain visit stays `/fulfillment/outbound`
  *   legacyRootRedirect(search)        where an old root-page address goes now (`?tab=shipments`, `?tab=pending`), or null
  *   rememberedViewUnderAddress(v, s)  the remembered view with what the address names put over it (the address wins)
@@ -34,6 +34,8 @@ export interface ShipQueueParams {
   urgency: Urgency[]
   /** Channel codes as the API knows them (AMAZON, EBAY, …). */
   channel: string[]
+  /** Market codes as the orders carry them (IT, DE, …); the API filters on `marketplace=`. */
+  market: string[]
   q: string
   sort: ShipQueueSort
   page: number
@@ -41,7 +43,7 @@ export interface ShipQueueParams {
 }
 
 export const DEFAULT_SHIP_QUEUE_PARAMS: ShipQueueParams = {
-  tab: 'ready', urgency: [], channel: [], q: '', sort: 'ship-by-asc', page: 1, pageSize: DEFAULT_PAGE_SIZE,
+  tab: 'ready', urgency: [], channel: [], market: [], q: '', sort: 'ship-by-asc', page: 1, pageSize: DEFAULT_PAGE_SIZE,
 }
 
 type SearchInput = string | URLSearchParams | Record<string, string | string[] | undefined>
@@ -85,12 +87,14 @@ export function parseShipQueueParams(input: SearchInput): ShipQueueParams {
   const urgency = [...new Set(list(p.get('urgency')).map(parseUrgency).filter((u): u is Urgency => u !== null))]
     .sort((a, b) => URGENCIES.indexOf(a) - URGENCIES.indexOf(b))
   const channel = [...new Set(list(p.get('channel')).map((c) => c.toUpperCase()))].sort()
+  const market = [...new Set(list(p.get('market')).map((m) => m.toUpperCase()))].sort()
   const sort = (SHIP_QUEUE_SORTS as readonly string[]).includes(p.get('sort') ?? '') ? (p.get('sort') as ShipQueueSort) : 'ship-by-asc'
   const size = positive(p.get('pageSize'), DEFAULT_PAGE_SIZE)
   return {
     tab: parseTab(p.get('tab')),
     urgency,
     channel,
+    market,
     q: (p.get('q') ?? '').trim(),
     sort,
     page: positive(p.get('page'), 1),
@@ -104,6 +108,7 @@ export function serializeShipQueueParams(state: ShipQueueParams): string {
   if (state.tab !== 'ready') p.set('tab', state.tab)
   if (state.urgency.length) p.set('urgency', state.urgency.join(','))
   if (state.channel.length) p.set('channel', state.channel.join(','))
+  if (state.market.length) p.set('market', state.market.join(','))
   if (state.q) p.set('q', state.q)
   if (state.sort !== 'ship-by-asc') p.set('sort', state.sort)
   if (state.page > 1) p.set('page', String(state.page))
@@ -114,16 +119,16 @@ export function serializeShipQueueParams(state: ShipQueueParams): string {
 
 /** True when a filter narrows the tab (what the empty state and "Clear filters" go by). */
 export function hasFilters(state: ShipQueueParams): boolean {
-  return state.urgency.length > 0 || state.channel.length > 0 || state.q !== ''
+  return state.urgency.length > 0 || state.channel.length > 0 || state.market.length > 0 || state.q !== ''
 }
 
 /** The same state with every filter off (tab, sort and page size stay). */
 export function clearFilters(state: ShipQueueParams): ShipQueueParams {
-  return { ...state, urgency: [], channel: [], q: '', page: 1 }
+  return { ...state, urgency: [], channel: [], market: [], q: '', page: 1 }
 }
 
 /** The address keys a view (saved or remembered) carries; each is also the query key of the same name. */
-export const VIEW_KEYS = ['tab', 'urgency', 'channel', 'q', 'sort', 'pageSize'] as const
+export const VIEW_KEYS = ['tab', 'urgency', 'channel', 'market', 'q', 'sort', 'pageSize'] as const
 type ViewKey = (typeof VIEW_KEYS)[number]
 
 /**

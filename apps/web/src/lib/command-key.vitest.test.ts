@@ -304,7 +304,8 @@ describe('the API’s command receipts', () => {
       // one key per editor session, kept while the outcome is unknown).
       '/api/fulfillment/routing-rules',
       // Outbound v2 — Buy label (one press, one label), Split (one press, one parcel) and Void (one press, one void): the
-      // shipments list's Print label, bulk print and Void (ShipmentsClient.tsx), the pack station's Split (PackStation.tsx).
+      // Shipments sheet's Buy label and bulk Buy (shipments/_ship/ShipmentsScreen.tsx), the order popup's parcels Buy label and
+      // Void (_order/ParcelsTab.tsx), the pack station's Split (PackStation.tsx).
       '/api/fulfillment/shipments/:id/print-label',
       '/api/fulfillment/shipments/:id/split',
       '/api/fulfillment/shipments/:id/void-label',
@@ -315,7 +316,7 @@ describe('the API’s command receipts', () => {
       // Outbound v2 — "Save draft" in Contact buyer. No web caller yet (the modal is ov2/ui-kit); the walk below holds the
       // first one to sendCommand.
       '/api/orders/:id/buyer-messages/draft',
-      // Outbound v2 — Add note (the order popup's Activity tab keys it; the old order page is the one keyless caller below).
+      // Outbound v2 — Add note: the order popup's Activity tab (sendKeyed) and the old order page (OrderDetailClient.tsx).
       '/api/orders/:id/notes',
       '/api/pim/attach-to-parent',
       '/api/pim/category-workspace/EBAY/site-assignments',

@@ -213,6 +213,19 @@ export function parcelStamp(p: Pick<ParcelShipment, 'version' | 'labelPrintedAt'
   return p.version != null ? `v${p.version}` : `${p.status}:${p.labelPrintedAt ?? ''}:${p.carrierShipmentId ?? ''}`
 }
 
+/**
+ * The Idempotency intent of a label purchase: parcel + its state + rate + the exact price sent. The Parcels tab and the
+ * Ship queue's "Shipment created" banner use this one name, so a press in either place for the same parcel, rate and
+ * price replays the first answer instead of buying twice.
+ */
+export function labelIntent(
+  p: Pick<ParcelShipment, 'id' | 'version' | 'labelPrintedAt' | 'carrierShipmentId' | 'status'>,
+  rate: Pick<Rate, 'source' | 'carrier' | 'serviceName'>,
+  body: { priceCents: number; currencyCode: string },
+): string {
+  return `print-label:${p.id}:${parcelStamp(p)}:${rateKey(rate)}:${body.priceCents}:${body.currencyCode}`
+}
+
 export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] }, { p, n }: NumberedParcel, ctx: ParcelContext): ParcelView {
   const lines = parcelLines(p, o.items)
   const units = lines.reduce((s, l) => s + l.qty, 0)
