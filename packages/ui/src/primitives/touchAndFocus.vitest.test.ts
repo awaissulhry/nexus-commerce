@@ -9,6 +9,7 @@ import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Button } from './Button'
 import { Input } from './Input'
+import { Select } from './Select'
 
 const css = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 const primitives = css('../styles/primitives.css')
@@ -23,6 +24,15 @@ describe('touch size', () => {
   it('Input touch marks the field', () => {
     expect(render(h(Input, { touch: true, 'aria-label': 'Weight' }))).toMatch(/class="nds-field touch"/)
     expect(render(h(Input, { 'aria-label': 'Weight' }))).toMatch(/class="nds-field"/)
+  })
+  it('Select touch marks the select\'s box', () => {
+    expect(render(h(Select, { touch: true, size: 'sm', 'aria-label': 'Sort' }))).toMatch(/class="nds-select sm touch"/)
+    expect(render(h(Select, { size: 'sm', 'aria-label': 'Sort' }))).toMatch(/class="nds-select sm"/)
+  })
+  it('Select touch is at least 44 px and stands after the sm tier that pins 28 px', () => {
+    expect(primitives).toMatch(/\n\.nds-select\.touch select \{\s*height: auto;\s*min-height: 44px;\s*\}/)
+    expect(primitives.indexOf('\n.nds-select.sm select')).toBeGreaterThan(0)
+    expect(primitives.indexOf('\n.nds-select.sm select')).toBeLessThan(at(primitives, '.nds-select.touch select'))
   })
   it('is at least 44 px whatever the tier (min-height beats sm\'s pinned height), and an icon button is 44 wide', () => {
     expect(primitives).toMatch(/\n\.nds-btn\.touch \{\s*height: auto;\s*min-height: 44px;\s*\}/)
