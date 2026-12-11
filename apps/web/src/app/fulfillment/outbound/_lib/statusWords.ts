@@ -1,16 +1,18 @@
 /**
  * Outbound v2 — the words of the status tags (P1-wave1 §1b, StatusTags). Pure: Node tests import it.
- * `URGENCY_DEFS`, `urgencyOfRow`, `shipByWords`, `stockWords`, `dateTimeWords` moved here from `_queue/queueModel.ts`
- * (which re-exports them), behaviour unchanged.
+ * `URGENCY_DEFS`, `urgencyOfRow`, `shipByWords`, `stockWords` moved here from `_queue/queueModel.ts` (which re-exports
+ * them). Tones come from the ONE map (`_ui/statusTone.ts`, R4); dates from `whenWords.ts` (R5).
  *
  *   urgencyOfRow(api) / URGENCY_DEFS   the ship-by bucket of a row: label + tone
  *   shipByWords(iso, now)              "in 5h", "2d late", "now"
  *   stockWords(row)                    Ready / Short n / Not linked
  *   shipmentStatusWords(status)        a Shipment's status (ShipmentStatusFBM): label + tone
  */
+import { statusTone, type StatusTone } from '../_ui/statusTone'
 import type { Urgency } from './outboundParams'
+import { dayWords } from './whenWords'
 
-export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+export type { StatusTone }
 
 // ── Urgency (ship-by) ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -21,13 +23,16 @@ export type UrgencyCountKey = 'overdue' | 'today' | 'tomorrow' | 'thisWeek' | 'l
 
 export interface UrgencyDef { id: Urgency; label: string; api: string; countKey: UrgencyCountKey; tone: UrgencyTone }
 
+const urgency = (id: Urgency, label: string, api: string, countKey: UrgencyCountKey): UrgencyDef =>
+  ({ id, label, api, countKey, tone: statusTone(label) as UrgencyTone })
+
 export const URGENCY_DEFS: readonly UrgencyDef[] = [
-  { id: 'overdue', label: 'Overdue', api: 'OVERDUE', countKey: 'overdue', tone: 'danger' },
-  { id: 'today', label: 'Due today', api: 'TODAY', countKey: 'today', tone: 'warning' },
-  { id: 'tomorrow', label: 'Due tomorrow', api: 'TOMORROW', countKey: 'tomorrow', tone: 'info' },
-  { id: 'this-week', label: 'This week', api: 'THIS_WEEK', countKey: 'thisWeek', tone: 'neutral' },
-  { id: 'later', label: 'Later', api: 'LATER', countKey: 'later', tone: 'neutral' },
-  { id: 'unknown', label: 'No ship-by date', api: 'UNKNOWN', countKey: 'unknown', tone: 'neutral' },
+  urgency('overdue', 'Overdue', 'OVERDUE', 'overdue'),
+  urgency('today', 'Due today', 'TODAY', 'today'),
+  urgency('tomorrow', 'Due tomorrow', 'TOMORROW', 'tomorrow'),
+  urgency('this-week', 'This week', 'THIS_WEEK', 'thisWeek'),
+  urgency('later', 'Later', 'LATER', 'later'),
+  urgency('unknown', 'No ship-by date', 'UNKNOWN', 'unknown'),
 ]
 
 /** The API's urgency of a row (`THIS_WEEK`) → its definition; an unknown value is "No ship-by date". */
@@ -45,14 +50,7 @@ export function shipByWords(iso: string | null, now: number): string {
   if (hours < 0) return -hours < 24 ? `${Math.round(-hours)}h late` : `${Math.round(-hours / 24)}d late`
   if (hours < 24) return `in ${Math.round(hours)}h`
   if (hours < 24 * 14) return `in ${Math.round(hours / 24)}d`
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
-
-/** "Wed 9 Dec 14:05" in the viewer's clock, or ''. */
-export function dateTimeWords(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`
+  return dayWords(iso, { now })
 }
 
 // ── Stock ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -83,19 +81,11 @@ export type ShipmentStatus =
   | 'DRAFT' | 'READY_TO_PICK' | 'PICKED' | 'PACKED' | 'LABEL_PRINTED' | 'SHIPPED' | 'IN_TRANSIT' | 'DELIVERED'
   | 'CANCELLED' | 'RETURNED' | 'ON_HOLD'
 
-/** Tones as the Shipments page draws them today (ShipmentsClient STATUS_TONE; 'default' → 'neutral'). */
-const SHIPMENT_STATUS: Record<ShipmentStatus, { label: string; tone: StatusTone }> = {
-  DRAFT: { label: 'Draft', tone: 'neutral' },
-  READY_TO_PICK: { label: 'Ready to pick', tone: 'info' },
-  PICKED: { label: 'Picked', tone: 'info' },
-  PACKED: { label: 'Packed', tone: 'info' },
-  LABEL_PRINTED: { label: 'Label printed', tone: 'warning' },
-  SHIPPED: { label: 'Shipped', tone: 'success' },
-  IN_TRANSIT: { label: 'In transit', tone: 'success' },
-  DELIVERED: { label: 'Delivered', tone: 'success' },
-  CANCELLED: { label: 'Cancelled', tone: 'neutral' },
-  RETURNED: { label: 'Returned', tone: 'danger' },
-  ON_HOLD: { label: 'On hold', tone: 'warning' },
+/** A Shipment's status in words; the tone is the word's (R4). */
+const SHIPMENT_STATUS: Record<ShipmentStatus, string> = {
+  DRAFT: 'Draft', READY_TO_PICK: 'Ready to pick', PICKED: 'Picked', PACKED: 'Packed', LABEL_PRINTED: 'Label printed',
+  SHIPPED: 'Shipped', IN_TRANSIT: 'In transit', DELIVERED: 'Delivered', CANCELLED: 'Cancelled', RETURNED: 'Returned',
+  ON_HOLD: 'On hold',
 }
 
 export const SHIPMENT_STATUSES = Object.keys(SHIPMENT_STATUS) as ShipmentStatus[]
@@ -103,7 +93,7 @@ export const SHIPMENT_STATUSES = Object.keys(SHIPMENT_STATUS) as ShipmentStatus[
 /** A Shipment's status → its words and tone. An unknown status shows as itself, in sentence case, neutral. */
 export function shipmentStatusWords(status: ShipmentStatus | string): { label: string; tone: StatusTone } {
   const known = SHIPMENT_STATUS[status as ShipmentStatus]
-  if (known) return known
   const words = String(status || 'Unknown').replace(/_/g, ' ').toLowerCase()
-  return { label: words.charAt(0).toUpperCase() + words.slice(1), tone: 'neutral' }
+  const label = known ?? words.charAt(0).toUpperCase() + words.slice(1)
+  return { label, tone: known ? statusTone(label) : 'neutral' }
 }

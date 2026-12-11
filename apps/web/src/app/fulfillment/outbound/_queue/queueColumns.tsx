@@ -19,14 +19,16 @@ import { memo, type MouseEvent, type ReactElement, type RefObject } from 'react'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { moneyWords } from '../_lib/money'
 import { crossLinkHref } from '../_lib/outboundLinks'
+import { whenInSentence, whenWords } from '../_lib/whenWords'
 import { OrderLine } from '../_ui/OrderLine'
 import { OrderTags, TipTag } from '../_ui/OrderTags'
 import { RateChip } from '../_ui/RateChip'
 import { PART_SHIP_LABEL } from './PartShipButton'
 import {
-  CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, createWords, dateTimeWords, holdsLinkShown, itemsWords,
-  moneyWords, queueLines, rateCellOf, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type BulkRate, type QueueOrder,
+  CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, createWords, holdsLinkShown, itemsWords,
+  queueLines, rateCellOf, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type BulkRate, type QueueOrder,
 } from './queueModel'
 import type { ShipQueueTab } from '../_lib/outboundParams'
 
@@ -115,7 +117,7 @@ const ShipByCell = memo(function ShipByCell({ data }: ICellRendererParams<QueueO
     <IdentityCell
       noImage
       title={<Tag tone={urgency.tone}>{urgency.label}</Tag>}
-      sub={<span title={dateTimeWords(data.shipByDate)}>{shipByWords(data.shipByDate, Date.now())}</span>}
+      sub={<span title={whenWords(data.shipByDate)}>{shipByWords(data.shipByDate, Date.now())}</span>}
     />
   )
 })
@@ -169,7 +171,7 @@ export function rowActionsOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'st
 /** The Stock line under the tag (column and card): "Held: <reason>", "Snoozed until …", else the stock words' detail. */
 export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines' | 'shortUnits'>): string {
   if (row.hold) return `Held: ${row.hold.reason ?? 'no reason given'}`
-  if (row.snoozedUntil) return `Snoozed until ${dateTimeWords(row.snoozedUntil)}`
+  if (row.snoozedUntil) return `Snoozed until ${whenInSentence(row.snoozedUntil)}`
   return stockWords(row).detail
 }
 

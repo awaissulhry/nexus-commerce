@@ -11,7 +11,8 @@ import type { Metric } from '@/design-system/components'
 import type { TimelineStep } from '@/design-system/components'
 import type { Tone } from '@/design-system/primitives'
 
-import { clockText, planName, type TimeOptions } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { planName } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { whenWords, type WhenOptions } from '../../../_lib/whenWords'
 import { comingLater } from '../../../_lib/heldWords'
 import { outboundHref } from '../../../_lib/outboundRoutes'
 import { fnskuHref, statusWord } from '../../fbaShipments'
@@ -67,9 +68,9 @@ export function reviewState(plan: FbaPlanView | null | undefined, deleted: boole
 }
 
 /** "Made by a person · 11 Dec, 09:12". Claude's draft says so; an e-mail or a user id is never shown as a name. */
-export function madeLine(plan: Pick<FbaPlanView, 'source' | 'createdAt'>, opts: TimeOptions = {}): string {
+export function madeLine(plan: Pick<FbaPlanView, 'source' | 'createdAt'>, opts: WhenOptions = {}): string {
   const who = plan.source === 'claude' ? 'Made by Claude, for a person to send' : 'Made by a person'
-  return `${who} · ${clockText(plan.createdAt, opts)}`
+  return `${who} · ${whenWords(plan.createdAt, opts)}`
 }
 
 /** The draft's place: "IT-MAIN → Amazon DE". */

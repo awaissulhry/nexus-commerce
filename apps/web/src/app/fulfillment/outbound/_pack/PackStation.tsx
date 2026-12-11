@@ -49,7 +49,7 @@ import { NOT_RECORDED, buyAnswer, buyBody } from '../shipments/_ship/shipmentsMo
 import { reprintUrl } from '../shipments/_ship/printedModel'
 import { readUnrecorded, writeUnrecorded } from '../shipments/_ship/unrecordedStore'
 import type { PickListAnswer } from '../_pick/pickModel'
-import { moneyWords } from '../_queue/queueModel'
+import { moneyWords } from '../_lib/money'
 import { PICKED_QUERY, READ_PERMISSION, ratesFailed, ratesFrom, readFailWords, viaWords, type BulkRate, type RateRead } from './packHomeModel'
 import { AUTO_NEXT_MS, REPRINT_WORDS, autoNextStatus, nextParcel, refusedBody, tryAgainWord, unclearBody, type NextRead, type PackEnd } from './autoNext'
 import { stationHref } from './PackHomeParts'

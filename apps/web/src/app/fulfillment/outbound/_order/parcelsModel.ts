@@ -12,7 +12,9 @@
  *                             size, warehouse and people, the lines, which actions it offers and why one is held
  *   voidWords / splitWords    the two confirms (void the label · move lines to a new parcel)
  */
-import { moneyWords } from '../_queue/queueModel'
+import { moneyWords } from '../_lib/money'
+import { whenInSentence } from '../_lib/whenWords'
+import { statusTone } from '../_ui/statusTone'
 import { gone, liveParcels, needsLabel, needsTracking, shippable, type OrderShipment, type OutboundOrder, type Tone } from './orderModalModel'
 
 /** A parcel as GET /fulfillment/outbound/orders/:id returns it (the Shipment row, its lines, events and names). */
@@ -69,12 +71,15 @@ export type RatesRead = { state: 'reading' } | { state: 'read'; rates: Rate[] } 
 
 export const SOURCE_WORD: Record<string, string> = { AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', SENDCLOUD: 'Sendcloud', MANUAL: 'Manual carrier' }
 
-/** A parcel status in words (and its tag tone): the Parcels cards and the Activity rows say the same. */
-export const STATUS: Record<string, [Tone, string]> = {
-  DRAFT: ['neutral', 'Not packed'], READY_TO_PICK: ['neutral', 'Not packed'], PICKED: ['neutral', 'Picked'], PACKED: ['info', 'Packed'],
-  ON_HOLD: ['warning', 'On hold'], LABEL_PRINTED: ['info', 'Label printed'], SHIPPED: ['success', 'Shipped'],
-  IN_TRANSIT: ['success', 'In transit'], DELIVERED: ['success', 'Delivered'],
+const STATUS_WORD: Record<string, string> = {
+  DRAFT: 'Not packed', READY_TO_PICK: 'Not packed', PICKED: 'Picked', PACKED: 'Packed', ON_HOLD: 'On hold', LABEL_PRINTED: 'Label printed',
+  SHIPPED: 'Shipped', IN_TRANSIT: 'In transit', DELIVERED: 'Delivered',
 }
+
+/** A parcel status in words and its tag tone (the word's, R4): the Parcels cards and the Activity rows say the same. */
+export const STATUS: Record<string, [Tone, string]> = Object.fromEntries(
+  Object.entries(STATUS_WORD).map(([status, word]) => [status, [statusTone(word), word]]),
+)
 
 export interface NumberedParcel { p: ParcelShipment; n: number }
 
@@ -121,11 +126,6 @@ export function uploadWords(p: ParcelShipment, channel: string): { tone: Tone; w
   return { tone: 'neutral', word: 'Not sent yet', hint: `Sent to ${channel} when the parcel is marked shipped` }
 }
 
-const when = (iso: string | null | undefined) => {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
 
 export interface ParcelLine { key: string; title: string; sku: string; variant: string | null; image: string | null; qty: number; shipmentItemId: string | null }
 
@@ -256,7 +256,7 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
     carrierHint = p.serviceName ? 'The service set on the parcel' : 'No service set yet: compare rates'
   } else {
     carrier = p.serviceName ? `${source} · ${p.serviceName}` : source
-    carrierHint = p.labelPrintedAt ? `Bought ${when(p.labelPrintedAt)}` : 'Label bought'
+    carrierHint = p.labelPrintedAt ? `Bought ${whenInSentence(p.labelPrintedAt)}` : 'Label bought'
   }
 
   // Before the label the parcel's cost is only an estimate: the card shows the chosen rate's price instead.

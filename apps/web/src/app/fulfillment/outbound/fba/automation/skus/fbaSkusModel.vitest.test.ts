@@ -94,10 +94,10 @@ describe('the rows', () => {
     const r = row('AIREON-VEST-YEL-L')
     const sync = { lastRunAt: '2026-12-11T05:45:00Z', finishedAt: '2026-12-11T05:46:00Z', status: 'SUCCESS' as const, failed: false, errorCount: 0, fetched: 9, errorMessage: null }
     const ok = calcView(r, answer([r], { fbaSync: sync }), OPTS)
-    expect(ok.steps.find((s) => s.label === 'FBA available')?.equation).toBe('AMAZON-EU-FBA pool, FBA stock read 05:45')
-    expect(ok.when).toBe('Now, with today’s open plans and drafts counted · worked out 08:45 · FBA stock read 05:45')
+    expect(ok.steps.find((s) => s.label === 'FBA available')?.equation).toBe('AMAZON-EU-FBA pool, FBA stock read today 05:45')
+    expect(ok.when).toBe('Now, with today’s open plans and drafts counted · worked out Today 08:45 · FBA stock read today 05:45')
     const failed = calcView(r, answer([r], { fbaSync: { ...sync, failed: true, status: 'FAILED' } }), OPTS)
-    expect(failed.steps.find((s) => s.label === 'FBA available')?.equation).toBe('AMAZON-EU-FBA pool, FBA stock read failed at 05:45')
+    expect(failed.steps.find((s) => s.label === 'FBA available')?.equation).toBe('AMAZON-EU-FBA pool, FBA stock read failed at today 05:45')
   })
 
   it('a stale SKU is skipped with its reason; no sales has no cover', () => {

@@ -9,7 +9,8 @@ import { ExternalLink } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { Card, KeyValue } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
-import { ebayMessages, feedbackView, reviewCard, shipByImpact, shopifyPromotions, whenWords, type DetailOrder } from './orderDetailOutbound'
+import { whenWords } from '../../../fulfillment/outbound/_lib/whenWords'
+import { ebayMessages, feedbackView, reviewCard, shipByImpact, shopifyPromotions, type DetailOrder } from './orderDetailOutbound'
 import styles from './orderDetail.module.css'
 
 const Out = ({ href, children }: { href: string; children: string }) => (
@@ -81,8 +82,8 @@ export function ShipByImpactCard({ order, now }: { order: DetailOrder; now: numb
     <Card header="Amazon ship-by impact" headingLevel={3} headerAction={<Tag tone={v.tone}>{v.word}</Tag>}>
       <p className={styles.note}>{v.reason}</p>
       <KeyValue className={styles.actions} labelCase="sentence" columns={2} phoneColumns={2} items={[
-        { label: 'Ship by', value: whenWords(order.shipByDate) ?? '—' },
-        { label: 'Shipped', value: whenWords(order.shippedAt) ?? '—' },
+        { label: 'Ship by', value: whenWords(order.shipByDate) },
+        { label: 'Shipped', value: whenWords(order.shippedAt) },
         { label: 'Tracking', value: v.tracking ? 'Yes' : 'No' },
         { label: 'Fulfilment', value: 'FBM' },
       ]} />

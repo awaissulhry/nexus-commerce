@@ -76,7 +76,7 @@ describe('rows', () => {
   })
   it('Matched: count and when; today says Today', () => {
     expect(matchedWords(RULES[2]!, NOW)).toEqual({ fired: '86 times', last: 'last Today 07:02' })
-    expect(matchedWords(RULES[0]!, NOW).last).toMatch(/^last Tue,? 8 Dec 19:56$/)
+    expect(matchedWords(RULES[0]!, NOW).last).toBe('last Yesterday 19:56')
     expect(matchedWords({ triggerCount: 1, lastFiredAt: null }, NOW)).toEqual({ fired: '1 time', last: 'no match yet' })
   })
   it('count: n rules · n on', () => {

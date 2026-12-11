@@ -11,7 +11,7 @@
  *   refusedBody      the carrier's own words; no money spent; the parcel stays packed; nothing opens by itself
  */
 import type { PickListAnswer } from '../_pick/pickModel'
-import { moneyWords } from '../_queue/queueModel'
+import { moneyWords } from '../_lib/money'
 import { nextToPack, unitWord, whoWords, type PackRow, type RateRead } from './packHomeModel'
 
 /** How long the end shows before the next parcel opens (board: "Opening it in 3 seconds…"). */

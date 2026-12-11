@@ -13,6 +13,7 @@
  * tag is Coming later: the applier is not passed tags.
  */
 import { needsPermission } from '../../_lib/heldWords'
+import { moneyWords } from '../../_lib/money'
 import {
   CARRIER_WORD, CH_WORD, RULE_CHANNELS, RULES_WRITE_HELD, actChips, errorWords, money,
   type Chip, type Notice, type RuleActions, type RuleConditions, type ShippingRule,
@@ -332,7 +333,7 @@ export const TEST_ORDERS_SHOWN = 50
 /** "13-11903-10288 · eBay IT · €449" */
 export function orderOptionWords(o: TestOrder): string {
   const total = typeof o.totalPrice === 'number' && Number.isFinite(o.totalPrice)
-    ? (o.currencyCode && o.currencyCode !== 'EUR' ? `${o.currencyCode} ${o.totalPrice.toFixed(2)}` : money(Math.round(o.totalPrice * 100)))
+    ? moneyWords(o.totalPrice, o.currencyCode, { decimals: 'auto' })
     : null
   return [o.channelOrderId || o.id, `${CH_WORD[o.channel] ?? o.channel}${o.marketplace ? ' ' + o.marketplace : ''}`, total].filter(Boolean).join(' · ')
 }

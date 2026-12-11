@@ -5,8 +5,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   MCF_TABS, READ_LIMIT, cancelNotice, cancelOutcome, cancelWords, canCancel, countWords, emptyWords, keyHints, listQuery, mcfRowView, parseMcfTab,
-  refreshedNotice, statusWords, syncNotice, whenWords, withMcfTab, type McfAnswerRow,
+  refreshedNotice, statusWords, syncNotice, withMcfTab, type McfAnswerRow,
 } from './mcfModel'
+import { whenWords } from '../../_lib/whenWords'
 
 const NOW = new Date(2026, 11, 11, 10, 36).getTime()
 const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).toISOString()
@@ -92,10 +93,10 @@ describe('a row', () => {
   })
 
   it('whenWords: today, another day, nothing', () => {
-    expect(whenWords(at(11, 9, 5), NOW)).toBe('Today 09:05')
-    expect(whenWords(at(4, 11, 40), NOW)).toBe('Fri 4 Dec 11:40')
-    expect(whenWords(null, NOW)).toBe('')
-    expect(whenWords('nonsense', NOW)).toBe('')
+    expect(whenWords(at(11, 9, 5), { now: NOW })).toBe('Today 09:05')
+    expect(whenWords(at(4, 11, 40), { now: NOW })).toBe('Fri 4 Dec 11:40')
+    expect(whenWords(null, { now: NOW })).toBe('—')
+    expect(whenWords('nonsense', { now: NOW })).toBe('—')
   })
 })
 

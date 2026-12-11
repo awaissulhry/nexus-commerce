@@ -12,7 +12,8 @@
  * carry "Saved, not applied yet" (Owner decision: they change the label price).
  */
 import { needsPermission } from '../../_lib/heldWords'
-import { dateTimeWords } from '../../_lib/statusWords'
+import { centsWords } from '../../_lib/money'
+import { whenWords } from '../../_lib/whenWords'
 
 export interface RuleConditions {
   channel?: string[]
@@ -63,8 +64,8 @@ export const RULE_CHANNELS: readonly (readonly [string, string])[] = [
 export const CH_WORD: Record<string, string> = Object.fromEntries(RULE_CHANNELS)
 export const CARRIER_WORD: Record<string, string> = { SENDCLOUD: 'Sendcloud', AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', MANUAL: 'Manual carrier' }
 
-/** €500, €99.90 */
-export const money = (cents: number) => '€' + (cents / 100).toFixed(cents % 100 ? 2 : 0)
+/** €500, €99.90 (R6: the one money helper, whole euros without cents) */
+export const money = (cents: number) => centsWords(cents, 'EUR', { decimals: 'auto' })
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
 /** "When the order has": one chip per condition; none = "Every order". */
@@ -110,20 +111,13 @@ export function actChips(a: RuleActions | null | undefined): Chip[] {
 export const LATER_TAG = 'Saved, not applied yet'
 export const LATER_TITLE = 'Stored and shown in the test; the label does not get it yet'
 
-/** "Today 07:02", else "Tue 8 Dec 19:56" (the viewer's clock). */
-export function whenWords(iso: string, now: Date): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  if (d.toDateString() === now.toDateString()) return 'Today ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
-  return dateTimeWords(iso)
-}
 
 /** The Matched column: "14 times" · "last Today 07:02", or "Never" · "no match yet". */
 export function matchedWords(rule: Pick<ShippingRule, 'triggerCount' | 'lastFiredAt'>, now: Date): { fired: string; last: string } {
   const n = rule.triggerCount ?? 0
   return {
     fired: n ? `${n} ${n === 1 ? 'time' : 'times'}` : 'Never',
-    last: rule.lastFiredAt ? 'last ' + whenWords(rule.lastFiredAt, now) : 'no match yet',
+    last: rule.lastFiredAt ? 'last ' + whenWords(rule.lastFiredAt, { now }) : 'no match yet',
   }
 }
 

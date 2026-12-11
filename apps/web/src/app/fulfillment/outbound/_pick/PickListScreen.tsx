@@ -39,6 +39,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
 import { keyHintWords } from '../_lib/keyHintWords'
+import { whenInSentence } from '../_lib/whenWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
 import { ScanBox } from '../_ui/ScanBox'
@@ -615,7 +616,7 @@ function PickList() {
             />
           </div>
         )}
-        <p className={s.printOnly}>{def.label} · {listWords} · printed {new Date().toLocaleString('en-GB')}</p>
+        <p className={s.printOnly}>{def.label} · {listWords} · printed {whenInSentence(Date.now())}</p>
         {card}
       </div>
       {batchView}

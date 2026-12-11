@@ -11,7 +11,7 @@
  * and filter them in place, as the "How it was chosen" select does (`?method=`). No Today / Planned switch: the log is live.
  */
 import { comingLater } from '../../_lib/heldWords'
-import { dateTimeWords } from '../../_lib/statusWords'
+import { whenWords } from '../../_lib/whenWords'
 import { channelWord, type RoutingRule, type Tone, type Warehouse } from './routingModel'
 
 export type RoutingTab = 'rules' | 'log'
@@ -194,7 +194,7 @@ export function logRows(
     return {
       id: d.id,
       orderId: d.orderId,
-      at: dateTimeWords(d.createdAt),
+      at: whenWords(d.createdAt),
       order: o?.channelOrderId || tail(d.orderId),
       orderSub: [channel, o?.customerName].filter(Boolean).join(' · '),
       shipsTo: o?.shipsTo || '—',

@@ -16,6 +16,7 @@
  */
 import type { Tone } from './orderModalModel'
 import { STATUS } from './parcelsModel'
+import { whenWords } from '../_lib/whenWords'
 
 /** One AuditLog row as the order read returns it (fulfillment.routes.ts outbound/orders/:id). */
 export interface AuditRow {
@@ -71,21 +72,6 @@ export function whoWords(row: Pick<AuditRow, 'userId' | 'userName'>): string {
   return row.userId ? 'A teammate' : 'Nexus'
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-
-/** "Today 10:12" · "Yesterday 18:40" · "Mon 7 Dec, 21:02" (the board's words). */
-export function whenWords(iso: string, now: number): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return 'Time not known'
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`
-  const today = new Date(now)
-  if (sameDay(d, today)) return `Today ${time}`
-  const yesterday = new Date(now)
-  yesterday.setDate(yesterday.getDate() - 1)
-  if (sameDay(d, yesterday)) return `Yesterday ${time}`
-  return `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}`
-}
 
 const statusOf = (v: unknown): string | null => {
   const s = v && typeof v === 'object' ? (v as { status?: unknown }).status : null
@@ -139,7 +125,7 @@ export function activityFeed(o: ActivityOrder, now: number): ActivityFeed {
       detail = before && after && before !== after ? `${parcel} · ${statusWord(before)} → ${statusWord(after)}`
         : after && !before ? `${parcel} · ${statusWord(after)}` : parcel
     }
-    return { key: row.id, label: actionLabel(row.action), tone: actionTone(row.action), byline: `${whenWords(row.createdAt, now)} · ${whoWords(row)}`, detail }
+    return { key: row.id, label: actionLabel(row.action), tone: actionTone(row.action), byline: `${whenWords(row.createdAt, { now })} · ${whoWords(row)}`, detail }
   })
   return {
     rows,
@@ -178,7 +164,7 @@ export function noteAuthor(n: Pick<OrderNoteRow, 'authorUserId' | 'authorName'>,
 export function noteRows(notes: readonly OrderNoteRow[], now: number, meId?: string | null) {
   return [...notes]
     .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
-    .map((n) => ({ key: n.id, who: noteAuthor(n, meId), when: whenWords(n.createdAt, now), body: n.body }))
+    .map((n) => ({ key: n.id, who: noteAuthor(n, meId), when: whenWords(n.createdAt, { now }), body: n.body }))
 }
 
 export const NOTE_EMPTY = 'Type a note first'

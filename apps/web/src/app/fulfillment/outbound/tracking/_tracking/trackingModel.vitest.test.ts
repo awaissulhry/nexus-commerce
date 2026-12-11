@@ -3,9 +3,10 @@ import {
   DEFAULT_PARAMS, canTick, carrierWords, clearFilters, countWords, emptyWords, filtersOn, keyHints, linesOf, missingQuery,
   missingRowView, modeTags, oldBeforeOf, oldPendingQuery, parseTrackingParams, pressTile, rateLimitNotices, retryConfirm,
   retryResult, rowTickable, sendConfirm, sendMissingResult, switchOffNotices, switchTab, tabColumnHeader, tabCount,
-  tilePressed, uploadRowView, uploadsQuery, whenWords, withTrackingParams, type MissingRow, type UploadRow,
+  tilePressed, uploadRowView, uploadsQuery, withTrackingParams, type MissingRow, type UploadRow,
   DETAIL_TABS, FIX_CARRIER_HELD, cardLastLine, detailIds, sendingToWords, tileTitle, tileValue, tilesFor, uploadDetailView,
 } from './trackingModel'
+import { whenWords } from '../../_lib/whenWords'
 
 // Local times: the words are the operator's own clock.
 const NOW = new Date(2026, 11, 10, 10, 36).getTime()
@@ -192,9 +193,9 @@ describe('row words', () => {
   })
 
   it('dates: today, another day', () => {
-    expect(whenWords(at(10, 9, 5), NOW)).toBe('Today 09:05')
-    expect(whenWords(at(6, 15, 40), NOW)).toBe('Sun 6 Dec 15:40')
-    expect(whenWords(null, NOW)).toBe('')
+    expect(whenWords(at(10, 9, 5), { now: NOW })).toBe('Today 09:05')
+    expect(whenWords(at(6, 15, 40), { now: NOW })).toBe('Sun 6 Dec 15:40')
+    expect(whenWords(null, { now: NOW })).toBe('—')
   })
 
   it('headers per tab', () => {
@@ -274,7 +275,7 @@ describe('notices and the mode strip', () => {
     ]
     expect(rateLimitNotices(rows, NOW)).toEqual([{
       tone: 'warning', title: 'Nexus kept to the eBay rate limit',
-      description: "Nothing was sent and no try was counted. The next try is at 10:40; the job keeps to each account's limit.",
+      description: "Nothing was sent and no try was counted. The next try is at today 10:40; the job keeps to each account's limit.",
     }])
   })
 })

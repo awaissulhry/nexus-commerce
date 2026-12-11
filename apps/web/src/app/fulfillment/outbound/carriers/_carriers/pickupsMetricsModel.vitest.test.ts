@@ -6,9 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { carrierTabs, parseCarrierParams } from './carrierWindowModel'
 import type { PickupWarehouse } from './pickupForm'
 import {
-  cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, marketLines, marketWords, metricTiles, metricsAge, metricsPath, offersNexusOnly, pickupDay, pickupRows, freshNotice,
+  cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, marketLines, marketWords, metricTiles, metricsAge, metricsPath, offersNexusOnly, pickupRows, freshNotice,
   type CarrierMetrics, type Pickup,
 } from './pickupsMetricsModel'
+import { dayWords } from '../../_lib/whenWords'
 
 const NOW = new Date(2026, 11, 11, 10, 0).getTime()
 const WH: PickupWarehouse[] = [{ id: 'w1', code: 'IT-MAIN', name: 'Main' }, { id: 'w2', code: 'IT-NORD', name: 'North' }]
@@ -34,7 +35,7 @@ describe('the pickups', () => {
       externalRef: 'SC-PU-88231', lastDispatchAt: new Date(2026, 11, 10, 9, 15).toISOString(),
     }], WH, NOW)
     expect(r).toMatchObject({ when: 'Once · Thu 10 Dec', time: '14:00–16:00', warehouse: 'IT-NORD', status: { label: 'Booked', tone: 'info' }, ref: 'SC-PU-88231', last: 'Sent to Sendcloud Yesterday 09:15' })
-    expect(pickupDay('2027-01-04T00:00:00.000Z', NOW)).toBe('Mon 4 Jan 2027')
+    expect(dayWords('2027-01-04T00:00:00.000Z', { now: NOW, timeZone: 'UTC' })).toBe('Mon 4 Jan 2027')
   })
 
   it('the states: a refused cancel keeps it open with Sendcloud\'s words; cancelling and cancelled', () => {

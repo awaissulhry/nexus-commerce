@@ -5,7 +5,9 @@
  */
 import { commandConflict, keepsKey } from '@/lib/command-key'
 import { daysWords, type PickupWarehouse } from './pickupForm'
-import { eur, ordersFromWords, whenWords, type TagTone } from './carrierWindowModel'
+import { centsWords } from '../../_lib/money'
+import { dayWords, whenWords } from '../../_lib/whenWords'
+import { ordersFromWords, type TagTone } from './carrierWindowModel'
 
 // ── Pickups ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -30,16 +32,6 @@ export interface Pickup {
 /** Still there to cancel: booked, or a cancel Sendcloud Support has not answered yet. */
 export const isOpenPickup = (p: Pick<Pickup, 'status'>) => p.status === 'ACTIVE' || p.status === 'CANCELLATION_REQUESTED'
 
-const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
-/** "Thu 10 Dec" (+ the year when not this one): the pickup's day, stored as midnight UTC of the day picked. */
-export function pickupDay(iso: string, now: number): string {
-  const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return '—'
-  const year = at.getUTCFullYear() === new Date(now).getFullYear() ? '' : ` ${at.getUTCFullYear()}`
-  return `${WEEKDAY[at.getUTCDay()]} ${at.getUTCDate()} ${MONTH[at.getUTCMonth()]}${year}`
-}
 
 export interface PickupRow {
   id: string
@@ -77,7 +69,7 @@ function statusOf(p: Pickup): { label: string; tone: TagTone } {
 export function pickupRows(pickups: readonly Pickup[], warehouses: readonly PickupWarehouse[], now: number): PickupRow[] {
   const rows = pickups.map((p): PickupRow => {
     const w = p.warehouseId ? warehouses.find((x) => x.id === p.warehouseId) : null
-    const sent = p.lastDispatchAt ? whenWords(p.lastDispatchAt, now) : null
+    const sent = p.lastDispatchAt ? whenWords(p.lastDispatchAt, { now }) : null
     const last = p.lastDispatchErr
       ? p.lastDispatchErr
       : p.status === 'CANCELLATION_REQUESTED' ? 'Sendcloud Support is cancelling it with the carrier'
@@ -86,7 +78,7 @@ export function pickupRows(pickups: readonly Pickup[], warehouses: readonly Pick
           : sent ? `Sent to Sendcloud ${sent}` : '—'
     return {
       id: p.id,
-      when: p.isRecurring ? `Every ${daysWords(p.daysOfWeek)}` : `Once · ${p.scheduledFor ? pickupDay(p.scheduledFor, now) : '—'}`,
+      when: p.isRecurring ? `Every ${daysWords(p.daysOfWeek)}` : `Once · ${p.scheduledFor ? dayWords(p.scheduledFor, { now, timeZone: 'UTC' }) : '—'}`,
       time: timeWords(p),
       warehouse: !p.warehouseId ? 'Sendcloud default' : w ? w.code : 'A warehouse that no longer exists',
       status: statusOf(p),
@@ -198,7 +190,7 @@ export function metricTiles(m: CarrierMetrics): Array<{ label: string; value: st
   const timed = m.onTimeCount + m.lateCount
   return [
     { label: 'Shipments', value: m.shipmentCount.toLocaleString('en-GB') },
-    { label: 'Average cost', value: m.avgCostCents != null ? eur(m.avgCostCents / 100) : '—' },
+    { label: 'Average cost', value: centsWords(m.avgCostCents) },
     { label: 'On time', value: m.lateRate != null ? `${((1 - m.lateRate) * 100).toFixed(1)}%` : '—' },
     { label: 'Late', value: timed ? m.lateCount.toLocaleString('en-GB') : '—' },
     { label: 'Delivered', value: m._cache ? '—' : m.deliveredCount.toLocaleString('en-GB') },

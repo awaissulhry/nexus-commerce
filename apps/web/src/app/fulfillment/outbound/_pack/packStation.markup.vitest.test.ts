@@ -52,8 +52,8 @@ describe('Label card', () => {
   const rate = { state: 'ok' as const, rate: { id: 's', priceEur: 5.92, carrier: 'Poste Italiane', serviceName: 'Poste Italiane Crono', serviceCode: 'c', source: 'AMAZON_BUY_SHIPPING', matched: 'SERVICE' as const } }
 
   it('free: the price on the button and in the head, the line under it', () => {
-    const out = text(html(createElement(LabelCard, { rate, readAt: new Date(2026, 11, 8, 14, 2), compare: null, printHeld: null, packHeld: null, onPrint: noop, onPack: noop })))
-    expect(out).toBe('Label Chosen by the shipping rule · rate read 14:02 €5.92 Poste Italiane Crono Amazon Buy Shipping Pack + print label · €5.92 One click packs, buys this label for €5.92 and opens the PDF; then the next parcel opens. Mark packed only')
+    const out = text(html(createElement(LabelCard, { rate, readAt: new Date(new Date().setHours(14, 2, 0, 0)), compare: null, printHeld: null, packHeld: null, onPrint: noop, onPack: noop })))
+    expect(out).toBe('Label Chosen by the shipping rule · rate read today 14:02 €5.92 Poste Italiane Crono Amazon Buy Shipping Pack + print label · €5.92 One click packs, buys this label for €5.92 and opens the PDF; then the next parcel opens. Mark packed only')
   })
 
   it('held: the reason on the button and under it; Mark packed only held too', () => {

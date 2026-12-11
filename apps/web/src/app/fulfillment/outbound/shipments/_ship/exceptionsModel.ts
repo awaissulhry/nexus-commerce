@@ -15,7 +15,7 @@
  */
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
-import { comingLater } from '../../_lib/heldWords'
+import type { ContactOrder } from '../../../../orders/[id]/_outbound/orderDetailOutbound'
 import { PRINTED_HELD, printedBulkHeld, type StepBanner } from './printedModel'
 import { carrierWord, conflictWords, type ShipRow } from './shipmentsModel'
 
@@ -149,36 +149,15 @@ export function releaseAnswer(row: ShipRow, status: number | null, body: ({ rele
   return { kind: 'refused', banner: { tone: b.tone, title: b.title, desc: b.desc ?? '' } }
 }
 
-// ── Contact buyer (board O20 contact modal) ──────────────────────────────────────────────────────────────────────────
+// ── Contact buyer (R8: the order page's draft modal, orders/[id]/_outbound/ContactBuyerModal) ─────────────────────
 
-export const CONTACT_WORDS = {
-  subtitle: 'A draft. A person reads it and sends it; Nexus never sends it by itself.',
-  laterTitle: 'Sending from this screen is coming later',
-  laterDesc: 'Today ask Claude to write to the buyer: it prepares the same draft and a person approves it in Nexus.',
-  route: 'Goes through',
-  message: 'Message',
-  messageHint: 'Written in the language of the order’s market',
-  sendHeld: comingLater('the web has no send route yet. Ask Claude; a person approves the message'),
-} as const
-
-/** "Message to <buyer>" */
-export const contactTitle = (row: ShipRow) => `Message to ${row.order?.customerName || 'the buyer'}`
-
-/** The route the message goes through, per channel (the board's contactRoute). */
-export function contactRoute(row: ShipRow): string {
-  const order = ref(row)
-  const ch = row.order?.channel
-  if (ch === 'AMAZON') return `Amazon buyer messaging · order ${order}`
-  if (ch === 'EBAY') return `eBay messages · order ${order}`
-  return `E-mail to the buyer · order ${order}`
+/** The order Contact buyer… writes about; none when the parcel has no order. */
+export function contactOrderOf(row: ShipRow): ContactOrder | null {
+  const o = row.order
+  return o ? { id: o.id, channel: o.channel, marketplace: o.marketplace ?? null, customerName: o.customerName ?? '' } : null
 }
 
-/** The draft the modal starts with (the board's contactText). */
-export function contactDraft(row: ShipRow): string {
-  const item = row.items[0]
-  const what = item?.title || item?.sku
-  return `Hello, your parcel for order ${ref(row)}${what ? ` (${what})` : ''} is delayed with the carrier. We are checking it now and will write again within one working day. Sorry for the wait.`
-}
+export const CONTACT_NO_ORDER = 'This parcel has no order to write about'
 
 // ── Trash ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

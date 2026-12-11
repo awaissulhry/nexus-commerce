@@ -25,6 +25,8 @@ import { Input } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useTranslations } from '@/lib/i18n/use-translations'
+import { moneyWords } from '../../fulfillment/outbound/_lib/money'
+import { dayWords } from '../../fulfillment/outbound/_lib/whenWords'
 import s from '../orders.module.css'
 
 type CustomerGroup = {
@@ -35,7 +37,7 @@ type CustomerGroup = {
 }
 
 export function CustomerLens() {
-  const { t, locale } = useTranslations()
+  const { t } = useTranslations()
   const [search, setSearch] = useState('')
   const [groups, setGroups] = useState<CustomerGroup[]>([])
   const [loading, setLoading] = useState(true)
@@ -147,19 +149,10 @@ export function CustomerLens() {
                       )}
                     </td>
                     <td className={`px-3 py-2 text-right tabular-nums font-semibold ${s.strong}`}>
-                      €{g.totalSpent.toFixed(2)}
+                      {moneyWords(g.totalSpent)}
                     </td>
                     <td className="px-3 py-2 text-sm text-slate-500">
-                      {g.lastOrderAt
-                        ? new Date(g.lastOrderAt).toLocaleDateString(
-                            locale === 'it' ? 'it-IT' : 'en-GB',
-                            {
-                              day: 'numeric',
-                              month: 'short',
-                              year: '2-digit',
-                            },
-                          )
-                        : '—'}
+                      {dayWords(g.lastOrderAt)}
                     </td>
                   </tr>
                 ))}

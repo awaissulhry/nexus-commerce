@@ -10,7 +10,9 @@
  *   orderTabs(o)              Overview · Parcels (n) · Customs · Activity (n); no counts while reading (O10a)
  */
 import { channelWords, type FulfilmentInput } from '../_lib/outboundWords'
-import { moneyWords } from '../_queue/queueModel'
+import { moneyWords } from '../_lib/money'
+import { dayWords } from '../_lib/whenWords'
+import { statusTone } from '../_ui/statusTone'
 
 export interface OrderShipment {
   id: string
@@ -73,19 +75,19 @@ export function orderSubtitle(o: OutboundOrder): string {
 const DAY = 86_400_000
 const dayStart = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
 
-/** The ship-by tag of the header; none once every parcel left, none without a date. */
+/** The ship-by tag of the header; none once every parcel left, none without a date. Tones are the words' (R4). */
 export function shipByTag(o: OutboundOrder, now: number): { tone: Tone; label: string } | null {
   const parcels = liveParcels(o)
   if (!o.shipByDate || o.cancelledAt || (parcels.length > 0 && parcels.every(gone))) return null
   const t = new Date(o.shipByDate).getTime()
   if (Number.isNaN(t)) return null
-  if (t < now) return { tone: 'danger', label: 'Overdue' }
+  const tag = (label: string, tone: Tone = statusTone(label)) => ({ tone, label })
+  if (t < now) return tag('Overdue')
   const days = Math.round((dayStart(t) - dayStart(now)) / DAY)
-  if (days === 0) return { tone: 'warning', label: 'Due today' }
-  if (days === 1) return { tone: 'info', label: 'Due tomorrow' }
-  if (days < 7) return { tone: 'neutral', label: 'This week' }
-  const d = new Date(t)
-  return { tone: 'neutral', label: `Ship by ${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}` }
+  if (days === 0) return tag('Due today')
+  if (days === 1) return tag('Due tomorrow')
+  if (days < 7) return tag('This week')
+  return tag(`Ship by ${dayWords(t, { now })}`, 'neutral')
 }
 
 export type Primary =
@@ -101,18 +103,18 @@ export interface OrderState { word: string; tone: Tone; primary: Primary | null 
 /** The order's state tag and the footer's one primary, in the board's order (O07 `pri`). */
 export function orderState(o: OutboundOrder): OrderState {
   const parcels = liveParcels(o)
-  if (o.cancelledAt || o.status === 'CANCELLED') return { word: 'Cancelled', tone: 'neutral', primary: parcels.length ? null : { kind: 'create', held: 'The order is cancelled' } }
-  if (parcels.some((p) => p.status === 'ON_HOLD')) return { word: 'On hold', tone: 'warning', primary: { kind: 'release' } }
-  if (!parcels.length) return { word: 'No shipment yet', tone: 'neutral', primary: { kind: 'create' } }
+  if (o.cancelledAt || o.status === 'CANCELLED') return { word: 'Cancelled', tone: statusTone('Cancelled'), primary: parcels.length ? null : { kind: 'create', held: 'The order is cancelled' } }
+  if (parcels.some((p) => p.status === 'ON_HOLD')) return { word: 'On hold', tone: statusTone('On hold'), primary: { kind: 'release' } }
+  if (!parcels.length) return { word: 'No shipment yet', tone: statusTone('No shipment yet'), primary: { kind: 'create' } }
   const label = parcels.findIndex(needsLabel)
-  if (label >= 0) return { word: 'Label to buy', tone: 'warning', primary: { kind: 'buy', shipmentId: parcels[label].id, n: label + 1, of: parcels.length } }
+  if (label >= 0) return { word: 'Label to buy', tone: statusTone('Label to buy'), primary: { kind: 'buy', shipmentId: parcels[label].id, n: label + 1, of: parcels.length } }
   const track = parcels.find(needsTracking)
-  if (track) return { word: 'Tracking to enter', tone: 'warning', primary: { kind: 'tracking', shipmentId: track.id } }
+  if (track) return { word: 'Tracking to enter', tone: statusTone('Tracking to enter'), primary: { kind: 'tracking', shipmentId: track.id } }
   const ship = parcels.filter((p) => shippable(p) && !needsTracking(p)).map((p) => p.id)
-  if (ship.length) return { word: 'Ready to hand over', tone: 'info', primary: { kind: 'ship', ids: ship } }
-  if (parcels.every(gone) && !o.deliveredAt && parcels.some((p) => p.status !== 'DELIVERED')) return { word: 'Shipped', tone: 'success', primary: { kind: 'deliver' } }
-  if (parcels.every(gone)) return { word: 'Delivered', tone: 'success', primary: null }
-  return { word: 'In progress', tone: 'info', primary: null }
+  if (ship.length) return { word: 'Ready to hand over', tone: statusTone('Ready to hand over'), primary: { kind: 'ship', ids: ship } }
+  if (parcels.every(gone) && !o.deliveredAt && parcels.some((p) => p.status !== 'DELIVERED')) return { word: 'Shipped', tone: statusTone('Shipped'), primary: { kind: 'deliver' } }
+  if (parcels.every(gone)) return { word: 'Delivered', tone: statusTone('Delivered'), primary: null }
+  return { word: 'In progress', tone: statusTone('In progress'), primary: null }
 }
 
 /** The footer button's words; `buy` shows the chosen rate's price ("Buy label · €5.90 (parcel 2)", board O07 `pri`). */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  SHIPMENT_STATUSES, URGENCY_DEFS, dateTimeWords, shipByWords, shipmentStatusWords, stockWords, urgencyOfRow,
+  SHIPMENT_STATUSES, URGENCY_DEFS, shipByWords, shipmentStatusWords, stockWords, urgencyOfRow,
 } from './statusWords'
 import * as queueModel from '../_queue/queueModel'
 
@@ -24,9 +24,9 @@ describe('statusWords — ship-by', () => {
     expect(shipByWords('2026-12-12T12:00:00.000Z', now)).toBe('in 3d')
   })
 
-  it('dateTimeWords: blank for no time', () => {
-    expect(dateTimeWords(null)).toBe('')
-    expect(dateTimeWords('2026-12-09T12:00:00.000Z')).toMatch(/9 Dec \d\d:\d\d$/)
+  it('shipByWords: past two weeks the day (R5 dayWords)', () => {
+    const now = new Date('2026-12-09T12:00:00.000Z').getTime()
+    expect(shipByWords('2026-12-30T12:00:00.000Z', now)).toBe('Wed 30 Dec')
   })
 })
 
@@ -51,8 +51,8 @@ describe('statusWords — shipment status', () => {
     expect(SHIPMENT_STATUSES).toEqual([
       'DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED', 'LABEL_PRINTED', 'SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED', 'RETURNED', 'ON_HOLD',
     ])
-    expect(shipmentStatusWords('READY_TO_PICK')).toEqual({ label: 'Ready to pick', tone: 'info' })
-    expect(shipmentStatusWords('LABEL_PRINTED')).toEqual({ label: 'Label printed', tone: 'warning' })
+    expect(shipmentStatusWords('READY_TO_PICK')).toEqual({ label: 'Ready to pick', tone: 'neutral' })
+    expect(shipmentStatusWords('LABEL_PRINTED')).toEqual({ label: 'Label printed', tone: 'info' })
     expect(shipmentStatusWords('DELIVERED')).toEqual({ label: 'Delivered', tone: 'success' })
     expect(shipmentStatusWords('ON_HOLD')).toEqual({ label: 'On hold', tone: 'warning' })
     expect(shipmentStatusWords('RETURNED')).toEqual({ label: 'Returned', tone: 'danger' })
@@ -71,6 +71,5 @@ describe('statusWords — queueModel re-exports', () => {
     expect(queueModel.URGENCY_DEFS).toBe(URGENCY_DEFS)
     expect(queueModel.shipByWords).toBe(shipByWords)
     expect(queueModel.stockWords).toBe(stockWords)
-    expect(queueModel.dateTimeWords).toBe(dateTimeWords)
   })
 })

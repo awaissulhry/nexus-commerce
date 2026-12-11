@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import {
   actionLabel, actionTone, activityFeed, addNoteHeld, AUDIT_CAP, CLOCK_SLACK_MS, NOTE_EMPTY, NOTE_RELOAD, NOTE_SAVING, NOTE_WORKING,
-  noteAuthor, noteBoxLocked, noteIntent, noteRows, savedSince, statusWord, whenWords, whoWords, type AuditRow,
+  noteAuthor, noteBoxLocked, noteIntent, noteRows, savedSince, statusWord, whoWords, type AuditRow,
 } from './activityModel'
 import { ActivityTab } from './ActivityTab'
 
@@ -38,11 +38,12 @@ describe('labels, tones, who, when', () => {
     expect(whoWords({ userId: 'u1' })).toBe('A teammate')
     expect(whoWords({ userId: null })).toBe('Nexus')
   })
-  it('when: today, yesterday, older', () => {
-    expect(whenWords(at(10, 10, 12), NOW)).toBe('Today 10:12')
-    expect(whenWords(at(9, 18, 40), NOW)).toBe('Yesterday 18:40')
-    expect(whenWords(at(7, 21, 2), NOW)).toBe('Mon 7 Dec, 21:02')
-    expect(whenWords('nope', NOW)).toBe('Time not known')
+  it('when (R5, the one whenWords): today, yesterday, older with the weekday and no comma, unknown "—"', () => {
+    const when = (createdAt: string) => noteRows([{ id: 'n', createdAt, body: 'x', authorUserId: null, authorName: 'Sara' }], NOW)[0].when
+    expect(when(at(10, 10, 12))).toBe('Today 10:12')
+    expect(when(at(9, 18, 40))).toBe('Yesterday 18:40')
+    expect(when(at(7, 21, 2))).toBe('Mon 7 Dec 21:02')
+    expect(when('nope')).toBe('—')
   })
   it('status words from the Parcels tab, others in plain words', () => {
     expect(statusWord('LABEL_PRINTED')).toBe('Label printed')

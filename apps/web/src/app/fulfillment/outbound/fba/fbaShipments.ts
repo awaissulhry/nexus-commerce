@@ -13,10 +13,11 @@ import type { Tone } from '@/design-system/primitives'
 import { keepsKey } from '@/lib/command-key'
 
 import {
-  amazonWord, canPrintLabels, canShip, clockText, isRunning, packedText, planName, planUpdatedAt, shipmentTransportText, statusText, statusTone,
-  type TimeOptions,
+  amazonWord, canPrintLabels, canShip, isRunning, packedText, planName, planUpdatedAt, shipmentTransportText, statusText,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { crossLinkHref } from '../_lib/outboundLinks'
+import { dayWords, whenWords, type WhenOptions } from '../_lib/whenWords'
+import { statusDot, statusTone } from '../_ui/statusTone'
 import { comingLater, needsPermission } from '../_lib/heldWords'
 import { outboundHref, outboundRoute } from '../_lib/outboundRoutes'
 
@@ -175,7 +176,7 @@ export interface ShipmentRow {
 const boxCount = (plan: Pick<FbaPlanView, 'shipments'>): number => plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
 const fcsOf = (plan: Pick<FbaPlanView, 'shipments'>): string => [...new Set(plan.shipments.map((s) => s.destinationFc).filter(Boolean))].join(', ')
 
-export function shipmentRow(plan: FbaPlanView, opts: TimeOptions = {}): ShipmentRow {
+export function shipmentRow(plan: FbaPlanView, opts: WhenOptions = {}): ShipmentRow {
   const updatedAt = planUpdatedAt(plan)
   const boxes = boxCount(plan)
   const first = plan.shipments[0]
@@ -190,9 +191,9 @@ export function shipmentRow(plan: FbaPlanView, opts: TimeOptions = {}): Shipment
     units: plan.units,
     boxes: boxes > 0 ? boxes.toLocaleString('en-GB') : '—',
     status: statusWord(plan.status),
-    tone: statusTone(plan.status),
-    dot: isRunning(plan.status) || plan.status === 'READY_TO_SHIP',
-    updated: clockText(updatedAt, opts),
+    tone: statusTone(statusWord(plan.status)),
+    dot: isRunning(plan.status) || statusDot(statusWord(plan.status)),
+    updated: whenWords(updatedAt, opts),
     updatedAt,
     sizeText: [plural(plan.skus, 'SKU'), plural(plan.units, 'unit'), boxes > 0 ? plural(boxes, 'box', 'boxes') : null].filter(Boolean).join(' · '),
     labels: plan.status === 'READY_TO_SHIP',
@@ -256,17 +257,17 @@ export function planHead(plan: FbaPlanView): PlanHead {
 export const TEAMMATE = 'A teammate'
 const whoWord = (who: string | null | undefined): string | null => (who && who.trim() ? TEAMMATE : null)
 
-const timeOr = (iso: string | null | undefined, opts: TimeOptions, who?: string | null): string =>
-  iso ? [clockText(iso, opts), whoWord(who)].filter(Boolean).join(' · ') : '—'
+const timeOr = (iso: string | null | undefined, opts: WhenOptions, who?: string | null): string =>
+  iso ? [whenWords(iso, opts), whoWord(who)].filter(Boolean).join(' · ') : '—'
 
 /** The Overview's "Plan" card (board O25: three columns). */
-export function overviewItems(plan: FbaPlanView, opts: TimeOptions = {}): Array<{ label: string; value: string }> {
+export function overviewItems(plan: FbaPlanView, opts: WhenOptions = {}): Array<{ label: string; value: string }> {
   const row = shipmentRow(plan, opts)
   const confs = plan.shipments.map((s) => s.shipmentConfirmationId).filter(Boolean)
   return [
     { label: 'To', value: row.fc !== '—' ? `${row.to} · ${row.fc}` : row.to },
     { label: 'From', value: row.from },
-    { label: 'Ready to ship', value: plan.readyToShipOn ? dayText(plan.readyToShipOn) : '—' },
+    { label: 'Ready to ship', value: plan.readyToShipOn ? dayWords(`${plan.readyToShipOn}T12:00:00Z`, { timeZone: 'UTC' }) : '—' },
     { label: 'SKUs', value: String(plan.skus) },
     { label: 'Units', value: plan.units.toLocaleString('en-GB') },
     { label: 'Boxes', value: row.boxes },
@@ -276,12 +277,6 @@ export function overviewItems(plan: FbaPlanView, opts: TimeOptions = {}): Array<
   ]
 }
 
-/** `2026-12-10` → "Thu 10 Dec" (a day, no time zone shift). */
-export function dayText(day: string): string {
-  const t = Date.parse(`${day}T12:00:00Z`)
-  if (!Number.isFinite(t)) return day
-  return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(t)
-}
 
 /** The Overview's sentence on a plan ready to ship (board O25). */
 export const READY_NOTE = 'Final at Amazon: the shipments and fulfilment centres cannot change. Cancel stays free until the parcels leave; Amazon may charge for a partnered-carrier cancel outside the void window.'
@@ -306,7 +301,7 @@ export interface ShipmentCardView {
   canLabels: boolean
 }
 
-export function shipmentCards(plan: FbaPlanView, opts: TimeOptions = {}): ShipmentCardView[] {
+export function shipmentCards(plan: FbaPlanView, opts: WhenOptions = {}): ShipmentCardView[] {
   return plan.shipments.map((s) => ({
     id: s.id,
     title: s.shipmentConfirmationId || '—',

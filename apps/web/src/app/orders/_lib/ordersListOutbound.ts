@@ -10,7 +10,10 @@
  *   invoiceNotice / reviewNotice / trashNotice   the banner after a bulk step, from the API's answer
  */
 import { channelWords } from '../../fulfillment/outbound/_lib/outboundWords'
-import { dateTimeWords } from '../../fulfillment/outbound/_lib/statusWords'
+import { moneyWords } from '../../fulfillment/outbound/_lib/money'
+import { whenWords } from '../../fulfillment/outbound/_lib/whenWords'
+import { statusTone, type StatusTone } from '../../fulfillment/outbound/_ui/statusTone'
+import { orderTotalString } from './money'
 import type { OrderLineItem } from '../../fulfillment/outbound/_lib/orderLineModel'
 
 // ── The API's row (GET /api/orders) ───────────────────────────────────────────────────────────────────────────────
@@ -143,7 +146,7 @@ export const CHANNEL_OPTIONS: ReadonlyArray<{ value: string; label: string }> = 
 
 // ── One row ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type RowTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+export type RowTone = StatusTone
 
 export interface OrderRowView {
   id: string
@@ -175,21 +178,6 @@ export interface OrderRowView {
   outboundWords: string
 }
 
-const SYMBOL: Record<string, string> = { EUR: '€', GBP: '£', USD: '$' }
-
-/** "€1,347.00"; a currency without a symbol: "1,347.00 PLN". */
-export function moneyWords(value: number, currency: string | null | undefined): string {
-  const code = (currency ?? 'EUR').toUpperCase()
-  const amount = Number(value || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  const symbol = SYMBOL[code]
-  return symbol ? `${symbol}${amount}` : `${amount} ${code}`
-}
-
-/** The order's total; Amazon withholds it until payment is verified ("Awaiting payment", never "€0.00"). */
-export function totalWords(row: Pick<OrderListRow, 'totalPrice' | 'currencyCode' | 'status'>): string {
-  if (Number(row.totalPrice) === 0 && (row.status === 'PENDING' || row.status === 'AWAITING_PAYMENT')) return 'Awaiting payment'
-  return moneyWords(row.totalPrice, row.currencyCode)
-}
 
 /** The lines OrderLine draws: the first with its title, variant and picture; the others by SKU (the list holds no more). */
 export function orderLines(row: Pick<OrderListRow, 'items' | 'firstItem'>): OrderLineItem[] {
@@ -205,6 +193,9 @@ export function orderLines(row: Pick<OrderListRow, 'items' | 'firstItem'>): Orde
 
 const isFba = (row: Pick<OrderListRow, 'fulfillmentMethod'>) => (row.fulfillmentMethod ?? '').toUpperCase() === 'FBA'
 
+/** A status word and its one tone (R4, `_ui/statusTone.ts`). */
+const tag = (word: string): { word: string; tone: RowTone } => ({ word, tone: statusTone(word) })
+
 /**
  * The status Tag: the order's own status in plain words, and nothing it does not say (Q3, 2026-12-11). "Ready to ship"
  * was a guess (PROCESSING says unshipped, not that stock, label or parcel are ready); "Amazon ships it" / "Shipped by
@@ -212,16 +203,16 @@ const isFba = (row: Pick<OrderListRow, 'fulfillmentMethod'>) => (row.fulfillment
  */
 export function statusWords(row: Pick<OrderListRow, 'status' | 'fulfillmentMethod'>): { word: string; tone: RowTone } {
   switch (row.status) {
-    case 'PENDING': return { word: 'Pending', tone: 'neutral' }
-    case 'AWAITING_PAYMENT': return { word: 'Awaiting payment', tone: 'neutral' }
-    case 'PROCESSING': return { word: 'Processing', tone: 'warning' }
-    case 'ON_HOLD': return { word: 'On hold', tone: 'warning' }
-    case 'PARTIALLY_SHIPPED': return { word: 'Partially shipped', tone: 'warning' }
-    case 'SHIPPED': return { word: 'Shipped', tone: 'success' }
-    case 'DELIVERED': return { word: 'Delivered', tone: 'success' }
-    case 'CANCELLED': return { word: 'Cancelled', tone: 'neutral' }
-    case 'REFUNDED': return { word: 'Refunded', tone: 'neutral' }
-    case 'RETURNED': return { word: 'Returned', tone: 'neutral' }
+    case 'PENDING': return tag('Pending')
+    case 'AWAITING_PAYMENT': return tag('Awaiting payment')
+    case 'PROCESSING': return tag('Processing')
+    case 'ON_HOLD': return tag('On hold')
+    case 'PARTIALLY_SHIPPED': return tag('Partially shipped')
+    case 'SHIPPED': return tag('Shipped')
+    case 'DELIVERED': return tag('Delivered')
+    case 'CANCELLED': return tag('Cancelled')
+    case 'REFUNDED': return tag('Refunded')
+    case 'RETURNED': return tag('Returned')
     default: return { word: row.status ? row.status.charAt(0) + row.status.slice(1).toLowerCase().replace(/_/g, ' ') : '—', tone: 'neutral' }
   }
 }
@@ -264,7 +255,8 @@ export const AMAZON_SHIPS_IT = 'Amazon ships it'
 
 export function orderRowView(row: OrderListRow): OrderRowView {
   const fba = isFba(row)
-  const when = dateTimeWords(row.purchaseDate ?? row.createdAt)
+  const at = row.purchaseDate ?? row.createdAt
+  const when = at ? whenWords(at) : ''
   return {
     id: row.id,
     no: row.channelOrderId,
@@ -277,7 +269,7 @@ export function orderRowView(row: OrderListRow): OrderRowView {
     lines: orderLines(row),
     status: statusWords(row),
     parcels: parcelWords(row),
-    total: totalWords(row),
+    total: orderTotalString(row),
     buyer: row.customerName || '—',
     email: row.customerEmail || '',
     shipsTo: shipsToWords(row.shippingAddress),

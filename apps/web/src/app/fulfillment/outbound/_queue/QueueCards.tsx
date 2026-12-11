@@ -22,11 +22,13 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import type { ColDef } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { moneyWords } from '../_lib/money'
+import { whenWords } from '../_lib/whenWords'
 import { OrderLine } from '../_ui/OrderLine'
 import { OrderTags } from '../_ui/OrderTags'
 import { PART_SHIP_LABEL } from './PartShipButton'
 import { rowActionsOf, rowHeld, stockDetailOf, type RowVerbs } from './queueColumns'
-import { createWords, dateTimeWords, moneyWords, queueLines, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type QueueOrder } from './queueModel'
+import { createWords, queueLines, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type QueueOrder } from './queueModel'
 import s from './queue.module.css'
 
 /** The board's word for Wake on a card. */
@@ -87,7 +89,7 @@ function cardFields(v: RowVerbs, now: number) {
       role: 'title' as const,
       draw: (r: QueueOrder) => {
         const u = urgencyOfRow(r.urgency)
-        return <span className={s.cardWhen}><Tag tone={u.tone}>{u.label}</Tag><span title={dateTimeWords(r.shipByDate)}>{shipByWords(r.shipByDate, now)}</span></span>
+        return <span className={s.cardWhen}><Tag tone={u.tone}>{u.label}</Tag><span title={whenWords(r.shipByDate)}>{shipByWords(r.shipByDate, now)}</span></span>
       },
     },
     stockTag: { role: 'aside' as const, draw: (r: QueueOrder) => { const w = stockWords(r); return <Tag tone={w.tone} title={w.detail}>{w.label}</Tag> } },

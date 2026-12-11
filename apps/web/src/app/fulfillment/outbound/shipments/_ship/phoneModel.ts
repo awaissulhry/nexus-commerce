@@ -11,7 +11,8 @@
  *                     to and from the page's one sort (`?sort=`), so the server's order stays the only order
  */
 import type { CardSort } from '@/design-system/grid/card-list'
-import { eur, type RateRead, type ShipRow, type ShipRowView, type ShipSort, type ShipTab } from './shipmentsModel'
+import { moneyWords } from '../../_lib/money'
+import { type RateRead, type ShipRow, type ShipRowView, type ShipSort, type ShipTab } from './shipmentsModel'
 
 /** The board shows five cards, then "Show n more". */
 export const PHONE_FIRST = 5
@@ -23,7 +24,7 @@ export const PHONE_FIRST = 5
 export function cardCarrierLine(view: Pick<ShipRowView, 'carrier' | 'service'>, tracking: string | null | undefined, tab: ShipTab, rate?: RateRead): string {
   const parts = [view.carrier, view.service].filter(Boolean)
   if (tracking) parts.push(tracking)
-  if (tab === 'label_to_buy' && rate?.state === 'read') parts.push(`rate ${eur(rate.rate.priceEur)}`)
+  if (tab === 'label_to_buy' && rate?.state === 'read') parts.push(`rate ${moneyWords(rate.rate.priceEur)}`)
   return parts.join(' · ')
 }
 

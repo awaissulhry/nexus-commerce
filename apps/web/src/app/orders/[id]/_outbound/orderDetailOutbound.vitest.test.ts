@@ -160,8 +160,8 @@ describe('invoice and financials', () => {
     ])
     expect(v.rows.map((r) => r.label)).not.toContain('Shipping charged')
     expect(v.transactions).toEqual([
-      { key: 'tx1', type: 'Order', on: '10 Dec 2026', amount: '€104.90', refund: false },
-      { key: 'tx2', type: 'Refund', on: '11 Dec 2026', amount: '-€39.90', refund: true },
+      { key: 'tx1', type: 'Order', on: 'Thu 10 Dec', amount: '€104.90', refund: false },
+      { key: 'tx2', type: 'Refund', on: 'Fri 11 Dec', amount: '-€39.90', refund: true },
     ])
     const none = financialsView(order(), null)
     expect(none.rows.map((r) => r.label)).toEqual(['Items', 'VAT in it', 'Order total', 'VAT in the total', 'Paid with'])
@@ -215,7 +215,7 @@ describe('returns, timeline, tags, actions', () => {
   it('Request a review is held until delivery, never on eBay, once per order', () => {
     expect(reviewHeld(order())).toBe('The order must be delivered first')
     expect(reviewHeld(order({ deliveredAt: '2026-12-10T10:00:00Z', channel: 'EBAY' }))).toMatch(/^eBay asks/)
-    expect(reviewHeld(order({ deliveredAt: '2026-12-10T10:00:00Z', reviewRequests: [{ status: 'SENT', sentAt: '2026-12-15T10:00:00Z' }] }))).toBe('Already asked on 15 Dec 2026: one review request per order')
+    expect(reviewHeld(order({ deliveredAt: '2026-12-10T10:00:00Z', reviewRequests: [{ status: 'SENT', sentAt: '2026-12-15T10:00:00Z' }] }))).toBe('Already asked on Tue 15 Dec: one review request per order')
     expect(reviewHeld(order({ deliveredAt: '2026-12-10T10:00:00Z' }))).toBeNull()
   })
 

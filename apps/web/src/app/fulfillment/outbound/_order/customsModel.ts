@@ -13,7 +13,7 @@
  * warehouse's country. So the route says "IT to …" — the same assumption the API's own decision rests on — until the
  * read carries the warehouse country (then `from` is it).
  */
-import { moneyWords } from '../_queue/queueModel'
+import { moneyWords } from '../_lib/money'
 import type { Tone } from './orderModalModel'
 import type { OrderLineItem } from './parcelsModel'
 import { crossLinkHref } from '../_lib/outboundLinks'

@@ -38,6 +38,7 @@ import { commandKeyFor } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { shipmentStatusWords } from '../_lib/statusWords'
+import { whenWords } from '../_lib/whenWords'
 import { CountConfirm } from '../_ui/CountConfirm'
 import { OrderTags } from '../_ui/OrderTags'
 import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
@@ -189,7 +190,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const pickers = useMemo(() => pickerView(pickerRead.read, me, [{ id: assigneeId, name: assigneeName }]), [pickerRead.read, me, assigneeId, assigneeName])
   const notes = answer ? notesView({ saved: savedNotes, draft: notesDraft, busy }) : null
   const notesLost = answer ? notesLostWords(notesDraft, savedNotes, !!head?.live) : null
-  const sheet = printing && answer ? batchPrintSheet(answer, shown, new Date().toLocaleString('en-GB')) : null
+  const sheet = printing && answer ? batchPrintSheet(answer, shown, whenWords(Date.now())) : null
 
   // ── Writes ──
   const reread = useCallback(() => { setReadAgain((n) => n + 1); onChanged() }, [onChanged])

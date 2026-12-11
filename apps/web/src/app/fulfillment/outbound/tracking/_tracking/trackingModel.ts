@@ -9,6 +9,8 @@
  * Writes: POST …/retry { ids } → { requeued, skipped } · POST …/send-missing { shipmentIds } → { queued, results }.
  */
 import { comingLater } from '../../_lib/heldWords'
+import { whenInSentence, whenWords } from '../../_lib/whenWords'
+import { tonedWords } from '../../_ui/statusTone'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
 import { channelWords, fulfilmentWord, type FulfilmentLabel } from '../../_lib/outboundWords'
 
@@ -360,33 +362,9 @@ export function tileTitle(tile: TileDef['id'], pressed: boolean): string {
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
-const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-
-/** "Today 10:36" or "Mon 7 Dec 19:10" (the board's words), '' when there is no time. */
-export function whenWords(iso: string | null | undefined, now: number): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  if (sameDay(d, new Date(now))) return `Today ${hm(d)}`
-  return `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${hm(d)}`
-}
-
-/** "10:40" today, else "Tue 8 Dec 10:40". */
-export function clockWords(iso: string, now: number): string {
-  const d = new Date(iso)
-  return sameDay(d, new Date(now)) ? hm(d) : whenWords(iso, now)
-}
-
-const STATUS_WORDS: Record<UploadStatus | 'MISSING', { label: string; tone: Tone }> = {
-  FAILED: { label: 'Failed', tone: 'danger' },
-  DEAD_LETTER: { label: 'Stopped', tone: 'danger' },
-  PENDING: { label: 'Waiting', tone: 'warning' },
-  IN_FLIGHT: { label: 'Sending', tone: 'info' },
-  SUCCESS: { label: 'Sent', tone: 'success' },
-  MISSING: { label: 'Not sent', tone: 'warning' },
-}
+const STATUS_WORDS = tonedWords<UploadStatus | 'MISSING'>({
+  FAILED: 'Failed', DEAD_LETTER: 'Stopped', PENDING: 'Waiting', IN_FLIGHT: 'Sending', SUCCESS: 'Sent', MISSING: 'Not sent',
+})
 
 const SHIP_WORDS: Record<string, string> = { DELIVERED: 'Delivered', IN_TRANSIT: 'In transit', SHIPPED: 'Shipped' }
 
@@ -473,10 +451,10 @@ export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number): Trac
   const w = STATUS_WORDS[r.status]
   const carrier = carrierWords(r)
   const chmk = channelWords(r.channel, r.marketplace)
-  const next = whenWords(r.nextAttemptAt, now)
-  const last = whenWords(r.lastAttemptedAt, now)
+  const next = r.nextAttemptAt ? whenWords(r.nextAttemptAt, { now }) : ''
+  const last = r.lastAttemptedAt ? whenWords(r.lastAttemptedAt, { now }) : ''
   const a = tab === 'sent'
-    ? { text: whenWords(r.sentAt, now) || '—', sub: `queued ${whenWords(r.createdAt, now)}` }
+    ? { text: whenWords(r.sentAt, { now }), sub: `queued ${whenWords(r.createdAt, { now })}` }
     : {
       text: r.lastError || '—',
       sub: (next ? `next try ${next}` : r.status === 'DEAD_LETTER' ? 'no more tries' : 'no next try') + (last ? ` · last ${last}` : ''),
@@ -530,7 +508,7 @@ export function missingRowView(r: MissingRow, now: number): TrackingRowView {
     carrier,
     tracking: r.trackingNumber ?? 'No tracking number',
     status: { label: w.label, tone: w.tone, sub: `${SHIP_WORDS[r.shipmentStatus] ?? r.shipmentStatus} · no upload` },
-    a: { text: whenWords(r.shippedAt ?? r.createdAt, now) || '—', sub: 'shipped, no upload row' },
+    a: { text: whenWords(r.shippedAt ?? r.createdAt, { now }), sub: 'shipped, no upload row' },
     canRetry: false,
     canSend: true,
     hasDetails: false,
@@ -666,7 +644,7 @@ export function sendMissingResult(answer: SendMissingAnswer): Notice {
 
 /** Refresh's notice (board O23 `refresh`). */
 export function refreshedNotice(now: number): Notice {
-  return { tone: 'neutral', title: 'List read again', description: `Counts and rows are as of ${whenWords(new Date(now).toISOString(), now)}.` }
+  return { tone: 'neutral', title: 'List read again', description: `Counts and rows are as of ${whenWords(now, { now })}.` }
 }
 
 // ── "Sending to", rate limit, switch off ─────────────────────────────────────────────────────────────────────────────
@@ -725,7 +703,7 @@ export function rateLimitNotices(rows: readonly UploadRow[], now: number): Notic
     return {
       tone: 'warning' as const,
       title: `Nexus kept to the ${name} rate limit`,
-      description: `Nothing was sent and no try was counted.${next ? ` The next try is at ${clockWords(next, now)};` : ''} the job keeps to each account's limit.`,
+      description: `Nothing was sent and no try was counted.${next ? ` The next try is at ${whenInSentence(next, { now })};` : ''} the job keeps to each account's limit.`,
     }
   })
 }
@@ -839,14 +817,14 @@ export function uploadDetailView(r: UploadRow, mode: Record<string, string> | nu
       : null,
     attempts: `${r.attemptCount} of ${r.maxAttempts}`,
     sendingTo: sendingToWords(mode, r.channel),
-    lastTry: whenWords(r.lastAttemptedAt, now) || 'No try yet',
-    nextTry: whenWords(r.nextAttemptAt, now) || '—',
-    accepted: whenWords(r.sentAt, now) || '—',
-    queued: whenWords(r.createdAt, now) || '—',
+    lastTry: r.lastAttemptedAt ? whenWords(r.lastAttemptedAt, { now }) : 'No try yet',
+    nextTry: whenWords(r.nextAttemptAt, { now }),
+    accepted: whenWords(r.sentAt, { now }),
+    queued: whenWords(r.createdAt, { now }),
     orderHint: [chmk, r.customerName || null].filter(Boolean).join(' · '),
     carrier: carrierWords(r),
     tracking: r.trackingNumber ?? 'No tracking number',
-    shipped: whenWords(r.shippedAt, now) || '—',
+    shipped: whenWords(r.shippedAt, { now }),
     backoff: `Each failed try waits longer: 5 minutes, then twice as long each time, at most 12 hours. After ${r.maxAttempts} tries the upload stops until a person retries it.`,
     chmk,
     lines: r.items.map((it) => ({

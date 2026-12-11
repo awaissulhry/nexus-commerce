@@ -19,7 +19,7 @@ import { Menu, type MenuItemDef } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { crossLinkHref } from '../../_lib/outboundLinks'
-import { EXC_WORDS, canRelease, canRetry, canVoid, excKind, excMain, isReturned } from './exceptionsModel'
+import { CONTACT_NO_ORDER, EXC_WORDS, canRelease, canRetry, canVoid, excKind, excMain, isReturned } from './exceptionsModel'
 import { PRINTED_HELD } from './printedModel'
 import type { ShipGridContext } from './shipmentColumns'
 import type { ShipRow } from './shipmentsModel'
@@ -39,7 +39,9 @@ export function excMenuItems(row: ShipRow, ctx: ShipGridContext): MenuItemDef[] 
   items.push(canRelease(row)
     ? { id: 'release', label: EXC_WORDS.release, ...write(() => ctx.release(row)) }
     : { id: 'release', label: EXC_WORDS.release, disabled: true, description: EXC_WORDS.releaseDesc })
-  items.push({ id: 'contact', label: 'Contact buyer…', onSelect: () => ctx.contact(row) })
+  items.push(row.order
+    ? { id: 'contact', label: 'Contact buyer…', onSelect: () => ctx.contact(row) }
+    : { id: 'contact', label: 'Contact buyer…', disabled: true, description: CONTACT_NO_ORDER })
   if (row.orderId) items.push({ id: 'order', label: 'Open the order', href: ctx.orderLink(row.orderId) })
   if (isReturned(row)) {
     items.push({ id: 'sep', separator: true }, { id: 'return', label: 'Open the return (opens Returns in Nexus)', href: crossLinkHref('returns') })

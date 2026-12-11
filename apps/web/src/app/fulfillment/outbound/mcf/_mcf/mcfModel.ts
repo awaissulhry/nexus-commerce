@@ -12,6 +12,8 @@ import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/co
 import { needsPermission } from '../../_lib/heldWords'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
 import { channelWords } from '../../_lib/outboundWords'
+import { whenWords } from '../../_lib/whenWords'
+import { tonedWords } from '../../_ui/statusTone'
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 export interface Notice { tone: Tone; title: string; description: string }
@@ -76,17 +78,10 @@ export interface McfAnswerRow {
 export interface McfAnswer { shipments: McfAnswerRow[] }
 
 /** Amazon's fulfilment-order states, in the board's words and tones. */
-const STATUS_WORDS: Record<string, { label: string; tone: Tone }> = {
-  NEW: { label: 'New', tone: 'warning' },
-  RECEIVED: { label: 'Received', tone: 'warning' },
-  PLANNING: { label: 'Planning', tone: 'info' },
-  PROCESSING: { label: 'Processing', tone: 'info' },
-  COMPLETE: { label: 'Complete', tone: 'success' },
-  COMPLETE_PARTIALLED: { label: 'Partly complete', tone: 'success' },
-  CANCELLED: { label: 'Cancelled', tone: 'neutral' },
-  UNFULFILLABLE: { label: 'Unfulfillable', tone: 'danger' },
-  INVALID: { label: 'Invalid', tone: 'danger' },
-}
+const STATUS_WORDS: Record<string, { label: string; tone: Tone }> = tonedWords({
+  NEW: 'New', RECEIVED: 'Received', PLANNING: 'Planning', PROCESSING: 'Processing', COMPLETE: 'Complete',
+  COMPLETE_PARTIALLED: 'Partly complete', CANCELLED: 'Cancelled', UNFULFILLABLE: 'Unfulfillable', INVALID: 'Invalid',
+})
 const TERMINAL = new Set(['COMPLETE', 'COMPLETE_PARTIALLED', 'CANCELLED', 'UNFULFILLABLE', 'INVALID'])
 
 export function statusWords(status: string): { label: string; tone: Tone } {
@@ -95,19 +90,6 @@ export function statusWords(status: string): { label: string; tone: Tone } {
 
 /** Amazon may still cancel it: not finished, not cancelled. */
 export const canCancel = (status: string): boolean => !TERMINAL.has(status)
-
-const pad = (n: number) => String(n).padStart(2, '0')
-const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
-const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-
-/** "Today 10:30" or "Tue 8 Dec 18:07" (the board's words), '' when there is no time. */
-export function whenWords(iso: string | null | undefined, now: number): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  if (sameDay(d, new Date(now))) return `Today ${hm(d)}`
-  return `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${hm(d)}`
-}
 
 export interface McfRowView {
   id: string
@@ -132,7 +114,7 @@ export interface McfRowView {
 
 export function mcfRowView(r: McfAnswerRow, now: number): McfRowView {
   const st = statusWords(r.status)
-  const read = whenWords(r.lastSyncedAt, now)
+  const read = r.lastSyncedAt ? whenWords(r.lastSyncedAt, { now }) : ''
   const lines: OrderLineItem[] = (r.items ?? []).map((it) => ({ sku: it.sku, qty: it.quantity, title: it.title, variant: it.variant, image: it.thumbnailUrl }))
   const first = lines[0]
   const items = first ? `${first.sku} × ${first.qty}${lines.length > 1 ? ` +${lines.length - 1} more` : ''}` : 'no lines'
@@ -148,7 +130,7 @@ export function mcfRowView(r: McfAnswerRow, now: number): McfRowView {
     business: !!r.order?.isBusinessOrder,
     lines,
     status: { ...st, code: r.status, sub: r.lastError || (read ? `Read ${read}` : 'Not read from Amazon yet') },
-    created: whenWords(r.requestedAt, now),
+    created: r.requestedAt ? whenWords(r.requestedAt, { now }) : '',
     ref: r.amazonFulfillmentOrderId,
     trackingText: r.trackingNumber ? `${r.carrier ? `${r.carrier} · ` : ''}${r.trackingNumber}` : 'No tracking yet',
     canCancel: canCancel(r.status),
@@ -294,5 +276,5 @@ export function syncNotice(outcomes: readonly RowOutcome[]): Notice {
 
 /** Refresh's notice (board O27 `refresh`). */
 export function refreshedNotice(now: number): Notice {
-  return { tone: 'neutral', title: 'List read again', description: `As of ${whenWords(new Date(now).toISOString(), now)}. Nexus also reads Amazon every 15 minutes.` }
+  return { tone: 'neutral', title: 'List read again', description: `As of ${whenWords(now, { now })}. Nexus also reads Amazon every 15 minutes.` }
 }

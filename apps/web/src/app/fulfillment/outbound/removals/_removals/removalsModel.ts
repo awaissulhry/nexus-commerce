@@ -6,6 +6,7 @@
  * `removals.example`, a MOSS product — never AIRMESH) and is marked "Sample row, not live data" on screen.
  */
 import type { Tone } from '@/design-system/primitives'
+import { statusTone } from '../../_ui/statusTone'
 
 export type RemovalsView = 'open' | 'done'
 export type RemovalType = 'RETURN' | 'DISPOSAL'
@@ -85,7 +86,7 @@ export function removalRows(view: RemovalsView, rows: readonly SampleRemoval[] =
       ...r,
       typeText: TYPE_WORDS[r.type],
       statusText: STATUS_WORDS[r.status],
-      statusTone: 'info',
+      statusTone: statusTone(STATUS_WORDS[r.status]),
       itemSub: ` · ${r.variant} · × ${r.qty}`,
       route: `${r.from} → ${r.to}`,
     }))

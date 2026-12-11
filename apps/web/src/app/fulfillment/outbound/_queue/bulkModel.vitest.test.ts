@@ -113,7 +113,7 @@ describe('tabs and empty states (O03, O05)', () => {
     expect(waitingOffer('ready', false, null)).toBeNull()
   })
   it('the refresh-error banner says when the rows were read', () => {
-    expect(refreshErrorWords('Nexus answered 503.', new Date(2026, 11, 9, 14, 52).getTime())).toBe('Nexus answered 503. The rows below are from the last read (14:52).')
+    expect(refreshErrorWords('Nexus answered 503.', new Date(2026, 11, 9, 14, 52).getTime(), new Date(2026, 11, 9, 15, 0).getTime())).toBe('Nexus answered 503. The rows below are from the last read (today 14:52).')
   })
 })
 

@@ -151,17 +151,17 @@ describe('why the buttons wait', () => {
 
 describe('Label card', () => {
   it('the rule\'s service, price and when the rate was read', () => {
-    expect(labelCard(RATE, AT)).toEqual({ desc: 'Chosen by the shipping rule · rate read 14:02', price: '€5.92', service: 'Poste Italiane Crono', via: 'Amazon Buy Shipping' })
+    expect(labelCard(RATE, AT, AT)).toEqual({ desc: 'Chosen by the shipping rule · rate read today 14:02', price: '€5.92', service: 'Poste Italiane Crono', via: 'Amazon Buy Shipping' })
     expect(printWord(RATE)).toBe('Pack + print label · €5.92')
     expect(printLine(RATE)).toBe('One click packs, buys this label for €5.92 and opens the PDF; then the next parcel opens.')
   })
 
   it('a rate no rule chose says so; no price never shows one', () => {
     const cheapest: RateRead = { state: 'ok', rate: { ...(RATE as Extract<RateRead, { state: 'ok' }>).rate, matched: 'CHEAPEST', source: 'SENDCLOUD', carrier: 'BRT' } }
-    expect(labelCard(cheapest, AT).desc).toBe('No rule chose a service: the cheapest rate · rate read 14:02')
-    expect(labelCard(cheapest, AT).via).toBe('Sendcloud · BRT')
+    expect(labelCard(cheapest, AT, AT).desc).toBe('No rule chose a service: the cheapest rate · rate read today 14:02')
+    expect(labelCard(cheapest, AT, AT).via).toBe('Sendcloud · BRT')
     const none: RateRead = { state: 'none', why: 'No carrier offers a rate for this parcel.' }
-    expect(labelCard(none, AT)).toEqual({ desc: 'No price · rate read 14:02', price: '—', service: 'No price', via: 'No carrier offers a rate for this parcel.' })
+    expect(labelCard(none, AT, AT)).toEqual({ desc: 'No price · rate read today 14:02', price: '—', service: 'No price', via: 'No carrier offers a rate for this parcel.' })
     expect(printWord(none)).toBe('Pack + print label')
     expect(printLine(none)).toBeNull()
     expect(labelCard(undefined, null).desc).toBe('Reading the rate…')

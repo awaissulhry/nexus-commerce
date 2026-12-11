@@ -10,7 +10,8 @@ import Link from '@/lib/workspaces/Link'
 import { Banner, Drawer, KeyValue } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { moneyWords } from '../../../fulfillment/outbound/_queue/queueModel'
+import { moneyWords } from '../../../fulfillment/outbound/_lib/money'
+import { dayWords } from '../../../fulfillment/outbound/_lib/whenWords'
 import { orderTotalString } from '../../_lib/money'
 import { buyerName } from './orderDetailOutbound'
 import styles from './orderDetail.module.css'
@@ -35,7 +36,6 @@ export function BuyerProfileDrawer({ email, excludeOrderId, onClose }: { email: 
     return () => { cancelled = true }
   }, [email, excludeOrderId])
 
-  const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
   return (
     <Drawer open onClose={onClose} title={(data && buyerName({ customerName: data.customerName ?? '' })) || 'Buyer profile'} subtitle={email} closeLabel="Close buyer profile" width={440}>
       {error && <Banner tone="danger" title="The buyer profile could not be read">{error}</Banner>}
@@ -48,7 +48,7 @@ export function BuyerProfileDrawer({ email, excludeOrderId, onClose }: { email: 
             { label: 'AOV', value: moneyWords(data.aov, 'EUR') },
             { label: 'Returns', value: String(data.returnsCount) },
             { label: 'Refund rate', value: `${(data.refundRate * 100).toFixed(1)}%`, hint: `${data.refundedOrders} refunded` },
-            { label: 'Last order', value: day(data.lastOrderAt) },
+            { label: 'Last order', value: dayWords(data.lastOrderAt) },
           ]} />
           {Object.keys(data.channels ?? {}).length > 0 && (
             <div className={styles.row}>{Object.entries(data.channels!).map(([ch, n]) => <Tag key={ch} tone="neutral">{ch} {n}</Tag>)}</div>
@@ -59,7 +59,7 @@ export function BuyerProfileDrawer({ email, excludeOrderId, onClose }: { email: 
               <div key={o.id} className={styles.line}>
                 <div className={styles.grow}>
                   <Link className="nds-cell-title-link" href={`/orders/${encodeURIComponent(o.id)}`} onClick={onClose}>{o.channelOrderId}</Link>
-                  <div className={styles.muted}>{o.channel} · {day(o.purchaseDate ?? o.createdAt)} · {o.status}</div>
+                  <div className={styles.muted}>{o.channel} · {dayWords(o.purchaseDate ?? o.createdAt)} · {o.status}</div>
                 </div>
                 <span className={styles.right}>{orderTotalString({ totalPrice: o.totalPrice, currencyCode: o.currencyCode, status: o.status })}</span>
               </div>

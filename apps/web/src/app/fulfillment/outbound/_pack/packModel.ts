@@ -17,7 +17,8 @@
 import { comingLater, needsPermission } from '../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { statusWords } from '../_lib/shipmentAnswer'
-import { moneyWords } from '../_queue/queueModel'
+import { moneyWords } from '../_lib/money'
+import { whenInSentence } from '../_lib/whenWords'
 import type { FulfilmentInput } from '../_lib/outboundWords'
 import { viaWords, type RateRead } from './packHomeModel'
 
@@ -137,7 +138,7 @@ export function scanNotice(outcome: ScanOutcome | null, ref: string): Notice | n
   return { tone: 'success', title: `Counted ${outcome.item.sku}`, detail: [`${outcome.scanned} of ${outcome.quantity}`, what].filter(Boolean).join(' · ') }
 }
 
-/** "14:02" in the browser's own clock. */
+/** "14:02" in the browser's own clock: the Scan log's own stamp (board O15 draws it bare, one session, one screen). */
 export function clockWords(at: Date): string {
   return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
 }
@@ -327,8 +328,8 @@ export function printHeld(o: PrintInput): string | null {
 // ── Label card ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The Label card: description, big price, service, via, and the button's price. */
-export function labelCard(read: RateRead | undefined, readAt: Date | null): { desc: string; price: string; service: string; via: string } {
-  const at = readAt ? ` · rate read ${clockWords(readAt)}` : ''
+export function labelCard(read: RateRead | undefined, readAt: Date | null, now: number | Date = Date.now()): { desc: string; price: string; service: string; via: string } {
+  const at = readAt ? ` · rate read ${whenInSentence(readAt, { now })}` : ''
   if (!read || read.state === 'reading') return { desc: 'Reading the rate…', price: '—', service: '', via: '' }
   if (read.state === 'none') return { desc: `No price${at}`, price: '—', service: 'No price', via: read.why }
   const { rate } = read

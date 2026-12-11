@@ -213,7 +213,7 @@ describe('the test (board O30cRuleTest)', () => {
   })
   it('the order list and a test that did not run', () => {
     expect(orderOptionWords({ id: 'o1', channel: 'EBAY', marketplace: 'IT', channelOrderId: '13-11903-10288', totalPrice: 449 })).toBe('13-11903-10288 · eBay IT · €449')
-    expect(orderOptionWords({ id: 'o2', channel: 'SHOPIFY', marketplace: null, channelOrderId: '#4472', totalPrice: 26.09, currencyCode: 'GBP' })).toBe('#4472 · Shopify · GBP 26.09')
+    expect(orderOptionWords({ id: 'o2', channel: 'SHOPIFY', marketplace: null, channelOrderId: '#4472', totalPrice: 26.09, currencyCode: 'GBP' })).toBe('#4472 · Shopify · £26.09')
     expect(ordersHint(50, 50)).toBe('Orders we ship ourselves')
     expect(ordersHint(50, 120)).toBe('Orders we ship ourselves · the 50 due first of 120')
     expect(testProblem(null, null)).toBe('No answer from Nexus. A test saves nothing: run it again.')

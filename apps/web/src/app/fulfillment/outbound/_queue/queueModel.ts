@@ -15,7 +15,8 @@
  *   (the "Shipment created" banner, board O02b, lives in `createdBanner.ts`)
  */
 import type { ShipQueueParams, ShipQueueTab, Urgency } from '../_lib/outboundParams'
-import { URGENCY_DEFS, dateTimeWords, urgencyOfRow } from '../_lib/statusWords'
+import { URGENCY_DEFS, urgencyOfRow } from '../_lib/statusWords'
+import { whenInSentence } from '../_lib/whenWords'
 import { channelWords } from '../_lib/outboundWords'
 import type { OrderList } from '../_lib/orderList'
 import type { FulfilmentInput } from '../_lib/outboundWords'
@@ -23,7 +24,7 @@ import type { OrderLineItem } from '../_lib/orderLineModel'
 
 // Moved to `_lib/` (Outbound v2 ui-kit); re-exported so existing imports keep working.
 export { CHANNEL_LABEL, channelWords } from '../_lib/outboundWords'
-export { URGENCY_DEFS, dateTimeWords, shipByWords, stockWords, urgencyOfRow, type UrgencyDef, type UrgencyTone } from '../_lib/statusWords'
+export { URGENCY_DEFS, shipByWords, stockWords, urgencyOfRow, type UrgencyDef, type UrgencyTone } from '../_lib/statusWords'
 
 /** One order of the queue, as T5 answers it (`shipQueueTab` in apps/api shipment-read.service.ts). */
 export interface QueueOrder {
@@ -160,15 +161,6 @@ export function shipToCountryOfRow(o: Pick<QueueOrder, 'shipToCountry' | 'shippi
   return o.shipToCountry || countryOf(o.shippingAddress)
 }
 
-export function moneyWords(value: number, currency: string | null): string {
-  const c = currency || 'EUR'
-  try {
-    return new Intl.NumberFormat('en-GB', { style: 'currency', currency: c }).format(value)
-  } catch {
-    return `${value.toFixed(2)} ${c}`
-  }
-}
-
 export function itemsWords(row: Pick<QueueOrder, 'itemCount' | 'totalQuantity'>): string {
   const lines = `${row.itemCount} ${row.itemCount === 1 ? 'line' : 'lines'}`
   return `${lines} · ${row.totalQuantity} ${row.totalQuantity === 1 ? 'unit' : 'units'}`
@@ -297,7 +289,7 @@ export function verbResultWords(verb: QueueVerb, changed: number, skipped: numbe
   const done = verb === 'release'
     ? `${orders(changed)} released; ${changed === 1 ? 'it goes' : 'they go'} back to Shipments.`
     : verb === 'snooze'
-      ? `${orders(changed)} snoozed until ${dateTimeWords(until)}.`
+      ? `${orders(changed)} snoozed until ${whenInSentence(until)}.`
       : `${orders(changed)} woken.`
   const left = skipped > 0 ? ` ${orders(skipped)} left as ${skipped === 1 ? 'it was' : 'they were'}.` : ''
   return { tone: changed > 0 && skipped === 0 ? 'success' : 'warning', words: `${done}${left}` }

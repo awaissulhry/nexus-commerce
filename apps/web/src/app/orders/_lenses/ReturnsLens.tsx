@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { getBackendUrl } from '@/lib/backend-url'
+import { centsWords } from '../../fulfillment/outbound/_lib/money'
 import { returnsSearchHref } from '../../fulfillment/outbound/_lib/outboundLinks'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { channelTone } from '../_lib/tone'
@@ -124,9 +125,7 @@ export function ReturnsLens() {
                   )}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums text-base text-slate-700">
-                  {r.refundCents != null
-                    ? `€${(r.refundCents / 100).toFixed(2)}`
-                    : '—'}
+                  {centsWords(r.refundCents)}
                 </td>
                 <td className="px-3 py-2 text-right">
                   <Link

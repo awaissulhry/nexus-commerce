@@ -14,7 +14,8 @@ import { FBA_PLAN_VIEWS, type FbaPlanListView, type FbaPlanView } from '@nexus/s
 import { fbaBand, type FbaBand, type FbaSendQtyResult, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
 import type { Tone } from '@/design-system/primitives'
 
-import { clockText, planName, type TimeOptions } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { planName, type TimeOptions } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { whenInSentence, whenWords } from '../../_lib/whenWords'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { crossLinkHref } from '../../_lib/outboundLinks'
 import { outboundHref } from '../../_lib/outboundRoutes'
@@ -357,17 +358,17 @@ export function stockReadFailure(sync: FbaSync): string {
 export function stockReadItem(sync: FbaSync | undefined, opts?: TimeOptions): StatusItem {
   const s = sync ?? NO_FBA_SYNC
   if (!s.lastRunAt) return { label: STOCK_READ_LABEL, value: 'Not read yet', hint: 'Nexus has no read of Amazon’s FBA stock on record' }
-  const at = clockText(s.lastRunAt, opts)
-  if (s.failed) return { label: STOCK_READ_LABEL, value: `Failed at ${at}`, hint: stockReadFailure(s), tone: 'danger' }
+  const at = whenWords(s.lastRunAt, opts)
+  if (s.failed) return { label: STOCK_READ_LABEL, value: `Failed at ${whenInSentence(s.lastRunAt, opts)}`, hint: stockReadFailure(s), tone: 'danger' }
   if (s.status === 'RUNNING' && !s.finishedAt) return { label: STOCK_READ_LABEL, value: at, hint: 'Reading now' }
   return { label: STOCK_READ_LABEL, value: at }
 }
 
-/** The read in a sentence's words: "FBA stock read 05:45", "FBA stock read failed at 05:45", "FBA stock not read yet". */
+/** The read in a sentence's words: "FBA stock read today 05:45", "FBA stock read failed at today 05:45", "FBA stock not read yet". */
 export function stockReadWords(sync: FbaSync | undefined, opts?: TimeOptions): string {
   const s = sync ?? NO_FBA_SYNC
   if (!s.lastRunAt) return 'FBA stock not read yet'
-  const at = clockText(s.lastRunAt, opts)
+  const at = whenInSentence(s.lastRunAt, opts)
   return s.failed ? `FBA stock read failed at ${at}` : `FBA stock read ${at}`
 }
 
@@ -376,7 +377,7 @@ export function stockReadBanner(sync: FbaSync | undefined, opts?: TimeOptions): 
   if (!sync?.failed || !sync.lastRunAt) return null
   return {
     tone: 'warning',
-    title: `FBA stock read failed at ${clockText(sync.lastRunAt, opts)}`,
+    title: `FBA stock read failed at ${whenInSentence(sync.lastRunAt, opts)}`,
     text: `${stockReadFailure(sync)} FBA available and in transit below may be from an earlier read.`,
   }
 }
@@ -430,7 +431,7 @@ export function draftRow(plan: FbaPlanView, opts: TimeOptions = {}): DraftRow {
     route: `${plan.from?.code || plan.from?.name || '—'} → ${plan.market ? `Amazon ${plan.market}` : '—'}`,
     skus: plan.skus,
     units: plan.units,
-    made: clockText(plan.createdAt, opts),
+    made: whenWords(plan.createdAt, opts),
     reviewHref: draftReviewHref(plan.id),
     fnskuHref: fnskuHref(plan.id),
     sizeText: `${plural(plan.skus, 'SKU')} · ${plural(plan.units, 'unit')}`,

@@ -7,11 +7,12 @@
  *   lifeSteps(o)      Where it is: Ordered · Shipment created · Picked and packed · Label or tracking · Shipped · Delivered
  *   shippingFacts(o)  Ship by (+ source), Deliver by, Ordered, Ships from, Flags, Order tags, Buyer note
  */
-import { moneyWords } from '../_queue/queueModel'
+import { moneyWords } from '../_lib/money'
 import { channelWords, fulfilmentWord, type FulfilmentInput } from '../_lib/outboundWords'
 import { gone, liveParcels, needsLabel, needsTracking, type OutboundOrder, type Tone } from './orderModalModel'
 import type { OrderLineItem, ParcelShipment } from './parcelsModel'
 import { crossLinkHref } from '../_lib/outboundLinks'
+import { dayWords, whenInSentence, whenWords } from '../_lib/whenWords'
 
 export interface OverviewOrder extends OutboundOrder {
   items: ReadonlyArray<OrderLineItem & { price: number; productId?: string | null; itVatRatePct?: number | string | null }>
@@ -27,16 +28,6 @@ export interface OverviewOrder extends OutboundOrder {
   returns?: ReadonlyArray<{ rmaNumber?: string | null; status: string }>
 }
 
-const when = (iso: string | null | undefined) => {
-  if (!iso) return null
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
-const day = (iso: string | null | undefined) => {
-  if (!iso) return null
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-}
 const CH: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }
 const chName = (o: { channel: string }) => CH[o.channel] ?? o.channel
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -99,7 +90,7 @@ export function stockFacts(o: OverviewOrder) {
   return {
     stock,
     invoice: inv ? `Issued ${inv.invoiceNumber}` : 'Not issued yet',
-    fiscal: inv ? `On ${day(inv.issuedAt)}` : o.isBusinessOrder ? 'Business invoice asked' : 'No business invoice asked',
+    fiscal: inv ? `On ${dayWords(inv.issuedAt)}` : o.isBusinessOrder ? 'Business invoice asked' : 'No business invoice asked',
     returns: returns.length ? `${plural(returns.length, 'return')} · latest ${returns[0].status.toLowerCase().replace(/_/g, ' ')}` : 'No returns for this order',
   }
 }
@@ -126,9 +117,9 @@ export function lifeSteps(o: OverviewOrder, stateWord: string) {
       ...(label || track || !parcels.length ? { at: null } : {}),
       detail: label ? `Parcel ${n(label)} needs a label` : track ? `Parcel ${n(track)} needs a tracking number` : '—' },
     { key: 'shipped', label: 'Shipped', tone: allGone ? 'success' : 'neutral', ...(allGone ? {} : { at: null }),
-      detail: allGone ? `Tracking queued for ${chName(o)}` : o.shipByDate ? `Ship by ${when(o.shipByDate)}` : 'No ship-by date' },
+      detail: allGone ? `Tracking queued for ${chName(o)}` : o.shipByDate ? `Ship by ${whenInSentence(o.shipByDate)}` : 'No ship-by date' },
     { key: 'delivered', label: 'Delivered', tone: o.deliveredAt ? 'success' : 'neutral', at: o.deliveredAt ?? null,
-      detail: o.latestDeliveryDate ? `Deliver by ${day(o.latestDeliveryDate)}` : `No delivery date from ${chName(o)}` },
+      detail: o.latestDeliveryDate ? `Deliver by ${dayWords(o.latestDeliveryDate)}` : `No delivery date from ${chName(o)}` },
   ]
   return { word: stateWord, steps }
 }
@@ -149,10 +140,10 @@ export function shippingFacts(o: OverviewOrder) {
     ? (o.buyerNote ? { text: o.buyerNote.text, hint: 'From the Shopify order note' } : { text: 'None', hint: 'No note on the Shopify order' })
     : o.channel === 'AMAZON' ? { text: 'None', hint: 'Amazon sends no buyer note' } : { text: 'No note stored', hint: `Nexus does not store the ${ch} buyer message yet` }
   return {
-    shipBy: when(o.shipByDate) ?? 'No ship-by date',
+    shipBy: o.shipByDate ? whenWords(o.shipByDate) : 'No ship-by date',
     shipBySource: o.shipByDate ? (SHIP_BY_SOURCE[o.shipBySource ?? '']?.(ch) ?? 'Source not known') : `Not sent by ${ch}`,
-    deliverBy: day(o.latestDeliveryDate) ?? `Not sent by ${ch}`,
-    ordered: when(o.purchaseDate) ?? 'Not known',
+    deliverBy: o.latestDeliveryDate ? dayWords(o.latestDeliveryDate) : `Not sent by ${ch}`,
+    ordered: o.purchaseDate ? whenWords(o.purchaseDate) : 'Not known',
     from: wh?.code ?? 'Not chosen yet',
     fromHint: wh ? wh.name : 'Routing decides at Create shipment',
     flags: flagTags(o),

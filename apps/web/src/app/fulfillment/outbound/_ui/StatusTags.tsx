@@ -5,7 +5,9 @@
  * tones in `_lib/statusWords.ts` (the same the Ship queue has drawn since U2).
  */
 import { Tag } from '@/design-system/primitives'
-import { dateTimeWords, shipByWords, shipmentStatusWords, stockWords, urgencyOfRow, type ShipmentStatus, type ShortLine, type StockState } from '../_lib/statusWords'
+import { shipByWords, shipmentStatusWords, stockWords, urgencyOfRow, type ShipmentStatus, type ShortLine, type StockState } from '../_lib/statusWords'
+import { whenWords } from '../_lib/whenWords'
+import { statusTone } from './statusTone'
 
 export interface ShipByTagProps {
   /** The API's urgency (OVERDUE · TODAY · TOMORROW · THIS_WEEK · LATER · UNKNOWN). */
@@ -19,7 +21,7 @@ export interface ShipByTagProps {
 /** "Due today" — its title says when: "in 5h · Wed 9 Dec 18:00". */
 export function ShipByTag({ urgency, at, now }: ShipByTagProps) {
   const def = urgencyOfRow(urgency)
-  const when = [at ? shipByWords(at, now ?? Date.now()) : null, dateTimeWords(at) || null].filter(Boolean).join(' · ')
+  const when = [at ? shipByWords(at, now ?? Date.now()) : null, at ? whenWords(at, { now }) : null].filter(Boolean).join(' · ')
   return <Tag tone={def.tone} title={when || undefined}>{def.label}</Tag>
 }
 
@@ -42,4 +44,15 @@ export interface ShipmentStatusTagProps { status: ShipmentStatus | string }
 export function ShipmentStatusTag({ status }: ShipmentStatusTagProps) {
   const w = shipmentStatusWords(status)
   return <Tag tone={w.tone}>{w.label}</Tag>
+}
+
+export interface StatusTagProps {
+  /** The status word as the page says it ("Processing", "Shipped"); its tone is the word's (R4, `statusTone.ts`). */
+  word: string
+  title?: string
+}
+
+/** Any status word as a DS Tag, in the one tone every Outbound page gives that word. */
+export function StatusTag({ word, title }: StatusTagProps) {
+  return <Tag tone={statusTone(word)} title={title}>{word}</Tag>
 }

@@ -5,18 +5,18 @@
  * Save draft → POST /api/orders/:id/buyer-messages/draft { template?, message? }, keyed per opening of the window
  * (sendCommand): an unknown answer keeps the key, so pressing again cannot save a second draft. The API's refusal (an
  * Amazon order needs a kind of message, an opted-out buyer, no e-mail on file, words Amazon or eBay refuse) shows here
- * in its own sentence. A person sends the draft from Messages.
+ * in its own sentence. A person sends the draft from Messages. Shipments › Exceptions opens this same modal (R8).
  */
 import { useRef, useState } from 'react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Select, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
-import { BUYER_TEMPLATES, contactHeld, contactView, type DetailOrder } from './orderDetailOutbound'
+import { BUYER_TEMPLATES, contactHeld, contactView, type ContactOrder } from './orderDetailOutbound'
 import styles from './orderDetail.module.css'
 
 export interface ContactBuyerModalProps {
-  order: DetailOrder
+  order: ContactOrder
   onClose: () => void
   onSaved: (flash: { tone: 'success' | 'warning'; title: string; desc: string }) => void
 }
