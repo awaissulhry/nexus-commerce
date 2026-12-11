@@ -50,5 +50,7 @@ describe('phone sheet header (S3)', () => {
     const p = phone('../styles/patterns.css')
     expect(p).toMatch(/\.nds-detail-actions\s*\{\s*order:\s*3;\s*flex-basis:\s*100%;\s*\}/)
     expect(p).toMatch(/\.nds-detail-nav \.nds-btn\s*\{\s*min-width:\s*44px;\s*min-height:\s*44px;/)
+    // The title keeps its row with Close; Prev / Next on the next line (Outbound v2, 2026-12-11).
+    expect(p).toMatch(/\.nds-detail-nav\s*\{\s*order:\s*1;\s*\}/)
   })
 })

@@ -1212,8 +1212,8 @@
   flex-direction: column;
   justify-content: center;
 }
-/* Phone (`breakpoint.sm`): Prev / Next sit on the TITLE row, before Close (audit S3, 2026-10-11: on their own row the
-   header was 128–131 px of 844); the title truncates to make room. The host's own `actions` keep a line of their own
+/* Phone (`breakpoint.sm`): until 2026-12-11 Prev / Next sat on the TITLE row, before Close (audit S3, 2026-10-11), and the
+   title truncated to make room; now the title wraps and keeps its row with Close, Prev / Next on the line under it. The host's own `actions` keep a line of their own
    under the title (components.css lets the header's controls flow into the header row). Touch targets are 44 px. */
 @media (max-width: 760px) {
   .nds-detail-actions {
@@ -1223,6 +1223,11 @@
   .nds-detail-actions + .nds-detail-nav {
     padding-left: 0;
     border-left: none;
+  }
+  /* Outbound v2 (2026-12-11): the title WRAPS on a phone, so it keeps its line with Close and Prev / Next take the next
+     one (before the subtitle). Beside them the title had ~86 px at 390 and an order number broke into three lines. */
+  .nds-detail-nav {
+    order: 1;
   }
   .nds-detail-nav .nds-btn {
     min-width: 44px;
