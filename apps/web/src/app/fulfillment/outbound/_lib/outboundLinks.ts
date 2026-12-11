@@ -63,6 +63,13 @@ export interface O99Link {
   href: string
 }
 
+/**
+ * Analytics' "Settings › Carriers › Metrics": one carrier's window on its Metrics tab (the carriers page reads
+ * `?carrier=<code>&tab=<tab>`). The note sits under every carrier's row, so it opens the carrier board O31cCarrierMetrics
+ * opens: Sendcloud.
+ */
+export const CARRIER_METRICS_HREF = outboundHref('carriers', { carrier: 'SENDCLOUD', tab: 'metrics' })
+
 const SAMPLE = 'sample-1'
 const openOrder = `${OUTBOUND_ROOT}?order=${SAMPLE}`
 
@@ -92,7 +99,7 @@ export const O99_LINKS: readonly O99Link[] = [
   { kind: 'inner', to: 'O27McfOrders', why: 'Open in Outbound (MCF)', href: openOrder },
   { kind: 'inner', to: 'O29Analytics', why: 'All carriers side by side', href: outboundHref('analytics') },
   { kind: 'inner', to: 'O30ShippingRules', why: 'Rules / cost check', href: outboundHref('shippingRules') },
-  { kind: 'inner', to: 'O31cCarrierMetrics', why: '', href: outboundHref('carriers') },
+  { kind: 'inner', to: 'O31cCarrierMetrics', why: 'Time to deliver per carrier (Analytics › Carriers)', href: CARRIER_METRICS_HREF },
   { kind: 'inner', to: 'O32WarehouseRouting', why: 'Routing rule by name', href: outboundHref('routing') },
   { kind: 'inner', to: 'O33OrdersList', why: 'Breadcrumb back to Orders', href: '/orders' },
   { kind: 'inner', to: 'O34EndOfDay', why: "Today's pickups", href: outboundHref('endOfDay') },

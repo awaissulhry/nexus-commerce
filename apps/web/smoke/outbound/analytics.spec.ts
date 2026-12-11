@@ -273,9 +273,10 @@ test.describe('Analytics @outbound', () => {
     await expect(rowOf(carriers, 'Sendcloud').locator('.nds-tag.danger')).toHaveText('6.9%')
     await expect(rowOf(carriers, 'Amazon Buy Shipping')).toContainText('3.1%')
     await expect(rowOf(carriers, 'Manual carrier')).toContainText('No cost stored')
-    // The note's link opens the carriers page (a real click).
+    // The note's link opens Sendcloud's window on its Metrics tab (board O31cCarrierMetrics; a real click).
     await carriers.getByRole('link', { name: 'Settings › Carriers › Metrics' }).click()
-    await expect(page).toHaveURL(/\/fulfillment\/outbound\/carriers/)
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/carriers\?carrier=SENDCLOUD&tab=metrics$/)
+    await expect(page.getByRole('dialog').getByRole('tab', { name: 'Metrics' })).toHaveAttribute('aria-selected', 'true')
     await page.goBack()
 
     const packed = card(page, 'Packed by')

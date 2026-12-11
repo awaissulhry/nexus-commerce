@@ -17,7 +17,7 @@ import { Card, EmptyState, ProgressBar, Tabs, tabPanelProps } from '@/design-sys
 import { IdentityCell, NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { InfoTip, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { outboundHref } from '../../_lib/outboundRoutes'
+import { CARRIER_METRICS_HREF } from '../../_lib/outboundLinks'
 import {
   BILL_IMPORT_LATER, CARRIERS_NOTE, EMPTY, OLD_ENTRY_TIP, ON_TIME_NOTE, PACKED_NOTE, SLA_TABS, carrierRows, costView,
   onTimeView, packerRows, type AnalyticsAnswer, type CarrierRow, type ChannelRow, type CostSourceRow, type MarketRow,
@@ -148,7 +148,8 @@ export function AnalyticsTables({ answer, phone }: { answer: AnalyticsAnswer; ph
 
   if (phone) return <PhoneLists cost={cost} carriers={carriers} onTime={onTime} packers={packers} />
 
-  const metricsLink = <Link className="nds-cell-title-link" href={outboundHref('carriers')}>Settings › Carriers › Metrics</Link>
+  // One carrier's Metrics tab (`?carrier=&tab=metrics`, the carrier window), as board O31cCarrierMetrics opens it: Sendcloud.
+  const metricsLink = <Link className="nds-cell-title-link" href={CARRIER_METRICS_HREF}>Settings › Carriers › Metrics</Link>
   return (
     <>
       <TableCard title="Label cost by source" sub={cost.sub}>
