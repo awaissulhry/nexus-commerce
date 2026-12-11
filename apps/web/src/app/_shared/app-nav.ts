@@ -307,7 +307,7 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections): RailNavIt
       children: [
         { label: 'Sync Health', href: '/dashboard/health' },
         { label: 'Audit Log', href: '/audit-log' },
-        { label: 'Outbound Sync Queue', href: '/sync-logs/outbound-queue' },
+        { label: 'Listing push queue', href: '/sync-logs/outbound-queue' },
         { label: 'Reconciliation', href: '/reconciliation' },
       ],
     },

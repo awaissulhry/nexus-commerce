@@ -44,6 +44,9 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
 import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
+import { navPagePermission } from '@/lib/auth/nav-permissions'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { useProfileScope } from '@/app/_shared/ProfileScope'
 
 type AppRouter = ReturnType<typeof useRouterType>
 
@@ -60,10 +63,21 @@ export interface Command {
   run?: (router: AppRouter) => void
   /** Optional Linear-style chord (e.g. 'g p' for "go to products"). */
   chord?: string
+  /** The command's own permission (an Outbound row's API read rule, e.g. carriers.manage), on top of its page's. */
+  permission?: string
   /** If set, the command only shows in the "On this page" group when
    *  the current pathname matches. Use a string for exact match or
    *  a RegExp for prefix-style matching. */
   contextPath?: string | RegExp
+}
+
+/**
+ * May this person run the command? Like the app rail (and the Outbound menu): its own permission, and the page
+ * permission of where it goes (navPagePermission). A command without an address (a page action) needs only its own.
+ */
+export function commandAllowed(cmd: Command, has: (permission: string) => boolean): boolean {
+  const page = cmd.href ? navPagePermission(cmd.href.split(/[?#]/)[0]) : null
+  return (!cmd.permission || has(cmd.permission)) && (page === null || has(page))
 }
 
 /** A pending order the palette's order search found (GET /api/fulfillment/outbound/pending-orders?search=). */
@@ -685,6 +699,8 @@ export default function CommandPalette() {
             { cache: 'no-store', signal: controller.signal },
           ).catch(() => null),
         ])
+        // A newer query (or closing) aborted these: keep the lists the newer run will set.
+        if (controller.signal.aborted) return
         if (listingsRes?.ok) {
           const data = await listingsRes.json()
           setRemoteListings(Array.isArray(data?.listings) ? data.listings : [])
@@ -960,10 +976,14 @@ export default function CommandPalette() {
     [remotePending],
   )
 
-  const pool = useMemo(
-    () => [...activePageCommands, ...remotePendingCommands, ...remoteShipmentCommands, ...remoteListingCommands, ...COMMANDS],
-    [activePageCommands, remotePendingCommands, remoteShipmentCommands, remoteListingCommands],
-  )
+  // Permission filter, as the app rail does it: anonymous (pre-enforce) sees everything, a signed-in user only what
+  // the profile scope allows.
+  const { status: authStatus } = useAuth()
+  const { has } = useProfileScope()
+  const pool = useMemo(() => {
+    const all = [...activePageCommands, ...remotePendingCommands, ...remoteShipmentCommands, ...remoteListingCommands, ...COMMANDS]
+    return authStatus === 'anon' ? all : all.filter((c) => commandAllowed(c, has))
+  }, [activePageCommands, remotePendingCommands, remoteShipmentCommands, remoteListingCommands, authStatus, has])
 
   // U.11 — fuzzy-ish match: query has to appear in label OR keywords
   // (not full Levenshtein, but enough that "reload" → "Refresh page"

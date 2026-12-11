@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/workspaces/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/' }))
 
 const { buildAppNav } = await import('@/app/_shared/app-nav')
-const { COMMANDS, pendingOrderCommand } = await import('@/components/CommandPalette')
+const { COMMANDS, commandAllowed, pendingOrderCommand } = await import('@/components/CommandPalette')
 const { filterNavByPermission, navPagePermission } = await import('@/lib/auth/nav-permissions')
 const { OUTBOUND_ROOT, liveOutboundRoutes, outboundCommands } = await import('../_lib/outboundRoutes')
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -45,10 +45,13 @@ describe('app rail — one Outbound row', () => {
     expect(flat(nav).map((row) => row.label)).not.toContain('Carriers')
   })
 
-  it('the listing push queue row uses the words of its page title', () => {
+  it('the listing push queue row and its page say "Listing push queue" (P3 U19)', () => {
     const row = flat(nav).find((r) => r.href === '/sync-logs/outbound-queue')!
+    expect(row.label).toBe('Listing push queue')
     const page = readFileSync(join(__dirname, '../../../sync-logs/outbound-queue/page.tsx'), 'utf8')
-    expect(page).toContain(`title="${row.label}"`)
+    expect(page).toContain('title="Listing push queue"')
+    expect(page).toContain("{ label: 'Listing push queue' }")
+    expect(page).not.toContain('Outbound Sync Queue')
   })
 })
 
@@ -71,6 +74,21 @@ describe('Cmd+K — the Outbound rows come from the route table', () => {
     expect(COMMANDS.filter((c) => c.href === '/fulfillment/stock/mcf')).toEqual([])
   })
 
+  it('commands follow the permissions: a Carriers goto needs carriers.manage as well as the page permission', () => {
+    const carriers = COMMANDS.find((c) => c.id === 'goto-outbound-carriers')!
+    expect(carriers.permission).toBe('carriers.manage')
+    const all = (perm: string) => perm !== ''
+    expect(commandAllowed(carriers, all)).toBe(true)
+    const noCarriers = (perm: string) => perm !== 'carriers.manage'
+    expect(commandAllowed(carriers, noCarriers)).toBe(false)
+    expect(COMMANDS.filter((c) => commandAllowed(c, noCarriers)).map((c) => c.id)).not.toContain('goto-outbound-carriers')
+    expect(commandAllowed(COMMANDS.find((c) => c.id === 'goto-outbound-shipQueue')!, noCarriers)).toBe(true)
+    // The page permission alone hides every Outbound goto; a command with no page rule stays.
+    const noFulfillment = (perm: string) => perm !== 'pages.fulfillment'
+    expect(COMMANDS.filter((c) => c.id.startsWith('goto-outbound-') && commandAllowed(c, noFulfillment))).toEqual([])
+    expect(commandAllowed({ id: 'x', label: 'x', icon: carriers.icon, group: 'Action', run: () => {} }, () => false)).toBe(true)
+  })
+
   it('an order the search finds opens the Ship queue with its popup (?order=)', () => {
     const command = pendingOrderCommand({
       id: 'ord_1', channel: 'AMAZON', marketplace: 'IT', channelOrderId: '402-1', customerName: 'Rossi',
@@ -83,10 +101,15 @@ describe('Cmd+K — the Outbound rows come from the route table', () => {
 })
 
 describe('nav permissions — the rail row is gated like its pages', () => {
-  it('every live Outbound page needs the same page permission as the rail row', () => {
+  it("every live Outbound page needs the rail row's page permission, and its goto carries the row's own permission", () => {
     const rail = navPagePermission(OUTBOUND_ROOT)
     expect(rail).toBe('pages.fulfillment')
-    for (const route of liveOutboundRoutes()) expect(navPagePermission(route.path), route.path).toBe(rail)
+    for (const route of liveOutboundRoutes()) {
+      expect(navPagePermission(route.path), route.path).toBe(rail)
+      expect(route.permission, route.path).toMatch(/^[a-z]+(\.[a-zA-Z]+)+$/)
+      const goto = COMMANDS.find((c) => c.id === `goto-outbound-${route.id}`)
+      if (route.palette) expect(goto?.permission, route.path).toBe(route.permission)
+    }
   })
 
   it('without that permission the Outbound row is hidden; the push queue follows Sync Logs', () => {

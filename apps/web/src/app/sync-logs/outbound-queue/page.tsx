@@ -15,12 +15,12 @@ export default async function OutboundQueuePage() {
   return (
     <div>
       <PageHeader
-        title="Outbound Sync Queue"
+        title="Listing push queue"
         subtitle="Monitor and manage pending, failed, and dead channel sync jobs"
         breadcrumbs={[
           { label: 'Monitoring' },
           { label: 'Sync Logs', href: '/sync-logs' },
-          { label: 'Queue' },
+          { label: 'Listing push queue' },
         ]}
       />
       <OutboundQueueClient />
