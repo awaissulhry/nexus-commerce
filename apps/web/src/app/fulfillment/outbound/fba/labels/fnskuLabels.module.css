@@ -48,9 +48,6 @@
   flex: 1 1 auto;
   justify-content: flex-start;
   min-width: 0;
-  height: auto;
-  padding: 2px 4px;
-  text-align: left;
 }
 
 .pickText {
@@ -58,6 +55,10 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
+}
+
+.sub {
+  overflow-wrap: anywhere;
 }
 
 .title {
@@ -287,4 +288,11 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
   text-align: center;
+}
+
+/* Phone: the quantity goes under the SKU's words, at the right (no row runs past the card). */
+@media (max-width: 600px) {
+  .line { flex-wrap: wrap; }
+  .pick { flex-basis: calc(100% - 72px); }
+  .qty { margin-left: auto; }
 }

@@ -313,10 +313,10 @@ export function SkuList({ lines, sel, onPick, onQty }: {
         return (
           <li key={l.sku} className={s.line} data-selected={l.sku === sel ? 'true' : undefined}>
             <Thumbnail src={l.imageUrl} alt={w.title} hoverPreview={false} />
-            <Button variant="quiet" size="sm" className={s.pick} aria-pressed={l.sku === sel} onClick={() => onPick(l.sku)}>
+            <Button variant="quiet" size="sm" wrap className={s.pick} aria-pressed={l.sku === sel} onClick={() => onPick(l.sku)}>
               <span className={s.pickText}>
                 <span className={s.title}>{w.title}</span>
-                <span className={s.muted}>
+                <span className={`${s.muted} ${s.sub}`}>
                   <span className="nds-cell-sku">{w.sku}</span> · <span className={w.missing ? s.warn : 'nds-cell-sku'}>{w.fnsku}</span>
                 </span>
               </span>

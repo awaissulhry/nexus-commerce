@@ -418,6 +418,11 @@ export function fontStack(family?: string): string {
 }
 
 const MM_PER_PX = 1 / 3.7795
+/** A bold capital's width in em, for the estimate below. */
+const EM = 0.68
+/** The largest size up to `desired` at which `text` fits `width` (estimated from its letters, never below 1 mm). */
+const fitEstimate = (text: string, desired: number, width: number): number =>
+  Math.max(1, Math.min(desired, width / Math.max(1, text.length * EM)))
 const num = (v: number | undefined, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 
 export interface LabelRow { badge: string; value: string; placeholder: boolean; badgeFs: number; badgeW: number; badgeH: number; valueFs: number; weight: number; first: boolean }
@@ -502,15 +507,19 @@ export function previewWords(l: LabelLine, look: TemplateLook | null, market: st
     const first = i === 0
     const raw = rowValue(r.valueSource, r.customValue, l)
     const badge = (r.badgeText || '—').toUpperCase()
-    const valueFs = (first ? H * 0.13 : H * 0.1) * num(t.valueFontScale, 1) * num(r.fontScale, 1)
+    const value = raw ? transform(raw, r.textTransform) : '—'
+    // The PDF shrinks text until it fits; here its width is estimated from the letters (bold capitals ≈ 0.68 em).
+    const fs = fitEstimate(badge, badgeFs, badgeMaxW - 2 * badgePadH)
+    const badgeW = Math.min(badgeMaxW, Math.max(badgeMinW, badge.length * fs * EM + 2 * badgePadH))
+    const desired = (first ? H * 0.13 : H * 0.1) * num(t.valueFontScale, 1) * num(r.fontScale, 1)
     return {
       badge,
-      value: raw ? transform(raw, r.textTransform) : '—',
+      value,
       placeholder: !raw,
-      badgeFs,
-      badgeW: Math.min(badgeMaxW, Math.max(badgeMinW, badge.length * badgeFs * 0.62 + 2 * badgePadH)),
-      badgeH: badgeFs + 2 * badgePadV,
-      valueFs,
+      badgeFs: fs,
+      badgeW,
+      badgeH: fs + 2 * badgePadV,
+      valueFs: fitEstimate(value, desired, Math.max(8 * MM_PER_PX, leftInner - badgeW - W * 0.015)),
       weight: r.boldValue !== false ? (first ? 900 : 700) : 400,
       first,
     }

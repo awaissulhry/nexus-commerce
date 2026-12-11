@@ -18,12 +18,12 @@ const PAGE = outbound('/fba/labels')
 const READY = 'DE restock GALE 12-09'
 const GALE = 'GALE-JKT-BLK-L'
 
-/** The seeded plan's id, by a real click on its Open button. */
+/** The seeded plan's id, read off its Open button on FBA shipments (a grid row on a desktop, a card on a phone). */
 async function planId(page: Page): Promise<string> {
   await page.goto(outbound('/fba'))
-  await page.getByRole('row').filter({ hasText: READY }).getByRole('button', { name: 'Open', exact: true }).click()
-  await expect.poll(() => new URL(page.url()).searchParams.get('plan')).not.toBeNull()
-  return new URL(page.url()).searchParams.get('plan')!
+  const openButton = page.locator('[role="row"], li').filter({ hasText: READY }).locator('[data-fba-open]').first()
+  await expect(openButton).toBeVisible()
+  return (await openButton.getAttribute('data-fba-open'))!
 }
 
 async function open(page: Page, query = '') {
@@ -81,18 +81,30 @@ test.describe('FNSKU labels @outbound', () => {
     await expect(page.getByRole('dialog', { name: READY, exact: true })).toBeVisible()
   })
 
-  test('type then click: search the catalogue, Add, the SKU is selected; Delete removes it', async ({ page }) => {
+  test('the catalogue answers honestly: a query nothing matches says so', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.removeItem('fnsku-label-items'))
+    await open(page)
+    await page.getByRole('searchbox', { name: 'Search variant SKU or name' }).fill('zz-no-such-variant')
+    await expect(page.getByText('No variant in the catalogue matches.')).toBeVisible()
+  })
+
+  test('type then click: a catalogue variant, Add, the SKU is selected and looked up; Delete removes it', async ({ page }) => {
+    // The seed's 49 products have no parent, and the catalogue search lists variants (child products) only: this one
+    // answer is the server's shape with a real seeded SKU. Everything after the click (the FNSKU look-up) is real.
+    await page.route('**/api/products/variant-search?**', (route) => route.fulfill({
+      json: { variants: [{ sku: GALE, fnsku: null, asin: null, productName: 'GALE Touring Jacket', variationAttributes: { Color: 'Black', Size: 'L' }, imageUrl: null }] },
+    }))
     await page.addInitScript(() => window.localStorage.removeItem('fnsku-label-items'))
     await open(page)
     await expect(page.getByText('No SKUs yet')).toBeVisible()
     await page.getByRole('searchbox', { name: 'Search variant SKU or name' }).fill('GALE')
-    const add = page.getByRole('button', { name: /^Add / }).first()
-    await expect(add).toBeVisible()
-    const sku = (await add.getAttribute('aria-label'))!.replace(/^Add /, '')
-    await add.click()
-    await expect(list(page).getByText(sku).first()).toBeVisible()
-    await expect(page.getByText(`Preview · ${sku}`)).toBeVisible()
-    await expect(page.getByRole('button', { name: new RegExp(sku) }).first()).toHaveAttribute('aria-pressed', 'true')
+    const looked = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/api/fulfillment/fnsku/lookup'))
+    await page.getByRole('button', { name: `Add ${GALE}` }).click()
+    await looked
+    await expect(list(page).getByText(GALE).first()).toBeVisible()
+    await expect(page.getByText(`Preview · ${GALE}`)).toBeVisible()
+    await expect(list(page).getByRole('button', { pressed: true })).toContainText(GALE)
+    await expect(list(page).getByText('Reading the FNSKU…')).toHaveCount(0)
     // The key works from the page, not from a field: leave the search first.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Delete')
@@ -128,10 +140,9 @@ test.describe('FNSKU labels @outbound', () => {
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
   })
 
-  test('without the FNSKU permission: the page says why', async ({ noPermission }) => {
+  test('no permission: the page is refused (the route guard, as on every Outbound page)', async ({ noPermission }) => {
     await noPermission.goto(PAGE)
-    await expect(noPermission.getByText('You cannot print FNSKU labels')).toBeVisible()
-    await expect(noPermission.getByText('You need the FNSKU labels permission to print FNSKU labels.')).toBeVisible()
+    await expect(noPermission.getByText("You don't have permission to view this page.")).toBeVisible()
   })
 })
 
