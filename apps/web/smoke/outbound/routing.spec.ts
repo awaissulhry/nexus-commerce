@@ -319,6 +319,14 @@ test.describe('Warehouse routing · Log @outbound', () => {
     await expect(page).toHaveURL(/[?&]tab=log/)
   })
 
+  test('the old pages move here: Routing rules → Rules, Routing log → Log', async ({ page }) => {
+    await page.goto(PAGE.replace('/fulfillment/outbound/routing', '/fulfillment/routing-rules'))
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/routing$/)
+    await page.goto(PAGE.replace('/fulfillment/outbound/routing', '/fulfillment/routing-log'))
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/routing\?tab=log$/)
+    await expect(page.getByRole('tab', { name: /^Log/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
   test('the real log answers', async ({ page }) => {
     await openLog(page, false)
     await expect(page.getByText(/^(No decisions logged|\d+ of the last \d+ decisions?)$/)).toBeVisible()

@@ -28,7 +28,7 @@ describe('outbound navigation — the panel', () => {
       ['work', 'Outbound', true], ['amazon', 'Amazon ships', false], ['insights', 'Insights', true], ['settings', 'Settings', false],
     ])
     expect(groups.map(g => g.items.map(i => i.label))).toEqual([
-      ['Ship queue', 'Pick lists', 'Shipments', 'Tracking to channels'], ['FBA shipments'], ['Analytics'], ['Shipping rules', 'Carriers'],
+      ['Ship queue', 'Pick lists', 'Shipments', 'Tracking to channels'], ['FBA shipments'], ['Analytics'], ['Shipping rules', 'Carriers', 'Warehouse routing'],
     ])
     expect(groups.flatMap(g => g.items).every(i => i.icon != null)).toBe(true)
   })
@@ -36,7 +36,7 @@ describe('outbound navigation — the panel', () => {
   it('keeps the business in native links', () => {
     const r = rows(`${W}${O}/analytics`)
     expect(r.map(i => i.href)).toEqual([
-      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`,
+      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`, `${W}${O}/routing`,
     ])
   })
 
@@ -57,6 +57,7 @@ describe('outbound navigation — the panel', () => {
     expect(active(`${W}${O}/analytics?days=30`)).toEqual(['Analytics'])
     expect(active(`${W}${O}/rules/`)).toEqual(['Shipping rules'])
     expect(active(`${W}${O}/carriers?carrier=SENDCLOUD&tab=pickups`)).toEqual(['Carriers'])
+    expect(active(`${W}${O}/routing?tab=log&order=o1`)).toEqual(['Warehouse routing'])
     // A look-alike address and an address outside the rows claim none.
     expect(active(`${W}${O}x`)).toEqual([])
     expect(active(`${W}${O}/unknown`)).toEqual([])
@@ -98,6 +99,7 @@ describe('outbound navigation — the panel', () => {
       Analytics: 'outbound.manage',
       'Shipping rules': 'inventory.view',
       Carriers: 'carriers.manage',
+      'Warehouse routing': 'carriers.manage',
     })
   })
 })

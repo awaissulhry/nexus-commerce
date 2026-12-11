@@ -69,7 +69,7 @@ describe('outbound routes — which row an address belongs to', () => {
     expect(row(`${O}/pack`)).toBeUndefined()
   })
   it('a page of a row that is not live yet belongs to no row', () => {
-    expect(row(`${O}/routing`)).toBeUndefined()
+    expect(row(`${O}/end-of-day`)).toBeUndefined()
     expect(row(`${O}/fba/labels`)).toBeUndefined()
   })
 })
@@ -121,7 +121,8 @@ describe('outbound routes — titles and Cmd+K', () => {
     expect(commands.map(c => c.href)).toEqual(live.map(r => r.path))
     expect(commands.find(c => c.href === O)?.chord).toBe('g f')
     expect(commands.find(c => c.href === `${O}/pick-list`)?.chord).toBe('g k')
-    expect(commands.some(c => c.href.endsWith('/routing'))).toBe(false)
+    expect(commands.some(c => c.href.endsWith('/end-of-day'))).toBe(false)
+    expect(commands.some(c => c.href.endsWith('/routing'))).toBe(true)
     expect(commands.some(c => c.href.endsWith('/carriers'))).toBe(true)
     expect(new Set(commands.map(c => c.id)).size).toBe(commands.length)
   })
