@@ -64,9 +64,9 @@ describe('outbound routes — which row an address belongs to', () => {
     expect(row(`${O}x`)).toBeUndefined()
     expect(row(`${O}/unknown`)).toBeUndefined()
   })
-  it('the pack station belongs to Shipments until Pack is live', () => {
-    expect(row(`${O}/pack/s1`)).toBe('shipments')
-    expect(row(`${O}/pack`)).toBeUndefined()
+  it('Pack home and its station belong to Pack', () => {
+    expect(row(`${O}/pack/s1`)).toBe('pack')
+    expect(row(`${O}/pack`)).toBe('pack')
   })
   it('a page of a row that is not live yet belongs to no row', () => {
     expect(row(`${O}/routing`)).toBeUndefined()
@@ -96,11 +96,11 @@ describe('outbound routes — crumbs as the boards draw them', () => {
     const settings = outboundCrumbTrail(`${O}/rules`).find(c => c.label === 'Settings')
     expect(settings?.href).toBe(`${O}/rules`)
   })
-  it('the pack station sits under Shipments until Pack is live, and may name itself', () => {
+  it('the pack station sits under Pack, and may name itself', () => {
     expect(outboundCrumbTrail(`${O}/pack/s1`).map(c => [c.label, c.href, c.current])).toEqual([
-      ['Fulfillment', '/fulfillment', false], ['Outbound', O, false], ['Shipments', `${O}/shipments`, false], ['Pack', `${O}/pack/s1`, true],
+      ['Fulfillment', '/fulfillment', false], ['Outbound', O, false], ['Pack', `${O}/pack`, false], ['Parcel', `${O}/pack/s1`, true],
     ])
-    expect(trail(`${O}/pack/s1`, '402-6630112-7781045')).toEqual(['Fulfillment', 'Outbound', 'Shipments', '402-6630112-7781045*'])
+    expect(trail(`${O}/pack/s1`, '402-6630112-7781045')).toEqual(['Fulfillment', 'Outbound', 'Pack', '402-6630112-7781045*'])
   })
   it('an address no row claims ends on Outbound', () => {
     expect(trail(`${O}/unknown`)).toEqual(['Fulfillment', 'Outbound'])
@@ -112,7 +112,7 @@ describe('outbound routes — titles and Cmd+K', () => {
     expect(outboundTitle(O)).toBe('Ship queue')
     expect(outboundTitle(`${O}/shipments`)).toBe('Shipments')
     expect(outboundTitle(`${O}/pick-list`)).toBe('Pick lists')
-    expect(outboundTitle(`${O}/pack/s1`)).toBe('Pack')
+    expect(outboundTitle(`${O}/pack/s1`)).toBe('Parcel')
     expect(outboundTitle(`${O}/unknown`)).toBe('Outbound')
   })
   it('lists live rows only and keeps the chords people know', () => {

@@ -38,7 +38,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
-import { outboundHref, outboundRoute } from '../_lib/outboundRoutes'
+import { outboundHref } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
 import { ScanBox } from '../_ui/ScanBox'
 import { batchListPath } from './batchApi'
@@ -67,11 +67,8 @@ const ROW_ID: NonNullable<NexusGridProps<PickLine>['getRowId']> = (p) => p.data.
 const SELECTION = gridSelection<PickLine>({ selectAll: 'all' }) as NexusGridProps<PickLine>['rowSelection']
 const IS_MASTER = () => true
 
-/** The Pack button of the phone: Pack home once it is live, until then the page it stands in for. */
-function packHomeHref(): string {
-  const pack = outboundRoute('pack')
-  return pack.live || !pack.standIn ? outboundHref('pack') : outboundHref(pack.standIn)
-}
+/** The Pack button of the phone and a batch: Pack home. */
+const packHomeHref = (): string => outboundHref('pack')
 
 interface Read<T> { data: T | null; error: string | null }
 interface Reads { toPick: Read<PickListAnswer>; picked: Read<PickListAnswer>; batches: Read<PickBatchCountsAnswer> }
