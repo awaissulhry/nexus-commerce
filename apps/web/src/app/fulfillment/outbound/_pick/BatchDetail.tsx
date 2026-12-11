@@ -320,7 +320,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const notices: ReactNode = (
     <>
       {readError && answer && (
-        <Banner tone="danger" title="The batch could not be refreshed" action={<Button size="sm" onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>
+        <Banner tone="danger" title="The batch could not be refreshed" action={<Button size="sm" touch={narrow} onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>
           {readError} What shows is from the last read.
         </Banner>
       )}
@@ -334,7 +334,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         <Banner
           tone="warning"
           title={result.title}
-          action={result.toQueue ? <Button asChild size="sm"><Link href={outboundHref('shipQueue', { tab: 'held' })}>Open the ship queue</Link></Button> : undefined}
+          action={result.toQueue ? <Button asChild size="sm" touch={narrow}><Link href={outboundHref('shipQueue', { tab: 'held' })}>Open the ship queue</Link></Button> : undefined}
         >
           {result.lines.map((l) => <div key={l}>{l}</div>)}
         </Banner>
@@ -360,6 +360,8 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       noun="shipment"
       title={cancel.title}
       confirmLabel="Cancel batch"
+      // Lead ruling (2026-12-11, R7 exception): never "Cancel" beside "Cancel batch"; the way back keeps the batch.
+      cancelLabel="Keep batch"
       subtitle={cancel.subtitle}
       lines={cancel.lines}
       asides={[cancel.aside]}
@@ -379,7 +381,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       return (
         <div className={s.phoneState}>
           {readError
-            ? <Banner tone="danger" title="The batch could not be read" action={<Button size="sm" onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>{readError} Nothing changed.</Banner>
+            ? <Banner tone="danger" title="The batch could not be read" action={<Button size="sm" touch={narrow} onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>{readError} Nothing changed.</Banner>
             : <p className={s.muted}>Reading…</p>}
         </div>
       )

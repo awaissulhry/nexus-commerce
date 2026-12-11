@@ -23,7 +23,7 @@
  * on hold → "This parcel is on hold: <reason>" with the Problem shelf, never opened.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
-import { AlertTriangle, ClipboardList, Inbox, Package, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ClipboardList, Inbox, RefreshCw } from 'lucide-react'
 import { usePathname as useAddressPathname } from 'next/navigation'
 import { Banner, Card, EmptyState, Thumbnail, useNarrow } from '@/design-system/components'
 import { FloorButton, FloorFrame, FloorHeader, FloorList, FloorListRow, FloorTile, FloorTileGrid, ScanInput } from '@/design-system/floor'
@@ -332,7 +332,7 @@ export default function PackHome() {
     <Button asChild size="sm"><Link href={PICK_PATH}><ClipboardList size={13} aria-hidden /> Pick lists</Link></Button>
   )
   const refreshError = picked.error && answer ? (
-    <Banner tone="danger" title="The picked parcels could not be refreshed" action={<Button size="sm" onClick={refresh}>Try again</Button>}>
+    <Banner tone="danger" title="The picked parcels could not be refreshed" action={<Button size="sm" touch={narrow} onClick={refresh}>Try again</Button>}>
       {picked.error} The rows below are from the last read.
     </Banner>
   ) : null
@@ -341,7 +341,7 @@ export default function PackHome() {
       icon={<AlertTriangle size={20} aria-hidden />}
       title="The picked parcels could not be read"
       description={`${picked.error ?? ''} Nothing changed.`.trim()}
-      action={<Button size="sm" onClick={refresh}>Try again</Button>}
+      action={<Button size="sm" touch={narrow} onClick={refresh}>Try again</Button>}
     />
   )
   const cutNote = cut ? (
@@ -392,15 +392,15 @@ export default function PackHome() {
               {refreshError}
               {cutNote}
               <FloorTileGrid label="Work">
+                {/* Word + number tiles, no icons: board O15aPackHomePhone (FloorTile.icon is optional). */}
                 <FloorTile
-                  icon={<Package aria-hidden />}
                   label="Next to pack"
                   count={answer && !cut ? rows.length : undefined}
                   tone="info"
                   heldReason={!answer ? 'Reading…' : first ? null : EMPTY_TITLE}
                   {...(first ? link(stationHref(first.id)) : {})}
                 />
-                <FloorTile icon={<AlertTriangle aria-hidden />} label="Problem shelf" count={shelfCount ?? undefined} tone="warning" {...link(SHELF_PATH)} />
+                <FloorTile label="Problem shelf" count={shelfCount ?? undefined} tone="warning" {...link(SHELF_PATH)} />
               </FloorTileGrid>
               {failed ? <Card padded>{errorState}</Card> : !answer ? <GridLoadingOverlay rows={4} /> : rows.length === 0 ? <Card padded>{phoneEmptyState}</Card> : (
                 <FloorList label="Next to pack">

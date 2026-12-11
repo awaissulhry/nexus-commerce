@@ -1,0 +1,48 @@
+/**
+ * Outbound v2 (2026-12-11) DS parts: `Button touch` and `Input touch` (44 px on a phone or a floor screen), `.inline`
+ * winning over `.xs` (a word in a sentence never takes the dense tier's box), and the :focus-visible ring on a modal's
+ * Close and a detail's tab panel.
+ */
+import { readFileSync } from 'node:fs'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup as render } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { Button } from './Button'
+import { Input } from './Input'
+
+const css = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+const primitives = css('../styles/primitives.css')
+const components = css('../styles/components.css')
+const at = (sheet: string, selector: string) => sheet.indexOf(`\n${selector} {`)
+
+describe('touch size', () => {
+  it('Button touch adds the touch class; left out, nothing changes', () => {
+    expect(render(h(Button, { touch: true, size: 'sm' }, 'Try again'))).toMatch(/class="nds-btn sm touch"/)
+    expect(render(h(Button, { size: 'sm' }, 'Try again'))).toMatch(/class="nds-btn sm"/)
+  })
+  it('Input touch marks the field', () => {
+    expect(render(h(Input, { touch: true, 'aria-label': 'Weight' }))).toMatch(/class="nds-field touch"/)
+    expect(render(h(Input, { 'aria-label': 'Weight' }))).toMatch(/class="nds-field"/)
+  })
+  it('is at least 44 px whatever the tier (min-height beats sm\'s pinned height), and an icon button is 44 wide', () => {
+    expect(primitives).toMatch(/\n\.nds-btn\.touch \{\s*height: auto;\s*min-height: 44px;\s*\}/)
+    expect(primitives).toMatch(/\n\.nds-btn\.icon\.touch \{\s*min-width: 44px;\s*\}/)
+    expect(primitives).toMatch(/\n\.nds-field\.touch \{\s*height: auto;\s*min-height: 44px;\s*\}/)
+  })
+})
+
+describe('inline beats xs', () => {
+  it('.nds-btn.xs stands before .nds-btn.inline, so `xs inline` keeps no padding and the sentence\'s font', () => {
+    expect(at(primitives, '.nds-btn.xs')).toBeGreaterThan(0)
+    expect(at(primitives, '.nds-btn.xs')).toBeLessThan(at(primitives, '.nds-btn.inline'))
+    expect(at(primitives, '.nds-btn.touch')).toBeLessThan(at(primitives, '.nds-btn.inline'))
+  })
+})
+
+describe('focus ring on Close and on a detail tab panel', () => {
+  it('is a real 2 px outline in the primary, never the shadow-valued --nds-focus-ring', () => {
+    expect(components).toMatch(/\n\.nds-modal-x:focus-visible \{\s*outline: 2px solid var\(--nds-primary\);/)
+    expect(components).toMatch(/\n\.nds-detail-body\[role='tabpanel'\]:focus-visible \{\s*outline: 2px solid var\(--nds-primary\);/)
+    expect(components).not.toMatch(/outline:[^;]*--nds-focus-ring/)
+  })
+})

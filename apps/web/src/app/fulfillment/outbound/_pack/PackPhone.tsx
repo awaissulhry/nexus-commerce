@@ -91,7 +91,7 @@ export function PackPhone(p: PackPhoneProps) {
           {!p.ended && (
             <>
               <Field label="Weight" htmlFor="pack-phone-weight" hint={p.weightHint}>
-                <Input id="pack-phone-weight" type="number" inputMode="decimal" min={1} value={p.weight} onChange={(e) => p.onWeight(e.target.value)} suffix="g" />
+                <Input id="pack-phone-weight" touch type="number" inputMode="decimal" min={1} value={p.weight} onChange={(e) => p.onWeight(e.target.value)} suffix="g" />
               </Field>
               <p className={s.mutedLine}>{p.labelLine}</p>
               {p.printHeld && <p className={s.mutedLine}>{p.printWord} waits: {p.printHeld}.</p>}

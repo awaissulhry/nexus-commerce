@@ -77,7 +77,7 @@
   height: 28px;
   border-radius: var(--nds-radius-md);
   background: var(--nds-primary);
-  color: var(--nds-white);
+  color: var(--nds-text-inverse); /* R11: ink on the DS primary in both themes */
   font-weight: 800;
   font-size: 15px;
   letter-spacing: -0.02em;
@@ -116,6 +116,11 @@
      (the name is ProfileSwitcher's CSS-module `.name`, `min(22vw, 14rem)`), so it never applied (2026-10-26). It now
      names the switcher trigger's one text span: the Menu's button, the only menu in the utility region. */
   .nds-topbar .nds-topbar-utility > .nds-menu-wrap > .nds-btn > span { max-inline-size: var(--nds-space-48); }
+  /* R11 (Outbound v2, 2026-12-11): every top-bar control is a 44 px touch target on a phone (search, business, theme,
+     bell were 28–31 px). The bar is 55 px tall, so nothing grows; the five fit 390 px with room. */
+  .nds-topbar .nds-tbtn,
+  .nds-topbar .nds-btn,
+  .nds-topbar .nds-topbar-bell button:not(.nds-btn):not(.nds-tbtn) { min-width: 44px; min-height: 44px; }
 }
 
 /* Right region: identity + utility. */
@@ -284,7 +289,7 @@
   flex: none;
   border-radius: var(--nds-radius-round);
   background: var(--nds-primary);
-  color: var(--nds-white);
+  color: var(--nds-text-inverse); /* R11: ink on the DS primary in both themes */
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.02em;

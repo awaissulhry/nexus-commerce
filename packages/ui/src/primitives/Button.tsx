@@ -66,6 +66,11 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    */
   wrap?: boolean
   /**
+   * Touch size (a phone, a floor screen): at least 44 px tall (and 44 px wide for an icon button), whatever `size` says.
+   * The same `touch` flag Tabs, Menu, GridCardList and GridPager take (Outbound v2, 2026-12-11: phone banner actions).
+   */
+  touch?: boolean
+  /**
    * Hold a secondary action at the SECONDARY text tier instead of inheriting.
    *
    * `quiet` inherits its context's colour on purpose — the 25 `.acr-btn` sites needed that. But
@@ -127,10 +132,10 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
  * tokenized. Requires `styles/primitives.css`.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', type = 'button', active, tone, inline, block, wrap, muted, asChild, heldReason, className, children, ...rest },
+  { variant = 'secondary', size = 'md', type = 'button', active, tone, inline, block, wrap, muted, touch, asChild, heldReason, className, children, ...rest },
   ref,
 ) {
-  const cls = ['nds-btn', variant === 'secondary' ? '' : variant, size === 'md' ? '' : size, active ? 'on' : '', active && tone && tone !== 'neutral' ? tone : '', block ? 'block' : '', muted ? 'muted' : '', inline ? 'inline' : '', wrap ? 'wrap' : '', className ?? '']
+  const cls = ['nds-btn', variant === 'secondary' ? '' : variant, size === 'md' ? '' : size, active ? 'on' : '', active && tone && tone !== 'neutral' ? tone : '', block ? 'block' : '', muted ? 'muted' : '', inline ? 'inline' : '', wrap ? 'wrap' : '', touch ? 'touch' : '', className ?? '']
     .filter(Boolean)
     .join(' ')
   if (heldReason) {

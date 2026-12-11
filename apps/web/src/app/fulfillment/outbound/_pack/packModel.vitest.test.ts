@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BOX_PRESETS_HELD, MANAGE, countScan, customsCard, customsHold, holdReasonText, holdToast, leftWords, lineState, logLine,
   labelCard, moveHeld, packBody, packOnlyHeld, parcelRef, phoneHeld, printHeld, printLine, printWord, problemHeld, scanNotice,
-  splitPlan, splitToast, startForm, statusBlock, stepMove, weightCheck, weightHint, whoWords,
+  notPickedNotice, splitPlan, splitToast, startForm, statusBlock, stepMove, weightCheck, weightHint, whoWords,
   type CustomsPreflight, type HoldInput, type PackItem, type PackShipment,
 } from './packModel'
 import type { RateRead } from './packHomeModel'
@@ -220,5 +220,18 @@ describe('phone held words (O17 has no Mark packed only)', () => {
     expect(phoneHeld('Customs: the customs check is not ready. Mark packed only still works.')).toBe('Customs: the customs check is not ready. To pack it without a label, use Mark packed only on a computer.')
     expect(phoneHeld('Type the weight first')).toBe('Type the weight first')
     expect(phoneHeld(null)).toBeNull()
+  })
+})
+
+describe('notPickedNotice (station for a parcel still on the pick list)', () => {
+  it('says "Not picked yet" with a Pick lists link for DRAFT and READY_TO_PICK; nothing for the rest', () => {
+    for (const status of ['DRAFT', 'READY_TO_PICK']) {
+      expect(notPickedNotice(status)).toEqual({
+        title: 'Not picked yet',
+        words: 'This parcel is still on the pick list. You can pack it now; it leaves the pick list when it is packed.',
+        link: 'Pick lists',
+      })
+    }
+    for (const status of ['PICKED', 'PACKED', 'ON_HOLD', 'SHIPPED', 'LABEL_PRINTED', '']) expect(notPickedNotice(status)).toBeNull()
   })
 })

@@ -57,7 +57,7 @@ import { PackPhone } from './PackPhone'
 import {
   BOX_PRESETS_HELD, HOLD_REASONS, KEYS, MANAGE, SCANNER_HINT, SPLIT_INFO,
   canSplit, countScan, holdReasonText, holdToast, leftWords, lineState, logLine, packBody, packOnlyHeld, packedToast,
-  parcelRef, phoneHeld, printHeld as printHeldReason, problemHeld, scanNotice, splitPlan, splitToast, startForm, statusBlock,
+  notPickedNotice, parcelRef, phoneHeld, printHeld as printHeldReason, problemHeld, scanNotice, splitPlan, splitToast, startForm, statusBlock,
   printWord, stepMove, weightCheck, weightHint, whoWords,
   type CustomsPreflight, type Notice, type PackForm, type PackItem, type PackOrder, type PackShipment, type ScanCounts,
 } from './packModel'
@@ -451,6 +451,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
   }
 
   const blocked = statusBlock(status, shipment.heldReason)
+  const notPicked = notPickedNotice(status)
   const check = weightCheck(shipment.suggestedWeightGrams, form.weight)
   const set = (key: keyof PackForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }))
   const compareHref = shipment.orderId ? orderHref(`${PACK_HOME}/${encodeURIComponent(shipmentId)}?section=parcels`, shipment.orderId, shipmentId) : null
@@ -501,6 +502,11 @@ function Station({ shipmentId }: { shipmentId: string }) {
       {blocked && !end && (
         <Banner tone="warning" title="Not packable now" action={status === 'ON_HOLD' ? <Button size="sm" asChild><Link href={outboundHref('shipQueue', { tab: 'held' })}>Problem shelf</Link></Button> : undefined}>
           {blocked}
+        </Banner>
+      )}
+      {!blocked && !end && notPicked && (
+        <Banner tone="info" title={notPicked.title} action={<Button size="sm" touch={narrow} asChild><Link href={outboundHref('pickLists')}>{notPicked.link}</Link></Button>}>
+          {notPicked.words}
         </Banner>
       )}
       {!blocked && !end && status === 'PACKED' && !result && (

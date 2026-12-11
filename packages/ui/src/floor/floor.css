@@ -64,6 +64,8 @@
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+  /* The link form (`href`): an <a> with the button's look. */
+  text-decoration: none;
 }
 .nds-floor-btn.size-sm {
   min-height: var(--nds-density-control-h-sm);
