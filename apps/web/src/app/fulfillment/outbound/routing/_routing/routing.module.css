@@ -68,3 +68,23 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Log tab (board O32bRoutingLog): the filter row, then "More filters" at its end; one column under 760 px. */
+.filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+
+.filterGrow {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

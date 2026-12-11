@@ -1,8 +1,10 @@
 'use client'
 
 /**
- * Outbound › Warehouse routing (`/fulfillment/outbound/routing`, plan U16; boards O32WarehouseRouting, O32cRoutingTest):
- * which warehouse ships an order, set when its shipment is created.
+ * Outbound › Warehouse routing (`/fulfillment/outbound/routing`, plan U16; boards O32WarehouseRouting, O32bRoutingLog,
+ * O32cRoutingTest): which warehouse ships an order, set when its shipment is created.
+ *
+ *   tabs     Rules (n) · Log (n), `?tab=log`; keys 1–2 pick a tab
  *
  *   header   Test routing (opens the test) · New rule
  *   notice   the last write's answer; a failed read + Try again; no permission
@@ -13,13 +15,15 @@
  *   Test     Test routing (DS Modal): channel, market, ships to → Run the test → "Ships from …", Rule match or Scored,
  *            and the score per warehouse when no rule matched (POST routing-rules/preview: the resolve shipment create runs)
  *
- * The Log tab (board O32bRoutingLog) lands with ov2/routing-log. The read and every write need carriers.manage (the API's
- * permission for /fulfillment/routing*). The routing writes carry no Idempotency-Key (the API keys none of them): a lost
+ *   Log      `RoutingLog.tsx`: method tiles, the filter, the last 50 decisions with names; an order opens here (`?order=`)
+ *
+ * The rules read and every write need carriers.manage (the API's permission for /fulfillment/routing*); the log read
+ * needs orders.routing.manage. The routing writes carry no Idempotency-Key (the API keys none of them): a lost
  * answer says "Outcome unknown" and reads the list again.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, FlaskConical, MoreHorizontal, Network, Pencil, Play, Plus, Trash2 } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, Modal, useNarrow, type MenuItemDef } from '@/design-system/components'
+import { Banner, EmptyState, Field, Menu, Modal, Tabs, tabPanelProps, useNarrow, type MenuItemDef } from '@/design-system/components'
 import {
   GridCard, GridFooterSpacer, GridFooterStrip, GridKeyHint, GridLoadingOverlay, IdentityCell, NexusGrid, keepFromGrid, numericColumn,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
@@ -29,9 +33,14 @@ import { Button, Checkbox, Input, Select, Toggle, Tooltip } from '@/design-syste
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
+import { useRouter } from '@/lib/workspaces/navigation'
+import { useSearchParams } from 'next/navigation'
+import { orderHref, withOrder } from '../../_lib/orderParam'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../_lib/heldWords'
 import { MatchesTags, ShipsFrom, TestResult } from './RoutingParts'
+import { RoutingLog, useRoutingLog } from './RoutingLog'
+import { TABS_LABEL, tabForKey, tabOf, withTab, type RoutingTab } from './routingLogModel'
 import {
   CHANNELS, DELETE_WORDS, FOOT_NOTE, KEY_HINTS, PAGE_SUBTITLE, PAGE_TITLE, PERMISSION, PERMISSION_NAME, TEST_START, TEST_WORDS,
   FROZEN_HELD, answerFits, blankDraft, channelOptions, countWords, createKeyKept, createNotice, draftBody, draftErrors, draftOf, editorTitle, focusAfterDelete, hasErrors, ruleRows, testBody,
@@ -41,6 +50,8 @@ import {
 import s from './routing.module.css'
 
 const API = '/api/fulfillment/routing-rules'
+const ROUTING_PATH = '/fulfillment/outbound/routing'
+const TABS_ID = 'routing-tabs'
 
 interface Loaded { answer: RulesAnswer | null; error: string | null; status: number | null }
 
@@ -133,6 +144,23 @@ export default function RoutingClient() {
   const canManage = authStatus !== 'authed' || has(PERMISSION)
   const held = canManage ? null : needsPermission(PERMISSION_NAME, 'change warehouse routing')
   const narrow = useNarrow()
+
+  // ── The tab (in the address) ──
+  const router = useRouter()
+  const search = useSearchParams()?.toString() ?? ''
+  const searchRef = useRef(search)
+  searchRef.current = search
+  const tab = tabOf(search)
+  const orderOpen = new URLSearchParams(search).has('order')
+  const goTab = useCallback((next: RoutingTab) => {
+    const q = withTab(withOrder(searchRef.current, null), next)
+    router.replace(q ? `${ROUTING_PATH}?${q}` : ROUTING_PATH, { scroll: false })
+  }, [router])
+  const hrefFor = useCallback((orderId: string) => orderHref(`${ROUTING_PATH}?${searchRef.current}`, orderId), [])
+  const openOrder = useCallback((orderId: string) => {
+    router.replace(`${ROUTING_PATH}?${withOrder(searchRef.current, orderId)}`, { scroll: false })
+  }, [router])
+  const log = useRoutingLog()
 
   // ── The read ──
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -359,7 +387,23 @@ export default function RoutingClient() {
     { key: 'Enter', label: 'Edit', disabled: held ?? false, run: () => { const r = focusedRow(); if (r && !r.held) openEdit(r) } },
     { key: 'Space', label: 'Switch on or off', disabled: held ?? false, run: () => { const r = focusedRow(); if (r && !r.held) void flip(r) } },
   ]
-  useGridShortcuts(hostRef, shortcuts, { enabled: !draft && !doomed && !testOpen })
+  const modalOpen = !!draft || !!doomed || testOpen || orderOpen
+  useGridShortcuts(hostRef, shortcuts, { enabled: tab === 'rules' && !modalOpen })
+  // 1–2 pick a tab from anywhere on the page: never while a window is open, while typing, or with a modifier.
+  useEffect(() => {
+    if (modalOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      const next = tabForKey(event.key)
+      const el = event.target instanceof HTMLElement ? event.target : null
+      if (!next || (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)))) return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      event.preventDefault()
+      goTab(next)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [modalOpen, goTab])
 
   const readHeld = answer ? null : failed ? (forbidden ? needsPermission(PERMISSION_NAME, 'see warehouse routing') : 'The rules could not be read.') : 'Reading the rules…'
   const pageHeld = held ?? readHeld
@@ -391,7 +435,31 @@ export default function RoutingClient() {
           </Banner>
         )}
 
-        <div ref={hostRef}>
+        <Tabs
+          ariaLabel={TABS_LABEL}
+          idBase={TABS_ID}
+          tabs={[
+            { id: 'rules', label: 'Rules', count: answer ? answer.rules.length : null },
+            { id: 'log', label: 'Log', count: log.read?.answer ? log.read.answer.decisions.length : null },
+          ]}
+          active={tab}
+          onChange={(id) => goTab(id as RoutingTab)}
+          overflow="scroll"
+        />
+        {tab === 'log' ? (
+          <div {...tabPanelProps(TABS_ID, 'log')}>
+            <RoutingLog
+              read={log.read}
+              reload={log.reload}
+              rules={answer?.rules ?? []}
+              warehouses={answer?.warehouses ?? []}
+              hrefFor={hrefFor}
+              openOrder={openOrder}
+              keysOn={!modalOpen}
+            />
+          </div>
+        ) : (
+        <div ref={hostRef} {...tabPanelProps(TABS_ID, 'rules')}>
           <GridCard
             toolbar={<GridToolbar count={answer ? countWords(answer.rules.length, answer.warehouses.length) : undefined} />}
             footer={(
@@ -428,6 +496,7 @@ export default function RoutingClient() {
             )}
           </GridCard>
         </div>
+        )}
       </div>
 
       {/* New / Edit */}
