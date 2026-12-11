@@ -904,6 +904,8 @@ export async function ordersRoutes(app: FastifyInstance) {
     }
   })
 
+  // Keyed (order-sdi-dispatch). When a real SDI provider call lands, a lost answer must answer 502 { outcomeUnknown: true }
+  // (stored and replayed, command-idempotency storesResponse); a 4xx releases the key and a resend would submit twice.
   app.post('/api/orders/:id/fattura-pa/dispatch', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }

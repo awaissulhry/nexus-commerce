@@ -296,3 +296,132 @@ describe('POST /api/orders/:id/notes by an API key or by nobody', () => {
     } finally { await app.close() }
   }, 180_000)
 })
+
+describe('Outbound v2 B7 — the order page\'s PATCH / DELETE / Trash writes, keyed, through the real routes', () => {
+  let app: FastifyInstance
+  const note = () => inside(() => database.client.orderNote.findUnique({ where: { id: 'test-note-b7' } }))
+  const line = () => inside(() => database.client.orderItem.findUniqueOrThrow({ where: { id: 'item-t-b7-0' } }))
+  const deletedAt = async () => (await inside(() => database.client.order.findUniqueOrThrow({ where: { id: 't-b7' } }))).deletedAt
+  beforeAll(async () => {
+    await inside(async () => {
+      await database.client.order.create({ data: {
+        id: 't-b7', channel: 'SHOPIFY', channelOrderId: 'TEST-T-B7', marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR', totalPrice: '10.00',
+        customerName: 'Buyer b7', customerEmail: '', purchaseDate: new Date('2026-12-08T10:00:00Z'), shippingAddress: { countryCode: 'IT' },
+        items: { create: [{ id: 'item-t-b7-0', sku: 'TEST-SKU-B7', productId: 'test-p1', quantity: 1, price: '10.00' }] },
+      } as never })
+      await database.client.orderNote.create({ data: { id: 'test-note-b7', orderId: 't-b7', body: 'Pin me', pinned: false } as never })
+    })
+    app = Fastify()
+    app.addHook('onRequest', (request, _reply, done) => {
+      ;(request as any).authUser = { id: 'test-u-picker', email: 'picker@example.test', roleKeys: ['OWNER'], permissionsVersion: 0 }
+      withWorkspace(business, done)
+    })
+    const { registerCommandIdempotency } = await import('../../lib/command-idempotency.js')
+    registerCommandIdempotency(app)
+    const { ordersRoutes } = await import('../../routes/orders.routes.js')
+    await app.register(ordersRoutes)
+    const { default: ordersReviewsRoutes } = await import('../../routes/orders-reviews.routes.js')
+    await app.register(ordersReviewsRoutes, { prefix: '/api' })
+    await app.ready()
+  }, 180_000)
+  afterAll(async () => { await app?.close() })
+
+  const receipts = () => inside(() => database.client.commandReceipt.count())
+
+  it('a refusal releases the key: Issue invoice without the business identity (400) and a held review request (404) keep no receipt', async () => {
+    const before = await receipts()
+    const invoice = await app.inject({ method: 'POST', url: '/api/orders/bulk-issue-invoices', payload: { orderIds: ['t-b7'] }, headers: { 'idempotency-key': 'test-invoice-key-1' } })
+    expect(invoice.statusCode, invoice.body).toBe(400)
+    const review = await app.inject({ method: 'POST', url: '/api/orders/test-none/request-review', payload: {}, headers: { 'idempotency-key': 'test-review-key-1' } })
+    expect(review.statusCode, review.body).toBe(404)
+    expect(review.json()).toMatchObject({ held: true })
+    expect(await receipts()).toBe(before)
+  })
+
+  it('VAT: the same key twice writes once (a change made between them stays); another key writes again; no key writes every time', async () => {
+    const vat = (rate: number, key?: string) => app.inject({ method: 'PATCH', url: '/api/orders/t-b7/items/item-t-b7-0/vat', payload: { rate }, headers: key ? { 'idempotency-key': key } : {} })
+    const first = await vat(10, 'test-vat-key-1')
+    expect(first.statusCode, first.body).toBe(200)
+    expect(first.json()).toEqual({ id: 'item-t-b7-0', itVatRatePct: 10 })
+    await inside(() => database.client.orderItem.update({ where: { id: 'item-t-b7-0' }, data: { itVatRatePct: 22 } }))
+    const resend = await vat(10, 'test-vat-key-1')
+    expect(resend.json()).toEqual(first.json())
+    expect(Number((await line()).itVatRatePct)).toBe(22)
+    expect((await vat(10, 'test-vat-key-2')).statusCode).toBe(200)
+    expect(Number((await line()).itVatRatePct)).toBe(10)
+    await inside(() => database.client.orderItem.update({ where: { id: 'item-t-b7-0' }, data: { itVatRatePct: 22 } }))
+    expect((await vat(10)).statusCode).toBe(200)
+    expect(Number((await line()).itVatRatePct)).toBe(10)
+  })
+
+  it('note Pin: the same key twice writes once; note Delete: the same key twice answers the first { ok: true }, never a 404', async () => {
+    const pin = (key: string) => app.inject({ method: 'PATCH', url: '/api/orders/t-b7/notes/test-note-b7', payload: { pinned: true }, headers: { 'idempotency-key': key } })
+    const first = await pin('test-pin-key-1')
+    expect(first.statusCode, first.body).toBe(200)
+    expect(first.json()).toMatchObject({ id: 'test-note-b7', pinned: true })
+    await inside(() => database.client.orderNote.update({ where: { id: 'test-note-b7' }, data: { pinned: false } }))
+    expect((await pin('test-pin-key-1')).json()).toEqual(first.json())
+    expect((await note())?.pinned).toBe(false)
+    expect((await pin('test-pin-key-2')).statusCode).toBe(200)
+    expect((await note())?.pinned).toBe(true)
+
+    const remove = (key?: string) => app.inject({ method: 'DELETE', url: '/api/orders/t-b7/notes/test-note-b7', headers: key ? { 'idempotency-key': key } : {} })
+    const deleted = await remove('test-delete-key-1')
+    expect(deleted.statusCode, deleted.body).toBe(200)
+    expect(deleted.json()).toEqual({ ok: true })
+    expect(await note()).toBeNull()
+    const again = await remove('test-delete-key-1')
+    expect(again.statusCode).toBe(200)
+    expect(again.json()).toEqual({ ok: true })
+    // Without a key, as before: the note is gone, so the route answers 404.
+    expect((await remove()).statusCode).toBe(404)
+  })
+
+  it('Move to Trash and Restore: the same key twice flips once and replays the counts; no key runs as before', async () => {
+    const flip = (path: 'bulk-soft-delete' | 'bulk-restore', key?: string) => app.inject({ method: 'POST', url: `/api/orders/${path}`, payload: { ids: ['t-b7'] }, headers: key ? { 'idempotency-key': key } : {} })
+    const trashed = await flip('bulk-soft-delete', 'test-trash-key-1')
+    expect(trashed.statusCode, trashed.body).toBe(200)
+    expect(trashed.json()).toMatchObject({ ok: true, changed: 1, skipped: 0 })
+    expect(await deletedAt()).not.toBeNull()
+    await inside(() => database.client.order.update({ where: { id: 't-b7' }, data: { deletedAt: null } }))
+    expect((await flip('bulk-soft-delete', 'test-trash-key-1')).json()).toEqual(trashed.json())
+    expect(await deletedAt()).toBeNull()
+    expect((await flip('bulk-soft-delete')).json()).toMatchObject({ changed: 1 })
+    expect(await deletedAt()).not.toBeNull()
+
+    const restored = await flip('bulk-restore', 'test-restore-key-1')
+    expect(restored.json()).toMatchObject({ ok: true, changed: 1 })
+    await inside(() => database.client.order.update({ where: { id: 't-b7' }, data: { deletedAt: new Date() } }))
+    expect((await flip('bulk-restore', 'test-restore-key-1')).json()).toEqual(restored.json())
+    expect(await deletedAt()).not.toBeNull()
+    expect((await flip('bulk-restore')).json()).toMatchObject({ changed: 1 })
+    expect(await deletedAt()).toBeNull()
+  })
+})
+
+describe('Outbound v2 B7 — every keyed order route exists as registered (method and URL)', () => {
+  it('the route plugins register every B7 scope of COMMAND_SCOPE_ROUTES and every METHOD_COMMAND_SCOPE_ROUTES entry', async () => {
+    const app = Fastify()
+    try {
+      const { ordersRoutes } = await import('../../routes/orders.routes.js')
+      const { default: ordersReviewsRoutes } = await import('../../routes/orders-reviews.routes.js')
+      const { default: fulfillmentRoutes } = await import('../../routes/fulfillment.routes.js')
+      await app.register(ordersRoutes)
+      await app.register(ordersReviewsRoutes, { prefix: '/api' })
+      await app.register(fulfillmentRoutes, { prefix: '/api' })
+      await app.ready()
+      const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('../../lib/command-idempotency.js')
+      const b7Posts = ['/api/orders/:id/request-review', '/api/orders/:id/fattura-pa/dispatch', '/api/orders/bulk-issue-invoices',
+        '/api/orders/bulk-soft-delete', '/api/orders/bulk-restore', '/api/fulfillment/shipments/bulk-mark-shipped']
+      for (const url of b7Posts) {
+        expect(COMMAND_SCOPE_ROUTES, url).toContain(url)
+        expect(app.hasRoute({ method: 'POST', url }), `POST ${url}`).toBe(true)
+      }
+      expect(METHOD_COMMAND_SCOPE_ROUTES.length).toBeGreaterThan(0)
+      for (const entry of METHOD_COMMAND_SCOPE_ROUTES) {
+        const [method, url] = entry.split(' ') as ['PATCH' | 'DELETE', string]
+        expect(app.hasRoute({ method, url }), entry).toBe(true)
+      }
+    } finally { await app.close() }
+  }, 180_000)
+})
