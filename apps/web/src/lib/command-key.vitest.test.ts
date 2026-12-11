@@ -296,8 +296,8 @@ describe('the API’s command receipts', () => {
       // Outbound v2 Carriers — "Refresh carrier numbers" (fulfillment/outbound/carriers/_carriers/CarriersClient.tsx, through
       // sendCommand).
       // Outbound v2 Carriers — the window's Save account, an account's Test, Connect, Test, Disconnect, Sync services and
-      // Save mapping (fulfillment/outbound/carriers/_carriers/CarrierWindow.tsx), Book pickup and a pickup's Cancel
-      // (outbound/_ui/BookPickupModal.tsx, _carriers), all through sendCommand.
+      // Save mapping (fulfillment/outbound/carriers/_carriers/CarrierWindow.tsx), through sendCommand; Book pickup and a
+      // pickup's Cancel (_carriers/BookPickupForm.tsx, useCancelPickup.ts) through its `sendKeyed`, held to the key below.
       '/api/fulfillment/carriers/:code/accounts',
       '/api/fulfillment/carriers/:code/accounts/:id/test',
       '/api/fulfillment/carriers/:code/connect',
@@ -435,6 +435,7 @@ describe('the API’s command receipts', () => {
 
   it('is called from the web only through sendCommand', () => {
     const src = path.join(root, 'apps/web/src')
+    const PICKUPS = path.join('app', 'fulfillment', 'outbound', 'carriers', '_carriers', 'BookPickupForm.tsx')
     const files = (readdirSync(src, { recursive: true }) as string[])
       .filter((f) => /\.tsx?$/.test(f) && !f.endsWith('.d.ts') && !f.endsWith('.vitest.test.ts'))
     // A `:param` is any interpolated segment: `/api/listing-wizard/${wizardId}/submit`, `…/engine-switch/${engine.key}`.
@@ -460,11 +461,46 @@ describe('the API’s command receipts', () => {
       path.join('app', 'fulfillment', 'outbound', 'fba', 'labels', 'FnskuLabelsClient.tsx'),
     ]))
     // W2-B — the ads doors that key every call through sendCommand: a builder's launch (sendLaunch), an add (adsAdd,
-    // adsKeyedPost). Each is held to sendCommand itself below.
+    // adsKeyedPost). Each is held to sendCommand itself below. Outbound's `sendKeyed` (the carrier pickups' keyed POST in
+    // BookPickupForm.tsx, the order popup's in ParcelsTab.tsx) is held to the key below too. The doer is read from the
+    // code, never a comment: a doc comment that names sendCommand keys nothing.
     expect(callers).toContain(path.join('app', 'fulfillment', 'outbound', 'routing', '_routing', 'RoutingClient.tsx'))
-    for (const file of callers) {
-      expect(readFileSync(path.join(src, file), 'utf8'), file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/)
+    expect(callers).toContain(PICKUPS)
+    // A route table names the write routes and sends nothing (no fetch): the files that send its write routes are held to
+    // sendCommand instead (the FBA plan routes: the product studio's drawer and Outbound's FBA plan window).
+    const ROUTE_TABLES: Record<string, RegExp> = {
+      [path.join('app', 'products', '[id]', 'edit', '_studio', 'matrix', 'fba', 'plansDrawer.ts')]: /\bFBA_ROUTES\.(choice|cancel|retry|shipped)\(/,
     }
+    for (const [table, use] of Object.entries(ROUTE_TABLES)) {
+      expect(callers, table).toContain(table)
+      expect(withoutComments(readFileSync(path.join(src, table), 'utf8')), table).not.toMatch(/\bfetch\(/)
+      const senders = files.filter((f) => use.test(withoutComments(readFileSync(path.join(src, f), 'utf8'))))
+      expect(senders.length, table).toBeGreaterThanOrEqual(2)
+      for (const sender of senders) expect(withoutComments(readFileSync(path.join(src, sender), 'utf8')), sender).toMatch(/\bsendCommand(<[^>]*>)?\(/)
+    }
+    for (const file of callers) {
+      if (file in ROUTE_TABLES) continue
+      const code = withoutComments(readFileSync(path.join(src, file), 'utf8'))
+      expect(code, file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost|sendKeyed)\b/)
+      // A caller keyed only by `sendKeyed` uses one of the two held below: its own, or one imported from them.
+      if (!/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/.test(code)) {
+        expect(file === PICKUPS || /import\s*\{[^}]*\bsendKeyed\b[^}]*\}\s*from\s*'[^']*\/(BookPickupForm|ParcelsTab)'/.test(code), file).toBe(true)
+      }
+    }
+    // The carrier pickups' sendKeyed sets the Idempotency-Key from a CommandKey itself (it keeps the key on a pickup's
+    // unknown 5xx, which sendCommand would drop); the order popup's goes through sendCommand.
+    const keyedBody = (file: string) => {
+      const code = withoutComments(readFileSync(path.join(src, file), 'utf8'))
+      const at = code.indexOf('export async function sendKeyed')
+      expect(at, file).toBeGreaterThanOrEqual(0)
+      return code.slice(at, code.indexOf('\n}\n', at))
+    }
+    const pickups = keyedBody(PICKUPS)
+    expect(pickups).toMatch(/\bslot: CommandKey\b/)
+    expect(pickups).toMatch(/const key = slot\.take\(\)/)
+    expect(pickups).toMatch(/headers\.set\(IDEMPOTENCY_KEY_HEADER, key\)/)
+    expect(pickups).toMatch(/fetch\(url, \{ \.\.\.init, headers \}\)/)
+    expect(keyedBody(path.join('app', 'fulfillment', 'outbound', '_order', 'ParcelsTab.tsx'))).toMatch(/\bsendCommand\(commandKeyFor\(/)
     // The order page builds its paths without `/api` (`keyed`) or from a base url (NotesCard `${url}/${id}`), so the walk
     // cannot see them: held to sendCommand by name (B7 — request-review, SDI, invoice, Trash, Restore, VAT, note Pin / Delete).
     for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
