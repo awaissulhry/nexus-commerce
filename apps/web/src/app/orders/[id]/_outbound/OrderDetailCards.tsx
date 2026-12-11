@@ -1,0 +1,195 @@
+'use client'
+
+/**
+ * Outbound v2 (U18, ov2/orders-detail) — the cards of the order page, board O35OrderDetail. They draw what
+ * orderDetailOutbound.ts returns; the page owns the reads and the writes (callbacks).
+ *
+ *   left   Items · Parcels (read-only; "Buy and print in Outbound" / "Open in Outbound") · Routing decision (names) ·
+ *          Timeline · Seller notes (NotesCard.tsx)
+ *   right  Customer (Contact buyer…) · Ship to · Invoice · Fiscal Italia (Issue invoice · Download PDF · Send to SDI) ·
+ *          Financials · Returns · Tags (Add tag: Coming later)
+ */
+import { ArrowRight, Download, FileText, Mail, Plus, Send } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
+import { Card, KeyValue, Thumbnail, Timeline } from '@/design-system/components'
+import { Button, Tag } from '@/design-system/primitives'
+import { shipToLines, type ShipTo } from '../../../fulfillment/outbound/_shipto/shipToModel'
+import {
+  ADD_TAG_HELD, customerFacts, financialsView, invoiceView, itemsView, PARCELS_READ_ONLY, parcelsView, returnsView,
+  ROUTING_EMPTY, ROUTING_LINK, routingView, tagsView, timelineSteps,
+  type DetailOrder, type Financials, type RoutingNames, type TimelineEvent,
+} from './orderDetailOutbound'
+import styles from './orderDetail.module.css'
+
+export function ItemsCard({ order }: { order: DetailOrder }) {
+  const v = itemsView(order)
+  return (
+    <Card header="Items" description={v.sub} headingLevel={3} padded={false} headerAction={<Tag tone={v.stock.tone}>{v.stock.word}</Tag>}>
+      {v.lines.map((l) => (
+        <div key={l.key} className={styles.line}>
+          <Thumbnail size="lg" src={l.image} alt={l.title} />
+          <div className={styles.grow}>
+            <div className="nds-cell-strong">
+              {l.productHref ? <Link className="nds-cell-title-link" href={l.productHref} title="Opens Product in Nexus">{l.title}</Link> : l.title}
+            </div>
+            <div className={styles.muted}><span className="nds-cell-sku">{l.sku}</span></div>
+          </div>
+          <span className={`${styles.right} ${styles.muted}`}>{l.qtyPrice}</span>
+          <span className={`${styles.right} ${styles.lineTotal} nds-cell-strong`}>{l.lineTotal}</span>
+        </div>
+      ))}
+    </Card>
+  )
+}
+
+export function ParcelsCard({ order }: { order: DetailOrder }) {
+  const v = parcelsView(order)
+  return (
+    <Card header="Parcels" headingLevel={3} padded={false} headerAction={<span className={styles.muted}>{v.count}</span>}>
+      {v.rows.length === 0 && <div className={styles.line}><p className={styles.note}>{v.empty}</p></div>}
+      {v.rows.map((p) => (
+        <div key={p.key} className={styles.line}>
+          <Thumbnail size="lg" src={null} alt="" hoverPreview={false} />
+          <div className={styles.grow}>
+            <div className={styles.row}><b>{p.title}</b><Tag tone={p.tone}>{p.word}</Tag></div>
+            <div className={styles.muted}>{p.service} · {p.cost}</div>
+            <div className={styles.muted}>{p.items} · {p.size}</div>
+          </div>
+          <div className={styles.right}>
+            {p.track && <div className={styles.mono}>{p.track}</div>}
+            <div className={styles.muted}>{p.when}</div>
+          </div>
+        </div>
+      ))}
+      <div className={styles.line}>
+        <p className={`${styles.note} ${styles.grow}`}>{PARCELS_READ_ONLY}</p>
+        <Button size="sm" asChild><Link href={v.link.href} title="Opens Outbound in Nexus"><ArrowRight size={13} aria-hidden /> {v.link.words}</Link></Button>
+      </div>
+    </Card>
+  )
+}
+
+export function RoutingCard({ order, names }: { order: DetailOrder; names: RoutingNames }) {
+  const v = routingView(order, names)
+  return (
+    <Card header="Routing decision" headingLevel={3}>
+      {!v ? <p className={styles.note}>{ROUTING_EMPTY}</p> : (
+        <>
+          <div className={`${styles.row} ${styles.spread}`}><Tag tone={v.tag.tone}>{v.tag.word}</Tag>{v.more && <span className={styles.muted}>{v.more}</span>}</div>
+          <KeyValue labelCase="sentence" columns={2} items={[
+            { label: 'Warehouse', value: v.warehouse },
+            { label: 'Rule', value: v.ruleLinked ? <Link className="nds-cell-title-link" href={ROUTING_LINK} title="Opens Warehouse routing in Nexus">{v.rule}</Link> : v.rule },
+            { label: 'Decided', value: v.decided },
+            { label: 'Scores', value: v.scores },
+          ]} />
+        </>
+      )}
+    </Card>
+  )
+}
+
+export function TimelineCard({ events, read }: { events: readonly TimelineEvent[]; read: boolean }) {
+  const steps = timelineSteps(events)
+  return (
+    <Card header="Timeline" headingLevel={3}>
+      {!read ? <p className={styles.note}>The timeline could not be read. Reload the page to try again.</p>
+        : steps.length ? <Timeline label="What happened to this order" steps={steps} />
+          : <p className={styles.note}>No events yet.</p>}
+    </Card>
+  )
+}
+
+export function CustomerCard({ order, onContact, contactHeld }: { order: DetailOrder; onContact: () => void; contactHeld: string | null }) {
+  return (
+    <Card header="Customer" headingLevel={3}>
+      <KeyValue labelCase="sentence" items={customerFacts(order)} />
+      <div className={`${styles.row} ${styles.actions}`}>
+        <Button size="sm" heldReason={contactHeld} onClick={onContact}><Mail size={13} aria-hidden /> Contact buyer…</Button>
+      </div>
+    </Card>
+  )
+}
+
+export function ShipToCard({ shipTo }: { shipTo: ShipTo | null | undefined }) {
+  const lines = shipToLines(shipTo)
+  return (
+    <Card header="Ship to" headingLevel={3}>
+      <p className={`${styles.note} ${styles.strong}`}>
+        {lines.length ? lines.map((l, i) => <span key={i} className={styles.block}>{l}</span>) : 'No address on this order'}
+      </p>
+      {shipTo?.edited && <p className={`${styles.note} ${styles.noteGap}`}><Tag tone="info">Edited in Nexus</Tag> Labels use this address, not the channel&apos;s.</p>}
+    </Card>
+  )
+}
+
+export interface InvoiceCardProps {
+  order: DetailOrder
+  invoiceHref: string
+  busy: boolean
+  onIssue: () => void
+  onSendSdi: () => void
+}
+
+export function InvoiceCard({ order, invoiceHref, busy, onIssue, onSendSdi }: InvoiceCardProps) {
+  const v = invoiceView(order)
+  const working = busy ? 'Working…' : null
+  const items = [{ label: 'Status', value: <Tag tone={v.tag.tone}>{v.tag.word}</Tag> }]
+  if (v.italy) items.push({ label: 'Buyer tax ids', value: <>{v.taxIds}</> }, { label: 'Format', value: <>{v.format}</> })
+  return (
+    <Card header={v.title} headingLevel={3}>
+      <KeyValue labelCase="sentence" items={items} />
+      <div className={`${styles.row} ${styles.actions}`}>
+        {!v.issued
+          ? <Button variant="primary" size="sm" heldReason={working} onClick={onIssue}><FileText size={13} aria-hidden /> Issue invoice</Button>
+          : (
+            <>
+              <Button size="sm" asChild><a href={invoiceHref} target="_blank" rel="noopener noreferrer" title="Opens the invoice in a new tab, ready to print or save as PDF"><Download size={13} aria-hidden /> Download PDF</a></Button>
+              {v.italy && <Button size="sm" heldReason={v.sdiHeld ?? working} onClick={onSendSdi}><Send size={13} aria-hidden /> Send to SDI</Button>}
+            </>
+          )}
+      </div>
+    </Card>
+  )
+}
+
+export function FinancialsCard({ order, financials }: { order: DetailOrder; financials: Financials | null }) {
+  const v = financialsView(order, financials)
+  return (
+    <Card header="Financials" headingLevel={3}>
+      <dl className={styles.sum}>
+        {v.rows.map((r) => [
+          <dt key={`t-${r.label}`} className={r.total ? styles.tot : undefined}>{r.label}</dt>,
+          <dd key={`d-${r.label}`} className={r.total ? styles.tot : undefined}>{r.value}</dd>,
+        ])}
+      </dl>
+      <p className={`${styles.note} ${styles.noteGap}`}>{v.note}</p>
+    </Card>
+  )
+}
+
+export function ReturnsCard({ order }: { order: DetailOrder }) {
+  const v = returnsView(order)
+  return (
+    <Card header="Returns" headingLevel={3}>
+      {v.rows.length === 0 ? <p className={styles.note}>{v.empty}</p> : v.rows.map((r) => (
+        <div key={r.key} className={styles.row}>
+          <Link className="nds-cell-title-link" href={r.href} title="Opens Returns in Nexus">{r.rma}</Link>
+          <Tag tone="warning">{r.status}</Tag>
+        </div>
+      ))}
+    </Card>
+  )
+}
+
+export function TagsCard({ order }: { order: DetailOrder }) {
+  const tags = tagsView(order)
+  return (
+    <Card header="Tags" headingLevel={3}>
+      <div className={styles.row}>
+        {tags.map((t) => <Tag key={t.key} tone="neutral">{t.word}</Tag>)}
+        {tags.length === 0 && <span className={styles.muted}>No tags</span>}
+        <Button size="sm" heldReason={ADD_TAG_HELD}><Plus size={13} aria-hidden /> Add tag <Tag tone="neutral">Coming later</Tag></Button>
+      </div>
+    </Card>
+  )
+}

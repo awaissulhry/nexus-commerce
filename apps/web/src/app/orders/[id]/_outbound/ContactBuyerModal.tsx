@@ -1,0 +1,71 @@
+'use client'
+
+/**
+ * Outbound v2 (U18) — "Contact buyer…" on the order page (board O35OrderDetail `mContact`): writes a DRAFT, never sends.
+ * Save draft → POST /api/orders/:id/buyer-messages/draft { template?, message? }, keyed per opening of the window
+ * (sendCommand): an unknown answer keeps the key, so pressing again cannot save a second draft. The API's refusal (an
+ * Amazon order needs a kind of message, an opted-out buyer, no e-mail on file, words Amazon or eBay refuse) shows here
+ * in its own sentence. A person sends the draft from Messages.
+ */
+import { useRef, useState } from 'react'
+import { Banner, Field, Modal } from '@/design-system/components'
+import { Button, Select, Textarea } from '@/design-system/primitives'
+import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
+import { BUYER_TEMPLATES, contactHeld, contactView, type DetailOrder } from './orderDetailOutbound'
+
+export interface ContactBuyerModalProps {
+  order: DetailOrder
+  onClose: () => void
+  onSaved: (flash: { tone: 'success' | 'warning'; title: string; desc: string }) => void
+}
+
+export function ContactBuyerModal({ order, onClose, onSaved }: ContactBuyerModalProps) {
+  const v = contactView(order)
+  const [template, setTemplate] = useState('')
+  const [text, setText] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  // One opening of the window = one draft intent: its key is kept while an answer is unknown.
+  const intent = useRef(`buyer-message-draft:${order.id}:${crypto.randomUUID()}`)
+  const held = contactHeld({ amazon: v.templateRequired, template, text, saving })
+
+  const save = async () => {
+    if (held) return
+    setSaving(true)
+    setRefusal(null)
+    const slot = commandKeyFor(intent.current)
+    try {
+      const { response, body } = await sendCommand<{ error?: string }>(slot, `${getBackendUrl()}/api/orders/${encodeURIComponent(order.id)}/buyer-messages/draft`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...(template ? { template } : {}), ...(text.trim() ? { message: text } : {}) }),
+      })
+      if (slot.pending !== null) throw new Error('unknown')
+      if (!response.ok) { setRefusal(body?.error ?? `The server said ${response.status}. No draft was saved.`); return }
+      onSaved({ tone: 'success', title: 'Draft saved', desc: 'It waits in Messages. Nothing is sent until a person presses Send there.' })
+    } catch {
+      setRefusal('Nexus is not sure the draft was saved: the server did not answer. Press Save draft again: it cannot make a second draft.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} size="md" title={v.title} subtitle={v.sub}
+      footer={<>
+        <Button data-autofocus onClick={onClose}>Cancel</Button>
+        <Button variant="primary" heldReason={held} onClick={() => void save()}>Save draft</Button>
+      </>}>
+      {refusal && <Banner tone="danger" title="No draft saved yet">{refusal}</Banner>}
+      <Field label="Kind of message" hint={v.templateRequired ? 'Amazon allows only its own kinds of message; your words are added below it.' : 'Optional: a ready-made opening in the buyer’s language.'}>
+        <Select value={template} onChange={(e) => setTemplate(e.target.value)}>
+          <option value="">{v.templateRequired ? 'Pick one…' : 'Only my own words'}</option>
+          {BUYER_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+        </Select>
+      </Field>
+      <Field label="Message" hint={v.hint}>
+        <Textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} />
+      </Field>
+    </Modal>
+  )
+}
