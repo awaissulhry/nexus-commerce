@@ -3,7 +3,7 @@ import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ColDef } from 'ag-grid-community'
 import { GridCardList } from './GridCardList'
-import { cardFieldsOf, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggleAll, columnText } from './cardListModel'
+import { cardFieldsOf, cardSelectModeEnds, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggleAll, columnText } from './cardListModel'
 
 /** B-W2b-09 (D3) — the phone card list: the list's own columns, sort and selection as cards. */
 interface Order { id: string; number: string; customer: { name: string }; due: string; total: number; status: string }
@@ -55,6 +55,24 @@ describe('cardListModel', () => {
     const all = cardToggleAll(sel, ['far-away'])
     expect(all).toEqual(['far-away', 'o1'])
     expect(cardToggleAll(cardSelection(ROWS, all, (row) => row.id, why), all)).toEqual(['far-away'])
+  })
+})
+
+describe('select mode and touch size', () => {
+  it('ends when the page empties the selection; a box unticked on the list keeps it', () => {
+    expect(cardSelectModeEnds(2, 0, false)).toBe(true)
+    expect(cardSelectModeEnds(2, 0, true)).toBe(false)
+    expect(cardSelectModeEnds(0, 0, false)).toBe(false)
+    expect(cardSelectModeEnds(3, 1, false)).toBe(false)
+  })
+  it('a footer column is never a sort choice', () => {
+    const fields = cardFieldsOf([...COLUMNS, { colId: 'act', headerName: 'Action' }], { act: { role: 'footer' } })
+    expect(cardSortChoices(fields).map((c) => c.colId)).not.toContain('act')
+  })
+  it('touch marks the list (44 px targets); left out, nothing changes', () => {
+    const props = { label: 'Orders', rows: ROWS, rowId: (row: Order) => row.id, columns: COLUMNS }
+    expect(render(h(GridCardList<Order>, { ...props, touch: true }))).toContain('class="nds-cardlist touch"')
+    expect(render(h(GridCardList<Order>, props))).toContain('class="nds-cardlist"')
   })
 })
 

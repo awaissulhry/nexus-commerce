@@ -25,3 +25,15 @@ describe('Menu held semantics', () => {
     expect(html).toContain('role="separator"')
   })
 })
+
+describe('Menu touch', () => {
+  it('touch marks the trigger wrap and the open menu (44 px targets); left out, nothing changes', () => {
+    const items = [{ id: 'a', label: '1 hour' }]
+    const touch = renderToStaticMarkup(createElement(Menu, { open: true, label: 'Snooze…', items, touch: true }))
+    expect(touch).toContain('class="nds-menu-wrap touch"')
+    expect(touch).toContain('class="nds-menu touch"')
+    const plain = renderToStaticMarkup(createElement(Menu, { open: true, label: 'Snooze…', items }))
+    expect(plain).toContain('class="nds-menu-wrap"')
+    expect(plain).toContain('class="nds-menu"')
+  })
+})

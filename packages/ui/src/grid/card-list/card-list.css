@@ -156,6 +156,23 @@
   min-height: 44px;
   justify-content: center;
 }
+/* Touch size (`touch`): every button and tick box a 44 px target; a card's tick a 22 px box centred in its 44 px label. */
+.nds-cardlist.touch .nds-btn,
+.nds-cardlist.touch .nds-cardlist-bar .nds-check {
+  min-height: 44px;
+}
+.nds-cardlist.touch .nds-cardlist-box .nds-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: calc((22px - 44px) / 2);
+}
+.nds-cardlist.touch .nds-cardlist-box input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
 .nds-cardlist-state {
   min-width: 0;
 }
