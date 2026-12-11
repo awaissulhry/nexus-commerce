@@ -10,9 +10,10 @@
  *   Foot     Done
  *
  * The test is POST /api/fulfillment/shipping-rules/simulate { orderId }: the same check as at shipment create, nothing
- * saved, no counter bumped. Changing the order clears the result.
+ * saved, no counter bumped. Changing the order clears the result and drops a test still on its way: only the answer
+ * of the latest run, for the order shown, is ever drawn.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { FlaskConical } from 'lucide-react'
 import { Banner, Field, KeyValue, Modal } from '@/design-system/components'
 import { Button, Select, Skeleton, Tag } from '@/design-system/primitives'
@@ -52,18 +53,36 @@ export function RuleTest({ onClose }: { onClose: () => void }) {
     return () => c.abort()
   }, [loadOrders])
 
+  // Each run has a number; an answer that is not the latest run's is dropped (and its request aborted).
+  const seq = useRef(0)
+  const inflight = useRef<AbortController | null>(null)
+  const drop = useCallback(() => {
+    seq.current += 1
+    inflight.current?.abort()
+    inflight.current = null
+    setRunning(false)
+  }, [])
+  useEffect(() => drop, [drop])
   const run = useCallback(async () => {
     if (!orderId) return
+    drop()
+    const mine = seq.current
+    const controller = new AbortController()
+    inflight.current = controller
     setRunning(true)
+    setResult(null)
     setProblem(null)
     try {
-      const a = await simulateRules(orderId)
+      const a = await simulateRules(orderId, controller.signal)
+      if (mine !== seq.current) return
       if (a.ok && a.body) setResult(testResult(a.body))
-      else { setResult(null); setProblem(testProblem(a.status, a.body)) }
+      else setProblem(testProblem(a.status, a.body))
+    } catch {
+      // Aborted: the order changed, a newer run started or the window closed.
     } finally {
-      setRunning(false)
+      if (mine === seq.current) { setRunning(false); inflight.current = null }
     }
-  }, [orderId])
+  }, [orderId, drop])
 
   const list = orders && 'items' in orders ? orders.items : null
   const runHeld = running ? 'Testing…' : !list ? 'The orders are not read yet.' : list.length === 0 ? 'There is no order to test with.' : null
@@ -89,7 +108,7 @@ export function RuleTest({ onClose }: { onClose: () => void }) {
             {list === null && !(orders && 'error' in orders)
               ? <Skeleton height={34} />
               : (
-                <Select id="sr-test-order" value={orderId} onChange={(e) => { setOrderId(e.target.value); setResult(null); setProblem(null) }}>
+                <Select id="sr-test-order" value={orderId} onChange={(e) => { drop(); setOrderId(e.target.value); setResult(null); setProblem(null) }}>
                   {(list ?? []).map((o) => <option key={o.id} value={o.id}>{orderOptionWords(o)}</option>)}
                   {list?.length === 0 && <option value="">No order waits to be shipped</option>}
                 </Select>

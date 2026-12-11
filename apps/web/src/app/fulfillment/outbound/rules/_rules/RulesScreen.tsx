@@ -31,7 +31,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { RuleEditor } from './RuleEditor'
-import { missingRuleNotice } from './ruleForm'
+import { addressRefusal, missingRuleNotice } from './ruleForm'
 import { RuleTest } from './RuleTest'
 import { createRule, deleteRule, patchRule, readRules } from './rulesApi'
 import { RULE_COLUMNS, RULE_DEFAULT_COLDEF, type RulesGridContext } from './rulesColumns'
@@ -280,6 +280,12 @@ export default function RulesScreen() {
   useEffect(() => {
     if (missing) { setNotice(missingRuleNotice); go({ rule: null }) }
   }, [missing, go])
+  // The address asks for a window this person cannot open now (no Adjust inventory; the editor without a list).
+  const refusal = JSON.stringify(addressRefusal(params, { writeHeld: !!writeHeld, listFailed: !read.rules && !!read.error }))
+  useEffect(() => {
+    const r = JSON.parse(refusal) as ReturnType<typeof addressRefusal>
+    if (r) { setNotice(r.notice); go(r.drop) }
+  }, [refusal, go])
   const del = delRule ? deleteQuestion(delRule) : null
 
   return (

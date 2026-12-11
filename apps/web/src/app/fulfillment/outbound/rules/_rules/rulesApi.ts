@@ -45,4 +45,5 @@ export const readTestOrders = (pageSize: number, signal?: AbortSignal) =>
   call<{ items: TestOrder[]; total: number }>(`/api/fulfillment/outbound/pending-orders?pageSize=${pageSize}`, { signal })
 
 /** The rules walked against one order, as at shipment create; nothing is saved. */
-export const simulateRules = (orderId: string) => call<SimulateAnswer>(`${RULES_PATH}/simulate`, json('POST', { orderId }))
+export const simulateRules = (orderId: string, signal?: AbortSignal) =>
+  call<SimulateAnswer>(`${RULES_PATH}/simulate`, { ...json('POST', { orderId }), signal })

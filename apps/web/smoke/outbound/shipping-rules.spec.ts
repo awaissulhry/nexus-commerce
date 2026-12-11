@@ -326,6 +326,74 @@ test.describe('Shipping rules @outbound', () => {
     expect((await one('Small parcels IT'))!.conditions).toEqual({ destinationCountry: ['IT'], orderTotalCentsMax: 10000 })
   })
 
+  test('a number the field cannot read holds the save with words; "12,50" is read as 12.50', async ({ page }) => {
+    await open(page)
+    await row(page, 'Small parcels IT').getByRole('button', { name: 'Edit' }).click()
+    const editor = page.getByRole('dialog', { name: 'Edit rule' })
+    await editor.getByLabel('Order total up to').fill('abc')
+    await editor.getByRole('button', { name: 'Save rule' }).click()
+    await expect(editor.getByText('Order total up to: write a number, for example 12.50')).toBeVisible()
+    await expect(editor.getByLabel('Order total up to')).toBeFocused()
+    expect((await one('Small parcels IT'))!.conditions).toEqual({ destinationCountry: ['IT'], orderTotalCentsMax: 10000 })
+    await editor.getByLabel('Order total up to').fill('12,50')
+    await editor.getByRole('button', { name: 'Save rule' }).click()
+    await expect(page.getByText('Rule saved')).toBeVisible()
+    expect((await one('Small parcels IT'))!.conditions).toEqual({ destinationCountry: ['IT'], orderTotalCentsMax: 1250 })
+  })
+
+  test('a new rule whose save gets no answer says it may have been added, and the list is read again', async ({ page, fences }) => {
+    fences.allowConsoleError(/ERR_FAILED/)
+    await open(page)
+    await page.route('**/api/fulfillment/shipping-rules', (route) => (route.request().method() === 'POST' ? route.abort('failed') : route.continue()))
+    let reads = 0
+    page.on('request', (r) => { if (r.method() === 'GET' && /\/api\/fulfillment\/shipping-rules(\?|$)/.test(r.url())) reads += 1 })
+    await page.getByRole('button', { name: 'New rule' }).click()
+    const editor = page.getByRole('dialog', { name: 'New rule' })
+    await editor.getByLabel('Name').fill('Lost answer')
+    await editor.getByRole('button', { name: 'Save rule' }).click()
+    await expect(editor.getByText('Nexus did not answer')).toBeVisible()
+    await expect(editor.getByText('The rule may have been added. The list is read again: check it before you save again.')).toBeVisible()
+    // One read just before the save, one after the lost answer.
+    await expect.poll(() => reads).toBeGreaterThanOrEqual(2)
+    await expect(editor.getByLabel('Name')).toHaveValue('Lost answer')
+    expect(await one('Lost answer')).toBeUndefined()
+  })
+
+  test('?rule= when the rules did not load: the editor does not open and says why', async ({ page, fences }) => {
+    fences.allowConsoleError(/status of 500/)
+    await page.route('**/api/fulfillment/shipping-rules', (route) => (route.request().method() === 'GET'
+      ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'boom' }) })
+      : route.continue()))
+    await page.goto(`${PAGE}?rule=new`)
+    await expect(page.getByText('The rules did not load, so the editor cannot open. Try again.')).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page).not.toHaveURL(/[?&]rule=/)
+  })
+
+  test('the test never shows a late answer for another order', async ({ page, fences }) => {
+    fences.allowConsoleError(/ERR_ABORTED|ERR_FAILED/)
+    let first = true
+    await page.route('**/api/fulfillment/shipping-rules/simulate', async (route) => {
+      if (!first) return route.continue()
+      first = false
+      await new Promise((r) => setTimeout(r, 2500))
+      return route.continue().catch(() => undefined)
+    })
+    await open(page, '?test=1')
+    const dialog = page.getByRole('dialog', { name: 'Test the rules with an order' })
+    await dialog.getByLabel('Order').selectOption({ label: '#4471 · Shopify · €528.80' })
+    await dialog.getByRole('button', { name: 'Run the test' }).click()
+    // Another order while the first test is on its way.
+    await dialog.getByLabel('Order').selectOption({ label: '402-8812345-1102231 · Amazon IT · €228.90' })
+    await page.waitForTimeout(3500)
+    await expect(dialog.getByText('“Orders over €500” wins')).toHaveCount(0)
+    await expect(dialog.getByText('What the test used')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Run the test' }).click()
+    await expect(dialog.getByText('What the test used')).toBeVisible()
+    await expect(dialog.locator('dl')).toContainText('€228.90')
+    await expect(dialog.locator('dl')).not.toContainText('€528.80')
+  })
+
   test('Test the rules with an order: the winner, every rule top to bottom, what the test used', async ({ page }) => {
     await open(page, '?test=1')
     const dialog = page.getByRole('dialog', { name: 'Test the rules with an order' })

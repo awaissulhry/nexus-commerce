@@ -95,7 +95,16 @@ export function toForm(rule: Pick<ShippingRule, 'name' | 'description' | 'condit
 
 /** "it, de ,, sm" → ["IT", "DE", "SM"]: codes, comma between; capitals do not matter. */
 const codes = (s: string) => s.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean)
-const numOf = (s: string): number | undefined => (s.trim() === '' ? undefined : Number(s.trim().replace(',', '.')))
+/**
+ * A number field as typed: empty → undefined; "12.50", "12,50", "-3" → the number; anything else ("1.2.3", "abc",
+ * "1,234.5") → NaN, which `formErrors` refuses. The fields are text (inputMode decimal), so the browser never turns
+ * an entry it cannot read into an empty field, and an empty field is never what the person did not type.
+ */
+export function numOf(s: string): number | undefined {
+  const t = s.trim()
+  if (t === '') return undefined
+  return /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(',', '.')) : Number.NaN
+}
 const centsOf = (s: string) => { const n = numOf(s); return n === undefined ? undefined : Math.round(n * 100) }
 
 /** The conditions and actions the form says (an empty field says nothing). */
@@ -194,13 +203,30 @@ export const COUNT_WRONG = 'Enter a whole number of 0 or more'
 export const GRAMS_WRONG = 'Enter grams, 0 or more'
 export const RANGE_WRONG = 'Must not be less than the “from” value'
 
+/** Each number field's label and an example, for "<label>: write a number, for example <example>". */
+export const NUMBER_FIELDS: Readonly<Partial<Record<keyof RuleForm, { label: string; example: string }>>> = {
+  totMin: { label: 'Order total from', example: '12.50' },
+  totMax: { label: 'Order total up to', example: '12.50' },
+  itMin: { label: 'Order lines from', example: '3' },
+  itMax: { label: 'Order lines up to', example: '3' },
+  wMin: { label: 'Weight from', example: '500' },
+  wMax: { label: 'Weight up to', example: '500' },
+  insAmt: { label: 'Insured up to', example: '450' },
+}
+export const notANumber = (k: keyof RuleForm) => {
+  const f = NUMBER_FIELDS[k]!
+  return `${f.label}: write a number, for example ${f.example}`
+}
+
 /** What is wrong with the form, by field (empty when it may be saved). */
 export function formErrors(f: RuleForm): FormErrors {
   const e: FormErrors = {}
   if (!f.name.trim()) e.name = NAME_MISSING
   const check = (k: keyof RuleForm, whole: boolean, words: string) => {
     const n = numOf(f[k] as string)
-    if (n !== undefined && (!Number.isFinite(n) || n < 0 || (whole && !Number.isInteger(n)))) e[k] = words
+    if (n === undefined) return
+    if (!Number.isFinite(n)) e[k] = notANumber(k)
+    else if (n < 0 || (whole && !Number.isInteger(n))) e[k] = words
   }
   check('totMin', false, AMOUNT_WRONG); check('totMax', false, AMOUNT_WRONG); check('insAmt', false, AMOUNT_WRONG)
   check('itMin', true, COUNT_WRONG); check('itMax', true, COUNT_WRONG)
@@ -382,4 +408,23 @@ export function testProblem(status: number | null, body: { error?: unknown } | n
 export function ordersProblem(status: number | null, body: { error?: unknown } | null): string {
   if (status === 403) return needsPermission('View inventory', 'see the orders to test with')
   return errorWords(status, body, 'read')
+}
+
+// ── The address asks for a window that cannot open ──────────────────────────────────────────────────────────────────
+
+export const EDIT_NO_ROLE = needsPermission('Adjust inventory', 'edit shipping rules')
+export const EDITOR_NOT_LOADED = 'The rules did not load, so the editor cannot open. Try again.'
+
+/**
+ * `?rule=` or `?test=1` that cannot open for this person now — no Adjust inventory, or (the editor) the list did not
+ * load: the notice to show and the params to drop. Null when nothing is in the way.
+ */
+export function addressRefusal(
+  params: { rule: string | null; test: boolean },
+  state: { writeHeld: boolean; listFailed: boolean },
+): { notice: Notice; drop: { rule?: null; test?: false } } | null {
+  if (params.rule && state.writeHeld) return { notice: { tone: 'danger', title: 'The editor did not open', description: EDIT_NO_ROLE }, drop: { rule: null, test: false } }
+  if (params.test && state.writeHeld) return { notice: { tone: 'danger', title: 'The test did not open', description: NO_ROLE_TEST }, drop: { test: false } }
+  if (params.rule && state.listFailed) return { notice: { tone: 'danger', title: 'The editor did not open', description: EDITOR_NOT_LOADED }, drop: { rule: null } }
+  return null
 }

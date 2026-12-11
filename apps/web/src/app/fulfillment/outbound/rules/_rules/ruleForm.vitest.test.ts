@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  EDITOR_NOT_LOADED, EDIT_NO_ROLE, NO_ROLE_TEST, addressRefusal, notANumber, numOf,
   AMOUNT_WRONG, COUNT_WRONG, NAME_MISSING, RANGE_WRONG, bottomPriority, carrierOptions, channelChecks, formErrors, fromForm,
   isDirty, orderOptionWords, ordersHint, saveBody, saveProblem, testProblem, testResult, toForm, type SimulateAnswer,
 } from './ruleForm'
@@ -124,6 +125,44 @@ describe('checks before a save', () => {
     })
     expect(formErrors({ ...base, itMin: '3', itMax: '2' })).toEqual({ itMax: RANGE_WRONG })
     expect(formErrors({ ...base, totMin: '0', totMax: '0', wMin: '0.5' })).toEqual({})
+  })
+})
+
+describe('number fields are text: what the browser cannot read is never an empty field', () => {
+  it('"12,50" is 12.50 (1250 cents); "1.2.3", "abc", "1,234.5" are refused with words', () => {
+    expect(numOf('12,50')).toBe(12.5)
+    expect(numOf('  ')).toBeUndefined()
+    for (const bad of ['1.2.3', 'abc', '1,234.5', '12 50', '1e3']) expect(numOf(bad)).toBeNaN()
+    const base = { ...toForm(null), name: 'x' }
+    expect(fromForm({ ...base, totMax: '12,50' }).conditions).toEqual({ orderTotalCentsMax: 1250 })
+    expect(formErrors({ ...base, totMax: '12,50' })).toEqual({})
+    expect(formErrors({ ...base, totMax: 'abc', wMin: '1.2.3', itMin: '3x' })).toEqual({
+      totMax: 'Order total up to: write a number, for example 12.50',
+      wMin: notANumber('wMin'),
+      itMin: 'Order lines from: write a number, for example 3',
+    })
+  })
+  it('an unreadable entry never reaches a save body as "no condition"', () => {
+    const start = toForm(FULL)
+    const form = { ...start, totMax: 'abc' }
+    expect(Object.keys(formErrors(form))).toEqual(['totMax'])
+    // The editor sends nothing while formErrors holds anything; the stored value would stay.
+    expect(saveBody(start, start, FULL).conditions.orderTotalCentsMax).toBe(50000)
+  })
+})
+
+describe('the address asks for a window that cannot open', () => {
+  it('no Adjust inventory: the editor and the test say so and drop their params', () => {
+    expect(EDIT_NO_ROLE).toBe('You need the Adjust inventory permission to edit shipping rules.')
+    expect(addressRefusal({ rule: 'new', test: false }, { writeHeld: true, listFailed: false })).toEqual({
+      notice: { tone: 'danger', title: 'The editor did not open', description: EDIT_NO_ROLE }, drop: { rule: null, test: false },
+    })
+    expect(addressRefusal({ rule: null, test: true }, { writeHeld: true, listFailed: false })!.notice.description).toBe(NO_ROLE_TEST)
+  })
+  it('the editor without a list: try again; the test does not need the list; nothing asked → nothing', () => {
+    expect(addressRefusal({ rule: 'r1', test: false }, { writeHeld: false, listFailed: true })!.notice.description).toBe(EDITOR_NOT_LOADED)
+    expect(addressRefusal({ rule: null, test: true }, { writeHeld: false, listFailed: true })).toBeNull()
+    expect(addressRefusal({ rule: null, test: false }, { writeHeld: true, listFailed: true })).toBeNull()
   })
 })
 

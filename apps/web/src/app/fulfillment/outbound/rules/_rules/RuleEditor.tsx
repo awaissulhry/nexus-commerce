@@ -151,10 +151,10 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
             </div>
             <div className={s.g3}>
               <Field label="Order total from" error={errors.totMin}>
-                <Input {...text('totMin')} type="number" min={0} step="any" prefix="€" />
+                <Input {...text('totMin')} inputMode="decimal" prefix="€" />
               </Field>
               <Field label="Order total up to" error={errors.totMax}>
-                <Input {...text('totMax')} type="number" min={0} step="any" prefix="€" />
+                <Input {...text('totMax')} inputMode="decimal" prefix="€" />
               </Field>
               <Field label="Prime" hint="Amazon orders only">
                 <Select id={id('prime')} value={form.prime} onChange={(e) => set('prime', e.target.value as RuleForm['prime'])}>
@@ -164,10 +164,10 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
             </div>
             <div className={s.g3}>
               <Field label="Order lines from" error={errors.itMin}>
-                <Input {...text('itMin')} type="number" min={0} step={1} />
+                <Input {...text('itMin')} inputMode="numeric" />
               </Field>
               <Field label="Order lines up to" error={errors.itMax}>
-                <Input {...text('itMax')} type="number" min={0} step={1} />
+                <Input {...text('itMax')} inputMode="numeric" />
               </Field>
               <Field label="Order tag" hint="Not passed to rules yet">
                 <Input id="sr-tag" readOnly value="" placeholder="Coming later" aria-disabled="true" aria-description={TAG_HELD} fieldClassName="disabled" />
@@ -175,10 +175,10 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
             </div>
             <div className={s.g3}>
               <Field label="Weight from" error={errors.wMin}>
-                <Input {...text('wMin')} type="number" min={0} step="any" suffix="g" />
+                <Input {...text('wMin')} inputMode="decimal" suffix="g" />
               </Field>
               <Field label="Weight up to" error={errors.wMax}>
-                <Input {...text('wMax')} type="number" min={0} step="any" suffix="g" />
+                <Input {...text('wMax')} inputMode="decimal" suffix="g" />
               </Field>
               <Field label="Hazmat">
                 <Select id={id('hazmat')} value={form.hazmat} onChange={(e) => set('hazmat', e.target.value as RuleForm['hazmat'])}>
@@ -220,7 +220,7 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
               </div>
               <div className={s.g3}>
                 <Field label="Insured up to" error={errors.insAmt}>
-                  <Input {...text('insAmt')} type="number" min={0} step="any" prefix="€" />
+                  <Input {...text('insAmt')} inputMode="decimal" prefix="€" />
                 </Field>
                 <Field label="Packaging">
                   <Input {...text('pack')} placeholder="No packaging" />
