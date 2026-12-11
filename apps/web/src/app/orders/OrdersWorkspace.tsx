@@ -1,1157 +1,682 @@
 'use client'
 
-// ORDERS REBUILD — universal command center.
-// Lenses: Grid · Customer · Financials · Returns. (Review requests live in Reviews › Requests.)
-// Inline quick-edit, bulk action toolbar (3 priorities), URL-driven state.
-
-import { useCallback, useEffect, useRef, useState } from 'react'
-import '@/design-system/styles/tokens.css'
-import '@/design-system/styles/components.css'
-import Link from '@/lib/workspaces/Link'
+/**
+ * Orders › All orders (`/orders`; Outbound v2 U17, boards O33OrdersList and O33OrdersListPhone). Every order from Amazon,
+ * eBay, Shopify and Etsy. Shipping moved to Outbound: shipments, labels and tracking are no longer made here; each row
+ * has an "Open in Outbound" button (`/fulfillment/outbound?order=<id>`).
+ *
+ *   Band             crumbs Orders › All orders, "Orders", its sub; Ship queue in Outbound · Trash (desktop only)
+ *   Above the card   the banner ("Shipping moved to Outbound", then each bulk step's answer), the fulfilment control
+ *                    (All channels · Seller fulfilled (FBM) · Fulfilled by Amazon (FBA)), the status tabs with the server's
+ *                    counts, the filter bar (Channel · Ordered from · to) with a removable chip for every other filter the
+ *                    address holds (a buyer's e-mail, markets, two or more channels, …); Clear takes them all out
+ *   Card (GridCard)  the count, the search, Views (the DS saved views), Export CSV and the lens (Grid · Customer ·
+ *                    Financials · Returns), or the ticked rows' Issue invoices · Request reviews · Move to Trash… and
+ *                    Clear; one API page (at most 200: the bulk steps take 200); Order, Buyer, Status and Total sort on
+ *                    the server; the pager with the ONE key hint
+ *   Phone (< 720 px) the DS card list (`OrderCards`): short fulfilment words, no header actions, no ticks, "Show n more"
+ *   Trash            `?showDeleted=true` (the address Outbound's "Opens Trash in Nexus" uses; the old `?deleted=true` too):
+ *                    the orders in Trash, Restore and Delete permanently
+ *
+ * Kept from the old list until the Owner decides (lead ruling Q5 + Q6, 2026-12-11), placed so the board's layout holds:
+ *   band (desktop)   LivePulse · PushHealthChip · LiveSyncBadge · FreshnessIndicator before the header buttons
+ *   toolbar ⋯ More   row density · auto-refresh (off / 5 / 15 min) · Refresh now · Columns… · Show the snapshot
+ *                    (GlobalSnapshot above the tabs) · Review rules
+ *   toolbar Lists ▾  the old Customers, Financials and Returns lists (`?list=`), next to the board's column sets
+ *   bulk bar         Mark shipped… (BulkActionBar)
+ *   landing          a bare address opens on Unshipped, as the old list did (the All tab writes `status=ALL`)
+ *
+ * Everything the list shows is in the address (the saved view too: `?view=<id>`), so a link or a reload lands on the
+ * same list.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ChevronDown, Download, ListTodo, MoreHorizontal, Search, ShoppingCart, Trash2, X } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { useRouter, usePathname } from '@/lib/workspaces/navigation'
+// The address WITH its /w/<business> prefix, for the area menu's native links (as the Outbound and Bulk operations frames).
+import { usePathname as useAddressPathname } from 'next/navigation'
+import { Banner, EmptyState, Menu, Tabs, useNarrow, type MenuItemDef } from '@/design-system/components'
+import { useCardList } from '@/design-system/grid/card-list'
 import {
-  ShoppingCart, RefreshCw, Star, User, DollarSign, Undo2, Download,
-  Keyboard, Trash2, ArrowLeft, ChevronDown,
-} from 'lucide-react'
-import PageHeader from '@/components/layout/PageHeader'
-import { getBackendUrl } from '@/lib/backend-url'
-import { useTranslations } from '@/lib/i18n/use-translations'
-import FreshnessIndicator from '@/components/filters/FreshnessIndicator'
-import {
-  AutoRefreshSelect,
-  DensityToggle as SharedDensityToggle,
-  FilterPopover,
-  KeyboardShortcutsModal,
-  type AutoRefreshInterval,
-  type Density,
-  type FilterDimension,
-  type ShortcutGroup,
-} from '@/app/_shared/grid-lens'
+  GridCard, GridKeyHint, GridLoadingOverlay, GridPager, GridSearchSlot, GridViewsMenu, useGridShortcuts, useGridState,
+  type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
+} from '@/design-system/grid'
+import { AreaFrame, FilterBar, GridToolbar, PageHeader, WorkspaceSubheader, type FilterDimension } from '@/design-system/patterns'
+import { Breadcrumbs } from '@/design-system/patterns/shell'
+import { Button, FilterChip, Input, SegmentedControl } from '@/design-system/primitives'
 import { GlobalSnapshot } from '@/components/dashboard/GlobalSnapshot'
+import { LivePulse } from '@/components/dashboard/LivePulse'
+import { PushHealthChip } from '@/components/dashboard/PushHealthChip'
+import FreshnessIndicator from '@/components/filters/FreshnessIndicator'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { getBackendUrl } from '@/lib/backend-url'
+import Link from '@/lib/workspaces/Link'
+import { usePathname, useRouter } from '@/lib/workspaces/navigation'
+import { useAreaChrome, useAreaNavigate } from '@/lib/workspaces/useAreaChrome'
+import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
+import { needsPermission } from '../fulfillment/outbound/_lib/heldWords'
+import { BulkActionBar, type BulkHeld } from './_components/BulkActionBar'
+import { ColumnsModal } from './_components/ColumnsModal'
+import { LiveSyncBadge } from './_components/LiveSyncBadge'
 import { CustomerLens } from './_lenses/CustomerLens'
 import { FinancialsLens } from './_lenses/FinancialsLens'
 import { ReturnsLens } from './_lenses/ReturnsLens'
-import { GridLens } from './_lenses/GridLens'
-import { FilterBar } from './_components/FilterBar'
-import { LiveSyncBadge } from './_components/LiveSyncBadge'
-import { PushHealthChip } from '@/components/dashboard/PushHealthChip'
-import { LivePulse } from '@/components/dashboard/LivePulse'
-import { BulkActionBar } from './_components/BulkActionBar'
-import { DEFAULT_VISIBLE } from './_lib/columns'
+import { OrderCards } from './_components/OrderCards'
+import { GridLens, type GridSort } from './_lenses/GridLens'
 import {
-  SavedViewsButton,
-  type SavedView,
-} from '../products/_components/SavedViewsButton'
-import { useToast } from '@/components/ui/Toast'
-import { DateField } from '@/design-system/components/DateField'
+  AUTO_REFRESH, CHANNEL_OPTIONS, DENSITIES, FULFILMENT_OPTIONS, KEY_HINTS, LENSES, OLD_LISTS, ORDER_TABS, PAGE_SIZES, PHONE_FIRST, PHONE_STEP, REVIEWS_HELD,
+  SHIPPING_MOVED, SORT_BY_COLUMN, addressFilters, clearedQuery, columnOfSort, countWords, filtersOnCount, fulfilmentOf,
+  autoRefreshOf, densityOf, landsOnUnshipped, lensOf, oldListOf, orderRowView, pageSizeOf, showMoreWords, tabCount, tabOf,
+  type AutoRefreshMin, type ListDensity, type Notice, type OrderListRow, type OrderRowView, type OrderStats, type OrderTabId,
+} from './_lib/ordersListOutbound'
+import s from './orders.module.css'
 
-type Lens = 'grid' | 'customer' | 'financials' | 'returns'
-const LENSES: readonly Lens[] = ['grid', 'customer', 'financials', 'returns']
-
-type Tag = { id: string; name: string; color: string | null }
-
-type ReviewRequest = {
-  id: string
-  channel: string
-  status: 'ELIGIBLE' | 'SCHEDULED' | 'SENT' | 'SUPPRESSED' | 'FAILED' | 'SKIPPED'
-  sentAt: string | null
-  scheduledFor: string | null
-  /** The Requests page's words for the status. */
-  statusWords?: string
+const SEARCH_DEBOUNCE_MS = 250
+const POLL_MS = 30_000
+/** What the list sends to GET /api/orders, as the address holds it (old links' filters too: a customer's e-mail, …). */
+const LIST_KEYS = [
+  'search', 'channel', 'marketplace', 'status', 'fulfillment', 'reviewStatus', 'hasReturn', 'hasRefund', 'reviewEligible',
+  'customerEmail', 'noInvoice', 'orderType', 'dateRange', 'dateFrom', 'dateTo', 'sortBy', 'sortDir',
+] as const
+/** The tab counts move with the scope, never with the tab itself. */
+const SCOPE_KEYS = ['channel', 'marketplace', 'fulfillment', 'dateRange', 'dateFrom', 'dateTo'] as const
+/** What a saved view holds: the list's filters, the lens and the page size (never the page, Trash or the view itself). */
+const VIEW_KEYS = [...LIST_KEYS, 'lens', 'pageSize'] as const
+type ViewPage = Partial<Record<(typeof VIEW_KEYS)[number], string>>
+/** The saved views remember the columns' widths, order, visibility and pins; the sort is the address's. */
+const PERSIST_KEYS = ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning'] as const
+const SEARCH_WORDS = {
+  desk: { placeholder: 'Search order, buyer or SKU', label: 'Search order number, buyer, SKU or title' },
+  phone: { placeholder: 'Order, buyer or SKU', label: 'Search order, buyer or SKU' },
 }
 
-type Order = {
-  id: string
-  channel: string
-  marketplace: string | null
-  channelOrderId: string
-  status: string
-  fulfillmentMethod: string | null
-  totalPrice: number
-  currencyCode: string | null
-  customerName: string
-  customerEmail: string
-  shippingAddress: any
-  purchaseDate: string | null
-  paidAt: string | null
-  shippedAt: string | null
-  deliveredAt: string | null
-  cancelledAt: string | null
-  createdAt: string
-  itemCount: number
-  shipmentCount: number
-  returnCount: number
-  hasActiveReturn: boolean
-  hasRefund: boolean
-  customerOrderCount: number
-  tags: Tag[]
-  reviewRequests: ReviewRequest[]
-  items: Array<{ id: string; sku: string; quantity: number; price: number; productId: string | null }>
-}
+/** A view the old Orders page saved: its `filters` are the address's keys, not the DS grid payload. */
+interface LegacyView { id: string; filters?: Record<string, unknown> | null }
+interface ListAnswer { orders: OrderListRow[]; total: number; totalPages: number }
 
-type Facets = {
-  channels: Array<{ value: string; count: number }>
-  marketplaces: Array<{ value: string; count: number }>
-  fulfillment: Array<{ value: string; count: number }>
+function pick(params: URLSearchParams, keys: readonly string[]): URLSearchParams {
+  const out = new URLSearchParams()
+  for (const k of keys) {
+    const v = params.get(k)
+    if (v && !(k === 'status' && v === 'ALL')) out.set(k, v)
+  }
+  return out
 }
-
-type Stats = {
-  total: number
-  pending: number
-  unshipped: number
-  shipped: number
-  cancelled: number
-  delivered: number
-  noInvoice: number
-  lastOrderAt: string | null
-}
-
-// O.8e — column registry / status variant / channel + review tone
-// constants moved to ./_lib/columns and ./_lib/tone.
 
 export default function OrdersWorkspace() {
-  const { t } = useTranslations()
   const router = useRouter()
   const pathname = usePathname()
+  const address = useAddressPathname() ?? '/orders'
   const searchParams = useSearchParams()
+  const query = searchParams?.toString() ?? ''
+  const params = useMemo(() => new URLSearchParams(query), [query])
+  const { status: authStatus, has } = useAuth()
 
-  // An old `?lens=reviews` (the lens moved to Reviews › Requests) opens the grid.
-  const lensParam = searchParams.get('lens')
-  const lens: Lens = LENSES.includes(lensParam as Lens) ? (lensParam as Lens) : 'grid'
-  const page = parseInt(searchParams.get('page') ?? '1', 10) || 1
-  const pageSize = Math.min(500, parseInt(searchParams.get('pageSize') ?? '50', 10) || 50)
-  const search = searchParams.get('search') ?? ''
-  const sortBy = searchParams.get('sortBy') ?? 'purchaseDate'
-  const sortDir = (searchParams.get('sortDir') ?? 'desc') as 'asc' | 'desc'
-
-  const channelFilters = searchParams.get('channel')?.split(',').filter(Boolean) ?? []
-  const marketplaceFilters = searchParams.get('marketplace')?.split(',').filter(Boolean) ?? []
-  const statusFilters = searchParams.get('status')?.split(',').filter(Boolean) ?? []
-  const fulfillmentFilters = searchParams.get('fulfillment')?.split(',').filter(Boolean) ?? []
-  const reviewStatusFilters = searchParams.get('reviewStatus')?.split(',').filter(Boolean) ?? []
-  const hasReturn = searchParams.get('hasReturn')
-  const hasRefund = searchParams.get('hasRefund')
-  const reviewEligible = searchParams.get('reviewEligible') === 'true'
-  const customerEmail = searchParams.get('customerEmail') ?? ''
-  const showDeleted = searchParams.get('deleted') === 'true'
-  // OX.2 — Italian "No Invoice Uploaded" status-tab filter
-  const noInvoice = searchParams.get('noInvoice') === 'true'
-  // OX.3 — Amazon-parity filter dimensions
-  const orderTypeFilters = searchParams.get('orderType')?.split(',').filter(Boolean) ?? []
-  const dateRangePreset = (searchParams.get('dateRange') ?? '') as '' | '24h' | '7d' | '30d' | '90d'
-  const dateFrom = searchParams.get('dateFrom') ?? ''
-  const dateTo = searchParams.get('dateTo') ?? ''
-
-  const [searchInput, setSearchInput] = useState(search)
-  const [orders, setOrders] = useState<Order[]>([])
-  const [stats, setStats] = useState<Stats | null>(null)
-  const [facets, setFacets] = useState<Facets | null>(null)
-  const [total, setTotal] = useState(0)
-  const [totalPages, setTotalPages] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [density, setDensity] = useState<Density>(() => {
-    if (typeof window === 'undefined') return 'comfortable'
-    const v = window.localStorage.getItem('orders.density') as Density | null
-    return v === 'compact' || v === 'comfortable' || v === 'spacious' ? v : 'comfortable'
-  })
-  useEffect(() => { try { window.localStorage.setItem('orders.density', density) } catch {} }, [density])
-  const [autoRefreshMin, setAutoRefreshMin] = useState<AutoRefreshInterval>(() => {
-    if (typeof window === 'undefined') return 0
-    const n = Number(window.localStorage.getItem('orders.autoRefreshMin'))
-    return (n === 5 || n === 15) ? n : 0
-  })
-  useEffect(() => { try { window.localStorage.setItem('orders.autoRefreshMin', String(autoRefreshMin)) } catch {} }, [autoRefreshMin])
-  const [filterOrder, setFilterOrder] = useState<string[]>(() => {
-    if (typeof window === 'undefined') return []
-    try {
-      const raw = window.localStorage.getItem('orders.filterOrder')
-      return raw ? (JSON.parse(raw) as string[]) : []
-    } catch { return [] }
-  })
-  useEffect(() => {
-    try { window.localStorage.setItem('orders.filterOrder', JSON.stringify(filterOrder)) } catch {}
-  }, [filterOrder])
-  // O.14 — keyboard row navigation. -1 = no row focused; J/ArrowDown
-  // sets to 0 on first press. Reset whenever the orders list itself
-  // changes underneath (page/search/filter shift).
-  const [activeRowIndex, setActiveRowIndex] = useState(-1)
-  const [columnPickerOpen, setColumnPickerOpen] = useState(false)
-
-  // O.23a — saved views (extends the existing SavedView infrastructure
-  // shared with /products + /listings; surface='orders' tag).
-  const [savedViews, setSavedViews] = useState<SavedView[]>([])
-  const [savedViewMenuOpen, setSavedViewMenuOpen] = useState(false)
-  const { toast } = useToast()
-  const fetchSavedViews = useCallback(async () => {
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/saved-views?surface=orders`, {
-        cache: 'no-store',
-      })
-      if (!res.ok) return
-      const data = await res.json()
-      setSavedViews(data.items ?? [])
-    } catch {
-      /* ignore — saved views are best-effort */
-    }
-  }, [])
-  useEffect(() => {
-    fetchSavedViews()
-  }, [fetchSavedViews])
-  // Apply default view on first mount when no URL state is set.
-  const appliedDefaultRef = useRef(false)
-  useEffect(() => {
-    if (appliedDefaultRef.current) return
-    if (savedViews.length === 0) return
-    const hasAnyParam = Array.from(searchParams.entries()).length > 0
-    if (hasAnyParam) {
-      appliedDefaultRef.current = true
-      return
-    }
-    const def = savedViews.find((v) => v.isDefault)
-    if (!def) {
-      appliedDefaultRef.current = true
-      return
-    }
-    appliedDefaultRef.current = true
-    const f = (def.filters ?? {}) as Record<string, any>
-    const next = new URLSearchParams()
-    for (const [k, v] of Object.entries(f)) {
-      if (v == null || v === '') continue
-      next.set(k, Array.isArray(v) ? v.join(',') : String(v))
-    }
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false })
-  }, [savedViews, searchParams, pathname, router])
-
-  // OX.4 — bumped storage key from `orders.visibleColumns` to `.v2` so
-  // operators on the old column set get the Amazon-parity defaults
-  // automatically. They can still re-add the legacy cells via the
-  // column picker.
-  const [visibleColumns, setVisibleColumns] = useState<string[]>(() => {
-    if (typeof window === 'undefined') return DEFAULT_VISIBLE
-    try { const s = window.localStorage.getItem('orders.visibleColumns.v2'); return s ? JSON.parse(s) : DEFAULT_VISIBLE } catch { return DEFAULT_VISIBLE }
-  })
-  useEffect(() => { try { window.localStorage.setItem('orders.visibleColumns.v2', JSON.stringify(visibleColumns)) } catch {} }, [visibleColumns])
-
-  // OX.16 — default landing tab = Unshipped. Operators care about
-  // what's actionable, not the lifetime total. When the URL has no
-  // status / noInvoice / customerEmail / search filter at all, push
-  // ?status=PROCESSING,ON_HOLD once so the Unshipped tab is active.
-  // The "All" tab uses the `ALL` sentinel so clicking it doesn't
-  // re-trigger this redirect.
-  useEffect(() => {
-    const hasAnyScope =
-      searchParams.has('status')
-      || searchParams.has('noInvoice')
-      || searchParams.has('customerEmail')
-      || searchParams.has('search')
-    if (!hasAnyScope && lens === 'grid') {
-      updateUrl({ status: 'PROCESSING,ON_HOLD', page: undefined })
-    }
-    // intentionally only on first mount per session — re-runs would
-    // fight user-initiated tab clicks. The deps below are stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  // ── The address is the state ──
+  const lens = lensOf(params.get('lens'))
+  const oldList = oldListOf(params.get('list'))
+  const page = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1)
+  const pageSize = pageSizeOf(params.get('pageSize'))
+  const search = params.get('search') ?? ''
+  const tab = tabOf(params.get('status'), params.get('noInvoice') === 'true')
+  const scope = fulfilmentOf(params.get('fulfillment'))
+  // Two or more channels (an old link) are a chip; the Channel field holds one.
+  const channels = (params.get('channel') ?? '').split(',').filter(Boolean)
+  const channel = channels.length === 1 ? channels[0] : ''
+  const dateFrom = params.get('dateFrom') ?? ''
+  const dateTo = params.get('dateTo') ?? ''
+  const showDeleted = params.get('showDeleted') === 'true' || params.get('deleted') === 'true'
 
   const updateUrl = useCallback((patch: Record<string, string | undefined>) => {
-    const next = new URLSearchParams(searchParams.toString())
+    const next = new URLSearchParams(query)
     for (const [k, v] of Object.entries(patch)) {
       if (v == null || v === '') next.delete(k)
       else next.set(k, v)
     }
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false })
-  }, [searchParams, pathname, router])
+    const qs = next.toString()
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+  }, [query, pathname, router])
 
-  // Debounce search → URL
+  // The old list's first landing (OX.16): a bare address opens on Unshipped. Once per visit, so it never fights a click.
+  const landed = useRef(false)
   useEffect(() => {
-    const t = setTimeout(() => { if (searchInput !== search) updateUrl({ search: searchInput || undefined, page: undefined }) }, 250)
-    return () => clearTimeout(t)
-  }, [searchInput])
+    if (landed.current) return
+    landed.current = true
+    if (landsOnUnshipped(new URLSearchParams(query))) updateUrl({ status: 'PROCESSING,ON_HOLD', page: undefined })
+  }, [query, updateUrl])
 
-  const fetchOrders = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const qs = new URLSearchParams()
-      qs.set('page', String(page))
-      qs.set('pageSize', String(pageSize))
-      if (search) qs.set('search', search)
-      if (channelFilters.length) qs.set('channel', channelFilters.join(','))
-      if (marketplaceFilters.length) qs.set('marketplace', marketplaceFilters.join(','))
-      if (statusFilters.length) qs.set('status', statusFilters.join(','))
-      if (fulfillmentFilters.length) qs.set('fulfillment', fulfillmentFilters.join(','))
-      if (reviewStatusFilters.length) qs.set('reviewStatus', reviewStatusFilters.join(','))
-      if (hasReturn) qs.set('hasReturn', hasReturn)
-      if (hasRefund) qs.set('hasRefund', hasRefund)
-      if (reviewEligible) qs.set('reviewEligible', 'true')
-      if (customerEmail) qs.set('customerEmail', customerEmail)
-      if (noInvoice) qs.set('noInvoice', 'true')
-      if (orderTypeFilters.length) qs.set('orderType', orderTypeFilters.join(','))
-      if (dateRangePreset) qs.set('dateRange', dateRangePreset)
-      if (dateFrom) qs.set('dateFrom', dateFrom)
-      if (dateTo) qs.set('dateTo', dateTo)
-      qs.set('sortBy', sortBy)
-      qs.set('sortDir', sortDir)
-      if (showDeleted) qs.set('deleted', 'true')
-      const res = await fetch(`${getBackendUrl()}/api/orders?${qs.toString()}`, { cache: 'no-store' })
-      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
-      const data = await res.json()
-      setOrders(data.orders ?? [])
-      setTotal(data.total ?? 0)
-      setTotalPages(data.totalPages ?? 0)
-      setLastFetchedAt(Date.now())
-    } catch (e: any) {
-      setError(e?.message ?? 'Failed to load')
-      setOrders([])
-    } finally { setLoading(false) }
-  }, [page, pageSize, search, channelFilters.join(','), marketplaceFilters.join(','), statusFilters.join(','), fulfillmentFilters.join(','), reviewStatusFilters.join(','), hasReturn, hasRefund, reviewEligible, customerEmail, noInvoice, orderTypeFilters.join(','), dateRangePreset, dateFrom, dateTo, sortBy, sortDir, showDeleted])
-
-  const fetchStats = useCallback(async () => {
-    try {
-      // OX.16 — stats counts respect scope filters (date range,
-      // fulfillment, channel, marketplace). Status / noInvoice are
-      // intentionally excluded — those ARE the tabs the counts label.
-      const qs = new URLSearchParams()
-      if (channelFilters.length) qs.set('channel', channelFilters.join(','))
-      if (marketplaceFilters.length) qs.set('marketplace', marketplaceFilters.join(','))
-      if (fulfillmentFilters.length) qs.set('fulfillment', fulfillmentFilters.join(','))
-      if (dateRangePreset) qs.set('dateRange', dateRangePreset)
-      if (dateFrom) qs.set('dateFrom', dateFrom)
-      if (dateTo) qs.set('dateTo', dateTo)
-      const url = qs.toString()
-        ? `${getBackendUrl()}/api/orders/stats?${qs.toString()}`
-        : `${getBackendUrl()}/api/orders/stats`
-      const res = await fetch(url, { cache: 'no-store' })
-      if (res.ok) setStats(await res.json())
-    } catch {}
-  }, [channelFilters.join(','), marketplaceFilters.join(','), fulfillmentFilters.join(','), dateRangePreset, dateFrom, dateTo])
-  const fetchFacets = useCallback(async () => {
-    try {
-      // OX.16 follow-up — facets respect the same scope filters as
-      // stats (date range + cross-axis filter combos). Each facet
-      // axis is computed without its own dimension on the server so
-      // switching between FBM/FBA doesn't zero the other out.
-      const qs = new URLSearchParams()
-      if (channelFilters.length) qs.set('channel', channelFilters.join(','))
-      if (marketplaceFilters.length) qs.set('marketplace', marketplaceFilters.join(','))
-      if (fulfillmentFilters.length) qs.set('fulfillment', fulfillmentFilters.join(','))
-      if (dateRangePreset) qs.set('dateRange', dateRangePreset)
-      if (dateFrom) qs.set('dateFrom', dateFrom)
-      if (dateTo) qs.set('dateTo', dateTo)
-      const url = qs.toString()
-        ? `${getBackendUrl()}/api/orders/facets?${qs.toString()}`
-        : `${getBackendUrl()}/api/orders/facets`
-      const res = await fetch(url, { cache: 'no-store' })
-      if (res.ok) setFacets(await res.json())
-    } catch {}
-  }, [channelFilters.join(','), marketplaceFilters.join(','), fulfillmentFilters.join(','), dateRangePreset, dateFrom, dateTo])
-
-  useEffect(() => { if (lens === 'grid') fetchOrders() }, [lens, fetchOrders])
-  useEffect(() => { fetchStats(); fetchFacets() }, [fetchStats, fetchFacets])
-
-  // 30s poll on Grid (fallback when SSE drops or for stats/facets
-  // refresh that the SSE bus doesn't carry)
+  // ── Kept from the old list (Q6): density and auto-refresh, remembered on this browser as before ──
+  const [density, setDensity] = useState<ListDensity>('compact')
+  const [autoRefresh, setAutoRefresh] = useState<AutoRefreshMin>(0)
+  const [snapshot, setSnapshot] = useState(false)
   useEffect(() => {
-    if (lens !== 'grid') return
-    const onVis = () => { if (document.visibilityState === 'visible') fetchOrders() }
-    document.addEventListener('visibilitychange', onVis)
-    const id = setInterval(() => { if (document.visibilityState === 'visible') fetchOrders() }, 30000)
-    return () => { document.removeEventListener('visibilitychange', onVis); clearInterval(id) }
-  }, [lens, fetchOrders])
+    try {
+      setDensity(densityOf(window.localStorage.getItem('orders.density')))
+      setAutoRefresh(autoRefreshOf(window.localStorage.getItem('orders.autoRefreshMin')))
+      setSnapshot(window.localStorage.getItem('orders.snapshot') === 'true')
+    } catch { /* private mode: the defaults */ }
+  }, [])
+  const remember = (key: string, value: string) => { try { window.localStorage.setItem(key, value) } catch { /* not kept */ } }
+  const [columnsOpen, setColumnsOpen] = useState(false)
 
-  // AU.3 — Order SSE subscription. Backend bus shipped in O.6 but
-  // had no consumer until this commit. EventSource auto-reconnects
-  // on transient drops; on order.created / updated / cancelled /
-  // return.created we re-fetch the visible list + stats so the
-  // operator sees the change within ~200ms instead of waiting on
-  // the 30s poll. Stats/facets refresh too so the header counters
-  // stay accurate.
+  // ── Phone ──
+  const narrow = useNarrow()
+  const phone = useCardList()
+  const [phoneLimit, setPhoneLimit] = useState(PHONE_FIRST)
+  // A phone reads as many rows as it shows (in steps of the desktop page), from the first page.
+  const readSize = phone ? Math.min(500, Math.max(50, Math.ceil(phoneLimit / 50) * 50)) : pageSize
+  const readPage = phone ? 1 : page
+
+  // ── The reads: the list and the tab counts ──
+  const filterQuery = useMemo(() => {
+    const qs = pick(params, LIST_KEYS)
+    if (showDeleted) qs.set('deleted', 'true')
+    return qs.toString()
+  }, [params, showDeleted])
+  // The same list, any length: a phone growing its read keeps the cards it has meanwhile.
+  const baseQuery = `${filterQuery}&page=${readPage}`
+  const listQuery = `${baseQuery}&pageSize=${readSize}`
+  const statsQuery = useMemo(() => pick(params, SCOPE_KEYS).toString(), [params])
+
+  const [list, setList] = useState<{ key: string; base: string; answer: ListAnswer | null; error: string | null } | null>(null)
+  const [stats, setStats] = useState<OrderStats | null>(null)
+  const [lastReadAt, setLastReadAt] = useState<number | null>(null)
+  const [reading, setReading] = useState(false)
+  const abort = useRef<AbortController | null>(null)
+  const load = useCallback(async () => {
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    const key = listQuery
+    const base = baseQuery
+    setReading(true)
+    try {
+      const [res, st] = await Promise.all([
+        fetch(`${getBackendUrl()}/api/orders?${key}`, { cache: 'no-store', signal: controller.signal }),
+        fetch(`${getBackendUrl()}/api/orders/stats${statsQuery ? `?${statsQuery}` : ''}`, { cache: 'no-store', signal: controller.signal }),
+      ])
+      const body = await res.json().catch(() => null)
+      const counts = st.ok ? await st.json().catch(() => null) : null
+      // Checked after BOTH reads: a newer read that started meanwhile owns the page.
+      if (controller.signal.aborted) return
+      setStats(counts)
+      setReading(false)
+      if (res.ok && body) setLastReadAt(Date.now())
+      setList((prev) => (res.ok && body
+        ? { key, base, answer: { orders: body.orders ?? [], total: body.total ?? 0, totalPages: body.totalPages ?? 1 }, error: null }
+        : { key, base, answer: prev?.key === key ? prev.answer : null, error: body?.error ?? `Nexus answered ${res.status}.` }))
+    } catch (e) {
+      if (controller.signal.aborted) return
+      setReading(false)
+      const error = e instanceof Error ? e.message : 'The list did not answer.'
+      setList((prev) => ({ key, base, answer: prev?.key === key ? prev.answer : null, error }))
+    }
+  }, [listQuery, baseQuery, statsQuery])
+  useEffect(() => { void load() }, [load])
+  useEffect(() => () => abort.current?.abort(), [])
+  // Live: a new or changed order reads the list again (the order bus), and every 30 s while the page is in view.
   useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') void load() }
+    const timer = window.setInterval(again, POLL_MS)
+    document.addEventListener('visibilitychange', again)
     const es = new EventSource(`${getBackendUrl()}/api/orders/events`)
-    const onAny = () => {
-      if (document.visibilityState === 'visible') {
-        fetchOrders()
-        fetchStats()
-        fetchFacets()
-      }
-    }
     const types = ['order.created', 'order.updated', 'order.cancelled', 'return.created'] as const
-    for (const t of types) es.addEventListener(t, onAny as EventListener)
-    es.onerror = () => {
-      // EventSource reconnects natively on transient drops; we
-      // only log unexpected fatal closures.
-    }
+    for (const t of types) es.addEventListener(t, again)
     return () => {
-      for (const t of types) es.removeEventListener(t, onAny as EventListener)
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', again)
+      for (const t of types) es.removeEventListener(t, again)
       es.close()
     }
-  }, [fetchOrders, fetchStats, fetchFacets])
-
-  useEffect(() => { setSelected(new Set()) }, [page, search, channelFilters.join(','), marketplaceFilters.join(','), statusFilters.join(','), fulfillmentFilters.join(','), hasReturn, hasRefund, reviewEligible, noInvoice])
-
-  // O.14 — reset row focus on filter/search/page change so the cursor
-  // doesn't point at a row that just scrolled off the page.
+  }, [load])
+  // The old list's auto-refresh (5 or 15 min), on top of the live feed and the 30 s read.
   useEffect(() => {
-    setActiveRowIndex(-1)
-  }, [page, search, channelFilters.join(','), marketplaceFilters.join(','), statusFilters.join(','), fulfillmentFilters.join(','), reviewStatusFilters.join(','), hasReturn, hasRefund, reviewEligible, noInvoice, lens])
+    if (!autoRefresh) return
+    const timer = window.setInterval(() => void load(), autoRefresh * 60_000)
+    return () => window.clearInterval(timer)
+  }, [autoRefresh, load])
 
-  // O.14 — keyboard shortcuts on the Grid lens. Mirrors the canonical
-  // pattern from /listings, /products, /fulfillment/returns:
-  //   /              focus search input
-  //   j / ArrowDown  next row
-  //   k / ArrowUp    previous row
-  //   Enter          open the focused row's detail page
-  //   Space          toggle row selection
-  //   Escape         clear the search → row focus → selection chain
-  // Skipped while typing in any input/textarea/select/contentEditable
-  // so the search field's own keystrokes don't get intercepted. Cmd/
-  // Ctrl combos defer to the app-wide CommandPalette.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName
-      const inEditable =
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'SELECT' ||
-        (e.target as HTMLElement)?.isContentEditable
-      if (inEditable) return
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+  const current = list && (list.key === listQuery || (phone && list.base === baseQuery)) ? list : null
+  // Another tab, filter or search starts the phone list short again.
+  useEffect(() => { setPhoneLimit(PHONE_FIRST) }, [filterQuery])
+  const answer = current?.answer ?? null
+  const failed = !!current?.error && !answer
+  const rows = useMemo<OrderRowView[]>(() => (answer?.orders ?? []).map(orderRowView), [answer])
+  const total = answer?.total ?? 0
+  const pageCount = Math.max(1, answer?.totalPages ?? 1)
 
-      if (e.key === '/') {
-        e.preventDefault()
-        const input = document.getElementById('orders-search') as HTMLInputElement | null
-        input?.focus()
-        input?.select()
-        return
-      }
-
-      if (e.key === 'Escape') {
-        if (searchInput) setSearchInput('')
-        else if (activeRowIndex >= 0) setActiveRowIndex(-1)
-        else if (selected.size > 0) setSelected(new Set())
-        return
-      }
-
-      if (lens !== 'grid') return
-      const rows = orders.length
-      if (e.key === 'j' || e.key === 'ArrowDown') {
-        e.preventDefault()
-        setActiveRowIndex((i) => Math.min(i + 1, rows - 1))
-      } else if (e.key === 'k' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        setActiveRowIndex((i) => Math.max(i - 1, 0))
-      } else if (e.key === 'Enter') {
-        if (activeRowIndex >= 0 && activeRowIndex < rows) {
-          e.preventDefault()
-          router.push(`/orders/${orders[activeRowIndex].id}`)
-        }
-      } else if (e.key === ' ') {
-        if (activeRowIndex >= 0 && activeRowIndex < rows) {
-          e.preventDefault()
-          const id = orders[activeRowIndex].id
-          setSelected((prev) => {
-            const next = new Set(prev)
-            if (next.has(id)) next.delete(id)
-            else next.add(id)
-            return next
-          })
-        }
-      }
+  // ── Saved views (the DS Views menu; the view on screen is `?view=<id>`) ──
+  const paramsRef = useRef(params)
+  paramsRef.current = params
+  const showDeletedRef = useRef(showDeleted)
+  showDeletedRef.current = showDeleted
+  const viewIdRef = useRef<string | null>(null)
+  // True only while the grid hands itself over: the remembered layout comes back, the address keeps its filters.
+  const restoringRef = useRef(false)
+  const applyPage = useCallback((page: Record<string, unknown> | null | undefined, id: string | null) => {
+    const next = new URLSearchParams()
+    if (showDeletedRef.current) next.set('showDeleted', 'true')
+    for (const k of VIEW_KEYS) {
+      const v = page?.[k]
+      if (v == null || v === '') continue
+      next.set(k, Array.isArray(v) ? v.join(',') : String(v))
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [lens, orders, activeRowIndex, searchInput, selected.size, router])
-
-  // OX.16 — the standalone filterCount badge moved out with the
-  // accordion-Filter button removal; only the toolbar FilterPopover
-  // shows a count (via secondaryFilterCount). If a future surface
-  // needs the cross-dimension count again, derive it from
-  // secondaryFilterCount + channelFilters + marketplaceFilters.
-  // Secondary filter count — the dimensions hosted in the popover.
-  // Channel + marketplace stay inline as preset chips for hot paths.
-  // Date range lives in its own toolbar dropdown, not counted here.
-  const secondaryFilterCount =
-    statusFilters.length + fulfillmentFilters.length + reviewStatusFilters.length + orderTypeFilters.length +
-    (hasReturn ? 1 : 0) + (hasRefund ? 1 : 0) + (reviewEligible ? 1 : 0) + (customerEmail ? 1 : 0)
-
-  const orderFilterDimensions: FilterDimension[] = [
-    {
-      key: 'status',
-      label: 'Order status',
-      type: 'multi-select',
-      options: ['PENDING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((v) => ({ value: v, label: v })),
-      values: statusFilters,
-      onChange: (next) => updateUrl({ status: next.length > 0 ? next.join(',') : undefined, page: undefined }),
+    if (id) next.set('view', id)
+    const qs = next.toString()
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+  }, [pathname, router])
+  const gridState = useGridState<ViewPage>({
+    surface: 'orders',
+    baseUrl: getBackendUrl(),
+    getPageState: () => {
+      const page: ViewPage = {}
+      for (const k of VIEW_KEYS) { const v = paramsRef.current.get(k); if (v) page[k] = v }
+      return page
     },
-    // OX.1: Fulfillment moved out of the secondary filter popover into
-    // the prominent FulfilmentSegmentedControl above the lens tabs.
-    {
-      key: 'orderType',
-      label: 'Order type',
-      type: 'multi-select',
-      options: [
-        { value: 'STANDARD', label: 'Standard' },
-        { value: 'PRIME', label: 'Prime' },
-        { value: 'BUSINESS', label: 'Business' },
-      ],
-      values: orderTypeFilters,
-      onChange: (next) => updateUrl({ orderType: next.length > 0 ? next.join(',') : undefined, page: undefined }),
-    },
-    {
-      key: 'reviewStatus',
-      label: 'Review status',
-      type: 'multi-select',
-      options: ['ELIGIBLE', 'SCHEDULED', 'SENT', 'SUPPRESSED', 'FAILED', 'SKIPPED'].map((v) => ({ value: v, label: v })),
-      values: reviewStatusFilters,
-      onChange: (next) => updateUrl({ reviewStatus: next.length > 0 ? next.join(',') : undefined, page: undefined }),
-    },
-    {
-      key: 'hasReturn',
-      label: 'Has return',
-      type: 'toggle',
-      value: hasReturn === 'true',
-      onChange: (next) => updateUrl({ hasReturn: next ? 'true' : undefined, page: undefined }),
-    },
-    {
-      key: 'hasRefund',
-      label: 'Has refund',
-      type: 'toggle',
-      value: hasRefund === 'true',
-      onChange: (next) => updateUrl({ hasRefund: next ? 'true' : undefined, page: undefined }),
-    },
-    {
-      key: 'reviewEligible',
-      label: 'Review-eligible only',
-      type: 'toggle',
-      value: reviewEligible,
-      onChange: (next) => updateUrl({ reviewEligible: next ? 'true' : undefined, page: undefined }),
-    },
-  ]
-
-  const clearSecondaryFilters = () => updateUrl({
-    status: undefined,
-    fulfillment: undefined,
-    reviewStatus: undefined,
-    orderType: undefined,
-    hasReturn: undefined,
-    hasRefund: undefined,
-    reviewEligible: undefined,
-    customerEmail: undefined,
-    page: undefined,
+    applyPageState: (page) => { if (!restoringRef.current) applyPage(page, viewIdRef.current) },
+    persistKeys: PERSIST_KEYS,
   })
-
-  const ORDERS_SHORTCUTS: ShortcutGroup[] = [
-    {
-      title: 'Navigation',
-      rows: [
-        { keys: ['/'], label: 'Focus search' },
-        { keys: ['j', '↓'], label: 'Move to next row' },
-        { keys: ['k', '↑'], label: 'Move to previous row' },
-        { keys: ['Enter'], label: 'Open order detail' },
-        { keys: ['Esc'], label: 'Clear selection · drop focused row' },
-      ],
-    },
-    {
-      title: 'Help',
-      rows: [{ keys: ['?'], label: 'Toggle this overlay' }],
-    },
-  ]
-
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        title={t('orders.title')}
-        description={
-          stats
-            ? `${stats.total.toLocaleString()} total · ${stats.pending} pending · ${stats.shipped} shipped · ${stats.delivered} delivered`
-            : t('orders.subtitle')
-        }
-        actions={
-          <div className="flex items-center gap-2">
-            <SavedViewsButton
-              open={savedViewMenuOpen}
-              setOpen={setSavedViewMenuOpen}
-              views={savedViews}
-              onApply={(view) => {
-                const f = (view.filters ?? {}) as Record<string, any>
-                const next = new URLSearchParams()
-                for (const [k, v] of Object.entries(f)) {
-                  if (v == null || v === '') continue
-                  next.set(k, Array.isArray(v) ? v.join(',') : String(v))
-                }
-                router.replace(`${pathname}?${next.toString()}`, { scroll: false })
-                setSavedViewMenuOpen(false)
-              }}
-              onSaveCurrent={async (name, isDefault) => {
-                const filters: Record<string, any> = {}
-                if (search) filters.search = search
-                if (lens !== 'grid') filters.lens = lens
-                if (channelFilters.length) filters.channel = channelFilters
-                if (marketplaceFilters.length) filters.marketplace = marketplaceFilters
-                if (statusFilters.length) filters.status = statusFilters
-                if (fulfillmentFilters.length) filters.fulfillment = fulfillmentFilters
-                if (reviewStatusFilters.length) filters.reviewStatus = reviewStatusFilters
-                if (hasReturn) filters.hasReturn = hasReturn
-                if (hasRefund) filters.hasRefund = hasRefund
-                if (reviewEligible) filters.reviewEligible = 'true'
-                if (customerEmail) filters.customerEmail = customerEmail
-                if (noInvoice) filters.noInvoice = 'true'
-                if (orderTypeFilters.length) filters.orderType = orderTypeFilters
-                if (dateRangePreset) filters.dateRange = dateRangePreset
-                if (dateFrom) filters.dateFrom = dateFrom
-                if (dateTo) filters.dateTo = dateTo
-                if (sortBy !== 'purchaseDate') filters.sortBy = sortBy
-                if (sortDir !== 'desc') filters.sortDir = sortDir
-                if (pageSize !== 50) filters.pageSize = String(pageSize)
-                const res = await fetch(`${getBackendUrl()}/api/saved-views`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ name, surface: 'orders', filters, isDefault }),
-                })
-                if (res.ok) {
-                  fetchSavedViews()
-                  return true
-                }
-                const err = await res.json().catch(() => ({}))
-                toast.error(err.error ?? 'Save failed')
-                return false
-              }}
-              onDelete={async (id) => {
-                await fetch(`${getBackendUrl()}/api/saved-views/${id}`, { method: 'DELETE' })
-                fetchSavedViews()
-              }}
-              onSetDefault={async (id) => {
-                await fetch(`${getBackendUrl()}/api/saved-views/${id}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ isDefault: true }),
-                })
-                fetchSavedViews()
-              }}
-            />
-            <Link href="/marketing/reviews/requests/rules" className="h-8 px-3 text-base bg-emerald-50 text-emerald-700 border border-emerald-200 rounded hover:bg-emerald-100 inline-flex items-center gap-1.5">
-              <Star size={12} /> {t('orders.action.reviewRules')}
-            </Link>
-            <a
-              href={`${getBackendUrl()}/api/orders/export.csv?${searchParams.toString()}`}
-              className="h-8 px-3 text-base border border-default rounded hover:bg-slate-50 inline-flex items-center gap-1.5"
-              download
-            >
-              <Download size={12} /> {t('orders.action.exportCsv')}
-            </a>
-            <button
-              type="button"
-              onClick={() => updateUrl({ deleted: showDeleted ? undefined : 'true', page: undefined })}
-              title={showDeleted ? t('orders.recycleBin.exit') : t('orders.recycleBin.enter')}
-              aria-pressed={showDeleted}
-              aria-label={showDeleted ? t('orders.recycleBin.exit') : t('orders.recycleBin.label')}
-              className={`h-8 px-3 text-base border rounded inline-flex items-center gap-1.5 transition-colors ${
-                showDeleted
-                  ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800 dark:hover:bg-rose-900/40'
-                  : 'border-default hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800'
-              }`}
-            >
-              {showDeleted ? <ArrowLeft size={12} /> : <Trash2 size={12} />}
-              {showDeleted ? t('orders.recycleBin.exit') : t('orders.recycleBin.label')}
-            </button>
-            <button onClick={() => fetchOrders()} className="h-8 px-3 text-base border border-default rounded hover:bg-slate-50 inline-flex items-center gap-1.5">
-              <RefreshCw size={12} /> {t('orders.action.refresh')}
-            </button>
-          </div>
-        }
-      />
-
-      {/* GS.2 — Global Snapshot strip. Same component is mounted on
-          /dashboard in GS.6 — single source of truth. */}
-      {lens === 'grid' && <GlobalSnapshot />}
-
-      {/* OX.1 — primary fulfilment scope (Amazon-style two-page model).
-          Sits above the lens tabs because it's a higher-level scope than
-          lens choice. Maps directly to the existing `fulfillment` URL
-          param so list/stats/facets all update via the same path. */}
-      {lens === 'grid' && (
-        <FulfilmentSegmentedControl
-          current={
-            fulfillmentFilters.length === 1 && (fulfillmentFilters[0] === 'FBM' || fulfillmentFilters[0] === 'FBA')
-              ? (fulfillmentFilters[0] as 'FBM' | 'FBA')
-              : 'ALL'
-          }
-          onChange={(next) =>
-            updateUrl({
-              fulfillment: next === 'ALL' ? undefined : next,
-              page: undefined,
-            })
-          }
-          facets={facets?.fulfillment}
-          totalCount={stats?.total ?? null}
-        />
-      )}
-
-      <div className="flex items-center gap-2 flex-wrap">
-        <LensTabs current={lens} onChange={(next) => updateUrl({ lens: next === 'grid' ? undefined : next, page: undefined })} />
-      </div>
-
-      {/* OX.2 — Amazon-style status tabs. Replaces the previous KPI
-          tile strip; same data, denser tab metaphor matching Seller
-          Central. The "No Invoice" tab appears only on Italian
-          marketplace orders (compliance gap surface). */}
-      {lens === 'grid' && stats && (
-        <StatusTabs
-          stats={stats}
-          currentStatusFilters={statusFilters}
-          currentNoInvoice={noInvoice}
-          onSelect={(spec) => updateUrl({ status: spec.status, noInvoice: spec.noInvoice, page: undefined })}
-        />
-      )}
-
-      {/* R.1 — Grid toolbar: density, auto-refresh, filter popover,
-          freshness, shortcuts. Sits just above the inline filter bar. */}
-      {lens === 'grid' && (
-        <div className="flex items-center gap-2 flex-wrap justify-end">
-          <DateRangePicker
-            preset={dateRangePreset}
-            dateFrom={dateFrom}
-            dateTo={dateTo}
-            onChange={(next) => updateUrl({ ...next, page: undefined })}
-          />
-          <FilterPopover
-            dimensions={orderFilterDimensions}
-            onClearAll={clearSecondaryFilters}
-            activeCount={secondaryFilterCount}
-            order={filterOrder}
-            onOrderChange={setFilterOrder}
-            onResetOrder={filterOrder.length > 0 ? () => setFilterOrder([]) : undefined}
-            onSaveView={() => setSavedViewMenuOpen(true)}
-          />
-          <SharedDensityToggle density={density} onChange={setDensity} />
-          <AutoRefreshSelect
-            value={autoRefreshMin}
-            onChange={setAutoRefreshMin}
-            onTick={() => { fetchOrders(); fetchStats(); fetchFacets() }}
-          />
-          {/* RT.18 — heartbeat dot. Sits flush left of the push-
-              health chip so the operator sees activity at a glance
-              even before reading the chip text. */}
-          <LivePulse />
-          {/* RT.1 — unified push-health chip replaces the Amazon-only
-              LiveSyncBadge. We keep LiveSyncBadge mounted alongside
-              during the rollout window so an operator can spot any
-              disagreement; remove after one stable day. */}
-          <PushHealthChip />
-          <LiveSyncBadge />
-          <FreshnessIndicator
-            lastFetchedAt={lastFetchedAt}
-            onRefresh={() => fetchOrders()}
-            loading={loading}
-            error={!!error}
-          />
-          <button
-            type="button"
-            onClick={() => setShortcutsOpen(true)}
-            className="h-7 w-7 inline-flex items-center justify-center border border-default dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
-            title="Keyboard shortcuts (?)"
-            aria-label="Keyboard shortcuts"
-          >
-            <Keyboard size={12} />
-          </button>
-        </div>
-      )}
-
-      {/* Filter bar — search input + inline channel/market chips only.
-          Every other dimension (status, fulfillment, review, has-return,
-          has-refund, review-eligible, order-type, date-range) lives in
-          the toolbar above so there's one canonical place per dimension. */}
-      {lens === 'grid' && (
-        <FilterBar
-          searchInput={searchInput}
-          setSearchInput={setSearchInput}
-          channelFilters={channelFilters}
-          marketplaceFilters={marketplaceFilters}
-          updateUrl={updateUrl}
-        />
-      )}
-
-      {/* Bulk action bar */}
-      {lens === 'grid' && selected.size > 0 && (
-        <BulkActionBar
-          selectedIds={Array.from(selected)}
-          showDeleted={showDeleted}
-          orders={orders}
-          onClear={() => setSelected(new Set())}
-          onComplete={() => { setSelected(new Set()); fetchOrders() }}
-        />
-      )}
-
-      {lens === 'grid' && (
-        <GridLens
-          orders={orders}
-          loading={loading}
-          error={error}
-          page={page}
-          pageSize={pageSize}
-          totalPages={totalPages}
-          total={total}
-          visibleColumns={visibleColumns}
-          setVisibleColumns={setVisibleColumns}
-          columnPickerOpen={columnPickerOpen}
-          setColumnPickerOpen={setColumnPickerOpen}
-          sortBy={sortBy}
-          sortDir={sortDir}
-          onSort={(key: string) => updateUrl({
-            sortBy: key,
-            sortDir: sortBy === key && sortDir === 'desc' ? 'asc' : 'desc',
-            page: undefined,
-          })}
-          selected={selected}
-          setSelected={setSelected}
-          activeRowIndex={activeRowIndex}
-          onPage={(p: number) => updateUrl({ page: p === 1 ? undefined : String(p) })}
-          onPageSize={(s: number) => updateUrl({ pageSize: s === 50 ? undefined : String(s), page: undefined })}
-        />
-      )}
-
-      {lens === 'customer' && <CustomerLens />}
-      {lens === 'financials' && <FinancialsLens orders={orders} />}
-      {lens === 'returns' && <ReturnsLens />}
-
-      {shortcutsOpen && (
-        <KeyboardShortcutsModal
-          groups={ORDERS_SHORTCUTS}
-          onClose={() => setShortcutsOpen(false)}
-        />
-      )}
-    </div>
-  )
-}
-
-/**
- * OX.3 — date-range quick-pick. Amazon Seller Central shows a similar
- * "Date Range: Last 30 days ▾" dropdown above the order list; this is
- * our parity. Defaults to "All time" so historical data stays visible
- * unless the operator narrows it.
- */
-function DateRangePicker({
-  preset,
-  dateFrom,
-  dateTo,
-  onChange,
-}: {
-  preset: string
-  dateFrom: string
-  dateTo: string
-  onChange: (next: { dateRange?: string; dateFrom?: string; dateTo?: string }) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
+  // The views the old page saved hold the address's keys, not the DS payload: read them too, so they still apply.
+  const [legacy, setLegacy] = useState<ReadonlyMap<string, LegacyView['filters']>>(new Map())
   useEffect(() => {
-    if (!open) return
-    const onDocClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDocClick)
-    return () => document.removeEventListener('mousedown', onDocClick)
-  }, [open])
+    let live = true
+    fetch(`${getBackendUrl()}/api/saved-views?surface=orders`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (live && d && Array.isArray(d.items)) setLegacy(new Map((d.items as LegacyView[]).map((v) => [v.id, v.filters ?? null]))) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [])
+  const views = useMemo(() => ({
+    ...gridState,
+    apply: (view: Parameters<typeof gridState.apply>[0]) => {
+      viewIdRef.current = view.id
+      if (view.payload) gridState.apply(view)
+      else applyPage(legacy.get(view.id), view.id)
+      gridState.markActive(view.id)
+    },
+  }), [gridState, legacy, applyPage])
+  const viewParam = params.get('view') ?? ''
+  const { loaded: viewsLoaded, activeId, markActive } = gridState
+  useEffect(() => {
+    if (!viewsLoaded) return
+    viewIdRef.current = viewParam || null
+    if ((activeId ?? '') !== viewParam) markActive(viewParam || null)
+  }, [viewsLoaded, viewParam, activeId, markActive])
 
-  const presets: Array<{ key: '' | '24h' | '7d' | '30d' | '90d'; label: string }> = [
-    { key: '', label: 'All time' },
-    { key: '24h', label: 'Last 24 hours' },
-    { key: '7d', label: 'Last 7 days' },
-    { key: '30d', label: 'Last 30 days' },
-    { key: '90d', label: 'Last 90 days' },
-  ]
-  const currentLabel =
-    dateFrom || dateTo
-      ? `Custom${dateFrom ? ` from ${dateFrom}` : ''}${dateTo ? ` to ${dateTo}` : ''}`
-      : presets.find((p) => p.key === preset)?.label ?? 'All time'
+  // ── Search (debounced into the address) ──
+  const [searchDraft, setSearchDraft] = useState(search)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { setSearchDraft(search) }, [search])
+  useEffect(() => {
+    if (searchDraft.trim() === search) return
+    const t = window.setTimeout(() => updateUrl({ search: searchDraft.trim() || undefined, page: undefined }), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(t)
+  }, [searchDraft, search, updateUrl])
 
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="h-8 px-3 text-base border border-default dark:border-slate-700 rounded inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
-      >
-        <span className="text-slate-500 dark:text-slate-400">Date Range:</span>
-        <span className="font-medium text-slate-900 dark:text-slate-100">{currentLabel}</span>
-        <ChevronDown size={12} className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />
-      </button>
-      {open && (
-        <div className="absolute right-0 top-full mt-1 z-30 w-72 bg-white dark:bg-slate-900 border border-default dark:border-slate-700 rounded-md shadow-lg p-2 space-y-1">
-          {presets.map((p) => {
-            const active = !dateFrom && !dateTo && preset === p.key
-            return (
-              <button
-                key={p.key || 'all'}
-                type="button"
-                onClick={() => {
-                  onChange({ dateRange: p.key || undefined, dateFrom: undefined, dateTo: undefined })
-                  setOpen(false)
-                }}
-                className={`w-full text-left px-2 py-1.5 rounded text-base ${
-                  active ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
-                }`}
-              >
-                {p.label}
-              </button>
-            )
-          })}
-          <div className="pt-2 border-t border-default dark:border-slate-700 space-y-1.5">
-            <div className="text-xs uppercase tracking-wider text-slate-500 font-semibold px-1">Custom</div>
-            <div className="flex items-center gap-1">
-              <DateField
-                value={dateFrom}
-                onChange={(v) => onChange({ dateFrom: v || undefined, dateRange: undefined })}
-                className="flex-1"
-                ariaLabel="Start date"
-              />
-              <span className="text-tertiary">→</span>
-              <DateField
-                value={dateTo}
-                onChange={(v) => onChange({ dateTo: v || undefined, dateRange: undefined })}
-                className="flex-1"
-                ariaLabel="End date"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+  // ── Grid and ticks ──
+  const apiRef = useRef<GridApi<OrderRowView> | null>(null)
+  const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
+  const bindState = useRef(gridState.bind)
+  bindState.current = gridState.bind
+  const onGridReady = useCallback((e: GridReadyEvent<OrderRowView>) => {
+    apiRef.current = e.api
+    restoringRef.current = true
+    try { bindState.current(e.api) } finally { restoringRef.current = false }
+  }, [])
+  // The server sorts (sortBy / sortDir; newest first when the address names none); the grid draws the arrow.
+  const sortBy = params.get('sortBy') || 'purchaseDate'
+  const sortDir: GridSort['dir'] = params.get('sortDir') === 'asc' ? 'asc' : 'desc'
+  const sortCol = columnOfSort(sortBy)
+  const sort = useMemo<GridSort | null>(() => (sortCol ? { col: sortCol, dir: sortDir } : null), [sortCol, sortDir])
+  const onSort = useCallback((next: GridSort) => {
+    const by = SORT_BY_COLUMN[next.col]
+    if (!by) return
+    updateUrl({ sortBy: by === 'purchaseDate' ? undefined : by, sortDir: next.dir === 'desc' ? undefined : next.dir, page: undefined })
+  }, [updateUrl])
+  const [ticked, setTicked] = useState<string[]>([])
+  const onSelectionChanged = useCallback<NonNullable<NexusGridProps<OrderRowView>['onSelectionChanged']>>((e) => {
+    setTicked(e.api.getSelectedRows().map((r) => r.id))
+  }, [])
+  const clearTicks = useCallback(() => { liveApi()?.deselectAll(); setTicked([]) }, [liveApi])
+  // Another tab, filter, lens or page is another list: nothing stays ticked from the old one.
+  useEffect(() => { clearTicks() }, [listQuery, lens, clearTicks])
+
+  // ── Banner ──
+  const [notice, setNotice] = useState<Notice | null>(SHIPPING_MOVED)
+  const onBulkDone = useCallback((n: Notice) => { setNotice(n); clearTicks(); void load() }, [clearTicks, load])
+  const canEdit = authStatus !== 'authed' || has('orders.edit')
+  const canReview = canEdit || has('reviews.manage')
+  const held: BulkHeld = {
+    edit: canEdit ? null : needsPermission('Edit orders', 'change orders'),
+    reviews: canReview ? null : REVIEWS_HELD,
+  }
+
+  // ── Tabs, fulfilment, filters ──
+  const setTab = useCallback((id: string) => {
+    const def = ORDER_TABS.find((t) => t.id === id)
+    if (!def) return
+    updateUrl({ status: def.status, noInvoice: def.noInvoice ? 'true' : undefined, page: undefined })
+  }, [updateUrl])
+  // The counts are of the live orders: in Trash they would be wrong, so no count is shown there.
+  const tabs = useMemo(
+    () => ORDER_TABS.map((t) => ({ id: t.id, label: t.label, count: tabCount(showDeleted ? null : stats, t.id) ?? null })),
+    [stats, showDeleted],
   )
-}
+  const fulfilmentOptions = useMemo(
+    () => FULFILMENT_OPTIONS.map((o) => ({ value: o.value, label: phone ? o.short : o.label })),
+    [phone],
+  )
+  const dimensions = useMemo<FilterDimension[]>(() => [
+    {
+      key: 'channel', label: 'Channel', kind: 'select', options: [...CHANNEL_OPTIONS], value: channel, placeholder: 'Every channel',
+      onChange: (next) => updateUrl({ channel: next || undefined, page: undefined }),
+    },
+    { key: 'from', label: 'Ordered from', kind: 'date', value: dateFrom, max: dateTo || undefined, onChange: (next) => updateUrl({ dateFrom: next || undefined, dateRange: undefined, page: undefined }) },
+    { key: 'to', label: 'to', kind: 'date', value: dateTo, min: dateFrom || undefined, onChange: (next) => updateUrl({ dateTo: next || undefined, dateRange: undefined, page: undefined }) },
+  ], [channel, dateFrom, dateTo, updateUrl])
+  const chips = useMemo(() => addressFilters(params), [params])
+  const filtersOn = filtersOnCount(params)
+  const clearFilters = useCallback(() => {
+    setSearchDraft('')
+    const qs = clearedQuery(params)
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+  }, [params, pathname, router])
+  const chipRow = chips.length > 0 ? (
+    <>
+      {chips.map((c) => (
+        <FilterChip
+          key={c.key}
+          pressed
+          aria-label={`Remove the filter ${c.label}`}
+          badge={<X size={12} aria-hidden />}
+          onClick={() => updateUrl({ [c.key]: undefined, page: undefined })}
+        >
+          {c.label}
+        </FilterChip>
+      ))}
+    </>
+  ) : undefined
 
-/**
- * OX.2 — Amazon-style status tab strip. Replaces the previous KPI tile
- * filter. Each tab corresponds to a status-cluster (Pending grabs both
- * PENDING + AWAITING_PAYMENT, etc.) so the user sees Amazon's mental
- * model rather than our richer internal enum.
- *
- * The "No Invoice" tab is Italian-fiscal-only — it scopes to
- * marketplace=IT + paid + no FiscalInvoice. Hidden when the count is
- * zero so non-IT-heavy sellers don't see noise.
- */
-type StatusTabSpec = { status: string | undefined; noInvoice: string | undefined }
+  // ── Keys (the ONE info icon by the pager lists them) ──
+  const hostRef = useRef<HTMLDivElement>(null)
+  const focusedRow = useCallback((): OrderRowView | null => {
+    const api = liveApi()
+    const cell = api?.getFocusedCell()
+    return cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data ?? null : null
+  }, [liveApi])
+  const moveFocus = useCallback((by: number) => {
+    const api = liveApi()
+    if (!api) return
+    const count = api.getDisplayedRowCount()
+    if (count === 0) return
+    const cell = api.getFocusedCell()
+    const index = Math.max(0, Math.min(count - 1, cell ? cell.rowIndex + by : 0))
+    api.ensureIndexVisible(index)
+    api.setFocusedCell(index, cell?.column ?? 'order')
+  }, [liveApi])
+  const shortcuts: GridShortcut[] = [
+    { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
+    { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
+    { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
+    {
+      key: 'x', label: 'Tick the row',
+      run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; if (node?.selectable) node.setSelected(!node.isSelected()) },
+    },
+    { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r) router.push(`/orders/${r.id}`) } },
+    { key: 'o', label: 'Open in Outbound', run: () => { const r = focusedRow(); if (r?.outboundHref) router.push(r.outboundHref) } },
+    ...ORDER_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
+    { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
+  ]
+  useGridShortcuts(hostRef, shortcuts, { enabled: !phone })
 
-const STATUS_TAB_DEFS: Array<{
-  key: string
-  label: string
-  count: (s: Stats) => number
-  spec: StatusTabSpec
-  match: (statusFilters: string[], noInvoice: boolean) => boolean
-}> = [
-  {
-    key: 'all',
-    label: 'All',
-    count: (s) => s.total,
-    // OX.16 — "ALL" sentinel so clicking the All tab doesn't trigger
-    // the first-mount redirect-to-Unshipped (which fires when the
-    // status param is absent). API treats 'ALL' as "no status filter".
-    spec: { status: 'ALL', noInvoice: undefined },
-    match: (sf, ni) =>
-      (sf.length === 1 && sf[0] === 'ALL') || (sf.length === 0 && !ni),
-  },
-  {
-    key: 'pending',
-    label: 'Pending',
-    count: (s) => s.pending,
-    spec: { status: 'PENDING,AWAITING_PAYMENT', noInvoice: undefined },
-    match: (sf) => sf.join(',') === 'PENDING,AWAITING_PAYMENT' || (sf.length === 1 && sf[0] === 'PENDING'),
-  },
-  {
-    key: 'unshipped',
-    label: 'Unshipped',
-    count: (s) => s.unshipped,
-    spec: { status: 'PROCESSING,ON_HOLD', noInvoice: undefined },
-    match: (sf) => sf.join(',') === 'PROCESSING,ON_HOLD' || (sf.length === 1 && sf[0] === 'PROCESSING'),
-  },
-  {
-    key: 'shipped',
-    label: 'Shipped',
-    count: (s) => s.shipped,
-    spec: { status: 'SHIPPED,PARTIALLY_SHIPPED,DELIVERED', noInvoice: undefined },
-    match: (sf) =>
-      sf.join(',') === 'SHIPPED,PARTIALLY_SHIPPED,DELIVERED' || (sf.length === 1 && sf[0] === 'SHIPPED'),
-  },
-  {
-    key: 'cancelled',
-    label: 'Cancelled',
-    count: (s) => s.cancelled,
-    spec: { status: 'CANCELLED,REFUNDED,RETURNED', noInvoice: undefined },
-    match: (sf) =>
-      sf.join(',') === 'CANCELLED,REFUNDED,RETURNED' || (sf.length === 1 && sf[0] === 'CANCELLED'),
-  },
-  {
-    key: 'noInvoice',
-    label: 'No Invoice Uploaded',
-    count: (s) => s.noInvoice,
-    spec: { status: undefined, noInvoice: 'true' },
-    match: (_sf, ni) => ni,
-  },
-]
+  // ── The frame ──
+  const root = useRef<HTMLDivElement>(null)
+  const chrome = useAreaChrome(root)
+  const navigate = useAreaNavigate()
+  const trashHref = '/orders?showDeleted=true'
+  // The menu's native links keep the business prefix (copied or opened in a new tab).
+  const workspaceId = workspaceFromPath(address)
+  const groups = [{
+    id: 'orders', label: 'Orders', items: [
+      { id: 'all', label: 'All orders', href: workspaceHref(workspaceId, '/orders'), active: !showDeleted, icon: <ShoppingCart size={16} aria-hidden /> },
+      { id: 'trash', label: 'Trash', href: workspaceHref(workspaceId, trashHref), active: showDeleted, icon: <Trash2 size={16} aria-hidden /> },
+    ],
+  }]
+  const crumb = showDeleted ? 'Trash' : 'All orders'
+  // The old list's live chips (push health, Amazon sync, last read), before the header buttons.
+  const live = (
+    <span className={s.live}>
+      <LivePulse />
+      <PushHealthChip />
+      <LiveSyncBadge />
+      <FreshnessIndicator lastFetchedAt={lastReadAt} onRefresh={() => void load()} loading={reading} error={failed} />
+    </span>
+  )
+  const actions = phone ? undefined : showDeleted ? (
+    <>
+      {live}
+      <Button size="sm" asChild><Link href="/orders"><ArrowLeft size={13} aria-hidden /> Back to orders</Link></Button>
+    </>
+  ) : (
+    <>
+      {live}
+      <Button size="sm" asChild><Link href="/fulfillment/outbound"><ListTodo size={13} aria-hidden /> Ship queue in Outbound</Link></Button>
+      <Button size="sm" asChild><Link href={trashHref} title="Opens the orders in Trash"><Trash2 size={13} aria-hidden /> Trash</Link></Button>
+    </>
+  )
+  const subheader = (
+    <WorkspaceSubheader
+      chrome={chrome}
+      navigationLabel="Orders navigation"
+      title="Orders"
+      subtitle="All channels"
+      groups={groups}
+      onNavigate={navigate}
+      header={(
+        <PageHeader
+          eyebrow={<Breadcrumbs items={[{ label: 'Orders', href: '/orders' }, { label: crumb, href: showDeleted ? trashHref : '/orders', current: true }]} LinkComponent={Link} />}
+          title="Orders"
+          subtitle={phone ? 'Every order, every channel' : 'Every order from Amazon, eBay, Shopify and Etsy'}
+          actions={actions}
+        />
+      )}
+    />
+  )
 
-function StatusTabs({
-  stats,
-  currentStatusFilters,
-  currentNoInvoice,
-  onSelect,
-}: {
-  stats: Stats
-  currentStatusFilters: string[]
-  currentNoInvoice: boolean
-  onSelect: (spec: StatusTabSpec) => void
-}) {
+  // ── The card ──
+  const words = phone ? SEARCH_WORDS.phone : SEARCH_WORDS.desk
+  const searchBox = (
+    <Input
+      ref={searchRef}
+      size="sm"
+      type="search"
+      aria-label={words.label}
+      placeholder={words.placeholder}
+      leadingIcon={<Search size={13} aria-hidden />}
+      value={searchDraft}
+      onChange={(e) => setSearchDraft(e.target.value)}
+    />
+  )
+  const filterBar = <FilterBar layout="inline" dimensions={dimensions} presets={chipRow} onClear={clearFilters} activeCount={filtersOn} />
+  const lensControl = (
+    <SegmentedControl
+      ariaLabel="Columns"
+      size="sm"
+      options={LENSES.map((l) => ({ value: l.value, label: l.label }))}
+      value={lens}
+      onChange={(v) => updateUrl({ lens: v === 'grid' ? undefined : v })}
+    />
+  )
+  // The server's own CSV of this list (every page, the same filters and sort): GET /api/orders/export.csv.
+  const exportHref = `${getBackendUrl()}/api/orders/export.csv${filterQuery ? `?${filterQuery}` : ''}`
+  const exportButton = answer && total > 0 ? (
+    <Button size="sm" asChild><a href={exportHref} download><Download size={13} aria-hidden /> Export CSV</a></Button>
+  ) : (
+    <Button size="sm" heldReason={answer ? 'No orders to export' : 'Reading the orders…'}><Download size={13} aria-hidden /> Export CSV</Button>
+  )
+  // The old list's own Customers, Financials and Returns lists, next to the board's column sets.
+  const listItems: MenuItemDef[] = [
+    { id: 'grid', label: 'Orders grid', checked: !oldList, onSelect: () => updateUrl({ list: undefined }) },
+    ...OLD_LISTS.map((l) => ({ id: l.value, label: l.label, checked: oldList === l.value, onSelect: () => updateUrl({ list: l.value, page: undefined }) })),
+  ]
+  const listsMenu = (
+    <Menu
+      label={<>{oldList ? OLD_LISTS.find((l) => l.value === oldList)?.label : 'Lists'} <ChevronDown size={13} aria-hidden /></>}
+      items={listItems}
+      align="right"
+      triggerProps={{ className: 'nds-btn sm', 'aria-label': 'Open another list' }}
+    />
+  )
+  // ⋯ More: what the old toolbar held that the board has no room for.
+  const moreItems: MenuItemDef[] = [
+    { id: 'h-rows', heading: true, label: 'Rows' },
+    ...DENSITIES.map((d) => ({ id: `density-${d.value}`, label: d.label, checked: density === d.value, onSelect: () => { setDensity(d.value); remember('orders.density', d.value) } })),
+    { id: 'h-refresh', heading: true, label: 'Auto-refresh' },
+    ...AUTO_REFRESH.map((m) => ({
+      id: `refresh-${m}`, label: m ? `Every ${m} minutes` : 'Off (live feed only)', checked: autoRefresh === m,
+      onSelect: () => { setAutoRefresh(m); remember('orders.autoRefreshMin', String(m)) },
+    })),
+    { id: 'refresh-now', label: 'Refresh now', onSelect: () => void load() },
+    { id: 'sep-1', separator: true },
+    oldList || phone
+      ? { id: 'columns', label: 'Columns…', disabled: true, description: 'Only on the orders grid' }
+      : { id: 'columns', label: 'Columns…', onSelect: () => setColumnsOpen(true) },
+    { id: 'snapshot', label: 'Show the snapshot', checked: snapshot, onSelect: () => { setSnapshot(!snapshot); remember('orders.snapshot', String(!snapshot)) } },
+    { id: 'sep-2', separator: true },
+    { id: 'review-rules', label: 'Review rules', href: workspaceHref(workspaceId, '/marketing/reviews/requests/rules') },
+  ]
+  const moreMenu = (
+    <Menu label={<MoreHorizontal size={14} aria-hidden />} items={moreItems} align="right" triggerProps={{ className: 'nds-btn sm', 'aria-label': 'More for the orders list' }} />
+  )
+  // A phone has room for ONE ⋯: the lists and the More items together, every target 44 px (DS `touch`). It sits on the
+  // left of the screen, so its menu opens rightwards (end-aligned it ran 8 px off the left edge and wrapped every item).
+  const phoneMenu = (
+    <Menu
+      touch
+      label={<MoreHorizontal size={16} aria-hidden />}
+      items={[{ id: 'h-lists', heading: true, label: 'Lists' }, ...listItems, { id: 'sep-lists', separator: true }, ...moreItems]}
+      align="left"
+      triggerProps={{ className: 'nds-btn', 'aria-label': 'More for the orders list' }}
+    />
+  )
+  const toolbarRight = ticked.length > 0
+    ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
+    : <><GridViewsMenu views={views} />{exportButton}{lensControl}{listsMenu}{moreMenu}</>
+  const failedCard = (
+    <EmptyState
+      icon={<ShoppingCart size={20} aria-hidden />}
+      title="Could not read the orders"
+      description={current?.error ?? 'Try again in a moment.'}
+      action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
+    />
+  )
+  const emptyCard = (
+    <EmptyState
+      icon={<ShoppingCart size={20} aria-hidden />}
+      title={showDeleted ? 'Trash is empty' : 'No orders here'}
+      description={showDeleted ? 'Orders moved to Trash show here.' : 'Try another tab or clear the search.'}
+    />
+  )
+  const count = ticked.length ? <>Selected <b>{ticked.length}</b></> : answer ? countWords(total) : undefined
+  const phoneRows = answer ? rows.slice(0, phoneLimit) : null
+  const moreWords = phone && answer ? showMoreWords(Math.min(phoneLimit, rows.length), total) : null
+
   return (
-    <div className="border-b border-default dark:border-slate-700 overflow-x-auto [scrollbar-width:thin]">
-      <nav role="tablist" aria-label="Order status" className="inline-flex items-center gap-1 min-w-full">
-        {STATUS_TAB_DEFS.map((tab) => {
-          // Italian-fiscal-only tab — hide when this seller has no
-          // outstanding gaps. Default to showing for IT-heavy sellers.
-          if (tab.key === 'noInvoice' && stats.noInvoice === 0 && !currentNoInvoice) return null
-          const active = tab.match(currentStatusFilters, currentNoInvoice)
-          return (
-            <button
-              key={tab.key}
-              role="tab"
-              aria-selected={active}
-              onClick={() => onSelect(tab.spec)}
-              className={`relative px-3 py-2.5 text-sm font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors ${
-                active
-                  ? 'text-orange-600 dark:text-orange-400'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-              }`}
+    <AreaFrame ref={root} kind="sheet" subheader={subheader}>
+      <div ref={hostRef} className={s.page}>
+        <div className={s.above}>
+          {notice && (
+            <Banner
+              tone={notice.tone}
+              title={notice.title}
+              onDismiss={() => setNotice(null)}
+              action={notice.shipQueue ? <Button size="sm" asChild><Link href="/fulfillment/outbound">Go to the ship queue</Link></Button> : undefined}
             >
-              <span className="tabular-nums">{tab.count(stats).toLocaleString()}</span>
-              <span>{tab.label}</span>
-              {active && (
-                <span
-                  aria-hidden="true"
-                  className="absolute left-2 right-2 -bottom-px h-0.5 bg-orange-500 dark:bg-orange-400 rounded-t"
+              <span className={s.wrap}>{notice.description}</span>
+            </Banner>
+          )}
+          {current?.error && answer && (
+            <Banner tone="danger" title="The orders could not be read again" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+              <span className={s.wrap}>{current.error} The rows below are from the last read.</span>
+            </Banner>
+          )}
+          <div>
+            <SegmentedControl
+              ariaLabel="Fulfilment"
+              size="sm"
+              options={fulfilmentOptions}
+              value={scope}
+              onChange={(v) => updateUrl({ fulfillment: v === 'ALL' ? undefined : v, page: undefined })}
+            />
+          </div>
+          {snapshot && <GlobalSnapshot />}
+          <Tabs ariaLabel="Order status" tabs={tabs} active={tab satisfies OrderTabId} onChange={setTab} overflow="scroll" />
+          {!phone && filterBar}
+        </div>
+
+        <div className={s.card}>
+          {oldList ? (
+            <>
+              <div className={s.listBar}>
+                <Button size={phone ? 'md' : 'sm'} onClick={() => updateUrl({ list: undefined })}><ArrowLeft size={13} aria-hidden /> Orders grid</Button>
+                {phone ? phoneMenu : <>{listsMenu}{moreMenu}</>}
+              </div>
+              {oldList === 'customers' && <CustomerLens />}
+              {oldList === 'financials' && <FinancialsLens orders={(answer?.orders ?? []) as unknown as Parameters<typeof FinancialsLens>[0]['orders']} />}
+              {oldList === 'returns' && <ReturnsLens />}
+            </>
+          ) : phone ? (
+            <OrderCards
+              rows={failed ? [] : phoneRows}
+              count={answer ? countWords(total) : undefined}
+              search={searchBox}
+              tools={<>{filterBar}{phoneMenu}</>}
+              state={failed ? failedCard : answer && rows.length === 0 ? emptyCard : null}
+              more={moreWords ? { label: moreWords, onMore: () => setPhoneLimit((n) => n + PHONE_STEP) } : null}
+            />
+          ) : (
+            <GridCard
+              toolbar={(
+                <GridToolbar
+                  count={count}
+                  right={toolbarRight}
+                >
+                  {ticked.length > 0
+                    ? <BulkActionBar selectedIds={ticked} showDeleted={showDeleted} held={held} onDone={onBulkDone} />
+                    : <GridSearchSlot>{searchBox}</GridSearchSlot>}
+                </GridToolbar>
+              )}
+              footer={(
+                <GridPager
+                  page={page}
+                  pageCount={pageCount}
+                  pageSize={pageSize}
+                  pageSizes={PAGE_SIZES}
+                  onPage={(p) => updateUrl({ page: p === 1 ? undefined : String(p) })}
+                  onPageSize={(n) => updateUrl({ pageSize: n === 50 ? undefined : String(n), page: undefined })}
+                  left={narrow ? undefined : <GridKeyHint placement="pager" hints={KEY_HINTS} />}
+                  count={answer ? countWords(total) : undefined}
                 />
               )}
-            </button>
-          )
-        })}
-      </nav>
-    </div>
-  )
-}
-
-/**
- * OX.1 — primary FBM / FBA / All scope toggle. Mirrors Amazon Seller
- * Central's two-page model (Manage Orders → Seller fulfilled vs
- * Fulfilled by Amazon) while still supporting our unified "All" view
- * across Amazon + eBay + Shopify.
- *
- * Drives the existing `fulfillment` URL param so the list query, stats,
- * and facets all stay consistent. Counts come from the facets endpoint;
- * the "All" count comes from the top-level stats (which already counts
- * orders across every fulfilment method).
- */
-function FulfilmentSegmentedControl({
-  current,
-  onChange,
-  facets,
-  totalCount,
-}: {
-  current: 'ALL' | 'FBM' | 'FBA'
-  onChange: (next: 'ALL' | 'FBM' | 'FBA') => void
-  facets: Array<{ value: string; count: number }> | undefined
-  totalCount: number | null
-}) {
-  const fbmCount = facets?.find((f) => f.value === 'FBM')?.count
-  const fbaCount = facets?.find((f) => f.value === 'FBA')?.count
-  const segments: Array<{ key: 'ALL' | 'FBM' | 'FBA'; label: string; sub: string; count: number | undefined }> = [
-    { key: 'ALL', label: 'All channels', sub: 'Amazon · eBay · Shopify', count: totalCount ?? undefined },
-    { key: 'FBM', label: 'Seller fulfilled', sub: 'FBM', count: fbmCount },
-    { key: 'FBA', label: 'Fulfilled by Amazon', sub: 'FBA', count: fbaCount },
-  ]
-  return (
-    <div
-      role="tablist"
-      aria-label="Fulfilment scope"
-      className="inline-flex items-stretch bg-white dark:bg-slate-900 border border-default dark:border-slate-700 rounded-md overflow-hidden divide-x divide-slate-200 dark:divide-slate-700"
-    >
-      {segments.map((s) => {
-        const active = current === s.key
-        return (
-          <button
-            key={s.key}
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(s.key)}
-            className={`px-4 py-2 text-left transition-colors min-w-[160px] ${
-              active
-                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
-            }`}
-          >
-            <div className="flex items-baseline gap-2">
-              <span className="text-sm font-semibold">{s.label}</span>
-              {s.count != null && (
-                <span
-                  className={`text-xs tabular-nums font-medium ${
-                    active ? 'text-white/80 dark:text-slate-700' : 'text-slate-500 dark:text-slate-400'
-                  }`}
-                >
-                  {s.count.toLocaleString()}
-                </span>
+            >
+              {failed ? failedCard : !answer ? (
+                <GridLoadingOverlay rows={8} />
+              ) : rows.length === 0 ? emptyCard : (
+                <GridLens
+                  lens={lens}
+                  rows={rows}
+                  sort={sort}
+                  onSort={onSort}
+                  initialState={gridState.initialState}
+                  density={density}
+                  onGridReady={onGridReady}
+                  onSelectionChanged={onSelectionChanged}
+                />
               )}
-            </div>
-            <div className={`text-xs ${active ? 'text-white/60 dark:text-slate-500' : 'text-slate-500 dark:text-slate-400'}`}>
-              {s.sub}
-            </div>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-function LensTabs({ current, onChange }: { current: Lens; onChange: (l: Lens) => void }) {
-  const { t } = useTranslations()
-  const tabs: Array<{ key: Lens; label: string; icon: any }> = [
-    { key: 'grid', label: t('orders.lens.grid'), icon: ShoppingCart },
-    { key: 'customer', label: t('orders.lens.customer'), icon: User },
-    { key: 'financials', label: t('orders.lens.financials'), icon: DollarSign },
-    { key: 'returns', label: t('orders.lens.returns'), icon: Undo2 },
-  ]
-  // U.60 — was a single `inline-flex` row with no overflow handling, so
-  // adding lenses pushed the row past its container and clipped silently.
-  // Wrapper now allows horizontal scroll; pill row keeps its rounded look
-  // via inline-flex + flex-shrink-0 on items so each lens stays a fixed
-  // pill instead of squishing.
-  return (
-    <div className="max-w-full overflow-x-auto [scrollbar-width:thin]">
-      <div
-        role="tablist"
-        aria-label="Order lenses"
-        className="inline-flex items-center bg-slate-100 rounded-md p-0.5"
-      >
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            role="tab"
-            aria-selected={current === tab.key}
-            aria-controls={`orders-lens-${tab.key}`}
-            onClick={() => onChange(tab.key)}
-            className={`h-7 px-3 text-base font-medium inline-flex items-center gap-1.5 rounded transition-colors whitespace-nowrap flex-shrink-0 ${current === tab.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
-          >
-            <tab.icon size={12} aria-hidden="true" />
-            {tab.label}
-          </button>
-        ))}
+            </GridCard>
+          )}
+        </div>
       </div>
-    </div>
+      <ColumnsModal open={columnsOpen} onClose={() => setColumnsOpen(false)} api={liveApi} />
+    </AreaFrame>
   )
 }
-
-
-// CustomerLens extracted to ./_lenses/CustomerLens.tsx (O.8a).
-
-// FinancialsLens extracted to ./_lenses/FinancialsLens.tsx (O.8b).
-
-// ReturnsLens extracted to ./_lenses/ReturnsLens.tsx (O.8c).
-

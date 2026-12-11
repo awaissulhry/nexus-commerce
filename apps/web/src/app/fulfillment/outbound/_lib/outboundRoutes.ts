@@ -318,11 +318,13 @@ export interface OutboundCommand {
   icon: LucideIcon
   chord?: string
   keywords?: string
+  /** The row's own permission (the API's read rule): Cmd+K hides the command without it, like the area menu. */
+  permission: string
 }
 
 /** The Cmd+K commands of the area: one per live row with a palette entry, in menu order. */
 export function outboundCommands(): OutboundCommand[] {
   return liveOutboundRoutes().flatMap(route => route.palette
-    ? [{ id: `goto-outbound-${route.id}`, label: route.palette.label, href: route.path, icon: route.icon, chord: route.palette.chord, keywords: route.palette.keywords }]
+    ? [{ id: `goto-outbound-${route.id}`, label: route.palette.label, href: route.path, icon: route.icon, chord: route.palette.chord, keywords: route.palette.keywords, permission: route.permission }]
     : [])
 }

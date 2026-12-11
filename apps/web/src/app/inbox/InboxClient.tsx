@@ -269,7 +269,7 @@ export default function InboxClient() {
               Mark all read{notifCount > 0 ? ` (${notifCount})` : ''}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => router.push('/sync-logs/outbound-queue')}>
-              Outbound queue →
+              Listing push queue →
             </Button>
           </>
         }

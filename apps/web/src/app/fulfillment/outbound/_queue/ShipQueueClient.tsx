@@ -22,6 +22,10 @@
  *   Empty / error (O05)            "Nothing to ship — all caught up" (+ "Show waiting for stock (n)"), "No orders match"
  *                                  + Clear filters, the skeleton, the read error + Try again, the refresh-error banner
  *   Footer                         the pager, and ONE info icon with the keys
+ *   Phone (≤ 760 px)               board O02ShipQueuePhone: the scan box in the page, the banners, scrolling tabs, the
+ *                                  tiles 2 a row, then the DS card list (QueueCards) instead of the grid — search,
+ *                                  "Filters (n)", Select → ticks → Create n shipments / Release / Snooze… / Clear; each
+ *                                  card's own buttons are the grid's Action cell; the pager only past one page; no keys
  *
  * Columns (board O02ShipQueue): Order · Customer · Ship to · Items · Stock · Value · Ship by · Carrier · rate · Action.
  * On hold rows have a shipment: their rate is read in one bulk-rates call per 50 (once per page answer). After Create
@@ -67,10 +71,11 @@ import { actionWidthToSet, partShipShown, shipQueueColumns, type RowVerbs } from
 import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
-  PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier,
+  PHONE_HIDDEN, chunk, failedRates, heldRateIds, phoneHideLeftover, queuePersistKeys, marketOptions, mergeRates, needsCarrier, cardCountWords, orderCountWords,
   type BulkRate, type QueueAnswer, type QueueOrder, type QueueVerb, type Skipped, type SnoozeChoice,
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
+import { QueueCards } from './QueueCards'
 import {
   BULK_VERB_WORDS, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, bulkChunks, bulkCreateLabel, countChangedAsk, createResult, matchingQuery, oneRun,
   rateColumnShown, refreshErrorWords, retryOrders, uniqueOrders, verbFailedWords, waitingOffer, type BulkVerbWords, type CreateTally, type ResultKind,
@@ -98,7 +103,6 @@ const KNOWN_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE', 'MAN
 const ROW_ID: NonNullable<NexusGridProps<QueueOrder>['getRowId']> = (p) => p.data.id
 const SELECTION = gridSelection<QueueOrder>({ selectAll: 'currentPage' }) as NexusGridProps<QueueOrder>['rowSelection']
 const LOADING_PARAMS = { rows: 6 }
-/** A phone shows Order · Ship by · Action (P3 §3 rule; `PHONE_HIDDEN` in queueModel); the rest comes back on a wider screen. */
 /** The cells that read page state through the verbs ref (redrawn when it changes). */
 const REF_COLUMNS = ['order', 'stock', 'rate', 'action']
 
@@ -116,6 +120,22 @@ interface CreateResult { kind: ResultKind; tally: CreateTally; asked: QueueOrder
 interface Created { gen: number; orderId: string; ref: string; state: BannerState }
 
 /** The same view on screen: the tab and filters of two addresses, the page number aside. */
+/**
+ * After `scrollIntoView`, the frame's pinned band (sticky) can still cover the element's top: scroll its scroller back
+ * by what the band hides, plus a 10 px gap, so the whole banner (title, Open in Shipments, ×) is on screen.
+ */
+function uncoverFromPinnedBand(el: HTMLElement) {
+  const r = el.getBoundingClientRect()
+  let cover: Element | null = document.elementFromPoint(r.left + r.width / 2, Math.max(r.top, 0) + 1)
+  while (cover && !el.contains(cover) && !['sticky', 'fixed'].includes(getComputedStyle(cover).position)) cover = cover.parentElement
+  if (!cover || el.contains(cover)) return
+  const hidden = cover.getBoundingClientRect().bottom - r.top
+  if (hidden <= 0) return
+  let scroller: HTMLElement | null = el.parentElement
+  while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement
+  ;(scroller ?? document.scrollingElement)?.scrollBy({ top: -(hidden + 10) })
+}
+
 function sameView(a: ShipQueueParams, b: ShipQueueParams): boolean {
   return serializeShipQueueParams({ ...a, page: 1 }) === serializeShipQueueParams({ ...b, page: 1 })
 }
@@ -257,6 +277,7 @@ function ShipQueue() {
   // ── Search (debounced into the address) ──
   const [searchDraft, setSearchDraft] = useState(state.q)
   const searchRef = useRef<HTMLInputElement>(null)
+  const hostRef = useRef<HTMLDivElement>(null)
   // The address changed by something else (a saved view, Clear filters, back): the box follows; a trailing space typed
   // a moment ago stays.
   useEffect(() => { setSearchDraft((draft) => (draft.trim() === state.q ? draft : state.q)) }, [state.q])
@@ -275,8 +296,9 @@ function ShipQueue() {
     create: () => {}, release: () => {}, wake: () => {}, partShip: () => {}, orderHref: () => OUTBOUND_ROOT, busy, heldReason: null, tab: state.tab, carrierConnected: null, rates: null,
   })
   const columnDefs = useMemo(() => shipQueueColumns(verbsRef), [])
+  // A phone (≤ 760 px, board O02ShipQueuePhone) draws the card list instead of the grid (QueueCards).
   const narrow = useNarrow()
-  const persistKeys = useMemo(() => queuePersistKeys(narrow, state.tab), [narrow, state.tab])
+  const persistKeys = useMemo(() => queuePersistKeys(state.tab), [state.tab])
   // Set only while the grid hands itself over: that is when useGridState restores the last-used view. 'first' on the
   // visit's first grid, 'again' when the grid comes back after an empty tab or a failed read (it unmounts in between).
   const restoringRef = useRef<'no' | 'first' | 'again'>('no')
@@ -301,7 +323,6 @@ function ShipQueue() {
       const picked = restoring === 'first' ? rememberedViewUnderAddress(view, landingQuery.current) : view
       setState((q) => parseShipQueueParams(serializeShipQueueParams({ ...q, ...picked, page: 1 })))
     },
-    // A phone never remembers the column visibility (its hide would stay on the desktop).
     persistKeys: persistKeys as GridStateKey[],
   })
   // The columns on screen, kept while the grid is away (an empty tab or a failed read unmounts it): the grid that comes
@@ -314,14 +335,10 @@ function ShipQueue() {
   }, [])
   const bindState = useRef(gridState.bind)
   bindState.current = gridState.bind
-  const narrowRef = useRef(narrow)
-  narrowRef.current = narrow
-  const wasNarrow = useRef(false)
+  // An older page hid these columns on a phone and remembered it: such a leftover is shown again.
   const fitPhone = useCallback((api: GridApi<QueueOrder>) => {
     const hidden = (api.getColumns() ?? []).filter((c) => !c.isVisible()).map((c) => c.getColId())
-    if (narrowRef.current) api.setColumnsVisible([...PHONE_HIDDEN], false)
-    else if (wasNarrow.current || phoneHideLeftover(hidden, false)) api.setColumnsVisible([...PHONE_HIDDEN], true)
-    wasNarrow.current = narrowRef.current
+    if (phoneHideLeftover(hidden)) api.setColumnsVisible([...PHONE_HIDDEN], true)
   }, [])
   // The Action column's default width follows the tab and, on Snoozed, whether a row on the page is short (boards O02 /
   // O03: 150, Waiting 292, Snoozed 206 or 352); a width a person or a saved view set is kept (actionWidthToSet).
@@ -347,7 +364,7 @@ function ShipQueue() {
       if (col.isVisible()) { api.setColumnsVisible(['rate'], false); rateHiddenByTab.current = true }
     } else if (rateHiddenByTab.current) {
       rateHiddenByTab.current = false
-      if (!narrowRef.current) api.setColumnsVisible(['rate'], true)
+      api.setColumnsVisible(['rate'], true)
     }
   }, [])
   const onGridReady = useCallback((e: GridReadyEvent<QueueOrder>) => {
@@ -360,7 +377,6 @@ function ShipQueue() {
     fitRate(e.api)
     fitAction(e.api)
   }, [fitPhone, fitRate, fitAction])
-  useEffect(() => { const api = liveApi(); if (api) { fitPhone(api); fitRate(api) } }, [narrow, fitPhone, fitRate, liveApi])
   useEffect(() => { const api = liveApi(); if (api) { fitRate(api); fitAction(api) } }, [state.tab, fitRate, fitAction, liveApi])
   useEffect(() => { const api = liveApi(); if (api) fitAction(api) }, [shortOnPage, fitAction, liveApi])
 
@@ -375,7 +391,10 @@ function ShipQueue() {
     if (ticked.length < e.api.getDisplayedRowCount()) setAllMatching(false)
   }, [])
   const selected = useMemo(() => rows.filter((r) => selectedIds.includes(r.id)), [rows, selectedIds])
-  const clearSelection = useCallback(() => { setAllMatching(false); liveApi()?.deselectAll() }, [liveApi])
+  // The phone's cards tick through `selectedIds` alone (no grid): Clear empties it too.
+  const clearSelection = useCallback(() => { setAllMatching(false); setSelectedIds([]); liveApi()?.deselectAll() }, [liveApi])
+  // The grid and the cards do not share ticks: a change of form starts with none.
+  useEffect(() => { clearSelection() }, [narrow, clearSelection])
   // A new tab, filter or page is a new list: nothing stays ticked from the old one.
   useEffect(() => {
     liveApi()?.deselectAll()
@@ -408,7 +427,8 @@ function ShipQueue() {
   // focus would fall to the page.
   const closeResult = useCallback(() => {
     setCreateFailed(null)
-    requestAnimationFrame(() => searchRef.current?.focus())
+    // On a phone in select mode the search is not drawn: the page's first control takes the focus instead.
+    requestAnimationFrame(() => (searchRef.current ?? hostRef.current?.querySelector<HTMLElement>('input, button, a[href]'))?.focus())
   }, [])
 
   // ── "Select all N matching" (O02d): every matching order, read 200 a page under the same tab and filters ──
@@ -516,6 +536,17 @@ function ShipQueue() {
       step(c.gen, typeof shipments === 'string' ? { type: 'reread-failed' } : { type: 'reread', shipments })
     }
   }, [step, readOrderShipments, rows])
+  // On a phone the banner sits above a long card list: a new one is scrolled into view and takes the focus.
+  const createdHost = useRef<HTMLDivElement>(null)
+  const createdGenShown = created?.gen ?? null
+  useEffect(() => {
+    if (createdGenShown === null || !narrow) return
+    const el = createdHost.current
+    if (!el) return
+    el.scrollIntoView({ block: 'nearest' })
+    uncoverFromPinnedBand(el)
+    el.focus({ preventScroll: true })
+  }, [createdGenShown, narrow])
   // A new tab is a new list: the banner of the last create goes (not while its label is being bought).
   useEffect(() => { closeCreated() }, [state.tab, closeCreated])
 
@@ -678,7 +709,6 @@ function ShipQueue() {
   }), [runner, selected, bulkTargets, rows, state, toast])
 
   // ── Keys (ONE info icon in the footer lists them) ──
-  const hostRef = useRef<HTMLDivElement>(null)
   const focusedRow = useCallback((): QueueOrder | null => {
     const api = liveApi()
     const cell = api?.getFocusedCell()
@@ -713,7 +743,8 @@ function ShipQueue() {
     ...TAB_DEFS.map((t) => ({ key: t.key, label: t.label, run: () => setState((q) => ({ ...q, tab: t.id, page: 1 })) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
   ]
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !orderOpen })
+  // The keys walk the grid: none on a phone (no grid, no key hint).
+  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !orderOpen && !narrow })
   const keysTip = `Keys: ${hints.filter((h) => !h.disabled).map((h) => `${h.keyLabel} ${h.label}`).join(' · ')} · Shift+click ticks a range`
 
   // ── Tabs, tiles, filters ──
@@ -795,7 +826,129 @@ function ShipQueue() {
 
   const count = selected.length
     ? <SelectAllMatching ticked={selected.length} onPage={rows.length} total={total} all={allMatching} noun={NOUN} onSelectAll={() => setAllMatching(true)} />
-    : failed ? 'Not read' : answer ? `${total} ${total === 1 ? 'order' : 'orders'}${filtered ? ' match' : ''}` : 'Reading…'
+    : failed ? 'Not read' : answer ? orderCountWords(total, filtered) : 'Reading…'
+
+  // ── Shared by the grid and the cards ──
+  const readFailed = (
+    <EmptyState
+      icon={<AlertTriangle size={20} aria-hidden />}
+      title="The ship queue could not be read"
+      description={current?.error ?? undefined}
+      action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
+    />
+  )
+  const banners = (
+    <>
+      {banner === 'no-carrier' && (
+        <Banner tone="info" title="No carrier is connected yet">
+          Shipments can be created, but labels need a carrier. Set up <InlineLink href="/fulfillment/outbound/carriers">Carriers</InlineLink>,{' '}
+          <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/outbound/routing">Warehouse routing</InlineLink>.
+        </Banner>
+      )}
+      {banner === 'no-sendcloud-amazon-ok' && (
+        <Banner tone="info" title="Sendcloud is not connected">
+          Amazon orders can still buy labels with Amazon Buy Shipping. For other orders, set up <InlineLink href="/fulfillment/outbound/carriers">Carriers</InlineLink>,{' '}
+          <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/outbound/routing">Warehouse routing</InlineLink>.
+        </Banner>
+      )}
+      {current?.error && answer && (
+        <Banner tone="danger" title="The ship queue could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+          {refreshErrorWords(current.error, current.at)}
+        </Banner>
+      )}
+      {created && (
+        <div ref={createdHost} tabIndex={-1} role="group" aria-label={`Shipment created for ${created.ref}`}>
+          <CreatedBanner created={created} heldReason={!canManage ? MANAGE : checking ? CHECKING : null} openOrderHref={withOrderSection(query, created.orderId)} onBuy={() => void buyCreated()} onDismiss={closeCreated} />
+        </div>
+      )}
+    </>
+  )
+  const pager = (
+    <GridPager
+      page={state.page}
+      pageCount={pageCount}
+      pageSize={state.pageSize}
+      pageSizes={SHIP_QUEUE_PAGE_SIZES}
+      onPage={onPage}
+      onPageSize={onPageSize}
+      left={narrow ? undefined : <InfoTip tip={keysTip} />}
+      hidePageSize={narrow}
+      touch={narrow}
+    />
+  )
+
+  const dialogs = (
+    <>
+      {createFailed && <CreateResultModal result={createFailed} heldReason={held ?? null} onClose={closeResult} onRetry={(failedIds) => {
+        const again = retryOrders(failedIds, createFailed.asked)
+        void (createFailed.kind === 'part' ? shipWhatWeHave(again) : createShipments(again))
+      }} />}
+      {confirm.element}
+    </>
+  )
+
+  // ── Phone (≤ 760 px, board O02ShipQueuePhone): the scan box in the page, the cards instead of the grid ──
+  // The board leaves out the Views menu, Export, "Select all N matching", Hold, Wake and Ship what we have in the bulk
+  // bar, the Sort control (its words stand by the count) and the key hint; the cards keep the row's own buttons.
+  if (narrow) {
+    const sortLabel = SORT_OPTIONS.find((o) => o.value === state.sort)?.label ?? ''
+    const phoneBulk = (
+      <>
+        {actions.create && (
+          <Button variant="primary" onClick={() => void onTargets(BULK_VERB_WORDS.create, doCreate)()} heldReason={held ?? (buyingLabel ? BUYING : undefined)}>
+            <PackagePlus size={15} aria-hidden /> {bulkCreateLabel(ticked)}
+          </Button>
+        )}
+        {actions.release && <Button onClick={() => void onTargets(BULK_VERB_WORDS.release, (o) => doVerb('release', o))()} heldReason={held}>Release</Button>}
+        {actions.snooze && (held
+          ? <Button heldReason={held}>Snooze…</Button>
+          : <Menu touch label="Snooze…" items={snoozeItems} triggerProps={{ 'aria-label': 'Snooze the ticked orders until' }} />)}
+        <Button variant="link" onClick={clearSelection}>Clear</Button>
+      </>
+    )
+    const cardState = failed ? readFailed : !answer || rows.length > 0 ? null : filtered ? (
+      <EmptyState title="No orders match" description="Clear a filter or the search to see more." action={<Button onClick={clearAll}>Clear filters</Button>} />
+    ) : (
+      <EmptyState icon={<Inbox size={20} aria-hidden />} title={tabDef(state.tab).empty} description={tabDef(state.tab).emptyHint} />
+    )
+    return (
+      <OutboundFrame
+        kind="sheet"
+        title="Ship queue"
+        actions={<Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : undefined}><RefreshCw size={13} aria-hidden /> Refresh</Button>}
+      >
+        <div ref={hostRef} className={s.phone}>
+          <ScanBox scope={scanScope} />
+          {banners}
+          <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" touch />
+          <MetricStrip metrics={metrics} minTileWidth={120} />
+          <QueueCards
+            rows={failed ? [] : answer ? rows : null}
+            verbs={verbsRef.current}
+            count={answer ? cardCountWords(total, filtered, sortLabel) : undefined}
+            search={(
+              <Input
+                ref={searchRef}
+                type="search"
+                aria-label="Search order number, customer, email or SKU"
+                placeholder="Search order, customer, SKU"
+                leadingIcon={<Search size={15} aria-hidden />}
+                value={searchDraft}
+                onChange={(e) => setSearchDraft(e.target.value)}
+              />
+            )}
+            tools={<FilterBar layout="inline" dimensions={dimensions.filter((d) => d.key !== 'sort')} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />}
+            state={cardState}
+            selected={selectedIds}
+            onSelect={setSelectedIds}
+            actions={phoneBulk}
+          />
+          {!failed && pageCount > 1 && pager}
+        </div>
+        {dialogs}
+      </OutboundFrame>
+    )
+  }
 
   return (
     <OutboundFrame
@@ -813,24 +966,7 @@ function ShipQueue() {
     >
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
-          {banner === 'no-carrier' && (
-            <Banner tone="info" title="No carrier is connected yet">
-              Shipments can be created, but labels need a carrier. Set up <InlineLink href="/fulfillment/outbound/carriers">Carriers</InlineLink>,{' '}
-              <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/outbound/routing">Warehouse routing</InlineLink>.
-            </Banner>
-          )}
-          {banner === 'no-sendcloud-amazon-ok' && (
-            <Banner tone="info" title="Sendcloud is not connected">
-              Amazon orders can still buy labels with Amazon Buy Shipping. For other orders, set up <InlineLink href="/fulfillment/outbound/carriers">Carriers</InlineLink>,{' '}
-              <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/outbound/routing">Warehouse routing</InlineLink>.
-            </Banner>
-          )}
-          {current?.error && answer && (
-            <Banner tone="danger" title="The ship queue could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-              {refreshErrorWords(current.error, current.at)}
-            </Banner>
-          )}
-          {created && <CreatedBanner created={created} heldReason={!canManage ? MANAGE : checking ? CHECKING : null} openOrderHref={withOrderSection(query, created.orderId)} onBuy={() => void buyCreated()} onDismiss={closeCreated} />}
+          {banners}
           <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} />
           <MetricStrip metrics={metrics} minTileWidth={120} />
           <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />
@@ -865,26 +1001,9 @@ function ShipQueue() {
               )}
             </GridToolbar>
           )}
-          footer={failed ? undefined : (
-            <GridPager
-              page={state.page}
-              pageCount={pageCount}
-              pageSize={state.pageSize}
-              pageSizes={SHIP_QUEUE_PAGE_SIZES}
-              onPage={onPage}
-              onPageSize={onPageSize}
-              left={<InfoTip tip={keysTip} />}
-            />
-          )}
+          footer={failed ? undefined : pager}
         >
-          {failed ? (
-            <EmptyState
-              icon={<AlertTriangle size={20} aria-hidden />}
-              title="The ship queue could not be read"
-              description={current?.error ?? undefined}
-              action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
-            />
-          ) : emptyTab ? (
+          {failed ? readFailed : emptyTab ? (
             <EmptyState
               icon={<Inbox size={20} aria-hidden />}
               title={tabDef(state.tab).empty}
@@ -919,11 +1038,7 @@ function ShipQueue() {
         </GridCard>
       </div>
 
-      {createFailed && <CreateResultModal result={createFailed} heldReason={held ?? null} onClose={closeResult} onRetry={(failedIds) => {
-        const again = retryOrders(failedIds, createFailed.asked)
-        void (createFailed.kind === 'part' ? shipWhatWeHave(again) : createShipments(again))
-      }} />}
-      {confirm.element}
+      {dialogs}
     </OutboundFrame>
   )
 }
