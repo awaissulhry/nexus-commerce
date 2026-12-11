@@ -10,7 +10,7 @@
  *
  * The SKUs come from the catalogue search (`GET /api/products?search=`). The warehouses and the Amazon markets come with
  * the first SKU ticked (`GET /api/fba/inbound/send-draft`: active warehouses, markets with an Amazon account, the
- * defaults). "Add n SKUs" fills the ONE open draft of that From + To (`POST /api/fba/inbound/drafts`, keyed; it makes
+ * defaults). "Add n SKUs" fills the ONE open draft of that From + To (postDraftAdd, keyed; it makes
  * one when there is none), then puts the SKUs in it at 0 units (`PATCH /api/fba/inbound/plans/:id`, the lines it had
  * kept). Nothing goes to Amazon: the draft stays in Nexus until "Send to Amazon".
  */
