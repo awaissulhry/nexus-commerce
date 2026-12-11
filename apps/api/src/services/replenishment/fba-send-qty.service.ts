@@ -28,6 +28,7 @@ import { amazonMarketplaceId } from '../categories/marketplace-ids.js'
 import { defaultStockLocation } from '../default-stock-location.js'
 import { loadLatestRowsForCohort } from '../fba-restock.service.js'
 import { markedShippedUnits, openDraftLineUnits, openPlanUnits } from '../fba-inbound/read.service.js'
+import { summaryCount } from '../runtime-status/cron-status.service.js'
 import { sealedByLevel } from '../stock/stock-cases.service.js'
 import { CANONICAL_SUGGESTION_PARAMS } from './suggestions.service.js'
 
@@ -60,6 +61,8 @@ export interface FbaSendQtyRow extends FbaSendQtyResult {
   productId: string
   sku: string
   name: string | null
+  /** The product's first image (lowest sortOrder); null when it has none. */
+  thumbnailUrl: string | null
   /** Amazon's shipped + receiving (fresh rows only) and the units marked shipped: FBA in transit is the bigger. */
   amazonInTransit: number
   markedShipped: number
@@ -73,6 +76,48 @@ export interface FbaSendQtyRow extends FbaSendQtyResult {
   ownChannelsPerDay: number
 }
 
+/** The CronRun.jobName of the Amazon FBA stock read (jobs/amazon-inventory-sync.job). */
+export const FBA_INVENTORY_SYNC_JOB = 'amazon-inventory-sync'
+
+/**
+ * The latest Amazon FBA stock read in this business. `lastRunAt` is when Nexus last ran the Amazon FBA stock read
+ * (the run's start); the answer's `generatedAt` stays the time of this request.
+ * `failed`: the run FAILED, or its summary counts errors > 0 (a failed fetch is saved SUCCESS with errors=1).
+ * fetched=0 alone is not a failure. No run → every field null and failed false.
+ */
+export interface FbaSyncStatus {
+  lastRunAt: string | null
+  finishedAt: string | null
+  status: 'RUNNING' | 'SUCCESS' | 'FAILED' | null
+  failed: boolean
+  errorCount: number | null
+  fetched: number | null
+  errorMessage: string | null
+}
+
+const RUN_STATUSES = new Set(['RUNNING', 'SUCCESS', 'FAILED'])
+
+/** The latest CronRun of the Amazon FBA stock read, on the business's client. Read only. */
+export async function readFbaSync(db: Db = prisma): Promise<FbaSyncStatus> {
+  const run = await db.cronRun.findFirst({
+    where: { jobName: FBA_INVENTORY_SYNC_JOB },
+    orderBy: { startedAt: 'desc' },
+    select: { startedAt: true, finishedAt: true, status: true, outputSummary: true, errorMessage: true },
+  })
+  if (!run) return { lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, errorMessage: null }
+  const status = RUN_STATUSES.has(run.status) ? (run.status as FbaSyncStatus['status']) : null
+  const errorCount = summaryCount(run.outputSummary, 'errors')
+  return {
+    lastRunAt: run.startedAt.toISOString(),
+    finishedAt: run.finishedAt ? run.finishedAt.toISOString() : null,
+    status,
+    failed: run.status === 'FAILED' || (errorCount ?? 0) > 0,
+    errorCount,
+    fetched: summaryCount(run.outputSummary, 'fetched'),
+    errorMessage: run.errorMessage ?? null,
+  }
+}
+
 export interface FbaSendQtyAnswer {
   from: { id: string; code: string }
   market: string
@@ -80,7 +125,10 @@ export interface FbaSendQtyAnswer {
   settings: FbaSendSettings
   settingsSource: 'BUSINESS' | 'DEFAULTS'
   speedWindowDays: number
+  /** The time of this request (not when Amazon's numbers were read: that is fbaSync.lastRunAt). */
   generatedAt: string
+  /** The latest Amazon FBA stock read (CronRun 'amazon-inventory-sync'). */
+  fbaSync: FbaSyncStatus
   truncated: boolean
   rows: FbaSendQtyRow[]
 }
@@ -151,7 +199,9 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
       }
   const found = await db.product.findMany({
     where: productWhere,
-    select: { id: true, sku: true, name: true, totalStock: true, fulfillmentMethod: true, fulfillmentChannel: true },
+    select: { id: true, sku: true, name: true, totalStock: true, fulfillmentMethod: true, fulfillmentChannel: true,
+      images: { select: { url: true }, orderBy: { sortOrder: 'asc' }, take: 1 },
+    },
     orderBy: [{ sku: 'asc' }, { id: 'asc' }],
     take: FBA_SEND_QTY_MAX_ROWS + 1,
   })
@@ -162,7 +212,7 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
   const since = new Date(now.getTime() - FBA_SPEED_WINDOW_DAYS * DAY_MS)
   const marketplaceId = amazonMarketplaceId(market)
 
-  const [atp, inPlans, drafts, shipped, sold, listings, levels, restock] = await Promise.all([
+  const [atp, inPlans, drafts, shipped, sold, listings, levels, restock, fbaSync] = await Promise.all([
     deps.resolveAtp({ products: products.map((p) => ({ id: p.id, sku: p.sku, totalStock: p.totalStock })) }),
     deps.openPlanUnits(db, ids),
     deps.openDraftLineUnits(db, ids),
@@ -177,6 +227,7 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
       ? db.stockLevel.findMany({ where: { locationId: from.id, productId: { in: ids }, variationId: null }, select: { id: true, productId: true, quantity: true, reserved: true } })
       : Promise.resolve([]),
     deps.loadLatestRowsForCohort({ skus, marketplaceIds: [marketplaceId] }),
+    readFbaSync(db),
   ])
   const sealed = await deps.sealedByLevel(db, levels)
 
@@ -228,7 +279,7 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
     const says = restock.get(`${p.sku}:${marketplaceId}`)
     return {
       ...result,
-      productId: p.id, sku: p.sku, name: p.name ?? null, amazonInTransit, markedShipped,
+      productId: p.id, sku: p.sku, name: p.name ?? null, thumbnailUrl: p.images[0]?.url ?? null, amazonInTransit, markedShipped,
       amazonSays: says
         ? { qty: says.recommendedReplenishmentQty, market, daysOfSupply: says.daysOfSupply == null ? null : Number(says.daysOfSupply), asOf: says.asOf.toISOString() }
         : null,
@@ -241,6 +292,6 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
     from: { id: from.id, code: from.code }, market,
     pool: { locationId: pool.id, code: pool.code, markets: poolMarkets },
     settings, settingsSource: stored ? 'BUSINESS' : 'DEFAULTS', speedWindowDays: FBA_SPEED_WINDOW_DAYS,
-    generatedAt: now.toISOString(), truncated, rows,
+    generatedAt: now.toISOString(), fbaSync, truncated, rows,
   }
 }

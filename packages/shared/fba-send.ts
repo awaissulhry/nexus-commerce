@@ -577,6 +577,16 @@ export interface FbaPlanView {
   skus: number
   units: number
   shippedUnits: number
+  // ov2 B6 — the plan list read always sends the four totals below; optional so other builders of an FbaPlanView
+  // (the plan detail, web fixtures) need not.
+  /** Σ line quantity × the product's weight (unitWeightKg), kg to 3 decimals; null when no line's product has a weight. */
+  totalWeightKg?: number | null
+  /** Lines whose product has no usable weight (left out of totalWeightKg). */
+  weightMissingLines?: number
+  /** Product.costPrice × quantity; Product stores no currency. Summed over the lines, to 2 decimals; null when no line has a cost. */
+  totalCostPrice?: number | null
+  /** Lines whose product has no costPrice (left out of totalCostPrice). */
+  costMissingLines?: number
   lines: FbaPlanLineView[]
   steps: FbaPlanStepEntry[]
   options: FbaPlanOptions | null
