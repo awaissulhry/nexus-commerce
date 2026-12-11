@@ -206,13 +206,19 @@ test.describe('Shipments @outbound', () => {
       expect(calls[1].key).toBe(calls[0].key)
     })
 
-    test('bulk: one parcel answers LABEL_BOUGHT_STATE_CHANGED: honest words, no Retry for it', async ({ page }) => {
+    test('bulk: one parcel answers LABEL_BOUGHT_STATE_CHANGED: honest words, no Retry for it', async ({ page, fences }) => {
+      // The faked 409 is logged by the browser as a failed resource; that one error is expected here.
+      fences.allowConsoleError(/409/)
       // Both seeded parcels as Sendcloud parcels on the list read (the manual one has no label to buy).
       await page.route('**/api/fulfillment/shipments?*', async (route) => {
-        const response = await route.fetch()
-        const json = await response.json() as { items?: Array<{ carrierCode: string }> }
-        for (const item of json.items ?? []) if (item.carrierCode === 'MANUAL') item.carrierCode = 'SENDCLOUD'
-        await route.fulfill({ response, json })
+        try {
+          const response = await route.fetch()
+          const json = await response.json() as { items?: Array<{ carrierCode: string }> }
+          for (const item of json.items ?? []) if (item.carrierCode === 'MANUAL') item.carrierCode = 'SENDCLOUD'
+          await route.fulfill({ response, json })
+        } catch {
+          // The page aborted this read (a newer read replaced it): nothing to answer.
+        }
       })
       await fakeRates(page)
       const calls = await fakeBuy(page, (n) => (n === 1

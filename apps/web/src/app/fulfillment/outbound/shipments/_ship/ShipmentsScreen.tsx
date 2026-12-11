@@ -69,7 +69,8 @@ const CARRIERS = [{ value: '', label: 'All' }, { value: 'SENDCLOUD', label: 'Sen
 const ROW_ID: NonNullable<NexusGridProps<ShipRow>['getRowId']> = (p) => p.data.id
 const SELECTION = gridSelection<ShipRow>({ selectAll: 'all' }) as NexusGridProps<ShipRow>['rowSelection']
 
-interface Read { data: ShipListAnswer | null; error: number | null | 'none'; at: number }
+/** `at`: when the read started (ms, for rate freshness); `seq`: its place in the order of reads (settles a buy's wait). */
+interface Read { data: ShipListAnswer | null; error: number | null | 'none'; at: number; seq: number }
 type Notice = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; desc: string } | null
 type Conflict = (ConflictWords | { tone: 'warning' | 'danger' | 'info'; title: string; desc: string; action?: undefined }) & { orderId?: string | null }
 
@@ -99,11 +100,13 @@ export default function ShipmentsScreen() {
   const filtered = filtersOn(state) > 0
 
   // ── Reads: the tab under the filters; with a filter on, the tabs' own counts too ──
-  const [read, setRead] = useState<Read>({ data: null, error: null, at: 0 })
+  const [read, setRead] = useState<Read>({ data: null, error: null, at: 0, seq: 0 })
   const [allCounts, setAllCounts] = useState<TabCounts | null>(null)
   const [reading, setReading] = useState(false)
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const abort = useRef<AbortController | null>(null)
+  // Reads are numbered as they start: a buy's wait is settled by a read numbered after it (never by the clock).
+  const readSeq = useRef(0)
   const apiQuery = shipApiQuery(state)
   const load = useCallback(async () => {
     abort.current?.abort()
@@ -112,14 +115,15 @@ export default function ShipmentsScreen() {
     const now = stateRef.current
     // The read's START: a buy that ended before it is settled by this answer (freedBy).
     const startedAt = Date.now()
+    const seq = ++readSeq.current
     setReading(true)
     try {
       const unfiltered = filtersOn(now) > 0 ? readShipments(shipApiQuery({ ...clearedParams(now), tab: now.tab }).replace(/pageSize=\d+/, 'pageSize=1'), controller.signal) : null
       const [list, counts] = await Promise.all([readShipments(shipApiQuery(now), controller.signal), unfiltered])
       if (controller.signal.aborted) return
       setRead((prev) => (list.ok && list.body
-        ? { data: list.body, error: null, at: startedAt }
-        : { data: prev.data, error: list.status ?? 'none', at: prev.at }))
+        ? { data: list.body, error: null, at: startedAt, seq }
+        : { data: prev.data, error: list.status ?? 'none', at: prev.at, seq: prev.seq }))
       setAllCounts(counts?.ok ? counts.body?.counts?.tabs ?? null : null)
     } catch {
       // Aborted: a newer read is on its way.
@@ -128,7 +132,7 @@ export default function ShipmentsScreen() {
     }
   }, [])
   // A new tab or filter is a new list: its rows show only once read (O18b: counts appear when the tab answers).
-  useEffect(() => { setRead({ data: null, error: null, at: 0 }); void load() }, [apiQuery, load])
+  useEffect(() => { setRead({ data: null, error: null, at: 0, seq: 0 }); void load() }, [apiQuery, load])
   useEffect(() => {
     const timer = window.setInterval(() => { void load() }, POLL_MS)
     const onFocus = () => { void load() }
@@ -216,7 +220,7 @@ export default function ShipmentsScreen() {
   // list read that STARTED after it. Both hold Buy, Hold and Move to trash for the row (blocked).
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [waiting, setWaiting] = useState<Waiting>({})
-  useEffect(() => { if (read.at) setWaiting((w) => freedBy(w, read.at)) }, [read.at])
+  useEffect(() => { if (read.seq) setWaiting((w) => freedBy(w, read.seq)) }, [read.seq])
   const blocked = useMemo(() => blockedRows(busy, waiting), [busy, waiting])
   const blockedRef = useRef(blocked)
   blockedRef.current = blocked
@@ -229,7 +233,8 @@ export default function ShipmentsScreen() {
   }
   const markWaiting = (ids: ReadonlyArray<{ id: string; reason: string }>) => {
     if (ids.length === 0) return
-    const at = Date.now()
+    // The last read started before this mark: only a later one settles it.
+    const at = readSeq.current
     setWaiting((w) => ({ ...w, ...Object.fromEntries(ids.map((x) => [x.id, { at, reason: x.reason }])) }))
   }
 

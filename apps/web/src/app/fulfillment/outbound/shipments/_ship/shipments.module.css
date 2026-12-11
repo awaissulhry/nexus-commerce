@@ -20,12 +20,37 @@
   padding: var(--nds-space-10) var(--nds-space-16) 0;
 }
 
+/*
+ * The Order cell (two lines, like the DS identity cell): the number is never cut; when the column is narrow the tags
+ * wrap under it, as the board draws them.
+ */
+.orderCell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+}
+
+.orderTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+.orderRef {
+  flex: none;
+  white-space: nowrap;
+}
+
 /* The order's tags after its number (board .kit-tags: 4 px apart, 6 px in). */
 .tags {
   display: inline-flex;
-  gap: 4px;
-  margin-left: 6px;
-  vertical-align: middle;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  min-width: 0;
 }
 
 /* The row's buttons (board .kit-actions). */

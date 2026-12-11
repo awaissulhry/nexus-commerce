@@ -475,12 +475,15 @@ export const BUYING = 'Buying…'
  */
 export type Blocked = Readonly<Record<string, string>>
 
-/** Mark entries: id → when (ms) and why. A read that STARTED after `at` shows the parcel's real state and frees it. */
+/**
+ * Mark entries: id → the number of the last list read started before the mark (`at`) and why. A read numbered after
+ * `at` started after the buy ended, so it shows the parcel's real state and frees it.
+ */
 export type Waiting = Readonly<Record<string, { at: number; reason: string }>>
 
-export function freedBy(waiting: Waiting, readStartedAt: number): Waiting {
+export function freedBy(waiting: Waiting, readSeq: number): Waiting {
   const out: Record<string, { at: number; reason: string }> = {}
-  for (const [id, w] of Object.entries(waiting)) if (w.at >= readStartedAt) out[id] = w
+  for (const [id, w] of Object.entries(waiting)) if (w.at >= readSeq) out[id] = w
   return Object.keys(out).length === Object.keys(waiting).length ? waiting : out
 }
 

@@ -47,14 +47,18 @@ const OrderCell = memo(function OrderCell({ data, context }: Cell) {
   if (!data || !ctx) return null
   const v = view(data, ctx)
   const title = v.orderId
-    ? <Link href={ctx.orderLink(v.orderId)} className="nds-cell-title-link" title="Open the order">{v.orderRef}</Link>
-    : <span className="nds-cell-strong">{v.orderRef}</span>
+    ? <Link href={ctx.orderLink(v.orderId)} className={`nds-cell-title-link ${s.orderRef}`} title="Open the order">{v.orderRef}</Link>
+    : <span className={`nds-cell-strong ${s.orderRef}`}>{v.orderRef}</span>
+  // Not IdentityCell: its title row caps at 330 px and cuts the number first. Here the number stays whole and the tags
+  // give way when the column is narrow (board O18: number, tags, then channel · buyer under it).
   return (
-    <IdentityCell
-      noImage
-      title={<>{title}<span className={s.tags}><OrderTags channel={v.channel} market={v.market} fulfilment={v.fulfilment} prime={v.prime} business={v.business} hideChannel /></span></>}
-      sub={<span title={v.chanBuyer}>{v.chanBuyer}</span>}
-    />
+    <div className={s.orderCell}>
+      <div className={s.orderTitle}>
+        {title}
+        <span className={s.tags}><OrderTags channel={v.channel} market={v.market} fulfilment={v.fulfilment} prime={v.prime} business={v.business} hideChannel /></span>
+      </div>
+      <div className="nds-cell-sub" title={v.chanBuyer}>{v.chanBuyer}</div>
+    </div>
   )
 })
 
@@ -138,8 +142,8 @@ export const SHIP_DEFAULT_COLDEF: ColDef<ShipRow> = { suppressHeaderMenuButton: 
 export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
   const c = tabColumns(tab)
   return [
-    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: 330, flex: 1.5 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 240, flex: 1.3 },
+    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: 300, flex: 1.4 },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 240, flex: 1.4 },
     { colId: 'status', headerName: c.statusHead, valueGetter: (p) => p.data?.status ?? '', cellRenderer: StatusCell, minWidth: 150, width: 170, hide: !c.showStatus },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: 200, flex: 1.1 },
     { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 130, width: 150 },

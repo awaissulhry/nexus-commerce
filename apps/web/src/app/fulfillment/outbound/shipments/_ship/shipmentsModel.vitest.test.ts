@@ -205,11 +205,13 @@ describe('buying', () => {
     expect(stepHeldReason([row()], { s1: RELOAD_FIRST })).not.toBeNull()
   })
 
-  it('blocked rows: being bought wins; a wait mark is freed only by a read that STARTED after it', () => {
+  it('blocked rows: being bought wins; a wait mark is freed only by a read that started after it (by number)', () => {
     expect(blockedRows(new Set(['a']), { a: { at: 5, reason: RELOAD_FIRST }, b: { at: 5, reason: NOT_RECORDED } })).toEqual({ a: BUYING, b: NOT_RECORDED })
-    const w = { a: { at: 100, reason: RELOAD_FIRST }, b: { at: 300, reason: NOT_RECORDED } }
-    expect(freedBy(w, 50)).toBe(w)
-    expect(freedBy(w, 200)).toEqual({ b: { at: 300, reason: NOT_RECORDED } })
+    // Marked after reads 3 and 7 started: read 3 (or 7) frees nothing of its own; read 4 frees a, read 8 frees both.
+    const w = { a: { at: 3, reason: RELOAD_FIRST }, b: { at: 7, reason: NOT_RECORDED } }
+    expect(freedBy(w, 3)).toBe(w)
+    expect(freedBy(w, 4)).toEqual({ b: { at: 7, reason: NOT_RECORDED } })
+    expect(freedBy(w, 8)).toEqual({})
   })
 
   it('held words when nothing can be bought', () => {
