@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMPTY, EXPORT_HELD, analyticsUrl, busiestFirst, carrierRows, carrierWords, channelWords, costInsight, costView, dayWords,
-  daysQuery, eurWords, hoursWords, lateHot, looksLikeEmail, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
+  daysQuery, eurWords, hoursWords, lateHot, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
   readFailedWords, shareBar, sourceWords, tilesFor, trendView, wholeEurWords, windowOptions, windowWords,
   type AnalyticsAnswer,
 } from './analyticsModel'
@@ -41,9 +41,9 @@ function answer(over: Partial<AnalyticsAnswer> = {}): AnalyticsAnswer {
       { channel: 'SHOPIFY', marketplace: null, count: 71, lateCount: 0, onTimeCount: 0, lateRate: null },
     ],
     byPicker: [
-      { operator: 'u1', name: 'Sara M.', count: 231, medianCycleMinutes: 11, samples: 198 },
-      { operator: 'magazzino2', name: null, count: 17, medianCycleMinutes: 130, samples: 9 },
-      { operator: 'u2', name: 'Luca R.', count: 164, medianCycleMinutes: null, samples: 0 },
+      { operator: 'u1', displayName: 'Sara M.', known: true, hidden: false, count: 231, medianCycleMinutes: 11, samples: 198 },
+      { operator: 'magazzino2', displayName: null, known: false, hidden: false, count: 17, medianCycleMinutes: 130, samples: 9 },
+      { operator: 'u2', displayName: 'Luca R.', known: true, hidden: false, count: 164, medianCycleMinutes: null, samples: 0 },
     ],
     trend: [
       { date: '2026-12-07', ships: 3 },
@@ -335,17 +335,17 @@ describe('Packed by', () => {
     expect(packerRows(answer({ byPicker: [] }))).toEqual([])
   })
 
-  it('an e-mail never prints as a person: as a name or as old free text it is "A teammate", with no old-entry tag', () => {
+  it('a person never prints from an e-mail: a user with no name and a hidden entry are "A teammate", with no old-entry tag', () => {
     const rows = packerRows(answer({
       byPicker: [
-        { operator: 'u1', name: 'Sara M.', count: 3, medianCycleMinutes: 11, samples: 3 },
-        { operator: 'u9', name: 'sara@example.it', count: 2, medianCycleMinutes: 11, samples: 2 },
-        { operator: 'old.packer@example.com', name: null, count: 1, medianCycleMinutes: null, samples: 0 },
+        { operator: 'u1', displayName: 'Sara M.', known: true, hidden: false, count: 3, medianCycleMinutes: 11, samples: 3 },
+        { operator: 'u9', displayName: null, known: true, hidden: false, count: 2, medianCycleMinutes: 11, samples: 2 },
+        { operator: 'hidden-1', displayName: null, known: false, hidden: true, count: 1, medianCycleMinutes: null, samples: 0 },
+        { operator: 'banco 3', displayName: null, known: false, hidden: false, count: 1, medianCycleMinutes: null, samples: 0 },
       ],
     }))
-    expect(rows.map((r) => [r.name, r.old])).toEqual([['Sara M.', false], ['A teammate', false], ['A teammate', false]])
-    expect(looksLikeEmail('a@b.c')).toBe(true)
-    expect(looksLikeEmail('team@home')).toBe(false)
-    expect(looksLikeEmail('magazzino2')).toBe(false)
+    expect(rows.map((r) => [r.id, r.name, r.old])).toEqual([
+      ['u1', 'Sara M.', false], ['u9', 'A teammate', false], ['hidden-1', 'A teammate', false], ['banco 3', 'banco 3', true],
+    ])
   })
 })
