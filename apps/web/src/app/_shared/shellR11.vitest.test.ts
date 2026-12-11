@@ -59,4 +59,20 @@ describe('R11 shell', () => {
     expect(blocks(phone, '.nds-secondary-nav-toggle').join()).toMatch(/width:\s*44px;\s*height:\s*44px/)
     expect(blocks(phone, '.nds-secondary-nav-link').join()).toMatch(/min-height:\s*44px/)
   })
+
+  it('keeps every collapsed rail control in the Tab order (no display:none under the collapsed rail) with a ring', () => {
+    const collapsed = '.h10-rail:not(:hover):not(:has(:focus-visible)):not(.pinned)'
+    for (const part of ['.h10-parent-chev', '.h10-railhdr-wrap', '.h10-railft-wrap']) {
+      const b = blocks(rail, `${collapsed} ${part}`).join()
+      expect(b, part).not.toMatch(/display:\s*none/)
+      expect(b, part).toMatch(/opacity:\s*0/)
+      expect(b, part).toMatch(/pointer-events:\s*none/)
+    }
+    expect(blocks(rail, '.h10-parent-chev:focus-visible').join()).toMatch(/outline:\s*2px solid var\(--nds-rail-current-fg\)/)
+  })
+
+  it('makes the top bar controls 44 px on a phone', () => {
+    const phone = topbar.slice(topbar.indexOf('@media (max-width: 719px)'))
+    expect(blocks(phone, '.nds-topbar .nds-tbtn').join()).toMatch(/min-width:\s*44px;\s*min-height:\s*44px/)
+  })
 })
