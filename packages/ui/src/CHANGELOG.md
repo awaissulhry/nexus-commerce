@@ -1,3 +1,14 @@
+## NexusGrid `density` reaches the cells; selection ticks named — 2026-12-11
+
+- **`NexusGrid`** `density` now reaches the grid's own cells: the grid wraps its subtree in a `GridDensityProvider`
+  with the density it settled on. Precedence: the prop > the nearest outer `GridDensityProvider` > Spacious. Before,
+  the prop sized the rows only, and a `Thumbnail` (or the loading skeleton) in a compact grid read Spacious — a 56 px
+  photo in a compact row (Outbound v2 ship queue wrapped itself in a provider). A grid without the prop is unchanged.
+  `DataGrid` passes its `size` tier, so a `Thumbnail` in a DataGrid cell now follows the DataGrid's rows.
+- **Grid locale**: the selection column's ticks are named in the DataGrid's words — header "Select all rows" (AG:
+  "Column with Header Selection"), row "Select row" (AG: "Press Space to toggle row selection"), a locked row
+  "Selection unavailable". AG adds the checked state itself.
+
 ## Touch size; GridCardList select mode follows an emptied selection — 2026-12-11
 
 - **`touch`** on `GridCardList`, `Tabs`, `GridPager` and `Menu` (Outbound v2 ship queue on a phone, board

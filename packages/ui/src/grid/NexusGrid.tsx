@@ -48,7 +48,7 @@ import { fillHandleHit } from './editors/openGesture'
 import { registerGridModules } from './modules'
 import { workspaceGridTheme } from './theme/theme'
 import { useAgThemeMode } from './hooks/useAgThemeMode'
-import { useGridDensity } from './hooks/useGridDensity'
+import { GridDensityProvider, useGridDensity } from './hooks/useGridDensity'
 import { useReadGridKeys } from './hooks/useReadGridKeys'
 import { useScrollEdges } from './hooks/useScrollEdges'
 import { CutCells } from './hooks/useCutCells'
@@ -112,6 +112,11 @@ export interface NexusGridProps<T> extends AgGridReactProps<T> {
    * Row and header height tier. Omit it and the grid follows the nearest `GridDensityProvider`
    * (a modal follows its page); with no provider, Spacious. Every number comes from
    * `tokens/grid.ts`, so what the grid draws is what the spec prints.
+   *
+   * Precedence: this prop > the nearest outer `GridDensityProvider` > Spacious. The grid hands the
+   * density it settled on to its own cells (it wraps its subtree in a `GridDensityProvider`), so a
+   * `Thumbnail` or any part that reads `useGridDensity()` sizes itself to the row it sits in —
+   * `density="compact"` alone gives a compact photo, no outer provider needed (2026-12-11).
    */
   density?: GridDensity
   /**
@@ -644,6 +649,9 @@ export function NexusGrid<T>({
         // Read by grid.css: a reading grid's focus box shows for the keyboard only.
         data-reads={reads || undefined}
       >
+        {/* The cells read the density the grid settled on (prop > outer provider > default), so a
+            compact row never holds a Spacious thumbnail. With no prop this repeats the outer value. */}
+        <GridDensityProvider value={density}>
         <GridEmptyCellsContext.Provider value={emptyCells}>
         <GridEmptyStateContext.Provider value={emptyState ?? null}>
         <AgGridReact<T>
@@ -686,6 +694,7 @@ export function NexusGrid<T>({
         />
         </GridEmptyStateContext.Provider>
         </GridEmptyCellsContext.Provider>
+        </GridDensityProvider>
       </div>
       <CutCells wrapRef={wrapRef} apiRef={apiRef} />
     </>
