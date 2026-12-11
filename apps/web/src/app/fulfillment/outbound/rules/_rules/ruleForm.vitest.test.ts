@@ -1,0 +1,183 @@
+/**
+ * Outbound › Shipping rules — the editor's and the test's model (boards O30bRuleEditor, O30cRuleTest): the form ↔ rule
+ * round trip, a save that keeps what the form did not change, the checks before a save, and the test's words.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  AMOUNT_WRONG, COUNT_WRONG, NAME_MISSING, RANGE_WRONG, bottomPriority, carrierOptions, channelChecks, formErrors, fromForm,
+  isDirty, orderOptionWords, ordersHint, saveBody, saveProblem, testProblem, testResult, toForm, type SimulateAnswer,
+} from './ruleForm'
+import { RULES_WRITE_HELD, type ShippingRule } from './rulesModel'
+
+const HELMETS = ['XAVIA-HLM-WHT-S', 'XAVIA-HLM-WHT-M']
+const rule = (over: Partial<ShippingRule>): ShippingRule => ({
+  id: 'r', name: 'Rule', description: null, priority: 10, isActive: true, conditions: {}, actions: {}, triggerCount: 0, lastFiredAt: null, ...over,
+})
+const FULL = rule({
+  name: 'Everything', description: 'All fields',
+  conditions: {
+    channel: ['AMAZON', 'EBAY'], marketplace: ['IT', 'DE'], destinationCountry: ['IT'], orderTotalCentsMin: 12345, orderTotalCentsMax: 50000,
+    itemCountMin: 1, itemCountMax: 3, weightGramsMin: 250, weightGramsMax: 2000, isPrime: true, hasHazmat: false,
+    skuMatch: { mode: 'all', skus: HELMETS },
+  },
+  actions: {
+    preferCarrierCode: 'SENDCLOUD', preferServiceCode: 'BRT Express', holdForReview: true, requireSignature: true, requireInsurance: true,
+    insuranceCents: 45000, packagingId: 'Box 40 × 30 × 12', addLabel: 'Fragile',
+  },
+})
+
+describe('form ↔ rule', () => {
+  it('every field the applier knows goes into the form and comes back the same', () => {
+    const f = toForm(FULL)
+    expect(f).toMatchObject({
+      name: 'Everything', description: 'All fields', mk: 'IT, DE', dest: 'IT', totMin: '123.45', totMax: '500', itMin: '1', itMax: '3',
+      wMin: '250', wMax: '2000', prime: 'yes', hazmat: 'no', skuMode: 'all', skus: HELMETS.join(', '), carrier: 'SENDCLOUD',
+      service: 'BRT Express', hold: true, sig: true, ins: true, insAmt: '450', pack: 'Box 40 × 30 × 12', label: 'Fragile',
+    })
+    expect(f.ch).toMatchObject({ AMAZON: true, EBAY: true, SHOPIFY: false })
+    expect(fromForm(f)).toEqual({ conditions: FULL.conditions, actions: FULL.actions })
+  })
+
+  it('a new rule is an empty form that says nothing: every order, the default carrier', () => {
+    const f = toForm(null)
+    expect(f.name).toBe('')
+    expect(Object.values(f.ch).some(Boolean)).toBe(false)
+    expect(fromForm(f)).toEqual({ conditions: {}, actions: {} })
+  })
+
+  it('typed codes are upper case, comma between; amounts are cents', () => {
+    const f = { ...toForm(null), mk: ' it, de ,,', dest: 'sm', totMin: '99.9', skus: 'xavia-a, XAVIA-B', insAmt: '12.34' }
+    expect(fromForm(f).conditions).toEqual({ marketplace: ['IT', 'DE'], destinationCountry: ['SM'], orderTotalCentsMin: 9990, skuMatch: { mode: 'any', skus: ['XAVIA-A', 'XAVIA-B'] } })
+    expect(fromForm(f).actions).toEqual({ insuranceCents: 1234 })
+  })
+
+  it('a channel or a carrier the board does not list is shown, not lost', () => {
+    const f = toForm(rule({ conditions: { channel: ['TIKTOK'] }, actions: { preferCarrierCode: 'DHL' } }))
+    expect(channelChecks(f.ch).map((c) => c.w)).toEqual(['Amazon', 'eBay', 'Shopify', 'Etsy', 'WooCommerce', 'Manual orders', 'TIKTOK'])
+    expect(carrierOptions(f.carrier).map((o) => o.l)).toEqual(['Keep the default', 'Sendcloud', 'Amazon Buy Shipping', 'Manual carrier', 'DHL'])
+    expect(fromForm(f)).toEqual({ conditions: { channel: ['TIKTOK'] }, actions: { preferCarrierCode: 'DHL' } })
+  })
+})
+
+describe('a save keeps what the form did not change', () => {
+  it('an untouched save writes the rule exactly as Nexus has it — and only the changed field differs', () => {
+    const start = toForm(FULL)
+    expect(saveBody(start, start, FULL)).toEqual({ conditions: FULL.conditions, actions: FULL.actions })
+    const body = saveBody({ ...start, wMin: '300' }, start, FULL)
+    expect(body.conditions).toEqual({ ...FULL.conditions, weightGramsMin: 300 })
+    expect(body.actions).toEqual(FULL.actions)
+    expect(body).not.toHaveProperty('name')
+  })
+
+  it('keys the editor has no field for survive, and so does a value the form cannot show', () => {
+    const odd = rule({
+      // Stored JSON may hold keys the type does not know.
+      conditions: { orderTag: 'VIP', marketplace: ['it'], weightGramsMin: '500' } as unknown as ShippingRule['conditions'],
+      actions: { labelFormat: 'A6', holdForReview: true } as unknown as ShippingRule['actions'],
+    })
+    const start = toForm(odd)
+    expect(start.wMin).toBe('')
+    const body = saveBody({ ...start, hold: false, name: 'Renamed' }, start, odd)
+    expect(body).toEqual({
+      name: 'Renamed',
+      conditions: { orderTag: 'VIP', marketplace: ['it'], weightGramsMin: '500' },
+      actions: { labelFormat: 'A6' },
+    })
+  })
+
+  it('a field emptied by the person is removed; a field another person changed meanwhile keeps their value', () => {
+    const start = toForm(FULL)
+    const now = { ...FULL, conditions: { ...FULL.conditions, destinationCountry: ['SM'] } }
+    const body = saveBody({ ...start, label: '' }, start, now)
+    expect(body.actions).not.toHaveProperty('addLabel')
+    expect(body.conditions.destinationCountry).toEqual(['SM'])
+  })
+
+  it('a new rule sends its name and description (empty → null)', () => {
+    const start = toForm(null)
+    expect(saveBody({ ...start, name: ' Small parcels ', hold: true }, start, null)).toEqual({
+      name: 'Small parcels', description: null, conditions: {}, actions: { holdForReview: true },
+    })
+  })
+
+  it('dirty is any change from the form as it opened', () => {
+    const start = toForm(FULL)
+    expect(isDirty(start, start)).toBe(false)
+    expect(isDirty({ ...start, ch: { ...start.ch, ETSY: true } }, start)).toBe(true)
+  })
+
+  it('a new rule goes to the bottom: 10 more than the last priority', () => {
+    expect(bottomPriority([{ priority: 10 }, { priority: 70 }, { priority: 20 }])).toBe(80)
+    expect(bottomPriority([])).toBe(10)
+  })
+})
+
+describe('checks before a save', () => {
+  it('the name is needed (board words)', () => {
+    expect(formErrors(toForm(null))).toEqual({ name: NAME_MISSING })
+    expect(NAME_MISSING).toBe('Give the rule a name')
+  })
+  it('amounts, counts and grams are 0 or more; lines are whole; "up to" not under "from"', () => {
+    const base = { ...toForm(null), name: 'x' }
+    expect(formErrors({ ...base, totMin: '-1', itMin: '1.5', itMax: '0', wMin: '500', wMax: '200' })).toEqual({
+      totMin: AMOUNT_WRONG, itMin: COUNT_WRONG, wMax: RANGE_WRONG,
+    })
+    expect(formErrors({ ...base, itMin: '3', itMax: '2' })).toEqual({ itMax: RANGE_WRONG })
+    expect(formErrors({ ...base, totMin: '0', totMax: '0', wMin: '0.5' })).toEqual({})
+  })
+})
+
+describe('a refused save says what happened', () => {
+  it('no answer: the outcome is not known, and the words say so', () => {
+    expect(saveProblem(null, null, true)).toMatchObject({ unsure: true, title: 'Nexus did not answer', description: expect.stringContaining('may have been added') })
+    expect(saveProblem(null, null, false).description).toContain('may have been saved')
+  })
+  it('404: deleted by someone else; 403: the right it needs; 400: the server words, the form stays', () => {
+    expect(saveProblem(404, { error: 'This rule no longer exists.' }, false)).toMatchObject({ gone: true, title: 'This rule no longer exists' })
+    expect(saveProblem(403, null, false).description).toBe(RULES_WRITE_HELD)
+    expect(saveProblem(400, { error: 'name is required' }, true).description).toBe('name is required Your changes are still here.')
+    expect(saveProblem(500, { error: 'Invalid `prisma.shippingRule.update()` invocation' }, false).description).toBe('The server answered 500. Your changes are still here.')
+  })
+})
+
+describe('the test (board O30cRuleTest)', () => {
+  const answer: SimulateAnswer = {
+    context: { channel: 'EBAY', marketplace: 'IT', destinationCountry: 'IT', weightGrams: 1250, orderTotalCents: 44900, itemCount: 1, isPrime: null, hasHazmat: false, skus: ['XAVIA-HLM-WHT-M'] },
+    matchedRule: { ruleId: 'r5', ruleName: 'Helmets insured', priority: 50, actions: { requireSignature: true, requireInsurance: true, insuranceCents: 45000 } },
+    trace: [
+      { ruleId: 'r1', ruleName: 'Orders over €500', priority: 10, matched: false },
+      { ruleId: 'r5', ruleName: 'Helmets insured', priority: 50, matched: true },
+      { ruleId: 'r6', ruleName: 'Every order', priority: 60, matched: true },
+    ],
+    rulesEvaluated: 3,
+  }
+  it('the winner, its actions and the label-extras words', () => {
+    const r = testResult(answer)
+    expect(r.winner).toMatchObject({ name: 'Helmets insured', hasLater: true, noNow: true })
+    expect(r.winner!.chips.map((c) => c.w)).toEqual(['Signature', 'Insure €450'])
+  })
+  it('every rule, top to bottom, in the board words', () => {
+    const r = testResult(answer)
+    expect(r.trace.map((t) => [t.name, t.word])).toEqual([
+      ['Orders over €500', 'No match'], ['Helmets insured', 'Wins'], ['Every order', 'Would match, but a rule above won'],
+    ])
+    expect(r.evaluated).toBe('3 rules checked (paused rules are skipped)')
+  })
+  it('what the test used: the order facts, weight and hazmat included (live since #3162)', () => {
+    expect(testResult(answer).used.map((u) => `${u.label}: ${u.value}`)).toEqual([
+      'Channel: eBay', 'Market: IT', 'Ships to: IT', 'Order total: €449', 'Order lines: 1', 'Prime: Not an Amazon order',
+      'Weight: 1250 g', 'Hazmat: No', 'SKUs: XAVIA-HLM-WHT-M',
+    ])
+    const unknown = testResult({ ...answer, matchedRule: null, context: { ...answer.context, weightGrams: null } })
+    expect(unknown.winner).toBeNull()
+    expect(unknown.used.find((u) => u.label === 'Weight')!.value).toBe('Not known (a product has no weight): weight rules do not match')
+  })
+  it('the order list and a test that did not run', () => {
+    expect(orderOptionWords({ id: 'o1', channel: 'EBAY', marketplace: 'IT', channelOrderId: '13-11903-10288', totalPrice: 449 })).toBe('13-11903-10288 · eBay IT · €449')
+    expect(orderOptionWords({ id: 'o2', channel: 'SHOPIFY', marketplace: null, channelOrderId: '#4472', totalPrice: 26.09, currencyCode: 'GBP' })).toBe('#4472 · Shopify · GBP 26.09')
+    expect(ordersHint(50, 50)).toBe('Orders we ship ourselves')
+    expect(ordersHint(50, 120)).toBe('Orders we ship ourselves · the 50 due first of 120')
+    expect(testProblem(null, null)).toBe('No answer from Nexus. A test saves nothing: run it again.')
+    expect(testProblem(404, { error: 'Order not found' })).toBe('This order is no longer in Nexus. Pick another one.')
+  })
+})

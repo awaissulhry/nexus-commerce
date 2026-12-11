@@ -12,8 +12,8 @@
  *
  * The order is the priority: Move up / down swaps two rules and saves priorities 10, 20, 30 … (a PATCH per rule whose
  * priority changed). Duplicate posts a paused copy right under the original. Delete asks first.
- * The editor and the test open from the address — `?rule=<id|new>`, `?test=1` — and are, until ov2/rules-editor-test,
- * the legacy ones in `../RulesClient.tsx`.
+ * The editor (RuleEditor, board O30bRuleEditor) and the test (RuleTest, board O30cRuleTest) open from the address —
+ * `?rule=<id|new>`, `?test=1` — and both need inventory.adjust (the test is a POST).
  * Reads need inventory.view (a 403 says so, no Try again); writes need inventory.adjust (held with the reason).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -30,7 +30,9 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
-import { RuleEditModal, SimulatorModal } from '../RulesClient'
+import { RuleEditor } from './RuleEditor'
+import { missingRuleNotice } from './ruleForm'
+import { RuleTest } from './RuleTest'
 import { createRule, deleteRule, patchRule, readRules } from './rulesApi'
 import { RULE_COLUMNS, RULE_DEFAULT_COLDEF, type RulesGridContext } from './rulesColumns'
 import {
@@ -110,7 +112,7 @@ export default function RulesScreen() {
   const go = useCallback((next: { rule?: string | null; test?: boolean }) => {
     router.replace(`${RULES_HREF}${withRulesParams(query, next)}`, { scroll: false })
   }, [router, query])
-  // The legacy editor cannot be read-only: without Adjust inventory it is held, like New rule.
+  // The editor has no read-only state: without Adjust inventory it is held, like New rule.
   const edit = useCallback((id: string) => { if (!writeHeld) go({ rule: id }) }, [go, writeHeld])
 
   // ── Writes: each one ends with a read; an order on screen that the read cannot confirm goes back to the last read ──
@@ -272,7 +274,12 @@ export default function RulesScreen() {
     )
   }
 
-  const legacyRule = params.rule && params.rule !== 'new' ? rules?.find((r) => r.id === params.rule) ?? null : null
+  const editing = params.rule && params.rule !== 'new' ? rules?.find((r) => r.id === params.rule) ?? null : null
+  // `?rule=<id>` of a rule the list does not hold (deleted, or a wrong link): say so and drop it from the address.
+  const missing = !!params.rule && params.rule !== 'new' && !!read.rules && !pending && !editing
+  useEffect(() => {
+    if (missing) { setNotice(missingRuleNotice); go({ rule: null }) }
+  }, [missing, go])
   const del = delRule ? deleteQuestion(delRule) : null
 
   return (
@@ -348,14 +355,17 @@ export default function RulesScreen() {
         <p className={s.p}>{del?.body}</p>
       </Modal>
 
-      {params.rule && !writeHeld && (params.rule === 'new' || legacyRule) && (
-        <RuleEditModal
-          rule={legacyRule ? { ...legacyRule, conditions: legacyRule.conditions ?? {}, actions: legacyRule.actions ?? {} } : null}
+      {params.rule && !writeHeld && rules && (params.rule === 'new' || editing) && (
+        <RuleEditor
+          key={params.rule}
+          rule={editing}
+          rules={rules}
           onClose={() => go({ rule: null })}
-          onSaved={() => { go({ rule: null }); void load() }}
+          onSaved={(n) => { setNotice(n); go({ rule: null }); void load() }}
+          onReload={() => void load()}
         />
       )}
-      {params.test && !writeHeld && <SimulatorModal onClose={() => go({ test: false })} />}
+      {params.test && !writeHeld && <RuleTest onClose={() => go({ test: false })} />}
     </OutboundFrame>
   )
 }

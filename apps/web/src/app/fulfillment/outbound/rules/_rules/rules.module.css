@@ -1,6 +1,7 @@
 /*
  * Outbound › Shipping rules — layout only (the parts are the design system's). Board O30ShippingRules: a `page` frame;
- * the notice and the card 16 px apart; chips wrap in their cell; the order number beside its grip.
+ * the notice and the card 16 px apart; chips wrap in their cell; the order number beside its grip. The editor and the
+ * test lay out their fields in the boards' two- and three-column grids (one column up to 640 px).
  */
 .page {
   display: flex;
@@ -49,4 +50,102 @@
   margin: 0;
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
+}
+
+/* ── The editor and the test (boards O30bRuleEditor, O30cRuleTest: .sr-form, .sr-sec, .sr-g2/3, .sr-later, .sr-trace) ── */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-18);
+}
+
+.sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.secH {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+.g2,
+.g3 {
+  display: grid;
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+.g2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.g3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8) var(--nds-space-16);
+}
+
+/* Label extras: stored, not applied yet — a dashed box. */
+.later {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12);
+  border: 1px dashed var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+
+.laterH {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* The test: the order and Run the test on one line, the button on the field's bottom edge. */
+.pick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+.line {
+  display: block;
+  margin-top: var(--nds-space-6);
+}
+
+.trace {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trace li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-8) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.trace li:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .g2,
+  .g3,
+  .pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
