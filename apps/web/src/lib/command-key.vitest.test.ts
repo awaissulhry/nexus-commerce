@@ -311,6 +311,8 @@ describe('the API’s command receipts', () => {
       // Void (_order/ParcelsTab.tsx), the pack station's Split (PackStation.tsx).
       '/api/fulfillment/shipments/:id/print-label',
       '/api/fulfillment/shipments/:id/split',
+      // After an unknown void: "It was voided / It was not voided" (shipmentsApi voidChecked, ParcelsTab sendKeyed).
+      '/api/fulfillment/shipments/:id/void-checked',
       '/api/fulfillment/shipments/:id/void-label',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.

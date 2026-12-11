@@ -192,6 +192,8 @@ export interface ShipRow {
   } | null
   exceptionReason?: ExceptionReason | null
   trackingUpload?: { id: string; status: string; lastError?: string | null } | null
+  /** The API's word (audit, no column): a void of this label has no known outcome; Mark shipped and Void are refused. */
+  voidUnconfirmed?: boolean
 }
 
 export interface ShipListAnswer {
@@ -835,6 +837,7 @@ export const KEY_HINTS = [
   { keyLabel: 'x', label: 'Tick the row' },
   { keyLabel: 'Enter', label: 'Open the order' },
   { keyLabel: 'l', label: 'Buy label' },
+  { keyLabel: 's', label: 'Mark shipped' },
   { keyLabel: 'h', label: 'Hold' },
   { keyLabel: '1–6', label: 'Tabs' },
   { keyLabel: 'Esc', label: 'Clear the ticks' },
