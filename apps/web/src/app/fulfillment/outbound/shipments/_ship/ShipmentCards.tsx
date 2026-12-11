@@ -6,7 +6,7 @@
  *
  *   <order link>                                        [status]   (Exceptions: the problem)
  *   Amazon IT · [FBM] [Prime]
- *   [thumb]  Racing gloves / XAVIA-GLV-RED-S × 1 +1 more        (OrderLine, card size)
+ *   [thumb]  XAVIA Summer Gloves · Red · S / XAVIA-GLV-RED-S × 1 · +1 more   (CardLine: the SKU whole)
  *   Sendcloud · GLS Business Parcel 0-2 kg · rate €6.20         (grey; other tabs: the tracking number)
  *   [ Buy label · €6.20 ] / [ Enter tracking ] / Tracking saved      Label to buy
  *   [ Mark shipped ]                                                 Label printed
@@ -22,9 +22,9 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import type { ColDef } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
+import { CardLine } from './CardLine'
 import { CARD_SORT_CHOICES, cardAction, cardCarrierLine, cardSortOf, shipSortOf } from './phoneModel'
 import { PRINTED_HELD } from './printedModel'
 import type { ShipGridContext } from './shipmentColumns'
@@ -40,8 +40,11 @@ const CARD_COLUMNS: ColDef<ShipRow>[] = [
   { colId: 'action', headerName: 'Action' },
 ]
 
-/** The board's name for the select-all box (it ticks the cards shown, not the ones behind "Show n more"). */
-const CARD_WORDS = { selectAll: 'Select all shown' }
+/**
+ * The select-all box (it ticks the cards shown, not the ones behind "Show n more"): its name, and its visible words say
+ * so too (lead brief 12-11: "Select all shown" on the phone, beside the count).
+ */
+const CARD_WORDS = { selectAll: 'Select all shown', selected: (n: number) => `Select all shown · ${n} selected` }
 
 /** The card's one button, in the board's words. */
 function CardButton({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
@@ -118,7 +121,7 @@ export function ShipmentCards({ rows, ctx, count, search, tools, state, selected
         role: 'subtitle' as const,
         draw: (r: ShipRow) => { const w = v(r); return w.channel ? <OrderTags channel={w.channel} market={w.market} fulfilment={w.fulfilment} prime={w.prime} business={w.business} /> : 'No channel' },
       },
-      items: { role: 'subtitle' as const, draw: (r: ShipRow) => { const w = v(r); return w.lines.length ? <OrderLine lines={w.lines} size="card" /> : null } },
+      items: { role: 'subtitle' as const, draw: (r: ShipRow) => { const w = v(r); return w.lines.length ? <CardLine lines={w.lines} /> : null } },
       carrier: { role: 'subtitle' as const, draw: (r: ShipRow) => cardCarrierLine(v(r), r.trackingNumber, ctx.tab, ctx.rates[r.id]) },
       // While Select is on, the card's button steps aside for the tick (board O18p `showAct`).
       action: { role: 'subtitle' as const, hideWhileSelecting: true, draw: (r: ShipRow) => <CardButton row={r} ctx={ctx} /> },

@@ -22,7 +22,7 @@
 
 /*
  * The Order cell (two lines, like the DS identity cell): the number is never cut; when the column is narrow the tags
- * wrap under it, as the board draws them.
+ * give way at the cell's edge (one line in the board's 40 px row).
  */
 .orderCell {
   display: flex;
@@ -34,7 +34,9 @@
 
 .orderTitle {
   display: flex;
-  flex-wrap: wrap;
+  /* One line in the board's 40 px row: the tags clip at the cell's edge rather than wrap over the sub-line. */
+  flex-wrap: nowrap;
+  overflow: hidden;
   align-items: center;
   gap: 2px 6px;
   min-width: 0;
@@ -48,9 +50,14 @@
 /* The order's tags after its number (board .kit-tags: 4 px apart, 6 px in). */
 .tags {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 2px 4px;
   min-width: 0;
+}
+
+/* A tag is whole or out of sight, never squeezed to "F…". */
+.tags > * {
+  flex: none;
 }
 
 /* The row's buttons (board .kit-actions). */
@@ -110,4 +117,32 @@
   flex: 1;
   min-height: 44px;
   justify-content: center;
+}
+
+/* SubLine.tsx: a sub-line whose SKU / tracking number stays whole and whose words give way (boards O18–O20, O34). */
+.subLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.keep {
+  flex: none;
+}
+
+.giveWay {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* R9: a phone's band button (End of day) and the card search are 44 px for a thumb (board O18p draws 28 / 34 px). */
+.touch.touch:global(.nds-btn),
+.touch.touch:global(.nds-field) {
+  height: auto;
+  min-height: 44px;
 }

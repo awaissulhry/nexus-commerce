@@ -122,7 +122,10 @@ describe('row words', () => {
   it('money: from the server cost, "estimated" for a Sendcloud estimate, a dash when none', () => {
     expect(shipRowView(row({ costCents: 620, costSource: 'BUY_SHIPPING_QUOTE' }), 'label_printed', NOW)).toMatchObject({ money: '€6.20', moneySub: 'from carrier' })
     expect(shipRowView(row({ costCents: 785, costSource: 'SENDCLOUD_ESTIMATE' }), 'label_printed', NOW)).toMatchObject({ money: '€7.85', moneySub: 'estimated' })
-    expect(shipRowView(row(), 'label_printed', NOW)).toMatchObject({ money: '—', moneySub: 'no cost recorded' })
+    expect(shipRowView(row(), 'label_printed', NOW)).toMatchObject({ money: '—', moneySub: 'No cost stored' })
+    // R12: a stored 0 (a manual carrier, an old label) is no cost, never "€0.00 estimated".
+    expect(shipRowView(row({ carrierCode: 'MANUAL', costCents: 0, costSource: 'SENDCLOUD_ESTIMATE' }), 'delivered', NOW)).toMatchObject({ money: '—', moneySub: 'No cost stored' })
+    expect(shipRowView(row({ costCents: 0, costSource: 'BUY_SHIPPING_QUOTE' }), 'in_transit', NOW)).toMatchObject({ money: '—', moneySub: 'No cost stored' })
   })
 
   it('an unknown fulfilment is no tag; no order reads "No order"', () => {

@@ -61,6 +61,39 @@ describe('Carrier cell', () => {
   it('the rate read names the carrier and service on Label to buy', () => {
     expect(text(cell('CarrierCell'))).toBe('Sendcloud GLS Business Parcel 0-2 kg')
   })
+
+  it('the tracking number is whole (no give-way class); no service → no empty span before it (audit NIT: stray gap)', () => {
+    const manual: Row = { ...ROW, status: 'DELIVERED', carrierCode: 'MANUAL', serviceName: null, trackingNumber: '3SNXPL0091884' }
+    const out = cell('CarrierCell', { tab: 'delivered', rates: {} }, manual)
+    // The sub-line holds only the number, whole (Keep), no empty service span before it.
+    expect(text(out)).toBe('Manual carrier 3SNXPL0091884')
+    expect(out).toMatch(/<span class="[^"]*subLine[^"]*"[^>]*><span class="nds-cell-sku [^"]*keep[^"]*" title="3SNXPL0091884">3SNXPL0091884<\/span><\/span>/)
+    const withService: Row = { ...ROW, status: 'IN_TRANSIT', serviceName: 'BRT Express', trackingNumber: '00009921447301' }
+    expect(text(cell('CarrierCell', { tab: 'in_transit', rates: {} }, withService))).toBe('Sendcloud BRT Express · 00009921447301')
+  })
+
+  it('End of day (O34): "carrier · service" over the tracking number', () => {
+    const row: Row = { ...ROW, status: 'LABEL_PRINTED', carrierCode: 'AMAZON_BUY_SHIPPING', serviceName: 'BRT Express', trackingNumber: '0000447122318801' }
+    expect(text(cell('CarrierServiceCell', { tab: 'label_printed', rates: {} }, row))).toBe('Buy Shipping · BRT Express 0000447122318801')
+  })
+})
+
+describe('Items cell', () => {
+  it('title over the SKU (whole), the variant words (give way) and "+n more" (whole)', () => {
+    const two: Row = { ...ROW, items: [{ sku: 'XAVIA-GLV-RED-S', quantity: 1, title: 'XAVIA Summer Gloves', variant: 'Red · S' }, { sku: 'GALE-JKT-BLK-M', quantity: 1, title: 'GALE Touring Jacket' }] }
+    const out = cell('ItemsCell', {}, two)
+    expect(text(out)).toMatch(/^XAVIA Summer Gloves XAVIA-GLV-RED-S · Red · S · × 1 · \+1 more/)
+    expect(out).toMatch(/class="nds-cell-sku [^"]*keep[^"]*" title="XAVIA-GLV-RED-S"/)
+    expect(out).toMatch(/class="[^"]*giveWay[^"]*" title=" · Red · S · × 1"/)
+  })
+})
+
+describe('To channel cell', () => {
+  it('no upload: a plain dash, never an empty pill', () => {
+    const out = cell('UploadCell', { tab: 'delivered', rates: {} }, { ...ROW, status: 'DELIVERED' })
+    expect(out).not.toContain('nds-tag')
+    expect(text(out)).toBe('—')
+  })
 })
 
 describe('Label to buy action', () => {
@@ -88,6 +121,8 @@ describe('Label to buy action', () => {
   it('a manual carrier: Enter tracking, then Tracking saved', () => {
     const manual = { ...ROW, carrierCode: 'MANUAL' }
     expect(text(cell('ActionCell', {}, manual))).toBe('Enter tracking')
+    // The board's truck icon, not Buy label's tag.
+    expect(cell('ActionCell', {}, manual)).toContain('lucide-truck')
     expect(text(cell('ActionCell', { tracked: new Set(['s1']) }, manual))).toBe('Tracking saved')
   })
 

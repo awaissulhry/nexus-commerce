@@ -311,7 +311,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
           select: { id: true, sku: true, quantity: true, productId: true, price: true },
         },
         ...(tab === 'held'
-          ? { shipments: { where: { status: 'ON_HOLD' as any, deletedAt: null }, select: { id: true, heldAt: true, heldReason: true }, orderBy: { heldAt: 'desc' as const }, take: 1 } }
+          ? { shipments: { where: { status: 'ON_HOLD' as any, deletedAt: null }, select: { id: true, heldAt: true, heldReason: true, warehouse: { select: { code: true } } }, orderBy: { heldAt: 'desc' as const }, take: 1 } }
           : {}),
       },
     }),
@@ -354,7 +354,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
       snoozedUntil: snoozedNow ? shipSnoozedUntil : null,
       snoozedBy: snoozedNow ? shipSnoozedBy : null,
       ...(tab === 'held'
-        ? { hold: shipments?.[0] ? { shipmentId: shipments[0].id, heldAt: shipments[0].heldAt, reason: shipments[0].heldReason } : null }
+        ? { hold: shipments?.[0] ? { shipmentId: shipments[0].id, heldAt: shipments[0].heldAt, reason: shipments[0].heldReason, warehouseCode: shipments[0].warehouse?.code ?? null } : null }
         : {}),
     }
   })
@@ -402,10 +402,13 @@ export function parseShipmentsTab(value: unknown): ShipmentTab | null {
 
 /**
  * The `where` of each tab (live rows only, apart from the bin). Exceptions overlaps the status tabs on purpose: a
- * shipment in transit with an EXCEPTION scan is in both.
+ * shipment in transit with an EXCEPTION scan is in both. One exception to that (lead ruling 2026-12-11, board O19c/O20):
+ * a parcel in transit whose tracking upload to the channel failed is in Exceptions ONLY — it moves back to In transit
+ * once the upload goes through (trackingPushError cleared), so In transit and Exceptions never count it twice (a
+ * DELIVERED parcel with a failed upload stays in both Delivered and Exceptions).
  *   label_to_buy   DRAFT, READY_TO_PICK, PICKED, PACKED (ON_HOLD is the Ship queue's On hold tab)
  *   label_printed  LABEL_PRINTED
- *   in_transit     SHIPPED, IN_TRANSIT
+ *   in_transit     SHIPPED, IN_TRANSIT, with no failed tracking upload (trackingPushError null)
  *   delivered      DELIVERED
  *   exceptions     the last scan is EXCEPTION / DELIVERY_ATTEMPTED / RETURNED_TO_SENDER and the shipment is neither
  *                  DELIVERED nor CANCELLED; or RETURNED; or the tracking upload to the channel failed
@@ -419,7 +422,7 @@ export function shipmentTabWhere(tab: ShipmentTab, now: Date): any {
   switch (tab) {
     case 'label_to_buy': return { ...live, status: { in: ['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED'] } }
     case 'label_printed': return { ...live, status: 'LABEL_PRINTED' }
-    case 'in_transit': return { ...live, status: { in: ['SHIPPED', 'IN_TRANSIT'] } }
+    case 'in_transit': return { ...live, status: { in: ['SHIPPED', 'IN_TRANSIT'] }, trackingPushError: null }
     case 'delivered': return { ...live, status: 'DELIVERED' }
     case 'bin': return { deletedAt: { not: null } }
     case 'exceptions': {
