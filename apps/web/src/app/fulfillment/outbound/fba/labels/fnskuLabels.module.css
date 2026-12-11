@@ -97,7 +97,7 @@
   border-top: 1px solid var(--nds-border-subtle);
 }
 
-/* ── the label ── */
+/* ── the label: the template's geometry comes inline, in container units of .stage (label millimetres) ── */
 
 .paper {
   display: flex;
@@ -109,105 +109,182 @@
   border-radius: var(--nds-radius-md);
 }
 
+.stage {
+  container-type: inline-size;
+  min-width: 0;
+}
+
 .label {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 1fr 38%;
-  gap: var(--nds-space-8);
-  max-width: 100%;
+  width: 100%;
   margin: 0;
-  padding: var(--nds-space-10);
   overflow: hidden;
   background: var(--nds-white);
   color: var(--nds-grey-900);
   border: 1px solid var(--nds-grey-300);
-  border-radius: var(--nds-radius-sm);
   box-shadow: var(--nds-shadow-card);
-  font-family: Helvetica, Arial, sans-serif;
 }
 
 .labLeft {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 5px;
   min-width: 0;
-  padding-right: var(--nds-space-8);
   border-right: 1px solid var(--nds-grey-200);
 }
 
 .logo {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.logo img {
   max-width: 100%;
-  max-height: 22%;
   object-fit: contain;
-  object-position: left center;
+}
+
+.logoWord {
+  padding: 0.1em 0.25em;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
 }
 
 .labRow {
   display: flex;
-  gap: 6px;
-  font-size: 10px;
-  line-height: 1.2;
+  align-items: center;
+  min-width: 0;
 }
 
 .badge {
-  display: inline-block;
+  display: flex;
   flex: none;
-  min-width: 38px;
-  padding: 1px 4px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
   border-radius: var(--nds-radius-sm);
   background: var(--nds-grey-900);
   color: var(--nds-white);
-  font-size: 8px;
   font-weight: 700;
-  text-align: center;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.value,
+.placeholder {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.placeholder {
+  color: var(--nds-grey-300);
+  font-style: italic;
 }
 
 .labRight {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 3px;
   min-width: 0;
 }
 
 .sizeBox {
-  width: 100%;
-  border: 1px solid var(--nds-grey-900);
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  border: 2px solid var(--nds-grey-900);
   border-radius: var(--nds-radius-sm);
-  font-size: 8px;
-  font-weight: 700;
-  text-align: center;
 }
 
-.sizeBox span {
-  display: block;
-  font-size: 20px;
-  line-height: 1.1;
+.sizeHead {
+  width: 100%;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.sizeValue {
+  font-weight: 900;
+  line-height: 1;
+}
+
+.code {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
 }
 
 .bars {
-  --nds-code128-h: 44px;
-  width: 100%;
   color: var(--nds-grey-900);
-  font-family: var(--nds-font-mono);
-  font-size: 9px;
-  font-weight: 600;
+}
+
+.fnskuText {
+  margin-top: 2px;
+  overflow: hidden;
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleLines,
+.titleOne {
+  margin-top: 3px;
+  overflow: hidden;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.titleLines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+}
+
+.titleOne {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.condition {
+  margin-top: 2px;
+  text-align: center;
 }
 
 .noCode {
-  font-size: 9px;
-  font-weight: 600;
-}
-
-.labTitle {
-  max-height: 17px;
-  overflow: hidden;
-  font-size: 7px;
-  line-height: 1.2;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--nds-grey-300);
+  border-radius: var(--nds-radius-sm);
+  color: var(--nds-grey-300);
 }
 
 .caption {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
+  text-align: center;
 }

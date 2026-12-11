@@ -67,29 +67,56 @@ describe('the SKU list', () => {
 })
 
 describe('the catalogue offers', () => {
+  const hit = { sku: 'NEW-1', fnsku: null, productName: 'New thing', variationAttributes: {}, imageUrl: null }
   it('each variant with its own Add; none found says so', () => {
-    const hit = { sku: 'NEW-1', fnsku: null, productName: 'New thing', variationAttributes: {}, imageUrl: null }
-    const out = html(createElement(Offers, { hits: [hit], onAdd: noop }))
+    const out = html(createElement(Offers, { hits: [hit], failed: null, searching: false, onAdd: noop }))
     expect(out).toContain('Add from the catalogue')
     expect(out).toContain('aria-label="Add NEW-1"')
-    expect(html(createElement(Offers, { hits: [], onAdd: noop }))).toContain('No variant in the catalogue matches.')
+    expect(html(createElement(Offers, { hits: [], failed: null, searching: false, onAdd: noop }))).toContain('No variant in the catalogue matches.')
+  })
+
+  it('a failed search says so (never "no variant matches"); a search on its way says so', () => {
+    const failed = html(createElement(Offers, { hits: null, failed: 'The catalogue could not be searched (Nexus answered 500).', searching: false, onAdd: noop }))
+    expect(failed).toContain('Nexus answered 500')
+    expect(failed).not.toContain('No variant in the catalogue matches.')
+    expect(html(createElement(Offers, { hits: null, failed: null, searching: true, onAdd: noop }))).toContain('Searching the catalogue…')
+  })
+})
+
+describe('a plan line Amazon labels', () => {
+  it('shows its tag and starts at 0', () => {
+    const out = html(createElement(SkuList, { lines: [{ ...BARE, quantity: 0, labelOwner: 'AMAZON' as const }], sel: null, onPick: noop, onQty: noop }))
+    expect(out).toContain('Amazon labels these')
+    expect(out).toMatch(/aria-label="Labels for XAVIA-HLM-WHT-L"[^>]*value="0"|value="0"[^>]*aria-label="Labels for XAVIA-HLM-WHT-L"/)
   })
 })
 
 describe('the label face', () => {
-  it('to scale (6 px per mm), its rows, the size box, a Code 128 of the FNSKU, the paper caption', () => {
+  it('the template\'s proportions (aspect ratio, never wider than its room), its rows, the size box, a Code 128 named by the FNSKU', () => {
     const out = html(createElement(LabelFace, { words: previewWords(GALE, null, 'DE') }))
-    expect(out).toContain('width:300px;height:150px')
+    expect(out).toContain('aspect-ratio:101.6 / 76.2')
+    expect(out).toContain('width:min(100%, 580px)')
     expect(out).toContain('aria-label="Label preview for GALE-JKT-BLK-L, FNSKU X00GALE01L"')
     expect(out).toContain('MODEL')
-    expect(out).toContain('SIZE<span>L</span>')
-    expect(out).toContain('nds-code128')
-    expect(out).toContain('Printed label, shown as it prints: white paper in light and dark')
+    expect(out).toContain('GALE TOURING JACKET')
+    expect(out).toContain('>LOGO<')
+    // The barcode image's name is the FNSKU itself, and so is the printed line under it.
+    const code = out.match(/class="nds-code128[^"]*"[^>]*role="img"[^>]*aria-label="([^"]+)"/)
+    expect(code?.[1]).toBe('X00GALE01L')
+    expect(out).toContain('>X00GALE01L<')
+    expect(out).toContain('Close to how it prints')
   })
 
-  it('no FNSKU: no barcode drawn', () => {
+  it('a 50 × 25 template keeps its own ratio', () => {
+    const out = html(createElement(LabelFace, { words: previewWords(GALE, { labelSize: { widthMm: 50, heightMm: 25 } }, 'DE') }))
+    expect(out).toContain('aspect-ratio:50 / 25')
+    expect(out).toContain('width:min(100%, 300px)')
+  })
+
+  it('no FNSKU: no barcode drawn, no title or condition', () => {
     const out = html(createElement(LabelFace, { words: previewWords(BARE, null, 'DE') }))
     expect(out).not.toContain('nds-code128')
-    expect(out).toContain('No FNSKU yet')
+    expect(out).toContain('No FNSKU')
+    expect(out).not.toContain('>New<')
   })
 })

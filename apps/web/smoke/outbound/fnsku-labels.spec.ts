@@ -4,7 +4,7 @@
  * shipments page (Open → ?plan=), since the route is not live yet and the row's FNSKU link still goes to the old page.
  *
  * Nothing here writes: the page reads the plan, the catalogue and the templates, and looks FNSKUs up (a read that
- * keeps Amazon's FNSKU on the product; on this Mac SP-API is not set up, so it answers "enter FNSKUs manually"). The
+ * keeps Amazon's FNSKU on the product; on this Mac SP-API is not set up, so a SKU without a cached FNSKU says why). The
  * outputs (A4, ZPL, PDF) are held until ov2/fnsku-labels-2. Every test fails on a console error and on any request
  * off this Mac (the fixtures' fences).
  *
@@ -36,13 +36,18 @@ const list = (page: Page) => page.getByRole('list', { name: 'SKUs on the labels'
 const qty = (page: Page, sku: string) => page.getByRole('textbox', { name: `Labels for ${sku}` }).or(page.getByRole('spinbutton', { name: `Labels for ${sku}` }))
 
 test.describe('FNSKU labels @outbound', () => {
-  test('from a plan: the banner, its SKUs and units, the preview of the first SKU, the held outputs', async ({ page }) => {
+  test('from a plan: the banner, its SKUs and units, the exact label total, the preview of the first SKU, the held outputs', async ({ page }) => {
     const id = await planId(page)
+    // The plan as the page reads it: one label per unit the seller labels (Amazon-labelled lines start at 0).
+    const read = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/api/fba/inbound/plans/${id}`) && r.request().method() === 'GET')
     await open(page, `?plan=${id}`)
+    const plan = await (await read).json() as { lines: Array<{ quantity: number; labelOwner: string | null }> }
+    const expected = plan.lines.reduce((n, l) => n + (l.labelOwner === 'AMAZON' || l.labelOwner === 'NONE' ? 0 : l.quantity), 0)
+    await expect(page.getByText(`${expected} ${expected === 1 ? 'label' : 'labels'}`, { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: `Download PDF · ${expected} ${expected === 1 ? 'label' : 'labels'}` })).toBeVisible()
     await expect(page.getByText(new RegExp(`From the FBA plan “${READY}”`))).toBeVisible()
     await expect(page.getByRole('link', { name: 'Back to the plan' })).toHaveAttribute('href', new RegExp(`/fulfillment/outbound/fba\\?plan=${id}$`))
     await expect(list(page).getByText(GALE).first()).toBeVisible()
-    await expect(page.getByText(/^\d+ labels?$/).first()).toBeVisible()
     await expect(page.getByText(`Preview · ${GALE}`)).toBeVisible()
     await expect(page.getByText(/· Amazon DE$/)).toBeVisible()
     await expect(page.getByRole('figure', { name: new RegExp(`Label preview for ${GALE}`) })).toBeVisible()

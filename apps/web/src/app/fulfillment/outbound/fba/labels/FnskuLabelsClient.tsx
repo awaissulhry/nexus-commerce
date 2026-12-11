@@ -14,7 +14,7 @@
  * look-up (POST /api/fulfillment/fnsku/lookup: a read of Amazon's FNSKUs that also keeps them on the product; safe to
  * repeat, so it carries no key). A list not read from a plan or shipment is kept in this browser.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Download, FileText, Package, Printer, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 
@@ -29,10 +29,10 @@ import Link from '@/lib/workspaces/Link'
 import { FBA_ROUTES, readOnePlanAnswer } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import {
-  KEY_HINTS, LIST_KEY, MARKET_KEY, PAGE_COPY, PREVIEW_PX_PER_MM, addVariant, defaultTemplate, filterLines, keepSelection, lineWords,
-  linesFromPlan, linesFromShipment, markLoading, marketOf, mergeLookup, needsLookup, newHits, parseLabelsParams, planSource,
-  previewWords, qtyOf, readStoredList, removeLine, setQty, shipmentSource, stepSelection, storedList, totalLabels,
-  type LabelLine, type LookupHit, type PreviewWords, type SourceWords, type TemplateLook, type VariantHit,
+  KEY_HINTS, LIST_KEY, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, addVariant, answerFor, claim, defaultTemplate, failLookup, filterLines,
+  keepSelection, lineWords, linesFromPlan, linesFromShipment, markLoading, marketOf, mergeLookup, needsLookup, newHits, parseLabelsParams,
+  planSource, previewWords, qtyOf, readCatalogue, readStoredList, removeLine, setQty, shipmentSource, stepSelection, stillOwn, storedList,
+  totalLabels, type CatalogueAnswer, type LabelLine, type LookupHit, type PreviewWords, type SourceWords, type TemplateLook, type VariantHit,
 } from './fnskuLabelsModel'
 import s from './fnskuLabels.module.css'
 
@@ -68,30 +68,35 @@ export default function FnskuLabelsClient() {
   const attached = !!(params.plan || params.shipmentId)
   const market = marketOf(source.kind === 'ready' ? source.market : null, stored)
 
-  // ── The FNSKU look-up: what a line lacks (the newest call wins) ──
-  const lookupAbort = useRef<AbortController | null>(null)
+  // ── The FNSKU look-up: numbered, never aborted; an answer settles only the SKUs still its own ──
+  const lookupSeq = useRef(0)
+  const lookupOwner = useRef<Record<string, number>>({})
   const lookup = useCallback(async (asked: string[], mp: string) => {
     if (asked.length === 0) return
-    lookupAbort.current?.abort()
-    const controller = new AbortController()
-    lookupAbort.current = controller
+    const id = ++lookupSeq.current
+    lookupOwner.current = claim(lookupOwner.current, asked, id)
     setLines((prev) => markLoading(prev, asked))
-    let hits: LookupHit[] = []
+    let status: number | null = null
+    let hits: LookupHit[] | null = null
     try {
       const res = await api('/api/fulfillment/fnsku/lookup', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ skus: asked, marketplace: mp }), signal: controller.signal,
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ skus: asked, marketplace: mp }),
       })
+      status = res.status
       const body = await res.json().catch(() => null)
-      if (Array.isArray(body?.results)) hits = body.results
-    } catch {
-      if (controller.signal.aborted) return
-    }
-    if (!controller.signal.aborted) setLines((prev) => mergeLookup(prev, asked, hits))
+      if (res.ok && Array.isArray(body?.results)) hits = body.results
+    } catch { /* no answer: status stays null */ }
+    const mine = stillOwn(lookupOwner.current, asked, id)
+    if (mine.length === 0) return
+    setLines((prev) => (hits ? mergeLookup(prev, mine, hits) : failLookup(prev, mine, status)))
   }, [])
 
-  // ── The list: from the plan, the shipment, or this browser ──
-  const restored = useRef(false)
+  // ── The list: from the plan, the shipment, or this browser (the newest read wins) ──
+  const sourceSeq = useRef(0)
+  const dirty = useRef(false)
   const readSource = useCallback(async () => {
+    const id = ++sourceSeq.current
+    dirty.current = false
     const mp = storage()?.getItem(MARKET_KEY) ?? null
     setStored(mp)
     if (!params.plan && !params.shipmentId) {
@@ -99,7 +104,6 @@ export default function FnskuLabelsClient() {
       setLines(kept)
       setSel(kept[0]?.sku ?? null)
       setSource({ kind: 'none' })
-      restored.current = true
       void lookup(needsLookup(kept), marketOf(null, mp))
       return
     }
@@ -109,6 +113,7 @@ export default function FnskuLabelsClient() {
       let res: Response
       try { res = await api(params.plan ? FBA_ROUTES.plan(params.plan) : `/api/fulfillment/inbound/${encodeURIComponent(params.shipmentId!)}`) } catch { throw new Error('No answer from the server.') }
       const body = await res.json().catch(() => null)
+      if (id !== sourceSeq.current) return
       let next: LabelLine[]
       let words: SourceWords
       let planMarket: string | null = null
@@ -128,15 +133,19 @@ export default function FnskuLabelsClient() {
       setSource({ kind: 'ready', words, market: planMarket })
       void lookup(needsLookup(next), marketOf(planMarket, mp))
     } catch (e) {
+      if (id !== sourceSeq.current) return
       setSource({ kind: 'failed', what, error: e instanceof Error ? e.message : String(e) })
     }
   }, [params.plan, params.shipmentId, lookup])
   useEffect(() => { if (allowed) void readSource() }, [allowed, readSource])
-  useEffect(() => () => lookupAbort.current?.abort(), [])
 
-  // A list of one's own is kept in this browser (a plan's or shipment's list is read again from it).
+  /** A person's change to the list: the list kept in this browser is written after it (never right after a restore). */
+  const change = useCallback((next: LabelLine[]) => {
+    dirty.current = true
+    setLines(next)
+  }, [])
   useEffect(() => {
-    if (attached || source.kind !== 'none' || !restored.current) return
+    if (attached || source.kind !== 'none' || !dirty.current) return
     try { storage()?.setItem(LIST_KEY, storedList(lines)) } catch { /* full or blocked: the list lives until the tab closes */ }
   }, [attached, source.kind, lines])
 
@@ -151,40 +160,47 @@ export default function FnskuLabelsClient() {
     return () => { live = false }
   }, [allowed])
 
-  // ── Search: filters the list, and offers catalogue variants to add ──
+  // ── Search: filters the list, and offers catalogue variants to add (an answer shows only for its own query) ──
   const [q, setQ] = useState('')
-  const [hits, setHits] = useState<VariantHit[] | null>(null)
+  const [answer, setAnswer] = useState<CatalogueAnswer | null>(null)
   useEffect(() => {
     const needle = q.trim()
-    if (needle.length < 2) { setHits(null); return }
+    if (needle.length < SEARCH_MIN) return
     let live = true
     const t = setTimeout(() => {
       api(`/api/products/variant-search?search=${encodeURIComponent(needle)}&limit=12`)
-        .then((r) => r.json().catch(() => null))
-        .then((body) => { if (live) setHits(Array.isArray(body?.variants) ? body.variants : []) })
-        .catch(() => { if (live) setHits([]) })
+        .then(async (r) => readCatalogue(needle, r.status, await r.json().catch(() => null)))
+        .catch(() => readCatalogue(needle, null, null))
+        .then((a) => { if (live) setAnswer(a) })
     }, SEARCH_DEBOUNCE_MS)
     return () => { live = false; clearTimeout(t) }
   }, [q])
 
   const shown = useMemo(() => filterLines(lines, q), [lines, q])
-  const offers = useMemo(() => (hits ? newHits(hits, lines) : null), [hits, lines])
+  const answered = answerFor(answer, q)
+  const searching = q.trim().length >= SEARCH_MIN && !answered
+  const offers = useMemo(() => (answered && 'hits' in answered ? newHits(answered.hits, lines) : null), [answered, lines])
   const total = totalLabels(lines)
-  const current = lines.find((l) => l.sku === sel) ?? null
-  const preview = current ? previewWords(current, look, market) : null
+  const selected = lines.find((l) => l.sku === sel) ?? null
+  const preview = selected ? previewWords(selected, look, market) : null
 
   const add = useCallback((v: VariantHit) => {
     const next = addVariant(linesRef.current, v)
-    setLines(next)
+    change(next)
     setSel(v.sku)
     setQ('')
     void lookup(needsLookup(next.filter((l) => l.sku === v.sku)), market)
-  }, [lookup, market])
+  }, [change, lookup, market])
   const remove = useCallback((sku: string) => {
     const next = removeLine(linesRef.current, sku)
-    setLines(next)
+    change(next)
     setSel((prev) => keepSelection(next, prev === sku ? null : prev))
-  }, [])
+  }, [change])
+  const quantity = useCallback((sku: string, n: number) => {
+    const next = setQty(linesRef.current, sku, n)
+    change(next)
+    setSel((prev) => keepSelection(next, prev))
+  }, [change])
 
   // ── Keys (the ONE info icon in the SKUs card lists them) ──
   const searchRef = useRef<HTMLInputElement>(null)
@@ -197,7 +213,7 @@ export default function FnskuLabelsClient() {
       const k = keys.current
       if (event.key === '/') { event.preventDefault(); searchRef.current?.focus() }
       else if (event.key === 'j' || event.key === 'k') { event.preventDefault(); setSel(stepSelection(k.shown, k.sel, event.key === 'j' ? 1 : -1)) }
-      else if ((event.key === 'Delete' || event.key === 'Backspace') && k.sel) { event.preventDefault(); k.remove(k.sel) }
+      else if (event.key === 'Delete' && k.sel) { event.preventDefault(); k.remove(k.sel) }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -240,10 +256,12 @@ export default function FnskuLabelsClient() {
             {source.kind === 'loading' ? <p className={s.muted}>{PAGE_COPY.readingSource}</p> : lines.length === 0 ? (
               <EmptyState icon={<Package size={20} aria-hidden />} title={PAGE_COPY.empty.title} description={PAGE_COPY.empty.description} />
             ) : (
-              <SkuList lines={shown} sel={sel} onPick={setSel} onQty={(sku, n) => setLines((prev) => setQty(prev, sku, n))} />
+              <SkuList lines={shown} sel={sel} onPick={setSel} onQty={quantity} />
             )}
             {lines.length > 0 && shown.length === 0 && <p className={s.muted}>{PAGE_COPY.noMatch}</p>}
-            {offers && <Offers hits={offers} onAdd={add} />}
+            {(searching || answered) && (
+              <Offers hits={offers} failed={answered && 'failed' in answered ? answered.failed : null} searching={searching} onAdd={add} />
+            )}
             <div className={s.foot}><GridKeyHint placement="pager" hints={KEY_HINTS} /></div>
           </Card>
           <Card header={preview?.heading ?? 'Preview'} headerAction={preview ? <span className={s.muted}>{preview.meta}</span> : undefined}>
@@ -303,6 +321,7 @@ export function SkuList({ lines, sel, onPick, onQty }: {
                 </span>
               </span>
             </Button>
+            {w.tag && <Tag tone="neutral">{w.tag}</Tag>}
             <NumberStepper
               size="sm"
               className={s.qty}
@@ -320,11 +339,16 @@ export function SkuList({ lines, sel, onPick, onQty }: {
   )
 }
 
-export function Offers({ hits, onAdd }: { hits: readonly VariantHit[]; onAdd: (v: VariantHit) => void }) {
+export function Offers({ hits, failed, searching, onAdd }: {
+  hits: readonly VariantHit[] | null
+  failed: string | null
+  searching: boolean
+  onAdd: (v: VariantHit) => void
+}) {
   return (
-    <div className={s.offers}>
+    <div className={s.offers} aria-live="polite">
       <span className={s.offersHead}>{PAGE_COPY.addFrom}</span>
-      {hits.length === 0 ? <p className={s.muted}>{PAGE_COPY.noHits}</p> : (
+      {searching ? <p className={s.muted}>{PAGE_COPY.searching}</p> : failed ? <p className={s.warn}>{failed}</p> : !hits || hits.length === 0 ? <p className={s.muted}>{PAGE_COPY.noHits}</p> : (
         <ul className={s.list}>
           {hits.map((h) => (
             <li key={h.sku} className={s.line}>
@@ -342,25 +366,73 @@ export function Offers({ hits, onAdd }: { hits: readonly VariantHit[]; onAdd: (v
   )
 }
 
-/** The label, to scale, white paper and black print in both themes. Board O26's layout: rows left, size + barcode right. */
+/**
+ * The label, white paper and black print in both themes, laid out from the template as the old designer and the PDF
+ * do. Every size is in label millimetres, drawn in container units of the stage, so the label keeps its proportions at
+ * any width (never squashed sideways on a phone).
+ */
 export function LabelFace({ words }: { words: PreviewWords }) {
-  const size = { width: words.widthMm * PREVIEW_PX_PER_MM, height: words.heightMm * PREVIEW_PX_PER_MM }
+  const g = words.geometry
+  const u = (mm: number) => `calc(${(mm / g.widthMm).toFixed(5)} * 100cqw)`
+  const stage: CSSProperties = { width: `min(100%, ${Math.round(Math.min(PREVIEW_MAX_PX, g.widthMm * 6))}px)` }
+  const label: CSSProperties = {
+    aspectRatio: `${g.widthMm} / ${g.heightMm}`, borderRadius: u(g.radius), fontFamily: g.font,
+    gridTemplateColumns: `${(g.leftCol / g.widthMm) * 100}% ${(g.rightCol / g.widthMm) * 100}%`,
+  }
   return (
     <div className={s.paper}>
-      <figure className={s.label} style={size} aria-label={words.name}>
-        <div className={s.labLeft}>
-          {words.logoUrl && <img className={s.logo} src={words.logoUrl} alt="" />}
-          {words.rows.map((r, i) => (
-            <div key={`${r.badge}-${i}`} className={s.labRow}><span className={s.badge}>{r.badge}</span><b>{r.value}</b></div>
-          ))}
-        </div>
-        <div className={s.labRight}>
-          {words.size && <div className={s.sizeBox}>{words.size.label}<span>{words.size.value}</span></div>}
-          {words.fnsku ? <Code128 className={s.bars} value={words.fnsku} /> : <span className={s.noCode}>No FNSKU yet</span>}
-          {words.listing && <div className={s.labTitle}>{words.listing}</div>}
-          {words.condition && <div className={s.labTitle}><b>{words.condition}</b></div>}
-        </div>
-      </figure>
+      <div className={s.stage} style={stage}>
+        <figure className={s.label} style={label} aria-label={words.name}>
+          <div className={s.labLeft} style={{ padding: u(g.pad), borderRightStyle: g.divider ? 'solid' : 'none' }}>
+            {g.logo && (
+              <div className={s.logo} style={{ height: g.logo.url ? u(g.logo.height) : undefined, marginBottom: u(g.pad) }}>
+                {g.logo.url
+                  ? <img src={g.logo.url} alt="" style={{ maxHeight: u(g.logo.height) }} />
+                  : <span className={s.logoWord} style={{ fontSize: u(g.heightMm * 0.1) }}>LOGO</span>}
+              </div>
+            )}
+            <div className={s.rows} style={{ gap: u(g.rowGap) }}>
+              {g.rows.map((r, i) => (
+                <div key={`${r.badge}-${i}`} className={s.labRow} style={{ gap: u(g.colGap) }}>
+                  <span className={s.badge} style={{ fontSize: u(r.badgeFs), height: u(r.badgeH), width: u(r.badgeW) }}>{r.badge}</span>
+                  <span className={r.placeholder ? s.placeholder : s.value} style={{ fontSize: u(r.placeholder ? r.badgeFs : r.valueFs), fontWeight: r.placeholder ? 400 : r.weight }}>{r.value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className={s.labRight} style={{ padding: u(g.pad) }}>
+            {g.size && (
+              <div className={s.sizeBox} style={{ padding: `${u(g.size.padV)} ${u(g.size.padH)}`, marginBottom: u(g.pad) }}>
+                <span className={s.sizeHead} style={{ fontSize: u(g.size.hdrFs), padding: `${u(g.size.hdrPadV)} 0` }}>{g.size.label}</span>
+                <span className={s.sizeValue} style={{ fontSize: u(g.size.valFs), marginTop: u(g.size.valMt) }}>{g.size.value}</span>
+              </div>
+            )}
+            <div className={s.code}>
+              {words.fnsku ? (
+                <>
+                  <Code128
+                    className={s.bars}
+                    value={words.fnsku}
+                    label={words.fnsku}
+                    showText={false}
+                    style={{ width: u(g.barcode.width), '--nds-code128-h': u(g.barcode.height) } as CSSProperties}
+                  />
+                  <span className={s.fnskuText} style={{ fontSize: u(g.fnskuFs), maxWidth: u(g.barcode.width) }}>{words.fnsku}</span>
+                  {g.title && (
+                    <span
+                      className={g.title.smart ? s.titleOne : s.titleLines}
+                      style={{ fontSize: u(g.title.fs), maxWidth: u(g.barcode.width), WebkitLineClamp: g.title.lines }}
+                    >{g.title.text}</span>
+                  )}
+                  {g.condition && <span className={s.condition} style={{ fontSize: u(g.condition.fs) }}>{g.condition.text}</span>}
+                </>
+              ) : (
+                <span className={s.noCode} style={{ width: u(g.barcode.width), height: u(g.barcode.height), fontSize: u(g.heightMm * 0.06) }}>No FNSKU</span>
+              )}
+            </div>
+          </div>
+        </figure>
+      </div>
       <span className={s.caption}>{PAGE_COPY.paper}</span>
     </div>
   )
