@@ -1,0 +1,299 @@
+/**
+ * Outbound v2 — Pack station (ov2/pack-station; boards O15PackStation, O16SplitMeasureCustoms). Real clicks on the local
+ * stack. Every test reseeds `--scenario picking` (stack.sh reseed: the local nexus_ov2_test only; PL-0912's 4 parcels)
+ * and marks those parcels picked through the API. Bulk rates are answered here (page.route), and so is every
+ * print-label call: no carrier is ever asked, no label is ever bought.
+ *
+ *   OUTBOUND_BASE_URL=http://localhost:3200 zsh scripts/ov2/stack.sh e2e -c smoke/outbound.config.ts pack-station.spec.ts
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import type { Page } from '@playwright/test'
+import { PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
+
+const STACK = resolve(__dirname, '../../../../scripts/ov2/stack.sh')
+
+interface PickedRow { shipmentId: string; orderRef: string; items: { sku: string; quantity: number }[] }
+
+function reseed() {
+  if (!existsSync(STACK)) throw new Error(`${STACK} is missing: the spec reseeds through the worktree's stack.sh`)
+  execFileSync('zsh', [STACK, 'reseed', '--scenario', 'picking'], { stdio: 'pipe', timeout: 180_000 })
+}
+
+async function api<T>(page: Page, origin: string, method: string, path: string, body?: unknown): Promise<T> {
+  return page.evaluate(async ({ url, method, body }) => {
+    const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
+    return res.json()
+  }, { url: `${origin}${path}`, method, body })
+}
+
+async function answerRates(page: Page) {
+  await page.route(/\/api\/fulfillment\/shipments\/bulk-rates$/, async (route) => {
+    const ids = (route.request().postDataJSON() as { ids: string[] }).ids
+    const results = ids.map((id) => ({ id, priceEur: 5.92, carrier: 'Poste Italiane', serviceName: 'Poste Italiane Crono', serviceCode: 'crono', source: 'AMAZON_BUY_SHIPPING', matched: 'SERVICE' }))
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ results }) })
+  })
+}
+
+/** Every print-label call is answered here; what was sent is kept for the test. */
+async function answerLabel(page: Page, answer: { status: number; body: unknown }) {
+  const sent: { body: unknown; key: string | undefined }[] = []
+  await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/, async (route) => {
+    sent.push({ body: route.request().postDataJSON(), key: route.request().headers()['idempotency-key'] })
+    await route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.body) })
+  })
+  return sent
+}
+
+/** PL-0912's parcels picked now; the API's origin from the Pack home read. */
+async function pickAll(page: Page): Promise<{ origin: string; rows: PickedRow[] }> {
+  const read = page.waitForResponse((r) => /\/api\/fulfillment\/pick-list\?status=PICKED/.test(r.url()))
+  await page.goto(outbound('/pack'))
+  const url = (await read).url()
+  const origin = url.slice(0, url.indexOf('/api/'))
+  const toPick = await api<{ warehouses: { shipments: PickedRow[] }[] }>(page, origin, 'GET', '/api/fulfillment/pick-list?status=DRAFT,READY_TO_PICK&limit=500')
+  const rows = toPick.warehouses.flatMap((w) => w.shipments)
+  expect(rows.length, 'the picking seed has parcels to pick').toBeGreaterThan(0)
+  for (const r of rows) await api(page, origin, 'POST', `/api/fulfillment/pick-list/${r.shipmentId}/picked`, {})
+  return { origin, rows }
+}
+
+/** The parcel with the most units (#4471: a helmet and two gloves). */
+const biggest = (rows: PickedRow[]) => [...rows].sort((a, b) => b.items.reduce((n, i) => n + i.quantity, 0) - a.items.reduce((n, i) => n + i.quantity, 0))[0]
+
+async function openStation(page: Page, row: PickedRow) {
+  await page.goto(outbound(`/pack/${row.shipmentId}`))
+  await expect(page.getByRole('heading', { name: `Pack ${row.orderRef}` })).toBeVisible()
+  await expect(page.getByText('Chosen by the shipping rule · rate read')).toBeVisible()
+}
+
+const scanBox = (page: Page) => page.getByLabel('Scan items')
+async function scan(page: Page, sku: string) {
+  await scanBox(page).fill(sku)
+  await scanBox(page).press('Enter')
+}
+async function scanAll(page: Page, row: PickedRow) {
+  for (const it of row.items) for (let i = 0; i < it.quantity; i++) await scan(page, it.sku)
+}
+const printButton = (page: Page) => page.getByRole('button', { name: /^Pack \+ print label/ })
+const packOnlyButton = (page: Page) => page.getByRole('button', { name: 'Mark packed only' })
+
+test.describe('Pack station @outbound', () => {
+  test.beforeEach(async ({ page }) => {
+    reseed()
+    await answerRates(page)
+  })
+
+  test('O15: header, lines, scans (counted, wrong SKU, one too many), Scan log; the buttons wait with the board reasons', async ({ page }) => {
+    const { rows } = await pickAll(page)
+    const row = biggest(rows)
+    const units = row.items.reduce((n, i) => n + i.quantity, 0)
+    await openStation(page, row)
+
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(`Pack › ${row.orderRef}`)
+    for (const name of ['Pack slip', 'Problem', 'Pack home']) await expect(page.getByRole(name === 'Pack home' ? 'link' : 'button', { name })).toBeVisible()
+    await expect(page.locator('.ag-header-cell-text')).toHaveText(['Item', 'Ordered', 'Scanned', 'State'])
+    await expect(page.getByRole('grid').getByText('Not scanned')).toHaveCount(row.items.length)
+    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`${units} units to scan`)
+    await expect(page.getByText('Nothing scanned yet.')).toBeVisible()
+    await expect(scanBox(page)).toBeFocused()
+    await expect(printButton(page)).toHaveText('Pack + print label · €5.92')
+    await expect(printButton(page)).toHaveAttribute('aria-description', `${units} units to scan first`)
+    await expect(packOnlyButton(page)).toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByRole('button', { name: 'Box presets' })).toHaveAttribute('aria-description', 'Coming later: Nexus does not store box sizes yet.')
+
+    await scan(page, 'MOSS-BOOT-BRN-43')
+    await expect(page.getByRole('alert').filter({ hasText: 'Not in this parcel' })).toContainText(`MOSS-BOOT-BRN-43 is not on ${row.orderRef}. Put it back; nothing was counted.`)
+    // Type, then click Count (not Enter).
+    await scanBox(page).fill(row.items[0].sku.toLowerCase())
+    await page.getByRole('button', { name: 'Count', exact: true }).click()
+    await expect(page.getByRole('status').filter({ hasText: `Counted ${row.items[0].sku}` })).toBeVisible()
+    for (let i = 1; i < row.items[0].quantity; i++) await scan(page, row.items[0].sku)
+    await scan(page, row.items[0].sku)
+    await expect(page.getByRole('status').filter({ hasText: 'One too many' })).toContainText(`${row.items[0].sku}: only ${row.items[0].quantity} ordered, all counted. Not counted again.`)
+    for (const it of row.items.slice(1)) for (let i = 0; i < it.quantity; i++) await scan(page, it.sku)
+
+    await expect(page.locator('.nds-toolbar .cnt')).toHaveText('Every unit is scanned')
+    await expect(page.getByRole('grid').getByText('Scanned', { exact: true })).toHaveCount(row.items.length + 1) // + the header
+    await expect(page.getByRole('list', { name: 'Scans' }).getByRole('listitem')).toHaveCount(Math.min(6, units + 2))
+    await expect(page.getByRole('list', { name: 'Scans' }).getByRole('listitem').first()).toContainText(`${row.items[row.items.length - 1].sku} `)
+    await expect(page.getByLabel('Weight')).not.toHaveValue('')
+    await expect(printButton(page)).not.toHaveAttribute('aria-disabled', 'true')
+
+    await page.getByLabel('Weight').fill('')
+    await expect(printButton(page)).toHaveAttribute('aria-description', 'Type the weight first')
+    await page.getByLabel('Weight').fill('99999')
+    await expect(page.getByText(/× the products' weight \(\d+ g\)\. Check the box, or keep it if the packaging is heavy\./)).toBeVisible()
+
+    await page.getByRole('button', { name: 'Start the scans again' }).click()
+    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`${units} units to scan`)
+    await expect(page.getByText('Nothing scanned yet.')).toBeVisible()
+  })
+
+  test('Mark packed only packs for real; opened again later it says "Packed before" and keeps the stored weight', async ({ page }) => {
+    const { origin, rows } = await pickAll(page)
+    const row = rows[0]
+    await openStation(page, row)
+    await scanAll(page, row)
+    await page.getByLabel('Weight').fill('1234')
+    await page.getByLabel('Length').fill('30')
+    await packOnlyButton(page).click()
+    await expect(page.getByRole('status').filter({ hasText: `${row.orderRef} packed. Buy its label in Shipments › Label to buy.` })).toBeVisible()
+    const after = await api<{ status: string; weightGrams: number; lengthCm: string }>(page, origin, 'GET', `/api/fulfillment/shipments/${row.shipmentId}`)
+    expect(after.status).toBe('PACKED')
+    expect(after.weightGrams).toBe(1234)
+
+    // The old saved state: the parcel opened again (a new page), what was stored comes back.
+    await openStation(page, row)
+    await expect(page.getByRole('status').filter({ hasText: 'Packed before' })).toContainText('Packing again stores the new weight and size.')
+    await expect(page.getByLabel('Weight')).toHaveValue('1234')
+    await expect(page.getByLabel('Length')).toHaveValue('30')
+  })
+
+  test('Pack + print label · €: packs, then ONE keyed buy at the rate shown; bought and refused say so', async ({ page, fences }) => {
+    // The refused buy is this test's own 422 answer.
+    fences.allowConsoleError(/status of 422/)
+    const { origin, rows } = await pickAll(page)
+    const row = rows[0]
+    const sent = await answerLabel(page, { status: 200, body: { id: row.shipmentId, status: 'LABEL_PRINTED', costCents: 592, trackingNumber: 'PQ0420139857IT', labelUrl: null } })
+    await openStation(page, row)
+    await scanAll(page, row)
+    await printButton(page).click()
+    const ok = page.getByRole('status').filter({ hasText: 'Packed, label printed' })
+    await expect(ok).toContainText(`${row.orderRef} · Poste Italiane Crono · €5.92 · tracking PQ0420139857IT`)
+    expect(sent).toHaveLength(1)
+    expect(sent[0].body).toEqual({ source: 'AMAZON_BUY_SHIPPING', carrier: 'Poste Italiane', serviceName: 'Poste Italiane Crono', priceCents: 592, currencyCode: 'EUR' })
+    expect(sent[0].key).toBeTruthy()
+    expect((await api<{ status: string }>(page, origin, 'GET', `/api/fulfillment/shipments/${row.shipmentId}`)).status).toBe('PACKED')
+
+    await page.unroute(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/)
+    const refused = await answerLabel(page, { status: 422, body: { error: 'The ship-from address is missing a phone number.' } })
+    await openStation(page, rows[1])
+    await scanAll(page, rows[1])
+    await printButton(page).click()
+    const warn = page.getByRole('status').filter({ hasText: 'Packed, but the label was not bought' })
+    await expect(warn).toContainText('The ship-from address is missing a phone number.')
+    await expect(warn).toContainText('The parcel stays packed.')
+    expect(refused).toHaveLength(1)
+  })
+
+  test('O16: Split moves units to a new parcel (real split); the weight check warns; customs holds only the label', async ({ page }) => {
+    const { origin, rows } = await pickAll(page)
+    const row = biggest(rows)
+    await page.route(new RegExp(`/api/fulfillment/shipments/${row.shipmentId}/customs-preflight$`), (route) => route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({
+        destinationCountry: 'CH', isInternational: true, isIntraEU: false, currency: 'EUR', totalValue: 263.9, ready: false,
+        lines: [
+          { sku: row.items[0].sku, productId: null, quantity: 1, totalValue: 189, hsCode: '6201.40', originCountry: 'PK' },
+          { sku: 'MOSS-BAG-GRN-12', productId: 'ov2_product_bag', quantity: 1, totalValue: 74.9, hsCode: null, originCountry: 'CN' },
+        ],
+        issues: [{ sku: 'MOSS-BAG-GRN-12', severity: 'error', code: 'HS_CODE_MISSING', message: 'MOSS-BAG-GRN-12 has no HS code' }],
+      }),
+    }))
+    await openStation(page, row)
+
+    const customs = page.locator('.nds-card').filter({ hasText: 'Customs' }).filter({ hasText: 'Destination CH' })
+    await expect(customs).toContainText('Destination CH · Total €263.90')
+    await expect(customs).toContainText('Action needed')
+    await expect(customs).toContainText('HS code missing')
+    await expect(customs.getByRole('link', { name: 'Opens Product in Nexus' })).toHaveAttribute('href', /\/products\/ov2_product_bag$/)
+    await scanAll(page, row)
+    await expect(printButton(page)).toHaveAttribute('aria-description', 'Customs: MOSS-BAG-GRN-12 has no HS code. Add it to the product, or Mark packed only.')
+    await expect(packOnlyButton(page)).not.toHaveAttribute('aria-disabled', 'true')
+
+    const expected = Number(await page.getByLabel('Weight').inputValue())
+    await page.getByLabel('Weight').fill(String(Math.round(expected * 1.7)))
+    await expect(page.getByText(`1.7× the products' weight (${expected} g). Check the box, or keep it if the packaging is heavy.`)).toBeVisible()
+
+    await page.getByRole('radio', { name: 'Split' }).click()
+    await expect(page.locator('.ag-header-cell-text')).toHaveText(['Item', 'Ordered', 'Scanned', 'State', 'Move to new parcel'])
+    await expect(page.getByText('Choose how many of each line move to a new parcel of the same order. The new parcel starts in Pick lists.')).toBeVisible()
+    const move = page.getByRole('button', { name: /^Move \d+ units? to a new parcel$/ })
+    await expect(move).toHaveAttribute('aria-description', 'Choose what moves to the new parcel')
+    const last = row.items[row.items.length - 1]
+    await page.getByRole('button', { name: `One more of ${last.sku}` }).click()
+    await expect(move).toHaveText('Move 1 unit to a new parcel')
+    await move.click()
+    await expect(page.getByRole('status').filter({ hasText: `New parcel created for ${row.orderRef} with 1 unit. It starts in Pick lists.` })).toBeVisible()
+    await expect(page.getByLabel('Scan items')).toBeVisible()
+    const after = await api<{ items: { sku: string; quantity: number }[] }>(page, origin, 'GET', `/api/fulfillment/shipments/${row.shipmentId}`)
+    const before = row.items.reduce((n, i) => n + i.quantity, 0)
+    expect(after.items.reduce((n, i) => n + i.quantity, 0)).toBe(before - 1)
+    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`${before - 1} ${before - 1 === 1 ? 'unit' : 'units'} to scan`)
+  })
+
+  test('Problem: the problem shelf with a reason (real hold); the parcel then says it is on hold', async ({ page }) => {
+    const { origin, rows } = await pickAll(page)
+    const row = rows[0]
+    await openStation(page, row)
+    await page.getByRole('button', { name: 'Problem' }).click()
+    const dialog = page.getByRole('dialog', { name: `Put ${row.orderRef} on the problem shelf?` })
+    await expect(dialog).toContainText('It is held with your reason and leaves Pack until someone releases it.')
+    await dialog.getByLabel('Reason').selectOption('Wrong item picked')
+    await dialog.getByLabel('Note').fill('gloves are blue')
+    await dialog.getByRole('button', { name: 'Put on the problem shelf' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('status').filter({ hasText: `${row.orderRef} on hold: Wrong item picked: gloves are blue. It is on the problem shelf (Ship queue › On hold).` })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Not packable now' })).toContainText('This parcel is on hold: Wrong item picked: gloves are blue. Release it on the Problem shelf before packing.')
+    await expect(page.getByRole('button', { name: 'Problem' })).toHaveAttribute('aria-description', 'This parcel is on the problem shelf already')
+    expect((await api<{ status: string }>(page, origin, 'GET', `/api/fulfillment/shipments/${row.shipmentId}`)).status).toBe('ON_HOLD')
+  })
+
+  test('keys: one key hint with the board words; / takes the scan box, s switches to Split, h opens Problem', async ({ page }) => {
+    const { rows } = await pickAll(page)
+    await openStation(page, rows[0])
+    await expect(page.getByLabel(/^Keys: a scanner types the SKU and Enter · \/ Scan box · S Scan or split · P Pack \+ print label · M Mark packed only · H Problem shelf$/)).toHaveCount(1)
+    await page.getByRole('heading', { name: 'Box' }).click()
+    await page.getByRole('radio', { name: 'Scan' }).focus()
+    await page.keyboard.press('s')
+    await expect(page.getByRole('radio', { name: 'Split' })).toHaveAttribute('aria-checked', 'true')
+    await page.keyboard.press('/')
+    await expect(scanBox(page)).toBeFocused()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('h')
+    const dialog = page.getByRole('dialog', { name: /on the problem shelf\?$/ })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
+
+  test('a parcel that does not exist says so with Pack home', async ({ page, fences }) => {
+    fences.allowConsoleError(/404/)
+    await page.goto(outbound('/pack/ov2_ship_nope'))
+    await expect(page.getByText('This parcel does not exist')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Pack home' }).first()).toBeVisible()
+  })
+
+  test('dark: the page and the Problem dialog follow the theme', async ({ page }) => {
+    await theme(page, 'dark')
+    const { rows } = await pickAll(page)
+    await openStation(page, rows[0])
+    await expectTheme(page, 'dark')
+    await page.getByRole('button', { name: 'Problem' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await expectTheme(page, 'dark')
+  })
+
+  test('no permission: the page is refused', async ({ noPermission }) => {
+    await noPermission.goto(outbound('/pack/ov2_ship_nope'))
+    await expect(noPermission.getByText("You don't have permission to view this page.")).toBeVisible()
+  })
+})
+
+test.describe('Pack station on a phone @outbound', () => {
+  test.use({ viewport: PHONE })
+  test.beforeEach(async ({ page }) => {
+    reseed()
+    await answerRates(page)
+  })
+
+  test('one column, no sideways scroll; the scan box works', async ({ page }) => {
+    const { rows } = await pickAll(page)
+    await openStation(page, rows[0])
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0)
+    await scan(page, rows[0].items[0].sku)
+    await expect(page.getByRole('status').filter({ hasText: `Counted ${rows[0].items[0].sku}` })).toBeVisible()
+  })
+})
