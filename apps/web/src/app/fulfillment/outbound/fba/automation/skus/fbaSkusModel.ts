@@ -420,7 +420,7 @@ export const calcTitle = (name: string, sku: string): string => `How many to sen
 export const unknownSku = (sku: string): string => `No FBA SKU “${sku}” in this read. It may not be sold through FBA, or its SKU changed.`
 
 /** The use button's words for the chosen packing. */
-export const useLabel = (side: CalcSide | null): string => !side ? 'Use this' : `Use ${packWords(side.mode)} · ${side.units.replace(/ units?$/, '')}`
+export const useLabel = (side: CalcSide | null): string => !side ? 'Use this' : side.units === '0 units' ? `Save ${packWords(side.mode)} for this SKU` : `Use ${packWords(side.mode)} · ${side.units.replace(/ units?$/, '')}`
 
 export const REPLENISHMENT_HREF = crossLinkHref('replenishFba')
 export const RULES_HREF = outboundHref('fbaAutomation')

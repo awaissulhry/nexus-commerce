@@ -111,16 +111,16 @@ function columns(market: string | null): ColDef<SkuSettingRow>[] {
   })
   return [
     { colId: 'product', headerName: 'Product', ...fixed, valueGetter: (p) => p.data?.sku ?? '', cellRenderer: ProductCell, minWidth: 220, flex: 1.2, lockPosition: 'left' },
-    cell('level', 'Level', LevelCell, 90, { headerTooltip: HELD.level }),
-    cell('case', 'Case size', CaseCell, 170, { headerTooltip: 'Sealed cases free at the From warehouse, biggest first' }),
+    cell('level', 'Level', LevelCell, 76, { headerTooltip: HELD.level }),
+    cell('case', 'Case size', CaseCell, 154, { headerTooltip: 'Sealed cases free at the From warehouse, biggest first' }),
     num('available', 'FBA available'),
     cell('inTransit', 'FBA in transit', InTransitCell, 104, { type: 'rightAligned' }),
-    cell('open', 'In open plans / drafts', OpenCell, 120, { type: 'rightAligned', headerTooltip: 'Not shipped yet: open plans and drafts. Taken off the need, never added to FBA cover' }),
+    cell('open', 'In open plans / drafts', OpenCell, 110, { type: 'rightAligned', headerTooltip: 'Not shipped yet: open plans and drafts. Taken off the need, never added to FBA cover' }),
     num('speed', 'Amazon sales a day'),
     num('amazonSays', market ? `Amazon says · ${market}` : 'Amazon says'),
     cell('ours', 'Ours', OursCell, 120, { type: 'rightAligned' }),
-    cell('cover', 'FBA cover', CoverCell, 130, { headerTooltip: '(FBA available + FBA in transit) ÷ Amazon sales a day, as R08' }),
-    cell('action', 'Action', ActionCell, 80, { resizable: false }),
+    cell('cover', 'FBA cover', CoverCell, 120, { headerTooltip: '(FBA available + FBA in transit) ÷ Amazon sales a day, as R08' }),
+    cell('action', 'Action', ActionCell, 88, { resizable: false }),
   ]
 }
 

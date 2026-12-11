@@ -186,6 +186,7 @@ describe('the calculator (F04): the R-14 maths step by step from the read', () =
     expect(sv.ours).toBe('—')
     expect(sv.sides).toEqual([])
     expect(useLabel(null)).toBe('Use this')
+    expect(useLabel({ mode: 'CASE_AND_LOOSE', title: '', units: '0 units', equation: '', after: '', current: true })).toBe('Save Case + loose for this SKU')
   })
 
   it('a loose-only business: a Loose only panel, marked; Case only never marked', () => {

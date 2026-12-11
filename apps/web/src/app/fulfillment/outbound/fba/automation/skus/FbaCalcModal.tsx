@@ -58,8 +58,8 @@ export function FbaCalcModal({ open, sku, view, loading, error, onRetry, nav, on
         <>
           <Button asChild><Link href={REPLENISHMENT_HREF}><ExternalLink size={14} aria-hidden /> {PAGE_COPY.replenishment}</Link></Button>
           <Button onClick={onClose}>{PAGE_COPY.close}</Button>
-          <Button heldReason={HELD.changeRule}><Pencil size={14} aria-hidden /> {PAGE_COPY.changeRule}</Button>
-          <Button variant="primary" heldReason={HELD.use}>{useLabel(current)}</Button>
+          {view && <Button heldReason={HELD.changeRule}><Pencil size={14} aria-hidden /> {PAGE_COPY.changeRule}</Button>}
+          {view && <Button variant="primary" heldReason={HELD.use}>{useLabel(current)}</Button>}
         </>
       )}
     >
