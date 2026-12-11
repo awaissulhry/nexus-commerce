@@ -334,9 +334,9 @@ export function printWord(read: RateRead | undefined): string {
   return read?.state === 'ok' ? `Pack + print label · ${moneyWords(read.rate.priceEur, 'EUR')}` : 'Pack + print label'
 }
 
-/** The line under the button. */
+/** The line under the button (board O15; the next parcel opening is O15b, autoNext.ts). */
 export function printLine(read: RateRead | undefined): string | null {
-  return read?.state === 'ok' ? `One click packs, buys this label for ${moneyWords(read.rate.priceEur, 'EUR')} and opens the PDF.` : null
+  return read?.state === 'ok' ? `One click packs, buys this label for ${moneyWords(read.rate.priceEur, 'EUR')} and opens the PDF; then the next parcel opens.` : null
 }
 
 // ── Customs card ─────────────────────────────────────────────────────────────────────────────────────────────────

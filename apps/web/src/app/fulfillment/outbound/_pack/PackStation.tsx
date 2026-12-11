@@ -16,14 +16,16 @@
  *              the label, never Mark packed only.
  *
  * Pack + print label = POST …/pack, then the keyed POST …/print-label with the rate on screen (the Shipments buy: one
- * Idempotency-Key per parcel, a "bought, not recorded" answer kept). What it answered is said in a banner on this page;
- * the end screen after a buy (O15b: reprint, the next parcel opening by itself) is ov2/pack-print-phone.
+ * Idempotency-Key per parcel, a "bought, not recorded" answer kept). Its end (O15bPackPrint) replaces the scan, label and
+ * box cards: bought → the next picked parcel (Pack home's Picked read) opens after 3 s unless "Stay here", Reprint label
+ * (reprint-label: buys nothing); refused → the carrier's words, Try again · €, nothing opens by itself.
+ * On a phone (O17PackPhone, PackPhone.tsx): one scan target, the lines n/m, the weight, ONE main button with the price.
  *
  * Who packed is the signed-in person (Outbound T3: the API reads the session; the page sends nothing).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowLeft, Boxes, FileText, ScanLine } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Modal, ToastProvider, useToast } from '@/design-system/components'
+import { Banner, Card, EmptyState, Field, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridFooterStrip, GridKeyHint, NexusGrid, useGridShortcuts,
   type ColDef, type GridShortcut, type ICellRendererParams, type NexusGridProps,
@@ -35,24 +37,30 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
+import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { refusalWords, type ShipmentRefusalBody } from '../_lib/shipmentAnswer'
 import { OrderTags } from '../_ui/OrderTags'
-import { buyLabel } from '../shipments/_ship/shipmentsApi'
+import { buyLabel, reprintLabel } from '../shipments/_ship/shipmentsApi'
 import { NOT_RECORDED, buyAnswer, buyBody } from '../shipments/_ship/shipmentsModel'
+import { reprintUrl } from '../shipments/_ship/printedModel'
 import { readUnrecorded, writeUnrecorded } from '../shipments/_ship/unrecordedStore'
+import type { PickListAnswer } from '../_pick/pickModel'
 import { moneyWords } from '../_queue/queueModel'
-import { ratesFailed, ratesFrom, readFailWords, type BulkRate, type RateRead } from './packHomeModel'
+import { PICKED_QUERY, READ_PERMISSION, ratesFailed, ratesFrom, readFailWords, viaWords, type BulkRate, type RateRead } from './packHomeModel'
+import { AUTO_NEXT_MS, REPRINT_WORDS, autoNextStatus, nextParcel, refusedBody, tryAgainWord, unclearBody, type NextRead, type PackEnd } from './autoNext'
+import { stationHref } from './PackHomeParts'
+import { PackPhone } from './PackPhone'
 import {
   BOX_PRESETS_HELD, HOLD_REASONS, KEYS, MANAGE, SCANNER_HINT, SPLIT_INFO,
   canSplit, countScan, holdReasonText, holdToast, leftWords, lineState, logLine, packBody, packOnlyHeld, packedToast,
   parcelRef, printHeld as printHeldReason, problemHeld, scanNotice, splitPlan, splitToast, startForm, statusBlock,
-  stepMove, weightCheck, weightHint, whoWords,
+  printWord, stepMove, weightCheck, weightHint, whoWords,
   type CustomsPreflight, type Notice, type PackForm, type PackItem, type PackOrder, type PackShipment, type ScanCounts,
 } from './packModel'
-import { CustomsCard, ItemIdentity, LabelCard, MoveControl, ScanLog } from './PackStationParts'
+import { CustomsCard, ItemIdentity, LabelCard, MoveControl, PackEndView, ScanLog } from './PackStationParts'
 import s from './pack.module.css'
 
 const PACK_HOME = outboundHref('pack')
@@ -105,13 +113,16 @@ const SPLIT_COLUMNS: ColDef<LineRow>[] = [
 export default function PackStation({ shipmentId }: { shipmentId: string }) {
   return (
     <ToastProvider>
-      <Station shipmentId={shipmentId} />
+      {/* A new parcel (auto-next, Open the next parcel now) starts a new station: no scans, end or form carried over. */}
+      <Station key={shipmentId} shipmentId={shipmentId} />
     </ToastProvider>
   )
 }
 
 function Station({ shipmentId }: { shipmentId: string }) {
   const { toast } = useToast()
+  const router = useRouter()
+  const narrow = useNarrow()
   const { status: authStatus, has } = useAuth()
   const canManage = authStatus !== 'authed' || has('outbound.manage')
 
@@ -168,8 +179,8 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const [log, setLog] = useState<string[]>([])
   const [code, setCode] = useState('')
   const scanRef = useRef<HTMLInputElement>(null)
-  const onCount = useCallback(() => {
-    const result = countScan(items, counts, code)
+  const countCode = useCallback((raw: string) => {
+    const result = countScan(items, counts, raw)
     if (result.outcome.kind === 'empty') return
     const line = logLine(result.outcome, new Date())
     setCounts(result.counts)
@@ -177,7 +188,8 @@ function Station({ shipmentId }: { shipmentId: string }) {
     if (line) setLog((l) => [line, ...l])
     setCode('')
     scanRef.current?.focus()
-  }, [items, counts, code, ref])
+  }, [items, counts, ref])
+  const onCount = useCallback(() => countCode(code), [countCode, code])
   const restart = useCallback(() => { setCounts({}); setNotice(null); setLog([]); scanRef.current?.focus() }, [])
   const left = leftWords(items, counts)
 
@@ -225,39 +237,102 @@ function Station({ shipmentId }: { shipmentId: string }) {
     }
   }, [packHeld, pack, toast, ref, shipmentId, load])
 
+  // ── The end after Pack + print label (O15b) ──
+  const [end, setEnd] = useState<PackEnd | null>(null)
+  const [next, setNext] = useState<NextRead>({ state: 'reading' })
+  const [stay, setStay] = useState(false)
+
+  /** The next parcel: the Picked read Pack home's "Next to pack" uses, oldest first, this one skipped. */
+  const readNext = useCallback(async () => {
+    setNext({ state: 'reading' })
+    const r = await readJson<PickListAnswer & { error?: unknown }>(`/fulfillment/pick-list?${PICKED_QUERY}`)
+    setNext(r.ok ? nextParcel(r.body, shipmentId) : { state: 'failed', why: r.status == null ? 'No answer from Nexus.' : readFailWords(r.status, r.body, 'the picked parcels', READ_PERMISSION.pickList) })
+  }, [shipmentId])
+
+  /** Opened inside the press (a tab opened after the answer is blocked); the label's address follows. */
+  const openTab = () => {
+    const tab = window.open('', '_blank')
+    if (tab) tab.opener = null
+    return tab
+  }
+
+  /** The keyed buy at the rate on screen; its answer becomes the end. The parcel is packed already. */
+  const buy = useCallback(async (tab: Window | null) => {
+    if (rate?.state !== 'ok') { tab?.close(); return }
+    const r = await buyLabel(shipmentId, buyBody(rate.rate))
+    const a = buyAnswer(r.status, r.body, ref)
+    if (a.kind === 'bought') {
+      if (a.labelUrl && tab) tab.location.href = a.labelUrl
+      else tab?.close()
+      setStay(false)
+      setEnd({ kind: 'bought', service: rate.rate.serviceName, via: viaWords(rate.rate), paid: a.paidEur != null ? moneyWords(a.paidEur, 'EUR') : null, tracking: a.tracking, labelUrl: a.labelUrl })
+      void readNext()
+    } else {
+      tab?.close()
+      if (a.kind === 'notRecorded') {
+        writeUnrecorded({ ...readUnrecorded(), [shipmentId]: { ref, orderId: shipment?.orderId ?? null, key: r.key, body: r.sent } })
+        setEnd({ kind: 'unclear', tone: 'danger', title: a.banner.title, body: unclearBody(a.banner.desc) })
+      } else if (a.kind === 'unsure') {
+        setEnd({ kind: 'unclear', tone: a.banner.tone, title: a.banner.title, body: unclearBody(a.banner.desc) })
+      } else {
+        setEnd({ kind: 'refused', title: a.banner.title, body: refusedBody(viaWords(rate.rate), r.body?.error, a.banner.title, a.banner.desc), rereadRate: a.rereadRate })
+        if (a.rereadRate) void readRate()
+      }
+    }
+    emitInvalidation({ type: 'shipment.updated', id: shipmentId })
+  }, [rate, shipmentId, ref, shipment, readNext, readRate])
+
   const packAndPrint = useCallback(async () => {
     if (printHeld || rate?.state !== 'ok') return
+    const tab = openTab()
     setBusy('print')
     setResult(null)
     try {
-      if (!(await pack())) return
+      if (!(await pack())) { tab?.close(); return }
       emitInvalidation({ type: 'shipment.updated', id: shipmentId })
-      const r = await buyLabel(shipmentId, buyBody(rate.rate))
-      const a = buyAnswer(r.status, r.body, ref)
-      if (a.kind === 'bought') {
-        const opened = a.labelUrl ? !!window.open(a.labelUrl, '_blank', 'noopener') : false
-        const paid = a.paidEur != null ? moneyWords(a.paidEur, 'EUR') : null
-        setResult({
-          tone: 'success',
-          title: 'Packed, label printed',
-          desc: [`${ref} · ${rate.rate.serviceName}`, paid, a.tracking ? `tracking ${a.tracking}` : null].filter(Boolean).join(' · ')
-            + (opened ? '. The label opens in a new tab.' : '. Open it in Shipments › Label printed to print it.'),
-        })
-      } else if (a.kind === 'notRecorded') {
-        writeUnrecorded({ ...readUnrecorded(), [shipmentId]: { ref, orderId: shipment?.orderId ?? null, key: r.key, body: r.sent } })
-        setResult({ tone: 'danger', title: a.banner.title, desc: `${a.banner.desc} The parcel is packed.` })
-      } else if (a.kind === 'unsure') {
-        setResult({ tone: a.banner.tone, title: a.banner.title, desc: `${a.banner.desc} The parcel is packed.` })
-      } else {
-        setResult({ tone: 'warning', title: 'Packed, but the label was not bought', desc: `${a.banner.title}. ${a.banner.desc} The parcel stays packed.` })
-        if (a.rereadRate) void readRate()
-      }
-      emitInvalidation({ type: 'shipment.updated', id: shipmentId })
+      await buy(tab)
       await load(false)
     } finally {
       setBusy(null)
     }
-  }, [printHeld, rate, pack, shipmentId, ref, shipment, readRate, load])
+  }, [printHeld, rate, pack, shipmentId, buy, load])
+
+  const tryAgainHeld = busy ? 'Working…' : rate?.state === 'ok' ? null : rate?.state === 'none' ? `No price: ${rate.why.replace(/[.!?]+$/, '')}` : 'Reading the price…'
+  const tryAgain = useCallback(async () => {
+    if (tryAgainHeld) return
+    const tab = openTab()
+    setBusy('print')
+    try {
+      await buy(tab)
+      await load(false)
+    } finally {
+      setBusy(null)
+    }
+  }, [tryAgainHeld, buy, load])
+
+  const reprint = useCallback(async () => {
+    const tab = openTab()
+    const r = await reprintLabel(shipmentId)
+    const url = reprintUrl(r.status, r.body)
+    if (!url) {
+      tab?.close()
+      toast(r.ok ? REPRINT_WORDS.noLabel : r.status == null ? 'No answer from Nexus: press Reprint label again.' : refusalWords(r.status, r.body, 'reprint the label'), 'danger')
+    } else if (tab) {
+      tab.location.href = url
+      toast(REPRINT_WORDS.opened, 'success')
+    } else {
+      toast(REPRINT_WORDS.blocked, 'warning')
+    }
+  }, [shipmentId, toast])
+
+  // Auto-next: a bought end with a next parcel opens it after 3 s; Stay here, a refusal or leaving the end stops it.
+  const auto = end ? autoNextStatus(end, next, stay) : null
+  const nextId = next.state === 'found' ? next.row.id : null
+  useEffect(() => {
+    if (!auto?.going || !nextId) return
+    const t = window.setTimeout(() => router.push(stationHref(nextId)), AUTO_NEXT_MS)
+    return () => window.clearTimeout(t)
+  }, [auto?.going, nextId, router])
 
   const splitHeld = !canManage ? MANAGE : !canSplit(status) ? `This parcel is ${status.toLowerCase().replace(/_/g, ' ')}: it cannot be split now` : busy ? 'Working…' : split.heldReason
   const doSplit = useCallback(async () => {
@@ -378,23 +453,148 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const check = weightCheck(shipment.suggestedWeightGrams, form.weight)
   const set = (key: keyof PackForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }))
   const compareHref = shipment.orderId ? orderHref(`${PACK_HOME}/${encodeURIComponent(shipmentId)}?section=parcels`, shipment.orderId, shipmentId) : null
+  const orderLink = shipment.orderId ? orderHref(`${PACK_HOME}/${encodeURIComponent(shipmentId)}`, shipment.orderId, shipmentId) : null
+
+  // ── The lines (GridCard): Item · Ordered · Scanned · State (+ Move in Split); the ONE key hint in its footer ──
+  const linesCard = (
+    <GridCard
+      toolbar={(
+        <GridToolbar
+          count={<Tag tone={left.tone}>{left.text}</Tag>}
+          right={log.length > 0 ? <Button size="sm" variant="link" onClick={restart}>Start the scans again</Button> : undefined}
+        />
+      )}
+      footer={<GridFooterStrip><GridKeyHint placement="pager" hints={keyHints} /></GridFooterStrip>}
+    >
+      <NexusGrid<LineRow>
+        domLayout="autoHeight"
+        rows="media"
+        rowData={rows}
+        getRowId={ROW_ID}
+        columnDefs={mode === 'split' ? SPLIT_COLUMNS : BASE_COLUMNS}
+        defaultColDef={DEFAULT_COLDEF}
+        context={context}
+        suppressCellFocus={false}
+      />
+    </GridCard>
+  )
+
+  const endView = end ? (
+    <PackEndView
+      end={end}
+      parcelRef={ref}
+      next={next}
+      stay={stay}
+      onOpenNext={() => { if (nextId) router.push(stationHref(nextId)) }}
+      onStay={() => setStay(true)}
+      onReprint={() => void reprint()}
+      onPackHome={() => router.push(PACK_HOME)}
+      tryAgain={{ word: tryAgainWord(rate), held: tryAgainHeld, onPress: () => void tryAgain() }}
+      onOtherRate={compareHref ? () => router.push(compareHref) : null}
+      onLabelToBuy={() => router.push(outboundHref('shipments', { tab: 'label_to_buy' }))}
+      onOpenOrder={orderLink ? () => router.push(orderLink) : null}
+    />
+  ) : null
+  const banners = (
+    <>
+      {blocked && !end && (
+        <Banner tone="warning" title="Not packable now" action={status === 'ON_HOLD' ? <Button size="sm" asChild><Link href={outboundHref('shipQueue', { tab: 'held' })}>Problem shelf</Link></Button> : undefined}>
+          {blocked}
+        </Banner>
+      )}
+      {!blocked && !end && status === 'PACKED' && !result && (
+        <Banner tone="info" title="Packed before">Packing again stores the new weight and size.</Banner>
+      )}
+      {result && (
+        <Banner tone={result.tone} title={result.title} onDismiss={() => setResult(null)}>
+          {result.desc}
+        </Banner>
+      )}
+    </>
+  )
+
+  const holdModal = (
+    <Modal
+      open={holdOpen}
+      onClose={() => setHoldOpen(false)}
+      title={`Put ${ref} on the problem shelf?`}
+      subtitle="It is held with your reason and leaves Pack until someone releases it."
+      footer={(
+        <>
+          <Button onClick={() => setHoldOpen(false)}>Cancel</Button>
+          <Button variant="warning" onClick={() => void doHold()} heldReason={busy === 'hold' ? 'Working…' : null}>Put on the problem shelf</Button>
+        </>
+      )}
+    >
+      <div className={s.modalBody}>
+        {holdError && <Banner tone="danger" title="Not held">{holdError}</Banner>}
+        <Field label="Reason" htmlFor="pack-hold-reason">
+          <Select id="pack-hold-reason" value={reason} onChange={(e) => setReason(e.target.value)}>
+            {HOLD_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+          </Select>
+        </Field>
+        <Field label="Note" htmlFor="pack-hold-note">
+          <Input id="pack-hold-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What is wrong, for the person who fixes it" />
+        </Field>
+      </div>
+    </Modal>
+  )
+  const tags = order?.channel ? <OrderTags channel={order.channel} fulfilment={order.fulfilment} prime={!!order.isPrime} business={!!order.isBusinessOrder} hideChannel /> : null
+
+  // ── Phone (O17) ──
+  if (narrow) {
+    const labelLine = rate?.state === 'ok'
+      ? <>Label: {rate.rate.serviceName} · {viaWords(rate.rate)} · <b>{moneyWords(rate.rate.priceEur, 'EUR')}</b>. Scan log on this screen only.</>
+      : rate?.state === 'none' ? `Label: no price: ${rate.why.replace(/[.!?]+$/, '')}.` : 'Label: reading the price…'
+    return (
+      <OutboundFrame kind="sheet" title="Pack" crumb={ref}>
+        <PackPhone
+          parcelRef={ref}
+          who={whoWords(order)}
+          tags={<>{tags}{batch && <Tag tone="info">{batch}</Tag>}</>}
+          top={<>{banners}{endView}</>}
+          ended={!!end}
+          items={items}
+          counts={counts}
+          onScan={countCode}
+          notice={notice ? <Banner tone={notice.tone} title={notice.title}>{notice.detail}</Banner> : null}
+          leftText={left.text}
+          weight={form.weight}
+          onWeight={(value) => setForm((f) => ({ ...f, weight: value }))}
+          weightHint={weightHint(shipment.suggestedWeightGrams)}
+          labelLine={labelLine}
+          printWord={printWord(rate)}
+          printHeld={busy === 'print' ? 'Packing and buying the label…' : printHeld}
+          onPrint={() => void packAndPrint()}
+          problemHeld={holdHeld}
+          onProblem={openHold}
+        />
+        {holdModal}
+      </OutboundFrame>
+    )
+  }
+
+  // ── Desktop: the end after a buy (O15b) ──
+  if (end) {
+    return (
+      <OutboundFrame kind="sheet" title={`Pack ${ref}`} subtitle={whoWords(order) || undefined} crumb={ref} actions={actions}>
+        <div ref={hostRef} className={s.page}>
+          {banners}
+          {endView}
+          <div className={s.endCol}>
+            {linesCard}
+            <ScanLog log={log} />
+          </div>
+        </div>
+        {holdModal}
+      </OutboundFrame>
+    )
+  }
 
   return (
     <OutboundFrame kind="sheet" title={`Pack ${ref}`} subtitle={whoWords(order) || undefined} crumb={ref} actions={actions}>
       <div ref={hostRef} className={s.page}>
-        {blocked && (
-          <Banner tone="warning" title="Not packable now" action={status === 'ON_HOLD' ? <Button size="sm" asChild><Link href={outboundHref('shipQueue', { tab: 'held' })}>Problem shelf</Link></Button> : undefined}>
-            {blocked}
-          </Banner>
-        )}
-        {!blocked && status === 'PACKED' && !result && (
-          <Banner tone="info" title="Packed before">Packing again stores the new weight and size.</Banner>
-        )}
-        {result && (
-          <Banner tone={result.tone} title={result.title} onDismiss={() => setResult(null)}>
-            {result.desc}
-          </Banner>
-        )}
+        {banners}
 
         <div className={s.two}>
           <div className={s.col}>
@@ -413,7 +613,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
                   />
                   <span className={s.grow} />
                   <span className={s.tags}>
-                    {order?.channel && <OrderTags channel={order.channel} fulfilment={order.fulfilment} prime={!!order.isPrime} business={!!order.isBusinessOrder} hideChannel />}
+                    {tags}
                     {batch && <Tag tone="info">{batch}</Tag>}
                   </span>
                 </div>
@@ -453,27 +653,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
               </div>
             </Card>
 
-            {/* ── The lines ── */}
-            <GridCard
-              toolbar={(
-                <GridToolbar
-                  count={<Tag tone={left.tone}>{left.text}</Tag>}
-                  right={log.length > 0 ? <Button size="sm" variant="link" onClick={restart}>Start the scans again</Button> : undefined}
-                />
-              )}
-              footer={<GridFooterStrip><GridKeyHint placement="pager" hints={keyHints} /></GridFooterStrip>}
-            >
-              <NexusGrid<LineRow>
-                domLayout="autoHeight"
-                rows="media"
-                rowData={rows}
-                getRowId={ROW_ID}
-                columnDefs={mode === 'split' ? SPLIT_COLUMNS : BASE_COLUMNS}
-                defaultColDef={DEFAULT_COLDEF}
-                context={context}
-                suppressCellFocus={false}
-              />
-            </GridCard>
+            {linesCard}
 
             <ScanLog log={log} />
           </div>
@@ -520,30 +700,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
         </div>
       </div>
 
-      <Modal
-        open={holdOpen}
-        onClose={() => setHoldOpen(false)}
-        title={`Put ${ref} on the problem shelf?`}
-        subtitle="It is held with your reason and leaves Pack until someone releases it."
-        footer={(
-          <>
-            <Button onClick={() => setHoldOpen(false)}>Cancel</Button>
-            <Button variant="warning" onClick={() => void doHold()} heldReason={busy === 'hold' ? 'Working…' : null}>Put on the problem shelf</Button>
-          </>
-        )}
-      >
-        <div className={s.modalBody}>
-          {holdError && <Banner tone="danger" title="Not held">{holdError}</Banner>}
-          <Field label="Reason" htmlFor="pack-hold-reason">
-            <Select id="pack-hold-reason" value={reason} onChange={(e) => setReason(e.target.value)}>
-              {HOLD_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
-            </Select>
-          </Field>
-          <Field label="Note" htmlFor="pack-hold-note">
-            <Input id="pack-hold-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What is wrong, for the person who fixes it" />
-          </Field>
-        </div>
-      </Modal>
+      {holdModal}
     </OutboundFrame>
   )
 }

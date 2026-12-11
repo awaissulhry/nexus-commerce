@@ -64,6 +64,13 @@ const biggest = (rows: PickedRow[]) => [...rows].sort((a, b) => b.items.reduce((
 
 async function openStation(page: Page, row: PickedRow) {
   await page.goto(outbound(`/pack/${row.shipmentId}`))
+  if ((page.viewportSize()?.width ?? 1440) < 600) {
+    // Phone (O17): the band says "Pack", the floor header the order no.; the label is one line.
+    await expect(page.getByRole('heading', { name: 'Pack', exact: true })).toBeVisible()
+    await expect(page.getByText(row.orderRef, { exact: true }).first()).toBeVisible()
+    await expect(page.getByText(/^Label: Poste Italiane Crono/)).toBeVisible()
+    return
+  }
   await expect(page.getByRole('heading', { name: `Pack ${row.orderRef}` })).toBeVisible()
   await expect(page.getByText('Chosen by the shipping rule · rate read')).toBeVisible()
 }
@@ -151,31 +158,111 @@ test.describe('Pack station @outbound', () => {
     await expect(page.getByLabel('Length')).toHaveValue('30')
   })
 
-  test('Pack + print label · €: packs, then ONE keyed buy at the rate shown; bought and refused say so', async ({ page, fences }) => {
-    // The refused buy is this test's own 422 answer.
-    fences.allowConsoleError(/status of 422/)
+  test('O15b bought: ONE keyed buy at the rate shown; the end names the next picked parcel and opens it after 3 s', async ({ page }) => {
     const { origin, rows } = await pickAll(page)
     const row = rows[0]
     const sent = await answerLabel(page, { status: 200, body: { id: row.shipmentId, status: 'LABEL_PRINTED', costCents: 592, trackingNumber: 'PQ0420139857IT', labelUrl: null } })
     await openStation(page, row)
+    await expect(page.getByText('One click packs, buys this label for €5.92 and opens the PDF; then the next parcel opens.')).toBeVisible()
     await scanAll(page, row)
     await printButton(page).click()
-    const ok = page.getByRole('status').filter({ hasText: 'Packed, label printed' })
-    await expect(ok).toContainText(`${row.orderRef} · Poste Italiane Crono · €5.92 · tracking PQ0420139857IT`)
+
+    const end = page.getByRole('region', { name: 'Packed, label printed' })
+    await expect(end).toContainText(`${row.orderRef} · Poste Italiane Crono via Amazon Buy Shipping · €5.92 · tracking PQ0420139857IT`)
+    await expect(page.getByRole('heading', { name: 'Packed, label printed' })).toBeFocused()
     expect(sent).toHaveLength(1)
     expect(sent[0].body).toEqual({ source: 'AMAZON_BUY_SHIPPING', carrier: 'Poste Italiane', serviceName: 'Poste Italiane Crono', priceCents: 592, currencyCode: 'EUR' })
     expect(sent[0].key).toBeTruthy()
     expect((await api<{ status: string }>(page, origin, 'GET', `/api/fulfillment/shipments/${row.shipmentId}`)).status).toBe('PACKED')
+    // The scan, label and box cards are gone; the lines and the Scan log stay.
+    await expect(page.getByLabel('Scan items')).toHaveCount(0)
+    await expect(printButton(page)).toHaveCount(0)
+    await expect(page.getByText('Nothing scanned yet.').or(page.getByRole('list', { name: 'Scans' }))).toBeVisible()
+
+    // The next parcel is a real one: the oldest picked parcel left (Pack home's read).
+    await expect(end.getByRole('heading', { name: 'Next parcel' })).toBeVisible()
+    const nextRef = (await end.locator('dt:text-is("Order") + dd').innerText()).trim()
+    expect(rows.map((r) => r.orderRef)).toContain(nextRef)
+    expect(nextRef).not.toBe(row.orderRef)
+    await expect(end.getByRole('status')).toHaveText('Opening it in 3 seconds…')
+    for (const name of ['Open the next parcel now', 'Stay here', 'Reprint label', 'Pack home']) await expect(end.getByRole('button', { name })).toBeVisible()
+    const next = rows.find((r) => r.orderRef === nextRef)!
+    await page.waitForURL(new RegExp(`/pack/${next.shipmentId}$`), { timeout: 8_000 })
+    await expect(page.getByRole('heading', { name: `Pack ${nextRef}` })).toBeVisible()
+    await expect(page.getByText('Nothing scanned yet.')).toBeVisible()
+  })
+
+  test('O15b Stay here stops auto-next; Reprint label opens the stored label; Open the next parcel now opens it', async ({ page, context }) => {
+    const { rows } = await pickAll(page)
+    const row = rows[0]
+    await answerLabel(page, { status: 200, body: { id: row.shipmentId, status: 'LABEL_PRINTED', costCents: 592, trackingNumber: 'PQ0420139857IT', labelUrl: null } })
+    const reprints: string[] = []
+    await page.route(/\/api\/fulfillment\/shipments\/[^/]+\/reprint-label$/, async (route) => {
+      reprints.push(route.request().url())
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ labelUrl: `${new URL(page.url()).origin}/__ov2-label.pdf` }) })
+    })
+    // The label tab asks for the stored label's address (headless Chromium downloads a PDF instead of showing it).
+    const labelAsked: string[] = []
+    await context.route(/\/__ov2-label\.pdf$/, (route) => { labelAsked.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4' }) })
+    await openStation(page, row)
+    await scanAll(page, row)
+    await printButton(page).click()
+    const end = page.getByRole('region', { name: 'Packed, label printed' })
+    await end.getByRole('button', { name: 'Stay here' }).click()
+    await expect(end.getByRole('status')).toHaveText('Staying on this parcel.')
+    await expect(end.getByRole('button', { name: 'Stay here' })).toHaveCount(0)
+    await page.waitForTimeout(4_000)
+    await expect(page).toHaveURL(new RegExp(`/pack/${row.shipmentId}$`))
+
+    const popup = page.waitForEvent('popup')
+    await end.getByRole('button', { name: 'Reprint label' }).click()
+    await popup
+    await expect.poll(() => labelAsked.length).toBe(1)
+    await expect(page.getByText('Label PDF opened again (Reprint)')).toBeVisible()
+    expect(reprints).toHaveLength(1)
+
+    const nextRef = (await end.locator('dt:text-is("Order") + dd').innerText()).trim()
+    await end.getByRole('button', { name: 'Open the next parcel now' }).click()
+    await expect(page.getByRole('heading', { name: `Pack ${nextRef}` })).toBeVisible()
+  })
+
+  test('O15b refused: the carrier words, no money spent, auto-next stops; Try again · € buys at the rate on screen', async ({ page, fences }) => {
+    fences.allowConsoleError(/status of 422/)
+    const { rows } = await pickAll(page)
+    const row = rows[0]
+    const refused = await answerLabel(page, { status: 422, body: { error: 'The ship-from address is missing a phone number.' } })
+    await openStation(page, row)
+    await scanAll(page, row)
+    await printButton(page).click()
+    const warn = page.getByRole('region', { name: 'Packed, but the label was not bought' })
+    await expect(warn).toContainText('Amazon Buy Shipping answered: "The ship-from address is missing a phone number." No money was spent. The parcel stays packed; the next parcel does not open by itself.')
+    for (const name of ['Choose another rate', 'Leave it in Label to buy']) await expect(warn.getByRole('button', { name })).toBeVisible()
+    expect(refused).toHaveLength(1)
+    await page.waitForTimeout(4_000)
+    await expect(page).toHaveURL(new RegExp(`/pack/${row.shipmentId}$`))
 
     await page.unroute(/\/api\/fulfillment\/shipments\/[^/]+\/print-label$/)
-    const refused = await answerLabel(page, { status: 422, body: { error: 'The ship-from address is missing a phone number.' } })
-    await openStation(page, rows[1])
-    await scanAll(page, rows[1])
+    const bought = await answerLabel(page, { status: 200, body: { id: row.shipmentId, status: 'LABEL_PRINTED', costCents: 592, trackingNumber: 'PQ0420139857IT', labelUrl: null } })
+    await warn.getByRole('button', { name: 'Try again · €5.92' }).click()
+    await expect(page.getByRole('region', { name: 'Packed, label printed' })).toBeVisible()
+    expect(bought).toHaveLength(1)
+    expect(bought[0].body).toMatchObject({ priceCents: 592 })
+  })
+
+  test('O15b the last picked parcel: says nothing else is picked, opens nothing', async ({ page }) => {
+    const { rows } = await pickAll(page)
+    const row = rows[0]
+    await answerLabel(page, { status: 200, body: { id: row.shipmentId, status: 'LABEL_PRINTED', costCents: 592, trackingNumber: null, labelUrl: null } })
+    await openStation(page, row)
+    await page.route(/\/api\/fulfillment\/pick-list\?status=PICKED/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ warehouses: [], totals: { shipments: 0, units: 0 } }) }))
+    await scanAll(page, row)
     await printButton(page).click()
-    const warn = page.getByRole('status').filter({ hasText: 'Packed, but the label was not bought' })
-    await expect(warn).toContainText('The ship-from address is missing a phone number.')
-    await expect(warn).toContainText('The parcel stays packed.')
-    expect(refused).toHaveLength(1)
+    const end = page.getByRole('region', { name: 'Packed, label printed' })
+    await expect(end.getByRole('status')).toHaveText('Nothing else is picked: no parcel opens by itself.')
+    await expect(end.getByRole('button', { name: 'Open the next parcel now' })).toHaveAttribute('aria-description', 'Nothing else is picked')
+    await expect(end.getByRole('button', { name: 'Stay here' })).toHaveCount(0)
+    await end.getByRole('button', { name: 'Pack home' }).click()
+    await expect(page).toHaveURL(/\/fulfillment\/outbound\/pack$/)
   })
 
   test('O16: Split moves units to a new parcel (real split); the weight check warns; customs holds only the label', async ({ page }) => {
@@ -289,11 +376,40 @@ test.describe('Pack station on a phone @outbound', () => {
     await answerRates(page)
   })
 
-  test('one column, no sideways scroll; the scan box works', async ({ page }) => {
+  test('O17: one scan target, lines n/m, the weight pre-filled, ONE main button with the price that says why it waits', async ({ page }) => {
+    const { rows } = await pickAll(page)
+    const row = rows[0]
+    const units = row.items.reduce((n, i) => n + i.quantity, 0)
+    await answerLabel(page, { status: 200, body: { id: row.shipmentId, status: 'LABEL_PRINTED', costCents: 592, trackingNumber: 'PQ0420139857IT', labelUrl: null } })
+    await openStation(page, row)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0)
+    await expect(page.getByRole('textbox', { name: 'Scan items' })).toHaveCount(1)
+    await expect(page.getByText(`${units} ${units === 1 ? 'unit' : 'units'} to scan`).first()).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Lines' }).getByRole('listitem')).toHaveCount(row.items.length)
+    await expect(page.getByRole('list', { name: 'Lines' })).toContainText(`0/${row.items[0].quantity}`)
+    await expect(page.getByLabel('Weight')).not.toHaveValue('')
+    await expect(page.getByText('Label: Poste Italiane Crono · Amazon Buy Shipping · €5.92. Scan log on this screen only.')).toBeVisible()
+    const main = page.getByRole('button', { name: 'Pack + print label · €5.92' })
+    await expect(main).toHaveAttribute('aria-description', `${units} ${units === 1 ? 'unit' : 'units'} to scan first`)
+    await expect(page.getByText(`Pack + print label · €5.92 waits: ${units} ${units === 1 ? 'unit' : 'units'} to scan first.`)).toBeVisible()
+    // Split, box size, customs and Mark packed only are not on the phone board.
+    await expect(page.getByRole('radio', { name: 'Split' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Mark packed only' })).toHaveCount(0)
+
+    const box = page.getByRole('textbox', { name: 'Scan items' })
+    for (const it of row.items) for (let i = 0; i < it.quantity; i++) { await box.fill(it.sku); await box.press('Enter') }
+    await expect(page.getByRole('list', { name: 'Lines' })).toContainText(`${row.items[0].quantity}/${row.items[0].quantity}`)
+    await expect(main).not.toHaveAttribute('aria-disabled', 'true')
+    await main.click()
+    await expect(page.getByRole('region', { name: 'Packed, label printed' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Pack \+ print label/ })).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0)
+  })
+
+  test('O17 Problem opens the problem shelf dialog', async ({ page }) => {
     const { rows } = await pickAll(page)
     await openStation(page, rows[0])
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0)
-    await scan(page, rows[0].items[0].sku)
-    await expect(page.getByRole('status').filter({ hasText: `Counted ${rows[0].items[0].sku}` })).toBeVisible()
+    await page.getByRole('button', { name: 'Problem', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: `Put ${rows[0].orderRef} on the problem shelf?` })).toBeVisible()
   })
 })
