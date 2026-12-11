@@ -1,0 +1,39 @@
+/**
+ * Outbound › Shipping rules — the one place the new list names `/api/fulfillment/shipping-rules`
+ * (apps/api/src/routes/fulfillment.routes.ts, "O.16: Shipping rules CRUD"). GET answers `{ items }` in priority order;
+ * POST answers the created rule; PATCH `:id` the updated one; DELETE `:id` `{ ok: true }`; errors `{ error }`.
+ *
+ * Plain fetch, not sendCommand: these routes are not in the API's COMMAND_SCOPES (apps/api/src/lib/command-idempotency.ts)
+ * and take no Idempotency-Key. A second press after a lost answer is safe for PATCH and DELETE (same end state); a lost
+ * POST answer is followed by a re-read, so a doubled copy would show in the list. Reads need inventory.view, writes
+ * inventory.adjust (permissions-manifest: `/api/fulfillment` RW).
+ */
+import { getBackendUrl } from '@/lib/backend-url'
+import type { ShippingRule } from './rulesModel'
+
+const RULES_PATH = '/api/fulfillment/shipping-rules'
+
+export interface Answer<T> { ok: boolean; status: number | null; body: (T & { error?: unknown }) | null }
+
+async function call<T>(path: string, init?: RequestInit): Promise<Answer<T>> {
+  try {
+    const res = await fetch(`${getBackendUrl()}${path}`, { cache: 'no-store', ...init })
+    const body = (await res.json().catch(() => null)) as Answer<T>['body']
+    return { ok: res.ok, status: res.status, body }
+  } catch (e) {
+    if (init?.signal?.aborted) throw e
+    return { ok: false, status: null, body: null }
+  }
+}
+
+const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const one = (id: string) => `${RULES_PATH}/${encodeURIComponent(id)}`
+
+export const readRules = (signal?: AbortSignal) => call<{ items: ShippingRule[] }>(RULES_PATH, { signal })
+
+export type RulePatch = Partial<Pick<ShippingRule, 'priority' | 'isActive'>>
+export const patchRule = (id: string, patch: RulePatch) => call<ShippingRule>(one(id), json('PATCH', patch))
+
+export const createRule = (body: Partial<ShippingRule>) => call<ShippingRule>(RULES_PATH, json('POST', body))
+
+export const deleteRule = (id: string) => call<{ ok: boolean }>(one(id), { method: 'DELETE' })
