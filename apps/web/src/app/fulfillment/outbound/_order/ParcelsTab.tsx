@@ -290,7 +290,7 @@ export function PriceChangedModal({ ctl, busy }: { ctl: ParcelsControl; busy: bo
     <Modal open onClose={() => ctl.answerPriceAsk(false)} size="md" title={`The label now costs ${now}`}
       subtitle={`Parcel ${ask.n} · ${SOURCE_WORD[ask.rate.source] ?? ask.rate.source} · ${ask.rate.serviceName}`}
       footer={<>
-        <Button data-autofocus onClick={() => ctl.answerPriceAsk(false)}>Cancel</Button>
+        <Button data-autofocus onClick={() => ctl.answerPriceAsk(false)}>Do not buy</Button>
         <MoneyButton variant="primary" verb="Buy label" amount={{ value: ask.nowCents / 100, currency: ask.currency }} heldReason={busy ? 'Working…' : null}
           onClick={() => ctl.answerPriceAsk(true)} />
       </>}>
@@ -473,7 +473,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
         return (
           <Modal open onClose={closeConfirm} size="md" title={w.title} subtitle={w.sub}
             footer={<>
-              <Button data-autofocus onClick={closeConfirm}>Cancel</Button>
+              <Button data-autofocus onClick={closeConfirm}>Keep the label</Button>
               <Button variant="danger" heldReason={sending ? 'Working…' : ctl.heldFor(id)} onClick={() => void confirmed(id,
                 () => sendKeyed(`void-label:${id}:${parcelStamp(target.p)}`, 'POST', `${ship(id)}/void-label`, {}),
                 (body) => ({ tone: 'success', ...voidedWords(body as ShipmentAnswer | null, targetView.n) }),
@@ -517,7 +517,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
         return (
           <Modal open onClose={closeConfirm} size="md" title={`Split parcel ${targetView.n}`} subtitle="Tick the lines that go into a new parcel"
             footer={<>
-              <Button data-autofocus onClick={closeConfirm}>Cancel</Button>
+              <Button data-autofocus onClick={closeConfirm}>Keep one parcel</Button>
               <Button variant="primary" heldReason={!w.ok ? 'Tick some lines, not all' : sending ? 'Working…' : ctl.heldFor(id)} onClick={() => void confirmed(id,
                 () => sendKeyed(`split:${id}:${parcelStamp(target.p)}:${[...ticked].sort().join(',')}`, 'POST', `${ship(id)}/split`, { items: moving }),
                 () => ({ tone: 'success', title: 'Parcel split', desc: 'The new parcel has its own label and tracking.' }),

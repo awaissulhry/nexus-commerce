@@ -338,7 +338,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
         <Modal open={askCancel} onClose={() => setAskCancel(false)} size="md" title={`Cancel order ${data.channelOrderId}?`}
           subtitle={`Nexus cancels it now; ${channelName} is told only when its cancel switch is on.`}
           footer={<>
-            <Button data-autofocus onClick={() => setAskCancel(false)}>Cancel</Button>
+            <Button data-autofocus onClick={() => setAskCancel(false)}>Keep the order</Button>
             <Button variant="danger" heldReason={busy ? 'Working…' : null} onClick={() => void cancel()}>Cancel the order</Button>
           </>}>
           <ul className="nds-grid-confirm-list">
