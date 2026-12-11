@@ -12,8 +12,9 @@
  *   [ Mark shipped ]                                                 Label printed
  *   [ Open ]                                                         In transit · Delivered · Exceptions · Trash
  *
- * The bar holds the search ("Search or scan"), Filters and Select; while Select is on, the cards' buttons step aside
- * (the board's `showAct`) and the bar offers the tab's bulk button. Five cards, then "Show n more". No key hint.
+ * The bar holds the search ("Search or scan"), Filters and Select; under it the count and the cards' own sort ("Newest
+ * first / Oldest first", the page's one sort; not in the phone's Filters). While Select is on, the cards' buttons step
+ * aside (the board's `showAct`) and the bar offers the tab's bulk button. Five cards, then "Show n more". No key hint.
  */
 import { useMemo, type ReactNode } from 'react'
 import { Tag as TagIcon, Truck } from 'lucide-react'
@@ -24,10 +25,10 @@ import Link from '@/lib/workspaces/Link'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
-import { cardAction, cardCarrierLine } from './phoneModel'
+import { CARD_SORT_CHOICES, cardAction, cardCarrierLine, cardSortOf, shipSortOf } from './phoneModel'
 import { PRINTED_HELD } from './printedModel'
 import type { ShipGridContext } from './shipmentColumns'
-import { READING_RATE, shipRowView, type ShipRow } from './shipmentsModel'
+import { READING_RATE, shipRowView, type ShipRow, type ShipSort } from './shipmentsModel'
 import s from './shipments.module.css'
 
 const CARD_COLUMNS: ColDef<ShipRow>[] = [
@@ -103,9 +104,12 @@ export interface ShipmentCardsProps {
   /** The bulk bar's buttons while cards are ticked; null = no Select on this tab. */
   actions: ReactNode | null
   more: { label: string; onMore: () => void } | null
+  /** The page's sort (`?sort=`); the cards' control sets the same one. */
+  sort: ShipSort
+  onSort: (sort: ShipSort) => void
 }
 
-export function ShipmentCards({ rows, ctx, count, search, tools, state, selected, onSelect, actions, more }: ShipmentCardsProps) {
+export function ShipmentCards({ rows, ctx, count, search, tools, state, selected, onSelect, actions, more, sort, onSort }: ShipmentCardsProps) {
   const fields = useMemo(() => {
     const v = (r: ShipRow) => shipRowView(r, ctx.tab, ctx.now, ctx.rates[r.id])
     return {
@@ -132,6 +136,9 @@ export function ShipmentCards({ rows, ctx, count, search, tools, state, selected
       count={count}
       search={search}
       tools={tools}
+      sort={cardSortOf(sort)}
+      onSortChange={(next) => onSort(shipSortOf(next))}
+      sortChoices={CARD_SORT_CHOICES}
       state={state}
       selection={actions ? { selected, onChange: onSelect, actions } : undefined}
       more={more}

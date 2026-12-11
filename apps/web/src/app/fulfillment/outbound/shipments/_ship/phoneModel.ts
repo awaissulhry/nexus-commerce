@@ -7,8 +7,11 @@
  *   cardsShown        the first 5 cards, then "Show n more"
  *   phoneBulkTabs     the tabs whose ticked cards have a bulk button (Select is drawn only there)
  *   phoneTicks        the select-all box ticks every card, also the ones behind "Show n more" (board `toggleAll`)
+ *   CARD_SORT_CHOICES the cards' own sort control (board: "Newest first / Oldest first"); cardSortOf / shipSortOf map it
+ *                     to and from the page's one sort (`?sort=`), so the server's order stays the only order
  */
-import { eur, type RateRead, type ShipRow, type ShipRowView, type ShipTab } from './shipmentsModel'
+import type { CardSort } from '@/design-system/grid/card-list'
+import { eur, type RateRead, type ShipRow, type ShipRowView, type ShipSort, type ShipTab } from './shipmentsModel'
 
 /** The board shows five cards, then "Show n more". */
 export const PHONE_FIRST = 5
@@ -56,3 +59,16 @@ export function phoneTicks(before: readonly string[], next: readonly string[], s
 
 /** Ticked cards have a bulk button on these tabs; In transit and Delivered have none, so no Select there. */
 export const phoneBulkTabs = (tab: ShipTab): boolean => tab !== 'in_transit' && tab !== 'delivered'
+
+/**
+ * The cards' sort control (board O18LabelToBuyPhone): exactly "Newest first / Oldest first". The value names the sheet's
+ * created column (`date`); the order itself is the server's (`?sort=`), the same one the desktop Filters' Sort sets.
+ */
+const NEWEST: CardSort = { colId: 'date', dir: 'desc' }
+const OLDEST: CardSort = { colId: 'date', dir: 'asc' }
+export const CARD_SORT_CHOICES: ReadonlyArray<{ sort: CardSort; label: string }> = [
+  { sort: NEWEST, label: 'Newest first' },
+  { sort: OLDEST, label: 'Oldest first' },
+]
+export const cardSortOf = (sort: ShipSort): CardSort => (sort === 'oldest' ? OLDEST : NEWEST)
+export const shipSortOf = (sort: CardSort | null): ShipSort => (sort?.colId === 'date' && sort.dir === 'asc' ? 'oldest' : 'newest')

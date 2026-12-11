@@ -3,7 +3,7 @@
  * cards and "Show n more", and the tabs with Select.
  */
 import { describe, expect, it } from 'vitest'
-import { PHONE_FIRST, cardAction, cardCarrierLine, cardsShown, phoneBulkTabs, phoneTicks } from './phoneModel'
+import { CARD_SORT_CHOICES, PHONE_FIRST, cardAction, cardCarrierLine, cardSortOf, cardsShown, phoneBulkTabs, phoneTicks, shipSortOf } from './phoneModel'
 import type { RateRead } from './shipmentsModel'
 
 const READ: RateRead = { state: 'read', rate: { id: 's1', priceEur: 6.2, carrier: 'GLS', serviceName: 'GLS Business Parcel 0-2 kg', source: 'SENDCLOUD' } }
@@ -71,5 +71,17 @@ describe('phoneBulkTabs', () => {
   it('Select on Label to buy, Label printed, Exceptions and Trash only', () => {
     expect(['label_to_buy', 'label_printed', 'in_transit', 'delivered', 'exceptions', 'trash'].filter((t) => phoneBulkTabs(t as never)))
       .toEqual(['label_to_buy', 'label_printed', 'exceptions', 'trash'])
+  })
+})
+
+describe("the cards' sort", () => {
+  it('offers exactly Newest first / Oldest first, in that order', () => {
+    expect(CARD_SORT_CHOICES.map((c) => c.label)).toEqual(['Newest first', 'Oldest first'])
+  })
+  it('round-trips the page sort through the control value', () => {
+    expect(shipSortOf(cardSortOf('newest'))).toBe('newest')
+    expect(shipSortOf(cardSortOf('oldest'))).toBe('oldest')
+    expect(shipSortOf(CARD_SORT_CHOICES[1].sort)).toBe('oldest')
+    expect(shipSortOf(null)).toBe('newest')
   })
 })

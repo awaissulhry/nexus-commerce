@@ -28,8 +28,9 @@
  *
  *   Phone (PR 4, ≤ 760 px, O18LabelToBuyPhone)  the band "From label to delivery" · End of day; the notices, the tabs
  *               and the cards inside the band's 16 px edge (ShipmentCards: one button per card, 44 px); five cards, then
- *               "Show n more"; Select → the tab's bulk button (Buy n labels · € / Mark n shipped / Exceptions' and
- *               Trash's two); no Select on In transit and Delivered; no key hint.
+ *               "Show n more"; the sort on the cards (Newest / Oldest first; not in the phone's Filters); Select →
+ *               the tab's bulk button (Buy n labels · € / Mark n shipped / Exceptions' and Trash's two); no Select on
+ *               In transit and Delivered; no key hint.
  *
  * The read follows the address, the window's focus, a minute's timer and other tabs' shipment changes.
  */
@@ -776,7 +777,10 @@ export default function ShipmentsScreen() {
           onChange={(e) => setSearchDraft(e.target.value)}
         />
       )}
-      tools={<FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />}
+      // The phone's sort is the cards' own control (board O18LabelToBuyPhone), so the Filters panel leaves it out.
+      tools={<FilterBar layout="inline" dimensions={dimensions.filter((d) => d.key !== 'sort')} onClear={clearAll} activeCount={filtersOn(state)} />}
+      sort={state.sort}
+      onSort={(sort) => setState((q) => ({ ...q, sort }))}
       state={cardState}
       selected={[...ticked]}
       onSelect={(ids) => setTicked((prev) => new Set(phoneTicks([...prev], ids, cardRows.map((r) => r.id), rows.map((r) => r.id))))}
