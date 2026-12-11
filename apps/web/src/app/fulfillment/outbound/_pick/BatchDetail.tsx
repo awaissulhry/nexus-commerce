@@ -30,7 +30,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom'
 import { CheckCircle2, Play, Printer } from 'lucide-react'
 import { Banner, Card, Field, useToast } from '@/design-system/components'
-import { GridCard, IdentityCell, NexusGrid, gridSelection, type GridApi, type NexusGridProps } from '@/design-system/grid'
+import { GridCard, NexusGrid, gridSelection, type GridApi, type NexusGridProps } from '@/design-system/grid'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -40,6 +40,7 @@ import { outboundHref } from '../_lib/outboundRoutes'
 import { shipmentStatusWords } from '../_lib/statusWords'
 import { CountConfirm } from '../_ui/CountConfirm'
 import { OrderTags } from '../_ui/OrderTags'
+import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, removeFromBatch, usePickerRead, type BatchPatch } from './batchApi'
 import {
   BATCH_EDIT_PERMISSION, NOTES_MAX, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
@@ -358,7 +359,6 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       noun="shipment"
       title={cancel.title}
       confirmLabel="Cancel batch"
-      cancelLabel="Keep the batch"
       subtitle={cancel.subtitle}
       lines={cancel.lines}
       asides={[cancel.aside]}
@@ -582,7 +582,7 @@ function PileGrid({ lines, apart, ticked, stamps, setStamps }: {
     <GridCard footer={<div className={s.pileFoot}>{pileTickWords(ticked.size, lines.length)}{apart ? ` · ${apart}` : ''}</div>}>
       <NexusGrid<PickLine>
         domLayout="autoHeight"
-        rows="media"
+        rows="two-line"
         rowData={lines}
         getRowId={ROW_ID}
         columnDefs={PILE_COLUMNS}
@@ -629,7 +629,7 @@ function OrderCard({ order, held, link, remove }: { order: BatchShipment; held: 
           return (
             <li key={it.shipmentItemId} className={s.orderLine}>
               <span className={s.grow}>
-                <IdentityCell image={it.thumbnailUrl ?? null} title={<span className="nds-cell-sku">{it.sku}</span>} sub={words ? <span title={words}>{words}</span> : undefined} />
+                <SmallPhotoCell image={it.thumbnailUrl} sku={it.sku} words={words} />
               </span>
               <Tag tone={bin ? 'neutral' : 'warning'} className={s.mono}>{bin ?? 'No bin'}</Tag>
               <span className={`nds-cell-strong ${s.qty}`}>×{it.quantity}</span>

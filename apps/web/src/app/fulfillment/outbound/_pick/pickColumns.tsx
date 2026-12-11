@@ -21,6 +21,7 @@ import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { crossLinkHref } from '../_lib/outboundLinks'
 import { OrderTags } from '../_ui/OrderTags'
+import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import { itemWords, lineForWords, lineShipmentsWords, stockWords, type PickLine, type PickLineShipment } from './pickModel'
 import s from './pick.module.css'
 
@@ -67,15 +68,7 @@ const BinCell = memo(function BinCell({ data }: Cell) {
 })
 
 const ItemCell = memo(function ItemCell({ data }: Cell) {
-  if (!data) return null
-  const words = itemWords(data)
-  return (
-    <IdentityCell
-      image={data.thumbnailUrl}
-      title={<span className="nds-cell-sku" title={data.sku}>{data.sku}</span>}
-      sub={words ? <span title={words}>{words}</span> : undefined}
-    />
-  )
+  return data ? <SmallPhotoCell image={data.thumbnailUrl} sku={data.sku} words={itemWords(data)} /> : null
 })
 
 const QtyCell = memo(function QtyCell({ data }: Cell) {
@@ -150,16 +143,24 @@ export function ShipmentsDetail({ data, context }: Cell) {
 /** No column menus: the walk order is the model's, nothing to sort, filter or hide (board O11). */
 export const PICK_DEFAULT_COLDEF: ColDef<PickLine> = { suppressHeaderMenuButton: true, sortable: false }
 
-/** The columns, built once. The warehouse column shows only when rows of several warehouses are on screen. */
+/** The chevron's column: a click there only opens or closes the shipments, it never ticks the row. */
+export const CHEVRON_COL = 'open'
+
+/**
+ * The columns, built once. The warehouse column shows only when rows of several warehouses are on screen.
+ * Widths as board O11 at 1440 (tick 43 · chevron 68 · Bin 111 · Item 350 · Qty 121 · On hand 113 · Shipments 534): the
+ * four flex columns share what is left in the board's proportions, so Shipments is the wide one, and each stops at a
+ * floor that still reads when the window narrows.
+ */
 export function pickColumns(showWarehouse: boolean): ColDef<PickLine>[] {
   return [
-    { colId: 'open', headerName: '', headerTooltip: 'Shipments', cellClass: s.chevronCell, cellRenderer: ExpandCell, width: 40, minWidth: 40, maxWidth: 40, resizable: false, lockPosition: 'left' },
+    { colId: CHEVRON_COL, headerName: '', headerTooltip: 'Shipments', cellClass: s.chevronCell, cellRenderer: ExpandCell, width: 68, minWidth: 48, maxWidth: 68, resizable: false, lockPosition: 'left' },
     { colId: 'bin', headerName: 'Bin', valueGetter: (p) => p.data?.bin ?? '', cellRenderer: BinCell, minWidth: 90, width: 110 },
-    { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 1.6 },
-    { colId: 'quantity', headerName: 'Qty to pick', field: 'quantity', cellRenderer: QtyCell, minWidth: 90, width: 110, type: 'rightAligned' },
-    { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 110, width: 130 },
+    { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 350 },
+    { colId: 'quantity', headerName: 'Qty to pick', field: 'quantity', cellRenderer: QtyCell, minWidth: 90, flex: 121, type: 'rightAligned' },
+    { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 100, flex: 113 },
     { colId: 'warehouse', headerName: 'Warehouse', field: 'warehouseCode', minWidth: 110, width: 130, hide: !showWarehouse },
-    { colId: 'shipments', headerName: 'Shipments', valueGetter: (p) => (p.data ? lineShipmentsWords(p.data) : ''), cellRenderer: ShipmentsCell, minWidth: 180, flex: 1.2 },
+    { colId: 'shipments', headerName: 'Shipments', valueGetter: (p) => (p.data ? lineShipmentsWords(p.data) : ''), cellRenderer: ShipmentsCell, minWidth: 180, flex: 534 },
   ]
 }
 

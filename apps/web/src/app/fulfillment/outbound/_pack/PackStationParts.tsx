@@ -6,12 +6,12 @@
  * card's body, the Customs card, and the end after Pack + print label (O15bPackPrint).
  */
 import type { ReactNode } from 'react'
-import { Minus, Plus, Printer } from 'lucide-react'
+import { Box, Minus, Plus, Printer } from 'lucide-react'
 import { Card } from '@/design-system/components'
 import { EndState } from '@/design-system/components/EndState'
-import { IdentityCell, SkuTag } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import { OpensInNexus } from '../_ui/OpensInNexus'
+import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import {
   CUSTOMS_HELD_WORDS, LOG_SHOWN, customsCard, labelCard, moveHeld, printLine, printWord, productWords,
   type CustomsPreflight, type PackItem,
@@ -20,10 +20,9 @@ import type { RateRead } from './packHomeModel'
 import { autoNextStatus, boughtHead, nextFacts, openNextHeld, type NextRead, type PackEnd } from './autoNext'
 import s from './pack.module.css'
 
-/** Item: photo · SKU on the title row · "Title · Variant" under it. */
+/** Item: the 32 px photo · SKU on the title row · "Title · Variant" under it (the station's 49 px rows, board O15). */
 export function ItemIdentity({ item }: { item: PackItem }) {
-  const words = productWords(item)
-  return <IdentityCell image={item.thumbnailUrl ?? null} title={<SkuTag>{item.sku}</SkuTag>} sub={words ? <span title={words}>{words}</span> : undefined} />
+  return <SmallPhotoCell image={item.thumbnailUrl} sku={item.sku} words={productWords(item)} />
 }
 
 /** Move to new parcel: − n + "of N" (each step held at its end with the reason). */
@@ -81,7 +80,7 @@ export function LabelCard({ rate, readAt, compare, printHeld, packHeld, onPrint,
         </Button>
         {printHeld && <span className={s.muted}>{printHeld}</span>}
         {line && <p className={s.mutedLine}>{line}</p>}
-        <Button className={s.full} heldReason={packHeld} onClick={onPack}>Mark packed only</Button>
+        <Button className={s.full} heldReason={packHeld} onClick={onPack}><Box size={13} aria-hidden /> Mark packed only</Button>
       </div>
     </Card>
   )

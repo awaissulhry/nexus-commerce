@@ -205,7 +205,7 @@ test.describe('Pack home @outbound', () => {
 
   test('keys: / takes the scan box, j walks the rows, Enter opens the focused parcel; one key hint', async ({ page }) => {
     await pickAll(page)
-    await expect(page.locator('.nds-grid-pager').getByLabel(/^Keys: \/ Scan box · Enter Open the match · J Next row · K Previous row/)).toHaveCount(1)
+    await expect(page.locator('.nds-grid-pager').getByLabel(/^Keys: \/ Scan box · Enter Open the match · j Next row · k Previous row/)).toHaveCount(1)
     // AG numbers its rows from the header (1): the first parcel is row 2.
     const units = (n: number) => page.locator(`[role=row][aria-rowindex="${n + 1}"] [col-id="units"]`)
     await units(1).click()

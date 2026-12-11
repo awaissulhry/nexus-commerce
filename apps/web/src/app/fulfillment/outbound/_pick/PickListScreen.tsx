@@ -38,6 +38,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
+import { keyHintWords } from '../_lib/keyHintWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
 import { ScanBox } from '../_ui/ScanBox'
@@ -49,7 +50,7 @@ import { ShapeBatchesModal } from './ShapeBatchesModal'
 import { pickScan } from './pickScan'
 import { BatchesTab } from './BatchesTab'
 import { PickFloor } from './PickFloor'
-import { PICK_DEFAULT_COLDEF, ShipmentsDetail, pickColumns, type PickGridContext } from './pickColumns'
+import { CHEVRON_COL, PICK_DEFAULT_COLDEF, ShipmentsDetail, pickColumns, type PickGridContext } from './pickColumns'
 import {
   MARK_ALL_TITLE, PICK_BATCH_COUNT_QUERY, PICK_GESTURE_HINTS, PICK_LIMIT, PICK_POLL_MS, PICK_TABS, allShipments, isTruncated,
   markAllHeldReason, markAllWord, markHeldReason, markResultWords, markWord, parsePickParams, phoneTitle, pickApiQuery, pickLines,
@@ -256,7 +257,11 @@ function PickList() {
     node?.setSelected(!node.isSelected())
   }, [liveApi])
   // A tap anywhere on the row ticks it (a big target for a glove or a thumb); a link or button in it still works.
-  const onRowClicked = useCallback<NonNullable<NexusGridProps<PickLine>['onRowClicked']>>((e) => {
+  // A CELL click, not a row click: AG sends both after the click, and by then the chevron has redrawn its icon, so the
+  // event's target is no longer in the page and `closest('button')` cannot see it. The column can: the chevron's cell
+  // only opens and closes the shipments, and the shipments row under it (full width, no cells) never ticks.
+  const onCellClicked = useCallback<NonNullable<NexusGridProps<PickLine>['onCellClicked']>>((e) => {
+    if (e.column.getColId() === CHEVRON_COL || e.node.detail) return
     const target = (e.event?.target ?? null) as HTMLElement | null
     if (target?.closest?.('a, button, input, .ag-selection-checkbox')) return
     if (e.data) toggleRow(e.data.key)
@@ -357,7 +362,7 @@ function PickList() {
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks, disabled: !onToPick },
   ]
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow })
-  const keyHints = useMemo(() => [...hints, ...(onToPick ? PICK_GESTURE_HINTS : [])], [hints, onToPick])
+  const keyHints = useMemo(() => [...keyHintWords(hints, PICK_TABS.map((t) => t.key)), ...(onToPick ? PICK_GESTURE_HINTS : [])], [hints, onToPick])
 
   // ── Words ──
   const tabs = useMemo(() => pickTabs({ toPick: reads.toPick.data, picked: reads.picked.data, batches: reads.batches.data }).map((t) => ({
@@ -550,7 +555,7 @@ function PickList() {
         <NexusGrid<PickLine>
           key={listTab}
           domLayout="autoHeight"
-          rows="media"
+          rows="two-line"
           rowData={rows}
           getRowId={ROW_ID}
           columnDefs={columnDefs}
@@ -570,7 +575,7 @@ function PickList() {
           suppressCellFocus={false}
           onGridReady={onGridReady}
           onSelectionChanged={onSelectionChanged}
-          onRowClicked={onToPick ? onRowClicked : undefined}
+          onCellClicked={onToPick ? onCellClicked : undefined}
         />
       </GridCard>
     )
