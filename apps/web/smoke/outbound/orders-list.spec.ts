@@ -24,7 +24,7 @@ async function open(page: Page, query = '') {
 }
 
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) })
-const rows = (page: Page) => page.locator('.nds-gridcard .ag-center-cols-container .ag-row')
+const rows = (page: Page) => page.locator('.nds-gridcard .ag-grid-scrolling-container .ag-row')
 const rowBoxes = (page: Page) => page.locator('.nds-gridcard .ag-row').getByRole('checkbox')
 const count = (page: Page) => page.locator('.nds-gridcard .nds-toolbar .cnt')
 
