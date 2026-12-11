@@ -81,3 +81,18 @@
   gap: var(--nds-space-8);
   align-items: center;
 }
+
+/* The old lists' tables (Customers, Financials, Returns): the header band, the row hover and the strong figures from the
+   design-system tokens, so they read in dark as in light (their legacy slate classes stayed light in dark). */
+.oldHead {
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+
+.oldRow:hover {
+  background: var(--nds-surface-hover);
+}
+
+.strong {
+  color: var(--nds-text-strong);
+}

@@ -18,6 +18,7 @@ import { Card } from '@/components/ui/Card'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { formatOrderTotal } from '../_lib/money'
 import { channelTone } from '../_lib/tone'
+import s from '../orders.module.css'
 
 type FinancialsOrder = {
   id: string
@@ -51,7 +52,7 @@ export function FinancialsLens({ orders }: { orders: FinancialsOrder[] }) {
             <div className="text-xs uppercase tracking-wider text-slate-500 font-semibold">
               {t('orders.financials.pageTotal')}
             </div>
-            <div className="text-[24px] font-semibold tabular-nums text-slate-900">
+            <div className={`text-[24px] font-semibold tabular-nums ${s.strong}`}>
               €{totals.gross.toFixed(2)}
             </div>
           </div>
@@ -63,18 +64,18 @@ export function FinancialsLens({ orders }: { orders: FinancialsOrder[] }) {
       <Card noPadding>
         <div className="overflow-x-auto">
           <table className="w-full text-md">
-            <thead className="bg-slate-50 border-b border-default">
+            <thead className={`${s.oldHead} border-b border-default`}>
               <tr>
-                <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+                <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                   {t('orders.table.header.order')}
                 </th>
-                <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+                <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                   {t('orders.table.header.channel')}
                 </th>
-                <th className="px-3 py-2 text-right text-sm font-semibold uppercase text-slate-700">
+                <th className="px-3 py-2 text-right text-sm font-semibold uppercase">
                   {t('orders.table.header.gross')}
                 </th>
-                <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+                <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                   {t('orders.table.header.txCount')}
                 </th>
               </tr>
@@ -83,7 +84,7 @@ export function FinancialsLens({ orders }: { orders: FinancialsOrder[] }) {
               {orders.map((o) => (
                 <tr
                   key={o.id}
-                  className="border-b border-subtle hover:bg-slate-50"
+                  className={`${s.oldRow} border-b border-subtle`}
                 >
                   <td className="px-3 py-2">
                     <Link
