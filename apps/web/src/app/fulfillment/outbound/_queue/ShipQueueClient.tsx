@@ -41,7 +41,7 @@ import { AlertTriangle, BellOff, BellRing, Download, Inbox, PackagePlus, PauseCi
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Menu, MetricStrip, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
-  GridCard, GridDensityProvider, GridFooterStrip, GridKeyHint, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, GridViewsMenu, NexusGrid,
+  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSheetFooter, GridSelectionActions, GridViewsMenu, NexusGrid,
   SelectAllMatching, SelectionLabel, csvFileName, downloadCsv, gridSelection, pickGridState, toCsv, useGridShortcuts, useGridState,
   type GridApi, type GridReadyEvent, type GridState, type GridShortcut, type GridStateKey, type NexusGridProps,
 } from '@/design-system/grid'
@@ -882,18 +882,14 @@ function ShipQueue() {
     />
   )
 
-  // The sheet's footer (board O02 / O05, lead RULING R2, like Shipments): "12 orders" and the round `?` with the keys at
-  // the right; the pager only when there is more than one page (never on an empty tab).
+  // The sheet's footer (board O02 / O05, lead RULING R2 / L2): the DS's one sheet footer — "12 orders", then the pager
+  // with rows per page (only when there is more than one page) and the round `?` with the keys.
   const sheetFooter = (
-    <GridFooterStrip className="nds-grid-sheet-status">
-      {/* Only the count is live; the pager and the `?` sit beside the live region, never inside it (DS GridSheet rule). */}
-      <div className="nds-grid-sheet-status-live" role="status" aria-live="polite">
-        <span>{answer ? orderCountWords(total, filtered) : 'Reading…'}</span>
-      </div>
-      <span className="nds-grid-footstrip-grow" />
-      {pageCount > 1 && pager}
-      <GridKeyHint placement="sheet" hints={keyHints} />
-    </GridFooterStrip>
+    <GridSheetFooter
+      count={answer ? orderCountWords(total, filtered) : 'Reading…'}
+      hints={keyHints}
+      pager={{ page: state.page, pageCount, pageSize: state.pageSize, pageSizes: SHIP_QUEUE_PAGE_SIZES, onPage, onPageSize }}
+    />
   )
 
   const dialogs = (

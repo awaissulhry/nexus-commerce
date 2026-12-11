@@ -25,7 +25,7 @@ import { Banner, EmptyState, MetricStrip, Tabs, useNarrow, type Metric } from '@
 import { useCardList } from '@/design-system/grid/card-list'
 import type { DetailNav } from '@/design-system/patterns'
 import {
-  GridCard, GridDensityProvider, GridFooterStrip, GridKeyHint, GridLoadingOverlay, GridPager, GridSearchSlot, GridSelectionActions,
+  GridCard, GridDensityProvider, GridLoadingOverlay, GridPager, GridSearchSlot, GridSelectionActions, GridSheetFooter,
   IdentityCell, NexusGrid, SelectionLabel,
   gridSelection, useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams,
   type NexusGridProps,
@@ -66,7 +66,8 @@ const ROW_ID: NonNullable<NexusGridProps<TrackingRowView>['getRowId']> = (p) => 
 /** The search box, as drawn: the desktop toolbar (O23) and the phone cards' bar (O23 phone). */
 const SEARCH_WORDS = {
   desk: { placeholder: 'Search order, tracking or SKU', label: 'Search order number, tracking number, buyer or SKU' },
-  phone: { placeholder: 'Order or tracking', label: 'Search order or tracking number' },
+  // The phone bar is the ruled one (R7 / R9, as Ship queue and Shipments): "Search or scan", full size, 44 px.
+  phone: { placeholder: 'Search or scan', label: 'Search order number, tracking number, buyer or SKU' },
 }
 
 /** The Details button of an upload (grid row or phone card): where the detail gives the focus back. */
@@ -559,11 +560,12 @@ export default function TrackingClient() {
   const searchBox = (
     <Input
       ref={searchRef}
-      size="sm"
+      size={phone ? 'md' : 'sm'}
+      touch={phone}
       type="search"
       aria-label={searchWords.label}
       placeholder={searchWords.placeholder}
-      leadingIcon={<Search size={13} aria-hidden />}
+      leadingIcon={<Search size={phone ? 15 : 13} aria-hidden />}
       value={searchDraft}
       onChange={(e) => setSearchDraft(e.target.value)}
     />
@@ -651,19 +653,14 @@ export default function TrackingClient() {
                   {bulk ?? (failed ? null : <GridSearchSlot>{searchBox}</GridSearchSlot>)}
                 </GridToolbar>
               )}
-              // A list that was never read has no pages: the key hint alone (board O23b "Read failed").
-              footer={failed ? (
-                <GridFooterStrip>{narrow ? null : <GridKeyHint placement="pager" hints={keyHints(state.tab)} />}</GridFooterStrip>
-              ) : (
-                <GridPager
-                  page={state.page}
-                  pageCount={pageCount}
-                  pageSize={state.pageSize}
-                  pageSizes={TRACKING_PAGE_SIZES}
-                  onPage={onPage}
-                  onPageSize={onPageSize}
-                  left={narrow ? undefined : <GridKeyHint placement="pager" hints={keyHints(state.tab)} />}
-                  count={answered ? footWords(state.tab, total) : undefined}
+              // The DS's one sheet footer (L2): the count, the pages with rows per page (more than one page only), the `?`.
+              // A list that was never read has no count and no pages: the key hint alone (board O23b "Read failed").
+              footer={(
+                <GridSheetFooter
+                  count={!failed && answered ? footWords(state.tab, total) : null}
+                  hints={narrow ? null : keyHints(state.tab)}
+                  touch={narrow}
+                  pager={failed ? null : { page: state.page, pageCount, pageSize: state.pageSize, pageSizes: TRACKING_PAGE_SIZES, onPage, onPageSize }}
                 />
               )}
             >

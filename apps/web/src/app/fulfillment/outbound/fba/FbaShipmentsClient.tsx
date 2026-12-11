@@ -28,7 +28,7 @@ import { FBA_PLAN_VIEWS, type FbaPlanListView, type FbaPlanView } from '@nexus/s
 import { Banner, EmptyState, Tabs, useNarrow } from '@/design-system/components'
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import {
-  GridCard, GridKeyHint, GridLoadingOverlay, GridPager, IdentityCell, NexusGrid, useGridShortcuts,
+  GridCard, GridLoadingOverlay, GridPager, GridSheetFooter, IdentityCell, NexusGrid, useGridShortcuts,
   type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import type { DetailNav } from '@/design-system/patterns'
@@ -388,8 +388,8 @@ export default function FbaShipmentsClient() {
       hidePageSize
       onPage={(page) => go({ page })}
       onPageSize={() => {}}
-      left={narrow || phone ? undefined : <GridKeyHint placement="pager" hints={KEY_HINTS} />}
       count={answered ? countWords(total) : undefined}
+      touch
     />
   )
   const cardFields = {
@@ -430,7 +430,7 @@ export default function FbaShipmentsClient() {
               {current.error} The rows below are from the last read.
             </Banner>
           )}
-          <Tabs ariaLabel={PAGE_COPY.tabsLabel} tabs={tabs} active={view} onChange={(id) => go({ view: id as FbaPlanListView })} overflow="scroll" size={phone ? 'sm' : 'md'} />
+          <Tabs ariaLabel={PAGE_COPY.tabsLabel} tabs={tabs} active={view} onChange={(id) => go({ view: id as FbaPlanListView })} overflow="scroll" />
         </div>
         <div className={phone ? s.card : s.sheet}>
           {phone ? (
@@ -448,7 +448,19 @@ export default function FbaShipmentsClient() {
               {pageCount > 1 && pager}
             </>
           ) : (
-            <GridCard dock toolbar={<GridToolbar count={answered ? countWords(total) : PAGE_COPY.tabsLabel} />} footer={pager}>
+            <GridCard
+              dock
+              toolbar={<GridToolbar count={answered ? countWords(total) : PAGE_COPY.tabsLabel} />}
+              // The DS's one sheet footer (round 2, L2): the count, the pages (more than one only), the `?`.
+              footer={(
+                <GridSheetFooter
+                  count={answered ? countWords(total) : null}
+                  hints={narrow ? null : KEY_HINTS}
+                  touch={narrow}
+                  pager={{ page: state.page, pageCount, pageSize: PAGE_SIZE, pageSizes: [PAGE_SIZE], onPage: (page) => go({ page }), onPageSize: () => {} }}
+                />
+              )}
+            >
               {failed ? failedCard : !current ? <GridLoadingOverlay rows={4} /> : rows.length === 0 ? emptyCard : (
                 <NexusGrid<Row>
                   key={view}

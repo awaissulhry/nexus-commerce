@@ -37,7 +37,7 @@ import { usePathname as useAddressPathname } from 'next/navigation'
 import { Banner, EmptyState, Menu, Tabs, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { useCardList } from '@/design-system/grid/card-list'
 import {
-  GridCard, GridKeyHint, GridLoadingOverlay, GridPager, GridSearchSlot, GridViewsMenu, useGridShortcuts, useGridState,
+  GridCard, GridLoadingOverlay, GridSearchSlot, GridSheetFooter, GridViewsMenu, useGridShortcuts, useGridState,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { AreaFrame, FilterBar, GridToolbar, PageHeader, type FilterDimension } from '@/design-system/patterns'
@@ -86,7 +86,8 @@ type ViewPage = Partial<Record<(typeof VIEW_KEYS)[number], string>>
 const PERSIST_KEYS = ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning'] as const
 const SEARCH_WORDS = {
   desk: { placeholder: 'Search order, buyer or SKU', label: 'Search order number, buyer, SKU or title' },
-  phone: { placeholder: 'Order, buyer or SKU', label: 'Search order, buyer or SKU' },
+  // The phone bar is the ruled one (R7 / R9, as Outbound's Ship queue and Shipments): "Search or scan", full size, 44 px.
+  phone: { placeholder: 'Search or scan', label: 'Search order number, buyer, SKU or title' },
 }
 
 /** A view the old Orders page saved: its `filters` are the address's keys, not the DS grid payload. */
@@ -460,11 +461,12 @@ export default function OrdersWorkspace() {
   const searchBox = (
     <Input
       ref={searchRef}
-      size="sm"
+      size={phone ? 'md' : 'sm'}
+      touch={phone}
       type="search"
       aria-label={words.label}
       placeholder={words.placeholder}
-      leadingIcon={<Search size={13} aria-hidden />}
+      leadingIcon={<Search size={phone ? 15 : 13} aria-hidden />}
       value={searchDraft}
       onChange={(e) => setSearchDraft(e.target.value)}
     />
@@ -567,7 +569,7 @@ export default function OrdersWorkspace() {
   const moreWords = phone && answer ? showMoreWords(Math.min(phoneLimit, rows.length), total) : null
 
   return (
-    <AreaFrame ref={root} kind="sheet" subheader={subheader}>
+    <AreaFrame ref={root} kind="sheet" subheader={subheader} phoneTouch>
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
           {notice && (
@@ -632,16 +634,17 @@ export default function OrdersWorkspace() {
                     : <GridSearchSlot>{searchBox}</GridSearchSlot>}
                 </GridToolbar>
               )}
+              // The DS's one sheet footer (Outbound v2 round 2, L2): count · pages + rows per page (more than one page) · `?`.
               footer={(
-                <GridPager
-                  page={page}
-                  pageCount={pageCount}
-                  pageSize={pageSize}
-                  pageSizes={PAGE_SIZES}
-                  onPage={(p) => updateUrl({ page: p === 1 ? undefined : String(p) })}
-                  onPageSize={(n) => updateUrl({ pageSize: n === 50 ? undefined : String(n), page: undefined })}
-                  left={narrow ? undefined : <GridKeyHint placement="pager" hints={KEY_HINTS} />}
-                  count={answer ? countWords(total) : undefined}
+                <GridSheetFooter
+                  count={answer ? countWords(total) : null}
+                  hints={narrow ? null : KEY_HINTS}
+                  touch={narrow}
+                  pager={{
+                    page, pageCount, pageSize, pageSizes: PAGE_SIZES,
+                    onPage: (p) => updateUrl({ page: p === 1 ? undefined : String(p) }),
+                    onPageSize: (n) => updateUrl({ pageSize: n === 50 ? undefined : String(n), page: undefined }),
+                  }}
                 />
               )}
             >
