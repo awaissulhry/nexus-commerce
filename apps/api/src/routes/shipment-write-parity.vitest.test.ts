@@ -111,6 +111,9 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
       if (signedIn) (request as unknown as { authUser: { id: string } }).authUser = { id: signedIn }
       withWorkspace(business, done)
     })
+    // The Idempotency-Key layer, as in index.ts (after the business hook): only a request that sends a key meets it.
+    const { registerCommandIdempotency } = await import('../lib/command-idempotency.js')
+    registerCommandIdempotency(app)
     const { default: fulfillmentRoutes } = await import('./fulfillment.routes.js')
     const { default: returnsRoutes } = await import('./returns.routes.js')
     const { default: ordersRoutingRoutes } = await import('./orders-routing.routes.js')
@@ -376,6 +379,22 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
       }
       expect([await row(timeout.id), await row(fiveHundred.id), await row(bs.id)]).toEqual(before)
       expect(await auditOf(timeout.id, 'void-label-unknown')).toMatchObject({ userId: 'test-user-picker' })
+    })
+
+    it('an unknown void is stored with its key: the same key again replays the 502, the carrier is asked once', async () => {
+      const { sendcloud } = await mocks()
+      const s = await labelled('SENDCLOUD', { sendcloudParcelId: '7110', carrierShipmentId: '7110' })
+      sendcloud.voidParcel.mockClear()
+      sendcloud.voidParcel.mockResolvedValueOnce({ ok: false, reason: 'HTTP 503', httpStatus: 503 } as never)
+      const keyed = () => app.inject({ method: 'POST', url: `/api/fulfillment/shipments/${s.id}/void-label`, payload: {}, headers: { 'idempotency-key': 'test-void-replay-1' } })
+      const first = await keyed()
+      const again = await keyed()
+      // The carrier was asked once; the second press got the stored answer back, not a second void.
+      expect(sendcloud.voidParcel).toHaveBeenCalledTimes(1)
+      expect([first.statusCode, again.statusCode]).toEqual([502, 502])
+      expect(JSON.parse(first.body)).toMatchObject({ code: 'VOID_STATE_UNKNOWN', outcomeUnknown: true })
+      expect(JSON.parse(again.body)).toEqual(JSON.parse(first.body))
+      expect((await row(s.id))?.status).toBe('LABEL_PRINTED')
     })
 
     it('only LABEL_PRINTED: a shipped label is refused 409; no carrier call', async () => {

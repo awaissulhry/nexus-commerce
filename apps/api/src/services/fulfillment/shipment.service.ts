@@ -892,6 +892,10 @@ export async function voidShipmentLabel(
         error: `${carrierName(carrier)} did not answer, so it is unknown whether the label was voided. The label is kept: check it with the carrier before voiding again.`,
         code: 'VOID_STATE_UNKNOWN',
         carrier,
+        // Stored with the Idempotency-Key (lib/command-idempotency storesResponse): a resend with the same key replays
+        // this answer and never asks the carrier to void again (a second void would come back "already cancelled" as a
+        // CARRIER_REFUSED and read as a plain failure while the label may be gone).
+        outcomeUnknown: true,
       })
     }
 
