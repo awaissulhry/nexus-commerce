@@ -22,7 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Package, Printer, Scissors, Truck } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
-import { Banner, Card, EmptyState, Field, KeyValue, Modal, Thumbnail, Timeline } from '@/design-system/components'
+import { Banner, Card, EmptyState, Field, KeyValue, Modal, Thumbnail, Timeline, type TimelineStep } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, Select, Tag } from '@/design-system/primitives'
 import { MoneyButton } from '../_ui/MoneyButton'
 import { needsLabel, type OutboundOrder } from './orderModalModel'
@@ -40,6 +40,18 @@ export type Flash = { tone: 'success' | 'warning' | 'danger' | 'info'; title: st
 type Answer = { ok: boolean; status: number | null; body: any }
 
 const api = (path: string) => `${getBackendUrl()}/api${path}`
+
+/**
+ * Timeline steps with their time in the popup's one form (R5), beside the label as the boards draw it ("Ordered  Mon 7
+ * Dec 21:14"). The DS Timeline's own `at` prints a relative time ("2 days ago"), so a step that happened passes `when`
+ * instead; `at: null` (not yet) is kept.
+ */
+export function stepsWithWhen(steps: ReadonlyArray<Omit<TimelineStep, 'at' | 'label'> & { label: string; at?: null; when?: string | null }>): TimelineStep[] {
+  return steps.map(({ when, ...s }) => ({
+    ...s,
+    label: when ? <>{s.label} <span className={styles.stepWhen}>{when}</span></> : s.label,
+  }))
+}
 const ship = (id: string) => `/fulfillment/shipments/${encodeURIComponent(id)}`
 
 /** One write; a network failure is an answer with no status (never a throw). */
@@ -278,7 +290,7 @@ export function PriceChangedModal({ ctl, busy }: { ctl: ParcelsControl; busy: bo
     <Modal open onClose={() => ctl.answerPriceAsk(false)} size="md" title={`The label now costs ${now}`}
       subtitle={`Parcel ${ask.n} · ${SOURCE_WORD[ask.rate.source] ?? ask.rate.source} · ${ask.rate.serviceName}`}
       footer={<>
-        <Button data-autofocus onClick={() => ctl.answerPriceAsk(false)}>Do not buy</Button>
+        <Button data-autofocus onClick={() => ctl.answerPriceAsk(false)}>Cancel</Button>
         <MoneyButton variant="primary" verb="Buy label" amount={{ value: ask.nowCents / 100, currency: ask.currency }} heldReason={busy ? 'Working…' : null}
           onClick={() => ctl.answerPriceAsk(true)} />
       </>}>
@@ -441,7 +453,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
 
                 {v.gone && (
                   <>
-                    <Timeline className={styles.actions} label={`Tracking of parcel ${v.n}`} steps={parcelEvents(p, channel)} />
+                    <Timeline className={styles.actions} label={`Tracking of parcel ${v.n}`} steps={stepsWithWhen(parcelEvents(p, channel))} />
                     <p className={`${styles.note} ${styles.noteGap}`}><Tag tone="neutral">Coming later</Tag> Mark one parcel delivered: today Mark delivered sets the whole order.</p>
                   </>
                 )}
@@ -461,7 +473,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
         return (
           <Modal open onClose={closeConfirm} size="md" title={w.title} subtitle={w.sub}
             footer={<>
-              <Button data-autofocus onClick={closeConfirm}>Keep the label</Button>
+              <Button data-autofocus onClick={closeConfirm}>Cancel</Button>
               <Button variant="danger" heldReason={sending ? 'Working…' : ctl.heldFor(id)} onClick={() => void confirmed(id,
                 () => sendKeyed(`void-label:${id}:${parcelStamp(target.p)}`, 'POST', `${ship(id)}/void-label`, {}),
                 (body) => ({ tone: 'success', ...voidedWords(body as ShipmentAnswer | null, targetView.n) }),
@@ -505,7 +517,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
         return (
           <Modal open onClose={closeConfirm} size="md" title={`Split parcel ${targetView.n}`} subtitle="Tick the lines that go into a new parcel"
             footer={<>
-              <Button data-autofocus onClick={closeConfirm}>Keep one parcel</Button>
+              <Button data-autofocus onClick={closeConfirm}>Cancel</Button>
               <Button variant="primary" heldReason={!w.ok ? 'Tick some lines, not all' : sending ? 'Working…' : ctl.heldFor(id)} onClick={() => void confirmed(id,
                 () => sendKeyed(`split:${id}:${parcelStamp(target.p)}:${[...ticked].sort().join(',')}`, 'POST', `${ship(id)}/split`, { items: moving }),
                 () => ({ tone: 'success', title: 'Parcel split', desc: 'The new parcel has its own label and tracking.' }),

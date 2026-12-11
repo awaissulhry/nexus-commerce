@@ -15,7 +15,7 @@
  */
 import { moneyWords } from '../_queue/queueModel'
 import type { Tone } from './orderModalModel'
-import type { OrderLineItem } from './parcelsModel'
+import { kgWords, type OrderLineItem } from './parcelsModel'
 import { crossLinkHref } from '../_lib/outboundLinks'
 
 export interface PreflightLine {
@@ -154,8 +154,8 @@ export interface WeightView {
   diff: string
 }
 
-/** "1.95 kg", "2 kg": two decimals at most, no trailing zeros. */
-export const kgWords = (grams: number) => `${(grams / 1000).toLocaleString('en-GB', { maximumFractionDigits: 2 })} kg`
+/** "1.95 kg", "2.0 kg": one decimal at least, two at most — the Parcels tab's form, so two weights side by side read alike. */
+export { kgWords }
 
 const WEIGHT_TAG: Record<WeightCheck['severity'], { tone: Tone; word: string }> = {
   ok: { tone: 'success', word: 'OK' },

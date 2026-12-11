@@ -8,9 +8,43 @@
  *                             Delivered · Cancelled, with the footer's primary (board O07 `pri`)
  *   orderMenu(o)              the More menu: Hold · Release · Mark delivered · Cancel (held once a parcel shipped)
  *   orderTabs(o)              Overview · Parcels (n) · Customs · Activity (n); no counts while reading (O10a)
+ *   timeWords(iso, now)       the popup's ONE date-and-time form (lead ruling R5): "Today 09:20" · "Yesterday 09:20" ·
+ *                             "Thu 10 Dec 15:18" (weekday, no comma); dayWords(iso) the date alone, "Thu 10 Dec"
+ *
+ * timeWords / dayWords are the only date formatters of the popup (every _order tab uses them), so the R5 sweep swaps
+ * these two for the shared _lib helper.
  */
 import { channelWords, type FulfilmentInput } from '../_lib/outboundWords'
 import { moneyWords } from '../_queue/queueModel'
+
+const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const asDate = (iso: string | null | undefined): Date | null => {
+  if (!iso) return null
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+
+/** "Thu 10 Dec" (the date alone, local time); null with no date or a date that does not parse. */
+export function dayWords(iso: string | null | undefined): string | null {
+  const d = asDate(iso)
+  return d ? `${WEEKDAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}` : null
+}
+
+/** R5: "Today 09:20" · "Yesterday 09:20" · "Thu 10 Dec 15:18" (weekday, no comma; local time); null with no date. */
+export function timeWords(iso: string | null | undefined, now: number = Date.now()): string | null {
+  const d = asDate(iso)
+  if (!d) return null
+  const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  const today = new Date(now)
+  if (sameDay(d, today)) return `Today ${time}`
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (sameDay(d, yesterday)) return `Yesterday ${time}`
+  return `${dayWords(iso)} ${time}`
+}
 
 export interface OrderShipment {
   id: string
@@ -84,8 +118,7 @@ export function shipByTag(o: OutboundOrder, now: number): { tone: Tone; label: s
   if (days === 0) return { tone: 'warning', label: 'Due today' }
   if (days === 1) return { tone: 'info', label: 'Due tomorrow' }
   if (days < 7) return { tone: 'neutral', label: 'This week' }
-  const d = new Date(t)
-  return { tone: 'neutral', label: `Ship by ${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}` }
+  return { tone: 'neutral', label: `Ship by ${dayWords(o.shipByDate)}` }
 }
 
 export type Primary =

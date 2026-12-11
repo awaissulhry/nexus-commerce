@@ -34,6 +34,8 @@ export function buildOutboundNavigation(
       active: active === item,
       // A count only above 0, in the row's tone (O-01: Ship queue blue, Shipments yellow, Tracking red).
       ...(countBadge(counts, item.count) !== undefined ? { badge: countBadge(counts, item.count), badgeTone: item.countTone } : {}),
+      // O-01: a row the board marks "Later" (Removals: no service or route yet) shows the neutral "Later" tag (lead RULING 03:54).
+      ...(item.badge === 'later' ? { badge: 'Later' } : {}),
     }
   }
   return OUTBOUND_NAV.map(group => ({

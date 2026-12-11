@@ -247,7 +247,7 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     await page.getByRole('button', { name: /^Buy label · .*6\.20 \(parcel 2\)$/ }).click()
     const ask = page.getByRole('dialog', { name: 'The label now costs £6.80' })
     await expect(ask).toContainText('You saw £6.20; the carrier asks £6.80 now')
-    await ask.getByRole('button', { name: 'Do not buy' }).click()
+    await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(ask).toBeHidden()
   })
 

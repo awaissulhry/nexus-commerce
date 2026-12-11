@@ -217,7 +217,8 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   const ordersHref = crossLinkHref('order', orderId)
 
   const shipBy = data ? shipByTag(data, Date.now()) : null
-  const title: ReactNode = loading ? <Skeleton width={220} height={18} /> : data ? data.channelOrderId : (row?.ref ?? 'Order')
+  // The order number wraps whole on a phone (board O07OrderOverviewPhone), never "13-11902…": `.title` (orderModal.module.css).
+  const title: ReactNode = loading ? <Skeleton width={220} height={18} /> : <span className={styles.title}>{data ? data.channelOrderId : (row?.ref ?? 'Order')}</span>
   const subtitle: ReactNode = loading ? <Skeleton width={300} height={12} />
     : data ? orderSubtitle(data) : fromRowWords(list, row)
   const meta: ReactNode = loading ? (
@@ -337,7 +338,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
         <Modal open={askCancel} onClose={() => setAskCancel(false)} size="md" title={`Cancel order ${data.channelOrderId}?`}
           subtitle={`Nexus cancels it now; ${channelName} is told only when its cancel switch is on.`}
           footer={<>
-            <Button data-autofocus onClick={() => setAskCancel(false)}>Keep the order</Button>
+            <Button data-autofocus onClick={() => setAskCancel(false)}>Cancel</Button>
             <Button variant="danger" heldReason={busy ? 'Working…' : null} onClick={() => void cancel()}>Cancel the order</Button>
           </>}>
           <ul className="nds-grid-confirm-list">

@@ -65,7 +65,7 @@ describe('ship queue cells', () => {
   })
 
   it('columns in board order', () => {
-    expect(shipQueueColumns(verbs()).map((c) => c.headerName)).toEqual(['Order', 'Customer', 'Ship to', 'Items', 'Stock', 'Value', 'Ship by', 'Carrier · rate', 'Action'])
+    expect(shipQueueColumns(verbs()).map((c) => c.headerName)).toEqual(['Order', 'Buyer', 'Ship to', 'Items', 'Stock', 'Value', 'Ship by', 'Carrier · rate', 'Action'])
   })
 
   it('Order: the order number links to the popup; tags Amazon IT · FBM · Prime · Business', () => {
