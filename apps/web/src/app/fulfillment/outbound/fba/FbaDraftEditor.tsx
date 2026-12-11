@@ -1,32 +1,34 @@
 'use client'
 
 /**
- * A DRAFT on the FBA shipments page (Owner 2026-10-08): the Matrix dialog's form (`FbaSendForm`) on the draft's own SKUs,
- * From, To, day and box, with the live free numbers at From. It saves as the person types (PATCH, 600 ms after the last
- * change; a small "Saved"), "Add SKUs" takes any product (a parent adds its variations), a SKU can be removed, and:
+ * A DRAFT in the FBA shipments plan window (board O25, the SKUs tab; Owner 2026-10-08): the Matrix dialog's form
+ * (`FbaSendForm`) on the draft's own SKUs, From, To, day and box, with the live free numbers at From. It saves as the
+ * person types (PATCH, 600 ms after the last change; a small "Saved"), "Add SKUs" takes any product (a parent adds its
+ * variations) and a SKU can be removed.
  *
- *     [Delete draft]                          Saved      [Send to Amazon · 120 units]
- *
- * "Send to Amazon" is today's Create plan on the draft: the server checks it with the same shared rules, holds the units
- * at From and starts Amazon's steps; the panel then shows the plan. Returns the parts the host's `Drawer` places.
+ * The window's footer places "Delete draft" and "Send to Amazon · 120 units" and asks once before each (`send` / `remove`
+ * here run the request). "Send to Amazon" is today's Create plan on the draft: the server checks it with the same shared
+ * rules, holds the units at From and starts Amazon's steps (with the writes switch off the plan waits as Held).
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlanView, type FbaSendDraft, type FbaSendProblem, type FbaSendSku } from '@nexus/shared/fba-send'
 
-import { Banner, DrawerOverlayCard, EmptyState, ResourcePickerDialog } from '@/design-system/components'
+import { Banner, EmptyState, ResourcePickerDialog } from '@/design-system/components'
 import type { MediaChoice } from '@/design-system/lib/media-choice'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { useCommandKey } from '@/lib/command-key'
+import { commandConflictMessage, commandKeyFor, sendCommand, type CommandResponse } from '@/lib/command-key'
 
 import { FbaSendForm } from '@/app/products/[id]/edit/_studio/matrix/fba/FbaSendForm'
 import {
-  deleteDraft, draftSendRequest, draftUpdateRequest, fetchSendDraft, patchDraft, postSendDraft, sendPrimaryOf, startForm, startLines, summarize,
+  draftSendRequest, draftUpdateRequest, errorSentence, fetchSendDraft, patchDraft, problemsOf, sendPrimaryOf, startForm, startLines, summarize,
   type SendForm,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
-import { PAGE_COPY, productChoices, productSearchUrl } from './fbaShipments'
+import { NEW_DRAFT, NOTICES, addedSkus, productChoices, productSearchUrl, writeOutcome, type Notice } from './fbaShipments'
+
+const PICK_NOUN = { one: 'SKU', other: 'SKUs' }
 import styles from './fbaShipments.module.css'
 
 const SAVE_DELAY_MS = 600
@@ -43,17 +45,24 @@ export interface FbaDraftEditorOptions {
 }
 
 export interface FbaDraftEditorParts {
+  /** The form (the SKUs tab); null without a draft. */
   body: ReactNode
-  footer: ReactNode | undefined
-  overlay: ReactNode | undefined
+  /** "Send to Amazon · N units" and why it is held (null = it may be pressed). */
+  send: { label: string; held: string | null; units: number; skus: number; from: string | null; market: string | null }
+  /** Runs the send (after the window asked); false = it did not go (the body shows why). */
+  sendNow: () => Promise<boolean>
+  /** Runs the delete (after the window asked); the error sentence, or null when it is gone. */
+  deleteNow: () => Promise<Notice | null>
+  /** Sending or deleting: the window holds its buttons. */
+  busy: string | null
+  /** "Saving…" / "Saved" / "". */
+  saveWord: string
 }
 
 type Save = { state: 'idle' | 'saving' | 'saved' } | { state: 'error'; message: string; code: string | null }
 
 export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraftEditorOptions): FbaDraftEditorParts {
   const planId = plan?.id ?? null
-  const sendKey = useCommandKey()
-  const askTitleId = useId()
 
   const [draft, setDraft] = useState<FbaSendDraft | null>(null)
   const [form, setForm] = useState<SendForm | null>(null)
@@ -61,10 +70,8 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
   const [readError, setReadError] = useState<string | null>(null)
   const [save, setSave] = useState<Save>({ state: 'idle' })
   const [sending, setSending] = useState(false)
-  const [failure, setFailure] = useState<{ message: string; problems: FbaSendProblem[] } | null>(null)
-  const [askDelete, setAskDelete] = useState(false)
+  const [failure, setFailure] = useState<{ tone: 'danger' | 'warning'; title: string; message: string; problems: FbaSendProblem[] } | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const [pickQuery, setPickQuery] = useState('')
   const [pickChoices, setPickChoices] = useState<MediaChoice[]>([])
@@ -94,7 +101,7 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
   }, [planId])
 
   useEffect(() => {
-    setDraft(null); setForm(null); setSave({ state: 'idle' }); setFailure(null); setAskDelete(false); setDeleteError(null)
+    setDraft(null); setForm(null); setSave({ state: 'idle' }); setFailure(null)
     if (planId) void read(false)
   }, [planId, read])
 
@@ -210,8 +217,8 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
       const facts = await fetchSendDraft({ productIds: wanted, from: draft.from.code, market: draft.market })
       // A SKU picked by itself is added as it is; a parent adds only its variations with free units at From (the
       // others cannot be sent, and 40 empty rows hide the ones that can).
-      const added = facts.skus.filter((s) => !have.has(s.productId) && (wanted.includes(s.productId) || s.free > 0))
-      if (added.length === 0) { setAddNote(`No free units of these SKUs at ${draft.from.code}`); return }
+      const added = addedSkus(facts.skus, wanted, have)
+      if (added.length === 0) { setAddNote(NEW_DRAFT.none(draft.from.code)); return }
       const lines = { ...form.lines }
       for (const s of added) lines[s.productId] = { productId: s.productId, cases: [], looseUnits: 0 }
       await saveLines(lines, [...draft.skus, ...added])
@@ -227,34 +234,56 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
     ? sendPrimaryOf(summary, sending ? 'sending' : reading ? 'reading' : save.state === 'saving' ? 'saving' : null)
     : { label: FBA_SEND_COPY.sendToAmazon(0), held: readError ?? 'Reading the warehouse…' }
 
-  const sendNow = useCallback(async () => {
-    if (!planId || !draft || !form || primary.held !== null) return
+  const sendNow = useCallback(async (): Promise<boolean> => {
+    if (!planId || !draft || !form || primary.held !== null) return false
     setSending(true); setFailure(null)
+    const unknown = () => {
+      const n = NOTICES.unknown('Send to Amazon')
+      setFailure({ tone: 'warning', title: n.title, message: n.description, problems: [] })
+    }
     try {
-      if (!(await flush())) return
-      const outcome = await postSendDraft(sendKey, planId, draftSendRequest(draft, form))
-      if (!outcome.ok) { setFailure({ message: outcome.message, problems: outcome.problems }); return }
-      onSent(outcome.planId)
-    } catch (e) {
-      // No answer: the key is kept, so pressing again cannot send a second plan.
-      setFailure({ message: e instanceof Error ? e.message : String(e), problems: [] })
+      if (!(await flush())) return false
+      // One key per draft: walking to another plan never reuses this one's pending key.
+      const slot = commandKeyFor(`fba-send:${planId}`)
+      let answer: CommandResponse<Record<string, unknown>>
+      try {
+        answer = await sendCommand<Record<string, unknown>>(slot, `${getBackendUrl()}/api/fba/inbound/plans/${encodeURIComponent(planId)}/send`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draftSendRequest(draft, form)),
+        })
+      } catch { unknown(); return false }
+      const { response, body, conflict } = answer
+      const outcome = writeOutcome(response.status, body)
+      if (outcome === 'unknown') { unknown(); return false }
+      if (outcome === 'refused') {
+        setFailure({
+          tone: 'danger', title: 'The plan was not sent',
+          message: conflict ? commandConflictMessage(conflict, 'send request') : errorSentence(body, response.status, 'The plan was not sent'),
+          problems: problemsOf(body),
+        })
+        return false
+      }
+      onSent(body && typeof body.planId === 'string' ? body.planId : planId)
+      return true
     } finally {
       setSending(false)
     }
-  }, [planId, draft, form, primary.held, flush, sendKey, onSent])
+  }, [planId, draft, form, primary.held, flush, onSent])
 
-  const deleteNow = useCallback(async () => {
-    if (!planId) return
+  /** DELETE the draft: null when it is gone; else what to say (refused, or the outcome unknown). */
+  const deleteNow = useCallback(async (): Promise<Notice | null> => {
+    if (!planId) return null
     if (timer.current) { clearTimeout(timer.current); timer.current = null }
     pending.current = null
-    setDeleting(true); setDeleteError(null)
+    setDeleting(true)
     try {
-      const outcome = await deleteDraft(planId)
-      if (!outcome.ok) { setDeleteError(outcome.message); return }
-      setAskDelete(false)
+      let res: Response
+      try { res = await fetch(`${getBackendUrl()}/api/fba/inbound/plans/${encodeURIComponent(planId)}`, { method: 'DELETE' }) } catch { return NOTICES.unknown('Delete draft') }
+      const body = await res.json().catch(() => null)
+      const outcome = writeOutcome(res.status, body)
+      if (outcome === 'unknown') return NOTICES.unknown('Delete draft')
+      if (outcome === 'refused') return { tone: 'danger', title: 'The draft was not deleted', description: errorSentence(body, res.status, 'The draft was not deleted') }
       onDeleted()
-    } catch (e) {
-      setDeleteError(e instanceof Error ? e.message : String(e))
+      return null
     } finally {
       setDeleting(false)
     }
@@ -262,11 +291,15 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
 
   /* ── the parts ───────────────────────────────────────────────────────────────────────────────── */
 
-  if (!plan) return { body: null, footer: undefined, overlay: undefined }
+  const busyWord = sending ? 'Sending…' : deleting ? 'Deleting…' : null
+  const saveWord = save.state === 'saving' ? 'Saving…' : save.state === 'saved' ? 'Saved' : ''
+  const send = {
+    label: primary.label, held: primary.held, units: summary?.units ?? 0, skus: summary?.skus ?? 0,
+    from: draft?.from?.code ?? null, market: draft?.market ?? null,
+  }
+  if (!plan) return { body: null, send, sendNow, deleteNow, busy: busyWord, saveWord }
 
   const busy = sending || deleting
-  const heldProps = (reason: string | null) => (reason !== null ? { 'aria-disabled': true as const, className: 'held', title: reason } : {})
-  const saveWord = save.state === 'saving' ? 'Saving…' : save.state === 'saved' ? 'Saved' : ''
 
   const body = !draft || !form ? (
     readError
@@ -283,19 +316,19 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
         <Banner tone="danger" title={save.code === 'DRAFT_EXISTS' ? 'Another draft has this From and To' : 'The draft was not saved'}>{save.message}</Banner>
       )}
       {failure && (
-        <Banner tone="danger" title="The plan was not sent">
+        <Banner tone={failure.tone} title={failure.title}>
           {failure.problems.length ? [failure.message, ...failure.problems.map((x) => x.message)].join(' · ') : failure.message}
         </Banner>
       )}
       <FbaSendForm
-        draft={draft} form={form} summary={summary} disabled={busy} reading={reading} maxHeight={480}
+        draft={draft} form={form} summary={summary} disabled={busy} reading={reading} maxHeight={420}
         onFrom={(code) => { void move({ from: code }) }}
         onMarket={(market) => { void move({ market }) }}
         onForm={onForm}
         onRemove={remove}
         tableActions={(
           <div className={styles.tableActions}>
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => { setPickQuery(''); setPickChoices([]); setPicking(true) }}>
+            <Button size="sm" heldReason={busy ? 'Working…' : null} onClick={() => { setPickQuery(''); setPickChoices([]); setPicking(true) }}>
               <Plus size={14} aria-hidden="true" /> {FBA_SEND_COPY.addSkus}
             </Button>
           </div>
@@ -303,38 +336,13 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
         emptyState={<EmptyState title="No SKU in this draft" description={`${FBA_SEND_COPY.addSkus} adds any product; Send to FBA… in a Matrix does too.`} />}
       />
       <ResourcePickerDialog
-        open={picking} title={PAGE_COPY.pickTitle} noun={PAGE_COPY.pickNoun} choices={pickChoices} initialSelected={[]}
-        search="remote" query={pickQuery} onQueryChange={setPickQuery} searchPlaceholder={PAGE_COPY.pickSearch}
+        open={picking} title={NEW_DRAFT.add(0)} noun={PICK_NOUN} choices={pickChoices} initialSelected={[]}
+        search="remote" query={pickQuery} onQueryChange={setPickQuery} searchPlaceholder={NEW_DRAFT.search}
         loading={pickLoading} error={pickError}
         onDone={(values) => { void addSkus(values) }} onCancel={() => setPicking(false)}
       />
     </div>
   )
 
-  const footer = (
-    <div className={styles.footer}>
-      <Button size="md" variant="danger-outline" onClick={() => { setDeleteError(null); setAskDelete(true) }} {...heldProps(busy ? 'Working…' : null)}>
-        {FBA_SEND_COPY.deleteDraft}
-      </Button>
-      <span className="grow" />
-      <span className={styles.saved} role="status">{saveWord}</span>
-      <Button size="md" variant="primary" onClick={() => { void sendNow() }} title={primary.held ?? primary.label} {...heldProps(primary.held)}>{primary.label}</Button>
-    </div>
-  )
-
-  const overlay = askDelete ? (
-    <DrawerOverlayCard role="alertdialog" labelledBy={askTitleId} onCancel={deleting ? undefined : () => setAskDelete(false)}>
-      <div className={styles.overlayBody}>
-        <h3 id={askTitleId} className={styles.overlayTitle}>Delete this draft?</h3>
-        <p className={styles.muted}>Nothing is at Amazon and no unit is held. The SKUs leave the draft.</p>
-      </div>
-      {deleteError && <Banner tone="danger" title="The draft was not deleted">{deleteError}</Banner>}
-      <div className={styles.overlayActions}>
-        <Button size="md" autoFocus disabled={deleting} onClick={() => setAskDelete(false)}>Keep draft</Button>
-        <Button size="md" variant="danger" disabled={deleting} onClick={() => { void deleteNow() }}>{deleting ? 'Deleting…' : FBA_SEND_COPY.deleteDraft}</Button>
-      </div>
-    </DrawerOverlayCard>
-  ) : undefined
-
-  return { body, footer, overlay }
+  return { body, send, sendNow, deleteNow, busy: busyWord, saveWord }
 }
