@@ -30,7 +30,7 @@ import { AlertTriangle, BellOff, BellRing, Download, PackagePlus, PauseCircle, P
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Menu, MetricStrip, Modal, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
-  GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, GridViewsMenu, NexusGrid,
+  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, GridViewsMenu, NexusGrid,
   SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
   type GridApi, type GridReadyEvent, type GridShortcut, type GridStateKey, type NexusGridProps,
 } from '@/design-system/grid'
@@ -704,25 +704,28 @@ function ShipQueue() {
               action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
             />
           ) : (
-            <NexusGrid<QueueOrder>
-              domLayout="autoHeight"
-              rows="media"
-              density="compact"
-              rowData={rows}
-              getRowId={ROW_ID}
-              columnDefs={columnDefs}
-              rowSelection={SELECTION}
-              initialState={gridState.initialState}
-              loading={!answer}
-              loadingOverlayComponent={GridLoadingOverlay}
-              loadingOverlayComponentParams={LOADING_PARAMS}
-              noRowsOverlayComponent={GridNoRowsOverlay}
-              noRowsOverlayComponentParams={noRowsParams}
-              suppressCellFocus={false}
-              onGridReady={onGridReady}
-              onSelectionChanged={onSelectionChanged}
-              onRowClicked={onRowClicked}
-            />
+            // Compact (board O02): the rows AND the photos in them, which read the density from context (a NexusGrid
+            // `density` prop sizes the rows only, so a 56 px photo stood in a 52 px row).
+            <GridDensityProvider value="compact">
+              <NexusGrid<QueueOrder>
+                domLayout="autoHeight"
+                rows="media"
+                rowData={rows}
+                getRowId={ROW_ID}
+                columnDefs={columnDefs}
+                rowSelection={SELECTION}
+                initialState={gridState.initialState}
+                loading={!answer}
+                loadingOverlayComponent={GridLoadingOverlay}
+                loadingOverlayComponentParams={LOADING_PARAMS}
+                noRowsOverlayComponent={GridNoRowsOverlay}
+                noRowsOverlayComponentParams={noRowsParams}
+                suppressCellFocus={false}
+                onGridReady={onGridReady}
+                onSelectionChanged={onSelectionChanged}
+                onRowClicked={onRowClicked}
+              />
+            </GridDensityProvider>
           )}
         </GridCard>
       </div>
@@ -778,7 +781,7 @@ function CreatedBanner({ created, heldReason, openOrderHref, onBuy, onDismiss }:
   )
 }
 
-/** A link inside a banner's sentence: the DS link button, inline, so it reads as a link (Link alone draws plain text). */
+/** A link inside a banner's sentence: underlined in the link ink, the sentence's own size (Link alone draws plain text). */
 function InlineLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Button variant="link" size="xs" inline asChild><Link href={href}>{children}</Link></Button>
+  return <Link href={href} className={s.textLink}>{children}</Link>
 }
