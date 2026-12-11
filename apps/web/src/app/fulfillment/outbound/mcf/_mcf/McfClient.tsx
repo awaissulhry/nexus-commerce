@@ -401,7 +401,7 @@ export default function McfClient() {
         noun={{ one: 'MCF order', other: 'MCF orders' }}
         title={words?.title}
         confirmLabel={words?.confirm}
-        cancelLabel="Cancel"
+        cancelLabel="Keep it"
         subtitle={words?.subtitle}
         lines={words?.lines}
         asides={words?.asides}

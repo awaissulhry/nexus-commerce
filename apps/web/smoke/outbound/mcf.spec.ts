@@ -1,7 +1,7 @@
 /**
  * Outbound v2 — MCF orders (ov2/mcf; boards O27McfOrders, O27McfOrdersPhone). Real clicks on the local stack, on the
  * seeded MCF orders (#4460 Processing, #4463 Planning, 13-11900-70415 Complete). NEVER presses a real "Cancel at Amazon":
- * every cancel test opens the ask and leaves with "Cancel". Sync is a read at Amazon; on the local stack Amazon is not
+ * every cancel test opens the ask and leaves with "Keep it". Sync is a read at Amazon; on the local stack Amazon is not
  * configured, so its notice says "Not read" with the API's reason — either notice passes, nothing changes.
  *
  *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts smoke/outbound/mcf.spec.ts
@@ -89,7 +89,7 @@ test.describe('MCF orders @outbound', () => {
     await expect(rowOf(page, '13-11900-70415')).toContainText('Complete')
   })
 
-  test('type then click: a typed reason, then Cancel — no cancel is posted', async ({ page }) => {
+  test('type then click: a typed reason, then Keep it — no cancel is posted', async ({ page }) => {
     await open(page)
     const posts: string[] = []
     page.on('request', (r) => { if (r.method() === 'POST' && /\/cancel$/.test(new URL(r.url()).pathname)) posts.push(r.url()) })
@@ -97,16 +97,16 @@ test.describe('MCF orders @outbound', () => {
     const ask = page.getByRole('dialog', { name: 'Cancel 1 MCF order at Amazon?' })
     await ask.getByLabel('Reason (optional)').pressSequentially('Buyer asked to stop it')
     await expect(ask.getByLabel('Reason (optional)')).toHaveValue('Buyer asked to stop it')
-    await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await ask.getByRole('button', { name: 'Keep it' }).click()
     await expect(ask).toBeHidden()
     expect(posts).toEqual([])
     // Asked again: a fresh field (nothing was sent, so nothing is kept).
     await rowOf(page, '#4460').getByRole('button', { name: 'Cancel…' }).click()
     await expect(ask.getByLabel('Reason (optional)')).toHaveValue('')
-    await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await ask.getByRole('button', { name: 'Keep it' }).click()
   })
 
-  test('tick two, Cancel 2… asks once with the count; Cancel changes nothing and gives the focus back', async ({ page }) => {
+  test('tick two, Cancel 2… asks once with the count; Keep it changes nothing and gives the focus back', async ({ page }) => {
     await open(page)
     await rowOf(page, '#4460').getByRole('checkbox').click()
     await rowOf(page, '#4463').getByRole('checkbox').click()
@@ -121,7 +121,7 @@ test.describe('MCF orders @outbound', () => {
     await expect(ask).toContainText('ship them from IT-MAIN or refund them there')
     await expect(ask.getByRole('button', { name: 'Cancel at Amazon' })).toBeVisible()
     await ask.getByLabel('Reason (optional)').fill('Buyer changed address')
-    await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await ask.getByRole('button', { name: 'Keep it' }).click()
     await expect(ask).toBeHidden()
     await expect(opener).toBeFocused()
     await expect(rowOf(page, '#4460')).toContainText('Processing')
@@ -157,7 +157,7 @@ test.describe('MCF orders @outbound', () => {
       await rowOf(page, '#4460').getByRole('button', { name: 'Cancel…' }).click()
       const ask = page.getByRole('dialog', { name: 'Cancel 1 MCF order at Amazon?' })
       await expect(ask).toBeVisible()
-      await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await ask.getByRole('button', { name: 'Keep it' }).click()
     })
   }
 })
@@ -165,7 +165,7 @@ test.describe('MCF orders @outbound', () => {
 test.describe('MCF orders on a phone @outbound', () => {
   test.use({ viewport: PHONE })
 
-  test('cards, no Refresh, no key hint, no horizontal scroll; a card\'s Cancel asks and Cancel keeps', async ({ page }) => {
+  test('cards, no Refresh, no key hint, no horizontal scroll; a card\'s Cancel asks and Keep it keeps', async ({ page }) => {
     await open(page)
     await expect(page.getByText('Amazon ships these from FBA stock')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
@@ -178,7 +178,7 @@ test.describe('MCF orders on a phone @outbound', () => {
     await card.getByRole('button', { name: 'Cancel #4463 at Amazon…' }).click()
     const ask = page.getByRole('dialog', { name: 'Cancel 1 MCF order at Amazon?' })
     await expect(ask).toBeVisible()
-    await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await ask.getByRole('button', { name: 'Keep it' }).click()
     await expect(ask).toBeHidden()
   })
 })

@@ -530,8 +530,9 @@ function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfir
   let confirmLabel: string
   let held: string | null = busyWord
   let danger = false
-  // Every ask dismisses with "Cancel" (lead R7: one word for every confirm dialog).
-  const keep = 'Cancel'
+  // Every ask dismisses with "Cancel" (lead R7), except a cancel: then "Keep the plan", never "Cancel" beside Cancel plan
+  // (R7 exception).
+  let keep = 'Cancel'
 
   if (ask.kind === 'ship') {
     const shipment = plan.shipments.find((x) => x.id === ask.shipmentId)
@@ -567,6 +568,7 @@ function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfir
     title = words.title
     subtitle = words.subtitle
     confirmLabel = FBA_SEND_COPY.cancelPlan
+    keep = 'Keep the plan'
     danger = true
     content = <div className="nds-grid-confirm-aside">{words.aside}</div>
   } else if (ask.kind === 'send') {

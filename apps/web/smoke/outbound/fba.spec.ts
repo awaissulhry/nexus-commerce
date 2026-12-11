@@ -3,7 +3,7 @@
  * clicks on the local stack. The seed has three Send-to-FBA plans (FIXTURES.json fbaShipments): one Ready to ship, two
  * Shipped; no draft, so the page opens on In progress.
  *
- * Nothing here sends to Amazon: "Send to Amazon" and "Cancel plan" are only opened and kept ("Cancel");
+ * Nothing here sends to Amazon: "Send to Amazon" and "Cancel plan" are only opened and kept ("Keep the plan", "Cancel");
  * the one write is a local draft (New draft → Delete draft), which never leaves Nexus. Every test fails on a console
  * error and on any request off this Mac (the fixtures' fences).
  *
@@ -145,7 +145,7 @@ test.describe('FBA shipments @outbound', () => {
     await expect(dialog.getByRole('columnheader', { name: 'SKU', exact: true })).toHaveCount(0)
   })
 
-  test('Cancel plan asks once; "Cancel" sends nothing', async ({ page }) => {
+  test('Cancel plan asks once; "Keep the plan" sends nothing', async ({ page }) => {
     const seen = writes(page)
     await open(page)
     await page.getByRole('row').filter({ hasText: READY }).getByRole('button', { name: 'Open', exact: true }).click()
@@ -154,7 +154,7 @@ test.describe('FBA shipments @outbound', () => {
     const confirm = page.getByRole('dialog', { name: `Cancel the plan ${READY}?` })
     await expect(confirm).toBeVisible()
     await expect(confirm.getByText(/stock holds are released/)).toBeVisible()
-    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await confirm.getByRole('button', { name: 'Keep the plan' }).click()
     await expect(confirm).toBeHidden()
     await expect(dialog).toBeVisible()
     expect(seen).toEqual([])
@@ -289,7 +289,7 @@ test.describe('FBA shipments in dark @outbound', () => {
     const bg = await confirm.evaluate((e) => getComputedStyle(e).backgroundColor)
     const [r, g, b] = (bg.match(/\d+/g) ?? []).map(Number)
     expect((r! + g! + b!) / 3).toBeLessThan(100)
-    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await confirm.getByRole('button', { name: 'Keep the plan' }).click()
     await expect(confirm).toBeHidden()
   })
 })
