@@ -67,7 +67,7 @@ export function LabelCard({ rate, readAt, compare, printHeld, packHeld, onPrint,
   const w = labelCard(rate, readAt)
   const line = printLine(rate)
   return (
-    <Card header="Label" description={w.desc} headerAction={<span className={s.big}>{w.price}</span>} headingLevel={2}>
+    <Card header="Label" description={w.desc} headerAction={w.price ? <span className={s.big}>{w.price}</span> : undefined} headingLevel={2}>
       <div className={s.stack}>
         <div className={s.row}>
           {w.service && <span className="nds-cell-strong">{w.service}</span>}
@@ -78,7 +78,8 @@ export function LabelCard({ rate, readAt, compare, printHeld, packHeld, onPrint,
         <Button variant="primary" size="lg" className={`${s.full} ${s.tall}`} heldReason={printHeld} onClick={onPrint}>
           <Printer size={16} aria-hidden /> {printWord(rate)}
         </Button>
-        {printHeld && <span className={s.muted}>{printHeld}</span>}
+        {/* The rate's own "No price: …" is already the service line and its why: said once. */}
+        {printHeld && !(rate?.state === 'none' && printHeld.startsWith('No price')) && <span className={s.muted}>{printHeld}</span>}
         {line && <p className={s.mutedLine}>{line}</p>}
         <Button className={s.full} heldReason={packHeld} onClick={onPack}><Box size={13} aria-hidden /> Mark packed only</Button>
       </div>

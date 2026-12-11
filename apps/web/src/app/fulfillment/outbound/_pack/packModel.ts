@@ -341,7 +341,8 @@ export function printHeld(o: PrintInput): string | null {
 export function labelCard(read: RateRead | undefined, readAt: Date | null, now: number | Date = Date.now()): { desc: string; price: string; service: string; via: string } {
   const at = readAt ? ` · rate read ${whenInSentence(readAt, { now })}` : ''
   if (!read || read.state === 'reading') return { desc: 'Reading the rate…', price: '—', service: '', via: '' }
-  if (read.state === 'none') return { desc: `No price${at}`, price: '—', service: 'No price', via: read.why }
+  // "No price" once (the service line), with why; no "—" price bar (audit pick-pack r2).
+  if (read.state === 'none') return { desc: readAt ? `Rate read ${whenInSentence(readAt, { now })}` : 'No rate read', price: '', service: 'No price', via: read.why }
   const { rate } = read
   return {
     desc: `${rate.matched === 'SERVICE' ? 'Chosen by the shipping rule' : 'No rule chose a service: the cheapest rate'}${at}`,

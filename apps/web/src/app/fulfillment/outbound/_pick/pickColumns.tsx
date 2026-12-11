@@ -91,6 +91,14 @@ const OnHandCell = memo(function OnHandCell({ data }: Cell) {
   )
 })
 
+/** A batch's pile (board O13Batch): On hand as a count pill — grey when enough, the stock tone when short or binless. */
+const PileOnHandCell = memo(function PileOnHandCell({ data }: Cell) {
+  if (!data) return null
+  const stock = stockWords(data)
+  const count = data.onHand === null ? '—' : String(data.onHand)
+  return <Tag tone={stock.tone} title={`${stock.label} · ${stock.detail}`}>{count}</Tag>
+})
+
 const ShipmentsCell = memo(function ShipmentsCell({ data }: Cell) {
   if (!data) return null
   const more = data.shipments.length - SHOWN_SHIPMENTS
@@ -176,7 +184,7 @@ export function pileColumns(): ColDef<PickLine>[] {
     { colId: 'bin', headerName: 'Bin', valueGetter: (p) => p.data?.bin ?? '', cellRenderer: BinCell, minWidth: 90, width: 110 },
     { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 1.6 },
     { colId: 'quantity', headerName: 'Qty', field: 'quantity', cellRenderer: QtyCell, minWidth: 70, width: 90, type: 'rightAligned' },
-    { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 110, width: 130 },
+    { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: PileOnHandCell, minWidth: 110, width: 130 },
     { colId: 'for', headerName: 'For', valueGetter: (p) => (p.data ? lineForWords(p.data) : ''), cellRenderer: ForCell, minWidth: 160, flex: 1.2 },
   ]
 }

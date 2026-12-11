@@ -187,9 +187,16 @@
 }
 
 /* "Amazon DE · Lukas Berger" then the tags (board `.oc-muted` + `.oc-sub`). */
+/* Board O17PackPhone: "Amazon DE · Lukas Berger" in small text (12 px), the FBM / Business tags on the same line. */
 .phoneWho {
   margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
   color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  line-height: 1.4;
 }
 
 /* Board `.oc-frow`: a line has no status column, so its three parts take the row (photo · words · n/m). */
@@ -204,3 +211,4 @@
   gap: var(--nds-space-16);
   min-width: 0;
 }
+

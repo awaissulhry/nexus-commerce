@@ -75,7 +75,7 @@ export function PackPhone(p: PackPhoneProps) {
       >
         <div className={s.floorMain}>
           {p.top}
-          <p className={s.phoneWho}>{p.who} <span className={s.tags}>{p.tags}</span></p>
+          <p className={s.phoneWho}><span>{p.who}</span>{p.tags && <span className={s.tags}>{p.tags}</span>}</p>
           {!p.ended && (
             <ScanInput
               id="pack-station-scan"

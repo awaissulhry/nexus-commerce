@@ -444,7 +444,8 @@ function PickList() {
 
   if (narrow && batchView) {
     return (
-      <OutboundFrame kind="sheet" title="Pick lists" crumb={batchCrumb}>
+      // Board O13BatchPhone: the batch code is the page title (the crumb trail ends with it too).
+      <OutboundFrame kind="sheet" title={batchCode ?? 'Batch'} crumb={batchCrumb}>
         <div className={s.phone}>{batchView}</div>
       </OutboundFrame>
     )

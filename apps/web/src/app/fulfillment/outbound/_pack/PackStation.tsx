@@ -469,7 +469,9 @@ function Station({ shipmentId }: { shipmentId: string }) {
       footer={<GridFooterStrip><GridKeyHint placement="pager" hints={keyHints} /></GridFooterStrip>}
     >
       <NexusGrid<LineRow>
-        domLayout="autoHeight"
+        // `plain`: the grid is as tall as its rows (audit r2: AG's autoHeight kept a 150 px empty band under 1–2 lines).
+        plain
+        plainMaxHeight={2000}
         rows="two-line"
         rowData={rows}
         getRowId={ROW_ID}

@@ -161,7 +161,7 @@ describe('Label card', () => {
     expect(labelCard(cheapest, AT, AT).desc).toBe('No rule chose a service: the cheapest rate · rate read today 14:02')
     expect(labelCard(cheapest, AT, AT).via).toBe('Sendcloud · BRT')
     const none: RateRead = { state: 'none', why: 'No carrier offers a rate for this parcel.' }
-    expect(labelCard(none, AT, AT)).toEqual({ desc: 'No price · rate read today 14:02', price: '—', service: 'No price', via: 'No carrier offers a rate for this parcel.' })
+    expect(labelCard(none, AT, AT)).toEqual({ desc: 'Rate read today 14:02', price: '', service: 'No price', via: 'No carrier offers a rate for this parcel.' })
     expect(printWord(none)).toBe('Pack + print label')
     expect(printLine(none)).toBeNull()
     expect(labelCard(undefined, null).desc).toBe('Reading the rate…')
