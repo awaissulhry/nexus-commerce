@@ -1,3 +1,10 @@
+## GridCardList `footer` field — 2026-12-11
+
+- **`GridCardList`** a column placed `footer` (`fields: { action: { role: 'footer' } }`; Outbound v2 ship queue, board
+  O02ShipQueuePhone) is drawn under the card's label: value lines as `.nds-cardlist-foot`: the card's own buttons, the
+  card's width, 44 px for a thumb. Before, a card's buttons could only sit in a subtitle line, above the fields. No other
+  role moves.
+
 ## GridViewsMenu `heldReason` — 2026-12-11
 
 - **`GridViewsMenu`** `heldReason` (Outbound v2 ship queue, board O02c Views menu): when the person may not save views

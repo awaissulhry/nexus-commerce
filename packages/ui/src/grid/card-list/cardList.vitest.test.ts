@@ -81,6 +81,15 @@ describe('GridCardList', () => {
     expect(html).toContain('Cancel 1 order')
     expect(html).toContain('Done')
   })
+  it('draws a footer column under the fields, after the label: value lines (the card\'s own buttons)', () => {
+    const Act = ({ data }: { data?: Order }) => h('button', { type: 'button' }, `Ship ${data?.number}`)
+    const html = render(h(GridCardList<Order>, {
+      label: 'Orders', rows: ROWS.slice(0, 1), rowId: (row) => row.id, columns: [...COLUMNS, { colId: 'act', headerName: 'Action', cellRenderer: Act }],
+      fields: { act: { role: 'footer' } },
+    }))
+    expect(html).toMatch(/<\/dl><div class="nds-cardlist-foot"><button type="button">Ship SO-0001<\/button><\/div>/)
+    expect(html).not.toContain('<dt>Action</dt>')
+  })
   it('reads with skeletons, draws the list state instead of cards, and a sort control with the words given', () => {
     expect(render(h(GridCardList<Order>, { label: 'Orders', rows: null, rowId: (row) => row.id, columns: COLUMNS, count: '…' }))).toContain('Reading…')
     expect(render(h(GridCardList<Order>, { label: 'Orders', rows: [], rowId: (row) => row.id, columns: COLUMNS, state: h('p', null, 'No orders match these filters') }))).toContain('No orders match these filters')
