@@ -16,6 +16,8 @@
  *   - Except a FINAL refusal (FINAL_REFUSAL_CODES): a 409 that says money already moved
  *     (a label bought, a label voided at the carrier) is stored and replayed like a
  *     success. Running the command again could buy or void a second time.
+ *   - And except a 502 with `outcomeUnknown: true` (a carrier booking whose answer was
+ *     lost): stored and replayed, so a resend never books a second time (storesResponse).
  *   - A receipt lasts RECEIPT_WINDOW_MS, the old cache's window. The web builds some
  *     keys from content (`pim-attach:<parent>:<ids>`), so a long window would turn a
  *     deliberate repeat (attach, detach, attach again) into a silent replay. After
@@ -107,6 +109,17 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fulfillment/carriers/:code/accounts/:id/test': 'carrier-account-test',
   '/api/fulfillment/carriers/:code/services/sync': 'carrier-services-sync',
   '/api/fulfillment/carriers/:code/mappings': 'carrier-mapping-save',
+  // The carrier window's Connect, Test and Disconnect — one connect (one carrier row, one audit line), one test and one
+  // disconnect per press. No answer carries a secret: connect answers with the carrier's id, code, name and isActive
+  // only (the keys are in the request, of which a receipt keeps a hash); test with ok and the Sendcloud user name or
+  // the reason; disconnect with counts.
+  '/api/fulfillment/carriers/:code/connect': 'carrier-connect',
+  '/api/fulfillment/carriers/:code/test': 'carrier-test',
+  '/api/fulfillment/carriers/:code/disconnect': 'carrier-disconnect',
+  // Book pickup — one press books one pickup at the carrier (a resend replays the answer, never a second booking); one
+  // Cancel press cancels once, never tells the carrier twice.
+  '/api/fulfillment/carriers/:code/pickups': 'carrier-pickup-book',
+  '/api/fulfillment/carriers/:code/pickups/:id/cancel': 'carrier-pickup-cancel',
   // Outbound v2 — one Buy label press buys one label (a resend replays its answer); one Split press makes one parcel.
   '/api/fulfillment/shipments/:id/print-label': 'shipment-print-label',
   '/api/fulfillment/shipments/:id/split': 'shipment-split',
@@ -211,9 +224,18 @@ const COMMAND_SCOPES: Record<string, string> = {
  */
 export const FINAL_REFUSAL_CODES: readonly string[] = Object.freeze(['LABEL_BOUGHT_STATE_CHANGED', 'VOIDED_STATE_CHANGED'])
 
-/** A response the receipt keeps: a success, or a 409 with a final code. */
+/**
+ * A response the receipt keeps: a success, a 409 with a final code, or a 502 whose body says `outcomeUnknown: true`.
+ *
+ * The 502: the command reached a carrier and its answer was lost (a pickup booking: Sendcloud timed out, answered 5xx or
+ * answered without the pickup's id — services/fulfillment/pickup.service.ts). Releasing the key would let a resend
+ * book a second pickup; stored, a resend with the same key replays "outcome unknown, check the Sendcloud panel" and
+ * never runs again. Only the pickup booking answers a 502 with outcomeUnknown (grep, 2026-12-11); a plain 502 (a
+ * gateway, a carrier that refused before anything was sent) still releases the key.
+ */
 export function storesResponse(statusCode: number, payload: unknown): boolean {
   if (statusCode >= 200 && statusCode < 300) return true
+  if (statusCode === 502 && payload && typeof payload === 'object' && (payload as { outcomeUnknown?: unknown }).outcomeUnknown === true) return true
   const code = statusCode === 409 && payload && typeof payload === 'object' ? (payload as { code?: unknown }).code : undefined
   return typeof code === 'string' && FINAL_REFUSAL_CODES.includes(code)
 }

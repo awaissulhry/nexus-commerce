@@ -12986,7 +12986,8 @@ Return ONLY valid JSON, no prose:
                   ? cached.lateCount / (cached.onTimeCount + cached.lateCount)
                   : null,
                 deliveredCount: 0, // not tracked in cache
-                avgDeliveryHours: cached.medianDeliveryHours
+                // The kept numbers hold the median (0 h is a real median, not unknown).
+                avgDeliveryHours: cached.medianDeliveryHours != null
                   ? Math.round(Number(cached.medianDeliveryHours))
                   : null,
                 byMarketplace: [],

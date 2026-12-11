@@ -21,7 +21,14 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../db.js', () => ({
-  default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }),
+  default: new Proxy({}, {
+    get: (_target, property) => {
+      const real = Reflect.get(database.client, property)
+      // carrier.createFails: the pickup row cannot be written (the database fails after Sendcloud booked).
+      if (property !== 'pickupSchedule' || !carrier.createFails) return real
+      return new Proxy(real, { get: (t, p) => (p === 'create' ? async () => { throw new Error('Test: the database is down') } : Reflect.get(t, p)) })
+    },
+  }),
 }))
 vi.mock('../lib/queue.js', () => {
   const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
@@ -44,7 +51,7 @@ vi.mock('../services/advertising/ads-cache.js', () => ({
 const carrier = vi.hoisted(() => ({
   pickups: [] as unknown[], refuse: false, cancels: [] as unknown[], cancelCalls: [] as string[],
   contracts: [{ id: 21, carrierCode: 'dhl', carrierName: 'DHL' }] as Array<{ id: number; carrierCode: string; carrierName: string }>,
-  contractsDown: false,
+  contractsDown: false, throws: false, createFails: false, lost: false,
 }))
 vi.mock('../services/sendcloud/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -56,6 +63,8 @@ vi.mock('../services/sendcloud/index.js', async (importOriginal) => ({
   }),
   requestPickup: vi.fn(async (_creds: unknown, input: Record<string, unknown>) => {
     carrier.pickups.push(input)
+    if (carrier.throws) throw new Error('Test: socket hang up')
+    if (carrier.lost) return { ok: false, unknown: true, reason: 'Network error: Test: timeout' }
     return carrier.refuse ? { ok: false, reason: 'Test: no pickup that day' } : { ok: true, externalRef: `TEST-PU-${carrier.pickups.length}`, scheduledFor: input.pickupDate, status: 'Scheduled' }
   }),
   cancelPickup: vi.fn(async (_creds: unknown, pickupId: string) => {
@@ -115,6 +124,9 @@ describe('07 O17 — pickups: the routes answer exactly as before the move', () 
     carrier.refuse = false
     carrier.contracts = [{ id: 21, carrierCode: 'dhl', carrierName: 'DHL' }]
     carrier.contractsDown = false
+    carrier.throws = false
+    carrier.createFails = false
+    carrier.lost = false
     await inside(async () => {
       await database.client.pickupSchedule.deleteMany({})
       await database.client.warehouse.update({ where: { id: 'test-wh' }, data: { provinceCode: null, pickupPhone: null } as never })
@@ -278,5 +290,44 @@ describe('07 O17 — pickups: the routes answer exactly as before the move', () 
     expect(await rows()).toBe(last)
     const listedDown = await (async () => { carrier.contractsDown = true; const r = await app.inject({ method: 'GET', url: '/api/fulfillment/carriers/SENDCLOUD/pickups' }); carrier.contractsDown = false; return JSON.parse(r.body) })()
     expect(listedDown).toMatchObject({ carriers: [], carriersError: 'Could not read the Sendcloud contracts: HTTP 403' })
+  })
+
+  it('no double booking: Sendcloud not answering is an unknown outcome (502); booked but not saved is still a 2xx', async () => {
+    const rows = () => inside(() => database.client.pickupSchedule.count())
+    const book = () => post('/fulfillment/carriers/SENDCLOUD/pickups', { scheduledFor: '2026-12-21T09:00:00Z', warehouseId: 'test-wh' })
+
+    // requestPickup throws (timeout, reset): it may have booked, so never "Nothing was booked", and the key is kept (502).
+    carrier.throws = true
+    const unknown = await book()
+    carrier.throws = false
+    expect(unknown.status).toBe(502)
+    expect(unknown.body).toMatchObject({ outcomeUnknown: true, sendcloudReason: 'Test: socket hang up' })
+    expect(unknown.body.error).toBe('Sendcloud did not answer: Test: socket hang up. The pickup may have been booked: check the Sendcloud panel before you book again.')
+    expect(unknown.body.error).not.toContain('Nothing was booked')
+    expect(await rows()).toBe(0)
+
+    // The client says unknown (network error, timeout, Sendcloud 5xx, a 2xx without an id): the same 502, no row.
+    carrier.lost = true
+    const lost = await book()
+    carrier.lost = false
+    expect(lost).toMatchObject({ status: 502, body: { outcomeUnknown: true, sendcloudReason: 'Network error: Test: timeout' } })
+    expect(lost.body.error).toBe('Sendcloud did not answer: Network error: Test: timeout. The pickup may have been booked: check the Sendcloud panel before you book again.')
+    expect(await rows()).toBe(0)
+
+    // Sendcloud booked it, the row write fails: a 2xx with Sendcloud's id and a warning, so a replay never books again.
+    carrier.createFails = true
+    const unsaved = await book()
+    carrier.createFails = false
+    expect(unsaved.status).toBe(200)
+    expect(unsaved.body).toMatchObject({ ok: true, pickup: null, externalRef: `TEST-PU-${carrier.pickups.length}` })
+    expect(unsaved.body.warnings[0]).toMatch(/^Sendcloud booked it \(TEST-PU-\d+\) but Nexus could not save the row: Test: the database is down\./)
+    expect(await rows()).toBe(0)
+
+    // A refusal (Sendcloud's 4xx) is still the plain 400 "Nothing was booked".
+    carrier.refuse = true
+    const refused = await book()
+    expect(refused.status).toBe(400)
+    expect(refused.body.error).toContain('Nothing was booked')
+    expect(refused.body).not.toHaveProperty('outcomeUnknown')
   })
 })

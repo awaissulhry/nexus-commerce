@@ -565,19 +565,25 @@ async function listContractsLive(creds: SendcloudCredentials): Promise<Sendcloud
 }
 
 /**
+ * The answer of a pickup booking. `ok: false` alone = Sendcloud (or Nexus before sending) refused: nothing was booked.
+ * `ok: false, unknown: true` = the POST may have booked it without Nexus seeing the answer (network error, timeout,
+ * Sendcloud 5xx, or a 2xx without the pickup's id): the caller must never say "Nothing was booked" for it.
+ */
+export type PickupRequestResult =
+  | { ok: true; externalRef: string; scheduledFor: string; status: string }
+  | { ok: false; reason: string; unknown?: undefined }
+  | { ok: false; reason: string; unknown: true }
+
+/**
  * CR.16 — request a one-time pickup. Sendcloud v3 POST /pickups in real mode; mock in dryRun (nothing is sent).
  * Returns ok+externalRef (Sendcloud's `data.id`) or ok=false+reason (no throws — the caller keeps the reason as
- * lastDispatchErr). Never answers ok with an empty id: a pickup Nexus cannot name cannot be cancelled later.
+ * lastDispatchErr), with `unknown: true` when the booking may have happened (PickupRequestResult). Never answers ok
+ * with an empty id: a pickup Nexus cannot name cannot be cancelled later.
  */
 export async function requestPickup(
   creds: SendcloudCredentials,
   input: PickupRequestInput,
-): Promise<{
-  ok: true
-  externalRef: string
-  scheduledFor: string
-  status: string
-} | { ok: false; reason: string }> {
+): Promise<PickupRequestResult> {
   if (!isReal()) {
     return {
       ok: true,
@@ -592,7 +598,7 @@ export async function requestPickup(
 async function requestPickupLive(
   creds: SendcloudCredentials,
   input: PickupRequestInput,
-): Promise<{ ok: true; externalRef: string; scheduledFor: string; status: string } | { ok: false; reason: string }> {
+): Promise<PickupRequestResult> {
   const carrierCode = input.carrierCode?.trim()
   if (!carrierCode) {
     return { ok: false, reason: 'Sendcloud needs the carrier for a pickup (for example brt or dhl_express), and Nexus could not tell which carrier: sync the Sendcloud services so only one carrier is active, or send carrierCode.' }
@@ -617,16 +623,21 @@ async function requestPickupLive(
       signal: AbortSignal.timeout(20_000),
     })
   } catch (err: any) {
-    return { ok: false, reason: `Network error: ${err?.message ?? String(err)}` }
+    // The POST may have reached Sendcloud (timeout, reset): unknown, not a refusal.
+    return { ok: false, unknown: true, reason: `Network error: ${err?.message ?? String(err)}` }
   }
   let body: any = null
   try { body = await res.json() } catch { /* */ }
   if (!res.ok) {
-    return { ok: false, reason: sendcloudReason(body, res.status) }
+    // A 4xx is Sendcloud's refusal (nothing booked); a 5xx may come after it booked: unknown.
+    return res.status >= 500
+      ? { ok: false, unknown: true, reason: sendcloudReason(body, res.status) }
+      : { ok: false, reason: sendcloudReason(body, res.status) }
   }
   const rawId = body?.data?.id ?? body?.id
   const id = rawId === undefined || rawId === null ? '' : String(rawId).trim()
-  if (!id) return { ok: false, reason: 'Sendcloud answered without the id of the pickup it booked.' }
+  // A 2xx is a booking: without its id Nexus cannot name it, but it may exist at Sendcloud.
+  if (!id) return { ok: false, unknown: true, reason: 'Sendcloud answered without the id of the pickup it booked.' }
   return {
     ok: true,
     externalRef: id,

@@ -110,9 +110,20 @@ describe('booking (v3 POST /pickups)', () => {
     })
   })
 
-  it('a 2xx without an id is a failure, never an empty ref', async () => {
+  it('a 2xx without an id is a failure, never an empty ref — and unknown: it may be booked', async () => {
     fetchMock.mockResolvedValueOnce(answer(200, sendersV2)).mockResolvedValueOnce(answer(201, { data: {} }))
-    expect(await __test.requestPickupLive(creds, input)).toMatchObject({ ok: false })
+    expect(await __test.requestPickupLive(creds, input)).toMatchObject({ ok: false, unknown: true })
+  })
+
+  it('a network error, a timeout or a Sendcloud 5xx is unknown (it may have booked); a 4xx refusal is not', async () => {
+    fetchMock.mockResolvedValueOnce(answer(200, sendersV2)).mockRejectedValueOnce(new TypeError('fetch failed'))
+    expect(await __test.requestPickupLive(creds, input)).toMatchObject({ ok: false, unknown: true, reason: expect.stringContaining('fetch failed') })
+    fetchMock.mockResolvedValueOnce(answer(200, sendersV2)).mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'))
+    expect(await __test.requestPickupLive(creds, input)).toMatchObject({ ok: false, unknown: true })
+    fetchMock.mockResolvedValueOnce(answer(200, sendersV2)).mockResolvedValueOnce(answer(503, { errors: [{ detail: 'Service unavailable' }] }))
+    expect(await __test.requestPickupLive(creds, input)).toMatchObject({ ok: false, unknown: true })
+    fetchMock.mockResolvedValueOnce(answer(200, sendersV2)).mockResolvedValueOnce(answer(400, { errors: [{ detail: 'Too late.' }] }))
+    expect(await __test.requestPickupLive(creds, input)).toEqual({ ok: false, reason: 'Too late.' })
   })
 
   it("a refusal keeps Sendcloud's words", async () => {

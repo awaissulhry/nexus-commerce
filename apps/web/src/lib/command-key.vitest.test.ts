@@ -274,12 +274,18 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/shipments/:id/shipped',
       // Outbound v2 Carriers — "Refresh carrier numbers" (fulfillment/outbound/carriers/_carriers/CarriersClient.tsx, through
       // sendCommand).
-      // Outbound v2 Carriers — the window's Save account, an account's Test, Sync services and Save mapping
-      // (fulfillment/outbound/carriers/_carriers/CarrierWindow.tsx, through sendCommand).
+      // Outbound v2 Carriers — the window's Save account, an account's Test, Connect, Test, Disconnect, Sync services and
+      // Save mapping (fulfillment/outbound/carriers/_carriers/CarrierWindow.tsx), Book pickup and a pickup's Cancel
+      // (outbound/_ui/BookPickupModal.tsx, _carriers), all through sendCommand.
       '/api/fulfillment/carriers/:code/accounts',
       '/api/fulfillment/carriers/:code/accounts/:id/test',
+      '/api/fulfillment/carriers/:code/connect',
+      '/api/fulfillment/carriers/:code/disconnect',
       '/api/fulfillment/carriers/:code/mappings',
+      '/api/fulfillment/carriers/:code/pickups',
+      '/api/fulfillment/carriers/:code/pickups/:id/cancel',
       '/api/fulfillment/carriers/:code/services/sync',
+      '/api/fulfillment/carriers/:code/test',
       '/api/fulfillment/carriers/metrics/refresh',
       // Outbound T10 — Retry and "Send missing" on Tracking to channels (fulfillment/outbound/tracking/_tracking/TrackingClient.tsx
       // `confirmAsk`, through sendCommand).
@@ -401,19 +407,12 @@ describe('the API’s command receipts', () => {
     ]))
     // W2-B — the ads doors that key every call through sendCommand: a builder's launch (sendLaunch), an add (adsAdd,
     // adsKeyedPost). Each is held to sendCommand itself below.
-    // The old Carriers drawer (app/fulfillment/carriers, which Outbound › Carriers replaces) posts its accounts, mappings
-    // and Sync services without a key: the API runs a keyless command as it did before the scope. Only that file, and
-    // only the carrier routes: it leaves this list when the old page goes.
-    const legacyKeyless = path.join('app', 'fulfillment', 'carriers', 'CarrierConfigDrawer.tsx')
-    const otherRoutes = patterns.filter((_, i) => !routes[i]!.startsWith('/api/fulfillment/carriers/'))
-    expect(otherRoutes.some((p) => p.test(readFileSync(path.join(src, legacyKeyless), 'utf8')))).toBe(false)
     // The old order page (app/orders, Builder A's) reads and adds notes without a key: a keyless note POST runs as before
     // the scope. Only that file, and only the notes route: it leaves this list once the page sends it through sendCommand.
     const legacyNotes = path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx')
     const notRouteNotes = patterns.filter((_, i) => routes[i] !== '/api/orders/:id/notes')
     expect(notRouteNotes.some((p) => p.test(readFileSync(path.join(src, legacyNotes), 'utf8')))).toBe(false)
     for (const file of callers) {
-      if (file === legacyKeyless) continue
       if (file === legacyNotes && !/\bsendCommand\b/.test(readFileSync(path.join(src, file), 'utf8'))) continue
       expect(readFileSync(path.join(src, file), 'utf8'), file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/)
     }

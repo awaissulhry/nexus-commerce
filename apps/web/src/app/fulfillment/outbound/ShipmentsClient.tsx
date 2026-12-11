@@ -186,7 +186,7 @@ export default function ShipmentsClient() {
         confirmLabel: t('outbound.shipments.sendcloudNotConnected.cta'),
         tone: 'info',
       }))) return
-      window.location.href = '/fulfillment/carriers'
+      window.location.href = '/fulfillment/outbound/carriers'
       return
     }
     // One key per Buy label intent (COMMAND_SCOPES): a resend after a lost answer replays, never buys twice.
@@ -574,7 +574,7 @@ export default function ShipmentsClient() {
               <div className="text-md font-semibold text-slate-900 dark:text-slate-100">{t('outbound.shipments.sendcloudNotConnected.title')}</div>
               <div className="text-base text-slate-500 dark:text-slate-400">{t('outbound.shipments.sendcloudNotConnected.description')}</div>
             </div>
-            <Link href="/fulfillment/carriers" className="h-8 px-3 text-base bg-blue-600 dark:bg-blue-700 text-white rounded hover:bg-blue-700 dark:hover:bg-blue-600 inline-flex items-center">
+            <Link href="/fulfillment/outbound/carriers" className="h-8 px-3 text-base bg-blue-600 dark:bg-blue-700 text-white rounded hover:bg-blue-700 dark:hover:bg-blue-600 inline-flex items-center">
               {t('outbound.shipments.sendcloudNotConnected.cta')}
             </Link>
           </div>
