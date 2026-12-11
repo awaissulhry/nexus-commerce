@@ -26,18 +26,22 @@
  *   Trash (PR 3, O21)  row: Restore · ticked: Restore n · Delete permanently (typed DELETE; held where a label exists)
  *               A 409 shows in the board's CONFLICTS words (O22).
  *
+ *   Phone (PR 4, ≤ 760 px, O18LabelToBuyPhone)  the band "From label to delivery" · End of day; the notices, the tabs
+ *               and the cards inside the band's 16 px edge (ShipmentCards: one button per card, 44 px); five cards, then
+ *               "Show n more"; Select → the tab's bulk button (Buy n labels · € / Mark n shipped / Exceptions' and
+ *               Trash's two); no Select on In transit and Delivered; no key hint.
+ *
  * The read follows the address, the window's focus, a minute's timer and other tabs' shipment changes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Ban, Download, Pause, Printer, RefreshCw, RotateCcw, Search, Tag as TagIcon, Trash2, Truck, Clock, Undo2 } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, Field, Tabs } from '@/design-system/components'
+import { Banner, Field, Tabs, useNarrow } from '@/design-system/components'
 import {
   GridCard, GridFooterStrip, GridKeyHint, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions,
   NexusGrid, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
-import { useCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -61,6 +65,7 @@ import { StepResultModal } from './StepResultModal'
 import { usePrintedSteps } from './usePrintedSteps'
 import { useExcTrashSteps } from './useExcTrashSteps'
 import { ShipmentCards } from './ShipmentCards'
+import { cardsShown, phoneBulkTabs, phoneTicks } from './phoneModel'
 import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
 import {
   buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, trashShipments, voidChecked, type WarehouseRow,
@@ -98,8 +103,8 @@ export default function ShipmentsScreen() {
   const canManage = authStatus !== 'authed' || has('outbound.manage')
   const held = canManage ? null : needsPermission('Manage outbound', 'buy labels or change shipments')
   useOutboundEvents()
-  // Below 720 px the card list of the phone board (O18LabelToBuyPhone) instead of the grid.
-  const phone = useCardList()
+  // A phone (≤ 760 px, board O18LabelToBuyPhone): the card list instead of the grid (ShipmentCards).
+  const phone = useNarrow()
 
   // ── The address is the state ──
   const query = search?.toString() ?? ''
@@ -218,6 +223,9 @@ export default function ShipmentsScreen() {
   }, [])
   const clearTicks = useCallback(() => { liveApi()?.deselectAll(); setTicked(new Set()) }, [liveApi])
   useEffect(() => { clearTicks() }, [apiQuery, clearTicks])
+  // A phone shows five cards until "Show n more"; a new tab or filter starts at five again.
+  const [allCards, setAllCards] = useState(false)
+  useEffect(() => { setAllCards(false) }, [apiQuery])
   // A row that left the list (bought, held, binned elsewhere) is no longer ticked.
   useEffect(() => {
     setTicked((prev) => { const ids = new Set(rows.map((r) => r.id)); const next = new Set([...prev].filter((id) => ids.has(id))); return next.size === prev.size ? prev : next })
@@ -656,11 +664,35 @@ export default function ShipmentsScreen() {
       )}
     </GridSelectionActions>
   ) : null
-  const phoneBulk = onBuyTab ? (
+  // The phone's bulk bar (board O18p): the tab's main bulk button; Exceptions and Trash keep the sheet's two (the board
+  // draws none there, and their cards only Open). In transit and Delivered: no Select.
+  const phoneBulk = !phoneBulkTabs(state.tab) ? null : onBuyTab ? (
     <Button variant="primary" heldReason={buyHeld} onClick={() => setBuyAsk(plan.items)}>
-      <TagIcon size={14} aria-hidden /> {plan.items.length ? moneyButtonLabel({ verb: 'Buy', count: plan.items.length, noun: 'label', amount: { value: plan.total, currency: 'EUR' } }) : 'Buy labels'}
+      <TagIcon size={13} aria-hidden /> {plan.items.length ? moneyButtonLabel({ verb: 'Buy', count: plan.items.length, noun: 'label', amount: { value: plan.total, currency: 'EUR' } }) : 'Buy labels'}
     </Button>
-  ) : null
+  ) : onPrintedTab ? (
+    <Button variant="primary" heldReason={held ?? printedHeld.ship} onClick={() => steps.askShip(tickedRows)}>
+      <Truck size={13} aria-hidden /> {`Mark ${n} shipped`}
+    </Button>
+  ) : onExcTab ? (
+    <>
+      <Button heldReason={excTicked.retryHeld} onClick={() => exc.retry(excTicked.retry, true)}>
+        <RotateCcw size={13} aria-hidden /> {`Retry tracking (${excTicked.retry.length})`}
+      </Button>
+      <Button variant="danger-outline" heldReason={excTicked.voidHeld} onClick={() => steps.askVoid(excTicked.void)}>
+        <Ban size={13} aria-hidden /> {`Void labels (${excTicked.void.length})`}
+      </Button>
+    </>
+  ) : (
+    <>
+      <Button variant="primary" heldReason={trashHeld.restore} onClick={() => exc.restore(tickedRows, true)}>
+        <Undo2 size={13} aria-hidden /> {`Restore ${n}`}
+      </Button>
+      <Button variant="danger" heldReason={trashHeld.delete} onClick={() => exc.askDelete(tickedRows)}>
+        <Trash2 size={13} aria-hidden /> Delete permanently
+      </Button>
+    </>
+  )
   const toolbar = n > 0 ? (
     <GridToolbar
       count={<>Selected <b>{n}</b>{tabTotal !== undefined ? ` of ${tabTotal}` : ''}</>}
@@ -724,17 +756,32 @@ export default function ShipmentsScreen() {
   }
 
   const cardState = failed ? body : answer && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null
+  const cards = cardsShown(rows.length, allCards)
+  const cardRows = rows.slice(0, cards.take)
   const sheet = phone ? (
     <ShipmentCards
-      rows={failed ? [] : answer ? rows : null}
+      // A new tab starts out of select mode (board: picking a tab ends Select), even with nothing ticked.
+      key={state.tab}
+      rows={failed ? [] : answer ? cardRows : null}
       ctx={ctxRef.current}
       count={answer ? countLabel(shown, tabTotal, filtered) : undefined}
-      search={searchBox}
+      search={(
+        <Input
+          ref={searchRef}
+          type="search"
+          aria-label="Search tracking, order, customer or SKU"
+          placeholder="Search or scan"
+          leadingIcon={<Search size={15} aria-hidden />}
+          value={searchDraft}
+          onChange={(e) => setSearchDraft(e.target.value)}
+        />
+      )}
       tools={<FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />}
       state={cardState}
       selected={[...ticked]}
-      onSelect={(ids) => setTicked(new Set(ids))}
+      onSelect={(ids) => setTicked((prev) => new Set(phoneTicks([...prev], ids, cardRows.map((r) => r.id), rows.map((r) => r.id))))}
       actions={phoneBulk}
+      more={cards.more ? { label: cards.more, onMore: () => setAllCards(true) } : null}
     />
   ) : (
     <GridCard toolbar={toolbar} footer={footer}>
@@ -755,7 +802,7 @@ export default function ShipmentsScreen() {
   return (
     <OutboundFrame kind="sheet" title="Shipments" subtitle={phone ? 'From label to delivery' : 'Parcels from our own warehouses, from label to delivery'} actions={actions}>
       <div ref={hostRef} className={s.page}>
-        <div className={s.above}>
+        <div className={phone ? `${s.above} ${s.phoneAbove}` : s.above}>
           {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.desc}</Banner>}
           {conflict && (
             <Banner
@@ -798,10 +845,11 @@ export default function ShipmentsScreen() {
               {readErrorWords(read.error === 'none' ? null : read.error)} The rows below are from the last read.
             </Banner>
           )}
-          <Tabs ariaLabel="Shipments" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
-          {!phone && <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />}
+          <Tabs ariaLabel="Shipments" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" touch={phone} />
+          {/* A phone keeps the cards inside the band's 16 px edge (board O18p); the sheet runs edge to edge. */}
+          {phone ? sheet : <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />}
         </div>
-        {sheet}
+        {!phone && sheet}
       </div>
 
       <CountConfirm

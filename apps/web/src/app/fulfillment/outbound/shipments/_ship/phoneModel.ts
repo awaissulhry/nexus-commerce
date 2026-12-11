@@ -1,0 +1,58 @@
+/**
+ * Outbound › Shipments on a phone (≤ 760 px, board O18LabelToBuyPhone) — the cards' pure logic:
+ *
+ *   cardCarrierLine   the card's grey line: "Sendcloud · GLS Business Parcel 0-2 kg · <tracking> · rate €6.20"
+ *   cardAction        the card's one button: Buy label · € / Enter tracking / Tracking saved (Label to buy),
+ *                     Mark shipped (Label printed), Open (every other tab)
+ *   cardsShown        the first 5 cards, then "Show n more"
+ *   phoneBulkTabs     the tabs whose ticked cards have a bulk button (Select is drawn only there)
+ *   phoneTicks        the select-all box ticks every card, also the ones behind "Show n more" (board `toggleAll`)
+ */
+import { eur, type RateRead, type ShipRow, type ShipRowView, type ShipTab } from './shipmentsModel'
+
+/** The board shows five cards, then "Show n more". */
+export const PHONE_FIRST = 5
+
+/**
+ * The card's grey line (board `carrierLine`): carrier · service · the parcel's tracking number when it has one (never the
+ * sheet's "—" or "No label"), and on Label to buy the rate read for it.
+ */
+export function cardCarrierLine(view: Pick<ShipRowView, 'carrier' | 'service'>, tracking: string | null | undefined, tab: ShipTab, rate?: RateRead): string {
+  const parts = [view.carrier, view.service].filter(Boolean)
+  if (tracking) parts.push(tracking)
+  if (tab === 'label_to_buy' && rate?.state === 'read') parts.push(`rate ${eur(rate.rate.priceEur)}`)
+  return parts.join(' · ')
+}
+
+export type CardAction = 'buy' | 'track' | 'tracked' | 'ship' | 'open' | null
+
+/** The card's button (board `aBuy` · `aTrack` · `aShip` · `aOther`). */
+export function cardAction(row: Pick<ShipRow, 'carrierCode' | 'orderId'>, tab: ShipTab, tracked: boolean): CardAction {
+  if (tab === 'label_to_buy') return row.carrierCode === 'MANUAL' ? (tracked ? 'tracked' : 'track') : 'buy'
+  if (tab === 'label_printed') return 'ship'
+  return row.orderId ? 'open' : null
+}
+
+/** How many of the loaded cards show, and the "Show n more" words (null when every card shows). */
+export function cardsShown(loaded: number, all: boolean): { take: number; more: string | null } {
+  if (all || loaded <= PHONE_FIRST) return { take: loaded, more: null }
+  return { take: PHONE_FIRST, more: `Show ${loaded - PHONE_FIRST} more` }
+}
+
+/**
+ * The ticks after a change on the card list. The list sees only the cards shown; its select-all box (more than one card
+ * added, or every shown card removed at once) reaches every loaded card, as the board's `toggleAll` does.
+ */
+export function phoneTicks(before: readonly string[], next: readonly string[], shown: readonly string[], all: readonly string[]): string[] {
+  if (shown.length === all.length) return [...next]
+  const was = new Set(before)
+  const now = new Set(next)
+  const added = next.filter((id) => !was.has(id)).length
+  const removed = before.filter((id) => !now.has(id)).length
+  if (added > 1 && shown.every((id) => now.has(id))) return [...all]
+  if (removed > 1 && shown.every((id) => !now.has(id))) return []
+  return [...next]
+}
+
+/** Ticked cards have a bulk button on these tabs; In transit and Delivered have none, so no Select there. */
+export const phoneBulkTabs = (tab: ShipTab): boolean => tab !== 'in_transit' && tab !== 'delivered'

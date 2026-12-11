@@ -2,7 +2,7 @@
 
 /**
  * Outbound › Shipments — a row's Action on Exceptions and Trash (boards O20Exceptions, O21Trash), for the sheet's Action
- * cell and the phone card alike:
+ * cell (a phone card has its own button: ShipmentCards):
  *
  *   Exceptions  [Mark shipped | Retry tracking | Track]  or, for a returned parcel, [Open order]   [⋯]
  *               ⋯  Void label… (label printed) · Retry tracking (a failed upload) · Release (held: "Only for held
@@ -47,15 +47,13 @@ export function excMenuItems(row: ShipRow, ctx: ShipGridContext): MenuItemDef[] 
   return items
 }
 
-export function ExcTrashActions({ row, ctx, phone = false }: { row: ShipRow; ctx: ShipGridContext; phone?: boolean }) {
-  const size = phone ? undefined : 'sm'
-  const cls = phone ? s.phoneActions : s.actions
+export function ExcTrashActions({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
   const ref = row.order?.channelOrderId || 'this parcel'
   const held = writeHeld(row, ctx)
   if (ctx.tab === 'trash') {
     return (
-      <span className={cls}>
-        <Button size={size} onClick={() => ctx.restore(row)} heldReason={held}><Undo2 size={13} aria-hidden /> Restore</Button>
+      <span className={s.actions}>
+        <Button size="sm" onClick={() => ctx.restore(row)} heldReason={held}><Undo2 size={13} aria-hidden /> Restore</Button>
       </span>
     )
   }
@@ -63,10 +61,10 @@ export function ExcTrashActions({ row, ctx, phone = false }: { row: ShipRow; ctx
   const main = excMain(row)
   const kind = excKind(row)
   return (
-    <span className={cls}>
+    <span className={s.actions}>
       {main && (
         <Button
-          size={size}
+          size="sm"
           variant="primary"
           heldReason={kind === 'track' ? main.held : held ?? main.held}
           onClick={() => (kind === 'nopickup' ? ctx.ship(row) : kind === 'upload' ? ctx.retry(row) : ctx.openTracking(row))}
@@ -74,13 +72,12 @@ export function ExcTrashActions({ row, ctx, phone = false }: { row: ShipRow; ctx
           {main.label}
         </Button>
       )}
-      {!main && row.orderId && <Button size={size} variant="primary" asChild><Link href={ctx.orderLink(row.orderId)} scroll={false}>Open order</Link></Button>}
+      {!main && row.orderId && <Button size="sm" variant="primary" asChild><Link href={ctx.orderLink(row.orderId)} scroll={false}>Open order</Link></Button>}
       <Menu
         label={<MoreHorizontal size={14} aria-hidden />}
         align="right"
-        touch={phone}
         items={excMenuItems(row, ctx)}
-        triggerProps={{ className: phone ? 'nds-btn' : 'nds-btn sm', 'aria-label': `More actions for ${ref}` }}
+        triggerProps={{ className: 'nds-btn sm', 'aria-label': `More actions for ${ref}` }}
       />
     </span>
   )
