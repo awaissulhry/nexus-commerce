@@ -1,3 +1,13 @@
+## Touch size; GridCardList select mode follows an emptied selection — 2026-12-11
+
+- **`touch`** on `GridCardList`, `Tabs`, `GridPager` and `Menu` (Outbound v2 ship queue on a phone, board
+  O02ShipQueuePhone; the Owner's floor rule): 44 px targets — the card list's buttons and tick boxes (a card's tick a
+  22 px box centred in its 44 px label), each tab, the page buttons, the menu's trigger and items. Left out, nothing
+  changes.
+- **`GridCardList`** select mode ends when the page empties the selection itself (its bulk run, its Clear:
+  `cardSelectModeEnds`), and Select takes the focus the bulk bar took with it. A box unticked on the list keeps select
+  mode. `cardSortChoices` never offers a `footer` column.
+
 ## GridCardList `footer` field — 2026-12-11
 
 - **`GridCardList`** a column placed `footer` (`fields: { action: { role: 'footer' } }`; Outbound v2 ship queue, board

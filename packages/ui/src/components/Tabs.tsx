@@ -108,6 +108,8 @@ export interface TabsProps {
    * strip follows a KEYBOARD focus (`:focus-visible`) only, and a pressed tab is brought into view after its click.
    */
   overflow?: 'scroll'
+  /** Touch size (a phone, a floor screen): each tab a 44 px tall target. */
+  touch?: boolean
   /**
    * Shared id base for the `tab`/`tabpanel` pairing. Pass the same value to `tabPanelProps()` on
    * the element that renders the active tab's content.
@@ -128,7 +130,7 @@ function revealInStrip(list: HTMLElement, tab: HTMLElement) {
 }
 
 /** Underline tab bar (active = primary text + primary indicator). Controlled. */
-export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, size = 'md', dense = false, idBase, overflow }: TabsProps) {
+export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, size = 'md', dense = false, idBase, overflow, touch }: TabsProps) {
   const listRef = useRef<HTMLElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const links = tabs.some((t) => t.href)
@@ -226,7 +228,7 @@ export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, siz
     [tabs, active, onChange, links],
   )
 
-  const barClass = ['nds-tabs', size === 'md' ? '' : size, dense && size === 'lg' ? 'dense' : '', overflow === 'scroll' ? 'scrollable' : '', className ?? ''].filter(Boolean).join(' ')
+  const barClass = ['nds-tabs', size === 'md' ? '' : size, dense && size === 'lg' ? 'dense' : '', overflow === 'scroll' ? 'scrollable' : '', touch ? 'touch' : '', className ?? ''].filter(Boolean).join(' ')
   /** The arrows and the frame that holds them, for a strip that scrolls; any other strip renders exactly as before. */
   const framed = (bar: ReactNode) => overflow !== 'scroll' ? bar : (
     <div className="nds-tabs-scroller" ref={frameRef}>
