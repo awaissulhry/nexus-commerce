@@ -106,7 +106,7 @@ export default function RemovalsScreen() {
         </div>
         <div className={s.card}>
           <GridCard
-            toolbar={<GridToolbar count={TOOLBAR_COUNT} right={<Tag tone="neutral">{SAMPLE_TAG}</Tag>} />}
+            toolbar={<GridToolbar count={TOOLBAR_COUNT} right={<span id="removals-sample-note"><Tag tone="neutral">{SAMPLE_TAG}</Tag></span>} />}
             footer={(
               <div className="nds-grid-pager">
                 {!narrow && <GridKeyHint placement="pager" hints={REMOVALS_KEY_HINTS} />}
@@ -118,6 +118,8 @@ export default function RemovalsScreen() {
             {rows.length === 0 ? (
               <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_WORDS.title} description={EMPTY_WORDS.description} />
             ) : (
+              // The one row is the board's example: screen readers hear "Sample row, not live data" with the grid.
+              <div aria-describedby="removals-sample-note">
               <NexusGrid<RemovalRow>
                 key={view}
                 domLayout="autoHeight"
@@ -127,6 +129,7 @@ export default function RemovalsScreen() {
                 columnDefs={REMOVAL_COLUMNS}
                 defaultColDef={REMOVAL_DEFAULT_COLDEF}
               />
+              </div>
             )}
           </GridCard>
         </div>
