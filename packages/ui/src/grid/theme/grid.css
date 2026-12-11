@@ -1417,6 +1417,8 @@
 .nds-grid-card-dock { display: flex; flex-direction: column; height: calc(100dvh - var(--nds-grid-sheet-dock, 0px) - var(--nds-grid-sheet-dock-end, 0px)); min-height: var(--nds-grid-sheet-min, 360px); }
 /* Edge to edge (round 2): a docked sheet runs to the viewport's sides, so it has square corners and no side rule. */
 .nds-gridcard.nds-grid-card-dock { border-radius: 0; border-left-width: 0; border-right-width: 0; }
+/* The footer sits at the card's bottom edge also when the body is short (an empty state, one row): it never floats. */
+.nds-grid-card-dock > .nds-grid-footstrip, .nds-grid-card-dock > .nds-grid-pager { margin-top: auto; }
 /* A wrapper the page needs around the grid (an aria-describedby box) passes the room on: `nds-grid-card-fill`. */
 .nds-grid-card-dock > .nds-grid-card-fill { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
 /* On paper the card grows with its rows (a page that prints switches its grid to AG's `domLayout: 'print'`). */

@@ -5,7 +5,7 @@
   size: no size control), then the round `?` with the keys. `touch` (a phone): 44 px page buttons, no key hint. Replaces
   the three forms the Outbound pages drew (a `?` strip, a pager with an info glyph, a bare count row).
 - **`GridCard dock`** runs edge to edge with square corners and no side rule (it kept the card's rounded corner at the
-  viewport's edge).
+  viewport's edge); its footer stays at the card's bottom edge when the body is short (an empty state).
 - **`AreaFrame phoneTouch`** + **`lib/phoneTouch`** (`PhoneTouchProvider`, `usePhoneTouch`, `phoneTouchClass`,
   `PHONE_TOUCH_CLASS`; exported from `patterns`), L3 / R9: an area turns the phone touch sizes on ONCE. At ≤ 760 px every
   DS control in the frame is a 44 px target whatever its tier — buttons (not `inline`), fields, selects, Listbox and
