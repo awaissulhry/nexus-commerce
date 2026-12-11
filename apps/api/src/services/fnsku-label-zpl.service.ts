@@ -6,16 +6,29 @@
  * no PDF; the printer's own firmware drives the bars + glyphs. This produces
  * the sharpest, most reliable barcodes for warehouse workflows.
  *
- * v1 scope:
- *  - 203 / 300 dpi switchable (203 is the default — covers ~80% of installed base)
+ * Scope:
+ *  - 203 / 300 dpi from the template (`dpi`, plan D2; 203 when it names none); ^PW and ^LL from its size and dpi
  *  - Logo URL not supported; falls back to a "LOGO" text placeholder
  *  - One ^XA / ^XZ pair per label; printers feed continuously
- *  - Code128 barcode via ^BC; ZPL handles quiet zones automatically
+ *  - Barcode (plan §3.4): the ONE Code 128 encoder (`@nexus/shared/barcode`, the same modules as the PDF and the preview)
+ *    drawn as ^GB boxes at whole-dot positions, n whole dots per module; NOT ^BC (it adds no quiet zone and its ^BY2 ran
+ *    off small labels). Every bar and both 10-module quiet zones must fit inside ^PW, else `ZplFitError` (the route: 422).
+ *  - Layout 'stacked' (plan D1): the barcode across the full width, from `stackedLayout` like the PDF
  *
  * Layout mirrors the PDF approximately but is not pixel-perfect — thermal
  * printers have their own optical characteristics and the goal is "looks
  * right at 4×3in" not "matches Acrobat byte-for-byte".
  */
+
+import { Code128Error, barcodeSlot, dpiOf, encodeCode128, layoutOf, placeBarcode, stackedLayout } from '@nexus/shared/barcode'
+
+/** A label whose barcode cannot be drawn inside the label: the route answers 422 with the message. */
+export class ZplFitError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ZplFitError'
+  }
+}
 
 interface TemplateRow {
   id: string
@@ -38,10 +51,14 @@ interface TemplateConfig {
   showSizeBox?: boolean
   sizeBoxLabel?: string
   barcodeHeightPct?: number
+  barcodeWidthPct?: number
   showListingTitle?: boolean
   listingTitleLines?: number
   showCondition?: boolean
   condition?: string
+  titleTruncationMode?: 'lines' | 'smart'
+  dpi?: 203 | 300
+  layout?: 'two-column' | 'stacked'
   rows: TemplateRow[]
 }
 
@@ -101,7 +118,25 @@ function fdEscape(s: string): string {
   return s.replace(/[\^~_]/g, ' ')
 }
 
+/**
+ * The barcode's bars as ^GB boxes on whole dots, with a check that every bar and both quiet zones stay inside ^PW.
+ * `y` / `h` in dots.
+ */
+function barsZpl(fnsku: string, template: TemplateConfig, dpi: number, W: number, y: number, h: number): string[] {
+  const enc = encodeCode128(fnsku)
+  if (!enc) throw new ZplFitError(new Code128Error(fnsku).message)
+  const slot = barcodeSlot({ ...template, widthMm: template.labelSize.widthMm, layout: template.layout })
+  const p = placeBarcode({ encoding: enc, slotXmm: slot.xMm, slotMm: slot.widthMm, dpi })
+  if (!p.fits || p.startDot < 0 || p.startDot + p.symbolDots > W) {
+    throw new ZplFitError(
+      `The barcode of ${fnsku} needs ${p.symbolDots} dots with its quiet zones; the label is ${W} dots wide at ${dpi} dpi (${p.slotDots} for the barcode). Use Stacked or a bigger label.`,
+    )
+  }
+  return p.bars.map(([x, w]) => `^FO${x},${y}^GB${w},${h},${w},B,0^FS`)
+}
+
 function buildLabelZpl(item: LabelItem, template: TemplateConfig, dpi: number): string {
+  if (layoutOf(template.layout) === 'stacked') return buildStackedZpl(item, template, dpi)
   const { widthMm, heightMm } = template.labelSize
   const W   = dots(widthMm, dpi)
   const H   = dots(heightMm, dpi)
@@ -234,11 +269,7 @@ function buildLabelZpl(item: LabelItem, template: TemplateConfig, dpi: number): 
   const barcodeH   = Math.max(dots(8, dpi), rightRem - titleH - condHeight - fnskuH - dots(2, dpi))
 
   if (item.fnsku) {
-    // Code128 — quiet zones handled by printer firmware automatically.
-    // ^BY sets module width in dots; 2 is the printer default and renders
-    // well at 203 dpi for 10-char FNSKU within ~30mm width.
-    const moduleDots = Math.max(2, Math.round((innerRightW - dots(4, dpi)) / (item.fnsku.length * 11 + 35 + 20)))
-    cmds.push(`^FO${rx + dots(2, dpi)},${ry}^BY${moduleDots},3,${barcodeH}^BCN,${barcodeH},N,N,N^FD>:${fdEscape(item.fnsku)}^FS`)
+    cmds.push(...barsZpl(item.fnsku, template, dpi, W, ry, barcodeH))
     ry += barcodeH + dots(0.5, dpi)
 
     // FNSKU human-readable text centred under bars
@@ -262,16 +293,79 @@ function buildLabelZpl(item: LabelItem, template: TemplateConfig, dpi: number): 
   return cmds.join('\n')
 }
 
+/** The stacked label (plan D1): geometry from `stackedLayout`, the same as the PDF and the preview. */
+function buildStackedZpl(item: LabelItem, template: TemplateConfig, dpi: number): string {
+  const { widthMm, heightMm } = template.labelSize
+  const W = dots(widthMm, dpi)
+  const H = dots(heightMm, dpi)
+  const padMm = template.paddingMm ?? 2
+  const pad = dots(padMm, dpi)
+  const innerW = W - 2 * pad
+  const activeRows = (template.rows ?? []).filter(r => r.show)
+  const L = stackedLayout({ ...template, widthMm, heightMm, rowCount: activeRows.length, hasTitle: !!item.listingTitle })
+  const cmds = ['^XA', '^CI28', `^PW${W}`, `^LL${H}`, '^LH0,0', '^LT0', '^FWN', `^FO0,0^GB${W},${H},2^FS`]
+  const centred = (text: string, y: number, fs: number) =>
+    `^FO${pad},${y}^A0N,${fs},${fs}^FB${innerW},1,0,C,0^FD${fdEscape(text)}^FS`
+
+  if (L.band) {
+    const band = L.band
+    const sizeW = band.sizeBox && template.showSizeBox !== false ? dots(band.sizeBox.w, dpi) : 0
+    const rowsW = innerW - (sizeW > 0 ? sizeW + dots(1, dpi) : 0)
+    activeRows.slice(0, band.rows).forEach((row, i) => {
+      const y = dots(band.y + i * band.rowLine, dpi)
+      const fs = Math.max(10, dots(band.rowFs * (row.fontScale ?? 1), dpi))
+      const badge = (row.badgeText || '—').toUpperCase()
+      const bFs = Math.max(8, Math.round(fs * 0.75))
+      const bW = Math.min(Math.round(rowsW * 0.4), Math.round(badge.length * bFs * 0.6) + dots(1.2, dpi))
+      const bH = Math.round(dots(band.rowLine, dpi) * 0.85)
+      cmds.push(`^FO${pad},${y}^GB${bW},${bH},${bH},B,2^FS`)
+      cmds.push(`^FO${pad},${y + Math.round((bH - bFs) / 2)}^A0N,${bFs},${bFs}^FB${bW},1,0,C,0^FR^FD${fdEscape(badge)}^FS`)
+      let value = applyTextTransform(getRowValue(row, item) || '—', row.textTransform ?? 'uppercase')
+      const vw = rowsW - bW - dots(1, dpi)
+      const maxChars = Math.max(3, Math.floor(vw / (fs * 0.55)))
+      if (value.length > maxChars) value = value.slice(0, maxChars - 1) + '…'
+      cmds.push(`^FO${pad + bW + dots(1, dpi)},${y + Math.round((bH - fs) / 2)}^A0N,${fs},${fs}^FD${fdEscape(value)}^FS`)
+    })
+    if (sizeW > 0 && band.sizeBox) {
+      const sx = dots(band.sizeBox.x, dpi)
+      const sy = dots(band.y, dpi)
+      const sh = dots(band.h, dpi)
+      const hdrH = Math.min(Math.round(sh * 0.4), dots(2.6, dpi))
+      const label = (template.sizeBoxLabel || 'SIZE').toUpperCase()
+      const sv = pickAttr(item.variationAttributes ?? {}, 'size') || '—'
+      const hFs = Math.max(8, Math.round(hdrH * 0.8))
+      const vFs = Math.max(10, Math.round((sh - hdrH) * 0.8))
+      cmds.push(`^FO${sx},${sy}^GB${sizeW},${sh},2^FS`)
+      cmds.push(`^FO${sx},${sy}^GB${sizeW},${hdrH},${hdrH},B,0^FS`)
+      cmds.push(`^FO${sx},${sy + Math.round((hdrH - hFs) / 2)}^A0N,${hFs},${hFs}^FB${sizeW},1,0,C,0^FR^FD${fdEscape(label)}^FS`)
+      cmds.push(`^FO${sx},${sy + hdrH + Math.round((sh - hdrH - vFs) / 2)}^A0N,${vFs},${vFs}^FB${sizeW},1,0,C,0^FD${fdEscape(sv)}^FS`)
+    }
+  }
+  const barsY = dots(L.bars.y, dpi)
+  const barsH = dots(L.bars.h, dpi)
+  if (item.fnsku) {
+    cmds.push(...barsZpl(item.fnsku, template, dpi, W, barsY, barsH))
+    cmds.push(centred(item.fnsku, dots(L.fnsku.y, dpi), Math.max(10, dots(L.fnsku.fs, dpi))))
+  }
+  if (L.title && item.listingTitle) {
+    const fs = Math.max(10, dots(L.title.fs, dpi))
+    cmds.push(`^FO${pad},${dots(L.title.y, dpi)}^A0N,${fs},${fs}^FB${innerW},${L.title.lines},0,C,0^FD${fdEscape(item.listingTitle)}^FS`)
+  }
+  if (L.condition) cmds.push(centred(template.condition || 'New', dots(L.condition.y, dpi), Math.max(10, dots(L.condition.fs, dpi))))
+  cmds.push('^XZ')
+  return cmds.join('\n')
+}
+
 /**
  * Render a multi-label ZPL stream. Each label is wrapped in ^XA / ^XZ;
  * the printer feeds continuously and slices between labels.
  *
- * @param dpi One of 203 (default) / 300. Other DPIs work but layout may need tuning.
+ * @param dpi 203 or 300; default the template's `dpi` (203 when it names none).
  */
 export function renderFnskuLabelsZpl(
   items: LabelItem[],
   template: TemplateConfig,
-  dpi: 203 | 300 = 203,
+  dpi: 203 | 300 = dpiOf(template?.dpi),
 ): string {
-  return items.map(item => buildLabelZpl(item, template, dpi)).join('\n\n')
+  return items.map(item => buildLabelZpl(item, template, dpiOf(dpi))).join('\n\n')
 }

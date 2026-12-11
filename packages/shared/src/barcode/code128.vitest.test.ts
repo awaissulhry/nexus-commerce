@@ -171,3 +171,25 @@ describe('the fit on the printer dot grid', () => {
     expect([layoutFor(50), layoutFor(62), layoutFor(70), layoutFor(100), layoutFor(101.6)]).toEqual(['stacked', 'stacked', 'stacked', 'two-column', 'two-column'])
   })
 })
+
+describe('the stacked label (plan D1)', () => {
+  it('every part inside the label, top to bottom without overlap, for the small sizes and 4 × 3 in', async () => {
+    const { stackedLayout } = await import('./index.js')
+    for (const [w, h] of [[50, 25], [62, 29], [70, 30], [100, 50], [101.6, 76.2]]) {
+      for (const hasTitle of [true, false]) {
+        const L = stackedLayout({ widthMm: w, heightMm: h, rowCount: 3, hasTitle })
+        const parts = [L.band, L.bars, L.fnsku, L.title, L.condition].filter((p): p is { y: number; h: number } => !!p)
+        let end = 2 - 1e-9
+        for (const p of parts) {
+          expect(p.y, `${w}×${h}`).toBeGreaterThanOrEqual(end)
+          end = p.y + p.h
+        }
+        expect(end, `${w}×${h}`).toBeLessThanOrEqual(h - 2 + 1e-9)
+        expect(L.bars.h).toBeGreaterThanOrEqual(5)
+      }
+    }
+    // No row fits on 50 × 25 at the default bar height: the band (rows and size box) is left out, never squeezed.
+    expect(stackedLayout({ widthMm: 50, heightMm: 25, rowCount: 3, hasTitle: true }).band).toBeNull()
+    expect(stackedLayout({ widthMm: 101.6, heightMm: 76.2, rowCount: 3, hasTitle: true }).band?.rows).toBe(3)
+  })
+})

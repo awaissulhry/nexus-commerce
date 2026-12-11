@@ -9,9 +9,15 @@ import { WorkspaceCache } from '../lib/workspace-cache.js'
  * Two modes:
  *   'label' — one label per page, page = label dimensions (thermal printers)
  *   'a4'    — labels tiled on A4 with configurable margin/gap/columns
+ *
+ * Barcodes (FNSKU labels plan §3): the ONE encoder (`@nexus/shared/barcode`, the same as the preview and the ZPL); every
+ * bar edge on the printer's dot grid (x and width whole multiples of n × 72 / dpi pt, n whole dots per module, dpi from
+ * the template: 203 or 300); the 10-module quiet zones always clear. Layout 'stacked' (plan D1) draws the barcode across
+ * the full width (`stackedLayout`); 'two-column' is the old designer's look, unchanged.
  */
 
 import PDFDocument from 'pdfkit'
+import { Code128Error, barcodeSlot, dpiOf, encodeCode128, layoutOf, placeBarcode, stackedLayout } from '@nexus/shared/barcode'
 import { PassThrough } from 'node:stream'
 
 // ── Types (mirrors frontend types.ts) ────────────────────────────────────────
@@ -59,6 +65,10 @@ interface TemplateConfig {
   sheetMarginMm?: number
   sheetGapMm?: number
   showCropMarks?: boolean
+  /** Printer resolution the bars are drawn for (plan D2). Default 203. */
+  dpi?: 203 | 300
+  /** 'stacked' (plan D1) or the old 'two-column' (default). */
+  layout?: 'two-column' | 'stacked'
   rows: TemplateRow[]
 }
 
@@ -101,56 +111,51 @@ const L = {
   COND_MT:        0.007,  // condition margin-top / H (≈ 2px at 288px)
 }
 
-// ── CODE128B encoder ──────────────────────────────────────────────────────────
-
-const PATTERNS: readonly string[] = [
-  '212222','222122','222221','121223','121322','131222','122213','122312',
-  '132212','221213','221312','231212','112232','122132','122231','113222',
-  '123122','123221','223211','221132','221231','213212','223112','312131',
-  '311222','321122','321221','312212','322112','322211','212123','212321',
-  '232121','111323','131123','131321','112313','132113','132311','211313',
-  '231113','231311','112133','112331','132131','113123','113321','133121',
-  '313121','211331','231131','213113','213311','213131','311123','311321',
-  '331121','312113','312311','332111','314111','221411','431111','111224',
-  '111422','121124','121421','141122','141221','112214','112412','122114',
-  '122411','142112','142211','241211','221114','413111','241112','134111',
-  '111242','121142','121241','114212','124112','124211','411212','421112',
-  '421211','212141','214121','412121','111143','111341','131141','114113',
-  '114311','411113','411311','113141','114131','311141','411131','211412',
-  '211214','211232','2331112',
-]
-const START_B = 104
-const STOP    = 106
-
-function encodeBarcode(value: string): { bars: { x: number; w: number }[]; totalUnits: number } {
-  const safe  = String(value ?? '').replace(/[^\x20-\x7E]/g, '?')
-  const codes: number[] = []
-  for (const ch of safe) {
-    const v = ch.charCodeAt(0) - 32
-    codes.push(v >= 0 && v <= 95 ? v : '?'.charCodeAt(0) - 32)
-  }
-  const checksum = (START_B + codes.reduce((acc, c, i) => acc + c * (i + 1), 0)) % 103
-  const sequence = [START_B, ...codes, checksum, STOP]
-  const bars: { x: number; w: number }[] = []
-  let cursor = 0
-  for (const sym of sequence) {
-    const pat = PATTERNS[sym]
-    if (!pat) continue
-    let isBar = true
-    for (const ch of pat) {
-      const w = parseInt(ch, 10)
-      if (isBar) bars.push({ x: cursor, w })
-      cursor += w
-      isBar = !isBar
-    }
-  }
-  return { bars, totalUnits: cursor }
-}
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const MM_TO_PT = 2.8346
+const MM_TO_PT = 72 / 25.4
 function mm(n: number) { return n * MM_TO_PT }
+
+/**
+ * Why these items cannot print as barcodes with this template, else null: an FNSKU Code 128 cannot carry (never a `?`
+ * printed in its place), or a barcode that does not fit its slot even at 1 dot per module. The route answers 422 with it.
+ */
+export function barcodeProblem(items: ReadonlyArray<{ fnsku?: string | null }>, template: TemplateConfig, mode: 'label' | 'a4' = 'label'): string | null {
+  const dpi = dpiOf(template.dpi)
+  const slot = barcodeSlot({ ...template, widthMm: labelWidthMm(template, mode), layout: template.layout })
+  for (const v of new Set(items.map((i) => i.fnsku ?? '').filter(Boolean))) {
+    const enc = encodeCode128(v)
+    if (!enc) return new Code128Error(v).message
+    const p = placeBarcode({ encoding: enc, slotXmm: slot.xMm, slotMm: slot.widthMm, dpi })
+    if (!p.fits) {
+      return `The barcode of ${v} needs ${p.symbolDots} dots with its quiet zones; the label gives it ${p.slotDots} at ${dpi} dpi. Use Stacked or a bigger label.`
+    }
+  }
+  return null
+}
+
+/** The label width the bars are drawn in: an A4 sheet with a column count set stretches the label (computeSheetLayout). */
+function labelWidthMm(template: TemplateConfig, mode: 'label' | 'a4'): number {
+  const { widthMm, heightMm } = template.labelSize
+  return mode === 'a4' ? computeSheetLayout(widthMm, heightMm, template).effectiveLabelW : widthMm
+}
+
+/**
+ * Draws the barcode's bars on the dot grid. `xPt` / `yPt` is the label's top-left on the page; the label's left edge is
+ * snapped to a whole dot first, so every bar edge is a whole dot from the page's edge too.
+ */
+function drawBars(doc: InstanceType<typeof PDFDocument>, fnsku: string, xPt: number, wPt: number, yBarPt: number, hBarPt: number, template: TemplateConfig) {
+  const enc = encodeCode128(fnsku)
+  if (!enc) return
+  const dpi = dpiOf(template.dpi)
+  const dotPt = 72 / dpi
+  const slot = barcodeSlot({ ...template, widthMm: wPt / MM_TO_PT, layout: template.layout })
+  const p = placeBarcode({ encoding: enc, slotXmm: slot.xMm, slotMm: slot.widthMm, dpi })
+  const originDot = Math.round(xPt / dotPt)
+  // The quiet zones are paper: clear them first (white), then the bars in black.
+  doc.rect((originDot + p.startDot) * dotPt, yBarPt, p.symbolDots * dotPt, hBarPt).fill('#ffffff')
+  for (const [x, w] of p.bars) doc.rect((originDot + x) * dotPt, yBarPt, w * dotPt, hBarPt).fill('#000000')
+}
 
 function applyTextTransform(s: string, tx?: string): string {
   if (!s) return s
@@ -246,6 +251,7 @@ async function drawLabel(
   item: LabelItem,
   template: TemplateConfig,
 ) {
+  if (layoutOf(template.layout) === 'stacked') return drawStackedLabel(doc, xPt, yPt, wPt, hPt, item, template)
   // Derived dimensions
   const rightPct   = Math.max(15, Math.min(55, template.columnSplitPct ?? 38)) / 100
   const rightW     = wPt * rightPct
@@ -440,15 +446,7 @@ async function drawLabel(
 
   // ── Barcode + info stack dimensions ──────────────────────────────
   // Barcode width: allow > 100% to extend into left col; cap at full label inner width
-  const fullInnerW  = wPt - 2 * padPt
-  const effBarcodeW = Math.min(
-    Math.max(mm(5), innerRightW * ((template.barcodeWidthPct ?? 100) / 100)),
-    fullInnerW,
-  )
-  // When barcode is wider than the right col, centre it in the full label width
-  const bcX = effBarcodeW > innerRightW
-    ? xPt + padPt + (fullInnerW - effBarcodeW) / 2
-    : rx + (innerRightW - effBarcodeW) / 2
+  const effBarcodeW = mm(barcodeSlot({ ...template, widthMm: wPt / MM_TO_PT, layout: 'two-column' }).widthMm)
 
   const isMono = /mono|courier/i.test(template.fontFamily ?? '')
   const charWR = isMono ? 0.62 : 0.58
@@ -522,22 +520,8 @@ async function drawLabel(
   ry += stackOffsetY
 
   if (item.fnsku) {
-    // White background for barcode area
-    doc.rect(bcX, ry, effBarcodeW, barcodeHPt).fill('#ffffff')
-
-    // Barcode bars — use exact scaled widths; no Math.max floor so bar:space
-    // ratios are never distorted (Math.max rounds up thin bars, eating adjacent space).
-    // CODE128 quiet zone of 10× module width is reserved on each side, so the
-    // bars fit centrally inside effBarcodeW with the required white margin.
-    const { bars, totalUnits } = encodeBarcode(item.fnsku)
-    const QUIET_MODULES = 10
-    if (totalUnits > 0) {
-      const scale = effBarcodeW / (totalUnits + 2 * QUIET_MODULES)
-      const quietPt = QUIET_MODULES * scale
-      for (const b of bars) {
-        doc.rect(bcX + quietPt + b.x * scale, ry, b.w * scale, barcodeHPt).fill('#000000')
-      }
-    }
+    // Bars on the printer's dot grid, centred in the slot (never wider than it), quiet zones clear.
+    drawBars(doc, item.fnsku, xPt, wPt, ry, barcodeHPt, template)
     ry += barcodeHPt + mm(1)
 
     // FNSKU text (centred under barcode)
@@ -602,6 +586,110 @@ async function drawLabel(
   }
 
   // Remove clip
+  doc.restore()
+}
+
+/**
+ * The stacked label (plan D1): rows (and the size box) in a band at the top when they fit, the barcode across the full
+ * inner width, then the FNSKU, the listing title and the condition, all centred. Geometry from `stackedLayout`, the same
+ * function the preview and the ZPL use.
+ */
+function drawStackedLabel(
+  doc: InstanceType<typeof PDFDocument>,
+  xPt: number,
+  yPt: number,
+  wPt: number,
+  hPt: number,
+  item: LabelItem,
+  template: TemplateConfig,
+) {
+  const W = wPt / MM_TO_PT
+  const H = hPt / MM_TO_PT
+  const pad = template.paddingMm ?? 2
+  const fontBase = resolveFont(template.fontFamily)
+  const fontBold = resolveFont(template.fontFamily, true)
+  const activeRows = (template.rows ?? []).filter((r) => r.show)
+  const truncMode = template.titleTruncationMode ?? 'lines'
+  const rawTitle = item.listingTitle ?? null
+  const title = rawTitle && truncMode === 'smart'
+    ? smartTruncateTitle(rawTitle, template.titleFirstWords ?? 5, template.titleLastWords ?? 4)
+    : rawTitle
+  const L = stackedLayout({ ...template, widthMm: W, heightMm: H, rowCount: activeRows.length, hasTitle: !!title })
+  const innerW = mm(W - 2 * pad)
+  const lx = xPt + mm(pad)
+
+  doc.save()
+  doc.roundedRect(xPt, yPt, wPt, hPt, mm(template.labelRadiusMm ?? 5)).clip()
+  doc.lineWidth(0.5).roundedRect(xPt, yPt, wPt, hPt, mm(template.labelRadiusMm ?? 5)).stroke('#999999')
+
+  if (L.band) {
+    const band = L.band
+    const sizeW = band.sizeBox ? mm(band.sizeBox.w) : 0
+    const rowsW = innerW - (sizeW > 0 ? sizeW + mm(1) : 0)
+    activeRows.slice(0, band.rows).forEach((row, i) => {
+      const ry = yPt + mm(band.y + i * band.rowLine)
+      const fs = mm(band.rowFs) * (row.fontScale ?? 1)
+      const badge = (row.badgeText || '—').toUpperCase()
+      const badgeFs = fs * 0.75 * (template.badgeFontScale ?? 1)
+      doc.font(fontBold).fontSize(badgeFs)
+      const badgeW = Math.min(rowsW * 0.4, doc.widthOfString(badge) + mm(1.2))
+      const badgeH = mm(band.rowLine) * 0.85
+      doc.roundedRect(lx, ry, badgeW, badgeH, mm(0.5)).fill('#111111')
+      doc.font(fontBold).fontSize(badgeFs).fillColor('#ffffff')
+        .text(badge, lx, ry + (badgeH - badgeFs) / 2, { width: badgeW, align: 'center', lineBreak: false })
+      const value = applyTextTransform(getRowValue(row, item), row.textTransform ?? 'uppercase') || '—'
+      const vFont = row.boldValue !== false ? fontBold : fontBase
+      const vx = lx + badgeW + mm(1)
+      const vFs = fitTextSize(doc, value, vFont, fs, Math.max(mm(4), rowsW - badgeW - mm(1)), mm(1.2))
+      doc.font(vFont).fontSize(vFs).fillColor('#000000').text(value, vx, ry + (badgeH - vFs) / 2, { lineBreak: false })
+    })
+    if (band.sizeBox && template.showSizeBox !== false) {
+      const sx = xPt + mm(band.sizeBox.x)
+      const sy = yPt + mm(band.y)
+      const sh = mm(band.h)
+      const label = (template.sizeBoxLabel || 'SIZE').toUpperCase()
+      const sizeVal = pickAttr(item.variationAttributes ?? {}, 'size') || '—'
+      doc.lineWidth(1).roundedRect(sx, sy, sizeW, sh, mm(0.6)).stroke('#111111')
+      const hdrH = Math.min(sh * 0.4, mm(2.6))
+      doc.roundedRect(sx, sy, sizeW, hdrH, mm(0.4)).fill('#111111')
+      const hdrFs = fitTextSize(doc, label, fontBold, hdrH * 0.8 * (template.sizeHeaderScale ?? 1), sizeW - mm(1), mm(1))
+      doc.font(fontBold).fontSize(hdrFs).fillColor('#ffffff').text(label, sx, sy + (hdrH - hdrFs) / 2, { width: sizeW, align: 'center', lineBreak: false })
+      const valFs = fitTextSize(doc, sizeVal, fontBold, (sh - hdrH) * 0.85 * (template.sizeValueScale ?? 1), sizeW - mm(1), mm(1))
+      doc.font(fontBold).fontSize(valFs).fillColor('#000000').text(sizeVal, sx, sy + hdrH + (sh - hdrH - valFs) / 2, { width: sizeW, align: 'center', lineBreak: false })
+    }
+  }
+
+  const barsY = yPt + mm(L.bars.y)
+  if (item.fnsku) {
+    drawBars(doc, item.fnsku, xPt, wPt, barsY, mm(L.bars.h), template)
+    const fnskuFs = fitTextSize(doc, item.fnsku, fontBase, mm(L.fnsku.fs), innerW, mm(1.2))
+    doc.font(fontBase).fontSize(fnskuFs).fillColor('#111111')
+      .text(item.fnsku, lx, yPt + mm(L.fnsku.y), { width: innerW, align: 'center', lineBreak: false })
+  } else {
+    doc.lineWidth(0.5).roundedRect(lx, barsY, innerW, mm(L.bars.h), mm(1)).dash(3, { space: 3 }).stroke('#cccccc').undash()
+    doc.font(fontBase).fontSize(mm(2.4)).fillColor('#bbbbbb')
+      .text('No FNSKU', lx, barsY + mm(L.bars.h) / 2 - mm(1.2), { width: innerW, align: 'center', lineBreak: false })
+  }
+  if (L.title && title) {
+    let tFs = mm(L.title.fs)
+    const budget = mm(L.title.h)
+    if (L.title.lines === 1) tFs = fitTextSize(doc, title, fontBase, tFs, innerW, mm(1.2))
+    else {
+      while (tFs > mm(1.2)) {
+        doc.font(fontBase).fontSize(tFs)
+        if (doc.heightOfString(title, { width: innerW }) <= budget) break
+        tFs = Math.max(mm(1.2), tFs - 0.3)
+      }
+    }
+    doc.font(fontBase).fontSize(tFs).fillColor('#333333')
+      .text(title, lx, yPt + mm(L.title.y), { width: innerW, align: 'center', lineBreak: L.title.lines > 1, height: budget + tFs * 0.25 })
+  }
+  if (L.condition) {
+    const cond = template.condition || 'New'
+    const cFs = fitTextSize(doc, cond, fontBase, mm(L.condition.fs), innerW, mm(1.2))
+    doc.font(fontBase).fontSize(cFs).fillColor('#333333')
+      .text(cond, lx, yPt + mm(L.condition.y), { width: innerW, align: 'center', lineBreak: false })
+  }
   doc.restore()
 }
 
