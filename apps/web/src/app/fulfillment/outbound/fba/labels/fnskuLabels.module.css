@@ -313,3 +313,8 @@
 }
 
 .save { align-self: flex-start; }
+
+/* mm-scaled label text: the size comes from --fs, set per element (DS guard: no inline fontSize). Last, so it wins. */
+.mmFs {
+  font-size: var(--fs);
+}
