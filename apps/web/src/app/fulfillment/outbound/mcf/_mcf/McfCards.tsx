@@ -56,7 +56,7 @@ export function McfCards({ rows, count, state, verbs }: McfCardsProps) {
     status: { role: 'aside' as const, draw: (r: McfRowView) => <Tag tone={r.status.tone}>{r.status.label}</Tag> },
     channel: {
       role: 'subtitle' as const,
-      draw: (r: McfRowView) => <>{r.chmk} · {r.buyer} · <OrderTags channel={r.channel} fulfilment="MCF" prime={r.prime} business={r.business} hideChannel /></>,
+      draw: (r: McfRowView) => <>{r.chmk} · {r.buyer} · <span className={s.inlineTags}><OrderTags channel={r.channel} fulfilment="MCF" prime={r.prime} business={r.business} hideChannel /></span></>,
     },
     items: { role: 'subtitle' as const, draw: (r: McfRowView) => (r.lines.length ? <OrderLine lines={r.lines} size="card" /> : null) },
     ref: { role: 'subtitle' as const, draw: (r: McfRowView) => <><span className="nds-cell-sku">{r.ref}</span> · {r.created}</> },

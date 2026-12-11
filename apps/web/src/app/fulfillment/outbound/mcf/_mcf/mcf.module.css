@@ -66,3 +66,9 @@
   min-height: 44px;
   justify-content: center;
 }
+
+/* Phone card: the MCF / Prime tags stay on the channel line (OrderTags is a flex block of its own). */
+.inlineTags {
+  display: inline-flex;
+  vertical-align: middle;
+}

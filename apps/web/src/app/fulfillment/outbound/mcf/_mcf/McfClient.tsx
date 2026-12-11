@@ -345,7 +345,8 @@ export default function McfClient() {
               {`${current.error} The rows below are from the last read.`}
             </Banner>
           )}
-          <Tabs ariaLabel="MCF orders" tabs={tabs} active={tab} onChange={setTab} overflow="scroll" />
+          {/* Phone: the small bar, so All · Active · Complete · Cancelled fit 390 px without the scroll arrow (look check). */}
+          <Tabs ariaLabel="MCF orders" tabs={tabs} active={tab} onChange={setTab} overflow="scroll" size={phone ? 'sm' : 'md'} />
         </div>
         <div className={s.card}>
           {phone ? (
@@ -378,6 +379,7 @@ export default function McfClient() {
                   key={tab}
                   domLayout="autoHeight"
                   rows="media"
+                  density="compact"
                   rowData={rows}
                   getRowId={ROW_ID}
                   columnDefs={columnDefs}
