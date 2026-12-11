@@ -9,7 +9,7 @@
  *   addCreateAnswer / createResult    the bulk-create answers of every call → the bulk result modal (the API's own
  *                                     reasons; "Retry n failed" sends only the failed ids)
  *   addVerbAnswer / verbTallyWords    the same for Release · Snooze · Wake
- *   rateColumnShown(tab)              Waiting for stock has no Carrier · rate column (board O03)
+ *   rateColumnShown(tab)              Waiting for stock and Snoozed have no Carrier · rate column (board O03)
  *   waitingOffer(…)                   the empty Ready tab offers "Show waiting for stock (n)" (board O05)
  *   refreshErrorWords(error, at)      the refresh-error banner keeps the rows and says when they were read
  *   oneRun()                          a bulk runs once: a second press while one is open sends nothing
@@ -132,9 +132,13 @@ export function verbFailedWords(tally: VerbTally): string | null {
 
 // ── Tabs and empty states ────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Waiting for stock shows no Carrier · rate column (board O03): its orders have no shipment and no rate to buy yet. */
+/**
+ * Waiting for stock (board O03) and Snoozed show no Carrier · rate column: their orders have no shipment and no rate to buy
+ * yet (the cell could only say "Create shipment first"). On Snoozed its room goes to the wake time and the SKUs, which
+ * the board shows whole (audit queue-order r2).
+ */
 export function rateColumnShown(tab: ShipQueueTab): boolean {
-  return tab !== 'waiting'
+  return tab !== 'waiting' && tab !== 'snoozed'
 }
 
 /**

@@ -48,7 +48,7 @@
 .checks { display: flex; flex-direction: column; gap: 8px; }
 .trackForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
 
-/* Customs tab (O09Customs): the board's role=table rows (`.om-cu`) on the grid tokens; scrolls sideways on a phone. */
+/* Customs tab (O09Customs): the board's role=table rows (`.om-cu`) on the grid tokens. On a phone each line stacks (below). */
 .scroll { overflow-x: auto; min-width: 0; }
 .cuTable { min-width: 640px; }
 .cu {
@@ -75,4 +75,20 @@
 
 @media (max-width: 719px) {
   .grid, .pbody.two { grid-template-columns: minmax(0, 1fr); }
+
+  /* Customs on a phone (audit queue-order r2): no sideways scroll. Each line stacks as the parcels phone board does — the
+     product across the top, then Qty · Unit value · Total value · HS code · Origin as label over value, two a row. */
+  .cuTable { min-width: 0; }
+  .cuHead { display: none; }
+  .cu { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding: 10px 16px; }
+  .cu > :first-child { grid-column: 1 / -1; }
+  .cu > [data-label] { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+  .cu > [data-label]::before {
+    content: attr(data-label);
+    color: var(--nds-text-2);
+    font-size: var(--nds-font-size-xs);
+  }
+  .cuTotal { grid-template-columns: minmax(0, 1fr) auto; }
+  .cuTotal > :first-child { grid-column: auto; }
+  .cuTotal > :empty { display: none; }
 }

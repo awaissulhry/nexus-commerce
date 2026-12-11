@@ -117,21 +117,21 @@ export function CustomsTab({ order }: CustomsTabProps) {
                           <Thumbnail src={l.image} alt={l.title} />
                           <span className="nds-cell-identity-meta">
                             <span className="nds-cell-title-row">{l.title}</span>
-                            <span className="nds-cell-sub"><span className="nds-cell-sku">{l.sku}</span>{l.variant && <span>{l.variant}</span>}</span>
+                            <span className="nds-cell-sub"><span className="nds-cell-sku" title={l.sku}>{l.sku}</span>{l.variant && <span>{l.variant}</span>}</span>
                           </span>
                         </span>
                       </span>
-                      <span role="cell" className={styles.right}>{l.qty}</span>
-                      <span role="cell" className={styles.right}>{l.unit}</span>
-                      <span role="cell" className={styles.right}>{l.total}</span>
-                      <span role="cell"><Tag tone={l.hs.tone}>{l.hs.word}</Tag></span>
-                      <span role="cell"><Tag tone={l.origin.tone}>{l.origin.word}</Tag></span>
+                      <span role="cell" className={styles.right} data-label="Qty">{l.qty}</span>
+                      <span role="cell" className={styles.right} data-label="Unit value">{l.unit}</span>
+                      <span role="cell" className={styles.right} data-label="Total value">{l.total}</span>
+                      <span role="cell" data-label="HS code"><Tag tone={l.hs.tone}>{l.hs.word}</Tag></span>
+                      <span role="cell" data-label="Origin"><Tag tone={l.origin.tone}>{l.origin.word}</Tag></span>
                     </div>
                   ))}
-                  <div role="row" className={styles.cu}>
+                  <div role="row" className={`${styles.cu} ${styles.cuTotal}`}>
                     <span role="cell" className="nds-cell-strong">Declared value</span>
                     <span role="cell" /><span role="cell" />
-                    <span role="cell" className={`${styles.right} nds-cell-strong`}>{v.value}</span>
+                    <span role="cell" className={`${styles.right} nds-cell-strong`} data-total>{v.value}</span>
                     <span role="cell" /><span role="cell" />
                   </div>
                 </div>

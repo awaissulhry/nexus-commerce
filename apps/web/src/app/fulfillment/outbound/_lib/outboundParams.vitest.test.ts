@@ -81,9 +81,9 @@ describe('legacy root-page addresses', () => {
     expect(legacyRootRedirect('?tab=SHIPMENTS')).toBe('/fulfillment/outbound/shipments')
   })
 
-  it('?tab=pending goes to the Ship queue default tab, keeping its filters and open order', () => {
-    expect(legacyRootRedirect('?tab=pending')).toBe('/fulfillment/outbound')
-    expect(legacyRootRedirect('?tab=pending&urgency=OVERDUE&drawer=o2')).toBe('/fulfillment/outbound?urgency=OVERDUE&order=o2')
+  it('?tab=pending goes to the Ship queue Ready tab (not the remembered one), keeping its filters and open order', () => {
+    expect(legacyRootRedirect('?tab=pending')).toBe('/fulfillment/outbound?tab=ready')
+    expect(legacyRootRedirect('?tab=pending&urgency=OVERDUE&drawer=o2')).toBe('/fulfillment/outbound?tab=ready&urgency=OVERDUE&order=o2')
   })
 
   it('the Ship queue addresses of today stay where they are (no redirect loop)', () => {

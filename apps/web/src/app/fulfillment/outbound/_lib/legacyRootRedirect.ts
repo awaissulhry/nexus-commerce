@@ -38,7 +38,8 @@ function drawerToOrder(p: URLSearchParams): boolean {
  *   ?tab=shipments[&search=…][&deleted=true][&order=…&parcel=…][&drawer=…]
  *                                                        → /fulfillment/outbound/shipments (its own page; the Ship
  *                                                          queue's filters stay behind; the order popup goes along)
- *   ?tab=pending[&…]                                      → the Ship queue without `tab` (Ready to ship is the default)
+ *   ?tab=pending[&…]                                      → the Ship queue on `?tab=ready` (the old "pending" IS Ready to
+ *                                                          ship; a bare root would land on the grid's remembered tab)
  *   ?drawer=<orderId>[&…]                                 → the same page with `?order=<orderId>`
  * `?id=<shipmentId>` stays: only the API knows its order; the shell's OrderModalHost reads it (the queue keeps it).
  */
@@ -56,7 +57,7 @@ export function legacyRootRedirect(input: SearchInput): string | null {
     return s ? `${OUTBOUND_SHIPMENTS}?${s}` : OUTBOUND_SHIPMENTS
   }
   const moved = drawerToOrder(p)
-  if (tab === 'pending') p.delete('tab')
+  if (tab === 'pending') p.set('tab', 'ready')
   if (tab !== 'pending' && !moved) return null
   const s = p.toString()
   return s ? `${OUTBOUND_ROOT}?${s}` : OUTBOUND_ROOT

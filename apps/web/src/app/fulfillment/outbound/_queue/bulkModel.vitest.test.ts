@@ -100,8 +100,10 @@ describe('Release · Snooze · Wake in calls of 200', () => {
 describe('tabs and empty states (O03, O05)', () => {
   it('Waiting for stock hides the Carrier · rate column, and never remembers that hide', () => {
     expect(rateColumnShown('waiting')).toBe(false)
-    for (const tab of ['ready', 'held', 'snoozed'] as const) expect(rateColumnShown(tab)).toBe(true)
+    expect(rateColumnShown('snoozed')).toBe(false)
+    for (const tab of ['ready', 'held'] as const) expect(rateColumnShown(tab)).toBe(true)
     expect(queuePersistKeys('waiting')).not.toContain('columnVisibility')
+    expect(queuePersistKeys('snoozed')).not.toContain('columnVisibility')
     expect(queuePersistKeys('ready')).toContain('columnVisibility')
   })
   it('the empty Ready tab offers "Show waiting for stock (n)" when the server counts some and no filter is on', () => {

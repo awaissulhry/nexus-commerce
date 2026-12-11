@@ -123,7 +123,7 @@ const ShipByCell = memo(function ShipByCell({ data }: ICellRendererParams<QueueO
   return (
     <IdentityCell
       noImage
-      title={<Tag tone={urgency.tone}>{urgency.label}</Tag>}
+      title={<Tag tone={urgency.tone} title={urgency.label}>{urgency.label}</Tag>}
       sub={<span className={s.cut} title={whenWords(data.shipByDate)}>{shipByWords(data.shipByDate, Date.now())}</span>}
     />
   )
@@ -250,11 +250,16 @@ export function rateWidthToSet(tab: ShipQueueTab, current: number): number | nul
 
 /** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
 export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
+  // No header ⋮ menu on any column (lead L5, 2026-12-11): board O02 draws none and no other Outbound grid has one.
+  return queueColumnList(verbs).map((c) => ({ ...c, suppressHeaderMenuButton: true }))
+}
+
+function queueColumnList(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
   // Widths at 1440 (board O02, measured 2026-12-11): the grid has 1372 px, the tick 43, the nine columns 1329. Fixed
-  // where a word must stay whole — Order 196 ("Amazon DE · FBM · Business"), Stock 178 ("Snoozed until Fri 11 Dec 03:59"),
-  // Ship by 116 ("Due tomorrow"), the rate 148 ("Create shipment first"). Action follows the tab (actionWidthFor: 150, 292 on
-  // Waiting, 206 / 352 on Snoozed, set by ShipQueueClient). Items and Buyer share what is left, Items first (flex 1 : 0.6): ~238 / 143
-  // at 1440 with one action button, their minimums 185 / 140 on Snoozed (Value 96 keeps "€1,347.00" whole).
+  // where a word must stay whole — Order 196 ("Amazon DE · FBM · Business"), Stock 184 ("Snoozed until Sat 12 Dec 00:37", R5),
+  // Ship by 124 ("No ship-by date", the longest tag), the rate 148 ("Create shipment first"). Action follows the tab (actionWidthFor: 150, 292 on
+  // Waiting, 206 / 352 on Snoozed, set by ShipQueueClient). Items and Buyer share what is left, Items first (flex 1 : 0.6): ~229 / 138
+  // at 1440 with one action button, their minimums 185 / 140 (Snoozed hides Carrier · rate, so they get its room) (Value 96 keeps "€1,347.00" whole).
   return [
     {
       colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 196, width: 196,
@@ -268,14 +273,14 @@ export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>
     { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 185, flex: 1, sortable: false },
     {
       colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: live(StockCell, verbs, 'QueueStockCell'),
-      minWidth: 178, width: 178, sortable: false,
+      minWidth: 184, width: 184, sortable: false,
     },
     {
       colId: 'value', headerName: 'Value', valueGetter: (p) => (p.data ? moneyWords(p.data.totalPrice, p.data.currencyCode) : ''),
       // 96: the widest value the board draws ("€1,347.00") stays whole.
       minWidth: 96, width: 96, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
     },
-    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 116, width: 116, sortable: false },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 124, width: 124, sortable: false },
     { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: RATE_WIDTH.one, width: RATE_WIDTH.one, sortable: false },
     {
       colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: ACTION_WIDTH.held, width: ACTION_WIDTH.one,
