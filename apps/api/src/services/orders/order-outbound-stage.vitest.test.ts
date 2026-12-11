@@ -3,7 +3,7 @@
  * their rows by (shipment tabs, tracking Failed / Missing, MCF, FBA).
  */
 import { describe, expect, it } from 'vitest'
-import { outboundStage, type StageOrder, type StageShipment } from './order-outbound-stage.js'
+import { outboundStage, queueStateOf, type StageOrder, type StageShipment } from './order-outbound-stage.js'
 
 const NOW = new Date('2026-12-11T10:00:00Z')
 const parcel = (over: Partial<StageShipment> = {}): StageShipment => ({
@@ -56,5 +56,27 @@ describe('outboundStage', () => {
     expect(stage({ channel: 'WOOCOMMERCE', shipments: [parcel(left)] })).toBe('inTransit')
     // Work still to do comes first: a parcel to buy beats a missing upload.
     expect(stage({ shipments: [parcel(left), parcel({ status: 'PACKED' })] })).toBe('labelToBuy')
+  })
+})
+
+describe('queueStateOf (lead L6: the Orders list says the Ship queue tab, never "Processing")', () => {
+  const ready = { readyIds: new Set(['o1']), shortIds: new Set(['o2']) }
+  const row = (id: string, over: { shipSnoozedUntil?: string | null; shipments?: Array<{ status: string }> } = {}) => ({ id, shipments: [], ...over })
+
+  it('ready / waiting from the queue\'s own stock read', () => {
+    expect(queueStateOf(row('o1'), 'shipQueue', ready, NOW)).toBe('ready')
+    expect(queueStateOf(row('o2'), 'shipQueue', ready, NOW)).toBe('waiting')
+  })
+
+  it('on hold (a live parcel ON_HOLD) and snoozed win over the stock read; a past snooze does not count', () => {
+    expect(queueStateOf(row('o1', { shipments: [{ status: 'ON_HOLD' }] }), 'shipQueue', ready, NOW)).toBe('held')
+    expect(queueStateOf(row('o1', { shipSnoozedUntil: '2026-12-11T12:00:00Z' }), 'shipQueue', ready, NOW)).toBe('snoozed')
+    expect(queueStateOf(row('o1', { shipSnoozedUntil: '2026-12-11T09:00:00Z' }), 'shipQueue', ready, NOW)).toBe('ready')
+  })
+
+  it('no word it cannot back: off the queue, no stock read, or an order the read does not hold', () => {
+    expect(queueStateOf(row('o1'), 'labelToBuy', ready, NOW)).toBeNull()
+    expect(queueStateOf(row('o1'), 'shipQueue', null, NOW)).toBeNull()
+    expect(queueStateOf(row('o9'), 'shipQueue', ready, NOW)).toBeNull()
   })
 })

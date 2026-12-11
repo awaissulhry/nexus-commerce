@@ -30,6 +30,8 @@ export interface OrderListRow {
   fulfilment?: string | null
   /** Where the order stands in Outbound (the API's order-outbound-stage.ts); "Open in Outbound" goes there. */
   outboundStage?: string | null
+  /** On the Ship queue: the tab it waits on (the API's queueStateOf, the queue's own stock read); else null. */
+  queueState?: 'ready' | 'waiting' | 'snoozed' | 'held' | null
   totalPrice: number
   currencyCode: string | null
   customerName: string
@@ -220,6 +222,11 @@ function plainStatus(status: string): { word: string; tone: RowTone } {
   }
 }
 
+/** The Ship queue tab an order waits on, in the queue's own words (its tabs and the order popup). */
+const QUEUE_WORDS: Record<NonNullable<OrderListRow['queueState']>, string> = {
+  ready: 'Ready to ship', waiting: 'Waiting for stock', snoozed: 'Snoozed', held: 'On hold',
+}
+
 /** The statuses whose own word stays whatever Outbound holds: not paid yet, or over (cancelled, refunded, returned). */
 const OWN_WORD = new Set(['PENDING', 'AWAITING_PAYMENT', 'CANCELLED', 'REFUNDED', 'RETURNED', 'PARTIALLY_SHIPPED', 'ON_HOLD'])
 const SHIPPED = new Set(['SHIPPED', 'DELIVERED'])
@@ -231,10 +238,13 @@ const SHIPPED = new Set(['SHIPPED', 'DELIVERED'])
  * under it (`parcelWords`). Every word must be true (lead Q3 ruling): the board's "Packed, label to buy" needs the
  * parcel PACKED, and the list read does not say that (Label to buy also lists DRAFT, To pick and Picked parcels), so
  * the stage's own page name stands; "Ready to ship", "Waiting for stock" and "Snoozed" need the queue's stock and
- * snooze reads, so a Ship-queue order keeps its status ("Processing", "On hold"). No stage (an older API) → the status.
+ * snooze reads: the API's `queueState` (below). No stage (an older API) → the status.
  */
-export function statusWords(row: Pick<OrderListRow, 'status' | 'fulfillmentMethod' | 'outboundStage'>): { word: string; tone: RowTone } {
+export function statusWords(row: Pick<OrderListRow, 'status' | 'fulfillmentMethod' | 'outboundStage' | 'queueState'>): { word: string; tone: RowTone } {
   const own = plainStatus(row.status)
+  // On the Ship queue the API's `queueState` (the queue's own stock and snooze read, lead L6) gives the popup's words —
+  // never "Processing" for an order the queue holds. Without it (an older API, a queue too large to read) the status stays.
+  if (row.status === 'PROCESSING' && row.outboundStage === 'shipQueue' && row.queueState) return tag(QUEUE_WORDS[row.queueState])
   if (OWN_WORD.has(row.status)) return own
   const shipped = SHIPPED.has(row.status)
   const stage = row.outboundStage ?? (isFba(row) ? 'amazon' : null)
@@ -252,11 +262,11 @@ export function statusWords(row: Pick<OrderListRow, 'status' | 'fulfillmentMetho
   }
 }
 
-/** "1 parcel", "2 parcels"; none in Nexus: "No parcel" for FBA (Amazon's own parcel is not ours), else "No parcel yet". */
+/** "1 parcel", "2 parcels"; none in Nexus: "Amazon parcel" for FBA (board O33: Amazon packs its own), else "No parcel yet". */
 export function parcelWords(row: Pick<OrderListRow, 'shipmentCount' | 'fulfillmentMethod'>): string {
   const n = row.shipmentCount ?? 0
   if (n > 0) return `${n} ${n === 1 ? 'parcel' : 'parcels'}`
-  return isFba(row) ? 'No parcel' : 'No parcel yet'
+  return isFba(row) ? 'Amazon parcel' : 'No parcel yet'
 }
 
 /** The country the order ships to, from the stored address (the channels name the key differently). */

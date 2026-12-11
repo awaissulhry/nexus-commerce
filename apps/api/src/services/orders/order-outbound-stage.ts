@@ -77,3 +77,33 @@ export function outboundStage(o: StageOrder, now: Date = new Date()): OutboundSt
   if (has((s) => s.status === 'DELIVERED')) return 'delivered'
   return 'shipQueue'
 }
+
+/**
+ * Outbound v2 (lead L6, O33): on the Ship queue, which tab the order is on — the same words the queue and its order popup
+ * say ("Ready to ship", "Waiting for stock", "On hold", "Snoozed"), so the Orders list never says "Processing" for an order
+ * that waits on the queue.
+ *
+ *   held      a live parcel ON_HOLD (the On hold tab)
+ *   snoozed   snoozed until a later time (the Snoozed tab)
+ *   ready     the queue's stock read finds every line covered (the Ready tab)
+ *   waiting   the queue's stock read finds a line short (Waiting for stock)
+ *   null      not on the queue, or the stock read has no word for it (too large a queue, an order outside its base)
+ *
+ * Pure: `readyIds` / `shortIds` are the queue's own readiness (ship-readiness loadShipReadiness), read once per list page.
+ */
+export type QueueState = 'ready' | 'waiting' | 'snoozed' | 'held'
+
+export function queueStateOf(
+  o: { id: string; shipSnoozedUntil?: Date | string | null; shipments: ReadonlyArray<{ status: string }> },
+  stage: OutboundStage,
+  readiness: { readyIds: ReadonlySet<string>; shortIds: ReadonlySet<string> } | null,
+  now: Date = new Date(),
+): QueueState | null {
+  if (stage !== 'shipQueue') return null
+  if (o.shipments.some((s) => s.status === 'ON_HOLD')) return 'held'
+  if (o.shipSnoozedUntil && new Date(o.shipSnoozedUntil).getTime() > now.getTime()) return 'snoozed'
+  if (!readiness) return null
+  if (readiness.readyIds.has(o.id)) return 'ready'
+  if (readiness.shortIds.has(o.id)) return 'waiting'
+  return null
+}

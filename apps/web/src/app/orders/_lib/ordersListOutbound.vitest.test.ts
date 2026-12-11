@@ -98,7 +98,7 @@ describe('ordersListOutbound — a row', () => {
     expect(fba.outboundHref).toBeNull()
     expect(fba.outboundWords).toBe(AMAZON_SHIPS_IT)
     expect(fba.status.word).toBe('Shipped by Amazon')
-    expect(fba.parcels).toBe('No parcel')
+    expect(fba.parcels).toBe('Amazon parcel')
   })
   it('O33: "Open in Outbound" opens the page of the row\'s stage, titled with its name; the API\'s fulfilment tag wins', () => {
     const at = (outboundStage: string) => orderRowView(row({ channel: 'EBAY', channelOrderId: '13-1', fulfillmentMethod: null, outboundStage }))
@@ -242,6 +242,13 @@ describe('ordersListOutbound — kept from the old list until the Owner decides 
     expect(at('amazon', 'PENDING').word).toBe('Pending')
     // The Ship queue cannot say Ready / Waiting / Snoozed without the queue's reads: the status stays.
     expect(at('shipQueue').word).toBe('Processing')
+    // Lead L6: with the queue's own read, the Ship queue's words (as its popup); no word it cannot back.
+    for (const [state, word] of [['ready', 'Ready to ship'], ['waiting', 'Waiting for stock'], ['snoozed', 'Snoozed'], ['held', 'On hold']] as const) {
+      expect(statusWords({ status: 'PROCESSING', fulfillmentMethod: null, outboundStage: 'shipQueue', queueState: state }).word).toBe(word)
+    }
+    expect(statusWords({ status: 'PROCESSING', fulfillmentMethod: null, outboundStage: 'shipQueue', queueState: 'waiting' }).tone).toBe('warning')
+    expect(statusWords({ status: 'PROCESSING', fulfillmentMethod: null, outboundStage: 'labelToBuy', queueState: 'ready' }).word).toBe('Label to buy')
+    expect(statusWords({ status: 'CANCELLED', fulfillmentMethod: null, outboundStage: 'shipQueue', queueState: 'ready' }).word).toBe('Cancelled')
     expect(at(null).word).toBe('Processing')
     // Not paid, on hold, partly shipped or over: the status's own word, whatever Outbound holds.
     expect(at('labelToBuy', 'ON_HOLD').word).toBe('On hold')

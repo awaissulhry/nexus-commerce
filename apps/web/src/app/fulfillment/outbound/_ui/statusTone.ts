@@ -20,6 +20,8 @@ export const STATUS_TONES: Readonly<Record<StatusTone, readonly string[]>> = {
     'Refunded', 'No shipment yet', 'Not sent yet', 'This week', 'Later', 'No ship-by date', 'Coming later',
     // How routing chose a warehouse (O32bRoutingLog): one tone on the routing page, its log and the order detail.
     'Scored', 'Shared stock', 'Default warehouse', 'Held stock', 'Chosen by hand',
+    // The Ship queue's Snoozed tab, as the Orders list says it (lead L6).
+    'Snoozed',
   ],
   info: [
     'Packed', 'Label printed', 'Processing', 'Planning', 'Open', 'In progress', 'Sending', 'Sending to Amazon',
@@ -35,6 +37,8 @@ export const STATUS_TONES: Readonly<Record<StatusTone, readonly string[]>> = {
     'On hold', 'Held', 'Partially shipped', 'Ready to ship', 'New', 'Received', 'Waiting', 'Not sent', 'Picking',
     'Due today', 'Short', 'Not linked', 'Label to buy', 'Tracking to enter', 'Off', 'Needs a carrier', 'Action needed',
     'Pick where it goes', 'Fallback', 'Not booked',
+    // The Ship queue's Waiting for stock tab, as the Orders list says it (lead L6).
+    'Waiting for stock',
   ],
   danger: ['Failed', 'Stopped', 'Returned', 'Unfulfillable', 'Invalid', 'Overdue', 'Rejected by Amazon', 'Shipped, tracking failed', 'No warehouse'],
 }

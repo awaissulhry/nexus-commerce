@@ -18,7 +18,9 @@ import prisma from '../../db.js'
 import { shipToOf } from './ship-to.js'
 import { variantLabel } from '../supply/inbound-line-product.js'
 import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
-import { OUTBOUND_STAGE_SELECT, outboundStage } from './order-outbound-stage.js'
+import { OUTBOUND_STAGE_SELECT, outboundStage, queueStateOf } from './order-outbound-stage.js'
+import { loadShipReadiness } from '../fulfillment/ship-readiness.js'
+import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
 
 export function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
@@ -300,6 +302,21 @@ export async function listOrders(q: any) {
       _count: true,
     }),
   ])
+  // Outbound v2 (lead L6): the Ship queue's stock read, once per page and only when an order on it waits on the queue
+  // (not held, not snoozed) — the same read the queue's tabs use, so "Ready to ship" / "Waiting for stock" agree with it.
+  const stages = new Map(rawOrders.map((o) => [o.id, outboundStage(o, listNow)]))
+  const needsReadiness = rawOrders.some((o) => stages.get(o.id) === 'shipQueue' && queueStateOf(o, 'shipQueue', null, listNow) === null)
+  let queueReadiness: { readyIds: ReadonlySet<string>; shortIds: ReadonlySet<string> } | null = null
+  if (needsReadiness) {
+    try {
+      const r = await loadShipReadiness(pendingOrdersWhere({}).where, pendingOrdersWhere({}, { shipments: 'onHold' }).where, listNow)
+      queueReadiness = { readyIds: new Set(r.readyIds), shortIds: new Set(r.shortIds) }
+    } catch {
+      // A queue too large to read (413 on the queue itself): the row keeps the order's own status word.
+      queueReadiness = null
+    }
+  }
+
   const activeReturns = new Set(activeReturnsByOrder.map((r) => r.orderId))
   const hasRefundSet = new Set(refundsByOrder.map((r) => r.orderId))
   const customerOrderCountMap = new Map(customerOrderCounts.map((c: any) => [c.customerEmail, c._count]))
@@ -329,7 +346,9 @@ export async function listOrders(q: any) {
         // Outbound v2 (O33, lead ruling Q1 "widen the list read"): who ships it (FBA · MCF · FBM · Shopify · Own
         // warehouse) and where it stands in Outbound (order-outbound-stage.ts).
         fulfilment: fulfilmentTag(o, o.mcfShipments.some((m) => !(MCF_NOT_SHIPPING_STATUSES as readonly string[]).includes(m.status))),
-        outboundStage: outboundStage(o, listNow),
+        outboundStage: stages.get(o.id) ?? outboundStage(o, listNow),
+        // Outbound v2 (lead L6): the Ship queue tab it waits on (ready · waiting · held · snoozed), else null.
+        queueState: queueStateOf(o, stages.get(o.id) ?? outboundStage(o, listNow), queueReadiness, listNow),
         totalPrice: Number(o.totalPrice),
         currencyCode: o.currencyCode,
         customerName: o.customerName,
