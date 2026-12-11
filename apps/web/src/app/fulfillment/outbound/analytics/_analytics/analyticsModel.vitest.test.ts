@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMPTY, EXPORT_HELD, analyticsUrl, busiestFirst, carrierRows, carrierWords, channelWords, costInsight, costView, dayWords,
-  daysQuery, eurWords, hoursWords, lateHot, looksLikeEmail, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
+  daysQuery, eurWords, hoursWords, lateHot, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
   readFailedWords, shareBar, sourceWords, tilesFor, trendView, wholeEurWords, windowOptions, windowWords,
   type AnalyticsAnswer,
 } from './analyticsModel'
@@ -25,9 +25,9 @@ function answer(over: Partial<AnalyticsAnswer> = {}): AnalyticsAnswer {
     timeToShipHours: { median: 18.6, p95: 41.2, p99: 63.5, count: 412 },
     sla: { onTime: 389, late: 23, lateRate: 23 / 412 },
     byCarrier: [
-      { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, lateRate: 17 / 248, estimated: true },
-      { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, lateRate: 4 / 131, estimated: false },
-      { carrierCode: 'MANUAL', count: 33, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 2, lateRate: 2 / 33, estimated: false },
+      { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, onTimeCount: 229, lateRate: 17 / 246, estimated: true },
+      { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, onTimeCount: 125, lateRate: 4 / 129, estimated: false },
+      { carrierCode: 'MANUAL', count: 33, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 0, onTimeCount: 0, lateRate: null, estimated: false },
     ],
     byChannelSLA: [
       { channel: 'EBAY', count: 112, lateCount: 9, onTimeCount: 100, lateRate: 9 / 109, avgTimeToShipHours: 22.8 },
@@ -41,9 +41,9 @@ function answer(over: Partial<AnalyticsAnswer> = {}): AnalyticsAnswer {
       { channel: 'SHOPIFY', marketplace: null, count: 71, lateCount: 0, onTimeCount: 0, lateRate: null },
     ],
     byPicker: [
-      { operator: 'u1', name: 'Sara M.', count: 231, medianCycleMinutes: 11, samples: 198 },
-      { operator: 'magazzino2', name: null, count: 17, medianCycleMinutes: 130, samples: 9 },
-      { operator: 'u2', name: 'Luca R.', count: 164, medianCycleMinutes: null, samples: 0 },
+      { operator: 'u1', displayName: 'Sara M.', known: true, hidden: false, count: 231, medianCycleMinutes: 11, samples: 198 },
+      { operator: 'magazzino2', displayName: null, known: false, hidden: false, count: 17, medianCycleMinutes: 130, samples: 9 },
+      { operator: 'u2', displayName: 'Luca R.', known: true, hidden: false, count: 164, medianCycleMinutes: null, samples: 0 },
     ],
     trend: [
       { date: '2026-12-07', ships: 3 },
@@ -297,7 +297,7 @@ describe('Carriers', () => {
     expect(rows.map((r) => r.name)).toEqual(['Sendcloud', 'Amazon Buy Shipping', 'Manual carrier'])
     expect(rows[0]).toMatchObject({ estimated: true, count: '248', avg: '€7.36', total: '€1,736.00', late: '6.9%', hot: true })
     expect(rows[1]).toMatchObject({ avg: '€5.93', late: '3.1%', hot: false })
-    expect(rows[2]).toMatchObject({ avg: '—', total: 'No cost stored', late: '6.1%' })
+    expect(rows[2]).toMatchObject({ avg: '—', total: 'No cost stored', late: '—', hot: false })
     expect(carrierRows(answer({ byCarrier: [] }))).toEqual([])
     expect(EMPTY.carriers).toBe('Nothing shipped in this window.')
   })
@@ -335,17 +335,17 @@ describe('Packed by', () => {
     expect(packerRows(answer({ byPicker: [] }))).toEqual([])
   })
 
-  it('an e-mail never prints as a person: as a name or as old free text it is "A teammate", with no old-entry tag', () => {
+  it('a person never prints from an e-mail: a user with no name and a hidden entry are "A teammate", with no old-entry tag', () => {
     const rows = packerRows(answer({
       byPicker: [
-        { operator: 'u1', name: 'Sara M.', count: 3, medianCycleMinutes: 11, samples: 3 },
-        { operator: 'u9', name: 'sara@example.it', count: 2, medianCycleMinutes: 11, samples: 2 },
-        { operator: 'old.packer@example.com', name: null, count: 1, medianCycleMinutes: null, samples: 0 },
+        { operator: 'u1', displayName: 'Sara M.', known: true, hidden: false, count: 3, medianCycleMinutes: 11, samples: 3 },
+        { operator: 'u9', displayName: null, known: true, hidden: false, count: 2, medianCycleMinutes: 11, samples: 2 },
+        { operator: 'hidden-1', displayName: null, known: false, hidden: true, count: 1, medianCycleMinutes: null, samples: 0 },
+        { operator: 'banco 3', displayName: null, known: false, hidden: false, count: 1, medianCycleMinutes: null, samples: 0 },
       ],
     }))
-    expect(rows.map((r) => [r.name, r.old])).toEqual([['Sara M.', false], ['A teammate', false], ['A teammate', false]])
-    expect(looksLikeEmail('a@b.c')).toBe(true)
-    expect(looksLikeEmail('team@home')).toBe(false)
-    expect(looksLikeEmail('magazzino2')).toBe(false)
+    expect(rows.map((r) => [r.id, r.name, r.old])).toEqual([
+      ['u1', 'Sara M.', false], ['u9', 'A teammate', false], ['hidden-1', 'A teammate', false], ['banco 3', 'banco 3', true],
+    ])
   })
 })

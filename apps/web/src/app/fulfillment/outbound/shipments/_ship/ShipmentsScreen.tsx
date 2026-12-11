@@ -15,15 +15,21 @@
  *               pack slips, Hold, Move to trash. A 409 shows in the board's CONFLICTS words.
  *   States      skeleton (O18b), "Shipments did not load" + Try again, empty per tab, "No shipments match" + Clear filters
  *
- *   Label printed (PR 2, O19)  row: Mark shipped, Reprint, ⋯ Void label… / Open the order; ticked: Mark n shipped
+ *   Label printed (PR 2, O19)  row: Mark shipped, Reprint; ticked: Mark n shipped
  *               (asks), Reprint (n tabs), Print all as one PDF (Coming later), Void labels (asks), Hold and Move to trash
  *               held ("Void the label first"); a bulk step that did not all go through shows its result (O19b's frame)
  *   In transit  Mark delivered, Coming later (O19c) · Delivered: Open (O19d)
  *
- * Exceptions and Trash's actions (Exceptions menu, Restore, Delete) come with the next PR. The read follows the address, the window's focus, a minute's timer and other tabs' shipment changes.
+ *   Exceptions (PR 3, O20)  row: the problem's button (Mark shipped · Retry tracking · Track; Open order when returned)
+ *               and ⋯ (Void label… · Retry tracking · Release · Contact buyer… · Open the order · Open the return);
+ *               ticked: Retry tracking (n) · Void labels (n), n = the ticked rows each takes (useExcTrashSteps)
+ *   Trash (PR 3, O21)  row: Restore · ticked: Restore n · Delete permanently (typed DELETE; held where a label exists)
+ *               A 409 shows in the board's CONFLICTS words (O22).
+ *
+ * The read follows the address, the window's focus, a minute's timer and other tabs' shipment changes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Ban, Download, Pause, Printer, RefreshCw, Search, Tag as TagIcon, Trash2, Truck, Clock } from 'lucide-react'
+import { Ban, Download, Pause, Printer, RefreshCw, RotateCcw, Search, Tag as TagIcon, Trash2, Truck, Clock, Undo2 } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, Field, Tabs } from '@/design-system/components'
 import {
@@ -49,9 +55,11 @@ import { CountConfirm } from '../../_ui/CountConfirm'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { BuyResultModal } from './BuyResultModal'
 import { EnterTrackingModal } from './EnterTrackingModal'
+import { excBulk, trashBulkHeld } from './exceptionsModel'
 import { PRINTED_HELD, STEP_RUNNING, VOID_UNSURE, printedBulkHeld, settleVoidMarks, voidCheckedAnswer, voidHeldIds, voidLine, type VoidMark, type VoidMarks } from './printedModel'
 import { StepResultModal } from './StepResultModal'
 import { usePrintedSteps } from './usePrintedSteps'
+import { useExcTrashSteps } from './useExcTrashSteps'
 import { ShipmentCards } from './ShipmentCards'
 import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
 import {
@@ -317,12 +325,18 @@ export default function ShipmentsScreen() {
     setNotice: (b) => setNotice(b),
     setConflict: (b) => setConflict(b as Conflict | null),
   })
+  // ── Exceptions and Trash: Retry tracking, Release, Contact buyer, Track, Restore, Delete (useExcTrashSteps) ──
+  const exc = useExcTrashSteps({
+    blockedRef, held, running, setRunningNow, markWaiting, load, clearTicks,
+    setNotice: (b) => setNotice(b),
+    setConflict: (b) => setConflict(b as Conflict | null),
+  })
   const blocked = useMemo(() => {
-    if (steps.working.size === 0) return baseBlocked
+    if (steps.working.size === 0 && exc.working.size === 0) return baseBlocked
     const out: Record<string, string> = { ...baseBlocked }
-    for (const id of steps.working) out[id] = STEP_RUNNING
+    for (const id of [...steps.working, ...exc.working]) out[id] = STEP_RUNNING
     return out
-  }, [baseBlocked, steps.working])
+  }, [baseBlocked, steps.working, exc.working])
   blockedRef.current = blocked
 
   const buyOne = useCallback(async (row: ShipRow) => {
@@ -469,6 +483,7 @@ export default function ShipmentsScreen() {
     buy: (row) => { void buyOne(row) }, track: (row) => setTrackRow(row),
     ship: (row) => { void steps.shipOne(row) }, reprint: (row) => { void steps.reprint([row]) }, voidOne: (row) => steps.askVoid([row]),
     openOrder: (orderId) => router.push(orderLink(orderId), { scroll: false }),
+    retry: (row) => exc.retry([row]), release: exc.release, contact: exc.contact, openTracking: exc.track, restore: (row) => exc.restore([row]),
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, blocked, tracked, held, runningNow, liveApi])
@@ -514,6 +529,8 @@ export default function ShipmentsScreen() {
   const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipTab })), [setState])
   const onBuyTab = state.tab === 'label_to_buy'
   const onPrintedTab = state.tab === 'label_printed'
+  const onExcTab = state.tab === 'exceptions'
+  const onTrashTab = state.tab === 'trash'
   const shortcuts: GridShortcut[] = [
     { key: '/', label: 'Search', run: (e) => { e.preventDefault(); searchRef.current?.focus() } },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
@@ -574,6 +591,8 @@ export default function ShipmentsScreen() {
   const n = tickedRows.length
   const buyHeld = held ?? buyHeldReason(plan, runningNow)
   const printedHeld = printedBulkHeld(tickedRows, blocked, runningNow)
+  const excTicked = excBulk(tickedRows, blocked, runningNow, held)
+  const trashHeld = trashBulkHeld(tickedRows, blocked, runningNow, held)
   const bulk = n > 0 ? (
     <GridSelectionActions>
       {onBuyTab && (
@@ -612,6 +631,26 @@ export default function ShipmentsScreen() {
           </Button>
           <Button size="sm" heldReason={PRINTED_HELD.trash}>
             <Trash2 size={13} aria-hidden /> <SelectionLabel>Move to trash</SelectionLabel>
+          </Button>
+        </>
+      )}
+      {onExcTab && (
+        <>
+          <Button size="sm" heldReason={excTicked.retryHeld} onClick={() => exc.retry(excTicked.retry, true)}>
+            <RotateCcw size={13} aria-hidden /> <SelectionLabel>{`Retry tracking (${excTicked.retry.length})`}</SelectionLabel>
+          </Button>
+          <Button size="sm" variant="danger-outline" heldReason={excTicked.voidHeld} onClick={() => steps.askVoid(excTicked.void)}>
+            <Ban size={13} aria-hidden /> <SelectionLabel>{`Void labels (${excTicked.void.length})`}</SelectionLabel>
+          </Button>
+        </>
+      )}
+      {onTrashTab && (
+        <>
+          <Button size="sm" variant="primary" heldReason={trashHeld.restore} onClick={() => exc.restore(tickedRows, true)}>
+            <Undo2 size={13} aria-hidden /> <SelectionLabel>{`Restore ${n}`}</SelectionLabel>
+          </Button>
+          <Button size="sm" variant="danger" heldReason={trashHeld.delete} onClick={() => exc.askDelete(tickedRows)}>
+            <Trash2 size={13} aria-hidden /> <SelectionLabel>Delete permanently</SelectionLabel>
           </Button>
         </>
       )}
@@ -838,6 +877,7 @@ export default function ShipmentsScreen() {
       />
 
       {steps.modals}
+      {exc.modals}
       <CountConfirm
         open={!!checkAsk}
         verb="Confirm" count={1} noun="label"

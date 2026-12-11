@@ -8,6 +8,9 @@
  * Label printed (PR 2): void-label, bulk-mark-shipped and reprint-label are answered here too (a void reaches a carrier;
  * the label files are fake loopback addresses). One row Mark shipped writes the local database (no worker or scheduler
  * runs on the stack, so no tracking upload leaves).
+ * Exceptions (PR 3): the tab's rows are made here from the seeded Label printed parcel; retry, void, mark-shipped are
+ * answered here. Trash: Move to trash, Restore and Delete permanently write the local database; the held delete and the
+ * 409 answers use rows and answers made here.
  *
  *   OUTBOUND_BASE_URL=http://localhost:3201 npx playwright test -c smoke/outbound.config.ts smoke/outbound/shipments.spec.ts
  */
@@ -316,16 +319,13 @@ test.describe('Shipments @outbound', () => {
       return calls
     }
 
-    test('the row: Mark shipped, Reprint, ⋯; ticked: Mark 1 shipped, Reprint, PDF Coming later, Void, Hold and Trash held', async ({ page }) => {
+    test('the row: Mark shipped, Reprint, no ⋯ (board O19); ticked: Mark 1 shipped, Reprint, PDF Coming later, Void, Hold and Trash held', async ({ page }) => {
       const ref = await labelPrinted(page)
       expect(await heads(page)).toEqual(['Order', 'Items', 'Carrier · tracking', 'Label bought', 'Label cost', 'Action'])
       const action = await actionOf(page, ref)
       await expect(action.getByRole('button', { name: 'Mark shipped' })).toBeVisible()
       await expect(action.getByRole('button', { name: `Reprint the label for ${ref}` })).toBeVisible()
-      await action.getByRole('button', { name: `More actions for ${ref}` }).click()
-      await expect(page.getByRole('menuitem', { name: 'Void label…' })).toBeVisible()
-      await expect(page.getByRole('menuitem', { name: 'Open the order' })).toBeVisible()
-      await page.keyboard.press('Escape')
+      await expect(action.getByRole('button', { name: `More actions for ${ref}` })).toHaveCount(0)
       await rowOf(page, ref).first().getByRole('checkbox').first().click()
       await expect(page.getByRole('button', { name: 'Mark 1 shipped' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Reprint (1 tab)' })).toBeVisible()
@@ -416,9 +416,9 @@ test.describe('Shipments @outbound', () => {
       })
       await page.reload()
       await expect(rows(page).first()).toBeVisible()
-      const action = await actionOf(page, ref)
-      await action.getByRole('button', { name: `More actions for ${ref}` }).click()
-      await page.getByRole('menuitem', { name: 'Void label…' }).click()
+      // Void is tick + bulk bar (board O19 draws no row menu).
+      await rowOf(page, ref).first().getByRole('checkbox').first().click()
+      await page.getByRole('button', { name: 'Void labels' }).click()
       const ask = page.getByRole('dialog', { name: 'Void 1 label?' })
       await expect(ask.getByText('The carrier cancels each label. Refunds follow the carrier’s own rules.')).toBeVisible()
       await expect(ask.getByRole('button', { name: 'Keep the labels' })).toBeVisible()
@@ -432,9 +432,6 @@ test.describe('Shipments @outbound', () => {
         const a = await actionOf(page, ref)
         await expect(a.getByRole('button', { name: 'Mark shipped' })).toHaveAttribute('aria-description', UNSURE)
         await expect(a.getByRole('button', { name: `Reprint the label for ${ref}` })).toHaveAttribute('aria-description', UNSURE)
-        await a.getByRole('button', { name: `More actions for ${ref}` }).click()
-        await expect(page.getByRole('menuitem', { name: 'Void label…' })).toHaveAttribute('aria-disabled', 'true')
-        await page.keyboard.press('Escape')
         await rowOf(page, ref).first().getByRole('checkbox').first().click()
         await expect(page.getByRole('button', { name: 'Mark 1 shipped' })).toHaveAttribute('aria-description', UNSURE)
         await expect(page.getByRole('button', { name: 'Void labels' })).toHaveAttribute('aria-description', UNSURE)
@@ -593,6 +590,350 @@ test.describe('Shipments @outbound', () => {
       await expect(page.getByText('1 shipment moved to the trash')).toBeVisible()
       await tab(page, 'Trash').click()
       await expect(rowOf(page, AMAZON).first()).toBeVisible()
+    })
+  })
+
+  test.describe('Exceptions (O20; every write answered here)', () => {
+    test.beforeAll(reseed)
+
+    type Row = Record<string, unknown> & { id: string; orderId?: string | null; order?: Record<string, unknown> | null }
+    const NOPICKUP = 'EXC-NOPICKUP'
+    const UPLOAD = 'EXC-UPLOAD'
+    const NOSCAN = 'EXC-NOSCAN'
+    const RETURNED = 'EXC-RETURNED'
+    /**
+     * Exceptions answered here: four rows of the board's kinds, made from the seeded Label printed parcel (its real order,
+     * so Open the order opens a real popup) under other ids and order numbers. Every other tab reads the database.
+     */
+    async function fakeExceptions(page: Page) {
+      await page.context().route('**/ov2-track/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>tracking stub</title>' }))
+      await page.route('**/api/fulfillment/shipments?*', async (route) => {
+        const url = new URL(route.request().url())
+        if (url.searchParams.get('tab') !== 'exceptions') { await route.fallback(); return }
+        try {
+          url.searchParams.set('tab', 'label_printed')
+          const response = await route.fetch({ url: url.toString() })
+          const json = await response.json() as { items: Row[]; total: number; counts: { tabs: Record<string, number> } }
+          const base = json.items[0]
+          const make = (id: string, ref: string, over: Record<string, unknown>): Row => ({ ...base, id, order: { ...base.order, channelOrderId: ref }, ...over })
+          const items = [
+            make('exc-nopickup', NOPICKUP, { status: 'LABEL_PRINTED', exceptionReason: 'NO_PICKUP_48H', trackingUpload: null }),
+            make('exc-upload', UPLOAD, { status: 'SHIPPED', labelUrl: null, shippedAt: new Date().toISOString(), exceptionReason: 'UPLOAD_FAILED', trackingUpload: { id: 'exc-up-1', status: 'FAILED', lastError: 'eBay refused carrier “BRT Express”' } }),
+            make('exc-noscan', NOSCAN, { status: 'SHIPPED', labelUrl: null, shippedAt: new Date(Date.now() - 80 * 3_600_000).toISOString(), exceptionReason: 'NO_SCAN_72H', trackingUrl: 'http://localhost/ov2-track/GLS1', trackingUpload: null }),
+            make('exc-returned', RETURNED, { status: 'RETURNED', labelUrl: null, exceptionReason: 'RETURNED', trackingUpload: null }),
+          ]
+          await route.fulfill({ json: { ...json, tab: 'exceptions', items, total: items.length, counts: { tabs: { ...json.counts.tabs, exceptions: items.length } } } })
+        } catch {
+          // The page aborted this read (a newer read replaced it): nothing to answer.
+        }
+      })
+    }
+    async function exceptions(page: Page) {
+      await fakeExceptions(page)
+      await open(page, '?tab=exceptions')
+      await expect(rowOf(page, NOPICKUP).first(), 'Label printed is empty: the base seed has 1 (the Exceptions rows are made from it)').toBeVisible()
+      await expect(rows(page)).toHaveCount(4)
+    }
+    const menuOf = async (page: Page, ref: string) => {
+      const trigger = (await actionOf(page, ref)).getByRole('button', { name: `More actions for ${ref}` })
+      await trigger.click()
+      await expect(page.getByRole('menu')).toBeVisible()
+      return trigger
+    }
+    interface Call { body: unknown; key: string | undefined }
+    async function fakeRetry(page: Page, answer: (n: number, ids: string[]) => { status: number; json: unknown }) {
+      const calls: Call[] = []
+      await page.route('**/api/fulfillment/outbound/tracking-uploads/retry', async (route: Route) => {
+        const body = route.request().postDataJSON() as { ids: string[] }
+        calls.push({ body, key: route.request().headers()['idempotency-key'] })
+        const a = answer(calls.length, body.ids)
+        await route.fulfill({ status: a.status, json: a.json })
+      })
+      return calls
+    }
+
+    test('the problem column, the board’s buttons per row, and ⋯ with every item in the board’s order', async ({ page }) => {
+      await exceptions(page)
+      expect(await heads(page)).toEqual(['Order', 'Items', 'Problem', 'Carrier · tracking', 'Since', 'Label cost', 'Action'])
+      await expect(rowOf(page, UPLOAD).first()).toContainText('Tracking upload failed')
+      await expect((await actionOf(page, NOPICKUP)).getByRole('button', { name: 'Mark shipped' })).toBeVisible()
+      await expect((await actionOf(page, UPLOAD)).getByRole('button', { name: 'Retry tracking' })).toBeVisible()
+      await expect((await actionOf(page, NOSCAN)).getByRole('button', { name: 'Track' })).toBeVisible()
+      await expect((await actionOf(page, RETURNED)).getByRole('link', { name: 'Open order' })).toHaveAttribute('href', /[?&]order=/)
+
+      // The board's O-20b: a label-printed parcel's menu.
+      const trigger = await menuOf(page, NOPICKUP)
+      await expect(page.getByRole('menuitem')).toHaveText(['Void label…', /^Release/, 'Contact buyer…', 'Open the order'])
+      const release = page.getByRole('menuitem', { name: /^Release/ })
+      await expect(release).toHaveAttribute('aria-disabled', 'true')
+      await expect(release).toContainText('Only for held parcels (Ship queue, On hold tab)')
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toHaveCount(0)
+      await expect(trigger).toBeFocused()
+
+      await menuOf(page, UPLOAD)
+      await expect(page.getByRole('menuitem')).toHaveText(['Retry tracking', /^Release/, 'Contact buyer…', 'Open the order'])
+      await page.keyboard.press('Escape')
+
+      await menuOf(page, RETURNED)
+      await expect(page.getByRole('menuitem')).toHaveText([/^Release/, 'Contact buyer…', 'Open the order', 'Open the return (opens Returns in Nexus)'])
+      await expect(page.getByRole('menuitem', { name: 'Open the return (opens Returns in Nexus)' })).toHaveAttribute('href', /\/fulfillment\/returns$/)
+      await page.getByRole('menuitem', { name: 'Open the order' }).click()
+      await expect(page).toHaveURL(/[?&]order=/)
+      await expect(page.getByRole('dialog').first()).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page).not.toHaveURL(/[?&]order=/)
+    })
+
+    test('Open the return: the Returns page in Nexus', async ({ page }) => {
+      await exceptions(page)
+      await menuOf(page, RETURNED)
+      await page.getByRole('menuitem', { name: 'Open the return (opens Returns in Nexus)' }).click()
+      await expect(page).toHaveURL(/\/fulfillment\/returns$/)
+    })
+
+    test('Retry tracking (row button and ⋯): one keyed call with the failed upload, the board’s notice', async ({ page }) => {
+      const calls = await fakeRetry(page, (_, ids) => ({ status: 200, json: { requeued: ids.length, skipped: [] } }))
+      await exceptions(page)
+      await (await actionOf(page, UPLOAD)).getByRole('button', { name: 'Retry tracking' }).click()
+      await expect(page.getByText(`Retry queued for ${UPLOAD}`)).toBeVisible()
+      await expect(page.getByText('The paced upload job sends it in the next minutes.')).toBeVisible()
+      await menuOf(page, UPLOAD)
+      await page.getByRole('menuitem', { name: 'Retry tracking' }).click()
+      await expect(page.getByText(`Retry queued for ${UPLOAD}`)).toBeVisible()
+      expect(calls.map((c) => c.body)).toEqual([{ ids: ['exc-up-1'] }, { ids: ['exc-up-1'] }])
+      expect(calls[0].key).toBeTruthy()
+      // A done answer drops the key: the next deliberate press is a new command.
+      expect(calls[1].key).not.toBe(calls[0].key)
+    })
+
+    test('Retry tracking with no answer: Not sure, the row waits for a read; the next press sends the SAME key', async ({ page, fences }) => {
+      fences.allowConsoleError(/Failed to load resource|net::ERR_FAILED/)
+      let n = 0
+      const keys: Array<string | undefined> = []
+      await page.route('**/api/fulfillment/outbound/tracking-uploads/retry', async (route: Route) => {
+        n += 1
+        keys.push(route.request().headers()['idempotency-key'])
+        if (n === 1) await route.abort('failed')
+        else await route.fulfill({ json: { requeued: 1, skipped: [] } })
+      })
+      await exceptions(page)
+      await (await actionOf(page, UPLOAD)).getByRole('button', { name: 'Retry tracking' }).click()
+      await expect(page.getByText(`Not sure the retry for ${UPLOAD} was queued`)).toBeVisible()
+      const again = (await actionOf(page, UPLOAD)).getByRole('button', { name: 'Retry tracking' })
+      await expect(again).not.toHaveAttribute('aria-disabled', 'true')
+      await again.click()
+      await expect(page.getByText(`Retry queued for ${UPLOAD}`)).toBeVisible()
+      expect(keys).toHaveLength(2)
+      expect(keys[1]).toBe(keys[0])
+    })
+
+    test('ticked: Retry tracking (n) and Void labels (n) count only the rows each takes; both run', async ({ page }) => {
+      const calls = await fakeRetry(page, (_, ids) => ({ status: 200, json: { requeued: ids.length, skipped: [] } }))
+      const voids: string[] = []
+      await page.route('**/api/fulfillment/shipments/*/void-label', async (route: Route) => {
+        voids.push(new URL(route.request().url()).pathname)
+        await route.fulfill({ json: { id: 'exc-nopickup', status: 'PACKED' } })
+      })
+      await exceptions(page)
+      for (const ref of [NOPICKUP, UPLOAD, NOSCAN]) await rowOf(page, ref).first().getByRole('checkbox').first().click()
+      await expect(page.locator('.nds-toolbar .cnt')).toHaveText('Selected 3 of 4')
+      const retry = page.getByRole('button', { name: 'Retry tracking (1)' })
+      const voidLabels = page.getByRole('button', { name: 'Void labels (1)' })
+      await expect(retry).toBeVisible()
+      await expect(voidLabels).toBeVisible()
+      await rowOf(page, NOPICKUP).first().getByRole('checkbox').first().click()
+      await expect(page.getByRole('button', { name: 'Void labels (0)' })).toHaveAttribute('aria-description', 'No ticked parcel has a printed label')
+      await rowOf(page, NOPICKUP).first().getByRole('checkbox').first().click()
+      await retry.click()
+      // One parcel taken: the board's one-parcel words.
+      await expect(page.getByText(`Retry queued for ${UPLOAD}`)).toBeVisible()
+      expect(calls.map((c) => c.body)).toEqual([{ ids: ['exc-up-1'] }])
+      // The ticks are cleared after a ticked step: tick the label-printed row again for Void.
+      await rowOf(page, NOPICKUP).first().getByRole('checkbox').first().click()
+      await page.getByRole('button', { name: 'Void labels (1)' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Void 1 label?' })
+      await expect(dialog.getByRole('button', { name: 'Keep the labels' })).toBeVisible()
+      await dialog.getByRole('button', { name: 'Void 1 label' }).click()
+      await expect(page.getByText(`Label voided for ${NOPICKUP}`)).toBeVisible()
+      expect(voids).toEqual([expect.stringMatching(/\/api\/fulfillment\/shipments\/exc-nopickup\/void-label$/)])
+    })
+
+    test('Void label… from ⋯ asks; Esc gives the focus back to the row’s ⋯; Mark shipped and Track run', async ({ page, fences }) => {
+      fences.allowConsoleError(/409/)
+      const voids: string[] = []
+      await page.route('**/api/fulfillment/shipments/*/void-label', async (route: Route) => {
+        voids.push(new URL(route.request().url()).pathname)
+        await route.fulfill({ status: 409, json: { code: 'CARRIER_REFUSED', error: 'Sendcloud refused', reason: 'already collected', carrier: 'SENDCLOUD' } })
+      })
+      await page.route('**/api/fulfillment/shipments/exc-nopickup/mark-shipped', async (route: Route) => { await route.fulfill({ json: { id: 'exc-nopickup', status: 'SHIPPED' } }) })
+      await exceptions(page)
+      const trigger = await menuOf(page, NOPICKUP)
+      await page.getByRole('menuitem', { name: 'Void label…' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Void 1 label?' })
+      await expect(dialog).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(trigger).toBeFocused()
+      await menuOf(page, NOPICKUP)
+      await page.getByRole('menuitem', { name: 'Void label…' }).click()
+      await dialog.getByRole('button', { name: 'Void 1 label' }).click()
+      await expect(page.getByText('Sendcloud refused: already collected')).toBeVisible()
+      expect(voids).toHaveLength(1)
+
+      await (await actionOf(page, NOPICKUP)).getByRole('button', { name: 'Mark shipped' }).click()
+      await expect(page.getByText(`${NOPICKUP} marked shipped`)).toBeVisible()
+
+      const popup = page.waitForEvent('popup')
+      await (await actionOf(page, NOSCAN)).getByRole('button', { name: 'Track' }).click()
+      await (await popup).waitForURL('http://localhost/ov2-track/GLS1')
+      await expect(page.getByText('Opened the tracking page')).toBeVisible()
+    })
+
+    test('Contact buyer…: the draft modal, the route, an editable message; Send held, Coming later; nothing is written', async ({ page }) => {
+      const writes: string[] = []
+      page.on('request', (r) => { if (r.method() !== 'GET' && /buyer-messages/.test(r.url())) writes.push(r.url()) })
+      await exceptions(page)
+      const trigger = await menuOf(page, UPLOAD)
+      await page.getByRole('menuitem', { name: 'Contact buyer…' }).click()
+      const dialog = page.getByRole('dialog', { name: /^Message to / })
+      await expect(dialog).toBeVisible()
+      await expect(dialog.getByText('A draft. A person reads it and sends it; Nexus never sends it by itself.')).toBeVisible()
+      await expect(dialog.getByText('Sending from this screen is coming later')).toBeVisible()
+      await expect(dialog.getByLabel('Goes through')).toHaveValue(new RegExp(`order ${UPLOAD}$`))
+      const message = dialog.getByLabel('Message')
+      await expect(message).toHaveValue(new RegExp(`^Hello, your parcel for order ${UPLOAD}`))
+      await message.fill('Hello, a short note.')
+      await expect(message).toHaveValue('Hello, a short note.')
+      const send = dialog.getByRole('button', { name: 'Send' })
+      await expect(send).toHaveAttribute('aria-disabled', 'true')
+      await expect(send).toHaveAttribute('aria-description', 'Coming later: the web has no send route yet. Ask Claude; a person approves the message.')
+      await send.click({ force: true })
+      await expect(dialog).toBeVisible()
+      await dialog.getByRole('button', { name: 'Close', exact: true }).and(page.locator('.nds-btn')).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(trigger).toBeFocused()
+      expect(writes).toEqual([])
+    })
+  })
+
+  test.describe('Trash (O21) on the local database', () => {
+    test.beforeEach(reseed)
+
+    /** Moves the seeded Amazon parcel to the trash (a real write), then opens Trash. */
+    async function trashOne(page: Page) {
+      await fakeRates(page)
+      await open(page)
+      await labelToBuy(page)
+      await rowOf(page, AMAZON).first().getByRole('checkbox').first().click()
+      await page.getByRole('button', { name: 'Move to trash' }).click()
+      await page.getByRole('dialog', { name: 'Move 1 shipment to the trash?' }).getByRole('button', { name: 'Move 1 to trash' }).click()
+      await expect(page.getByText('1 shipment moved to the trash')).toBeVisible()
+      await tab(page, 'Trash').click()
+      await expect(rowOf(page, AMAZON).first()).toBeVisible()
+    }
+
+    test('row Restore: at once, the board’s notice, the parcel is back in Label to buy', async ({ page }) => {
+      await trashOne(page)
+      expect(await heads(page)).toEqual(['Order', 'Items', 'Status', 'Carrier · tracking', 'Moved to trash', 'Action'])
+      const answer = page.waitForResponse((r) => /\/bulk-restore$/.test(new URL(r.url()).pathname))
+      await (await actionOf(page, AMAZON)).getByRole('button', { name: 'Restore' }).click()
+      expect((await answer).status()).toBe(200)
+      await expect(page.getByText(`${AMAZON} restored`)).toBeVisible()
+      await expect(page.getByText('It is back in Label to buy.')).toBeVisible()
+      await expect(rowOf(page, AMAZON)).toHaveCount(0)
+      await tab(page, 'Label to buy').click()
+      await expect(rowOf(page, AMAZON).first()).toBeVisible()
+    })
+
+    test('ticked: Restore 1 and Delete permanently; Delete asks with typed DELETE, then erases it', async ({ page }) => {
+      await trashOne(page)
+      await rowOf(page, AMAZON).first().getByRole('checkbox').first().click()
+      await expect(page.getByRole('button', { name: 'Restore 1' })).toBeVisible()
+      await page.getByRole('button', { name: 'Delete permanently' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Delete 1 shipment permanently?' })
+      await expect(dialog.getByText('This cannot be undone. Their audit history stays.')).toBeVisible()
+      const confirm = dialog.getByRole('button', { name: 'Delete permanently' })
+      await expect(confirm).toHaveAttribute('aria-disabled', 'true')
+      await confirm.click({ force: true })
+      await expect(dialog).toBeVisible()
+      await dialog.getByRole('textbox').fill('DELETE')
+      await expect(confirm).not.toHaveAttribute('aria-disabled', 'true')
+      const answer = page.waitForResponse((r) => /\/bulk-hard-delete$/.test(new URL(r.url()).pathname))
+      await confirm.click()
+      expect((await answer).status()).toBe(200)
+      await expect(page.getByText('1 shipment deleted permanently')).toBeVisible()
+      await expect(page.getByText('Their audit history stays.')).toBeVisible()
+      await expect(rowOf(page, AMAZON)).toHaveCount(0)
+    })
+  })
+
+  test.describe('Trash: held where a label exists, 409 answers (answered here)', () => {
+    test.beforeAll(reseed)
+
+    const FREE = 'TRASH-FREE'
+    const LABELLED = 'TRASH-LABEL'
+    /** Trash answered here: two binned copies of the seeded Label to buy parcel, one of them with a label. */
+    async function fakeTrash(page: Page) {
+      await page.route('**/api/fulfillment/shipments?*', async (route) => {
+        const url = new URL(route.request().url())
+        if (url.searchParams.get('tab') !== 'bin') { await route.fallback(); return }
+        try {
+          url.searchParams.set('tab', 'label_to_buy')
+          const response = await route.fetch({ url: url.toString() })
+          const json = await response.json() as { items: Array<Record<string, unknown> & { order?: Record<string, unknown> | null }>; counts: { tabs: Record<string, number> } }
+          const base = json.items.find((r) => r.carrierCode !== 'MANUAL') ?? json.items[0]
+          const at = new Date().toISOString()
+          const items = [
+            { ...base, id: 'trash-free', deletedAt: at, order: { ...base.order, channelOrderId: FREE } },
+            { ...base, id: 'trash-label', deletedAt: at, status: 'LABEL_PRINTED', labelUrl: 'http://localhost/ov2-labels/x.pdf', trackingNumber: 'GLS9', order: { ...base.order, channelOrderId: LABELLED } },
+          ]
+          await route.fulfill({ json: { ...json, tab: 'bin', items, total: 2, counts: { tabs: { ...json.counts.tabs, bin: 2 } } } })
+        } catch {
+          // The page aborted this read: nothing to answer.
+        }
+      })
+      await open(page, '?tab=trash')
+      await expect(rows(page)).toHaveCount(2)
+    }
+
+    test('Delete permanently is held while a ticked shipment has a label (the board’s reason); untick it to delete the others', async ({ page }) => {
+      await fakeTrash(page)
+      await page.locator('.nds-gridcard .ag-header-select-all').first().click()
+      await expect(page.getByRole('button', { name: 'Restore 2' })).toBeVisible()
+      const del = page.getByRole('button', { name: 'Delete permanently' })
+      await expect(del).toHaveAttribute('aria-disabled', 'true')
+      await expect(del).toHaveAttribute('aria-description', 'Not for shipments with a bought label: restore it and void the label first. Untick it to delete the others.')
+      await del.click({ force: true })
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await rowOf(page, LABELLED).first().getByRole('checkbox').first().click()
+      await expect(page.getByRole('button', { name: 'Restore 1' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Delete permanently' })).not.toHaveAttribute('aria-disabled', 'true')
+    })
+
+    test('409 answers in the O22 words: Delete SHIPMENT_LABELLED, Restore SHIPMENT_SECOND_ROOT; nothing changes', async ({ page, fences }) => {
+      fences.allowConsoleError(/409/)
+      await page.route('**/api/fulfillment/shipments/bulk-hard-delete', async (route) => {
+        await route.fulfill({ status: 409, json: { code: 'SHIPMENT_LABELLED', error: 'This shipment has a label or a label purchase in progress: void the label first; a moving parcel never goes to the bin.', shipments: [{ id: 'trash-free', reason: 'LABEL_IN_PROGRESS' }] } })
+      })
+      await page.route('**/api/fulfillment/shipments/bulk-restore', async (route) => {
+        await route.fulfill({ status: 409, json: { code: 'SHIPMENT_SECOND_ROOT', error: 'This order already has another live shipment: cancel or bin that one first.', shipments: [{ id: 'trash-free' }] } })
+      })
+      await fakeTrash(page)
+      await rowOf(page, FREE).first().getByRole('checkbox').first().click()
+      await page.getByRole('button', { name: 'Delete permanently' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Delete 1 shipment permanently?' })
+      await dialog.getByRole('textbox').fill('DELETE')
+      await dialog.getByRole('button', { name: 'Delete permanently' }).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByText('1 shipment has a label: void the label first')).toBeVisible()
+      await expect(page.getByText('409 SHIPMENT_LABELLED: a moving parcel never goes to the trash. Nothing moved.')).toBeVisible()
+      await expect(rows(page)).toHaveCount(2)
+
+      await (await actionOf(page, FREE)).getByRole('button', { name: 'Restore' }).click()
+      await expect(page.getByText('This order already has another live shipment')).toBeVisible()
+      await expect(page.getByText(`409 SHIPMENT_SECOND_ROOT · order ${FREE}: cancel that one or move it to the trash, then restore this one.`)).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Open the order' })).toHaveAttribute('href', /[?&]order=/)
     })
   })
 

@@ -151,6 +151,41 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
     ]).toMatchSnapshot()
   })
 
+  // Outbound v2 B3 — the answer names each shipment this call made, so the queue banner buys exactly those parcels.
+  it('bulk create lists { orderId, shipmentId } per shipment it made; an order that had one is not listed', async () => {
+    const make = (key: string) => inside(async () => (await database.client.order.create({
+      data: {
+        id: `test-order-${key}`, channel: 'EBAY', channelOrderId: `TEST-${key}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR',
+        totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: ADDRESS, purchaseDate: new Date('2026-04-01T10:00:00Z'),
+        items: { create: [{ id: `test-item-${key}`, sku: `TEST-SKU-${key}`, quantity: 1, price: '20.00' }] },
+      } as never,
+    })).id)
+    const a = await make('b3-a')
+    const b = await make('b3-b')
+    const had = await make('b3-had')
+    expect((await post('/fulfillment/shipments', { orderId: had, carrierCode: 'MANUAL' })).status).toBe(200)
+
+    const raw = async (orderIds: string[]) => {
+      const response = await app.inject({ method: 'POST', url: '/api/fulfillment/shipments/bulk-create', payload: { orderIds, carrierCode: 'MANUAL' } })
+      return { status: response.statusCode, body: JSON.parse(response.body) as { created: number; errors: Array<{ orderId: string; reason: string }>; shipments: Array<{ orderId: string; shipmentId: string }> } }
+    }
+    const first = await raw([a, had, b, 'test-order-none'])
+    expect(first.status).toBe(200)
+    expect(first.body.created).toBe(2)
+    const rows = await inside(() => database.client.shipment.findMany({ where: { orderId: { in: [a, b] } }, select: { id: true, orderId: true } }))
+    expect(rows).toHaveLength(2)
+    // One entry per created shipment, in request order, each the row the database holds for that order.
+    expect(first.body.shipments).toEqual([a, b].map((orderId) => ({ orderId, shipmentId: rows.find((r) => r.orderId === orderId)!.id })))
+    expect(first.body.shipments.map((s) => s.orderId)).not.toContain(had)
+    expect(first.body.errors).toEqual([{ orderId: had, reason: 'shipment already exists' }, { orderId: 'test-order-none', reason: 'order not found' }])
+
+    // The route keeps no stored answer (no Idempotency-Key entry): a resend makes nothing and lists nothing as made.
+    const again = await raw([a, b])
+    expect(again.body).toMatchObject({ created: 0, shipments: [] })
+    expect(again.body.errors.map((e) => e.reason)).toEqual(['shipment already exists', 'shipment already exists'])
+    expect(await inside(() => database.client.shipment.count({ where: { orderId: { in: [a, b] } } }))).toBe(2)
+  })
+
   it('print label: MANUAL, Sendcloud, Amazon Buy Shipping, a wrong channel, unknown', async () => {
     const make = (orderId: string, carrierCode: string) =>
       inside(() => database.client.shipment.create({ data: { orderId, warehouseId: ids.warehouse, carrierCode, status: 'DRAFT', weightGrams: 1200 } as never }))

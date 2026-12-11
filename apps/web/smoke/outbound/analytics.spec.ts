@@ -55,9 +55,9 @@ const TABLES = {
     estimatedCostCents: 173600, estimated: true, coverage: { withCost: 367, total: 412 },
   },
   byCarrier: [
-    { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, lateRate: 17 / 248, estimated: true },
-    { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, lateRate: 4 / 131, estimated: false },
-    { carrierCode: 'MANUAL', count: 33, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 2, lateRate: 2 / 33, estimated: false },
+    { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, onTimeCount: 229, lateRate: 17 / 246, estimated: true },
+    { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, onTimeCount: 125, lateRate: 4 / 129, estimated: false },
+    { carrierCode: 'MANUAL', count: 33, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 2, onTimeCount: 31, lateRate: 2 / 33, estimated: false },
   ],
   byChannelSLA: [
     { channel: 'AMAZON', count: 208, lateCount: 7, onTimeCount: 201, lateRate: 7 / 208, avgTimeToShipHours: 14.2 },
@@ -71,11 +71,12 @@ const TABLES = {
     { channel: 'AMAZON', marketplace: null, count: 58, lateCount: 4, onTimeCount: 54, lateRate: 4 / 58 },
   ],
   byPicker: [
-    { operator: 'u1', name: 'Sara M.', count: 231, medianCycleMinutes: 11, samples: 198 },
-    { operator: 'magazzino2', name: null, count: 17, medianCycleMinutes: 22, samples: 9 },
-    // An e-mail never prints as a person: neither as a name nor as an old free-text value.
-    { operator: 'u3', name: 'packer@example.com', count: 6, medianCycleMinutes: 15, samples: 5 },
-    { operator: 'old.packer@example.com', name: null, count: 4, medianCycleMinutes: 30, samples: 3 },
+    { operator: 'u1', displayName: 'Sara M.', known: true, hidden: false, count: 231, medianCycleMinutes: 11, samples: 198 },
+    { operator: 'magazzino2', displayName: null, known: false, hidden: false, count: 17, medianCycleMinutes: 22, samples: 9 },
+    // The server never sends an e-mail: a user whose name is e-mail-shaped comes with no name, and e-mail-shaped free
+    // text comes as a per-answer key (hidden-1). Both print as "A teammate", never with the old-entry tag.
+    { operator: 'u3', displayName: null, known: true, hidden: false, count: 6, medianCycleMinutes: 15, samples: 5 },
+    { operator: 'hidden-1', displayName: null, known: false, hidden: true, count: 4, medianCycleMinutes: 30, samples: 3 },
   ],
   insights: [],
 }
@@ -197,8 +198,8 @@ test.describe('Analytics @outbound', () => {
         json: {
           ...body,
           byCarrier: [
-            { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, lateRate: 0.07, estimated: true },
-            { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, lateRate: 0.03, estimated: false },
+            { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, onTimeCount: 226, lateRate: 0.07, estimated: true },
+            { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, onTimeCount: 129, lateRate: 0.03, estimated: false },
           ],
           insights: [{ kind: 'cost', severity: 'warning', message: 'Switch SENDCLOUD → AMAZON_BUY_SHIPPING', carrierCode: 'SENDCLOUD', savingsCentsPerMonth: 35464 }],
         },
@@ -280,8 +281,8 @@ test.describe('Analytics @outbound', () => {
     const packed = card(page, 'Packed by')
     await expect(rowOf(packed, 'Sara M.')).toContainText('11 min (198)')
     await expect(rowOf(packed, 'magazzino2')).toContainText('old free-text entry')
-    // E-mails: "A teammate", never the address and never the old-entry tag.
-    await expect(packed).not.toContainText('@example.com')
+    // No name and hidden entries: "A teammate", never the key and never the old-entry tag.
+    await expect(packed).not.toContainText('hidden-1')
     await expect(packed.getByRole('row').filter({ hasText: 'A teammate' })).toHaveCount(2)
     await expect(packed.getByRole('row').filter({ hasText: 'A teammate' }).filter({ hasText: 'old free-text entry' })).toHaveCount(0)
     // The tables are static: no sortable header.

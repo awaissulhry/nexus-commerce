@@ -107,6 +107,14 @@ describe('07 O4 — order reads: the routes answer exactly as before the move', 
     }
   })
 
+  // Outbound v2 B8 — the detail's item product carries the ASIN, so the order page can show it under the SKU.
+  it('detail: each item product carries amazonAsin', async () => {
+    const answer = await get('/api/orders/test-order-a')
+    expect(answer.status).toBe(200)
+    const items = (JSON.parse(answer.body) as { items: Array<{ id: string; product: { amazonAsin: string | null } | null }> }).items
+    expect(items.find((it) => it.id === 'test-item-a1')?.product).toMatchObject({ amazonAsin: 'TESTASIN01' })
+  })
+
   it('an unknown order: 404 for the detail and the timeline; the financials of nothing are empty', async () => {
     expect(await get('/api/orders/test-order-none')).toMatchSnapshot()
     expect(await get('/api/orders/test-order-none/timeline')).toMatchSnapshot()

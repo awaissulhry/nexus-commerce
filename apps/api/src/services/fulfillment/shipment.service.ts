@@ -1250,7 +1250,12 @@ function carrierName(carrier: string): string {
   return carrier === 'AMAZON_BUY_SHIPPING' ? 'Amazon Buy Shipping' : carrier === 'SENDCLOUD' ? 'Sendcloud' : carrier
 }
 
-/** POST /fulfillment/shipments/bulk-create — one shipment per order, by the routing and shipping rules. */
+/**
+ * POST /fulfillment/shipments/bulk-create — one shipment per order, by the routing and shipping rules.
+ * Answers `{ created, errors, routing, shipments }`: `shipments` lists each shipment THIS call made ({ orderId, shipmentId },
+ * one per created order, in request order), so the caller can act on exactly those parcels. An order that already had a
+ * shipment is only in `errors` ('shipment already exists'), never in `shipments`.
+ */
 export async function bulkCreateShipments(body: { orderIds?: string[]; warehouseId?: string; carrierCode?: string }, log: RouteLog): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   return answered(await (async () => {
@@ -1263,6 +1268,7 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
     const explicitWarehouseId = body.warehouseId ?? null
 
     let created = 0
+    const shipments: Array<{ orderId: string; shipmentId: string }> = []
     const errors: Array<{ orderId: string; reason: string }> = []
     const routingByOrder: Record<string, { warehouseId: string | null; source: string; ruleName: string | null }> = {}
     for (const oid of orderIds) {
@@ -1332,12 +1338,13 @@ export async function bulkCreateShipments(body: { orderIds?: string[]; warehouse
         }
         routingByOrder[oid] = { warehouseId: resolvedWarehouseId, source: routing.source, ruleName: routing.ruleName }
         await recordRoutingDecision(order.id, routing) // after the commit; never throws
+        shipments.push({ orderId: oid, shipmentId: made.shipment.id })
         created++
       } catch (e: any) {
         errors.push({ orderId: oid, reason: e?.message ?? String(e) })
       }
     }
-    return { created, errors, routing: routingByOrder }
+    return { created, errors, routing: routingByOrder, shipments }
   })())
 }
 

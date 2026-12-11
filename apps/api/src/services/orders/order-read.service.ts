@@ -390,7 +390,8 @@ export async function orderDetail(id: string) {
     include: {
       items: {
         include: {
-          product: { select: { id: true, sku: true, name: true, basePrice: true, images: { select: { url: true }, take: 1 } } },
+          // ov2 B8 — the order detail shows the ASIN under the SKU (as the old page did).
+          product: { select: { id: true, sku: true, name: true, basePrice: true, amazonAsin: true, images: { select: { url: true }, take: 1 } } },
         },
       },
       financialTransactions: { orderBy: { transactionDate: 'desc' } },
