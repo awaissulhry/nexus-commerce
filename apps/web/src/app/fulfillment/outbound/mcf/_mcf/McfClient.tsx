@@ -413,7 +413,7 @@ export default function McfClient() {
             <Field label="Reason (optional)" hint={sentReason === null
               ? "Kept with the order in Nexus. Amazon's cancel takes no reason."
               : 'Sent with the earlier press, whose answer never came: it goes again as it was, so the order cannot be cancelled twice.'}>
-              <Textarea rows={2} value={reason} readOnly={sentReason !== null} onChange={(e) => setReason(e.target.value)} />
+              <Textarea rows={2} honourRows value={reason} readOnly={sentReason !== null} onChange={(e) => setReason(e.target.value)} />
             </Field>
           </div>
         )}

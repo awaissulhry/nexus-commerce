@@ -90,8 +90,20 @@
   border-bottom: 0;
 }
 
+/* The step's number in a round badge (board `.fa-step`). */
 .stepN {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-round);
+  background: var(--nds-surface-sunken);
   color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -106,9 +118,12 @@
   font-weight: 500;
 }
 
+/* The formula in mono (board `.fa-eq`). */
 .stepEq {
   min-width: 0;
   overflow-wrap: anywhere;
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-sm);
 }
 
 .stepRes {
@@ -158,5 +173,18 @@
   .stepEq,
   .stepRes {
     grid-column: 2;
+  }
+}
+
+/* The dialog's title: the DS detail header cuts it to one line on a phone; here it wraps instead (board F04). */
+.titleWrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The dialog's footer buttons: a 44 px touch target on a phone. */
+@media (max-width: 760px) {
+  .footBtn {
+    min-height: 44px;
   }
 }

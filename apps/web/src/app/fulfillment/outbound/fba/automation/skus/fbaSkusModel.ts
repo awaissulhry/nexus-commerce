@@ -18,7 +18,7 @@ import { clockText, type TimeOptions } from '@/app/products/[id]/edit/_studio/ma
 import { comingLater } from '../../../_lib/heldWords'
 import { crossLinkHref } from '../../../_lib/outboundLinks'
 import { outboundHref } from '../../../_lib/outboundRoutes'
-import { BAND_TONE, BAND_WORDS, rowBand, stockReadWords, type FbaSkuAnswer, type FbaSkuRow } from '../fbaAutoModel'
+import { BAND_TONE, BAND_WORDS, fbaNumbersOnRecord, productTitle, rowBand, stockReadWords, type FbaSkuAnswer, type FbaSkuRow } from '../fbaAutoModel'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 const n0 = (n: number) => n.toLocaleString('en-GB')
@@ -155,6 +155,8 @@ export interface SkuSettingRow {
   id: string
   sku: string
   name: string
+  /** The Product cell's first line: the product's title, else its SKU (`productTitle`); the SKU goes under it. */
+  title: string
   /** The product's thumbnail; null → the DS Thumbnail's empty box. */
   image: string | null
   /** "12 per case · 3 sealed free" / "No sealed case free" (from the From warehouse, the read's own). */
@@ -210,6 +212,7 @@ export function skuSettingRow(row: FbaSkuRow, settings: FbaSendSettings): SkuSet
     id: row.productId,
     sku: row.sku,
     name: row.name ?? '',
+    title: productTitle(row),
     image: row.thumbnailUrl ?? null,
     caseText: c.text,
     caseTone: c.tone,
@@ -296,6 +299,8 @@ export interface CalcSide {
 export interface CalcView {
   sku: string
   name: string
+  /** The product's title, else its SKU (`productTitle`): the dialog's title. */
+  title: string
   market: string
   amazonSays: string
   ours: string
@@ -315,7 +320,7 @@ const packText = (p: Pick<FbaPack, 'cases' | 'looseUnits' | 'units'>): string =>
 }
 
 /** The calculator's numbers for one SKU: every step from the read, the rest from the same shared functions. */
-export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | 'settingsSource' | 'speedWindowDays' | 'generatedAt' | 'fbaSync' | 'from' | 'pool' | 'market'>, opts: TimeOptions = {}): CalcView {
+export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | 'settingsSource' | 'speedWindowDays' | 'generatedAt' | 'fbaSync' | 'from' | 'pool' | 'market'> & { rows?: readonly FbaSkuRow[] }, opts: TimeOptions = {}): CalcView {
   const s = answer.settings
   const i = calcInputs(row)
   const v = row.speed
@@ -331,7 +336,9 @@ export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' |
   const target = fbaNeed({ speed: v, available: 0, inTransit: 0, inPlansOrDrafts: 0, settings: s })
   const band = rowBand(row, s)
   const read = clockText(answer.generatedAt, opts)
-  const stockRead = stockReadWords(answer.fbaSync, opts)
+  // The same count the Status card uses (every SKU of the answer): when any SKU has FBA numbers, the stock was read at
+  // some time, and this SKU's 0 may be a read 0 — "not read yet" would contradict the card (review 12-11).
+  const stockRead = stockReadWords(answer.fbaSync, opts, fbaNumbersOnRecord(answer.rows ?? [row]))
   const kbDays = s.keepBackDays
   const capped = Math.min(row.need, row.warehouseFree)
   const steps: CalcStep[] = [
@@ -405,6 +412,7 @@ export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' |
   return {
     sku: row.sku,
     name: row.name ?? '',
+    title: productTitle(row),
     market: row.amazonSays?.market ?? answer.market,
     amazonSays: row.amazonSays?.qty != null ? n0(row.amazonSays.qty) : '—',
     ours: row.ours && !row.skip ? n0(row.ours.units) : '—',
@@ -419,8 +427,12 @@ export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' |
   }
 }
 
-/** The calculator's title and the unknown SKU's words. */
-export const calcTitle = (name: string, sku: string): string => `How many to send · ${name || sku}`
+/**
+ * The calculator's title (board F04 "How many to send · <title> · <variant>"): the product's title (`productTitle`;
+ * the read sends no variant of its own, so it shows only when the name carries it); nothing read yet → the words alone.
+ */
+export const calcTitle = (title: string | null): string => (title ? `How many to send · ${title}` : 'How many to send')
+/** The unknown SKU's words. */
 export const unknownSku = (sku: string): string => `No FBA SKU “${sku}” in this read. It may not be sold through FBA, or its SKU changed.`
 
 /** The use button's words for the chosen packing. */

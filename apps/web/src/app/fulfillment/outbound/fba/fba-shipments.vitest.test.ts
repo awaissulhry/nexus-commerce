@@ -9,7 +9,7 @@ import {
   NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
   EMPTY, KEY_HINTS, NOTICES, R4, addedSkus, automationLink, cancelAsk, cardPlace, countWords, cursorWalk, dayText,
   defaultView, fnskuHref, heldBanner, linesOfPlan, linesWithAdded, overviewItems, pageCountOf, parseFbaParams, planActions, planHead,
-  planTabs, productChoices, productSearchUrl, sendAsk, shipAsk, shipmentCards, shipmentRow, skuRows, statusWord, tabLabel, viewOf,
+  planTabs, productChoices, productSearchUrl, sendAsk, shipAsk, shipmentCards, shipmentRow, skuRows, SKU_COLUMNS, statusWord, tabLabel, viewOf,
   withFbaParams,
 } from './fbaShipments'
 
@@ -112,6 +112,12 @@ describe('the list (board O25)', () => {
     expect(cardPlace(row)).toBe('Amazon DE · from IT-MAIN')
   })
 
+  it('every status is a pill with a dot, as the board draws it (lead R4): Shipped is a success pill with a dot', () => {
+    expect(shipmentRow(plan({ status: 'SHIPPED' }), UTC)).toMatchObject({ status: 'Shipped', tone: 'success', dot: true })
+    expect(shipmentRow(draftPlan(), UTC)).toMatchObject({ status: 'Draft', tone: 'neutral', dot: true })
+    expect(shipmentRow(plan({ status: 'CANCELLED' }), UTC)).toMatchObject({ tone: 'neutral', dot: true })
+  })
+
   it('send switched off: the plan is "Held" with its sentence (never "On hold")', () => {
     const p = plan({ status: 'HELD', message: 'Amazon writes are off (NEXUS_ENABLE_FBA_INBOUND_SEND).', shipments: [] })
     expect(statusWord('HELD')).toBe('Held')
@@ -163,10 +169,13 @@ describe('the plan window', () => {
     expect(dayText('nope')).toBe('nope')
   })
 
-  it('SKUs: SKU, Amazon SKU, packing, owners, units', () => {
-    expect(skuRows(plan())).toEqual([
-      { id: 'p1', cells: ['GALE-JKT-BLK-L', 'GALE-JKT-BLK-L', '3 loose', 'Seller', 'Seller', '3'] },
-      { id: 'p2', cells: ['XAVIA-HLM-WHT-L', '—', '4 loose', '—', 'Amazon', '4'] },
+  it('SKUs (board O25): Product (the title with the SKU under it), Amazon SKU, packing, owners, units', () => {
+    expect(SKU_COLUMNS).toEqual(['Product', 'Amazon SKU', 'Cases', 'Prep by', 'Labels by', 'Units'])
+    // Titles read from Nexus: the product's title first, the SKU under it.
+    expect(skuRows(plan(), { p1: 'GALE Touring Jacket · Black · L' })).toEqual([
+      { id: 'p1', product: { title: 'GALE Touring Jacket · Black · L', sku: 'GALE-JKT-BLK-L' }, cells: ['GALE-JKT-BLK-L', '3 loose', 'Seller', 'Seller', '3'] },
+      // No title known (not read yet, or the read failed): the SKU stands alone, never twice.
+      { id: 'p2', product: { title: null, sku: 'XAVIA-HLM-WHT-L' }, cells: ['—', '4 loose', '—', 'Amazon', '4'] },
     ])
   })
 

@@ -83,6 +83,13 @@ describe('the SKU list', () => {
   it('a SKU without an FNSKU says so', () => {
     expect(out).toContain('No FNSKU: Amazon has none for this SKU yet')
   })
+
+  it('each row\'s photo slot is the compact 32 px one (board .kit-thumb, as MCF rows), never the 56 px one', () => {
+    expect(out).toContain('width:32px;height:32px')
+    expect(out).not.toContain('width:56px')
+    const offers = html(createElement(Offers, { hits: [{ sku: 'NEW-1', fnsku: null, productName: 'New thing', variationAttributes: {}, imageUrl: null }], failed: null, searching: false, onAdd: noop }))
+    expect(offers).toContain('width:32px;height:32px')
+  })
 })
 
 describe('the catalogue offers', () => {

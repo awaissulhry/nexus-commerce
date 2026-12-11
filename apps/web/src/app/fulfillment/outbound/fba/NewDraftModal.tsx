@@ -146,8 +146,8 @@ export function NewDraftModal({ open, heldReason, onClose, onCreated }: NewDraft
       closeHeld={busy ? 'Adding…' : null}
       footer={(
         <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" heldReason={addHeld} onClick={() => void create()}>{NEW_DRAFT.add(picked.size)}</Button>
+          <Button className={s.touch} onClick={onClose}>Cancel</Button>
+          <Button className={s.touch} variant="primary" heldReason={addHeld} onClick={() => void create()}>{NEW_DRAFT.add(picked.size)}</Button>
         </>
       )}
     >

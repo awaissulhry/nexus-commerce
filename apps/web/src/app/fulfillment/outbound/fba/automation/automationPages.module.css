@@ -11,6 +11,15 @@
   min-width: 0;
 }
 
+/*
+ * A sheet-framed page here (the run log, route frame 'sheet': the shell gives it no room): the same inset as the SKU
+ * settings sheet and every other sheet page — 10 px on top, 16 px at both sides and the bottom, at every width.
+ */
+.sheetPage {
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
+}
+
 /* Two columns: the work on the left, the side cards on the right (board `.fa-dr`); one column under 1100 px. */
 .split {
   display: grid;

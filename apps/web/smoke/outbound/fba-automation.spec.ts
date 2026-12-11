@@ -421,7 +421,7 @@ test.describe('FBA automation pages @outbound', () => {
         await expect(page.getByText('This draft is not there any more')).toBeVisible()
         expect(seen.some((w) => w.startsWith('DELETE '))).toBe(true)
       } else {
-        await dialog.getByRole('button', { name: 'Keep draft' }).click()
+        await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
         await expect(dialog).toHaveCount(0)
         expect(seen.filter((w) => w.startsWith('DELETE'))).toEqual([])
       }
@@ -657,12 +657,13 @@ test.describe('FBA reads: stock read, thumbnails, weight and cost price @outboun
 
   /** The stack's own SKU read, with this fbaSync and a thumbnail on every other row (the rest null); `lowCover` puts
    *  every row at 0.5 d of FBA cover, so SKUs to send lists them (the seed has none at or under the reorder point). */
-  async function mockSkus(page: Page, fbaSync: Record<string, unknown>, lowCover = false) {
+  /** `fba`: force every row's FBA available / in transit (null → as the seed has them). */
+  async function mockSkus(page: Page, fbaSync: Record<string, unknown>, lowCover = false, fba: number | null = null) {
     await page.route(SKUS_READ, async (route) => {
       const response = await route.fetch()
       if (response.status() !== 200) return route.fulfill({ response })
       const body = await response.json() as { rows: Array<Record<string, unknown>> }
-      body.rows = body.rows.map((r, i) => ({ ...r, thumbnailUrl: i % 2 === 0 ? THUMB : null, ...(lowCover ? { fbaCover: 0.5 } : {}) }))
+      body.rows = body.rows.map((r, i) => ({ ...r, thumbnailUrl: i % 2 === 0 ? THUMB : null, ...(lowCover ? { fbaCover: 0.5 } : {}), ...(fba === null ? {} : { fbaAvailable: fba, fbaInTransit: 0 }) }))
       return route.fulfill({ response, json: { ...body, fbaSync } })
     })
   }
@@ -708,12 +709,21 @@ test.describe('FBA reads: stock read, thumbnails, weight and cost price @outboun
     expect(seen).toEqual([])
   })
 
-  test('Status: no run on record says "Not read yet", with no time', async ({ page }) => {
-    await mockSkus(page, NEVER)
+  test('Status: no run on record and no FBA numbers says "Not read yet", with no time', async ({ page }) => {
+    await mockSkus(page, NEVER, false, 0)
     await openAt(page)
     const item = statusValue(page, 'FBA stock read')
     await expect(item).toContainText('Not read yet')
     await expect(item).toContainText('Nexus has no read of Amazon’s FBA stock on record')
+    await expect(item).not.toContainText(/\d\d:\d\d/)
+  })
+
+  test('Status: FBA numbers on record but no run says "Read time unknown", never "Not read yet" (audit 12-11)', async ({ page }) => {
+    await mockSkus(page, NEVER, false, 120)
+    await openAt(page)
+    const item = statusValue(page, 'FBA stock read')
+    await expect(item).toContainText('Read time unknown')
+    await expect(item).not.toContainText('Not read yet')
     await expect(item).not.toContainText(/\d\d:\d\d/)
   })
 
@@ -741,7 +751,8 @@ test.describe('FBA reads: stock read, thumbnails, weight and cost price @outboun
     test.skip(rows < 2, 'the seed has fewer than two FBA SKUs')
     const cells = page.locator('.ag-row .nds-cell-identity')
     await expect(cells.locator('img.nds-thumb-img').first()).toBeVisible()
-    await expect(cells.getByRole('img', { name: 'No image' }).first()).toBeVisible()
+    // The DS empty box; with the title first (audit 12-11) it is named after the product, not "No image".
+    await expect(cells.locator('[role="img"].nds-thumb-empty').first()).toBeVisible()
     expect(seen).toEqual([])
   })
 
@@ -750,7 +761,8 @@ test.describe('FBA reads: stock read, thumbnails, weight and cost price @outboun
     await openAt(page, '?tab=skus')
     const cells = page.locator('.ag-row [col-id="product"] .nds-cell-identity')
     await expect(cells.locator('img.nds-thumb-img').first()).toBeVisible()
-    await expect(cells.getByRole('img', { name: 'No image' }).first()).toBeVisible()
+    // The DS empty box; with the title first (audit 12-11) it is named after the product, not "No image".
+    await expect(cells.locator('[role="img"].nds-thumb-empty').first()).toBeVisible()
   })
 
   test('Drafts waiting: Weight and Cost price, no currency sign; missing lines in words; a null total is "—", never 0', async ({ page }) => {
