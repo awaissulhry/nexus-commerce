@@ -252,6 +252,32 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
     await inside(() => db.shipment.deleteMany({ where: { id: { in: ['s-attempted', 's-returned-plain'] } } }))
   })
 
+  it('Outbound v2 — a parcel in transit whose tracking upload failed is in Exceptions only, never also In transit (lead ruling 12-11)', async () => {
+    const db = database.client as any
+    await inside(async () => {
+      await db.shipment.create({ data: { id: 's-transit-push-failed', orderId: 'o-1', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'IN_TRANSIT', shippedAt: hours(-6), lastTrackingCode: 'IN_TRANSIT', lastTrackingAt: hours(-1), trackingPushError: 'eBay refused the carrier name', createdAt: hours(-7) } })
+      await db.shipment.create({ data: { id: 's-shipped-push-failed', orderId: 'o-2', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: hours(-3), trackingPushError: 'Test push refused', createdAt: hours(-4) } })
+    })
+    try {
+      const transit = (await get('/fulfillment/shipments?tab=in_transit&pageSize=200')).json()
+      const exceptions = (await get('/fulfillment/shipments?tab=exceptions&pageSize=200')).json()
+      expect(ids(transit)).toEqual(EXPECTED.in_transit)
+      for (const id of ['s-transit-push-failed', 's-shipped-push-failed']) {
+        expect(ids(exceptions)).toContain(id)
+        expect(exceptions.items.find((r: any) => r.id === id).exceptionReason).toBe('UPLOAD_FAILED')
+      }
+      // The counts agree with the lists: In transit unchanged, Exceptions two more, no parcel in both.
+      expect(transit.counts.tabs).toEqual({ ...COUNTS, exceptions: COUNTS.exceptions + 2 })
+      expect(exceptions.counts.tabs).toEqual(transit.counts.tabs)
+      // Once the upload goes through, the parcel is back in In transit and out of Exceptions.
+      await inside(() => db.shipment.update({ where: { id: 's-transit-push-failed' }, data: { trackingPushError: null, trackingPushedAt: hours(0) } }))
+      expect(ids((await get('/fulfillment/shipments?tab=in_transit&pageSize=200')).json())).toContain('s-transit-push-failed')
+      expect(ids((await get('/fulfillment/shipments?tab=exceptions&pageSize=200')).json())).not.toContain('s-transit-push-failed')
+    } finally {
+      await inside(() => db.shipment.deleteMany({ where: { id: { in: ['s-transit-push-failed', 's-shipped-push-failed'] } } }))
+    }
+  })
+
   it('Outbound v2 — trackingUpload is the newest upload row, and Retry accepts its id', async () => {
     const db = database.client as any
     await inside(async () => {

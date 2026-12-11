@@ -8,6 +8,7 @@ import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
 import { carrierListExtras } from '../services/fulfillment/carrier-list.service.js'
+import { labelCostSummary, lastLabelAt } from '../services/fulfillment/carrier-metrics.js'
 import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentRatesBulk, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
 import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
 import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
@@ -12178,6 +12179,10 @@ Return ONLY valid JSON, no prose:
       // lastError without a second API call. Outbound v2 (O31): the label
       // modes, the key ends and the webhook's state beside the rows.
       const extras = await carrierListExtras(items)
+      // Last label: nothing writes Carrier.lastUsedAt, so read each carrier's newest printed label too (every label path
+      // — Sendcloud, Buy Shipping, manual — sets labelPrintedAt; a draft shipment has none and does not count).
+      const newest = await prisma.shipment.groupBy({ by: ['carrierCode'], where: { deletedAt: null, labelPrintedAt: { not: null } }, _max: { labelPrintedAt: true } })
+      const newestByCode = new Map(newest.map((n) => [String(n.carrierCode), n._max.labelPrintedAt ?? null]))
       return {
         ...extras,
         items: items.map((c) => ({
@@ -12187,7 +12192,7 @@ Return ONLY valid JSON, no prose:
           isActive: c.isActive,
           hasCredentials: !!c.credentialsEncrypted,
           defaultServiceMap: c.defaultServiceMap,
-          lastUsedAt: c.lastUsedAt,
+          lastUsedAt: lastLabelAt(c.lastUsedAt, newestByCode.get(String(c.code))),
           lastVerifiedAt: c.lastVerifiedAt,
           lastErrorAt: c.lastErrorAt,
           lastError: c.lastError,
@@ -13027,7 +13032,8 @@ Return ONLY valid JSON, no prose:
                 windowDays,
                 shipmentCount: cached.shipmentCount,
                 totalCostCents: cached.totalCostCents,
-                avgCostCents: cached.avgCostCents,
+                // R12: an average of 0 kept before the no-stored-cost rule is not a price either.
+                avgCostCents: cached.avgCostCents && cached.avgCostCents > 0 ? cached.avgCostCents : null,
                 onTimeCount: cached.onTimeCount,
                 lateCount: cached.lateCount,
                 lateRate: cached.onTimeCount + cached.lateCount > 0
@@ -13061,8 +13067,8 @@ Return ONLY valid JSON, no prose:
         },
       })
 
-      let totalCost = 0
-      let costSamples = 0
+      // No stored cost (0 or none, R12) is "not known", never a price (carrier-metrics.ts): none known → average null ("—").
+      const cost = labelCostSummary(shipments)
       let onTime = 0
       let late = 0
       let delivered = 0
@@ -13071,10 +13077,6 @@ Return ONLY valid JSON, no prose:
       const byMarket: Record<string, number> = {}
 
       for (const s of shipments) {
-        if (s.costCents != null) {
-          totalCost += s.costCents
-          costSamples++
-        }
         if (s.shippedAt && s.order?.shipByDate) {
           if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) late++
           else onTime++
@@ -13094,8 +13096,8 @@ Return ONLY valid JSON, no prose:
         carrierCode: code,
         windowDays,
         shipmentCount: shipments.length,
-        totalCostCents: totalCost,
-        avgCostCents: costSamples > 0 ? Math.round(totalCost / costSamples) : null,
+        totalCostCents: cost.totalCostCents,
+        avgCostCents: cost.avgCostCents,
         onTimeCount: onTime,
         lateCount: late,
         lateRate: onTime + late > 0 ? late / (onTime + late) : null,

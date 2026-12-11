@@ -11,7 +11,7 @@
  *
  * Reads, both GET: /api/fulfillment/replenishment/fba (settings, From, pool) and …/fba-restock/status. Nothing writes.
  */
-import { ArrowLeft } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 
 import { Banner, useNarrow } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
@@ -19,6 +19,7 @@ import Link from '@/lib/workspaces/Link'
 
 import { OutboundFrame } from '../../../_shell/OutboundShell'
 import { useGet } from '../useGet'
+import { AutoTodayBanner } from '../AutoTodayBanner'
 import { LINKS, READS, readFailure, readRestockStatus, readSkuAnswer, type RestockStatus, type SkuRead } from '../fbaAutoModel'
 import { OwnerSwitches, SettingsFooter, SettingsSectionCard } from './SettingsParts'
 import { SETTINGS_COPY, settingsRefusal, settingsSections } from './settingsModel'
@@ -40,10 +41,10 @@ export default function SettingsClient() {
       kind="page"
       title={SETTINGS_COPY.title}
       subtitle={SETTINGS_COPY.subtitle}
-      actions={<Button size="sm" asChild><Link href={LINKS.home}><ArrowLeft size={13} aria-hidden /> {SETTINGS_COPY.back}</Link></Button>}
+      actions={<Button size="sm" asChild><Link href={LINKS.home}><ChevronLeft size={13} aria-hidden /> {SETTINGS_COPY.back}</Link></Button>}
     >
       <div className={s.page}>
-        <Banner tone="info" title={SETTINGS_COPY.todayTitle}>{SETTINGS_COPY.todayText}</Banner>
+        <AutoTodayBanner title={SETTINGS_COPY.todayTitle}>{SETTINGS_COPY.todayText}</AutoTodayBanner>
         {refusal && (
           <Banner tone="warning" title={refusal.title} action={refusal.retry ? <Button size="sm" onClick={skus.reload}>Try again</Button> : undefined}>
             {refusal.text}

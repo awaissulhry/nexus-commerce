@@ -5,16 +5,17 @@
  */
 import { Columns3, ExternalLink, Warehouse } from 'lucide-react'
 
-import { Banner, Card, MetricStrip, SummaryTable, Timeline } from '@/design-system/components'
+import { Card, MetricStrip, SummaryTable, Timeline } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
 import { AFTER_SEND, REVIEW_COPY, REVIEW_HELD, reviewTiles, type AtAmazonRow, type DraftCost, type BoxLine } from './draftReviewModel'
 import type { FbaSendSummary } from '@nexus/shared/fba-send'
+import { AutoTodayBanner } from '../AutoTodayBanner'
 import s from '../automationPages.module.css'
 
 export function TodayDraftBanner() {
-  return <Banner tone="neutral" title={REVIEW_COPY.todayTitle}>{REVIEW_COPY.todayText}</Banner>
+  return <AutoTodayBanner title={REVIEW_COPY.todayTitle}>{REVIEW_COPY.todayText}</AutoTodayBanner>
 }
 
 /** Units · Boxes · Weight, from what is typed now (the shared `sendSummary`). */

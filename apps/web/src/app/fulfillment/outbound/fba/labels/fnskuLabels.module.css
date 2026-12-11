@@ -69,6 +69,11 @@
 
 .qty { flex: none; }
 
+/* The quantity's − / + (board .kit-qty): 32 px squares on a desktop. The min-* sizes beat the DS sm tier's fixed 22 px
+   buttons and 24 px track (`.nds-nstep.sm`) without touching the primitive; `.list .line` outranks its two classes. */
+.list .line .qty { min-height: 32px; }
+.list .line .qty > button:not(.nds-btn):not(.nds-tbtn) { min-width: 32px; min-height: 30px; }
+
 .muted {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
@@ -290,11 +295,17 @@
   text-align: center;
 }
 
-/* Phone: the quantity goes under the SKU's words, at the right (no row runs past the card). */
+/* Phone: the quantity goes under the SKU's words, at the right (no row runs past the card). Every touch control is at
+   least 44 px (R9): the − / + squares, the page's buttons and the header's outputs (.touch). */
 @media (max-width: 600px) {
   .line { flex-wrap: wrap; }
-  .pick { flex-basis: calc(100% - 72px); }
+  .pick { flex-basis: calc(100% - 44px); }
   .qty { margin-left: auto; }
+  .list .line .qty { min-height: 44px; }
+  .list .line .qty > button:not(.nds-btn):not(.nds-tbtn) { min-width: 44px; min-height: 44px; }
+  .page :global(.nds-btn),
+  .page .list .line .pick.pick,
+  .touch { min-height: 44px; }
 }
 
 /* The Template card (board .kit-set / .kit-tog): fields 14 px apart, a switch row with its words left and the switch right. */
@@ -312,7 +323,7 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.save { align-self: flex-start; }
+.save { align-self: stretch; }
 
 /* mm-scaled label text: the size comes from --fs, set per element (DS guard: no inline fontSize). Last, so it wins. */
 .mmFs {

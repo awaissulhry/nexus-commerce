@@ -13,11 +13,11 @@ import type { Tone } from '@/design-system/primitives'
 import { keepsKey } from '@/lib/command-key'
 
 import {
-  amazonWord, canPrintLabels, canShip, isRunning, packedText, planName, planUpdatedAt, shipmentTransportText, statusText,
+  amazonWord, canPrintLabels, canShip, packedText, planName, planUpdatedAt, shipmentTransportText, statusText,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { crossLinkHref } from '../_lib/outboundLinks'
 import { dayWords, whenWords, type WhenOptions } from '../_lib/whenWords'
-import { statusDot, statusTone } from '../_ui/statusTone'
+import { statusTone } from '../_ui/statusTone'
 import { comingLater, needsPermission } from '../_lib/heldWords'
 import { outboundHref, outboundRoute } from '../_lib/outboundRoutes'
 
@@ -161,7 +161,7 @@ export interface ShipmentRow {
   boxes: string
   status: string
   tone: Tone
-  /** The job moves it, or a person acts next on READY_TO_SHIP: the pill has a dot. */
+  /** Every status pill has a dot, as boards O25 draw it (lead R4: Shipped = success pill with a dot). */
   dot: boolean
   updated: string
   updatedAt: string
@@ -192,7 +192,7 @@ export function shipmentRow(plan: FbaPlanView, opts: WhenOptions = {}): Shipment
     boxes: boxes > 0 ? boxes.toLocaleString('en-GB') : '—',
     status: statusWord(plan.status),
     tone: statusTone(statusWord(plan.status)),
-    dot: isRunning(plan.status) || statusDot(statusWord(plan.status)),
+    dot: true,
     updated: whenWords(updatedAt, opts),
     updatedAt,
     sizeText: [plural(plan.skus, 'SKU'), plural(plan.units, 'unit'), boxes > 0 ? plural(boxes, 'box', 'boxes') : null].filter(Boolean).join(' · '),
@@ -282,12 +282,22 @@ export function overviewItems(plan: FbaPlanView, opts: WhenOptions = {}): Array<
 export const READY_NOTE = 'Final at Amazon: the shipments and fulfilment centres cannot change. Cancel stays free until the parcels leave; Amazon may charge for a partnered-carrier cancel outside the void window.'
 
 /** The SKUs tab of a plan sent to Amazon: one row per line. */
-export const SKU_COLUMNS = ['SKU', 'Amazon SKU', 'Cases', 'Prep by', 'Labels by', 'Units'] as const
+/** The SKUs tab's columns (board O25: Product · FNSKU · Cases · Prep by · Labels by · Units). The plan has no FNSKU yet
+ *  (a listed NEED), so the Amazon SKU stands in its place under its own name. */
+export const SKU_COLUMNS = ['Product', 'Amazon SKU', 'Cases', 'Prep by', 'Labels by', 'Units'] as const
 const ownerWord = (owner: string | null): string => (owner ? owner[0] + owner.slice(1).toLowerCase() : '—')
-export function skuRows(plan: Pick<FbaPlanView, 'lines'>): Array<{ id: string; cells: [string, string, string, string, string, string] }> {
+export interface SkuRow {
+  id: string
+  /** The Product cell: the title Nexus read for it (null = not known), the SKU under it. */
+  product: { title: string | null; sku: string }
+  cells: [string, string, string, string, string]
+}
+/** The plan's lines as rows; `titles` = productId → title, as read from Nexus (missing = not known). */
+export function skuRows(plan: Pick<FbaPlanView, 'lines'>, titles: Readonly<Record<string, string>> = {}): SkuRow[] {
   return plan.lines.map((l) => ({
     id: l.productId,
-    cells: [l.sku, l.msku ?? '—', packedText(l), ownerWord(l.prepOwner), ownerWord(l.labelOwner), l.quantity.toLocaleString('en-GB')],
+    product: { title: titles[l.productId]?.trim() || null, sku: l.sku },
+    cells: [l.msku ?? '—', packedText(l), ownerWord(l.prepOwner), ownerWord(l.labelOwner), l.quantity.toLocaleString('en-GB')],
   }))
 }
 

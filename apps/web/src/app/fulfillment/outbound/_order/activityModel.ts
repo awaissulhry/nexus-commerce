@@ -3,7 +3,7 @@
  * it; ActivityTab.tsx only draws what it returns.
  *
  *   activityFeed(o, now)     every parcel's audit rows (shipments[].activity) and the order's ship-to edits
- *                            (orderActivity), merged, newest first: label, tone, "<when> · <who>", "Parcel n · A → B";
+ *                            (orderActivity), merged, newest first: "Label bought · parcel 1", tone, "<when> · <who>", "A → B";
  *                            the empty words; "Newest 50 shown" when the read hit its cap
  *   noteRows(notes, now, me) the order's notes, newest first: who ("You" · "A teammate", never an e-mail), when, body
  *   addNoteHeld(s)           why Add note waits: Saving… · Working… · Reload to check first · Type a note first
@@ -39,43 +39,70 @@ export interface ActivityOrder {
 /** The order read keeps the newest 50 audit rows of the order and its parcels (one query, `take: 50`). */
 export const AUDIT_CAP = 50
 
+/**
+ * Every action the API writes on a Shipment (and the order's ship-to rows) in operator words (board O09Activity). Each
+ * says only what the row records: "Void not confirmed" is a row the carrier left unanswered, not a void.
+ */
 const LABEL: Record<string, string> = {
   'print-label': 'Label bought',
+  'label-purchase-started': 'Label purchase started',
+  'label-purchase-unknown': 'Label purchase not confirmed',
+  'label-purchase-reconciled': 'Label found with the carrier and recorded',
+  'label-purchase-cleared': 'Label purchase cleared',
+  'label-bought-not-recorded': 'Label bought but not recorded',
   'void-label': 'Label voided',
   'void-label-failed': 'Void failed',
+  'void-label-unknown': 'Void not confirmed',
+  'void-label-not-recorded': 'Label voided but not recorded',
+  'void-checked': 'Void checked at the carrier',
   'mark-shipped': 'Marked shipped',
+  'tracking-upload-send-missing': 'Tracking upload queued',
   hold: 'Put on hold',
   release: 'Released',
   'auto-cancel-from-order': 'Cancelled with the order',
   'manual-cancel': 'Cancelled',
+  'soft-delete': 'Shipment deleted',
+  restore: 'Shipment restored',
+  'hard-delete': 'Shipment deleted for good',
+  create: 'Shipment created',
   'ship-to-edit': 'Ship-to address edited',
   'ship-to-revert': 'Channel address restored',
 }
 
-/** The action in words: a known one by name, any other with its dashes as spaces ("split-parcel" → "Split parcel"). */
-export function actionLabel(action: string): string {
-  if (LABEL[action]) return LABEL[action]
-  const words = action.replace(/[-_]+/g, ' ').trim()
-  return words ? words[0].toUpperCase() + words.slice(1) : 'Changed'
+/** Rows whose before / after is not the parcel's status (a tracking message's PENDING): no "A → B" for them. */
+const NOT_A_PARCEL_STATUS = new Set(['tracking-upload-send-missing', 'label-purchase-reconciled'])
+
+const statusOf = (v: unknown): string | null => {
+  const s = v && typeof v === 'object' ? (v as { status?: unknown }).status : null
+  return typeof s === 'string' && s ? s : null
 }
 
-/** The row's tone, as the old drawer coloured it: void / cancel danger, hold warning, shipped / print / release success. */
+/**
+ * The action in words: a known one by name; any other never as its raw name — the status it moved the parcel to when
+ * the row records one ("Packed"), else "Shipment changed" (a parcel row) or "Order changed".
+ */
+export function actionLabel(action: string, row?: Pick<AuditRow, 'before' | 'after'>, onParcel = true): string {
+  if (LABEL[action]) return LABEL[action]
+  const before = statusOf(row?.before)
+  const after = statusOf(row?.after)
+  if (after && after !== before) return statusWord(after)
+  return onParcel ? 'Shipment changed' : 'Order changed'
+}
+
+/** The row's tone, as the old drawer coloured it: void / cancel / delete danger, hold and "not confirmed" warning, shipped / print / release / restore success. */
 export function actionTone(action: string): Tone {
-  if (action.includes('void') || action.includes('cancel')) return 'danger'
+  if (action.includes('unknown') || action.includes('not-recorded')) return 'warning'
+  // A check at the carrier records what it found, not a failure.
+  if (action === 'void-checked') return 'neutral'
+  if (action.includes('void') || action.includes('cancel') || action.includes('delete')) return 'danger'
   if (action.includes('hold')) return 'warning'
-  if (action.includes('release') || action.includes('shipped') || action.includes('print')) return 'success'
+  if (action.includes('release') || action.includes('shipped') || action.includes('print') || action === 'restore') return 'success'
   return 'neutral'
 }
 
 export function whoWords(row: Pick<AuditRow, 'userId' | 'userName'>): string {
   if (row.userName) return row.userName
   return row.userId ? 'A teammate' : 'Nexus'
-}
-
-
-const statusOf = (v: unknown): string | null => {
-  const s = v && typeof v === 'object' ? (v as { status?: unknown }).status : null
-  return typeof s === 'string' && s ? s : null
 }
 
 /** A parcel status in the Parcels tab's words; one it does not name (CANCELLED) in plain words. */
@@ -92,7 +119,7 @@ export interface ActivityRow {
   tone: Tone
   /** "<when> · <who>". */
   byline: string
-  /** "Parcel 2 · Packed → Label printed", "Parcel 1", or null (an order row). */
+  /** "Packed → Label printed", "Packed" (a row that only records the new status), or null (no status recorded). */
   detail: string | null
 }
 
@@ -116,16 +143,18 @@ export function activityFeed(o: ActivityOrder, now: number): ActivityFeed {
   ]
   merged.sort((a, b) => (Date.parse(b.row.createdAt) || 0) - (Date.parse(a.row.createdAt) || 0) || (a.row.id < b.row.id ? 1 : -1))
   const rows = merged.map(({ row, parcelId }): ActivityRow => {
+    // The board's rows: the parcel in the title ("Label bought · parcel 1"), the status change on the detail line.
+    let label = actionLabel(row.action, row, !!parcelId)
     let detail: string | null = null
     if (parcelId) {
       const n = nOf(parcelId)
-      const parcel = n ? `Parcel ${n}` : 'A cancelled parcel'
-      const before = statusOf(row.before)
-      const after = statusOf(row.after)
-      detail = before && after && before !== after ? `${parcel} · ${statusWord(before)} → ${statusWord(after)}`
-        : after && !before ? `${parcel} · ${statusWord(after)}` : parcel
+      label = `${label} · ${n ? `parcel ${n}` : 'a cancelled parcel'}`
+      const before = NOT_A_PARCEL_STATUS.has(row.action) ? null : statusOf(row.before)
+      const after = NOT_A_PARCEL_STATUS.has(row.action) ? null : statusOf(row.after)
+      detail = before && after && before !== after ? `${statusWord(before)} → ${statusWord(after)}`
+        : after && !before ? statusWord(after) : null
     }
-    return { key: row.id, label: actionLabel(row.action), tone: actionTone(row.action), byline: `${whenWords(row.createdAt, { now })} · ${whoWords(row)}`, detail }
+    return { key: row.id, label, tone: actionTone(row.action), byline: `${whenWords(row.createdAt, { now })} · ${whoWords(row)}`, detail }
   })
   return {
     rows,

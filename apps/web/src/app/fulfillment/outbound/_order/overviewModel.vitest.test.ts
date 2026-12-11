@@ -45,6 +45,7 @@ describe('stock, life, shipping', () => {
   const packed = { id: 's1', status: 'PACKED', carrierCode: 'SENDCLOUD', trackingNumber: null, costCents: null, currencyCode: 'EUR', warehouse: { code: 'IT-MAIN', name: 'Main warehouse' } }
   it('stock from the parcels; invoice and returns words', () => {
     expect(stockFacts(order()).stock.word).toBe('Not picked yet')
+    expect(stockFacts(order({ shipments: [{ ...packed, status: 'ON_HOLD' }] })).stock.word).toBe('On hold')
     const f = stockFacts(order({ shipments: [packed], fiscalInvoice: null, isBusinessOrder: true, returns: [{ status: 'RECEIVED' }] }))
     expect(f.stock).toMatchObject({ word: 'Picked', sub: '2 units picked from IT-MAIN for this order' })
     expect(f.fiscal).toBe('Business invoice asked')
@@ -55,6 +56,21 @@ describe('stock, life, shipping', () => {
     expect(l.steps.map((s) => s.key)).toEqual(['ordered', 'created', 'packed', 'label', 'shipped', 'delivered'])
     expect(l.steps[1].detail).toBe('IT-MAIN · 1 parcel')
     expect(l.steps[3]).toMatchObject({ detail: 'Parcel 1 needs a label', at: null })
+  })
+  it('where it is + shipping: ONE date form (R5), the same in both cards — never "2 days ago", never a comma', () => {
+    const now = new Date(2026, 11, 9, 12, 0).getTime()
+    const o = order({ purchaseDate: new Date(2026, 11, 7, 21, 14).toISOString(), shipByDate: new Date(2026, 11, 8, 18, 0).toISOString() })
+    const l = lifeSteps(o, 'No shipment yet', now)
+    expect(l.steps[0]).toMatchObject({ key: 'ordered', when: 'Mon 7 Dec 21:14' })
+    expect(l.steps[0]).not.toHaveProperty('at')
+    expect(l.steps[4].detail).toBe('Ship by yesterday 18:00')
+    const s = shippingFacts(o, now)
+    expect(s.ordered).toBe('Mon 7 Dec 21:14')
+    expect(s.ordered).toBe(l.steps[0].when)
+    expect(s.shipBy).toBe('Yesterday 18:00')
+    const delivered = lifeSteps(order({ deliveredAt: new Date(2026, 11, 9, 9, 20).toISOString() }), 'Delivered', now).steps[5]
+    expect(delivered).toMatchObject({ when: 'Today 09:20' })
+    expect(lifeSteps(order(), 'x', now).steps[5]).toMatchObject({ at: null })
   })
   it('shipping facts: source, deliver by, ships from, buyer note per channel, tags', () => {
     const s = shippingFacts(order({ shipments: [packed] }))
@@ -83,6 +99,22 @@ describe('OverviewTab markup', () => {
     if (!tag) throw new Error('no Edit address button')
     return tag.slice(0, tag.indexOf('>') + 1)
   }
+  it('Where it is shows the absolute time beside the step (no relative "ago"); Buyer, not Customer', () => {
+    const t = text(render(order()))
+    expect(t).not.toMatch(/\bago\b/)
+    expect(t).toMatch(/Ordered\s+(?:Today|Yesterday|\w{3} \d{1,2} Dec) \d{2}:\d{2}/)
+    expect(t).toContain('Buyer and ship-to')
+    expect(t).not.toContain('Customer')
+  })
+  it('the Stock / Orders / Returns links are the board\'s flush link buttons (not inline-in-text)', () => {
+    const html = render(order())
+    for (const word of ['See the holds in Stock', 'Opens Orders in Nexus', 'Opens Returns in Nexus']) {
+      const a = [...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]).find((x) => text(x).includes(word))
+      expect(a, word).toBeTruthy()
+      expect(a).toMatch(/class="nds-btn link xs [^"]*kvLink/)
+      expect(a).not.toMatch(/\binline\b/)
+    }
+  })
   it('Amazon: Edit address held, its reason shown as text', () => {
     const html = render(order())
     expect(editButton(html)).toMatch(/aria-disabled="true"/)

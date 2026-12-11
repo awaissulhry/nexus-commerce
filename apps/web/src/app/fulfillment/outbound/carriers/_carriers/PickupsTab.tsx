@@ -153,7 +153,7 @@ export function PickupsTab({ connected, heldReason, say }: { connected: boolean;
           {data && !rows.length ? (
             <EmptyState title="No pickups yet" description="Book one: a carrier then comes to the warehouse for the day's parcels." />
           ) : (
-            <NexusGrid<PickupRow> plain density="compact" rows="two-line" rowData={rows} columnDefs={COLUMNS} getRowId={ROW_ID} context={context} loading={!data} />
+            <NexusGrid<PickupRow> plain rows="two-line" rowData={rows} columnDefs={COLUMNS} getRowId={ROW_ID} context={context} loading={!data} />
           )}
         </GridCard>
       )}

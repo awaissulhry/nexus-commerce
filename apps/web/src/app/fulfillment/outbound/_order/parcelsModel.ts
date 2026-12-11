@@ -13,7 +13,7 @@
  *   voidWords / splitWords    the two confirms (void the label · move lines to a new parcel)
  */
 import { moneyWords } from '../_lib/money'
-import { whenInSentence } from '../_lib/whenWords'
+import { NO_TIME, whenInSentence, whenWords } from '../_lib/whenWords'
 import { statusTone } from '../_ui/statusTone'
 import { gone, liveParcels, needsLabel, needsTracking, shippable, type OrderShipment, type OutboundOrder, type Tone } from './orderModalModel'
 
@@ -98,11 +98,12 @@ export function chosenRateIndex(p: Pick<ParcelShipment, 'carrierCode' | 'service
   return i >= 0 ? { index: i, named: true } : { index: 0, named: false }
 }
 
-const kg = (g: number) => `${(g / 1000).toLocaleString('en-GB', { maximumFractionDigits: 2 })} kg`
+/** "0.9 kg", "2.0 kg", "1.95 kg": one decimal at least, two at most (the board's form; the Customs tab's too). */
+export const kgWords = (g: number) => `${(g / 1000).toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} kg`
 const cm = (v: number | string | null | undefined) => (v == null || v === '' ? null : Number(v))
 
 export function weightWords(p: Pick<ParcelShipment, 'weightGrams'>): string {
-  return p.weightGrams ? kg(p.weightGrams) : 'Not weighed (rates use 1.5 kg)'
+  return p.weightGrams ? kgWords(p.weightGrams) : 'Not weighed (rates use 1.5 kg)'
 }
 
 export function sizeWords(p: Pick<ParcelShipment, 'lengthCm' | 'widthCm' | 'heightCm'>): string {
@@ -111,11 +112,18 @@ export function sizeWords(p: Pick<ParcelShipment, 'lengthCm' | 'widthCm' | 'heig
   return `${d.map((x) => (x as number).toLocaleString('en-GB', { maximumFractionDigits: 1 })).join(' × ')} cm`
 }
 
-export function peopleWords(p: Pick<ParcelShipment, 'pickedByName' | 'packedByName'>): string {
+/**
+ * Who picked and packed the parcel. With no names stored the words follow the parcel's status, never a guess: only a
+ * parcel still to pick says "Not picked yet" (a Packed parcel with no stored name says so, it is not "not picked").
+ */
+export function peopleWords(p: Pick<ParcelShipment, 'pickedByName' | 'packedByName' | 'status'>): string {
   if (p.pickedByName && p.packedByName) return `Picked by ${p.pickedByName} · packed by ${p.packedByName}`
   if (p.packedByName) return `Packed by ${p.packedByName}`
   if (p.pickedByName) return `Picked by ${p.pickedByName}`
-  return 'Not picked yet'
+  if (p.status === 'DRAFT' || p.status === 'READY_TO_PICK') return 'Not picked yet'
+  if (p.status === 'PICKED') return 'Picked · no name recorded'
+  if (p.status === 'PACKED') return 'Packed · no name recorded'
+  return 'No picker or packer recorded'
 }
 
 /** The upload of the tracking to the channel (the paced job's own marks on the parcel). */
@@ -189,6 +197,8 @@ export interface ParcelContext {
   rates?: RatesRead
   /** The rate the person picked on this card (its rateKey), before it is saved. */
   picked?: string | null
+  /** The clock for "Today 10:12" (R5). Default: now. */
+  now?: number
 }
 
 /** A rate's stable key. Offer ids change on every read, list positions change when the rates are read again. */
@@ -256,7 +266,7 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
     carrierHint = p.serviceName ? 'The service set on the parcel' : 'No service set yet: compare rates'
   } else {
     carrier = p.serviceName ? `${source} · ${p.serviceName}` : source
-    carrierHint = p.labelPrintedAt ? `Bought ${whenInSentence(p.labelPrintedAt)}` : 'Label bought'
+    carrierHint = p.labelPrintedAt ? `Bought ${whenInSentence(p.labelPrintedAt, { now: ctx.now })}` : 'Label bought'
   }
 
   // Before the label the parcel's cost is only an estimate: the card shows the chosen rate's price instead.
@@ -365,11 +375,13 @@ export function splitWords(lines: readonly ParcelLine[], ticked: ReadonlySet<str
 }
 
 /** The tracking events of a shipped parcel: Marked shipped, then the carrier's scans (newest first), or the wait for one. */
-export function parcelEvents(p: ParcelShipment, channel: string) {
+export function parcelEvents(p: ParcelShipment, channel: string, now: number = Date.now()) {
   const scans = (p.trackingEvents ?? []).filter((e) => e.code !== 'ANNOUNCED')
-  type Step = { key: string; label: string; tone: Tone; at?: string | null; detail?: string }
-  const shipped: Step = { key: 'shipped', label: 'Marked shipped', tone: 'success', at: p.shippedAt ?? undefined, detail: `Tracking queued for ${channel}` }
+  // A step's time in the popup's one form (R5, `when`), never "2 days ago"; `at: null` = not yet.
+  type Step = { key: string; label: string; tone: Tone; at?: null; when?: string | null; detail?: string }
+  const when = (iso: string | null | undefined) => { const w = whenWords(iso, { now }); return w === NO_TIME ? null : w }
+  const shipped: Step = { key: 'shipped', label: 'Marked shipped', tone: 'success', when: when(p.shippedAt), detail: `Tracking queued for ${channel}` }
   // No scan yet: the board's two steps (shipped, then the wait). Scans: newest first, shipped last.
   if (!scans.length) return [shipped, { key: 'wait', label: 'Waiting for the first carrier scan', tone: 'neutral', at: null, detail: 'Up to 50 scans are shown, newest first' }] as Step[]
-  return [...scans.map((e): Step => ({ key: e.id, label: e.description || e.code || 'Carrier scan', tone: 'info', at: e.occurredAt, detail: e.location ?? undefined })), shipped]
+  return [...scans.map((e): Step => ({ key: e.id, label: e.description || e.code || 'Carrier scan', tone: 'info', when: when(e.occurredAt), detail: e.location ?? undefined })), shipped]
 }

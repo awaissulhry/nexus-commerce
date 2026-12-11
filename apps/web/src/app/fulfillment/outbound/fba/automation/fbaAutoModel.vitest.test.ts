@@ -350,3 +350,28 @@ describe('held controls and links', () => {
     for (const sub of ['settings', 'runs', 'rules/new']) expect(existsSync(path.join(dir, sub, 'page.tsx')), sub).toBe(true)
   })
 })
+
+describe('audit 12-11: the Status card says what the data really shows', () => {
+  const opts = { now: NOW, timeZone: 'UTC' }
+
+  it('a Restock market never read says "IT: never read", not "IT never" (item 5)', () => {
+    const status: RestockStatus = { staleDays: 7, markets: [
+      { market: 'IT', lastReadAt: null, fresh: false }, { market: 'DE', lastReadAt: '2026-12-09T06:00:00Z', fresh: true },
+    ] }
+    expect(restockText(status, ['IT', 'DE'], NOW)).toBe('IT: never read · DE 2 d')
+    const items = statusItems({ answer: answer([]), restock: status, heldPlans: null, opts })
+    expect(items.find((i) => i.label === 'Restock report')).toMatchObject({ value: 'IT: never read · DE 2 d', hint: 'older than 7 d: stale' })
+  })
+
+  it('FBA numbers on record with no read run: "Read time unknown", never "Not read yet" (item 6)', () => {
+    const withNumbers = { ...answer([row('A', { fbaAvailable: 120 }), row('B', { fbaAvailable: 0 })]), fbaSync: NO_FBA_SYNC }
+    const item = statusItems({ answer: withNumbers, restock: null, heldPlans: null, opts }).find((i) => i.label === 'FBA stock read')!
+    expect(item.value).toBe('Read time unknown')
+    expect(item.hint).toBe('Nexus holds FBA numbers for 1 SKU but no FBA stock read on record, so it cannot say when they were read')
+    expect(stockReadWords(NO_FBA_SYNC, opts, 1)).toBe('FBA stock read time unknown')
+    // Nothing on record → still "Not read yet"; a run on record → its time, whatever the rows.
+    const none = { ...answer([row('A', { fbaAvailable: 0 })]), fbaSync: NO_FBA_SYNC }
+    expect(statusItems({ answer: none, restock: null, heldPlans: null, opts }).find((i) => i.label === 'FBA stock read')?.value).toBe('Not read yet')
+    expect(stockReadWords(NO_FBA_SYNC, opts, 0)).toBe('FBA stock not read yet')
+  })
+})

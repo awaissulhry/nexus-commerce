@@ -4,14 +4,14 @@
  * parcel).
  *
  *   Customs, blocked (ov2_order_22, eBay, to GB): "1 line has no HS code" for MOSS-KEY-OLV, the link to its product,
- *     Print customs form held with its reason, the line tags, the weight check (1.95 kg from the products, 2 kg weighed).
+ *     Print customs form held with its reason, the line tags, the weight check (1.95 kg from the products, 2.0 kg weighed).
  *   Customs, inside the EU (ov2_order_21, Amazon IT, 2 parcels): "No customs form needed" per parcel, "Parcel n of 2",
  *     Print held "No customs form needed inside the EU".
  *   Notes (ov2_order_21, 1 seeded note): typed then clicked Add note (real) → the note shows, the count goes 1 → 2.
  *   Notes, unknown answer (ov2_order_23): a stubbed 503 on the POST → "Not sure if the note was saved", the text kept,
  *     Add note held "Reload to check first" until the notes read (held back here) is back; one POST only.
- *   Activity (ov2_order_21): Mark shipped on the labelled parcel (real) → "Marked shipped", "· A teammate" or "· Nexus",
- *     "Parcel n · Label printed → Shipped". Whole-order feed "Coming later".
+ *   Activity (ov2_order_21): Mark shipped on the labelled parcel (real) → "Marked shipped · parcel n", "· A teammate" or "· Nexus",
+ *     "Label printed → Shipped". Whole-order feed "Coming later".
  *   Keyboard (ov2_order_24): Tab to the note box, type, Tab to Add note, Enter → the note is added.
  *   Looks: 1440 and 390, light and dark (~/nexus-archive/outbound-v2/order-customs-activity/).
  */
@@ -71,7 +71,7 @@ test.describe.serial('Order popup · Customs and Activity @outbound', () => {
     const weight = card(page, 'Weight check')
     await expect(weight).toContainText('OK')
     await expect(weight).toContainText('1.95 kg')
-    await expect(weight).toContainText('2 kg')
+    await expect(weight).toContainText('2.0 kg')
     await expect(weight).toContainText('2.6 %')
     await expect(weight).toContainText('Up to 10 % is fine')
   })
@@ -157,8 +157,9 @@ test.describe.serial('Order popup · Customs and Activity @outbound', () => {
       await expect(feed()).toContainText('Marked shipped', { timeout: 2_000 })
     }).toPass({ timeout: 30_000 })
     const step = feed().locator('.nds-timeline-step').filter({ hasText: 'Marked shipped' }).first()
+    await expect(step).toContainText(/Marked shipped · parcel [12]/)
     await expect(step).toContainText(/Today \d\d:\d\d · (A teammate|Nexus)/)
-    await expect(step).toContainText(/Parcel [12] · Label printed → Shipped/)
+    await expect(step).toContainText('Label printed → Shipped')
     await expect(feed()).toContainText('Every change to this order\'s parcels, newest first')
     const later = card(page, 'Whole-order feed')
     await expect(later).toContainText('Coming later')

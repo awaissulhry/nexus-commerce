@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   EDITOR_NOT_LOADED, EDIT_NO_ROLE, NO_ROLE_TEST, addressRefusal, notANumber, numOf,
   AMOUNT_WRONG, COUNT_WRONG, NAME_MISSING, RANGE_WRONG, bottomPriority, carrierOptions, channelChecks, formErrors, fromForm,
-  isDirty, orderOptionWords, ordersHint, saveBody, saveProblem, testProblem, testResult, toForm, type SimulateAnswer,
+  channelMarketWords, isDirty, orderOptionWords, ordersHint, serviceHint, serviceOptions, saveBody, saveProblem, testProblem, testResult, toForm, type SimulateAnswer,
 } from './ruleForm'
 import { RULES_WRITE_HELD, type ShippingRule } from './rulesModel'
 
@@ -218,5 +218,42 @@ describe('the test (board O30cRuleTest)', () => {
     expect(ordersHint(50, 120)).toBe('Orders we ship ourselves · the 50 due first of 120')
     expect(testProblem(null, null)).toBe('No answer from Nexus. A test saves nothing: run it again.')
     expect(testProblem(404, { error: 'Order not found' })).toBe('This order is no longer in Nexus. Pick another one.')
+  })
+})
+
+describe('market names as Carrier Metrics writes them (audit settings: no raw EBAY-GLOBAL)', () => {
+  it('a channel-wide market is "any market"; a market code stays; none is the channel alone', () => {
+    expect(orderOptionWords({ id: 'o3', channel: 'EBAY', marketplace: 'EBAY-GLOBAL', channelOrderId: '13-11902-44871', totalPrice: 74.9 })).toBe('13-11902-44871 · eBay · any market · €74.90')
+    expect(channelMarketWords('EBAY', 'GLOBAL')).toBe('eBay · any market')
+    expect(channelMarketWords('AMAZON', 'IT')).toBe('Amazon IT')
+    expect(channelMarketWords('SHOPIFY', null)).toBe('Shopify')
+  })
+  it('What the test used names a channel-wide market "Any market"', () => {
+    const a: SimulateAnswer = {
+      context: { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', destinationCountry: 'IT', weightGrams: null, orderTotalCents: 7490, itemCount: 1, isPrime: null, hasHazmat: false, skus: [] },
+      matchedRule: null, trace: [], rulesEvaluated: 0,
+    }
+    expect(testResult(a).used.find((u) => u.label === 'Market')?.value).toBe('Any market')
+  })
+})
+
+describe('the Service select (board O30bRuleEditor: a select of the live services)', () => {
+  it('offers Keep the default, then the services by name as rules store them', () => {
+    expect(serviceOptions(['GLS Business Parcel 0-2 kg', 'BRT Express', 'GLS Business Parcel 0-2 kg'], '')).toEqual([
+      { v: '', l: 'Keep the default' }, { v: 'GLS Business Parcel 0-2 kg', l: 'GLS Business Parcel 0-2 kg' }, { v: 'BRT Express', l: 'BRT Express' },
+    ])
+  })
+  it('keeps the service a rule already names, read or not, so a save never drops it', () => {
+    expect(serviceOptions(['BRT Express'], 'Poste Crono').map((o) => o.v)).toEqual(['', 'BRT Express', 'Poste Crono'])
+    expect(serviceOptions(null, 'Poste Crono').map((o) => o.v)).toEqual(['', 'Poste Crono'])
+    expect(serviceOptions(null, '').map((o) => o.v)).toEqual([''])
+    // A stored value with outer spaces keeps its exact value (the select shows it, not "Keep the default").
+    expect(serviceOptions(['BRT Express'], ' BRT Express ').at(-1)).toEqual({ v: ' BRT Express ', l: 'BRT Express' })
+  })
+  it('the hint says when the list is being read or could not be', () => {
+    expect(serviceHint('read')).toBe('Used only with a carrier picked')
+    expect(serviceHint('reading')).toBe("Reading Sendcloud's services…")
+    expect(serviceHint('other')).toMatch(/^Services are listed for Sendcloud/)
+    expect(serviceHint('Nexus answered 500.')).toBe("Sendcloud's services could not be read: Nexus answered 500.")
   })
 })

@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Outbound › Ship queue — the grid's columns (plan U2, P3 §3.1; board O02ShipQueue): Order · Customer · Ship to · Items ·
+ * Outbound › Ship queue — the grid's columns (plan U2, P3 §3.1; board O02ShipQueue): Order · Buyer · Ship to · Items ·
  * Stock · Value · Ship by · Carrier · rate · Action. Built once (no row data, no page state in them); the cells read the
  * page's verbs and reads through a ref, with the row's own id, so they always act on the row they sit in. The server
  * sorts (the Sort filter): no column sorts on the client.
@@ -31,6 +31,7 @@ import {
   queueLines, rateCellOf, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type BulkRate, type QueueOrder,
 } from './queueModel'
 import type { ShipQueueTab } from '../_lib/outboundParams'
+import s from './queue.module.css'
 
 export interface RowVerbs {
   create: (id: string) => void
@@ -81,7 +82,7 @@ function OrderCell({ data, verbs }: Cell) {
 
 const CustomerCell = memo(function CustomerCell({ data }: ICellRendererParams<QueueOrder>) {
   if (!data) return null
-  return <IdentityCell noImage title={data.customerName || 'No name'} sub={data.customerEmail ? <span title={data.customerEmail}>{data.customerEmail}</span> : undefined} />
+  return <IdentityCell noImage title={data.customerName || 'No name'} sub={data.customerEmail ? <span className={s.cut} title={data.customerEmail}>{data.customerEmail}</span> : undefined} />
 })
 
 const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<QueueOrder>) {
@@ -105,9 +106,15 @@ function StockCell({ data, verbs }: Cell) {
           )}
         </>
       )}
-      sub={<span title={sub}>{sub}</span>}
+      sub={<SubLine text={sub} parts={stockSubParts(data)} />}
     />
   )
+}
+
+/** A sub-line: the meaning after the name stays whole (`parts`), else the line cuts with "…"; the whole text in its title. */
+function SubLine({ text, parts }: { text: string; parts?: { head: string; tail: string } | null }) {
+  if (!parts) return <span className={s.cut} title={text}>{text}</span>
+  return <span className={s.keepTail} title={text}><span className={s.head}>{parts.head}</span><span className={s.tail}>{parts.tail}</span></span>
 }
 
 const ShipByCell = memo(function ShipByCell({ data }: ICellRendererParams<QueueOrder>) {
@@ -117,7 +124,7 @@ const ShipByCell = memo(function ShipByCell({ data }: ICellRendererParams<QueueO
     <IdentityCell
       noImage
       title={<Tag tone={urgency.tone}>{urgency.label}</Tag>}
-      sub={<span title={whenWords(data.shipByDate)}>{shipByWords(data.shipByDate, Date.now())}</span>}
+      sub={<span className={s.cut} title={whenWords(data.shipByDate)}>{shipByWords(data.shipByDate, Date.now())}</span>}
     />
   )
 })
@@ -128,7 +135,7 @@ function RateCell({ data, verbs }: Cell) {
   if (!data || !v) return null
   const cell = rateCellOf(data, v.carrierConnected, v.rates)
   if (cell.kind === 'create-first') return <IdentityCell noImage title={<TipTag tone="neutral" label={CREATE_FIRST} tip={CREATE_FIRST_TIP} />} />
-  if (cell.kind === 'needs-carrier') return <IdentityCell noImage title={<Tag tone="warning">{NEEDS_CARRIER}</Tag>} sub={<span>{NO_SENDCLOUD}</span>} />
+  if (cell.kind === 'needs-carrier') return <IdentityCell noImage title={<Tag tone="warning">{NEEDS_CARRIER}</Tag>} sub={<SubLine text={NO_SENDCLOUD} />} />
   if (cell.kind === 'reading') return <IdentityCell noImage title={<span className="nds-cell-muted" role="status">Reading…</span>} />
   if (cell.kind === 'no-rate') return <IdentityCell noImage title={<TipTag tone="neutral" label="No rate" tip={cell.why} />} />
   return <RateChip form="queue" amount={cell.amount} service={cell.service} carrier={cell.carrier} warehouse={cell.warehouse} why={{ kind: 'cheapest' }} />
@@ -176,6 +183,21 @@ export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 's
 }
 
 /**
+ * The Stock line split where its meaning must stay whole (board O03 "MOSS-BOOT-BRN-43: need 2, have 0"): the first short
+ * line's SKU (it cuts first) and its words ("need 2, have 0", "no product linked", + "· n more" for more lines). Null when
+ * the line is one run of words (Ready, Held: …, Snoozed until …): that cuts with "…" and its title.
+ */
+export function stockSubParts(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines'>): { head: string; tail: string } | null {
+  if (row.hold || row.snoozedUntil || row.stockState !== 'SHORT') return null
+  const first = row.shortLines[0]
+  if (!first) return null
+  const words = first.reason === 'UNLINKED' ? 'no product linked' : `need ${first.need}, have ${first.have}`
+  const more = row.shortLines.length - 1
+  // A no-break space: a plain one at the start of the flex item would be dropped.
+  return { head: `${first.sku}:`, tail: `\u00a0${words}${more > 0 ? ` · ${more} more` : ''}` }
+}
+
+/**
  * A cell that reads page state, bound to the LIVE ref. Never through `cellRendererParams`: AG Grid deep-copies plain
  * objects of a colDef (`_mergeDeep`), so a `{ verbs }` there hands each cell a frozen COPY of the ref (stale verbs, stale
  * rates, a Create that skips the short-stock confirm). The closure keeps the ref itself.
@@ -199,11 +221,12 @@ export function partShipShown(row: Pick<QueueOrder, 'stockState'>, tab: ShipQueu
  * widest cell. A width that is not one of these defaults (or an earlier default, OLD_DEFAULTS) came from a person (or a
  * saved view) and is kept.
  */
-export const ACTION_WIDTH = { one: 150, snoozed: 206, snoozedShort: 352, waiting: 292 } as const
+export const ACTION_WIDTH = { one: 150, held: 94, snoozed: 206, snoozedShort: 352, waiting: 292 } as const
 /** Defaults an earlier page set (Waiting 280 and Snoozed 340 cut or scrolled the buttons): still a default. */
 const OLD_DEFAULTS = [280, 340]
 export function actionWidthFor(tab: ShipQueueTab, shortOnPage = false): number {
   if (tab === 'snoozed') return shortOnPage ? ACTION_WIDTH.snoozedShort : ACTION_WIDTH.snoozed
+  if (tab === 'held') return ACTION_WIDTH.held
   return tab === 'waiting' ? ACTION_WIDTH.waiting : ACTION_WIDTH.one
 }
 /** The width to set on a tab or page change, or null: only while the column still has a default width. */
@@ -213,36 +236,49 @@ export function actionWidthToSet(tab: ShipQueueTab, current: number, shortOnPage
   return isDefault && Math.abs(next - current) >= 1 ? next : null
 }
 
+/**
+ * The Carrier · rate column's default width per tab (board O02b, measured at 1440): On hold shows the rate itself
+ * ("€4.50 · BRT 0–2kg Standard" over "carrier · IT-MAIN"), 195 px, while its Action holds Release alone (94 px); the
+ * other tabs say "Create shipment first", 148 px. A width a person or a saved view set is kept.
+ */
+export const RATE_WIDTH = { one: 148, held: 195 } as const
+export function rateWidthToSet(tab: ShipQueueTab, current: number): number | null {
+  const isDefault = Object.values(RATE_WIDTH).some((w) => Math.abs(w - current) < 1)
+  const next = tab === 'held' ? RATE_WIDTH.held : RATE_WIDTH.one
+  return isDefault && Math.abs(next - current) >= 1 ? next : null
+}
+
 /** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
 export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
   // Widths at 1440 (board O02, measured 2026-12-11): the grid has 1372 px, the tick 43, the nine columns 1329. Fixed
   // where a word must stay whole — Order 196 ("Amazon DE · FBM · Business"), Stock 178 ("Snoozed until Fri 11 Dec 03:59"),
   // Ship by 116 ("Due tomorrow"), the rate 148 ("Create shipment first"). Action follows the tab (actionWidthFor: 150, 292 on
-  // Waiting, 206 / 352 on Snoozed, set by ShipQueueClient). Items and Customer share what is left, Items first (flex 1 : 0.6): ~249 / 150
-  // at 1440 with one action button, their minimums 203 / 140 on Snoozed.
+  // Waiting, 206 / 352 on Snoozed, set by ShipQueueClient). Items and Buyer share what is left, Items first (flex 1 : 0.6): ~238 / 143
+  // at 1440 with one action button, their minimums 185 / 140 on Snoozed (Value 96 keeps "€1,347.00" whole).
   return [
     {
       colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 196, width: 196,
       sortable: false, lockPosition: 'left',
     },
-    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 140, flex: 0.6, sortable: false },
+    { colId: 'customer', headerName: 'Buyer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 140, flex: 0.6, sortable: false },
     {
       colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 64, width: 64,
       sortable: false, suppressHeaderMenuButton: true,
     },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 203, flex: 1, sortable: false },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 185, flex: 1, sortable: false },
     {
       colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: live(StockCell, verbs, 'QueueStockCell'),
       minWidth: 178, width: 178, sortable: false,
     },
     {
       colId: 'value', headerName: 'Value', valueGetter: (p) => (p.data ? moneyWords(p.data.totalPrice, p.data.currencyCode) : ''),
-      minWidth: 78, width: 78, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
+      // 96: the widest value the board draws ("€1,347.00") stays whole.
+      minWidth: 96, width: 96, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
     },
     { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 116, width: 116, sortable: false },
-    { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: 148, width: 148, sortable: false },
+    { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: RATE_WIDTH.one, width: RATE_WIDTH.one, sortable: false },
     {
-      colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: ACTION_WIDTH.one, width: ACTION_WIDTH.one,
+      colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: ACTION_WIDTH.held, width: ACTION_WIDTH.one,
       sortable: false, resizable: false, suppressHeaderMenuButton: true,
     },
   ]

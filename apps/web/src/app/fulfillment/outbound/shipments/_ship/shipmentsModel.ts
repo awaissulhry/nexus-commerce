@@ -402,7 +402,8 @@ export function shipRowView(row: ShipRow, tab: ShipTab, now: Date, rate?: RateRe
   const tracking = row.trackingNumber || (tab === 'label_to_buy' ? '' : tab === 'trash' ? 'No label' : '—')
   const exc = tab === 'exceptions' ? exceptionWords(row, now) : null
   const [stWord, stTone] = statusWord(row.status)
-  const cost = row.costCents != null ? row.costCents / 100 : null
+  // R12: no stored cost (none, or 0 — a manual carrier, or a label from before costs were stored) is "—", never €0.00.
+  const cost = row.costCents != null && row.costCents > 0 ? row.costCents / 100 : null
   const d = dateOf(row, tab, now)
   const up = tab === 'label_to_buy' || tab === 'trash' ? { tone: 'neutral' as Tone, text: '—' } : uploadWords(row)
   return {
@@ -426,12 +427,15 @@ export function shipRowView(row: ShipRow, tab: ShipTab, now: Date, rate?: RateRe
     date: d.date,
     dateSub: d.sub,
     money: cost == null ? '—' : moneyWords(cost, row.currencyCode ?? 'EUR'),
-    moneySub: cost == null ? 'no cost recorded' : row.costSource === 'SENDCLOUD_ESTIMATE' ? 'estimated' : 'from carrier',
+    moneySub: cost == null ? NO_COST : row.costSource === 'SENDCLOUD_ESTIMATE' ? 'estimated' : 'from carrier',
     upTone: up.tone,
     upText: up.text,
     manual,
   }
 }
+
+/** R12 (lead ruling 12-11): the words under "—" when no cost is stored. */
+const NO_COST = 'No cost stored'
 
 /** The toolbar's count: "2 shipments", or "1 shown of 2" while a filter narrows the tab. */
 export function countLabel(shown: number, tabTotal: number | undefined, filtered: boolean): string {

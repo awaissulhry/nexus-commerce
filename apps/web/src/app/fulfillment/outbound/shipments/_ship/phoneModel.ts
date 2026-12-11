@@ -12,7 +12,19 @@
  */
 import type { CardSort } from '@/design-system/grid/card-list'
 import { moneyWords } from '../../_lib/money'
+import { lineTitle, type OrderLineItem } from '../../_lib/orderLineModel'
 import { type RateRead, type ShipRow, type ShipRowView, type ShipSort, type ShipTab } from './shipmentsModel'
+
+/**
+ * A phone card's item line (boards O18LabelToBuyPhone, O34EndOfDayPhone): title "XAVIA Summer Gloves · Red · S", sub
+ * "XAVIA-GLV-RED-S" + "× 1" (+ " · +n more" for the other lines). null for no line.
+ */
+export function cardLineWords(lines: readonly OrderLineItem[]): { title: string; sku: string; qty: string; more: number; image: string | null } | null {
+  const first = lines[0]
+  if (!first) return null
+  const variant = first.variant?.trim()
+  return { title: [lineTitle(first), variant].filter(Boolean).join(' · '), sku: first.sku, qty: `× ${first.qty}`, more: lines.length - 1, image: first.image ?? null }
+}
 
 /** The board shows five cards, then "Show n more". */
 export const PHONE_FIRST = 5

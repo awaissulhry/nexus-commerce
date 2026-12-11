@@ -14,15 +14,16 @@
  * a key the form has no field for keep what Nexus has. A refused save keeps the form and says why; no answer says the
  * change may have been saved. Closing with changes asks first (Keep editing / Discard changes).
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Checkbox, Input, Select, Tag } from '@/design-system/primitives'
-import { createRule, patchRule, readRules } from './rulesApi'
+import { createRule, patchRule, readRules, readSendcloudServices } from './rulesApi'
 import {
   DISCARD, FIELD_ORDER, HAZMAT_OPTIONS, LATER_WORDS, PRIME_OPTIONS, SKU_MODE_OPTIONS, TAG_HELD, WHEN_HINT,
   bottomPriority, carrierOptions, channelChecks, editorSubtitle, editorTitle, formErrors, goneProblem, isDirty,
-  notReadProblem, saveBody, saveProblem, savedNotice, toForm, type FormErrors, type RuleForm, type SaveProblem,
+  notReadProblem, saveBody, saveProblem, savedNotice, serviceHint, serviceOptions, toForm, type FormErrors, type RuleForm, type SaveProblem,
 } from './ruleForm'
+import { needsPermission } from '../../_lib/heldWords'
 import { LATER_TAG, errorWords, type Notice, type ShippingRule } from './rulesModel'
 import s from './rules.module.css'
 
@@ -49,6 +50,21 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
   const [problem, setProblem] = useState<SaveProblem | null>(null)
   const [saving, setSaving] = useState(false)
   const [asking, setAsking] = useState(false)
+
+  // The Service select's list: Sendcloud's services, read live once when the editor opens.
+  const [services, setServices] = useState<{ names: string[] } | { error: string } | null>(null)
+  useEffect(() => {
+    const c = new AbortController()
+    readSendcloudServices(c.signal)
+      .then((a) => {
+        const items = a.ok && Array.isArray(a.body?.items) ? a.body.items : null
+        setServices(items
+          ? { names: items.map((x) => (typeof x?.name === 'string' ? x.name : '')).filter(Boolean) }
+          : { error: a.status === 403 ? needsPermission('Manage carriers', "see Sendcloud's services") : errorWords(a.status, a.body, 'read') })
+      })
+      .catch(() => { if (!c.signal.aborted) setServices({ error: 'Nexus did not answer.' }) })
+    return () => c.abort()
+  }, [])
 
   const set = useCallback(<K extends keyof RuleForm>(k: K, v: RuleForm[K]) => {
     setForm((f) => ({ ...f, [k]: v }))
@@ -123,7 +139,7 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
           {problem && <Banner tone="danger" title={problem.title}>{problem.description}</Banner>}
           <div className={s.g2}>
             <Field label="Name" required error={errors.name}>
-              <Input {...text('name')} placeholder="e.g. Small parcels IT" />
+              <Input {...text('name')} data-autofocus placeholder="e.g. Small parcels IT" />
             </Field>
             <Field label="Description">
               <Input {...text('description')} placeholder="Why the rule exists" />
@@ -206,8 +222,10 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
                   {carrierOptions(start.carrier).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
                 </Select>
               </Field>
-              <Field label="Service" hint="Used only with a carrier picked">
-                <Input {...text('service')} placeholder="Keep the default" />
+              <Field label="Service" hint={serviceHint(form.carrier !== 'SENDCLOUD' ? 'other' : !services ? 'reading' : 'error' in services ? services.error : 'read')}>
+                <Select id={id('service')} value={form.service} onChange={(e) => set('service', e.target.value)}>
+                  {serviceOptions(form.carrier === 'SENDCLOUD' && services && 'names' in services ? services.names : null, form.service).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                </Select>
               </Field>
             </div>
             <Checkbox label="Hold the shipment for review (a person releases it)" checked={form.hold} onChange={(e) => set('hold', e.target.checked)} />

@@ -4,11 +4,13 @@
  * Outbound › FBA shipments (`/fulfillment/outbound/fba`, plan U9; boards O25FbaShipments, O25FbaShipmentsPhone): every
  * product's FBA drafts and shipments to Amazon in one list.
  *
- *   header        FBA automation (held while its page is not live) · FNSKU labels · New draft      (phone: FBA automation)
+ *   header        FBA automation · FNSKU labels · New draft      (phone: FBA automation)
  *   above         the last press's notice · R-4 "Amazon FBA lives in three places" → FBA stock, FBA restock ·
  *                 the tabs Drafts · In progress · Done with the server's counts
  *   card          GridCard: the count; Name · To · From · SKUs · Units · Boxes · Status · Updated · Action (Open, FNSKU
  *                 labels on a plan ready to ship); the pager with the ONE key hint. Phone (< 720 px): the DS card list.
+ *   keys          j / k walk the rows from anywhere on the page (the first press takes the first row), Enter opens it;
+ *                 1–3 pick a tab
  *   window        `?plan=<id>&tab=` opens the plan's DetailModal (`FbaPlanModal`); J / K walk the tab's rows; Esc and
  *                 Close give the focus back to the row's Open button
  *   New draft     `NewDraftModal`: From, To and the SKUs; the draft opens on its SKUs tab
@@ -326,22 +328,33 @@ export default function FbaShipmentsClient() {
     },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !state.plan && !newOpen })
-  // 1–3 pick a tab from anywhere on the page, as soon as it has loaded (not only once the grid has the focus): never
-  // while a window is open, while typing, or with a modifier.
+  // 1–3 pick a tab, and j / k take the grid's rows, from anywhere on the page as soon as it has loaded (not only once
+  // the grid has the focus — the hint promises them on a fresh load): never while a window is open, while typing, or
+  // with a modifier. Inside the page's host `useGridShortcuts` already answers j / k / Enter, so they are left to it there.
   const tabKeysOn = !state.plan && !newOpen
   useEffect(() => {
     if (!tabKeysOn) return
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-      const index = tabKeyIndex(event.key)
-      if (index === null || typingIn(event.target)) return
+      if (typingIn(event.target)) return
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      if (event.target instanceof Element && event.target.closest('[role="menu"],[role="listbox"],[role="combobox"]')) return
+      const step = event.key === 'j' ? 1 : event.key === 'k' ? -1 : 0
+      if (step !== 0) {
+        if (event.target instanceof Node && hostRef.current?.contains(event.target)) return
+        if (!liveApi()) return
+        event.preventDefault()
+        moveFocus(step)
+        return
+      }
+      const index = tabKeyIndex(event.key)
+      if (index === null) return
       event.preventDefault()
       go({ view: FBA_PLAN_VIEWS[index] })
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [tabKeysOn, go])
+  }, [tabKeysOn, go, liveApi, moveFocus])
 
   // ── Render ──
   const phone = useCardList()
@@ -417,7 +430,7 @@ export default function FbaShipmentsClient() {
               {current.error} The rows below are from the last read.
             </Banner>
           )}
-          <Tabs ariaLabel={PAGE_COPY.tabsLabel} tabs={tabs} active={view} onChange={(id) => go({ view: id as FbaPlanListView })} overflow="scroll" />
+          <Tabs ariaLabel={PAGE_COPY.tabsLabel} tabs={tabs} active={view} onChange={(id) => go({ view: id as FbaPlanListView })} overflow="scroll" size={phone ? 'sm' : 'md'} />
         </div>
         <div className={s.card}>
           {phone ? (
@@ -441,6 +454,7 @@ export default function FbaShipmentsClient() {
                   key={view}
                   domLayout="autoHeight"
                   rows="media"
+                  density="compact"
                   rowData={rows}
                   getRowId={ROW_ID}
                   columnDefs={columnDefs}

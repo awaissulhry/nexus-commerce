@@ -719,8 +719,18 @@ export const templateConfig = (look: TemplateLook | null, market: string): Templ
 
 /* ── the outputs: A4 sheets, ZPL, PDF, Print ──────────────────────────────────────────────────── */
 
-/** Labels that will print: the lines with an FNSKU (not still being read). The SKUs card's tag counts every line. */
+/** Labels that will print: the lines with an FNSKU (not still being read). */
 export const printableLabels = (lines: readonly LabelLine[]): number => totalLabels(lines.filter((l) => l.fnsku && !l.loading))
+
+/**
+ * The SKUs card's tag: the labels asked for, and, when not all of them print, how many do, so it never disagrees with
+ * the "Download PDF · N labels" count in the header ("7 labels · 0 printable").
+ */
+export function skusTag(lines: readonly LabelLine[]): string {
+  const total = totalLabels(lines)
+  const printing = printableLabels(lines)
+  return printing === total ? plural(total, 'label') : `${plural(total, 'label')} · ${printing} printable`
+}
 
 /**
  * The output keys (board: ⌘D PDF, ⌘⇧D A4 sheets, ⌘P Print): ⌘ alone on a Mac, so Ctrl+D / Ctrl+P keep their own
@@ -751,16 +761,35 @@ export type OutputPlan =
  * What an output sends: one item per label (the services print one label per item), only lines that have an FNSKU and
  * a quantity. A line without an FNSKU is left out and named; nothing is printed without a barcode.
  */
+const READING_FNSKUS = 'Reading the FNSKUs from Amazon: wait for them.'
+const NO_LABELS = 'No labels to print: add a SKU, or raise a quantity above 0.'
+const noFnsku = (left: readonly string[]) => `No SKU on the list has an FNSKU yet (${skuList(left)}).`
+const tooMany = (total: number) =>
+  `${total.toLocaleString('en-GB')} labels is more than one file holds (${MAX_LABELS_PER_FILE.toLocaleString('en-GB')}). Lower the quantities, or print in parts.`
+
+/**
+ * Why A4 sheets, ZPL and Download PDF are held (the DS Button's `heldReason`), else undefined: they are held only when
+ * no file could be made, with the reason the output itself would give, never a live button that answers with a danger
+ * notice. While the FNSKUs are still being read and none is in yet, it says so (not "no FNSKU yet").
+ */
+export function outputHold(lines: readonly LabelLine[]): string | undefined {
+  const counted = lines.filter((l) => l.quantity > 0)
+  if (counted.length === 0) return NO_LABELS
+  const ready = counted.filter((l) => l.fnsku && !l.loading)
+  if (ready.length === 0) {
+    return counted.some((l) => l.loading) ? READING_FNSKUS : noFnsku(counted.map((l) => l.sku))
+  }
+  const total = totalLabels(ready)
+  return total > MAX_LABELS_PER_FILE ? tooMany(total) : undefined
+}
 export function outputPlan(lines: readonly LabelLine[], look: TemplateLook | null): OutputPlan {
   const counted = lines.filter((l) => l.quantity > 0)
-  if (counted.length === 0) return { ok: false, reason: 'No labels to print: add a SKU, or raise a quantity above 0.' }
+  if (counted.length === 0) return { ok: false, reason: NO_LABELS }
   const ready = counted.filter((l) => l.fnsku && !l.loading)
   const left = counted.filter((l) => !ready.includes(l)).map((l) => l.sku)
-  if (ready.length === 0) return { ok: false, reason: `No SKU on the list has an FNSKU yet (${skuList(left)}).` }
+  if (ready.length === 0) return { ok: false, reason: noFnsku(left) }
   const total = totalLabels(ready)
-  if (total > MAX_LABELS_PER_FILE) {
-    return { ok: false, reason: `${total.toLocaleString('en-GB')} labels is more than one file holds (${MAX_LABELS_PER_FILE.toLocaleString('en-GB')}). Lower the quantities, or print in parts.` }
-  }
+  if (total > MAX_LABELS_PER_FILE) return { ok: false, reason: tooMany(total) }
   const notes: string[] = []
   if (left.length > 0) notes.push(`Left out, no FNSKU yet: ${skuList(left)}.`)
   const untitled = switchOn(look, 'showListingTitle') ? ready.filter((l) => !l.listingTitle).map((l) => l.sku) : []
@@ -881,7 +910,6 @@ export const PAGE_COPY = {
   cannotDetach: 'This browser does not let the page keep the list, so Detach would lose it: the list stays on the plan.',
   detach: 'Detach',
   skus: 'SKUs',
-  labels: (total: number) => plural(total, 'label'),
   search: 'Search variant SKU or name',
   listLabel: 'SKUs on the labels',
   addFrom: 'Add from the catalogue',

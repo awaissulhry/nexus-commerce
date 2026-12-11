@@ -13,15 +13,17 @@
  * ExcTrashActions (the problem's button and the ⋯ menu; Restore).
  */
 import { memo, type RefObject } from 'react'
-import { Tag as TagIcon } from 'lucide-react'
+import { Tag as TagIcon, Truck } from 'lucide-react'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { OrderLine } from '../../_ui/OrderLine'
+import { MoreLines } from '../../_ui/OrderLine'
+import { lineRest, orderLineWords } from '../../_lib/orderLineModel'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { ExcTrashActions } from './ExcTrashActions'
 import { LaterTabActions } from './LaterTabActions'
+import { GiveWay, Keep, SubLine } from './SubLine'
 import { READING_RATE, shipRowView, tabColumns, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
 import s from './shipments.module.css'
 
@@ -79,28 +81,60 @@ const OrderCell = memo(function OrderCell({ data, context }: Cell) {
   )
 })
 
+/**
+ * The order's first line (OrderLine's list form: title over "SKU · variant · × qty · +n more"), with the SKU and the
+ * "+n more" trigger whole and the variant words giving way (SubLine).
+ */
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
-  return data ? <OrderLine lines={data.items.map((it) => ({ sku: it.sku, title: it.title, variant: it.variant, qty: it.quantity, image: it.thumbnailUrl }))} /> : null
+  if (!data) return null
+  const lines = data.items.map((it) => ({ sku: it.sku, title: it.title, variant: it.variant, qty: it.quantity, image: it.thumbnailUrl }))
+  const first = lines[0]
+  if (!first) return <IdentityCell noImage title="—" />
+  const w = orderLineWords(lines)
+  const rest = lineRest(first)
+  return (
+    <IdentityCell
+      image={w.image}
+      title={<span className="nds-cell-value-text" title={w.firstTitle}>{w.firstTitle}</span>}
+      sub={<SubLine>
+        <Keep mono title={first.sku}>{first.sku}</Keep>
+        <GiveWay title={rest}>{rest}</GiveWay>
+        {w.more > 0 && <Keep>· <MoreLines lines={lines} more={w.more} /></Keep>}
+      </SubLine>}
+    />
+  )
 })
 
 const StatusCell = memo(function StatusCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   const v = view(data, ctx)
-  return <IdentityCell noImage title={<Tag tone={v.stTone}>{v.stText}</Tag>} sub={v.stSub ? <span title={v.stSub}>{v.stSub}</span> : undefined} />
+  // The sub (Problem: "eBay refused the carrier name: …") ends in an ellipsis when the column is narrow, never a bare cut.
+  return <IdentityCell noImage title={<Tag tone={v.stTone}>{v.stText}</Tag>} sub={v.stSub ? <SubLine><GiveWay title={v.stSub}>{v.stSub}</GiveWay></SubLine> : undefined} />
 })
 
 const CarrierCell = memo(function CarrierCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   const v = view(data, ctx)
+  // The tracking number is drawn whole (people copy it); the service name gives way. No service → no empty span (and no
+  // stray gap) before the number.
   return (
     <IdentityCell
       noImage
       title={v.carrier}
-      sub={<><span>{v.service}</span>{v.sep && <span> · </span>}<span className="nds-cell-sku">{v.tracking}</span></>}
+      sub={<SubLine>{v.service && <GiveWay title={v.service}>{v.service}</GiveWay>}{v.sep && <Keep>·</Keep>}{v.tracking && <Keep mono title={v.tracking}>{v.tracking}</Keep>}</SubLine>}
     />
   )
+})
+
+/** End of day (board O34): "carrier · service" on the title line, the tracking number whole under it. */
+const CarrierServiceCell = memo(function CarrierServiceCell({ data, context }: Cell) {
+  const ctx = context?.ref.current
+  if (!data || !ctx) return null
+  const v = view(data, ctx)
+  const title = [v.carrier, v.service].filter(Boolean).join(' · ')
+  return <IdentityCell noImage title={<span className="nds-cell-value-text" title={title}>{title}</span>} sub={<SubLine><Keep mono title={v.tracking}>{v.tracking}</Keep></SubLine>} />
 })
 
 const DateCell = memo(function DateCell({ data, context }: Cell) {
@@ -121,7 +155,8 @@ const UploadCell = memo(function UploadCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   const v = view(data, ctx)
-  return <Tag tone={v.upTone}>{v.upText}</Tag>
+  // No upload to speak of: a plain dash (the board draws text tags only, never an empty pill).
+  return v.upText === '—' ? <span className="nds-cell-muted">—</span> : <Tag tone={v.upTone}>{v.upText}</Tag>
 })
 
 /** Label to buy: Buy label · €price, or Enter tracking (manual carrier). */
@@ -135,7 +170,7 @@ function ActionCell({ data, context }: Cell) {
     return (
       <span className={s.actions}>
         <Button size="sm" variant="primary" onClick={() => ctx.track(data)} heldReason={ctx.heldReason}>
-          <TagIcon size={13} aria-hidden /> Enter tracking
+          <Truck size={13} aria-hidden /> Enter tracking
         </Button>
       </span>
     )
@@ -161,16 +196,17 @@ export const SHIP_DEFAULT_COLDEF: ColDef<ShipRow> = { suppressHeaderMenuButton: 
 export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
   const c = tabColumns(tab)
   // In transit and Exceptions draw an action next to many columns: each gives a little so the sheet fits 1440 without a
-  // sideways scroll (Exceptions' Problem column keeps 220 px for its tag).
+  // sideways scroll (Exceptions' Problem column keeps 200 px for its tag). Items and Carrier get the room their SKU and
+  // tracking number need whole (board O19c/O20), the short columns give it.
   const tight = tab === 'in_transit' || tab === 'exceptions'
   return [
-    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: tight ? 250 : 300, flex: 1.4 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: tight ? 200 : 240, flex: 1.4 },
-    { colId: 'status', headerName: c.statusHead, valueGetter: (p) => p.data?.status ?? '', cellRenderer: StatusCell, minWidth: 140, width: tab === 'exceptions' ? 220 : tight ? 140 : 170, hide: !c.showStatus },
-    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: tight ? 180 : 200, flex: 1.1 },
-    { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 130, width: tight ? 130 : 150 },
-    { colId: 'money', headerName: c.moneyHead, valueGetter: (p) => p.data?.costCents ?? null, cellRenderer: MoneyCell, minWidth: 100, width: tight ? 100 : 120, type: 'rightAligned', hide: !c.showMoney },
-    { colId: 'upload', headerName: 'To channel', valueGetter: (p) => p.data?.trackingUpload?.status ?? '', cellRenderer: UploadCell, minWidth: 100, width: tight ? 100 : 120, hide: !c.showTrack },
+    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: tight ? 260 : 300, flex: 1.2 },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: tight ? 280 : 280, flex: 1.4 },
+    { colId: 'status', headerName: c.statusHead, valueGetter: (p) => p.data?.status ?? '', cellRenderer: StatusCell, minWidth: 90, width: tab === 'exceptions' ? 200 : tight ? 90 : 150, hide: !c.showStatus },
+    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: tight ? 235 : 260, flex: 1.2 },
+    { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 112, width: tight ? 112 : 140 },
+    { colId: 'money', headerName: c.moneyHead, valueGetter: (p) => p.data?.costCents ?? null, cellRenderer: MoneyCell, minWidth: 92, width: tight ? 92 : 110, type: 'rightAligned', hide: !c.showMoney },
+    { colId: 'upload', headerName: 'To channel', valueGetter: (p) => p.data?.trackingUpload?.status ?? '', cellRenderer: UploadCell, minWidth: 88, width: tight ? 88 : 110, hide: !c.showTrack },
     { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 120, width: ACTION_WIDTH[tab], pinned: 'right', resizable: false },
   ]
 }
@@ -179,4 +215,4 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
 const ACTION_WIDTH: Record<ShipTab, number> = { label_to_buy: 190, label_printed: 200, in_transit: 170, delivered: 120, exceptions: 190, trash: 130 }
 
 /** The cells, for the markup test. */
-export const SHIP_CELLS = { OrderCell, ItemsCell, StatusCell, CarrierCell, DateCell, MoneyCell, UploadCell, ActionCell }
+export const SHIP_CELLS = { OrderCell, ItemsCell, StatusCell, CarrierCell, CarrierServiceCell, DateCell, MoneyCell, UploadCell, ActionCell }

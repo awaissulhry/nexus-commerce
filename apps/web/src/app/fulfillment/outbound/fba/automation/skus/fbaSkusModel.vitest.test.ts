@@ -9,7 +9,7 @@ import { FBA_SEND_DEFAULTS, fbaSendQty, type FbaSendQtyInput, type FbaSendSettin
 import type { FbaSkuAnswer, FbaSkuRow } from '../fbaAutoModel'
 import {
   HELD, KEY_HINTS, SKUS_PATH, calcHref, marketToRead, calcInputs, calcView, caseText, countText, editLabel, footText, parseSkusParams, selectedText,
-  skuSettingRows, skusCsv, skusRead, unknownSku, useLabel, withSkusParams,
+  calcTitle, skuSettingRows, skusCsv, skusRead, unknownSku, useLabel, withSkusParams,
 } from './fbaSkusModel'
 
 const settings: FbaSendSettings = { ...FBA_SEND_DEFAULTS }
@@ -169,8 +169,14 @@ describe('the calculator (F04): the R-14 maths step by step from the read', () =
   it('the equations name every input', () => {
     const eq = Object.fromEntries(v.steps.map((s) => [s.label, s.equation]))
     expect(eq['Amazon sales a day']).toBe('60 Amazon FBA units in 30 days, all pool markets (IT, DE) ÷ 30')
-    // The request's time (08:45) is not when Amazon's stock was read: no run on record says so.
-    expect(eq['FBA available']).toBe('AMAZON-EU-FBA pool, FBA stock not read yet')
+    // The request's time (08:45) is not when Amazon's stock was read. No run on record, but FBA numbers there (10
+    // available): the read's time is unknown — "not read yet" beside 10 would be untrue (audit 12-11).
+    expect(eq['FBA available']).toBe('AMAZON-EU-FBA pool, FBA stock read time unknown')
+    const empty = row('EMPTY', { fbaAvailable: 0, amazonInTransit: 0, markedShipped: 0 })
+    expect(calcView(empty, answer([empty]), OPTS).steps.find((s) => s.label === 'FBA available')?.equation).toBe('AMAZON-EU-FBA pool, FBA stock not read yet')
+    // A 0 SKU beside SKUs with numbers: the same words as the Status card ("read time unknown"), never "not read yet".
+    const other = row('OTHER', { fbaAvailable: 10 })
+    expect(calcView(empty, answer([empty, other]), OPTS).steps.find((s) => s.label === 'FBA available')?.equation).toBe('AMAZON-EU-FBA pool, FBA stock read time unknown')
     expect(eq['FBA in transit']).toBe('max(Amazon shipped + receiving 4, marked shipped 6)')
     expect(eq['FBA cover']).toBe('(10 + 6) ÷ 2.0 = 8.0 → 8 days')
     expect(eq['Need']).toBe('max(0, 102 − 10 − 6 − 8)')
@@ -233,5 +239,22 @@ describe('held and keys', () => {
 
   it('the key hints, as the board', () => {
     expect(KEY_HINTS.map((k) => k.keyLabel)).toEqual(['/', 'j', 'k', 'x', 'Enter', 'Esc'])
+  })
+})
+
+describe('audit 12-11: the Product cell and the calculator title (item 3, 4)', () => {
+  it('a row\'s title is the product\'s name (title first, the SKU under it); no name → the SKU', () => {
+    const [named, bare] = skuSettingRows(answer([
+      row('GALE-JKT-BLK-S', {}, { name: 'GALE Touring Jacket · Black · S' }), row('NO-NAME', {}, { name: null }),
+    ]), '')
+    expect(named).toMatchObject({ title: 'GALE Touring Jacket · Black · S', sku: 'GALE-JKT-BLK-S' })
+    expect(bare).toMatchObject({ title: 'NO-NAME', sku: 'NO-NAME' })
+  })
+
+  it('the calculator\'s title names the product (board F04), the words alone before a read', () => {
+    const r = row('AIREON-VEST-YEL-L', {}, { name: 'AIREON Hi-Vis Vest · Yellow · L' })
+    expect(calcView(r, answer([r]), OPTS).title).toBe('AIREON Hi-Vis Vest · Yellow · L')
+    expect(calcTitle('AIREON Hi-Vis Vest · Yellow · L')).toBe('How many to send · AIREON Hi-Vis Vest · Yellow · L')
+    expect(calcTitle(null)).toBe('How many to send')
   })
 })

@@ -20,6 +20,7 @@ import { Barcode, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
 import { FBA_SEND_COPY, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
 import { Banner, Card, Field, KeyValue, Listbox, Modal, SummaryTable, Timeline, type TimelineStep } from '@/design-system/components'
+import { IdentityCell } from '@/design-system/grid'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
 import { Button, Input, Pill, RadioCard, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -32,6 +33,7 @@ import {
   placementLines, placementTitle, planProductIds, readLabelsAnswer, readPlanAnswer, shippedPayload, timelineItems, timelineTone,
   trackingHeld, trackingRows, transportText, windowText, windowsByStart, withTransport, withWindow, type ChoicePicks, type TrackingDraft,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { fetchSendDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { whenWords } from '../_lib/whenWords'
 import { useFbaDraftEditor } from './FbaDraftEditor'
 import {
@@ -212,20 +214,20 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
 
   const footer = (
     <>
-      <Button onClick={onClose}>Close</Button>
+      <Button className={s.touch} onClick={onClose}>Close</Button>
       {plan && acts?.draft && (
         <>
-          <Button variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>
+          <Button className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>
           {/* The draft saves as the person types: "Saving…" / "Saved" by the send button. */}
           <span className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>
-          <Button variant="primary" heldReason={writeHeld ?? draft.send.held} onClick={() => { setAskError(null); setAsk({ kind: 'send' }) }}>{draft.send.label}</Button>
+          <Button className={s.touch} variant="primary" heldReason={writeHeld ?? draft.send.held} onClick={() => { setAskError(null); setAsk({ kind: 'send' }) }}>{draft.send.label}</Button>
         </>
       )}
       {plan && acts?.cancel && (
-        <Button variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'cancel' }) }}>{FBA_SEND_COPY.cancelPlan}</Button>
+        <Button className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'cancel' }) }}>{FBA_SEND_COPY.cancelPlan}</Button>
       )}
       {plan && acts?.ship && (
-        <Button variant="primary" heldReason={writeHeld} onClick={() => { setAskError(null); onTab('shipments'); setAsk({ kind: 'ship', shipmentId: acts.ship!.id }) }}>
+        <Button className={s.touch} variant="primary" heldReason={writeHeld} onClick={() => { setAskError(null); onTab('shipments'); setAsk({ kind: 'ship', shipmentId: acts.ship!.id }) }}>
           <Truck size={13} aria-hidden /> {FBA_SEND_COPY.markShipped}
         </Button>
       )}
@@ -273,7 +275,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       <DetailModal
         open={open}
         onClose={onClose}
-        title={head?.title ?? PAGE_COPY.title}
+        title={<span className={s.titleWrap}>{head?.title ?? PAGE_COPY.title}</span>}
         subtitle={head?.subtitle}
         meta={head ? (<><Pill tone={head.tone} dot={head.dot}>{head.status}</Pill><Tag tone="neutral">FBA</Tag></>) : undefined}
         actions={headerActions}
@@ -342,12 +344,50 @@ export function PlanOverview({ plan, error, heldReason, onRetry, retrying, choic
 }
 
 export function PlanSkus({ plan }: { plan: FbaPlanView }) {
+  const titles = useLineTitles(plan)
   if (plan.lines.length === 0) return <p className={s.note}>Nexus has no SKU line for this plan.</p>
+  const rows = skuRows(plan, titles).map((r) => ({
+    id: r.id,
+    cells: [
+      <IdentityCell key="p" noImage title={r.product.title ?? <span className="nds-cell-sku">{r.product.sku}</span>}
+        sub={r.product.title ? <span className="nds-cell-sku">{r.product.sku}</span> : undefined} />,
+      ...r.cells,
+    ],
+  }))
   return (
     <Card>
-      <SummaryTable label={`${plan.lines.length} SKUs`} columns={SKU_COLUMNS} rows={skuRows(plan)} align={[undefined, undefined, undefined, undefined, undefined, 'right']} stackOnPhone />
+      <SummaryTable label={`${plan.lines.length} SKUs`} columns={SKU_COLUMNS} rows={rows} align={[undefined, undefined, undefined, undefined, undefined, 'right']} widths={['36%']} stackOnPhone />
     </Card>
   )
+}
+
+/** The lines' product titles, read once per plan from Nexus (GET send-draft: a read, nothing changes). {} until it
+ *  answers, and when it fails: the rows then show the SKU alone. */
+const LINE_TITLES = new Map<string, Record<string, string>>()
+function useLineTitles(plan: FbaPlanView): Record<string, string> {
+  const ids = plan.lines.map((l) => l.productId).join(',')
+  const from = plan.from?.code
+  const market = plan.market ?? undefined
+  const key = `${plan.id}|${ids}`
+  const [titles, setTitles] = useState<{ key: string; byId: Record<string, string> } | null>(() => {
+    const known = LINE_TITLES.get(key)
+    return known ? { key, byId: known } : null
+  })
+  useEffect(() => {
+    if (!ids) return
+    const known = LINE_TITLES.get(key)
+    if (known) { setTitles({ key, byId: known }); return }
+    const ctrl = new AbortController()
+    fetchSendDraft({ productIds: ids.split(','), from, market }, { signal: ctrl.signal })
+      .then((draft) => {
+        const byId = Object.fromEntries(draft.skus.map((sku) => [sku.productId, sku.name]))
+        LINE_TITLES.set(key, byId)
+        setTitles({ key, byId })
+      })
+      .catch(() => {})
+    return () => ctrl.abort()
+  }, [key, ids, from, market])
+  return titles?.key === key ? titles.byId : (LINE_TITLES.get(key) ?? {})
 }
 
 export function PlanShipments({ plan, heldReason, onShip, onLabels, labelsBusy, labelsNote }: {
@@ -491,6 +531,8 @@ function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfir
   let confirmLabel: string
   let held: string | null = busyWord
   let danger = false
+  // Every ask dismisses with "Cancel" (lead R7), except a cancel: then "Keep the plan", never "Cancel" beside Cancel plan
+  // (R7 exception).
   let keep = 'Cancel'
 
   if (ask.kind === 'ship') {
@@ -527,8 +569,8 @@ function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfir
     title = words.title
     subtitle = words.subtitle
     confirmLabel = FBA_SEND_COPY.cancelPlan
-    danger = true
     keep = 'Keep the plan'
+    danger = true
     content = <div className="nds-grid-confirm-aside">{words.aside}</div>
   } else if (ask.kind === 'send') {
     const words = sendAsk(send.units, send.skus, send.from, send.market)
@@ -542,7 +584,6 @@ function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfir
     subtitle = DELETE_ASK.subtitle
     confirmLabel = FBA_SEND_COPY.deleteDraft
     danger = true
-    keep = 'Keep draft'
   } else {
     title = DRAWER_COPY.confirmTitle
     subtitle = placementTitle(ask.option)
@@ -565,8 +606,8 @@ function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfir
       closeHeld={busyWord}
       footer={(
         <>
-          <Button data-autofocus onClick={onCancel} heldReason={busyWord}>{keep}</Button>
-          <Button variant={danger ? 'danger' : 'primary'} heldReason={held} onClick={() => { if (!held) onConfirm() }}>{confirmLabel}</Button>
+          <Button className={s.touch} data-autofocus onClick={onCancel} heldReason={busyWord}>{keep}</Button>
+          <Button className={s.touch} variant={danger ? 'danger' : 'primary'} heldReason={held} onClick={() => { if (!held) onConfirm() }}>{confirmLabel}</Button>
         </>
       )}
     >

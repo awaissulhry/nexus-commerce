@@ -17,6 +17,7 @@ import {
   type BandCounts, type BandFilter, type StateBanner, type StatusItem,
 } from './fbaAutoModel'
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
+import { AutoTodayBanner } from './AutoTodayBanner'
 import s from './fbaAuto.module.css'
 
 /** The header (desktop): Run now (dry run) · Emergency stop held; New rule opens the rule editor (held there). */
@@ -42,7 +43,7 @@ export function PhoneActions() {
 
 /** What Nexus does today and what comes later (the board's mode banner, Today words). */
 export function TodayBanner() {
-  return <Banner tone="info" title={TODAY_BANNER.title}>{TODAY_BANNER.text}</Banner>
+  return <AutoTodayBanner title={TODAY_BANNER.title}>{TODAY_BANNER.text}</AutoTodayBanner>
 }
 
 /** A state of the page (F08): the cause in words and its one next step. */

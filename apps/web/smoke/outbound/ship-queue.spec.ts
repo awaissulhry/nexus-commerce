@@ -69,7 +69,7 @@ test.describe('Ship queue · order line @outbound', () => {
     const tabs = page.getByRole('tablist', { name: 'Ship queue' })
     await expect(tabs.getByRole('tab')).toHaveText([/^Ready to ship\s*12$/, /^Waiting for stock\s*4$/, /^On hold\s*2$/, /^Snoozed\s*2$/])
     await expect(tabs.getByRole('tab', { name: /^Ready to ship/ })).toHaveAttribute('aria-selected', 'true')
-    await expect(grid(page).getByRole('columnheader')).toContainText(['Order', 'Customer', 'Ship to', 'Items', 'Stock', 'Value', 'Ship by', 'Carrier · rate', 'Action'])
+    await expect(grid(page).getByRole('columnheader')).toContainText(['Order', 'Buyer', 'Ship to', 'Items', 'Stock', 'Value', 'Ship by', 'Carrier · rate', 'Action'])
     await tabs.getByRole('tab', { name: /^Waiting for stock/ }).click()
     await expect(page).toHaveURL(/[?&]tab=waiting/)
     await expect(dataRows(page)).toHaveCount(4)
@@ -222,7 +222,7 @@ test.describe('Ship queue · order line @outbound', () => {
 
   test('Create shipment typed then clicked: search for the order first, then Create shipment → banner → Buy label', async ({ page }) => {
     await openTab(page, 'ready')
-    await page.getByLabel('Search order number, customer, email or SKU').fill('13-11903-10288')
+    await page.getByLabel('Search order number, buyer, email or SKU').fill('13-11903-10288')
     await expect(page).toHaveURL(/[?&]q=13-11903-10288/)
     await expect(dataRows(page)).toHaveCount(1)
     await createAndBuy(page, '13-11903-10288')
@@ -250,7 +250,7 @@ test.describe('Ship queue · order line @outbound', () => {
     await expect(dataRows(page)).toHaveCount(2)
     await page.keyboard.press('Enter')
     await expect(page).not.toHaveURL(/[?&]urgency=/)
-    const search = page.getByLabel('Search order number, customer, email or SKU')
+    const search = page.getByLabel('Search order number, buyer, email or SKU')
     await search.focus()
     await page.keyboard.type('Bellini')
     await expect(page).toHaveURL(/[?&]q=Bellini/)
@@ -383,7 +383,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(page.getByRole('menuitem')).toHaveText(['1 hour', '4 hours', 'Tomorrow 9:00', '3 days'])
     await page.keyboard.press('Escape')
     await toolbar.getByRole('button', { name: 'Clear' }).click()
-    await expect(page.getByLabel('Search order number, customer, email or SKU')).toBeVisible()
+    await expect(page.getByLabel('Search order number, buyer, email or SKU')).toBeVisible()
   })
 
   test('O04: a double press of the bulk Create sends ONE bulk-create call', async ({ page }) => {
@@ -427,7 +427,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await page.keyboard.press('Escape')
     await expect(result).toBeHidden()
     // The bulk button that opened it is gone (ticks cleared): the focus lands on the search box, not the page.
-    await expect(page.getByLabel('Search order number, customer, email or SKU')).toBeFocused()
+    await expect(page.getByLabel('Search order number, buyer, email or SKU')).toBeFocused()
   })
 
   test('O03: Waiting has no Carrier · rate column; a short row ships what we have (asks first, one call for that order)', async ({ page }) => {
@@ -511,7 +511,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
 
   test('O05: a filter that matches nothing says "No orders match"; Clear filters brings the rows back', async ({ page }) => {
     await openTab(page, 'ready')
-    await page.getByLabel('Search order number, customer, email or SKU').fill('no-such-order-zzz')
+    await page.getByLabel('Search order number, buyer, email or SKU').fill('no-such-order-zzz')
     await expect(page.getByText('No orders match')).toBeVisible()
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await expect(dataRows(page).first()).toBeVisible()
@@ -574,7 +574,7 @@ test.describe('Ship queue · phone 390 @outbound', () => {
     await expect(page.getByRole('grid')).toHaveCount(0)
     await expect(cards(page)).toHaveCount(12)
     const card = cardOf(page, '402-8812345-1102231')
-    for (const words of ['Amazon IT', 'FBM', 'Prime', 'GALE Touring Jacket', 'Customer', 'Stock', 'Value']) await expect(card).toContainText(words)
+    for (const words of ['Amazon IT', 'FBM', 'Prime', 'GALE Touring Jacket', 'Buyer', 'Stock', 'Value']) await expect(card).toContainText(words)
     await expect(card.getByRole('button', { name: 'Create shipment' })).toBeVisible()
     expect(await tapHeight(page, 'Create shipment')).toBeGreaterThanOrEqual(44)
     await expect(page.getByText(/^\d+ orders · Ship by, soonest first$/)).toBeVisible()
@@ -692,7 +692,7 @@ test.describe('Ship queue · phone 390 @outbound', () => {
     })
 
     await openPhone(page)
-    await page.getByLabel('Search order number, customer, email or SKU').fill(ref)
+    await page.getByLabel('Search order number, buyer, email or SKU').fill(ref)
     await expect(page).toHaveURL(new RegExp(`[?&]q=${ref}`))
     await expect(cards(page)).toHaveCount(1)
     await cardOf(page, ref).getByRole('button', { name: 'Create shipment' }).tap()

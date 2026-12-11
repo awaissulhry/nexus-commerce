@@ -129,3 +129,10 @@
 .state {
   padding: var(--nds-space-16);
 }
+
+/* R9: on a phone every control is 44 px for a thumb (buttons and chips; board O34EndOfDayPhone draws 28 / 24 px). */
+.touch.touch:global(.nds-btn),
+.touch.touch:global(.nds-fchip) {
+  height: auto;
+  min-height: 44px;
+}

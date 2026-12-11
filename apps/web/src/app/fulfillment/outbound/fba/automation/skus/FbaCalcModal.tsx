@@ -5,7 +5,7 @@
  * for one SKU, every number from the live read, step by step. A DetailModal opened by the address (`?calc=<sku>`), so
  * Back and Esc close it and a copied address opens it; ▲ / ▼ (K / J) walk the SKUs in the grid's order.
  *
- *   header   How many to send · <name> · <sku> · to Amazon <market> · FBA        ▲ n of N ▼ · Close
+ *   header   How many to send · <product title> (wraps on a phone) · <sku> · to Amazon <market> · FBA        ▲ n of N ▼ · Close
  *   body     when it was read · the 12 steps (Trigger held: no rule yet) │ Amazon says · Ours · From available ·
  *            Case only vs Case + loose (the shared packing, Choose marks one)
  *   footer   Open in Replenishment R08 · Close · Change rule (held) · Use … (held)
@@ -20,7 +20,7 @@ import { DetailModal, type DetailModalProps, type DetailNav } from '@/design-sys
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
-import { HELD, PAGE_COPY, REPLENISHMENT_HREF, useLabel, type CalcSide, type CalcView } from './fbaSkusModel'
+import { HELD, PAGE_COPY, REPLENISHMENT_HREF, calcTitle, useLabel, type CalcSide, type CalcView } from './fbaSkusModel'
 import s from './fbaSkus.module.css'
 
 export interface FbaCalcModalProps {
@@ -46,7 +46,8 @@ export function FbaCalcModal({ open, sku, view, loading, error, onRetry, nav, on
     <DetailModal
       open={open}
       onClose={onClose}
-      title={view ? `How many to send · ${view.name || view.sku}` : 'How many to send'}
+      // The DS detail header cuts its title to one line on a phone; this span wraps it, so the product stays readable.
+      title={<span className={s.titleWrap}>{calcTitle(view?.title ?? null)}</span>}
       subtitle={<span><span className="nds-cell-sku">{view?.sku ?? sku}</span>{view ? ` · to Amazon ${view.market}` : ''}</span>}
       meta={<Tag tone="neutral">FBA</Tag>}
       nav={nav}
@@ -56,10 +57,10 @@ export function FbaCalcModal({ open, sku, view, loading, error, onRetry, nav, on
       returnFocusTo={returnFocusTo}
       footer={(
         <>
-          <Button asChild><Link href={REPLENISHMENT_HREF}><ExternalLink size={14} aria-hidden /> {PAGE_COPY.replenishment}</Link></Button>
-          <Button onClick={onClose}>{PAGE_COPY.close}</Button>
-          {view && <Button heldReason={HELD.changeRule}><Pencil size={14} aria-hidden /> {PAGE_COPY.changeRule}</Button>}
-          {view && <Button variant="primary" heldReason={HELD.use}>{useLabel(current)}</Button>}
+          <Button className={s.footBtn} asChild><Link href={REPLENISHMENT_HREF}><ExternalLink size={14} aria-hidden /> {PAGE_COPY.replenishment}</Link></Button>
+          <Button className={s.footBtn} onClick={onClose}>{PAGE_COPY.close}</Button>
+          {view && <Button className={s.footBtn} heldReason={HELD.changeRule}><Pencil size={14} aria-hidden /> {PAGE_COPY.changeRule}</Button>}
+          {view && <Button className={s.footBtn} variant="primary" heldReason={HELD.use}>{useLabel(current)}</Button>}
         </>
       )}
     >

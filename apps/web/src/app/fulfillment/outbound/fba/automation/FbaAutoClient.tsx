@@ -7,7 +7,7 @@
  *   header   Run now (dry run) · Emergency stop — held "Coming later"; New rule opens the held editor (phone: Dry run · Stop all
  *            under the drafts, held)
  *   above    the Today banner · the states (plans held, Restock report old, SKUs skipped, a read that failed) ·
- *            the Status card (Automation OFF, Level shown locked, FBA settings held) · the tiles Critical · High ·
+ *            the Status card (Automation OFF, Level shown locked, FBA settings a live link) · the tiles Critical · High ·
  *            Reorder point (filter SKUs to send) · Drafts waiting (opens its tab) · Last run
  *   tabs     Rules (none yet: New rule opens the editor) · Drafts waiting (the drafts in FBA shipments; Review opens the draft there)
  *            · SKUs to send (every SKU at or under the reorder point; Explain opens the calculator, U12 PR 2)
@@ -90,7 +90,8 @@ function DraftActionCell({ data }: DraftCell) {
 
 const SkuProductCell = memo(function SkuProductCell({ data }: SkuCell) {
   if (!data) return null
-  return <IdentityCell image={data.row.image} title={<span className="nds-cell-sku">{data.row.sku}</span>} sub={data.row.name ? <span>{data.row.name}</span> : undefined} />
+  // Title first, the SKU (mono) under it — as MCF, Removals and the SKU settings page.
+  return <IdentityCell image={data.row.image} title={data.row.title !== data.row.sku ? data.row.title : <span className="nds-cell-sku">{data.row.sku}</span>} titleAttr={data.row.title} sub={data.row.title !== data.row.sku ? <span className="nds-cell-sku">{data.row.sku}</span> : undefined} />
 })
 
 const SkuCoverCell = memo(function SkuCoverCell({ data }: SkuCell) {
@@ -379,7 +380,8 @@ export default function FbaAutoClient() {
     id: t.id,
     label: t.label,
     // A read cut at its cap has no exact count: no pill (the note beside the tiles says why).
-    count: t.id === 'drafts' ? draftCount : t.id === 'skus' && !answer?.truncated ? (counts ? counts.critical + counts.high + counts.reorder : null) : null,
+    // Rules: none exist yet (no rule service), so the honest count is 0.
+    count: t.id === 'rules' ? 0 : t.id === 'drafts' ? draftCount : t.id === 'skus' && !answer?.truncated ? (counts ? counts.critical + counts.high + counts.reorder : null) : null,
   }))
   const footer = (right: string) => (
     <div className="nds-grid-pager">
@@ -424,6 +426,7 @@ export default function FbaAutoClient() {
                 <NexusGrid<DraftGridRow>
                   domLayout="autoHeight"
                   rows="media"
+                  density="compact"
                   rowData={draftRows}
                   getRowId={DRAFT_ID}
                   columnDefs={draftCols}
@@ -460,6 +463,7 @@ export default function FbaAutoClient() {
                   key={state.band ?? 'all'}
                   domLayout="autoHeight"
                   rows="media"
+                  density="compact"
                   rowData={skuGridRows}
                   getRowId={SKU_ID}
                   columnDefs={skuCols}

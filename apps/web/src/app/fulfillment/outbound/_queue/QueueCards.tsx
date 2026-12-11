@@ -8,7 +8,7 @@
  *   402-8812345-1102231                                   (opens the order, as a row does)
  *   Amazon IT · [FBM] [Prime]
  *   [thumb]  GALE Touring Jacket +1 more / GALE-JKT-BLK-L × 1 · Black · L    (OrderLine, queue form, card size)
- *   Customer  Giulia Ferri · IT
+ *   Buyer     Giulia Ferri · IT
  *   Stock     Stock covers every line  ("Held: …", "Snoozed until …")
  *   Value     €228.90
  *   [ Create shipment ]  or  [ Create anyway… ] [ Ship what we have ]  ·  [ Wake now ]  ·  [ Release ]   (44 px)
@@ -44,7 +44,7 @@ const CARD_COLUMNS: ColDef<QueueOrder>[] = [
   { colId: 'order', headerName: 'Order' },
   { colId: 'channel', headerName: 'Channel' },
   { colId: 'items', headerName: 'Items' },
-  { colId: 'customer', headerName: 'Customer' },
+  { colId: 'customer', headerName: 'Buyer' },
   { colId: 'stock', headerName: 'Stock' },
   { colId: 'value', headerName: 'Value' },
   { colId: 'action', headerName: 'Action' },

@@ -32,6 +32,8 @@ const { OwnerSwitches, SettingsFooter, SettingsSectionCard } = await import('./s
 const { SETTINGS_HELD, bandsLine, settingsSections } = await import('./settings/settingsModel')
 const { AfterSendCard, AtAmazonCard, BoxPlanCard, ComparePacking, TodayDraftBanner } = await import('./drafts/DraftReviewParts')
 const { REVIEW_HELD } = await import('./drafts/draftReviewModel')
+const { TodayBanner } = await import('./FbaAutoParts')
+const { AutoTodayBanner, TODAY_TONE } = await import('./AutoTodayBanner')
 type Answer = import('./fbaAutoModel').FbaSkuAnswer
 
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el)
@@ -144,5 +146,33 @@ describe('the writes', () => {
     expect(client).toContain("import { useFbaDraftEditor } from '../../FbaDraftEditor'")
     expect(client).toMatch(/editor\.sendNow\(\)/)
     expect(client).toMatch(/editor\.deleteNow\(\)/)
+  })
+})
+
+describe('audit 12-11: one Today banner look across FBA automation (boards F01–F07: neutral)', () => {
+  it('every page\'s Today banner draws neutral, never info', () => {
+    expect(TODAY_TONE).toBe('neutral')
+    for (const el of [createElement(TodayBanner), createElement(TodayDraftBanner), createElement(RunLogBody), createElement(AutoTodayBanner, { title: 'Today: x' })]) {
+      const out = html(el)
+      expect(out).toContain('class="nds-banner neutral"')
+      expect(out).not.toContain('nds-banner info')
+    }
+  })
+
+  it('no page draws its own Today banner: every one goes through AutoTodayBanner', () => {
+    const files = ['FbaAutoParts.tsx', 'rules/RuleEditorClient.tsx', 'runs/RunLogParts.tsx', 'settings/SettingsClient.tsx', 'skus/FbaSkusClient.tsx', 'drafts/DraftReviewParts.tsx']
+    for (const f of files) {
+      const text = readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), f), 'utf8')
+      expect(text, f).toMatch(/<AutoTodayBanner /)
+      expect(text, f).not.toMatch(/<Banner[^>]*(todayTitle|TODAY_BANNER)/)
+    }
+  })
+
+  it('the run log has the sheet pages\' 16 px inset; no FBA automation words claim a read interval', () => {
+    expect(readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'runs/RunLogClient.tsx'), 'utf8')).toContain('className={`${s.page} ${s.sheetPage}`}')
+    expect(readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'automationPages.module.css'), 'utf8')).toMatch(/\.sheetPage \{[^}]*padding: var\(--nds-space-10\) var\(--nds-space-16\) var\(--nds-space-16\)/)
+    const words = ['runs/runLogModel.ts', 'fbaAutoModel.ts', 'skus/fbaSkusModel.ts', 'settings/settingsModel.ts', 'drafts/draftReviewModel.ts', 'rules/ruleEditorModel.ts']
+      .map((f) => readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), f), 'utf8')).join('\n')
+    expect(words).not.toMatch(/every \d+ min/)
   })
 })

@@ -19,12 +19,12 @@
  * kept in this browser.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Download, FileText, Package, Printer, Search } from 'lucide-react'
+import { Download, FileText, Package, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 
 import { Code128 } from '@/design-system/components/LabelPreview'
 import { Banner, Card, EmptyState, Field, Thumbnail } from '@/design-system/components'
-import { GridKeyHint } from '@/design-system/grid'
+import { GridDensityProvider, GridKeyHint } from '@/design-system/grid'
 import { Button, Input, NumberStepper, Select, Tag, Toggle } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -38,8 +38,8 @@ import { OutboundFrame } from '../../_shell/OutboundShell'
 import {
   KEY_HINTS, LIST_KEY, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, SWITCHES, addVariant, answerFor, claim, defaultTemplate,
   failLookup, filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, markLoading, marketOf, mergeLookup, needsLookup, newHits,
-  outputDone, outputFailed, outputFileName, outputKey, outputPlan, outputRequest, printableLabels, saveStep, parseLabelsParams, planSource, previewWords, qtyOf, readCatalogue,
-  readStoredList, readTemplates, refusal, removeLine, saveName, setQty, shipmentSource, sizeOptions, sizeValue, stepSelection, stillOwn,
+  outputDone, outputFailed, outputFileName, outputHold, outputKey, outputPlan, outputRequest, printableLabels, saveStep, parseLabelsParams, planSource, previewWords, qtyOf, readCatalogue,
+  readStoredList, readTemplates, refusal, removeLine, saveName, setQty, shipmentSource, sizeOptions, skusTag, sizeValue, stepSelection, stillOwn,
   storedList, switchOn, templateConfig, templateFailed, templateSaved, totalLabels, withSize, withSwitch,
   type CatalogueAnswer, type LabelLine, type LookSwitch, type LookupHit, type Notice, type OutputKind, type PreviewWords, type SavedTemplate,
   type SourceWords, type TemplateLook, type TemplatesRead, type VariantHit,
@@ -354,8 +354,9 @@ export default function FnskuLabelsClient() {
   const selected = lines.find((l) => l.sku === sel) ?? null
   const preview = selected ? previewWords(selected, look, market) : null
   const printing = printableLabels(lines)
-  // One thing at a time: while a file is made Save waits, and while a save runs the outputs wait, each saying why.
-  const outputsHeld = busy === 'save' ? PAGE_COPY.saving : busy ? PAGE_COPY.making : undefined
+  // One thing at a time: while a file is made Save waits, and while a save runs the outputs wait, each saying why. With
+  // nothing that could print (no SKU, every quantity 0, no FNSKU yet) the outputs are held with that reason too.
+  const outputsHeld = busy === 'save' ? PAGE_COPY.saving : busy ? PAGE_COPY.making : outputHold(lines)
   const saveHeld = busy === 'save' ? PAGE_COPY.saving : busy ? PAGE_COPY.making : tplRead === 'reading' ? PAGE_COPY.readingTemplates : undefined
 
   const add = useCallback((v: VariantHit) => {
@@ -404,9 +405,9 @@ export default function FnskuLabelsClient() {
   const actions = (
     <>
       {printing < total && <span className={s.muted}>{PAGE_COPY.notPrinting(total - printing)}</span>}
-      <Button size="sm" heldReason={outputsHeld} onClick={() => void output('a4')}><Printer size={13} aria-hidden /> {PAGE_COPY.a4}</Button>
-      <Button size="sm" heldReason={outputsHeld} onClick={() => void output('zpl')}><FileText size={13} aria-hidden /> {PAGE_COPY.zpl}</Button>
-      <Button size="sm" variant="primary" heldReason={outputsHeld} onClick={() => void output('pdf')}><Download size={13} aria-hidden /> {PAGE_COPY.pdf(printing)}</Button>
+      <Button size="sm" className={s.touch} heldReason={outputsHeld} onClick={() => void output('a4')}><FileText size={13} aria-hidden /> {PAGE_COPY.a4}</Button>
+      <Button size="sm" className={s.touch} heldReason={outputsHeld} onClick={() => void output('zpl')}><Download size={13} aria-hidden /> {PAGE_COPY.zpl}</Button>
+      <Button size="sm" variant="primary" className={s.touch} heldReason={outputsHeld} onClick={() => void output('pdf')}><Download size={13} aria-hidden /> {PAGE_COPY.pdf(printing)}</Button>
     </>
   )
 
@@ -424,7 +425,7 @@ export default function FnskuLabelsClient() {
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
         <SourceBanner source={source} onRetry={() => void readSource()} onDetach={detach} detachHeld={keepable ? undefined : PAGE_COPY.cannotDetach} />
         <div className={s.columns}>
-          <Card header={PAGE_COPY.skus} headerAction={<Tag tone="neutral">{PAGE_COPY.labels(total)}</Tag>}>
+          <Card header={PAGE_COPY.skus} headerAction={<Tag tone="neutral">{skusTag(lines)}</Tag>}>
             <Input
               ref={searchRef}
               type="search"
@@ -562,35 +563,37 @@ export function SkuList({ lines, sel, onPick, onQty }: {
   onQty: (sku: string, n: number) => void
 }) {
   return (
-    <ul className={s.list} aria-label={PAGE_COPY.listLabel}>
-      {lines.map((l) => {
-        const w = lineWords(l)
-        return (
-          <li key={l.sku} className={s.line} data-selected={l.sku === sel ? 'true' : undefined}>
-            <Thumbnail src={l.imageUrl} alt={w.title} hoverPreview={false} />
-            <Button variant="quiet" size="sm" wrap className={s.pick} aria-pressed={l.sku === sel} onClick={() => onPick(l.sku)}>
-              <span className={s.pickText}>
-                <span className={s.title}>{w.title}</span>
-                <span className={`${s.muted} ${s.sub}`}>
-                  <span className="nds-cell-sku">{w.sku}</span> · <span className={w.missing ? s.warn : 'nds-cell-sku'}>{w.fnsku}</span>
+    <GridDensityProvider value="compact">
+      <ul className={s.list} aria-label={PAGE_COPY.listLabel}>
+        {lines.map((l) => {
+          const w = lineWords(l)
+          return (
+            <li key={l.sku} className={s.line} data-selected={l.sku === sel ? 'true' : undefined}>
+              <Thumbnail src={l.imageUrl} alt={w.title} hoverPreview={false} />
+              <Button variant="quiet" size="sm" wrap className={s.pick} aria-pressed={l.sku === sel} onClick={() => onPick(l.sku)}>
+                <span className={s.pickText}>
+                  <span className={s.title}>{w.title}</span>
+                  <span className={`${s.muted} ${s.sub}`}>
+                    <span className="nds-cell-sku">{w.sku}</span> · <span className={w.missing ? s.warn : 'nds-cell-sku'}>{w.fnsku}</span>
+                  </span>
                 </span>
-              </span>
-            </Button>
-            {w.tag && <Tag tone="neutral">{w.tag}</Tag>}
-            <NumberStepper
-              size="sm"
-              className={s.qty}
-              value={w.qty}
-              min={0}
-              onChange={(n) => onQty(l.sku, qtyOf(n))}
-              aria-label={PAGE_COPY.qty(l.sku)}
-              decrementLabel={PAGE_COPY.fewer(l.sku)}
-              incrementLabel={PAGE_COPY.more(l.sku)}
-            />
-          </li>
-        )
-      })}
-    </ul>
+              </Button>
+              {w.tag && <Tag tone="neutral">{w.tag}</Tag>}
+              <NumberStepper
+                size="sm"
+                className={s.qty}
+                value={w.qty}
+                min={0}
+                onChange={(n) => onQty(l.sku, qtyOf(n))}
+                aria-label={PAGE_COPY.qty(l.sku)}
+                decrementLabel={PAGE_COPY.fewer(l.sku)}
+                incrementLabel={PAGE_COPY.more(l.sku)}
+              />
+            </li>
+          )
+        })}
+      </ul>
+    </GridDensityProvider>
   )
 }
 
@@ -604,18 +607,20 @@ export function Offers({ hits, failed, searching, onAdd }: {
     <div className={s.offers} aria-live="polite">
       <span className={s.offersHead}>{PAGE_COPY.addFrom}</span>
       {searching ? <p className={s.muted}>{PAGE_COPY.searching}</p> : failed ? <p className={s.warn}>{failed}</p> : !hits || hits.length === 0 ? <p className={s.muted}>{PAGE_COPY.noHits}</p> : (
-        <ul className={s.list}>
-          {hits.map((h) => (
-            <li key={h.sku} className={s.line}>
-              <Thumbnail src={h.imageUrl} alt={h.productName ?? h.sku} hoverPreview={false} />
-              <span className={s.pickText}>
-                <span className={s.title}>{h.productName ?? h.sku}</span>
-                <span className={`${s.muted} nds-cell-sku`}>{h.sku}</span>
-              </span>
-              <Button size="sm" aria-label={PAGE_COPY.add(h.sku)} onClick={() => onAdd(h)}>Add</Button>
-            </li>
-          ))}
-        </ul>
+        <GridDensityProvider value="compact">
+          <ul className={s.list}>
+            {hits.map((h) => (
+              <li key={h.sku} className={s.line}>
+                <Thumbnail src={h.imageUrl} alt={h.productName ?? h.sku} hoverPreview={false} />
+                <span className={s.pickText}>
+                  <span className={s.title}>{h.productName ?? h.sku}</span>
+                  <span className={`${s.muted} nds-cell-sku`}>{h.sku}</span>
+                </span>
+                <Button size="sm" aria-label={PAGE_COPY.add(h.sku)} onClick={() => onAdd(h)}>Add</Button>
+              </li>
+            ))}
+          </ul>
+        </GridDensityProvider>
       )}
     </div>
   )

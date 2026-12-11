@@ -114,14 +114,15 @@ const OnCell = memo(function OnCell({ data, context }: CellProps) {
 })
 
 const ActionCell = memo(function ActionCell({ data, context }: CellProps) {
+  const narrow = useNarrow()
   if (!data) return null
   const items: MenuItemDef[] = [data.held
     ? { id: 'delete', label: 'Delete…', icon: <Trash2 size={14} aria-hidden />, disabled: true, description: data.held }
     : { id: 'delete', label: 'Delete…', icon: <Trash2 size={14} aria-hidden />, tone: 'danger', onSelect: () => context.current.askDelete(data) }]
   return (
     <span className={s.actions} onClickCapture={keepFromGrid}>
-      <Button size="sm" onClick={() => context.current.edit(data)} heldReason={data.held}><Pencil size={13} aria-hidden /> Edit</Button>
-      <Menu label={<MoreHorizontal size={14} aria-hidden />} items={items} align="right" triggerProps={{ className: 'nds-btn sm', 'aria-label': `More for ${data.name}` }} />
+      <Button size="sm" className={s.touch} onClick={() => context.current.edit(data)} heldReason={data.held}><Pencil size={13} aria-hidden /> Edit</Button>
+      <Menu label={<MoreHorizontal size={14} aria-hidden />} items={items} align="right" touch={narrow} triggerProps={{ className: `nds-btn sm ${s.touch}`, 'aria-label': `More for ${data.name}` }} />
     </span>
   )
 })
@@ -418,6 +419,10 @@ export default function RoutingClient() {
     return () => document.removeEventListener('keydown', onKey)
   }, [modalOpen, goTab])
 
+  const newFromHeader = useCallback(() => {
+    if (tab !== 'rules') goTab('rules')
+    openNew()
+  }, [tab, goTab, openNew])
   const readHeld = answer ? null : failed ? (forbidden ? needsPermission(PERMISSION_NAME, 'see warehouse routing') : 'The rules could not be read.') : 'Reading the rules…'
   const pageHeld = held ?? readHeld
   const rule = editing
@@ -427,10 +432,12 @@ export default function RoutingClient() {
     <OutboundFrame
       title={PAGE_TITLE}
       subtitle={PAGE_SUBTITLE}
-      actions={tab !== 'rules' ? undefined : (
+      // Board O32bRoutingLog: the header keeps Test routing and New rule on the Log tab too. A new rule opens over the
+      // Rules tab, where it is added and its notice shows.
+      actions={(
         <>
           <Button size="sm" onClick={openTest} heldReason={pageHeld}><FlaskConical size={13} aria-hidden /> Test routing</Button>
-          <Button size="sm" variant="primary" data-routing-new onClick={openNew} heldReason={pageHeld}><Plus size={13} aria-hidden /> New rule</Button>
+          <Button size="sm" variant="primary" data-routing-new onClick={newFromHeader} heldReason={pageHeld}><Plus size={13} aria-hidden /> New rule</Button>
         </>
       )}
     >
@@ -458,6 +465,7 @@ export default function RoutingClient() {
           active={tab}
           onChange={(id) => goTab(id as RoutingTab)}
           overflow="scroll"
+          touch={narrow}
         />
         {tab === 'log' ? (
           <div {...tabPanelProps(TABS_ID, 'log')}>

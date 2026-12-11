@@ -186,6 +186,8 @@ test.describe('Shipping rules @outbound', () => {
     await expect(page).toHaveURL(/[?&]rule=ov2_rule_r1/)
     const editor = page.getByRole('dialog', { name: 'Edit rule' })
     await expect(editor).toContainText('Changes count for the next shipments created')
+    // The focus opens on Name, as in the routing-rule editor and Carriers › Add account.
+    await expect(editor.getByLabel('Name')).toBeFocused()
     await expect(editor.getByLabel('Name')).toHaveValue('Orders over €500')
     await expect(editor.getByLabel('Order total from')).toHaveValue('500')
     await page.keyboard.press('Escape')
@@ -222,6 +224,7 @@ test.describe('Shipping rules @outbound', () => {
   test('New rule: the name is needed; a saved rule lands at the bottom with what the form says', async ({ page }) => {
     await open(page, '?rule=new')
     const editor = page.getByRole('dialog', { name: 'New rule' })
+    await expect(editor.getByLabel('Name')).toBeFocused()
     await editor.getByRole('button', { name: 'Save rule' }).click()
     await expect(editor.getByText('Give the rule a name')).toBeVisible()
     await expect(editor.getByLabel('Name')).toBeFocused()
@@ -232,8 +235,15 @@ test.describe('Shipping rules @outbound', () => {
     await editor.getByLabel('Ships to (country)').fill('de, at')
     await editor.getByLabel('Weight up to').fill('1000')
     await editor.getByLabel('Hazmat').selectOption({ label: 'No hazmat' })
+    // Service lists Sendcloud's services only once Sendcloud is the carrier (the live read; the local stack answers its
+    // dry-run list).
+    const service = editor.getByLabel('Service')
+    await expect(service.locator('option')).toHaveText(['Keep the default'])
+    await expect(editor.getByText(/^Services are listed for Sendcloud/)).toBeVisible()
     await editor.getByLabel('Carrier').selectOption({ label: 'Sendcloud' })
-    await editor.getByLabel('Service').fill('GLS Euro Business')
+    await expect(service.locator('option', { hasText: 'GLS 0–3kg Business Parcel' })).toHaveCount(1)
+    await expect(service.locator('option').first()).toHaveText('Keep the default')
+    await service.selectOption({ label: 'GLS 0–3kg Business Parcel' })
     await editor.getByRole('checkbox', { name: 'Signature on delivery' }).check()
     await editor.getByRole('button', { name: 'Save rule' }).click()
     await expect(page.getByText('Rule added at the bottom')).toBeVisible()
@@ -242,7 +252,7 @@ test.describe('Shipping rules @outbound', () => {
     expect(rule).toMatchObject({
       priority: 80, isActive: true, description: null,
       conditions: { channel: ['AMAZON'], destinationCountry: ['DE', 'AT'], weightGramsMax: 1000, hasHazmat: false },
-      actions: { preferCarrierCode: 'SENDCLOUD', preferServiceCode: 'GLS Euro Business', requireSignature: true },
+      actions: { preferCarrierCode: 'SENDCLOUD', preferServiceCode: 'GLS 0–3kg Business Parcel', requireSignature: true },
     })
     expect(Object.keys(rule!.conditions).sort()).toEqual(['channel', 'destinationCountry', 'hasHazmat', 'weightGramsMax'])
     await page.getByRole('button', { name: /^Show paused/ }).click()

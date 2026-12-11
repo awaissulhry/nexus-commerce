@@ -37,10 +37,10 @@ import { needsPermission } from '../../_lib/heldWords'
 import { orderHref } from '../../_lib/orderParam'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { CountConfirm } from '../../_ui/CountConfirm'
-import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import type { PickupWarehouse } from '../../carriers/_carriers/pickupForm'
 import { StepResultModal } from '../../shipments/_ship/StepResultModal'
+import { CardLine } from '../../shipments/_ship/CardLine'
 import { SHIP_CELLS, type ShipGridContext } from '../../shipments/_ship/shipmentColumns'
 import { bulkMarkShipped } from '../../shipments/_ship/shipmentsApi'
 import { shipRowView, type ShipListAnswer, type ShipRow } from '../../shipments/_ship/shipmentsModel'
@@ -66,12 +66,14 @@ const NO_CARRIERS = needsPermission('Manage carriers', 'see and book pickups')
 const noop = () => undefined
 
 // ── The grid: the Shipments row parts, as drawn on O34 (Order · Items · Carrier · tracking · Label bought) ───────────
+// Carrier: "Buy Shipping · BRT Express" over the tracking number (O34's own cell, not the Shipments one). SKU and
+// tracking are drawn whole (SubLine).
 
-const { OrderCell, ItemsCell, CarrierCell, DateCell } = SHIP_CELLS
+const { OrderCell, ItemsCell, CarrierServiceCell, DateCell } = SHIP_CELLS
 const COLUMNS: ColDef<ShipRow>[] = [
   { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: 260, flex: 1.4 },
   { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 240, flex: 1.4 },
-  { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: 200, flex: 1.1 },
+  { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierServiceCell, minWidth: 200, flex: 1.1 },
   { colId: 'date', headerName: 'Label bought', valueGetter: (p) => p.data?.labelPrintedAt ?? '', cellRenderer: DateCell, minWidth: 140, width: 160 },
 ]
 const DEFAULT_COLDEF: ColDef<ShipRow> = { suppressHeaderMenuButton: true, sortable: false }
@@ -234,10 +236,12 @@ export default function EndOfDayScreen() {
     accent: t.accent ? `var(--nds-${t.accent})` : undefined,
     title: t.value == null ? 'Not read' : undefined,
   }))
+  // R9: every control 44 px on a phone (board O34EndOfDayPhone draws 28 px; the KIT wins).
+  const touch = narrow ? s.touch : undefined
   const actions = (
     <>
-      <Button size="sm" asChild><Link href={SHIP_QUEUE}><ListChecks size={13} aria-hidden /> Ship queue</Link></Button>
-      <Button size="sm" onClick={() => void load()} heldReason={!allowed ? MANAGE : reading ? 'Reading…' : null}>
+      <Button size="sm" className={touch} asChild><Link href={SHIP_QUEUE}><ListChecks size={13} aria-hidden /> Ship queue</Link></Button>
+      <Button size="sm" className={touch} onClick={() => void load()} heldReason={!allowed ? MANAGE : reading ? 'Reading…' : null}>
         <RefreshCw size={13} aria-hidden /> Refresh
       </Button>
     </>
@@ -255,22 +259,22 @@ export default function EndOfDayScreen() {
 
   const failed = !!page?.printed.error && !answer
   const refreshError = page?.printed.error && answer ? (
-    <Banner tone="danger" title="The printed parcels could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+    <Banner tone="danger" title="The printed parcels could not be refreshed" action={<Button size="sm" className={touch} onClick={() => void load()}>Try again</Button>}>
       {page.printed.error} The rows below are from the last read.
     </Banner>
   ) : null
   const markButton = (
-    <Button size="sm" variant="primary" onClick={openAsk} heldReason={held}>
+    <Button size="sm" variant="primary" className={touch} onClick={openAsk} heldReason={held}>
       <Truck size={13} aria-hidden /> {plan.rows.length ? `Mark all ${plan.rows.length} shipped` : 'Mark all shipped'}
     </Button>
   )
   const chips = (
     <span className={s.chips}>
-      <FilterChip pressed={filter === 'all'} count={view.all ?? undefined} onClick={() => setFilter('all')}>All printed</FilterChip>
-      <FilterChip pressed={filter === 'today'} count={view.today ?? undefined} onClick={() => setFilter('today')}>Printed today</FilterChip>
+      <FilterChip className={touch} pressed={filter === 'all'} count={view.all ?? undefined} onClick={() => setFilter('all')}>All printed</FilterChip>
+      <FilterChip className={touch} pressed={filter === 'today'} count={view.today ?? undefined} onClick={() => setFilter('today')}>Printed today</FilterChip>
     </span>
   )
-  const openInShipments = <Button size="sm" variant="quiet" asChild><Link href={PRINTED_TAB}>Open in Shipments</Link></Button>
+  const openInShipments = <Button size="sm" variant="quiet" className={touch} asChild><Link href={PRINTED_TAB}>Open in Shipments</Link></Button>
   const countWords = answer ? parcelWords(view.shown.length) : undefined
   const doneEnd = done && view.shown.length === 0 ? (
     <EndState
@@ -293,7 +297,7 @@ export default function EndOfDayScreen() {
       icon={<AlertTriangle size={20} aria-hidden />}
       title="The printed parcels could not be read"
       description={`${page?.printed.error ?? ''} Nothing changed.`.trim()}
-      action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
+      action={<Button size="sm" className={touch} onClick={() => void load()}>Try again</Button>}
     />
   ) : null
   const cutNote = answer && !view.complete ? (
@@ -311,13 +315,14 @@ export default function EndOfDayScreen() {
     stepOneBody = (
       <div className={s.phoneList}>
       <GridCardList<ShipRow>
+        touch
         label="Printed, not shipped"
         rows={view.shown.slice(0, PHONE_ROWS)}
         rowId={(r) => r.id}
         columns={CARD_COLUMNS}
         fields={{
           channel: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.channel ? <OrderTags channel={w.channel} market={w.market} fulfilment={w.fulfilment} prime={w.prime} business={w.business} /> : 'No channel' } },
-          items: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.lines.length ? <OrderLine lines={w.lines} size="card" /> : null } },
+          items: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.lines.length ? <CardLine lines={w.lines} /> : null } },
           carrier: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return <>{[w.carrier, w.service].filter(Boolean).join(' · ')}{w.tracking && <> · <span className="nds-cell-sku">{w.tracking}</span></>}</> } },
         }}
         hrefOf={(r) => (r.orderId ? orderLink(r.orderId) : null)}
@@ -349,8 +354,9 @@ export default function EndOfDayScreen() {
         {empty ?? (
           <NexusGrid<ShipRow>
             plain
-            plainMaxHeight={PAGE_SIZE * 64}
-            rows="media"
+            plainMaxHeight={PAGE_SIZE * 40}
+            // R1: the board's 40 px rows and 32 px thumbnails, the same rows as Shipments.
+            rows="two-line"
             density="compact"
             rowData={view.shown}
             getRowId={ROW_ID}
@@ -403,9 +409,9 @@ export default function EndOfDayScreen() {
               {!answer ? <p className={s.muted}>Reading the printed parcels…</p>
                 : !view.complete ? <p className={s.muted}>More parcels are printed than one read holds: the counts per carrier are in Shipments.</p>
                   : carriersAll.length === 0 ? <p className={s.muted}>No printed parcel waits for a driver.</p>
-                    : <KeyValue items={carriersAll.map((c) => ({ label: c.name, value: c.text }))} labelCase="sentence" />}
+                    : <KeyValue items={carriersAll.map((c) => ({ label: c.name, value: c.text }))} />}
               <div>
-                <Button size="sm" heldReason={HANDOVER_HELD}><Printer size={13} aria-hidden /> Print handover list</Button>
+                <Button size="sm" className={touch} heldReason={HANDOVER_HELD}><Printer size={13} aria-hidden /> Print handover list</Button>
               </div>
             </div>
           </Card>

@@ -5,7 +5,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { MatchesTags, ShipsFrom, TestResult } from './RoutingParts'
+import { MatchesTags, SCORE_COLUMNS, ScoreWarehouseCell, ShipsFrom, TestResult } from './RoutingParts'
 import { TEST_WORDS, matchChips, testView, type Warehouse } from './routingModel'
 
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
@@ -41,19 +41,24 @@ describe('Test routing answer', () => {
     expect(out).not.toContain('<table')
   })
 
-  it('scored: the scores per warehouse in a table, and why the best total wins', () => {
+  it('scored: the scores per warehouse in the DS grid (as the board draws), and why the best total wins', () => {
     const view = testView({
       warehouseId: MAIN.id, ruleId: null, ruleName: null, source: 'SCORED',
       scoreSummary: { [MAIN.id]: { proximityScore: 0, stockScore: 1, total: 1 }, [NORD.id]: { proximityScore: 0, stockScore: 0, total: 0 } },
     }, [MAIN, NORD])
     const out = renderToStaticMarkup(createElement(TestResult, { view }))
     expect(out).toContain('aria-label="Scores per warehouse"')
+    expect(out).toContain('data-score-grid')
+    expect(out).not.toContain('<table')
     const t = text(out)
     expect(t).toContain('Scored No rule matched')
-    expect(t).toContain('Warehouse Same country Default warehouse Total')
-    expect(t).toContain('IT-MAIN · Riccione main warehouse Ships from here 0 1 1')
-    expect(t).toContain('IT-NORD · North warehouse 0 0 0')
     expect(t).toContain(TEST_WORDS.scoreNote)
+    expect(SCORE_COLUMNS.map((c) => c.headerName)).toEqual(['Warehouse', 'Same country', 'Default warehouse', 'Total'])
+    expect(view.scores.map((r) => [r.warehouse, r.same, r.def, r.total])).toEqual([['IT-MAIN · Riccione main warehouse', 0, 1, 1], ['IT-NORD · North warehouse', 0, 0, 0]])
+    // The chosen warehouse's cell carries the tag; the others only the name.
+    const cell = (row: (typeof view.scores)[number]) => text(renderToStaticMarkup(createElement(ScoreWarehouseCell, { data: row } as never)))
+    expect(cell(view.scores[0]!)).toBe('IT-MAIN · Riccione main warehouse Ships from here')
+    expect(cell(view.scores[1]!)).toBe('IT-NORD · North warehouse')
   })
 
   it('no warehouse: a danger banner', () => {

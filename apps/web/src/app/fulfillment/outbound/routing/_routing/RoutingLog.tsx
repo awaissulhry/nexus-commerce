@@ -14,7 +14,7 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, History } from 'lucide-react'
-import { Banner, EmptyState, Field, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
+import { Banner, Card, EmptyState, Field, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
 import {
   GridCard, GridFooterSpacer, GridFooterStrip, GridKeyHint, GridLoadingOverlay, IdentityCell, NexusGrid,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
@@ -85,13 +85,15 @@ const MethodCell = memo(function MethodCell({ data }: CellProps) {
 })
 
 const COLUMNS: ColDef<LogRow>[] = [
-  { colId: 'at', field: 'at', headerName: 'When', minWidth: 140, maxWidth: 170, cellClass: 'nds-cell-muted' },
-  { colId: 'order', headerName: 'Order', cellRenderer: OrderCell, minWidth: 220, flex: 1.3 },
-  { colId: 'to', field: 'shipsTo', headerName: 'Ships to', minWidth: 90, maxWidth: 110 },
-  { colId: 'method', headerName: 'Chosen by', cellRenderer: MethodCell, minWidth: 140, maxWidth: 170 },
-  { colId: 'warehouse', field: 'warehouse', headerName: 'Warehouse', minWidth: 180, flex: 1 },
-  { colId: 'rule', field: 'rule', headerName: 'Rule', minWidth: 200, flex: 1.2 },
-  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 160, flex: 1, cellClass: 'nds-cell-muted' },
+  // Board O32bRoutingLog at 1440: When 154 · Order 242 · Ships to 86 · Chosen by 120 · Warehouse 281 · Rule 192 · Scores
+  // the rest; "IT-MAIN · Riccione main warehouse" and "No rule; the default warehouse" whole.
+  { colId: 'at', field: 'at', headerName: 'When', width: 154, minWidth: 140, cellClass: 'nds-cell-muted' },
+  { colId: 'order', headerName: 'Order', cellRenderer: OrderCell, minWidth: 200, flex: 1.2 },
+  { colId: 'to', field: 'shipsTo', headerName: 'Ships to', width: 86, minWidth: 86 },
+  { colId: 'method', headerName: 'Chosen by', cellRenderer: MethodCell, width: 120, minWidth: 120 },
+  { colId: 'warehouse', field: 'warehouse', headerName: 'Warehouse', minWidth: 260, flex: 1.4, tooltipField: 'warehouse' },
+  { colId: 'rule', field: 'rule', headerName: 'Rule', minWidth: 230, flex: 1.1, tooltipField: 'rule' },
+  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 150, flex: 0.8, cellClass: 'nds-cell-muted' },
 ]
 const ROW_ID: NonNullable<NexusGridProps<LogRow>['getRowId']> = (p) => p.data.id
 
@@ -173,19 +175,19 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
         </Banner>
       )}
       <MetricStrip metrics={metrics} minTileWidth={140} size="sm" />
-      {/* Board O32b: the fields in one row, Clear at its end (one column on a phone). */}
-      <div className={s.filters}>
-        <Field label="How it was chosen">
-          <Select size="sm" value={method} onChange={(e) => setMethod(e.target.value)}>
+      {/* Board O32b: a bordered card, the fields in one row, Clear at its end (one column on a phone). */}
+      <Card padded className={s.filters}>
+        <Field label="How it was chosen" className={s.filterMain}>
+          <Select size="sm" className={s.touch} value={method} onChange={(e) => setMethod(e.target.value)}>
             {METHOD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </Select>
         </Field>
         <Field label="Date, channel, warehouse">
-          <span><Button size="sm" heldReason={MORE_FILTERS_HELD}>More filters <Tag tone="neutral">Coming later</Tag></Button></span>
+          <span><Button size="sm" className={s.touch} heldReason={MORE_FILTERS_HELD}>More filters <Tag tone="neutral">Coming later</Tag></Button></span>
         </Field>
         <span className={s.filterGrow} />
-        <Button size="sm" onClick={() => setMethod('')} heldReason={method ? null : 'No filter is set.'}>Clear</Button>
-      </div>
+        <Button size="sm" className={s.touch} onClick={() => setMethod('')} heldReason={method ? null : 'No filter is set.'}>Clear</Button>
+      </Card>
       <div ref={hostRef}>
         <GridCard
           toolbar={<GridToolbar count={answer ? logCountWords(rows.length, answer.decisions.length) : undefined} />}

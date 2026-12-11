@@ -110,6 +110,8 @@ describe('the metrics', () => {
     expect(metricTiles(live)[5].title).toMatch(/average/)
     const none = metricTiles({ ...live, avgCostCents: null, lateRate: null, onTimeCount: 0, lateCount: 0, avgDeliveryHours: null })
     expect(none.map((t) => t.value)).toEqual(['1,284', '—', '—', '—', '1,200', '—'])
+    // R12: no stored cost reads '—' and says why.
+    expect(none[1]).toEqual({ label: 'Average cost', value: '—', title: 'No cost stored' })
   })
 
   it('how old the numbers are, and the split by market only from a live read', () => {

@@ -152,7 +152,7 @@ describe('Export CSV', () => {
   it('one row per order, the cells the grid shows', () => {
     const row = SHIP_QUEUE_CSV_COLUMNS.map((c) => c.value(order({ snoozedUntil: '2026-12-10T09:00:00.000Z', hold: { shipmentId: 's1', heldAt: null, reason: 'Check address' } })))
     expect(Object.fromEntries(SHIP_QUEUE_CSV_COLUMNS.map((c, i) => [c.header, row[i]]))).toEqual({
-      'Order id': 'o1', Channel: 'AMAZON', Market: 'IT', 'Channel order id': '402-1', Customer: 'Ada, "AL" Lovelace', Country: 'IT',
+      'Order id': 'o1', Channel: 'AMAZON', Market: 'IT', 'Channel order id': '402-1', Buyer: 'Ada, "AL" Lovelace', Country: 'IT',
       Lines: 2, Units: 3, 'First SKU': 'GALE-M', Stock: 'Ready', Value: '59.90', Currency: 'EUR', 'Ship by': '2026-12-10T12:00:00.000Z',
       Urgency: 'This week', Prime: 'yes', 'Snoozed until': '2026-12-10T09:00:00.000Z', 'Hold reason': 'Check address',
     })

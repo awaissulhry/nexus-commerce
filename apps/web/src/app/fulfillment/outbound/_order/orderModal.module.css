@@ -11,6 +11,23 @@
 .flash { margin-bottom: 16px; }
 .note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 
+/* The popup title (the order number). On a phone the DS header truncates `.t` on one line ("13-11902…"); the board wraps
+   the number whole ("402-/8812345-/1102231"). This block inside `.t` wraps at the hyphens, and anywhere if it must —
+   `.t` keeps its overflow: hidden but grows with its content, so nothing is cut. */
+.title { display: block; white-space: normal; overflow-wrap: anywhere; }
+
+/* A timeline step's time beside its label ("Ordered  Mon 7 Dec 21:14"), as the boards' `.nds-timeline-detail` in the head. */
+.stepWhen {
+  margin-inline-start: var(--nds-space-6);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-normal);
+  color: var(--nds-text);
+}
+
+/* Overview's KeyValue links (Stock, Orders, Returns): the board's `nds-btn link xs` with `padding-inline: 0`, flush with
+   the text above. Doubled class: wins over `.nds-btn.link` / `.nds-btn.xs` whatever the sheet order. */
+.kvLink.kvLink { padding-inline: 0; }
+
 
 /* Parcels tab (O08): one card per parcel; facts left, the rates right while they are open. */
 .stack { display: flex; flex-direction: column; gap: 16px; }
@@ -36,7 +53,7 @@
 .cuTable { min-width: 640px; }
 .cu {
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) 56px 100px 108px 112px 84px;
+  grid-template-columns: minmax(0, 2.2fr) 56px 100px 108px 112px 84px; /* 56px = the Qty column, not the photo */
   gap: 16px;
   align-items: center;
   min-height: 49px;

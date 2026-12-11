@@ -16,22 +16,33 @@ const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOStr
 const row = (over: Partial<AuditRow> & { id: string }): AuditRow => ({ entityId: 's1', action: 'hold', userId: null, createdAt: at(10, 9), ...over })
 
 describe('labels, tones, who, when', () => {
-  it('every named action and the fallback', () => {
-    expect(['print-label', 'void-label', 'void-label-failed', 'mark-shipped', 'hold', 'release', 'auto-cancel-from-order', 'manual-cancel', 'ship-to-edit', 'ship-to-revert'].map(actionLabel))
+  it('every named action in operator words', () => {
+    expect(['print-label', 'void-label', 'void-label-failed', 'mark-shipped', 'hold', 'release', 'auto-cancel-from-order', 'manual-cancel', 'ship-to-edit', 'ship-to-revert'].map((a) => actionLabel(a)))
       .toEqual(['Label bought', 'Label voided', 'Void failed', 'Marked shipped', 'Put on hold', 'Released', 'Cancelled with the order', 'Cancelled',
         'Ship-to address edited', 'Channel address restored'])
-    expect(actionLabel('split-parcel')).toBe('Split parcel')
-    expect(actionLabel('bulk_reassign-carrier')).toBe('Bulk reassign carrier')
+    expect(['soft-delete', 'restore', 'hard-delete', 'void-label-unknown', 'void-checked', 'label-purchase-unknown', 'tracking-upload-send-missing'].map((a) => actionLabel(a)))
+      .toEqual(['Shipment deleted', 'Shipment restored', 'Shipment deleted for good', 'Void not confirmed', 'Void checked at the carrier',
+        'Label purchase not confirmed', 'Tracking upload queued'])
+  })
+  it('an unknown action never shows its raw name: the status it moved to, else "Shipment changed" / "Order changed"', () => {
+    expect(actionLabel('split-parcel')).toBe('Shipment changed')
+    expect(actionLabel('bulk_reassign-carrier', { before: { status: 'PICKED' }, after: { status: 'PACKED' } })).toBe('Packed')
+    expect(actionLabel('update', { before: { status: 'PACKED' }, after: { status: 'PACKED' } })).toBe('Shipment changed')
+    expect(actionLabel('something-else', undefined, false)).toBe('Order changed')
   })
   it('tones as the old drawer coloured them', () => {
     expect(actionTone('void-label')).toBe('danger')
     expect(actionTone('void-label-failed')).toBe('danger')
+    expect(actionTone('void-checked')).toBe('neutral')
     expect(actionTone('manual-cancel')).toBe('danger')
     expect(actionTone('hold')).toBe('warning')
     expect(actionTone('release')).toBe('success')
     expect(actionTone('mark-shipped')).toBe('success')
     expect(actionTone('print-label')).toBe('success')
     expect(actionTone('ship-to-edit')).toBe('neutral')
+    expect(actionTone('soft-delete')).toBe('danger')
+    expect(actionTone('restore')).toBe('success')
+    expect(actionTone('void-label-unknown')).toBe('warning')
   })
   it('who: a name when the row has one, else "A teammate" for a person, "Nexus" for the system', () => {
     expect(whoWords({ userId: 'u1', userName: 'Sara M.' })).toBe('Sara M.')
@@ -53,7 +64,7 @@ describe('labels, tones, who, when', () => {
 
 describe('activityFeed', () => {
   const ship = (id: string, status: string, activity: AuditRow[] = []) => ({ id, status, activity })
-  it('merges parcels and the order rows, newest first; parcel numbers as the Parcels tab; before → after', () => {
+  it('merges parcels and the order rows, newest first; the parcel in the title as the Parcels tab numbers it; before → after', () => {
     const f = activityFeed({
       shipments: [
         ship('s0', 'CANCELLED', [row({ id: 'a0', entityId: 's0', action: 'manual-cancel', createdAt: at(8, 9), before: { status: 'PACKED' }, after: { status: 'CANCELLED' } })]),
@@ -64,15 +75,29 @@ describe('activityFeed', () => {
     }, NOW)
     expect(f.rows.map((r) => r.key)).toEqual(['o1', 'a1', 'a2', 'a0'])
     expect(f.rows[0]).toEqual({ key: 'o1', label: 'Ship-to address edited', tone: 'neutral', byline: 'Today 11:00 · A teammate', detail: null })
-    expect(f.rows[1]).toMatchObject({ label: 'Label bought', tone: 'success', byline: 'Today 10:12 · A teammate', detail: 'Parcel 1 · Packed → Label printed' })
-    expect(f.rows[2]).toMatchObject({ label: 'Put on hold', tone: 'warning', byline: 'Yesterday 08:00 · Nexus', detail: 'Parcel 2 · Packed → On hold' })
-    expect(f.rows[3].detail).toBe('A cancelled parcel · Packed → Cancelled')
+    expect(f.rows[1]).toMatchObject({ label: 'Label bought · parcel 1', tone: 'success', byline: 'Today 10:12 · A teammate', detail: 'Packed → Label printed' })
+    expect(f.rows[2]).toMatchObject({ label: 'Put on hold · parcel 2', tone: 'warning', byline: 'Yesterday 08:00 · Nexus', detail: 'Packed → On hold' })
+    expect(f.rows[3]).toMatchObject({ label: 'Cancelled · a cancelled parcel', detail: 'Packed → Cancelled' })
     expect(f.empty).toBeNull()
     expect(f.capped).toBeNull()
   })
-  it('a row without a status change names the parcel only', () => {
+  it('a row without a status change: the parcel in the title, no detail line', () => {
     const f = activityFeed({ shipments: [ship('s1', 'PACKED', [row({ id: 'a', action: 'void-label-failed', before: { status: 'LABEL_PRINTED' }, after: { status: 'LABEL_PRINTED' } })])] }, NOW)
-    expect(f.rows[0]).toMatchObject({ label: 'Void failed', tone: 'danger', detail: 'Parcel 1' })
+    expect(f.rows[0]).toMatchObject({ label: 'Void failed · parcel 1', tone: 'danger', detail: null })
+  })
+  it('the audit names of the old screen never reach the title (board O09Activity: "Shipment deleted", "Packed · parcel 1")', () => {
+    const f = activityFeed({ shipments: [ship('s1', 'PACKED', [
+      row({ id: 'd', action: 'soft-delete', createdAt: at(10, 12) }),
+      row({ id: 'r', action: 'restore', createdAt: at(10, 11) }),
+      row({ id: 'h', action: 'hard-delete', createdAt: at(10, 10) }),
+      row({ id: 'p', action: 'update', userName: 'Sara M.', createdAt: at(10, 9, 51), before: { status: 'PICKED' }, after: { status: 'PACKED' } }),
+      row({ id: 't', action: 'tracking-upload-send-missing', createdAt: at(10, 9), after: { status: 'PENDING' } }),
+    ])] }, NOW)
+    expect(f.rows.map((r) => r.label)).toEqual(['Shipment deleted · parcel 1', 'Shipment restored · parcel 1', 'Shipment deleted for good · parcel 1',
+      'Packed · parcel 1', 'Tracking upload queued · parcel 1'])
+    expect(f.rows.map((r) => r.label).join(' ')).not.toMatch(/Hard delete|Soft delete|Restore\b/)
+    expect(f.rows[3]).toMatchObject({ detail: 'Picked → Packed', byline: 'Today 09:51 · Sara M.' })
+    expect(f.rows[4].detail).toBeNull()
   })
   it('empty words: no parcel vs nothing happened', () => {
     expect(activityFeed({ shipments: [] }, NOW).empty).toBe('No parcel yet, so nothing has happened here.')

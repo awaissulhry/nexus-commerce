@@ -303,7 +303,7 @@ export const SHIP_QUEUE_CSV_COLUMNS: ReadonlyArray<{ header: string; value: (o: 
   { header: 'Channel', value: (o) => o.channel },
   { header: 'Market', value: (o) => o.marketplace ?? '' },
   { header: 'Channel order id', value: (o) => o.channelOrderId },
-  { header: 'Customer', value: (o) => o.customerName ?? '' },
+  { header: 'Buyer', value: (o) => o.customerName ?? '' },
   { header: 'Country', value: (o) => shipToCountryOfRow(o) },
   { header: 'Lines', value: (o) => o.itemCount },
   { header: 'Units', value: (o) => o.totalQuantity },
@@ -500,3 +500,25 @@ export function orderCountWords(total: number, filtered: boolean): string {
 export function cardCountWords(total: number, filtered: boolean, sortLabel: string): string {
   return `${orderCountWords(total, filtered)} · ${sortLabel}`
 }
+
+/**
+ * The sheet's `?` keys (GridKeyHint, board O02 footer; lead RULING R3): the working keys, the tab keys written ONE way
+ * ("1–4 Tabs", not one hint per tab), letters lower-case, and Shift+click.
+ */
+export function queueKeyHints(hints: ReadonlyArray<{ keyLabel: string; label: string; disabled?: boolean | string }>): Array<{ keyLabel: string; label: string }> {
+  const tabKeys = new Set(TAB_DEFS.map((t) => t.key))
+  const out: Array<{ keyLabel: string; label: string }> = []
+  let tabsAt = -1
+  for (const h of hints) {
+    if (h.disabled) continue
+    if (tabKeys.has(h.keyLabel)) {
+      if (tabsAt < 0) { tabsAt = out.length; out.push({ keyLabel: `1–${TAB_DEFS.length}`, label: 'Tabs' }) }
+      continue
+    }
+    // The DS hook prints a letter upper-case ("J"); the board and RULING R3 write letters lower-case ("j Next row").
+    out.push({ keyLabel: h.keyLabel.length === 1 ? h.keyLabel.toLowerCase() : h.keyLabel, label: h.label })
+  }
+  out.push({ keyLabel: 'Shift+click', label: 'ticks a range' })
+  return out
+}
+

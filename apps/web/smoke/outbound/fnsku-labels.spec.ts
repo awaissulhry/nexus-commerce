@@ -64,24 +64,30 @@ const fnskuRequest = (page: Page, path: 'pdf' | 'zpl') =>
 const qty = (page: Page, sku: string) => page.getByRole('textbox', { name: `Labels for ${sku}` }).or(page.getByRole('spinbutton', { name: `Labels for ${sku}` }))
 
 test.describe('FNSKU labels @outbound', () => {
-  test('from a plan: the banner, its SKUs and units, the exact label total, the preview of the first SKU, the outputs live', async ({ page }) => {
+  test('from a plan: the banner, its SKUs and units, the exact label total, the preview of the first SKU, the outputs live or held with why', async ({ page }) => {
     const id = await planId(page)
     // The plan as the page reads it: one label per unit the seller labels (Amazon-labelled lines start at 0).
     const read = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/api/fba/inbound/plans/${id}`) && r.request().method() === 'GET')
     await open(page, `?plan=${id}`)
     const plan = await (await read).json() as { lines: Array<{ quantity: number; labelOwner: string | null }> }
     const expected = plan.lines.reduce((n, l) => n + (l.labelOwner === 'AMAZON' || l.labelOwner === 'NONE' ? 0 : l.quantity), 0)
-    await expect(page.getByText(`${expected} ${expected === 1 ? 'label' : 'labels'}`, { exact: true })).toBeVisible()
+    // The card's tag: the labels asked for and, when not all print, how many do (the same count as Download PDF).
+    await expect(page.getByText(new RegExp(`^${expected} ${expected === 1 ? 'label' : 'labels'}( · \\d+ printable)?$`))).toBeVisible()
     // The button counts only the labels that will print (lines with an FNSKU; on this Mac SP-API is off, so maybe none).
-    await expect(page.getByRole('button', { name: /^Download PDF · \d+ labels?$/ })).toBeVisible()
+    await expect(list(page).getByText('Reading the FNSKU…')).toHaveCount(0)
+    const pdf = page.getByRole('button', { name: /^Download PDF · \d+ labels?$/ })
+    await expect(pdf).toBeVisible()
+    const printable = Number((await pdf.textContent())?.match(/· (\d+) label/)?.[1])
     await expect(page.getByText(new RegExp(`From the FBA plan “${READY}”`))).toBeVisible()
     await expect(page.getByRole('link', { name: 'Back to the plan' })).toHaveAttribute('href', new RegExp(`/fulfillment/outbound/fba\\?plan=${id}$`))
     await expect(list(page).getByText(GALE).first()).toBeVisible()
     await expect(page.getByText(`Preview · ${GALE}`)).toBeVisible()
     await expect(page.getByText(/· Amazon DE$/)).toBeVisible()
     await expect(page.getByRole('figure', { name: new RegExp(`Label preview for ${GALE}`) })).toBeVisible()
+    // Live when something prints; held (with its reason) when nothing can.
     for (const name of ['A4 sheets', 'ZPL', /^Download PDF · /]) {
-      await expect(page.getByRole('button', { name })).not.toHaveAttribute('aria-disabled', 'true')
+      if (printable > 0) await expect(page.getByRole('button', { name })).not.toHaveAttribute('aria-disabled', 'true')
+      else await expect(page.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true')
     }
     await expect(page.getByText('Template', { exact: true })).toBeVisible()
   })
@@ -149,17 +155,40 @@ test.describe('FNSKU labels @outbound', () => {
     await expect(page.getByText('ZPL file ready')).toBeVisible()
   })
 
-  test('nothing to print: the notice says why and no file is asked for', async ({ page }) => {
+  test('nothing to print: A4, ZPL and Download PDF are held with why; a click asks for no file, ⌘D says why', async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem('fnsku-label-items', JSON.stringify({
       version: 2, items: [{ sku: 'XAVIA-HLM-WHT-L', fnsku: '', quantity: 4, productName: 'XAVIA Carbon Helmet', listingTitle: 'XAVIA', variationAttributes: {}, imageUrl: null, manuallyEdited: true }],
     })))
+    // Every non-GET this page could send is answered here (none should be sent): no file, no look-up leaves the test.
     let asked = 0
-    page.on('request', (r) => { if (/\/api\/fulfillment\/fnsku\/(pdf|zpl)$/.test(new URL(r.url()).pathname)) asked += 1 })
+    await page.route(/\/api\/fulfillment\/fnsku\/(pdf|zpl|lookup)$/, (route) => {
+      if (route.request().method() === 'GET') return route.continue()
+      asked += 1
+      return route.fulfill({ status: 500, json: { error: 'not in this test' } })
+    })
     await open(page)
-    await page.getByRole('button', { name: /^Download PDF · / }).click()
-    await expect(page.getByText('The PDF could not be made')).toBeVisible()
-    await expect(page.getByText(/No SKU on the list has an FNSKU yet \(XAVIA-HLM-WHT-L\)\. Nothing was printed\./)).toBeVisible()
+    const reason = 'No SKU on the list has an FNSKU yet (XAVIA-HLM-WHT-L).'
+    const pdf = page.getByRole('button', { name: 'Download PDF · 0 labels' })
+    await expect(pdf).toHaveAttribute('aria-disabled', 'true')
+    await expect(pdf).toHaveAttribute('aria-description', reason)
+    for (const name of ['A4 sheets', 'ZPL']) await expect(page.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true')
+    // The card's tag and the button say the same thing.
+    await expect(page.getByText('4 labels · 0 printable', { exact: true })).toBeVisible()
+    await pdf.click({ force: true })
+    await expect(page.getByText('The PDF could not be made')).toHaveCount(0)
+    // The key still answers, with the same reason (it never asks for a file either).
+    await page.keyboard.press('ControlOrMeta+d')
+    await expect(page.getByText(new RegExp(`${reason.replace(/[().]/g, '\\$&')} Nothing was printed\\.`))).toBeVisible()
     expect(asked).toBe(0)
+  })
+
+  test('no SKUs: Download PDF is held, saying to add a SKU', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.removeItem('fnsku-label-items'))
+    await open(page)
+    await expect(page.getByText('No SKUs yet')).toBeVisible()
+    const pdf = page.getByRole('button', { name: 'Download PDF · 0 labels' })
+    await expect(pdf).toHaveAttribute('aria-disabled', 'true')
+    await expect(pdf).toHaveAttribute('aria-description', 'No labels to print: add a SKU, or raise a quantity above 0.')
   })
 
   test('the Template card: size and a switch change the preview; the marketplace reads the FNSKUs again; Save as template', async ({ page }) => {
@@ -217,7 +246,7 @@ test.describe('FNSKU labels @outbound', () => {
     await field.fill('12')
     await field.press('Tab')
     await expect(field).toHaveValue('12')
-    await expect(page.getByText(/^\d+ labels?$/).first()).toBeVisible()
+    await expect(page.getByText(/^\d+ labels?( · \d+ printable)?$/).first()).toBeVisible()
   })
 
   test('back to the plan opens its window on FBA shipments', async ({ page }) => {
@@ -296,11 +325,16 @@ test.describe('FNSKU labels @outbound', () => {
 test.describe('FNSKU labels on a phone @outbound', () => {
   test.use({ viewport: PHONE })
 
-  test('one column, nothing scrolls sideways', async ({ page }) => {
+  test('one column, nothing scrolls sideways; the − / + are 44 px touch targets', async ({ page }) => {
     const id = await planId(page)
     await open(page, `?plan=${id}`)
     await expect(list(page)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    for (const name of [`One fewer ${GALE}`, `One more ${GALE}`]) {
+      const box = await page.getByRole('button', { name }).boundingBox()
+      expect(box?.width).toBeGreaterThanOrEqual(44)
+      expect(box?.height).toBeGreaterThanOrEqual(44)
+    }
   })
 })
 

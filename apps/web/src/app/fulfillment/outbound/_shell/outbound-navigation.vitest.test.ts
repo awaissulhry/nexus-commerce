@@ -90,6 +90,11 @@ describe('outbound navigation — the panel', () => {
     expect(byLabel.Analytics).toEqual([undefined, undefined])
   })
 
+  it('shows the neutral "Later" tag on Removals only (O-01, lead RULING 03:54)', () => {
+    const items = nav.buildOutboundNavigation(`${W}${O}`).flatMap(g => g.items)
+    expect(items.filter(i => i.badge === 'Later').map(i => [i.label, i.badgeTone])).toEqual([['Removals', undefined]])
+  })
+
   it('needs the Fulfillment page permission for every row', () => {
     const allButPage = (p: string) => p !== 'pages.fulfillment'
     expect(nav.buildOutboundNavigation(`${W}${O}`, allButPage)).toEqual([])

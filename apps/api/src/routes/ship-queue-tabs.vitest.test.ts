@@ -145,6 +145,8 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     const held = (await get('/fulfillment/outbound/pending-orders?tab=held')).body
     expect(ids(held)).toEqual(['t-g'])
     expect(held.items[0].hold).toMatchObject({ shipmentId: 'test-ship-g', reason: 'Address check' })
+    // The held parcel's warehouse code (the On hold rate line: "carrier · TEST-WH").
+    expect(held.items[0].hold.warehouseCode).toBe('TEST-WH')
     expect((await get('/fulfillment/outbound/pending-orders?tab=hold')).body.tab).toBe('held')
     const snoozed = (await get('/fulfillment/outbound/pending-orders?tab=snoozed')).body
     expect(ids(snoozed)).toEqual(['t-f'])

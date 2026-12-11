@@ -27,9 +27,10 @@
   font-weight: 700;
 }
 
+/* Board .kit-muted: small, muted, and bold like its heading. */
 .count {
   color: var(--nds-text-2);
-  font-weight: 400;
+  font-size: var(--nds-font-size-sm);
 }
 
 .cards {
@@ -87,6 +88,8 @@
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+  /* Board .cr-name: the body's 13 px, bold (a Card's own heading size does not apply here). */
+  font-size: var(--nds-font-size-base);
   font-weight: 700;
 }
 

@@ -12,7 +12,7 @@ import { channelWords, fulfilmentWord, type FulfilmentInput } from '../_lib/outb
 import { gone, liveParcels, needsLabel, needsTracking, type OutboundOrder, type Tone } from './orderModalModel'
 import type { OrderLineItem, ParcelShipment } from './parcelsModel'
 import { crossLinkHref } from '../_lib/outboundLinks'
-import { dayWords, whenInSentence, whenWords } from '../_lib/whenWords'
+import { dayWords, NO_TIME, whenInSentence, whenWords } from '../_lib/whenWords'
 
 export interface OverviewOrder extends OutboundOrder {
   items: ReadonlyArray<OrderLineItem & { price: number; productId?: string | null; itVatRatePct?: number | string | null }>
@@ -82,7 +82,10 @@ export function stockFacts(o: OverviewOrder) {
   const picked = parcels.length > 0 && parcels.every((p) => !['DRAFT', 'READY_TO_PICK', 'ON_HOLD'].includes(p.status))
   const stock = parcels.length > 0 && parcels.every(gone)
     ? { tone: 'success' as Tone, word: 'Shipped', sub: `${plural(units, 'unit')} left ${wh ?? 'the warehouse'}` }
-    : picked
+    : parcels.some((p) => p.status === 'ON_HOLD')
+      // A hold says nothing about picking: a parcel may have been packed before it was held.
+      ? { tone: 'warning' as Tone, word: 'On hold', sub: 'A parcel of this order is on hold: see Parcels' }
+      : picked
       ? { tone: 'success' as Tone, word: 'Picked', sub: `${plural(units, 'unit')} picked from ${wh ?? 'the warehouse'} for this order` }
       : { tone: 'neutral' as Tone, word: 'Not picked yet', sub: 'The holds for this order are listed in Stock' }
   const inv = o.fiscalInvoice
@@ -95,7 +98,11 @@ export function stockFacts(o: OverviewOrder) {
   }
 }
 
-export function lifeSteps(o: OverviewOrder, stateWord: string) {
+/**
+ * Where it is: the board's steps. A step that happened shows its time in the popup's one form (`when`, "Mon 7 Dec 21:14",
+ * beside the label as the board draws it), never "2 days ago"; `at: null` = not yet; no `at` and no `when` = no time stored.
+ */
+export function lifeSteps(o: OverviewOrder, stateWord: string, now: number = Date.now()) {
   const parcels = liveParcels(o) as ParcelShipment[]
   const n = (p: ParcelShipment) => parcels.indexOf(p) + 1
   const label = parcels.find(needsLabel)
@@ -105,9 +112,11 @@ export function lifeSteps(o: OverviewOrder, stateWord: string) {
   const allGone = parcels.length > 0 && parcels.every(gone)
   const wh = parcels.find((p) => p.warehouse?.code)?.warehouse?.code
   const STATUS: Record<string, string> = { DRAFT: 'Not packed', READY_TO_PICK: 'Not packed', PICKED: 'Picked', PACKED: 'Packed', ON_HOLD: 'On hold', LABEL_PRINTED: 'Label printed', SHIPPED: 'Shipped', IN_TRANSIT: 'In transit', DELIVERED: 'Delivered' }
-  type Step = { key: string; label: string; tone: Tone; at?: string | null; detail: string }
+  // A step's time in the one form (R5); null = no time stored.
+  const when = (iso: string | null | undefined) => { const w = whenWords(iso, { now }); return w === NO_TIME ? null : w }
+  type Step = { key: string; label: string; tone: Tone; at?: null; when?: string | null; detail: string }
   const steps: Step[] = [
-    { key: 'ordered', label: 'Ordered', tone: 'success', at: o.purchaseDate ?? undefined, detail: `${channelWords(o.channel, o.marketplace)} · ${moneyWords(Number(o.totalPrice), o.currencyCode)}` },
+    { key: 'ordered', label: 'Ordered', tone: 'success', when: when(o.purchaseDate), detail: `${channelWords(o.channel, o.marketplace)} · ${moneyWords(Number(o.totalPrice), o.currencyCode)}` },
     parcels.length
       ? { key: 'created', label: 'Shipment created', tone: 'success', detail: `${wh ?? 'No warehouse'} · ${plural(parcels.length, 'parcel')}` }
       : { key: 'created', label: 'Shipment created', tone: 'neutral', at: null, detail: 'Create shipment starts it' },
@@ -117,9 +126,9 @@ export function lifeSteps(o: OverviewOrder, stateWord: string) {
       ...(label || track || !parcels.length ? { at: null } : {}),
       detail: label ? `Parcel ${n(label)} needs a label` : track ? `Parcel ${n(track)} needs a tracking number` : '—' },
     { key: 'shipped', label: 'Shipped', tone: allGone ? 'success' : 'neutral', ...(allGone ? {} : { at: null }),
-      detail: allGone ? `Tracking queued for ${chName(o)}` : o.shipByDate ? `Ship by ${whenInSentence(o.shipByDate)}` : 'No ship-by date' },
-    { key: 'delivered', label: 'Delivered', tone: o.deliveredAt ? 'success' : 'neutral', at: o.deliveredAt ?? null,
-      detail: o.latestDeliveryDate ? `Deliver by ${dayWords(o.latestDeliveryDate)}` : `No delivery date from ${chName(o)}` },
+      detail: allGone ? `Tracking queued for ${chName(o)}` : o.shipByDate ? `Ship by ${whenInSentence(o.shipByDate, { now })}` : 'No ship-by date' },
+    { key: 'delivered', label: 'Delivered', tone: o.deliveredAt ? 'success' : 'neutral', ...(o.deliveredAt ? { when: when(o.deliveredAt) } : { at: null }),
+      detail: o.latestDeliveryDate ? `Deliver by ${dayWords(o.latestDeliveryDate, { now })}` : `No delivery date from ${chName(o)}` },
   ]
   return { word: stateWord, steps }
 }
@@ -130,7 +139,7 @@ const SHIP_BY_SOURCE: Record<string, (ch: string) => string> = {
   BUSINESS_DAY_RULE: () => 'From your shipping-day rule',
 }
 
-export function shippingFacts(o: OverviewOrder) {
+export function shippingFacts(o: OverviewOrder, now: number = Date.now()) {
   const parcels = liveParcels(o) as ParcelShipment[]
   const wh = parcels.find((p) => p.warehouse?.code)?.warehouse
   const ch = chName(o)
@@ -140,10 +149,10 @@ export function shippingFacts(o: OverviewOrder) {
     ? (o.buyerNote ? { text: o.buyerNote.text, hint: 'From the Shopify order note' } : { text: 'None', hint: 'No note on the Shopify order' })
     : o.channel === 'AMAZON' ? { text: 'None', hint: 'Amazon sends no buyer note' } : { text: 'No note stored', hint: `Nexus does not store the ${ch} buyer message yet` }
   return {
-    shipBy: o.shipByDate ? whenWords(o.shipByDate) : 'No ship-by date',
+    shipBy: o.shipByDate ? whenWords(o.shipByDate, { now }) : 'No ship-by date',
     shipBySource: o.shipByDate ? (SHIP_BY_SOURCE[o.shipBySource ?? '']?.(ch) ?? 'Source not known') : `Not sent by ${ch}`,
-    deliverBy: o.latestDeliveryDate ? dayWords(o.latestDeliveryDate) : `Not sent by ${ch}`,
-    ordered: o.purchaseDate ? whenWords(o.purchaseDate) : 'Not known',
+    deliverBy: o.latestDeliveryDate ? dayWords(o.latestDeliveryDate, { now }) : `Not sent by ${ch}`,
+    ordered: o.purchaseDate ? whenWords(o.purchaseDate, { now }) : 'Not known',
     from: wh?.code ?? 'Not chosen yet',
     fromHint: wh ? wh.name : 'Routing decides at Create shipment',
     flags: flagTags(o),

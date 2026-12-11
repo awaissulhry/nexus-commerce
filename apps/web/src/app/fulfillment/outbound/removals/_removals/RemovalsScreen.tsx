@@ -16,7 +16,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Eye, Inbox, Plus } from 'lucide-react'
 import { Banner, EmptyState, Modal, Tabs, Timeline, useNarrow } from '@/design-system/components'
-import { GridCard, GridKeyHint, NexusGrid, useGridShortcuts, type GridShortcut, type NexusGridProps } from '@/design-system/grid'
+import { GridCard, GridKeyHint, NexusGrid, useGridShortcuts, type ColDef, type GridShortcut, type NexusGridProps } from '@/design-system/grid'
+import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { OutboundFrame } from '../../_shell/OutboundShell'
@@ -30,6 +31,24 @@ import s from './removals.module.css'
 
 const ROW_ID: NonNullable<NexusGridProps<RemovalRow>['getRowId']> = (p) => p.data.id
 const TIMELINE_WORDS = { notYet: '' }
+
+/** The phone card (no phone board; as FBA shipments and MCF do on a phone): the removal, its status, then the lines. */
+const CARD_COLUMNS: ColDef<RemovalRow>[] = [
+  { colId: 'id', headerName: 'Removal', valueGetter: (p) => p.data?.id ?? '' },
+  { colId: 'status', headerName: 'Status' },
+  { colId: 'type', headerName: 'Type' },
+  { colId: 'items', headerName: 'Items' },
+  { colId: 'route', headerName: 'From → to' },
+  { colId: 'created', headerName: 'Created' },
+]
+const CARD_FIELDS = {
+  id: { role: 'title' as const, draw: (r: RemovalRow) => <span className="nds-cell-sku">{r.id}</span> },
+  status: { role: 'aside' as const, draw: (r: RemovalRow) => <Tag tone={r.statusTone}>{r.statusText}</Tag> },
+  type: { role: 'subtitle' as const, draw: (r: RemovalRow) => `${r.typeText} · ${r.route}` },
+  items: { role: 'subtitle' as const, draw: (r: RemovalRow) => <>{r.title} · {r.variant} · × {r.qty} <span className="nds-cell-sku">{r.sku}</span></> },
+  route: { role: 'hidden' as const },
+  created: { role: 'subtitle' as const, draw: (r: RemovalRow) => <span className={s.muted}>{r.source} · {r.created}</span> },
+}
 
 /** The heading: the page name and its "Coming later" tag. */
 export function RemovalsTitle() {
@@ -65,6 +84,7 @@ export function StepsBody({ step }: { step: number }) {
 
 export default function RemovalsScreen() {
   const narrow = useNarrow()
+  const phone = useCardList()
   const [view, setView] = useState<RemovalsView>('open')
   const [stepsOpen, setStepsOpen] = useState(false)
   const [step, setStep] = useState(0)
@@ -102,36 +122,53 @@ export default function RemovalsScreen() {
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
           <Banner tone="info" title={LATER_BANNER.title}>{LATER_BANNER.description}</Banner>
-          <Tabs ariaLabel="Removals" tabs={tabs} active={view} onChange={(id) => setView(id as RemovalsView)} overflow="scroll" />
+          <Tabs ariaLabel="Removals" tabs={tabs} active={view} onChange={(id) => setView(id as RemovalsView)} overflow="scroll" size={phone ? 'sm' : 'md'} />
         </div>
         <div className={s.card}>
-          <GridCard
-            toolbar={<GridToolbar count={TOOLBAR_COUNT} right={<span id="removals-sample-note"><Tag tone="neutral">{SAMPLE_TAG}</Tag></span>} />}
-            footer={(
-              <div className="nds-grid-pager">
-                {!narrow && <GridKeyHint placement="pager" hints={REMOVALS_KEY_HINTS} />}
-                <span className="nds-grid-pager-grow" />
-                <span className="nds-grid-pager-count">{FOOT_WORDS}</span>
-              </div>
-            )}
-          >
-            {rows.length === 0 ? (
-              <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_WORDS.title} description={EMPTY_WORDS.description} />
-            ) : (
-              // The one row is the board's example: screen readers hear "Sample row, not live data" with the grid.
-              <div aria-describedby="removals-sample-note">
-              <NexusGrid<RemovalRow>
-                key={view}
-                domLayout="autoHeight"
-                rows="media"
-                rowData={rows}
-                getRowId={ROW_ID}
-                columnDefs={REMOVAL_COLUMNS}
-                defaultColDef={REMOVAL_DEFAULT_COLDEF}
-              />
-              </div>
-            )}
-          </GridCard>
+          {phone ? (
+            <>
+            <GridCardList<RemovalRow>
+              label="Removals"
+              rows={rows}
+              rowId={(r) => r.id}
+              columns={CARD_COLUMNS}
+              fields={CARD_FIELDS}
+              count={<>{TOOLBAR_COUNT} · <Tag tone="neutral">{SAMPLE_TAG}</Tag></>}
+              state={rows.length === 0 ? <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_WORDS.title} description={EMPTY_WORDS.description} /> : null}
+              touch
+            />
+            <p className={s.foot}>{FOOT_WORDS}</p>
+            </>
+          ) : (
+            <GridCard
+              toolbar={<GridToolbar count={TOOLBAR_COUNT} right={<span id="removals-sample-note"><Tag tone="neutral">{SAMPLE_TAG}</Tag></span>} />}
+              footer={(
+                <div className="nds-grid-pager">
+                  {!narrow && <GridKeyHint placement="pager" hints={REMOVALS_KEY_HINTS} />}
+                  <span className="nds-grid-pager-grow" />
+                  <span className="nds-grid-pager-count">{FOOT_WORDS}</span>
+                </div>
+              )}
+            >
+              {rows.length === 0 ? (
+                <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_WORDS.title} description={EMPTY_WORDS.description} />
+              ) : (
+                // The one row is the board's example: screen readers hear "Sample row, not live data" with the grid.
+                <div aria-describedby="removals-sample-note">
+                <NexusGrid<RemovalRow>
+                  key={view}
+                  domLayout="autoHeight"
+                  rows="media"
+                  density="compact"
+                  rowData={rows}
+                  getRowId={ROW_ID}
+                  columnDefs={REMOVAL_COLUMNS}
+                  defaultColDef={REMOVAL_DEFAULT_COLDEF}
+                />
+                </div>
+              )}
+            </GridCard>
+          )}
         </div>
       </div>
 
