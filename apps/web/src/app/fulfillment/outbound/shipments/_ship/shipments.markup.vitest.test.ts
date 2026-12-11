@@ -36,6 +36,7 @@ function ctx(over: Partial<Ctx> = {}): { ref: RefObject<Ctx> } {
   const c: Ctx = {
     tab: 'label_to_buy', now: new Date(2026, 11, 9, 12, 0), rates: { s1: { state: 'read', rate: RATE } }, blocked: {},
     tracked: new Set(), heldReason: null, orderLink: (id) => `/fulfillment/outbound/shipments?order=${id}`, buy: () => {}, track: () => {},
+    ship: () => {}, reprint: () => {}, voidOne: () => {}, openOrder: () => {},
     ...over,
   }
   return { ref: { current: c } }
@@ -87,9 +88,43 @@ describe('Label to buy action', () => {
     expect(text(cell('ActionCell', { tracked: new Set(['s1']) }, manual))).toBe('Tracking saved')
   })
 
-  it('no action on the other tabs (this PR): the column is hidden and the cell draws nothing', () => {
-    expect(cell('ActionCell', { tab: 'label_printed' })).toBe('')
-    expect(shipColumns('label_printed').find((c) => c.colId === 'action')?.hide).toBe(true)
-    expect(shipColumns('label_to_buy').find((c) => c.colId === 'action')).toMatchObject({ hide: false, pinned: 'right' })
+  it('the action column shows on the tabs with row actions; Exceptions and Trash wait for their PR', () => {
+    for (const tab of ['label_to_buy', 'label_printed', 'in_transit', 'delivered'] as const) {
+      expect(shipColumns(tab).find((c) => c.colId === 'action')).toMatchObject({ hide: false, pinned: 'right' })
+    }
+    expect(shipColumns('exceptions').find((c) => c.colId === 'action')?.hide).toBe(true)
+    expect(shipColumns('trash').find((c) => c.colId === 'action')?.hide).toBe(true)
+  })
+})
+
+describe('Label printed, In transit, Delivered actions (O19, O19c, O19d)', () => {
+  const printed = { ...ROW, status: 'LABEL_PRINTED', trackingNumber: 'GLS1', labelUrl: 'https://label.test/1.pdf' }
+
+  it('Label printed: Mark shipped, Reprint (named for the order), the ⋯ menu', () => {
+    const out = cell('ActionCell', { tab: 'label_printed' }, printed)
+    expect(text(out)).toBe('Mark shipped')
+    expect(out).toContain('aria-label="Reprint the label for 402-1234567-1234567"')
+    expect(out).toContain('aria-label="More actions for 402-1234567-1234567"')
+    expect(out).not.toContain('aria-disabled')
+  })
+
+  it('Label printed: held while a step runs, until the next read, or without permission; Reprint without a label', () => {
+    const out = cell('ActionCell', { tab: 'label_printed', blocked: { s1: 'Working…' } }, printed)
+    expect(out.match(/aria-disabled="true"/g)).toHaveLength(2)
+    expect(out).toContain('aria-description="Working…"')
+    expect(cell('ActionCell', { tab: 'label_printed', heldReason: 'No permission' }, printed)).toContain('aria-description="No permission"')
+    expect(cell('ActionCell', { tab: 'label_printed' }, { ...printed, labelUrl: null })).toContain('aria-description="This parcel has no label to open."')
+  })
+
+  it('In transit: Mark delivered held, Coming later (no parcel-level delivered route)', () => {
+    const out = cell('ActionCell', { tab: 'in_transit' }, { ...printed, status: 'IN_TRANSIT' })
+    expect(text(out)).toBe('Mark delivered')
+    expect(out).toContain('aria-description="Coming later: a parcel-level delivered route. Today the carrier scan moves it; the order page can mark the order delivered."')
+  })
+
+  it('Delivered: Open, to the order popup', () => {
+    const out = cell('ActionCell', { tab: 'delivered' }, { ...printed, status: 'DELIVERED' })
+    expect(text(out)).toBe('Open')
+    expect(out).toContain('href="/fulfillment/outbound/shipments?order=o1"')
   })
 })

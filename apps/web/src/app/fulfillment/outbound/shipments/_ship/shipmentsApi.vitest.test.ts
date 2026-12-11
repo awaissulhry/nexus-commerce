@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/backend-url', () => ({ getBackendUrl: () => 'http://api.test' }))
 
-const { buyLabel } = await import('./shipmentsApi')
+const { buyLabel, voidLabel } = await import('./shipmentsApi')
 const { writeUnrecorded } = await import('./unrecordedStore')
 
 const BODY = { source: 'SENDCLOUD', carrier: 'gls', serviceName: 'GLS', priceCents: 620, currencyCode: 'EUR' }
@@ -79,5 +79,24 @@ describe('a parcel marked "bought, not recorded"', () => {
     await buyLabel('p-unrec', { ...BODY, priceCents: 710 })
     expect(new Set(keys).size).toBe(1)
     expect(bodies).toEqual([BODY, BODY, BODY])
+  })
+})
+
+describe('voidLabel keys (one per parcel and label)', () => {
+  const label = (trackingNumber = 'GLS1') => ({ id: 'v1', trackingNumber, labelUrl: 'https://l/1.pdf', labelPrintedAt: null })
+  it('kept after VOID_STATE_UNKNOWN, no answer and VOIDED_STATE_CHANGED: every resend is the same key', async () => {
+    const keys = answers({ status: 502, json: { code: 'VOID_STATE_UNKNOWN' } }, 'no-answer', { status: 409, json: { code: 'VOIDED_STATE_CHANGED' } }, { status: 409, json: { code: 'VOIDED_STATE_CHANGED' } })
+    for (let i = 0; i < 4; i++) await voidLabel(label())
+    expect(new Set(keys).size).toBe(1)
+  })
+  it('dropped after a done void or a definite refusal; a new label is a new key', async () => {
+    const keys = answers({ status: 502, json: { code: 'CARRIER_REFUSED', reason: 'no' } }, { status: 200, json: {} }, { status: 200, json: {} }, { status: 200, json: {} })
+    await voidLabel(label('T2'))
+    await voidLabel(label('T2'))
+    await voidLabel(label('T2'))
+    await voidLabel(label('T3'))
+    expect(keys[1]).not.toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[1])
+    expect(new Set(keys).size).toBe(4)
   })
 })

@@ -835,6 +835,7 @@ export const KEY_HINTS = [
   { keyLabel: 'x', label: 'Tick the row' },
   { keyLabel: 'Enter', label: 'Open the order' },
   { keyLabel: 'l', label: 'Buy label' },
+  { keyLabel: 's', label: 'Mark shipped' },
   { keyLabel: 'h', label: 'Hold' },
   { keyLabel: '1–6', label: 'Tabs' },
   { keyLabel: 'Esc', label: 'Clear the ticks' },

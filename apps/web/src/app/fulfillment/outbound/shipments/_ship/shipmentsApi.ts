@@ -12,12 +12,19 @@
  *   saveTracking(id, body)      PATCH /api/fulfillment/shipments/:id/tracking
  *   holdShipments(ids, reason)  POST /api/fulfillment/shipments/bulk-hold
  *   trashShipments(ids)         POST /api/fulfillment/shipments/bulk-soft-delete
+ *   markShipped(id)             POST /api/fulfillment/shipments/:id/mark-shipped           (not keyed: a second press is
+ *                                                                                           skipped, never shipped twice)
+ *   bulkMarkShipped(ids ≤ 200)  POST /api/fulfillment/shipments/bulk-mark-shipped
+ *   voidLabel(row)              POST /api/fulfillment/shipments/:id/void-label             (keyed: one key per parcel and
+ *                                                                                           label, printedModel.voidKeyName)
+ *   reprintLabel(id)            POST /api/fulfillment/shipments/:id/reprint-label          (the stored label; buys nothing)
  *   packSlipsHref(orderIds)     GET  /api/orders/bulk-packing-slips.html?ids=  (one tab, a slip per page)
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { IDEMPOTENCY_KEY_HEADER, commandKeyFor } from '@/lib/command-key'
-import { moneyMoved, type BulkRate, type Refusal, type ShipListAnswer } from './shipmentsModel'
+import { moneyMoved, type BulkRate, type Refusal, type ShipListAnswer, type ShipRow } from './shipmentsModel'
 import { readUnrecorded } from './unrecordedStore'
+import { voidKeepsKey, voidKeyName } from './printedModel'
 
 export interface Answer<T> {
   ok: boolean
@@ -109,3 +116,36 @@ export const trashShipments = (ids: readonly string[]) =>
   call<{ changed: number; skipped: number; shipments?: unknown[] } & Refusal>('/fulfillment/shipments/bulk-soft-delete', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids }) })
 
 export const packSlipsHref = (orderIds: readonly string[]) => api(`/orders/bulk-packing-slips.html?ids=${orderIds.map(encodeURIComponent).join(',')}`)
+
+export const markShipped = (id: string) =>
+  call<Refusal & { status?: string }>(`/fulfillment/shipments/${encodeURIComponent(id)}/mark-shipped`, { method: 'POST', headers: JSON_HEADERS, body: '{}' })
+
+export const bulkMarkShipped = (ids: readonly string[]) =>
+  call<{ shipped: number; skipped: number; refused: Array<{ id: string; error: string }> } & Refusal>('/fulfillment/shipments/bulk-mark-shipped', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ shipmentIds: ids }) })
+
+export const reprintLabel = (id: string) =>
+  call<{ labelUrl?: string | null } & Refusal>(`/fulfillment/shipments/${encodeURIComponent(id)}/reprint-label`, { method: 'POST', headers: JSON_HEADERS, body: '{}' })
+
+/**
+ * The keyed void (scope shipment-void-label). One key per parcel AND label (voidKeyName): a resend after an answer that
+ * did not say (no answer, VOID_STATE_UNKNOWN, a gateway, a key conflict) sends the same key, and so does one after
+ * VOIDED_STATE_CHANGED (the server stored that final answer for the key and replays it): the carrier never voids twice.
+ * Only a done void or a definite refusal drops the key.
+ */
+export async function voidLabel(row: Pick<ShipRow, 'id' | 'trackingNumber' | 'labelUrl' | 'labelPrintedAt'>): Promise<Answer<Refusal & { status?: string }>> {
+  const slot = commandKeyFor(voidKeyName(row))
+  const key = slot.take()
+  let res: Response
+  try {
+    res = await fetch(api(`/fulfillment/shipments/${encodeURIComponent(row.id)}/void-label`), {
+      method: 'POST', cache: 'no-store', headers: { ...JSON_HEADERS, [IDEMPOTENCY_KEY_HEADER]: key }, body: '{}',
+    })
+  } catch {
+    return { ok: false, status: null, body: null }
+  }
+  const answer = (await res.json().catch(() => null)) as (Refusal & { status?: string }) | null
+  // A definite answer (done, or a coded refusal such as a 502 CARRIER_REFUSED, which lib/command-key alone would keep as
+  // a gateway) ends the command: settled as final, so the next press is a new one.
+  if (!voidKeepsKey(res.status, answer)) slot.settle(key, 200, answer)
+  return { ok: res.ok, status: res.status, body: answer }
+}

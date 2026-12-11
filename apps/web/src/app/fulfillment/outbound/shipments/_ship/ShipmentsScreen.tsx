@@ -15,11 +15,15 @@
  *               pack slips, Hold, Move to trash. A 409 shows in the board's CONFLICTS words.
  *   States      skeleton (O18b), "Shipments did not load" + Try again, empty per tab, "No shipments match" + Clear filters
  *
- * The other tabs' row and bulk actions (Mark shipped, Reprint, Void, Exceptions menu, Restore, Delete) come with the next
- * PRs. The read follows the address, the window's focus, a minute's timer and other tabs' shipment changes.
+ *   Label printed (PR 2, O19)  row: Mark shipped, Reprint, ⋯ Void label… / Open the order; ticked: Mark n shipped
+ *               (asks), Reprint (n tabs), Print all as one PDF (Coming later), Void labels (asks), Hold and Move to trash
+ *               held ("Void the label first"); a bulk step that did not all go through shows its result (O19b's frame)
+ *   In transit  Mark delivered, Coming later (O19c) · Delivered: Open (O19d)
+ *
+ * Exceptions and Trash's actions (Exceptions menu, Restore, Delete) come with the next PR. The read follows the address, the window's focus, a minute's timer and other tabs' shipment changes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Pause, Printer, RefreshCw, Search, Tag as TagIcon, Trash2, Clock } from 'lucide-react'
+import { Ban, Download, Pause, Printer, RefreshCw, Search, Tag as TagIcon, Trash2, Truck, Clock } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, Field, Tabs } from '@/design-system/components'
 import {
@@ -45,6 +49,9 @@ import { CountConfirm } from '../../_ui/CountConfirm'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { BuyResultModal } from './BuyResultModal'
 import { EnterTrackingModal } from './EnterTrackingModal'
+import { PRINTED_HELD, STEP_RUNNING, printedBulkHeld } from './printedModel'
+import { StepResultModal } from './StepResultModal'
+import { usePrintedSteps } from './usePrintedSteps'
 import { ShipmentCards } from './ShipmentCards'
 import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
 import {
@@ -245,9 +252,8 @@ export default function ShipmentsScreen() {
   }, [read])
   const unrecordedRef = useRef(unrecorded)
   unrecordedRef.current = unrecorded
-  const blocked = useMemo(() => blockedRows(busy, waiting, unrecorded), [busy, waiting, unrecorded])
-  const blockedRef = useRef(blocked)
-  blockedRef.current = blocked
+  const baseBlocked = useMemo(() => blockedRows(busy, waiting, unrecorded), [busy, waiting, unrecorded])
+  const blockedRef = useRef<Readonly<Record<string, string>>>(baseBlocked)
   const running = useRef(false)
   const [runningNow, setRunningNow] = useState(false)
   const mark = (set: ReadonlySet<string>, ids: readonly string[], on: boolean) => {
@@ -261,6 +267,20 @@ export default function ShipmentsScreen() {
     const at = readSeq.current
     setWaiting((w) => ({ ...w, ...Object.fromEntries(ids.map((x) => [x.id, { at, reason: x.reason }])) }))
   }
+
+  // ── Label printed: Mark shipped, Reprint, Void (usePrintedSteps); their rows are held while a step runs ──
+  const steps = usePrintedSteps({
+    rowsRef, blockedRef, held, running, setRunningNow, markWaiting, load, clearTicks,
+    setNotice: (b) => setNotice(b),
+    setConflict: (b) => setConflict(b as Conflict | null),
+  })
+  const blocked = useMemo(() => {
+    if (steps.working.size === 0) return baseBlocked
+    const out: Record<string, string> = { ...baseBlocked }
+    for (const id of steps.working) out[id] = STEP_RUNNING
+    return out
+  }, [baseBlocked, steps.working])
+  blockedRef.current = blocked
 
   const buyOne = useCallback(async (row: ShipRow) => {
     const rate = ratesRef.current[row.id]
@@ -404,6 +424,8 @@ export default function ShipmentsScreen() {
   ctxRef.current = {
     tab: state.tab, now: new Date(), rates, blocked, tracked, heldReason: held, orderLink,
     buy: (row) => { void buyOne(row) }, track: (row) => setTrackRow(row),
+    ship: (row) => { void steps.shipOne(row) }, reprint: (row) => { void steps.reprint([row]) }, voidOne: (row) => steps.askVoid([row]),
+    openOrder: (orderId) => router.push(orderLink(orderId), { scroll: false }),
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, blocked, tracked, held, liveApi])
@@ -448,6 +470,7 @@ export default function ShipmentsScreen() {
   }, [liveApi])
   const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipTab })), [setState])
   const onBuyTab = state.tab === 'label_to_buy'
+  const onPrintedTab = state.tab === 'label_printed'
   const shortcuts: GridShortcut[] = [
     { key: '/', label: 'Search', run: (e) => { e.preventDefault(); searchRef.current?.focus() } },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
@@ -455,12 +478,13 @@ export default function ShipmentsScreen() {
     { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const n = r && liveApi()?.getRowNode(r.id); if (n) n.setSelected(!n.isSelected()) } },
     { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r?.orderId) router.push(orderLink(r.orderId), { scroll: false }) } },
     { key: 'l', label: 'Buy label', run: () => { const r = focusedRow(); if (r) void buyOne(r) }, disabled: !onBuyTab || !!held },
+    { key: 's', label: 'Mark shipped', run: () => { const r = focusedRow(); if (r) void steps.shipOne(r) }, disabled: !onPrintedTab || !!held },
     { key: 'h', label: 'Hold', run: () => { if (tickedRows.length && !stepHeld) { setHoldReason(''); setHoldAsk(tickedRows) } }, disabled: !onBuyTab || !!held },
     ...SHIP_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
   useGridShortcuts(hostRef, shortcuts)
-  const keyHints = useMemo(() => KEY_HINTS.filter((h) => onBuyTab || (h.keyLabel !== 'l' && h.keyLabel !== 'h')), [onBuyTab])
+  const keyHints = useMemo(() => KEY_HINTS.filter((h) => (h.keyLabel !== 'l' && h.keyLabel !== 'h') || onBuyTab).filter((h) => h.keyLabel !== 's' || onPrintedTab), [onBuyTab, onPrintedTab])
 
   // ── Words ──
   const tabs = SHIP_TABS.map((t) => ({ id: t.id, label: t.label, count: tabCount(counts, t.id) ?? null }))
@@ -506,6 +530,7 @@ export default function ShipmentsScreen() {
   const exportButton = <Button size="sm" onClick={() => exportRows(rows)} heldReason={rows.length ? null : 'No rows to export'}><Download size={13} aria-hidden /> Export CSV</Button>
   const n = tickedRows.length
   const buyHeld = held ?? buyHeldReason(plan, runningNow)
+  const printedHeld = printedBulkHeld(tickedRows, blocked, runningNow)
   const bulk = n > 0 ? (
     <GridSelectionActions>
       {onBuyTab && (
@@ -521,6 +546,28 @@ export default function ShipmentsScreen() {
             <Pause size={13} aria-hidden /> <SelectionLabel>Hold</SelectionLabel>
           </Button>
           <Button size="sm" onClick={() => setTrashAsk(tickedRows)} heldReason={stepHeld}>
+            <Trash2 size={13} aria-hidden /> <SelectionLabel>Move to trash</SelectionLabel>
+          </Button>
+        </>
+      )}
+      {onPrintedTab && (
+        <>
+          <Button size="sm" variant="primary" heldReason={held ?? printedHeld.ship} onClick={() => steps.askShip(tickedRows)}>
+            <Truck size={13} aria-hidden /> <SelectionLabel>{`Mark ${n} shipped`}</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={held ?? printedHeld.reprint} onClick={() => void steps.reprint(tickedRows)}>
+            <Printer size={13} aria-hidden /> <SelectionLabel>{`Reprint (${n} ${n === 1 ? 'tab' : 'tabs'})`}</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={PDF_LATER}>
+            <Printer size={13} aria-hidden /> <SelectionLabel>Print all as one PDF</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={held ?? printedHeld.void} onClick={() => steps.askVoid(tickedRows)}>
+            <Ban size={13} aria-hidden /> <SelectionLabel>Void labels</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={PRINTED_HELD.hold}>
+            <Pause size={13} aria-hidden /> <SelectionLabel>Hold</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={PRINTED_HELD.trash}>
             <Trash2 size={13} aria-hidden /> <SelectionLabel>Move to trash</SelectionLabel>
           </Button>
         </>
@@ -732,6 +779,9 @@ export default function ShipmentsScreen() {
         onCancel={() => setTrashAsk(null)}
         onConfirm={() => void confirmTrash()}
       />
+
+      {steps.modals}
+      <StepResultModal words={steps.result} onClose={steps.closeResult} retry={steps.retry ? { ...steps.retry, heldReason: held ?? (runningNow ? PRINTED_HELD.running : steps.retry.heldReason) } : null} />
 
       <EnterTrackingModal row={trackRow} onClose={() => setTrackRow(null)} onSaved={trackSaved} customsHref={customsHref} />
     </OutboundFrame>
