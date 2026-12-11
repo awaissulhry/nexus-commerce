@@ -199,7 +199,11 @@ export interface ShipRow {
     isBusinessOrder?: boolean | null
   } | null
   exceptionReason?: ExceptionReason | null
-  trackingUpload?: { id: string; status: string; lastError?: string | null } | null
+  trackingUpload?: {
+    id: string; status: string; lastError?: string | null; lastErrorCode?: string | null
+    /** When the upload job tries a PENDING upload again (after a refusal it backs off), or null. */
+    nextAttemptAt?: string | null
+  } | null
   /** The API's word (audit, no column): a void of this label has no known outcome; Mark shipped and Void are refused. */
   voidUnconfirmed?: boolean
 }
@@ -570,6 +574,21 @@ export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown:
   if (plan.busy && plan.unknown === 0 && plan.manual === 0) return 'The ticked parcels are being bought or wait for a reload'
   if (plan.manual > 0 && plan.unknown === 0 && !plan.busy) return MANUAL_NO_LABEL
   return 'The price is not known yet for the ticked parcels'
+}
+
+/**
+ * The ticked parcels "Buy n labels" leaves out, in words (audit r2: "Buy 1 label" with 2 ticked said nothing about the
+ * other), or null when it takes every ticked parcel (or none: the held reason says why).
+ */
+export function buyLeftOutWords(plan: { items: unknown[]; manual: number; unknown: number; busy?: number; unrecorded?: number }): string | null {
+  if (plan.items.length === 0) return null
+  const parts = [
+    plan.manual ? `${plan.manual} with a manual carrier (Enter tracking)` : '',
+    plan.unknown ? `${plan.unknown} with no price read yet` : '',
+    plan.busy ? `${plan.busy} being bought` : '',
+    plan.unrecorded ? `${plan.unrecorded} not settled yet` : '',
+  ].filter(Boolean)
+  return parts.length ? `Leaves out ${parts.join(', ')}` : null
 }
 
 export const labelsWord = (n: number) => (n === 1 ? 'label' : 'labels')

@@ -47,12 +47,15 @@
   white-space: nowrap;
 }
 
-/* The order's tags after its number (board .kit-tags: 4 px apart, 6 px in). */
+/* The order's tags after its number (board .kit-tags: 4 px apart, 6 px in). When the column is too narrow for every tag,
+   the last ones wrap to a second line that is out of sight: a tag is whole or gone, never cut mid-word ("Busi", lead L9). */
 .tags {
   display: inline-flex;
-  flex-wrap: nowrap;
-  gap: 2px 4px;
+  flex-wrap: wrap;
+  gap: 4px 4px;
   min-width: 0;
+  max-height: 22px;
+  overflow: hidden;
 }
 
 /* A tag is whole or out of sight, never squeezed to "F…". */
@@ -132,6 +135,24 @@
   flex: none;
 }
 
+/* A phone card's sub-line: the parts wrap whole to a second line rather than cut ("+1 mor", lead L9). */
+.subLineWrap {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  white-space: normal;
+}
+.subLineWrap > * { white-space: nowrap; }
+
+/* A phone card's item title: two lines, then "…" (the whole title in its tip), never one cut line (audit r2). */
+.cardTitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .giveWay {
   flex: 0 1 auto;
   min-width: 0;
@@ -145,4 +166,10 @@
 .touch.touch:global(.nds-field) {
   height: auto;
   min-height: 44px;
+}
+
+/* Beside "Buy n labels": the ticked parcels it leaves out, in words (audit r2). */
+.leftOut {
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
 }

@@ -36,6 +36,13 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm-plus);
   white-space: nowrap;
+  /* Its own line above the chips (board O34EndOfDayPhone). */
+  flex-basis: 100%;
+}
+
+/* "Open in Shipments" at the bar's right end (board O34EndOfDayPhone). */
+.toEnd {
+  margin-inline-start: auto;
 }
 
 /* Phone: the card list's bar and cards 12 px in from the step's card. */

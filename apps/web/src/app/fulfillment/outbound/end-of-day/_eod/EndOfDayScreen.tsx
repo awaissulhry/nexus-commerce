@@ -80,6 +80,7 @@ const DEFAULT_COLDEF: ColDef<ShipRow> = { suppressHeaderMenuButton: true, sortab
 const ROW_ID: NonNullable<NexusGridProps<ShipRow>['getRowId']> = (p) => p.data.id
 const CARD_COLUMNS: ColDef<ShipRow>[] = [
   { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? 'No order' },
+  { colId: 'fulfilment', headerName: 'Fulfilment' },
   { colId: 'channel', headerName: 'Channel' },
   { colId: 'items', headerName: 'Items' },
   { colId: 'carrier', headerName: 'Carrier · tracking' },
@@ -216,7 +217,7 @@ export default function EndOfDayScreen() {
     { key: 'Enter', label: KEYS_WORDS.open, run: openFocused },
     { key: 's', label: KEYS_WORDS.ship, run: openAsk },
   ]
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && allowed })
+  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && allowed, fromPage: true })
 
   // ── Step 2 ──
   const pickupRowsToday = useMemo(() => {
@@ -274,7 +275,7 @@ export default function EndOfDayScreen() {
       <FilterChip className={touch} pressed={filter === 'today'} count={view.today ?? undefined} onClick={() => setFilter('today')}>Printed today</FilterChip>
     </span>
   )
-  const openInShipments = <Button size="sm" variant="quiet" className={touch} asChild><Link href={PRINTED_TAB}>Open in Shipments</Link></Button>
+  const openInShipments = <Button size="sm" variant="quiet" className={`${touch} ${s.toEnd}`} asChild><Link href={PRINTED_TAB}>Open in Shipments</Link></Button>
   const countWords = answer ? parcelWords(view.shown.length) : undefined
   const doneEnd = done && view.shown.length === 0 ? (
     <EndState
@@ -321,13 +322,15 @@ export default function EndOfDayScreen() {
         rowId={(r) => r.id}
         columns={CARD_COLUMNS}
         fields={{
-          channel: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.channel ? <OrderTags channel={w.channel} market={w.market} fulfilment={w.fulfilment} prime={w.prime} business={w.business} /> : 'No channel' } },
+          // Board O34EndOfDayPhone: the fulfilment tag (FBM) at the top right, beside the order number; the channel line under it.
+          fulfilment: { role: 'aside', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.channel && w.fulfilment ? <OrderTags channel={w.channel} fulfilment={w.fulfilment} hideChannel /> : null } },
+          channel: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.channel ? <OrderTags channel={w.channel} market={w.market} prime={w.prime} business={w.business} /> : 'No channel' } },
           items: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return w.lines.length ? <CardLine lines={w.lines} /> : null } },
           carrier: { role: 'subtitle', draw: (r) => { const w = shipRowView(r, 'label_printed', now); return <>{[w.carrier, w.service].filter(Boolean).join(' · ')}{w.tracking && <> · <span className="nds-cell-sku">{w.tracking}</span></>}</> } },
         }}
         hrefOf={(r) => (r.orderId ? orderLink(r.orderId) : null)}
         tools={<>
-          {/* Board O34EndOfDayPhone: the count leads the bar, before the chips (the list's own count line sits under them). */}
+          {/* Board O34EndOfDayPhone: the count on its own line above the chips; Open in Shipments at the right. */}
           <span className={s.phoneCount} role="status" aria-live="polite">{countWords}</span>
           {chips}{openInShipments}
         </>}

@@ -15,8 +15,9 @@ import s from './shipments.module.css'
 
 const GROW = { flex: '1 1 auto', minWidth: 0 } as const
 
-export function SubLine({ children }: { children: ReactNode }) {
-  return <span className={s.subLine} style={GROW}>{children}</span>
+/** `wrap`: a phone card's line — a part that does not fit goes to the next line whole (never "+1 mor"). */
+export function SubLine({ children, wrap }: { children: ReactNode; wrap?: boolean }) {
+  return <span className={wrap ? `${s.subLine} ${s.subLineWrap}` : s.subLine} style={GROW}>{children}</span>
 }
 
 /** Drawn whole: a SKU or a tracking number (`mono`: the DS's SKU type), or a "+n more" trigger. */

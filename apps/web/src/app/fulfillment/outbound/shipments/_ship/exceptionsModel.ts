@@ -17,6 +17,7 @@ import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/co
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
 import type { ContactOrder } from '../../../../orders/[id]/_outbound/orderDetailOutbound'
 import { CHANNEL_LABEL } from '../../_lib/outboundWords'
+import { whenInSentence } from '../../_lib/whenWords'
 import { PRINTED_HELD, printedBulkHeld, type StepBanner } from './printedModel'
 import { carrierWord, conflictWords, refusedIds, type ShipRow } from './shipmentsModel'
 
@@ -45,6 +46,23 @@ const RETRYABLE = ['FAILED', 'DEAD_LETTER']
 export const canVoid = (row: ShipRow) => row.status === 'LABEL_PRINTED'
 /** Retry tracking: only where the newest tracking upload failed or stopped (board canRetry: To channel "Failed"). */
 export const canRetry = (row: ShipRow) => !!row.trackingUpload?.id && RETRYABLE.includes(row.trackingUpload.status)
+/**
+ * A retry the upload job already queued (lead L8): the newest upload is PENDING (or being sent) after an error — the
+ * channel refused a try and the job backs off and tries again by itself. Retry tracking takes only FAILED / DEAD_LETTER,
+ * so the screen says what is true: "Retry queued", with the next try's time.
+ */
+export const retryQueued = (row: ShipRow) => {
+  const u = row.trackingUpload
+  return !!u?.id && (u.status === 'PENDING' || u.status === 'IN_FLIGHT') && !!(u.lastError || u.lastErrorCode)
+}
+/** Why Retry waits on a queued retry: when the job tries again (a past time is due: it goes with the next round). */
+export function retryQueuedWords(row: ShipRow, now: number = Date.now()): string {
+  const u = row.trackingUpload
+  if (u?.status === 'IN_FLIGHT') return 'Nexus is sending it again now'
+  const next = u?.nextAttemptAt ? Date.parse(u.nextAttemptAt) : NaN
+  if (Number.isFinite(next) && next > now) return `Nexus tries again by itself: next try ${whenInSentence(next, { now })}`
+  return 'Nexus tries again by itself: the retry is due and goes with the next upload round'
+}
 /** Release: only a parcel on hold. */
 export const canRelease = (row: ShipRow) => row.status === 'ON_HOLD'
 /** Open the return (opens Returns in Nexus): a parcel that came back (board isReturned). */
@@ -64,11 +82,14 @@ export const EXC_WORDS = {
 } as const
 
 /** The problem's own button: its words, and why it is held (null = it runs). */
-export function excMain(row: ShipRow): { label: string; held: string | null } | null {
+export function excMain(row: ShipRow, now: number = Date.now()): { label: string; held: string | null } | null {
   switch (excKind(row)) {
     case 'returned': return null
     case 'nopickup': return { label: 'Mark shipped', held: null }
-    case 'upload': return { label: 'Retry tracking', held: canRetry(row) ? null : EXC_WORDS.noRetry }
+    case 'upload':
+      if (canRetry(row)) return { label: 'Retry tracking', held: null }
+      if (retryQueued(row)) return { label: 'Retry queued', held: retryQueuedWords(row, now) }
+      return { label: 'Retry tracking', held: EXC_WORDS.noRetry }
     case 'track': return { label: 'Track', held: row.trackingUrl ? null : EXC_WORDS.noTrackingPage }
   }
 }

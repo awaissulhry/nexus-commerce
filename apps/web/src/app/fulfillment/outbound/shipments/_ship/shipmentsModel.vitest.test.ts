@@ -391,3 +391,13 @@ describe('notices and errors', () => {
     expect(readErrorWords(null)).toBe('The server did not answer. Your filters are kept.')
   })
 })
+
+describe('buyLeftOutWords (audit r2: "Buy 1 label" with 2 ticked)', () => {
+  it('names what the buy leaves out, or null when it takes every ticked parcel', async () => {
+    const { buyLeftOutWords } = await import('./shipmentsModel')
+    expect(buyLeftOutWords({ items: [1], manual: 1, unknown: 0 })).toBe('Leaves out 1 with a manual carrier (Enter tracking)')
+    expect(buyLeftOutWords({ items: [1], manual: 0, unknown: 2, busy: 1 })).toBe('Leaves out 2 with no price read yet, 1 being bought')
+    expect(buyLeftOutWords({ items: [1, 2], manual: 0, unknown: 0 })).toBeNull()
+    expect(buyLeftOutWords({ items: [], manual: 2, unknown: 0 })).toBeNull()
+  })
+})

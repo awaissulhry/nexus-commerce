@@ -73,7 +73,7 @@ import {
   buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, trashShipments, voidChecked, type WarehouseRow,
 } from './shipmentsApi'
 import {
-  HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLine,
+  HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLeftOutWords, buyLine,
   buyPlan, chunks, clearedParams, conflictWords, countLabel, refusedIds, csvColumns, filtersOn, footWords, holdResultWords,
   idsToRate, labelsWord, lineWords, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
   serializeShipParams, settleUnrecorded, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
@@ -564,7 +564,7 @@ export default function ShipmentsScreen() {
     ...SHIP_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
-  useGridShortcuts(hostRef, shortcuts)
+  useGridShortcuts(hostRef, shortcuts, { fromPage: true })
   const keyHints = useMemo(() => KEY_HINTS.filter((h) => (h.keyLabel !== 'l' && h.keyLabel !== 'h') || onBuyTab).filter((h) => h.keyLabel !== 's' || onPrintedTab), [onBuyTab, onPrintedTab])
 
   // ── Words ──
@@ -611,6 +611,7 @@ export default function ShipmentsScreen() {
   const exportButton = <Button size="sm" onClick={() => exportRows(rows)} heldReason={rows.length ? null : 'No rows to export'}><Download size={13} aria-hidden /> Export CSV</Button>
   const n = tickedRows.length
   const buyHeld = held ?? buyHeldReason(plan, runningNow)
+  const leftOut = buyLeftOutWords(plan)
   const printedHeld = printedBulkHeld(tickedRows, blocked, runningNow)
   const excTicked = excBulk(tickedRows, blocked, runningNow, held)
   const trashHeld = trashBulkHeld(tickedRows, blocked, runningNow, held)
@@ -622,6 +623,7 @@ export default function ShipmentsScreen() {
             <TagIcon size={13} aria-hidden />{' '}
             <SelectionLabel>{plan.items.length ? moneyButtonLabel({ verb: 'Buy', count: plan.items.length, noun: 'label', amount: { value: plan.total, currency: 'EUR' } }) : 'Buy labels'}</SelectionLabel>
           </Button>
+          {leftOut && <span className={s.leftOut}>{leftOut}</span>}
           <Button size="sm" onClick={slips} heldReason={tickedRows.some((r) => r.orderId) ? null : 'The ticked parcels have no order'}>
             <Printer size={13} aria-hidden /> <SelectionLabel>Print pack slips</SelectionLabel>
           </Button>
@@ -680,9 +682,12 @@ export default function ShipmentsScreen() {
   // The phone's bulk bar (board O18p): the tab's main bulk button; Exceptions and Trash keep the sheet's two (the board
   // draws none there, and their cards only Open). In transit and Delivered: no Select.
   const phoneBulk = !phoneBulkTabs(state.tab) ? null : onBuyTab ? (
-    <Button variant="primary" heldReason={buyHeld} onClick={() => setBuyAsk(plan.items)}>
-      <TagIcon size={13} aria-hidden /> {plan.items.length ? moneyButtonLabel({ verb: 'Buy', count: plan.items.length, noun: 'label', amount: { value: plan.total, currency: 'EUR' } }) : 'Buy labels'}
-    </Button>
+    <>
+      <Button variant="primary" heldReason={buyHeld} onClick={() => setBuyAsk(plan.items)}>
+        <TagIcon size={13} aria-hidden /> {plan.items.length ? moneyButtonLabel({ verb: 'Buy', count: plan.items.length, noun: 'label', amount: { value: plan.total, currency: 'EUR' } }) : 'Buy labels'}
+      </Button>
+      {leftOut && <span className={s.leftOut}>{leftOut}</span>}
+    </>
   ) : onPrintedTab ? (
     <Button variant="primary" heldReason={held ?? printedHeld.ship} onClick={() => steps.askShip(tickedRows)}>
       <Truck size={13} aria-hidden /> {`Mark ${n} shipped`}

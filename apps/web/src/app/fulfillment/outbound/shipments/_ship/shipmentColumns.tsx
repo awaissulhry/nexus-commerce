@@ -141,7 +141,14 @@ const DateCell = memo(function DateCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   const v = view(data, ctx)
-  return <IdentityCell noImage title={<span className="nds-cell-date">{v.date}</span>} sub={v.dateSub ? <span>{v.dateSub}</span> : undefined} />
+  // A date that does not fit ends in "…" with the whole words in its tip, never a bare cut (lead L9).
+  return (
+    <IdentityCell
+      noImage
+      title={<span className={`nds-cell-date ${s.giveWay}`} title={v.date}>{v.date}</span>}
+      sub={v.dateSub ? <SubLine><GiveWay title={v.dateSub}>{v.dateSub}</GiveWay></SubLine> : undefined}
+    />
+  )
 })
 
 const MoneyCell = memo(function MoneyCell({ data, context }: Cell) {
@@ -195,24 +202,35 @@ export const SHIP_DEFAULT_COLDEF: ColDef<ShipRow> = { suppressHeaderMenuButton: 
 /** The columns of a tab: the board's rules decide which show and what their heads say. */
 export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
   const c = tabColumns(tab)
-  // In transit and Exceptions draw an action next to many columns: each gives a little so the sheet fits 1440 without a
-  // sideways scroll (Exceptions' Problem column keeps 200 px for its tag). Items and Carrier get the room their SKU and
-  // tracking number need whole (board O19c/O20), the short columns give it.
-  const tight = tab === 'in_transit' || tab === 'exceptions'
+  const w = SHIP_WIDTHS[tab]
   return [
-    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: tight ? 260 : 300, flex: 1.2 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: tight ? 280 : 280, flex: 1.4 },
-    { colId: 'status', headerName: c.statusHead, valueGetter: (p) => p.data?.status ?? '', cellRenderer: StatusCell, minWidth: 90, width: tab === 'exceptions' ? 200 : tight ? 90 : 150, hide: !c.showStatus },
-    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: tight ? 235 : 260, flex: 1.2 },
-    { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 112, width: tight ? 112 : 140 },
-    { colId: 'money', headerName: c.moneyHead, valueGetter: (p) => p.data?.costCents ?? null, cellRenderer: MoneyCell, minWidth: 92, width: tight ? 92 : 110, type: 'rightAligned', hide: !c.showMoney },
-    { colId: 'upload', headerName: 'To channel', valueGetter: (p) => p.data?.trackingUpload?.status ?? '', cellRenderer: UploadCell, minWidth: 88, width: tight ? 88 : 110, hide: !c.showTrack },
-    { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 120, width: ACTION_WIDTH[tab], pinned: 'right', resizable: false },
+    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: w.order, flex: 1.2 },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: w.items, flex: 1.4 },
+    { colId: 'status', headerName: c.statusHead, valueGetter: (p) => p.data?.status ?? '', cellRenderer: StatusCell, minWidth: 86, width: w.status, hide: !c.showStatus },
+    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: w.carrier, flex: 1.2 },
+    { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 100, width: w.date },
+    { colId: 'money', headerName: c.moneyHead, valueGetter: (p) => p.data?.costCents ?? null, cellRenderer: MoneyCell, minWidth: 88, width: w.money, type: 'rightAligned', hide: !c.showMoney },
+    { colId: 'upload', headerName: 'To channel', valueGetter: (p) => p.data?.trackingUpload?.status ?? '', cellRenderer: UploadCell, minWidth: 80, width: w.upload, hide: !c.showTrack },
+    { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 120, width: w.action, pinned: 'right', resizable: false },
   ]
 }
 
-/** The Action column's width per tab: its buttons whole (Label printed: Mark shipped, Reprint; Exceptions: Retry tracking, ⋯). */
-const ACTION_WIDTH: Record<ShipTab, number> = { label_to_buy: 190, label_printed: 200, in_transit: 170, delivered: 120, exceptions: 190, trash: 130 }
+/**
+ * The widths per tab (measured at 1440, 2026-12-11; lead L9): every column the tab shows fits the 1372 px sheet without a
+ * sideways scroll or a column under the pinned Action, and the words the boards show whole stay whole — the order number
+ * with "FBM · Prime · Business" (Label to buy, Label printed: 331), the R5 dates ("Shipped Thu 10 Dec · 1 day" on
+ * Delivered: 164; "Tue 8 Dec 22:45" on Exceptions: 118), the SKU with "· Red · S · × 1" and "Poste Italiane Crono" (In
+ * transit). Order, Items and Carrier are minimums (they share what is left); the rest are fixed. Action holds its
+ * buttons whole (Label printed: Mark shipped, Reprint; Exceptions: Retry tracking, ⋯; In transit: Mark delivered).
+ */
+const SHIP_WIDTHS: Record<ShipTab, { order: number; items: number; status: number; carrier: number; date: number; money: number; upload: number; action: number }> = {
+  label_to_buy: { order: 331, items: 322, status: 122, carrier: 220, date: 116, money: 110, upload: 110, action: 190 },
+  label_printed: { order: 331, items: 280, status: 150, carrier: 240, date: 116, money: 110, upload: 110, action: 200 },
+  in_transit: { order: 262, items: 293, status: 86, carrier: 251, date: 114, money: 90, upload: 82, action: 150 },
+  delivered: { order: 300, items: 280, status: 150, carrier: 240, date: 164, money: 104, upload: 100, action: 120 },
+  exceptions: { order: 250, items: 260, status: 180, carrier: 225, date: 118, money: 92, upload: 88, action: 190 },
+  trash: { order: 300, items: 280, status: 150, carrier: 260, date: 140, money: 110, upload: 110, action: 130 },
+}
 
 /** The cells, for the markup test. */
 export const SHIP_CELLS = { OrderCell, ItemsCell, StatusCell, CarrierCell, CarrierServiceCell, DateCell, MoneyCell, UploadCell, ActionCell }
