@@ -129,13 +129,12 @@ test.describe('FBA automation @outbound', () => {
     else await expect(page.getByText('No drafts waiting')).toBeVisible()
   })
 
-  test('the menu: FBA automation is a live row under Amazon ships, marked Later', async ({ page }) => {
+  test('the menu: FBA automation is a live row under Amazon ships, the current page', async ({ page }) => {
     await open(page)
     await page.getByRole('button', { name: /^Expand .*navigation$/i }).click()
     const menu = page.getByRole('navigation', { name: 'Outbound navigation' })
     const row = menu.getByRole('link', { name: /^FBA automation/ })
     await expect(row).toBeVisible()
-    await expect(row).toContainText('Later')
     await expect(row).toHaveAttribute('aria-current', 'page')
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()

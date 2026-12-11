@@ -19,7 +19,11 @@ const SELECTION_COLUMN = 'ag-Grid-SelectionColumn'
 /** Below this width (px) a list is drawn as cards (design: "Phone (< 720 px)"). */
 export const CARD_LIST_BELOW = 720
 
-export type CardFieldRole = 'title' | 'subtitle' | 'aside' | 'field' | 'actions' | 'hidden'
+/**
+ * Where a column sits on a card: the title link, a subtitle line under it, the aside / actions at the title's end, a
+ * label: value field, the `footer` (the card's own buttons, full width under the fields, 44 px for a thumb), or off it.
+ */
+export type CardFieldRole = 'title' | 'subtitle' | 'aside' | 'field' | 'actions' | 'footer' | 'hidden'
 
 export interface CardField<T> {
   id: string

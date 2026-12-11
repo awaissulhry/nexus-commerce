@@ -59,7 +59,7 @@ describe('above the tabs', () => {
   })
 
   it('Status: Automation OFF with the Level shown locked, FBA settings held', () => {
-    const out = html(createElement(StatusCard, { items: statusItems({ answer: null, restock: null, heldPlans: 0 }) }))
+    const out = html(createElement(StatusCard, { items: statusItems({ answer: null, restock: null, heldPlans: { count: 0, partial: false } }) }))
     for (const words of ['Status', 'Automation', 'OFF', 'Level: OFF', 'FBA settings', 'Sending to Amazon', 'No plan held', 'Restock report']) expect(out).toContain(words)
     expect(heldReasons(out).sort()).toEqual([HELD.level, HELD.settings].sort())
   })
@@ -80,7 +80,7 @@ describe('above the tabs', () => {
   it('a state names its cause and offers one next step (a link, or Read again)', () => {
     const out = html(createElement(StateBanners, {
       banners: [
-        { tone: 'warning', title: 'Held: 1 plan waits — Amazon writes are off', text: 'Send to Amazon checks the plan and stops.' },
+        { tone: 'warning', title: 'Held: 1 plan waits', text: 'DE restock: Amazon writes are off for this business.' },
         { tone: 'warning', title: 'XAVIA-HLM-WHT-S skipped: data stale', text: 'Older than 48 h.' },
       ],
       onRetry: () => {},
