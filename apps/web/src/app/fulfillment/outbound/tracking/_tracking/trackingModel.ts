@@ -692,15 +692,18 @@ export function modeTags(mode: Record<string, string> | null | undefined): ModeT
 export const MODE_NOTE = '· the job runs every 2 minutes, a few per account at a time'
 
 /** O23b "Channel off": one notice per channel whose switch is off on this server. */
-export function switchOffNotices(mode: Record<string, string> | null | undefined): Notice[] {
+export function switchOffNotices(mode: Record<string, string> | null | undefined, phone = false): Notice[] {
   if (!mode) return []
   return TRACKING_CHANNELS.filter((c) => typeof mode[c] === 'string' && mode[c].startsWith('off')).map((c) => {
     const name = channelWords(c, null)
-    const flag = /\((NEXUS_[A-Z_]+)\)/.exec(mode[c])?.[1]
+    // The switch's name is for whoever runs the server: a phone keeps the notice short, so the list stays near the top.
+    const flag = phone ? undefined : /\((NEXUS_[A-Z_]+)\)/.exec(mode[c])?.[1]
     return {
       tone: 'warning' as const,
       title: `${name}: nothing is sent on this server`,
-      description: `The ${name} ship confirmation switch is off${flag ? ` (${flag})` : ''}. Each ${name} try fails with “Nothing was sent” and waits longer, until the switch is on or the tries run out.`,
+      description: phone
+        ? `The ${name} ship confirmation switch is off. ${name} tries wait until it is on or the tries run out.`
+        : `The ${name} ship confirmation switch is off${flag ? ` (${flag})` : ''}. Each ${name} try fails with “Nothing was sent” and waits longer, until the switch is on or the tries run out.`,
     }
   })
 }
