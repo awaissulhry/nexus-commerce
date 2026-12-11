@@ -44,6 +44,14 @@ const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
 /** The one database this repo's local Docker container serves, plus any disposable test database. */
 const DEVELOPMENT_DATABASE = 'nexus_development'
 
+/**
+ * The self-hosted production database's name. Production may run in Docker on loopback, so a local host proves
+ * nothing for this name. Same value as `PRODUCTION_DATABASE_NAME` in
+ * `packages/database/scripts/production-database-guard.mjs`; kept local because this module is compiled into the
+ * API build, which must not reach outside `src/`.
+ */
+export const PRODUCTION_DATABASE = 'nexus_production'
+
 /** The environment variable that lets a human aim the suite at a non-local database on purpose. */
 export const ALLOW_PROD_DB_TESTS = 'ALLOW_PROD_DB_TESTS'
 
@@ -85,7 +93,7 @@ export interface DatabaseTargetVerdict {
   reason: string
   host: string
   database: string
-  /** True when the host is one this repo knows to be production hosting (Neon). */
+  /** True when the host is one this repo knows to be production hosting (Neon), or the database is `nexus_production`. */
   looksLikeProduction: boolean
 }
 
@@ -108,16 +116,28 @@ export function testDatabaseVerdict(url: string | undefined): DatabaseTargetVerd
   }
   const host = parsed.hostname
   const database = parsed.pathname.replace(/^\//, '')
-  const looksLikeProduction = /(^|\.)neon\.tech$/i.test(host)
+  const isProductionName = database.toLowerCase() === PRODUCTION_DATABASE
+  const looksLikeProduction = /(^|\.)neon\.tech$/i.test(host) || isProductionName
   if (!LOCAL_HOSTS.has(host)) {
     return {
       allowed: false,
       host,
       database,
       looksLikeProduction,
-      reason: looksLikeProduction
+      reason: isProductionName
+        ? `REFUSED: this run would talk to "${host}" (database "${database}") — that is the PRODUCTION database.`
+        : looksLikeProduction
         ? `REFUSED: this run would talk to "${host}" (database "${database}") — that is Neon PRODUCTION.`
         : `REFUSED: this run would talk to "${host}" (database "${database}"), which is not a local host.`,
+    }
+  }
+  if (isProductionName) {
+    return {
+      allowed: false,
+      host,
+      database,
+      looksLikeProduction,
+      reason: `REFUSED: "${host}" is local but database "${database}" is the PRODUCTION database (production may run on loopback).`,
     }
   }
   if (database !== DEVELOPMENT_DATABASE && !/test/i.test(database)) {

@@ -21,7 +21,9 @@
  * type or an index differed.
  *
  * 🔴 DATABASE TARGET. A throwaway database on the LOCAL Postgres, created and dropped here. The
- * host is asserted to be loopback before anything is written. Production is never touched.
+ * host is asserted to be loopback before anything is written, and every admin statement first asks the
+ * server whether it holds `nexus_production` (production may itself run on loopback) and refuses if so.
+ * Production is never touched.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
@@ -29,6 +31,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { refuseProductionServer } from './production-database-guard.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const pkgRoot = join(here, '..')
@@ -49,7 +52,12 @@ const targetUrl = localUrl ? `${localUrl.slice(0, localUrl.lastIndexOf('/'))}/${
 
 async function admin(sql: string) {
   const c = new pg.Client({ connectionString: adminUrl })
-  await c.connect(); await c.query(sql); await c.end()
+  await c.connect()
+  try {
+    // Every CREATE/DROP DATABASE goes through here, so this one check covers all three suites below.
+    await refuseProductionServer(c, 'baseline.vitest.test.ts')
+    await c.query(sql)
+  } finally { await c.end() }
 }
 
 /** The one class of statement Prisma cannot round-trip. Anything else in the residual is drift. */

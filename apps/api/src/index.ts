@@ -14,6 +14,7 @@ import { runWithRequestId } from "./utils/request-context.js";
 import cors from "@fastify/cors";
 import cookie from "@fastify/cookie";
 import { ALLOWED_WEB_ORIGINS } from "./lib/cors-origins.js";
+import { resolveTrustProxy, TRUST_PROXY_ENV } from "./lib/trust-proxy.js";
 import { apiContentSecurityPolicy } from './lib/api-content-security-policy.js'
 import compress from "@fastify/compress";
 import multipart from "@fastify/multipart";
@@ -393,13 +394,15 @@ async function seedEnvManagedConnections(): Promise<void> {
   }
 }
 
-// trustProxy: 1 — the API sits behind Railway's edge proxy (one hop), so
+// trustProxy: 1 by default — the API sits behind Railway's edge proxy (one hop), so
 // without this req.ip is the proxy's address (identical for every client),
 // which would collapse the per-IP login throttle into one shared bucket
 // and record a useless IP on every audit/session row. `1` (not `true`)
 // trusts exactly one hop so X-Forwarded-For cannot be spoofed to bypass
 // the throttle. (Phase S1 auth core — review finding H2.)
-const app = Fastify({ logger: true, trustProxy: 1 });
+// NEXUS_TRUST_PROXY overrides it (self-hosted behind cloudflared:
+// `loopback,linklocal,uniquelocal`); unset = 1, see lib/trust-proxy.ts.
+const app = Fastify({ logger: true, trustProxy: resolveTrustProxy(process.env[TRUST_PROXY_ENV]) });
 
 // Phase S2 (RBAC engine) — record every registered route so the
 // rbac-coverage check can prove deny-by-default: every route must resolve
