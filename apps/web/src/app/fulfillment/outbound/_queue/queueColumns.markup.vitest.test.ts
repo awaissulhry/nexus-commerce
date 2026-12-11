@@ -31,7 +31,7 @@ const row = (over: Partial<Row> = {}): Row => ({
 
 const verbs = (over: Partial<Verbs> = {}): { current: Verbs } => ({
   current: {
-    create: () => {}, release: () => {}, wake: () => {}, orderHref: (id) => `/fulfillment/outbound?order=${id}`, busy: new Set(), heldReason: null,
+    create: () => {}, release: () => {}, wake: () => {}, partShip: () => {}, orderHref: (id) => `/fulfillment/outbound?order=${id}`, busy: new Set(), heldReason: null,
     tab: 'ready', carrierConnected: true, rates: null, ...over,
   },
 })
@@ -113,8 +113,25 @@ describe('ship queue cells', () => {
     expect(text(cell('action', row()))).toBe('Create shipment')
     const short = row({ stockState: 'SHORT', shortUnits: 2, shortLines: [{ sku: 'GALE-M', productId: 'p1', need: 2, have: 0, reason: 'SHORT' }] })
     const out = cell('action', short)
-    expect(text(out)).toBe('Create anyway…')
+    expect(text(out)).toBe('Create anyway… Ship what we have')
     expect(out).toContain('aria-label="Create a shipment for the whole order although 2 units are short; asks first"')
     expect(text(cell('action', row({ hold: { shipmentId: 's1', heldAt: null, reason: null } })))).toBe('Release')
+  })
+
+  it('Action (board O03): a short order on every tab but On hold adds a live "Ship what we have" for its own id; held without the right', () => {
+    const short = row({ id: 'o9', stockState: 'SHORT', shortUnits: 2, shortLines: [{ sku: 'GALE-M', productId: 'p1', need: 2, have: 0, reason: 'SHORT' }] })
+    const asked: string[] = []
+    const v = verbs({ tab: 'waiting', partShip: (id) => asked.push(id) })
+    const out = cell('action', short, v)
+    expect(text(out)).toBe('Create anyway… Ship what we have')
+    expect(out).not.toContain('Coming later')
+    expect(text(cell('action', { ...short, snoozedUntil: '2026-12-12T09:00:00.000Z' }, verbs({ tab: 'snoozed' })))).toBe('Create anyway… Ship what we have Wake')
+    expect(text(cell('action', { ...short, hold: { shipmentId: 's1', heldAt: null, reason: null } }, verbs({ tab: 'held' })))).toBe('Release')
+    expect(text(cell('action', row(), verbs({ tab: 'waiting' })))).toBe('Create shipment')
+    const held = cell('action', short, verbs({ tab: 'waiting', heldReason: "You need 'Manage outbound' to change the ship queue." }))
+    expect(held.match(/aria-disabled="true"/g)?.length).toBe(2)
+    expect(held).toContain("You need &#x27;Manage outbound&#x27; to change the ship queue.")
+    v.current.partShip('o9')
+    expect(asked).toEqual(['o9'])
   })
 })

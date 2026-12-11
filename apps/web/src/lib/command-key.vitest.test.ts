@@ -311,6 +311,8 @@ describe('the API’s command receipts', () => {
       // Void (_order/ParcelsTab.tsx), the pack station's Split (PackStation.tsx).
       '/api/fulfillment/shipments/:id/print-label',
       '/api/fulfillment/shipments/:id/split',
+      // After an unknown void: "It was voided / It was not voided" (shipmentsApi voidChecked, ParcelsTab sendKeyed).
+      '/api/fulfillment/shipments/:id/void-checked',
       '/api/fulfillment/shipments/:id/void-label',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
@@ -416,14 +418,8 @@ describe('the API’s command receipts', () => {
     ]))
     // W2-B — the ads doors that key every call through sendCommand: a builder's launch (sendLaunch), an add (adsAdd,
     // adsKeyedPost). Each is held to sendCommand itself below.
-    // The old order page (app/orders, Builder A's) reads and adds notes without a key: a keyless note POST runs as before
-    // the scope. Only that file, and only the notes route: it leaves this list once the page sends it through sendCommand.
-    const legacyNotes = path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx')
-    const notRouteNotes = patterns.filter((_, i) => routes[i] !== '/api/orders/:id/notes')
-    expect(notRouteNotes.some((p) => p.test(readFileSync(path.join(src, legacyNotes), 'utf8')))).toBe(false)
     expect(callers).toContain(path.join('app', 'fulfillment', 'outbound', 'routing', '_routing', 'RoutingClient.tsx'))
     for (const file of callers) {
-      if (file === legacyNotes && !/\bsendCommand\b/.test(readFileSync(path.join(src, file), 'utf8'))) continue
       expect(readFileSync(path.join(src, file), 'utf8'), file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/)
     }
     for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts')]) {

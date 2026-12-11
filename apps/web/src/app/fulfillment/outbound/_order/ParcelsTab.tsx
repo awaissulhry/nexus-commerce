@@ -291,7 +291,14 @@ export function PriceChangedModal({ ctl, busy }: { ctl: ParcelsControl; busy: bo
 }
 
 /** An open confirm names its parcel by id: its words and lines come from the order on screen (a fresh read rebuilds them). */
-type Confirm = { kind: 'void'; id: string } | { kind: 'split'; id: string; ticked: Set<string> }
+type Confirm = { kind: 'void'; id: string } | { kind: 'split'; id: string; ticked: Set<string> } | { kind: 'void-checked'; id: string; found: 'voided' | 'not-voided' }
+
+/**
+ * ov2/shipments-printed-transit (lane B, guarded edit) — a void with no known outcome: the API refuses Mark shipped and
+ * Void (VOID_UNCONFIRMED) until a person checked the label at the carrier and said what they found (void-checked).
+ */
+export const VOID_UNCONFIRMED_WORDS = 'Nexus is not sure the label was voided at the carrier. Check it at the carrier, then confirm what you found.'
+const voidUnconfirmed = (p: ParcelShipment) => (p as ParcelShipment & { voidUnconfirmed?: boolean }).voidUnconfirmed === true
 
 export interface ParcelsTabProps {
   order: ParcelOrder
@@ -337,12 +344,12 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
   // The open confirm's parcel as the order on screen has it now; gone, or the step no longer offered → closed, with why.
   const target = confirm ? list.find((x) => x.p.id === confirm.id) ?? null : null
   const targetView = target ? parcelView(order, target, { channel, total: list.length, rates: ctl.rates[target.p.id], picked: ctl.picked[target.p.id] ?? null }) : null
-  const stillOffered = !!targetView && (confirm?.kind === 'void' ? targetView.canVoid : targetView.canSplit && !targetView.splitHeld)
+  const stillOffered = !!targetView && (confirm?.kind === 'void-checked' ? voidUnconfirmed(target!.p) : confirm?.kind === 'void' ? targetView.canVoid : targetView.canSplit && !targetView.splitHeld)
   useEffect(() => {
     if (!confirm || stillOffered) return
     setConfirm(null)
     setConfirmNote(null)
-    void run(async () => ({ tone: 'info', title: confirm.kind === 'void' ? 'The label is no longer there to void' : 'This parcel can no longer be split',
+    void run(async () => ({ tone: 'info', title: confirm.kind === 'void-checked' ? 'This label no longer waits for a check' : confirm.kind === 'void' ? 'The label is no longer there to void' : 'This parcel can no longer be split',
       desc: 'The order was read again: the parcel shows what happened.' }))
   }, [confirm, stillOffered, run])
 
@@ -406,13 +413,22 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
 
                 {v.labelled && (
                   <>
+                    {voidUnconfirmed(p) && (
+                      <Banner className={styles.actions} tone="warning" title="Not sure the label was voided"
+                        action={<>
+                          <Button size="sm" heldReason={busy ? 'Working…' : null} onClick={() => setConfirm({ kind: 'void-checked', id: p.id, found: 'voided' })}>It was voided</Button>
+                          <Button size="sm" heldReason={busy ? 'Working…' : null} onClick={() => setConfirm({ kind: 'void-checked', id: p.id, found: 'not-voided' })}>It was not voided</Button>
+                        </>}>
+                        {VOID_UNCONFIRMED_WORDS}
+                      </Banner>
+                    )}
                     <div className={`${styles.row} ${styles.actions}`}>
                       {v.labelUrl && !v.printHeld
                         ? <Button size="sm" asChild><a href={v.labelUrl} target="_blank" rel="noopener noreferrer" title="Opens the stored label PDF"><Printer size={14} aria-hidden /> Print label</a></Button>
                         : <Button size="sm" heldReason={v.printHeld}><Printer size={14} aria-hidden /> Print label</Button>}
-                      {v.canVoid && <Button size="sm" variant="danger-outline" heldReason={ctl.heldFor(p.id)} onClick={() => setConfirm({ kind: 'void', id: p.id })}>Void label…</Button>}
+                      {v.canVoid && <Button size="sm" variant="danger-outline" heldReason={voidUnconfirmed(p) ? VOID_UNCONFIRMED_WORDS : ctl.heldFor(p.id)} onClick={() => setConfirm({ kind: 'void', id: p.id })}>Void label…</Button>}
                       {v.voidInSellerCentral && <Button size="sm" heldReason="Bought before Nexus kept Amazon's shipment id: void it in Seller Central, Manage Orders">Void in Seller Central</Button>}
-                      <Button size="sm" heldReason={busy ? 'Working…' : null} onClick={() => void run(async () => {
+                      <Button size="sm" heldReason={busy ? 'Working…' : voidUnconfirmed(p) ? VOID_UNCONFIRMED_WORDS : null} onClick={() => void run(async () => {
                         const r = await send('POST', `${ship(p.id)}/mark-shipped`)
                         if (r.ok) return { tone: 'success', title: 'Parcel marked shipped', desc: `Nexus sends the tracking to ${channel} in the next few minutes. Follow it in Tracking to channels.` }
                         if (unknownOutcome(r.status, r.body)) return { tone: 'warning', title: 'Not sure if the parcel was marked shipped', desc: 'Reload the order before pressing again.', reload: true }
@@ -454,6 +470,27 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
             </>}>
             {confirmNote && <Banner className={styles.flash} tone={confirmNote.tone} title={confirmNote.title}>{confirmNote.desc}</Banner>}
             <ul className="nds-grid-confirm-list">{w.list.map((t) => <li key={t}>{t}</li>)}</ul>
+          </Modal>
+        )
+      })()}
+
+      {confirm?.kind === 'void-checked' && target && targetView && (() => {
+        const id = target.p.id
+        const voided = confirm.found === 'voided'
+        return (
+          <Modal open onClose={closeConfirm} size="md"
+            title={voided ? `The label of parcel ${targetView.n} was voided?` : `The label of parcel ${targetView.n} was not voided?`}
+            subtitle={voided ? 'Nexus records the void: the parcel goes back to buy a new label. The carrier is not asked again.' : 'The label stands: Mark shipped and Void label work again.'}
+            footer={<>
+              <Button data-autofocus onClick={closeConfirm}>Cancel</Button>
+              <Button variant={voided ? 'danger' : 'primary'} heldReason={sending ? 'Working…' : null} onClick={() => void confirmed(id,
+                () => sendKeyed(`void-checked:${id}:${parcelStamp(target.p)}:${confirm.found}`, 'POST', `${ship(id)}/void-checked`, { found: confirm.found }),
+                () => (voided ? { tone: 'success', title: 'Void recorded', desc: 'The parcel is back to buy a new label.' } : { tone: 'success', title: 'Label kept', desc: 'Mark shipped and Void label work again.' }),
+                { tone: 'warning', title: 'Not sure your answer was saved', desc: 'The server did not say. Nexus reads the order again.' },
+              )}>{voided ? 'It was voided' : 'It was not voided'}</Button>
+            </>}>
+            {confirmNote && <Banner className={styles.flash} tone={confirmNote.tone} title={confirmNote.title}>{confirmNote.desc}</Banner>}
+            <p>{VOID_UNCONFIRMED_WORDS}</p>
           </Modal>
         )
       })()}

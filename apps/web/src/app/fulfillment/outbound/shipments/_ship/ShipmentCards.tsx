@@ -22,6 +22,7 @@ import Link from '@/lib/workspaces/Link'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
+import { LaterTabActions } from './LaterTabActions'
 import type { ShipGridContext } from './shipmentColumns'
 import { READING_RATE, shipRowView, type ShipRow } from './shipmentsModel'
 import s from './shipments.module.css'
@@ -65,7 +66,7 @@ export function ShipmentCards({ rows, ctx, count, search, tools, state, selected
       action: {
         role: 'subtitle' as const,
         draw: (r: ShipRow) => {
-          if (ctx.tab !== 'label_to_buy') return null
+          if (ctx.tab !== 'label_to_buy') return <LaterTabActions row={r} ctx={ctx} phone />
           if (r.carrierCode === 'MANUAL') {
             if (ctx.tracked.has(r.id)) return <span className={s.phoneActions}><Tag tone="success">Tracking saved</Tag></span>
             return (
