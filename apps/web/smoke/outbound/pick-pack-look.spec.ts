@@ -1,6 +1,8 @@
 /**
  * Outbound v2 — Pick lists and Pack, the audit fixes (audit/pick-pack.md; boards O11PickLists, O15aPackHome,
- * O15aPackHomePhone, O15PackStation). Reads only: it never reseeds (other sessions read the same data) and never writes.
+ * O15aPackHomePhone, O15PackStation). Reads only: it never reseeds (other sessions read the same data) and never writes,
+ * and it does not depend on the seed: an empty To pick / Picked read is answered with the stack's own parcels (labelled
+ * below: the stub is the data then).
  * Every request that is not a GET is answered here with a refusal and counted (the count must stay 0); bulk rates (a POST
  * read) are answered here, so no carrier is asked. Where the seed has too few rows, the page's own read is answered with
  * the real answer, grown (page.route): a walk row with three shipments, and the seed's to-pick parcels shown as picked.
@@ -28,26 +30,64 @@ async function readOnly(page: Page): Promise<string[]> {
   return writes
 }
 
-/** The To pick read, grown: the first shipment twice more (other ids and order numbers), so its rows carry 3 shipments. */
-async function threeShipments(page: Page) {
+/**
+ * Every status a parcel of the stack can be in. When the seed holds no parcel for a read (To pick or Picked), the spec
+ * answers that read with the stack's own parcels in any status, shown in the status the read asks for: THE STUB IS THE
+ * DATA then (the rows' sizes, words and links are what is checked, not the seed). The ids stay real, so a parcel's own
+ * read (the pack station) answers; that read is pinned to the shown status where a test needs it (`pinShipment`).
+ */
+const ANY_PARCEL = 'DRAFT,READY_TO_PICK,PICKED,PACKED,ON_HOLD,LABEL_PRINTED,SHIPPED,IN_TRANSIT,DELIVERED'
+const hasRows = (body: Answer) => body.warehouses.some((w) => w.shipments.length > 0)
+
+/** A pick-list read with rows: the real answer when it has some, else the stack's parcels shown as `status` (stubbed). */
+async function readWithRows(route: Route, url: string, status: string): Promise<{ res: Awaited<ReturnType<Route['fetch']>>; body: Answer; stubbed: boolean }> {
+  const res = await route.fetch({ url })
+  const body = await res.json() as Answer
+  if (hasRows(body)) return { res, body, stubbed: false }
+  const anyRes = await route.fetch({ url: url.replace(/status=[^&]*/, `status=${ANY_PARCEL}`) })
+  const any = await anyRes.json() as Answer
+  any.warehouses = any.warehouses.filter((w) => w.shipments.length > 0)
+  for (const w of any.warehouses) for (const sh of w.shipments) sh.status = status
+  if (!hasRows(any)) throw new Error('The stack has no parcel at all: nothing to show on the pick list, even stubbed')
+  return { res: anyRes, body: any, stubbed: true }
+}
+
+/** The To pick read, with rows (stubbed from the stack's parcels when the seed has none to pick); `grow`: the first
+ *  shipment twice more (other ids and order numbers), so its rows carry 3 shipments. */
+async function toPick(page: Page, grow = false): Promise<{ stubbed: boolean; sku: string | null; carriers: number }> {
+  // sku: the grown shipment's first line; carriers: how many shipments of that warehouse carry it (the 3 + any other).
+  const state = { stubbed: false, sku: null as string | null, carriers: 0 }
   await page.route(/\/api\/fulfillment\/pick-list\?status=DRAFT/, async (route) => {
-    const res = await route.fetch()
-    const body = await res.json() as Answer
+    const { res, body, stubbed } = await readWithRows(route, route.request().url(), 'READY_TO_PICK')
+    state.stubbed ||= stubbed
     const first = body.warehouses[0]?.shipments[0]
-    if (first) {
+    if (grow && first) {
       for (const n of [1, 2]) body.warehouses[0].shipments.push({ ...first, shipmentId: `${first.shipmentId}-copy${n}`, orderRef: `#44${70 + n}`, orderId: null })
+      const sku = ((first.items as Array<{ sku: string }> | undefined) ?? [])[0]?.sku ?? null
+      state.sku = sku
+      state.carriers = body.warehouses[0].shipments.filter((sh) => ((sh.items as Array<{ sku: string }> | undefined) ?? []).some((i) => i.sku === sku)).length
     }
+    await route.fulfill({ response: res, json: body })
+  })
+  return state
+}
+
+/** Pack home's Picked read answered with the to-pick parcels (or, with none, the stack's parcels), marked picked. */
+async function pickedFromToPick(page: Page) {
+  await page.route(/\/api\/fulfillment\/pick-list\?status=PICKED/, async (route) => {
+    const { res, body } = await readWithRows(route, route.request().url().replace('status=PICKED', 'status=DRAFT,READY_TO_PICK'), 'PICKED')
+    for (const w of body.warehouses) for (const sh of w.shipments) sh.status = 'PICKED'
     await route.fulfill({ response: res, json: body })
   })
 }
 
-/** Pack home's Picked read answered with the seed's to-pick parcels, marked picked (nothing is written). */
-async function pickedFromToPick(page: Page) {
-  await page.route(/\/api\/fulfillment\/pick-list\?status=PICKED/, async (route) => {
-    const res = await route.fetch({ url: route.request().url().replace('status=PICKED', 'status=DRAFT,READY_TO_PICK') })
-    const body = await res.json() as Answer
-    for (const w of body.warehouses) for (const s of w.shipments) s.status = 'PICKED'
-    await route.fulfill({ response: res, json: body })
+/** A parcel's own read answered as it really is, its status pinned to `status()` (nothing is written). */
+async function pinShipment(page: Page, id: string, status: () => string) {
+  await page.route(new RegExp(`/api/fulfillment/shipments/${id}$`), async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const res = await route.fetch()
+    const body = await res.json() as Record<string, unknown>
+    await route.fulfill({ response: res, json: { ...body, status: status() } })
   })
 }
 
@@ -59,11 +99,14 @@ const box = (page: Page, selector: string) => page.locator(selector).first().eva
 test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
   test('pick list: 49 px rows with 32 px photos; Shipments is the wide column; the chevron opens a visible shipments row and never ticks; a tap on a cell still ticks', async ({ page }) => {
     const writes = await readOnly(page)
-    await threeShipments(page)
+    const grown = await toPick(page, true)
     const response = await page.goto(outbound('/pick-list'))
     expect(response?.status()).toBe(200)
-    const chevron = page.getByRole('button', { name: /^Show the shipments for / }).first()
-    await expect(chevron, 'To pick is empty: the seed has nothing to pick').toBeVisible()
+    await expect(page.getByRole('button', { name: /^Show the shipments for / }).first(), 'To pick is empty: not even the stack\'s own parcels could stand in').toBeVisible()
+    expect(grown.sku, 'the grown shipment has a line').toBeTruthy()
+    // The row of the grown shipment's SKU (the walk sorts by bin, so it need not be the first row).
+    const chevron = page.getByRole('button', { name: `Show the shipments for ${grown.sku}`, exact: true }).first()
+    await expect(chevron, 'To pick is empty: not even the stack\'s own parcels could stand in').toBeVisible()
 
     const row = page.locator('.ag-row:not(.ag-full-width-row)').first()
     expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().height)) - 49)).toBeLessThanOrEqual(2)
@@ -78,7 +121,8 @@ test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
     const list = page.getByRole('list', { name: `Shipments for ${sku}` })
     await expect(list).toBeVisible()
     expect((await list.evaluate((el) => el.closest('.ag-full-width-row')!.getBoundingClientRect().height))).toBeGreaterThan(30)
-    await expect(list.getByRole('listitem')).toHaveCount(3)
+    expect(grown.carriers).toBeGreaterThanOrEqual(3)
+    await expect(list.getByRole('listitem')).toHaveCount(grown.carriers)
     await expect(list.getByRole('link', { name: /^Pack / }).first()).toBeVisible()
     await expect(list.getByText('#4471')).toBeVisible()
     await expect(count).not.toHaveText(/^Ticked/)
@@ -97,6 +141,7 @@ test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
 
   test('pick list keys print lower case, the tabs as one "1–3 Tabs"', async ({ page }) => {
     await readOnly(page)
+    await toPick(page)
     await page.goto(outbound('/pick-list'))
     await expect(page.getByRole('button', { name: /^Show the shipments for / }).first()).toBeVisible()
     const hint = page.locator('.nds-grid-pager [aria-label^="Keys: "]').first()
@@ -125,9 +170,12 @@ test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
 
   test('pack station: 49 px item rows with 32 px photos; Mark packed only carries its icon; Pack home goes back', async ({ page }) => {
     const writes = await readOnly(page)
+    const list = await toPick(page)
     await page.goto(outbound('/pick-list'))
     const href = await page.getByRole('link', { name: /^Pack / }).first().getAttribute('href')
     expect(href).toMatch(/\/fulfillment\/outbound\/pack\/[^/?]+$/)
+    // A stubbed list lends a parcel of another status: its own read is pinned to picked, ready to pack (stub = data).
+    if (list.stubbed) await pinShipment(page, href!.split('/').pop()!, () => 'PICKED')
     await page.goto(href!)
     await expect(page.getByRole('heading', { name: /^Pack / }).first()).toBeVisible()
     const row = page.locator('.ag-row:not(.ag-full-width-row)').first()
@@ -142,17 +190,13 @@ test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
 
   test('pack station for a parcel not picked yet: "Not picked yet" with a Pick lists link; a picked one says nothing', async ({ page }) => {
     const writes = await readOnly(page)
+    await toPick(page)
     await page.goto(outbound('/pick-list'))
     const href = await page.getByRole('link', { name: /^Pack / }).first().getAttribute('href')
     const id = href!.split('/').pop()!
     // The shipment read answered as the parcel really is, its status pinned per run (READY_TO_PICK, then PICKED).
     let status = 'READY_TO_PICK'
-    await page.route(new RegExp(`/api/fulfillment/shipments/${id}$`), async (route) => {
-      if (route.request().method() !== 'GET') return route.fallback()
-      const res = await route.fetch()
-      const body = await res.json() as Record<string, unknown>
-      await route.fulfill({ response: res, json: { ...body, status } })
-    })
+    await pinShipment(page, id, () => status)
     await page.goto(href!)
     const notice = page.locator('.nds-banner', { hasText: 'Not picked yet' })
     await expect(notice).toBeVisible()
