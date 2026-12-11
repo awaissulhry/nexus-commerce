@@ -13,7 +13,7 @@
  */
 import { useState } from 'react'
 import { Calendar } from 'lucide-react'
-import { Banner, Card, EmptyState, Modal } from '@/design-system/components'
+import { Banner, Card, EmptyState, Modal, useNarrow } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { BookPickupModal } from '../../_ui/BookPickupModal'
@@ -37,6 +37,8 @@ export interface PickupsCardProps {
 }
 
 export function PickupsCard({ read, rows, permission, bookHeld, reload }: PickupsCardProps) {
+  // R9: 44 px controls on a phone (board O34EndOfDayPhone; KIT beats the 28 px drawn there).
+  const touch = useNarrow() ? s.touch : undefined
   const [notice, setNotice] = useState<PickupNotice | BookNotice | null>(null)
   const [book, setBook] = useState(false)
   const { cancel, askCancel: setCancel, nexusOnly, cancellingId, postCancel, close: closeCancel } = useCancelPickup<TodayPickup, Read<PickupsByCarrier> | null>({
@@ -52,7 +54,7 @@ export function PickupsCard({ read, rows, permission, bookHeld, reload }: Pickup
   let list
   if (permission) list = <p className={s.muted}>{permission}</p>
   else if (read?.error) {
-    list = <Banner tone="danger" title="The pickups could not be read" action={<Button size="sm" onClick={() => void reload()}>Try again</Button>}>{read.error}</Banner>
+    list = <Banner tone="danger" title="The pickups could not be read" action={<Button size="sm" className={touch} onClick={() => void reload()}>Try again</Button>}>{read.error}</Banner>
   } else if (!read?.data) list = <p className={s.muted}>Reading the pickups…</p>
   else if (rows.length === 0 && failedCarriers.length === 0) {
     list = <EmptyState title="No pickup today" description="No carrier is booked to collect today. Book one, or set a recurring pickup in Settings, Carriers." />
@@ -69,7 +71,7 @@ export function PickupsCard({ read, rows, permission, bookHeld, reload }: Pickup
             <span className={s.pickupSide}>
               <Tag tone={p.status.tone}>{p.status.label}</Tag>
               {p.canCancel && (
-                <Button size="sm" variant="quiet" aria-label={`Cancel the pickup ${p.title}`} onClick={() => setCancel(p)}
+                <Button size="sm" variant="quiet" className={touch} aria-label={`Cancel the pickup ${p.title}`} onClick={() => setCancel(p)}
                   heldReason={cancellingId === p.id ? 'Cancelling…' : null}>Cancel</Button>
               )}
             </span>
@@ -93,7 +95,7 @@ export function PickupsCard({ read, rows, permission, bookHeld, reload }: Pickup
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
         {list}
         <div>
-          <Button size="sm" onClick={() => setBook(true)} heldReason={permission ?? bookHeld}>
+          <Button size="sm" className={touch} onClick={() => setBook(true)} heldReason={permission ?? bookHeld}>
             <Calendar size={13} aria-hidden /> Book a pickup
           </Button>
         </div>

@@ -124,6 +124,18 @@ describe('Contact buyer draft (O20 contact modal)', () => {
     expect(contactRoute(row({ order: { id: 'o', channel: 'AMAZON', channelOrderId: '402-1' } }))).toBe('Amazon buyer messaging · order 402-1')
     expect(contactRoute(row({ order: { id: 'o', channel: 'SHOPIFY', channelOrderId: '#4441' } }))).toBe('E-mail to the buyer · order #4441')
     expect(contactDraft(row())).toBe('Hello, your parcel for order 13-11901-88730 (GALE Touring Jacket) is delayed with the carrier. We are checking it now and will write again within one working day. Sorry for the wait.')
+  })
+
+  it('the draft fits the exception (lead ruling 12-11): a failed upload is not a carrier delay; the hint never claims a translation', () => {
+    const upload = contactDraft(failed())
+    expect(upload).toBe('Hello, your parcel for order 13-11901-88730 (GALE Touring Jacket) has left our warehouse, but its tracking number did not reach eBay yet. We are fixing that now. Its tracking number is GLS1. Sorry for the trouble.')
+    expect(upload).not.toMatch(/delayed with the carrier/)
+    expect(contactDraft(printed())).toMatch(/the carrier has not collected it yet/)
+    expect(contactDraft(row({ status: 'RETURNED', exceptionReason: 'RETURNED' }))).toMatch(/came back to us/)
+    expect(contactDraft(row({ exceptionReason: 'RETURNED_TO_SENDER' }))).toMatch(/on its way back to us/)
+    expect(contactDraft(row({ exceptionReason: 'DELIVERY_ATTEMPTED' }))).toMatch(/is delayed with the carrier/)
+    expect(CONTACT_WORDS.messageHint).not.toMatch(/language of the order/)
+    expect(CONTACT_WORDS.messageHint).toMatch(/^In English/)
     expect(CONTACT_WORDS.subtitle).toBe('A draft. A person reads it and sends it; Nexus never sends it by itself.')
     expect(CONTACT_WORDS.sendHeld).toBe('Coming later: the web has no send route yet. Ask Claude; a person approves the message.')
   })

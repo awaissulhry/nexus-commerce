@@ -35,7 +35,7 @@
  * The read follows the address, the window's focus, a minute's timer and other tabs' shipment changes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Ban, Download, Pause, Printer, RefreshCw, RotateCcw, Search, Tag as TagIcon, Trash2, Truck, Clock, Undo2 } from 'lucide-react'
+import { Ban, Download, Pause, Printer, RefreshCw, RotateCcw, Search, Sunset, Tag as TagIcon, Trash2, Truck, Undo2 } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, Field, Tabs, useNarrow } from '@/design-system/components'
 import {
@@ -44,7 +44,7 @@ import {
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input } from '@/design-system/primitives'
+import { Button, Input, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useInvalidationChannel, emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
@@ -630,9 +630,9 @@ export default function ShipmentsScreen() {
             <Printer size={13} aria-hidden /> <SelectionLabel>{`Reprint (${n} ${n === 1 ? 'tab' : 'tabs'})`}</SelectionLabel>
           </Button>
           <Button size="sm" heldReason={PDF_LATER}>
-            <Printer size={13} aria-hidden /> <SelectionLabel>Print all as one PDF</SelectionLabel>
+            <Printer size={13} aria-hidden /> <SelectionLabel>Print all as one PDF <Tag tone="neutral">Coming later</Tag></SelectionLabel>
           </Button>
-          <Button size="sm" heldReason={held ?? printedHeld.void} onClick={() => steps.askVoid(tickedRows)}>
+          <Button size="sm" variant="danger-outline" heldReason={held ?? printedHeld.void} onClick={() => steps.askVoid(tickedRows)}>
             <Ban size={13} aria-hidden /> <SelectionLabel>Void labels</SelectionLabel>
           </Button>
           <Button size="sm" heldReason={PRINTED_HELD.hold}>
@@ -739,7 +739,9 @@ export default function ShipmentsScreen() {
       <NexusGrid<ShipRow>
         key={`${state.tab}:${filtered}`}
         domLayout="autoHeight"
-        rows="media"
+        // R1: the board's compact rows (40 px, 28 px header, 32 px thumbnails), as End of day draws the same row parts.
+        rows="two-line"
+        density="compact"
         rowData={rows}
         getRowId={ROW_ID}
         columnDefs={columnDefs}
@@ -770,6 +772,7 @@ export default function ShipmentsScreen() {
         <Input
           ref={searchRef}
           type="search"
+          fieldClassName={s.touch}
           aria-label="Search tracking, order, customer or SKU"
           placeholder="Search or scan"
           leadingIcon={<Search size={15} aria-hidden />}
@@ -797,8 +800,8 @@ export default function ShipmentsScreen() {
   const actions = (
     <>
       {endOfDay.live
-        ? <Button size="sm" asChild><Link href={outboundHref('endOfDay')}><Clock size={13} aria-hidden /> End of day</Link></Button>
-        : <Button size="sm" heldReason={comingLater('the End of day page is built next')}><Clock size={13} aria-hidden /> End of day</Button>}
+        ? <Button size="sm" className={phone ? s.touch : undefined} asChild><Link href={outboundHref('endOfDay')}><Sunset size={13} aria-hidden /> End of day</Link></Button>
+        : <Button size="sm" className={phone ? s.touch : undefined} heldReason={comingLater('the End of day page is built next')}><Sunset size={13} aria-hidden /> End of day</Button>}
       {!phone && <Button size="sm" onClick={() => { setRates({}); void load() }} heldReason={reading ? 'Reading…' : null}><RefreshCw size={13} aria-hidden /> Refresh</Button>}
     </>
   )

@@ -38,7 +38,7 @@ export function BuyResultModal({ open, onClose, words, retry, pdfHeld, onOpenLab
           <RotateCcw size={14} aria-hidden /> {retry.label}
         </Button>
       )}
-      <Button heldReason={pdfHeld}><Printer size={14} aria-hidden /> Print all as one PDF</Button>
+      <Button heldReason={pdfHeld}><Printer size={14} aria-hidden /> Print all as one PDF <Tag tone="neutral">Coming later</Tag></Button>
       {onOpenLabels && words.openLabel && <Button variant="primary" onClick={onOpenLabels}>{words.openLabel}</Button>}
       {!onOpenLabels && <Button variant="primary" onClick={onClose}>Close</Button>}
     </>

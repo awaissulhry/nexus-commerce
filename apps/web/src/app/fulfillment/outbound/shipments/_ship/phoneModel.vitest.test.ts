@@ -3,7 +3,7 @@
  * cards and "Show n more", and the tabs with Select.
  */
 import { describe, expect, it } from 'vitest'
-import { CARD_SORT_CHOICES, PHONE_FIRST, cardAction, cardCarrierLine, cardSortOf, cardsShown, phoneBulkTabs, phoneTicks, shipSortOf } from './phoneModel'
+import { CARD_SORT_CHOICES, PHONE_FIRST, cardAction, cardCarrierLine, cardLineWords, cardSortOf, cardsShown, phoneBulkTabs, phoneTicks, shipSortOf } from './phoneModel'
 import type { RateRead } from './shipmentsModel'
 
 const READ: RateRead = { state: 'read', rate: { id: 's1', priceEur: 6.2, carrier: 'GLS', serviceName: 'GLS Business Parcel 0-2 kg', source: 'SENDCLOUD' } }
@@ -24,6 +24,15 @@ describe('cardCarrierLine', () => {
     expect(cardCarrierLine({ carrier: 'Sendcloud', service: 'GLS' }, '91204401094', 'in_transit', READ)).toBe('Sendcloud · GLS · 91204401094')
     expect(cardCarrierLine({ carrier: 'Sendcloud', service: 'GLS' }, null, 'exceptions')).toBe('Sendcloud · GLS')
     expect(cardCarrierLine({ carrier: 'Sendcloud', service: 'GLS' }, '', 'trash')).toBe('Sendcloud · GLS')
+  })
+})
+
+describe('cardLineWords (phone boards O18p, O34p)', () => {
+  it('title with the variant, the SKU and "× qty" apart, the other lines counted; no line → null', () => {
+    const glove = { sku: 'XAVIA-GLV-RED-S', title: 'XAVIA Summer Gloves', variant: 'Red · S', qty: 1, image: null }
+    expect(cardLineWords([glove])).toEqual({ title: 'XAVIA Summer Gloves · Red · S', sku: 'XAVIA-GLV-RED-S', qty: '× 1', more: 0, image: null })
+    expect(cardLineWords([{ ...glove, title: null, variant: ' ' }, glove])).toMatchObject({ title: 'XAVIA-GLV-RED-S', more: 1 })
+    expect(cardLineWords([])).toBeNull()
   })
 })
 
