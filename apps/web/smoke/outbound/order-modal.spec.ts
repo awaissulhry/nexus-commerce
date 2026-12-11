@@ -20,6 +20,15 @@ const firstRow = (page: Page) => page.getByRole('grid').getByRole('row').nth(1)
 
 async function openFirst(page: Page, tab = 'ready') {
   await page.goto(outbound(`?tab=${tab}`))
+  if ((page.viewportSize()?.width ?? 1440) <= 760) {
+    // A phone shows the card list, not the grid: the card's order number opens the popup.
+    const card = page.getByRole('list', { name: 'Ship queue' }).getByRole('listitem').first()
+    await expect(card).toBeVisible()
+    await card.getByRole('link').first().click()
+    await expect(page).toHaveURL(/[?&]order=ov2_order_\d+/)
+    await expect(dialog(page)).toBeVisible()
+    return card
+  }
   const row = firstRow(page)
   await expect(row).toBeVisible()
   await row.getByRole('gridcell').nth(2).click()

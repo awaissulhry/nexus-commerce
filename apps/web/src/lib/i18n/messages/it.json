@@ -1877,7 +1877,7 @@
   "syncLogs.hub.section.cronStuck": "{n} bloccati",
   "syncLogs.hub.section.shown": "{n} mostrati",
   "syncLogs.hub.deepLink.auditLog": "Audit log",
-  "syncLogs.hub.deepLink.outboundQueue": "Coda in uscita",
+  "syncLogs.hub.deepLink.outboundQueue": "Coda invio annunci",
   "syncLogs.hub.deepLink.errorGroups": "Gruppi di errori",
   "syncLogs.hub.deepLink.webhooks": "Webhook",
   "syncLogs.hub.deepLink.alerts": "Avvisi",
