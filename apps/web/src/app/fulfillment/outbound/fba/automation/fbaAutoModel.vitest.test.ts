@@ -3,6 +3,8 @@
  * bands (the shared R-14 `fbaBand`), the tiles, the Status card, the rows of Drafts waiting and SKUs to send, the states'
  * banners and the held reasons.
  */
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import type { FbaPlanView } from '@nexus/shared/fba-send'
@@ -162,7 +164,7 @@ describe('Drafts waiting', () => {
     const r = draftRow(plan(), { now: NOW, timeZone: 'UTC' })
     expect(r).toMatchObject({ name: 'DE restock GALE', madeBy: 'Made by a person', route: 'IT-MAIN → Amazon DE', skus: 2, units: 7, made: '06:00', sizeText: '2 SKUs · 7 units' })
     expect(JSON.stringify(r)).not.toContain('example.it')
-    expect(r.reviewHref).toBe('/fulfillment/outbound/fba?view=drafts&plan=pl1')
+    expect(r.reviewHref).toBe('/fulfillment/outbound/fba/automation/drafts/pl1')
     expect(r.fnskuHref).toBe('/fulfillment/outbound/fba/labels?plan=pl1')
     expect(draftRow(plan({ source: 'claude' })).madeBy).toBe('Made by Claude, for a person to send')
   })
@@ -263,6 +265,11 @@ describe('held controls and links', () => {
       allDrafts: '/fulfillment/outbound/fba?view=drafts',
       stockFba: '/fulfillment/stock/fba-pan-eu',
       restock: '/fulfillment/replenishment',
+      home: '/fulfillment/outbound/fba/automation',
+      settings: '/fulfillment/outbound/fba/automation/settings',
+      runs: '/fulfillment/outbound/fba/automation/runs',
     })
+    const dir = path.dirname(new URL(import.meta.url).pathname)
+    for (const sub of ['settings', 'runs', 'rules/new']) expect(existsSync(path.join(dir, sub, 'page.tsx')), sub).toBe(true)
   })
 })

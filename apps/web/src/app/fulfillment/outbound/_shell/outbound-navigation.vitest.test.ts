@@ -125,6 +125,14 @@ describe('outbound navigation — crumbs and titles', () => {
     expect(trail(`${O}/fba/automation?tab=drafts`)).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA automation*'])
   })
 
+  it('the pages under FBA automation (U12 PR 3) end on their own crumb, under FBA automation', () => {
+    const under = ['Fulfillment', 'Outbound', 'Amazon ships', 'FBA automation']
+    expect(trail(`${O}/fba/automation/rules/new`)).toEqual([...under, 'New rule*'])
+    expect(trail(`${O}/fba/automation/drafts/pl1`)).toEqual([...under, 'Drafts*'])
+    expect(trail(`${O}/fba/automation/runs`)).toEqual([...under, 'Run log*'])
+    expect(trail(`${O}/fba/automation/settings`)).toEqual([...under, 'FBA settings*'])
+  })
+
   it('the pack station ends on Pack (a link) and its parcel', () => {
     const crumbs = model.outboundCrumbTrail(`${O}/pack/s1`)
     expect(crumbs.map(c => [c.label, c.href, c.current])).toEqual([

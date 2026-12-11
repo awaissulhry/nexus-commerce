@@ -13,7 +13,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
 import {
-  BAND_ACCENT, HELD, LAST_RUN, PAGE_COPY, RULES_EMPTY, TODAY_BANNER, bandHint, countText,
+  BAND_ACCENT, HELD, LAST_RUN, LINKS, PAGE_COPY, RULES_EMPTY, TODAY_BANNER, bandHint, countText,
   type BandCounts, type BandFilter, type StateBanner, type StatusItem,
 } from './fbaAutoModel'
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
@@ -89,17 +89,17 @@ export function AutoTiles({ counts, capped, settings, drafts, draftUnitsHint, ba
     ? { label: 'Drafts waiting', value: drafts === null ? '—' : String(drafts), hint: draftUnitsHint }
     : { label: 'Drafts waiting', value: drafts === null ? '—' : String(drafts), hint: draftUnitsHint, onClick: onDrafts }
   const metrics: Metric[] = [tile('critical', 'Critical'), tile('high', 'High'), tile('reorder', 'Reorder point'), draftsTile]
-  if (!phone) metrics.push({ label: LAST_RUN.label, value: LAST_RUN.value, hint: LAST_RUN.hint })
-  return <MetricStrip metrics={metrics} minTileWidth={140} />
+  if (!phone) metrics.push({ label: LAST_RUN.label, value: LAST_RUN.value, hint: LAST_RUN.hint, href: LINKS.runs })
+  return <MetricStrip metrics={metrics} minTileWidth={140} linkAs={Link} />
 }
 
 
-/** The Status card (board F01 "Status"): Automation OFF with the Level shown locked; FBA settings held. */
+/** The Status card (board F01 "Status"): Automation OFF with the Level shown locked; FBA settings opens its page. */
 export function StatusCard({ items, phone }: { items: readonly StatusItem[]; phone?: boolean }) {
   return (
     <Card
       header="Status"
-      headerAction={<Button size="sm" heldReason={HELD.settings}><Settings size={13} aria-hidden /> {PAGE_COPY.settings}</Button>}
+      headerAction={<Button size="sm" asChild><Link href={LINKS.settings}><Settings size={13} aria-hidden /> {PAGE_COPY.settings}</Link></Button>}
     >
       <KeyValue
         columns={3}

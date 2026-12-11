@@ -58,7 +58,7 @@ const LIVE_DEBOUNCE_MS = 400
  *  address (another market) starts empty, so a number of one market never shows under another. */
 interface Read<T> { url: string; data: T | null; error: string | null; status: number | null; loading: boolean }
 
-function useGet<T>(url: string, parse: (status: number, body: unknown) => T): Read<T> & { reload: () => void } {
+export function useGet<T>(url: string, parse: (status: number, body: unknown) => T): Read<T> & { reload: () => void } {
   const [state, setState] = useState<Read<T>>({ url, data: null, error: null, status: null, loading: true })
   const abort = useRef<AbortController | null>(null)
   const parseRef = useRef(parse)

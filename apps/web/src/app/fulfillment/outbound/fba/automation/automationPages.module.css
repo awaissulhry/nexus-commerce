@@ -1,0 +1,119 @@
+/*
+ * Outbound › FBA automation — the pages under it (U12 PR 3: new rule, draft review, run log, FBA settings): layout only
+ * (boards F02 / F05 / F05p / F06 / F07 `.fa-stack`, `.fa-dr`, `.fa-sp`, `.fa-box`, `.fa-phone-act`). Cards, banners,
+ * tiles and tables are the design system's.
+ */
+.page,
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+/* Two columns: the work on the left, the side cards on the right (board `.fa-dr`); one column under 1100 px. */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(330px, 1fr);
+  gap: var(--nds-space-16);
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A line of words left, buttons right (board `.fa-sp`). */
+.spread {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+  min-width: 0;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.muted,
+.note {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.note {
+  margin: var(--nds-space-8) 0 0;
+}
+
+/* "1 Business level": the step's round number before the title (board `.fa-step`). */
+.sectionHead {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--nds-radius-round);
+  background: var(--nds-surface-sunken);
+  border: 1px solid var(--nds-border-subtle);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 700;
+}
+
+/* The footer of a form page: the state left, Reset / Save right. */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+}
+
+/* One box of the box plan (board `.fa-box`). */
+.box {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-8) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.box:last-child {
+  border-bottom: 0;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Phone (board F05p `.fa-phone-act`): the buttons share the row, 44 px tall for a thumb. */
+.phoneActions {
+  display: flex;
+  gap: var(--nds-space-8);
+}
+
+.phoneActions > * {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}

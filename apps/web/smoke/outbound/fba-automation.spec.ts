@@ -57,7 +57,7 @@ test.describe('FBA automation @outbound', () => {
 
     await expect(page.getByText('Status', { exact: true })).toBeVisible()
     await expectHeld(page, 'Level: OFF', /AUTO stays locked/)
-    await expectHeld(page, 'FBA settings')
+    await expect(page.getByRole('link', { name: 'FBA settings' })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/automation\/settings$/)
     for (const words of ['Automation', 'FBA settings', 'From → FBA pool', 'Sending to Amazon', 'Restock report', 'FBA numbers read']) {
       await expect(page.getByText(words, { exact: true }).first()).toBeVisible()
     }
@@ -121,7 +121,7 @@ test.describe('FBA automation @outbound', () => {
     await open(page, '?tab=drafts')
     await expect(tab(page, /^Drafts waiting/)).toHaveAttribute('aria-selected', 'true')
     const review = page.getByRole('link', { name: 'Review', exact: true }).first()
-    if (await review.count()) await expect(review).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\?view=drafts&plan=/)
+    if (await review.count()) await expect(review).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/automation\/drafts\/[^/?]+$/)
     else await expect(page.getByText('No drafts waiting')).toBeVisible()
   })
 
@@ -162,5 +162,147 @@ test.describe('FBA automation @outbound', () => {
   test('no permission: the page is refused (the route guard, as on every Outbound page)', async ({ noPermission }) => {
     await noPermission.goto(PAGE)
     await expect(noPermission.getByText("You don't have permission to view this page.")).toBeVisible()
+  })
+})
+
+/**
+ * The pages under FBA automation (ov2/fba-auto-drafts-settings, plan U12 PR 3; boards F02FbaRuleEditor,
+ * F05FbaDraftReview, F05FbaDraftReviewPhone, F06FbaRunLog, F07FbaSettings). Today half: New rule, Run log and FBA settings
+ * write nothing; the draft review writes only through FBA shipments' own draft routes (save, delete, the keyed send).
+ */
+test.describe('FBA automation pages @outbound', () => {
+  const SUB = (path: string) => outbound(`/fba/automation${path}`)
+  /** A write to the draft routes FBA shipments already uses: the only writes the draft review may make. */
+  const draftWrite = (w: string) => /^(PATCH|DELETE) \/api\/fba\/inbound\/plans\/[^/]+$|^POST \/api\/fba\/inbound\/plans\/[^/]+\/send$/.test(w)
+
+  /** The first draft's review from the Drafts tab (old saved address `?tab=drafts`), or null when there is none. */
+  async function firstDraft(page: Page): Promise<string | null> {
+    await open(page, '?tab=drafts')
+    const review = page.getByRole('link', { name: 'Review', exact: true }).first()
+    if (!(await review.count())) return null
+    await review.click()
+    await expect(page).toHaveURL(/\/fba\/automation\/drafts\/[^/?]+$/)
+    return page.url()
+  }
+
+  test('New rule: the five steps for reference, every control held; nothing writes', async ({ page }) => {
+    const seen = writes(page)
+    await page.goto(SUB('/rules/new'))
+    await expect(page.getByRole('heading', { name: 'New rule' }).first()).toBeVisible()
+    await expect(page.getByText('Today: no FBA rules exist yet')).toBeVisible()
+    for (const name of ['Choose products', 'Set the days', 'Choose warehouses', 'Choose packing', 'Level: OFF', 'Save']) {
+      const held = await expectHeld(page, name)
+      await held.click({ force: true })
+    }
+    await expectHeld(page, /Test on today/)
+    await expectHeld(page, 'Run the test')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.getByRole('link', { name: 'Cancel' }).click()
+    await expect(page).toHaveURL(/\/fba\/automation$/)
+    expect(seen).toEqual([])
+  })
+
+  test('Run log: the Today state, Export CSV held, links to FBA shipments and FBA stock; nothing writes', async ({ page }) => {
+    const seen = writes(page)
+    await page.goto(SUB('/runs'))
+    await expect(page.getByRole('heading', { name: 'Run log' }).first()).toBeVisible()
+    await expect(page.getByText('Today: there are no FBA runs')).toBeVisible()
+    await expect(page.getByText('No runs yet')).toBeVisible()
+    await expectHeld(page, 'Export CSV')
+    await expect(page.getByRole('link', { name: 'FBA stock' })).toHaveAttribute('href', /\/fulfillment\/stock\/fba-pan-eu$/)
+    await page.getByRole('link', { name: 'Rules' }).click()
+    await expect(page).toHaveURL(/\/fba\/automation$/)
+    expect(seen).toEqual([])
+  })
+
+  test('FBA settings: live values read-only, every write held; reached from the Status card; nothing writes', async ({ page }) => {
+    const seen = writes(page)
+    await open(page)
+    await page.getByRole('link', { name: 'FBA settings' }).click()
+    await expect(page).toHaveURL(/\/fba\/automation\/settings$/)
+    await expect(page.getByRole('heading', { name: 'FBA settings' }).first()).toBeVisible()
+    for (const words of ['Business level', 'Days and cover', 'Warehouses that may feed FBA', 'Runs and limits', 'Owner switches']) {
+      await expect(page.getByText(words, { exact: true }).first()).toBeVisible()
+    }
+    await expect(page.getByText(/^\d+ d$/).or(page.getByText(/could not be read|cannot be shown|No Amazon FBA stock location|No default warehouse/)).first()).toBeVisible()
+    for (const name of ['Level: OFF', 'Choose warehouses', 'Set the runs', 'Reset', 'Save']) await expectHeld(page, name)
+    expect(seen).toEqual([])
+  })
+
+  test('Last run opens the run log', async ({ page }) => {
+    await open(page)
+    await page.locator('a.nds-metric').filter({ hasText: 'Last run' }).click()
+    await expect(page).toHaveURL(/\/fba\/automation\/runs$/)
+  })
+
+  test('Review draft: the board\'s parts, Compare packing held; type then click saves through the draft route only', async ({ page }) => {
+    const seen = writes(page)
+    const at = await firstDraft(page)
+    test.skip(!at, 'no draft in the seed')
+    await expect(page.getByRole('heading', { name: 'Review draft' }).first()).toBeVisible()
+    await expect(page.getByText('Today: drafts are made by a person')).toBeVisible()
+    await expect(page.getByText(/^Made by (a person|Claude, for a person to send) · /)).toBeVisible()
+    await expect(page.getByText(/@/)).toHaveCount(0) // never an e-mail as a name
+    for (const label of ['Units', 'Boxes', 'Weight']) await expect(page.locator('.nds-metric').filter({ hasText: label }).first()).toBeVisible()
+    await expectHeld(page, 'Compare packing')
+    await expectHeld(page, 'See the placement step')
+    await expect(page.getByText(/^Box plan · /)).toBeVisible()
+    await expect(page.getByText('After Send to Amazon')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'FNSKU labels' }).first()).toHaveAttribute('href', /\/fba\/labels\?plan=/)
+
+    // Type then click: a loose units field, then Discard opens its confirm; Keep draft closes it, nothing deleted.
+    const field = page.locator('input[type="text"], input[inputmode="numeric"]').first()
+    if (await field.count()) {
+      await field.fill('1')
+      await expect(page.getByText(/^(Saving…|Saved)$/).first()).toBeVisible()
+    }
+    await page.getByRole('button', { name: 'Discard', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('No stock was held')
+    await dialog.getByRole('button', { name: 'Keep draft' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(seen.filter((w) => !draftWrite(w))).toEqual([])
+    expect(seen.filter((w) => w.startsWith('DELETE') || w.startsWith('POST'))).toEqual([])
+  })
+
+  test('Review draft: an old link to a draft that is gone says so, with a way back', async ({ page }) => {
+    const seen = writes(page)
+    await page.goto(SUB('/drafts/no-such-plan'))
+    await expect(page.getByText('This draft is not there any more').or(page.getByText('The draft could not be read'))).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Back to FBA automation' }).first()).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test('dark: the pages follow the theme', async ({ page }) => {
+    await theme(page, 'dark')
+    await page.goto(SUB('/settings'))
+    await expectTheme(page, 'dark')
+    await expect(page.getByText('Owner switches')).toBeVisible()
+  })
+
+  test.describe('phone', () => {
+    test.use({ viewport: PHONE })
+    test('390: the review in one column, Discard and Send at thumb size; settings and run log reflow; no sideways scroll', async ({ page }) => {
+      const seen = writes(page)
+      for (const path of ['/settings', '/runs', '/rules/new']) {
+        await page.goto(SUB(path))
+        await expect(page.locator('h1').first()).toBeVisible()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+      }
+      const at = await firstDraft(page)
+      if (at) {
+        await expect(page.getByRole('button', { name: 'Discard', exact: true })).toBeVisible()
+        await expect(page.getByRole('link', { name: 'FNSKU labels' }).last()).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Show the keyboard shortcuts' })).toHaveCount(0)
+      }
+      expect(seen.filter((w) => !draftWrite(w))).toEqual([])
+    })
+  })
+
+  test('no permission: every page under FBA automation is refused', async ({ noPermission }) => {
+    for (const path of ['/rules/new', '/drafts/any', '/runs', '/settings']) {
+      await noPermission.goto(SUB(path))
+      await expect(noPermission.getByText("You don't have permission to view this page.")).toBeVisible()
+    }
   })
 })

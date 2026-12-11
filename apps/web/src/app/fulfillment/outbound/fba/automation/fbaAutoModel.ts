@@ -186,7 +186,6 @@ export const HELD = {
   stop: comingLater('no FBA rule runs yet, so there is nothing to stop. It will turn the business and every rule OFF; drafts already made stay'),
   newRule: comingLater('FBA rules have no service yet; a new rule will start OFF'),
   level: comingLater('levels come with the rules: OFF, OBSERVE (dry run, log only), PROPOSE (a rule makes a draft). AUTO stays locked until 14 days, 10 real runs and 1 match, the Owner’s switch and Amazon writes on'),
-  settings: comingLater('the FBA settings page comes next; the numbers shown are the ones the server uses today'),
   explain: comingLater('the calculator that explains every number comes with SKU settings'),
 } as const
 
@@ -243,6 +242,10 @@ export function draftsHint(drafts: readonly Pick<FbaPlanView, 'units'>[], count:
 }
 
 export const LAST_RUN = { label: 'Last run', value: '—', hint: 'No rule has run: rules come later' } as const
+
+/** The pages under FBA automation (U12 PR 3): a draft's review, the run log, the FBA settings, a new rule. */
+const AUTO_PATH = outboundHref('fbaAutomation')
+export const draftReviewHref = (planId: string): string => `${AUTO_PATH}/drafts/${encodeURIComponent(planId)}`
 
 /* ── the status card ──────────────────────────────────────────────────────────────────────────── */
 
@@ -312,7 +315,7 @@ export interface DraftRow {
   skus: number
   units: number
   made: string
-  /** The draft in FBA shipments (its window), until the draft review page lands (U12 PR 3). */
+  /** The draft's review page (U12 PR 3, board F05). */
   reviewHref: string
   fnskuHref: string
   /** Phone card: "2 SKUs · 7 units". */
@@ -328,7 +331,7 @@ export function draftRow(plan: FbaPlanView, opts: TimeOptions = {}): DraftRow {
     skus: plan.skus,
     units: plan.units,
     made: clockText(plan.createdAt, opts),
-    reviewHref: outboundHref('fbaShipments', { view: 'drafts', plan: plan.id }),
+    reviewHref: draftReviewHref(plan.id),
     fnskuHref: fnskuHref(plan.id),
     sizeText: `${plural(plan.skus, 'SKU')} · ${plural(plan.units, 'unit')}`,
   }
@@ -543,6 +546,9 @@ export const LINKS = {
   allDrafts: outboundHref('fbaShipments', { view: 'drafts' }),
   stockFba: crossLinkHref('stockFba'),
   restock: crossLinkHref('replenishFba'),
+  home: AUTO_PATH,
+  settings: `${AUTO_PATH}/settings`,
+  runs: `${AUTO_PATH}/runs`,
 } as const
 
 /** The FBA plan list's tabs, as the plans read names them. */

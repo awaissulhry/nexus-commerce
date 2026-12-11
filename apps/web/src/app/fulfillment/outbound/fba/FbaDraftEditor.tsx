@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 
-import { FBA_SEND_COPY, type FbaPlanView, type FbaSendDraft, type FbaSendProblem, type FbaSendSku } from '@nexus/shared/fba-send'
+import { FBA_SEND_COPY, type FbaPlanView, type FbaSendDraft, type FbaSendProblem, type FbaSendSku, type FbaSendSummary } from '@nexus/shared/fba-send'
 
 import { Banner, EmptyState, ResourcePickerDialog } from '@/design-system/components'
 import type { MediaChoice } from '@/design-system/lib/media-choice'
@@ -57,6 +57,8 @@ export interface FbaDraftEditorParts {
   busy: string | null
   /** "Saving…" / "Saved" / "". */
   saveWord: string
+  /** The shared `sendSummary` of what is typed now (units, boxes, weight, the box plan); null while reading. */
+  summary: FbaSendSummary | null
 }
 
 type Save = { state: 'idle' | 'saving' | 'saved' } | { state: 'error'; message: string; code: string | null }
@@ -297,7 +299,7 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
     label: primary.label, held: primary.held, units: summary?.units ?? 0, skus: summary?.skus ?? 0,
     from: draft?.from?.code ?? null, market: draft?.market ?? null,
   }
-  if (!plan) return { body: null, send, sendNow, deleteNow, busy: busyWord, saveWord }
+  if (!plan) return { body: null, send, sendNow, deleteNow, busy: busyWord, saveWord, summary }
 
   const busy = sending || deleting
 
@@ -344,5 +346,5 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved }: FbaDraft
     </div>
   )
 
-  return { body, send, sendNow, deleteNow, busy: busyWord, saveWord }
+  return { body, send, sendNow, deleteNow, busy: busyWord, saveWord, summary }
 }
