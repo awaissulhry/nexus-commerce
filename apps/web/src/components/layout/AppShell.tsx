@@ -95,11 +95,12 @@ export default function AppShell({
     readinessLockFromPath(pathname) !== undefined ||
     NO_RAIL_PREFIXES.some((p) => pathname.startsWith(p)) ||
     NO_RAIL_PATTERNS.some((r) => r.test(pathname))
-  // Settings, Reviews, Bulk operations and Outbound own their edge-to-edge subheader and padding (Reviews: the pinned
-  // sub-sidebar column; Bulk operations and Outbound: the band with its toggle before the page title).
+  // Settings, Reviews, Bulk operations, Outbound and the orders list own their edge-to-edge subheader and padding (Reviews:
+  // the pinned sub-sidebar column; Bulk operations, Outbound and Orders › All orders / Trash: the band with its toggle
+  // before the page title). Only `/orders` itself: an order's page (`/orders/<id>`) keeps the shell's padding.
   const subheaderShell =
     hrefMatchesPath('/settings', pathname) || hrefMatchesPath('/marketing/reviews', pathname) || hrefMatchesPath('/bulk-operations', pathname) ||
-    hrefMatchesPath('/fulfillment/outbound', pathname)
+    hrefMatchesPath('/fulfillment/outbound', pathname) || pathname === '/orders'
 
   if (noChrome) {
     // Full-bleed: no bar, no rail, no banners, no command palette. Byte-identical to the
@@ -153,7 +154,7 @@ export default function AppShell({
             <div data-print-hide>{topBar}</div>
             <main id="main-content" className="flex-1 overflow-auto" tabIndex={-1}>
               <div data-print-hide>{banners}</div>
-              {/* Settings and Reviews own their edge-to-edge subheader and padding. */}
+              {/* Settings, Reviews, Bulk operations, Outbound and the orders list own their edge-to-edge subheader and padding. */}
               <div className={subheaderShell ? 'min-h-full flex flex-col' : 'p-3 md:p-6'}>{children}</div>
             </main>
           </div>
