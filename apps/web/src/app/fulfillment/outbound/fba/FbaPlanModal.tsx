@@ -396,7 +396,8 @@ export function PlanTimeline({ plan }: { plan: FbaPlanView }) {
     label: item.label,
     tone: timelineTone(item.state),
     at: item.at,
-    detail: item.detail ?? (item.state === 'todo' ? 'Not yet' : undefined),
+    // A step to come already reads "not yet" (the DS Timeline): no second "Not yet" under it.
+    detail: item.detail ?? undefined,
   }))
   return <Timeline steps={steps} label={DRAWER_COPY.stepsLabel} />
 }

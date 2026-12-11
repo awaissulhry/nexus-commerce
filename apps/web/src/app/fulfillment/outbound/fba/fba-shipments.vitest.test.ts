@@ -6,7 +6,7 @@ import type { FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 
 import { OUTBOUND_NAV } from '../_shell/outbound-nav'
 import {
-  NEW_DRAFT, TEAMMATE, writeOutcome,
+  NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
   EMPTY, KEY_HINTS, NOTICES, OLD_FNSKU_PATH, R4, addedSkus, automationLink, cancelAsk, cardPlace, countWords, cursorWalk, dayText,
   defaultView, fnskuHref, heldBanner, linesOfPlan, linesWithAdded, overviewItems, pageCountOf, parseFbaParams, planActions, planHead,
   planTabs, productChoices, productSearchUrl, sendAsk, shipAsk, shipmentCards, shipmentRow, skuRows, statusWord, tabLabel, viewOf,
@@ -262,6 +262,16 @@ describe('the confirms ask once, with the facts', () => {
 })
 
 describe('New draft: the catalogue search and the picks', () => {
+  it('To: never a market no Amazon account sells in', () => {
+    const de = { code: 'DE', marketplaceId: 'A1PA6795UKMFR9', name: 'Germany', accountId: 'acc' }
+    expect(draftMarket({ market: 'IT', markets: [de] }, '')).toBe('DE')
+    expect(draftMarket({ market: 'IT', markets: [de] }, 'DE')).toBe('DE')
+    expect(draftMarket({ market: 'DE', markets: [de] }, 'FR')).toBe('DE')
+    expect(draftMarket({ market: 'IT', markets: [] }, '')).toBe('')
+    expect(marketHeld({ market: 'IT', markets: [de] }, 'DE')).toBeNull()
+    expect(marketHeld({ market: 'IT', markets: [] }, '')).toBe('No Amazon account sells in IT')
+  })
+
   it('Add waits for the stock of From to be read', () => {
     expect(NEW_DRAFT.reading('IT-MAIN')).toBe('Reading the stock of IT-MAIN…')
     expect(NEW_DRAFT.reading(null)).toBe('Reading the warehouse…')

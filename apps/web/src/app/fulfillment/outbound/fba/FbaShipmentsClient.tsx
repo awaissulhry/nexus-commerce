@@ -79,14 +79,15 @@ const NameCell = memo(function NameCell({ data, verbs }: Cell) {
     <IdentityCell
       noImage
       title={<Button size="sm" variant="link" inline onClick={() => verbs.current?.open(data.plan.id)}>{data.row.name}</Button>}
-      sub={<span className="nds-cell-sku">{data.row.conf}</span>}
+      sub={data.row.conf === '—' ? undefined : <span className="nds-cell-sku">{data.row.conf}</span>}
     />
   )
 })
 
 const ToCell = memo(function ToCell({ data }: Cell) {
   if (!data) return null
-  return <IdentityCell noImage title={data.row.to} sub={<span>{data.row.fc}</span>} />
+  // No shipment yet (no FC): no second line, rather than a lone dash under the market.
+  return <IdentityCell noImage title={data.row.to} sub={data.row.fc === '—' ? undefined : <span>{data.row.fc}</span>} />
 })
 
 const StatusCell = memo(function StatusCell({ data }: Cell) {

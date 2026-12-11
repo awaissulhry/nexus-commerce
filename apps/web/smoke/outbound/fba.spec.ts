@@ -72,7 +72,7 @@ test.describe('FBA shipments @outbound', () => {
     await expect.poll(() => param(page, 'view')).toBe('active')
   })
 
-  test('a plan window: opens by click, tabs follow the address, J walks, Esc gives the focus back to Open', async ({ page }) => {
+  test('a plan window: opens by click, tabs follow the address, Esc gives the focus back to Open', async ({ page }) => {
     await open(page)
     const row = page.getByRole('row').filter({ hasText: READY })
     await row.getByRole('button', { name: 'Open', exact: true }).click()
@@ -92,15 +92,25 @@ test.describe('FBA shipments @outbound', () => {
     await expect.poll(() => param(page, 'tab')).toBe('timeline')
     await expect(dialog.getByText('Options ready')).toBeVisible()
 
-    await page.keyboard.press('j')
-    await expect.poll(() => param(page, 'plan')).not.toBe(id)
-    await page.keyboard.press('k')
-    await expect.poll(() => param(page, 'plan')).toBe(id)
-
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect.poll(() => param(page, 'plan')).toBeNull()
     await expect(openButton(page, id!)).toBeFocused()
+  })
+
+  test('J and K walk the tab\'s plans in the window (from the first row of In progress)', async ({ page }) => {
+    await open(page, '?view=active')
+    const first = page.getByRole('row').locator('[data-fba-open]').first()
+    const firstId = await first.getAttribute('data-fba-open')
+    await first.click()
+    await expect.poll(() => param(page, 'plan')).toBe(firstId)
+    await page.keyboard.press('j')
+    await expect.poll(() => param(page, 'plan')).not.toBe(firstId)
+    await expect.poll(() => param(page, 'plan')).not.toBeNull()
+    await page.keyboard.press('k')
+    await expect.poll(() => param(page, 'plan')).toBe(firstId)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => param(page, 'plan')).toBeNull()
   })
 
   test('Cancel plan asks once; "Keep the plan" sends nothing', async ({ page }) => {
@@ -136,6 +146,22 @@ test.describe('FBA shipments @outbound', () => {
       await modal.getByRole('searchbox', { name: 'Search a SKU or a name' }).fill('GALE-JKT')
       await modal.getByRole('checkbox').first().click()
       await expect(add).toHaveText('Add 1 SKU')
+      // The stock of From is read first; then Add is free, or held because no Amazon account sells in any market.
+      const addState = async () => {
+        if ((await add.getAttribute('aria-disabled')) !== 'true') return 'free'
+        return /No Amazon account sells/.test((await add.getAttribute('aria-description')) ?? '') ? 'no-account' : 'waiting'
+      }
+      await expect.poll(addState).not.toBe('waiting')
+      if ((await addState()) === 'no-account') {
+        // A stack with no Amazon market that has a marketplace id: Add says so, and nothing is written.
+        test.info().annotations.push({ type: 'stack', description: 'No Amazon market with an account: New draft checked up to the held Add' })
+        await expect(add).toHaveAttribute('aria-disabled', 'true')
+        await expect(modal.getByRole('combobox', { name: 'To' }).locator('option')).toHaveCount(0)
+        await add.click({ force: true })
+        await expect(modal).toBeVisible()
+        expect(seen).toEqual([])
+        return
+      }
       await expect(add).not.toHaveAttribute('aria-disabled', 'true')
       await add.click()
 
@@ -186,9 +212,9 @@ test.describe('FBA shipments @outbound', () => {
     await expect(dialog.getByRole('tab', { name: /^Shipments/ })).toHaveAttribute('aria-selected', 'true')
   })
 
-  test('without the permission: the list says so in one sentence', async ({ noPermission }) => {
+  test('no permission: the page is refused (the route guard, as on every Outbound page)', async ({ noPermission }) => {
     await noPermission.goto(PAGE)
-    await expect(noPermission.getByText('You cannot see FBA shipments')).toBeVisible()
+    await expect(noPermission.getByText("You don't have permission to view this page.")).toBeVisible()
   })
 })
 

@@ -26,7 +26,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 
 import { fetchSendDraft, patchDraft, postDraftAdd } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { FBA_ROUTES, readOnePlanAnswer } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-import { NEW_DRAFT, addedSkus, linesOfPlan, linesWithAdded, productChoices, productSearchUrl } from './fbaShipments'
+import { NEW_DRAFT, addedSkus, draftMarket, linesOfPlan, linesWithAdded, marketHeld, productChoices, productSearchUrl } from './fbaShipments'
 import s from './fbaShipments.module.css'
 
 export interface NewDraftModalProps {
@@ -90,7 +90,9 @@ export function NewDraftModal({ open, heldReason, onClose, onCreated }: NewDraft
         if (mine !== seq.current) return
         setFacts(next)
         if (!from && next.from) setFrom(next.from.code)
-        if (!market && next.market) setMarket(next.market)
+        // The server's default (From's country, else IT) may have no Amazon account: then the first market that has one.
+        const start = draftMarket(next, market)
+        if (start !== market) setMarket(start)
       })
       .catch((e: unknown) => { if (mine === seq.current) setError(e instanceof Error ? e.message : String(e)) })
       .finally(() => { if (mine === seq.current) setReading(false) })
@@ -107,7 +109,7 @@ export function NewDraftModal({ open, heldReason, onClose, onCreated }: NewDraft
   }, [])
 
   const create = useCallback(async () => {
-    if (!facts || reading || !from || !market || picked.size === 0) return
+    if (!facts || reading || !from || !market || picked.size === 0 || marketHeld(facts, market)) return
     setBusy(true); setError(null)
     try {
       // The ONE open draft of this From + To (made when there is none); nothing goes to Amazon.
@@ -131,7 +133,7 @@ export function NewDraftModal({ open, heldReason, onClose, onCreated }: NewDraft
 
   const q = query.trim()
   const shown = [...picked.values(), ...choices.filter((c) => !picked.has(c.value))]
-  const addHeld = heldReason ?? (busy ? 'Adding…' : picked.size === 0 ? NEW_DRAFT.noPick : reading || !facts ? NEW_DRAFT.reading(from || facts?.from?.code || null) : null)
+  const addHeld = heldReason ?? (busy ? 'Adding…' : picked.size === 0 ? NEW_DRAFT.noPick : reading || !facts ? NEW_DRAFT.reading(from || facts?.from?.code || null) : marketHeld(facts, market))
   const selectHeld = picked.size === 0 ? NEW_DRAFT.pickFirst : null
 
   return (

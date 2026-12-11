@@ -7,7 +7,7 @@
  * Honest by construction: a fulfilment centre, a shipment id, a time or a box count is shown only when the server sent
  * it; "—" otherwise. The plan's steps and words are the shared ones (`@nexus/shared/fba-send`, `matrix/fba/plansDrawer`).
  */
-import { FBA_PLAN_VIEWS, FBA_SEND_COPY, type FbaPlanListView, type FbaPlanView, type FbaSendLine, type FbaSendSku, type FbaShipmentView } from '@nexus/shared/fba-send'
+import { FBA_PLAN_VIEWS, FBA_SEND_COPY, type FbaPlanListView, type FbaPlanView, type FbaSendDraft, type FbaSendLine, type FbaSendSku, type FbaShipmentView } from '@nexus/shared/fba-send'
 import type { MediaChoice } from '@/design-system/lib/media-choice'
 import type { Tone } from '@/design-system/primitives'
 import { keepsKey } from '@/lib/command-key'
@@ -432,6 +432,23 @@ export type WriteOutcome = 'ok' | 'refused' | 'unknown'
 export function writeOutcome(status: number | null, body: unknown): WriteOutcome {
   if (status === null || keepsKey(status, body)) return 'unknown'
   return status >= 200 && status < 300 ? 'ok' : 'refused'
+}
+
+/* ── New draft: the To market ─────────────────────────────────────────────────────────────────── */
+
+/** The To market to use: the one chosen when an Amazon account sells there, else the server's default when one does,
+ *  else the first market with an account; '' when no account sells anywhere. */
+export function draftMarket(facts: Pick<FbaSendDraft, 'market' | 'markets'>, chosen: string): string {
+  const sells = (code: string) => facts.markets.some((m) => m.code === code)
+  if (chosen && sells(chosen)) return chosen
+  if (sells(facts.market)) return facts.market
+  return facts.markets[0]?.code ?? ''
+}
+
+/** Why Add waits on the To market: none chosen, or no Amazon account sells there (the server's 400, said first). */
+export function marketHeld(facts: Pick<FbaSendDraft, 'market' | 'markets'>, market: string): string | null {
+  if (facts.markets.some((m) => m.code === market)) return null
+  return FBA_SEND_COPY.problem.noAccount(market || facts.market)
 }
 
 /* ── New draft: the catalogue search (`GET /api/products?search=`) ────────────────────────────── */
