@@ -643,14 +643,14 @@ export function LabelFace({ words }: { words: PreviewWords }) {
               <div className={s.logo} style={{ height: g.logo.url ? u(g.logo.height) : undefined, marginBottom: u(g.pad) }}>
                 {g.logo.url
                   ? <img src={g.logo.url} alt="" style={{ maxHeight: u(g.logo.height) }} />
-                  : <span className={s.logoWord} style={{ fontSize: u(g.heightMm * 0.1) }}>LOGO</span>}
+                  : <span className={`${s.logoWord} ${s.mmFs}`} style={{ '--fs': u(g.heightMm * 0.1) } as CSSProperties}>LOGO</span>}
               </div>
             )}
             <div className={s.rows} style={{ gap: u(g.rowGap) }}>
               {g.rows.map((r, i) => (
                 <div key={`${r.badge}-${i}`} className={s.labRow} style={{ gap: u(g.colGap) }}>
-                  <span className={s.badge} style={{ fontSize: u(r.badgeFs), height: u(r.badgeH), width: u(r.badgeW) }}>{r.badge}</span>
-                  <span className={r.placeholder ? s.placeholder : s.value} style={{ fontSize: u(r.placeholder ? r.badgeFs : r.valueFs), fontWeight: r.placeholder ? 400 : r.weight }}>{r.value}</span>
+                  <span className={`${s.badge} ${s.mmFs}`} style={{ '--fs': u(r.badgeFs), height: u(r.badgeH), width: u(r.badgeW) } as CSSProperties}>{r.badge}</span>
+                  <span className={`${r.placeholder ? s.placeholder : s.value} ${s.mmFs}`} style={{ '--fs': u(r.placeholder ? r.badgeFs : r.valueFs), fontWeight: r.placeholder ? 400 : r.weight } as CSSProperties}>{r.value}</span>
                 </div>
               ))}
             </div>
@@ -658,8 +658,8 @@ export function LabelFace({ words }: { words: PreviewWords }) {
           <div className={s.labRight} style={{ padding: u(g.pad) }}>
             {g.size && (
               <div className={s.sizeBox} style={{ padding: `${u(g.size.padV)} ${u(g.size.padH)}`, marginBottom: u(g.pad) }}>
-                <span className={s.sizeHead} style={{ fontSize: u(g.size.hdrFs), padding: `${u(g.size.hdrPadV)} 0` }}>{g.size.label}</span>
-                <span className={s.sizeValue} style={{ fontSize: u(g.size.valFs), marginTop: u(g.size.valMt) }}>{g.size.value}</span>
+                <span className={`${s.sizeHead} ${s.mmFs}`} style={{ '--fs': u(g.size.hdrFs), padding: `${u(g.size.hdrPadV)} 0` } as CSSProperties}>{g.size.label}</span>
+                <span className={`${s.sizeValue} ${s.mmFs}`} style={{ '--fs': u(g.size.valFs), marginTop: u(g.size.valMt) } as CSSProperties}>{g.size.value}</span>
               </div>
             )}
             <div className={s.code}>
@@ -672,17 +672,17 @@ export function LabelFace({ words }: { words: PreviewWords }) {
                     showText={false}
                     style={{ width: u(g.barcode.width), '--nds-code128-h': u(g.barcode.height) } as CSSProperties}
                   />
-                  <span className={s.fnskuText} style={{ fontSize: u(g.fnskuFs), maxWidth: u(g.barcode.width) }}>{words.fnsku}</span>
+                  <span className={`${s.fnskuText} ${s.mmFs}`} style={{ '--fs': u(g.fnskuFs), maxWidth: u(g.barcode.width) } as CSSProperties}>{words.fnsku}</span>
                   {g.title && (
                     <span
-                      className={g.title.smart ? s.titleOne : s.titleLines}
-                      style={{ fontSize: u(g.title.fs), maxWidth: u(g.barcode.width), WebkitLineClamp: g.title.lines }}
+                      className={`${g.title.smart ? s.titleOne : s.titleLines} ${s.mmFs}`}
+                      style={{ '--fs': u(g.title.fs), maxWidth: u(g.barcode.width), WebkitLineClamp: g.title.lines } as CSSProperties}
                     >{g.title.text}</span>
                   )}
-                  {g.condition && <span className={s.condition} style={{ fontSize: u(g.condition.fs) }}>{g.condition.text}</span>}
+                  {g.condition && <span className={`${s.condition} ${s.mmFs}`} style={{ '--fs': u(g.condition.fs) } as CSSProperties}>{g.condition.text}</span>}
                 </>
               ) : (
-                <span className={s.noCode} style={{ width: u(g.barcode.width), height: u(g.barcode.height), fontSize: u(g.heightMm * 0.06) }}>No FNSKU</span>
+                <span className={`${s.noCode} ${s.mmFs}`} style={{ width: u(g.barcode.width), height: u(g.barcode.height), '--fs': u(g.heightMm * 0.06) } as CSSProperties}>No FNSKU</span>
               )}
             </div>
           </div>
