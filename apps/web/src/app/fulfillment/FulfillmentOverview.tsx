@@ -228,7 +228,7 @@ export default function FulfillmentOverview() {
               icon={WarehouseIcon}
               title="Carriers"
               tone="bg-slate-50 text-slate-600"
-              href="/fulfillment/carriers"
+              href="/fulfillment/outbound/carriers"
               stats={[
                 { label: 'Suppliers', value: data.suppliers.active },
               ]}

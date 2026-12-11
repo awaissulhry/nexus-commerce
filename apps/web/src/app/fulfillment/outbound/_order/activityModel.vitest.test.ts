@@ -6,8 +6,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import {
-  actionLabel, actionTone, activityFeed, addNoteHeld, AUDIT_CAP, CLOCK_SLACK_MS, NOTE_EMPTY, NOTE_RELOAD, noteRows, savedSince, statusWord,
-  whenWords, whoWords, type AuditRow,
+  actionLabel, actionTone, activityFeed, addNoteHeld, AUDIT_CAP, CLOCK_SLACK_MS, NOTE_EMPTY, NOTE_RELOAD, NOTE_SAVING, NOTE_WORKING,
+  noteAuthor, noteBoxLocked, noteIntent, noteRows, savedSince, statusWord, whenWords, whoWords, type AuditRow,
 } from './activityModel'
 import { ActivityTab } from './ActivityTab'
 
@@ -86,22 +86,55 @@ describe('activityFeed', () => {
 })
 
 describe('notes', () => {
-  it('newest first; the author e-mail, else a teammate', () => {
+  it('newest first; "You" for the signed-in user\'s own note, else "A teammate" — never the e-mail', () => {
     const n = noteRows([
-      { id: 'n1', body: 'Old', authorEmail: 'sara@example.test', createdAt: at(9, 10), pinned: true },
-      { id: 'n2', body: 'New', authorEmail: null, createdAt: at(10, 14, 30) },
-    ], NOW)
+      { id: 'n1', body: 'Old', authorEmail: 'sara@example.test', authorUserId: 'u-sara', createdAt: at(9, 10), pinned: true },
+      { id: 'n2', body: 'New', authorEmail: 'me@example.test', authorUserId: 'u-me', createdAt: at(10, 14, 30) },
+    ], NOW, 'u-me')
     expect(n).toEqual([
-      { key: 'n2', who: 'A teammate', when: 'Today 14:30', body: 'New' },
-      { key: 'n1', who: 'sara@example.test', when: 'Yesterday 10:00', body: 'Old' },
+      { key: 'n2', who: 'You', when: 'Today 14:30', body: 'New' },
+      { key: 'n1', who: 'A teammate', when: 'Yesterday 10:00', body: 'Old' },
     ])
+    expect(JSON.stringify(n)).not.toContain('@')
   })
-  it('Add note waits: working, then an unknown outcome, then an empty box', () => {
+  it('noteAuthor: nobody signed in, or no author id, is never "You"', () => {
+    expect(noteAuthor({ authorUserId: 'u1' }, 'u1')).toBe('You')
+    expect(noteAuthor({ authorUserId: 'u1' }, 'u2')).toBe('A teammate')
+    expect(noteAuthor({ authorUserId: null }, null)).toBe('Nexus')
+    expect(noteAuthor({ authorUserId: undefined }, undefined)).toBe('Nexus')
+  })
+
+  it('noteAuthor: the API display name, else "A teammate"; empty author → "Nexus"; never an e-mail', () => {
+    expect(noteAuthor({ authorUserId: 'u1', authorName: 'Sara Conti' }, 'u2')).toBe('Sara Conti')
+    expect(noteAuthor({ authorUserId: 'u1', authorName: 'Sara Conti' }, 'u1')).toBe('You')
+    expect(noteAuthor({ authorUserId: 'u1', authorName: '  ' }, null)).toBe('A teammate')
+    expect(noteAuthor({ authorUserId: null, authorName: null }, null)).toBe('Nexus')
+    const row = { id: 'n1', body: 'x', createdAt: '2026-12-10T10:00:00Z', authorUserId: 'u1', authorEmail: 'sara@example.com', authorName: null }
+    expect(noteRows([row], Date.parse('2026-12-10T11:00:00Z'), 'u9')[0].who).toBe('A teammate')
+  })
+  it('Add note waits: saving, another write, then an unknown outcome, then an empty box', () => {
     expect(addNoteHeld({ text: '', saving: false, unsure: false })).toBe(NOTE_EMPTY)
     expect(addNoteHeld({ text: '   ', saving: false, unsure: false })).toBe(NOTE_EMPTY)
-    expect(addNoteHeld({ text: 'x', saving: true, unsure: true })).toBe('Working…')
+    expect(addNoteHeld({ text: 'x', saving: true, busy: true, unsure: true })).toBe(NOTE_SAVING)
+    expect(NOTE_SAVING).toBe('Saving…')
+    expect(addNoteHeld({ text: 'x', saving: false, busy: true, unsure: true })).toBe(NOTE_WORKING)
     expect(addNoteHeld({ text: 'x', saving: false, unsure: true })).toBe(NOTE_RELOAD)
     expect(addNoteHeld({ text: 'x', saving: false, unsure: false })).toBeNull()
+  })
+  it('the note box is read-only while its save runs, and only then', () => {
+    expect(noteBoxLocked({ saving: true })).toBe(true)
+    expect(noteBoxLocked({ saving: false })).toBe(false)
+  })
+  it('noteIntent: the same text after an unknown answer → the same slot; other text, order or a cleared last → a new one', () => {
+    let n = 0
+    const mint = () => `k${++n}`
+    const first = noteIntent('o1', '  Called the buyer ', null, mint)
+    expect(first).toEqual({ orderId: 'o1', body: 'Called the buyer', name: 'order-note-add:o1:k1' })
+    expect(noteIntent('o1', 'Called the buyer', first, mint)).toBe(first)
+    expect(noteIntent('o1', 'Called the buyer twice', first, mint).name).toBe('order-note-add:o1:k2')
+    expect(noteIntent('o2', 'Called the buyer', first, mint).name).toBe('order-note-add:o2:k3')
+    // A known answer (or the read showing the note) clears `last`: the same text is then a new note with a new key.
+    expect(noteIntent('o1', 'Called the buyer', null, mint).name).toBe('order-note-add:o1:k4')
   })
   it('savedSince: the same body made at or after the press (a minute of clock slack), not an older one', () => {
     const press = new Date(at(10, 14)).getTime()

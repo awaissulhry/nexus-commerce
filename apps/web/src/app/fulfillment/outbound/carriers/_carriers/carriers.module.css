@@ -231,3 +231,28 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Pickups and Metrics ── */
+
+/* The weekly pickup's seven days, in a row that wraps on a phone. */
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+/* The Last column's line when it is an error (on the DS's `.nds-cell-sub`). */
+.cellSubDanger {
+  color: var(--nds-danger-strong, var(--nds-text));
+}
+
+.between {
+  justify-content: space-between;
+}
+
+/* A segmented control in a column (the card's How often): as wide as its words, not the card's width. */
+.fit {
+  display: flex;
+  align-self: flex-start;
+  max-width: 100%;
+}

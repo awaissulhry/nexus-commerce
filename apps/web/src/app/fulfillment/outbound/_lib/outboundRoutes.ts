@@ -150,7 +150,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'carriers', label: 'Carriers', path: `${R}/carriers`, group: 'settings', icon: Truck, frame: 'page',
-    permission: 'carriers.manage', live: false,
+    permission: 'carriers.manage', live: true,
     palette: { label: 'Go to Carriers (Sendcloud, Buy Shipping, BRT, Poste, GLS, DHL, UPS, FedEx)', keywords: 'shipping providers integrations sendcloud brt poste gls dhl ups fedex amazon buy shipping spedizioni corrieri' },
   },
   {

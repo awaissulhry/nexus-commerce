@@ -123,6 +123,28 @@ describe('durable API command idempotency', () => {
     expect(await receipts()).toMatchObject([{ status: 'completed', httpStatus: 201 }])
   })
 
+  it('stores a 502 that says outcomeUnknown and replays it (a lost booking never runs twice); a plain 502 releases the key', async () => {
+    const lost = await makeApp(async (_request, reply) => {
+      handlerRuns++
+      return reply.code(502).send({ error: 'Sendcloud did not answer: timeout.', outcomeUnknown: true })
+    })
+    const first = await post(lost, ROUTES[0], 'lost-answer')
+    expect(first.statusCode).toBe(502)
+    const resend = await post(lost, ROUTES[0], 'lost-answer')
+    expect(resend.statusCode).toBe(502)
+    expect(resend.json()).toEqual(first.json())
+    expect(handlerRuns).toBe(1)
+    expect(await receipts()).toMatchObject([{ status: 'completed', httpStatus: 502 }])
+
+    const gateway = await makeApp(async (_request, reply) => {
+      handlerRuns++
+      return reply.code(502).send({ error: 'Bad gateway' })
+    })
+    await post(gateway, ROUTES[0], 'plain-502')
+    await post(gateway, ROUTES[0], 'plain-502')
+    expect(handlerRuns).toBe(3)
+  })
+
   it('replays from the database after a new server instance', async () => {
     const original = await makeApp()
     const first = await post(original)
@@ -355,15 +377,28 @@ describe('Reviews commands the pages send a key for (audit A11)', () => {
 })
 
 describe('Outbound v2 Carriers commands the carrier window sends a key for', () => {
-  it('honours the key on Save account, an account\'s Test, Sync services and Save mapping', async () => {
+  it('honours the key on Save account, an account\'s Test, Sync services, Save mapping, Connect, Test, Disconnect and pickups', async () => {
     const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
     for (const route of [
       '/api/fulfillment/carriers/:code/accounts', '/api/fulfillment/carriers/:code/accounts/:id/test',
       '/api/fulfillment/carriers/:code/services/sync', '/api/fulfillment/carriers/:code/mappings',
       '/api/fulfillment/carriers/metrics/refresh',
+      // Connect, Test, Disconnect, Book pickup and a pickup's Cancel — no answer carries a secret.
+      '/api/fulfillment/carriers/:code/connect', '/api/fulfillment/carriers/:code/test',
+      '/api/fulfillment/carriers/:code/disconnect', '/api/fulfillment/carriers/:code/pickups',
+      '/api/fulfillment/carriers/:code/pickups/:id/cancel',
     ]) expect(COMMAND_SCOPE_ROUTES).toContain(route)
     // Never the webhook secret's rotate: its answer is the new secret in plain text, and a receipt keeps the answer.
     expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/carriers/:code/webhook-secret/rotate')
+  })
+})
+
+describe('Outbound v2 Warehouse routing: the rule create the editor sends a key for', () => {
+  it('honours the key on a new rule only; the Test (preview) is a read and is never keyed', async () => {
+    const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+    expect(COMMAND_SCOPE_ROUTES).toContain('/api/fulfillment/routing-rules')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/routing-rules/preview')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/routing-rules/:id')
   })
 })
 
@@ -379,5 +414,15 @@ describe('storesResponse — what a receipt keeps', () => {
     expect(storesResponse(502, { code: 'LABEL_BOUGHT_STATE_CHANGED' })).toBe(false)
     expect(storesResponse(409, 'LABEL_BOUGHT_STATE_CHANGED')).toBe(false)
     expect(storesResponse(500, null)).toBe(false)
+  })
+
+  it('a 502 whose body says outcomeUnknown (a booking whose answer was lost); never a plain 502', async () => {
+    const { storesResponse } = await import('./command-idempotency.js')
+    expect(storesResponse(502, { error: 'Sendcloud did not answer.', outcomeUnknown: true })).toBe(true)
+    expect(storesResponse(502, { error: 'Bad gateway' })).toBe(false)
+    expect(storesResponse(502, { outcomeUnknown: 'yes' })).toBe(false)
+    expect(storesResponse(502, null)).toBe(false)
+    expect(storesResponse(500, { outcomeUnknown: true })).toBe(false)
+    expect(storesResponse(400, { outcomeUnknown: true })).toBe(false)
   })
 })

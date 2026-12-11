@@ -400,6 +400,132 @@ describe('when money already moved, the answer says so', () => {
   })
 })
 
+describe('a paid label that could not be recorded holds the shipment (ov2/api-label-not-recorded)', () => {
+  const audits = (id: string, action: string) =>
+    inside(() => database.client.auditLog.findMany({ where: { entityType: 'Shipment', entityId: id, action } })) as Promise<Json[]>
+
+  it('Amazon: the reconcile cleared the claim during the buy → 409 (held: true), ON_HOLD with a reason naming the label, audit row with its ids', async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING')
+    carrier.during = meanwhile(id, { labelAttemptId: null, labelAttemptAt: null })
+    const answer = await buy(id)
+    expect(answer.status).toBe(409)
+    expect(answer.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED', labelBought: true, carrierShipmentId: 'TEST-AMZ-SHIP-9', held: true })
+    const row = await read(id)
+    expect(row).toMatchObject({ status: 'ON_HOLD', labelUrl: null, labelAttemptId: null })
+    expect(row.heldAt).toBeTruthy()
+    expect(row.heldReason).toBe('Label bought at the carrier but not recorded: Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9, €5.50. Void it at the carrier or record it before buying again.')
+    expect(answer.body.error).toBe('A label was bought at the carrier (Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9, €5.50) but not recorded. The shipment is now on hold: void it at the carrier or record it before buying again.')
+    const [audit] = await audits(id, 'label-bought-not-recorded')
+    expect(audit?.metadata).toMatchObject({ carrier: 'AMAZON_BUY_SHIPPING', carrierShipmentId: 'TEST-AMZ-SHIP-9', trackingNumber: 'TEST-BS-TRACK-9', costCents: 550, currencyCode: 'EUR', held: true })
+  })
+
+  it('Sendcloud: the same — ON_HOLD naming the parcel, tracking and price; audit row with the parcel id', async () => {
+    const id = await shipment('SENDCLOUD')
+    carrier.during = meanwhile(id, { labelAttemptId: null, labelAttemptAt: null })
+    const answer = await buy(id, sendcloudPick())
+    expect(answer.status).toBe(409)
+    expect(answer.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED', held: true })
+    const parcelId = answer.body.carrierShipmentId
+    const row = await read(id)
+    expect(row.status).toBe('ON_HOLD')
+    expect(row.heldReason).toBe(`Label bought at the carrier but not recorded: Sendcloud (brt), Sendcloud parcel ${parcelId}, tracking TEST-SC-${parcelId}, about €12.50 (estimate). Void it at the carrier or record it before buying again.`)
+    expect(answer.body.error).toBe(`A label was bought at the carrier (Sendcloud (brt), Sendcloud parcel ${parcelId}, tracking TEST-SC-${parcelId}, about €12.50 (estimate)) but not recorded. The shipment is now on hold: void it at the carrier or record it before buying again.`)
+    const [audit] = await audits(id, 'label-bought-not-recorded')
+    expect(audit?.metadata).toMatchObject({ carrier: 'SENDCLOUD', carrierShipmentId: parcelId, trackingNumber: `TEST-SC-${parcelId}`, costCents: 1250, held: true })
+  })
+
+  it('after that 409 a second buy (a new Idempotency-Key, and no key) is refused; the carrier is never called again', async () => {
+    const amz = await shipment('AMAZON_BUY_SHIPPING')
+    carrier.during = meanwhile(amz, { labelAttemptId: null, labelAttemptAt: null })
+    expect((await buy(amz, undefined, 'test-key-unrecorded-1')).body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED' })
+    carrier.during = null
+    expect(carrier.buys).toHaveLength(1)
+    const newKey = await buy(amz, undefined, 'test-key-unrecorded-2')
+    const noKey = await buy(amz)
+    expect(newKey).toMatchObject({ status: 409, body: { code: 'SHIPMENT_STATE' } })
+    expect(noKey).toMatchObject({ status: 409, body: { code: 'SHIPMENT_STATE' } })
+    expect(carrier.buys).toHaveLength(1)
+
+    const sc = await shipment('SENDCLOUD')
+    carrier.during = meanwhile(sc, { labelAttemptId: null, labelAttemptAt: null })
+    expect((await buy(sc, sendcloudPick(), 'test-key-unrecorded-3')).body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED' })
+    carrier.during = null
+    expect((await buy(sc, sendcloudPick(), 'test-key-unrecorded-4')).body).toMatchObject({ code: 'SHIPMENT_STATE' })
+    expect((await buy(sc, sendcloudPick())).body).toMatchObject({ code: 'SHIPMENT_STATE' })
+    expect(carrier.parcels).toHaveLength(1)
+  })
+
+  it('a hold that cannot apply (the shipment was cancelled meanwhile) still answers the 409 (held: false) and keeps the audit row', async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING')
+    carrier.during = meanwhile(id, { labelAttemptId: null, labelAttemptAt: null, status: 'CANCELLED' })
+    const answer = await buy(id)
+    expect(answer.status).toBe(409)
+    expect(answer.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED', held: false })
+    expect(answer.body.error).toBe('A label was bought at the carrier (Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9, €5.50) but not recorded. It could NOT be put on hold, so another label could still be bought: void it at the carrier now.')
+    expect((await read(id)).status).toBe('CANCELLED')
+    const [audit] = await audits(id, 'label-bought-not-recorded')
+    expect(audit?.metadata).toMatchObject({ carrierShipmentId: 'TEST-AMZ-SHIP-9', trackingNumber: 'TEST-BS-TRACK-9', held: false })
+  })
+
+  it('the reconcile already recorded THIS parcel (by its attempt id) → 200 with the label; no hold, no alarm', async () => {
+    const id = await shipment('SENDCLOUD')
+    carrier.during = async () => {
+      const parcelId = String(carrier.next + 1) // the parcel this create call answers
+      await meanwhile(id, { labelAttemptId: null, labelAttemptAt: null, status: 'LABEL_PRINTED', sendcloudParcelId: parcelId, carrierShipmentId: parcelId, trackingNumber: `TEST-SC-${parcelId}`, labelUrl: `https://label.example.test/${parcelId}.pdf` })()
+    }
+    const answer = await buy(id, sendcloudPick())
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(answer.body).toMatchObject({ id, status: 'LABEL_PRINTED', sendcloudParcelId: String(carrier.next), heldReason: null })
+    expect(await audits(id, 'label-bought-not-recorded')).toHaveLength(0)
+    expect(carrier.parcels).toHaveLength(1)
+  })
+
+  it('another purchase holds a claim meanwhile → not held (held: false), the words say a purchase is running; audit kept', async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING')
+    carrier.during = meanwhile(id, { labelAttemptId: 'test-other-attempt', labelAttemptAt: new Date() })
+    const answer = await buy(id)
+    expect(answer.status).toBe(409)
+    expect(answer.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED', held: false })
+    expect(answer.body.error).toBe('A label was bought at the carrier (Amazon Buy Shipping (DPD), Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9, €5.50) but not recorded. It could NOT be put on hold (another label purchase is running for this parcel; check it before buying again), so another label could still be bought: void it at the carrier now.')
+    expect(await read(id)).toMatchObject({ status: 'PACKED', labelAttemptId: 'test-other-attempt', heldReason: null })
+    const [audit] = await audits(id, 'label-bought-not-recorded')
+    expect(audit?.metadata).toMatchObject({ held: false, holdRefusal: { code: 'LABEL_IN_PROGRESS' } })
+  })
+
+  it('a hold that replaces an earlier reason keeps it in the audit row (previousHeldReason)', async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING')
+    carrier.during = meanwhile(id, { labelAttemptId: null, labelAttemptAt: null, status: 'ON_HOLD', heldAt: new Date(), heldReason: 'Test address check' })
+    const answer = await buy(id)
+    expect(answer.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED', held: true })
+    expect((await read(id)).heldReason).toMatch(/^Label bought at the carrier but not recorded: /)
+    const [audit] = await audits(id, 'label-bought-not-recorded')
+    expect(audit?.metadata).toMatchObject({ held: true, previousHeldReason: 'Test address check' })
+  })
+
+  it("Amazon answered no carrier ('Unknown') and no rate (0) → \"Amazon Buy Shipping\" and \"price unknown\", never 'Unknown' or €0.00", async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING')
+    carrier.eligibility = [{ ...DPD, carrierName: 'Unknown', rate: { currencyCode: 'EUR', amount: 0 } }]
+    carrier.during = meanwhile(id, { labelAttemptId: null, labelAttemptAt: null })
+    const answer = await buy(id)
+    expect(answer.body).toMatchObject({ code: 'LABEL_BOUGHT_STATE_CHANGED', held: true })
+    expect((await read(id)).heldReason).toBe('Label bought at the carrier but not recorded: Amazon Buy Shipping, Amazon shipment TEST-AMZ-SHIP-9, tracking TEST-BS-TRACK-9, price unknown. Void it at the carrier or record it before buying again.')
+  })
+
+  it('VOIDED_STATE_CHANGED: the void label still shown on the moved shipment → an audit row keeps its ids and says so', async () => {
+    const id = await shipment('SENDCLOUD', { status: 'LABEL_PRINTED', sendcloudParcelId: '7777', carrierShipmentId: '7777', labelUrl: 'https://label.example.test/7777.pdf', trackingNumber: 'TEST-SC-7777' })
+    carrier.during = meanwhile(id, { status: 'SHIPPED' })
+    const answer = await post(`/fulfillment/shipments/${id}/void-label`)
+    expect(answer.body).toMatchObject({ code: 'VOIDED_STATE_CHANGED', voided: true })
+    const [audit] = await audits(id, 'void-label-not-recorded')
+    expect(audit).toMatchObject({
+      userId: 'test-user-guard',
+      before: { status: 'LABEL_PRINTED', sendcloudParcelId: '7777', carrierShipmentId: '7777', trackingNumber: 'TEST-SC-7777' },
+      after: { status: 'SHIPPED' },
+      metadata: { carrier: 'SENDCLOUD', voidedAtCarrier: true, labelStillShown: true },
+    })
+  })
+})
+
 describe('Idempotency-Key: a resend never buys twice', () => {
   it('print-label: the same key twice → one purchase, the first answer replayed', async () => {
     const id = await shipment('SENDCLOUD')

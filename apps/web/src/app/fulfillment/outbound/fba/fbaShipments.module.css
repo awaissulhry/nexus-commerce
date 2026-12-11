@@ -1,29 +1,150 @@
-/* FBA shipments page (Fulfillment › Outbound, Owner 2026-10-08). Layout and domain text only; every control is the
-   design system's. */
-.page { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; font-size: var(--nds-font-size-base); } /* the Outbound frame gives the room */
-.panel { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
-.name { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); overflow-wrap: anywhere; }
-.row { cursor: pointer; }
-.open { background: var(--nds-grid-selected-bg); }
-.more { display: flex; justify-content: center; }
+/*
+ * Outbound › FBA shipments — layout only (the parts are the design system's). Board O25: above the card the notice,
+ * R-4 and the tabs at the band's 16 px inner edge, 10 px apart; the card 16 px in from the sides and the bottom.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
 
-/* The side panel's draft. */
-.draft { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
-.draft p { margin: 0; }
-.tableActions { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
-.loading { display: flex; flex-direction: column; gap: var(--nds-space-10); }
-.footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); width: 100%; }
-.saved { color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
-.muted { color: var(--nds-text-3); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
-.overlayTitle { margin: 0; font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
-.overlayBody { display: flex; flex-direction: column; gap: var(--nds-space-8); }
-.overlayBody p { margin: 0; }
-.overlayActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--nds-space-8); }
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* Phone cards (board O25 phone): the buttons share the row, 44 px tall for a thumb. */
+.phoneActions {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin-top: 6px;
+}
+
+.phoneActions > * {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* ── The plan's window ── */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+}
+
+.note {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+/* From + To side by side; one under the other on a phone. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
 
 @media (max-width: 599px) {
-  /* The panel is full screen here and the floating Ask AI button sits bottom-left: the footer's buttons go right and
-     keep clear of it (the button is square: its reserve across equals its reserve up, the shell's token). */
-  .footer { justify-content: flex-end; }
-  .footer > :global(.grow) { display: none; }
-  :root:has([data-nds-fab]) .footer { padding-inline-start: var(--nds-fab-reserve-block); }
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The draft's "Saving…" / "Saved", by its Send button. */
+.saved {
+  color: var(--nds-text-3);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* ── New draft ── */
+.newDraft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.pickRow {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.pickRow:last-child {
+  border-bottom: 0;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.block {
+  display: block;
+}
+
+/* ── A draft's SKUs tab (the Matrix form) ── */
+.draft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+  min-width: 0;
+}
+
+.tableActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
 }

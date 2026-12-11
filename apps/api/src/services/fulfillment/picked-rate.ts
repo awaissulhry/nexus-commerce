@@ -72,7 +72,7 @@ export interface PriceChanged {
   was: { priceCents: number; currencyCode: string }
 }
 
-const money = (cents: number, currency: string) => `${currency === 'EUR' ? '€' : `${currency} `}${(cents / 100).toFixed(2)}`
+export const money = (cents: number, currency: string) => `${currency === 'EUR' ? '€' : `${currency} `}${(cents / 100).toFixed(2)}`
 
 export function rateGone(picked: PickedRate, why?: string): RateGone {
   return {

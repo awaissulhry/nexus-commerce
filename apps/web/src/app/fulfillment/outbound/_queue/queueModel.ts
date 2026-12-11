@@ -9,11 +9,17 @@
  *   SHIP_QUEUE_CSV_COLUMNS          Export CSV (the DS `toCsv` writes the file)
  *   *Words                          the toasts, in words, from the server's own counts
  *   carrierBanner(carrier, amazon)  which carrier onboarding banner shows above the grid, if any
+ *   queueLines / createWords / holdsLinkShown   the Items cell's lines, the row's Create words, the Waiting tab's Holds link
+ *   chunk / heldRateIds / rateCellOf            the On hold tab's rates (POST bulk-rates, 50 ids a call) → the Carrier · rate cell
+ *   mergeRates                                  a bulk-rates answer into the page's rates (a late one for an old page is dropped)
+ *   (the "Shipment created" banner, board O02b, lives in `createdBanner.ts`)
  */
 import type { ShipQueueParams, ShipQueueTab, Urgency } from '../_lib/outboundParams'
 import { URGENCY_DEFS, dateTimeWords, urgencyOfRow } from '../_lib/statusWords'
 import { channelWords } from '../_lib/outboundWords'
 import type { OrderList } from '../_lib/orderList'
+import type { FulfilmentInput } from '../_lib/outboundWords'
+import type { OrderLineItem } from '../_lib/orderLineModel'
 
 // Moved to `_lib/` (Outbound v2 ui-kit); re-exported so existing imports keep working.
 export { CHANNEL_LABEL, channelWords } from '../_lib/outboundWords'
@@ -39,7 +45,14 @@ export interface QueueOrder {
   createdAt: string
   itemCount: number
   totalQuantity: number
-  items: Array<{ id: string; sku: string; quantity: number; productId: string | null; price: number }>
+  /** Fulfilment tag (FBA · MCF · FBM · Shopify · Own warehouse) and Amazon's Business flag (row-display.ts). */
+  fulfilment?: FulfilmentInput | null
+  isBusinessOrder?: boolean
+  /** Each line with its product's title · variant · photo (`display.line`; nulls for an unlinked line). */
+  items: Array<{
+    id: string; sku: string; quantity: number; productId: string | null; price: number
+    title?: string | null; variant?: string | null; thumbnailUrl?: string | null
+  }>
   /** OVERDUE | TODAY | TOMORROW | THIS_WEEK | LATER | UNKNOWN */
   urgency: string
   stockState: 'READY' | 'SHORT'
@@ -48,7 +61,11 @@ export interface QueueOrder {
   snoozedUntil: string | null
   snoozedBy: string | null
   /** On hold tab only: the held shipment. */
-  hold?: { shipmentId: string; heldAt: string | null; reason: string | null } | null
+  hold?: {
+    shipmentId: string; heldAt: string | null; reason: string | null
+    /** The held shipment's warehouse code (optional: the API does not send it yet). */
+    warehouseCode?: string | null
+  } | null
 }
 
 export interface QueueCounts {
@@ -78,6 +95,7 @@ export function shipQueueApiQuery(state: ShipQueueParams): string {
   p.set('tab', state.tab)
   if (state.urgency.length) p.set('urgency', state.urgency.map(urgencyApiToken).join(','))
   if (state.channel.length) p.set('channel', state.channel.join(','))
+  if (state.market.length) p.set('marketplace', state.market.join(','))
   if (state.q) p.set('search', state.q)
   p.set('sort', state.sort)
   p.set('page', String(state.page))
@@ -335,4 +353,144 @@ export function queueOrderList(answer: QueueAnswer): OrderList {
       return { id: r.id, ref: r.channelOrderId, who: `${r.customerName || 'No buyer name'} · ${channelWords(r.channel, r.marketplace)}`, shipBy: { tone: u.tone, label: u.label } }
     }),
   }
+}
+
+// ── The row's cells (board O02ShipQueue) ─────────────────────────────────────────────────────────────────────────────
+
+/** The markets the Market filter always offers; any market seen in the rows or the address is added after them. */
+export const KNOWN_MARKETS = ['IT', 'DE', 'FR', 'ES', 'UK', 'NL'] as const
+
+export function marketOptions(rows: ReadonlyArray<Pick<QueueOrder, 'marketplace'>>, picked: readonly string[]): string[] {
+  const seen = new Set<string>(KNOWN_MARKETS)
+  for (const r of rows) {
+    const m = r.marketplace?.trim().toUpperCase()
+    // Only short market codes: eBay's "EBAY-GLOBAL" style ids are not markets a person filters by.
+    if (m && /^[A-Z]{2}$/.test(m)) seen.add(m)
+  }
+  for (const m of picked) seen.add(m)
+  return [...seen]
+}
+
+/** The Items cell's lines (OrderLine, queue form): SKU · title · variant · qty · photo. */
+export function queueLines(row: Pick<QueueOrder, 'items'>): OrderLineItem[] {
+  return row.items.map((it) => ({ sku: it.sku, title: it.title ?? null, variant: it.variant ?? null, qty: it.quantity, image: it.thumbnailUrl ?? null }))
+}
+
+/** "Create shipment", or on a short order "Create anyway…" with a name that says what is short and that it asks first. */
+export function createWords(row: Pick<QueueOrder, 'stockState' | 'shortUnits' | 'shortLines'>): { word: string; label: string } {
+  if (row.stockState !== 'SHORT') return { word: 'Create shipment', label: 'Create shipment' }
+  const units = row.shortUnits || row.shortLines.reduce((n, l) => n + (l.reason === 'SHORT' ? Math.max(0, l.need - l.have) : 0), 0)
+  const what = units > 0 ? `${units} ${units === 1 ? 'unit is' : 'units are'} short` : 'a line has no product linked'
+  return { word: 'Create anyway…', label: `Create a shipment for the whole order although ${what}; asks first` }
+}
+
+/** The Waiting tab's "Holds" link (Stock › Holds): only when a line is short of stock (an unlinked line holds nothing). */
+export function holdsLinkShown(row: Pick<QueueOrder, 'shortLines'>, tab: ShipQueueTab): boolean {
+  return tab === 'waiting' && row.shortLines.some((l) => l.reason === 'SHORT')
+}
+
+export const HOLDS_LINK_TITLE = 'Opens Stock › Holds: which orders hold these units'
+export const CREATE_FIRST = 'Create shipment first'
+export const CREATE_FIRST_TIP = 'Coming later: a rate before the shipment exists needs a queue-level rate read.'
+export const NEEDS_CARRIER = 'Needs a carrier'
+export const NO_SENDCLOUD = 'Sendcloud is not connected'
+
+// ── Rates of the On hold tab (POST /fulfillment/shipments/bulk-rates) ────────────────────────────────────────────────
+
+/** The bulk-rates call takes at most this many shipment ids. */
+export const BULK_RATES_MAX = 50
+
+/** Splits a list into calls of at most `size` (no empty call). */
+export function chunk<T>(list: readonly T[], size = BULK_RATES_MAX): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < list.length; i += Math.max(1, size)) out.push(list.slice(i, i + Math.max(1, size)))
+  return out
+}
+
+/** One answer of bulk-rates: the rate it would buy (the shipment's own service, else the cheapest), or why there is none. */
+export type BulkRate =
+  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode: string; source: string; matched?: 'SERVICE' | 'CHEAPEST' }
+  | { id: string; error: string }
+
+/** Sendcloud is not connected and the order is not Amazon's: no carrier can buy its label (board O06). */
+export function needsCarrier(row: Pick<QueueOrder, 'channel'>, carrierConnected: boolean | null): boolean {
+  return carrierConnected === false && row.channel !== 'AMAZON'
+}
+
+/** The held shipments whose rate the page reads: every On hold row with a shipment, except those no carrier can buy. */
+export function heldRateIds(rows: readonly QueueOrder[], carrierConnected: boolean | null): string[] {
+  const ids = rows.filter((r) => r.hold?.shipmentId && !needsCarrier(r, carrierConnected)).map((r) => r.hold!.shipmentId)
+  return [...new Set(ids)]
+}
+
+const SOURCE_WORDS: Record<string, string> = { AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', SENDCLOUD: 'Sendcloud' }
+
+/** A rate's words as the boards write them: service "Poste Italiane Crono" (the carrier's name leads), by "Amazon Buy Shipping". */
+export function rateNames(r: { source: string; carrier: string; serviceName: string }): { service: string; carrier: string } {
+  const carrier = r.carrier?.trim() ?? ''
+  const name = r.serviceName?.trim() ?? ''
+  const service = !carrier || name.toLowerCase().includes(carrier.toLowerCase()) ? name : `${carrier} ${name}`.trim()
+  return { service, carrier: SOURCE_WORDS[r.source] ?? carrier }
+}
+
+/** The Carrier · rate cell of one row. */
+export type RateCell =
+  | { kind: 'create-first' }
+  | { kind: 'needs-carrier' }
+  | { kind: 'reading' }
+  | { kind: 'no-rate'; why: string }
+  | { kind: 'rate'; amount: { value: number; currency: string }; service: string; carrier: string; warehouse: string | null }
+
+/**
+ * What the Carrier · rate cell shows. No shipment (every tab but On hold) → "Create shipment first". On hold: no carrier
+ * can buy it → "Needs a carrier"; else the bulk-rates answer for its shipment (none yet → reading).
+ */
+export function rateCellOf(row: QueueOrder, carrierConnected: boolean | null, rates: ReadonlyMap<string, BulkRate> | null): RateCell {
+  const shipmentId = row.hold?.shipmentId
+  if (!shipmentId) return { kind: 'create-first' }
+  if (needsCarrier(row, carrierConnected)) return { kind: 'needs-carrier' }
+  const r = rates?.get(shipmentId)
+  if (!r) return { kind: 'reading' }
+  if ('error' in r) return { kind: 'no-rate', why: r.error || 'No carrier offers a rate for this parcel.' }
+  const names = rateNames(r)
+  return { kind: 'rate', amount: { value: r.priceEur, currency: 'EUR' }, service: names.service, carrier: names.carrier, warehouse: row.hold?.warehouseCode?.trim() || null }
+}
+
+/** A failed bulk-rates call: every id it asked for gets the same "no rate" words. */
+export function failedRates(ids: readonly string[], why: string): BulkRate[] {
+  return ids.map((id) => ({ id, error: why }))
+}
+
+/**
+ * One bulk-rates answer into the page's rates. `answerAt`: the page answer the call was made for; `currentAt`: the page
+ * answer on screen now. A late answer for an older page is dropped (the rates stay as they are); the first answer for a
+ * new page starts a fresh map.
+ */
+export function mergeRates(
+  prev: { at: number; map: ReadonlyMap<string, BulkRate> } | null, answerAt: number, currentAt: number | null, results: readonly BulkRate[],
+): { at: number; map: ReadonlyMap<string, BulkRate> } | null {
+  if (answerAt !== currentAt) return prev
+  const map = new Map(prev?.at === answerAt ? prev.map : [])
+  for (const r of results) map.set(r.id, r)
+  return { at: answerAt, map }
+}
+
+// ── Phone columns (P3 §3: a phone shows Order · Ship by · Action) ───────────────────────────────────────────────────
+
+/** The columns a phone hides; they come back on a wider screen. */
+export const PHONE_HIDDEN = ['customer', 'shipTo', 'items', 'stock', 'value', 'rate'] as const
+
+type GridStateKeyName = 'columnSizing' | 'columnOrder' | 'columnVisibility' | 'columnPinning'
+
+/** What the grid remembers between visits. On a phone, never the column visibility: the phone's hide must not stay on the desktop. */
+export function queuePersistKeys(narrow: boolean): GridStateKeyName[] {
+  return narrow ? ['columnSizing', 'columnOrder', 'columnPinning'] : ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning']
+}
+
+/**
+ * A wide screen that opens with EVERY phone column hidden: that is the phone's hide, left over from a visit saved before
+ * the rule above (a person who hides columns by hand does not hide exactly these six). They are shown again.
+ */
+export function phoneHideLeftover(hidden: readonly string[], narrow: boolean): boolean {
+  return !narrow && PHONE_HIDDEN.every((c) => hidden.includes(c))
 }

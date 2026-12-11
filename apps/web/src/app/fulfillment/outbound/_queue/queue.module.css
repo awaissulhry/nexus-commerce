@@ -29,3 +29,14 @@
   margin: 0;
   padding-inline-start: var(--nds-space-16);
 }
+
+/* A link inside a banner's sentence (O06, O02b): the DS link ink, underlined, in the sentence's own size. The DS has no
+   rule for an anchor in `.nds-banner-desc`, and a link Button adds its own box and size. */
+.textLink {
+  color: var(--nds-text-link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.textLink:hover { text-decoration-thickness: 2px; }
+.textLink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; border-radius: var(--nds-radius-xs); }

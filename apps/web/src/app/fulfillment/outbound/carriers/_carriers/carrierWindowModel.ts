@@ -4,9 +4,8 @@
  *
  *   address     `?carrier=<code>&tab=<tab>` opens a carrier's window on a tab (parseCarrierParams / withCarrierParams);
  *               other keys of the address are kept
- *   tabs        per carrier as the board draws them (Sendcloud 8, Amazon Buy Shipping 3, Manual 2); this build draws
- *               Connect, Accounts, Services, Sender, Preferences and Webhook (BUILT_TABS) — Pickups and Metrics come
- *               with ov2/carriers-pickups-metrics
+ *   tabs        per carrier as the board draws them (Sendcloud 8, Amazon Buy Shipping 3, Manual 2); every tab is
+ *               built (BUILT_TABS); Pickups and Metrics live in pickupForm.ts / pickupsMetricsModel.ts
  *   list        a connection card per carrier (status, mode, last check, last label, its button) and the carriers that
  *               print through Sendcloud (8 of 11, "Show all 11")
  *   window      the Connect tab's facts, the accounts' rows (mode, used by, last test, why Test is held), the services
@@ -38,8 +37,8 @@ const BOARD_TABS: Record<CarrierCode, readonly CarrierTab[]> = {
   MANUAL: ['connect', 'metrics'],
 }
 
-/** The tabs this build draws; the others join with the next two Carriers PRs (left out until then, never empty). */
-export const BUILT_TABS: ReadonlySet<CarrierTab> = new Set<CarrierTab>(['connect', 'accounts', 'services', 'sender', 'prefs', 'webhook'])
+/** The tabs this build draws (a tab not built is left out, never empty): all of the board's. */
+export const BUILT_TABS: ReadonlySet<CarrierTab> = new Set<CarrierTab>(['connect', 'accounts', 'services', 'sender', 'prefs', 'pickups', 'metrics', 'webhook'])
 
 export function carrierTabs(code: CarrierCode): { id: CarrierTab; label: string }[] {
   return BOARD_TABS[code].filter((t) => BUILT_TABS.has(t)).map((id) => ({ id, label: TAB_LABEL[id] }))

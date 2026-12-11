@@ -18,7 +18,7 @@ import prisma from '../db.js'
 import { resolveConnection } from '../services/connection-resolver.service.js'
 import { csvDocument } from '../lib/csv.js'
 import { csvParam, listOrders, orderDetail, orderFinancials, orderTimeline, safeNum } from '../services/orders/order-read.service.js'
-import { addOrderNote, deleteOrderNote, markOrderDelivered, updateOrderNote } from '../services/orders/order-update.service.js'
+import { addOrderNote, deleteOrderNote, listOrderNotes, markOrderDelivered, updateOrderNote } from '../services/orders/order-update.service.js'
 import { LEFT_STATUSES, createAndShipOrder, shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
 import { setShipToOverride } from '../services/orders/ship-to-edit.service.js'
@@ -532,11 +532,7 @@ export async function ordersRoutes(app: FastifyInstance) {
   app.get('/api/orders/:id/notes', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const notes = await prisma.orderNote.findMany({
-        where: { orderId: id },
-        orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }],
-      })
-      return { notes }
+      return { notes: await listOrderNotes(id) }
     } catch (err: any) {
       return reply.code(500).send({ error: err?.message ?? 'failed' })
     }
@@ -548,9 +544,12 @@ export async function ordersRoutes(app: FastifyInstance) {
       const body = (request.body ?? {}) as { body?: string; pinned?: boolean }
       // Outbound v2 (ov2/api-activity-names) — the author is the signed-in person, never a field the client sends; the
       // POST is keyed (COMMAND_SCOPES 'order-note-add'): a resend after a lost answer replays it, never a second note.
+      // An API-key caller (an integration) may add a note too: it has no person, so the author stays empty and the
+      // screen shows "Nexus". Nobody signed in and no key → 403.
       const author = request.authUser
-      if (!author?.id) return reply.code(403).send({ error: 'A signed-in user is required to add a note.', code: 'forbidden' })
-      const added = await addOrderNote(id, { body: typeof body.body === 'string' ? body.body : undefined, pinned: body.pinned === true, authorUserId: author.id, authorEmail: author.email ?? null })
+      const byKey = !author?.id && !!request.apiKey?.id
+      if (!author?.id && !byKey) return reply.code(403).send({ error: 'A signed-in user is required to add a note.', code: 'forbidden' })
+      const added = await addOrderNote(id, { body: typeof body.body === 'string' ? body.body : undefined, pinned: body.pinned === true, authorUserId: byKey ? null : author!.id, authorEmail: byKey ? null : (author!.email ?? null) })
       if (added.status === 'invalid') return reply.code(400).send({ error: 'body required' })
       if (added.status === 'not_found') return reply.code(404).send({ error: 'Order not found' })
       return added.note

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from 'next/navigation'
 import { useRouter, usePathname } from '@/lib/workspaces/navigation'
@@ -16,9 +16,11 @@ import { IconButton } from '@/components/ui/IconButton'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/ui/Toast'
 import { Listbox } from '@/design-system/components/Listbox'
+import { Button as DsButton } from '@/design-system/primitives'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { deepLinkForOrder } from '../_lib/deep-links'
 import { formatOrderTotal } from '../_lib/money'
 import { FulfillmentPill } from '../_lenses/GridLens'
@@ -662,6 +664,8 @@ type OrderNoteRow = {
   body: string
   pinned: boolean
   authorEmail: string | null
+  /** Display name from the notes read (never an e-mail). */
+  authorName?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -669,6 +673,9 @@ function OrderNotesCard({ orderId }: { orderId: string }) {
   const { toast } = useToast()
   const [notes, setNotes] = useState<OrderNoteRow[]>([])
   const [draft, setDraft] = useState('')
+  // A save in flight: Save is held, so one press is one note (a second press waits for the first answer).
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const refresh = useCallback(async () => {
     try {
       const res = await fetch(`${getBackendUrl()}/api/orders/${orderId}/notes`, {
@@ -685,19 +692,32 @@ function OrderNotesCard({ orderId }: { orderId: string }) {
     refresh()
   }, [refresh])
 
+  // One Idempotency-Key per press-intent (scope 'order-note-add'): the same text pressed again after an unknown answer
+  // (no answer, a gateway error) reuses the kept key, so the server replays the first note instead of adding a second.
+  // A known answer drops the key; other text gets a new slot, so a new key.
+  const noteKey = useRef<{ body: string; name: string } | null>(null)
   const add = async () => {
-    if (!draft.trim()) return
+    if (!draft.trim() || savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    const body = draft
+    if (noteKey.current?.body !== body) noteKey.current = { body, name: `order-note-add:${orderId}:${crypto.randomUUID()}` }
+    const slot = commandKeyFor(noteKey.current.name)
     try {
-      const res = await fetch(`${getBackendUrl()}/api/orders/${orderId}/notes`, {
+      const { response, body: answer } = await sendCommand<{ error?: string }>(slot, `${getBackendUrl()}/api/orders/${orderId}/notes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body: draft }),
+        body: JSON.stringify({ body }),
       })
-      if (!res.ok) throw new Error(await res.text())
-      setDraft('')
+      if (slot.pending === null) noteKey.current = null
+      if (!response.ok) throw new Error(answer?.error ?? `Could not save the note (${response.status})`)
+      setDraft((d) => (d === body ? '' : d))
       refresh()
     } catch (e: any) {
       toast.error(e.message)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
   const togglePinned = async (n: OrderNoteRow) => {
@@ -739,13 +759,9 @@ function OrderNotesCard({ orderId }: { orderId: string }) {
             placeholder="Add a note for this order (pack hints, fraud holds, buyer messages)…"
             className="flex-1 h-16 px-2 py-1.5 text-base border border-default dark:border-slate-700 rounded"
           />
-          <button
-            onClick={add}
-            disabled={!draft.trim()}
-            className="h-8 px-3 text-base bg-slate-900 dark:bg-slate-100 text-inverse rounded hover:opacity-90 disabled:opacity-50"
-          >
-            Save
-          </button>
+          <DsButton variant="primary" onClick={() => void add()} heldReason={saving ? 'Saving…' : !draft.trim() ? 'Type a note first' : null}>
+            {saving ? 'Saving…' : 'Save'}
+          </DsButton>
         </div>
         {notes.length === 0 ? (
           <div className="text-md text-slate-500 dark:text-slate-400 text-center py-2">
@@ -790,7 +806,8 @@ function OrderNotesCard({ orderId }: { orderId: string }) {
                   </div>
                 </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  {n.authorEmail ?? 'system'} ·{' '}
+                  {/* Privacy ruling 2026-12-11: never an e-mail as a person's name. */}
+                  {n.authorName?.trim() || (n.authorEmail ? 'A teammate' : 'Nexus')} ·{' '}
                   {new Date(n.createdAt).toLocaleString()}
                 </div>
               </li>
