@@ -56,7 +56,7 @@ import {
   OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
   type ShipQueueParams, type ShipQueueSort, type ShipQueueTab,
 } from '../_lib/outboundParams'
-import { shipQueueColumns, type RowVerbs } from './queueColumns'
+import { actionWidthToSet, shipQueueColumns, type RowVerbs } from './queueColumns'
 import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
@@ -276,13 +276,26 @@ function ShipQueue() {
     else if (wasNarrow.current || phoneHideLeftover(hidden, false)) api.setColumnsVisible([...PHONE_HIDDEN], true)
     wasNarrow.current = narrowRef.current
   }, [])
+  // The Action column's default width follows the tab (board O02: 206 on Snoozed for Create shipment + Wake, else 150);
+  // a width a person or a saved view set is kept (actionWidthToSet).
+  const tabRef = useRef(state.tab)
+  tabRef.current = state.tab
+  const fitAction = useCallback((api: GridApi<QueueOrder>) => {
+    const col = api.getColumn('action')
+    if (!col || !col.isVisible()) return
+    const next = actionWidthToSet(tabRef.current, col.getActualWidth())
+    // applyColumnState, not setColumnWidths: AG re-flexes only the columns right of a resized one, and Action is last.
+    if (next !== null) api.applyColumnState({ state: [{ colId: 'action', width: next }] })
+  }, [])
   const onGridReady = useCallback((e: GridReadyEvent<QueueOrder>) => {
     apiRef.current = e.api
     restoringRef.current = true
     try { bindState.current(e.api) } finally { restoringRef.current = false }
     fitPhone(e.api)
-  }, [fitPhone])
+    fitAction(e.api)
+  }, [fitPhone, fitAction])
   useEffect(() => { const api = liveApi(); if (api) fitPhone(api) }, [narrow, fitPhone, liveApi])
+  useEffect(() => { const api = liveApi(); if (api) fitAction(api) }, [state.tab, fitAction, liveApi])
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<QueueOrder>['onSelectionChanged']>>((e) => {

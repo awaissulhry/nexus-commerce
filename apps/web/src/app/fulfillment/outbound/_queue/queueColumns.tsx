@@ -160,18 +160,34 @@ function live(Render: (p: Cell) => ReactElement | null, verbs: RefObject<RowVerb
 }
 
 /** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
+/**
+ * The Action column's default width per tab, as board O02's table sizes it: one button (Create shipment, Release) needs
+ * 150 px; Snoozed holds Create shipment + Wake, 206 px. A width that is not one of these defaults came from a person (or
+ * a saved view) and is kept.
+ */
+export const ACTION_WIDTH = { one: 150, snoozed: 206 } as const
+export function actionWidthFor(tab: ShipQueueTab): number {
+  return tab === 'snoozed' ? ACTION_WIDTH.snoozed : ACTION_WIDTH.one
+}
+/** The width to set on a tab change, or null: only while the column still has a default width. */
+export function actionWidthToSet(tab: ShipQueueTab, current: number): number | null {
+  const isDefault = Object.values(ACTION_WIDTH).some((w) => Math.abs(w - current) < 1)
+  const next = actionWidthFor(tab)
+  return isDefault && Math.abs(next - current) >= 1 ? next : null
+}
+
 export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
   // Widths at 1440 (board O02, measured 2026-12-11): the grid has 1372 px, the tick 43, the nine columns 1329. Fixed
   // where a word must stay whole — Order 196 ("Amazon DE · FBM · Business"), Stock 178 ("Snoozed until Fri 11 Dec 03:59"),
-  // Ship by 116 ("Due tomorrow"), Action 206 (Create shipment + Wake, as on the board's Snoozed tab). The board's table
-  // sizes per tab (Action 149 on Ready, 206 on Snoozed); a grid column cannot, so Items gives the 47 px (board 250 → 203)
-  // and, with Customer and the rate, takes every px past 1440.
+  // Ship by 116 ("Due tomorrow"), the rate 148 ("Create shipment first"). Action follows the tab (actionWidthFor: 150, or
+  // 206 on Snoozed, set by ShipQueueClient). Items and Customer share what is left, Items first (flex 1 : 0.6): ~249 / 150
+  // at 1440 with one action button, their minimums 203 / 140 on Snoozed.
   return [
     {
       colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 196, width: 196,
       sortable: false, lockPosition: 'left',
     },
-    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 140, flex: 0.5, sortable: false },
+    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 140, flex: 0.6, sortable: false },
     {
       colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 64, width: 64,
       sortable: false, suppressHeaderMenuButton: true,
@@ -186,9 +202,9 @@ export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>
       minWidth: 78, width: 78, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
     },
     { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 116, width: 116, sortable: false },
-    { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: 148, flex: 0.5, sortable: false },
+    { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: 148, width: 148, sortable: false },
     {
-      colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: 206, width: 206,
+      colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: ACTION_WIDTH.one, width: ACTION_WIDTH.one,
       sortable: false, resizable: false, suppressHeaderMenuButton: true,
     },
   ]
