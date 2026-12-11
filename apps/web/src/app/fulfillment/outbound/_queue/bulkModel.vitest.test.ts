@@ -5,8 +5,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseShipQueueParams } from '../_lib/outboundParams'
 import {
-  BULK_MAX, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, bulkChunks, bulkCreateLabel, createResult, matchingQueries, rateColumnShown,
-  refreshErrorWords, retryOrders, uniqueOrders, verbFailedWords, waitingOffer,
+  BULK_MAX, BULK_VERB_WORDS, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, bulkChunks, bulkCreateLabel, countChangedAsk, createResult, matchingQuery,
+  oneRun, rateColumnShown, refreshErrorWords, retryOrders, uniqueOrders, verbFailedWords, waitingOffer,
 } from './bulkModel'
 import { queuePersistKeys, type QueueAnswer, type QueueOrder } from './queueModel'
 
@@ -31,7 +31,7 @@ describe('calls of at most 200 (bulk-create, release/snooze/wake)', () => {
 describe('Select all N matching (O02d)', () => {
   it('reads every matching order 200 a page, under the same tab and filters', () => {
     const state = parseShipQueueParams('tab=waiting&channel=AMAZON&q=GALE&page=3&pageSize=50')
-    const qs = matchingQueries(state, 450).map((q) => new URLSearchParams(q))
+    const qs = [1, 2, 3].map((page) => new URLSearchParams(matchingQuery(state, page)))
     expect(qs.map((q) => q.get('page'))).toEqual(['1', '2', '3'])
     for (const q of qs) {
       expect(q.get('pageSize')).toBe('200')
@@ -39,7 +39,6 @@ describe('Select all N matching (O02d)', () => {
       expect(q.get('channel')).toBe('AMAZON')
       expect(q.get('search')).toBe('GALE')
     }
-    expect(matchingQueries(state, 64)).toHaveLength(1)
   })
   it('one list from the pages; an order read twice counts once', () => {
     const a = order('a'), b = order('b'), c = order('c')
@@ -116,5 +115,63 @@ describe('tabs and empty states (O03, O05)', () => {
   })
   it('the refresh-error banner says when the rows were read', () => {
     expect(refreshErrorWords('Nexus answered 503.', new Date(2026, 11, 9, 14, 52).getTime())).toBe('Nexus answered 503. The rows below are from the last read (14:52).')
+  })
+})
+
+describe('a bulk runs once (MUST 1)', () => {
+  it('a second press while a run is open sends nothing; after it closes the next press runs', async () => {
+    const states: boolean[] = []
+    const runner = oneRun((r) => states.push(r))
+    const sent: string[] = []
+    let finish: () => void = () => {}
+    const first = runner.run(() => new Promise<void>((done) => { sent.push('first'); finish = done }))
+    expect(runner.running).toBe(true)
+    expect(await runner.run(async () => { sent.push('second') })).toBe(false)
+    expect(sent).toEqual(['first'])
+    finish()
+    expect(await first).toBe(true)
+    expect(runner.running).toBe(false)
+    expect(await runner.run(async () => { sent.push('third') })).toBe(true)
+    expect(sent).toEqual(['first', 'third'])
+    expect(states).toEqual([true, false, true, false])
+  })
+  it('a run that throws still closes', async () => {
+    const runner = oneRun()
+    await expect(runner.run(async () => { throw new Error('boom') })).rejects.toThrow('boom')
+    expect(runner.running).toBe(false)
+  })
+})
+
+describe('select all asks when the count moved (MUST 2)', () => {
+  it('more orders match now than were seen: asks with the real number', () => {
+    const ask = countChangedAsk(64, 74, BULK_VERB_WORDS.create)!
+    expect(ask.title).toBe('74 orders match now, not 64. Create 74 shipments?')
+    expect(ask.confirmLabel).toBe('Create 74 shipments')
+  })
+  it('fewer: asks the same way, for every bulk verb', () => {
+    expect(countChangedAsk(64, 60, BULK_VERB_WORDS.release)!.title).toBe('60 orders match now, not 64. Release 60 orders?')
+    expect(countChangedAsk(64, 1, BULK_VERB_WORDS.snooze)!.title).toBe('1 order matches now, not 64. Snooze 1 order?')
+    expect(countChangedAsk(3, 2, BULK_VERB_WORDS.wake)!.confirmLabel).toBe('Wake 2 orders')
+    expect(countChangedAsk(3, 2, BULK_VERB_WORDS.partShip)!.confirmLabel).toBe('Ship what we have for 2 orders')
+    expect(countChangedAsk(3, 4, BULK_VERB_WORDS.export)!.confirmLabel).toBe('Export 4 orders')
+  })
+  it('the same number does not ask', () => {
+    expect(countChangedAsk(64, 64, BULK_VERB_WORDS.create)).toBeNull()
+  })
+})
+
+describe('Ship what we have names every failure (MUST 3)', () => {
+  it('the bulk result for part shipments: each order with the API reason; Retry n failed', () => {
+    const tally = { asked: 4, created: 2, errors: [{ orderId: 'a', reason: 'Nothing of this order is in stock.' }, { orderId: 'c', reason: 'The order already has a shipment.' }] }
+    const v = createResult(tally, (id) => `no-${id}`, 'part')
+    expect(v.title).toBe('2 orders got no part shipment')
+    expect(v.subtitle).toBe('2 of 4 part shipments were created.')
+    expect(v.rows).toEqual([
+      { id: 'a', label: 'no-a', ok: false, reason: 'Nothing of this order is in stock.' },
+      { id: 'c', label: 'no-c', ok: false, reason: 'The order already has a shipment.' },
+    ])
+    expect(v.retryLabel).toBe('Retry 2 failed')
+    expect(v.note).toContain('the rest of each order waits on hold')
+    expect(retryOrders(['a', 'c'], ['a', 'b', 'c', 'd'].map((id) => order(id))).map((o) => o.id)).toEqual(['a', 'c'])
   })
 })

@@ -2,7 +2,7 @@
  * Outbound › Ship queue — the pure logic of ticking and acting on many orders (boards O02d, O04, O03, O05; plan U2
  * PR 2). No React: the tests import it in Node.
  *
- *   matchingQueries(state, total)     "Select all N matching": the pending-orders reads that list every matching order
+ *   matchingQuery(state, page)        "Select all N matching": one pending-orders read of the matching orders, 200 a page
  *   uniqueOrders(pages)               those pages as one list (an order that moved between two reads counts once)
  *   bulkChunks(ids)                   a bulk call takes at most 200 order ids (bulk-create, hold/release/snooze/wake)
  *   bulkCreateLabel(n)                "Create shipment" · "Create 64 shipments"
@@ -12,6 +12,8 @@
  *   rateColumnShown(tab)              Waiting for stock has no Carrier · rate column (board O03)
  *   waitingOffer(…)                   the empty Ready tab offers "Show waiting for stock (n)" (board O05)
  *   refreshErrorWords(error, at)      the refresh-error banner keeps the rows and says when they were read
+ *   oneRun()                          a bulk runs once: a second press while one is open sends nothing
+ *   countChangedAsk(seen, now, verb)  "74 orders match now, not 64. Create 74 shipments?" before any bulk on all matching
  */
 import type { ShipQueueParams, ShipQueueTab } from '../_lib/outboundParams'
 import { chunk, shipQueueApiQuery, type QueueAnswer, type QueueOrder, type Skipped } from './queueModel'
@@ -26,10 +28,12 @@ export function bulkChunks<T>(ids: readonly T[]): T[][] {
 
 // ── Select all N matching ────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The reads (`GET pending-orders?…`) that list all `total` matching orders: the same tab and filters, 200 a page. */
-export function matchingQueries(state: ShipQueueParams, total: number): string[] {
-  const pages = Math.max(1, Math.ceil(Math.max(0, total) / BULK_MAX))
-  return Array.from({ length: pages }, (_, i) => shipQueueApiQuery({ ...state, page: i + 1, pageSize: BULK_MAX }))
+/**
+ * One read (`GET pending-orders?…`) of the matching orders: the same tab and filters, 200 a page. The page reads page 1,
+ * then on to the answer's own `totalPages` (so an order that came in since is read too, and the count can be checked).
+ */
+export function matchingQuery(state: ShipQueueParams, page: number): string {
+  return shipQueueApiQuery({ ...state, page, pageSize: BULK_MAX })
 }
 
 /** The pages as one list, in order; an order read twice (it moved while the pages were read) counts once. */
@@ -65,20 +69,29 @@ export function addCreateAnswer(tally: CreateTally, ids: readonly string[], answ
   return { asked: tally.asked + ids.length, created: tally.created + answer.created, errors: [...tally.errors, ...answer.errors] }
 }
 
+/** What a bulk result is about: shipments (Create) or part shipments (Ship what we have). */
+export type ResultKind = 'create' | 'part'
+
 /** One failed row of the result modal: the order number and the API's reason (the DS `BulkResultRow` shape). */
 export interface ResultRow { id: string; label: string; ok: boolean; reason?: string }
 
-/** The bulk result modal (board O02d): "3 orders got no shipment" · "61 of 64 shipments were created." · Retry 3 failed. */
-export function createResult(tally: CreateTally, labelOf: (orderId: string) => string): {
+/**
+ * The bulk result modal (board O02d): "3 orders got no shipment" · "61 of 64 shipments were created." · Retry 3 failed.
+ * Ship what we have says the same of its part shipments ("2 orders got no part shipment").
+ */
+export function createResult(tally: CreateTally, labelOf: (orderId: string) => string, kind: ResultKind = 'create'): {
   title: string; subtitle: string; rows: ResultRow[]; retryLabel: string; note: string
 } {
   const n = tally.errors.length
+  const what = kind === 'part' ? 'part shipment' : 'shipment'
   return {
-    title: `${n} ${n === 1 ? 'order' : 'orders'} got no shipment`,
-    subtitle: `${tally.created} of ${tally.asked} shipments were created.`,
+    title: `${n} ${n === 1 ? 'order' : 'orders'} got no ${what}`,
+    subtitle: `${tally.created} of ${tally.asked} ${what}s were created.`,
     rows: tally.errors.map((e) => ({ id: e.orderId, label: labelOf(e.orderId), ok: false, reason: e.reason })),
     retryLabel: `Retry ${n} failed`,
-    note: 'The created shipments moved to Shipments. These orders stay in the queue.',
+    note: kind === 'part'
+      ? 'The part shipments moved to Shipments; the rest of each order waits on hold. These orders stay in the queue.'
+      : 'The created shipments moved to Shipments. These orders stay in the queue.',
   }
 }
 
@@ -139,4 +152,49 @@ export function refreshErrorWords(error: string, at: number): string {
   const d = new Date(at)
   const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   return `${error} The rows below are from the last read (${time}).`
+}
+
+// ── One run at a time; a changed count asks first ───────────────────────────────────────────────────────────────────
+
+/**
+ * A bulk runs once. `run(fn)` starts `fn` unless a run is open (then it sends nothing and answers false); `onChange`
+ * says when a run opens and closes (the page holds its verbs with "Working…" meanwhile).
+ */
+export function oneRun(onChange: (running: boolean) => void = () => {}) {
+  let open = false
+  return {
+    get running() { return open },
+    async run(fn: () => Promise<void>): Promise<boolean> {
+      if (open) return false
+      open = true
+      onChange(true)
+      try { await fn() } finally { open = false; onChange(false) }
+      return true
+    },
+  }
+}
+
+/** A bulk verb's words for n orders, as its button says them (the ask's confirm button). */
+export type BulkVerbWords = (n: number) => string
+
+export const BULK_VERB_WORDS = {
+  create: (n: number) => bulkCreateLabel(n),
+  release: (n: number) => `Release ${n} ${n === 1 ? 'order' : 'orders'}`,
+  snooze: (n: number) => `Snooze ${n} ${n === 1 ? 'order' : 'orders'}`,
+  wake: (n: number) => `Wake ${n} ${n === 1 ? 'order' : 'orders'}`,
+  partShip: (n: number) => `Ship what we have for ${n} ${n === 1 ? 'order' : 'orders'}`,
+  export: (n: number) => `Export ${n} ${n === 1 ? 'order' : 'orders'}`,
+} satisfies Record<string, BulkVerbWords>
+
+/**
+ * "Select all N matching" read back a different number (orders came or went since the person looked): the page asks
+ * with the real number before it acts — "74 orders match now, not 64. Create 74 shipments?". Same number → null.
+ */
+export function countChangedAsk(seen: number, now: number, verb: BulkVerbWords): { title: string; confirmLabel: string; consequences: string[] } | null {
+  if (seen === now) return null
+  return {
+    title: `${now} ${now === 1 ? 'order matches' : 'orders match'} now, not ${seen}. ${verb(now)}?`,
+    confirmLabel: verb(now),
+    consequences: [`The list changed since you selected all ${seen}: orders came in or left the tab. It acts on the ${now} that match now.`],
+  }
 }

@@ -164,7 +164,6 @@ function live(Render: (p: Cell) => ReactElement | null, verbs: RefObject<RowVerb
   return Bound
 }
 
-/** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
 /** The row's "Ship what we have" (board O03): a short order on every tab but On hold (Snoozed short rows too). */
 export function partShipShown(row: Pick<QueueOrder, 'stockState'>, tab: ShipQueueTab): boolean {
   return tab !== 'held' && row.stockState === 'SHORT'
@@ -189,6 +188,7 @@ export function actionWidthToSet(tab: ShipQueueTab, current: number): number | n
   return isDefault && Math.abs(next - current) >= 1 ? next : null
 }
 
+/** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
 export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
   // Widths at 1440 (board O02, measured 2026-12-11): the grid has 1372 px, the tick 43, the nine columns 1329. Fixed
   // where a word must stay whole — Order 196 ("Amazon DE · FBM · Business"), Stock 178 ("Snoozed until Fri 11 Dec 03:59"),
