@@ -22,18 +22,18 @@ export const STATUS_TONES: Readonly<Record<StatusTone, readonly string[]>> = {
   info: [
     'Packed', 'Label printed', 'Processing', 'Planning', 'Open', 'In progress', 'Sending', 'Sending to Amazon',
     'Pending at Amazon', 'Upload pending', 'Ready to hand over', 'Due tomorrow', 'Queued', 'Creating at Amazon', 'Packing',
-    'Sending boxes', 'Getting placement', 'Getting carriers', 'Confirming', 'Getting labels',
+    'Sending boxes', 'Getting placement', 'Getting carriers', 'Confirming', 'Getting labels', 'Amazon MCF sends it',
   ],
   success: [
     'Picked', 'Shipped', 'In transit', 'Delivered', 'Complete', 'Completed', 'Partly complete', 'At Amazon', 'Ready', 'Label bought',
-    'Tracking saved', 'Live', 'Sent',
+    'Tracking saved', 'Live', 'Sent', 'Shipped by Amazon', 'Shipped by Amazon (MCF)',
   ],
   warning: [
     'On hold', 'Held', 'Partially shipped', 'Ready to ship', 'New', 'Received', 'Waiting', 'Not sent', 'Picking',
     'Due today', 'Short', 'Not linked', 'Label to buy', 'Tracking to enter', 'Off', 'Needs a carrier', 'Action needed',
     'Pick where it goes',
   ],
-  danger: ['Failed', 'Stopped', 'Returned', 'Unfulfillable', 'Invalid', 'Overdue', 'Rejected by Amazon'],
+  danger: ['Failed', 'Stopped', 'Returned', 'Unfulfillable', 'Invalid', 'Overdue', 'Rejected by Amazon', 'Shipped, tracking failed'],
 }
 
 const key = (word: string) => word.trim().replace(/\s+/g, ' ').toLowerCase()

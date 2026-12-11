@@ -203,13 +203,9 @@ const isFba = (row: Pick<OrderListRow, 'fulfillmentMethod'>) => (row.fulfillment
 /** A status word and its one tone (R4, `_ui/statusTone.ts`). */
 const tag = (word: string): { word: string; tone: RowTone } => ({ word, tone: statusTone(word) })
 
-/**
- * The status Tag: the order's own status in plain words, and nothing it does not say (Q3, 2026-12-11). "Ready to ship"
- * was a guess (PROCESSING says unshipped, not that stock, label or parcel are ready); "Amazon ships it" / "Shipped by
- * Amazon" read the fulfilment into the status. The fulfilment has its own Tag and the Outbound column.
- */
-export function statusWords(row: Pick<OrderListRow, 'status' | 'fulfillmentMethod'>): { word: string; tone: RowTone } {
-  switch (row.status) {
+/** The order's own status in plain words (Q3, 2026-12-11: never a guess — PROCESSING says unshipped, not ready). */
+function plainStatus(status: string): { word: string; tone: RowTone } {
+  switch (status) {
     case 'PENDING': return tag('Pending')
     case 'AWAITING_PAYMENT': return tag('Awaiting payment')
     case 'PROCESSING': return tag('Processing')
@@ -220,7 +216,39 @@ export function statusWords(row: Pick<OrderListRow, 'status' | 'fulfillmentMetho
     case 'CANCELLED': return tag('Cancelled')
     case 'REFUNDED': return tag('Refunded')
     case 'RETURNED': return tag('Returned')
-    default: return { word: row.status ? row.status.charAt(0) + row.status.slice(1).toLowerCase().replace(/_/g, ' ') : '—', tone: 'neutral' }
+    default: return { word: status ? status.charAt(0) + status.slice(1).toLowerCase().replace(/_/g, ' ') : '—', tone: 'neutral' }
+  }
+}
+
+/** The statuses whose own word stays whatever Outbound holds: not paid yet, or over (cancelled, refunded, returned). */
+const OWN_WORD = new Set(['PENDING', 'AWAITING_PAYMENT', 'CANCELLED', 'REFUNDED', 'RETURNED', 'PARTIALLY_SHIPPED', 'ON_HOLD'])
+const SHIPPED = new Set(['SHIPPED', 'DELIVERED'])
+
+/**
+ * The status Tag as board O33 draws it: the word says where the order stands in Outbound (the API's `outboundStage`),
+ * with the order's own status where the stage adds nothing — "Shipped, tracking failed", "Tracking to enter",
+ * "Label to buy", "Amazon MCF sends it", "Shipped by Amazon (MCF)", "Shipped by Amazon"; the parcel count is the line
+ * under it (`parcelWords`). Every word must be true (lead Q3 ruling): the board's "Packed, label to buy" needs the
+ * parcel PACKED, and the list read does not say that (Label to buy also lists DRAFT, To pick and Picked parcels), so
+ * the stage's own page name stands; "Ready to ship", "Waiting for stock" and "Snoozed" need the queue's stock and
+ * snooze reads, so a Ship-queue order keeps its status ("Processing", "On hold"). No stage (an older API) → the status.
+ */
+export function statusWords(row: Pick<OrderListRow, 'status' | 'fulfillmentMethod' | 'outboundStage'>): { word: string; tone: RowTone } {
+  const own = plainStatus(row.status)
+  if (OWN_WORD.has(row.status)) return own
+  const shipped = SHIPPED.has(row.status)
+  const stage = row.outboundStage ?? (isFba(row) ? 'amazon' : null)
+  switch (stage) {
+    case 'amazon': return shipped ? tag('Shipped by Amazon') : own
+    case 'mcf': return tag(shipped ? 'Shipped by Amazon (MCF)' : 'Amazon MCF sends it')
+    case 'trackingFailed': return tag('Shipped, tracking failed')
+    case 'trackingMissing': return tag('Tracking to enter')
+    case 'labelToBuy': return tag('Label to buy')
+    case 'labelPrinted': return tag('Label printed')
+    case 'inTransit': return tag('Shipped')
+    case 'returned': return tag('Returned')
+    case 'delivered': return tag('Delivered')
+    default: return own
   }
 }
 

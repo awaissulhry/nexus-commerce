@@ -97,7 +97,7 @@ describe('ordersListOutbound — a row', () => {
     const fba = orderRowView(row({ fulfillmentMethod: 'FBA', status: 'SHIPPED' }))
     expect(fba.outboundHref).toBeNull()
     expect(fba.outboundWords).toBe(AMAZON_SHIPS_IT)
-    expect(fba.status.word).toBe('Shipped')
+    expect(fba.status.word).toBe('Shipped by Amazon')
     expect(fba.parcels).toBe('No parcel')
   })
   it('O33: "Open in Outbound" opens the page of the row\'s stage, titled with its name; the API\'s fulfilment tag wins', () => {
@@ -221,11 +221,33 @@ describe('ordersListOutbound — kept from the old list until the Owner decides 
     const word = (status: string, fulfillmentMethod: string | null = 'FBM') => statusWords({ status, fulfillmentMethod }).word
     expect(word('PROCESSING')).toBe('Processing')
     expect(word('PROCESSING', 'FBA')).toBe('Processing')
-    expect(word('SHIPPED', 'FBA')).toBe('Shipped')
+    expect(word('SHIPPED', 'FBA')).toBe('Shipped by Amazon')
     expect(word('PARTIALLY_SHIPPED')).toBe('Partially shipped')
     expect(word('ON_HOLD')).toBe('On hold')
     expect(word('AWAITING_PAYMENT')).toBe('Awaiting payment')
     expect(word('SOMETHING_NEW')).toBe('Something new')
+  })
+  it('O33: the status word says where the order stands in Outbound, and only what is true', () => {
+    const at = (outboundStage: string | null, status = 'PROCESSING') => statusWords({ status, fulfillmentMethod: 'FBM', outboundStage })
+    expect(at('trackingFailed', 'SHIPPED')).toEqual({ word: 'Shipped, tracking failed', tone: 'danger' })
+    expect(at('trackingMissing', 'SHIPPED')).toEqual({ word: 'Tracking to enter', tone: 'warning' })
+    // Label to buy also lists DRAFT / To pick / Picked parcels: "Packed" would be a guess.
+    expect(at('labelToBuy')).toEqual({ word: 'Label to buy', tone: 'warning' })
+    expect(at('labelPrinted')).toEqual({ word: 'Label printed', tone: 'info' })
+    expect(at('inTransit', 'SHIPPED')).toEqual({ word: 'Shipped', tone: 'success' })
+    expect(at('delivered', 'DELIVERED')).toEqual({ word: 'Delivered', tone: 'success' })
+    expect(at('mcf')).toEqual({ word: 'Amazon MCF sends it', tone: 'info' })
+    expect(at('mcf', 'SHIPPED')).toEqual({ word: 'Shipped by Amazon (MCF)', tone: 'success' })
+    expect(at('amazon', 'SHIPPED')).toEqual({ word: 'Shipped by Amazon', tone: 'success' })
+    expect(at('amazon', 'PENDING').word).toBe('Pending')
+    // The Ship queue cannot say Ready / Waiting / Snoozed without the queue's reads: the status stays.
+    expect(at('shipQueue').word).toBe('Processing')
+    expect(at(null).word).toBe('Processing')
+    // Not paid, on hold, partly shipped or over: the status's own word, whatever Outbound holds.
+    expect(at('labelToBuy', 'ON_HOLD').word).toBe('On hold')
+    expect(at('inTransit', 'PARTIALLY_SHIPPED').word).toBe('Partially shipped')
+    expect(at('mcf', 'CANCELLED').word).toBe('Cancelled')
+    expect(at('labelToBuy', 'AWAITING_PAYMENT').word).toBe('Awaiting payment')
   })
   it('lands a bare address on Unshipped, as the old list; never Trash, a search, a buyer or a named tab', () => {
     expect(landsOnUnshipped(new URLSearchParams(''))).toBe(true)
