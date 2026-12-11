@@ -50,3 +50,11 @@ describe('Tabs with hrefs — a nav of real links', () => {
     expect(html).toContain('<button type="button" role="tab" data-tab-id="a" aria-selected="true" tabindex="0" class="nds-tab on">A</button>')
   })
 })
+
+describe('Tabs touch', () => {
+  it('touch marks the strip (44 px tabs); left out, nothing changes', () => {
+    const tabs = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]
+    expect(renderToStaticMarkup(createElement(Tabs, { ariaLabel: 'T', tabs, active: 'a', onChange: () => {}, touch: true }))).toMatch(/class="nds-tabs touch"/)
+    expect(renderToStaticMarkup(createElement(Tabs, { ariaLabel: 'T', tabs, active: 'a', onChange: () => {} }))).toMatch(/class="nds-tabs"/)
+  })
+})
