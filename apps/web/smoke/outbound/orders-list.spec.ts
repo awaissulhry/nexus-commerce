@@ -20,7 +20,7 @@ async function open(page: Page, query = '') {
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('heading', { name: 'Orders', level: 1 })).toBeVisible()
   // The list has answered: a count in the toolbar (or the empty card).
-  await expect(page.locator('.nds-gridcard .nds-toolbar .cnt').or(page.getByText('No orders here'))).toBeVisible()
+  await expect(page.locator('.nds-gridcard .nds-toolbar .cnt').or(page.getByText('No orders here')).first()).toBeVisible()
 }
 
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) })
@@ -164,10 +164,11 @@ test.describe('Orders list @outbound', () => {
     const purge = page.getByRole('dialog', { name: 'Delete 1 order permanently?' })
     await expect(purge).toBeVisible()
     const purgeButton = purge.getByRole('button', { name: 'Delete permanently', exact: true })
-    // Held until DELETE is typed: a click sends nothing.
+    // Held until DELETE is typed (aria-disabled, still focusable): a click sends nothing.
+    await expect(purgeButton).toHaveAttribute('aria-disabled', 'true')
     let purgeSent = false
     page.on('request', (r) => { if (r.url().includes('/api/orders/bulk-hard-delete')) purgeSent = true })
-    await purgeButton.click()
+    await purgeButton.click({ force: true })
     expect(purgeSent).toBe(false)
     await purge.getByRole('textbox').click()
     await purge.getByRole('textbox').fill('DELETE')
