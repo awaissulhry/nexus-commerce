@@ -26,7 +26,7 @@ import { AlertTriangle, CheckCircle2, Inbox, ListChecks, PackagePlus, Printer, R
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
-  GridCard, GridKeyHint, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, NexusGrid,
+  GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter, NexusGrid,
   SelectionLabel, gridSelection, useGridShortcuts, type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
@@ -518,7 +518,7 @@ function PickList() {
         canCreate={canPick}
         readTick={readTick}
         onChanged={() => void load()}
-        keyHint={<GridKeyHint placement="pager" hints={keyHints} />}
+        keyHints={keyHints}
         onOpen={showBatch}
         onShapes={() => setShaping(true)}
       />
@@ -529,7 +529,7 @@ function PickList() {
     card = loadingCard
   } else if (allRows.length === 0) {
     card = (
-      <GridCard dock toolbar={<GridToolbar count="0 rows" />}>
+      <GridCard dock toolbar={<GridToolbar count="0 rows" />} footer={<GridSheetFooter count={null} hints={keyHints} />}>
         <EmptyState icon={<Inbox size={20} aria-hidden />} title={def.empty} description={def.emptyHint} action={shipQueueLink} />
       </GridCard>
     )
@@ -555,16 +555,16 @@ function PickList() {
             )}
           </GridToolbar>
         )}
+        // The DS's one sheet footer (round 2, L2): the list's words, the pages with rows per page (more than one only), `?`.
         footer={(
-          <GridPager
-            page={pager.page}
-            pageCount={pager.pageCount}
-            pageSize={pager.pageSize}
-            onPage={(n) => liveApi()?.paginationGoToPage(n - 1)}
-            onPageSize={(n) => { liveApi()?.setGridOption('paginationPageSize', n); liveApi()?.paginationGoToPage(0) }}
-            left={<GridKeyHint placement="pager" hints={keyHints} />}
+          <GridSheetFooter
             count={listWords}
-            hidePageSize
+            hints={keyHints}
+            pager={{
+              page: pager.page, pageCount: pager.pageCount, pageSize: pager.pageSize,
+              onPage: (n) => liveApi()?.paginationGoToPage(n - 1),
+              onPageSize: (n) => { liveApi()?.setGridOption('paginationPageSize', n); liveApi()?.paginationGoToPage(0) },
+            }}
           />
         )}
       >

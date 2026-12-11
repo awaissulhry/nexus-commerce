@@ -19,6 +19,7 @@ import { whenInSentence, whenWords } from '../../_lib/whenWords'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { crossLinkHref } from '../../_lib/outboundLinks'
 import { outboundHref } from '../../_lib/outboundRoutes'
+import { statusTone } from '../../_ui/statusTone'
 import { fnskuHref } from '../fbaShipments'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
@@ -298,7 +299,7 @@ export function restockText(status: RestockStatus | null, poolMarkets: readonly 
 }
 
 /**
- * The Status card (board F01 "Status", Today half): what the server works with now. Automation and Level are shown OFF
+ * The Status card (board F01 "Status", Today half): what the server works with now. Automation and Level are shown Off
  * and locked (no rule exists); the numbers come from the reads, "—" while one has not answered.
  */
 export function statusItems(i: {
@@ -310,7 +311,8 @@ export function statusItems(i: {
   const { answer, restock, heldPlans } = i
   const s = answer?.settings
   return [
-    { label: 'Automation', value: 'OFF', hint: 'No rule exists yet', tone: 'neutral' },
+    // The word's tone from the area's one tone map (R4): "Off" is warning (board F01).
+    { label: 'Automation', value: 'Off', hint: 'No rule exists yet', tone: statusTone('Off') },
     {
       label: 'FBA settings',
       value: s ? `${s.daysToAmazon} d to Amazon · ${s.safetyDays} d safety · ${s.targetCoverDays} d target` : '—',

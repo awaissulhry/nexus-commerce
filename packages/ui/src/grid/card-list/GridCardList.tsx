@@ -37,6 +37,8 @@ import { Select } from '../../primitives/Select'
 import { Skeleton } from '../../primitives/Skeleton'
 import { Tooltip } from '../../primitives/Tooltip'
 import { mergeLabels } from '../../lib/labels'
+import { usePhoneTouch } from '../../lib/phoneTouch'
+import { useNarrow } from '../../components/useNarrow'
 import { CARD_LIST_LABELS, type CardListLabels } from './CardListLabels'
 import {
   CARD_LIST_BELOW, cardFieldsOf, cardSelectModeEnds, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggle, cardToggleAll,
@@ -95,7 +97,7 @@ export interface GridCardListProps<T> {
   /**
    * Touch size (a phone, a floor screen): every button, tick box and the sort select of the list is a 44 px target, the
    * card's tick box a 22 px box in it, the card's title link a 44 px tall hit area on its own line (nothing moves). Left
-   * out, the list keeps the desktop sizes.
+   * out, the list keeps the desktop sizes — except inside an `AreaFrame phoneTouch` on a phone-width screen (on).
    */
   touch?: boolean
 }
@@ -120,8 +122,12 @@ const isTyping = (target: EventTarget | null) =>
 
 export function GridCardList<T>({
   label, rows, rowId, columns, fields: overrides, hrefOf, count, search, tools, sort, onSortChange, sortChoices, selection, isRowSelectable,
-  selectMode, state, more, linkAs, labels, className, touch,
+  selectMode, state, more, linkAs, labels, className, touch: touchProp,
 }: GridCardListProps<T>) {
+  // Left out inside an area with phone touch sizes (`AreaFrame phoneTouch`): touch on a phone-width screen.
+  const phoneTouch = usePhoneTouch()
+  const narrow = useNarrow()
+  const touch = touchProp ?? (phoneTouch && narrow)
   const words = mergeLabels(CARD_LIST_LABELS, labels)
   const fields = useMemo(() => cardFieldsOf(columns, overrides ?? {}), [columns, overrides])
   const [selecting, setSelecting] = useState(selectMode ?? (selection ? selection.selected.length > 0 : false))

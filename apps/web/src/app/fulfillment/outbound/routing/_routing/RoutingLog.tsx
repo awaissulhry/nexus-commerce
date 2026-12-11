@@ -16,9 +16,10 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, History } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
 import {
-  GridCard, GridFooterSpacer, GridFooterStrip, GridKeyHint, GridLoadingOverlay, IdentityCell, NexusGrid,
+  GridCard, GridLoadingOverlay, GridSheetFooter, IdentityCell, NexusGrid,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
+import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Select, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -98,6 +99,15 @@ const COLUMNS: ColDef<LogRow>[] = [
 ]
 const ROW_ID: NonNullable<NexusGridProps<LogRow>['getRowId']> = (p) => p.data.id
 
+/** A phone card per decision (round 2, L4): the order (a link to its page) · how it was chosen; when under it; Ships to,
+ *  Warehouse, Rule and Scores as fields. The cards draw the order as words (the grid's cell reads the grid context). */
+const CARD_COLUMNS: ColDef<LogRow>[] = COLUMNS.map((c) => (c.colId === 'order' ? { ...c, field: 'order', cellRenderer: undefined } : c))
+const CARD_FIELDS = {
+  order: { role: 'title' as const },
+  at: { role: 'subtitle' as const },
+  method: { role: 'aside' as const, draw: (row: LogRow) => <MethodTag method={row.method} /> },
+} as const
+
 // ── The tab ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder, keysOn, method, onMethod }: {
@@ -114,6 +124,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   onMethod: (method: string) => void
 }) {
   const narrow = useNarrow()
+  const phone = useCardList()
   const setMethod = onMethod
   const answer = read?.answer ?? null
   const forbidden = read?.status === 403
@@ -162,65 +173,80 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   useGridShortcuts(hostRef, shortcuts, { enabled: keysOn, fromPage: true })
 
   const empty = emptyWords(answer?.decisions.length ?? 0)
+  const state = failed ? (
+    <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the log" description="See the notice above." />
+  ) : !answer ? null : rows.length === 0 ? (
+    <EmptyState icon={<History size={20} aria-hidden />} title={empty.title} description={empty.description} />
+  ) : null
+  const count = answer ? logCountWords(rows.length, answer.decisions.length) : undefined
+  // Round 2 (L1 / L4): the tiles and the filter above at the sheet pages' 16 px inset; the grid docked edge to edge under
+  // the pinned band, or on a phone the decisions as cards (the order number opens the order's page).
   return (
-    <div className={s.page}>
-      {read?.error && (
-        <Banner
-          tone="danger"
-          title={forbidden ? 'You cannot see the routing log' : 'The routing log could not be read'}
-          action={forbidden ? undefined : <Button size="sm" onClick={reload}>Try again</Button>}
-        >
-          {forbidden
-            ? needsPermission(LOG_PERMISSION_NAME, 'see the routing log')
-            : answer ? `${read.error} The rows below are from the last read.` : read.error}
-        </Banner>
-      )}
-      <MetricStrip metrics={metrics} minTileWidth={140} size="sm" />
-      {/* Board O32b: a bordered card, the fields in one row, Clear at its end (one column on a phone). */}
-      <Card padded className={s.filters}>
-        <Field label="How it was chosen" className={s.filterMain}>
-          <Select size="sm" className={s.touch} value={method} onChange={(e) => setMethod(e.target.value)}>
-            {METHOD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </Select>
-        </Field>
-        <Field label="Date, channel, warehouse">
-          <span><Button size="sm" className={s.touch} heldReason={MORE_FILTERS_HELD}>More filters <Tag tone="neutral">Coming later</Tag></Button></span>
-        </Field>
-        <span className={s.filterGrow} />
-        <Button size="sm" className={s.touch} onClick={() => setMethod('')} heldReason={method ? null : 'No filter is set.'}>Clear</Button>
-      </Card>
-      <div ref={hostRef}>
-        <GridCard
-          toolbar={<GridToolbar count={answer ? logCountWords(rows.length, answer.decisions.length) : undefined} />}
-          footer={(
-            <GridFooterStrip>
-              {!narrow && <GridKeyHint placement="pager" hints={LOG_KEY_HINTS} />}
-              <GridFooterSpacer />
-              <span className={s.foot}>{LOG_FOOT_NOTE}</span>
-            </GridFooterStrip>
-          )}
-        >
-          {failed ? (
-            <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the log" description="See the notice above." />
-          ) : !answer ? (
-            <GridLoadingOverlay rows={4} />
-          ) : rows.length === 0 ? (
-            <EmptyState icon={<History size={20} aria-hidden />} title={empty.title} description={empty.description} />
-          ) : (
-            <NexusGrid<LogRow>
-              plain
-              plainMaxHeight={1600}
-              rows="two-line"
-              rowData={rows}
-              getRowId={ROW_ID}
-              columnDefs={COLUMNS}
-              context={context}
-              suppressCellFocus={false}
-              onGridReady={onGridReady}
-            />
-          )}
-        </GridCard>
+    <div className={s.logPage}>
+      <div className={s.logAbove}>
+        {read?.error && (
+          <Banner
+            tone="danger"
+            title={forbidden ? 'You cannot see the routing log' : 'The routing log could not be read'}
+            action={forbidden ? undefined : <Button size="sm" onClick={reload}>Try again</Button>}
+          >
+            {forbidden
+              ? needsPermission(LOG_PERMISSION_NAME, 'see the routing log')
+              : answer ? `${read.error} The rows below are from the last read.` : read.error}
+          </Banner>
+        )}
+        <MetricStrip metrics={metrics} minTileWidth={140} size="sm" />
+        {/* Board O32b: a bordered card, the fields in one row, Clear at its end (one column on a phone). */}
+        <Card padded className={s.filters}>
+          <Field label="How it was chosen" className={s.filterMain}>
+            <Select size="sm" className={s.touch} value={method} onChange={(e) => setMethod(e.target.value)}>
+              {METHOD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </Select>
+          </Field>
+          <Field label="Date, channel, warehouse">
+            <span><Button size="sm" className={s.touch} heldReason={MORE_FILTERS_HELD}>More filters <Tag tone="neutral">Coming later</Tag></Button></span>
+          </Field>
+          <span className={s.filterGrow} />
+          <Button size="sm" className={s.touch} onClick={() => setMethod('')} heldReason={method ? null : 'No filter is set.'}>Clear</Button>
+        </Card>
       </div>
+      {phone ? (
+        <div className={s.cards}>
+          <GridCardList<LogRow>
+            label="Routing decisions"
+            rows={failed || answer ? rows : null}
+            rowId={(row) => row.id}
+            columns={CARD_COLUMNS}
+            fields={CARD_FIELDS}
+            hrefOf={(row) => hrefFor(row.orderId)}
+            linkAs={Link}
+            count={count}
+            state={state}
+          />
+        </div>
+      ) : (
+        <div ref={hostRef} className={s.sheet}>
+          <GridCard
+            dock
+            toolbar={<GridToolbar count={count} />}
+            // The DS's one sheet footer (round 2, L2): the log's note and the `?` keys.
+            footer={<GridSheetFooter count={LOG_FOOT_NOTE} hints={narrow ? null : LOG_KEY_HINTS} touch={narrow} />}
+          >
+            {state ?? (!answer ? <GridLoadingOverlay rows={4} /> : (
+              <NexusGrid<LogRow>
+                fill
+                rows="two-line"
+                rowData={rows}
+                getRowId={ROW_ID}
+                columnDefs={COLUMNS}
+                context={context}
+                suppressCellFocus={false}
+                onGridReady={onGridReady}
+              />
+            ))}
+          </GridCard>
+        </div>
+      )}
     </div>
   )
 }

@@ -110,8 +110,8 @@ export function StatusCard({ items, phone }: { items: readonly StatusItem[]; pho
           value: item.label === 'Automation'
             ? (
               <span className={s.inline}>
-                <Tag tone="neutral">{item.value}</Tag>
-                <Button size="sm" heldReason={HELD.level} aria-label="Level: OFF"><Lock size={12} aria-hidden /> Level: OFF</Button>
+                <Tag tone={item.tone ?? 'neutral'}>{item.value}</Tag>
+                <Button size="sm" heldReason={HELD.level} aria-label="Level: Off"><Lock size={12} aria-hidden /> Level: Off</Button>
               </span>
             )
             : item.tone ? <Tag tone={item.tone}>{item.value}</Tag> : item.value,

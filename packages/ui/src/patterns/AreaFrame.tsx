@@ -14,10 +14,14 @@
  * `--nds-grid-sheet-dock` (`sheetDockStyle`), with the room kept under the app's scroll container (the Ask AI strip,
  * `useSheetDockEnd`) as `--nds-grid-sheet-dock-end`.
  *
+ * `phoneTouch` (Outbound v2 round 2, L3): at ≤ 760 px every DS control in the frame — and in the DS overlays it opens —
+ * takes its 44 px touch target (`lib/phoneTouch.tsx`). Off by default.
+ *
  * App-free: the app builds the subheader (its navigation, crumbs, router and permissions) and passes it in.
  * `[data-area-frame]` marks the root, so an area's layout can tell a page that renders the frame from one that does not.
  */
 import { forwardRef, useRef, type ReactNode } from 'react'
+import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '../lib/phoneTouch'
 import { sheetDockStyle, useSheetDock, useSheetDockEnd } from './sheetDock'
 
 export type AreaFrameKind = 'page' | 'sheet'
@@ -27,18 +31,22 @@ export interface AreaFrameProps {
   subheader: ReactNode
   /** `page` (default) or `sheet`: see the file comment. */
   kind?: AreaFrameKind
+  /** Phone touch sizes for every DS control in the frame and its overlays (≤ 760 px): see the file comment. */
+  phoneTouch?: boolean
   children?: ReactNode
 }
 
-export const AreaFrame = forwardRef<HTMLDivElement, AreaFrameProps>(function AreaFrame({ subheader, kind = 'page', children }, ref) {
+export const AreaFrame = forwardRef<HTMLDivElement, AreaFrameProps>(function AreaFrame({ subheader, kind = 'page', phoneTouch = false, children }, ref) {
   const band = useRef<HTMLDivElement>(null)
   const dock = useSheetDock(band, kind === 'sheet')
   const end = useSheetDockEnd(band, kind === 'sheet')
   return (
-    <div ref={ref} className="nds-area-frame" data-area-frame="">
-      {kind === 'sheet' ? <div ref={band} className="nds-area-frame-band">{subheader}</div> : subheader}
-      <div className={kind === 'sheet' ? 'nds-area-frame-sheet' : 'nds-area-frame-content'}
-        style={kind === 'sheet' ? sheetDockStyle(dock, end) : undefined}>{children}</div>
-    </div>
+    <PhoneTouchProvider value={phoneTouch}>
+      <div ref={ref} className={phoneTouch ? `nds-area-frame ${PHONE_TOUCH_CLASS}` : 'nds-area-frame'} data-area-frame="">
+        {kind === 'sheet' ? <div ref={band} className="nds-area-frame-band">{subheader}</div> : subheader}
+        <div className={kind === 'sheet' ? 'nds-area-frame-sheet' : 'nds-area-frame-content'}
+          style={kind === 'sheet' ? sheetDockStyle(dock, end) : undefined}>{children}</div>
+      </div>
+    </PhoneTouchProvider>
   )
 })

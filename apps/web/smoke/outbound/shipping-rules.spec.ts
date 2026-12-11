@@ -481,7 +481,9 @@ test.describe('Shipping rules @outbound', () => {
         await theme(page, mode)
         await open(page)
         await expectTheme(page, mode)
-        await expect(row(page, 'Helmets insured')).toBeVisible()
+        // A phone draws the rules as cards (round 2, L4); the rule's name is its card's title button.
+        if (size === '390') await expect(page.locator('.nds-cardlist').getByRole('button', { name: 'Helmets insured', exact: true })).toBeVisible()
+        else await expect(row(page, 'Helmets insured')).toBeVisible()
         // No horizontal scroll on the page itself.
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
         await page.screenshot({ path: join(LOOKS, `rules-${size}-${mode}.png`), fullPage: true })

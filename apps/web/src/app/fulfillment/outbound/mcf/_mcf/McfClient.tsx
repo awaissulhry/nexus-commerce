@@ -20,7 +20,7 @@ import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Field, Tabs, useNarrow } from '@/design-system/components'
 import { useCardList } from '@/design-system/grid/card-list'
 import {
-  GridCard, GridKeyHint, GridLoadingOverlay, GridPager, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel, gridSelection,
+  GridCard, GridLoadingOverlay, GridSelectionActions, GridSheetFooter, IdentityCell, NexusGrid, SelectionLabel, gridSelection,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
@@ -345,8 +345,8 @@ export default function McfClient() {
               {`${current.error} The rows below are from the last read.`}
             </Banner>
           )}
-          {/* Phone: the small bar, so All · Active · Complete · Cancelled fit 390 px without the scroll arrow (look check). */}
-          <Tabs ariaLabel="MCF orders" tabs={tabs} active={tab} onChange={setTab} overflow="scroll" size={phone ? 'sm' : 'md'} />
+          {/* One tab look on every page (round 2, L3): the same bar at every width, 44 px tabs on a phone (AreaFrame phoneTouch). */}
+          <Tabs ariaLabel="MCF orders" tabs={tabs} active={tab} onChange={setTab} overflow="scroll" />
         </div>
         <div className={phone ? s.card : s.sheet}>
           {phone ? (
@@ -369,11 +369,8 @@ export default function McfClient() {
                   {bulk}
                 </GridToolbar>
               )}
-              footer={(
-                <GridPager page={1} pageCount={1} pageSize={rows.length} onPage={() => {}} onPageSize={() => {}} hidePageSize
-                  left={narrow ? undefined : <GridKeyHint placement="pager" hints={keyHints(!held)} />}
-                  count={answered ? mcfCount(rows.length) : undefined} />
-              )}
+              // The DS's one sheet footer (round 2, L2): the count and the `?` (one read, no pages).
+              footer={<GridSheetFooter count={answered ? mcfCount(rows.length) : null} hints={narrow ? null : keyHints(!held)} touch={narrow} />}
             >
               {failed ? failedCard : !answered ? <GridLoadingOverlay rows={5} /> : rows.length === 0 ? emptyCard : (
                 <NexusGrid<McfRowView>

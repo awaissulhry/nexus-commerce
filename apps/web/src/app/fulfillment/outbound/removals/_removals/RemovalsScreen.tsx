@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Eye, Inbox, Plus } from 'lucide-react'
 import { Banner, EmptyState, Modal, Tabs, Timeline, useNarrow } from '@/design-system/components'
-import { GridCard, GridKeyHint, NexusGrid, useGridShortcuts, type ColDef, type GridShortcut, type NexusGridProps } from '@/design-system/grid'
+import { GridCard, GridSheetFooter, NexusGrid, useGridShortcuts, type ColDef, type GridShortcut, type NexusGridProps } from '@/design-system/grid'
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
@@ -122,7 +122,7 @@ export default function RemovalsScreen() {
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
           <Banner tone="info" title={LATER_BANNER.title}>{LATER_BANNER.description}</Banner>
-          <Tabs ariaLabel="Removals" tabs={tabs} active={view} onChange={(id) => setView(id as RemovalsView)} overflow="scroll" size={phone ? 'sm' : 'md'} />
+          <Tabs ariaLabel="Removals" tabs={tabs} active={view} onChange={(id) => setView(id as RemovalsView)} overflow="scroll" />
         </div>
         <div className={phone ? s.card : s.sheet}>
           {phone ? (
@@ -143,13 +143,8 @@ export default function RemovalsScreen() {
             <GridCard
               dock
               toolbar={<GridToolbar count={TOOLBAR_COUNT} right={<span id="removals-sample-note"><Tag tone="neutral">{SAMPLE_TAG}</Tag></span>} />}
-              footer={(
-                <div className="nds-grid-pager">
-                  {!narrow && <GridKeyHint placement="pager" hints={REMOVALS_KEY_HINTS} />}
-                  <span className="nds-grid-pager-grow" />
-                  <span className="nds-grid-pager-count">{FOOT_WORDS}</span>
-                </div>
-              )}
+              // The DS's one sheet footer (round 2, L2): the words and the `?`.
+              footer={<GridSheetFooter count={FOOT_WORDS} hints={narrow ? null : REMOVALS_KEY_HINTS} touch={narrow} />}
             >
               {rows.length === 0 ? (
                 <EmptyState icon={<Inbox size={20} aria-hidden />} title={EMPTY_WORDS.title} description={EMPTY_WORDS.description} />

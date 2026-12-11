@@ -28,7 +28,7 @@ import { usePathname as useAddressPathname } from 'next/navigation'
 import { Banner, Card, EmptyState, Thumbnail, useNarrow } from '@/design-system/components'
 import { FloorButton, FloorFrame, FloorHeader, FloorList, FloorListRow, FloorTile, FloorTileGrid, ScanInput } from '@/design-system/floor'
 import {
-  GridCard, GridKeyHint, GridLoadingOverlay, GridPager, NexusGrid, useGridShortcuts,
+  GridCard, GridLoadingOverlay, GridSheetFooter, NexusGrid, useGridShortcuts,
   type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { DensityProvider } from '@/design-system/lib/density'
@@ -470,18 +470,14 @@ export default function PackHome() {
         <GridCard
           dock
           toolbar={<GridToolbar count={answer ? count : undefined} right={<>{shelfLink}{pickLink}</>} />}
-          footer={answer && rows.length > 0 ? (
-            <GridPager
-              page={pager.page}
-              pageCount={pager.pageCount}
-              pageSize={PACK_HOME_PAGE}
-              onPage={(n) => liveApi()?.paginationGoToPage(n - 1)}
-              onPageSize={() => undefined}
-              left={<GridKeyHint placement="pager" hints={hints} />}
-              count={count}
-              hidePageSize
+          // The DS's one sheet footer (round 2, L2): the count, the pages (more than one only), the `?`.
+          footer={(
+            <GridSheetFooter
+              count={answer && rows.length > 0 ? count : null}
+              hints={hints}
+              pager={{ page: pager.page, pageCount: pager.pageCount, pageSize: PACK_HOME_PAGE, pageSizes: [PACK_HOME_PAGE], onPage: (n) => liveApi()?.paginationGoToPage(n - 1), onPageSize: () => undefined }}
             />
-          ) : undefined}
+          )}
         >
           {body}
         </GridCard>

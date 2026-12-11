@@ -34,6 +34,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../_lib/heldWords'
+import { keyHintWords } from '../../_lib/keyHintWords'
 import { orderHref } from '../../_lib/orderParam'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { CountConfirm } from '../../_ui/CountConfirm'
@@ -217,7 +218,8 @@ export default function EndOfDayScreen() {
     { key: 'Enter', label: KEYS_WORDS.open, run: openFocused },
     { key: 's', label: KEYS_WORDS.ship, run: openAsk },
   ]
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && allowed, fromPage: true })
+  // The keys the Outbound way (R3): lower-case letters, through the area's one word list.
+  const hints = keyHintWords(useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && allowed, fromPage: true }))
 
   // ── Step 2 ──
   const pickupRowsToday = useMemo(() => {

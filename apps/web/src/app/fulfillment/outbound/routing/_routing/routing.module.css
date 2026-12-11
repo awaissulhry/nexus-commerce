@@ -1,12 +1,47 @@
 /*
- * Outbound › Warehouse routing — layout only (the parts are the design system's). Board O32WarehouseRouting: notice and
- * the rules card 16 px apart; a rule's tags 4 px apart; the editor's fields two and three a row (one under 760 px).
+ * Outbound › Warehouse routing — layout only (the parts are the design system's). Board O32WarehouseRouting; a sheet page
+ * since round 2 (L1); a rule's tags 4 px apart; the editor's fields two and three a row (one under 760 px).
  */
 .page {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--nds-space-10);
   min-width: 0;
+}
+
+/* Round 2 (L1): a sheet page. The notices and tabs (and on the Log tab its tiles and filter) sit at the sheet pages'
+   16 px inset; the grid's slot runs edge to edge, so its docked card is the viewport below the pinned band. A phone's
+   cards keep the 16 px inset. */
+.above,
+.logAbove {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: 0 var(--nds-space-16);
+}
+
+.above {
+  padding-top: var(--nds-space-10);
+}
+
+.panel,
+.logPage {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+.sheet {
+  min-width: 0;
+}
+
+.cards {
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
 }
 
 .chips {

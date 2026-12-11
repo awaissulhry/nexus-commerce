@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { phoneTouchClass, usePhoneTouch } from '../lib/phoneTouch'
 import type { Size } from '../primitives/size'
 import { Tooltip } from '../primitives/Tooltip'
 import { createLayerStack, ownsKeys, returnFocusOrder, type ReturnFocusTarget } from './modalStack'
@@ -136,6 +137,7 @@ export function Modal({
   const asSheet = sheet && size !== 'detail' && size !== 'full'
   const hydrated = useHydrated()
   const titleId = useId()
+  const phoneTouch = usePhoneTouch()
   const subtitleId = useId()
   const modalRef = useRef<HTMLDivElement>(null)
   const [anchoredStyle, setAnchoredStyle] = useState<CSSProperties>()
@@ -241,7 +243,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className={['nds-backdrop', size === 'detail' ? 'detail' : '', asSheet ? 'sheet' : ''].filter(Boolean).join(' ')}
+      className={['nds-backdrop', size === 'detail' ? 'detail' : '', asSheet ? 'sheet' : '', phoneTouchClass(phoneTouch)].filter(Boolean).join(' ')}
       // Capture phase: a control inside that stops its own pointer events still counts as a press inside.
       onPointerDownCapture={(e) => backdropPress.down(e.target === e.currentTarget)}
       onPointerUpCapture={(e) => backdropPress.up(e.target === e.currentTarget)}

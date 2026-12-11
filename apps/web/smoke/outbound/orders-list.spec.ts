@@ -329,7 +329,12 @@ test.describe('Orders list @outbound', () => {
     await page.locator('.nds-gridcard .ag-row').first().locator('[col-id="status"]').click()
     await page.keyboard.press('Escape')
     await expect(count(page)).not.toHaveText(/^Selected/)
-    await expect(page.locator('.nds-grid-pager [aria-label^="Keys: / Search"]').or(page.locator('.nds-grid-pager').getByLabel(/Keys: \/ Search/))).toHaveCount(1)
+    // The ONE key hint is the sheet footer's `?` (round 2, L2); no pager glyph besides it.
+    const help = page.locator('.nds-grid-sheetfoot button.nds-grid-sheet-help')
+    await expect(help).toHaveCount(1)
+    await expect(page.locator('.nds-grid-pager .info')).toHaveCount(0)
+    await help.hover()
+    await expect(page.getByRole('tooltip')).toContainText('Keys: / Search')
   })
 
   test('dark: the Trash confirm opens dark', async ({ page }) => {

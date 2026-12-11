@@ -57,7 +57,7 @@ test.describe('FBA automation @outbound', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     await expect(page.getByText('Status', { exact: true })).toBeVisible()
-    await expectHeld(page, 'Level: OFF', /AUTO stays locked/)
+    await expectHeld(page, 'Level: Off', /AUTO stays locked/)
     await expect(page.getByRole('link', { name: 'FBA settings' })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/automation\/settings$/)
     for (const words of ['Automation', 'FBA settings', 'From → FBA pool', 'Sending to Amazon', 'Restock report', 'FBA stock read']) {
       await expect(page.getByText(words, { exact: true }).first()).toBeVisible()

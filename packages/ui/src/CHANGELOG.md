@@ -1,3 +1,24 @@
+## One sheet footer; an area's phone touch sizes; one focus ring for crumbs, selects and dialog links — 2026-12-11
+
+- **`GridSheetFooter`** (`grid/toolbars`, Outbound v2 round 2, lead ruling L2): the ONE footer of a docked sheet page —
+  the count words (the live region), then the pages with "Rows per page" only when there is more than one page (one page
+  size: no size control), then the round `?` with the keys. `touch` (a phone): 44 px page buttons, no key hint. Replaces
+  the three forms the Outbound pages drew (a `?` strip, a pager with an info glyph, a bare count row).
+- **`GridCard dock`** runs edge to edge with square corners and no side rule (it kept the card's rounded corner at the
+  viewport's edge); its footer stays at the card's bottom edge when the body is short (an empty state).
+- **`AreaFrame phoneTouch`** + **`lib/phoneTouch`** (`PhoneTouchProvider`, `usePhoneTouch`, `phoneTouchClass`,
+  `PHONE_TOUCH_CLASS`; exported from `patterns`), L3 / R9: an area turns the phone touch sizes on ONCE. At ≤ 760 px every
+  DS control in the frame is a 44 px target whatever its tier — buttons (not `inline`), fields, selects, Listbox and
+  MultiSelect triggers and their options, tabs and the strip's arrows, segments, filter chips, steppers, page buttons,
+  menu items, Close, a tick's label; switches, crumbs and the "+n more" trigger get a 44 px hit area without moving
+  their line.
+  Modal, Drawer, Menu, Listbox and MultiSelect put the class on their portal root inside such an area. Desktop and every
+  other area are unchanged.
+- **`GridCardList`**: `touch` left out inside an `AreaFrame phoneTouch` on a phone-width screen is on. "Show n more" is a
+  full-width, 44 px card button (board O33OrdersListPhone), as the foot's.
+- **Focus ring**: crumbs, Select, Listbox and MultiSelect triggers, and links in a dialog draw one ring — 2 px of the DS
+  blue (`--nds-primary`); the MultiSelect trigger had none (the browser's 1 px auto ring).
+
 ## Thumbnail `icon`; a SKU in a phone card stays whole — 2026-12-11
 
 - **`Thumbnail icon`**: the empty box (no `src`, or the picture failed) draws this icon instead of the image icon — a

@@ -197,7 +197,7 @@ describe('the Status card', () => {
   it('Automation OFF; the server\'s settings, From and pool; the plans held; the Restock ages', () => {
     const items = statusItems({ answer: answer([]), restock, heldPlans: { count: 1, partial: false }, opts: { now: NOW, timeZone: 'UTC' } })
     const by = Object.fromEntries(items.map((i) => [i.label, i]))
-    expect(by.Automation).toMatchObject({ value: 'OFF', hint: 'No rule exists yet' })
+    expect(by.Automation).toMatchObject({ value: 'Off', hint: 'No rule exists yet', tone: 'warning' })
     expect(by['FBA settings']).toMatchObject({ value: '9 d to Amazon · 7 d safety · 35 d target', hint: 'The defaults: none saved yet' })
     expect(by['From → FBA pool']).toMatchObject({ value: 'IT-MAIN → AMAZON-EU-FBA', hint: 'Pool markets: IT, DE, FR' })
     expect(by['Sending to Amazon']).toMatchObject({ value: '1 plan held', tone: 'warning' })

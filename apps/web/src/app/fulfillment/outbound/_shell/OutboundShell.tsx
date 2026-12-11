@@ -95,7 +95,7 @@ export function OutboundShell({ children }: { children?: ReactNode }) {
 
   return (
     <FrameContext.Provider value={setFrame}>
-      <AreaFrame ref={root} kind={frame?.kind ?? outboundFrame(path)} subheader={subheader}>
+      <AreaFrame ref={root} kind={frame?.kind ?? outboundFrame(path)} subheader={subheader} phoneTouch>
         {children}
         <OrderModalHost />
       </AreaFrame>

@@ -98,7 +98,7 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(page.getByRole('button', { name: /^Sent today/ })).toHaveCount(0)
     await expect(page.getByText('Rows per page')).toHaveCount(0)
     await expect(page.getByRole('searchbox')).toHaveCount(0)
-    await expect(page.locator('.nds-gridcard .info')).toHaveCount(1)
+    await expect(page.locator('.nds-gridcard button.nds-grid-sheet-help')).toHaveCount(1)
   })
 
   test('the detail opens by click and by Enter; J / K move; Esc and Close give the focus back to Details', async ({ page }) => {
@@ -335,8 +335,8 @@ test.describe('Tracking to channels @outbound', () => {
     await page.keyboard.press('/')
     await expect(box).toBeFocused()
 
-    // The ONE key hint, by the pager.
-    const hint = page.locator('.nds-grid-pager .info')
+    // The ONE key hint: the sheet footer's `?` (round 2, L2).
+    const hint = page.locator('.nds-grid-sheetfoot button.nds-grid-sheet-help')
     await expect(hint).toHaveCount(1)
     await hint.hover()
     await expect(page.getByRole('tooltip')).toHaveText(/^Keys: \/ Search · j Next row · k Previous row · Enter Open the details · 1–4 Tabs$/)
@@ -344,8 +344,8 @@ test.describe('Tracking to channels @outbound', () => {
 
   test('the date window: "Queued from" / "Shipped from" and "to" write the address; the count sits by the pages', async ({ page }) => {
     await open(page, '?tab=sent')
-    // Board O23: the count right of the grow, before the page buttons.
-    await expect(page.locator('.nds-grid-pager .nds-grid-pager-count')).toHaveText(/^\d+ (upload|uploads)$/)
+    // The count opens the sheet footer (round 2, L2: count · pages · `?`).
+    await expect(page.locator('.nds-grid-sheetfoot .nds-grid-sheet-status-live')).toHaveText(/^\d+ (upload|uploads)$/)
     const from = page.getByLabel('Queued from', { exact: true })
     const to = page.getByLabel('to', { exact: true })
     await expect(from).toHaveAttribute('type', 'date')
@@ -360,7 +360,7 @@ test.describe('Tracking to channels @outbound', () => {
 
     await tab(page, 'Missing').click()
     await expect(page.getByLabel('Shipped from', { exact: true })).toBeVisible()
-    await expect(page.locator('.nds-grid-pager .nds-grid-pager-count').or(page.getByText('Nothing missing')).first()).toBeVisible()
+    await expect(page.locator('.nds-grid-sheetfoot .nds-grid-sheet-status-live').or(page.getByText('Nothing missing')).first()).toBeVisible()
   })
 
   test('Details, the detail\'s Open the order and an order link write the address', async ({ page }) => {
@@ -414,11 +414,11 @@ test.describe('Tracking to channels @outbound', () => {
       await openPhone(page)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
       await expect(page.locator('.ag-root')).toHaveCount(0)
-      await expect(page.locator('.nds-grid-pager .info')).toHaveCount(0)
+      await expect(page.locator('.nds-grid-pager .info, button.nds-grid-sheet-help')).toHaveCount(0)
       await expect(page.getByText('Sending to', { exact: true })).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^Sent today/ })).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
-      await expect(page.getByRole('searchbox', { name: 'Search order or tracking number' })).toHaveAttribute('placeholder', 'Order or tracking')
+      await expect(page.getByRole('searchbox', { name: 'Search order number, tracking number, buyer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
       // The phone board's header: the shorter sub, no Refresh (the list reads itself every 2 minutes).
       await expect(page.getByText('Tracking we send back to each channel', { exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)

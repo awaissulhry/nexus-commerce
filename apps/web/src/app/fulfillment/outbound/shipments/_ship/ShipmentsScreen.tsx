@@ -39,7 +39,7 @@ import { Ban, Download, Pause, Printer, RefreshCw, RotateCcw, Search, Sunset, Ta
 import { useSearchParams } from 'next/navigation'
 import { Banner, Field, Tabs, useNarrow } from '@/design-system/components'
 import {
-  GridCard, GridFooterStrip, GridKeyHint, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions,
+  GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter,
   NexusGrid, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
@@ -726,14 +726,12 @@ export default function ShipmentsScreen() {
   )
   const more = answer ? moreRowsWords(rows.length, shown) : null
   const foot = footWords(tabTotal ?? shown, state.tab)
+  // The DS's one sheet footer (L2): the count words, then the round `?` (one API read, no pages).
   const footer = (
-    <GridFooterStrip className="nds-grid-sheet-status">
-      <div className="nds-grid-sheet-status-live" role="status" aria-live="polite">
-        {answer ? <span><b>{foot.count}</b> {foot.rest}{more ? ` · ${more}` : ''}</span> : <span>Loading…</span>}
-        <span className="nds-grid-footstrip-grow" />
-        <GridKeyHint placement="sheet" hints={keyHints} />
-      </div>
-    </GridFooterStrip>
+    <GridSheetFooter
+      count={answer ? <><b>{foot.count}</b> {foot.rest}{more ? ` · ${more}` : ''}</> : 'Loading…'}
+      hints={keyHints}
+    />
   )
   const noRows = useMemo(() => (filtered
     ? { title: 'No shipments match', message: 'Clear the filters to see every shipment in this tab.', action: { label: 'Clear filters', onClick: clearAll } }

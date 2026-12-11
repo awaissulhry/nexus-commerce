@@ -20,7 +20,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { AlertTriangle, ClipboardList, PackagePlus, Plus } from 'lucide-react'
 import { Banner, EmptyState, useToast } from '@/design-system/components'
 import {
-  GridCard, GridLoadingOverlay, GridPager, NexusGrid, type ColDef, type ICellRendererParams, type NexusGridProps,
+  GridCard, GridLoadingOverlay, GridSheetFooter, NexusGrid, type ColDef, type KeyHint, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Tag } from '@/design-system/primitives'
@@ -44,8 +44,8 @@ export interface BatchesTabProps {
   readTick: number
   /** A batch was made: the page reads again (the tab count, To pick's batch tags). */
   onChanged: () => void
-  /** The page's key hint, left of the pager. */
-  keyHint: ReactNode
+  /** The page's keys, for the sheet footer's `?`. */
+  keyHints: readonly KeyHint[]
   /** Open a batch (`?batch=<id>`). */
   onOpen: (id: string) => void
   /** Batches by order shape (O13b). */
@@ -106,7 +106,7 @@ async function readBatchPage(chip: BatchChip, cursor: string | null, signal: Abo
 
 const WALK_HELD = 'Reading the pages before it…'
 
-export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint, onOpen, onShapes }: BatchesTabProps) {
+export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHints, onOpen, onShapes }: BatchesTabProps) {
   const { toast } = useToast()
   const [chip, setChip] = useState<BatchChip>('open')
   const [page, setPage] = useState(1)
@@ -261,19 +261,14 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
             </div>
           </GridToolbar>
         )}
-        footer={rows.length > 0 ? (
-          <GridPager
-            page={page}
-            pageCount={pageCount}
-            pageSize={BATCH_PAGE}
-            onPage={(n) => void goTo(n)}
-            onPageSize={() => undefined}
-            left={keyHint}
-            count={batchPageWords(page, rows.length, total)}
-            heldReason={walking ? WALK_HELD : null}
-            hidePageSize
+        // The DS's one sheet footer (round 2, L2): the page's words, the pages (more than one only), the `?`.
+        footer={(
+          <GridSheetFooter
+            count={rows.length > 0 ? batchPageWords(page, rows.length, total) : null}
+            hints={keyHints}
+            pager={{ page, pageCount, pageSize: BATCH_PAGE, pageSizes: [BATCH_PAGE], onPage: (n) => void goTo(n), onPageSize: () => undefined, heldReason: walking ? WALK_HELD : null }}
           />
-        ) : undefined}
+        )}
       >
         {body}
       </GridCard>

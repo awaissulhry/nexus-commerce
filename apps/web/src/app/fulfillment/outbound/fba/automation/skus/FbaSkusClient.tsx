@@ -21,7 +21,7 @@ import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, useNarrow } from '@/design-system/components'
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import {
-  GridCard, GridKeyHint, GridLoadingOverlay, GridSearchSlot, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel,
+  GridCard, GridLoadingOverlay, GridSearchSlot, GridSheetFooter, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel,
   gridSelection, useGridShortcuts,
   type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
@@ -373,13 +373,8 @@ export default function FbaSkusClient() {
                   ) : <GridSearchSlot>{searchBox}</GridSearchSlot>}
                 </GridToolbar>
               )}
-              footer={(
-                <div className="nds-grid-pager">
-                  {!narrow && <GridKeyHint placement="pager" hints={[...KEY_HINTS]} />}
-                  <span className="nds-grid-pager-grow" />
-                  <span className="nds-grid-pager-count">{footText(answer)}</span>
-                </div>
-              )}
+              // The DS's one sheet footer (round 2, L2): the words and the `?`.
+              footer={<GridSheetFooter count={footText(answer)} hints={narrow ? null : KEY_HINTS} touch={narrow} />}
             >
               {failedCard ?? (!answer ? <GridLoadingOverlay rows={6} /> : emptyCard ?? (
                 <NexusGrid<SkuSettingRow>

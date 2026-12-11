@@ -1,12 +1,36 @@
 /*
- * Outbound › Shipping rules — layout only (the parts are the design system's). Board O30ShippingRules: a `page` frame;
- * the notice and the card 16 px apart; chips wrap in their cell; the order number beside its grip. The editor and the
+ * Outbound › Shipping rules — layout only (the parts are the design system's). Board O30ShippingRules; a `sheet` frame
+ * since round 2 (L1: the grid docks under the pinned band, edge to edge); chips wrap in their cell; the order number beside its grip. The editor and the
  * test lay out their fields in the boards' two- and three-column grids (one column up to 640 px).
  */
 .page {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
-  gap: var(--nds-space-16);
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+/* A sheet page (round 2, L1): the notices above at the sheet pages' 16 px inset, then the card docked edge to edge under
+   the pinned band; a phone's cards keep the 16 px inset. An empty `.above` keeps only its 10 px top. */
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.above:empty {
+  padding-bottom: 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+.sheet {
   min-width: 0;
 }
 

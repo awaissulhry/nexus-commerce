@@ -206,7 +206,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
       : readStatus === 403 ? needsPermission('View orders', 'open this order')
         : `The server did not answer${typeof readStatus === 'number' && readStatus ? ` (${readStatus})` : ''}. Nothing was changed. Try again.`
     return (
-      <AreaFrame ref={root} subheader={band(<PageHeader eyebrow={crumbs} title={failed ? 'Order' : <Skeleton width={220} height={22} />} />)}>
+      <AreaFrame ref={root} phoneTouch subheader={band(<PageHeader eyebrow={crumbs} title={failed ? 'Order' : <Skeleton width={220} height={22} />} />)}>
         {failed ? (
           <EmptyState icon={<AlertCircle size={20} aria-hidden />} title={readStatus === 404 ? 'Order not found' : readStatus === 403 ? 'No permission' : 'Could not read this order'}
             description={description}
@@ -247,7 +247,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const words = trashWords(order)
 
   return (
-    <AreaFrame ref={root} subheader={band(
+    <AreaFrame ref={root} phoneTouch subheader={band(
       <PageHeader eyebrow={crumbs} title={head.title}
         subtitle={<>{head.sub}<span className={styles.meta}>{head.tags.map((t) => <Tag key={t.word} tone={t.tone}>{t.word}</Tag>)}</span></>}
         actions={<>

@@ -140,7 +140,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
     palette: { label: 'Go to Outbound Analytics (cycle time, late rate, carrier perf)' },
   },
   {
-    id: 'shippingRules', label: 'Shipping rules', path: `${R}/rules`, group: 'settings', icon: ListChecks, frame: 'page',
+    id: 'shippingRules', label: 'Shipping rules', path: `${R}/rules`, group: 'settings', icon: ListChecks, frame: 'sheet',
     permission: 'inventory.view', live: true,
     palette: { label: 'Go to Shipping Rules' },
   },
@@ -150,7 +150,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
     palette: { label: 'Go to Carriers (Sendcloud, Buy Shipping, BRT, Poste, GLS, DHL, UPS, FedEx)', keywords: 'shipping providers integrations sendcloud brt poste gls dhl ups fedex amazon buy shipping spedizioni corrieri' },
   },
   {
-    id: 'routing', label: 'Warehouse routing', path: `${R}/routing`, group: 'settings', icon: ArrowLeftRight, frame: 'page',
+    id: 'routing', label: 'Warehouse routing', path: `${R}/routing`, group: 'settings', icon: ArrowLeftRight, frame: 'sheet',
     permission: 'carriers.manage', live: true,
     palette: { label: 'Go to Warehouse routing (order routing rules)', keywords: 'routing rules warehouse order log instradamento magazzino' },
   },

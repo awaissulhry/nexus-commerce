@@ -212,3 +212,9 @@
   display: flex;
   justify-content: center;
 }
+/* "Show n more" is a full-width card button, a 44 px target (round 2, L3; board O33OrdersListPhone, as the foot's). */
+.nds-cardlist-more .nds-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}

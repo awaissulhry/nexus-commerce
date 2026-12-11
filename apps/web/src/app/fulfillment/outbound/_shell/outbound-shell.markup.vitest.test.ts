@@ -49,7 +49,15 @@ describe('Outbound frame — markup', () => {
     expect(queue).toContain('class="nds-area-frame-band"')
     expect(queue).toContain('class="nds-area-frame-sheet"')
     expect(render('/fulfillment/outbound/pick-list')).toContain('class="nds-area-frame-sheet"')
-    expect(render('/fulfillment/outbound/rules')).toContain('class="nds-area-frame-content"')
+    expect(render('/fulfillment/outbound/carriers')).toContain('class="nds-area-frame-content"')
+    // Round 2 (L1): the settings grids dock too (Shipping rules, Warehouse routing and its log).
+    expect(render('/fulfillment/outbound/rules')).toContain('class="nds-area-frame-sheet"')
+    expect(render('/fulfillment/outbound/routing')).toContain('class="nds-area-frame-sheet"')
+  })
+
+  it('the frame asks for the phone touch sizes once, for every Outbound page (round 2, L3)', () => {
+    expect(render('/fulfillment/outbound/analytics')).toContain('class="nds-area-frame nds-phone-touch"')
+    expect(render('/fulfillment/outbound')).toContain('class="nds-area-frame nds-phone-touch"')
   })
 
   it('the Shipments page is titled Shipments; the root page, with any tab, is the Ship queue', () => {

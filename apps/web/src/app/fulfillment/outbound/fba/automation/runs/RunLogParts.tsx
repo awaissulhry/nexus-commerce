@@ -1,11 +1,12 @@
 /**
  * Outbound › FBA automation › Run log — the page's parts (board F06FbaRunLog, Today half): the header's Rules link and
- * held Export CSV, the Today banner and the empty run list. No state, no read: exported for the markup test.
+ * held Export CSV, the Today banner and the empty run list. No read: exported for the markup test.
  */
 import { Download, History, ListChecks, Warehouse } from 'lucide-react'
 
 import { EmptyState } from '@/design-system/components'
-import { GridCard } from '@/design-system/grid'
+import { GridCard, GridSheetFooter } from '@/design-system/grid'
+import { useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
@@ -24,27 +25,36 @@ export function RunLogActions() {
   )
 }
 
-/** The page body: the Today banner, then the run list with no run in it. */
+/**
+ * The page body: the Today banner, then the run list with no run in it. A sheet page (round 2, L1): the banner at the
+ * 16 px inset, the list docked edge to edge under the pinned band with the DS sheet footer; a phone keeps an inset card.
+ */
 export function RunLogBody() {
+  const phone = useCardList()
   return (
     <>
-      <AutoTodayBanner title={RUNS_COPY.todayTitle}>{RUNS_COPY.todayText}</AutoTodayBanner>
-      <GridCard
-        toolbar={<GridToolbar count={RUNS_COPY.count} />}
-        footer={<div className="nds-grid-pager"><span className="nds-grid-pager-grow" /><span className="nds-grid-pager-count">{RUNS_COPY.foot}</span></div>}
-      >
-        <EmptyState
-          icon={<History size={20} aria-hidden />}
-          title={RUNS_COPY.emptyTitle}
-          description={RUNS_COPY.emptyText}
-          action={(
-            <span className={s.row}>
-              <Button variant="primary" asChild><Link href={RUNS_LINKS.fbaShipments}>{RUNS_COPY.fbaShipments}</Link></Button>
-              <Button asChild><Link href={RUNS_LINKS.fbaStock}><Warehouse size={14} aria-hidden /> {RUNS_COPY.fbaStock}</Link></Button>
-            </span>
-          )}
-        />
-      </GridCard>
+      <div className={s.sheetAbove}>
+        <AutoTodayBanner title={RUNS_COPY.todayTitle}>{RUNS_COPY.todayText}</AutoTodayBanner>
+      </div>
+      <div className={phone ? s.sheetCard : s.sheetSlot}>
+        <GridCard
+          dock={!phone}
+          toolbar={<GridToolbar count={RUNS_COPY.count} />}
+          footer={<GridSheetFooter count={RUNS_COPY.foot} />}
+        >
+          <EmptyState
+            icon={<History size={20} aria-hidden />}
+            title={RUNS_COPY.emptyTitle}
+            description={RUNS_COPY.emptyText}
+            action={(
+              <span className={s.row}>
+                <Button variant="primary" asChild><Link href={RUNS_LINKS.fbaShipments}>{RUNS_COPY.fbaShipments}</Link></Button>
+                <Button asChild><Link href={RUNS_LINKS.fbaStock}><Warehouse size={14} aria-hidden /> {RUNS_COPY.fbaStock}</Link></Button>
+              </span>
+            )}
+          />
+        </GridCard>
+      </div>
     </>
   )
 }
