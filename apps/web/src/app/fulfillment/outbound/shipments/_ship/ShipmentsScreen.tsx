@@ -2,7 +2,8 @@
 
 /**
  * Outbound › Shipments (`/fulfillment/outbound/shipments`, plan U6 PR 1; boards O18LabelToBuy, O18bStates). A sheet page:
- * the band, then the notices, the tabs and the filter bar, then the sheet (toolbar, header) that docks under the band.
+ * the band, then the notices, the tabs and the filter bar, then the grid card (toolbar, header) that docks under the band
+ * while the page scrolls (as Pick lists).
  *
  *   Tabs        Label to buy · Label printed · In transit · Delivered · Exceptions · Trash, each with the server's count
  *               once read (no count while unknown — never a guessed 0); with a filter on, the counts stay the tab's own
@@ -22,7 +23,7 @@ import { Download, Pause, Printer, RefreshCw, Search, Tag as TagIcon, Trash2, Cl
 import { useSearchParams } from 'next/navigation'
 import { Banner, Field, Tabs } from '@/design-system/components'
 import {
-  GridFooterStrip, GridKeyHint, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheet,
+  GridCard, GridFooterStrip, GridKeyHint, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions,
   NexusGrid, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
@@ -500,7 +501,8 @@ export default function ShipmentsScreen() {
     body = (
       <NexusGrid<ShipRow>
         key={`${state.tab}:${filtered}`}
-        fill
+        domLayout="autoHeight"
+        rows="media"
         rowData={rows}
         getRowId={ROW_ID}
         columnDefs={columnDefs}
@@ -531,9 +533,9 @@ export default function ShipmentsScreen() {
       actions={phoneBulk}
     />
   ) : (
-    <GridSheet toolbar={toolbar} footer={footer} gutter={0}>
+    <GridCard toolbar={toolbar} footer={footer}>
       {body}
-    </GridSheet>
+    </GridCard>
   )
 
   const endOfDay = outboundRoute('endOfDay')

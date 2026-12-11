@@ -24,12 +24,15 @@ function reseed() {
   execFileSync('zsh', [STACK, 'reseed'], { stdio: 'pipe', timeout: 180_000 })
 }
 
+/** The grid's column heads, the tick column's empty one left out. */
+const heads = async (page: Page) => (await page.locator('.nds-gridcard .ag-header-cell-text').allTextContents()).filter(Boolean)
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) })
-const rows = (page: Page) => page.locator('.nds-gridcard .ag-center-cols-container .ag-row')
-const rowOf = (page: Page, ref: string) => page.locator('.nds-gridcard .ag-row').filter({ hasText: ref })
+/** A grid row's main part (the one with the Order cell; the pinned Action column has its own row element). */
+const rows = (page: Page) => page.locator('.nds-gridcard .ag-row:has([col-id="order"])')
+const rowOf = (page: Page, ref: string) => rows(page).filter({ hasText: ref })
 const actionOf = async (page: Page, ref: string) => {
   const index = await rowOf(page, ref).first().getAttribute('row-index')
-  return page.locator(`.nds-gridcard .ag-pinned-right-cols-container .ag-row[row-index="${index}"]`)
+  return page.locator(`.nds-gridcard .ag-row[row-index="${index}"]:has([col-id="action"])`)
 }
 
 /** bulk-rates, answered here: €6.20 GLS for every Sendcloud parcel asked. */
@@ -77,8 +80,7 @@ test.describe('Shipments @outbound', () => {
       for (const name of ['Label to buy', 'Label printed', 'In transit', 'Delivered', 'Exceptions', 'Trash']) await expect(tab(page, name)).toBeVisible()
       await expect(tab(page, 'Label to buy').locator('.nds-tab-count')).toHaveText('2')
       await expect(tab(page, 'Label to buy')).toHaveAttribute('aria-selected', 'true')
-      const heads = await page.locator('.nds-gridcard .ag-header-cell-text').allTextContents()
-      expect(heads).toEqual(['Order', 'Items', 'Status', 'Carrier · tracking', 'Created', 'Action'])
+      expect(await heads(page)).toEqual(['Order', 'Items', 'Status', 'Carrier · tracking', 'Created', 'Action'])
       await expect(page.locator('.nds-toolbar .cnt')).toHaveText('2 shipments')
       await expect(page.getByText('shipments in Label to buy')).toBeVisible()
       await expect(page.getByRole('searchbox', { name: 'Search tracking, order number, customer or SKU' })).toBeVisible()
@@ -99,8 +101,9 @@ test.describe('Shipments @outbound', () => {
       await labelToBuy(page)
       await tab(page, 'Delivered').click()
       await expect(page).toHaveURL(/tab=delivered/)
-      const heads = await page.locator('.nds-gridcard .ag-header-cell-text').allTextContents()
-      expect(heads).toEqual(['Order', 'Items', 'Carrier · tracking', 'Delivered', 'Label cost', 'To channel'])
+      await expect(rows(page).first(), 'Delivered is empty: the base seed has 2').toBeVisible()
+      await expect.poll(() => heads(page)).toEqual(['Order', 'Items', 'Carrier · tracking', 'Delivered', 'Label cost', 'To channel'])
+      await expect(page.locator('.nds-gridcard [col-id="action"]')).toHaveCount(0)
       await page.keyboard.press('6')
       await expect(tab(page, 'Trash')).toHaveAttribute('aria-selected', 'true')
       await expect(page).toHaveURL(/tab=trash/)
