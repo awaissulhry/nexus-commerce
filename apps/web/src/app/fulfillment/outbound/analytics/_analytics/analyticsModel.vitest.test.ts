@@ -25,9 +25,9 @@ function answer(over: Partial<AnalyticsAnswer> = {}): AnalyticsAnswer {
     timeToShipHours: { median: 18.6, p95: 41.2, p99: 63.5, count: 412 },
     sla: { onTime: 389, late: 23, lateRate: 23 / 412 },
     byCarrier: [
-      { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, lateRate: 17 / 248, estimated: true },
-      { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, lateRate: 4 / 131, estimated: false },
-      { carrierCode: 'MANUAL', count: 33, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 2, lateRate: 2 / 33, estimated: false },
+      { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, onTimeCount: 229, lateRate: 17 / 246, estimated: true },
+      { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, onTimeCount: 125, lateRate: 4 / 129, estimated: false },
+      { carrierCode: 'MANUAL', count: 33, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 0, onTimeCount: 0, lateRate: null, estimated: false },
     ],
     byChannelSLA: [
       { channel: 'EBAY', count: 112, lateCount: 9, onTimeCount: 100, lateRate: 9 / 109, avgTimeToShipHours: 22.8 },
@@ -297,7 +297,7 @@ describe('Carriers', () => {
     expect(rows.map((r) => r.name)).toEqual(['Sendcloud', 'Amazon Buy Shipping', 'Manual carrier'])
     expect(rows[0]).toMatchObject({ estimated: true, count: '248', avg: '€7.36', total: '€1,736.00', late: '6.9%', hot: true })
     expect(rows[1]).toMatchObject({ avg: '€5.93', late: '3.1%', hot: false })
-    expect(rows[2]).toMatchObject({ avg: '—', total: 'No cost stored', late: '6.1%' })
+    expect(rows[2]).toMatchObject({ avg: '—', total: 'No cost stored', late: '—', hot: false })
     expect(carrierRows(answer({ byCarrier: [] }))).toEqual([])
     expect(EMPTY.carriers).toBe('Nothing shipped in this window.')
   })
