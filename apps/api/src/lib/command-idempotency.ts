@@ -120,6 +120,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   // Cancel press cancels once, never tells the carrier twice.
   '/api/fulfillment/carriers/:code/pickups': 'carrier-pickup-book',
   '/api/fulfillment/carriers/:code/pickups/:id/cancel': 'carrier-pickup-cancel',
+  // Outbound v2 Warehouse routing (O32) — one Save of a NEW rule makes one rule: the editor keeps its key while the
+  // outcome is unknown, so a second Save after a lost answer replays it, never adds a twin. Edit (PATCH), Delete and the
+  // switch repeat safely; the Test (POST …/preview) is a read and carries no key.
+  '/api/fulfillment/routing-rules': 'routing-rule-create',
   // Outbound v2 — one Buy label press buys one label (a resend replays its answer); one Split press makes one parcel.
   '/api/fulfillment/shipments/:id/print-label': 'shipment-print-label',
   '/api/fulfillment/shipments/:id/split': 'shipment-split',
