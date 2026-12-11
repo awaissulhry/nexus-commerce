@@ -55,9 +55,9 @@ const TABLES = {
     estimatedCostCents: 173600, estimated: true, coverage: { withCost: 367, total: 412 },
   },
   byCarrier: [
-    { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, lateRate: 17 / 248, estimated: true },
-    { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, lateRate: 4 / 131, estimated: false },
-    { carrierCode: 'MANUAL', count: 33, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 2, lateRate: 2 / 33, estimated: false },
+    { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, onTimeCount: 229, lateRate: 17 / 246, estimated: true },
+    { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, onTimeCount: 125, lateRate: 4 / 129, estimated: false },
+    { carrierCode: 'MANUAL', count: 33, costCount: 0, totalCostCents: 0, avgCostCents: null, lateCount: 2, onTimeCount: 31, lateRate: 2 / 33, estimated: false },
   ],
   byChannelSLA: [
     { channel: 'AMAZON', count: 208, lateCount: 7, onTimeCount: 201, lateRate: 7 / 208, avgTimeToShipHours: 14.2 },
@@ -197,8 +197,8 @@ test.describe('Analytics @outbound', () => {
         json: {
           ...body,
           byCarrier: [
-            { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, lateRate: 0.07, estimated: true },
-            { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, lateRate: 0.03, estimated: false },
+            { carrierCode: 'SENDCLOUD', count: 248, costCount: 236, totalCostCents: 173600, avgCostCents: 736, lateCount: 17, onTimeCount: 226, lateRate: 0.07, estimated: true },
+            { carrierCode: 'AMAZON_BUY_SHIPPING', count: 131, costCount: 131, totalCostCents: 77683, avgCostCents: 593, lateCount: 4, onTimeCount: 129, lateRate: 0.03, estimated: false },
           ],
           insights: [{ kind: 'cost', severity: 'warning', message: 'Switch SENDCLOUD → AMAZON_BUY_SHIPPING', carrierCode: 'SENDCLOUD', savingsCentsPerMonth: 35464 }],
         },

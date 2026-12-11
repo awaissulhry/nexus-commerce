@@ -21,6 +21,9 @@ export interface AnalyticsCarrier {
   totalCostCents: number
   avgCostCents: number | null
   lateCount: number
+  /** Shipped by the ship-by; with lateCount, the shipments that have one. */
+  onTimeCount: number
+  /** late ÷ (late + on time): only the carrier’s shipments that have a ship-by; null when none has one. */
   lateRate: number | null
   estimated: boolean
 }
@@ -459,7 +462,7 @@ export function carrierRows(a: AnalyticsAnswer): CarrierRow[] {
 
 /** The carriers card's note: the server's own meaning of each column. */
 export const CARRIERS_NOTE = 'Costs here are in EUR (the server converts each label). Average per shipment = total cost ÷ the shipments that '
-  + 'carry a cost. Late rate = shipped after the ship-by ÷ every shipment of the carrier. Time to deliver per carrier:'
+  + 'carry a cost. Late rate = shipped after the ship-by ÷ the carrier’s shipments that have a ship-by (— when none has one). Time to deliver per carrier:'
 
 // ── On time: by channel · by market ──────────────────────────────────────────────────────────────────────────────────
 
