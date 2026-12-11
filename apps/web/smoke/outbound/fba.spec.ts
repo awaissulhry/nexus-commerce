@@ -39,10 +39,8 @@ function writes(page: Page) {
 test.describe('FBA shipments @outbound', () => {
   test('the page as drawn: header buttons, R-4, the tabs, the grid with Open and FNSKU labels', async ({ page }) => {
     await open(page)
-    // FBA automation is not live yet: held with its reason, never plain disabled.
-    const automation = page.getByRole('button', { name: 'FBA automation' })
-    await expect(automation).toHaveAttribute('aria-disabled', 'true')
-    await expect(automation).toHaveAttribute('aria-description', /^Coming later: /)
+    // FBA automation is live (U12 PR 1): a link to its page.
+    await expect(page.getByRole('link', { name: 'FBA automation' }).first()).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/automation$/)
     await expect(page.getByRole('link', { name: 'FNSKU labels' }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
 
@@ -224,7 +222,7 @@ test.describe('FBA shipments on a phone @outbound', () => {
   test('cards with Open; the window is a full-screen sheet; nothing scrolls sideways', async ({ page }) => {
     await open(page)
     await expect(page.getByRole('button', { name: 'New draft' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'FBA automation' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'FBA automation' }).first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     const card = page.locator('li').filter({ hasText: READY })
     await expect(card.getByText('Ready to ship')).toBeVisible()

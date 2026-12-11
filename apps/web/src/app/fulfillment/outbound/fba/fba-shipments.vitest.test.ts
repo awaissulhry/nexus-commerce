@@ -128,10 +128,9 @@ describe('the links: R-4, FBA automation, FNSKU labels', () => {
     expect(R4.restock).toEqual({ label: 'FBA restock', href: '/fulfillment/replenishment' })
   })
 
-  it('FBA automation is held with a reason while its page is not live; FNSKU labels opens the labels page with the plan', () => {
+  it('FBA automation opens its page (live since U12 PR 1); FNSKU labels opens the labels page with the plan', () => {
     const a = automationLink()
-    expect(a.href).toBeNull()
-    expect(a.held).toMatch(/^Coming later: /)
+    expect(a).toEqual({ href: '/fulfillment/outbound/fba/automation', held: null })
     expect(fnskuHref('pl1')).toBe('/fulfillment/outbound/fba/labels?plan=pl1')
     expect(fnskuHref()).toBe('/fulfillment/outbound/fba/labels')
   })

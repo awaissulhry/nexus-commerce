@@ -1,21 +1,22 @@
 'use client'
 
 /**
- * Outbound › Analytics (`/fulfillment/outbound/analytics`, plan U13, PR 1 of 2; board O29Analytics): how fast we ship, how
- * often we are late and what labels cost, over the last 7, 30 or 90 days.
+ * Outbound › Analytics (`/fulfillment/outbound/analytics`, plan U13; boards O29Analytics, O29AnalyticsPhone): how fast we
+ * ship, how often we are late and what labels cost, over the last 7, 30 or 90 days.
  *
- *   Header   held Export CSV (Coming later: the read has no CSV export) · Refresh
+ *   Header   held Export CSV (Coming later: the read has no CSV export) · Refresh; neither on a phone (the phone board has none)
  *   Top      the window switch (7 · 30 · 90 days, `?days=` in the address) and the window's dates
  *   Tiles    Shipped · Median time to ship (p95 · p99) · Late rate · Average label cost (estimated) · Shipments with a cost
  *   Banner   the server's cost check ("Cost check", Open shipping rules), dismissable
- *   Card     Shipments per day (the DS DayBars). The cost, carrier, on-time and packed-by tables land with ov2/analytics-tables-phone.
+ *   Cards    Shipments per day (the DS DayBars) across; Label cost by source · Carriers · On time · Packed by two to a row
+ *            (`AnalyticsTables.tsx`); on a phone the phone board's lists.
  *
  * One read: GET /api/fulfillment/outbound/analytics?days=; on open, on a window switch and on Refresh (the analytics read
  * has no live feed, R3 §3). The words and the maths are in `analyticsModel.ts` (tested).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Download, RefreshCw } from 'lucide-react'
-import { Banner, Card, EmptyState, MetricStrip, type Metric } from '@/design-system/components'
+import { Banner, Card, EmptyState, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
 import { DayBars } from '@/design-system/charts/day-bars'
 import { Button, InfoTip, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -24,9 +25,10 @@ import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import {
-  ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_TITLE, analyticsUrl, costInsight, daysQuery, parseDays, readFailedWords,
+  ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_SUB_PHONE, PAGE_TITLE, analyticsUrl, costInsight, daysQuery, parseDays, readFailedWords,
   tilesFor, trendView, windowOptions, windowWords, type AnalyticsAnswer, type AnalyticsDays,
 } from './analyticsModel'
+import { AnalyticsTables } from './AnalyticsTables'
 import s from './analytics.module.css'
 
 const ANALYTICS_PATH = outboundHref('analytics')
@@ -60,6 +62,7 @@ function keptOrNone(prev: Loaded | null, want: AnalyticsDays): Pick<Loaded, 'day
 
 export default function AnalyticsClient() {
   const router = useRouter()
+  const phone = useNarrow()
   const days = parseDays(useSearchParams()?.get('days'))
   const daysRef = useRef(days)
   daysRef.current = days
@@ -120,15 +123,19 @@ export default function AnalyticsClient() {
   return (
     <OutboundFrame
       title={PAGE_TITLE}
-      subtitle={PAGE_SUB}
+      subtitle={phone ? PAGE_SUB_PHONE : PAGE_SUB}
       actions={(
         <>
-          <Button size="sm" heldReason={EXPORT_HELD}>
-            <Download size={13} aria-hidden /> Export CSV <Tag tone="neutral">Coming later</Tag>
-          </Button>
-          <Button size="sm" onClick={() => void load()}>
-            <RefreshCw size={13} aria-hidden /> Refresh
-          </Button>
+          {!phone && (
+            <Button size="sm" heldReason={EXPORT_HELD}>
+              <Download size={13} aria-hidden /> Export CSV <Tag tone="neutral">Coming later</Tag>
+            </Button>
+          )}
+          {!phone && (
+            <Button size="sm" onClick={() => void load()}>
+              <RefreshCw size={13} aria-hidden /> Refresh
+            </Button>
+          )}
         </>
       )}
     >
@@ -169,10 +176,13 @@ export default function AnalyticsClient() {
                 {insight.text} {insight.note}
               </Banner>
             )}
-            <Card header="Shipments per day" description={trend.sub} headingLevel={3}>
-              {/* 133 = the board's 120 px of bars + the track's 8 px top, 4 px bottom room and 1 px baseline. */}
-              <DayBars key={days} label={trend.label} days={trend.days} start={trend.start} end={trend.end} height={133} />
-            </Card>
+            <div className={s.grid}>
+              <Card className={s.span} header="Shipments per day" description={trend.sub} headingLevel={3}>
+                {/* 133 = the board's 120 px of bars + the track's 8 px top, 4 px bottom room and 1 px baseline. */}
+                <DayBars key={days} label={trend.label} days={trend.days} start={trend.start} end={trend.end} height={133} />
+              </Card>
+              <AnalyticsTables answer={answer} phone={phone} />
+            </div>
           </>
         )}
       </div>
