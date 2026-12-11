@@ -10,6 +10,7 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import type { PickupWarehouse } from '../../carriers/_carriers/pickupForm'
+import { carrierPickupsPath } from '../../carriers/_carriers/BookPickupForm'
 import type { Pickup } from '../../carriers/_carriers/pickupsMetricsModel'
 import type { ShipListAnswer } from '../../shipments/_ship/shipmentsModel'
 import { PRINTED_QUERY, QUEUE_QUERY, pickupCarriers } from './endOfDayModel'
@@ -58,11 +59,9 @@ export async function readPickups(signal?: AbortSignal): Promise<Read<PickupsByC
   const carriers = list.data?.items ?? []
   const codes = pickupCarriers(carriers)
   const reads = await Promise.all(codes.map((code) =>
-    readJson<{ items?: Pickup[] }>(`/api/fulfillment/carriers/${encodeURIComponent(code)}/pickups`, 'the pickups', 'Manage carriers', signal)))
+    readJson<{ items?: Pickup[] }>(carrierPickupsPath(code), 'the pickups', 'Manage carriers', signal)))
   const pickups: Record<string, Read<Pickup[]>> = {}
   codes.forEach((code, i) => { pickups[code] = { data: reads[i].data?.items ?? (reads[i].error ? null : []), error: reads[i].error } })
   return { data: { carriers, pickups }, error: null }
 }
 
-export const cancelPath = (code: string, id: string) =>
-  `${getBackendUrl()}/api/fulfillment/carriers/${encodeURIComponent(code)}/pickups/${encodeURIComponent(id)}/cancel`
