@@ -9,6 +9,8 @@
  *   splitPlan        the units to move into a new package
  */
 
+import { orderHref } from '../_lib/orderParam'
+import { outboundHref } from '../_lib/outboundRoutes'
 import { statusWords } from '../_lib/shipmentAnswer'
 
 export interface PackItem { id: string; sku: string; quantity: number; productId: string | null }
@@ -161,9 +163,10 @@ export function packBody(form: PackForm, items: readonly PackItem[]) {
   }
 }
 
-/** Where a packed shipment goes next: Shipments, its order open there (the label is the next step). */
+/** Where a packed shipment goes next: Shipments, its order open there in the order popup (the label is the next step). */
 export function afterPackHref(orderId: string | null | undefined): string {
-  return orderId ? `/fulfillment/outbound/shipments?drawer=${encodeURIComponent(orderId)}` : '/fulfillment/outbound/shipments'
+  const shipments = outboundHref('shipments')
+  return orderId ? orderHref(shipments, orderId) : shipments
 }
 
 // ── Split ────────────────────────────────────────────────────────────────────────────────────────────────────────

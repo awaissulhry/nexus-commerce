@@ -1,0 +1,72 @@
+/*
+ * Outbound › Pack home — layout only (the parts are the design system's). Board O15aPackHome: the frame's sheet slot is
+ * full width; the scan card and the Next to pack card stack 16 px apart, 16 px in from the sides and the bottom, 10 px
+ * under the band. The scan box is at most 720 px wide, centred. Board O15aPackHomePhone: the floor frame fills the sheet,
+ * its main column 12 px in, 12 px apart.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
+}
+
+.scanCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.scanBox {
+  align-self: center;
+  width: 100%;
+  max-width: 720px;
+}
+
+/* "Amazon DE · Lukas Berger" then the tags, on one line. */
+.sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+.shelfCount {
+  margin-left: var(--nds-space-4);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  margin: var(--nds-space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phone {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.floorMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12);
+}
+
+.rowMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,127 @@
+'use client'
+
+/**
+ * Outbound › Pack home — the parts the page draws (boards O15aPackHome, O15aPackHomePhone), kept apart from the page so
+ * the markup test renders them in Node: a row's Order and Label cells, its Pack link, the phone row's lines, and what
+ * the scan box said last.
+ */
+import { PackageOpen } from 'lucide-react'
+import { Banner } from '@/design-system/components'
+import { Button, Tag } from '@/design-system/primitives'
+import Link from '@/lib/workspaces/Link'
+import { orderHref } from '../_lib/orderParam'
+import { outboundHref } from '../_lib/outboundRoutes'
+import { OrderTags } from '../_ui/OrderTags'
+import { hitWords, labelWords, whoWords, type PackRow, type RateRead, type ScanKind } from './packHomeModel'
+import s from './packHome.module.css'
+
+export const PACK_PATH = outboundHref('pack')
+export const stationHref = (id: string) => `${PACK_PATH}/${encodeURIComponent(id)}`
+
+/** What the scan box said last. */
+export type Notice =
+  | { kind: 'hit'; via: ScanKind; row: PackRow; why: string }
+  | { kind: 'several'; rows: PackRow[]; words: string }
+  | { kind: 'packed'; why: string; href: string }
+  | { kind: 'none'; words: string }
+  | { kind: 'looking'; code: string }
+
+function RowTags({ row }: { row: PackRow }) {
+  return row.channel ? <OrderTags channel={row.channel} fulfilment={row.fulfilment} prime={row.prime} business={row.business} hideChannel /> : null
+}
+
+/** Order: the number (opens the order popup), "Next" on the first row; sub "Amazon DE · Lukas Berger" + tags. */
+export function OrderIdentity({ row, next }: { row: PackRow; next: boolean }) {
+  return (
+    <div className="nds-cell-identity">
+      <div className="nds-cell-identity-meta">
+        <div className="nds-cell-title-row">
+          {row.orderId
+            ? <Link className="nds-cell-title-link" href={orderHref(PACK_PATH, row.orderId)} title="Open the order">{row.orderRef}</Link>
+            : <span>{row.orderRef}</span>}
+          {next && <> <Tag tone="info">Next</Tag></>}
+        </div>
+        <div className="nds-cell-sub">
+          <span className={s.sub}>{whoWords(row)} <RowTags row={row} /></span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Label (shipping rule): "Poste Italiane Crono · €5.92" over "Amazon Buy Shipping"; no price → why. */
+export function LabelIdentity({ read }: { read: RateRead | undefined }) {
+  const w = labelWords(read)
+  return (
+    <div className="nds-cell-identity">
+      <div className="nds-cell-identity-meta">
+        <div className="nds-cell-title-row">{w.priced ? w.title : <span className="nds-cell-muted">{w.title}</span>}</div>
+        {w.sub && <div className="nds-cell-sub"><span title={w.sub}>{w.sub}</span></div>}
+      </div>
+    </div>
+  )
+}
+
+/** The row's Pack: opens the station. */
+export function PackLink({ row }: { row: PackRow }) {
+  return (
+    <Button asChild size="sm">
+      <Link href={stationHref(row.id)} aria-label={`Pack ${row.orderRef}`}><PackageOpen size={13} aria-hidden /> Pack</Link>
+    </Button>
+  )
+}
+
+/** The phone row's lines: "Amazon DE · MOSS-BOOT-BRN-43", then the tags. */
+export function PhoneRowMeta({ row }: { row: PackRow }) {
+  const first = [row.channel ? whoWords({ channel: row.channel, market: row.market, customer: null }) : null, row.lines[0]?.sku].filter(Boolean).join(' · ')
+  return (
+    <span className={s.rowMeta}>
+      <span>{first}</span>
+      <span><RowTags row={row} /></span>
+    </span>
+  )
+}
+
+/** What the scan box said last: a match (Open the parcel), a choice, already packed, still looking, or no match. */
+export function ScanNotice({ notice, onClear }: { notice: Notice | null; onClear: () => void }) {
+  if (!notice) return null
+  if (notice.kind === 'looking') return <Banner tone="info" title="Looking it up in Shipments…">{notice.code}</Banner>
+  if (notice.kind === 'hit') {
+    const w = hitWords(notice.via, notice.row, notice.why)
+    return (
+      <Banner
+        tone="success"
+        title={w.title}
+        action={<Button asChild size="sm" variant="primary"><Link href={stationHref(notice.row.id)}><PackageOpen size={13} aria-hidden /> Open the parcel</Link></Button>}
+      >
+        {w.detail} <RowTags row={notice.row} />
+      </Banner>
+    )
+  }
+  if (notice.kind === 'several') {
+    return (
+      <Banner tone="info" title="Several parcels match">
+        {notice.words}
+        <ul className={s.choices} aria-label="Matching parcels">
+          {notice.rows.map((r) => (
+            <li key={r.id}>
+              <Button asChild size="sm"><Link href={stationHref(r.id)}>{`${r.orderRef} · ${r.lines.map((l) => `${l.sku} × ${l.qty}`).join(', ')}`}</Link></Button>
+            </li>
+          ))}
+        </ul>
+      </Banner>
+    )
+  }
+  if (notice.kind === 'packed') {
+    return (
+      <Banner tone="info" title="Already packed" action={<Button asChild size="sm"><Link href={notice.href}>Open in Shipments</Link></Button>}>
+        {notice.why}. Nothing to pack here.
+      </Banner>
+    )
+  }
+  return (
+    <Banner tone="danger" title="No match" action={<Button size="sm" onClick={onClear}>Clear</Button>}>
+      {notice.words}
+    </Banner>
+  )
+}
