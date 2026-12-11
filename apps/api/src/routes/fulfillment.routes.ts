@@ -1495,7 +1495,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       let onTimeCount = 0
       let totalCostCents = 0
       let costsCounted = 0
-      const byCarrier: Record<string, { count: number; costCount: number; totalCostCents: number; lateCount: number; estimatedCostCents: number }> = {}
+      const byCarrier: Record<
+        string,
+        { count: number; costCount: number; totalCostCents: number; lateCount: number; onTimeCount: number; estimatedCostCents: number }
+      > = {}
       // T3 (S3 / D6) — cost totals by where the cost came from (Shipment.costSource; null = UNKNOWN). A Sendcloud cost
       // is the method price, an estimate, not an invoice.
       const bySource: Record<string, { count: number; totalCostCents: number }> = {}
@@ -1539,10 +1542,16 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             (s.shippedAt.getTime() - s.order.purchaseDate.getTime()) / 3_600_000,
           )
         }
-        if (s.shippedAt && s.order?.shipByDate) {
-          if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) lateCount++
-          else onTimeCount++
-        }
+        // ov2 B2 — ONE late / on-time verdict per shipment, used by the tile, the carrier, channel and marketplace
+        // tables alike. Only a shipment with a ship-by gets one (null = no ship-by: in no late-rate denominator).
+        const slaOutcome: 'late' | 'onTime' | null =
+          s.shippedAt && s.order?.shipByDate
+            ? s.shippedAt.getTime() > s.order.shipByDate.getTime()
+              ? 'late'
+              : 'onTime'
+            : null
+        if (slaOutcome === 'late') lateCount++
+        else if (slaOutcome === 'onTime') onTimeCount++
         const costEur = s.costCents != null ? toEurCents(s.costCents, s.currencyCode) : null
         const estimated = isEstimatedCostSource(s.costSource)
         if (costEur != null) {
@@ -1555,16 +1564,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           if (estimated) estimatedCostCents += costEur
         }
         const cc = s.carrierCode as string
-        if (!byCarrier[cc]) byCarrier[cc] = { count: 0, costCount: 0, totalCostCents: 0, lateCount: 0, estimatedCostCents: 0 }
+        if (!byCarrier[cc]) byCarrier[cc] = { count: 0, costCount: 0, totalCostCents: 0, lateCount: 0, onTimeCount: 0, estimatedCostCents: 0 }
         byCarrier[cc].count++
         if (costEur != null) {
           byCarrier[cc].costCount++
           byCarrier[cc].totalCostCents += costEur
           if (estimated) byCarrier[cc].estimatedCostCents += costEur
         }
-        if (s.shippedAt && s.order?.shipByDate && s.shippedAt > s.order.shipByDate) {
-          byCarrier[cc].lateCount++
-        }
+        if (slaOutcome === 'late') byCarrier[cc].lateCount++
+        else if (slaOutcome === 'onTime') byCarrier[cc].onTimeCount++
         if (s.order?.channel) {
           const k = s.order.channel as string
           byChannel[k] = (byChannel[k] ?? 0) + 1
@@ -1573,10 +1581,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           // late); count tallies all shipped regardless.
           if (!byChannelSLA[k]) byChannelSLA[k] = { count: 0, lateCount: 0, onTimeCount: 0, sumHours: 0, samples: 0 }
           byChannelSLA[k].count++
-          if (s.shippedAt && s.order?.shipByDate) {
-            if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) byChannelSLA[k].lateCount++
-            else byChannelSLA[k].onTimeCount++
-          }
+          if (slaOutcome === 'late') byChannelSLA[k].lateCount++
+          else if (slaOutcome === 'onTime') byChannelSLA[k].onTimeCount++
           if (s.shippedAt && s.order?.purchaseDate) {
             byChannelSLA[k].sumHours += (s.shippedAt.getTime() - s.order.purchaseDate.getTime()) / 3_600_000
             byChannelSLA[k].samples++
@@ -1594,10 +1600,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             }
           }
           byMarketplaceSLA[mpKey].count++
-          if (s.shippedAt && s.order?.shipByDate) {
-            if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) byMarketplaceSLA[mpKey].lateCount++
-            else byMarketplaceSLA[mpKey].onTimeCount++
-          }
+          if (slaOutcome === 'late') byMarketplaceSLA[mpKey].lateCount++
+          else if (slaOutcome === 'onTime') byMarketplaceSLA[mpKey].onTimeCount++
         }
         if (s.shippedAt) {
           const day = s.shippedAt.toISOString().slice(0, 10)
@@ -1697,7 +1701,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         totalCostCents: v.totalCostCents,
         avgCostCents: v.costCount > 0 ? Math.round(v.totalCostCents / v.costCount) : null,
         lateCount: v.lateCount,
-        lateRate: v.count > 0 ? v.lateCount / v.count : null,
+        // ov2 B2 — shipments with a ship-by that went out by it. lateRate = late ÷ (late + onTime), the same
+        // denominator as the tile and the SLA tables; null when none of this carrier's shipments had a ship-by.
+        onTimeCount: v.onTimeCount,
+        lateRate: v.lateCount + v.onTimeCount > 0 ? v.lateCount / (v.lateCount + v.onTimeCount) : null,
         // T3 (D6) — part of this carrier's cost is an estimate (Sendcloud method price).
         estimated: v.estimatedCostCents > 0,
       })).sort((a, b) => b.count - a.count)
