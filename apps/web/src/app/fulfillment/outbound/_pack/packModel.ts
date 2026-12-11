@@ -290,6 +290,17 @@ export function customsHold(c: CustomsPreflight | null): string | null {
   return first ? `Customs: ${first.message}. Mark packed only still works.` : 'Customs: the customs check is not ready. Mark packed only still works.'
 }
 
+/**
+ * The phone station has no "Mark packed only" (board O17, lead ruling 12-11): its held reason never offers that button,
+ * it says the packing alone is done on a computer.
+ */
+export function phoneHeld(reason: string | null): string | null {
+  if (reason == null) return null
+  return reason
+    .replace(/, or Mark packed only\.$/, '. To pack it without a label, use Mark packed only on a computer.')
+    .replace(/\. Mark packed only still works\.$/, '. To pack it without a label, use Mark packed only on a computer.')
+}
+
 /** A buy of this parcel got "bought, not recorded" earlier: never bought again from here. */
 export interface PrintInput extends HoldInput {
   rate: RateRead | undefined
