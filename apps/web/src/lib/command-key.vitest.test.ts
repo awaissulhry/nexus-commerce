@@ -199,6 +199,20 @@ describe('sendCommand', () => {
 })
 
 /**
+ * The code of a file without its comments: a route named in a doc comment is not a call. Block comments, and a `//` at a
+ * line's start or after a space (never `https://` inside a string).
+ */
+function withoutComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
+}
+
+describe('withoutComments', () => {
+  it('drops block and line comments, keeps code and URLs in strings', () => {
+    expect(withoutComments("/** POST /api/x */\nfetch('/api/y') // POST /api/z\nconst u = 'https://a.test/api/w'")).toBe("\nfetch('/api/y') \nconst u = 'https://a.test/api/w'")
+  })
+})
+
+/**
  * The contract with the API, read from its source: the words `commandConflict` matches, and the
  * routes that honour a key. Every web caller of those routes must send one through `sendCommand`.
  */
@@ -213,6 +227,9 @@ describe('the API’s command receipts', () => {
 
   const scopes = api.match(/const COMMAND_SCOPES[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? ''
   const routes = [...scopes.matchAll(/'(\/api\/[^']+)'\s*:/g)].map((m) => m[1]!)
+  // PATCH / DELETE routes the API keys, as `METHOD url` (METHOD_COMMAND_SCOPES; POST stays in COMMAND_SCOPES).
+  const methodScopes = api.match(/const METHOD_COMMAND_SCOPES[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? ''
+  const methodRoutes = [...methodScopes.matchAll(/'((?:PATCH|PUT|DELETE) \/api\/[^']+)'\s*:/g)].map((m) => m[1]!)
 
   it('honours a key on exactly the routes the web keys', () => {
     expect(routes.sort()).toEqual([
@@ -314,6 +331,9 @@ describe('the API’s command receipts', () => {
       // After an unknown void: "It was voided / It was not voided" (shipmentsApi voidChecked, ParcelsTab sendKeyed).
       '/api/fulfillment/shipments/:id/void-checked',
       '/api/fulfillment/shipments/:id/void-label',
+      // Outbound v2 (B7) — the Shipments sheet's bulk "Mark shipped". No keyed web caller yet: shipmentsApi.ts sends it
+      // without a key until its own unit moves it to sendCommand.
+      '/api/fulfillment/shipments/bulk-mark-shipped',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',
@@ -321,8 +341,15 @@ describe('the API’s command receipts', () => {
       // Outbound v2 — "Save draft" in Contact buyer. No web caller yet (the modal is ov2/ui-kit); the walk below holds the
       // first one to sendCommand.
       '/api/orders/:id/buyer-messages/draft',
+      // Outbound v2 order page (B7) — Request a review, Send to SDI, Issue invoice, Move to Trash and Restore
+      // (orders/[id]/OrderDetailClient.tsx `keyed`; the list's BulkActionBar.tsx runs the bulk ones through sendCommand).
+      '/api/orders/:id/fattura-pa/dispatch',
       // Outbound v2 — Add note: the order popup's Activity tab (sendKeyed) and the old order page (OrderDetailClient.tsx).
       '/api/orders/:id/notes',
+      '/api/orders/:id/request-review',
+      '/api/orders/bulk-issue-invoices',
+      '/api/orders/bulk-restore',
+      '/api/orders/bulk-soft-delete',
       '/api/pim/attach-to-parent',
       '/api/pim/category-workspace/EBAY/site-assignments',
       '/api/pim/promote-to-parent',
@@ -390,15 +417,25 @@ describe('the API’s command receipts', () => {
     ])
   })
 
+  it('honours a PATCH / DELETE key on exactly the routes the web keys', () => {
+    expect(methodRoutes.sort()).toEqual([
+      // Outbound v2 order page (B7) — a note's Delete and Pin / Unpin (orders/[id]/_outbound/NotesCard.tsx `change`), a
+      // line's VAT rate (OrderDetailClient.tsx `setVat`), all through sendCommand.
+      'DELETE /api/orders/:id/notes/:noteId',
+      'PATCH /api/orders/:id/items/:itemId/vat',
+      'PATCH /api/orders/:id/notes/:noteId',
+    ])
+  })
+
   it('is called from the web only through sendCommand', () => {
     const src = path.join(root, 'apps/web/src')
     const files = (readdirSync(src, { recursive: true }) as string[])
       .filter((f) => /\.tsx?$/.test(f) && !f.endsWith('.d.ts') && !f.endsWith('.vitest.test.ts'))
     // A `:param` is any interpolated segment: `/api/listing-wizard/${wizardId}/submit`, `…/engine-switch/${engine.key}`.
     // A route followed by `/` is another route (`/api/advertising/ai-goals/${id}` is a read, not the goal create).
-    const patterns = routes.map((r) => new RegExp(r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[a-zA-Z]+/g, '\\$\\{[^}]+\\}') + '(?![\\w/-])'))
+    const patterns = [...routes, ...methodRoutes.map((r) => r.slice(r.indexOf(' ') + 1))].map((r) => new RegExp(r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[a-zA-Z]+/g, '\\$\\{[^}]+\\}') + '(?![\\w/-])'))
     const callers = files.filter((f) => {
-      const text = readFileSync(path.join(src, f), 'utf8')
+      const text = withoutComments(readFileSync(path.join(src, f), 'utf8'))
       return patterns.some((p) => p.test(text))
     })
     // A positive control: the walk found the callers this change keys.
@@ -422,8 +459,11 @@ describe('the API’s command receipts', () => {
     for (const file of callers) {
       expect(readFileSync(path.join(src, file), 'utf8'), file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/)
     }
-    for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts')]) {
-      expect(readFileSync(path.join(src, door), 'utf8'), door).toMatch(/\bsendCommand\(/)
+    // The order page builds its paths without `/api` (`keyed`) or from a base url (NotesCard `${url}/${id}`), so the walk
+    // cannot see them: held to sendCommand by name (B7 — request-review, SDI, invoice, Trash, Restore, VAT, note Pin / Delete).
+    for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
+      path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
+      expect(readFileSync(path.join(src, door), 'utf8'), door).toMatch(/\bsendCommand(<[^>]*>)?\(/)
     }
   })
 })
