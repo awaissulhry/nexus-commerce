@@ -41,10 +41,10 @@
   align-items: center;
 }
 
-/* The Outbound column: the Outbound link and the row's ⋯ menu side by side. */
+/* The Outbound column: the Outbound link and the row's ⋯ menu side by side, inside the board's 202 px. */
 .rowActions {
   display: inline-flex;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-2);
   align-items: center;
 }
 

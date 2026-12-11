@@ -24,7 +24,7 @@ import { ArrowUpRight, MoreHorizontal } from 'lucide-react'
 import { usePathname as useAddressPathname } from 'next/navigation'
 import { Menu, type MenuItemDef } from '@/design-system/components'
 import {
-  IdentityCell, NexusGrid, gridSelection,
+  GridDensityProvider, IdentityCell, NexusGrid, gridSelection,
   type ColDef, type GridReadyEvent, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
@@ -138,9 +138,9 @@ export function orderColumns(lens: OrderLens): ColDef<OrderRowView>[] {
   return [
     { colId: 'order', headerName: 'Order', field: 'no', cellRenderer: OrderCell, minWidth: 210, flex: 1, lockPosition: 'left', ...fixed, ...serverSort },
     ...lensColumns,
-    { colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.word ?? '', cellRenderer: StatusCell, minWidth: 170, width: 180, ...fixed, ...serverSort },
-    { colId: 'total', headerName: 'Total', field: 'total', minWidth: 110, width: 120, ...num, ...serverSort },
-    { colId: 'outbound', headerName: 'Outbound', cellRenderer: OutboundCell, minWidth: 210, width: 220, pinned: 'right', lockPinned: true, resizable: false, ...fixed },
+    { colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.word ?? '', cellRenderer: StatusCell, minWidth: 170, width: 209, ...fixed, ...serverSort },
+    { colId: 'total', headerName: 'Total', field: 'total', minWidth: 96, width: 104, ...num, ...serverSort },
+    { colId: 'outbound', headerName: 'Outbound', cellRenderer: OutboundCell, minWidth: 202, width: 202, pinned: 'right', lockPinned: true, resizable: false, ...fixed },
   ]
 }
 
@@ -186,21 +186,25 @@ export function GridLens({ lens, rows, sort, onSort, initialState, onGridReady, 
     if (now && now.col === col.colId && now.dir === col.sort) return
     onSort({ col: col.colId, dir: col.sort })
   }, [onSort])
+  // Compact (board O33: 49 px rows, a small thumb): the rows AND the photos in them read the density from context, as
+  // the ship queue's grid. A compact media row is the DS's 52 px (32 px thumb); a text row (28) would clip the stacks.
   return (
-    <NexusGrid<OrderRowView>
-      key={lens}
-      domLayout="autoHeight"
-      rows="media"
-      rowData={rows}
-      getRowId={ROW_ID}
-      columnDefs={columnDefs}
-      initialState={initialState}
-      rowSelection={SELECTION}
-      suppressCellFocus={false}
-      onGridReady={ready}
-      onSortChanged={onSortChanged}
-      onSelectionChanged={onSelectionChanged}
-    />
+    <GridDensityProvider value="compact">
+      <NexusGrid<OrderRowView>
+        key={lens}
+        domLayout="autoHeight"
+        rows="media"
+        rowData={rows}
+        getRowId={ROW_ID}
+        columnDefs={columnDefs}
+        initialState={initialState}
+        rowSelection={SELECTION}
+        suppressCellFocus={false}
+        onGridReady={ready}
+        onSortChanged={onSortChanged}
+        onSelectionChanged={onSelectionChanged}
+      />
+    </GridDensityProvider>
   )
 }
 
