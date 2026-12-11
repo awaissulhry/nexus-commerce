@@ -44,6 +44,9 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
 import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
+import { navPagePermission } from '@/lib/auth/nav-permissions'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { useProfileScope } from '@/app/_shared/ProfileScope'
 
 type AppRouter = ReturnType<typeof useRouterType>
 
@@ -60,10 +63,48 @@ export interface Command {
   run?: (router: AppRouter) => void
   /** Optional Linear-style chord (e.g. 'g p' for "go to products"). */
   chord?: string
+  /** The command's own permission (an Outbound row's API read rule, e.g. carriers.manage), on top of its page's. */
+  permission?: string
   /** If set, the command only shows in the "On this page" group when
    *  the current pathname matches. Use a string for exact match or
    *  a RegExp for prefix-style matching. */
   contextPath?: string | RegExp
+}
+
+/**
+ * May this person run the command? Like the app rail (and the Outbound menu): its own permission, and the page
+ * permission of where it goes (navPagePermission). A command without an address (a page action) needs only its own.
+ */
+export function commandAllowed(cmd: Command, has: (permission: string) => boolean): boolean {
+  const page = cmd.href ? navPagePermission(cmd.href.split(/[?#]/)[0]) : null
+  return (!cmd.permission || has(cmd.permission)) && (page === null || has(page))
+}
+
+/** A pending order the palette's order search found (GET /api/fulfillment/outbound/pending-orders?search=). */
+export type PendingOrderHit = {
+  id: string
+  channel: string
+  marketplace: string | null
+  channelOrderId: string
+  customerName: string
+  urgency: string
+  shipByDate: string | null
+  totalPrice: number
+  currencyCode: string | null
+}
+
+/** Outbound v2: an order number found by the palette opens the Ship queue with that order's popup (?order=<id>). */
+export function pendingOrderCommand(o: PendingOrderHit): Command {
+  const channelTag = `${o.channel}${o.marketplace ? `:${o.marketplace}` : ''}`
+  const urgencyHint = o.urgency === 'OVERDUE' ? ' · OVERDUE' : o.urgency === 'TODAY' ? ' · ships today' : ''
+  return {
+    id: `pending-${o.id}`,
+    label: `${o.channelOrderId} · ${o.customerName}`,
+    icon: Package,
+    group: 'Pending orders',
+    keywords: `${channelTag}${urgencyHint}`,
+    href: orderHref('/fulfillment/outbound', o.id),
+  }
 }
 
 export const COMMANDS: Command[] = [
@@ -80,11 +121,10 @@ export const COMMANDS: Command[] = [
   { id: 'pos-awaiting-approval', label: 'POs awaiting approval', icon: FileEdit, href: '/fulfillment/purchase-orders?status=REVIEW', group: 'Replenishment', keywords: 'po approval review attesa approvazione' },
   { id: 'pos-drafts', label: 'PO drafts', icon: FileEdit, href: '/fulfillment/purchase-orders?status=DRAFT', group: 'Replenishment', keywords: 'po draft bozza' },
   { id: 'pos-received', label: 'Recently received POs', icon: Activity, href: '/fulfillment/purchase-orders?status=RECEIVED', group: 'Replenishment', keywords: 'po received ricevuto' },
-  // Outbound v2 — one command per live Outbound page, from the area's route table (keeps g f, g k).
+  // Outbound v2 — one command per live Outbound page, from the area's route table (keeps g f, g k). Carriers, Warehouse
+  // routing and FNSKU labels live there; their old addresses redirect (outboundMoves.cjs).
   ...outboundCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
-  { id: 'goto-carriers', label: 'Go to Carriers (Sendcloud, Buy Shipping, BRT, Poste, GLS, DHL, UPS, FedEx)', icon: Truck, href: '/fulfillment/carriers', group: 'Navigation', keywords: 'shipping providers integrations sendcloud brt poste gls dhl ups fedex amazon buy shipping spedizioni corrieri' },
   { id: 'goto-qc-queue', label: 'Go to QC Queue (inbound supervisor review)', icon: ClipboardList, href: '/fulfillment/inbound/qc-queue', group: 'Navigation', chord: 'g q' },
-  { id: 'goto-routing-rules', label: 'Go to Order Routing Rules', icon: FileEdit, href: '/fulfillment/routing-rules', group: 'Navigation' },
   { id: 'goto-cycle-count', label: 'Go to Cycle Counts (physical inventory)', icon: ClipboardList, href: '/fulfillment/stock/cycle-count', group: 'Navigation' },
   { id: 'goto-recalls', label: 'Go to Lot Recalls (GPSR compliance)', icon: ShieldAlert, href: '/fulfillment/stock/recalls', group: 'Navigation', keywords: 'recall richiamo gpsr lot batch defect compliance safety helmet agv' },
   { id: 'goto-stock-transfers', label: 'Go to Stock Transfers (inter-location)', icon: ArrowRightLeft, href: '/fulfillment/stock/transfers', group: 'Navigation', keywords: 'transfer trasferimenti location move' },
@@ -627,17 +667,6 @@ export default function CommandPalette() {
   // find it. Reuses the existing /outbound/pending-orders endpoint
   // which already accepts q.search across channelOrderId / customer
   // name / email / SKU.
-  type PendingOrderHit = {
-    id: string
-    channel: string
-    marketplace: string | null
-    channelOrderId: string
-    customerName: string
-    urgency: string
-    shipByDate: string | null
-    totalPrice: number
-    currencyCode: string | null
-  }
   const [remotePending, setRemotePending] = useState<PendingOrderHit[]>([])
   useEffect(() => {
     if (!open) {
@@ -671,6 +700,8 @@ export default function CommandPalette() {
             { cache: 'no-store', signal: controller.signal },
           ).catch(() => null),
         ])
+        // A newer query (or closing) aborted these: keep the lists the newer run will set.
+        if (controller.signal.aborted) return
         if (listingsRes?.ok) {
           const data = await listingsRes.json()
           setRemoteListings(Array.isArray(data?.listings) ? data.listings : [])
@@ -904,10 +935,10 @@ export default function CommandPalette() {
   )
 
   // O.62 — wrap remote shipment matches in Command shape. Each hit
-  // deep-links to /fulfillment/outbound?drawer={orderId} (drawer-on-
-  // load pattern the workspace already supports) when an order is
-  // attached, falling back to the shipments list filtered by tracking
-  // when the shipment is order-less (rare — manual shipments).
+  // deep-links to the Shipments page with the order popup on that parcel
+  // (?order=&parcel=) when an order is attached, falling back to the
+  // shipments list filtered by tracking when the shipment is order-less
+  // (rare — manual shipments).
   const remoteShipmentCommands = useMemo<Command[]>(
     () =>
       remoteShipments.map((s) => {
@@ -942,25 +973,18 @@ export default function CommandPalette() {
   // the shell's order popup) so the operator lands on that order.
   const remotePendingCommands = useMemo<Command[]>(
     () =>
-      remotePending.map((o) => {
-        const channelTag = `${o.channel}${o.marketplace ? `:${o.marketplace}` : ''}`
-        const urgencyHint = o.urgency === 'OVERDUE' ? ' · OVERDUE' : o.urgency === 'TODAY' ? ' · ships today' : ''
-        return {
-          id: `pending-${o.id}`,
-          label: `${o.channelOrderId} · ${o.customerName}`,
-          icon: Package,
-          group: 'Pending orders' as const,
-          keywords: `${channelTag}${urgencyHint}`,
-          href: orderHref('/fulfillment/outbound', o.id),
-        } as Command
-      }),
+      remotePending.map(pendingOrderCommand),
     [remotePending],
   )
 
-  const pool = useMemo(
-    () => [...activePageCommands, ...remotePendingCommands, ...remoteShipmentCommands, ...remoteListingCommands, ...COMMANDS],
-    [activePageCommands, remotePendingCommands, remoteShipmentCommands, remoteListingCommands],
-  )
+  // Permission filter, as the app rail does it: anonymous (pre-enforce) sees everything, a signed-in user only what
+  // the profile scope allows.
+  const { status: authStatus } = useAuth()
+  const { has } = useProfileScope()
+  const pool = useMemo(() => {
+    const all = [...activePageCommands, ...remotePendingCommands, ...remoteShipmentCommands, ...remoteListingCommands, ...COMMANDS]
+    return authStatus === 'anon' ? all : all.filter((c) => commandAllowed(c, has))
+  }, [activePageCommands, remotePendingCommands, remoteShipmentCommands, remoteListingCommands, authStatus, has])
 
   // U.11 — fuzzy-ish match: query has to appear in label OR keywords
   // (not full Levenshtein, but enough that "reload" → "Refresh page"

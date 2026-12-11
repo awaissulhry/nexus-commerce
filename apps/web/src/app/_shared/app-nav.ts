@@ -17,7 +17,6 @@ import {
   RefreshCw,
   ShoppingCart,
   Factory,
-  Truck,
   Undo2,
   Megaphone,
   CalendarDays,
@@ -177,7 +176,6 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections): RailNavIt
     { label: 'Replenishment', href: '/fulfillment/replenishment', Icon: RefreshCw },
     { label: 'Purchase Orders', href: '/fulfillment/purchase-orders', Icon: ShoppingCart },
     { label: 'Suppliers', href: '/fulfillment/suppliers', Icon: Factory },
-    { label: 'Carriers', href: '/fulfillment/carriers', Icon: Truck },
     {
       label: 'Returns',
       href: '/fulfillment/returns',
@@ -309,7 +307,7 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections): RailNavIt
       children: [
         { label: 'Sync Health', href: '/dashboard/health' },
         { label: 'Audit Log', href: '/audit-log' },
-        { label: 'Outbound Sync Queue', href: '/sync-logs/outbound-queue' },
+        { label: 'Listing push queue', href: '/sync-logs/outbound-queue' },
         { label: 'Reconciliation', href: '/reconciliation' },
       ],
     },
