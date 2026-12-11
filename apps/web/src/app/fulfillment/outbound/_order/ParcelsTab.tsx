@@ -28,7 +28,7 @@ import { MoneyButton } from '../_ui/MoneyButton'
 import { needsLabel, type OutboundOrder } from './orderModalModel'
 import { moneyWords } from '../_queue/queueModel'
 import {
-  boughtWords, chosenRateIndex, labelBody, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody,
+  boughtWords, chosenRateIndex, labelBody, labelIntent, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody,
   SOURCE_WORD, splitWords, voidedWords, voidWords,
   type OrderLineItem, type ParcelShipment, type ParcelView, type Rate, type RatesRead, type ShipmentAnswer,
 } from './parcelsModel'
@@ -221,7 +221,7 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
     setBuyingIds((x) => ({ ...x, [p.id]: true }))
     void run(async () => {
       try {
-      const r = await sendKeyed(`print-label:${p.id}:${parcelStamp(p)}:${rateKey(rate)}:${body.priceCents}:${body.currencyCode}`, 'POST', `${ship(p.id)}/print-label`, body)
+      const r = await sendKeyed(labelIntent(p, rate, body), 'POST', `${ship(p.id)}/print-label`, body)
       if (unknownOutcome(r.status, r.body)) { unsure(p.id); return buyAnswer(r, n, channel) }
       if (r.ok) { setPicked((x) => { const m = { ...x }; delete m[p.id]; return m }); return buyAnswer(r, n, channel) }
       const code = (r.body as RefusalBody | null)?.code

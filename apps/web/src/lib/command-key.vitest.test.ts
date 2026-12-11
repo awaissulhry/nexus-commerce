@@ -315,7 +315,7 @@ describe('the API’s command receipts', () => {
       // Outbound v2 — "Save draft" in Contact buyer. No web caller yet (the modal is ov2/ui-kit); the walk below holds the
       // first one to sendCommand.
       '/api/orders/:id/buyer-messages/draft',
-      // Outbound v2 — Add note (the order popup's Activity tab keys it; the old order page is the one keyless caller below).
+      // Outbound v2 — Add note: the order popup's Activity tab (sendKeyed) and the old order page (OrderDetailClient.tsx).
       '/api/orders/:id/notes',
       '/api/pim/attach-to-parent',
       '/api/pim/category-workspace/EBAY/site-assignments',

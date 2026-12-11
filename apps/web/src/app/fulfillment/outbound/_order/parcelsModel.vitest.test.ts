@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  boughtWords, chosenRateIndex, labelBody, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody, sizeWords, splitWords,
+  boughtWords, chosenRateIndex, labelBody, labelIntent, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody, sizeWords, splitWords,
   uploadWords, voidedWords, voidWords, weightWords, SPLIT_NO_LINES, SPLIT_ONE_UNIT, type ParcelShipment, type Rate,
 } from './parcelsModel'
 import { refusalBanner, unknownOutcome } from './refusals'
@@ -253,5 +253,18 @@ describe('buy answer (lead N2)', () => {
     expect(coded.desc).not.toMatch(/if the parcel shows Label printed/)
     const bare = buyAnswer({ ok: false, status: 503, body: null }, 1, 'eBay')
     expect(bare.title).toBe('Not sure if the label was bought')
+  })
+})
+
+describe('labelIntent: one purchase name for the Parcels tab and the ship queue banner', () => {
+  const rate = { source: 'SENDCLOUD', carrier: 'BRT', serviceName: 'BRT Express', serviceCode: 'b1', priceEur: 6.4 }
+  it('parcel + stamp + rate + the exact price sent', () => {
+    const p = { id: 's1', status: 'DRAFT', version: 3, labelPrintedAt: null, carrierShipmentId: null }
+    expect(labelIntent(p, rate, labelBody(rate))).toBe('print-label:s1:v3:SENDCLOUD:BRT:BRT Express:640:EUR')
+  })
+  it('a new parcel state or a new price is a new intent', () => {
+    const p = { id: 's1', status: 'DRAFT', version: 3, labelPrintedAt: null, carrierShipmentId: null }
+    expect(labelIntent({ ...p, version: 4 }, rate, labelBody(rate))).not.toBe(labelIntent(p, rate, labelBody(rate)))
+    expect(labelIntent(p, rate, { priceCents: 700, currencyCode: 'EUR' })).toBe('print-label:s1:v3:SENDCLOUD:BRT:BRT Express:700:EUR')
   })
 })

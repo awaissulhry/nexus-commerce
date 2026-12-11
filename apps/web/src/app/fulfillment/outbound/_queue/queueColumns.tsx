@@ -1,61 +1,111 @@
 'use client'
 
 /**
- * Outbound › Ship queue — the grid's columns (plan U2, P3 §3.1): Order · Customer · Ship to · Items · Stock · Value ·
- * Ship by · Action. Built once (no row data, no page state in them); the row action reads the page's verbs through a
- * ref, with the row's own id, so it always acts on the row it sits in. The server sorts (the Sort filter): no column
- * sorts on the client.
+ * Outbound › Ship queue — the grid's columns (plan U2, P3 §3.1; board O02ShipQueue): Order · Customer · Ship to · Items ·
+ * Stock · Value · Ship by · Carrier · rate · Action. Built once (no row data, no page state in them); the cells read the
+ * page's verbs and reads through a ref, with the row's own id, so they always act on the row they sit in. The server
+ * sorts (the Sort filter): no column sorts on the client.
+ *
+ *   Order           the order number (a link that opens the order, as the row does) over OrderTags (channel + market,
+ *                   FBM / Own warehouse, Prime, Business)
+ *   Items           OrderLine, queue form (photo · first title "+n more" · "SKU × qty · variant")
+ *   Stock           Ready / Short n / Not linked; on Waiting for stock a "Holds" link to Stock › Holds (new tab)
+ *   Carrier · rate  no shipment yet → "Create shipment first" (its tip by keyboard too); On hold → the held shipment's
+ *                   rate (RateChip, queue form), "Reading…", "No rate" (why in the tip) or "Needs a carrier" (O06)
+ *   Action          Create shipment / "Create anyway…" (short: asks first) · Wake (snoozed) · Release (On hold)
  */
-import { memo, type RefObject } from 'react'
+import { memo, type MouseEvent, type ReactElement, type RefObject } from 'react'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
+import Link from '@/lib/workspaces/Link'
+import { crossLinkHref } from '../_lib/outboundLinks'
+import { OrderLine } from '../_ui/OrderLine'
+import { OrderTags, TipTag } from '../_ui/OrderTags'
+import { RateChip } from '../_ui/RateChip'
 import {
-  channelWords, dateTimeWords, itemsWords, moneyWords, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type QueueOrder,
+  CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, createWords, dateTimeWords, holdsLinkShown, itemsWords,
+  moneyWords, queueLines, rateCellOf, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type BulkRate, type QueueOrder,
 } from './queueModel'
+import type { ShipQueueTab } from '../_lib/outboundParams'
 
 export interface RowVerbs {
   create: (id: string) => void
   release: (id: string) => void
   wake: (id: string) => void
+  /** The address that opens this order in the popup over the queue. */
+  orderHref: (id: string) => string
   /** Ids whose call is running (their button waits). */
   busy: ReadonlySet<string>
   /** The person may not change the queue: the reason, else null. */
   heldReason: string | null
+  /** Create waits (a label is being bought from the "Shipment created" banner): the reason, else null. */
+  createHeld?: string | null
+  /** The tab shown (the Holds link shows on Waiting for stock only). */
+  tab: ShipQueueTab
+  /** An active Sendcloud-type carrier exists; null while unknown. */
+  carrierConnected: boolean | null
+  /** The On hold tab's rates by shipment id (bulk-rates), or null while none is read. */
+  rates: ReadonlyMap<string, BulkRate> | null
 }
 
-type Cell = ICellRendererParams<QueueOrder>
+type Cell = ICellRendererParams<QueueOrder> & { verbs: RefObject<RowVerbs> }
 
-const OrderCell = memo(function OrderCell({ data }: Cell) {
-  if (!data) return null
-  const sub = [channelWords(data.channel, data.marketplace), data.isPrime ? 'Prime' : null].filter(Boolean).join(' · ')
-  return <IdentityCell noImage title={data.channelOrderId} titleAttr={data.channelOrderId} sub={<span>{sub}</span>} />
-})
+/** A link in a cell acts alone: the click never reaches the row (which would open the order a second time). */
+const ownClick = (e: MouseEvent) => e.stopPropagation()
 
-const CustomerCell = memo(function CustomerCell({ data }: Cell) {
-  if (!data) return null
-  return <IdentityCell noImage title={data.customerName || 'No name'} sub={data.customerEmail ? <span>{data.customerEmail}</span> : undefined} />
-})
-
-const ItemsCell = memo(function ItemsCell({ data }: Cell) {
-  if (!data) return null
-  const first = data.items[0]?.sku
-  return <IdentityCell noImage title={itemsWords(data)} sub={first ? <span>{first}{data.items.length > 1 ? ` +${data.items.length - 1}` : ''}</span> : undefined} />
-})
-
-const StockCell = memo(function StockCell({ data }: Cell) {
-  if (!data) return null
-  const stock = stockWords(data)
-  const extra = data.hold ? `Held: ${data.hold.reason ?? 'no reason given'}` : data.snoozedUntil ? `Snoozed until ${dateTimeWords(data.snoozedUntil)}` : null
+function OrderCell({ data, verbs }: Cell) {
+  const v = verbs.current
+  if (!data || !v) return null
   return (
     <IdentityCell
       noImage
-      title={<Tag tone={stock.tone} title={stock.detail}>{stock.label}</Tag>}
-      sub={extra ? <span title={extra}>{extra}</span> : <span title={stock.detail}>{stock.detail}</span>}
+      title={<Link href={v.orderHref(data.id)} className="nds-cell-title-link" title="Open the order" scroll={false} onClick={ownClick}>{data.channelOrderId}</Link>}
+      sub={(
+        <OrderTags
+          channel={data.channel}
+          market={data.marketplace}
+          fulfilment={data.fulfilment ?? null}
+          prime={!!data.isPrime}
+          business={!!data.isBusinessOrder}
+        />
+      )}
     />
   )
+}
+
+const CustomerCell = memo(function CustomerCell({ data }: ICellRendererParams<QueueOrder>) {
+  if (!data) return null
+  return <IdentityCell noImage title={data.customerName || 'No name'} sub={data.customerEmail ? <span title={data.customerEmail}>{data.customerEmail}</span> : undefined} />
 })
 
-const ShipByCell = memo(function ShipByCell({ data }: Cell) {
+const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<QueueOrder>) {
+  if (!data) return null
+  return <div title={itemsWords(data)}><OrderLine form="queue" lines={queueLines(data)} /></div>
+})
+
+function StockCell({ data, verbs }: Cell) {
+  const v = verbs.current
+  if (!data || !v) return null
+  const stock = stockWords(data)
+  const extra = data.hold ? `Held: ${data.hold.reason ?? 'no reason given'}` : data.snoozedUntil ? `Snoozed until ${dateTimeWords(data.snoozedUntil)}` : null
+  const sub = extra ?? stock.detail
+  return (
+    <IdentityCell
+      noImage
+      title={(
+        <>
+          <Tag tone={stock.tone} title={stock.detail}>{stock.label}</Tag>
+          {holdsLinkShown(data, v.tab) && (
+            <Link href={crossLinkHref('stockHolds')} className="nds-cell-title-link" target="_blank" rel="noopener" title={HOLDS_LINK_TITLE} onClick={ownClick}>Holds</Link>
+          )}
+        </>
+      )}
+      sub={<span title={sub}>{sub}</span>}
+    />
+  )
+}
+
+const ShipByCell = memo(function ShipByCell({ data }: ICellRendererParams<QueueOrder>) {
   if (!data) return null
   const urgency = urgencyOfRow(data.urgency)
   return (
@@ -67,8 +117,20 @@ const ShipByCell = memo(function ShipByCell({ data }: Cell) {
   )
 })
 
+/** Carrier · rate: what a label for this order would cost, once it has a shipment (On hold). */
+function RateCell({ data, verbs }: Cell) {
+  const v = verbs.current
+  if (!data || !v) return null
+  const cell = rateCellOf(data, v.carrierConnected, v.rates)
+  if (cell.kind === 'create-first') return <IdentityCell noImage title={<TipTag tone="neutral" label={CREATE_FIRST} tip={CREATE_FIRST_TIP} />} />
+  if (cell.kind === 'needs-carrier') return <IdentityCell noImage title={<Tag tone="warning">{NEEDS_CARRIER}</Tag>} sub={<span>{NO_SENDCLOUD}</span>} />
+  if (cell.kind === 'reading') return <IdentityCell noImage title={<span className="nds-cell-muted" role="status">Reading…</span>} />
+  if (cell.kind === 'no-rate') return <IdentityCell noImage title={<TipTag tone="neutral" label="No rate" tip={cell.why} />} />
+  return <RateChip form="queue" amount={cell.amount} service={cell.service} carrier={cell.carrier} warehouse={cell.warehouse} why={{ kind: 'cheapest' }} />
+}
+
 /** Create shipment (Ready, Waiting, Snoozed), Release (On hold) or Wake (a snoozed order): the row's own id. */
-function ActionCell({ data, verbs }: Cell & { verbs: RefObject<RowVerbs> }) {
+function ActionCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
   const busy = v.busy.has(data.id)
@@ -76,29 +138,73 @@ function ActionCell({ data, verbs }: Cell & { verbs: RefObject<RowVerbs> }) {
   if (data.hold !== undefined) {
     return <Button size="sm" onClick={() => v.release(data.id)} heldReason={held}>Release</Button>
   }
+  const words = createWords(data)
+  const createHeld = held ?? v.createHeld ?? undefined
   return (
     <span>
-      <Button size="sm" variant="primary" onClick={() => v.create(data.id)} heldReason={held}>Create shipment</Button>
+      <Button size="sm" variant="primary" onClick={() => v.create(data.id)} heldReason={createHeld} aria-label={words.label} title={createHeld ? undefined : words.label}>{words.word}</Button>
       {data.snoozedUntil ? <> <Button size="sm" onClick={() => v.wake(data.id)} heldReason={held}>Wake</Button></> : null}
     </span>
   )
 }
 
-/** The columns, built once. `verbs` is read when a cell draws. */
+/**
+ * A cell that reads page state, bound to the LIVE ref. Never through `cellRendererParams`: AG Grid deep-copies plain
+ * objects of a colDef (`_mergeDeep`), so a `{ verbs }` there hands each cell a frozen COPY of the ref (stale verbs, stale
+ * rates, a Create that skips the short-stock confirm). The closure keeps the ref itself.
+ */
+function live(Render: (p: Cell) => ReactElement | null, verbs: RefObject<RowVerbs>, name: string) {
+  const Bound = (p: ICellRendererParams<QueueOrder>) => <Render {...p} verbs={verbs} />
+  Bound.displayName = name
+  return Bound
+}
+
+/** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
+/**
+ * The Action column's default width per tab, as board O02's table sizes it: one button (Create shipment, Release) needs
+ * 150 px; Snoozed holds Create shipment + Wake, 206 px. A width that is not one of these defaults came from a person (or
+ * a saved view) and is kept.
+ */
+export const ACTION_WIDTH = { one: 150, snoozed: 206 } as const
+export function actionWidthFor(tab: ShipQueueTab): number {
+  return tab === 'snoozed' ? ACTION_WIDTH.snoozed : ACTION_WIDTH.one
+}
+/** The width to set on a tab change, or null: only while the column still has a default width. */
+export function actionWidthToSet(tab: ShipQueueTab, current: number): number | null {
+  const isDefault = Object.values(ACTION_WIDTH).some((w) => Math.abs(w - current) < 1)
+  const next = actionWidthFor(tab)
+  return isDefault && Math.abs(next - current) >= 1 ? next : null
+}
+
 export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
+  // Widths at 1440 (board O02, measured 2026-12-11): the grid has 1372 px, the tick 43, the nine columns 1329. Fixed
+  // where a word must stay whole — Order 196 ("Amazon DE · FBM · Business"), Stock 178 ("Snoozed until Fri 11 Dec 03:59"),
+  // Ship by 116 ("Due tomorrow"), the rate 148 ("Create shipment first"). Action follows the tab (actionWidthFor: 150, or
+  // 206 on Snoozed, set by ShipQueueClient). Items and Customer share what is left, Items first (flex 1 : 0.6): ~249 / 150
+  // at 1440 with one action button, their minimums 203 / 140 on Snoozed.
   return [
-    { colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: OrderCell, minWidth: 190, flex: 1.2, sortable: false, lockPosition: 'left' },
-    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 180, flex: 1.2, sortable: false },
-    { colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 90, width: 100, sortable: false },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 150, flex: 0.9, sortable: false },
-    { colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: StockCell, minWidth: 170, flex: 1, sortable: false },
+    {
+      colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 196, width: 196,
+      sortable: false, lockPosition: 'left',
+    },
+    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 140, flex: 0.6, sortable: false },
+    {
+      colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 64, width: 64,
+      sortable: false, suppressHeaderMenuButton: true,
+    },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 203, flex: 1, sortable: false },
+    {
+      colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: live(StockCell, verbs, 'QueueStockCell'),
+      minWidth: 178, width: 178, sortable: false,
+    },
     {
       colId: 'value', headerName: 'Value', valueGetter: (p) => (p.data ? moneyWords(p.data.totalPrice, p.data.currencyCode) : ''),
-      minWidth: 110, width: 120, sortable: false, type: 'rightAligned',
+      minWidth: 78, width: 78, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
     },
-    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 140, width: 150, sortable: false },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 116, width: 116, sortable: false },
+    { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: 148, width: 148, sortable: false },
     {
-      colId: 'action', headerName: 'Action', cellRenderer: ActionCell, cellRendererParams: { verbs }, minWidth: 200, width: 220,
+      colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: ACTION_WIDTH.one, width: ACTION_WIDTH.one,
       sortable: false, resizable: false, suppressHeaderMenuButton: true,
     },
   ]
