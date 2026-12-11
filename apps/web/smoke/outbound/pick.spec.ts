@@ -684,7 +684,7 @@ test.describe('Pick lists @outbound', () => {
         await page.getByRole('button', { name: 'Cancel', exact: true }).click()
         const ask = page.getByRole('dialog', { name: 'Cancel batch PL-0912?' })
         await expect(ask).toBeVisible()
-        await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+        await ask.getByRole('button', { name: 'Keep batch', exact: true }).click()
         await expect(ask).toBeHidden()
         await expect(page.getByText(/^1 of \d+ bins/)).toBeVisible()
       })
