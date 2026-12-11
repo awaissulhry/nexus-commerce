@@ -198,7 +198,10 @@ export function metricTiles(m: CarrierMetrics): Array<{ label: string; value: st
   const timed = m.onTimeCount + m.lateCount
   return [
     { label: 'Shipments', value: m.shipmentCount.toLocaleString('en-GB') },
-    { label: 'Average cost', value: m.avgCostCents != null ? eur(m.avgCostCents / 100) : '—' },
+    // R12: no stored cost is '—' with 'No cost stored', never €0.00 (the API leaves a cost of 0 or none out of the average).
+    m.avgCostCents != null
+      ? { label: 'Average cost', value: eur(m.avgCostCents / 100) }
+      : { label: 'Average cost', value: '—', title: 'No cost stored' },
     { label: 'On time', value: m.lateRate != null ? `${((1 - m.lateRate) * 100).toFixed(1)}%` : '—' },
     { label: 'Late', value: timed ? m.lateCount.toLocaleString('en-GB') : '—' },
     { label: 'Delivered', value: m._cache ? '—' : m.deliveredCount.toLocaleString('en-GB') },

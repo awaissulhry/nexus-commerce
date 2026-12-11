@@ -7,7 +7,7 @@
  */
 import { memo, type RefObject } from 'react'
 import { ArrowDown, ArrowUp, Copy, FlaskConical, GripVertical, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
-import { Menu, type MenuItemDef } from '@/design-system/components'
+import { Menu, useNarrow, type MenuItemDef } from '@/design-system/components'
 import type { ColDef, ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag, Toggle } from '@/design-system/primitives'
 import { LATER_TAG, LATER_TITLE, type Chip, type RuleRow } from './rulesModel'
@@ -58,13 +58,13 @@ export const RuleCell = memo(function RuleCell({ data, context }: Cell) {
 
 const WhenCell = memo(function WhenCell({ data }: Cell) {
   if (!data) return null
-  return <span className={s.chips}><Chips chips={data.conds} /></span>
+  return <span className={`${s.chips} ${s.cellChips}`}><Chips chips={data.conds} /></span>
 })
 
 const ThenCell = memo(function ThenCell({ data }: Cell) {
   if (!data) return null
   return (
-    <span className={s.chips}>
+    <span className={`${s.chips} ${s.cellChips}`}>
       <Chips chips={data.acts} />
       {data.hasLater && <Tag tone="warning" title={LATER_TITLE}>{LATER_TAG}</Tag>}
     </span>
@@ -110,28 +110,32 @@ export function rowMenuItems(row: RuleRow, ctx: RulesGridContext | null): MenuIt
 }
 
 export const ActionCell = memo(function ActionCell({ data, context }: Cell) {
+  const narrow = useNarrow()
   if (!data) return null
   const ctx = context?.ref.current ?? null
   return (
     <span className={s.actions}>
-      <Button size="sm" heldReason={ctx?.editHeld} onClick={() => ctx?.edit(data.rule.id)}><Pencil size={13} aria-hidden /> Edit</Button>
+      <Button size="sm" className={s.touch} heldReason={ctx?.editHeld} onClick={() => ctx?.edit(data.rule.id)}><Pencil size={13} aria-hidden /> Edit</Button>
       <Menu
         label={<MoreHorizontal size={14} aria-hidden />}
         align="right"
+        touch={narrow}
         items={rowMenuItems(data, ctx)}
-        triggerProps={{ className: 'nds-btn sm', 'aria-label': `More for ${data.rule.name}` }}
+        triggerProps={{ className: `nds-btn sm ${s.touch}`, 'aria-label': `More for ${data.rule.name}` }}
       />
     </span>
   )
 })
 
 export const RULE_COLUMNS: ColDef<RuleRow>[] = [
-  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.n ?? 0, cellRenderer: OrderCell, width: 84, minWidth: 84, resizable: false },
-  { colId: 'rule', headerName: 'Rule', valueGetter: (p) => p.data?.rule.name ?? '', cellRenderer: RuleCell, minWidth: 260, flex: 3 },
-  { colId: 'when', headerName: 'When the order has', valueGetter: (p) => p.data?.conds.map((c) => c.w).join(' · ') ?? '', cellRenderer: WhenCell, minWidth: 220, flex: 2 },
-  { colId: 'then', headerName: 'Then', valueGetter: (p) => p.data?.acts.map((c) => c.w).join(' · ') ?? '', cellRenderer: ThenCell, minWidth: 220, flex: 2 },
-  { colId: 'matched', headerName: 'Matched', valueGetter: (p) => p.data?.rule.triggerCount ?? 0, cellRenderer: MatchedCell, minWidth: 150, flex: 1 },
-  { colId: 'on', headerName: 'On', valueGetter: (p) => p.data?.rule.isActive ?? false, cellRenderer: OnCell, width: 70, minWidth: 70, resizable: false },
-  { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, width: 150, minWidth: 150, resizable: false },
+  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.n ?? 0, cellRenderer: OrderCell, width: 70, minWidth: 70, resizable: false },
+  // Board O30ShippingRules at 1440: Order 70 · Rule ~300 · When ~200 · Then ~350 (its chips on one line) · Matched ~150 ·
+  // On 60 · Action 140.
+  { colId: 'rule', headerName: 'Rule', valueGetter: (p) => p.data?.rule.name ?? '', cellRenderer: RuleCell, minWidth: 240, flex: 3 },
+  { colId: 'when', headerName: 'When the order has', valueGetter: (p) => p.data?.conds.map((c) => c.w).join(' · ') ?? '', cellRenderer: WhenCell, minWidth: 190, flex: 2.1, autoHeight: true },
+  { colId: 'then', headerName: 'Then', valueGetter: (p) => p.data?.acts.map((c) => c.w).join(' · ') ?? '', cellRenderer: ThenCell, minWidth: 320, flex: 3.4, autoHeight: true },
+  { colId: 'matched', headerName: 'Matched', valueGetter: (p) => p.data?.rule.triggerCount ?? 0, cellRenderer: MatchedCell, minWidth: 156, flex: 1.5 },
+  { colId: 'on', headerName: 'On', valueGetter: (p) => p.data?.rule.isActive ?? false, cellRenderer: OnCell, width: 60, minWidth: 60, resizable: false },
+  { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, width: 140, minWidth: 140, resizable: false },
 ]
 export const RULE_DEFAULT_COLDEF: ColDef<RuleRow> = { suppressHeaderMenuButton: true, sortable: false }
