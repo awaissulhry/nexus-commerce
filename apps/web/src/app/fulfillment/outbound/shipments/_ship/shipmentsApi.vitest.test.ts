@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/backend-url', () => ({ getBackendUrl: () => 'http://api.test' }))
 
-const { buyLabel, voidLabel } = await import('./shipmentsApi')
+const { buyLabel, voidLabel, bulkMarkShipped } = await import('./shipmentsApi')
 const { writeUnrecorded } = await import('./unrecordedStore')
 
 const BODY = { source: 'SENDCLOUD', carrier: 'gls', serviceName: 'GLS', priceCents: 620, currencyCode: 'EUR' }
@@ -106,5 +106,45 @@ describe('voidLabel keys (one per parcel and label)', () => {
     expect(keys[1]).not.toBe(keys[0])
     expect(keys[2]).not.toBe(keys[1])
     expect(new Set(keys).size).toBe(4)
+  })
+})
+
+describe('bulkMarkShipped keys (one key per set of parcels)', () => {
+  function shipAnswers(...list: Array<{ status: number; json?: unknown } | 'no-answer'>) {
+    const sent: Array<{ key: string | null; body: unknown }> = []
+    let n = 0
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push({ key: new Headers(init.headers).get('Idempotency-Key'), body: JSON.parse(String(init.body)) })
+      const a = list[n++]
+      if (a === 'no-answer') throw new TypeError('Failed to fetch')
+      return new Response(JSON.stringify(a.json ?? {}), { status: a.status })
+    }))
+    return sent
+  }
+  const OK = { status: 200, json: { shipped: 2, skipped: 0, refused: [] } }
+
+  it('no answer keeps the key: the next press of the same parcels (any order) sends the same key', async () => {
+    const sent = shipAnswers('no-answer', OK)
+    expect(await bulkMarkShipped(['k-b', 'k-a'])).toEqual({ status: null, body: null, conflict: null })
+    const second = await bulkMarkShipped(['k-a', 'k-b'])
+    expect(second).toMatchObject({ status: 200, conflict: null, body: { shipped: 2 } })
+    expect(sent[0].key).toBeTruthy()
+    expect(sent[1].key).toBe(sent[0].key)
+    expect(sent[1].body).toEqual({ shipmentIds: ['k-a', 'k-b'] })
+  })
+
+  it('a final answer drops it; other parcels never share it', async () => {
+    const sent = shipAnswers(OK, OK, OK)
+    await bulkMarkShipped(['d-a'])
+    await bulkMarkShipped(['d-a'])
+    await bulkMarkShipped(['d-b'])
+    expect(new Set(sent.map((x) => x.key)).size).toBe(3)
+  })
+
+  it('the key layer\'s 409 "still running" comes back as conflict running', async () => {
+    shipAnswers({ status: 409, json: { error: 'The same request is still running. Try again in a moment.' } })
+    const r = await bulkMarkShipped(['r-a'])
+    expect(r.status).toBe(409)
+    expect(r.conflict).toBe('running')
   })
 })

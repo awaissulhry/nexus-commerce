@@ -14,7 +14,8 @@
  *   trashShipments(ids)         POST /api/fulfillment/shipments/bulk-soft-delete
  *   markShipped(id)             POST /api/fulfillment/shipments/:id/mark-shipped           (not keyed: a second press is
  *                                                                                           skipped, never shipped twice)
- *   bulkMarkShipped(ids ≤ 200)  POST /api/fulfillment/shipments/bulk-mark-shipped
+ *   bulkMarkShipped(ids ≤ 200)  POST /api/fulfillment/shipments/bulk-mark-shipped        (keyed, sendCommand: one key per
+ *                                                                                           set of parcels, `ship-bulk:<ids>`)
  *   voidLabel(row)              POST /api/fulfillment/shipments/:id/void-label             (keyed: one key per parcel and
  *                                                                                           label, printedModel.voidKeyName)
  *   reprintLabel(id)            POST /api/fulfillment/shipments/:id/reprint-label          (the stored label; buys nothing)
@@ -126,8 +127,23 @@ export const packSlipsHref = (orderIds: readonly string[]) => api(`/orders/bulk-
 export const markShipped = (id: string) =>
   call<Refusal & { status?: string }>(`/fulfillment/shipments/${encodeURIComponent(id)}/mark-shipped`, { method: 'POST', headers: JSON_HEADERS, body: '{}' })
 
-export const bulkMarkShipped = (ids: readonly string[]) =>
-  call<{ shipped: number; skipped: number; refused: Array<{ id: string; error: string }> } & Refusal>('/fulfillment/shipments/bulk-mark-shipped', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ shipmentIds: ids }) })
+/**
+ * Mark the ticked parcels shipped. One key per set of parcels (`ship-bulk:<ids>`): a press after an answer that never
+ * came re-sends the same key, so the server replays its first answer instead of running the step again. Marking shipped
+ * has no opposite step in the app, so a kept key never replays a stale "done". Null status = no answer (the key is kept).
+ */
+export async function bulkMarkShipped(ids: readonly string[]): Promise<{ status: number | null; body: (BulkShipAnswer & Refusal) | null; conflict: CommandConflict | null }> {
+  const slot = commandKeyFor(`ship-bulk:${[...ids].sort().join(',')}`)
+  try {
+    const r = await sendCommand<BulkShipAnswer & Refusal>(slot, api('/fulfillment/shipments/bulk-mark-shipped'), {
+      method: 'POST', cache: 'no-store', headers: JSON_HEADERS, body: JSON.stringify({ shipmentIds: ids }),
+    })
+    return { status: r.response.status, body: r.body, conflict: r.conflict }
+  } catch {
+    return { status: null, body: null, conflict: null }
+  }
+}
+type BulkShipAnswer = { shipped: number; skipped: number; refused: Array<{ id: string; error: string }> }
 
 export const reprintLabel = (id: string) =>
   call<{ labelUrl?: string | null } & Refusal>(`/fulfillment/shipments/${encodeURIComponent(id)}/reprint-label`, { method: 'POST', headers: JSON_HEADERS, body: '{}' })

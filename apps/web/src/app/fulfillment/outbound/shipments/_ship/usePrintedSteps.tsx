@@ -99,7 +99,7 @@ export function usePrintedSteps(input: PrintedStepsInput) {
     let outcomes: StepOutcome[] = []
     try {
       const r = await bulkMarkShipped(ids)
-      outcomes = bulkShipOutcomes(rows, r.status, r.body)
+      outcomes = bulkShipOutcomes(rows, r.status, r.body, r.conflict)
     } finally {
       markWaiting(outcomes.length ? outcomes.filter((o) => o.kind === 'unsure').map((o) => ({ id: o.id, reason: SHIP_UNSURE })) : ids.map((id) => ({ id, reason: SHIP_UNSURE })))
       toggle(ids, false)
