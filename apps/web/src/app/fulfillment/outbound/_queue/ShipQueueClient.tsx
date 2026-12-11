@@ -648,13 +648,13 @@ function ShipQueue() {
           {banner === 'no-carrier' && (
             <Banner tone="info" title="No carrier is connected yet">
               Shipments can be created, but labels need a carrier. Set up <InlineLink href="/fulfillment/outbound/carriers">Carriers</InlineLink>,{' '}
-              <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/routing-rules">Warehouse routing</InlineLink>.
+              <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/outbound/routing">Warehouse routing</InlineLink>.
             </Banner>
           )}
           {banner === 'no-sendcloud-amazon-ok' && (
             <Banner tone="info" title="Sendcloud is not connected">
               Amazon orders can still buy labels with Amazon Buy Shipping. For other orders, set up <InlineLink href="/fulfillment/outbound/carriers">Carriers</InlineLink>,{' '}
-              <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/routing-rules">Warehouse routing</InlineLink>.
+              <InlineLink href="/fulfillment/outbound/rules">Shipping rules</InlineLink> and <InlineLink href="/fulfillment/outbound/routing">Warehouse routing</InlineLink>.
             </Banner>
           )}
           {current?.error && answer && (

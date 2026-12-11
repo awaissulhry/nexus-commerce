@@ -86,7 +86,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'pack', label: 'Pack', path: `${R}/pack`, group: 'work', icon: Box, frame: 'sheet',
-    permission: 'outbound.manage', live: false, standIn: 'shipments',
+    permission: 'outbound.manage', live: true,
     subPages: [{ match: '/[shipmentId]', label: 'Parcel' }],
     palette: { label: 'Go to Pack (pack station)', keywords: 'pack station scan parcel imballo' },
   },
@@ -125,7 +125,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'fnskuLabels', label: 'FNSKU labels', path: `${R}/fba/labels`, group: 'amazon', icon: Barcode, frame: 'page',
-    permission: 'fnsku.generate', live: false, parent: 'fbaShipments',
+    permission: 'fnsku.generate', live: true, parent: 'fbaShipments',
     palette: { label: 'Go to FNSKU labels', keywords: 'fnsku labels barcode amazon etichette' },
   },
   {
@@ -135,7 +135,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'removals', label: 'Removals', path: `${R}/removals`, group: 'amazon', icon: Undo2, frame: 'sheet',
-    permission: 'inbound.manage', live: false, badge: 'later',
+    permission: 'inbound.manage', live: true, badge: 'later',
     palette: { label: 'Go to Removals (FBA)', keywords: 'removal dispose return from amazon fba rimozione' },
   },
   {
@@ -155,7 +155,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'routing', label: 'Warehouse routing', path: `${R}/routing`, group: 'settings', icon: ArrowLeftRight, frame: 'page',
-    permission: 'carriers.manage', live: false,
+    permission: 'carriers.manage', live: true,
     palette: { label: 'Go to Warehouse routing (order routing rules)', keywords: 'routing rules warehouse order log instradamento magazzino' },
   },
 ]

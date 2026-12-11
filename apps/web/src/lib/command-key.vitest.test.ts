@@ -287,6 +287,9 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/carriers/:code/services/sync',
       '/api/fulfillment/carriers/:code/test',
       '/api/fulfillment/carriers/metrics/refresh',
+      // Outbound v2 FNSKU labels — "Save as template" under a new name (fulfillment/outbound/fba/labels/FnskuLabelsClient.tsx
+      // `saveTemplate`, through sendCommand; a save over a template is a PUT and carries no key).
+      '/api/fulfillment/fnsku/templates',
       // Outbound T10 — Retry and "Send missing" on Tracking to channels (fulfillment/outbound/tracking/_tracking/TrackingClient.tsx
       // `confirmAsk`, through sendCommand).
       '/api/fulfillment/outbound/tracking-uploads/retry',
@@ -308,6 +311,8 @@ describe('the API’s command receipts', () => {
       // Void (_order/ParcelsTab.tsx), the pack station's Split (PackStation.tsx).
       '/api/fulfillment/shipments/:id/print-label',
       '/api/fulfillment/shipments/:id/split',
+      // After an unknown void: "It was voided / It was not voided" (shipmentsApi voidChecked, ParcelsTab sendKeyed).
+      '/api/fulfillment/shipments/:id/void-checked',
       '/api/fulfillment/shipments/:id/void-label',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
@@ -408,6 +413,8 @@ describe('the API’s command receipts', () => {
       path.join('app', 'products', '[id]', 'edit', '_studio', 'sheet', 'channel', 'useChannelSheet.ts'),
       // Outbound v2 — Pick lists: New batch, Batches by order shape, and a batch's Mark picked / Remove / Cancel.
       path.join('app', 'fulfillment', 'outbound', '_pick', 'batchApi.ts'),
+      // Outbound v2 — FNSKU labels: Save as template.
+      path.join('app', 'fulfillment', 'outbound', 'fba', 'labels', 'FnskuLabelsClient.tsx'),
     ]))
     // W2-B — the ads doors that key every call through sendCommand: a builder's launch (sendLaunch), an add (adsAdd,
     // adsKeyedPost). Each is held to sendCommand itself below.
@@ -416,15 +423,8 @@ describe('the API’s command receipts', () => {
     const legacyNotes = path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx')
     const notRouteNotes = patterns.filter((_, i) => routes[i] !== '/api/orders/:id/notes')
     expect(notRouteNotes.some((p) => p.test(readFileSync(path.join(src, legacyNotes), 'utf8')))).toBe(false)
-    // The old Routing rules page (app/fulfillment/routing-rules, which Outbound › Warehouse routing replaces) adds a rule
-    // without a key: the API runs a keyless create as before the scope. Only that file, and only the rule create: it
-    // leaves this list when ov2/routing-log deletes the old page.
-    const legacyRouting = path.join('app', 'fulfillment', 'routing-rules', 'RoutingRulesClient.tsx')
-    const notRoutingCreate = patterns.filter((_, i) => routes[i] !== '/api/fulfillment/routing-rules')
-    expect(notRoutingCreate.some((p) => p.test(readFileSync(path.join(src, legacyRouting), 'utf8')))).toBe(false)
     expect(callers).toContain(path.join('app', 'fulfillment', 'outbound', 'routing', '_routing', 'RoutingClient.tsx'))
     for (const file of callers) {
-      if (file === legacyRouting) continue
       if (file === legacyNotes && !/\bsendCommand\b/.test(readFileSync(path.join(src, file), 'utf8'))) continue
       expect(readFileSync(path.join(src, file), 'utf8'), file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/)
     }

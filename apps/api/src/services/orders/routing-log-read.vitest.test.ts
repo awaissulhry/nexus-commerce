@@ -4,7 +4,10 @@
  *
  *   names     a rule decision → ruleName + warehouseCode/Name; a deleted rule → ruleName null, ruleId kept; a decision
  *             with no warehouse → both null
- *   shape     the old keys stay (id, orderId, warehouseId, method, ruleId, scoreSummary, createdAt, order)
+ *   shape     id, orderId, warehouseId, method, ruleId, scoreSummary, createdAt, order
+ *   privacy   the order carries channel, market, number, buyer name and the ship-to country (shipsTo, the edited address
+ *             first) — never the address itself, its street, postal code, phone or e-mail
+ *   scores    `warehouses` names every warehouse a decision mentions, the scored ones included
  *   filters   newest first; ?method=; limit default 50, at most 200, junk → 50
  *   queries   three findMany per page, whatever the number of rows
  *   route     GET /api/orders/routing-log answers the service's shape; it needs orders.routing.manage
@@ -54,12 +57,14 @@ beforeAll(async () => {
     for (let n = 1; n <= 4; n++) {
       await db.order.create({ data: {
         id: `test-order-${n}`, channel: 'SHOPIFY', channelOrderId: `TEST-RL-${n}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR',
-        totalPrice: '10.00', customerName: `Test Buyer ${n}`, customerEmail: `buyer${n}@example.test`, shippingAddress: { countryCode: 'IT' },
+        totalPrice: '10.00', customerName: `Test Buyer ${n}`, customerEmail: `buyer${n}@example.test`,
+        shippingAddress: { countryCode: 'IT', addressLine1: 'Via Prova 9', postalCode: '98765', phone: '+39 000 0000000', email: `ship${n}@example.test` },
+        ...(n === 2 ? { shippingAddressOverride: { name: 'Test Buyer 2', countryCode: 'FR', addressLine1: 'Rue Test 1' } } : {}),
       } as never })
     }
     await db.routingDecision.create({ data: { id: 'test-rd-rule', orderId: 'test-order-1', warehouseId: 'test-wh-a', method: 'rule', ruleId: 'test-rule-it', createdAt: at(4) } })
     await db.routingDecision.create({ data: { id: 'test-rd-gone', orderId: 'test-order-2', warehouseId: 'test-wh-b', method: 'rule', ruleId: 'test-rule-deleted', createdAt: at(3) } })
-    await db.routingDecision.create({ data: { id: 'test-rd-scored', orderId: 'test-order-3', warehouseId: 'test-wh-b', method: 'scored', scoreSummary: { 'test-wh-b': { total: 9 } }, createdAt: at(2) } })
+    await db.routingDecision.create({ data: { id: 'test-rd-scored', orderId: 'test-order-3', warehouseId: 'test-wh-b', method: 'scored', scoreSummary: { 'test-wh-b': { total: 9 }, 'test-wh-a': { total: 1 } }, createdAt: at(2) } })
     await db.routingDecision.create({ data: { id: 'test-rd-none', orderId: 'test-order-4', warehouseId: null, method: 'none', createdAt: at(1) } })
   })
 }, 180_000)
@@ -74,12 +79,28 @@ describe('Outbound v2 — the routing log names its rule and warehouse', () => {
     expect(decisions.map((d) => d.id)).toEqual(['test-rd-rule', 'test-rd-gone', 'test-rd-scored', 'test-rd-none'])
     expect(decisions[0]).toEqual({
       id: 'test-rd-rule', orderId: 'test-order-1', warehouseId: 'test-wh-a', method: 'rule', ruleId: 'test-rule-it', scoreSummary: null, createdAt: at(4),
-      order: { channel: 'SHOPIFY', marketplace: 'IT', channelOrderId: 'TEST-RL-1', customerName: 'Test Buyer 1', shippingAddress: { countryCode: 'IT' } },
+      order: { channel: 'SHOPIFY', marketplace: 'IT', channelOrderId: 'TEST-RL-1', customerName: 'Test Buyer 1', shipsTo: 'IT' },
       ruleName: 'Italy to A', warehouseCode: 'TEST-A', warehouseName: 'Test warehouse A',
     })
     expect(decisions[1]).toMatchObject({ ruleId: 'test-rule-deleted', ruleName: null, warehouseCode: 'TEST-B', warehouseName: 'Test warehouse B' })
     expect(decisions[2]).toMatchObject({ method: 'scored', ruleId: null, ruleName: null, warehouseCode: 'TEST-B' })
     expect(decisions[3]).toMatchObject({ warehouseId: null, ruleName: null, warehouseCode: null, warehouseName: null })
+  })
+
+  it('privacy: no address, street, postal code, phone or e-mail anywhere in the answer; the edited ship-to country wins', async () => {
+    const answer = await inside(() => routingLog())
+    for (const d of answer.decisions) expect(Object.keys(d.order ?? {}).sort()).toEqual(['channel', 'channelOrderId', 'customerName', 'marketplace', 'shipsTo'])
+    const json = JSON.stringify(answer)
+    for (const word of ['shippingAddress', 'Via Prova 9', 'Rue Test 1', '98765', '+39', '@example.test', 'email', 'phone']) expect(json).not.toContain(word)
+    expect(answer.decisions.find((d) => d.id === 'test-rd-gone')?.order?.shipsTo).toBe('FR')
+  })
+
+  it('scores: every warehouse a decision mentions is named, the scored ones included', async () => {
+    const { warehouses } = await inside(() => routingLog({ method: 'scored' }))
+    expect([...warehouses].sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: 'test-wh-a', code: 'TEST-A', name: 'Test warehouse A' },
+      { id: 'test-wh-b', code: 'TEST-B', name: 'Test warehouse B' },
+    ])
   })
 
   it('filters: method; limit default, cap and junk', async () => {

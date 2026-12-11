@@ -6,6 +6,7 @@
  *
  *   MatchesTags   a rule's channel / market / ship-to as tags, "Every order" when it sets none
  *   ShipsFrom     the warehouse code over its name (IdentityCell)
+ *   MethodTag     how a logged decision was made (Log tab, board O32bRoutingLog)
  *   TestResult    the test's answer: "Ships from …", the way it was chosen and the rule; the scores when no rule matched
  */
 import { Warehouse as WarehouseIcon } from 'lucide-react'
@@ -13,10 +14,16 @@ import { Banner, SummaryTable } from '@/design-system/components'
 import { IdentityCell } from '@/design-system/grid'
 import { Tag } from '@/design-system/primitives'
 import { TEST_WORDS, type Chip, type TestView } from './routingModel'
+import { logMethodOf } from './routingLogModel'
 import s from './routing.module.css'
 
 export function MatchesTags({ chips }: { chips: readonly Chip[] }) {
   return <span className={s.chips}>{chips.map((c) => <Tag key={c.word} tone={c.tone}>{c.word}</Tag>)}</span>
+}
+
+export function MethodTag({ method }: { method: string }) {
+  const m = logMethodOf(method)
+  return <Tag tone={m.tone}>{m.word}</Tag>
 }
 
 export function ShipsFrom({ code, name }: { code: string; name: string }) {
