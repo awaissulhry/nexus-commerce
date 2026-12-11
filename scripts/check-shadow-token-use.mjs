@@ -12,7 +12,7 @@
  *   · SHADOW TOKENS — every `--nds-*` in the generated tokens.css whose value, var() chains followed, has the shape of a
  *                     shadow: two or more lengths AND a colour (`0 6px 22px rgb(…)`). An RGB channel triple
  *                     (`--nds-shadow-rgb: 20 28 38`) has no colour and is not one. A new shadow token is picked up.
- *   · USES          — every declaration in apps/web/src and apps/factory/src stylesheets whose value names one of them.
+ *   · USES          — every declaration in packages/ui/src (the DS), apps/web/src and apps/factory/src stylesheets whose value names one of them.
  *                     Allowed only in `box-shadow`, `text-shadow`, `filter` and a custom property (an alias).
  *
  *   node scripts/check-shadow-token-use.mjs            # report, exit 1 on a misuse
@@ -23,7 +23,7 @@ import { join, relative } from 'node:path'
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
 const TOKENS_CSS = `${ROOT}/packages/ui/src/styles/tokens.css`
-const SCAN = [`${ROOT}/apps/web/src`, `${ROOT}/apps/factory/src`]
+const SCAN = [`${ROOT}/packages/ui/src`, `${ROOT}/apps/web/src`, `${ROOT}/apps/factory/src`]
 const ALLOWED_PROPS = new Set(['box-shadow', 'text-shadow', 'filter'])
 
 function tokenMap(css) {
