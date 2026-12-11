@@ -28,7 +28,7 @@ describe('outbound navigation — the panel', () => {
       ['work', 'Outbound', true], ['amazon', 'Amazon ships', false], ['insights', 'Insights', true], ['settings', 'Settings', false],
     ])
     expect(groups.map(g => g.items.map(i => i.label))).toEqual([
-      ['Ship queue', 'Pick lists', 'Pack', 'Shipments', 'Tracking to channels'], ['FBA shipments', 'FNSKU labels', 'Removals'], ['Analytics'], ['Shipping rules', 'Carriers', 'Warehouse routing'],
+      ['Ship queue', 'Pick lists', 'Pack', 'Shipments', 'Tracking to channels'], ['FBA shipments', 'FBA automation', 'FNSKU labels', 'Removals'], ['Analytics'], ['Shipping rules', 'Carriers', 'Warehouse routing'],
     ])
     expect(groups.flatMap(g => g.items).every(i => i.icon != null)).toBe(true)
   })
@@ -36,7 +36,7 @@ describe('outbound navigation — the panel', () => {
   it('keeps the business in native links', () => {
     const r = rows(`${W}${O}/analytics`)
     expect(r.map(i => i.href)).toEqual([
-      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/pack`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/fba/labels`, `${W}${O}/removals`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`, `${W}${O}/routing`,
+      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/pack`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/fba/automation`, `${W}${O}/fba/labels`, `${W}${O}/removals`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`, `${W}${O}/routing`,
     ])
   })
 
@@ -56,6 +56,7 @@ describe('outbound navigation — the panel', () => {
     expect(active(`${W}${O}/pick-list`)).toEqual(['Pick lists'])
     expect(active(`${W}${O}/fba?view=open`)).toEqual(['FBA shipments'])
     expect(active(`${W}${O}/fba/labels?plan=pl1`)).toEqual(['FNSKU labels'])
+    expect(active(`${W}${O}/fba/automation?tab=skus&band=high`)).toEqual(['FBA automation'])
     expect(active(`${W}${O}/analytics?days=30`)).toEqual(['Analytics'])
     expect(active(`${W}${O}/rules/`)).toEqual(['Shipping rules'])
     expect(active(`${W}${O}/carriers?carrier=SENDCLOUD&tab=pickups`)).toEqual(['Carriers'])
@@ -101,6 +102,7 @@ describe('outbound navigation — the panel', () => {
       Shipments: 'outbound.manage',
       'Tracking to channels': 'outbound.manage',
       'FBA shipments': 'inbound.manage',
+      'FBA automation': 'inbound.manage',
       'FNSKU labels': 'fnsku.generate',
       Removals: 'inbound.manage',
       Analytics: 'outbound.manage',
@@ -120,6 +122,7 @@ describe('outbound navigation — crumbs and titles', () => {
     expect(trail(`${O}?tab=held`)).toEqual(['Fulfillment', 'Outbound*'])
     expect(trail(`${O}/fba`)).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA shipments*'])
     expect(trail(`${O}/rules`)).toEqual(['Fulfillment', 'Outbound', 'Settings', 'Shipping rules*'])
+    expect(trail(`${O}/fba/automation?tab=drafts`)).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA automation*'])
   })
 
   it('the pack station ends on Pack (a link) and its parcel', () => {

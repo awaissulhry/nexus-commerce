@@ -112,7 +112,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'fbaAutomation', label: 'FBA automation', path: `${R}/fba/automation`, group: 'amazon', icon: ListChecks, frame: 'page',
-    permission: 'inbound.manage', live: false, badge: 'later',
+    permission: 'inbound.manage', live: true, badge: 'later',
     subPages: [
       { match: '/rules/new', label: 'New rule' },
       { match: '/rules/[ruleId]', label: 'Rule' },
