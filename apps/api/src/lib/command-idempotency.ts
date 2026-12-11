@@ -124,6 +124,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   // outcome is unknown, so a second Save after a lost answer replays it, never adds a twin. Edit (PATCH), Delete and the
   // switch repeat safely; the Test (POST …/preview) is a read and carries no key.
   '/api/fulfillment/routing-rules': 'routing-rule-create',
+  // Outbound v2 FNSKU labels (O26) — one "Save as template" press under a new name makes one template: a resend after a
+  // lost answer replays it, never adds a twin. A save over a template (PUT) and a delete repeat safely; the PDF and ZPL
+  // routes make a file and change nothing, so they carry no key.
+  '/api/fulfillment/fnsku/templates': 'fnsku-template-create',
   // Outbound v2 — one Buy label press buys one label (a resend replays its answer); one Split press makes one parcel.
   '/api/fulfillment/shipments/:id/print-label': 'shipment-print-label',
   '/api/fulfillment/shipments/:id/split': 'shipment-split',

@@ -309,7 +309,7 @@ export function shipmentSource(body: unknown, id: string, lines: readonly LabelL
 
 /* ── the label preview ────────────────────────────────────────────────────────────────────────── */
 
-/** A saved template's config (`/api/fulfillment/fnsku/templates`, the old designer's `TemplateConfig`), all optional. */
+/** A saved template's config (the templates read, the old designer's `TemplateConfig`), all optional. */
 export interface TemplateLook {
   labelSize?: { widthMm?: number; heightMm?: number }
   columnSplitPct?: number
@@ -382,7 +382,7 @@ export const DEFAULT_LOOK = {
   ] as NonNullable<TemplateLook['rows']>,
 }
 
-/** A saved template (`GET /api/fulfillment/fnsku/templates`), shared by everyone in the business. */
+/** A saved template (the templates read), shared by everyone in the business. */
 export interface SavedTemplate { id: string; name: string; isDefault: boolean; config: TemplateLook }
 
 /** The templates read, in the server's order (the default first); anything without an id, a name or a config is left out. */

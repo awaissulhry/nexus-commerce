@@ -70,7 +70,11 @@ describe('outbound routes — which row an address belongs to', () => {
   })
   it('a page of a row that is not live yet belongs to no row', () => {
     expect(row(`${O}/routing`)).toBeUndefined()
-    expect(row(`${O}/fba/labels`)).toBeUndefined()
+    expect(row(`${O}/end-of-day`)).toBeUndefined()
+  })
+  it('FNSKU labels is its own row, under FBA shipments in the crumbs', () => {
+    expect(row(`${O}/fba/labels?plan=pl1`)).toBe('fnskuLabels')
+    expect(trail(`${O}/fba/labels`)).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA shipments', 'FNSKU labels*'])
   })
 })
 
