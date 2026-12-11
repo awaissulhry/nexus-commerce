@@ -1,0 +1,68 @@
+/*
+ * Outbound › MCF orders — layout only (the parts are the design system's). Boards O27McfOrders / O27McfOrdersPhone: above
+ * the card the notice and the tabs at the band's 16 px inner edge, 10 px apart; the card 16 px in from the sides and the
+ * bottom.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+/* The order's tags after its number. */
+.tags {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  white-space: nowrap;
+}
+
+/* An Amazon answer can be long: it breaks instead of running out of its notice. */
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+.reason {
+  margin-top: var(--nds-space-12);
+}
+
+/* ── Phone cards (board O27McfOrdersPhone): Sync and Cancel share the row, 44 px tall for a thumb ── */
+.phoneActions {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin-top: 6px;
+}
+
+.phoneActions > * {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}

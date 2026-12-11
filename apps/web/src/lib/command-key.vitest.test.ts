@@ -368,6 +368,9 @@ describe('the API’s command receipts', () => {
       '/api/stock/holds',
       '/api/stock/holds/:id/release',
       '/api/stock/holds/:id/write-off',
+      // Outbound v2 MCF orders — Cancel at Amazon, one key per order (fulfillment/outbound/mcf/_mcf/McfClient.tsx
+      // `confirmCancel`, through sendCommand).
+      '/api/stock/mcf/:id/cancel',
       // Stock W2-3 — transfer orders (create, Ready, Ship, receive, close, cancel). No web caller yet: the Transfers page
       // (wave 3, PR 8) sends them through sendCommand.
       '/api/stock/transfer-orders',

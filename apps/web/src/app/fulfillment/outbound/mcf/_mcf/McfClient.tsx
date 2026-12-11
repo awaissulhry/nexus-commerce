@@ -1,0 +1,399 @@
+'use client'
+
+/**
+ * Outbound › MCF orders (`/fulfillment/outbound/mcf`, plan U10; boards O27McfOrders, O27McfOrdersPhone): orders from
+ * Shopify, eBay or Etsy that Amazon ships from FBA stock (Multi-Channel Fulfilment). Replaces `/fulfillment/stock/mcf`.
+ *
+ *   Above the card   the notice of the last action, the read-failed notice, the tabs All · Active · Complete · Cancelled
+ *   Card (GridCard)  the count and "Amazon is read every 15 minutes", or the ticked rows' Sync n · Cancel n… and Clear;
+ *                    a row's Sync (a read of the order at Amazon) and Cancel…; the pager with the ONE key hint
+ *   Phone (< 720 px) the DS card list (`McfCards`), no Refresh, no key hint
+ *
+ * Cancel asks once with the count ("Cancel 2 MCF orders at Amazon?") and posts each order with its own Idempotency-Key
+ * (`sendCommand`): an order whose answer was lost keeps its key, so pressing again cannot cancel it twice. Sync is a read
+ * at Amazon and is not keyed. The list reads itself every 2 minutes and when the window gets the focus; the cron reads
+ * Amazon every 15 minutes. `?tab=` holds the tab, `?order=` opens the order popup (OrderModalHost).
+ */
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { AlertTriangle, Ban, PackageOpen, RefreshCw } from 'lucide-react'
+import { useSearchParams } from 'next/navigation'
+import { Banner, EmptyState, Field, Tabs, useNarrow } from '@/design-system/components'
+import { useCardList } from '@/design-system/grid/card-list'
+import {
+  GridCard, GridKeyHint, GridLoadingOverlay, GridPager, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel, gridSelection,
+  useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
+} from '@/design-system/grid'
+import { GridToolbar } from '@/design-system/patterns'
+import { Button, Tag, Textarea, Tooltip } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { getBackendUrl } from '@/lib/backend-url'
+import { CommandKey, commandConflictMessage, keepsKey, sendCommand } from '@/lib/command-key'
+import Link from '@/lib/workspaces/Link'
+import { useRouter } from '@/lib/workspaces/navigation'
+import { OutboundFrame } from '../../_shell/OutboundShell'
+import { OUTBOUND_ROOT } from '../../_shell/outbound-nav'
+import { needsPermission } from '../../_lib/heldWords'
+import { orderHref } from '../../_lib/orderParam'
+import { CountConfirm } from '../../_ui/CountConfirm'
+import { OrderLine } from '../../_ui/OrderLine'
+import { OrderTags } from '../../_ui/OrderTags'
+import {
+  MCF_TABS, POLL_MS, READ_EVERY, cancelNotice, cancelWords, countWords, emptyWords, keyHints, listQuery, mcfCount, mcfRowView,
+  parseMcfTab, refreshedNotice, syncNotice, withMcfTab, type McfAnswer, type McfRowView, type McfTab, type Notice, type RowOutcome,
+} from './mcfModel'
+import { McfCards, type McfVerbs } from './McfCards'
+import s from './mcf.module.css'
+
+const MCF_PATH = `${OUTBOUND_ROOT}/mcf`
+const API = '/api/stock/mcf'
+const ROW_ID: NonNullable<NexusGridProps<McfRowView>['getRowId']> = (p) => p.data.id
+
+type Cell = ICellRendererParams<McfRowView> & { verbs: RefObject<McfVerbs> }
+
+const OrderCell = memo(function OrderCell({ data, verbs }: Cell) {
+  if (!data || !verbs.current) return null
+  const tags = <span className={s.tags}><OrderTags channel={data.channel} fulfilment="MCF" prime={data.prime} business={data.business} hideChannel /></span>
+  const number = <Link href={verbs.current.orderLink(data)} className="nds-cell-title-link" onClick={(e) => e.stopPropagation()}>{data.orderNumber}</Link>
+  return <IdentityCell noImage title={<>{number}{tags}</>} sub={<span>{data.buyer}</span>} />
+})
+
+const StatusCell = memo(function StatusCell({ data }: Cell) {
+  if (!data) return null
+  return <IdentityCell noImage title={<Tag tone={data.status.tone}>{data.status.label}</Tag>} sub={<span title={data.status.sub}>{data.status.sub}</span>} />
+})
+
+const ItemsCell = memo(function ItemsCell({ data }: Cell) {
+  return data ? <OrderLine lines={data.lines} /> : null
+})
+
+const RefCell = memo(function RefCell({ data }: Cell) {
+  if (!data) return null
+  return <IdentityCell noImage title={<span className="nds-cell-sku">{data.ref}</span>} sub={<span>{data.trackingText}</span>} />
+})
+
+function ActionCell({ data, verbs }: Cell) {
+  const v = verbs.current
+  if (!data || !v) return null
+  const syncHeld = v.heldReason ?? (v.syncing.has(data.id) ? 'Reading from Amazon…' : null)
+  const sync = (
+    <Button size="sm" aria-label={`Sync ${data.orderNumber} from Amazon`} onClick={() => v.sync(data)} heldReason={syncHeld}>
+      <RefreshCw size={13} aria-hidden />
+    </Button>
+  )
+  return (
+    <span className={s.actions}>
+      {syncHeld ? sync : <Tooltip label="Read this order from Amazon now" portal>{sync}</Tooltip>}
+      {data.canCancel && <Button size="sm" variant="danger-outline" onClick={() => v.cancel(data)} heldReason={v.heldReason}>Cancel…</Button>}
+    </span>
+  )
+}
+
+export function mcfColumns(verbs: RefObject<McfVerbs>): ColDef<McfRowView>[] {
+  const params = { verbs }
+  const col = (c: ColDef<McfRowView>): ColDef<McfRowView> => ({ sortable: false, suppressHeaderMenuButton: true, cellRendererParams: params, ...c })
+  return [
+    col({ colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, minWidth: 220, flex: 1, lockPosition: 'left' }),
+    col({ colId: 'channel', headerName: 'Channel', field: 'chmk', minWidth: 110, width: 110 }),
+    col({ colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, minWidth: 170, flex: 0.7 }),
+    col({ colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 245, flex: 1.4 }),
+    col({ colId: 'created', headerName: 'Created', field: 'created', minWidth: 140, width: 140, cellClass: 'nds-cell-date' }),
+    col({ colId: 'ref', headerName: 'Amazon ref', field: 'ref', cellRenderer: RefCell, minWidth: 200, flex: 0.8 }),
+    col({ colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 150, width: 150, resizable: false }),
+  ]
+}
+
+async function readError(res: Response): Promise<string> {
+  const body = await res.json().catch(() => null) as { error?: string } | null
+  return body?.error ?? `Nexus answered ${res.status}.`
+}
+
+interface Loaded { tab: McfTab; rows: McfAnswer['shipments'] | null; error: string | null }
+
+export default function McfClient() {
+  const router = useRouter()
+  const search = useSearchParams()
+  const { status: authStatus, has } = useAuth()
+  // The API checks inventory.adjust for every write under /api/stock.
+  const held = authStatus !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust inventory', 'sync or cancel MCF orders')
+
+  const query = search?.toString() ?? ''
+  const tab = parseMcfTab(query)
+  const queryRef = useRef(query)
+  queryRef.current = query
+  const setTab = useCallback((id: string) => {
+    router.replace(`${MCF_PATH}${withMcfTab(queryRef.current, id as McfTab)}`, { scroll: false })
+  }, [router])
+
+  // ── The read ──
+  const [list, setList] = useState<Loaded | null>(null)
+  const [reading, setReading] = useState(false)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const tabRef = useRef(tab)
+  tabRef.current = tab
+  const abort = useRef<AbortController | null>(null)
+  const load = useCallback(async (): Promise<boolean> => {
+    const t = tabRef.current
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    setReading(true)
+    try {
+      const res = await fetch(`${getBackendUrl()}${API}?${listQuery(t)}`, { cache: 'no-store', signal: controller.signal })
+      const error = res.ok ? null : res.status === 403 ? needsPermission('View inventory', 'see MCF orders') : await readError(res)
+      const rows = res.ok ? (await res.json() as McfAnswer).shipments ?? [] : null
+      if (controller.signal.aborted) return false
+      // A failed refresh keeps the rows it has (and says so).
+      setList((prev) => (error && prev?.tab === t && prev.rows ? { ...prev, error } : { tab: t, rows, error }))
+      return !error
+    } catch (e) {
+      if (controller.signal.aborted) return false
+      const error = e instanceof Error ? e.message : 'The list did not answer.'
+      setList((prev) => (prev?.tab === t && prev.rows ? { ...prev, error } : { tab: t, rows: null, error }))
+      return false
+    } finally {
+      if (abort.current === controller) setReading(false)
+    }
+  }, [])
+  useEffect(() => { void load() }, [tab, load])
+  useEffect(() => () => abort.current?.abort(), [])
+  useEffect(() => {
+    const timer = window.setInterval(() => { void load() }, POLL_MS)
+    const onFocus = () => { void load() }
+    window.addEventListener('focus', onFocus)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus) }
+  }, [load])
+  const refresh = useCallback(async () => { if (await load()) setNotice(refreshedNotice(Date.now())) }, [load])
+
+  const current = list && list.tab === tab ? list : null
+  const answered = !!current?.rows
+  const failed = !!current?.error && !answered
+  const rows = useMemo(() => { const now = Date.now(); return (current?.rows ?? []).map((r) => mcfRowView(r, now)) }, [current])
+
+  // ── Grid and ticks ──
+  const apiRef = useRef<GridApi<McfRowView> | null>(null)
+  const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
+  const narrow = useNarrow()
+  const phone = useCardList()
+  const onGridReady = useCallback((e: GridReadyEvent<McfRowView>) => { apiRef.current = e.api }, [])
+  const selection = useMemo(() => gridSelection<McfRowView>({ selectAll: 'currentPage' }) as NexusGridProps<McfRowView>['rowSelection'], [])
+  const [ticked, setTicked] = useState<McfRowView[]>([])
+  const onSelectionChanged = useCallback<NonNullable<NexusGridProps<McfRowView>['onSelectionChanged']>>((e) => setTicked(e.api.getSelectedRows()), [])
+  const clearTicks = useCallback(() => { liveApi()?.deselectAll(); setTicked([]) }, [liveApi])
+  useEffect(() => { clearTicks() }, [tab, clearTicks])
+
+  // ── Sync: a read at Amazon, one order after the other ──
+  const [syncing, setSyncing] = useState<ReadonlySet<string>>(new Set())
+  const sync = useCallback(async (targets: McfRowView[]) => {
+    const todo = targets.filter((r) => !syncing.has(r.id))
+    if (!todo.length || held) return
+    setSyncing((prev) => new Set([...prev, ...todo.map((r) => r.id)]))
+    const outcomes: RowOutcome[] = []
+    for (const r of todo) {
+      try {
+        const res = await fetch(`${getBackendUrl()}${API}/${encodeURIComponent(r.id)}/sync`, { method: 'POST' })
+        const body = await res.json().catch(() => null) as { status?: string; changed?: boolean; error?: string } | null
+        outcomes.push(res.ok && body?.status
+          ? { id: r.id, ref: r.ref, kind: 'ok', status: body.status, changed: !!body.changed }
+          : { id: r.id, ref: r.ref, kind: 'refused', reason: body?.error ?? `Nexus answered ${res.status}.` })
+      } catch (e) {
+        outcomes.push({ id: r.id, ref: r.ref, kind: 'unknown', reason: e instanceof Error ? e.message : 'No answer.' })
+      }
+    }
+    setSyncing((prev) => { const next = new Set(prev); todo.forEach((r) => next.delete(r.id)); return next })
+    setNotice(syncNotice(outcomes))
+    clearTicks()
+    void load()
+  }, [syncing, held, clearTicks, load])
+
+  // ── Cancel at Amazon: ask once with the count, then each order with its own key ──
+  const [ask, setAsk] = useState<McfRowView[] | null>(null)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  // A row's key lives until its outcome is known: the same order pressed again after a lost answer sends the same key.
+  const keys = useRef(new Map<string, CommandKey>())
+  const askCancel = useCallback((targets: McfRowView[]) => {
+    const rowsToCancel = targets.filter((r) => r.canCancel)
+    if (!rowsToCancel.length || held) return
+    setReason('')
+    setAsk(rowsToCancel)
+  }, [held])
+  const confirmCancel = useCallback(async () => {
+    if (!ask || busy) return
+    setBusy(true)
+    const outcomes: RowOutcome[] = []
+    const body = JSON.stringify(reason.trim() ? { reason: reason.trim() } : {})
+    for (const r of ask) {
+      const slot = keys.current.get(r.id) ?? new CommandKey()
+      keys.current.set(r.id, slot)
+      try {
+        const { response, body: answer, conflict } = await sendCommand<{ status?: string; error?: string }>(
+          slot, `${getBackendUrl()}/api/stock/mcf/${encodeURIComponent(r.id)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body },
+        )
+        if (conflict === 'running' || keepsKey(response.status, answer)) {
+          outcomes.push({ id: r.id, ref: r.ref, kind: 'unknown', reason: conflict ? commandConflictMessage(conflict, 'cancel') : `Nexus answered ${response.status}.` })
+          continue
+        }
+        keys.current.delete(r.id)
+        if (conflict) outcomes.push({ id: r.id, ref: r.ref, kind: 'refused', reason: commandConflictMessage(conflict, 'cancel') })
+        else if (!response.ok || !answer?.status) outcomes.push({ id: r.id, ref: r.ref, kind: 'refused', reason: answer?.error ?? `Nexus answered ${response.status}.` })
+        else outcomes.push({ id: r.id, ref: r.ref, kind: 'ok', status: answer.status })
+      } catch (e) {
+        outcomes.push({ id: r.id, ref: r.ref, kind: 'unknown', reason: e instanceof Error ? e.message : 'No answer.' })
+      }
+    }
+    const channels = [...new Set(ask.filter((r) => outcomes.some((o) => o.id === r.id && o.kind === 'ok')).map((r) => r.chmk))].join(' and ')
+    setNotice(cancelNotice(outcomes, channels))
+    setBusy(false)
+    setAsk(null)
+    clearTicks()
+    void load()
+  }, [ask, busy, reason, clearTicks, load])
+  const words = useMemo(() => (ask ? cancelWords(ask) : null), [ask])
+
+  // ── Row verbs (read by the cells through a ref) ──
+  const orderLink = useCallback((row: McfRowView) => orderHref(`${MCF_PATH}${withMcfTab(queryRef.current, tabRef.current)}`, row.orderId), [])
+  const verbsRef = useRef<McfVerbs>({ sync: () => {}, cancel: () => {}, orderLink, heldReason: held, syncing })
+  verbsRef.current = { sync: (row) => void sync([row]), cancel: (row) => askCancel([row]), orderLink, heldReason: held, syncing }
+  const columnDefs = useMemo(() => mcfColumns(verbsRef), [])
+  useEffect(() => { liveApi()?.refreshCells({ columns: ['action'], force: true }) }, [held, syncing, liveApi])
+
+  // ── Keys (the ONE info icon by the pager lists them) ──
+  const hostRef = useRef<HTMLDivElement>(null)
+  const focusedRow = useCallback((): McfRowView | null => {
+    const api = liveApi()
+    const cell = api?.getFocusedCell()
+    return cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data ?? null : null
+  }, [liveApi])
+  const moveFocus = useCallback((by: number) => {
+    const api = liveApi()
+    const count = api?.getDisplayedRowCount() ?? 0
+    if (!api || count === 0) return
+    const cell = api.getFocusedCell()
+    const index = Math.max(0, Math.min(count - 1, cell ? cell.rowIndex + by : 0))
+    api.ensureIndexVisible(index)
+    api.setFocusedCell(index, cell?.column ?? 'order')
+  }, [liveApi])
+  const shortcuts: GridShortcut[] = [
+    { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
+    { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
+    { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; node?.setSelected(!node.isSelected()) } },
+    { key: 's', label: 'Sync', disabled: !!held, run: () => void sync(ticked.length ? ticked : [focusedRow()].filter((x): x is McfRowView => !!x)) },
+    ...MCF_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
+    { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
+  ]
+  useGridShortcuts(hostRef, shortcuts, { enabled: !ask })
+
+  // ── Toolbar, cards, states ──
+  const cancellable = ticked.filter((r) => r.canCancel)
+  const count = ticked.length ? <>Selected <b>{ticked.length}</b> of {rows.length}</> : answered ? countWords(rows.length) : 'MCF orders'
+  const bulk = ticked.length > 0 ? (
+    <GridSelectionActions>
+      <Button size="sm" onClick={() => void sync(ticked)} heldReason={held}>
+        <RefreshCw size={13} aria-hidden /> <SelectionLabel>Sync {ticked.length}</SelectionLabel>
+      </Button>
+      <Button size="sm" variant="danger-outline" onClick={() => askCancel(ticked)}
+        heldReason={held ?? (cancellable.length ? null : 'Amazon has finished or cancelled every ticked order')}>
+        <Ban size={13} aria-hidden /> <SelectionLabel>Cancel {cancellable.length || ticked.length}…</SelectionLabel>
+      </Button>
+    </GridSelectionActions>
+  ) : null
+  const empty = emptyWords(tab)
+  const failedCard = (
+    <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the MCF orders" description={current?.error ?? 'Try again in a moment.'}
+      action={<Button size="sm" onClick={() => void load()}>Try again</Button>} />
+  )
+  const emptyCard = <EmptyState icon={<PackageOpen size={20} aria-hidden />} title={empty.title} description={empty.message} />
+  const tabs = useMemo(() => MCF_TABS.map((t) => ({ id: t.id, label: t.label })), [])
+
+  return (
+    <OutboundFrame
+      kind="sheet"
+      title="MCF orders"
+      subtitle={phone ? 'Amazon ships these from FBA stock' : 'Orders from other channels that Amazon ships from FBA stock'}
+      actions={phone ? undefined : (
+        <Button size="sm" onClick={() => void refresh()} heldReason={reading ? 'Reading…' : undefined}>
+          <RefreshCw size={13} aria-hidden /> Refresh
+        </Button>
+      )}
+    >
+      <div ref={hostRef} className={s.page}>
+        <div className={s.above}>
+          {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}><span className={s.wrap}>{notice.description}</span></Banner>}
+          {current?.error && answered && (
+            <Banner tone="danger" title="MCF orders could not be read" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+              {`${current.error} The rows below are from the last read.`}
+            </Banner>
+          )}
+          <Tabs ariaLabel="MCF orders" tabs={tabs} active={tab} onChange={setTab} overflow="scroll" />
+        </div>
+        <div className={s.card}>
+          {phone ? (
+            <McfCards
+              rows={failed ? [] : answered ? rows : null}
+              count={answered ? countWords(rows.length) : undefined}
+              state={failed ? failedCard : answered && rows.length === 0 ? emptyCard : null}
+              verbs={verbsRef.current}
+            />
+          ) : (
+            <GridCard
+              toolbar={(
+                <GridToolbar
+                  count={count}
+                  right={ticked.length > 0
+                    ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
+                    : <span className={s.muted}>{READ_EVERY}</span>}
+                >
+                  {bulk}
+                </GridToolbar>
+              )}
+              footer={(
+                <GridPager page={1} pageCount={1} pageSize={rows.length} onPage={() => {}} onPageSize={() => {}} hidePageSize
+                  left={narrow ? undefined : <GridKeyHint placement="pager" hints={keyHints()} />}
+                  count={answered ? mcfCount(rows.length) : undefined} />
+              )}
+            >
+              {failed ? failedCard : !answered ? <GridLoadingOverlay rows={5} /> : rows.length === 0 ? emptyCard : (
+                <NexusGrid<McfRowView>
+                  key={tab}
+                  domLayout="autoHeight"
+                  rows="media"
+                  rowData={rows}
+                  getRowId={ROW_ID}
+                  columnDefs={columnDefs}
+                  rowSelection={selection}
+                  suppressCellFocus={false}
+                  onGridReady={onGridReady}
+                  onSelectionChanged={onSelectionChanged}
+                />
+              )}
+            </GridCard>
+          )}
+        </div>
+      </div>
+      <CountConfirm
+        open={!!ask}
+        verb="cancel"
+        count={ask?.length ?? 0}
+        noun={{ one: 'MCF order', other: 'MCF orders' }}
+        title={words?.title}
+        confirmLabel={words?.confirm}
+        cancelLabel="Keep it"
+        subtitle={words?.subtitle}
+        lines={words?.lines}
+        asides={words?.asides}
+        tone="danger"
+        busy={busy}
+        busyWords="Cancelling at Amazon…"
+        body={(
+          <div className={s.reason}>
+            <Field label="Reason (optional)" hint="Kept with the order in Nexus. Amazon's cancel takes no reason.">
+              <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+          </div>
+        )}
+        onConfirm={() => void confirmCancel()}
+        onCancel={() => { if (!busy) setAsk(null) }}
+      />
+    </OutboundFrame>
+  )
+}
