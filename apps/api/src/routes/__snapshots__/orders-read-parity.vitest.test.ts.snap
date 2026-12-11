@@ -223,6 +223,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
         "sku": "TEST-SKU-1",
         "name": "Test Jacket",
         "basePrice": 49.9,
+        "amazonAsin": "TESTASIN01",
         "images": [],
         "thumbnailUrl": null
       }
@@ -665,6 +666,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
         "sku": "TEST-SKU-1",
         "name": "Test Jacket",
         "basePrice": 49.9,
+        "amazonAsin": "TESTASIN01",
         "images": [],
         "thumbnailUrl": null
       }
