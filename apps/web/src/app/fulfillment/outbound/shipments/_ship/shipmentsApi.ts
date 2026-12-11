@@ -19,12 +19,18 @@
  *                                                                                           label, printedModel.voidKeyName)
  *   reprintLabel(id)            POST /api/fulfillment/shipments/:id/reprint-label          (the stored label; buys nothing)
  *   packSlipsHref(orderIds)     GET  /api/orders/bulk-packing-slips.html?ids=  (one tab, a slip per page)
+ *   retryUploads(ids ≤ 200)     POST /api/fulfillment/outbound/tracking-uploads/retry   (keyed, sendCommand: one key per
+ *                                                                                           set of uploads; it only queues)
+ *   releaseShipments(ids)       POST /api/fulfillment/shipments/bulk-release             (a second press is skipped)
+ *   restoreShipments(ids ≤ 200) POST /api/fulfillment/shipments/bulk-restore
+ *   deleteShipments(ids ≤ 200)  POST /api/fulfillment/shipments/bulk-hard-delete         (409 SHIPMENT_LABELLED for a label)
  */
 import { getBackendUrl } from '@/lib/backend-url'
-import { IDEMPOTENCY_KEY_HEADER, commandKeyFor } from '@/lib/command-key'
+import { IDEMPOTENCY_KEY_HEADER, commandKeyFor, sendCommand, type CommandConflict } from '@/lib/command-key'
 import { moneyMoved, type BulkRate, type Refusal, type ShipListAnswer, type ShipRow } from './shipmentsModel'
 import { readUnrecorded } from './unrecordedStore'
 import { voidKeepsKey, voidKeyName } from './printedModel'
+import type { RetryAnswer } from './exceptionsModel'
 
 export interface Answer<T> {
   ok: boolean
@@ -172,3 +178,29 @@ export async function voidChecked(row: Pick<ShipRow, 'id' | 'trackingNumber' | '
   slot.settle(key, res.status, answer)
   return { ok: res.ok, status: res.status, body: answer }
 }
+
+/**
+ * Retry tracking (Exceptions): the failed uploads go back in the queue; the paced job sends them. One key per set of
+ * uploads (`tracking-retry:<ids>`): a press after an answer that did not say re-sends the same key, so nothing is
+ * queued twice. Null = no answer came (the key is kept).
+ */
+export async function retryUploads(ids: readonly string[]): Promise<{ status: number; body: (RetryAnswer & Refusal) | null; conflict: CommandConflict | null } | null> {
+  const slot = commandKeyFor(`tracking-retry:${[...ids].sort().join(',')}`)
+  try {
+    const r = await sendCommand<RetryAnswer & Refusal>(slot, api('/fulfillment/outbound/tracking-uploads/retry'), {
+      method: 'POST', cache: 'no-store', headers: JSON_HEADERS, body: JSON.stringify({ ids }),
+    })
+    return { status: r.response.status, body: r.body, conflict: r.conflict }
+  } catch {
+    return null
+  }
+}
+
+export const releaseShipments = (ids: readonly string[]) =>
+  call<{ released: number; skipped: number } & Refusal>('/fulfillment/shipments/bulk-release', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ shipmentIds: ids }) })
+
+export const restoreShipments = (ids: readonly string[]) =>
+  call<{ changed: number; skipped: number; shipments?: unknown[] } & Refusal>('/fulfillment/shipments/bulk-restore', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids }) })
+
+export const deleteShipments = (ids: readonly string[]) =>
+  call<{ purged: number; skipped: number; shipments?: unknown[] } & Refusal>('/fulfillment/shipments/bulk-hard-delete', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids }) })

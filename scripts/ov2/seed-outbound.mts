@@ -284,7 +284,7 @@ for (const o of F.orders) {
     latestDeliveryDate: day(o.deliverBy), isPrime: o.prime,
     fulfillmentMethod: o.channelCode === 'AMAZON' ? (o.fulfilment === 'FBA' ? 'FBA' : 'FBM') : null,
     amazonMetadata: o.channelCode === 'AMAZON' ? { IsBusinessOrder: o.business, IsPrime: o.prime } : null,
-    partitaIva: piva, codiceDestinatario: sdi, fiscalKind: piva ? 'BUSINESS' : null,
+    partitaIva: piva, codiceDestinatario: sdi, fiscalKind: piva ? 'B2B' : null,
     shipSnoozedUntil: at(o.snoozedUntil), shipSnoozedBy: o.snoozedUntil ? 'Sara M.' : null,
     shippedAt: status === 'PROCESSING' ? null : (shippedAt ?? (mcfComplete ? at('Sat 5 Dec 10:00') : null)),
     deliveredAt: delivered ? at(parcelsLeft[0].shippedAt) && new Date(at(parcelsLeft[0].shippedAt)!.getTime() + 24 * 3_600_000) : null,

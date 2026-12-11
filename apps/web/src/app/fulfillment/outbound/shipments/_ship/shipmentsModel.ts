@@ -9,7 +9,7 @@
  *   shipRowView(row, tab, …)     one row's words: order, carrier · tracking, status or problem, date, money, upload tag
  *   countLabel / footWords       "2 shipments" · "0 shown of 2" · "2 shipments in Label to buy"
  *   buyPlan / buyBody            what "Buy n labels · €total" buys, and the print-label body of the rate shown
- *   conflictWords                a refused buy, hold or trash in the board's CONFLICTS words (O22)
+ *   conflictWords                a refused buy, hold, trash, restore or delete in the board's CONFLICTS words (O22)
  *   bulkBuyWords                 the result of a bulk buy (O19b): "1 of 2 labels bought · €6.40 spent"
  *
  * Money is euros as the API answers it (bulk rates: priceEur; a bought label: costCents). Words copied from the boards.
@@ -165,6 +165,12 @@ export interface ShipRow {
   trackingNumber?: string | null
   trackingCarrier?: string | null
   labelUrl?: string | null
+  /** The carrier's own tracking page (Exceptions: Track). */
+  trackingUrl?: string | null
+  /** A label exists at the carrier, or is being bought (the server never erases such a shipment: Trash). */
+  sendcloudParcelId?: string | null
+  carrierShipmentId?: string | null
+  labelAttemptId?: string | null
   costCents?: number | null
   currencyCode?: string | null
   costSource?: string | null

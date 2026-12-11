@@ -8,7 +8,8 @@
  *   Amazon IT · [FBM] [Prime]
  *   [thumb]  Racing gloves / XAVIA-GLV-RED-S × 1 +1 more        (OrderLine, card size)
  *   Sendcloud · GLS Business Parcel 0-2 kg · <tracking>
- *   [ Buy label · €6.20 ]   or   [ Enter tracking ]        (Label to buy only, 44 px for a thumb)
+ *   [ Buy label · €6.20 ]   or   [ Enter tracking ]        (Label to buy, 44 px for a thumb; the other tabs: the row's
+ *                                                          own actions, LaterTabActions / ExcTrashActions)
  *
  * The bar holds the search and the Filters button; Select ticks cards and the bar then offers "Buy n labels · €total".
  * No key hint on a phone.
@@ -22,6 +23,7 @@ import Link from '@/lib/workspaces/Link'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
+import { ExcTrashActions } from './ExcTrashActions'
 import { LaterTabActions } from './LaterTabActions'
 import type { ShipGridContext } from './shipmentColumns'
 import { READING_RATE, shipRowView, type ShipRow } from './shipmentsModel'
@@ -66,6 +68,7 @@ export function ShipmentCards({ rows, ctx, count, search, tools, state, selected
       action: {
         role: 'subtitle' as const,
         draw: (r: ShipRow) => {
+          if (ctx.tab === 'exceptions' || ctx.tab === 'trash') return <ExcTrashActions row={r} ctx={ctx} phone />
           if (ctx.tab !== 'label_to_buy') return <LaterTabActions row={r} ctx={ctx} phone />
           if (r.carrierCode === 'MANUAL') {
             if (ctx.tracked.has(r.id)) return <span className={s.phoneActions}><Tag tone="success">Tracking saved</Tag></span>

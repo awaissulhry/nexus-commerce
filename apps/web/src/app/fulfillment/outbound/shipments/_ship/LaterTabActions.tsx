@@ -4,15 +4,14 @@
  * Outbound › Shipments — a row's Action on Label printed, In transit and Delivered (boards O19, O19c, O19d), for the
  * sheet's Action cell and the phone card alike:
  *
- *   Label printed  [Mark shipped] [⎙ Reprint] [⋯ Void label… · Open the order]
+ *   Label printed  [Mark shipped] [⎙ Reprint]   (no row menu: board O19 draws none; Void is tick + bulk bar)
  *   In transit     [Mark delivered]  held: Coming later (no parcel-level delivered route)
  *   Delivered      Open (the order)
  *
  * Held while the page is read-only for the person, while the row's step runs, while any other step runs on the page,
  * until the next read after a step that did not answer, and — kept across reads — while a void's outcome is unknown.
  */
-import { MoreHorizontal, PackageCheck, Printer, Truck } from 'lucide-react'
-import { Menu } from '@/design-system/components'
+import { PackageCheck, Printer, Truck } from 'lucide-react'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { PRINTED_HELD } from './printedModel'
@@ -35,17 +34,6 @@ export function LaterTabActions({ row, ctx, phone = false }: { row: ShipRow; ctx
         <Button size={size} aria-label={`Reprint the label for ${ref}`} onClick={() => ctx.reprint(row)} heldReason={held ?? (row.labelUrl ? null : PRINTED_HELD.noLabel)}>
           <Printer size={13} aria-hidden />
         </Button>
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ className: phone ? 'nds-btn' : 'nds-btn sm', 'aria-label': `More actions for ${ref}` }}
-          items={[
-            held
-              ? { id: 'void', label: 'Void label…', disabled: true, description: held }
-              : { id: 'void', label: 'Void label…', tone: 'danger', onSelect: () => ctx.voidOne(row) },
-            ...(row.orderId ? [{ id: 'order', label: 'Open the order', onSelect: () => ctx.openOrder(row.orderId as string) }] : []),
-          ]}
-        />
       </span>
     )
   }

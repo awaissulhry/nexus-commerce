@@ -1,7 +1,8 @@
 /**
  * Outbound › Shipments — server markup of the sheet's cells (Node, no DOM): the order link and its tags, the carrier
- * line, and the Label to buy action in each of its states (rate read, reading, refused, buying, unsure, manual carrier,
- * no permission). A held button says why (aria-disabled + its reason), never a silent disabled.
+ * line, the Label to buy action in each of its states (rate read, reading, refused, buying, unsure, manual carrier,
+ * no permission), the later tabs' actions, and Exceptions (the problem's button, ⋯ and its items) and Trash (Restore).
+ * A held button says why (aria-disabled + its reason), never a silent disabled.
  */
 import { createElement, type RefObject } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -15,6 +16,7 @@ vi.mock('next/link', () => ({
 }))
 
 const { SHIP_CELLS, shipColumns } = await import('./shipmentColumns')
+const { excMenuItems } = await import('./ExcTrashActions')
 type Ctx = import('./shipmentColumns').ShipGridContext
 type Row = import('./shipmentsModel').ShipRow
 
@@ -37,6 +39,7 @@ function ctx(over: Partial<Ctx> = {}): { ref: RefObject<Ctx> } {
     tab: 'label_to_buy', now: new Date(2026, 11, 9, 12, 0), rates: { s1: { state: 'read', rate: RATE } }, blocked: {},
     tracked: new Set(), heldReason: null, running: false, orderLink: (id) => `/fulfillment/outbound/shipments?order=${id}`, buy: () => {}, track: () => {},
     ship: () => {}, reprint: () => {}, voidOne: () => {}, openOrder: () => {},
+    retry: () => {}, release: () => {}, contact: () => {}, openTracking: () => {}, restore: () => {},
     ...over,
   }
   return { ref: { current: c } }
@@ -88,23 +91,23 @@ describe('Label to buy action', () => {
     expect(text(cell('ActionCell', { tracked: new Set(['s1']) }, manual))).toBe('Tracking saved')
   })
 
-  it('the action column shows on the tabs with row actions; Exceptions and Trash wait for their PR', () => {
-    for (const tab of ['label_to_buy', 'label_printed', 'in_transit', 'delivered'] as const) {
-      expect(shipColumns(tab).find((c) => c.colId === 'action')).toMatchObject({ hide: false, pinned: 'right' })
+  it('every tab has the pinned action column (Exceptions and Trash included)', () => {
+    for (const tab of ['label_to_buy', 'label_printed', 'in_transit', 'delivered', 'exceptions', 'trash'] as const) {
+      const action = shipColumns(tab).find((c) => c.colId === 'action')
+      expect(action).toMatchObject({ pinned: 'right' })
+      expect(action?.hide).toBeFalsy()
     }
-    expect(shipColumns('exceptions').find((c) => c.colId === 'action')?.hide).toBe(true)
-    expect(shipColumns('trash').find((c) => c.colId === 'action')?.hide).toBe(true)
   })
 })
 
 describe('Label printed, In transit, Delivered actions (O19, O19c, O19d)', () => {
   const printed = { ...ROW, status: 'LABEL_PRINTED', trackingNumber: 'GLS1', labelUrl: 'https://label.test/1.pdf' }
 
-  it('Label printed: Mark shipped, Reprint (named for the order), the ⋯ menu', () => {
+  it('Label printed: Mark shipped, Reprint (named for the order), no row menu (board O19)', () => {
     const out = cell('ActionCell', { tab: 'label_printed' }, printed)
     expect(text(out)).toBe('Mark shipped')
     expect(out).toContain('aria-label="Reprint the label for 402-1234567-1234567"')
-    expect(out).toContain('aria-label="More actions for 402-1234567-1234567"')
+    expect(out).not.toContain('More actions for')
     expect(out).not.toContain('aria-disabled')
   })
 
@@ -136,5 +139,67 @@ describe('Label printed, In transit, Delivered actions (O19, O19c, O19d)', () =>
     const out = cell('ActionCell', { tab: 'delivered' }, { ...printed, status: 'DELIVERED' })
     expect(text(out)).toBe('Open')
     expect(out).toContain('href="/fulfillment/outbound/shipments?order=o1"')
+  })
+})
+
+describe('Exceptions actions (O20)', () => {
+  const at = (over: Partial<Row>): Row => ({ ...ROW, status: 'SHIPPED', trackingNumber: 'GLS1', ...over })
+  const ctxOf = (over: Partial<Ctx> = {}) => ctx({ tab: 'exceptions', ...over }).ref.current
+  const reasonOf = (out: string) => /aria-description="([^"]*)"/.exec(out)?.[1] ?? ''
+
+  it('the problem’s button per kind, then ⋯ named for the order; a returned parcel: Open order (to the popup)', () => {
+    const nopickup = cell('ActionCell', { tab: 'exceptions' }, at({ status: 'LABEL_PRINTED', exceptionReason: 'NO_PICKUP_48H' }))
+    expect(text(nopickup)).toBe('Mark shipped')
+    expect(nopickup).toContain('aria-label="More actions for 402-1234567-1234567"')
+    expect(nopickup).toContain('aria-haspopup="menu"')
+    const upload = cell('ActionCell', { tab: 'exceptions' }, at({ exceptionReason: 'UPLOAD_FAILED', trackingUpload: { id: 'u1', status: 'FAILED' } }))
+    expect(text(upload)).toBe('Retry tracking')
+    expect(upload).not.toContain('aria-disabled')
+    const track = cell('ActionCell', { tab: 'exceptions' }, at({ exceptionReason: 'NO_SCAN_72H', trackingUrl: 'https://track.test/1' }))
+    expect(text(track)).toBe('Track')
+    expect(track).not.toContain('aria-disabled')
+    const returned = cell('ActionCell', { tab: 'exceptions' }, at({ status: 'RETURNED', exceptionReason: 'RETURNED' }))
+    expect(text(returned)).toBe('Open order')
+    expect(returned).toContain('href="/fulfillment/outbound/shipments?order=o1"')
+  })
+
+  it('held with a reason: no stored tracking page, no failed upload to send, a step running, no permission', () => {
+    expect(reasonOf(cell('ActionCell', { tab: 'exceptions' }, at({ exceptionReason: 'DELIVERY_ATTEMPTED' })))).toBe('No tracking page is stored for this parcel')
+    expect(reasonOf(cell('ActionCell', { tab: 'exceptions' }, at({ exceptionReason: 'UPLOAD_FAILED', trackingUpload: null })))).toBe('This parcel has no failed tracking upload to send again')
+    expect(reasonOf(cell('ActionCell', { tab: 'exceptions', running: true }, at({ status: 'LABEL_PRINTED', exceptionReason: 'NO_PICKUP_48H' })))).toBe('A step is running on the ticked parcels: wait for it to finish')
+    expect(reasonOf(cell('ActionCell', { tab: 'exceptions', heldReason: 'No permission' }, at({ exceptionReason: 'UPLOAD_FAILED', trackingUpload: { id: 'u1', status: 'FAILED' } })))).toBe('No permission')
+  })
+
+  it('⋯ in the board’s order: Void label… · Retry tracking · Release (held) · Contact buyer… · Open the order · — · Open the return', () => {
+    const all = at({ status: 'LABEL_PRINTED', exceptionReason: 'RETURNED_TO_SENDER', trackingUpload: { id: 'u1', status: 'DEAD_LETTER' } })
+    const items = excMenuItems(all, ctxOf())
+    expect(items.map((i) => (i.separator ? '—' : i.label))).toEqual(['Void label…', 'Retry tracking', 'Release', 'Contact buyer…', 'Open the order', '—', 'Open the return (opens Returns in Nexus)'])
+    expect(items.find((i) => i.id === 'void')?.tone).toBe('danger')
+    expect(items.find((i) => i.id === 'release')).toMatchObject({ disabled: true, description: 'Only for held parcels (Ship queue, On hold tab)' })
+    expect(items.find((i) => i.id === 'order')?.href).toBe('/fulfillment/outbound/shipments?order=o1')
+    expect(items.find((i) => i.id === 'return')?.href).toBe('/fulfillment/returns')
+  })
+
+  it('⋯ leaves out Void and Retry where they do nothing; Release runs for a parcel on hold; writes held without permission', () => {
+    const plain = excMenuItems(at({ exceptionReason: 'NO_SCAN_72H' }), ctxOf())
+    expect(plain.map((i) => i.label)).toEqual(['Release', 'Contact buyer…', 'Open the order'])
+    const onHold = excMenuItems(at({ status: 'ON_HOLD' }), ctxOf())
+    expect(onHold.find((i) => i.id === 'release')?.disabled).toBeUndefined()
+    expect(typeof onHold.find((i) => i.id === 'release')?.onSelect).toBe('function')
+    const readOnly = excMenuItems(at({ status: 'LABEL_PRINTED', trackingUpload: { id: 'u1', status: 'FAILED' } }), ctxOf({ heldReason: 'No permission' }))
+    expect(readOnly.find((i) => i.id === 'void')).toMatchObject({ disabled: true, description: 'No permission' })
+    expect(readOnly.find((i) => i.id === 'retry')).toMatchObject({ disabled: true, description: 'No permission' })
+    expect(typeof readOnly.find((i) => i.id === 'contact')?.onSelect).toBe('function')
+  })
+})
+
+describe('Trash action (O21)', () => {
+  it('Restore; held while a step runs or without permission', () => {
+    const trashed = { ...ROW, status: 'PACKED', deletedAt: new Date(2026, 11, 8).toISOString() }
+    const out = cell('ActionCell', { tab: 'trash' }, trashed)
+    expect(text(out)).toBe('Restore')
+    expect(out).not.toContain('aria-disabled')
+    expect(cell('ActionCell', { tab: 'trash', blocked: { s1: 'Working…' } }, trashed)).toContain('aria-description="Working…"')
+    expect(cell('ActionCell', { tab: 'trash', heldReason: 'No permission' }, trashed)).toContain('aria-description="No permission"')
   })
 })
