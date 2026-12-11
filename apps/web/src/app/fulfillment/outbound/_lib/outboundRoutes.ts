@@ -130,7 +130,7 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   },
   {
     id: 'mcf', label: 'MCF orders', path: `${R}/mcf`, group: 'amazon', icon: PackageOpen, frame: 'sheet',
-    permission: 'inventory.view', live: false,
+    permission: 'inventory.view', live: true,
     palette: { label: 'Go to MCF orders (Amazon Multi-Channel Fulfillment)', keywords: 'mcf multi channel fulfillment amazon shopify ebay outbound spedizione amazon mcf' },
   },
   {

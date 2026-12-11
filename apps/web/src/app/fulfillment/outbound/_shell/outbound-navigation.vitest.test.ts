@@ -28,7 +28,7 @@ describe('outbound navigation — the panel', () => {
       ['work', 'Outbound', true], ['amazon', 'Amazon ships', false], ['insights', 'Insights', true], ['settings', 'Settings', false],
     ])
     expect(groups.map(g => g.items.map(i => i.label))).toEqual([
-      ['Ship queue', 'Pick lists', 'Shipments', 'Tracking to channels'], ['FBA shipments'], ['Analytics'], ['Shipping rules', 'Carriers'],
+      ['Ship queue', 'Pick lists', 'Shipments', 'Tracking to channels'], ['FBA shipments', 'MCF orders'], ['Analytics'], ['Shipping rules', 'Carriers'],
     ])
     expect(groups.flatMap(g => g.items).every(i => i.icon != null)).toBe(true)
   })
@@ -36,7 +36,7 @@ describe('outbound navigation — the panel', () => {
   it('keeps the business in native links', () => {
     const r = rows(`${W}${O}/analytics`)
     expect(r.map(i => i.href)).toEqual([
-      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`,
+      `${W}${O}`, `${W}${O}/pick-list`, `${W}${O}/shipments`, `${W}${O}/tracking`, `${W}${O}/fba`, `${W}${O}/mcf`, `${W}${O}/analytics`, `${W}${O}/rules`, `${W}${O}/carriers`,
     ])
   })
 
@@ -54,6 +54,7 @@ describe('outbound navigation — the panel', () => {
     expect(active(`${W}${O}/pack/s1`)).toEqual(['Shipments'])
     expect(active(`${W}${O}/pick-list`)).toEqual(['Pick lists'])
     expect(active(`${W}${O}/fba?view=open`)).toEqual(['FBA shipments'])
+    expect(active(`${W}${O}/mcf?tab=all&order=o1`)).toEqual(['MCF orders'])
     expect(active(`${W}${O}/analytics?days=30`)).toEqual(['Analytics'])
     expect(active(`${W}${O}/rules/`)).toEqual(['Shipping rules'])
     expect(active(`${W}${O}/carriers?carrier=SENDCLOUD&tab=pickups`)).toEqual(['Carriers'])
@@ -63,12 +64,13 @@ describe('outbound navigation — the panel', () => {
   })
 
   it('drops a row the person may not open (the API read rule), and a group left empty', () => {
-    const noInbound = (p: string) => p !== 'inbound.manage'
-    const groups = nav.buildOutboundNavigation(`${W}${O}`, noInbound)
+    // MCF orders reads with inventory.view: without it and without inbound.manage, Amazon ships is empty and goes.
+    const noAmazon = (p: string) => p !== 'inbound.manage' && p !== 'inventory.view'
+    const groups = nav.buildOutboundNavigation(`${W}${O}`, noAmazon)
     expect(groups.map(g => g.id)).toEqual(['work', 'insights', 'settings'])
 
     const inventoryOnly = (p: string) => p === 'pages.fulfillment' || p === 'inventory.view'
-    expect(rows(`${W}${O}`, inventoryOnly).map(i => i.label)).toEqual(['Pick lists', 'Shipping rules'])
+    expect(rows(`${W}${O}`, inventoryOnly).map(i => i.label)).toEqual(['Pick lists', 'MCF orders', 'Shipping rules'])
 
     const outboundOnly = (p: string) => p === 'pages.fulfillment' || p === 'outbound.manage'
     expect(rows(`${W}${O}`, outboundOnly).map(i => i.label)).toEqual(['Ship queue', 'Shipments', 'Tracking to channels', 'Analytics'])
@@ -95,6 +97,7 @@ describe('outbound navigation — the panel', () => {
       Shipments: 'outbound.manage',
       'Tracking to channels': 'outbound.manage',
       'FBA shipments': 'inbound.manage',
+      'MCF orders': 'inventory.view',
       Analytics: 'outbound.manage',
       'Shipping rules': 'inventory.view',
       Carriers: 'carriers.manage',
