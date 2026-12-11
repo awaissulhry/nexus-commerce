@@ -1,0 +1,213 @@
+/*
+ * Outbound › FNSKU labels — layout only (the parts are the design system's). Board O26: the SKUs card and the preview
+ * side by side, 16 px apart (the Template card joins them as a third column with ov2/fnsku-labels-2); one column below
+ * 1100 px. The label is printed paper: white with black print in both themes.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(330px, 1.25fr) minmax(0, 1.4fr);
+  gap: var(--nds-space-16);
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+.search {
+  display: flex;
+  width: 100%;
+  margin-bottom: var(--nds-space-8);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.line:last-child { border-bottom: 0; }
+
+.pick {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  height: auto;
+  padding: 2px 4px;
+  text-align: left;
+}
+
+.pickText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qty { flex: none; }
+
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.warn {
+  color: var(--nds-note-warn-fg);
+}
+
+.offers {
+  margin-top: var(--nds-space-10);
+  padding-top: var(--nds-space-10);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+.offersHead {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  margin-top: var(--nds-space-10);
+  padding-top: var(--nds-space-10);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+/* ── the label ── */
+
+.paper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: 24px var(--nds-space-16) 14px;
+  background: var(--nds-surface-sunken);
+  border-radius: var(--nds-radius-md);
+}
+
+.label {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 1fr 38%;
+  gap: var(--nds-space-8);
+  max-width: 100%;
+  margin: 0;
+  padding: var(--nds-space-10);
+  overflow: hidden;
+  background: var(--nds-white);
+  color: var(--nds-grey-900);
+  border: 1px solid var(--nds-grey-300);
+  border-radius: var(--nds-radius-sm);
+  box-shadow: var(--nds-shadow-card);
+  font-family: Helvetica, Arial, sans-serif;
+}
+
+.labLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding-right: var(--nds-space-8);
+  border-right: 1px solid var(--nds-grey-200);
+}
+
+.logo {
+  max-width: 100%;
+  max-height: 22%;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.labRow {
+  display: flex;
+  gap: 6px;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.badge {
+  display: inline-block;
+  flex: none;
+  min-width: 38px;
+  padding: 1px 4px;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-size: 8px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.labRight {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sizeBox {
+  width: 100%;
+  border: 1px solid var(--nds-grey-900);
+  border-radius: var(--nds-radius-sm);
+  font-size: 8px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.sizeBox span {
+  display: block;
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.bars {
+  --nds-code128-h: 44px;
+  width: 100%;
+  color: var(--nds-grey-900);
+  font-family: var(--nds-font-mono);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.noCode {
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.labTitle {
+  max-height: 17px;
+  overflow: hidden;
+  font-size: 7px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.caption {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
