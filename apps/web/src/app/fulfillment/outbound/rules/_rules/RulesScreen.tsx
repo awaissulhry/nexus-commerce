@@ -8,7 +8,8 @@
  *   Card        "7 rules · 6 on" · Search rules · Show paused (n) · grow · Re-run on open shipments (Coming later)
  *   Grid        Order · Rule · When the order has · Then · Matched · On · Action (Edit + the row menu: Move up · Move
  *               down · Duplicate (starts paused) · Test with an order · Delete…). Top to bottom: the first match wins.
- *   Pager       the page's ONE key hint · "First match wins. Rules run once, when a shipment is created."
+ *   Footer      the DS sheet footer: "First match wins. Rules run once, when a shipment is created." · the `?` keys
+ *   Frame       a sheet page (round 2, L1): the band stays, the card docks under it edge to edge; a phone shows cards (L4).
  *
  * The order is the priority: Move up / down swaps two rules and saves priorities 10, 20, 30 … (a PATCH per rule whose
  * priority changed). Duplicate posts a paused copy right under the original. Delete asks first.
@@ -17,15 +18,16 @@
  * Reads need inventory.view (a 403 says so, no Try again); writes need inventory.adjust (held with the reason).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, FlaskConical, ListChecks, Plus, Search, SearchX } from 'lucide-react'
+import { AlertTriangle, FlaskConical, ListChecks, MoreHorizontal, Plus, Search, SearchX } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, EmptyState, Modal, useNarrow } from '@/design-system/components'
+import { Banner, EmptyState, Menu, Modal, useNarrow } from '@/design-system/components'
 import {
-  GridCard, GridKeyHint, GridLoadingOverlay, GridSearchSlot, NexusGrid, useGridShortcuts,
+  GridCard, GridLoadingOverlay, GridSearchSlot, GridSheetFooter, NexusGrid, useGridShortcuts,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
+import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
-import { Button, FilterChip, Input, Tag } from '@/design-system/primitives'
+import { Button, FilterChip, Input, Tag, Toggle } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
@@ -34,9 +36,9 @@ import { RuleEditor } from './RuleEditor'
 import { addressRefusal, missingRuleNotice } from './ruleForm'
 import { RuleTest } from './RuleTest'
 import { createRule, deleteRule, patchRule, readRules } from './rulesApi'
-import { RULE_COLUMNS, RULE_DEFAULT_COLDEF, type RulesGridContext } from './rulesColumns'
+import { Chips, RULE_COLUMNS, RULE_DEFAULT_COLDEF, rowMenuItems, type RulesGridContext } from './rulesColumns'
 import {
-  FOOT_WORDS, ORDER_UNSURE, RERUN_HELD, RULES_KEY_HINTS, RULES_WRITE_HELD, RULE_GONE_WORDS, copiedNotice, copyBody, copyPlaceFailedNotice, countWords,
+  FOOT_WORDS, LATER_TAG, LATER_TITLE, ORDER_UNSURE, RERUN_HELD, RULES_KEY_HINTS, RULES_WRITE_HELD, RULE_GONE_WORDS, copiedNotice, copyBody, copyPlaceFailedNotice, countWords,
   deleteQuestion, deletedNotice, errorWords, failedNotice, movedNotice, moved, notMovedNotice, orderFailedNotice, parseRulesParams,
   pausedCount, priorityPatches, ruleRows, toggledNotice, withCopy, withRulesParams, type Notice, type RuleRow, type ShippingRule,
 } from './rulesModel'
@@ -72,6 +74,7 @@ export default function RulesScreen() {
   const { status: authStatus, has } = useAuth()
   const canEdit = authStatus !== 'authed' || has('inventory.adjust')
   const narrow = useNarrow()
+  const phone = useCardList()
 
   // `read` is the list as last read from Nexus; `pending` an order on its way (shown until the next read settles it).
   const [read, setRead] = useState<Read>({ rules: null, error: null, forbidden: false })
@@ -186,6 +189,44 @@ export default function RulesScreen() {
   ctxRef.current = { edit, toggle, move, duplicate, test: () => go({ test: true }), askDelete: setDelId, held, editHeld: writeHeld }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   const onGridReady = useCallback((e: GridReadyEvent<RuleRow>) => { gridApi.current = e.api }, [])
+  // A phone card per rule (round 2, L4): the name (opens the editor) · On · ⋯; When, Then and Matched as fields. The order
+  // number is the card's place in the list.
+  const cardFields = useMemo(() => ({
+    order: { role: 'hidden' as const },
+    rule: {
+      role: 'title' as const,
+      draw: (row: RuleRow) => (
+        <Button variant="link" size="sm" inline heldReason={ctxRef.current.editHeld} onClick={() => ctxRef.current.edit(row.rule.id)}>{row.rule.name}</Button>
+      ),
+    },
+    when: { draw: (row: RuleRow) => <span className={s.chips}><Chips chips={row.conds} /></span> },
+    then: {
+      draw: (row: RuleRow) => (
+        <span className={s.chips}>
+          <Chips chips={row.acts} />
+          {row.hasLater && <Tag tone="warning" title={LATER_TITLE}>{LATER_TAG}</Tag>}
+        </span>
+      ),
+    },
+    matched: { draw: (row: RuleRow) => `${row.fired} · ${row.lastWords}` },
+    on: {
+      role: 'aside' as const,
+      draw: (row: RuleRow) => {
+        const why = ctxRef.current.held
+        const name = `${row.rule.name} on`
+        return why
+          ? <Toggle size="sm" checked={row.rule.isActive} aria-label={name} aria-disabled aria-description={why} />
+          : <Toggle size="sm" checked={row.rule.isActive} aria-label={name} onChange={() => ctxRef.current.toggle(row)} />
+      },
+    },
+    action: {
+      role: 'actions' as const,
+      draw: (row: RuleRow) => (
+        <Menu label={<MoreHorizontal size={14} aria-hidden />} align="right" items={rowMenuItems(row, ctxRef.current)}
+          triggerProps={{ className: 'nds-btn sm icon', 'aria-label': `More for ${row.rule.name}` }} />
+      ),
+    },
+  }), [])
   // A switch or a menu inside the row re-renders with the new `held`.
   useEffect(() => { gridApi.current?.refreshCells({ columns: ['rule', 'on', 'action'], force: true }) }, [held])
 
@@ -261,7 +302,7 @@ export default function RulesScreen() {
   } else {
     body = (
       <NexusGrid<RuleRow>
-        domLayout="autoHeight"
+        fill
         rows="two-line"
         rowData={rows}
         getRowId={ROW_ID}
@@ -288,6 +329,22 @@ export default function RulesScreen() {
   }, [refusal, go])
   const del = delRule ? deleteQuestion(delRule) : null
 
+  // The toolbar's parts, shared by the grid card and the phone cards.
+  const searchBox = (
+    <Input
+      ref={searchRef}
+      size="sm"
+      type="search"
+      aria-label="Search rule names"
+      placeholder="Search rules"
+      leadingIcon={<Search size={13} aria-hidden />}
+      value={q}
+      onChange={(e) => setQ(e.target.value)}
+    />
+  )
+  const pausedChip = <FilterChip pressed={showPaused} count={paused} onClick={() => setShowPaused((v) => !v)}>Show paused</FilterChip>
+  const rerun = <Button size="sm" heldReason={RERUN_HELD}>Re-run on open shipments <Tag tone="neutral">Coming later</Tag></Button>
+
   return (
     <OutboundFrame
       title="Shipping rules"
@@ -300,50 +357,54 @@ export default function RulesScreen() {
       )}
     >
       <div ref={hostRef} className={s.page}>
-        {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
-        {unsure && (
-          <Banner tone="danger" title={ORDER_UNSURE.title} action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-            {ORDER_UNSURE.description}
-          </Banner>
-        )}
-        {rules && read.error && !unsure && (
-          <Banner tone="danger" title="The shipping rules could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-            {read.error} The rules below are from the last read.
-          </Banner>
-        )}
-        <GridCard
-          toolbar={(
-            <GridToolbar
-              count={rules ? countWords(rules) : undefined}
-              right={(
-                <Button size="sm" heldReason={RERUN_HELD}>Re-run on open shipments <Tag tone="neutral">Coming later</Tag></Button>
-              )}
-            >
-              <GridSearchSlot>
-                <Input
-                  ref={searchRef}
-                  size="sm"
-                  type="search"
-                  aria-label="Search rule names"
-                  placeholder="Search rules"
-                  leadingIcon={<Search size={13} aria-hidden />}
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                />
-              </GridSearchSlot>
-              <FilterChip pressed={showPaused} count={paused} onClick={() => setShowPaused((v) => !v)}>Show paused</FilterChip>
-            </GridToolbar>
+        <div className={s.above}>
+          {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
+          {unsure && (
+            <Banner tone="danger" title={ORDER_UNSURE.title} action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+              {ORDER_UNSURE.description}
+            </Banner>
           )}
-          footer={rules ? (
-            <div className="nds-grid-pager">
-              {!narrow && <GridKeyHint placement="pager" hints={RULES_KEY_HINTS} />}
-              <span className="nds-grid-pager-grow" />
-              <span className="nds-grid-pager-count">{FOOT_WORDS}</span>
-            </div>
-          ) : undefined}
-        >
-          {body}
-        </GridCard>
+          {rules && read.error && !unsure && (
+            <Banner tone="danger" title="The shipping rules could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+              {read.error} The rules below are from the last read.
+            </Banner>
+          )}
+        </div>
+        <div className={phone ? s.card : s.sheet}>
+          {phone ? (
+            // A phone (round 2, L4): the rules as cards, as every Outbound grid page — the name opens the editor.
+            <GridCardList<RuleRow>
+              label="Shipping rules"
+              rows={rules ? rows : null}
+              rowId={(row) => row.rule.id}
+              columns={RULE_COLUMNS}
+              fields={cardFields}
+              count={rules ? countWords(rules) : undefined}
+              search={searchBox}
+              tools={(
+                <>
+                  {pausedChip}
+                  {rerun}
+                </>
+              )}
+              state={rules && rows.length > 0 ? null : rules || read.error ? body : null}
+            />
+          ) : (
+            <GridCard
+              dock
+              toolbar={(
+                <GridToolbar count={rules ? countWords(rules) : undefined} right={rerun}>
+                  <GridSearchSlot>{searchBox}</GridSearchSlot>
+                  {pausedChip}
+                </GridToolbar>
+              )}
+              // The DS's one sheet footer (round 2, L2): the rule of the list and the `?` keys.
+              footer={rules ? <GridSheetFooter count={FOOT_WORDS} hints={narrow ? null : RULES_KEY_HINTS} touch={narrow} /> : undefined}
+            >
+              {body}
+            </GridCard>
+          )}
+        </div>
       </div>
 
       <Modal

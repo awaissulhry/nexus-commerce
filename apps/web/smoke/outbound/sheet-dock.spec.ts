@@ -5,7 +5,8 @@
  *   1440 × 900  scroll the page to its end: the band stays where it was (y stable), the card's top meets the band's
  *               bottom, the grid's column header sits inside the card right under its toolbar, the card is the viewport
  *               below the band (± 2 px; the viewport's page area ends above the shell's Ask AI strip, R11), it runs edge to edge in the main content (no side gutter), no sideways scroll.
- *   390 × 844   the cards, never the docked grid; the band stays pinned while the page scrolls; no sideways scroll.
+ *   390 × 844   the cards, never the docked grid; the band stays pinned while the page scrolls; no sideways scroll; every
+ *               DS control a 44 px target (round 2, L3).
  *
  * Shots (light and dark, top and scrolled, both sizes) go to $SHEET_DOCK_SHOTS when it is set.
  *   OUTBOUND_BASE_URL=http://localhost:3200 zsh scripts/ov2/stack.sh e2e -c smoke/outbound.config.ts smoke/outbound/sheet-dock.spec.ts
@@ -29,6 +30,11 @@ const PAGES: { name: string; path: string }[] = [
   { name: 'fba-skus', path: outbound('/fba/automation/skus') },
   { name: 'mcf', path: outbound('/mcf') },
   { name: 'removals', path: outbound('/removals') },
+  // Round 2 (L1): every grid page with content above its grid docks, the settings and the run log too.
+  { name: 'fba-runs', path: outbound('/fba/automation/runs') },
+  { name: 'rules', path: outbound('/rules') },
+  { name: 'routing', path: outbound('/routing') },
+  { name: 'routing-log', path: outbound('/routing?tab=log') },
   { name: 'orders', path: `/w/${WORKSPACE}/orders` },
 ]
 
@@ -151,6 +157,17 @@ test.describe('Sheet pages dock their grid under the pinned band @outbound', () 
         expect(end.bandTop, 'the band stays pinned').toBeCloseTo(top.bandTop, 0)
         expect(end.pageOverflowX, 'no sideways page scroll').toBeLessThanOrEqual(0)
         expect(end.mainOverflowX, 'no sideways scroll in main').toBeLessThanOrEqual(0)
+        // Round 2 (L3, R9): every DS control on the page is a 44 px target (AreaFrame phoneTouch); a word in a sentence
+        // (inline) and a control the page hides are left out.
+        const small = await page.evaluate(() => {
+          const main = document.querySelector('.nds-area-frame')!
+          const parts = '.nds-btn:not(.inline), .nds-field, .nds-select select, .nds-listbox-btn, .nds-ms-btn, .nds-tab, .nds-seg-opt, .nds-fchip, .nds-pgbtn, .nds-nstep'
+          return [...main.querySelectorAll<HTMLElement>(parts)]
+            .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' })
+            .filter((el) => el.getBoundingClientRect().height < 43.5)
+            .map((el) => `${el.className.split(' ')[0]} "${(el.textContent ?? el.getAttribute('aria-label') ?? '').trim().slice(0, 30)}" ${Math.round(el.getBoundingClientRect().height)}px`)
+        })
+        expect(small, 'phone tap targets under 44 px').toEqual([])
         if (SHOTS) {
           await theme(page, 'dark') // runs after the light init script on the reload, so dark wins
           await page.reload()

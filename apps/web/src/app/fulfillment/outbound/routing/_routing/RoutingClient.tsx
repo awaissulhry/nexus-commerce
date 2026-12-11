@@ -22,13 +22,14 @@
  * needs orders.routing.manage. The routing writes carry no Idempotency-Key (the API keys none of them): a lost
  * answer says "Outcome unknown" and reads the list again.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createElement, memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { AlertTriangle, FlaskConical, MoreHorizontal, Network, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { Banner, EmptyState, Field, Menu, Modal, Tabs, tabPanelProps, useNarrow, type MenuItemDef } from '@/design-system/components'
 import {
-  GridCard, GridFooterSpacer, GridFooterStrip, GridKeyHint, GridLoadingOverlay, IdentityCell, NexusGrid, keepFromGrid, numericColumn,
+  GridCard, GridLoadingOverlay, GridSheetFooter, IdentityCell, NexusGrid, keepFromGrid, numericColumn,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
+import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Select, Toggle, Tooltip } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -141,6 +142,19 @@ const COLUMNS: ColDef<GridRow>[] = ([
 ] as ColDef<GridRow>[]).map((c) => ({ ...c, suppressKeyboardEvent: SPACE_IS_OURS }))
 const ROW_ID: NonNullable<NexusGridProps<GridRow>['getRowId']> = (p) => p.data.id
 
+/** A phone card per rule (round 2, L4): the grid's own cells, given the verbs the grid would give them — the name (opens
+ *  Edit, the note under it) · On · Edit and ⋯; Priority, Matches and Ships from as fields. */
+function cardFields(verbs: { current: Verbs }) {
+  const cell = (C: ComponentType<CellProps>) => (row: GridRow) => createElement(C, { data: row, context: verbs } as unknown as CellProps)
+  return {
+    rule: { role: 'title' as const, draw: cell(NameCell) },
+    on: { role: 'aside' as const, draw: cell(OnCell) },
+    action: { role: 'actions' as const, draw: cell(ActionCell) },
+    matches: { draw: cell(MatchesCell) },
+    from: { draw: cell(ShipsFromCell) },
+  }
+}
+
 // ── The page ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export default function RoutingClient() {
@@ -148,6 +162,7 @@ export default function RoutingClient() {
   const canManage = authStatus !== 'authed' || has(PERMISSION)
   const held = canManage ? null : needsPermission(PERMISSION_NAME, 'change warehouse routing')
   const narrow = useNarrow()
+  const phone = useCardList()
 
   // ── The tab (in the address) ──
   const router = useRouter()
@@ -431,6 +446,18 @@ export default function RoutingClient() {
   const rule = editing
   const draftWarehouses = useMemo(() => warehouseOptions(answer?.warehouses ?? [], rule), [answer, rule])
 
+  const phoneFields = useMemo(() => cardFields(verbs), [])
+  const rulesState = failed ? (
+    <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the rules" description="See the notice above." />
+  ) : answer && rows.length === 0 ? (
+    <EmptyState
+      icon={<Network size={20} aria-hidden />}
+      title="No routing rules"
+      description="Every order ships from the best-scored warehouse: +10 in the ship-to country, +1 for the default warehouse."
+      action={<Button size="sm" variant="primary" onClick={openNew} heldReason={held}><Plus size={13} aria-hidden /> New rule</Button>}
+    />
+  ) : null
+
   return (
     <OutboundFrame
       title={PAGE_TITLE}
@@ -444,34 +471,38 @@ export default function RoutingClient() {
         </>
       )}
     >
+      {/* Round 2 (L1): a sheet page — the notices and tabs above at the 16 px inset, the grid docked edge to edge under the
+          pinned band; a phone shows cards (L4). */}
       <div className={s.page}>
-        {tab === 'rules' && notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
-        {tab === 'rules' && loaded?.error && (
-          <Banner
-            tone="danger"
-            title={forbidden ? 'You cannot see warehouse routing' : 'The routing rules could not be read'}
-            action={forbidden ? undefined : <Button size="sm" onClick={() => void load()}>Try again</Button>}
-          >
-            {forbidden
-              ? needsPermission(PERMISSION_NAME, 'see and change warehouse routing')
-              : answer ? `${loaded.error} The rules below are from the last read.` : `${loaded.error} Nothing was changed.`}
-          </Banner>
-        )}
+        <div className={s.above}>
+          {tab === 'rules' && notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
+          {tab === 'rules' && loaded?.error && (
+            <Banner
+              tone="danger"
+              title={forbidden ? 'You cannot see warehouse routing' : 'The routing rules could not be read'}
+              action={forbidden ? undefined : <Button size="sm" onClick={() => void load()}>Try again</Button>}
+            >
+              {forbidden
+                ? needsPermission(PERMISSION_NAME, 'see and change warehouse routing')
+                : answer ? `${loaded.error} The rules below are from the last read.` : `${loaded.error} Nothing was changed.`}
+            </Banner>
+          )}
 
-        <Tabs
-          ariaLabel={TABS_LABEL}
-          idBase={TABS_ID}
-          tabs={[
-            { id: 'rules', label: 'Rules', count: answer ? answer.rules.length : null },
-            { id: 'log', label: 'Log', count: logTabCount(log.read?.answer ? log.read.answer.decisions.length : null) },
-          ]}
-          active={tab}
-          onChange={(id) => goTab(id as RoutingTab)}
-          overflow="scroll"
-          touch={narrow}
-        />
+          <Tabs
+            ariaLabel={TABS_LABEL}
+            idBase={TABS_ID}
+            tabs={[
+              { id: 'rules', label: 'Rules', count: answer ? answer.rules.length : null },
+              { id: 'log', label: 'Log', count: logTabCount(log.read?.answer ? log.read.answer.decisions.length : null) },
+            ]}
+            active={tab}
+            onChange={(id) => goTab(id as RoutingTab)}
+            overflow="scroll"
+            touch={narrow}
+          />
+        </div>
         {tab === 'log' ? (
-          <div {...tabPanelProps(TABS_ID, 'log')}>
+          <div className={s.panel} {...tabPanelProps(TABS_ID, 'log')}>
             <RoutingLog
               read={log.read}
               reload={log.reload}
@@ -485,32 +516,27 @@ export default function RoutingClient() {
             />
           </div>
         ) : (
-        <div ref={hostRef} {...tabPanelProps(TABS_ID, 'rules')}>
+        <div ref={hostRef} className={phone ? s.cards : s.sheet} {...tabPanelProps(TABS_ID, 'rules')}>
+          {phone ? (
+            <GridCardList<GridRow>
+              label="Routing rules"
+              rows={failed || answer ? rows : null}
+              rowId={(row) => row.id}
+              columns={COLUMNS}
+              fields={phoneFields}
+              count={answer ? countWords(answer.rules.length, answer.warehouses.length) : undefined}
+              state={failed || (answer && rows.length === 0) ? rulesState : null}
+            />
+          ) : (
           <GridCard
+            dock
             toolbar={<GridToolbar count={answer ? countWords(answer.rules.length, answer.warehouses.length) : undefined} />}
-            footer={(
-              <GridFooterStrip>
-                {!narrow && <GridKeyHint placement="pager" hints={KEY_HINTS} />}
-                <GridFooterSpacer />
-                <span className={s.foot}>{FOOT_NOTE}</span>
-              </GridFooterStrip>
-            )}
+            // The DS's one sheet footer (round 2, L2): the note and the `?` keys.
+            footer={<GridSheetFooter count={FOOT_NOTE} hints={narrow ? null : KEY_HINTS} touch={narrow} />}
           >
-            {failed ? (
-              <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the rules" description="See the notice above." />
-            ) : !answer ? (
-              <GridLoadingOverlay rows={3} />
-            ) : rows.length === 0 ? (
-              <EmptyState
-                icon={<Network size={20} aria-hidden />}
-                title="No routing rules"
-                description="Every order ships from the best-scored warehouse: +10 in the ship-to country, +1 for the default warehouse."
-                action={<Button size="sm" variant="primary" onClick={openNew} heldReason={held}><Plus size={13} aria-hidden /> New rule</Button>}
-              />
-            ) : (
+            {rulesState ?? (!answer ? <GridLoadingOverlay rows={3} /> : (
               <NexusGrid<GridRow>
-                plain
-                plainMaxHeight={1200}
+                fill
                 rows="two-line"
                 rowData={rows}
                 getRowId={ROW_ID}
@@ -519,8 +545,9 @@ export default function RoutingClient() {
                 suppressCellFocus={false}
                 onGridReady={onGridReady}
               />
-            )}
+            ))}
           </GridCard>
+          )}
         </div>
         )}
       </div>

@@ -13,7 +13,7 @@ import s from '../automationPages.module.css'
 export default function RunLogClient() {
   return (
     <OutboundFrame title={RUNS_COPY.title} subtitle={RUNS_COPY.subtitle} actions={<RunLogActions />}>
-      <div className={`${s.page} ${s.sheetPage}`}>
+      <div className={s.sheetPage}>
         <RunLogBody />
       </div>
     </OutboundFrame>

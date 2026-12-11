@@ -168,9 +168,11 @@ describe('audit 12-11: one Today banner look across FBA automation (boards F01â€
     }
   })
 
-  it('the run log has the sheet pages\' 16 px inset; no FBA automation words claim a read interval', () => {
-    expect(readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'runs/RunLogClient.tsx'), 'utf8')).toContain('className={`${s.page} ${s.sheetPage}`}')
-    expect(readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'automationPages.module.css'), 'utf8')).toMatch(/\.sheetPage \{[^}]*padding: var\(--nds-space-10\) var\(--nds-space-16\) var\(--nds-space-16\)/)
+  it('the run log is a docked sheet page: banner at the 16 px inset, the list edge to edge (round 2, L1); no FBA automation words claim a read interval', () => {
+    const here = path.dirname(new URL(import.meta.url).pathname)
+    expect(readFileSync(path.join(here, 'runs/RunLogClient.tsx'), 'utf8')).toContain('className={s.sheetPage}')
+    expect(readFileSync(path.join(here, 'runs/RunLogParts.tsx'), 'utf8')).toContain('dock={!phone}')
+    expect(readFileSync(path.join(here, 'automationPages.module.css'), 'utf8')).toMatch(/\.sheetAbove \{[^}]*padding: var\(--nds-space-10\) var\(--nds-space-16\) 0/)
     const words = ['runs/runLogModel.ts', 'fbaAutoModel.ts', 'skus/fbaSkusModel.ts', 'settings/settingsModel.ts', 'drafts/draftReviewModel.ts', 'rules/ruleEditorModel.ts']
       .map((f) => readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), f), 'utf8')).join('\n')
     expect(words).not.toMatch(/every \d+ min/)
