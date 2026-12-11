@@ -139,7 +139,7 @@ describe('row words', () => {
     expect(exceptionWords(row({ exceptionReason: 'NO_PICKUP_48H', labelPrintedAt: new Date(2026, 11, 7, 10, 0).toISOString() }), NOW)).toMatchObject({ text: 'No pickup for 50 h', tone: 'warning' })
     expect(exceptionWords(row({ exceptionReason: 'UPLOAD_FAILED', trackingUpload: { id: 't', status: 'FAILED', lastError: 'Invalid carrier' } }), NOW)).toMatchObject({ text: 'Tracking upload failed', sub: 'Invalid carrier' })
     expect(uploadWords(row({ trackingUpload: { id: 't', status: 'SUCCESS' } }))).toEqual({ tone: 'success', text: 'Sent' })
-    expect(uploadWords(row({ trackingUpload: { id: 't', status: 'IN_FLIGHT' } }))).toEqual({ tone: 'warning', text: 'Pending' })
+    expect(uploadWords(row({ trackingUpload: { id: 't', status: 'IN_FLIGHT' } }))).toEqual({ tone: 'neutral', text: 'Pending' })
     expect(uploadWords(row({ trackingUpload: { id: 't', status: 'DEAD_LETTER' } }))).toEqual({ tone: 'danger', text: 'Failed' })
   })
 })

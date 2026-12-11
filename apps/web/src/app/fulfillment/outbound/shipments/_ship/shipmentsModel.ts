@@ -319,11 +319,12 @@ export function exceptionWords(row: ShipRow, now: Date): { text: string; tone: T
 /** The "To channel" tag (O19c, O19d): the newest tracking upload's state. */
 export function uploadWords(row: ShipRow): { tone: Tone; text: string } {
   const s = row.trackingUpload?.status
-  if (s === 'SUCCESS' || (!s && row.trackingPushedAt)) return { tone: 'success', text: 'Sent' }
-  if (s === 'FAILED' || s === 'DEAD_LETTER' || (!s && row.trackingPushError)) return { tone: 'danger', text: 'Failed' }
-  if (s === 'PENDING' || s === 'IN_FLIGHT') return { tone: 'warning', text: 'Pending' }
-  if (row.status === 'LABEL_PRINTED') return { tone: 'neutral', text: 'On ship' }
-  return { tone: 'neutral', text: '—' }
+  const word = (text: string) => ({ tone: statusTone(text), text })
+  if (s === 'SUCCESS' || (!s && row.trackingPushedAt)) return word('Sent')
+  if (s === 'FAILED' || s === 'DEAD_LETTER' || (!s && row.trackingPushError)) return word('Failed')
+  if (s === 'PENDING' || s === 'IN_FLIGHT') return word('Pending')
+  if (row.status === 'LABEL_PRINTED') return word('On ship')
+  return word('—')
 }
 
 /** Which columns a tab shows, and their heads (the board's rules). */
