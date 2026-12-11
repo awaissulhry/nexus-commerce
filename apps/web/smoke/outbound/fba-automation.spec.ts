@@ -59,7 +59,7 @@ test.describe('FBA automation @outbound', () => {
     await expect(page.getByText('Status', { exact: true })).toBeVisible()
     await expectHeld(page, 'Level: OFF', /AUTO stays locked/)
     await expect(page.getByRole('link', { name: 'FBA settings' })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/automation\/settings$/)
-    for (const words of ['Automation', 'FBA settings', 'From → FBA pool', 'Sending to Amazon', 'Restock report', 'FBA numbers read']) {
+    for (const words of ['Automation', 'FBA settings', 'From → FBA pool', 'Sending to Amazon', 'Restock report', 'FBA stock read']) {
       await expect(page.getByText(words, { exact: true }).first()).toBeVisible()
     }
 
@@ -622,5 +622,156 @@ test.describe('Review draft, mocked draft routes @outbound', () => {
     expect(m.sent[0].key).toMatch(/.+/)
     expect(m.sent[1].key).toBe(m.sent[0].key)
     expect(m.other).toEqual([])
+  })
+})
+
+/**
+ * B6 reads (ov2/fba-reads-web): the FBA stock read on the Status card (fbaSync), the product thumbnail on the SKU rows,
+ * and the plans' weight and cost price on Drafts waiting. The seed has no failed read, no product image and no plan with
+ * these totals, so page.route changes the stack's own GET answers (route.fetch, then the new fields); the drafts list is
+ * answered here. Thumbnails are data: URLs: nothing leaves this Mac. Every test fails on any write.
+ */
+test.describe('FBA reads: stock read, thumbnails, weight and cost price @outbound', () => {
+  const THUMB = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#888"/></svg>')}`
+  const SKUS_READ = /\/api\/fulfillment\/replenishment\/fba(\?|$)/
+  const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
+  const hhmm = (iso: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
+  const statusValue = (page: Page, label: string) => page.locator('.nds-kv-item').filter({ has: page.getByText(label, { exact: true }) })
+
+  /** The stack's own SKU read, with this fbaSync and a thumbnail on every other row (the rest null); `lowCover` puts
+   *  every row at 0.5 d of FBA cover, so SKUs to send lists them (the seed has none at or under the reorder point). */
+  async function mockSkus(page: Page, fbaSync: Record<string, unknown>, lowCover = false) {
+    await page.route(SKUS_READ, async (route) => {
+      const response = await route.fetch()
+      if (response.status() !== 200) return route.fulfill({ response })
+      const body = await response.json() as { rows: Array<Record<string, unknown>> }
+      body.rows = body.rows.map((r, i) => ({ ...r, thumbnailUrl: i % 2 === 0 ? THUMB : null, ...(lowCover ? { fbaCover: 0.5 } : {}) }))
+      return route.fulfill({ response, json: { ...body, fbaSync } })
+    })
+  }
+  const sync = (over: Record<string, unknown> = {}) => ({
+    lastRunAt: minutesAgo(10), finishedAt: minutesAgo(9), status: 'SUCCESS', failed: false, errorCount: 0, fetched: 40, errorMessage: null, ...over,
+  })
+  const NEVER = { lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, errorMessage: null }
+
+  const plan = (id: string, name: string, totals: Record<string, unknown>) => ({
+    id, name, status: 'DRAFT', step: null, source: 'matrix', amazonPlanId: null, market: 'DE', marketplaceId: 'A1PM8MOCKDE',
+    from: { locationId: 'mock-loc', code: 'IT-MAIN', name: 'Main warehouse' }, readyToShipOn: null, mixedBox: null,
+    skus: 3, units: 12, shippedUnits: 0, lines: [], steps: [], options: null, choice: null, shipments: [], problems: [], message: null,
+    nextCheckAt: null, createdAt: minutesAgo(60), createdBy: null, confirmedAt: null, confirmedBy: null, cancelledAt: null,
+    can: { edit: true, send: true, discard: true, choose: false, newOptions: false, retry: false, cancel: false }, ...totals,
+  })
+  async function mockDrafts(page: Page) {
+    const plans = [
+      plan('mock-full', 'Mock all weighed', { totalWeightKg: 12.345, weightMissingLines: 0, totalCostPrice: 1234.5, costMissingLines: 0 }),
+      plan('mock-part', 'Mock some missing', { totalWeightKg: 4, weightMissingLines: 1, totalCostPrice: 80, costMissingLines: 2 }),
+      plan('mock-none', 'Mock none known', { totalWeightKg: null, weightMissingLines: 3, totalCostPrice: null, costMissingLines: 1 }),
+    ]
+    await page.route(/\/api\/fba\/inbound\/plans\?/, (route) => {
+      if (route.request().method() !== 'GET') return route.abort()
+      const view = new URL(route.request().url()).searchParams.get('view')
+      return route.fulfill({ json: { plans: view === 'drafts' ? plans : [], next: null, counts: { drafts: plans.length } } })
+    })
+  }
+
+  async function openAt(page: Page, query = '') {
+    const read = page.waitForResponse((r) => SKUS_READ.test(r.url()))
+    expect((await page.goto(`${PAGE}${query}`))?.status()).toBe(200)
+    await read
+  }
+
+  test('Status: the FBA stock read\'s own time, never the request\'s; no banner when it worked', async ({ page }) => {
+    const seen = writes(page)
+    const at = minutesAgo(10)
+    await mockSkus(page, sync({ lastRunAt: at }))
+    await openAt(page)
+    await expect(statusValue(page, 'FBA stock read')).toContainText(hhmm(at))
+    await expect(page.getByText('FBA numbers read', { exact: true })).toHaveCount(0)
+    await expect(page.getByText(/^FBA stock read failed/)).toHaveCount(0)
+    expect(seen).toEqual([])
+  })
+
+  test('Status: no run on record says "Not read yet", with no time', async ({ page }) => {
+    await mockSkus(page, NEVER)
+    await openAt(page)
+    const item = statusValue(page, 'FBA stock read')
+    await expect(item).toContainText('Not read yet')
+    await expect(item).toContainText('Nexus has no read of Amazon’s FBA stock on record')
+    await expect(item).not.toContainText(/\d\d:\d\d/)
+  })
+
+  test('a failed read: "Failed at" on the Status card and the F08 banner with Nexus\'s saved reason', async ({ page }) => {
+    const at = minutesAgo(20)
+    await mockSkus(page, sync({ lastRunAt: at, status: 'FAILED', failed: true, errorMessage: 'Amazon rate limited the inventory read' }))
+    await openAt(page)
+    await expect(statusValue(page, 'FBA stock read')).toContainText(`Failed at ${hhmm(at)}`)
+    await expect(page.getByText(`FBA stock read failed at ${hhmm(at)}`, { exact: true })).toBeVisible()
+    await expect(page.getByText('Amazon rate limited the inventory read. FBA available and in transit below may be from an earlier read.')).toBeVisible()
+  })
+
+  test('a SUCCESS run with errors counts as failed, in its own words', async ({ page }) => {
+    await mockSkus(page, sync({ failed: true, errorCount: 1 }))
+    await openAt(page)
+    await expect(page.getByText('The read ended with 1 error. FBA available and in transit below may be from an earlier read.')).toBeVisible()
+  })
+
+  test('SKU settings: the product thumbnail on a row, the DS empty box when there is none', async ({ page }) => {
+    const seen = writes(page)
+    await mockSkus(page, sync())
+    const read = page.waitForResponse((r) => SKUS_READ.test(r.url()))
+    await page.goto(outbound('/fba/automation/skus'))
+    const rows = await (await read).json().then((b: { rows?: unknown[] }) => b.rows?.length ?? 0).catch(() => 0)
+    test.skip(rows < 2, 'the seed has fewer than two FBA SKUs')
+    const cells = page.locator('.ag-row .nds-cell-identity')
+    await expect(cells.locator('img.nds-thumb-img').first()).toBeVisible()
+    await expect(cells.getByRole('img', { name: 'No image' }).first()).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test('SKUs to send: the product thumbnail on a row, the DS empty box when there is none', async ({ page }) => {
+    await mockSkus(page, sync(), true)
+    await openAt(page, '?tab=skus')
+    const cells = page.locator('.ag-row [col-id="product"] .nds-cell-identity')
+    await expect(cells.locator('img.nds-thumb-img').first()).toBeVisible()
+    await expect(cells.getByRole('img', { name: 'No image' }).first()).toBeVisible()
+  })
+
+  test('Drafts waiting: Weight and Cost price, no currency sign; missing lines in words; a null total is "—", never 0', async ({ page }) => {
+    const seen = writes(page)
+    await mockDrafts(page)
+    await openAt(page, '?tab=drafts')
+    await expect(page.getByRole('columnheader', { name: 'Weight' })).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: 'Cost price' })).toBeVisible()
+    const row = (name: string) => page.locator('.ag-row').filter({ hasText: name })
+    await expect(row('Mock all weighed').locator('[col-id="weight"]')).toHaveText('12.35 kg')
+    await expect(row('Mock all weighed').locator('[col-id="cost"]')).toHaveText('1,234.50')
+    await expect(row('Mock some missing').locator('[col-id="weight"]')).toHaveText('4 kg1 line without a weight')
+    await expect(row('Mock some missing').locator('[col-id="cost"]')).toHaveText('80.002 lines without a cost')
+    await expect(row('Mock none known').locator('[col-id="weight"]')).toHaveText('—3 lines without a weight')
+    await expect(row('Mock none known').locator('[col-id="cost"]')).toHaveText('—1 line without a cost')
+    await expect(page.locator('.ag-root')).not.toContainText(/[€$£]/)
+    expect(seen).toEqual([])
+  })
+
+  test('dark: the failed state and the Drafts columns follow the theme', async ({ page }) => {
+    await theme(page, 'dark')
+    await mockSkus(page, sync({ failed: true, status: 'FAILED', errorMessage: 'Timed out' }))
+    await mockDrafts(page)
+    await openAt(page, '?tab=drafts')
+    await expectTheme(page, 'dark')
+    await expect(page.getByText(/^FBA stock read failed at /)).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: 'Cost price' })).toBeVisible()
+  })
+
+  test.describe('phone', () => {
+    test.use({ viewport: PHONE })
+    test('390: the Status card says the read; a failed read\'s banner; no sideways scroll', async ({ page }) => {
+      await mockSkus(page, sync({ failed: true, status: 'FAILED', errorMessage: 'Timed out' }))
+      await mockDrafts(page)
+      await openAt(page)
+      await expect(statusValue(page, 'FBA stock read')).toContainText('Failed at')
+      await expect(page.getByText(/^FBA stock read failed at /)).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    })
   })
 })

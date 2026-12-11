@@ -46,6 +46,12 @@
   font-size: var(--nds-font-size-sm);
 }
 
+/* Weight / Cost price: "3 lines without a weight" wraps under the total rather than being cut in a narrow column. */
+.wrap {
+  white-space: normal;
+  text-align: right;
+}
+
 /* Phone (board F01p `.fa-phone-act`): the buttons share the row, 44 px tall for a thumb. */
 .phoneActions {
   display: flex;

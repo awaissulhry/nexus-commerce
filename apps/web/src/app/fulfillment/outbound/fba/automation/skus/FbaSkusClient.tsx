@@ -50,7 +50,7 @@ const ROW_ID: NonNullable<NexusGridProps<SkuSettingRow>['getRowId']> = (p) => p.
 
 const ProductCell = memo(function ProductCell({ data }: Cell) {
   if (!data) return null
-  return <IdentityCell noImage title={<span className="nds-cell-sku">{data.sku}</span>} sub={data.name ? <span>{data.name}</span> : undefined} />
+  return <IdentityCell image={data.image} title={<span className="nds-cell-sku">{data.sku}</span>} sub={data.name ? <span>{data.name}</span> : undefined} />
 })
 
 const LevelCell = memo(function LevelCell() {

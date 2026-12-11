@@ -18,7 +18,7 @@ import { clockText, type TimeOptions } from '@/app/products/[id]/edit/_studio/ma
 import { comingLater } from '../../../_lib/heldWords'
 import { crossLinkHref } from '../../../_lib/outboundLinks'
 import { outboundHref } from '../../../_lib/outboundRoutes'
-import { BAND_TONE, BAND_WORDS, rowBand, type FbaSkuAnswer, type FbaSkuRow } from '../fbaAutoModel'
+import { BAND_TONE, BAND_WORDS, rowBand, stockReadWords, type FbaSkuAnswer, type FbaSkuRow } from '../fbaAutoModel'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 const n0 = (n: number) => n.toLocaleString('en-GB')
@@ -155,6 +155,8 @@ export interface SkuSettingRow {
   id: string
   sku: string
   name: string
+  /** The product's thumbnail; null → the DS Thumbnail's empty box. */
+  image: string | null
   /** "12 per case · 3 sealed free" / "No sealed case free" (from the From warehouse, the read's own). */
   caseText: string
   caseTone: Tone
@@ -208,6 +210,7 @@ export function skuSettingRow(row: FbaSkuRow, settings: FbaSendSettings): SkuSet
     id: row.productId,
     sku: row.sku,
     name: row.name ?? '',
+    image: row.thumbnailUrl ?? null,
     caseText: c.text,
     caseTone: c.tone,
     available: n0(row.fbaAvailable),
@@ -312,7 +315,7 @@ const packText = (p: Pick<FbaPack, 'cases' | 'looseUnits' | 'units'>): string =>
 }
 
 /** The calculator's numbers for one SKU: every step from the read, the rest from the same shared functions. */
-export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | 'settingsSource' | 'speedWindowDays' | 'generatedAt' | 'from' | 'pool' | 'market'>, opts: TimeOptions = {}): CalcView {
+export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | 'settingsSource' | 'speedWindowDays' | 'generatedAt' | 'fbaSync' | 'from' | 'pool' | 'market'>, opts: TimeOptions = {}): CalcView {
   const s = answer.settings
   const i = calcInputs(row)
   const v = row.speed
@@ -328,6 +331,7 @@ export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' |
   const target = fbaNeed({ speed: v, available: 0, inTransit: 0, inPlansOrDrafts: 0, settings: s })
   const band = rowBand(row, s)
   const read = clockText(answer.generatedAt, opts)
+  const stockRead = stockReadWords(answer.fbaSync, opts)
   const kbDays = s.keepBackDays
   const capped = Math.min(row.need, row.warehouseFree)
   const steps: CalcStep[] = [
@@ -336,7 +340,7 @@ export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' |
       equation: `${n0(Math.round(v * window))} Amazon FBA units in ${window} days, all pool markets (${answer.pool.markets.join(', ') || answer.pool.code}) ÷ ${window}`,
       result: n1(v),
     },
-    { n: '2', label: 'FBA available', source: 'Amazon fulfillable', equation: `${answer.pool.code} pool, read ${read}`, result: n0(a) },
+    { n: '2', label: 'FBA available', source: 'Amazon fulfillable', equation: `${answer.pool.code} pool, ${stockRead}`, result: n0(a) },
     {
       n: '3', label: 'FBA in transit', source: 'The bigger of Amazon’s and marked shipped, never the sum; plans and drafts never in it',
       equation: row.fbaInTransitStale
@@ -407,7 +411,7 @@ export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' |
     oursHint: row.skip ? 'skipped' : 'now, step 12',
     fromCode: answer.from.code,
     fromAvailable: i.fromAvailable !== null ? n0(i.fromAvailable) : '—',
-    when: `Now, with today’s open plans and drafts counted · read ${read}`,
+    when: `Now, with today’s open plans and drafts counted · worked out ${read} · ${stockRead}`,
     nowLine: row.inDrafts ? `In open drafts: ${plural(row.inDrafts, 'unit')}. A draft holds no stock; its units are taken off the need.` : 'In no open draft.',
     steps,
     sides,
