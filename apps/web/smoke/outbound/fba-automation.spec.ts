@@ -370,3 +370,147 @@ test.describe('FBA automation pages @outbound', () => {
     }
   })
 })
+
+/**
+ * Review draft with the draft routes MOCKED (page.route): the plan read, the drafts list, the editor's warehouse read,
+ * the save as typed, the delete and the keyed send are all answered here — no write reaches the server, and nothing is
+ * ever sent to Amazon. The FBA numbers (GET) still come from the stack. Runs on every stack, so the review's click
+ * path is never skipped (the real-seed test above skips when the seed has no draft).
+ */
+test.describe('Review draft, mocked draft routes @outbound', () => {
+  const SUB = (path: string) => outbound(`/fba/automation${path}`)
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+
+  const planView = (id: string, name: string, status = 'DRAFT') => ({
+    id, name, status, step: null, source: 'matrix', amazonPlanId: null, market: 'DE', marketplaceId: 'A1PM8MOCKDE',
+    from: { locationId: 'mock-loc', code: 'IT-MAIN', name: 'Main warehouse' }, readyToShipOn: day(5), mixedBox: null,
+    skus: 1, units: 5, shippedUnits: 0,
+    lines: [{ productId: `${id}-p`, sku: `MOCK-${id}`, msku: null, quantity: 5, cases: [], looseUnits: 5, prepOwner: null, labelOwner: null, shippedQuantity: 0, held: false }],
+    steps: [], options: null, choice: null, shipments: [], problems: [], message: null, nextCheckAt: null,
+    createdAt: new Date(Date.now() - 3_600_000).toISOString(), createdBy: null, confirmedAt: null, confirmedBy: null, cancelledAt: null,
+    can: { edit: status === 'DRAFT', send: status === 'DRAFT', discard: status === 'DRAFT', choose: false, newOptions: false, retry: false, cancel: false },
+  })
+  const sendDraft = (id: string) => ({
+    from: { id: 'mock-loc', code: 'IT-MAIN', name: 'Main warehouse', town: null, country: 'IT', isDefault: true },
+    locations: [{ id: 'mock-loc', code: 'IT-MAIN', name: 'Main warehouse', town: null, country: 'IT', isDefault: true }],
+    market: 'DE', markets: [{ code: 'DE', marketplaceId: 'A1PM8MOCKDE', name: 'Germany', accountId: 'mock-account' }],
+    readyToShipOn: day(5), today: day(0), address: { missing: [], summary: 'Mock street 1, Milano' },
+    mixedBox: null, draftId: id,
+    skus: [{ productId: `${id}-p`, sku: `MOCK-${id}`, msku: `MOCK-${id}`, caseSizes: [], unitWeightKg: 1, unit: { lengthCm: 10, widthCm: 10, heightCm: 10 },
+      name: 'Mock jacket', onHand: 50, free: 50, freeSealed: [], freeLoose: 50, prepOwner: 'SELLER', labelOwner: 'SELLER', openPlanUnits: 0 }],
+    lines: [{ productId: `${id}-p`, cases: [], looseUnits: 5 }],
+  })
+
+  interface Mock { sendStatus: number; sent: { key: string | null; body: unknown }[]; patched: unknown[]; deleted: string[]; other: string[]; gone: Set<string> }
+  async function mockDrafts(page: Page, sendStatus: number): Promise<Mock> {
+    const m: Mock = { sendStatus, sent: [], patched: [], deleted: [], other: [], gone: new Set() }
+    const plans = [planView('mock-a', 'Mock draft A'), planView('mock-b', 'Mock draft B')]
+    await page.route(/\/api\/fba\/inbound\/(plans|send-draft|drafts)(\/|\?|$)/, async (route) => {
+      const req = route.request()
+      const url = new URL(req.url())
+      const method = req.method()
+      const one = /\/api\/fba\/inbound\/plans\/([^/]+)$/.exec(url.pathname)
+      const send = /\/api\/fba\/inbound\/plans\/([^/]+)\/send$/.exec(url.pathname)
+      if (method === 'GET' && url.pathname.endsWith('/send-draft')) return route.fulfill({ json: sendDraft(url.searchParams.get('planId') ?? 'mock-a') })
+      if (method === 'GET' && url.pathname.endsWith('/plans')) {
+        const left = plans.filter((p) => !m.gone.has(p.id))
+        return route.fulfill({ json: { plans: url.searchParams.get('view') === 'drafts' ? left : [], next: null, counts: { drafts: left.length } } })
+      }
+      if (method === 'GET' && one) {
+        const p = plans.find((x) => x.id === decodeURIComponent(one[1]))
+        return p && !m.gone.has(p.id) ? route.fulfill({ json: p }) : route.fulfill({ status: 404, json: { ok: false, error: 'Not found' } })
+      }
+      if (method === 'PATCH' && one) { m.patched.push(req.postDataJSON()); return route.fulfill({ json: plans.find((x) => x.id === decodeURIComponent(one[1])) }) }
+      if (method === 'DELETE' && one) { const id = decodeURIComponent(one[1]); m.deleted.push(id); m.gone.add(id); return route.fulfill({ json: { ok: true } }) }
+      if (method === 'POST' && send) {
+        m.sent.push({ key: req.headers()['idempotency-key'] ?? null, body: req.postDataJSON() })
+        return m.sendStatus === 200
+          ? route.fulfill({ json: { ok: true, planId: decodeURIComponent(send[1]) } })
+          : route.fulfill({ status: m.sendStatus, json: { ok: false, error: 'Bad gateway' } })
+      }
+      m.other.push(`${method} ${url.pathname}`)
+      return route.abort() // anything else under the draft routes never reaches the server
+    })
+    // Any other write the page might make is stopped here too (registered later, so it runs first: the draft routes fall through).
+    await page.route(/\/api\//, (route) => {
+      const req = route.request()
+      const path = new URL(req.url()).pathname
+      if (req.method() === 'GET' || /\/api\/fba\/inbound\/(plans|send-draft|drafts)(\/|$)/.test(path)) return route.fallback()
+      m.other.push(`${req.method()} ${path}`)
+      return route.abort()
+    })
+    return m
+  }
+  const open = async (page: Page, id = 'mock-a') => {
+    await page.goto(SUB(`/drafts/${id}`))
+    await expect(page.getByRole('heading', { name: 'Review draft' }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Send to Amazon…' })).not.toHaveAttribute('aria-disabled', 'true')
+  }
+  const confirmSend = async (page: Page) => {
+    await page.getByRole('button', { name: 'Send to Amazon…' }).click()
+    const ask = page.getByRole('dialog', { name: /^Send .+ to Amazon\?$/ })
+    await ask.getByRole('button', { name: /^Send to Amazon/ }).click()
+    await expect(ask).toHaveCount(0)
+  }
+
+  test('type a quantity, then Save: the save as typed carries the new count', async ({ page }) => {
+    const m = await mockDrafts(page, 200)
+    await open(page)
+    const field = page.locator('main input[inputmode="numeric"], main input[type="number"]').first()
+    await field.fill('7')
+    await field.press('Tab') // the editor saves as you type; leaving the field is the person's "Save"
+    await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible()
+    expect(m.patched.length).toBeGreaterThan(0)
+    const body = m.patched.at(-1) as { lines: { productId: string; cases: unknown[]; looseUnits: number }[]; readyToShipOn: string }
+    expect(body.lines).toEqual([{ productId: 'mock-a-p', cases: [], looseUnits: 7 }])
+    expect(body.readyToShipOn).toBe(day(5))
+    expect(m.sent).toEqual([])
+    expect(m.other).toEqual([])
+  })
+
+  test('Discard: "Draft discarded", and the address moves to the next draft', async ({ page, fences }) => {
+    fences.allowConsoleError(/404|Failed to load resource/)
+    const m = await mockDrafts(page, 200)
+    await open(page)
+    await page.getByRole('button', { name: 'Discard', exact: true }).click()
+    await page.getByRole('dialog', { name: /^Discard / }).getByRole('button', { name: 'Discard draft' }).click()
+    await expect(page).toHaveURL(/\/fba\/automation\/drafts\/mock-b$/)
+    await expect(page.getByText('Draft discarded', { exact: true })).toBeVisible()
+    expect(m.deleted).toEqual(['mock-a'])
+    expect(m.sent).toEqual([])
+    expect(m.other).toEqual([])
+  })
+
+  test('Send → 200: the page says Sent to Amazon, and there is no Send button any more', async ({ page }) => {
+    const m = await mockDrafts(page, 200)
+    await open(page)
+    await confirmSend(page)
+    await expect(page.getByText('Sent to Amazon', { exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Send to Amazon/ })).toHaveCount(0)
+    expect(m.sent).toHaveLength(1)
+    expect(m.sent[0].key).toMatch(/.+/)
+    expect(m.other).toEqual([])
+  })
+
+  test('Send → 502: "Outcome unknown" stays with the draft across 2 then 1; the retry carries the same Idempotency-Key', async ({ page, fences }) => {
+    fences.allowConsoleError(/502|Failed to load resource/)
+    const m = await mockDrafts(page, 502)
+    await open(page)
+    await confirmSend(page)
+    await expect(page.getByText('Outcome unknown').first()).toBeVisible()
+    await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => null)
+    await page.keyboard.press('2')
+    await expect(page).toHaveURL(/\/drafts\/mock-b$/)
+    await expect(page.getByText('Outcome unknown')).toHaveCount(0)
+    await page.keyboard.press('1')
+    await expect(page).toHaveURL(/\/drafts\/mock-a$/)
+    await expect(page.getByText('Outcome unknown').first()).toBeVisible()
+
+    await expect(page.getByRole('button', { name: 'Send to Amazon…' })).not.toHaveAttribute('aria-disabled', 'true')
+    await confirmSend(page)
+    await expect.poll(() => m.sent.length).toBe(2)
+    expect(m.sent[0].key).toMatch(/.+/)
+    expect(m.sent[1].key).toBe(m.sent[0].key)
+    expect(m.other).toEqual([])
+  })
+})
