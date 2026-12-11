@@ -133,10 +133,11 @@ const SkuResultCell = memo(function SkuResultCell({ data }: SkuCell) {
 })
 
 function SkuActionCell({ data }: SkuCell) {
+  const market = useSearchParams()?.get('market')
   if (!data) return null
   return (
     <Button size="sm" asChild>
-      <Link href={calcHref(data.row.sku)} aria-label={`Explain ${data.row.sku}`} title="Explain the numbers"><Calculator size={13} aria-hidden /></Link>
+      <Link href={calcHref(data.row.sku, market)} aria-label={`Explain ${data.row.sku}`} title="Explain the numbers"><Calculator size={13} aria-hidden /></Link>
     </Button>
   )
 }
@@ -281,7 +282,7 @@ export default function FbaAutoClient() {
         const api = skuApi.current
         const cell = api && !api.isDestroyed() ? api.getFocusedCell() : null
         const row = cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data : null
-        if (row) router.push(calcHref(row.row.sku))
+        if (row) router.push(calcHref(row.row.sku, state.market))
       },
     }] : []),
   ]

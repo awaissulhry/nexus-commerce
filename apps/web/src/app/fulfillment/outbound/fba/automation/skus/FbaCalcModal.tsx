@@ -41,7 +41,7 @@ export interface FbaCalcModalProps {
 export function FbaCalcModal({ open, sku, view, loading, error, onRetry, nav, onClose, returnFocusTo }: FbaCalcModalProps) {
   // Which packing the person looks at; the business's own until they choose. Kept per SKU shown.
   const [chosen, setChosen] = useState<{ sku: string; mode: CalcSide['mode'] } | null>(null)
-  const current = view?.sides.find((side) => (chosen?.sku === view.sku ? side.mode === chosen.mode : side.current)) ?? view?.sides[0] ?? null
+  const current = view?.sides.find((side) => (chosen?.sku === view.sku ? side.mode === chosen.mode : side.current)) ?? null
   return (
     <DetailModal
       open={open}
@@ -59,7 +59,7 @@ export function FbaCalcModal({ open, sku, view, loading, error, onRetry, nav, on
           <Button asChild><Link href={REPLENISHMENT_HREF}><ExternalLink size={14} aria-hidden /> {PAGE_COPY.replenishment}</Link></Button>
           <Button onClick={onClose}>{PAGE_COPY.close}</Button>
           <Button heldReason={HELD.changeRule}><Pencil size={14} aria-hidden /> {PAGE_COPY.changeRule}</Button>
-          <Button variant="primary" heldReason={HELD.use}>{current ? useLabel(current) : 'Use this'}</Button>
+          <Button variant="primary" heldReason={HELD.use}>{useLabel(current)}</Button>
         </>
       )}
     >
@@ -96,7 +96,8 @@ export function CalcBody({ view, current, onChoose }: { view: CalcView; current:
               { label: `${view.fromCode} available`, value: view.fromAvailable, hint: 'a draft holds nothing' },
             ]}
           />
-          <h3 className={s.sideHead}>Case only or case + loose</h3>
+          <h3 className={s.sideHead}>How to pack</h3>
+          {view.skipped && <p className={s.muted}>Skipped: {view.skipped}</p>}
           {view.sides.map((side) => {
             const on = current?.mode === side.mode
             return (

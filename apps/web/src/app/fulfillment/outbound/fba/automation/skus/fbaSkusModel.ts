@@ -24,6 +24,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 const n0 = (n: number) => n.toLocaleString('en-GB')
 const n1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const days = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} d`
+/** A number with as many decimals as it needs (up to 4), so a product written out adds up. */
+const fmt = (n: number) => String(Math.round(n * 1e4) / 1e4)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 /* ── the address ──────────────────────────────────────────────────────────────────────────────── */
@@ -64,7 +66,14 @@ export function withSkusParams(current: string, change: Partial<SkusParams>): st
 }
 
 /** The calculator of one SKU (the home's Explain links here). */
-export const calcHref = (sku: string): string => `${SKUS_PATH}?calc=${encodeURIComponent(sku)}`
+export const calcHref = (sku: string, market?: string | null): string => {
+  const m = marketOf(market ?? null)
+  return `${SKUS_PATH}?calc=${encodeURIComponent(sku)}${m ? `&market=${m}` : ''}`
+}
+
+/** The market to read: the asked one only while the pool is not known or serves it. */
+export const marketToRead = (asked: string | null, poolMarkets: readonly string[] | null): string | null =>
+  asked && (!poolMarkets || poolMarkets.includes(asked)) ? asked : null
 
 /* ── the read ─────────────────────────────────────────────────────────────────────────────────── */
 
@@ -177,6 +186,12 @@ export function caseText(sealed: readonly CaseCount[]): { text: string; tone: To
   return { text: `${sealed.map((c) => `${c.unitsPerCase}`).join(' / ')} per case · ${plural(free, 'sealed free', 'sealed free')}`, tone: 'neutral' }
 }
 
+/** Stale Amazon inbound: none of it counted, or only its fresh rows (the result is above the units marked shipped). */
+function staleWords(row: FbaSkuRow, markedShipped: number | null): string {
+  if (!row.fbaInTransitStale) return ''
+  return markedShipped !== null && row.fbaInTransit > markedShipped ? 'partly stale' : 'stale, not counted'
+}
+
 function oursSub(row: FbaSkuRow): string {
   if (row.skip) return 'skipped'
   if (!row.need) return 'nothing needed'
@@ -197,7 +212,7 @@ export function skuSettingRow(row: FbaSkuRow, settings: FbaSendSettings): SkuSet
     caseTone: c.tone,
     available: n0(row.fbaAvailable),
     inTransit: n0(row.fbaInTransit),
-    inTransitSub: row.fbaInTransitStale ? 'stale, not counted' : '',
+    inTransitSub: staleWords(row, inputs.markedShipped),
     open: n0(row.inOpenPlansOrDrafts),
     openSub: [row.inOpenPlans ? `plan ${n0(row.inOpenPlans)}` : '', row.inDrafts ? `draft ${n0(row.inDrafts)}` : ''].filter(Boolean).join(' + '),
     speed: row.speed ? n1(row.speed) : '—',
@@ -235,12 +250,18 @@ export const SKUS_NO_MATCH = (q: string) => ({ title: 'No SKU matches', descript
 /* ── the CSV (Export CSV: the rows as filtered, built here, nothing sent) ─────────────────────── */
 
 const CSV_HEAD = ['SKU', 'Name', 'Case size', 'FBA available', 'FBA in transit', 'In open plans / drafts', 'Amazon sales a day', 'Amazon says', 'Ours', 'FBA cover', 'Band']
-const cell = (v: string): string => (/[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+/** A text cell a spreadsheet would run as a formula gets a leading ' (CSV injection); quotes where needed. */
+const cell = (v: string): string => {
+  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
+  return /[",\n\r;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}
 /** Numbers without the thousands comma, so a spreadsheet reads them as numbers. */
 const plain = (v: string): string => (/^[\d,]+(\.\d+)?$/.test(v) ? v.replace(/,/g, '') : v)
+/** A number cell stays a number; every other cell is text. */
+const csvCell = (v: string): string => (/^[\d,]+(\.\d+)?$/.test(v) ? plain(v) : cell(v))
 
 export function skusCsv(rows: readonly SkuSettingRow[]): string {
-  const lines = rows.map((r) => [r.sku, r.name, r.caseText, r.available, r.inTransit, r.open, r.speed, r.amazonSays, r.ours, r.cover, r.bandWord].map((v) => cell(plain(v))).join(','))
+  const lines = rows.map((r) => [r.sku, r.name, r.caseText, r.available, r.inTransit, r.open, r.speed, r.amazonSays, r.ours, r.cover, r.bandWord].map(csvCell).join(','))
   return [CSV_HEAD.join(','), ...lines].join('\n')
 }
 
@@ -260,7 +281,7 @@ export interface CalcStep {
 }
 
 export interface CalcSide {
-  mode: 'CASE_ONLY' | 'CASE_AND_LOOSE'
+  mode: FbaPackMode
   title: string
   units: string
   equation: string
@@ -319,7 +340,9 @@ export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' |
     {
       n: '3', label: 'FBA in transit', source: 'The bigger of Amazon’s and marked shipped, never the sum; plans and drafts never in it',
       equation: row.fbaInTransitStale
-        ? `Amazon’s inbound is older than 48 h: not counted${i.markedShipped !== null ? ` · marked shipped ${n0(i.markedShipped)}` : ''}`
+        ? i.amazonInTransit !== null && i.markedShipped !== null
+          ? `max(Amazon shipped + receiving ${n0(i.amazonInTransit)} from fresh rows only, ${staleWords(row, i.markedShipped)}: rows older than 48 h not counted; marked shipped ${n0(i.markedShipped)})`
+          : 'Amazon’s inbound is older than 48 h: not counted'
         : i.amazonInTransit !== null && i.markedShipped !== null
           ? `max(Amazon shipped + receiving ${n0(i.amazonInTransit)}, marked shipped ${n0(i.markedShipped)})`
           : t ? 'Shipped + receiving at Amazon' : 'Nothing on the way',
@@ -335,7 +358,7 @@ export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' |
       n: '6', label: 'Days to cover', source: `From the FBA settings (${answer.settingsSource === 'BUSINESS' ? 'saved for this business' : 'the defaults'}); a SKU’s own target cover comes later`,
       equation: `${L} to Amazon + ${SD} safety + ${C} target cover`, result: days(total),
     },
-    { n: '7', label: 'Target at Amazon', source: '', equation: `${n1(v)} × ${total} = ${n1(v * total)} → rounded up`, result: n0(target) },
+    { n: '7', label: 'Target at Amazon', source: '', equation: `${fmt(v)} × ${total} = ${fmt(v * total)} → rounded up`, result: n0(target) },
     {
       n: '8', label: 'In open plans / drafts', source: 'Not shipped yet; taken off the need, not added to cover',
       equation: open ? [row.inOpenPlans ? `${n0(row.inOpenPlans)} in open plans` : '', row.inDrafts ? `${n0(row.inDrafts)} in drafts` : ''].filter(Boolean).join(' + ') : 'None',
@@ -360,7 +383,9 @@ export function calcView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' |
     },
   ]
 
-  const sides: CalcSide[] = (['CASE_ONLY', 'CASE_AND_LOOSE'] as const).map((mode) => {
+  // A skipped SKU gets no packing: the panel says why instead. Loose only shows only when it is the business's setting.
+  const modes: FbaPackMode[] = s.packMode === 'LOOSE_ONLY' ? ['CASE_ONLY', 'CASE_AND_LOOSE', 'LOOSE_ONLY'] : ['CASE_ONLY', 'CASE_AND_LOOSE']
+  const sides: CalcSide[] = row.skip ? [] : modes.map((mode) => {
     const p = fbaPack({ need: row.need, cap: row.warehouseFree, freeSealed: i.fromFreeSealed, packMode: mode, rounding: s.rounding })
     const after = v ? fbaCover({ available: a + open + p.units, inTransit: t, speed: v }) : null
     return {
@@ -395,7 +420,7 @@ export const calcTitle = (name: string, sku: string): string => `How many to sen
 export const unknownSku = (sku: string): string => `No FBA SKU “${sku}” in this read. It may not be sold through FBA, or its SKU changed.`
 
 /** The use button's words for the chosen packing. */
-export const useLabel = (side: CalcSide): string => `Use ${packWords(side.mode)} · ${side.units.replace(/ units?$/, '')}`
+export const useLabel = (side: CalcSide | null): string => !side ? 'Use this' : `Use ${packWords(side.mode)} · ${side.units.replace(/ units?$/, '')}`
 
 export const REPLENISHMENT_HREF = crossLinkHref('replenishFba')
 export const RULES_HREF = outboundHref('fbaAutomation')

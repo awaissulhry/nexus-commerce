@@ -58,6 +58,23 @@ describe('the calculator body', () => {
   })
 })
 
+describe('a skipped SKU', () => {
+  it('the packing panel says "Skipped: <words>"; no units, no cover after, nothing to choose', () => {
+    const stale = fbaSendQty({
+      fbaAvailable: 10, amazonInTransit: 0, amazonInTransitStale: true, markedShipped: 0, inOpenPlans: 0, inDrafts: 0, speed: 2,
+      ownChannelsPerDay: 0, fromAvailable: 500, inOpenDraftsFromHere: 0, freeSealed: [], soldFbaAndFbm: false, settings,
+    })
+    const sv = calcView({ ...row, ...stale, sendQty: null }, {
+      from: { id: 'w1', code: 'IT-MAIN' }, market: 'IT', pool: { locationId: 'l1', code: 'AMAZON-EU-FBA', markets: ['IT'] },
+      settings, settingsSource: 'DEFAULTS', speedWindowDays: 30, generatedAt: '2026-12-11T08:45:00Z',
+    })
+    const out = decode(renderToStaticMarkup(createElement(CalcBody, { view: sv, current: null })))
+    expect(out).toContain('Skipped: Amazon’s inbound numbers for this SKU are older than 48 h')
+    expect(out).not.toContain('aria-pressed')
+    expect(out).not.toContain('FBA cover once all arrives')
+  })
+})
+
 describe('held reasons', () => {
   it('every held control of the page and the dialog has a "Coming later" reason', () => {
     for (const reason of [HELD.edit, HELD.customize, HELD.changeRule, HELD.use, HELD.level]) expect(reason).toMatch(/^Coming later: /)

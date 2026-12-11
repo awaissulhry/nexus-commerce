@@ -36,7 +36,7 @@ import { readSkuAnswer, skuRefusalState, type SkuRead } from '../fbaAutoModel'
 import { FbaCalcModal } from './FbaCalcModal'
 import {
   HELD, KEY_HINTS, NOT_YET, PAGE_COPY, RULES_HREF, SKUS_EMPTY, SKUS_NO_MATCH, SKUS_PATH, TODAY_BANNER, calcView, countText, csvName,
-  editLabel, footText, parseSkusParams, selectedText, skuSettingRows, skusCsv, skusRead, unknownSku, withSkusParams,
+  editLabel, footText, marketToRead, parseSkusParams, selectedText, skuSettingRows, skusCsv, skusRead, unknownSku, withSkusParams,
   type SkuSettingRow, type SkusParams,
 } from './fbaSkusModel'
 import s from './fbaSkus.module.css'
@@ -149,9 +149,11 @@ export default function FbaSkusClient() {
   }, [router])
 
   // ── The read (a GET), kept with its last good answer ──
-  const [read, setRead] = useState<{ data: SkuRead | null; error: string | null }>({ data: null, error: null })
+  const [read, setRead] = useState<{ data: SkuRead | null; url: string | null; error: string | null }>({ data: null, url: null, error: null })
   const abort = useRef<AbortController | null>(null)
-  const url = skusRead(state.market)
+  // A ?market= the pool does not serve is ignored (read with the server's default) once the pool is known.
+  const [poolMarkets, setPoolMarkets] = useState<readonly string[] | null>(null)
+  const url = skusRead(marketToRead(state.market, poolMarkets))
   const load = useCallback(async () => {
     abort.current?.abort()
     const controller = new AbortController()
@@ -164,17 +166,21 @@ export default function FbaSkusClient() {
       }
       const body = await res.json().catch(() => null)
       if (controller.signal.aborted) return
-      setRead({ data: readSkuAnswer(res.status, body), error: null })
+      const data = readSkuAnswer(res.status, body)
+      if (data.ok) setPoolMarkets(data.answer.pool.markets)
+      setRead({ data, url, error: null })
     } catch (e) {
       if (controller.signal.aborted) return
-      setRead((prev) => ({ data: prev.data, error: e instanceof Error ? e.message : String(e) }))
+      setRead((prev) => ({ data: prev.data, url: prev.url, error: e instanceof Error ? e.message : String(e) }))
     }
   }, [url])
   useEffect(() => { void load() }, [load])
   useEffect(() => () => abort.current?.abort(), [])
 
-  const answer = read.data?.ok ? read.data.answer : null
-  const refusal = read.data && !read.data.ok ? read.data : null
+  // Another market asked and not answered yet: the old market's numbers are not shown as the new one's.
+  const current = read.url === url
+  const answer = current && read.data?.ok ? read.data.answer : null
+  const refusal = current && read.data && !read.data.ok ? read.data : null
   const rows = useMemo(() => (answer ? skuSettingRows(answer, state.q) : []), [answer, state.q])
 
   // ── The search box: typed here, written to the address a moment later ──
@@ -196,8 +202,25 @@ export default function FbaSkusClient() {
   useEffect(() => { clearTicks() }, [state.q, clearTicks])
 
   // ── The calculator ──
+  // Opened here by a push: closing goes Back, so Back after Esc is never a no-op. From a saved address: replace.
+  // A calculator that opens after this page showed without one was pushed (Explain, a phone card, the home's link is a
+  // page load instead); Prev / Next replace, so one Back still closes it.
+  const pushed = useRef(false)
+  const shownWithout = useRef(false)
+  const lastCalc = useRef<string | null>(null)
+  useEffect(() => {
+    if (state.calc) {
+      if (!lastCalc.current || !pushed.current) pushed.current = shownWithout.current
+      lastCalc.current = state.calc
+    } else {
+      shownWithout.current = true
+      pushed.current = false
+    }
+  }, [state.calc])
   const explain = useCallback((sku: string) => go({ calc: sku }, true), [go])
-  const closeCalc = useCallback(() => go({ calc: null }), [go])
+  const closeCalc = useCallback(() => {
+    if (pushed.current) { pushed.current = false; router.back() } else go({ calc: null })
+  }, [go, router])
   const calcRow = state.calc && answer ? answer.rows.find((r) => r.sku === state.calc) ?? null : null
   const view = useMemo(() => (calcRow && answer ? calcView(calcRow, answer) : null), [calcRow, answer])
   const calcError = state.calc
@@ -209,7 +232,10 @@ export default function FbaSkusClient() {
   const nav: DetailNav | undefined = calcRow && navIds.includes(calcRow.sku)
     ? { ids: navIds, current: calcRow.sku, onGo: (sku) => go({ calc: sku }), noun: 'SKU' }
     : undefined
-  const returnFocusTo = useCallback(() => (state.calc ? document.querySelector<HTMLElement>(`[data-fba-calc="${CSS.escape(state.calc)}"]`) : null), [state.calc])
+  const returnFocusTo = useCallback(() => {
+    const sku = lastCalc.current
+    return sku ? document.querySelector<HTMLElement>(`[data-fba-calc="${CSS.escape(sku)}"]`) : null
+  }, [])
 
   // ── Export CSV: the rows as filtered, made in the browser ──
   const exportCsv = useCallback(() => {
