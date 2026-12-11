@@ -67,6 +67,8 @@ describe('Cmd+K — the Outbound rows come from the route table', () => {
   it('no command points at an address that moved into the area', () => {
     const moved = OUTBOUND_MOVES.filter((move) => move.live).map((move) => move.source)
     expect(COMMANDS.filter((c) => c.href && moved.includes(pathOf(c.href))).map((c) => c.id)).toEqual([])
+    // MCF orders live in the Outbound menu (ov2/mcf): the old Stock goto is gone, the route table's one stays.
+    expect(COMMANDS.filter((c) => c.href === '/fulfillment/stock/mcf')).toEqual([])
   })
 
   it('an order the search finds opens the Ship queue with its popup (?order=)', () => {
