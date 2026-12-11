@@ -14,6 +14,7 @@ import {
   AUTO_TABS, HELD, LINKS, READS, bandCounts, countText, heldCount, marketOptions, readFailure, type HeldCount, bandHint, draftRow, draftsHint, heldBanner, keyHints, parseAutoParams, readRestockStatus,
   readSkuAnswer, restockBanner, restockText, rowBand, skipBanners, skuRefusalState, skuRows, skusCount, statusItems, tabForKey,
   withAutoParams, type FbaSkuAnswer, type FbaSkuRow, type RestockStatus,
+  COST_PRICE_LABEL, NO_FBA_SYNC, costText, readFbaSync, stockReadBanner, stockReadItem, stockReadWords, weightText, type FbaSync,
 } from './fbaAutoModel'
 
 const NOW = Date.parse('2026-12-11T09:00:00Z')
@@ -168,6 +169,23 @@ describe('Drafts waiting', () => {
     expect(r.fnskuHref).toBe('/fulfillment/outbound/fba/labels?plan=pl1')
     expect(draftRow(plan({ source: 'claude' })).madeBy).toBe('Made by Claude, for a person to send')
   })
+
+  it('weight and cost price: the totals, no currency sign, and the lines left out (1 vs n)', () => {
+    const r = draftRow(plan({ totalWeightKg: 12.345, weightMissingLines: 1, totalCostPrice: 1234.5, costMissingLines: 3 }))
+    expect(r).toMatchObject({ weight: '12.35 kg', weightSub: '1 line without a weight', cost: '1,234.50', costSub: '3 lines without a cost' })
+    expect(r.cost).not.toMatch(/[€$£]/)
+    const all = draftRow(plan({ totalWeightKg: 4, weightMissingLines: 0, totalCostPrice: 0.5, costMissingLines: 0 }))
+    expect(all).toMatchObject({ weight: '4 kg', weightSub: '', cost: '0.50', costSub: '' })
+    expect(COST_PRICE_LABEL).toBe('Cost price')
+  })
+
+  it('a null total is "—" with the missing lines, never 0; a list read without the totals shows "—" and no words', () => {
+    const none = draftRow(plan({ totalWeightKg: null, weightMissingLines: 2, totalCostPrice: null, costMissingLines: 1 }))
+    expect(none).toMatchObject({ weight: '—', weightSub: '2 lines without a weight', cost: '—', costSub: '1 line without a cost' })
+    expect(draftRow(plan())).toMatchObject({ weight: '—', weightSub: '', cost: '—', costSub: '' })
+    expect([weightText(null), weightText(undefined), costText(null), costText(undefined)]).toEqual(['—', '—', '—', '—'])
+    expect(weightText(0.004)).toBe('0.004 kg')
+  })
 })
 
 describe('the Status card', () => {
@@ -184,13 +202,71 @@ describe('the Status card', () => {
     expect(by['From → FBA pool']).toMatchObject({ value: 'IT-MAIN → AMAZON-EU-FBA', hint: 'Pool markets: IT, DE, FR' })
     expect(by['Sending to Amazon']).toMatchObject({ value: '1 plan held', tone: 'warning' })
     expect(by['Restock report'].value).toBe('IT 2 d · DE 2 d · FR 9 d')
-    expect(by['FBA numbers read'].value).toBe('08:45')
+    // The request's time (generatedAt 08:45) is never shown as a read: no run on record → "Not read yet".
+    expect(by['FBA stock read']).toMatchObject({ value: 'Not read yet' })
+    expect(JSON.stringify(items)).not.toContain('08:45')
   })
 
   it('"—" while a read has not answered, never a made-up number', () => {
     const items = statusItems({ answer: null, restock: null, heldPlans: null })
     expect(items.filter((i) => i.label !== 'Automation').map((i) => i.value)).toEqual(['—', '—', '—', '—', '—'])
     expect(restockText(null, [])).toBe('—')
+  })
+})
+
+describe('the FBA stock read (fbaSync)', () => {
+  const opts = { now: NOW, timeZone: 'UTC' }
+  const sync = (over: Partial<FbaSync> = {}): FbaSync => ({
+    lastRunAt: '2026-12-11T05:45:00Z', finishedAt: '2026-12-11T05:46:00Z', status: 'SUCCESS', failed: false, errorCount: 0, fetched: 120, errorMessage: null, ...over,
+  })
+
+  it('reads the answer\'s fbaSync; missing or wrong → not read (never a made-up time)', () => {
+    expect(readFbaSync(undefined)).toEqual(NO_FBA_SYNC)
+    expect(readFbaSync({ lastRunAt: 5, status: 'ODD', failed: 'yes', errorCount: 'x' })).toEqual(NO_FBA_SYNC)
+    expect(readFbaSync(sync())).toEqual(sync())
+    const read = readSkuAnswer(200, { ...answer([]), fbaSync: sync({ failed: true, status: 'FAILED' }) })
+    expect(read.ok && read.answer.fbaSync).toMatchObject({ failed: true, status: 'FAILED', lastRunAt: '2026-12-11T05:45:00Z' })
+    const old = readSkuAnswer(200, answer([]))
+    expect(old.ok && old.answer.fbaSync).toEqual(NO_FBA_SYNC)
+  })
+
+  it('the Status card: the read\'s time; "Not read yet" with no run; a failed read in words', () => {
+    expect(stockReadItem(sync(), opts)).toEqual({ label: 'FBA stock read', value: '05:45' })
+    expect(stockReadItem(sync({ lastRunAt: '2026-12-09T05:45:00Z' }), opts).value).toBe('9 Dec 05:45')
+    expect(stockReadItem(NO_FBA_SYNC, opts)).toMatchObject({ value: 'Not read yet', hint: 'Nexus has no read of Amazon’s FBA stock on record' })
+    expect(stockReadItem(undefined, opts).value).toBe('Not read yet')
+    expect(stockReadItem(sync({ status: 'RUNNING', finishedAt: null }), opts)).toMatchObject({ value: '05:45', hint: 'Reading now' })
+    expect(stockReadItem(sync({ failed: true, status: 'FAILED', errorMessage: 'QuotaExceeded: rate limited' }), opts))
+      .toEqual({ label: 'FBA stock read', value: 'Failed at 05:45', hint: 'QuotaExceeded: rate limited.', tone: 'danger' })
+    expect(stockReadItem(sync({ failed: true, errorCount: 1 }), opts).hint).toBe('The read ended with 1 error.')
+    expect(stockReadItem(sync({ failed: true, errorCount: 3 }), opts).hint).toBe('The read ended with 3 errors.')
+    expect(stockReadItem(sync({ failed: true, status: 'FAILED', errorCount: null }), opts).hint).toBe('The read failed; Nexus saved no reason.')
+    const items = statusItems({ answer: { ...answer([]), fbaSync: sync() }, restock: null, heldPlans: null, opts })
+    expect(items.find((i) => i.label === 'FBA stock read')?.value).toBe('05:45')
+  })
+
+  it('a failed read is a banner (F08); no banner when it worked or never ran', () => {
+    expect(stockReadBanner(sync({ failed: true, status: 'FAILED', errorMessage: 'Amazon was rate limited.' }), opts)).toEqual({
+      tone: 'warning', title: 'FBA stock read failed at 05:45',
+      text: 'Amazon was rate limited. FBA available and in transit below may be from an earlier read.',
+    })
+    expect(stockReadBanner(sync(), opts)).toBeNull()
+    expect(stockReadBanner(NO_FBA_SYNC, opts)).toBeNull()
+    expect(stockReadBanner(undefined, opts)).toBeNull()
+  })
+
+  it('in a sentence: the time, failed, or not read yet', () => {
+    expect(stockReadWords(sync(), opts)).toBe('FBA stock read 05:45')
+    expect(stockReadWords(sync({ failed: true }), opts)).toBe('FBA stock read failed at 05:45')
+    expect(stockReadWords(NO_FBA_SYNC, opts)).toBe('FBA stock not read yet')
+  })
+})
+
+describe('SKU thumbnails', () => {
+  it('the row carries the product\'s thumbnail; none → null (the DS empty box)', () => {
+    const rows = [row('A', { fbaAvailable: 1 }, { thumbnailUrl: 'https://cdn.example/a.jpg' }), row('B', { fbaAvailable: 1 }, { thumbnailUrl: null }), row('C', { fbaAvailable: 1 })]
+    const views = skuRows(answer(rows), null)
+    expect(Object.fromEntries(views.map((v) => [v.sku, v.image]))).toEqual({ A: 'https://cdn.example/a.jpg', B: null, C: null })
   })
 })
 

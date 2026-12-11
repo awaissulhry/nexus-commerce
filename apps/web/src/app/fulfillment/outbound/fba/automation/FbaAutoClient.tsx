@@ -44,7 +44,7 @@ import {
   AUTO_TABS, DRAFTS_EMPTY, DRAFTS_FOOT, LINKS, PAGE_COPY, READS, RULES_COUNT, RULES_FOOT, SKUS_EMPTY, SKUS_EMPTY_BAND, SKUS_FOOT,
   PLAN_PAGE, TRUNCATED, bandCounts, draftRow, draftsCount, draftsHint, heldBanner, heldCount, keyHints, marketOptions, parseAutoParams, readFailure,
   readRestockStatus, readSkuAnswer,
-  restockBanner, skipBanners, skuRefusalState, skuRows, skusCount, statusItems, tabForKey, withAutoParams,
+  COST_PRICE_LABEL, WEIGHT_LABEL, restockBanner, skipBanners, skuRefusalState, skuRows, skusCount, statusItems, stockReadBanner, tabForKey, withAutoParams,
   type AutoParams, type AutoTab, type DraftRow, type RestockStatus, type SkuRead, type SkuRowView, type StateBanner,
 } from './fbaAutoModel'
 import { calcHref } from './skus/fbaSkusModel'
@@ -68,6 +68,16 @@ const DraftNameCell = memo(function DraftNameCell({ data }: DraftCell) {
   return <IdentityCell noImage title={<Link className="nds-cell-title-link" href={data.row.reviewHref}>{data.row.name}</Link>} sub={<span>{data.row.madeBy}</span>} />
 })
 
+/** Weight / Cost price: the total, and the lines it leaves out under it ("2 lines without a weight"). */
+function draftTotalCell(value: 'weight' | 'cost', sub: 'weightSub' | 'costSub') {
+  return memo(function DraftTotalCell({ data }: DraftCell) {
+    if (!data) return null
+    return <span className={s.num}><span>{data.row[value]}</span>{data.row[sub] && <span className={`${s.sub} ${s.wrap}`}>{data.row[sub]}</span>}</span>
+  })
+}
+const DraftWeightCell = draftTotalCell('weight', 'weightSub')
+const DraftCostCell = draftTotalCell('cost', 'costSub')
+
 function DraftActionCell({ data }: DraftCell) {
   if (!data) return null
   return (
@@ -80,7 +90,7 @@ function DraftActionCell({ data }: DraftCell) {
 
 const SkuProductCell = memo(function SkuProductCell({ data }: SkuCell) {
   if (!data) return null
-  return <IdentityCell noImage title={<span className="nds-cell-sku">{data.row.sku}</span>} sub={data.row.name ? <span>{data.row.name}</span> : undefined} />
+  return <IdentityCell image={data.row.image} title={<span className="nds-cell-sku">{data.row.sku}</span>} sub={data.row.name ? <span>{data.row.name}</span> : undefined} />
 })
 
 const SkuCoverCell = memo(function SkuCoverCell({ data }: SkuCell) {
@@ -115,11 +125,21 @@ function draftColumns(): ColDef<DraftGridRow>[] {
     colId, headerName, ...fixed, type: 'rightAligned', minWidth: 80, width: 90, valueGetter: (p) => (p.data ? p.data.row[colId].toLocaleString('en-GB') : ''),
   })
   return [
-    { colId: 'name', headerName: 'Draft', ...fixed, valueGetter: (p) => p.data?.row.name ?? '', cellRenderer: DraftNameCell, minWidth: 240, flex: 1.4, lockPosition: 'left' },
-    { colId: 'route', headerName: 'From → to', ...fixed, valueGetter: (p) => p.data?.row.route ?? '', minWidth: 170, flex: 0.8 },
+    { colId: 'name', headerName: 'Draft', ...fixed, valueGetter: (p) => p.data?.row.name ?? '', cellRenderer: DraftNameCell, minWidth: 200, flex: 1.4, lockPosition: 'left' },
+    { colId: 'route', headerName: 'From → to', ...fixed, valueGetter: (p) => p.data?.row.route ?? '', minWidth: 170, flex: 1 },
     num('skus', 'SKUs'),
     num('units', 'Units'),
-    { colId: 'made', headerName: 'Made', ...fixed, valueGetter: (p) => p.data?.row.made ?? '', minWidth: 120, width: 130, cellClass: 'nds-cell-date' },
+    {
+      colId: 'weight', headerName: WEIGHT_LABEL, headerTooltip: 'Units × each product’s weight; a line without a weight is left out',
+      ...fixed, type: 'rightAligned', minWidth: 120, width: 165, wrapHeaderText: true, autoHeaderHeight: true,
+      valueGetter: (p) => p.data?.row.weight ?? '', cellRenderer: DraftWeightCell,
+    },
+    {
+      colId: 'cost', headerName: COST_PRICE_LABEL, headerTooltip: 'Units × each product’s cost price, no currency; a line without a cost price is left out',
+      ...fixed, type: 'rightAligned', minWidth: 120, width: 150, wrapHeaderText: true, autoHeaderHeight: true,
+      valueGetter: (p) => p.data?.row.cost ?? '', cellRenderer: DraftCostCell,
+    },
+    { colId: 'made', headerName: 'Made', ...fixed, valueGetter: (p) => p.data?.row.made ?? '', minWidth: 100, width: 110, cellClass: 'nds-cell-date' },
     { colId: 'action', headerName: 'Action', ...fixed, cellRenderer: DraftActionCell, minWidth: 220, width: 230, resizable: false },
   ]
 }
@@ -208,6 +228,8 @@ export default function FbaAutoClient() {
   if (held) banners.push(held)
   const restockOld = restockBanner(restock.data ?? null, poolMarkets)
   if (restockOld) banners.push(restockOld)
+  const stockRead = stockReadBanner(answer?.fbaSync)
+  if (stockRead) banners.push(stockRead)
   if (answer) banners.push(...skipBanners(answer.rows))
   const actionFor = (b: StateBanner) => (b === held ? { label: PAGE_COPY.fbaShipments, href: LINKS.activePlans } : b === restockOld ? { label: 'FBA restock', href: LINKS.restock } : null)
   // Every read that failed, in words; the SKU read only when it failed again over an answer still shown (a first

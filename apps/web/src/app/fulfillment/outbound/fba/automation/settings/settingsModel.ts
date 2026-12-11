@@ -7,9 +7,9 @@
  */
 import type { FbaPackMode, FbaRounding, FbaSendSettings } from '@nexus/shared/fba-send-qty'
 
-import { clockText, type TimeOptions } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import type { TimeOptions } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { comingLater } from '../../../_lib/heldWords'
-import { restockText, type FbaSkuAnswer, type RestockStatus } from '../fbaAutoModel'
+import { STOCK_READ_LABEL, restockText, stockReadItem, type FbaSkuAnswer, type RestockStatus } from '../fbaAutoModel'
 
 export const PACK_WORDS: Record<FbaPackMode, string> = { CASE_AND_LOOSE: 'Case + loose', CASE_ONLY: 'Case-only', LOOSE_ONLY: 'Loose only' }
 export const ROUNDING_WORDS: Record<FbaRounding, string> = { UP: 'Round up', DOWN: 'Round down', NEAREST: 'Round to nearest' }
@@ -107,7 +107,7 @@ export function settingsSections(i: { answer: FbaSkuAnswer | null; restock: Rest
         { label: 'From warehouse', value: answer?.from.code ?? '—', hint: 'The default warehouse' },
         { label: 'FBA pool', value: answer?.pool.code ?? '—', hint: answer?.pool.markets.length ? `Pool markets: ${answer.pool.markets.join(', ')}` : undefined },
         { label: 'Restock report', value: restockText(restock, answer?.pool.markets ?? [], i.opts?.now), hint: restock ? `Read once a day; older than ${restock.staleDays} d is stale` : undefined },
-        { label: 'FBA numbers read', value: answer ? clockText(answer.generatedAt, i.opts) : '—' },
+        answer ? stockReadItem(answer.fbaSync, i.opts) : { label: STOCK_READ_LABEL, value: '—' },
       ],
       held: { label: 'Choose warehouses', reason: SETTINGS_HELD.warehouses },
     },

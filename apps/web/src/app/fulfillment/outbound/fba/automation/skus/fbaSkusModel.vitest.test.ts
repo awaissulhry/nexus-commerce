@@ -85,6 +85,21 @@ describe('the rows', () => {
     expect(skuSettingRows(a, 'YEL-L NAME').map((r) => r.sku)).toEqual(['AIREON-VEST-YEL-L'])
   })
 
+  it('the product thumbnail; none → null (the DS Thumbnail\'s empty box)', () => {
+    const [a, b] = skuSettingRows(answer([row('A', {}, { thumbnailUrl: 'https://cdn.example/a.jpg' }), row('B', {}, { thumbnailUrl: null })]), '')
+    expect([a.image, b.image]).toEqual(['https://cdn.example/a.jpg', null])
+  })
+
+  it('the calculator names the FBA stock read, never the request\'s time as one', () => {
+    const r = row('AIREON-VEST-YEL-L')
+    const sync = { lastRunAt: '2026-12-11T05:45:00Z', finishedAt: '2026-12-11T05:46:00Z', status: 'SUCCESS' as const, failed: false, errorCount: 0, fetched: 9, errorMessage: null }
+    const ok = calcView(r, answer([r], { fbaSync: sync }), OPTS)
+    expect(ok.steps.find((s) => s.label === 'FBA available')?.equation).toBe('AMAZON-EU-FBA pool, FBA stock read 05:45')
+    expect(ok.when).toBe('Now, with today’s open plans and drafts counted · worked out 08:45 · FBA stock read 05:45')
+    const failed = calcView(r, answer([r], { fbaSync: { ...sync, failed: true, status: 'FAILED' } }), OPTS)
+    expect(failed.steps.find((s) => s.label === 'FBA available')?.equation).toBe('AMAZON-EU-FBA pool, FBA stock read failed at 05:45')
+  })
+
   it('a stale SKU is skipped with its reason; no sales has no cover', () => {
     const [stale, still] = skuSettingRows(answer([row('S', { amazonInTransitStale: true }), row('Z', { speed: 0 })]), '')
     expect(stale).toMatchObject({ ours: '—', oursSub: 'skipped', inTransitSub: 'stale, not counted' })
@@ -154,7 +169,8 @@ describe('the calculator (F04): the R-14 maths step by step from the read', () =
   it('the equations name every input', () => {
     const eq = Object.fromEntries(v.steps.map((s) => [s.label, s.equation]))
     expect(eq['Amazon sales a day']).toBe('60 Amazon FBA units in 30 days, all pool markets (IT, DE) ÷ 30')
-    expect(eq['FBA available']).toBe('AMAZON-EU-FBA pool, read 08:45')
+    // The request's time (08:45) is not when Amazon's stock was read: no run on record says so.
+    expect(eq['FBA available']).toBe('AMAZON-EU-FBA pool, FBA stock not read yet')
     expect(eq['FBA in transit']).toBe('max(Amazon shipped + receiving 4, marked shipped 6)')
     expect(eq['FBA cover']).toBe('(10 + 6) ÷ 2.0 = 8.0 → 8 days')
     expect(eq['Need']).toBe('max(0, 102 − 10 − 6 − 8)')

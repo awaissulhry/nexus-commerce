@@ -91,6 +91,8 @@ export interface FbaSkuRow extends FbaSendQtyResult {
   productId: string
   sku: string
   name: string | null
+  /** The product's first image (by sort order); null when it has none. */
+  thumbnailUrl?: string | null
   amazonSays: { qty: number | null; market: string; daysOfSupply: number | null; asOf: string } | null
   sendQty: number | null
 }
@@ -102,9 +104,45 @@ export interface FbaSkuAnswer {
   settings: FbaSendSettings
   settingsSource: 'BUSINESS' | 'DEFAULTS'
   speedWindowDays: number
+  /** The time of the request, NOT when Amazon's FBA stock was read: that is `fbaSync.lastRunAt`. */
   generatedAt: string
+  /** The latest Amazon FBA stock read; `readSkuAnswer` always fills it (no run → `NO_FBA_SYNC`). */
+  fbaSync?: FbaSync
   truncated: boolean
   rows: FbaSkuRow[]
+}
+
+/** The latest Amazon FBA stock read (the business's last 'amazon-inventory-sync' run; apps/api `readFbaSync`). */
+export interface FbaSync {
+  lastRunAt: string | null
+  finishedAt: string | null
+  status: 'RUNNING' | 'SUCCESS' | 'FAILED' | null
+  /** FAILED, or a run saved SUCCESS whose summary counts errors. */
+  failed: boolean
+  errorCount: number | null
+  fetched: number | null
+  errorMessage: string | null
+}
+
+/** No run on record (the read is off, or never ran): nothing read, nothing failed. */
+export const NO_FBA_SYNC: FbaSync = { lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, errorMessage: null }
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/** `fbaSync` as sent; anything unreadable is "not read" (never a made-up time). */
+export function readFbaSync(raw: unknown): FbaSync {
+  if (!isRecord(raw)) return NO_FBA_SYNC
+  const status = raw.status === 'RUNNING' || raw.status === 'SUCCESS' || raw.status === 'FAILED' ? raw.status : null
+  return {
+    lastRunAt: str(raw.lastRunAt),
+    finishedAt: str(raw.finishedAt),
+    status,
+    failed: raw.failed === true,
+    errorCount: num(raw.errorCount),
+    fetched: num(raw.fetched),
+    errorMessage: str(raw.errorMessage),
+  }
 }
 
 /** Why the SKU read gave no rows: the server's own refusals (fba-send-qty.service `FbaSendQtyError`) and the rest. */
@@ -127,6 +165,7 @@ export function readSkuAnswer(status: number, body: unknown): SkuRead {
       answer: {
         ...(body as unknown as FbaSkuAnswer),
         pool: { ...(pool as unknown as FbaSkuAnswer['pool']), markets: Array.isArray(pool.markets) ? pool.markets.filter((m): m is string => typeof m === 'string') : [] },
+        fbaSync: readFbaSync(body.fbaSync),
         rows: body.rows.filter(looksLikeRow),
       },
     }
@@ -295,12 +334,51 @@ export function statusItems(i: {
       value: restockText(restock, answer?.pool.markets ?? [], i.opts?.now),
       hint: restock ? `older than ${restock.staleDays} d: stale` : undefined,
     },
-    {
-      label: 'FBA numbers read',
-      value: answer ? clockText(answer.generatedAt, i.opts) : '—',
-      hint: answer ? `Amazon sales a day over ${answer.speedWindowDays} days` : undefined,
-    },
+    answer ? stockReadItem(answer.fbaSync, i.opts) : { label: STOCK_READ_LABEL, value: '—' },
   ]
+}
+
+/* ── the FBA stock read (`fbaSync`) ───────────────────────────────────────────────────────────── */
+
+export const STOCK_READ_LABEL = 'FBA stock read'
+
+/** Why the last read failed: Nexus's saved message, else its error count; always one sentence. */
+export function stockReadFailure(sync: FbaSync): string {
+  const message = sync.errorMessage?.trim()
+  if (message) return /[.!?]$/.test(message) ? message : `${message}.`
+  if (sync.errorCount) return `The read ended with ${plural(sync.errorCount, 'error')}.`
+  return 'The read failed; Nexus saved no reason.'
+}
+
+/**
+ * The Status card's "FBA stock read" (board F01 "FBA stock read  Today 05:45"): the last read's start time, a failed
+ * read in words, "Not read yet" when no run is on record (never the request's time).
+ */
+export function stockReadItem(sync: FbaSync | undefined, opts?: TimeOptions): StatusItem {
+  const s = sync ?? NO_FBA_SYNC
+  if (!s.lastRunAt) return { label: STOCK_READ_LABEL, value: 'Not read yet', hint: 'Nexus has no read of Amazon’s FBA stock on record' }
+  const at = clockText(s.lastRunAt, opts)
+  if (s.failed) return { label: STOCK_READ_LABEL, value: `Failed at ${at}`, hint: stockReadFailure(s), tone: 'danger' }
+  if (s.status === 'RUNNING' && !s.finishedAt) return { label: STOCK_READ_LABEL, value: at, hint: 'Reading now' }
+  return { label: STOCK_READ_LABEL, value: at }
+}
+
+/** The read in a sentence's words: "FBA stock read 05:45", "FBA stock read failed at 05:45", "FBA stock not read yet". */
+export function stockReadWords(sync: FbaSync | undefined, opts?: TimeOptions): string {
+  const s = sync ?? NO_FBA_SYNC
+  if (!s.lastRunAt) return 'FBA stock not read yet'
+  const at = clockText(s.lastRunAt, opts)
+  return s.failed ? `FBA stock read failed at ${at}` : `FBA stock read ${at}`
+}
+
+/** A failed read (board F08 "FBA stock read failed at 05:45"): the reason, and that the numbers may be older. */
+export function stockReadBanner(sync: FbaSync | undefined, opts?: TimeOptions): StateBanner | null {
+  if (!sync?.failed || !sync.lastRunAt) return null
+  return {
+    tone: 'warning',
+    title: `FBA stock read failed at ${clockText(sync.lastRunAt, opts)}`,
+    text: `${stockReadFailure(sync)} FBA available and in transit below may be from an earlier read.`,
+  }
 }
 
 /* ── Drafts waiting ───────────────────────────────────────────────────────────────────────────── */
@@ -318,6 +396,30 @@ export interface DraftRow {
   fnskuHref: string
   /** Phone card: "2 SKUs · 7 units". */
   sizeText: string
+  /** "12.4 kg" / "—", and "2 lines without a weight" ('' when every line weighs). */
+  weight: string
+  weightSub: string
+  /** "123.40" (no currency: Product stores none) / "—", and "1 line without a cost". */
+  cost: string
+  costSub: string
+}
+
+/** The plan lists' cost column. ONE place: the Owner is still deciding what "value" means (cost or selling, currency). */
+export const COST_PRICE_LABEL = 'Cost price'
+export const WEIGHT_LABEL = 'Weight'
+
+const linesWithout = (n: number | undefined, what: string): string => (n ? `${plural(n, 'line')} without a ${what}` : '')
+
+/** Σ qty × weight: "12.4 kg"; null (no line weighs) or not sent → "—", never 0. */
+export function weightText(kg: number | null | undefined): string {
+  if (kg === null || kg === undefined || !Number.isFinite(kg)) return '—'
+  return `${kg.toLocaleString('en-GB', { maximumFractionDigits: kg > 0 && kg < 0.01 ? 3 : 2 })} kg`
+}
+
+/** Σ qty × cost price, 2 decimals, NO currency sign; null or not sent → "—", never 0. */
+export function costText(total: number | null | undefined): string {
+  if (total === null || total === undefined || !Number.isFinite(total)) return '—'
+  return total.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 export function draftRow(plan: FbaPlanView, opts: TimeOptions = {}): DraftRow {
@@ -332,6 +434,10 @@ export function draftRow(plan: FbaPlanView, opts: TimeOptions = {}): DraftRow {
     reviewHref: draftReviewHref(plan.id),
     fnskuHref: fnskuHref(plan.id),
     sizeText: `${plural(plan.skus, 'SKU')} · ${plural(plan.units, 'unit')}`,
+    weight: weightText(plan.totalWeightKg),
+    weightSub: linesWithout(plan.weightMissingLines, 'weight'),
+    cost: costText(plan.totalCostPrice),
+    costSub: linesWithout(plan.costMissingLines, 'cost'),
   }
 }
 
@@ -348,6 +454,8 @@ export interface SkuRowView {
   id: string
   sku: string
   name: string
+  /** The product's thumbnail; null → the DS Thumbnail's empty box. */
+  image: string | null
   band: FbaBand
   bandWord: string
   tone: Tone
@@ -377,6 +485,7 @@ export function skuRowView(row: FbaSkuRow, band: FbaBand): SkuRowView {
     id: row.productId,
     sku: row.sku,
     name: row.name ?? '',
+    image: row.thumbnailUrl ?? null,
     band,
     bandWord: BAND_WORDS[band],
     tone: BAND_TONE[band],
