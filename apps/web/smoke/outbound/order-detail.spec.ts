@@ -120,7 +120,7 @@ test.describe.serial('Orders · order detail @outbound', () => {
     const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText('Amazon buyer messaging · Italian · saved as a draft')
     const save = dialog.getByRole('button', { name: 'Save draft' })
-    await dialog.getByLabel('Message').pressSequentially('Il secondo pacco parte oggi con GLS.')
+    await dialog.getByLabel('Message', { exact: true }).pressSequentially('Il secondo pacco parte oggi con GLS.')
     await expect(save).toHaveAttribute('aria-disabled', 'true')
     await expect(save).toHaveAttribute('aria-description', /Amazon allows only its own kinds/)
     await dialog.getByLabel('Kind of message').selectOption('shipping-update')
