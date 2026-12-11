@@ -31,3 +31,30 @@
 }
 .textLink:hover { text-decoration-thickness: 2px; }
 .textLink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; border-radius: var(--nds-radius-xs); }
+
+/*
+ * Phone (≤ 760 px, board O02ShipQueuePhone): ONE column — the scan box, the banners, the tabs, the ship-by tiles (2 a
+ * row), then the card list — 10 px apart at the board's 12 px edge. The 44 px tap targets (the board's `.ob-tall`)
+ * are the DS touch size (`touch` on the card list, the tabs, the pager and the Snooze menu).
+ */
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-16);
+  font-size: var(--nds-font-size-base);
+}
+
+/* The card's first line: the urgency tag, then when it ships (board: "Overdue  21h late"). */
+.cardWhen {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* The order number on its own line, the board's 600 link. */
+.cardOrder {
+  font-weight: var(--nds-font-weight-semibold);
+}
