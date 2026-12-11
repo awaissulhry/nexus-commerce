@@ -145,6 +145,17 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/orders/:id/buyer-messages/draft': 'buyer-message-draft',
   // Outbound v2 — one Add note press adds one note: a resend after a lost answer replays it, never a second note.
   '/api/orders/:id/notes': 'order-note-add',
+  // Outbound v2 order page (B7) — one review request per press: a resend never asks the buyer twice.
+  '/api/orders/:id/request-review': 'order-request-review',
+  // One "Send to SDI" per press: a resend replays the answer, never sends the e-invoice to SDI twice.
+  '/api/orders/:id/fattura-pa/dispatch': 'order-sdi-dispatch',
+  // One "Issue invoice(s)" per press: a resend replays the counts, never takes a second invoice number.
+  '/api/orders/bulk-issue-invoices': 'order-invoice-issue',
+  // One Move to Trash and one Restore per press: a resend replays the counts, never flips the orders twice.
+  '/api/orders/bulk-soft-delete': 'order-trash',
+  '/api/orders/bulk-restore': 'order-restore',
+  // One bulk "Mark shipped" per press: a resend never ships, uploads tracking or takes stock twice.
+  '/api/fulfillment/shipments/bulk-mark-shipped': 'shipment-bulk-mark-shipped',
   // Ads brain page A5 — one request (or one decision) per press on the brain page, even when the answer is lost and the
   // page sends it again: a double click never asks twice, kills twice or approves twice.
   '/api/advertising/automation/brain/control': 'brain-control',
@@ -229,6 +240,18 @@ const COMMAND_SCOPES: Record<string, string> = {
 }
 
 /**
+ * PATCH and DELETE routes whose Idempotency-Key is honoured, keyed by `METHOD url`. Kept apart from COMMAND_SCOPES, which
+ * is POST only: a PATCH or DELETE on a route URL listed there (`/api/fulfillment/routing-rules/:id`) stays unkeyed.
+ */
+const METHOD_COMMAND_SCOPES: Record<string, string> = {
+  // Outbound v2 order page (B7) — one VAT change per press: a resend replays its answer, never writes the line twice.
+  'PATCH /api/orders/:id/items/:itemId/vat': 'order-item-vat',
+  // One note Pin / Unpin and one note Delete per press: a resend replays the answer (a second delete never answers 404).
+  'PATCH /api/orders/:id/notes/:noteId': 'order-note-change',
+  'DELETE /api/orders/:id/notes/:noteId': 'order-note-delete',
+}
+
+/**
  * Outbound v2 — 409 answers whose `code` means money already moved: the key is never released for them, the answer is
  * stored and replayed (services/fulfillment/picked-rate.ts). Every other non-2xx still releases the key.
  */
@@ -252,6 +275,14 @@ export function storesResponse(statusCode: number, payload: unknown): boolean {
 
 /** The POST routes whose Idempotency-Key is honoured (for the tests that hold a route to it). */
 export const COMMAND_SCOPE_ROUTES: readonly string[] = Object.freeze(Object.keys(COMMAND_SCOPES))
+
+/** The PATCH / DELETE routes whose Idempotency-Key is honoured, as `METHOD url`. */
+export const METHOD_COMMAND_SCOPE_ROUTES: readonly string[] = Object.freeze(Object.keys(METHOD_COMMAND_SCOPES))
+
+/** The scope of a request, or undefined when its key is not honoured. POST looks in COMMAND_SCOPES only. */
+function commandScope(method: string, url: string): string | undefined {
+  return method === 'POST' ? COMMAND_SCOPES[url] : METHOD_COMMAND_SCOPES[`${method} ${url}`]
+}
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 
@@ -317,7 +348,7 @@ export function registerCommandIdempotency(app: FastifyInstance): void {
   const owned = new WeakMap<FastifyRequest, { id: string; completed: boolean; context: WorkspaceContext }>()
 
   app.addHook('preHandler', async (request, reply) => {
-    const scope = request.method === 'POST' ? COMMAND_SCOPES[request.routeOptions.url ?? ''] : undefined
+    const scope = commandScope(request.method, request.routeOptions.url ?? '')
     if (!scope) return
     const header = request.headers['idempotency-key']
     if (header !== undefined && (typeof header !== 'string' || !header.trim())) {

@@ -360,6 +360,81 @@ describe('durable API command idempotency', () => {
     expect(summary.deletedByKey.commandReceipts).toBe(1)
     expect(await receipts()).toHaveLength(1)
   })
+
+  describe('Outbound v2 order page writes (B7): POST, PATCH and DELETE', () => {
+    /** Each route as its route file registers it, with a body as the web sends it (a DELETE sends none). */
+    const ORDER_WRITES: Array<{ method: 'POST' | 'PATCH' | 'DELETE'; url: string; inject: string; payload?: object }> = [
+      { method: 'POST', url: '/api/orders/:id/request-review', inject: '/api/orders/o-1/request-review', payload: {} },
+      { method: 'POST', url: '/api/orders/:id/fattura-pa/dispatch', inject: '/api/orders/o-1/fattura-pa/dispatch', payload: {} },
+      { method: 'POST', url: '/api/orders/bulk-issue-invoices', inject: '/api/orders/bulk-issue-invoices', payload: { orderIds: ['o-1'] } },
+      { method: 'POST', url: '/api/orders/bulk-soft-delete', inject: '/api/orders/bulk-soft-delete', payload: { ids: ['o-1'] } },
+      { method: 'POST', url: '/api/orders/bulk-restore', inject: '/api/orders/bulk-restore', payload: { ids: ['o-1'] } },
+      { method: 'POST', url: '/api/fulfillment/shipments/bulk-mark-shipped', inject: '/api/fulfillment/shipments/bulk-mark-shipped', payload: { shipmentIds: ['s-1'] } },
+      { method: 'PATCH', url: '/api/orders/:id/items/:itemId/vat', inject: '/api/orders/o-1/items/i-1/vat', payload: { rate: 10 } },
+      { method: 'PATCH', url: '/api/orders/:id/notes/:noteId', inject: '/api/orders/o-1/notes/n-1', payload: { pinned: true } },
+      { method: 'DELETE', url: '/api/orders/:id/notes/:noteId', inject: '/api/orders/o-1/notes/n-1' },
+    ]
+
+    async function makeOrderApp() {
+      const app = Fastify()
+      apps.add(app)
+      app.addHook('onRequest', (_request, _reply, done) => {
+        withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: actorA, membershipId: null, roleKeys: ['OWNER'] }, done)
+      })
+      register(app)
+      for (const write of ORDER_WRITES) app.route({ method: write.method, url: write.url, handler: performCommand })
+      // A PATCH on a POST route's URL, and a POST on a PATCH route's URL: neither is keyed.
+      app.patch('/api/orders/bulk-restore', performCommand)
+      app.post('/api/orders/:id/notes/:noteId', performCommand)
+      await app.ready()
+      return app
+    }
+    const send = (app: FastifyInstance, write: (typeof ORDER_WRITES)[number], key?: string) => app.inject({
+      method: write.method, url: write.inject, ...(write.payload ? { payload: write.payload } : {}), headers: key ? { 'idempotency-key': key } : {},
+    })
+
+    it.each(ORDER_WRITES.map(w => [`${w.method} ${w.url}`, w] as const))('%s: the same key twice runs once and replays the first answer', async (_name, write) => {
+      const app = await makeOrderApp()
+      const first = await send(app, write, 'b7-same')
+      expect(first.statusCode, first.body).toBe(201)
+      const resend = await send(app, write, 'b7-same')
+      expect(resend.statusCode).toBe(201)
+      expect(resend.json()).toEqual(first.json())
+      expect(handlerRuns).toBe(1)
+      expect(await products()).toBe(1)
+      expect(await receipts()).toMatchObject([{ status: 'completed', httpStatus: 201 }])
+    })
+
+    it.each(ORDER_WRITES.map(w => [`${w.method} ${w.url}`, w] as const))('%s: another key runs again; no key runs every time, as before', async (_name, write) => {
+      const app = await makeOrderApp()
+      expect((await send(app, write, 'b7-one')).json().run).toBe(1)
+      expect((await send(app, write, 'b7-two')).json().run).toBe(2)
+      expect((await send(app, write)).json().run).toBe(3)
+      expect((await send(app, write)).json().run).toBe(4)
+      expect(await products()).toBe(4)
+      expect(await receipts()).toHaveLength(2)
+    })
+
+    it('keys PATCH and DELETE only where they are listed: a PATCH on a POST route, a POST on a PATCH route, run every time', async () => {
+      const app = await makeOrderApp()
+      for (let n = 0; n < 2; n++) {
+        await app.inject({ method: 'PATCH', url: '/api/orders/bulk-restore', payload: { ids: ['o-1'] }, headers: { 'idempotency-key': 'b7-wrong-method' } })
+        await app.inject({ method: 'POST', url: '/api/orders/o-1/notes/n-1', payload: { pinned: true }, headers: { 'idempotency-key': 'b7-wrong-method-2' } })
+      }
+      expect(handlerRuns).toBe(4)
+      expect(await receipts()).toHaveLength(0)
+    })
+
+    it('lists the scopes: the six POST routes, and the three PATCH / DELETE routes as METHOD url', async () => {
+      const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+      for (const write of ORDER_WRITES.filter(w => w.method === 'POST')) expect(COMMAND_SCOPE_ROUTES).toContain(write.url)
+      expect([...METHOD_COMMAND_SCOPE_ROUTES].sort()).toEqual([
+        'DELETE /api/orders/:id/notes/:noteId',
+        'PATCH /api/orders/:id/items/:itemId/vat',
+        'PATCH /api/orders/:id/notes/:noteId',
+      ])
+    })
+  })
 })
 
 describe('Reviews commands the pages send a key for (audit A11)', () => {
