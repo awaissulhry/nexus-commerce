@@ -80,6 +80,7 @@ export function voidCheckedAnswer(status: number | null, body: RefusalBody | nul
       ? { tone: 'success', title: `Void recorded for ${orderRef}`, desc: 'The parcel is back in Label to buy. The carrier was not asked again.', clear: true }
       : { tone: 'success', title: `Label kept for ${orderRef}`, desc: 'Mark shipped and Void label work again.', clear: true }
   }
+  if (body?.code === 'VOID_ALREADY_ANSWERED') return { tone: 'info', title: 'Someone else already answered for this label', desc: 'Nothing else was changed. The list shows the parcel as it is.', clear: true }
   if (body?.code === 'NO_UNCONFIRMED_VOID') return { tone: 'info', title: `${orderRef} no longer waits for a check`, desc: 'Someone answered already, or its label changed. The list shows it as it is.', clear: true }
   if (unknownOutcome(status, body)) return { tone: 'warning', title: 'Not sure your answer was saved', desc: 'The server did not say. Nexus reads the list again; the parcel stays held until it shows the answer.', clear: false }
   const b = refusalBanner(status ?? 0, body)

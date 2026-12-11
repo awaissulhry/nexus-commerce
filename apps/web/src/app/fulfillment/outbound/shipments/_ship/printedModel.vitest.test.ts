@@ -192,6 +192,7 @@ describe('A void with no known outcome (kept marks, settleVoidMarks)', () => {
     expect(voidCheckedAnswer(200, null, '402-1', 'not-voided')).toMatchObject({ title: 'Label kept for 402-1', clear: true })
     expect(voidCheckedAnswer(409, { code: 'NO_UNCONFIRMED_VOID' }, '402-1', 'voided')).toMatchObject({ tone: 'info', clear: true })
     expect(voidCheckedAnswer(null, null, '402-1', 'voided')).toMatchObject({ tone: 'warning', clear: false })
+    expect(voidCheckedAnswer(409, { code: 'VOID_ALREADY_ANSWERED' }, '402-1', 'voided')).toMatchObject({ tone: 'info', title: 'Someone else already answered for this label', clear: true })
   })
   it('VOID_UNCONFIRMED from the API: a void is Not sure (never Failed); a bulk ship of a held parcel is Not sure, not retried', () => {
     expect(voidAnswer(409, { code: 'VOID_UNCONFIRMED', error: VOID_UNSURE }, '402-1').kind).toBe('unsure')

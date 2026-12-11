@@ -890,10 +890,20 @@ export async function voidShipmentLabel(
     }
     const unknown = async (reason: string) => {
       log.warn({ shipmentId: id, carrier, reason }, '[void-label] carrier did not answer; label kept')
-      // Awaited: this row holds the shipment (no ship, no second void) until a person confirms what the carrier shows.
-      await auditLogService.write({ entityType: 'Shipment', entityId: id, action: VOID_UNKNOWN_ACTION, userId, metadata: { carrier, reason: reason.slice(0, 300), labelStamp: labelStamp(shipment), ...bulk } })
+      // This row IS the hold (no ship, no second void until a person confirms what the carrier shows): written directly,
+      // so a failure is seen — auditLogService.write swallows its errors. Failing it, the answer says no hold exists.
+      let held = true
+      try {
+        await prisma.auditLog.create({
+          data: { userId, entityType: 'Shipment', entityId: id, action: VOID_UNKNOWN_ACTION, metadata: { carrier, reason: reason.slice(0, 300), labelStamp: labelStamp(shipment), ...bulk } as any },
+        })
+      } catch (error) {
+        held = false
+        log.error({ shipmentId: id, carrier, err: error }, '[void-label] unknown void: the hold row could not be written')
+      }
       return reply.code(502).send({
-        error: `${carrierName(carrier)} did not answer, so it is unknown whether the label was voided. The label is kept: check it with the carrier before voiding again.`,
+        error: `${carrierName(carrier)} did not answer, so it is unknown whether the label was voided. The label is kept: check it with the carrier before voiding again.`
+          + (held ? '' : ' Nexus could NOT record a hold: nobody may ship or void this parcel until it is checked at the carrier.'),
         code: 'VOID_STATE_UNKNOWN',
         carrier,
         // Stored with the Idempotency-Key (lib/command-idempotency storesResponse): a resend with the same key replays
@@ -1045,7 +1055,8 @@ export async function confirmVoidChecked(id: string, body: { found?: unknown }, 
   const to = shipment.weightGrams ? 'PACKED' : 'DRAFT'
   const labelBefore = { status: 'LABEL_PRINTED', carrierCode: carrier, sendcloudParcelId: shipment.sendcloudParcelId, carrierShipmentId: shipment.carrierShipmentId, trackingNumber: shipment.trackingNumber }
   const done = await recordLabelVoided({ shipment, to, userId, log, labelBefore, metadata: { checkedAtCarrier: true } })
-  if (!done.ok) return new RouteAnswer(409, done.refusal)
+  // The label moved under this answer (another "It was voided", a void that came back): nothing more is done here.
+  if (!done.ok) return new RouteAnswer(409, { error: 'Someone else already answered for this label. Nothing else was changed.', code: 'VOID_ALREADY_ANSWERED' })
   await auditLogService.write({ entityType: 'Shipment', entityId: id, action: VOID_CHECKED_ACTION, userId, metadata: { found, carrier, labelStamp: stamp } })
   return new RouteAnswer(200, done.row)
 }

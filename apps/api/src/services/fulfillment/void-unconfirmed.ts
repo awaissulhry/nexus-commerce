@@ -4,7 +4,7 @@
  * may ship it or void it again until a person checked it at the carrier and said what they found.
  *
  * No column (no migration): the audit trail is the record. voidShipmentLabel writes 'void-label-unknown' with the
- * label's stamp (its carrier ids and tracking); POST /fulfillment/shipments/:id/void-checked writes 'void-checked' for
+ * label's stamp (its carrier and carrier ids); POST /fulfillment/shipments/:id/void-checked writes 'void-checked' for
  * the same stamp. The shipment is held while the latest of the two for its CURRENT label is the unknown one. A new
  * label has another stamp, so an old unknown never holds it.
  *
@@ -20,12 +20,14 @@ export interface LabelFields {
   carrierCode?: string | null
   sendcloudParcelId?: string | null
   carrierShipmentId?: string | null
-  trackingNumber?: string | null
 }
 
-/** The label a void was about: its carrier ids and tracking (a new label never has the same). */
+/**
+ * The label a void was about: its carrier and carrier ids (a new label never has the same). Not the tracking number: a
+ * tracking fill-in on the same label must never drop a hold.
+ */
 export function labelStamp(s: LabelFields): string {
-  return [s.carrierCode ?? '', s.sendcloudParcelId ?? '', s.carrierShipmentId ?? '', s.trackingNumber ?? ''].join('|')
+  return [s.carrierCode ?? '', s.sendcloudParcelId ?? '', s.carrierShipmentId ?? ''].join('|')
 }
 
 export function voidUnconfirmedRefusal() {
@@ -40,7 +42,9 @@ type AuditReader = {
 
 const stampOf = (metadata: unknown): string | null => {
   const v = metadata && typeof metadata === 'object' ? (metadata as { labelStamp?: unknown }).labelStamp : null
-  return typeof v === 'string' ? v : null
+  if (typeof v !== 'string') return null
+  // Rows written earlier on this branch carried a 4th part (the tracking number): compared by the first three.
+  return v.split('|').slice(0, 3).join('|')
 }
 
 /** The ids, of the shipments given, whose current label has an unknown void nobody confirmed yet. */

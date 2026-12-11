@@ -14,8 +14,20 @@ import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
+// `dbHooks.auditCreateFails`: the next auditLog.create through the service's client rejects (the fail-closed test).
+const dbHooks = vi.hoisted(() => ({ auditCreateFails: false }))
 vi.mock('../db.js', () => ({
-  default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }),
+  default: new Proxy({}, {
+    get: (_target, property) => {
+      const real = Reflect.get(database.client, property)
+      if (property !== 'auditLog' || !dbHooks.auditCreateFails) return real
+      return new Proxy({}, {
+        get: (_t, method) => (method === 'create'
+          ? async () => { dbHooks.auditCreateFails = false; throw new Error('audit down') }
+          : Reflect.get(real, method)),
+      })
+    },
+  }),
 }))
 vi.mock('../lib/queue.js', () => {
   const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
@@ -440,6 +452,30 @@ describe('07 O8 — shipment writes: the routes answer exactly as before the mov
         expect(await row(s.id)).toEqual({ status: 'PACKED', ...CLEARED })
         expect(sendcloud.voidParcel).not.toHaveBeenCalled()
         expect(await auditOf(s.id, 'void-label')).toMatchObject({ userId: 'test-user-picker', metadata: { checkedAtCarrier: true } })
+      })
+
+      it('a tracking number filled in on the same label never drops the hold', async () => {
+        const { s } = await unknownVoid({ sendcloudParcelId: '7125', carrierShipmentId: '7125' })
+        await inside(() => database.client.shipment.update({ where: { id: s.id }, data: { trackingNumber: 'TEST-TRK-FILLED' } }))
+        expect(await post(`/fulfillment/shipments/${s.id}/mark-shipped`)).toMatchObject({ status: 409, body: UNCONFIRMED })
+      })
+
+      it('fails closed: the hold row cannot be written → the answer says no hold exists, and it is logged as an error', async () => {
+        const { sendcloud } = await mocks()
+        const s = await labelled('SENDCLOUD', { sendcloudParcelId: '7126', carrierShipmentId: '7126' })
+        sendcloud.voidParcel.mockResolvedValueOnce({ ok: false, reason: 'HTTP 503', httpStatus: 503 } as never)
+        dbHooks.auditCreateFails = true
+        const log = { warn: vi.fn(), error: vi.fn(), info: vi.fn() }
+        const { voidShipmentLabel } = await import('../services/fulfillment/shipment.service.js')
+        try {
+          const answer = await inside(() => voidShipmentLabel(s.id, log as never, { userId: 'test-user-picker' }))
+          expect(answer.status).toBe(502)
+          expect(answer.body).toMatchObject({ code: 'VOID_STATE_UNKNOWN', outcomeUnknown: true })
+          expect((answer.body as { error: string }).error).toContain('Nexus could NOT record a hold: nobody may ship or void this parcel until it is checked at the carrier.')
+          expect(log.error).toHaveBeenCalledTimes(1)
+        } finally {
+          dbHooks.auditCreateFails = false
+        }
       })
 
       it('a new label is not held by the old unknown void; without one, void-checked refuses', async () => {
