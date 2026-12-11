@@ -263,9 +263,9 @@ describe('the label preview', () => {
   })
 
   it('the default saved template, else the first, else none', () => {
-    const t = (name: string, isDefault = false) => ({ id: name, name, isDefault, config: { labelSize: { widthMm: 70, heightMm: 30 } } })
-    expect(defaultTemplate({ items: [t('A'), t('B', true)] })?.name).toBe('B')
-    expect(defaultTemplate({ items: [t('A'), t('B')] })?.name).toBe('A')
+    const tpl = (name: string, isDefault = false) => ({ id: name, name, isDefault, config: { labelSize: { widthMm: 70, heightMm: 30 } } })
+    expect(defaultTemplate({ items: [tpl('A'), tpl('B', true)] })?.name).toBe('B')
+    expect(defaultTemplate({ items: [tpl('A'), tpl('B')] })?.name).toBe('A')
     expect(defaultTemplate({ items: [] })).toBeNull()
     expect(defaultTemplate('x')).toBeNull()
     expect(DEFAULT_LOOK.labelSize).toEqual({ widthMm: 101.6, heightMm: 76.2 })
