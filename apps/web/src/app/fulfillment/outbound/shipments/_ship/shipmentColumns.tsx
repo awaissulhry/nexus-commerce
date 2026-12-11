@@ -9,7 +9,7 @@
  *
  * Action: Label to buy — "Buy label · €price" (the rate read for the row; held with the reason while it is not known)
  * or "Enter tracking" for a manual carrier ("Tracking saved" after). Label printed, In transit, Delivered — the
- * LaterTabActions (Mark shipped, Reprint, ⋯ Void; Mark delivered (Coming later); Open). Exceptions and Trash come with
+ * LaterTabActions (Mark shipped, Reprint; Mark delivered (Coming later); Open). Exceptions and Trash come with
  * their PR: there the column is not shown.
  */
 import { memo, type RefObject } from 'react'
@@ -168,8 +168,8 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
   ]
 }
 
-/** The Action column's width per tab: its buttons whole (Label printed: Mark shipped, Reprint, ⋯). */
-const ACTION_WIDTH: Partial<Record<ShipTab, number>> = { label_to_buy: 190, label_printed: 260, in_transit: 170, delivered: 120 }
+/** The Action column's width per tab: its buttons whole (Label printed: Mark shipped, Reprint). */
+const ACTION_WIDTH: Partial<Record<ShipTab, number>> = { label_to_buy: 190, label_printed: 200, in_transit: 170, delivered: 120 }
 
 /** The cells, for the markup test. */
 export const SHIP_CELLS = { OrderCell, ItemsCell, StatusCell, CarrierCell, DateCell, MoneyCell, UploadCell, ActionCell }

@@ -15,7 +15,7 @@
  *               pack slips, Hold, Move to trash. A 409 shows in the board's CONFLICTS words.
  *   States      skeleton (O18b), "Shipments did not load" + Try again, empty per tab, "No shipments match" + Clear filters
  *
- *   Label printed (PR 2, O19)  row: Mark shipped, Reprint, ⋯ Void label… / Open the order; ticked: Mark n shipped
+ *   Label printed (PR 2, O19)  row: Mark shipped, Reprint; ticked: Mark n shipped
  *               (asks), Reprint (n tabs), Print all as one PDF (Coming later), Void labels (asks), Hold and Move to trash
  *               held ("Void the label first"); a bulk step that did not all go through shows its result (O19b's frame)
  *   In transit  Mark delivered, Coming later (O19c) · Delivered: Open (O19d)

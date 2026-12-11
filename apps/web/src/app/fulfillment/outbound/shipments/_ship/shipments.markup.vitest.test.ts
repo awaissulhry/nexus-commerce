@@ -100,11 +100,11 @@ describe('Label to buy action', () => {
 describe('Label printed, In transit, Delivered actions (O19, O19c, O19d)', () => {
   const printed = { ...ROW, status: 'LABEL_PRINTED', trackingNumber: 'GLS1', labelUrl: 'https://label.test/1.pdf' }
 
-  it('Label printed: Mark shipped, Reprint (named for the order), the ⋯ menu', () => {
+  it('Label printed: Mark shipped, Reprint (named for the order), no row menu (board O19)', () => {
     const out = cell('ActionCell', { tab: 'label_printed' }, printed)
     expect(text(out)).toBe('Mark shipped')
     expect(out).toContain('aria-label="Reprint the label for 402-1234567-1234567"')
-    expect(out).toContain('aria-label="More actions for 402-1234567-1234567"')
+    expect(out).not.toContain('More actions for')
     expect(out).not.toContain('aria-disabled')
   })
 

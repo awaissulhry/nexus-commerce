@@ -2,7 +2,7 @@
  * Outbound › Shipments — Label printed, In transit and Delivered (plan U6 PR 2; boards O19LabelPrinted, O19bBulkResult,
  * O19cInTransit, O19dDelivered). Pure: Node tests import it.
  *
- *   Label printed  row: Mark shipped · Reprint (icon) · ⋯ (Void label…, Open the order)
+ *   Label printed  row: Mark shipped · Reprint (icon); no row menu (board O19 draws none)
  *                  ticked: Mark n shipped (asks, ≤ 200) · Reprint (n tabs) · Print all as one PDF (Coming later) ·
  *                  Void labels (asks, ≤ 50) · Hold and Move to trash held: "Void the label first"
  *   In transit     row: Mark delivered, Coming later (the board's reason: no parcel-level delivered route)
