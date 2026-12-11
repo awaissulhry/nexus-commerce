@@ -54,11 +54,7 @@
   font-size: var(--nds-font-size-sm);
 }
 
-/* The phone card's one action, the full card width. */
+/* The phone card's one action at its own width, at the card's left edge (O33OrdersListPhone). */
 .phoneAction {
   display: flex;
-}
-
-.phoneAction > * {
-  flex: 1 1 auto;
 }
