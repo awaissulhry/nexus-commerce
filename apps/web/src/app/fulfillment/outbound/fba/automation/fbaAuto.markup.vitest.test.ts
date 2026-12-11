@@ -61,7 +61,7 @@ describe('above the tabs', () => {
 
   it('Status: Automation OFF with the Level shown locked, FBA settings a link to its page', () => {
     const out = html(createElement(StatusCard, { items: statusItems({ answer: null, restock: null, heldPlans: { count: 0, partial: false } }) }))
-    for (const words of ['Status', 'Automation', 'OFF', 'Level: OFF', 'FBA settings', 'Sending to Amazon', 'No plan held', 'Restock report']) expect(out).toContain(words)
+    for (const words of ['Status', 'Automation', 'Off', 'Level: Off', 'FBA settings', 'Sending to Amazon', 'No plan held', 'Restock report']) expect(out).toContain(words)
     expect(heldReasons(out)).toEqual([HELD.level])
     expect(out).toContain('href="/fulfillment/outbound/fba/automation/settings"')
   })

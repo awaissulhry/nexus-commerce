@@ -411,6 +411,14 @@
 /* A setting's stepper keeps its own width (a Field stretches its control); its number shows three digits whole. */
 .stepper { align-self: flex-start; }
 .stepper > input { width: 5ch; }
+/* One stepper size on the page (round 2): the Template and Rows steppers take the SKU list's 32 × 30 buttons (board O26),
+   not the bare 22 px `sm` ones; a phone's 44 px comes from the area's phone touch sizes (AreaFrame phoneTouch). */
+.stepper.stepper { min-height: 32px; }
+.stepper.stepper > button:not(.nds-btn):not(.nds-tbtn) { min-width: 32px; min-height: 30px; }
+@media (max-width: 760px) {
+  .stepper.stepper { min-height: 44px; }
+  .stepper.stepper > button:not(.nds-btn):not(.nds-tbtn) { min-width: 44px; min-height: 44px; }
+}
 .sections .settings > :global(.nds-tag) { align-self: flex-start; }
 .sections .readout { text-align: start; }
 
