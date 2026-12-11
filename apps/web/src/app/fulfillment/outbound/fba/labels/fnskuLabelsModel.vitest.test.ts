@@ -7,10 +7,12 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanView } from '@nexus/shared/fba-send'
 
 import {
-  DEFAULT_LOOK, KEY_HINTS, MAX_LABELS, NO_ANSWER_FOR_SKU, NO_FNSKU, OWNER_TAG, PAGE_COPY, addVariant, answerFor, claim, defaultTemplate, failLookup,
-  filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, linesOf, markLoading, marketOf, mergeLookup, needsLookup, newHits,
-  parseLabelsParams, planSource, previewWords, qtyOf, readCatalogue, readStoredList, removeLine, setQty, shipmentSource, stepSelection, stillOwn,
-  storedList, totalLabels, type LabelLine, type LookupHit,
+  DEFAULT_LOOK, KEY_HINTS, MAX_LABELS, MAX_LABELS_PER_FILE, NO_ANSWER_FOR_SKU, NO_FNSKU, OWNER_TAG, PAGE_COPY, SIZE_PRESETS, addVariant, answerFor,
+  claim, defaultTemplate, failLookup, filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, linesOf, markLoading, marketOf,
+  mergeLookup, needsLookup, newHits, outputDone, outputFailed, outputFileName, outputPlan, outputRequest, outputTemplate, parseLabelsParams, perSheet,
+  planSource, previewWords, qtyOf, readCatalogue, readStoredList, readTemplates, refusal, removeLine, sameName, saveName, setQty, shipmentSource,
+  sizeOptions, sizeValue, sizeWords, stepSelection, stillOwn, storedList, switchOn, templateConfig, templateFailed, templateSaved, totalLabels,
+  withSize, withSwitch, type LabelLine, type LookupHit, type SavedTemplate,
 } from './fnskuLabelsModel'
 
 const line = (sku: string, over: Partial<LabelLine> = {}): LabelLine => ({
@@ -305,10 +307,143 @@ describe('the market and the list kept in this browser', () => {
 })
 
 describe('the page\'s words', () => {
-  it('the outputs are held with a reason; the keys listed are the ones that work', () => {
-    expect(PAGE_COPY.outputsHeld).toMatch(/^Coming later: /)
+  it('the outputs are live; the keys listed are the ones that work, as the board lists them', () => {
+    expect(PAGE_COPY).not.toHaveProperty('outputsHeld')
     expect(PAGE_COPY.pdf(7)).toBe('Download PDF · 7 labels')
     expect(PAGE_COPY.noPermission).toBe('You need the FNSKU labels permission to print FNSKU labels.')
-    expect(KEY_HINTS.map((k) => k.keyLabel)).toEqual(['/', 'j', 'k', 'Delete'])
+    expect(KEY_HINTS.map((k) => `${k.keyLabel} ${k.label}`)).toEqual([
+      '/ Search', 'j Next SKU', 'k Previous SKU', 'Delete Remove the SKU', '⌘D Download PDF', '⌘⇧D A4 sheets', '⌘P Print',
+    ])
+  })
+})
+
+const saved = (id: string, name: string, over: Partial<SavedTemplate> = {}): SavedTemplate => ({ id, name, isDefault: false, config: {}, ...over })
+
+describe('the Template card', () => {
+  it('reads the templates the server sent; anything without an id, a name or a config is left out', () => {
+    expect(readTemplates({ items: [
+      { id: 't1', name: 'Moto apparel 50 × 25', isDefault: true, config: { labelSize: { widthMm: 50, heightMm: 25 } } },
+      { id: 't2', name: 'No config' }, { name: 'No id', config: {} }, null,
+    ] })).toEqual([{ id: 't1', name: 'Moto apparel 50 × 25', isDefault: true, config: { labelSize: { widthMm: 50, heightMm: 25 } } }])
+    expect(readTemplates(null)).toEqual([])
+  })
+
+  it('sizes: the board\'s three first, then the old designer\'s; a template\'s own size is offered as itself', () => {
+    expect(SIZE_PRESETS.slice(0, 3).map((p) => p.label)).toEqual(['50 × 25 mm', '62 × 29 mm', '70 × 30 mm'])
+    expect(sizeValue(null)).toBe('101.6x76.2')
+    expect(sizeOptions(null)).toContainEqual({ value: '101.6x76.2', label: '4 × 3 in (101.6 × 76.2 mm)' })
+    expect(sizeOptions(null)).toHaveLength(SIZE_PRESETS.length)
+    expect(sizeOptions({ labelSize: { widthMm: 57, heightMm: 32 } })[0]).toEqual({ value: '57x32', label: '57 × 32 mm (this template)' })
+    const z = withSize({ showLogo: false }, '50x25')
+    expect(z).toEqual({ showLogo: false, labelSize: { widthMm: 50, heightMm: 25, preset: '50x25mm' } })
+    expect(sizeWords(z)).toBe('50 × 25 mm')
+    expect(previewWords(GALE, z, 'DE').meta).toBe('50 × 25 mm · Amazon DE')
+  })
+
+  it('the three switches: on unless the template says off; a flip changes only its own', () => {
+    expect(switchOn(null, 'showListingTitle')).toBe(true)
+    const off = withSwitch(null, 'showSizeBox', false)
+    expect([switchOn(off, 'showListingTitle'), switchOn(off, 'showSizeBox'), switchOn(off, 'showCondition')]).toEqual([true, false, true])
+    expect(previewWords(GALE, off, 'DE').geometry.size).toBeNull()
+    expect(previewWords(GALE, withSwitch(null, 'showCondition', false), 'DE').geometry.condition).toBeNull()
+    expect(previewWords(GALE, withSwitch(null, 'showListingTitle', false), 'DE').geometry.title).toBeNull()
+  })
+
+  it('a save: the name typed, else the template\'s, else one from the size; a name a template has saves over it', () => {
+    const list = [saved('t1', 'Moto apparel 50 × 25')]
+    expect(saveName('  Helmets ', list[0], null)).toBe('Helmets')
+    expect(saveName('', list[0], null)).toBe('Moto apparel 50 × 25')
+    expect(saveName('', null, withSize(null, '62x29'))).toBe('Labels 62 × 29 mm')
+    expect(sameName(list, 'moto apparel 50 × 25 ')?.id).toBe('t1')
+    expect(sameName(list, 'Helmets')).toBeNull()
+  })
+
+  it('what is saved and sent: the full config (rows and size filled) and, with a save, the market', () => {
+    const full = outputTemplate({ labelSize: { widthMm: 50, heightMm: 25 }, rows: [{ badgeText: 'SKU', valueSource: 'sku' }] })
+    expect(full.labelSize).toEqual({ widthMm: 50, heightMm: 25 })
+    expect(full.rows).toEqual([{ id: '1', badgeText: 'SKU', valueSource: 'sku', customValue: '', show: true, fontScale: 1, textTransform: 'uppercase', boldValue: true }])
+    expect(full.showListingTitle).toBe(true)
+    expect(outputTemplate(null).rows).toHaveLength(3)
+    expect(templateConfig(null, 'DE')).toMatchObject({ marketplace: 'DE', labelSize: { widthMm: 101.6, heightMm: 76.2 } })
+  })
+
+  it('the notices: saved or updated for everyone; a failure says nothing changed', () => {
+    expect(templateSaved('Helmets', false)).toEqual({ tone: 'success', title: 'Template saved', description: '“Helmets” is saved for everyone in this business: size, marketplace and the three switches.' })
+    expect(templateSaved('Helmets', true).title).toBe('Template updated')
+    expect(templateFailed('Nexus answered 500.')).toEqual({ tone: 'danger', title: 'The template could not be saved', description: 'Nexus answered 500. Nothing was changed.' })
+  })
+})
+
+describe('the outputs', () => {
+  const TYPED = line('GALE-JKT-BLK-L', { fnsku: 'X00GALE01L', quantity: 2, listingTitle: 'GALE Touring Jacket' })
+
+  it('one item per label, only lines with an FNSKU; a line without one is named, never printed', () => {
+    const plan = outputPlan([TYPED, XAVIA], null)
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.total).toBe(2)
+    expect(plan.items.map((i) => i.sku)).toEqual(['GALE-JKT-BLK-L', 'GALE-JKT-BLK-L'])
+    expect(plan.items[0]).toMatchObject({ fnsku: 'X00GALE01L', listingTitle: 'GALE Touring Jacket' })
+    expect(plan.notes).toEqual(['Left out, no FNSKU yet: XAVIA-HLM-WHT-L.'])
+  })
+
+  it('nothing to print: no line, all at 0, or no FNSKU anywhere — the reason, and no request', () => {
+    expect(outputPlan([], null)).toEqual({ ok: false, reason: 'No labels to print: add a SKU, or raise a quantity above 0.' })
+    expect(outputPlan([{ ...TYPED, quantity: 0 }], null).ok).toBe(false)
+    expect(outputPlan([XAVIA], null)).toEqual({ ok: false, reason: 'No SKU on the list has an FNSKU yet (XAVIA-HLM-WHT-L).' })
+    expect(outputPlan([{ ...TYPED, loading: true }], null).ok).toBe(false)
+  })
+
+  it('more than one file holds is refused with the cap', () => {
+    const plan = outputPlan([{ ...TYPED, quantity: MAX_LABELS_PER_FILE + 1 }], null)
+    expect(plan).toEqual({ ok: false, reason: '5,001 labels is more than one file holds (5,000). Lower the quantities, or print in parts.' })
+  })
+
+  it('warns, without stopping, about a missing listing title (only while it is switched on) and an FNSKU that looks wrong', () => {
+    const odd = { ...TYPED, fnsku: 'B0GALE01LX', listingTitle: null }
+    const plan = outputPlan([odd], null)
+    expect(plan.ok && plan.notes).toEqual([
+      'No listing title for GALE-JKT-BLK-L: Amazon asks for one on the label.',
+      'The FNSKU of GALE-JKT-BLK-L does not look like Amazon\'s (X and 9 letters or digits).',
+    ])
+    const noTitle = outputPlan([odd], withSwitch(null, 'showListingTitle', false))
+    expect(noTitle.ok && noTitle.notes).toHaveLength(1)
+  })
+
+  it('the requests: PDF and Print one label per page, A4 on sheets, ZPL at 203 dpi; the template as the card shows it', () => {
+    const look = withSize(null, '50x25')
+    const items = [{ sku: 'A' }]
+    expect(outputRequest('pdf', items, look)).toMatchObject({ path: '/api/fulfillment/fnsku/pdf', body: { items, mode: 'label', template: { labelSize: { widthMm: 50, heightMm: 25 } } } })
+    expect(outputRequest('print', items, look).body.mode).toBe('label')
+    expect(outputRequest('a4', items, look).body.mode).toBe('a4')
+    expect(outputRequest('zpl', items, look)).toMatchObject({ path: '/api/fulfillment/fnsku/zpl', body: { items, dpi: 203 } })
+  })
+
+  it('an A4 sheet holds what the PDF service lays out (the board: 30 at 50 × 25, 27 at 62 × 29, 18 at 70 × 30)', () => {
+    expect([perSheet(withSize(null, '50x25')), perSheet(withSize(null, '62x29')), perSheet(withSize(null, '70x30'))]).toEqual([30, 27, 18])
+    expect(perSheet({ ...withSize(null, '50x25'), sheetCols: 2 })).toBe(20)
+  })
+
+  it('the board\'s notices, saying where the file went', () => {
+    const look = withSize(null, '50x25')
+    expect(outputDone('pdf', 7, look, [], false)).toEqual({
+      tone: 'success', title: 'PDF ready: 7 labels', description: 'One label per page at 50 × 25 mm, for a thermal printer. It is in your downloads.',
+    })
+    expect(outputDone('a4', 31, look, [], true)).toEqual({
+      tone: 'success', title: 'A4 sheets ready: 2 sheets', description: '31 labels, 30 to a sheet, for a regular printer. It opens in a new tab.',
+    })
+    expect(outputDone('zpl', 7, look, ['Left out, no FNSKU yet: X.'], false).description).toBe('7 labels in Zebra ZPL II at 203 dpi. It is in your downloads. Left out, no FNSKU yet: X.')
+    expect(outputDone('print', 1, look, [], true).title).toBe('Ready to print: 1 label')
+    expect(outputFailed('zpl', 'Nexus answered 500.')).toEqual({ tone: 'danger', title: 'The ZPL file could not be made', description: 'Nexus answered 500. Nothing was printed.' })
+  })
+
+  it('the server\'s words for a refusal; the file\'s name', () => {
+    expect(refusal(400, '{"error":"items[] required"}')).toBe('items[] required.')
+    expect(refusal(502, 'Bad gateway')).toBe('Bad gateway.')
+    expect(refusal(500, '')).toBe('Nexus answered 500.')
+    expect(refusal(null, '')).toBe('No answer from Nexus.')
+    expect(outputFileName('pdf', 'plan-pl1', '2026-12-11')).toBe('fnsku-plan-pl1-2026-12-11-label.pdf')
+    expect(outputFileName('a4', null, '2026-12-11')).toBe('fnsku-2026-12-11-a4.pdf')
+    expect(outputFileName('zpl', 'shipment-INB 1', '2026-12-11')).toBe('fnsku-shipment-INB_1-2026-12-11-203dpi.zpl')
   })
 })

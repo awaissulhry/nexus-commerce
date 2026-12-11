@@ -1,11 +1,13 @@
 /**
- * Outbound v2 — FNSKU labels (ov2/fnsku-labels-1, plan U9 PR 2 of 3; board O26FnskuLabels). Real clicks on the local
+ * Outbound v2 — FNSKU labels (ov2/fnsku-labels-1 and -2, plan U9; board O26FnskuLabels). Real clicks on the local
  * stack. The seed's Ready-to-ship FBA plan "DE restock GALE 12-09" carries the SKUs; its id is read from the FBA
- * shipments page (Open → ?plan=), since the route is not live yet and the row's FNSKU link still goes to the old page.
+ * shipments page (Open → ?plan=).
  *
- * Nothing here writes: the page reads the plan, the catalogue and the templates, and looks FNSKUs up (a read that
- * keeps Amazon's FNSKU on the product; on this Mac SP-API is not set up, so a SKU without a cached FNSKU says why). The
- * outputs (A4, ZPL, PDF) are held until ov2/fnsku-labels-2. Every test fails on a console error and on any request
+ * The page reads the plan, the catalogue and the templates, and looks FNSKUs up (a read that keeps Amazon's FNSKU on
+ * the product; on this Mac SP-API is not set up, so a SKU without a cached FNSKU says why). The outputs (A4, ZPL, PDF,
+ * Print) make a file on the local API and change nothing: each test checks the request sent and the notice, and never
+ * prints (a new tab is a stub; a download is never saved). The one write is "Save as template" on the local test
+ * database, under one fixed name (a second run saves over it). Every test fails on a console error and on any request
  * off this Mac (the fixtures' fences).
  *
  *   stack.sh reseed
@@ -33,10 +35,36 @@ async function open(page: Page, query = '') {
 }
 
 const list = (page: Page) => page.getByRole('list', { name: 'SKUs on the labels' })
+/** The old designer's list kept in this browser, with typed FNSKUs (no look-up replaces one) and listing titles. */
+const TYPED_LIST = JSON.stringify({
+  version: 2,
+  items: [
+    { sku: 'GALE-JKT-BLK-L', fnsku: 'X00GALE01L', quantity: 3, productName: 'GALE Touring Jacket', listingTitle: 'GALE Touring Jacket, Black, L', variationAttributes: { Color: 'Black', Size: 'L' }, imageUrl: null, manuallyEdited: true },
+    { sku: 'XAVIA-HLM-WHT-L', fnsku: '', quantity: 4, productName: 'XAVIA Carbon Helmet', listingTitle: 'XAVIA Carbon Helmet, White, L', variationAttributes: {}, imageUrl: null },
+  ],
+})
+
+/** A4 sheets and Print open a new tab: here a stub that keeps the address it is sent to (nothing opens, nothing prints). */
+async function stubNewTab(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { open: () => unknown; __opened: { closed: boolean; opener: unknown; location: { href: string }; close: () => void }[] }
+    w.__opened = []
+    w.open = () => {
+      const tab = { closed: false, opener: window as unknown, location: { href: '' }, close() { this.closed = true } }
+      w.__opened.push(tab)
+      return tab
+    }
+  })
+}
+const opened = (page: Page) => page.evaluate(() => (window as unknown as { __opened: { location: { href: string } }[] }).__opened.map((t) => t.location.href))
+
+const fnskuRequest = (page: Page, path: 'pdf' | 'zpl') =>
+  page.waitForRequest((r) => new URL(r.url()).pathname.endsWith(`/api/fulfillment/fnsku/${path}`) && r.method() === 'POST')
+
 const qty = (page: Page, sku: string) => page.getByRole('textbox', { name: `Labels for ${sku}` }).or(page.getByRole('spinbutton', { name: `Labels for ${sku}` }))
 
 test.describe('FNSKU labels @outbound', () => {
-  test('from a plan: the banner, its SKUs and units, the exact label total, the preview of the first SKU, the held outputs', async ({ page }) => {
+  test('from a plan: the banner, its SKUs and units, the exact label total, the preview of the first SKU, the outputs live', async ({ page }) => {
     const id = await planId(page)
     // The plan as the page reads it: one label per unit the seller labels (Amazon-labelled lines start at 0).
     const read = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/api/fba/inbound/plans/${id}`) && r.request().method() === 'GET')
@@ -52,10 +80,112 @@ test.describe('FNSKU labels @outbound', () => {
     await expect(page.getByText(/· Amazon DE$/)).toBeVisible()
     await expect(page.getByRole('figure', { name: new RegExp(`Label preview for ${GALE}`) })).toBeVisible()
     for (const name of ['A4 sheets', 'ZPL', /^Download PDF · /]) {
-      const button = page.getByRole('button', { name })
-      await expect(button).toHaveAttribute('aria-disabled', 'true')
-      await expect(button).toHaveAttribute('aria-description', /^Coming later: /)
+      await expect(page.getByRole('button', { name })).not.toHaveAttribute('aria-disabled', 'true')
     }
+    await expect(page.getByText('Template', { exact: true })).toBeVisible()
+  })
+
+  test('FBA shipments\' FNSKU labels opens this page with the plan; the old address moves here with its query', async ({ page }) => {
+    const id = await planId(page)
+    await page.goto(outbound('/fba'))
+    await expect(page.getByRole('link', { name: /FNSKU labels/ }).first()).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/labels/)
+    await page.goto(`${outbound().replace('/fulfillment/outbound', '/fulfillment/fnsku-labels')}?plan=${id}`)
+    await expect(page).toHaveURL(new RegExp(`/fulfillment/outbound/fba/labels\\?plan=${id}$`))
+    await expect(page.getByText(new RegExp(`From the FBA plan “${READY}”`))).toBeVisible()
+  })
+
+  test('Detach: the list stays as a list of its own, the address forgets the plan', async ({ page }) => {
+    const id = await planId(page)
+    await open(page, `?plan=${id}`)
+    const count = await list(page).getByRole('listitem').count()
+    await page.getByRole('button', { name: 'Detach' }).click()
+    await expect.poll(() => new URL(page.url()).searchParams.get('plan')).toBeNull()
+    await expect(page.getByText(new RegExp(`From the FBA plan “${READY}”`))).toHaveCount(0)
+    await expect(list(page).getByRole('listitem')).toHaveCount(count)
+  })
+
+  test('Download PDF: one item per label of the SKUs with an FNSKU, one label per page; the notice says where it went', async ({ page }) => {
+    await page.addInitScript((v) => window.localStorage.setItem('fnsku-label-items', v), TYPED_LIST)
+    await open(page)
+    const sent = fnskuRequest(page, 'pdf')
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: /^Download PDF · / }).click()
+    const body = (await sent).postDataJSON() as { mode: string; items: Array<{ sku: string; fnsku: string }>; template: { labelSize: { widthMm: number } } }
+    expect(body.mode).toBe('label')
+    expect(body.items.map((i) => i.sku)).toEqual(['GALE-JKT-BLK-L', 'GALE-JKT-BLK-L', 'GALE-JKT-BLK-L'])
+    expect(body.items[0].fnsku).toBe('X00GALE01L')
+    expect((await download).suggestedFilename()).toMatch(/^fnsku-\d{4}-\d{2}-\d{2}-label\.pdf$/)
+    await expect(page.getByText('PDF ready: 3 labels')).toBeVisible()
+    await expect(page.getByText(/It is in your downloads\. Left out, no FNSKU yet: XAVIA-HLM-WHT-L\./)).toBeVisible()
+  })
+
+  test('⌘⇧D makes the A4 sheets in a new tab; ⌘P the labels to print; ZPL by its button', async ({ page }) => {
+    await page.addInitScript((v) => window.localStorage.setItem('fnsku-label-items', v), TYPED_LIST)
+    await stubNewTab(page)
+    await open(page)
+    await expect(list(page).getByRole('listitem')).toHaveCount(2)
+
+    let sent = fnskuRequest(page, 'pdf')
+    await page.keyboard.press('ControlOrMeta+Shift+D')
+    expect(((await sent).postDataJSON() as { mode: string }).mode).toBe('a4')
+    await expect(page.getByText('A4 sheets ready: 1 sheet')).toBeVisible()
+    await expect(page.getByText(/to a sheet, for a regular printer\. It opens in a new tab\./)).toBeVisible()
+
+    sent = fnskuRequest(page, 'pdf')
+    await page.keyboard.press('ControlOrMeta+p')
+    expect(((await sent).postDataJSON() as { mode: string }).mode).toBe('label')
+    await expect(page.getByText('Ready to print: 3 labels')).toBeVisible()
+    await expect.poll(async () => (await opened(page)).filter((href) => href.startsWith('blob:')).length).toBe(2)
+
+    const zpl = fnskuRequest(page, 'zpl')
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'ZPL' }).click()
+    expect(((await zpl).postDataJSON() as { dpi: number; items: unknown[] })).toMatchObject({ dpi: 203 })
+    expect((await download).suggestedFilename()).toMatch(/-203dpi\.zpl$/)
+    await expect(page.getByText('ZPL file ready')).toBeVisible()
+  })
+
+  test('nothing to print: the notice says why and no file is asked for', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('fnsku-label-items', JSON.stringify({
+      version: 2, items: [{ sku: 'XAVIA-HLM-WHT-L', fnsku: '', quantity: 4, productName: 'XAVIA Carbon Helmet', listingTitle: 'XAVIA', variationAttributes: {}, imageUrl: null, manuallyEdited: true }],
+    })))
+    let asked = 0
+    page.on('request', (r) => { if (/\/api\/fulfillment\/fnsku\/(pdf|zpl)$/.test(new URL(r.url()).pathname)) asked += 1 })
+    await open(page)
+    await page.getByRole('button', { name: /^Download PDF · / }).click()
+    await expect(page.getByText('The PDF could not be made')).toBeVisible()
+    await expect(page.getByText(/No SKU on the list has an FNSKU yet \(XAVIA-HLM-WHT-L\)\. Nothing was printed\./)).toBeVisible()
+    expect(asked).toBe(0)
+  })
+
+  test('the Template card: size and a switch change the preview; the marketplace reads the FNSKUs again; Save as template', async ({ page }) => {
+    await page.addInitScript((v) => window.localStorage.setItem('fnsku-label-items', v), TYPED_LIST)
+    await open(page)
+    await page.getByLabel('Label size').selectOption({ label: '62 × 29 mm' })
+    await expect(page.getByText(/^62 × 29 mm · Amazon [A-Z]{2}$/)).toBeVisible()
+    const sizeBox = page.getByRole('switch', { name: 'Size box' })
+    await sizeBox.click()
+    await expect(sizeBox).toHaveAttribute('aria-checked', 'false')
+
+    const looked = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith('/api/fulfillment/fnsku/lookup') && r.method() === 'POST')
+    await page.getByLabel('Marketplace').selectOption('FR')
+    expect(((await looked).postDataJSON() as { marketplace: string }).marketplace).toBe('FR')
+    await expect(page.getByText(/^62 × 29 mm · Amazon FR$/)).toBeVisible()
+
+    const NAME = 'E2E labels 62 × 29'
+    await page.getByLabel('Template name').fill(NAME)
+    const saved = page.waitForRequest((r) => new URL(r.url()).pathname.includes('/api/fulfillment/fnsku/templates') && ['POST', 'PUT'].includes(r.method()))
+    await page.getByRole('button', { name: 'Save as template' }).click()
+    const request = await saved
+    const body = request.postDataJSON() as { name?: string; config: { labelSize: { widthMm: number; heightMm: number }; showSizeBox: boolean; marketplace: string } }
+    expect(body.config).toMatchObject({ labelSize: { widthMm: 62, heightMm: 29 }, showSizeBox: false, marketplace: 'FR' })
+    // A new template goes with its key (a second press after a lost answer never makes a twin); a save over one is a PUT.
+    if (request.method() === 'POST') {
+      expect(body.name).toBe(NAME)
+      expect(request.headers()['idempotency-key']).toBeTruthy()
+    }
+    await expect(page.getByText(/^Template (saved|updated)$/)).toBeVisible()
+    await expect(page.getByLabel('Saved template').locator('option:checked')).toHaveText(new RegExp(`^${NAME}`))
   })
 
   test('quantities by click and by typing; the total follows', async ({ page }) => {

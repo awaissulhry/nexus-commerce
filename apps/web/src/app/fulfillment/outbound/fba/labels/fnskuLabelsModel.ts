@@ -1,8 +1,9 @@
 /**
- * Outbound › FBA shipments › FNSKU labels (`/fulfillment/outbound/fba/labels`, plan U9 PR 2 of 3; board O26FnskuLabels)
+ * Outbound › FBA shipments › FNSKU labels (`/fulfillment/outbound/fba/labels`, plan U9; board O26FnskuLabels)
  * — the pure part: the address (`?plan=` / `?shipmentId=`), the SKU list (seeded from an FBA plan or an inbound
  * shipment, added from the catalogue, quantities), the server's FNSKU look-up merged in, and the label preview's
- * geometry (the old designer's, so the preview is what prints). Framework-free: the tests import it in Node.
+ * geometry (the old designer's, so the preview is what prints), the Template card and the outputs (A4 sheets, ZPL, PDF).
+ * Framework-free: the tests import it in Node.
  *
  * Honest by construction: an FNSKU is shown only when the look-up for this market sent it (a typed one excepted); a
  * line without one says why and is never drawn as a barcode. A failed look-up says so, never "Amazon has none".
@@ -337,7 +338,12 @@ export interface TemplateLook {
   titleFirstWords?: number
   titleLastWords?: number
   logoHeightPct?: number
-  rows?: Array<{ badgeText?: string; valueSource?: string; customValue?: string; show?: boolean; fontScale?: number; textTransform?: string; boldValue?: boolean }>
+  rows?: Array<{ id?: string; badgeText?: string; valueSource?: string; customValue?: string; show?: boolean; fontScale?: number; textTransform?: string; boldValue?: boolean }>
+  sheetCols?: number
+  sheetMarginMm?: number
+  sheetGapMm?: number
+  /** The market whose listing title goes on the label (kept with a template saved on this page). */
+  marketplace?: string
 }
 
 /** The old designer's default (FnskuLabelDesigner DEFAULT_TEMPLATE): what prints when the business saved none. */
@@ -370,19 +376,29 @@ export const DEFAULT_LOOK = {
   titleFirstWords: 5,
   titleLastWords: 4,
   rows: [
-    { badgeText: 'MODEL', valueSource: 'productName', show: true },
-    { badgeText: 'COLOR', valueSource: 'color', show: true },
-    { badgeText: 'GEN.', valueSource: 'gender', show: true },
+    { id: '1', badgeText: 'MODEL', valueSource: 'productName', customValue: '', show: true, fontScale: 1, textTransform: 'uppercase', boldValue: true },
+    { id: '2', badgeText: 'COLOR', valueSource: 'color', customValue: '', show: true, fontScale: 1, textTransform: 'uppercase', boldValue: true },
+    { id: '3', badgeText: 'GEN.', valueSource: 'gender', customValue: '', show: true, fontScale: 1, textTransform: 'uppercase', boldValue: true },
   ] as NonNullable<TemplateLook['rows']>,
 }
 
-/** The business's default saved template (else its first), from the templates read; null when it has none. */
-export function defaultTemplate(body: unknown): { name: string; config: TemplateLook } | null {
+/** A saved template (`GET /api/fulfillment/fnsku/templates`), shared by everyone in the business. */
+export interface SavedTemplate { id: string; name: string; isDefault: boolean; config: TemplateLook }
+
+/** The templates read, in the server's order (the default first); anything without an id, a name or a config is left out. */
+export function readTemplates(body: unknown): SavedTemplate[] {
   const items = body && typeof body === 'object' && Array.isArray((body as { items?: unknown }).items) ? (body as { items: unknown[] }).items : []
-  const list = items.filter((t): t is { name: string; isDefault?: boolean; config: TemplateLook } =>
-    !!t && typeof t === 'object' && typeof (t as { name?: unknown }).name === 'string' && !!(t as { config?: unknown }).config)
-  const pick = list.find((t) => t.isDefault) ?? list[0]
-  return pick ? { name: pick.name, config: pick.config } : null
+  return items.flatMap((i) => {
+    const t = (i && typeof i === 'object' ? i : {}) as { id?: unknown; name?: unknown; isDefault?: unknown; config?: unknown }
+    if (typeof t.id !== 'string' || typeof t.name !== 'string' || !t.config || typeof t.config !== 'object') return []
+    return [{ id: t.id, name: t.name, isDefault: t.isDefault === true, config: t.config as TemplateLook }]
+  })
+}
+
+/** The business's default saved template (else its first), from the templates read; null when it has none. */
+export function defaultTemplate(body: unknown): SavedTemplate | null {
+  const list = readTemplates(body)
+  return list.find((t) => t.isDefault) ?? list[0] ?? null
 }
 
 function rowValue(source: string | undefined, custom: string | undefined, l: LabelLine): string {
@@ -619,6 +635,192 @@ export function storedList(lines: readonly LabelLine[]): string {
   })
 }
 
+/* ── the Template card ────────────────────────────────────────────────────────────────────────── */
+
+/** Label sizes: the board's three, then the old designer's. A template's own size, when none of these, is added. */
+export const SIZE_PRESETS: ReadonlyArray<{ preset: string; widthMm: number; heightMm: number; label: string }> = [
+  { preset: '50x25mm', widthMm: 50, heightMm: 25, label: '50 × 25 mm' },
+  { preset: '62x29mm', widthMm: 62, heightMm: 29, label: '62 × 29 mm' },
+  { preset: '70x30mm', widthMm: 70, heightMm: 30, label: '70 × 30 mm' },
+  { preset: '4x2in', widthMm: 101.6, heightMm: 50.8, label: '4 × 2 in (101.6 × 50.8 mm)' },
+  { preset: '4x3in', widthMm: 101.6, heightMm: 76.2, label: '4 × 3 in (101.6 × 76.2 mm)' },
+  { preset: '100x50mm', widthMm: 100, heightMm: 50, label: '100 × 50 mm' },
+  { preset: '100x70mm', widthMm: 100, heightMm: 70, label: '100 × 70 mm' },
+]
+
+/** The size of a look, in label millimetres (the default when it names none). */
+export function sizeOf(look: TemplateLook | null): { widthMm: number; heightMm: number } {
+  const w = num(look?.labelSize?.widthMm, DEFAULT_LOOK.labelSize.widthMm) || DEFAULT_LOOK.labelSize.widthMm
+  const h = num(look?.labelSize?.heightMm, DEFAULT_LOOK.labelSize.heightMm) || DEFAULT_LOOK.labelSize.heightMm
+  return { widthMm: w, heightMm: h }
+}
+export const sizeWords = (look: TemplateLook | null): string => { const z = sizeOf(look); return `${mm(z.widthMm)} × ${mm(z.heightMm)} mm` }
+const sizeKey = (w: number, h: number) => `${w}x${h}`
+
+/** The size select: the presets, and the look's own size first when it is none of them. Values are "W x H" in mm. */
+export function sizeOptions(look: TemplateLook | null): Array<{ value: string; label: string }> {
+  const z = sizeOf(look)
+  const own = SIZE_PRESETS.some((p) => p.widthMm === z.widthMm && p.heightMm === z.heightMm)
+  return [
+    ...(own ? [] : [{ value: sizeKey(z.widthMm, z.heightMm), label: `${sizeWords(look)} (this template)` }]),
+    ...SIZE_PRESETS.map((p) => ({ value: sizeKey(p.widthMm, p.heightMm), label: p.label })),
+  ]
+}
+export const sizeValue = (look: TemplateLook | null): string => { const z = sizeOf(look); return sizeKey(z.widthMm, z.heightMm) }
+
+/** A size picked in the select, set on the look (other settings kept). */
+export function withSize(look: TemplateLook | null, value: string): TemplateLook {
+  const [w, h] = value.split('x').map(Number)
+  const preset = SIZE_PRESETS.find((p) => p.widthMm === w && p.heightMm === h)?.preset ?? 'custom'
+  return { ...(look ?? {}), labelSize: { ...(look?.labelSize ?? {}), widthMm: w, heightMm: h, preset } as TemplateLook['labelSize'] }
+}
+
+/** The three switches of the board: Listing title, Size box, Condition (New). */
+export type LookSwitch = 'showListingTitle' | 'showSizeBox' | 'showCondition'
+export const SWITCHES: ReadonlyArray<{ key: LookSwitch; label: string }> = [
+  { key: 'showListingTitle', label: 'Listing title' },
+  { key: 'showSizeBox', label: 'Size box' },
+  { key: 'showCondition', label: 'Condition (New)' },
+]
+export const switchOn = (look: TemplateLook | null, key: LookSwitch): boolean => look?.[key] !== false
+export const withSwitch = (look: TemplateLook | null, key: LookSwitch, on: boolean): TemplateLook => ({ ...(look ?? {}), [key]: on })
+
+/** Amazon EU markets the look-up reads a listing title for (the old designer's list). */
+export const MARKETS: ReadonlyArray<{ code: string; label: string }> = [
+  { code: 'IT', label: 'Amazon IT' }, { code: 'DE', label: 'Amazon DE' }, { code: 'FR', label: 'Amazon FR' }, { code: 'ES', label: 'Amazon ES' },
+  { code: 'NL', label: 'Amazon NL' }, { code: 'BE', label: 'Amazon BE' }, { code: 'PL', label: 'Amazon PL' }, { code: 'SE', label: 'Amazon SE' },
+  { code: 'IE', label: 'Amazon IE' }, { code: 'UK', label: 'Amazon UK' },
+]
+
+/** The name a save goes under: the one typed, else the picked template's, else one made from the size. */
+export function saveName(typed: string, active: SavedTemplate | null, look: TemplateLook | null): string {
+  return typed.trim() || active?.name || `Labels ${sizeWords(look)}`
+}
+
+/** A save under a name a template already has updates that template (PUT); a new name makes one (POST). */
+export const sameName = (templates: readonly SavedTemplate[], name: string): SavedTemplate | null =>
+  templates.find((t) => t.name.trim().toLowerCase() === name.trim().toLowerCase()) ?? null
+
+/** What the PDF and ZPL services read: the full config, every row and size filled (a saved template may omit parts). */
+export function outputTemplate(look: TemplateLook | null): TemplateLook {
+  const t = { ...DEFAULT_LOOK, ...(look ?? {}) }
+  const z = sizeOf(look)
+  const rowDefault = { customValue: '', show: true, fontScale: 1, textTransform: 'uppercase', boldValue: true }
+  return {
+    ...t,
+    labelSize: { ...(look?.labelSize ?? {}), widthMm: z.widthMm, heightMm: z.heightMm },
+    rows: (t.rows ?? []).map((r, i) => ({ id: String(i + 1), ...rowDefault, ...r })),
+  }
+}
+
+/** The config a template is saved with: the look as the page shows it, and the market. */
+export const templateConfig = (look: TemplateLook | null, market: string): TemplateLook => ({ ...outputTemplate(look), marketplace: market })
+
+/* ── the outputs: A4 sheets, ZPL, PDF, Print ──────────────────────────────────────────────────── */
+
+/** Most labels in one file (the old designer's cap: a bigger PDF crashes a browser). */
+export const MAX_LABELS_PER_FILE = 5000
+
+export type OutputKind = 'pdf' | 'a4' | 'zpl' | 'print'
+
+/** Amazon FNSKUs: X and 9 letters or digits. */
+const FNSKU_RE = /^X[A-Z0-9]{9}$/
+const skuList = (skus: readonly string[]) => (skus.length <= 3 ? skus.join(', ') : `${skus.slice(0, 3).join(', ')} and ${skus.length - 3} more`)
+
+export type OutputPlan =
+  | { ok: true; items: Array<Record<string, unknown>>; total: number; notes: string[] }
+  | { ok: false; reason: string }
+
+/**
+ * What an output sends: one item per label (the services print one label per item), only lines that have an FNSKU and
+ * a quantity. A line without an FNSKU is left out and named; nothing is printed without a barcode.
+ */
+export function outputPlan(lines: readonly LabelLine[], look: TemplateLook | null): OutputPlan {
+  const counted = lines.filter((l) => l.quantity > 0)
+  if (counted.length === 0) return { ok: false, reason: 'No labels to print: add a SKU, or raise a quantity above 0.' }
+  const ready = counted.filter((l) => l.fnsku && !l.loading)
+  const left = counted.filter((l) => !ready.includes(l)).map((l) => l.sku)
+  if (ready.length === 0) return { ok: false, reason: `No SKU on the list has an FNSKU yet (${skuList(left)}).` }
+  const total = totalLabels(ready)
+  if (total > MAX_LABELS_PER_FILE) {
+    return { ok: false, reason: `${total.toLocaleString('en-GB')} labels is more than one file holds (${MAX_LABELS_PER_FILE.toLocaleString('en-GB')}). Lower the quantities, or print in parts.` }
+  }
+  const notes: string[] = []
+  if (left.length > 0) notes.push(`Left out, no FNSKU yet: ${skuList(left)}.`)
+  const untitled = switchOn(look, 'showListingTitle') ? ready.filter((l) => !l.listingTitle).map((l) => l.sku) : []
+  if (untitled.length > 0) notes.push(`No listing title for ${skuList(untitled)}: Amazon asks for one on the label.`)
+  const odd = ready.filter((l) => !FNSKU_RE.test(l.fnsku.trim().toUpperCase())).map((l) => l.sku)
+  if (odd.length > 0) notes.push(`The FNSKU of ${skuList(odd)} does not look like Amazon's (X and 9 letters or digits).`)
+  const items = ready.flatMap((l) => {
+    const item = { sku: l.sku, fnsku: l.fnsku, asin: l.asin, quantity: l.quantity, productName: l.productName, listingTitle: l.listingTitle, variationAttributes: l.variationAttributes, imageUrl: l.imageUrl }
+    return Array.from({ length: l.quantity }, () => item)
+  })
+  return { ok: true, items, total, notes }
+}
+
+/** The request of an output: its route and body (PDF and Print one label per page, A4 on sheets, ZPL at 203 dpi). */
+export function outputRequest(kind: OutputKind, items: ReadonlyArray<Record<string, unknown>>, look: TemplateLook | null): { path: string; body: Record<string, unknown> } {
+  const template = outputTemplate(look)
+  if (kind === 'zpl') return { path: '/api/fulfillment/fnsku/zpl', body: { items, template, dpi: 203 } }
+  return { path: '/api/fulfillment/fnsku/pdf', body: { items, template, mode: kind === 'a4' ? 'a4' : 'label' } }
+}
+
+/** Labels on one A4 sheet, as the PDF service lays them out (margin 5 mm, gap 2 mm, columns overridable). */
+export function perSheet(look: TemplateLook | null): number {
+  const { widthMm, heightMm } = sizeOf(look)
+  const margin = num(look?.sheetMarginMm, 5)
+  const gap = num(look?.sheetGapMm, 2)
+  const auto = Math.max(1, Math.floor((210 - 2 * margin + gap) / (widthMm + gap)))
+  const cols = look?.sheetCols && look.sheetCols > 0 ? look.sheetCols : auto
+  const rows = Math.max(1, Math.floor((297 - 2 * margin + gap) / (heightMm + gap)))
+  return cols * rows
+}
+
+/** The file's name: the plan or shipment it came from, the day, the kind. */
+export function outputFileName(kind: OutputKind, source: string | null, day: string): string {
+  const from = source ? `${source.replace(/[^\w-]/g, '_')}-` : ''
+  return kind === 'zpl' ? `fnsku-${from}${day}-203dpi.zpl` : `fnsku-${from}${day}-${kind === 'a4' ? 'a4' : 'label'}.pdf`
+}
+
+export interface Notice { tone: 'success' | 'danger'; title: string; description: string }
+
+/** The board's success notices, and what really happened to the file (downloaded, or opened in a new tab). */
+export function outputDone(kind: OutputKind, total: number, look: TemplateLook | null, notes: readonly string[], opened: boolean): Notice {
+  const size = sizeWords(look)
+  const where = opened ? 'It opens in a new tab.' : 'It is in your downloads.'
+  const extra = notes.length > 0 ? ` ${notes.join(' ')}` : ''
+  if (kind === 'a4') {
+    const each = perSheet(look)
+    const sheets = Math.max(1, Math.ceil(total / each))
+    return { tone: 'success', title: `A4 sheets ready: ${plural(sheets, 'sheet')}`, description: `${plural(total, 'label')}, ${each} to a sheet, for a regular printer. ${where}${extra}` }
+  }
+  if (kind === 'zpl') return { tone: 'success', title: 'ZPL file ready', description: `${plural(total, 'label')} in Zebra ZPL II at 203 dpi. ${where}${extra}` }
+  if (kind === 'print') return { tone: 'success', title: `Ready to print: ${plural(total, 'label')}`, description: `One label per page at ${size}. ${opened ? 'It opens in a new tab: print it from there.' : 'It is in your downloads: print it from there.'}${extra}` }
+  return { tone: 'success', title: `PDF ready: ${plural(total, 'label')}`, description: `One label per page at ${size}, for a thermal printer. ${where}${extra}` }
+}
+
+const OUTPUT_NAME: Record<OutputKind, string> = { pdf: 'The PDF', a4: 'The A4 sheets', zpl: 'The ZPL file', print: 'The labels to print' }
+export const outputFailed = (kind: OutputKind, reason: string): Notice =>
+  ({ tone: 'danger', title: `${OUTPUT_NAME[kind]} could not be made`, description: `${reason} Nothing was printed.` })
+
+export const templateSaved = (name: string, updated: boolean): Notice => ({
+  tone: 'success',
+  title: updated ? 'Template updated' : 'Template saved',
+  description: `“${name}” is saved for everyone in this business: size, marketplace and the three switches.`,
+})
+export const templateFailed = (reason: string): Notice => ({ tone: 'danger', title: 'The template could not be saved', description: `${reason} Nothing was changed.` })
+
+/** The server's words for a refusal: its JSON `error`, else its text, else the status. */
+export function refusal(status: number | null, text: string): string {
+  if (status === null) return 'No answer from Nexus.'
+  try {
+    const body = JSON.parse(text) as { error?: unknown }
+    if (typeof body?.error === 'string' && body.error) return /[.!?]$/.test(body.error) ? body.error : `${body.error}.`
+  } catch { /* not JSON */ }
+  const plain = text.trim()
+  return plain && plain.length <= 200 ? (/[.!?]$/.test(plain) ? plain : `${plain}.`) : `Nexus answered ${status}.`
+}
+
 /* ── the page's words ─────────────────────────────────────────────────────────────────────────── */
 
 export const PAGE_COPY = {
@@ -627,8 +829,18 @@ export const PAGE_COPY = {
   a4: 'A4 sheets',
   zpl: 'ZPL',
   pdf: (total: number) => `Download PDF · ${plural(total, 'label')}`,
-  /** The outputs come with U9's next step (ov2/fnsku-labels-2). */
-  outputsHeld: 'Coming later: A4 sheets, ZPL and the PDF come with the next step of this page.',
+  making: 'Making the file: wait for it.',
+  template: 'Template',
+  savedTemplate: 'Saved template',
+  noTemplate: 'Nexus default (not saved)',
+  size: 'Label size',
+  market: 'Marketplace',
+  marketHint: 'Which listing title goes on the label',
+  name: 'Template name',
+  nameHint: 'A name a template already has saves over it; a new name makes a new one.',
+  save: 'Save as template',
+  saving: 'Saving the template: wait for it.',
+  detach: 'Detach',
   skus: 'SKUs',
   labels: (total: number) => plural(total, 'label'),
   search: 'Search variant SKU or name',
@@ -657,4 +869,7 @@ export const KEY_HINTS: readonly KeyHintLine[] = [
   { keyLabel: 'j', label: 'Next SKU' },
   { keyLabel: 'k', label: 'Previous SKU' },
   { keyLabel: 'Delete', label: 'Remove the SKU' },
+  { keyLabel: '⌘D', label: 'Download PDF' },
+  { keyLabel: '⌘⇧D', label: 'A4 sheets' },
+  { keyLabel: '⌘P', label: 'Print' },
 ]
