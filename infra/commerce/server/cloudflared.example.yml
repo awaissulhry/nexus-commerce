@@ -1,0 +1,17 @@
+# EXAMPLE cloudflared configuration for the Commerce server (README.md § Cloudflare tunnel). One NAMED tunnel; the
+# real file lives at /etc/cloudflared/config.yml on the server, never in this repository. Replace example.com with the
+# Owner's domain and TUNNEL-ID with the tunnel's id; the credentials file comes from `cloudflared tunnel create` (or
+# use the tunnel token with `cloudflared service install <token>`, then only the ingress below is needed in the
+# dashboard). cloudflared connects OUT to Cloudflare: the server opens no port for the web.
+tunnel: TUNNEL-ID
+credentials-file: /etc/cloudflared/TUNNEL-ID.json
+
+ingress:
+  # The web (compose.yml publishes it on this machine only).
+  - hostname: app.example.com
+    service: http://127.0.0.1:3100
+  # The API: OAuth returns, channel webhooks, /mcp, the browser's direct API calls.
+  - hostname: api.example.com
+    service: http://127.0.0.1:8180
+  # Anything else: 404, never a fallback to one of the two.
+  - service: http_status:404
