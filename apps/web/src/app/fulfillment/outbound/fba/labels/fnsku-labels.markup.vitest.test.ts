@@ -130,7 +130,22 @@ describe('the label face', () => {
     const code = out.match(/class="nds-code128[^"]*"[^>]*role="img"[^>]*aria-label="([^"]+)"/)
     expect(code?.[1]).toBe('X00GALE01L')
     expect(out).toContain('>X00GALE01L<')
-    expect(out).toContain('Close to how it prints')
+    // The bars are drawn to scale (whole device pixels per module, pure black) and the readout says how they print.
+    expect(out).toContain('is-to-scale')
+    expect(out).toContain('fill="#000"')
+    expect(out).not.toContain('preserveAspectRatio')
+    expect(out).toContain('Bars shown to scale; the printer draws them at')
+    expect(out).toMatch(/Bars 0\.\d+ mm \(\d dots? @203\)/)
+  })
+
+  it('stacked (plan D1): the barcode across the full width, the FNSKU, title and condition under it', () => {
+    const out = html(createElement(LabelFace, { words: previewWords(GALE, withSize({}, '50x25'), 'DE') }))
+    expect(out).toContain('data-layout="stacked"')
+    expect(out).toContain('>X00GALE01L<')
+    expect(out).toContain('GALE Touring Jacket, Black, L')
+    expect(out).toContain('>New<')
+    expect(out).toContain('(2 dots @203)')
+    expect(out).not.toContain('These bars may not scan')
   })
 
   it('a 50 × 25 template keeps its own ratio', () => {

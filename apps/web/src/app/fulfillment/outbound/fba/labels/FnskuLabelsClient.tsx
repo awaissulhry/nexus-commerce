@@ -18,11 +18,11 @@
  * template saved over (PUT, the same values twice is the same template). A list not read from a plan or shipment is
  * kept in this browser.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Download, FileText, Package, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 
-import { Code128 } from '@/design-system/components/LabelPreview'
+import { Code128, snapModulePx } from '@/design-system/components/LabelPreview'
 import { Banner, Card, EmptyState, Field, Thumbnail } from '@/design-system/components'
 import { GridDensityProvider, GridKeyHint } from '@/design-system/grid'
 import { Button, Input, NumberStepper, Select, Tag, Toggle } from '@/design-system/primitives'
@@ -36,7 +36,7 @@ import { FBA_ROUTES, readOnePlanAnswer } from '@/app/products/[id]/edit/_studio/
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import {
-  KEY_HINTS, LIST_KEY, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, SWITCHES, addVariant, answerFor, claim, defaultTemplate,
+  KEY_HINTS, LIST_KEY, barsReadout, MARKETS, MARKET_KEY, PAGE_COPY, PREVIEW_MAX_PX, SEARCH_MIN, SWITCHES, addVariant, answerFor, claim, defaultTemplate,
   failLookup, filterLines, keepSelection, lineWords, linesFromPlan, linesFromShipment, markLoading, marketOf, mergeLookup, needsLookup, newHits,
   outputDone, outputFailed, outputFileName, outputHold, outputKey, outputPlan, outputRequest, printableLabels, saveStep, parseLabelsParams, planSource, previewWords, qtyOf, readCatalogue,
   readStoredList, readTemplates, refusal, removeLine, saveName, setQty, shipmentSource, sizeOptions, skusTag, sizeValue, stepSelection, stillOwn,
@@ -297,7 +297,7 @@ export default function FnskuLabelsClient() {
       } else {
         const a = document.createElement('a')
         a.href = url
-        a.download = outputFileName(kind, fileTag, new Date().toISOString().slice(0, 10))
+        a.download = outputFileName(kind, fileTag, new Date().toISOString().slice(0, 10), chosen?.dpi === 300 ? 300 : 203)
         a.click()
         setTimeout(() => URL.revokeObjectURL(url), 1_000)
       }
@@ -356,7 +356,7 @@ export default function FnskuLabelsClient() {
   const printing = printableLabels(lines)
   // One thing at a time: while a file is made Save waits, and while a save runs the outputs wait, each saying why. With
   // nothing that could print (no SKU, every quantity 0, no FNSKU yet) the outputs are held with that reason too.
-  const outputsHeld = busy === 'save' ? PAGE_COPY.saving : busy ? PAGE_COPY.making : outputHold(lines)
+  const outputsHeld = busy === 'save' ? PAGE_COPY.saving : busy ? PAGE_COPY.making : outputHold(lines, look)
   const saveHeld = busy === 'save' ? PAGE_COPY.saving : busy ? PAGE_COPY.making : tplRead === 'reading' ? PAGE_COPY.readingTemplates : undefined
 
   const add = useCallback((v: VariantHit) => {
@@ -626,74 +626,170 @@ export function Offers({ hits, failed, searching, onAdd }: {
   )
 }
 
+/** The screen's device pixels per CSS px, kept current when the window moves to another screen or zooms. */
+function usePixelRatio(): number {
+  const [ratio, setRatio] = useState(1)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    let mq: MediaQueryList | null = null
+    const update = () => {
+      setRatio(window.devicePixelRatio || 1)
+      mq?.removeEventListener('change', update)
+      mq = window.matchMedia?.(`(resolution: ${window.devicePixelRatio || 1}dppx)`) ?? null
+      mq?.addEventListener('change', update)
+    }
+    update()
+    return () => mq?.removeEventListener('change', update)
+  }, [])
+  return ratio
+}
+
+/** The stage's width in CSS px (the label is drawn across it), measured as it changes. */
+function useWidth(fallback: number): [(el: HTMLDivElement | null) => void, number] {
+  const [width, setWidth] = useState(fallback)
+  const observer = useRef<ResizeObserver | null>(null)
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    observer.current?.disconnect()
+    observer.current = null
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([entry]) => { const w = entry.contentRect.width; if (w > 0) setWidth(w) })
+    ro.observe(el)
+    observer.current = ro
+  }, [])
+  return [ref, width]
+}
+
 /**
- * The label, white paper and black print in both themes, laid out from the template as the old designer and the PDF
- * do. Every size is in label millimetres, drawn in container units of the stage, so the label keeps its proportions at
- * any width (never squashed sideways on a phone).
+ * The label, white paper and black print in both themes, laid out from the template as the PDF does (two columns, or
+ * stacked from the shared `stackedLayout`). Every size is in label millimetres, drawn in container units of the stage,
+ * so the label keeps its proportions at any width. The bars are drawn TO SCALE (plan §3.5): one module is a whole number
+ * of device pixels (`snapModulePx`), so equal bars draw equal and nothing shimmers on a resize; the Code128 is drawn
+ * again only when that module size changes.
  */
 export function LabelFace({ words }: { words: PreviewWords }) {
   const g = words.geometry
   const u = (mm: number) => `calc(${(mm / g.widthMm).toFixed(5)} * 100cqw)`
-  const stage: CSSProperties = { width: `min(100%, ${Math.round(Math.min(PREVIEW_MAX_PX, g.widthMm * 6))}px)` }
-  const label: CSSProperties = {
-    aspectRatio: `${g.widthMm} / ${g.heightMm}`, borderRadius: u(g.radius), fontFamily: g.font,
-    gridTemplateColumns: `${(g.leftCol / g.widthMm) * 100}% ${(g.rightCol / g.widthMm) * 100}%`,
-  }
+  const maxPx = Math.round(Math.min(PREVIEW_MAX_PX, g.widthMm * 6))
+  const stage: CSSProperties = { width: `min(100%, ${maxPx}px)` }
+  const [stageRef, stageWidth] = useWidth(maxPx)
+  const ratio = usePixelRatio()
+  const pxPerMm = stageWidth / g.widthMm
+  const modulePx = g.bars
+    ? snapModulePx({ moduleMm: g.bars.moduleMm, pxPerMm, pixelRatio: ratio, totalModules: g.bars.totalModules, maxPx: g.barcode.width * pxPerMm })
+    : undefined
+  const barsH = u(g.barcode.height)
+  const bars = useMemo(() => (words.fnsku ? (
+    <Code128
+      value={words.fnsku}
+      label={words.fnsku}
+      showText={false}
+      modulePx={modulePx}
+      style={{ '--nds-code128-h': barsH } as CSSProperties}
+    />
+  ) : null), [words.fnsku, modulePx, barsH])
+  const readout = barsReadout(g)
+  const noCode = (
+    <span className={`${s.noCode} ${s.mmFs}`} style={{ width: u(g.barcode.width), height: u(g.barcode.height), '--fs': u(g.heightMm * 0.06) } as CSSProperties}>No FNSKU</span>
+  )
   return (
     <div className={s.paper}>
-      <div className={s.stage} style={stage}>
-        <figure className={s.label} style={label} aria-label={words.name}>
-          <div className={s.labLeft} style={{ padding: u(g.pad), borderRightStyle: g.divider ? 'solid' : 'none' }}>
-            {g.logo && (
-              <div className={s.logo} style={{ height: g.logo.url ? u(g.logo.height) : undefined, marginBottom: u(g.pad) }}>
-                {g.logo.url
-                  ? <img src={g.logo.url} alt="" style={{ maxHeight: u(g.logo.height) }} />
-                  : <span className={`${s.logoWord} ${s.mmFs}`} style={{ '--fs': u(g.heightMm * 0.1) } as CSSProperties}>LOGO</span>}
-              </div>
-            )}
-            <div className={s.rows} style={{ gap: u(g.rowGap) }}>
-              {g.rows.map((r, i) => (
-                <div key={`${r.badge}-${i}`} className={s.labRow} style={{ gap: u(g.colGap) }}>
-                  <span className={`${s.badge} ${s.mmFs}`} style={{ '--fs': u(r.badgeFs), height: u(r.badgeH), width: u(r.badgeW) } as CSSProperties}>{r.badge}</span>
-                  <span className={`${r.placeholder ? s.placeholder : s.value} ${s.mmFs}`} style={{ '--fs': u(r.placeholder ? r.badgeFs : r.valueFs), fontWeight: r.placeholder ? 400 : r.weight } as CSSProperties}>{r.value}</span>
+      <div className={s.stage} style={stage} ref={stageRef}>
+        {g.stacked ? <StackedFace words={words} u={u} bars={bars} noCode={noCode} /> : (
+          <figure className={s.label} style={{
+            aspectRatio: `${g.widthMm} / ${g.heightMm}`, borderRadius: u(g.radius), fontFamily: g.font,
+            gridTemplateColumns: `${(g.leftCol / g.widthMm) * 100}% ${(g.rightCol / g.widthMm) * 100}%`,
+          }} aria-label={words.name} data-layout="two-column">
+            <div className={s.labLeft} style={{ padding: u(g.pad), borderRightStyle: g.divider ? 'solid' : 'none' }}>
+              {g.logo && (
+                <div className={s.logo} style={{ height: g.logo.url ? u(g.logo.height) : undefined, marginBottom: u(g.pad) }}>
+                  {g.logo.url
+                    ? <img src={g.logo.url} alt="" style={{ maxHeight: u(g.logo.height) }} />
+                    : <span className={`${s.logoWord} ${s.mmFs}`} style={{ '--fs': u(g.heightMm * 0.1) } as CSSProperties}>LOGO</span>}
                 </div>
-              ))}
-            </div>
-          </div>
-          <div className={s.labRight} style={{ padding: u(g.pad) }}>
-            {g.size && (
-              <div className={s.sizeBox} style={{ padding: `${u(g.size.padV)} ${u(g.size.padH)}`, marginBottom: u(g.pad) }}>
-                <span className={`${s.sizeHead} ${s.mmFs}`} style={{ '--fs': u(g.size.hdrFs), padding: `${u(g.size.hdrPadV)} 0` } as CSSProperties}>{g.size.label}</span>
-                <span className={`${s.sizeValue} ${s.mmFs}`} style={{ '--fs': u(g.size.valFs), marginTop: u(g.size.valMt) } as CSSProperties}>{g.size.value}</span>
-              </div>
-            )}
-            <div className={s.code}>
-              {words.fnsku ? (
-                <>
-                  <Code128
-                    className={s.bars}
-                    value={words.fnsku}
-                    label={words.fnsku}
-                    showText={false}
-                    style={{ width: u(g.barcode.width), '--nds-code128-h': u(g.barcode.height) } as CSSProperties}
-                  />
-                  <span className={`${s.fnskuText} ${s.mmFs}`} style={{ '--fs': u(g.fnskuFs), maxWidth: u(g.barcode.width) } as CSSProperties}>{words.fnsku}</span>
-                  {g.title && (
-                    <span
-                      className={`${g.title.smart ? s.titleOne : s.titleLines} ${s.mmFs}`}
-                      style={{ '--fs': u(g.title.fs), maxWidth: u(g.barcode.width), WebkitLineClamp: g.title.lines } as CSSProperties}
-                    >{g.title.text}</span>
-                  )}
-                  {g.condition && <span className={`${s.condition} ${s.mmFs}`} style={{ '--fs': u(g.condition.fs) } as CSSProperties}>{g.condition.text}</span>}
-                </>
-              ) : (
-                <span className={`${s.noCode} ${s.mmFs}`} style={{ width: u(g.barcode.width), height: u(g.barcode.height), '--fs': u(g.heightMm * 0.06) } as CSSProperties}>No FNSKU</span>
               )}
+              <div className={s.rows} style={{ gap: u(g.rowGap) }}>
+                {g.rows.map((r, i) => (
+                  <div key={`${r.badge}-${i}`} className={s.labRow} style={{ gap: u(g.colGap) }}>
+                    <span className={`${s.badge} ${s.mmFs}`} style={{ '--fs': u(r.badgeFs), height: u(r.badgeH), width: u(r.badgeW) } as CSSProperties}>{r.badge}</span>
+                    <span className={`${r.placeholder ? s.placeholder : s.value} ${s.mmFs}`} style={{ '--fs': u(r.placeholder ? r.badgeFs : r.valueFs), fontWeight: r.placeholder ? 400 : r.weight } as CSSProperties}>{r.value}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        </figure>
+            <div className={s.labRight} style={{ padding: u(g.pad) }}>
+              {g.size && (
+                <div className={s.sizeBox} style={{ padding: `${u(g.size.padV)} ${u(g.size.padH)}`, marginBottom: u(g.pad) }}>
+                  <span className={`${s.sizeHead} ${s.mmFs}`} style={{ '--fs': u(g.size.hdrFs), padding: `${u(g.size.hdrPadV)} 0` } as CSSProperties}>{g.size.label}</span>
+                  <span className={`${s.sizeValue} ${s.mmFs}`} style={{ '--fs': u(g.size.valFs), marginTop: u(g.size.valMt) } as CSSProperties}>{g.size.value}</span>
+                </div>
+              )}
+              <div className={s.code}>
+                {words.fnsku ? (
+                  <>
+                    {bars}
+                    <span className={`${s.fnskuText} ${s.mmFs}`} style={{ '--fs': u(g.fnskuFs), maxWidth: u(g.barcode.width) } as CSSProperties}>{words.fnsku}</span>
+                    {g.title && (
+                      <span
+                        className={`${g.title.smart ? s.titleOne : s.titleLines} ${s.mmFs}`}
+                        style={{ '--fs': u(g.title.fs), maxWidth: u(g.barcode.width), WebkitLineClamp: g.title.lines } as CSSProperties}
+                      >{g.title.text}</span>
+                    )}
+                    {g.condition && <span className={`${s.condition} ${s.mmFs}`} style={{ '--fs': u(g.condition.fs) } as CSSProperties}>{g.condition.text}</span>}
+                  </>
+                ) : noCode}
+              </div>
+            </div>
+          </figure>
+        )}
       </div>
-      <span className={s.caption}>{PAGE_COPY.paper}</span>
+      {readout && <span className={s.readout}>{readout.text}</span>}
+      {readout?.warn && <Banner tone="warning" title="These bars may not scan">{readout.warn}</Banner>}
+      <span className={s.caption}>{readout ? readout.caption : PAGE_COPY.paper}</span>
     </div>
+  )
+}
+
+/** The stacked label (plan D1): every part placed where the shared `stackedLayout` puts it, the same as the PDF. */
+function StackedFace({ words, u, bars, noCode }: { words: PreviewWords; u: (mm: number) => string; bars: ReactNode; noCode: ReactNode }) {
+  const g = words.geometry
+  const st = g.stacked!
+  const innerW = g.widthMm - 2 * g.pad
+  const band = st.band
+  const sizeBox = band?.sizeBox && g.size ? band.sizeBox : null
+  const at = (x: number, y: number, w: number, h?: number): CSSProperties => ({ left: u(x), top: u(y), width: u(w), ...(h !== undefined ? { height: u(h) } : {}) })
+  return (
+    <figure className={`${s.label} ${s.stackedLabel}`} style={{ aspectRatio: `${g.widthMm} / ${g.heightMm}`, borderRadius: u(g.radius), fontFamily: g.font }} aria-label={words.name} data-layout="stacked">
+      {band && (
+        <div className={`${s.abs} ${s.band}`} style={at(g.pad, band.y, innerW - (sizeBox ? sizeBox.w + 1 : 0), band.h)}>
+          {g.rows.slice(0, band.rows).map((r, i) => (
+            <div key={`${r.badge}-${i}`} className={s.labRow} style={{ height: u(band.rowLine), gap: u(1) }}>
+              <span className={`${s.badge} ${s.mmFs}`} style={{ '--fs': u(band.rowFs * 0.75), height: u(band.rowLine * 0.85), padding: `0 ${u(0.6)}` } as CSSProperties}>{r.badge}</span>
+              <span className={`${r.placeholder ? s.placeholder : s.value} ${s.mmFs}`} style={{ '--fs': u(band.rowFs), fontWeight: r.placeholder ? 400 : r.weight } as CSSProperties}>{r.value}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {band && sizeBox && g.size && (
+        <div className={`${s.abs} ${s.sizeBox}`} style={at(sizeBox.x, band.y, sizeBox.w, band.h)}>
+          <span className={`${s.sizeHead} ${s.mmFs}`} style={{ '--fs': u(Math.min(band.h * 0.3, 2)) } as CSSProperties}>{g.size.label}</span>
+          <span className={`${s.sizeValue} ${s.mmFs}`} style={{ '--fs': u(band.h * 0.5) } as CSSProperties}>{g.size.value}</span>
+        </div>
+      )}
+      <div className={`${s.abs} ${s.code}`} style={at(g.barcode.x, st.bars.y, g.barcode.width, st.bars.h)}>
+        {words.fnsku ? bars : noCode}
+      </div>
+      {words.fnsku && (
+        <span className={`${s.abs} ${s.fnskuText} ${s.mmFs}`} style={{ ...at(g.pad, st.fnsku.y, innerW), '--fs': u(st.fnsku.fs) } as CSSProperties}>{words.fnsku}</span>
+      )}
+      {st.title && g.title && (
+        <span
+          className={`${s.abs} ${g.title.smart ? s.titleOne : s.titleLines} ${s.mmFs}`}
+          style={{ ...at(g.pad, st.title.y, innerW, st.title.h), '--fs': u(st.title.fs), WebkitLineClamp: st.title.lines } as CSSProperties}
+        >{g.title.text}</span>
+      )}
+      {st.condition && g.condition && (
+        <span className={`${s.abs} ${s.condition} ${s.mmFs}`} style={{ ...at(g.pad, st.condition.y, innerW), '--fs': u(st.condition.fs) } as CSSProperties}>{g.condition.text}</span>
+      )}
+    </figure>
   )
 }

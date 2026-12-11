@@ -342,7 +342,10 @@ describe('the Template card', () => {
     expect(sizeOptions(null)).toHaveLength(SIZE_PRESETS.length)
     expect(sizeOptions({ labelSize: { widthMm: 57, heightMm: 32 } })[0]).toEqual({ value: '57x32', label: '57 × 32 mm (this template)' })
     const z = withSize({ showLogo: false }, '50x25')
-    expect(z).toEqual({ showLogo: false, labelSize: { widthMm: 50, heightMm: 25, preset: '50x25mm' } })
+    // A look that names no layout takes the size's: under 75 mm wide starts stacked (plan D1); a chosen layout stays.
+    expect(z).toEqual({ showLogo: false, layout: 'stacked', labelSize: { widthMm: 50, heightMm: 25, preset: '50x25mm' } })
+    expect(withSize({}, '101.6x76.2').layout).toBe('two-column')
+    expect(withSize({ layout: 'two-column' }, '50x25').layout).toBe('two-column')
     expect(sizeWords(z)).toBe('50 × 25 mm')
     expect(previewWords(GALE, z, 'DE').meta).toBe('50 × 25 mm · Amazon DE')
   })
@@ -512,5 +515,51 @@ describe('nothing to print: the counts agree and the outputs are held with the r
   it('something prints: nothing held', () => {
     expect(outputHold([READY])).toBeUndefined()
     expect(outputHold([READY, line('B', { quantity: 4 })])).toBeUndefined()
+  })
+})
+
+describe('the barcode (plan §3: one encoder, the dot grid, the readout)', () => {
+  it('the 4 × 3 in look: two columns, the slot the PDF uses, a module of whole dots at 203 dpi, and the readout', async () => {
+    const { barsReadout } = await import('./fnskuLabelsModel')
+    const g = previewWords({ ...GALE, fnsku: 'X001ABCDEF' }, null, 'DE').geometry
+    expect(g.layout).toBe('two-column')
+    expect(g.dpi).toBe(203)
+    expect(g.barcode.width).toBeCloseTo(101.6 * 0.38 - 4, 6)
+    expect(g.bars?.dotsPerModule).toBe(1)
+    const r = barsReadout(g)!
+    expect(r.text).toBe('Bars 0.13 mm (1 dot @203) · 21 mm wide')
+    expect(r.caption).toBe('Bars shown to scale; the printer draws them at 1 dot each.')
+    // too thin: the fix in words, with the width that would give 2 dots
+    expect(r.warn).toBe('Bars of 0.13 mm are too thin to scan reliably (under 0.25 mm, 1 printer dot). Raise Width to 120 %, use Stacked or pick a bigger label.')
+  })
+
+  it('50 × 25 stacked: the barcode across the full width at 2 dots (0.25 mm), no warning; 300 dpi gives 3 dots', async () => {
+    const { barsReadout } = await import('./fnskuLabelsModel')
+    const look = withSize({}, '50x25')
+    const g = previewWords({ ...GALE, fnsku: 'X001ABCDEF' }, look, 'DE').geometry
+    expect(g.layout).toBe('stacked')
+    expect(g.stacked?.bars.h).toBeGreaterThanOrEqual(5)
+    expect(g.barcode).toMatchObject({ x: 2, width: 46 })
+    expect(barsReadout(g)).toMatchObject({ text: 'Bars 0.25 mm (2 dots @203) · 41 mm wide', warn: null })
+    const g300 = previewWords({ ...GALE, fnsku: 'X001ABCDEF' }, { ...look, dpi: 300 }, 'DE').geometry
+    expect(barsReadout(g300)?.text).toBe('Bars 0.25 mm (3 dots @300) · 42 mm wide')
+  })
+
+  it('a barcode that cannot fit holds the outputs with the reason (the routes would refuse it)', async () => {
+    const { outputHold } = await import('./fnskuLabelsModel')
+    const line = { ...GALE, fnsku: 'X001ABCDEF', quantity: 1 }
+    const twoColSmall = { labelSize: { widthMm: 50, heightMm: 25 }, layout: 'two-column' as const }
+    expect(outputHold([line], twoColSmall)).toMatch(/^The barcode does not fit this label at 203 dpi.*Use Stacked or pick a bigger label\.$/)
+    expect(outputHold([line], withSize({}, '50x25'))).toBeUndefined()
+    expect(outputHold([{ ...line, fnsku: 'X00€ABC123' }], null)).toMatch(/cannot carry/)
+  })
+
+  it('the ZPL goes at the template\'s dpi, and says so', async () => {
+    const { outputRequest, outputFileName, outputDone } = await import('./fnskuLabelsModel')
+    expect(outputRequest('zpl', [], { dpi: 300 }).body.dpi).toBe(300)
+    expect(outputRequest('zpl', [], null).body.dpi).toBe(203)
+    expect(outputRequest('pdf', [], { dpi: 300 }).body.template).toMatchObject({ dpi: 300 })
+    expect(outputFileName('zpl', null, '2026-12-11', 300)).toBe('fnsku-2026-12-11-300dpi.zpl')
+    expect(outputDone('zpl', 2, { dpi: 300 }, [], false).description).toContain('at 300 dpi')
   })
 })

@@ -244,10 +244,6 @@
   min-height: 0;
 }
 
-.bars {
-  color: var(--nds-grey-900);
-}
-
 .fnskuText {
   margin-top: 2px;
   overflow: hidden;
@@ -287,6 +283,34 @@
   border: 1px dashed var(--nds-grey-300);
   border-radius: var(--nds-radius-sm);
   color: var(--nds-grey-300);
+}
+
+/* Stacked (plan D1): every part placed from the shared stackedLayout, in label millimetres. */
+.stackedLabel {
+  display: block;
+  position: relative;
+}
+
+.abs {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.band {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stackedLabel .sizeBox { justify-content: center; }
+.stackedLabel .code { justify-content: flex-start; }
+
+.readout {
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .caption {

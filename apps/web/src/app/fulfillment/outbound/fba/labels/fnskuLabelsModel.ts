@@ -9,6 +9,10 @@
  * line without one says why and is never drawn as a barcode. A failed look-up says so, never "Amazon has none".
  */
 import type { FbaPlanView } from '@nexus/shared/fba-send'
+import {
+  CODE128_QUIET_MODULES, barcodeSlot, dpiOf, encodeCode128, layoutFor, layoutOf, placeBarcode, stackedLayout,
+  type BarcodePlacement, type LabelLayoutKind, type PrinterDpi, type StackedLayout,
+} from '@nexus/shared/barcode'
 
 import { planName } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { needsPermission } from '../../_lib/heldWords'
@@ -343,6 +347,11 @@ export interface TemplateLook {
   sheetCols?: number
   sheetMarginMm?: number
   sheetGapMm?: number
+  showCropMarks?: boolean
+  /** The printer's resolution (plan D2): 203 or 300 dpi; a template without one prints at 203. */
+  dpi?: PrinterDpi
+  /** Plan D1: 'stacked' (barcode across the full width) or 'two-column' (a template without one keeps two columns). */
+  layout?: LabelLayoutKind
   /** The market whose listing title goes on the label (kept with a template saved on this page). */
   marketplace?: string
 }
@@ -376,6 +385,7 @@ export const DEFAULT_LOOK = {
   titleTruncationMode: 'lines' as 'lines' | 'smart',
   titleFirstWords: 5,
   titleLastWords: 4,
+  dpi: 203 as PrinterDpi,
   rows: [
     { id: '1', badgeText: 'MODEL', valueSource: 'productName', customValue: '', show: true, fontScale: 1, textTransform: 'uppercase', boldValue: true },
     { id: '2', badgeText: 'COLOR', valueSource: 'color', customValue: '', show: true, fontScale: 1, textTransform: 'uppercase', boldValue: true },
@@ -462,7 +472,14 @@ export interface LabelGeometry {
   colGap: number
   rowGap: number
   size: { label: string; value: string; padV: number; padH: number; hdrFs: number; hdrPadV: number; valMt: number; valFs: number } | null
-  barcode: { width: number; height: number }
+  /** The barcode's slot (from the label's left edge) and height, in mm: the same slot the PDF and the ZPL use. */
+  barcode: { x: number; width: number; height: number }
+  /** The layout drawn: the old two columns, or stacked (plan D1) with its geometry from the shared `stackedLayout`. */
+  layout: LabelLayoutKind
+  stacked: StackedLayout | null
+  /** The printer's dpi and the bars on its dot grid (null without an FNSKU, or one Code 128 cannot carry). */
+  dpi: PrinterDpi
+  bars: (BarcodePlacement & { totalModules: number }) | null
   fnskuFs: number
   title: { text: string; fs: number; lines: number; smart: boolean } | null
   condition: { text: string; fs: number } | null
@@ -489,7 +506,10 @@ export function previewWords(l: LabelLine, look: TemplateLook | null, market: st
   const rightCol = W * (Math.max(15, Math.min(55, num(t.columnSplitPct, 38))) / 100)
   const leftCol = W - rightCol
   const innerW = rightCol - 2 * pad
-  const barcodeW = Math.min(Math.max(20 * MM_PER_PX, innerW * (num(t.barcodeWidthPct, 100) / 100)), W - 2 * pad)
+  const layout = layoutOf(t.layout)
+  const dpi = dpiOf(t.dpi)
+  const slot = barcodeSlot({ ...t, widthMm: W, layout })
+  const barcodeW = slot.widthMm
 
   // Size box: natural, then shrunk to 60 % of the column (as the PDF does).
   const showSize = t.showSizeBox !== false
@@ -549,6 +569,11 @@ export function previewWords(l: LabelLine, look: TemplateLook | null, market: st
   const listing = l.listingTitle
   const smart = t.titleTruncationMode === 'smart'
   const fnsku = l.fnsku || null
+  const enc = fnsku ? encodeCode128(fnsku) : null
+  const bars = enc ? { ...placeBarcode({ encoding: enc, slotXmm: slot.xMm, slotMm: slot.widthMm, dpi }), totalModules: enc.modules + 2 * CODE128_QUIET_MODULES } : null
+  const stacked = layout === 'stacked'
+    ? stackedLayout({ ...t, widthMm: W, heightMm: H, rowCount: (t.rows ?? []).filter((r) => r.show !== false).length, hasTitle: !!listing })
+    : null
   return {
     heading: `Preview · ${l.sku}`,
     meta: `${mm(W)} × ${mm(H)} mm · Amazon ${market}`,
@@ -571,12 +596,58 @@ export function previewWords(l: LabelLine, look: TemplateLook | null, market: st
         label: t.sizeBoxLabel || 'SIZE', value: sizeValue || '—',
         padV: n.padV * shrink, padH: H * 0.015, hdrFs: n.hdrFs * shrink, hdrPadV: n.hdrPadV * shrink, valMt: n.valMt * shrink, valFs: Math.min(n.valFs * shrink, innerW * 0.85),
       } : null,
-      barcode: { width: barcodeW, height: barcodeH },
+      barcode: { x: slot.xMm, width: barcodeW, height: stacked ? stacked.bars.h : barcodeH },
+      layout,
+      stacked,
+      dpi,
+      bars,
       fnskuFs: Math.min(H * 0.063, barcodeW / ((fnsku ?? 'X000000000').length * 0.58 + 2)) * num(t.fnskuTextScale, 1),
       title: showTitle && listing ? { text: smart ? smartTitle(listing, num(t.titleFirstWords, 5), num(t.titleLastWords, 4)) : listing, fs: H * 0.052 * num(t.listingTitleScale, 1), lines: smart ? 1 : titleLines, smart } : null,
       condition: showCond ? { text: t.condition || 'New', fs: H * 0.052 * num(t.conditionScale, 1) } : null,
     },
   }
+}
+
+/** One module in mm, at most 2 decimals ("0.25", "0.13"). */
+const mm2 = (n: number) => String(Math.round(n * 100) / 100)
+
+/** The module the dpi needs to reach our 0.25 mm floor: 2 dots at 203, 3 at 300. */
+const safeDots = (dpi: number) => Math.ceil(0.25 / (25.4 / dpi) - 1e-9)
+
+export interface BarsReadout {
+  /** "Bars 0.25 mm (2 dots @203) · 41 mm wide". */
+  text: string
+  /** "Bars shown to scale; the printer draws them at 2 dots each." */
+  caption: string
+  /** Why these bars may not scan, with the fix in words; null when they are fine. */
+  warn: string | null
+}
+
+/** The live barcode readout under the preview (plan §2 Barcode): the module, the dots, the width, and the warning. */
+export function barsReadout(g: LabelGeometry): BarsReadout | null {
+  const b = g.bars
+  if (!b) return null
+  const n = b.dotsPerModule
+  const text = `Bars ${mm2(b.moduleMm)} mm (${n} ${n === 1 ? 'dot' : 'dots'} @${g.dpi}) · ${Math.round(b.symbolMm)} mm wide`
+  const caption = `Bars shown to scale; the printer draws them at ${n} ${n === 1 ? 'dot' : 'dots'} each.`
+  if (!b.fits || b.warn) {
+    const fixes: string[] = []
+    if (g.layout === 'two-column') {
+      fixes.push('use Stacked')
+      const innerRight = g.rightCol - 2 * g.pad
+      const need = (b.totalModules * safeDots(g.dpi) * 25.4) / g.dpi
+      const pct = Math.ceil((need / innerRight) * 100 / 5) * 5
+      if (pct <= 200 && need <= g.widthMm - 2 * g.pad) fixes.unshift(`raise Width to ${pct} %`)
+    }
+    fixes.push('pick a bigger label')
+    const fix = `${fixes.join(', ').replace(/, ([^,]*)$/, ' or $1')}.`
+    const Fix = fix.charAt(0).toUpperCase() + fix.slice(1)
+    const warn = !b.fits
+      ? `The barcode does not fit this label at ${g.dpi} dpi: it needs ${mm2(b.symbolMm)} mm with its quiet zones, the label gives it ${mm2(g.barcode.width)} mm. ${Fix}`
+      : `Bars of ${mm2(b.moduleMm)} mm are too thin to scan reliably (under 0.25 mm${n < 2 ? ', 1 printer dot' : ''}). ${Fix}`
+    return { text, caption, warn }
+  }
+  return { text, caption, warn: null }
 }
 
 /** Largest preview width in px (the old designer's 580). */
@@ -673,7 +744,9 @@ export const sizeValue = (look: TemplateLook | null): string => { const z = size
 export function withSize(look: TemplateLook | null, value: string): TemplateLook {
   const [w, h] = value.split('x').map(Number)
   const preset = SIZE_PRESETS.find((p) => p.widthMm === w && p.heightMm === h)?.preset ?? 'custom'
-  return { ...(look ?? {}), labelSize: { ...(look?.labelSize ?? {}), widthMm: w, heightMm: h, preset } as TemplateLook['labelSize'] }
+  // A look that names no layout yet takes the size's (plan D1: under 75 mm wide starts stacked); a chosen one stays.
+  const layout = look?.layout ?? layoutFor(w)
+  return { ...(look ?? {}), layout, labelSize: { ...(look?.labelSize ?? {}), widthMm: w, heightMm: h, preset } as TemplateLook['labelSize'] }
 }
 
 /** The three switches of the board: Listing title, Size box, Condition (New). */
@@ -716,6 +789,118 @@ export function outputTemplate(look: TemplateLook | null): TemplateLook {
 
 /** The config a template is saved with: the look as the page shows it, and the market. */
 export const templateConfig = (look: TemplateLook | null, market: string): TemplateLook => ({ ...outputTemplate(look), marketplace: market })
+
+/* ── the Template card's sections (plan §2: every old option, plan D3) ───────────────────────────── */
+
+/** A change to the look (other settings kept). */
+export const withLook = (look: TemplateLook | null, patch: Partial<TemplateLook>): TemplateLook => ({ ...(look ?? {}), ...patch })
+
+/** The size select's "Custom…" value: two steppers for W and H in mm. */
+export const CUSTOM_SIZE = 'custom'
+export const SIZE_MIN_MM = 20
+export const SIZE_MAX_MM = 300
+/** The look's size is none of the presets. */
+export const isCustomSize = (look: TemplateLook | null): boolean => {
+  const z = sizeOf(look)
+  return !SIZE_PRESETS.some((p) => p.widthMm === z.widthMm && p.heightMm === z.heightMm)
+}
+/** A width or height typed in the custom steppers: 20–300 mm, to 0.5 mm. */
+export function withCustomSize(look: TemplateLook | null, side: 'widthMm' | 'heightMm', mmValue: number): TemplateLook {
+  const z = sizeOf(look)
+  const v = Math.max(SIZE_MIN_MM, Math.min(SIZE_MAX_MM, Math.round((Number.isFinite(mmValue) ? mmValue : z[side]) * 2) / 2))
+  const next = { ...z, [side]: v }
+  return withSize(look, `${next.widthMm}x${next.heightMm}`)
+}
+
+export const LAYOUTS: ReadonlyArray<{ value: LabelLayoutKind; label: string }> = [
+  { value: 'two-column', label: 'Two columns' },
+  { value: 'stacked', label: 'Stacked' },
+]
+export const DPIS: ReadonlyArray<{ value: PrinterDpi; label: string }> = [
+  { value: 203, label: '203 dpi (8 dots/mm)' },
+  { value: 300, label: '300 dpi (12 dots/mm)' },
+]
+export const FONTS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'Helvetica', label: 'Helvetica (sans)' },
+  { value: 'Courier', label: 'Courier (mono)' },
+  { value: 'Times-Roman', label: 'Times (serif)' },
+]
+/** The look's font as one of the three (the PDF has them built in). */
+export const fontOf = (look: TemplateLook | null): string => {
+  const f = (look?.fontFamily ?? 'Helvetica').toLowerCase()
+  return f.includes('courier') || f.includes('mono') ? 'Courier' : f.includes('times') || f.includes('roman') ? 'Times-Roman' : 'Helvetica'
+}
+
+/** Amazon FBA's condition words, exact (the old designer's list); "Custom…" takes any text. */
+export const FBA_CONDITIONS: readonly string[] = [
+  'New', 'Used - Like New', 'Used - Very Good', 'Used - Good', 'Used - Acceptable',
+  'Collectible - Like New', 'Collectible - Very Good', 'Collectible - Good', 'Collectible - Acceptable', 'Refurbished',
+]
+export const CUSTOM_CONDITION = '__custom__'
+export const conditionChoice = (look: TemplateLook | null): string => {
+  const c = look?.condition ?? 'New'
+  return FBA_CONDITIONS.includes(c) ? c : CUSTOM_CONDITION
+}
+
+/** A scale (0.5–2.0) as the percent a stepper shows (50–200), and back. */
+export const pctOf = (scale: number | undefined): number => Math.round((typeof scale === 'number' && Number.isFinite(scale) ? scale : 1) * 100)
+export const scaleOf = (pct: number): number => Math.max(0.5, Math.min(2, Math.round(pct) / 100))
+
+/** The look's value for a setting, else the old designer's default. */
+export function lookValue<K extends keyof typeof DEFAULT_LOOK>(look: TemplateLook | null, key: K): (typeof DEFAULT_LOOK)[K] {
+  const v = (look as Record<string, unknown> | null)?.[key]
+  return (v === undefined || v === null ? DEFAULT_LOOK[key] : v) as (typeof DEFAULT_LOOK)[K]
+}
+
+/** The old designer's warning beside a switch Amazon needs. */
+export const AMAZON_ASKS = 'Amazon asks for it on the label.'
+
+export const SECTION_COPY = {
+  sizeLayout: 'Size & layout',
+  text: 'Text & fonts',
+  rows: 'Rows',
+  barcode: 'Barcode',
+  logo: 'Logo',
+  sheets: 'A4 sheets',
+  manage: 'Manage templates',
+  custom: 'Custom…',
+  width: 'Width',
+  height: 'Height',
+  layout: 'Layout',
+  split: 'Right column',
+  padding: 'Padding',
+  radius: 'Corner radius',
+  divider: 'Divider line',
+  printer: 'Printer',
+  printerHint: 'The barcode is drawn on this printer\'s dots (PDF and ZPL).',
+  font: 'Font',
+  badgeSize: 'Badge size',
+  valueSize: 'Value size',
+  fnskuSize: 'FNSKU text size',
+  sizeBox: 'Size box',
+  sizeBoxLabel: 'Size box text',
+  sizeHeader: 'Size box header size',
+  sizeValue: 'Size box value size',
+  title: 'Listing title',
+  titleLines: 'Lines',
+  titleSize: 'Title size',
+  truncation: 'Long titles',
+  truncLines: 'Lines',
+  truncSmart: 'First + last words',
+  firstWords: 'First words',
+  lastWords: 'Last words',
+  condition: 'Condition',
+  conditionWord: 'Condition word',
+  customCondition: 'Your condition word',
+  conditionSize: 'Condition size',
+  barHeight: 'Bar height',
+  barWidth: 'Bar width',
+  barWidthHint: 'Above 100 % the barcode grows into the left column.',
+  logoShow: 'Logo',
+  logoUrl: 'Image URL',
+  logoUrlHint: 'Empty: a LOGO placeholder. The ZPL file always prints the placeholder (Zebra cannot fetch an image).',
+  logoHeight: 'Logo height',
+} as const
 
 /* ── the outputs: A4 sheets, ZPL, PDF, Print ──────────────────────────────────────────────────── */
 
@@ -772,7 +957,7 @@ const tooMany = (total: number) =>
  * no file could be made, with the reason the output itself would give, never a live button that answers with a danger
  * notice. While the FNSKUs are still being read and none is in yet, it says so (not "no FNSKU yet").
  */
-export function outputHold(lines: readonly LabelLine[]): string | undefined {
+export function outputHold(lines: readonly LabelLine[], look?: TemplateLook | null): string | undefined {
   const counted = lines.filter((l) => l.quantity > 0)
   if (counted.length === 0) return NO_LABELS
   const ready = counted.filter((l) => l.fnsku && !l.loading)
@@ -780,7 +965,22 @@ export function outputHold(lines: readonly LabelLine[]): string | undefined {
     return counted.some((l) => l.loading) ? READING_FNSKUS : noFnsku(counted.map((l) => l.sku))
   }
   const total = totalLabels(ready)
-  return total > MAX_LABELS_PER_FILE ? tooMany(total) : undefined
+  if (total > MAX_LABELS_PER_FILE) return tooMany(total)
+  return look === undefined ? undefined : barcodeHold(ready, look)
+}
+
+/**
+ * Why the label cannot carry these barcodes (the PDF and ZPL routes refuse with 422): an FNSKU Code 128 cannot carry,
+ * or bars that do not fit the label's slot even at one printer dot per module. Else undefined.
+ */
+export function barcodeHold(lines: readonly LabelLine[], look: TemplateLook | null): string | undefined {
+  for (const l of lines) {
+    if (!l.fnsku) continue
+    if (!encodeCode128(l.fnsku)) return `The FNSKU of ${l.sku} holds a character a barcode cannot carry: correct it first.`
+    const g = previewWords(l, look, '').geometry
+    if (g.bars && !g.bars.fits) return barsReadout(g)?.warn ?? undefined
+  }
+  return undefined
 }
 export function outputPlan(lines: readonly LabelLine[], look: TemplateLook | null): OutputPlan {
   const counted = lines.filter((l) => l.quantity > 0)
@@ -803,10 +1003,10 @@ export function outputPlan(lines: readonly LabelLine[], look: TemplateLook | nul
   return { ok: true, items, total, notes }
 }
 
-/** The request of an output: its route and body (PDF and Print one label per page, A4 on sheets, ZPL at 203 dpi). */
+/** The request of an output: its route and body (PDF and Print one label per page, A4 on sheets, ZPL at the template's dpi). */
 export function outputRequest(kind: OutputKind, items: ReadonlyArray<Record<string, unknown>>, look: TemplateLook | null): { path: string; body: Record<string, unknown> } {
   const template = outputTemplate(look)
-  if (kind === 'zpl') return { path: '/api/fulfillment/fnsku/zpl', body: { items, template, dpi: 203 } }
+  if (kind === 'zpl') return { path: '/api/fulfillment/fnsku/zpl', body: { items, template, dpi: dpiOf(template.dpi) } }
   return { path: '/api/fulfillment/fnsku/pdf', body: { items, template, mode: kind === 'a4' ? 'a4' : 'label' } }
 }
 
@@ -822,9 +1022,9 @@ export function perSheet(look: TemplateLook | null): number {
 }
 
 /** The file's name: the plan or shipment it came from, the day, the kind. */
-export function outputFileName(kind: OutputKind, source: string | null, day: string): string {
+export function outputFileName(kind: OutputKind, source: string | null, day: string, dpi: PrinterDpi = 203): string {
   const from = source ? `${source.replace(/[^\w-]/g, '_')}-` : ''
-  return kind === 'zpl' ? `fnsku-${from}${day}-203dpi.zpl` : `fnsku-${from}${day}-${kind === 'a4' ? 'a4' : 'label'}.pdf`
+  return kind === 'zpl' ? `fnsku-${from}${day}-${dpi}dpi.zpl` : `fnsku-${from}${day}-${kind === 'a4' ? 'a4' : 'label'}.pdf`
 }
 
 export interface Notice { tone: 'success' | 'danger'; title: string; description: string }
@@ -839,7 +1039,7 @@ export function outputDone(kind: OutputKind, total: number, look: TemplateLook |
     const sheets = Math.max(1, Math.ceil(total / each))
     return { tone: 'success', title: `A4 sheets ready: ${plural(sheets, 'sheet')}`, description: `${plural(total, 'label')}, ${each} to a sheet, for a regular printer. ${where}${extra}` }
   }
-  if (kind === 'zpl') return { tone: 'success', title: 'ZPL file ready', description: `${plural(total, 'label')} in Zebra ZPL II at 203 dpi. ${where}${extra}` }
+  if (kind === 'zpl') return { tone: 'success', title: 'ZPL file ready', description: `${plural(total, 'label')} in Zebra ZPL II at ${dpiOf(look?.dpi)} dpi. ${where}${extra}` }
   if (kind === 'print') return { tone: 'success', title: `Ready to print: ${plural(total, 'label')}`, description: `One label per page at ${size}. ${opened ? 'It opens in a new tab: print it from there.' : 'It is in your downloads: print it from there.'}${extra}` }
   return { tone: 'success', title: `PDF ready: ${plural(total, 'label')}`, description: `One label per page at ${size}, for a thermal printer. ${where}${extra}` }
 }
