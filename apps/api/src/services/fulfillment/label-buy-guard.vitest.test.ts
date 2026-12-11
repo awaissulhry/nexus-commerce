@@ -524,6 +524,36 @@ describe('a paid label that could not be recorded holds the shipment (ov2/api-la
       metadata: { carrier: 'SENDCLOUD', voidedAtCarrier: true, labelStillShown: true },
     })
   })
+
+  // Lead NEXT B (printed-transit merge): the trace is written INSIDE recordLabelVoided, so every path through it keeps it.
+  it('VOIDED_STATE_CHANGED through bulk-void-label (recordLabelVoided, bulk) → the same audit row, marked bulk; no void-label row', async () => {
+    const id = await shipment('SENDCLOUD', { status: 'LABEL_PRINTED', sendcloudParcelId: '7778', carrierShipmentId: '7778', labelUrl: 'https://label.example.test/7778.pdf', trackingNumber: 'TEST-SC-7778' })
+    carrier.during = meanwhile(id, { status: 'SHIPPED' })
+    const answer = await post('/fulfillment/shipments/bulk-void-label', { shipmentIds: [id] })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(answer.body).toMatchObject({ voided: 0, failed: 1 })
+    const [audit] = await audits(id, 'void-label-not-recorded')
+    expect(audit).toMatchObject({
+      before: { status: 'LABEL_PRINTED', sendcloudParcelId: '7778', carrierShipmentId: '7778', trackingNumber: 'TEST-SC-7778' },
+      after: { status: 'SHIPPED' },
+      metadata: { carrier: 'SENDCLOUD', voidedAtCarrier: true, labelStillShown: true, bulk: true },
+    })
+    expect(await audits(id, 'void-label')).toHaveLength(0)
+    expect(await read(id)).toMatchObject({ status: 'SHIPPED', sendcloudParcelId: '7778' })
+  })
+
+  it('VOIDED_STATE_CHANGED on Amazon Buy Shipping → the audit row names the carrier and keeps the Amazon shipment id', async () => {
+    const id = await shipment('AMAZON_BUY_SHIPPING', { status: 'LABEL_PRINTED', carrierShipmentId: 'TEST-AMZ-SHIP-77', labelUrl: 'https://label.example.test/a77.pdf', trackingNumber: 'TEST-BS-77' })
+    carrier.during = meanwhile(id, { status: 'SHIPPED' })
+    const answer = await post(`/fulfillment/shipments/${id}/void-label`)
+    expect(answer.body).toMatchObject({ code: 'VOIDED_STATE_CHANGED', voided: true })
+    const [audit] = await audits(id, 'void-label-not-recorded')
+    expect(audit).toMatchObject({
+      before: { carrierShipmentId: 'TEST-AMZ-SHIP-77', trackingNumber: 'TEST-BS-77' },
+      after: { status: 'SHIPPED' },
+      metadata: { carrier: 'AMAZON_BUY_SHIPPING', voidedAtCarrier: true, labelStillShown: true },
+    })
+  })
 })
 
 describe('Idempotency-Key: a resend never buys twice', () => {
