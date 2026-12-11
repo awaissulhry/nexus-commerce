@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BOX_PRESETS_HELD, MANAGE, countScan, customsCard, customsHold, holdReasonText, holdToast, leftWords, lineState, logLine,
-  labelCard, moveHeld, packBody, packOnlyHeld, parcelRef, printHeld, printLine, printWord, problemHeld, scanNotice,
+  labelCard, moveHeld, packBody, packOnlyHeld, parcelRef, phoneHeld, printHeld, printLine, printWord, problemHeld, scanNotice,
   splitPlan, splitToast, startForm, statusBlock, stepMove, weightCheck, weightHint, whoWords,
   type CustomsPreflight, type HoldInput, type PackItem, type PackShipment,
 } from './packModel'
@@ -211,5 +211,14 @@ describe('problem shelf', () => {
     expect(problemHeld('ON_HOLD', true, false)).toBe('This parcel is on the problem shelf already')
     expect(problemHeld('LABEL_PRINTED', true, false)).toBe('This parcel is label printed: void the label first to hold it')
     expect(problemHeld('PICKED', false, false)).toBe('You need the Manage outbound permission to hold a parcel.')
+  })
+})
+
+describe('phone held words (O17 has no Mark packed only)', () => {
+  it('never offers Mark packed only on the phone: it says it is on a computer', () => {
+    expect(phoneHeld('Customs: MOSS-BAG-GRN-12 has no HS code. Add it to the product, or Mark packed only.')).toBe('Customs: MOSS-BAG-GRN-12 has no HS code. Add it to the product. To pack it without a label, use Mark packed only on a computer.')
+    expect(phoneHeld('Customs: the customs check is not ready. Mark packed only still works.')).toBe('Customs: the customs check is not ready. To pack it without a label, use Mark packed only on a computer.')
+    expect(phoneHeld('Type the weight first')).toBe('Type the weight first')
+    expect(phoneHeld(null)).toBeNull()
   })
 })

@@ -56,7 +56,7 @@ import { PackPhone } from './PackPhone'
 import {
   BOX_PRESETS_HELD, HOLD_REASONS, KEYS, MANAGE, SCANNER_HINT, SPLIT_INFO,
   canSplit, countScan, holdReasonText, holdToast, leftWords, lineState, logLine, packBody, packOnlyHeld, packedToast,
-  parcelRef, printHeld as printHeldReason, problemHeld, scanNotice, splitPlan, splitToast, startForm, statusBlock,
+  parcelRef, phoneHeld, printHeld as printHeldReason, problemHeld, scanNotice, splitPlan, splitToast, startForm, statusBlock,
   printWord, stepMove, weightCheck, weightHint, whoWords,
   type CustomsPreflight, type Notice, type PackForm, type PackItem, type PackOrder, type PackShipment, type ScanCounts,
 } from './packModel'
@@ -564,7 +564,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
           weightHint={weightHint(shipment.suggestedWeightGrams)}
           labelLine={labelLine}
           printWord={printWord(rate)}
-          printHeld={busy === 'print' ? 'Packing and buying the label…' : printHeld}
+          printHeld={busy === 'print' ? 'Packing and buying the label…' : phoneHeld(printHeld)}
           onPrint={() => void packAndPrint()}
           problemHeld={holdHeld}
           onProblem={openHold}
