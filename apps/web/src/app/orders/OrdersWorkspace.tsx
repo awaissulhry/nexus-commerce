@@ -547,13 +547,14 @@ export default function OrdersWorkspace() {
   const moreMenu = (
     <Menu label={<MoreHorizontal size={14} aria-hidden />} items={moreItems} align="right" triggerProps={{ className: 'nds-btn sm', 'aria-label': 'More for the orders list' }} />
   )
-  // A phone has room for ONE ⋯: the lists and the More items together, every target 44 px (DS `touch`).
+  // A phone has room for ONE ⋯: the lists and the More items together, every target 44 px (DS `touch`). It sits on the
+  // left of the screen, so its menu opens rightwards (end-aligned it ran 8 px off the left edge and wrapped every item).
   const phoneMenu = (
     <Menu
       touch
       label={<MoreHorizontal size={16} aria-hidden />}
       items={[{ id: 'h-lists', heading: true, label: 'Lists' }, ...listItems, { id: 'sep-lists', separator: true }, ...moreItems]}
-      align="right"
+      align="left"
       triggerProps={{ className: 'nds-btn', 'aria-label': 'More for the orders list' }}
     />
   )

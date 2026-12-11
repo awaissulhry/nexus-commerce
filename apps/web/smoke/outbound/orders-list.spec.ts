@@ -378,6 +378,10 @@ test.describe('Orders list on a phone @outbound', () => {
     const returns = page.getByRole('menuitemcheckbox', { name: 'Returns list' })
     await expect(returns).toBeVisible()
     expect((await returns.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    // The menu stays inside the screen.
+    const panel = (await page.getByRole('menu', { name: 'More for the orders list' }).boundingBox())!
+    expect(panel.x).toBeGreaterThanOrEqual(0)
+    expect(panel.x + panel.width).toBeLessThanOrEqual(390)
     await expect(page.getByRole('menuitemcheckbox', { name: 'Spacious rows' })).toBeVisible()
     await returns.click()
     await expect(page).toHaveURL(/list=returns/)
