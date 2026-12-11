@@ -116,13 +116,13 @@ export function ShipmentCards({ rows, ctx, count, search, tools, state, selected
       },
       items: { role: 'subtitle' as const, draw: (r: ShipRow) => { const w = v(r); return w.lines.length ? <OrderLine lines={w.lines} size="card" /> : null } },
       carrier: { role: 'subtitle' as const, draw: (r: ShipRow) => cardCarrierLine(v(r), r.trackingNumber, ctx.tab, ctx.rates[r.id]) },
-      action: { role: 'subtitle' as const, draw: (r: ShipRow) => <CardButton row={r} ctx={ctx} /> },
+      // While Select is on, the card's button steps aside for the tick (board O18p `showAct`).
+      action: { role: 'subtitle' as const, hideWhileSelecting: true, draw: (r: ShipRow) => <CardButton row={r} ctx={ctx} /> },
     }
   }, [ctx])
   return (
     <GridCardList<ShipRow>
       touch
-      className={s.cards}
       label="Shipments"
       rows={rows}
       rowId={(r) => r.id}

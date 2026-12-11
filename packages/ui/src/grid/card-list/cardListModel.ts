@@ -36,6 +36,8 @@ export interface CardField<T> {
   text: (row: T) => string
   /** What the card draws for this column. */
   draw: (row: T) => ReactNode
+  /** Left out of the card while select mode is on (a card's own buttons step aside for the ticks). */
+  hideWhileSelecting: boolean
 }
 
 export interface CardFieldOverride<T> {
@@ -44,6 +46,8 @@ export interface CardFieldOverride<T> {
   draw?: (row: T) => ReactNode
   /** The words in front of the value (default: the header). */
   label?: string
+  /** Not drawn while select mode is on: a card's own buttons step aside for the ticks (board O18p `showAct`). */
+  hideWhileSelecting?: boolean
 }
 
 const colIdOf = (col: ColDef<unknown>): string | null => col.colId ?? (typeof col.field === 'string' ? col.field : null)
@@ -113,7 +117,7 @@ export function cardFieldsOf<T>(columns: readonly ColDef<T>[], overrides: Readon
             return createElement(Cell, { data: row, value, valueFormatted: columnText(col, row), colDef: col })
           }
         : (row: T) => columnText(col, row))
-    fields.push({ id, label: override.label ?? header, role, sortable: col.sortable !== false && !!header, text: (row) => columnText(col, row), draw })
+    fields.push({ id, label: override.label ?? header, role, sortable: col.sortable !== false && !!header, text: (row) => columnText(col, row), draw, hideWhileSelecting: override.hideWhileSelecting === true })
   }
   return fields
 }

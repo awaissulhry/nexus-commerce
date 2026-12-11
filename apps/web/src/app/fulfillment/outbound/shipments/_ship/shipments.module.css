@@ -99,11 +99,6 @@
   padding-bottom: var(--nds-space-16);
 }
 
-/* While Select is on (the bar holds the select-all box), the cards' buttons step aside (board `showAct`). */
-.cards:has(:global(.nds-cardlist-all)) :global(.nds-cardlist-sub):has(> .phoneActions) {
-  display: none;
-}
-
 /* A phone card's button (board O18p): the card's width, 44 px for a thumb. */
 .phoneActions {
   display: flex;

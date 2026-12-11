@@ -72,6 +72,11 @@ export interface GridCardListProps<T> {
   /** The list's sort; with `onSortChange` a sort control is drawn. */
   sort?: CardSort | null
   onSortChange?: (sort: CardSort | null) => void
+  /**
+   * The sort control's own choices, in this order, with these words ("Newest first", "Oldest first"). Left out: the list
+   * order, then every sortable field up and down. `sort: null` = the list order.
+   */
+  sortChoices?: ReadonlyArray<{ sort: CardSort | null; label: string }>
   /** Multi-select with bulk actions (select mode). */
   selection?: GridCardListSelection
   /** Why a row may not be selected; null when it may. */
@@ -111,7 +116,7 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="menu"], [role="listbox"]')
 
 export function GridCardList<T>({
-  label, rows, rowId, columns, fields: overrides, hrefOf, count, search, tools, sort, onSortChange, selection, isRowSelectable,
+  label, rows, rowId, columns, fields: overrides, hrefOf, count, search, tools, sort, onSortChange, sortChoices, selection, isRowSelectable,
   selectMode, state, more, linkAs, labels, className, touch,
 }: GridCardListProps<T>) {
   const words = mergeLabels(CARD_LIST_LABELS, labels)
@@ -143,8 +148,14 @@ export function GridCardList<T>({
   const Link = linkAs ?? NextLink
   const title = fields.find((field) => field.role === 'title')
   const nameOf = (row: T) => (title ? title.text(row) : '') || rowId(row)
-  const byRole = (role: CardField<T>['role']) => fields.filter((field) => field.role === role)
-  const choices = onSortChange ? cardSortChoices(fields) : []
+  const byRole = (role: CardField<T>['role']) =>
+    fields.filter((field) => field.role === role && !(field.hideWhileSelecting && selection && selecting))
+  const choices: Array<{ value: string; text: string }> = !onSortChange ? []
+    : sortChoices ? sortChoices.map((choice) => ({ value: cardSortValue(choice.sort), text: choice.label }))
+    : cardSortChoices(fields).map((choice) => ({
+        value: choice.value,
+        text: choice.colId === null ? words.listOrder : choice.dir === 'asc' ? words.ascending(choice.label) : words.descending(choice.label),
+      }))
 
   const toggleRow = (row: T) => {
     if (!selection) return
@@ -210,9 +221,7 @@ export function GridCardList<T>({
               <span className="nds-vh">{words.sortBy}</span>
               <Select size="sm" value={cardSortValue(sort)} onChange={(event) => onSortChange(cardSortFrom(event.target.value))} aria-label={words.sortBy}>
                 {choices.map((choice) => (
-                  <option key={choice.value} value={choice.value}>
-                    {choice.colId === null ? words.listOrder : choice.dir === 'asc' ? words.ascending(choice.label) : words.descending(choice.label)}
-                  </option>
+                  <option key={choice.value} value={choice.value}>{choice.text}</option>
                 ))}
               </Select>
             </label>
