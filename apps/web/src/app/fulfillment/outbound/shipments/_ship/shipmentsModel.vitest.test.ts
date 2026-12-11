@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_PARAMS, MANUAL_NO_LABEL, SHIP_TABS, boughtNotice, bulkBuyWords, buyAnswer, buyBody, buyHeldReason, buyPlan,
+  BUYING, DEFAULT_PARAMS, MANUAL_NO_LABEL, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, blockedRows, boughtNotice, freedBy, moneyMoved, retryPlan, stepHeldReason, bulkBuyWords, buyAnswer, buyBody, buyHeldReason, buyPlan,
   chunks, clearedParams, conflictWords, countLabel, csvColumns, dayWords, exceptionWords, filtersOn, footWords,
   holdResultWords, idsToRate, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
   serializeShipParams, shipApiQuery, shipRowView, tabColumns, tabCount, uploadWords,
@@ -153,6 +153,14 @@ describe('rates', () => {
     expect(idsToRate(rows, 'label_printed', {})).toEqual([])
   })
 
+  it('a list read after a rate makes it stale: read again (never one being read now)', () => {
+    const rows = [row(), row({ id: 's2' })]
+    const known: Record<string, RateRead> = { s1: { state: 'read', rate: RATE, at: 100 }, s2: { state: 'reading' } }
+    expect(idsToRate(rows, 'label_to_buy', known, 50)).toEqual([])
+    expect(idsToRate(rows, 'label_to_buy', known, 200)).toEqual(['s1'])
+    expect(ratesFromAnswer(['s1'], [RATE], null, 300).s1).toEqual({ state: 'read', rate: RATE, at: 300 })
+  })
+
   it('calls of at most 50 ids', () => {
     expect(chunks(Array.from({ length: 120 }, (_, i) => i)).map((c) => c.length)).toEqual([50, 50, 20])
   })
@@ -171,21 +179,43 @@ describe('buying', () => {
   const rows = [row(), row({ id: 's2' }), row({ id: 's3', carrierCode: 'MANUAL' }), row({ id: 's4' })]
 
   it('the plan buys ticked rows with a known rate; the total is the sum', () => {
-    const plan = buyPlan(rows, new Set(['s1', 's2', 's3', 's4']), rates, new Set())
+    const plan = buyPlan(rows, new Set(['s1', 's2', 's3', 's4']), rates, {})
     expect(plan.items.map((it) => it.id)).toEqual(['s1', 's2'])
     expect(plan.total).toBe(14.05)
     expect(plan).toMatchObject({ manual: 1, unknown: 1 })
     expect(plan.items[0].line).toBe('XAVIA-GLV-RED-S × 1 +1')
   })
 
-  it('a row whose last buy did not answer is not bought again until a read', () => {
-    expect(buyPlan(rows, new Set(['s1']), rates, new Set(['s1'])).items).toEqual([])
+  it('a row being bought, or whose last buy is not settled, is in no plan; Buy says why', () => {
+    const plan = buyPlan(rows, new Set(['s1', 's2']), rates, { s1: BUYING, s2: NOT_RECORDED })
+    expect(plan.items).toEqual([])
+    expect(plan.busy).toBe(2)
+    expect(buyHeldReason(plan)).toBe('The ticked parcels are being bought or wait for a reload')
+    expect(buyPlan(rows, new Set(['s1', 's2']), rates, { s1: RELOAD_FIRST }).items.map((it) => it.id)).toEqual(['s2'])
+  })
+
+  it('while a bulk run runs, Buy n labels is held', () => {
+    expect(buyHeldReason(buyPlan(rows, new Set(['s1']), rates, {}), true)).toBe('Labels are being bought: wait for the run to finish')
+  })
+
+  it('Hold and Move to trash are held for a ticked row being bought or not settled', () => {
+    expect(stepHeldReason([row()], {})).toBeNull()
+    expect(stepHeldReason([row(), row({ id: 's2' })], { s2: BUYING })).toBe('A ticked parcel’s label is being bought: wait for it to finish')
+    expect(stepHeldReason([row()], { s1: NOT_RECORDED })).toBe('A ticked parcel’s last label buy is not settled: reload or open its order first')
+    expect(stepHeldReason([row()], { s1: RELOAD_FIRST })).not.toBeNull()
+  })
+
+  it('blocked rows: being bought wins; a wait mark is freed only by a read that STARTED after it', () => {
+    expect(blockedRows(new Set(['a']), { a: { at: 5, reason: RELOAD_FIRST }, b: { at: 5, reason: NOT_RECORDED } })).toEqual({ a: BUYING, b: NOT_RECORDED })
+    const w = { a: { at: 100, reason: RELOAD_FIRST }, b: { at: 300, reason: NOT_RECORDED } }
+    expect(freedBy(w, 50)).toBe(w)
+    expect(freedBy(w, 200)).toEqual({ b: { at: 300, reason: NOT_RECORDED } })
   })
 
   it('held words when nothing can be bought', () => {
-    expect(buyHeldReason(buyPlan(rows, new Set(['s3']), rates, new Set()))).toBe(MANUAL_NO_LABEL)
-    expect(buyHeldReason(buyPlan(rows, new Set(['s4']), rates, new Set()))).toBe('The price is not known yet for the ticked parcels')
-    expect(buyHeldReason(buyPlan(rows, new Set(['s1']), rates, new Set()))).toBeNull()
+    expect(buyHeldReason(buyPlan(rows, new Set(['s3']), rates, {}))).toBe(MANUAL_NO_LABEL)
+    expect(buyHeldReason(buyPlan(rows, new Set(['s4']), rates, {}))).toBe('The price is not known yet for the ticked parcels')
+    expect(buyHeldReason(buyPlan(rows, new Set(['s1']), rates, {}))).toBeNull()
   })
 
   it('the body carries the rate shown, in cents', () => {
@@ -206,7 +236,34 @@ describe('a buy answer', () => {
 
   it('PRICE_CHANGED says the new price and that nothing was bought', () => {
     const a = buyAnswer(409, { code: 'PRICE_CHANGED', now: { priceCents: 710, currencyCode: 'EUR' } }, 'R1')
-    expect(a).toMatchObject({ kind: 'refused', priceChanged: true, reason: 'The price changed to €7.10: nothing was bought' })
+    expect(a).toMatchObject({ kind: 'refused', rereadRate: true, reason: 'The price changed to €7.10: nothing was bought' })
+  })
+
+  it('RATE_GONE and SOURCE_MISMATCH re-read the rate too; another refusal does not', () => {
+    expect(buyAnswer(409, { code: 'RATE_GONE', error: 'gone' }, 'R1')).toMatchObject({ kind: 'refused', rereadRate: true })
+    expect(buyAnswer(409, { code: 'SOURCE_MISMATCH', error: 'x' }, 'R1')).toMatchObject({ kind: 'refused', rereadRate: true })
+    expect(buyAnswer(400, { code: 'CARRIER_REFUSED', error: 'no' }, 'R1')).toMatchObject({ kind: 'refused', rereadRate: false })
+  })
+
+  it('LABEL_BOUGHT_STATE_CHANGED: money moved, the label is NOT recorded: never failed, never "nothing charged"', () => {
+    const body = { code: 'LABEL_BOUGHT_STATE_CHANGED', labelBought: true, error: 'A label was bought but the shipment changed meanwhile', trackingNumber: 'GLS9' }
+    expect(moneyMoved(body)).toBe(true)
+    expect(moneyMoved({ labelBought: true })).toBe(true)
+    expect(moneyMoved({ code: 'PRICE_CHANGED' })).toBe(false)
+    const a = buyAnswer(409, body, '402-1')
+    expect(a.kind).toBe('notRecorded')
+    if (a.kind !== 'notRecorded') return
+    expect(a.reason).toBe(NOT_RECORDED)
+    expect(a.banner.title).toBe('A label was bought for 402-1, but the parcel changed meanwhile')
+    expect(a.banner.desc).toContain('The carrier charged for it (tracking GLS9)')
+    expect(a.banner.desc).not.toMatch(/nothing was (charged|bought)/i)
+    expect(a.banner.action).toEqual({ label: 'Open the order', kind: 'order' })
+  })
+
+  it('a key conflict (422 reused) or a JSON 500 without a code is unsure, never a refusal', () => {
+    expect(buyAnswer(422, { error: 'This Idempotency-Key was already used for a different request.' }, 'R1').kind).toBe('unsure')
+    expect(buyAnswer(500, null, 'R1').kind).toBe('unsure')
+    expect(buyAnswer(409, { code: 'LABEL_STATE_UNKNOWN', error: 'x' }, 'R1').kind).toBe('unsure')
   })
 
   it('LABEL_IN_PROGRESS shows the board words', () => {
@@ -226,26 +283,56 @@ describe('409 words', () => {
 })
 
 describe('bulk result', () => {
-  const ok = (id: string, paid: number | null): BuyOutcome => ({ id, orderRef: id, rate: RATE, ok: true, paidEur: paid, tracking: `T-${id}` })
-  const bad = (id: string, unsure = false): BuyOutcome => ({ id, orderRef: id, rate: RATE2, ok: false, unsure, reason: 'Refused' })
+  const ok = (id: string, paid: number | null): BuyOutcome => ({ id, orderRef: id, rate: RATE, kind: 'bought', paidEur: paid, tracking: `T-${id}` })
+  const bad = (id: string, kind: BuyOutcome['kind'] = 'refused', rereadRate = false): BuyOutcome => ({ id, orderRef: id, rate: { ...RATE2, id }, kind, reason: 'Refused', rereadRate })
 
-  it('x of n bought, spent from the server, Retry failed with its total', () => {
-    const w = bulkBuyWords([ok('a', 6.2), ok('b', 6.4), bad('c')])
+  it('x of n bought, spent from the server; Retry failed with its total', () => {
+    const outcomes = [ok('a', 6.2), ok('b', 6.4), bad('c')]
+    const w = bulkBuyWords(outcomes)
     expect(w.title).toBe('2 of 3 labels bought · €12.60 spent')
     expect(w.subtitle).toBe('One label failed. Nothing was charged for it.')
-    expect(w.retryLabel).toBe('Retry failed (1) · €7.85')
+    expect(retryPlan(outcomes, {}).label).toBe('Retry failed (1) · €7.85')
     expect(w.openLabel).toBe('Open 2 labels')
-    expect(w.rows[0]).toMatchObject({ ok: true, detail: 'Sendcloud GLS Business Parcel 0-2 kg · €6.20 · T-a' })
+    expect(w.rows[0]).toMatchObject({ tag: { tone: 'success', text: 'Bought' }, detail: 'Sendcloud GLS Business Parcel 0-2 kg · €6.20 · T-a' })
+    expect(w.rows[2].tag).toEqual({ tone: 'danger', text: 'Failed' })
   })
 
-  it('an unsure label is never "nothing was charged"; an unknown price is marked', () => {
-    const w = bulkBuyWords([ok('a', null), bad('c', true)])
+  it('Retry sends ONLY definite refusals: never an unsure row, never one bought but not recorded', () => {
+    const outcomes = [bad('r'), bad('u', 'unsure'), bad('n', 'notRecorded'), ok('a', 6.2)]
+    const plan = retryPlan(outcomes, {})
+    expect(plan.items.map((it) => it.id)).toEqual(['r'])
+    expect(plan.label).toBe('Retry failed (1) · €7.85')
+    expect(retryPlan([bad('u', 'unsure'), bad('n', 'notRecorded')], {}).label).toBeNull()
+  })
+
+  it('an unsure row is "Not sure" (warning), never "Failed" or "nothing charged"', () => {
+    const w = bulkBuyWords([ok('a', null), bad('c', 'unsure')])
     expect(w.title).toBe('1 of 2 labels bought · €0.00+ spent')
     expect(w.subtitle).toBe('One label did not answer: reload before buying again.')
+    expect(w.rows[1].tag).toEqual({ tone: 'warning', text: 'Not sure' })
+  })
+
+  it('bought but not recorded: money moved, said so; spent is marked unknown; no "nothing was charged"', () => {
+    const w = bulkBuyWords([ok('a', 6.2), bad('n', 'notRecorded')])
+    expect(w.title).toBe('1 of 2 labels bought · €6.20+ spent')
+    expect(w.subtitle).toBe('One label was bought at the carrier but not recorded on its parcel: open the order before anything else.')
+    expect(w.subtitle).not.toMatch(/nothing was charged/i)
+    expect(w.rows[1].tag).toEqual({ tone: 'warning', text: 'Bought, not recorded' })
+  })
+
+  it('PRICE_CHANGED in a bulk run: Retry waits for the re-read, then shows the NEW total (and says it went up)', () => {
+    const outcomes = [bad('p', 'refused', true)]
+    expect(retryPlan(outcomes, {})).toMatchObject({ items: [], heldReason: 'Reading the new price first' })
+    expect(retryPlan(outcomes, { p: { state: 'reading' } }).heldReason).toBe('Reading the new price first')
+    const up = retryPlan(outcomes, { p: { state: 'read', rate: { ...RATE2, id: 'p', priceEur: 9.1 } } })
+    expect(up).toMatchObject({ label: 'Retry failed (1) · €9.10', wentUp: true, heldReason: null })
+    expect(up.items[0].rate.priceEur).toBe(9.1)
+    expect(retryPlan(outcomes, { p: { state: 'none', reason: 'gone' } })).toMatchObject({ label: null, heldReason: 'No carrier offers a rate for these parcels now' })
   })
 
   it('all bought', () => {
-    expect(bulkBuyWords([ok('a', 6.2)])).toMatchObject({ title: '1 of 1 label bought · €6.20 spent', subtitle: 'Every label was bought.', retryLabel: null })
+    expect(bulkBuyWords([ok('a', 6.2)])).toMatchObject({ title: '1 of 1 label bought · €6.20 spent', subtitle: 'Every label was bought.' })
+    expect(retryPlan([ok('a', 6.2)], {}).label).toBeNull()
   })
 })
 

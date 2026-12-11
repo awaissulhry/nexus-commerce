@@ -19,7 +19,7 @@ import Link from '@/lib/workspaces/Link'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
-import { READING_RATE, RELOAD_FIRST, shipRowView, tabColumns, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
+import { READING_RATE, shipRowView, tabColumns, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
 import s from './shipments.module.css'
 
 /** What a cell needs from the page now. */
@@ -27,10 +27,8 @@ export interface ShipGridContext {
   tab: ShipTab
   now: Date
   rates: Readonly<Record<string, RateRead | undefined>>
-  /** Rows whose buy or save is on its way. */
-  busy: ReadonlySet<string>
-  /** Rows whose last buy did not answer: Buy waits for the next read. */
-  unsure: ReadonlySet<string>
+  /** Why a row may not be bought now (being bought, or its last buy is not settled), by id. */
+  blocked: Readonly<Record<string, string>>
   /** Manual rows whose tracking was saved here. */
   tracked: ReadonlySet<string>
   /** The person may not change shipments: the reason, else null. */
@@ -109,12 +107,11 @@ const UploadCell = memo(function UploadCell({ data, context }: Cell) {
 function ActionCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx || ctx.tab !== 'label_to_buy') return null
-  const busy = ctx.busy.has(data.id)
   if (data.carrierCode === 'MANUAL') {
     if (ctx.tracked.has(data.id)) return <span className={s.actions}><Tag tone="success">Tracking saved</Tag></span>
     return (
       <span className={s.actions}>
-        <Button size="sm" variant="primary" onClick={() => ctx.track(data)} heldReason={ctx.heldReason ?? (busy ? 'Saving…' : null)}>
+        <Button size="sm" variant="primary" onClick={() => ctx.track(data)} heldReason={ctx.heldReason}>
           <TagIcon size={13} aria-hidden /> Enter tracking
         </Button>
       </span>
@@ -123,8 +120,7 @@ function ActionCell({ data, context }: Cell) {
   const rate = ctx.rates[data.id]
   const amount = rate?.state === 'read' ? { value: rate.rate.priceEur, currency: 'EUR' } : null
   const held = ctx.heldReason
-    ?? (busy ? 'Buying…' : null)
-    ?? (ctx.unsure.has(data.id) ? RELOAD_FIRST : null)
+    ?? ctx.blocked[data.id]
     ?? (rate?.state === 'none' ? rate.reason : rate?.state === 'read' ? null : READING_RATE)
   return (
     <span className={s.actions}>
@@ -142,8 +138,8 @@ export const SHIP_DEFAULT_COLDEF: ColDef<ShipRow> = { suppressHeaderMenuButton: 
 export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
   const c = tabColumns(tab)
   return [
-    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: 240, flex: 1.3 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 240, flex: 1.5 },
+    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: 330, flex: 1.5 },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 240, flex: 1.3 },
     { colId: 'status', headerName: c.statusHead, valueGetter: (p) => p.data?.status ?? '', cellRenderer: StatusCell, minWidth: 150, width: 170, hide: !c.showStatus },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: 200, flex: 1.1 },
     { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 130, width: 150 },

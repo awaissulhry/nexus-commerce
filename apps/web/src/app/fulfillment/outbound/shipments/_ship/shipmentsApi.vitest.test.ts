@@ -1,0 +1,56 @@
+/**
+ * Outbound › Shipments — the keyed label buy (shipmentsApi.buyLabel). One Idempotency-Key per parcel: dropped after a
+ * final answer, kept while the outcome is not known, and KEPT after LABEL_BOUGHT_STATE_CHANGED (money moved, the parcel
+ * did not record it): the server stored that answer for the key, so a second press replays it and never buys again.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/backend-url', () => ({ getBackendUrl: () => 'http://api.test' }))
+
+const { buyLabel } = await import('./shipmentsApi')
+
+const BODY = { source: 'SENDCLOUD', carrier: 'gls', serviceName: 'GLS', priceCents: 620, currencyCode: 'EUR' }
+
+function answers(...list: Array<{ status: number; json?: unknown } | 'no-answer'>) {
+  const keys: string[] = []
+  let n = 0
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    keys.push((init.headers as Record<string, string>)['Idempotency-Key'])
+    const a = list[n++]
+    if (a === 'no-answer') throw new TypeError('Failed to fetch')
+    return new Response(a.json === undefined ? 'oops' : JSON.stringify(a.json), { status: a.status })
+  }))
+  return keys
+}
+
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe('buyLabel keys', () => {
+  it('LABEL_BOUGHT_STATE_CHANGED keeps the key: the second press sends the same one', async () => {
+    const moved = { status: 409, json: { code: 'LABEL_BOUGHT_STATE_CHANGED', labelBought: true, error: 'bought, not recorded' } }
+    const keys = answers(moved, moved)
+    const first = await buyLabel('p-moved', BODY)
+    expect(first).toMatchObject({ ok: false, status: 409 })
+    await buyLabel('p-moved', BODY)
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+  })
+
+  it('a definite refusal (PRICE_CHANGED) drops it: the next press is a new request', async () => {
+    const keys = answers({ status: 409, json: { code: 'PRICE_CHANGED', now: { priceCents: 710 } } }, { status: 200, json: { costCents: 710 } })
+    await buyLabel('p-price', BODY)
+    await buyLabel('p-price', BODY)
+    expect(keys[1]).not.toBe(keys[0])
+  })
+
+  it('no answer and a gateway keep it; a key is per parcel', async () => {
+    const keys = answers('no-answer', { status: 502 }, { status: 200, json: {} }, { status: 200, json: {} })
+    expect(await buyLabel('p-net', BODY)).toEqual({ ok: false, status: null, body: null })
+    await buyLabel('p-net', BODY)
+    await buyLabel('p-net', BODY)
+    await buyLabel('p-other', BODY)
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).toBe(keys[0])
+    expect(keys[3]).not.toBe(keys[0])
+  })
+})

@@ -23,7 +23,7 @@ import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import type { ShipGridContext } from './shipmentColumns'
-import { READING_RATE, RELOAD_FIRST, shipRowView, type ShipRow } from './shipmentsModel'
+import { READING_RATE, shipRowView, type ShipRow } from './shipmentsModel'
 import s from './shipments.module.css'
 
 const CARD_COLUMNS: ColDef<ShipRow>[] = [
@@ -66,12 +66,11 @@ export function ShipmentCards({ rows, ctx, count, search, tools, state, selected
         role: 'subtitle' as const,
         draw: (r: ShipRow) => {
           if (ctx.tab !== 'label_to_buy') return null
-          const busy = ctx.busy.has(r.id)
           if (r.carrierCode === 'MANUAL') {
             if (ctx.tracked.has(r.id)) return <span className={s.phoneActions}><Tag tone="success">Tracking saved</Tag></span>
             return (
               <span className={s.phoneActions}>
-                <Button variant="primary" onClick={() => ctx.track(r)} heldReason={ctx.heldReason ?? (busy ? 'Saving…' : null)}>
+                <Button variant="primary" onClick={() => ctx.track(r)} heldReason={ctx.heldReason}>
                   <TagIcon size={14} aria-hidden /> Enter tracking
                 </Button>
               </span>
@@ -80,8 +79,7 @@ export function ShipmentCards({ rows, ctx, count, search, tools, state, selected
           const rate = ctx.rates[r.id]
           const amount = rate?.state === 'read' ? { value: rate.rate.priceEur, currency: 'EUR' } : null
           const held = ctx.heldReason
-            ?? (busy ? 'Buying…' : null)
-            ?? (ctx.unsure.has(r.id) ? RELOAD_FIRST : null)
+            ?? ctx.blocked[r.id]
             ?? (rate?.state === 'none' ? rate.reason : rate?.state === 'read' ? null : READING_RATE)
           return (
             <span className={s.phoneActions}>

@@ -15,8 +15,8 @@
  *   packSlipsHref(orderIds)     GET  /api/orders/bulk-packing-slips.html?ids=  (one tab, a slip per page)
  */
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandKeyFor, sendCommand } from '@/lib/command-key'
-import type { BulkRate, Refusal, ShipListAnswer } from './shipmentsModel'
+import { IDEMPOTENCY_KEY_HEADER, commandKeyFor } from '@/lib/command-key'
+import { moneyMoved, type BulkRate, type Refusal, type ShipListAnswer } from './shipmentsModel'
 
 export interface Answer<T> {
   ok: boolean
@@ -59,15 +59,27 @@ export interface LabelAnswer extends Refusal {
 /** The key slot of one parcel's label purchase. */
 export const labelKey = (id: string) => commandKeyFor(`print-label:${id}`)
 
+/**
+ * The keyed buy. The key is settled as lib/command-key does (dropped after a final answer, kept while the outcome is not
+ * known), with one more rule: when the server says money moved but the parcel was not updated (LABEL_BOUGHT_STATE_CHANGED,
+ * `labelBought: true`), the key is KEPT. The server stored that answer for the key, so any later press for this parcel
+ * replays it instead of buying a second label.
+ */
 export async function buyLabel(id: string, body: unknown): Promise<Answer<LabelAnswer>> {
+  const slot = labelKey(id)
+  const key = slot.take()
+  let res: Response
   try {
-    const r = await sendCommand<LabelAnswer>(labelKey(id), api(`/fulfillment/shipments/${id}/print-label`), {
-      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body),
+    res = await fetch(api(`/fulfillment/shipments/${id}/print-label`), {
+      method: 'POST', cache: 'no-store', headers: { ...JSON_HEADERS, [IDEMPOTENCY_KEY_HEADER]: key }, body: JSON.stringify(body),
     })
-    return { ok: r.response.ok, status: r.response.status, body: r.body }
   } catch {
+    // No answer: the key stays for the next press.
     return { ok: false, status: null, body: null }
   }
+  const answer = (await res.json().catch(() => null)) as LabelAnswer | null
+  if (!moneyMoved(answer)) slot.settle(key, res.status, answer)
+  return { ok: res.ok, status: res.status, body: answer }
 }
 
 export interface TrackingCarrierOption { key: string; label: string }

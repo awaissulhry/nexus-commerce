@@ -34,7 +34,7 @@ const RATE = { id: 's1', priceEur: 6.2, carrier: 'GLS', serviceName: 'GLS Busine
 
 function ctx(over: Partial<Ctx> = {}): { ref: RefObject<Ctx> } {
   const c: Ctx = {
-    tab: 'label_to_buy', now: new Date(2026, 11, 9, 12, 0), rates: { s1: { state: 'read', rate: RATE } }, busy: new Set(), unsure: new Set(),
+    tab: 'label_to_buy', now: new Date(2026, 11, 9, 12, 0), rates: { s1: { state: 'read', rate: RATE } }, blocked: {},
     tracked: new Set(), heldReason: null, orderLink: (id) => `/fulfillment/outbound/shipments?order=${id}`, buy: () => {}, track: () => {},
     ...over,
   }
@@ -75,8 +75,9 @@ describe('Label to buy action', () => {
     expect(reason({ rates: { s1: { state: 'reading' } } })).toBe('Reading the rate…')
     expect(text(cell('ActionCell', { rates: { s1: { state: 'reading' } } }))).toBe('Buy label')
     expect(reason({ rates: { s1: { state: 'none', reason: 'No weight on the parcel' } } })).toBe('No weight on the parcel')
-    expect(reason({ busy: new Set(['s1']) })).toBe('Buying…')
-    expect(reason({ unsure: new Set(['s1']) })).toBe('Reload to check first: the last buy did not answer')
+    expect(reason({ blocked: { s1: 'Buying…' } })).toBe('Buying…')
+    expect(reason({ blocked: { s1: 'Reload to check first: the last buy did not answer' } })).toBe('Reload to check first: the last buy did not answer')
+    expect(reason({ blocked: { s1: 'A label was bought but not recorded on this parcel: open the order and check it first' } })).toContain('not recorded')
     expect(reason({ heldReason: 'You need Manage outbound to buy labels' })).toBe('You need Manage outbound to buy labels')
   })
 

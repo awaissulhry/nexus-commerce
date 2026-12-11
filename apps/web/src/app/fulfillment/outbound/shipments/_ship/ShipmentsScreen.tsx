@@ -28,7 +28,7 @@ import {
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { useCardList } from '@/design-system/grid/card-list'
-import { BulkResultModal, FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
+import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useInvalidationChannel, emitInvalidation } from '@/lib/sync/invalidation-channel'
@@ -43,6 +43,7 @@ import { orderHref, withOrder } from '../../_lib/orderParam'
 import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
 import { CountConfirm } from '../../_ui/CountConfirm'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
+import { BuyResultModal } from './BuyResultModal'
 import { EnterTrackingModal } from './EnterTrackingModal'
 import { ShipmentCards } from './ShipmentCards'
 import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
@@ -50,11 +51,11 @@ import {
   buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, trashShipments, type WarehouseRow,
 } from './shipmentsApi'
 import {
-  HOLD_WORDS, KEY_HINTS, SHIP_TABS, TRASH_WORDS, boughtNotice, bulkBuyWords, buyAnswer, buyBody, buyHeldReason, buyLine,
+  HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLine,
   buyPlan, chunks, clearedParams, conflictWords, countLabel, csvColumns, eur, filtersOn, footWords, holdResultWords,
   idsToRate, labelsWord, lineWords, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
   serializeShipParams, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
-  type RateRead, type ShipListAnswer, type ShipParams, type ShipRow, type ShipTab, type TabCounts,
+  type RateRead, type ShipListAnswer, type Waiting, type ShipParams, type ShipRow, type ShipTab, type TabCounts,
 } from './shipmentsModel'
 import s from './shipments.module.css'
 
@@ -109,13 +110,15 @@ export default function ShipmentsScreen() {
     const controller = new AbortController()
     abort.current = controller
     const now = stateRef.current
+    // The read's START: a buy that ended before it is settled by this answer (freedBy).
+    const startedAt = Date.now()
     setReading(true)
     try {
       const unfiltered = filtersOn(now) > 0 ? readShipments(shipApiQuery({ ...clearedParams(now), tab: now.tab }).replace(/pageSize=\d+/, 'pageSize=1'), controller.signal) : null
       const [list, counts] = await Promise.all([readShipments(shipApiQuery(now), controller.signal), unfiltered])
       if (controller.signal.aborted) return
       setRead((prev) => (list.ok && list.body
-        ? { data: list.body, error: null, at: Date.now() }
+        ? { data: list.body, error: null, at: startedAt }
         : { data: prev.data, error: list.status ?? 'none', at: prev.at }))
       setAllCounts(counts?.ok ? counts.body?.counts?.tabs ?? null : null)
     } catch {
@@ -145,19 +148,31 @@ export default function ShipmentsScreen() {
   const [rates, setRates] = useState<Record<string, RateRead | undefined>>({})
   const ratesRef = useRef(rates)
   ratesRef.current = rates
+  // Each id's latest rate request: an older answer never overwrites a newer one.
+  const rateSeq = useRef<Record<string, number>>({})
+  const seqNext = useRef(0)
   useEffect(() => {
-    const ids = idsToRate(rows, state.tab, ratesRef.current)
+    // Not read yet, or read before the list read on screen (the minute poll, a tab or filter read): read again.
+    const ids = idsToRate(rows, state.tab, ratesRef.current, read.at)
     if (ids.length === 0) return
-    setRates((prev) => ({ ...prev, ...Object.fromEntries(ids.map((id) => [id, { state: 'reading' } as RateRead])) }))
+    const seq = ++seqNext.current
+    for (const id of ids) rateSeq.current[id] = seq
+    // A first read shows "Reading the rate…"; a re-read keeps the price on screen until the new one comes.
+    setRates((prev) => ({ ...prev, ...Object.fromEntries(ids.filter((id) => !prev[id]).map((id) => [id, { state: 'reading' } as RateRead])) }))
     void (async () => {
       for (const part of chunks(ids)) {
         const r = await readRates(part)
         const error = r.ok ? null : r.body?.error ?? (r.status == null ? 'no answer' : `the server answered ${r.status}`)
-        setRates((prev) => ({ ...prev, ...ratesFromAnswer(part, r.body?.results ?? null, error) }))
+        const fresh = ratesFromAnswer(part, r.body?.results ?? null, error, Date.now())
+        setRates((prev) => {
+          const next = { ...prev }
+          for (const id of part) if (rateSeq.current[id] === seq) next[id] = fresh[id]
+          return next
+        })
       }
     })()
-  }, [rows, state.tab])
-  const rereadRate = useCallback((id: string) => setRates((prev) => { const m = { ...prev }; delete m[id]; return m }), [])
+  }, [rows, state.tab, read.at])
+  const rereadRate = useCallback((ids: readonly string[]) => setRates((prev) => { const m = { ...prev }; for (const id of ids) delete m[id]; return m }), [])
 
   // ── Search (typed here, kept in the address a moment later) ──
   const [searchDraft, setSearchDraft] = useState(state.q)
@@ -197,73 +212,100 @@ export default function ShipmentsScreen() {
   useEffect(() => { setNotice(null); setConflict(null) }, [state.tab])
 
   // ── Buying ──
+  // busy: being bought now. waiting: the last buy is not settled (no known outcome, or bought but not recorded) until a
+  // list read that STARTED after it. Both hold Buy, Hold and Move to trash for the row (blocked).
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
-  const busyRef = useRef(busy)
-  busyRef.current = busy
-  const [unsure, setUnsure] = useState<ReadonlySet<string>>(new Set())
-  // A read after an unsure buy shows where the parcel really is: Buy may run again for what is still here.
-  useEffect(() => { setUnsure(new Set()) }, [read.at])
+  const [waiting, setWaiting] = useState<Waiting>({})
+  useEffect(() => { if (read.at) setWaiting((w) => freedBy(w, read.at)) }, [read.at])
+  const blocked = useMemo(() => blockedRows(busy, waiting), [busy, waiting])
+  const blockedRef = useRef(blocked)
+  blockedRef.current = blocked
+  const running = useRef(false)
+  const [runningNow, setRunningNow] = useState(false)
   const mark = (set: ReadonlySet<string>, ids: readonly string[], on: boolean) => {
     const next = new Set(set)
     for (const id of ids) { if (on) next.add(id); else next.delete(id) }
     return next
   }
+  const markWaiting = (ids: ReadonlyArray<{ id: string; reason: string }>) => {
+    if (ids.length === 0) return
+    const at = Date.now()
+    setWaiting((w) => ({ ...w, ...Object.fromEntries(ids.map((x) => [x.id, { at, reason: x.reason }])) }))
+  }
 
   const buyOne = useCallback(async (row: ShipRow) => {
     const rate = ratesRef.current[row.id]
-    if (held || rate?.state !== 'read' || busyRef.current.has(row.id) || unsure.has(row.id)) return
+    if (held || rate?.state !== 'read' || blockedRef.current[row.id] || running.current) return
     const ref = row.order?.channelOrderId || 'this parcel'
     setBusy((b) => mark(b, [row.id], true))
     setNotice(null)
     setConflict(null)
     const r = await buyLabel(row.id, buyBody(rate.rate))
-    setBusy((b) => mark(b, [row.id], false))
     const a = buyAnswer(r.status, r.body, ref)
+    // The wait mark lands with the end of busy, so the row is never free in between.
+    if (a.kind === 'unsure') markWaiting([{ id: row.id, reason: RELOAD_FIRST }])
+    if (a.kind === 'notRecorded') markWaiting([{ id: row.id, reason: NOT_RECORDED }])
+    setBusy((b) => mark(b, [row.id], false))
     if (a.kind === 'bought') {
       const opened = a.labelUrl ? !!window.open(a.labelUrl, '_blank', 'noopener') : false
       setNotice({ tone: 'success', ...boughtNotice(ref, a.paidEur, rate.rate, opened) })
       emitInvalidation({ type: 'shipment.updated', meta: { count: 1 } })
-    } else if (a.kind === 'unsure') {
-      setUnsure((u) => mark(u, [row.id], true))
+    } else if (a.kind === 'refused') {
+      if (a.rereadRate) rereadRate([row.id])
       setConflict({ ...a.banner, orderId: row.orderId })
     } else {
-      if (a.priceChanged) rereadRate(row.id)
       setConflict({ ...a.banner, orderId: row.orderId })
     }
     void load()
-  }, [held, unsure, load, rereadRate])
+  }, [held, load, rereadRate])
 
-  const plan = useMemo(() => buyPlan(rows, ticked, rates, unsure), [rows, ticked, rates, unsure])
+  const plan = useMemo(() => buyPlan(rows, ticked, rates, blocked), [rows, ticked, rates, blocked])
   const [buyAsk, setBuyAsk] = useState<BuyItem[] | null>(null)
   const [outcomes, setOutcomes] = useState<BuyOutcome[] | null>(null)
   const runBuys = useCallback(async (items: readonly BuyItem[]) => {
-    const ids = items.map((it) => it.id)
+    // One run at a time; a row being bought or not settled is never in a run.
+    if (running.current) return
+    const free = items.filter((it) => !blockedRef.current[it.id])
+    if (free.length === 0) return
+    running.current = true
+    setRunningNow(true)
+    const ids = free.map((it) => it.id)
     setBusy((b) => mark(b, ids, true))
     setNotice(null)
     setConflict(null)
     const out: BuyOutcome[] = []
     try {
       // One parcel after the other, one key each: a parcel already being bought is refused, never bought twice.
-      for (const it of items) {
+      for (const it of free) {
         const r = await buyLabel(it.id, buyBody(it.rate))
         const a = buyAnswer(r.status, r.body, it.orderRef)
-        if (a.kind === 'bought') out.push({ id: it.id, orderRef: it.orderRef, rate: it.rate, ok: true, paidEur: a.paidEur, tracking: a.tracking, labelUrl: a.labelUrl })
-        else out.push({ id: it.id, orderRef: it.orderRef, rate: it.rate, ok: false, unsure: a.kind === 'unsure', reason: a.reason })
+        if (a.kind === 'bought') out.push({ id: it.id, orderRef: it.orderRef, rate: it.rate, kind: 'bought', paidEur: a.paidEur, tracking: a.tracking, labelUrl: a.labelUrl })
+        else out.push({ id: it.id, orderRef: it.orderRef, rate: it.rate, kind: a.kind, reason: a.reason, rereadRate: a.kind === 'refused' && a.rereadRate })
       }
     } finally {
+      // Rows that never got an answer in the loop (an exception) are not settled: they wait like an unsure buy.
+      const answered = new Set(out.map((o) => o.id))
+      markWaiting([
+        ...out.filter((o) => o.kind === 'unsure').map((o) => ({ id: o.id, reason: RELOAD_FIRST })),
+        ...out.filter((o) => o.kind === 'notRecorded').map((o) => ({ id: o.id, reason: NOT_RECORDED })),
+        ...ids.filter((id) => !answered.has(id)).map((id) => ({ id, reason: RELOAD_FIRST })),
+      ])
       setBusy((b) => mark(b, ids, false))
+      running.current = false
+      setRunningNow(false)
     }
-    setUnsure((u) => mark(u, out.filter((o) => o.unsure).map((o) => o.id), true))
-    if (out.some((o) => o.ok)) emitInvalidation({ type: 'shipment.updated', meta: { count: out.filter((o) => o.ok).length } })
+    rereadRate(out.filter((o) => o.rereadRate).map((o) => o.id))
+    if (out.some((o) => o.kind === 'bought')) emitInvalidation({ type: 'shipment.updated', meta: { count: out.filter((o) => o.kind === 'bought').length } })
     setOutcomes(out)
     clearTicks()
     void load()
-  }, [clearTicks, load])
+  }, [clearTicks, load, rereadRate])
   const result = useMemo(() => (outcomes ? bulkBuyWords(outcomes) : null), [outcomes])
+  const retry = useMemo(() => (outcomes ? retryPlan(outcomes, rates, Object.fromEntries(rows.map((r) => [r.id, lineWords(r)]))) : null), [outcomes, rates, rows])
   const openLabels = useCallback(() => {
-    const urls = (outcomes ?? []).filter((o) => o.ok && o.labelUrl).map((o) => o.labelUrl as string)
+    const urls = (outcomes ?? []).filter((o) => o.kind === 'bought' && o.labelUrl).map((o) => o.labelUrl as string)
     const opened = urls.filter((url) => !!window.open(url, '_blank', 'noopener')).length
-    const bought = (outcomes ?? []).filter((o) => o.ok).length
+    const bought = (outcomes ?? []).filter((o) => o.kind === 'bought').length
     setOutcomes(null)
     setNotice({
       tone: opened === bought ? 'success' : 'warning',
@@ -329,11 +371,11 @@ export default function ShipmentsScreen() {
   // ── The grid's context (what cells read now) ──
   const ctxRef = useRef<ShipGridContext>(null as unknown as ShipGridContext)
   ctxRef.current = {
-    tab: state.tab, now: new Date(), rates, busy, unsure, tracked, heldReason: held, orderLink,
+    tab: state.tab, now: new Date(), rates, blocked, tracked, heldReason: held, orderLink,
     buy: (row) => { void buyOne(row) }, track: (row) => setTrackRow(row),
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
-  useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, busy, unsure, tracked, held, liveApi])
+  useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, blocked, tracked, held, liveApi])
   const onGridReady = useCallback((e: GridReadyEvent<ShipRow>) => { apiRef.current = e.api }, [])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<ShipRow>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
@@ -355,6 +397,8 @@ export default function ShipmentsScreen() {
     return { name: 'Shipments', page: 'Shipments', rows: list, offset: 0, total: list.length }
   }, [answer, rows, state.tab])
   usePublishOrderList(orderList)
+
+  const stepHeld = held ?? stepHeldReason(tickedRows, blocked)
 
   // ── Keys (the ONE hint: the round ? at the right of the footer) ──
   const hostRef = useRef<HTMLDivElement>(null)
@@ -380,7 +424,7 @@ export default function ShipmentsScreen() {
     { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const n = r && liveApi()?.getRowNode(r.id); if (n) n.setSelected(!n.isSelected()) } },
     { key: 'Enter', label: 'Open the order', run: () => { const r = focusedRow(); if (r?.orderId) router.push(orderLink(r.orderId), { scroll: false }) } },
     { key: 'l', label: 'Buy label', run: () => { const r = focusedRow(); if (r) void buyOne(r) }, disabled: !onBuyTab || !!held },
-    { key: 'h', label: 'Hold', run: () => { if (tickedRows.length) { setHoldReason(''); setHoldAsk(tickedRows) } }, disabled: !onBuyTab || !!held },
+    { key: 'h', label: 'Hold', run: () => { if (tickedRows.length && !stepHeld) { setHoldReason(''); setHoldAsk(tickedRows) } }, disabled: !onBuyTab || !!held },
     ...SHIP_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
@@ -430,7 +474,7 @@ export default function ShipmentsScreen() {
   )
   const exportButton = <Button size="sm" onClick={() => exportRows(rows)} heldReason={rows.length ? null : 'No rows to export'}><Download size={13} aria-hidden /> Export CSV</Button>
   const n = tickedRows.length
-  const buyHeld = held ?? buyHeldReason(plan)
+  const buyHeld = held ?? buyHeldReason(plan, runningNow)
   const bulk = n > 0 ? (
     <GridSelectionActions>
       {onBuyTab && (
@@ -442,10 +486,10 @@ export default function ShipmentsScreen() {
           <Button size="sm" onClick={slips} heldReason={tickedRows.some((r) => r.orderId) ? null : 'The ticked parcels have no order'}>
             <Printer size={13} aria-hidden /> <SelectionLabel>Print pack slips</SelectionLabel>
           </Button>
-          <Button size="sm" onClick={() => { setHoldReason(''); setHoldAsk(tickedRows) }} heldReason={held}>
+          <Button size="sm" onClick={() => { setHoldReason(''); setHoldAsk(tickedRows) }} heldReason={stepHeld}>
             <Pause size={13} aria-hidden /> <SelectionLabel>Hold</SelectionLabel>
           </Button>
-          <Button size="sm" onClick={() => setTrashAsk(tickedRows)} heldReason={held}>
+          <Button size="sm" onClick={() => setTrashAsk(tickedRows)} heldReason={stepHeld}>
             <Trash2 size={13} aria-hidden /> <SelectionLabel>Move to trash</SelectionLabel>
           </Button>
         </>
@@ -594,30 +638,22 @@ export default function ShipmentsScreen() {
         busy={busy.size > 0 && !!buyAsk && buyAsk.some((it) => busy.has(it.id))}
         busyWords="Buying…"
         onCancel={() => setBuyAsk(null)}
-        onConfirm={() => { const items = buyAsk; setBuyAsk(null); if (items) void runBuys(items) }}
+        onConfirm={() => { const items = buyAsk; setBuyAsk(null); if (items && !running.current) void runBuys(items) }}
       />
 
       {result && (
-        <BulkResultModal
+        <BuyResultModal
           open={!!outcomes}
           onClose={() => setOutcomes(null)}
-          list="all"
-          labels={{ done: 'Bought' }}
-          title={result.title}
-          subtitle={result.subtitle}
-          rows={result.rows}
-          note="Labels bought here are in Label printed. Each opens in its own tab to print."
-          retry={result.retryLabel ? {
-            label: result.retryLabel,
-            heldReason: held,
-            onRetry: (ids) => { const items = (outcomes ?? []).filter((o) => ids.includes(o.id)).map((o) => ({ id: o.id, orderRef: o.orderRef, line: '', rate: o.rate })); setOutcomes(null); void runBuys(items) },
-          } : undefined}
-          extra={(
-            <>
-              <Button heldReason={PDF_LATER}><Printer size={14} aria-hidden /> Print all as one PDF</Button>
-              {result.openLabel && <Button variant="primary" onClick={openLabels}>{result.openLabel}</Button>}
-            </>
-          )}
+          words={result}
+          retry={retry?.label ? {
+            label: retry.label,
+            heldReason: held ?? (runningNow ? 'Labels are being bought: wait for the run to finish' : retry.heldReason),
+            // Retry asks again with the prices on screen now (a changed price is never bought unseen).
+            onRetry: () => { const items = retry.items; setOutcomes(null); setBuyAsk(items) },
+          } : null}
+          pdfHeld={PDF_LATER}
+          onOpenLabels={result.openLabel ? openLabels : null}
         />
       )}
 

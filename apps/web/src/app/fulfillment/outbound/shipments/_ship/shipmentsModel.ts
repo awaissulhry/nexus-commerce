@@ -206,15 +206,24 @@ export type BulkRate =
   | { id: string; error: string }
 
 /** A row's rate read: not read yet, being read, read, or refused with the API's words. */
-export type RateRead = { state: 'reading' } | { state: 'read'; rate: Extract<BulkRate, { priceEur: number }> } | { state: 'none'; reason: string }
+/** `at`: when the answer came (ms); a list read after it re-reads the rate, so a stale price does not stay on a button. */
+export type RateRead = { state: 'reading' } | { state: 'read'; rate: Extract<BulkRate, { priceEur: number }>; at?: number } | { state: 'none'; reason: string; at?: number }
 
 export const RATES_PER_CALL = 50
 export const READING_RATE = 'Reading the rate…'
 
-/** The ids of a page whose rate the screen reads: Label to buy, not a manual carrier, not read yet. */
-export function idsToRate(rows: readonly ShipRow[], tab: ShipTab, known: Readonly<Record<string, RateRead | undefined>>): string[] {
+/**
+ * The ids of a page whose rate the screen reads: Label to buy, not a manual carrier, and not read yet or read before
+ * `staleBefore` (the list read that is on screen). One being read now is not asked again.
+ */
+export function idsToRate(rows: readonly ShipRow[], tab: ShipTab, known: Readonly<Record<string, RateRead | undefined>>, staleBefore = 0): string[] {
   if (tab !== 'label_to_buy') return []
-  return rows.filter((r) => r.carrierCode !== 'MANUAL' && !known[r.id]).map((r) => r.id)
+  return rows.filter((r) => {
+    if (r.carrierCode === 'MANUAL') return false
+    const k = known[r.id]
+    if (!k) return true
+    return k.state !== 'reading' && (k.at ?? 0) < staleBefore
+  }).map((r) => r.id)
 }
 
 /** Split ids into calls of at most `size`. */
@@ -225,14 +234,15 @@ export function chunks<T>(list: readonly T[], size = RATES_PER_CALL): T[][] {
 }
 
 /** The bulk-rates answer as reads per id; an id the answer left out is "not offered". */
-export function ratesFromAnswer(ids: readonly string[], results: readonly BulkRate[] | null, error: string | null): Record<string, RateRead> {
+export function ratesFromAnswer(ids: readonly string[], results: readonly BulkRate[] | null, error: string | null, at?: number): Record<string, RateRead> {
   const out: Record<string, RateRead> = {}
   for (const id of ids) {
     const hit = results?.find((r) => r.id === id)
-    if (error) out[id] = { state: 'none', reason: `The rate could not be read: ${error}` }
-    else if (!hit) out[id] = { state: 'none', reason: 'No carrier offers a rate for this parcel.' }
-    else if ('error' in hit) out[id] = { state: 'none', reason: hit.error }
-    else out[id] = { state: 'read', rate: hit }
+    const when = at === undefined ? {} : { at }
+    if (error) out[id] = { state: 'none', reason: `The rate could not be read: ${error}`, ...when }
+    else if (!hit) out[id] = { state: 'none', reason: 'No carrier offers a rate for this parcel.', ...when }
+    else if ('error' in hit) out[id] = { state: 'none', reason: hit.error, ...when }
+    else out[id] = { state: 'read', rate: hit, ...when }
   }
   return out
 }
@@ -454,6 +464,40 @@ export function moreRowsWords(shown: number, total: number): string | null {
 export const MANUAL_NO_LABEL = 'A manual-carrier parcel has no label to buy: enter its tracking instead.'
 /** A row whose last buy has no known outcome waits for the list to be read again. */
 export const RELOAD_FIRST = 'Reload to check first: the last buy did not answer'
+/** A row whose label was bought at the carrier but not recorded on the parcel (LABEL_BOUGHT_STATE_CHANGED). */
+export const NOT_RECORDED = 'A label was bought but not recorded on this parcel: open the order and check it first'
+/** A row whose label is being bought now. */
+export const BUYING = 'Buying…'
+
+/**
+ * Why a row may not be bought, held or trashed now, by id: being bought, or its last buy is not settled (no known outcome,
+ * or bought but not recorded) until a list read that started after it. Empty = free.
+ */
+export type Blocked = Readonly<Record<string, string>>
+
+/** Mark entries: id → when (ms) and why. A read that STARTED after `at` shows the parcel's real state and frees it. */
+export type Waiting = Readonly<Record<string, { at: number; reason: string }>>
+
+export function freedBy(waiting: Waiting, readStartedAt: number): Waiting {
+  const out: Record<string, { at: number; reason: string }> = {}
+  for (const [id, w] of Object.entries(waiting)) if (w.at >= readStartedAt) out[id] = w
+  return Object.keys(out).length === Object.keys(waiting).length ? waiting : out
+}
+
+export function blockedRows(busy: ReadonlySet<string>, waiting: Waiting): Blocked {
+  const out: Record<string, string> = {}
+  for (const [id, w] of Object.entries(waiting)) out[id] = w.reason
+  for (const id of busy) out[id] = BUYING
+  return out
+}
+
+/** Hold and Move to trash on the ticked rows: held while one of them is being bought or its buy is not settled. */
+export function stepHeldReason(ticked: readonly ShipRow[], blocked: Blocked): string | null {
+  const reasons = ticked.map((r) => blocked[r.id]).filter(Boolean)
+  if (reasons.length === 0) return null
+  if (reasons.includes(BUYING)) return 'A ticked parcel’s label is being bought: wait for it to finish'
+  return 'A ticked parcel’s last label buy is not settled: reload or open its order first'
+}
 
 export interface BuyItem {
   id: string
@@ -471,25 +515,29 @@ export function lineWords(row: ShipRow): string {
 }
 
 /** What a bulk buy buys among the ticked rows: each with a known rate, not manual, not waiting for a reload. */
-export function buyPlan(rows: readonly ShipRow[], ticked: ReadonlySet<string>, rates: Readonly<Record<string, RateRead | undefined>>, unsure: ReadonlySet<string>) {
+export function buyPlan(rows: readonly ShipRow[], ticked: ReadonlySet<string>, rates: Readonly<Record<string, RateRead | undefined>>, blocked: Blocked) {
   const items: BuyItem[] = []
   let manual = 0
   let unknown = 0
+  let busy = 0
   for (const row of rows) {
     if (!ticked.has(row.id)) continue
     if (row.carrierCode === 'MANUAL') { manual += 1; continue }
+    if (blocked[row.id]) { busy += 1; continue }
     const r = rates[row.id]
-    if (r?.state !== 'read' || unsure.has(row.id)) { unknown += 1; continue }
+    if (r?.state !== 'read') { unknown += 1; continue }
     items.push({ id: row.id, orderRef: row.order?.channelOrderId || 'No order', line: lineWords(row), rate: r.rate })
   }
   const total = Math.round(items.reduce((sum, it) => sum + it.rate.priceEur, 0) * 100) / 100
-  return { items, total, manual, unknown }
+  return { items, total, manual, unknown, busy }
 }
 
 /** Why "Buy labels" is held when nothing ticked can be bought. */
-export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown: number }): string | null {
+export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown: number; busy?: number }, running = false): string | null {
+  if (running) return 'Labels are being bought: wait for the run to finish'
   if (plan.items.length > 0) return null
-  if (plan.manual > 0 && plan.unknown === 0) return MANUAL_NO_LABEL
+  if (plan.busy && plan.unknown === 0 && plan.manual === 0) return 'The ticked parcels are being bought or wait for a reload'
+  if (plan.manual > 0 && plan.unknown === 0 && !plan.busy) return MANUAL_NO_LABEL
   return 'The price is not known yet for the ticked parcels'
 }
 
@@ -511,7 +559,18 @@ export interface Refusal {
   error?: string
   code?: string
   now?: { priceCents?: number; currencyCode?: string }
+  /** LABEL_BOUGHT_STATE_CHANGED: the carrier sold the label (money moved), the parcel was not updated. */
+  labelBought?: boolean
+  trackingNumber?: string | null
 }
+
+/** The answer says a label was bought at the carrier although the parcel did not record it. */
+export function moneyMoved(body: { code?: string; labelBought?: boolean } | null | undefined): boolean {
+  return body?.labelBought === true || body?.code === 'LABEL_BOUGHT_STATE_CHANGED'
+}
+
+/** Refusals after which the rate on screen is wrong: it is read again before any new buy. */
+const REREAD_CODES = new Set(['PRICE_CHANGED', 'RATE_GONE', 'SOURCE_MISMATCH'])
 
 export interface ConflictWords {
   tone: 'danger' | 'warning'
@@ -546,51 +605,103 @@ export function conflictWords(code: string | undefined, ref: string, count = 1):
   }
 }
 
-/** One bought or refused label of a bulk buy (O19b). `unsure` = no answer: it may have been bought. */
+/**
+ * One label of a bulk buy (O19b):
+ *   bought       the server recorded it (paid = its cost);
+ *   refused      a definite refusal, nothing bought: the only kind Retry sends again;
+ *   unsure       no known outcome (no answer, a gateway, LABEL_STATE_UNKNOWN, a key conflict): never retried, the row waits
+ *                for the next read;
+ *   notRecorded  the carrier sold the label but the parcel changed meanwhile (money moved): never retried, never "nothing
+ *                was charged"; the key is kept so a resend replays the stored answer.
+ */
+export type BuyOutcomeKind = 'bought' | 'refused' | 'unsure' | 'notRecorded'
+
 export interface BuyOutcome {
   id: string
   orderRef: string
   rate: Extract<BulkRate, { priceEur: number }>
-  ok: boolean
-  unsure?: boolean
+  kind: BuyOutcomeKind
   /** What was paid, from the server's answer (null when it did not say). */
   paidEur?: number | null
   tracking?: string | null
   labelUrl?: string | null
-  /** Why it failed, in the API's words. */
+  /** Why it was not bought, in the API's words. */
   reason?: string
+  /** The rate on screen is wrong now (PRICE_CHANGED, RATE_GONE, SOURCE_MISMATCH): it is read again before a retry. */
+  rereadRate?: boolean
 }
 
-/** The bulk result's title, subtitle, rows and Retry. Spent = what the server says was paid, never the screen's rate. */
+const OUTCOME_TAG: Record<BuyOutcomeKind, { tone: 'success' | 'danger' | 'warning'; text: string }> = {
+  bought: { tone: 'success', text: 'Bought' },
+  refused: { tone: 'danger', text: 'Failed' },
+  unsure: { tone: 'warning', text: 'Not sure' },
+  notRecorded: { tone: 'warning', text: 'Bought, not recorded' },
+}
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`)
+
+/**
+ * What Retry would buy: the definite refusals only, each at the rate on screen NOW (re-read after a price change). A row
+ * whose new rate is not read yet holds Retry; one with no rate any more is left out with its reason.
+ */
+export function retryPlan(outcomes: readonly BuyOutcome[], rates: Readonly<Record<string, RateRead | undefined>>, lines: Readonly<Record<string, string>> = {}) {
+  const items: BuyItem[] = []
+  let reading = 0
+  let gone = 0
+  for (const o of outcomes) {
+    if (o.kind !== 'refused') continue
+    const r = rates[o.id]
+    if (o.rereadRate || r) {
+      if (!r || r.state === 'reading') { reading += 1; continue }
+      if (r.state === 'none') { gone += 1; continue }
+      items.push({ id: o.id, orderRef: o.orderRef, line: lines[o.id] ?? '', rate: r.rate })
+    } else {
+      items.push({ id: o.id, orderRef: o.orderRef, line: lines[o.id] ?? '', rate: o.rate })
+    }
+  }
+  const total = Math.round(items.reduce((sum, it) => sum + it.rate.priceEur, 0) * 100) / 100
+  const before = Math.round(outcomes.filter((o) => o.kind === 'refused').reduce((sum, o) => sum + o.rate.priceEur, 0) * 100) / 100
+  return {
+    items,
+    total,
+    /** The new total is higher than what was asked: the confirm shows it again before anything is bought. */
+    wentUp: total > before,
+    label: items.length ? `Retry failed (${items.length}) · ${eur(total)}` : null,
+    heldReason: reading > 0 ? 'Reading the new price first' : items.length === 0 && gone > 0 ? 'No carrier offers a rate for these parcels now' : null,
+  }
+}
+
+/** The bulk result's title, subtitle and rows. Spent = what the server says was paid, never the screen's rate. */
 export function bulkBuyWords(outcomes: readonly BuyOutcome[]) {
-  const done = outcomes.filter((o) => o.ok)
-  const failed = outcomes.filter((o) => !o.ok)
-  const unsure = failed.filter((o) => o.unsure)
+  const by = (k: BuyOutcomeKind) => outcomes.filter((o) => o.kind === k)
+  const done = by('bought')
+  const refused = by('refused')
+  const unsure = by('unsure')
+  const notRecorded = by('notRecorded')
   const spent = Math.round(done.reduce((s, o) => s + (o.paidEur ?? 0), 0) * 100) / 100
-  const paidKnown = done.every((o) => o.paidEur != null)
-  const title = `${done.length} of ${outcomes.length} ${labelsWord(outcomes.length)} bought${done.length ? ` · ${eur(spent)}${paidKnown ? '' : '+'} spent` : ''}`
-  const refused = failed.length - unsure.length
-  const subtitle = failed.length === 0
-    ? `Every label was bought.`
+  // A label bought but not recorded cost money the screen cannot name: the spent sum says so with "+".
+  const paidKnown = done.every((o) => o.paidEur != null) && notRecorded.length === 0
+  const title = `${done.length} of ${outcomes.length} ${labelsWord(outcomes.length)} bought${done.length || notRecorded.length ? ` · ${eur(spent)}${paidKnown ? '' : '+'} spent` : ''}`
+  const subtitle = refused.length + unsure.length + notRecorded.length === 0
+    ? 'Every label was bought.'
     : [
-      refused ? `${refused === 1 ? 'One label' : `${refused} labels`} failed. Nothing was charged for ${refused === 1 ? 'it' : 'them'}.` : null,
-      unsure.length ? `${unsure.length === 1 ? 'One label' : `${unsure.length} labels`} did not answer: reload before buying again.` : null,
+      refused.length ? `${plural(refused.length, 'One label', 'labels')} failed. Nothing was charged for ${refused.length === 1 ? 'it' : 'them'}.` : null,
+      unsure.length ? `${plural(unsure.length, 'One label', 'labels')} did not answer: reload before buying again.` : null,
+      notRecorded.length ? `${plural(notRecorded.length, 'One label was', 'labels were')} bought at the carrier but not recorded on ${notRecorded.length === 1 ? 'its parcel' : 'their parcels'}: open the order before anything else.` : null,
     ].filter(Boolean).join(' ')
   const rows = outcomes.map((o) => ({
     id: o.id,
     label: o.orderRef,
-    ok: o.ok,
-    detail: o.ok
+    tag: OUTCOME_TAG[o.kind],
+    detail: o.kind === 'bought'
       ? [`${carrierWord(o.rate.source)} ${o.rate.serviceName}`, o.paidEur != null ? eur(o.paidEur) : null, o.tracking || null].filter(Boolean).join(' · ')
       : `${carrierWord(o.rate.source)} ${o.rate.serviceName} · ${eur(o.rate.priceEur)}`,
-    reason: o.ok ? undefined : o.reason,
+    reason: o.kind === 'bought' ? undefined : o.reason,
   }))
-  const retryTotal = Math.round(failed.reduce((s, o) => s + o.rate.priceEur, 0) * 100) / 100
   return {
     title,
     subtitle,
     rows,
-    retryLabel: failed.length ? `Retry failed (${failed.length}) · ${eur(retryTotal)}` : null,
     openLabel: done.length ? `Open ${done.length} ${labelsWord(done.length)}` : null,
   }
 }
@@ -636,7 +747,8 @@ export function readErrorWords(status: number | null): string {
 export type BuyAnswer =
   | { kind: 'bought'; paidEur: number | null; tracking: string | null; labelUrl: string | null }
   | { kind: 'unsure'; reason: string; banner: { tone: 'warning' | 'danger'; title: string; desc: string } }
-  | { kind: 'refused'; reason: string; priceChanged: boolean; banner: ConflictWords | { tone: 'warning' | 'danger' | 'info'; title: string; desc: string } }
+  | { kind: 'notRecorded'; reason: string; banner: ConflictWords }
+  | { kind: 'refused'; reason: string; rereadRate: boolean; banner: ConflictWords | { tone: 'warning' | 'danger' | 'info'; title: string; desc: string } }
 
 export interface LabelAnswerBody extends Refusal {
   costCents?: number | null
@@ -649,6 +761,19 @@ export function buyAnswer(status: number | null, body: LabelAnswerBody | null, r
   if (status != null && status >= 200 && status < 300) {
     return { kind: 'bought', paidEur: body?.costCents != null ? body.costCents / 100 : null, tracking: body?.trackingNumber ?? null, labelUrl: body?.labelUrl ?? null }
   }
+  // Money moved (checked before anything else): never "failed", never "nothing charged", never bought again from here.
+  if (moneyMoved(body)) {
+    return {
+      kind: 'notRecorded',
+      reason: NOT_RECORDED,
+      banner: {
+        tone: 'danger',
+        title: `A label was bought for ${ref}, but the parcel changed meanwhile`,
+        desc: `The carrier charged for it${body?.trackingNumber ? ` (tracking ${body.trackingNumber})` : ''}; it is not recorded on the parcel. Open the order and check it before anything else. Pressing Buy again for this parcel only repeats this answer: no second label.`,
+        action: { label: 'Open the order', kind: 'order' },
+      },
+    }
+  }
   if (unknownOutcome(status, body as RefusalBody | null)) {
     const c = conflictWords(body?.code, ref)
     const banner = c ?? { tone: 'warning' as const, title: `Not sure the label for ${ref} was bought`, desc: 'The server did not say. Reload before buying again: the same press never buys twice.' }
@@ -657,12 +782,13 @@ export function buyAnswer(status: number | null, body: LabelAnswerBody | null, r
   if (body?.code === 'PRICE_CHANGED') {
     const now = body.now?.priceCents != null ? eur(body.now.priceCents / 100, body.now.currencyCode ?? 'EUR') : null
     const title = `The price changed${now ? ` to ${now}` : ''}: nothing was bought`
-    return { kind: 'refused', reason: title, priceChanged: true, banner: { tone: 'warning', title, desc: `Order ${ref}: check the new price on the row, then buy again.` } }
+    return { kind: 'refused', reason: title, rereadRate: true, banner: { tone: 'warning', title, desc: `Order ${ref}: check the new price on the row, then buy again.` } }
   }
   const c = conflictWords(body?.code, ref)
-  if (c) return { kind: 'refused', reason: body?.error || c.title, priceChanged: false, banner: c }
+  const reread = REREAD_CODES.has(body?.code ?? '')
+  if (c) return { kind: 'refused', reason: body?.error || c.title, rereadRate: reread, banner: c }
   const b = refusalBanner(status ?? 0, body as RefusalBody | null)
-  return { kind: 'refused', reason: body?.error || b.title, priceChanged: false, banner: { tone: b.tone === 'info' ? 'info' : b.tone === 'warning' ? 'warning' : 'danger', title: b.title, desc: b.desc ?? '' } }
+  return { kind: 'refused', reason: body?.error || b.title, rereadRate: reread, banner: { tone: b.tone === 'info' ? 'info' : b.tone === 'warning' ? 'warning' : 'danger', title: b.title, desc: b.desc ?? '' } }
 }
 
 /** The ONE key hint of the page (board: "Keys: / Search · j Next row · …"); keys of later PRs are left out. */

@@ -186,15 +186,51 @@ test.describe('Shipments @outbound', () => {
       expect(calls).toHaveLength(1)
     })
 
-    test('no answer: the row waits for a reload, never "failed"; the key is kept', async ({ page, fences }) => {
+    test('no answer: "Not sure", Buy held until a read; the next press sends the SAME key and buys once', async ({ page, fences }) => {
       fences.allowConsoleError(/502|Failed to load/)
       await fakeRates(page)
-      const calls = await fakeBuy(page, () => ({ status: 502, body: 'Bad gateway' }))
+      const calls = await fakeBuy(page, (n) => (n === 1
+        ? { status: 502, body: 'Bad gateway' }
+        : { status: 200, json: { id: 'x', status: 'LABEL_PRINTED', costCents: 620, trackingNumber: 'GLS1', labelUrl: null } }))
       await open(page)
       await labelToBuy(page)
-      await (await actionOf(page, AMAZON)).getByRole('button', { name: 'Buy label · €6.20' }).click()
+      const buy = (await actionOf(page, AMAZON)).getByRole('button', { name: 'Buy label · €6.20' })
+      await buy.click()
       await expect(page.getByText(`Not sure the label for ${AMAZON} was bought`)).toBeVisible()
-      expect(calls).toHaveLength(1)
+      // The list read that follows shows the parcel still to buy: Buy is offered again, with the kept key.
+      await expect(buy).not.toHaveAttribute('aria-disabled', 'true')
+      await buy.click()
+      await expect(page.getByText(`Label bought for ${AMAZON}`)).toBeVisible()
+      expect(calls).toHaveLength(2)
+      expect(calls[0].key).toBeTruthy()
+      expect(calls[1].key).toBe(calls[0].key)
+    })
+
+    test('bulk: one parcel answers LABEL_BOUGHT_STATE_CHANGED: honest words, no Retry for it', async ({ page }) => {
+      // Both seeded parcels as Sendcloud parcels on the list read (the manual one has no label to buy).
+      await page.route('**/api/fulfillment/shipments?*', async (route) => {
+        const response = await route.fetch()
+        const json = await response.json() as { items?: Array<{ carrierCode: string }> }
+        for (const item of json.items ?? []) if (item.carrierCode === 'MANUAL') item.carrierCode = 'SENDCLOUD'
+        await route.fulfill({ response, json })
+      })
+      await fakeRates(page)
+      const calls = await fakeBuy(page, (n) => (n === 1
+        ? { status: 200, json: { id: 'x', status: 'LABEL_PRINTED', costCents: 620, trackingNumber: 'GLS1', labelUrl: null } }
+        : { status: 409, json: { code: 'LABEL_BOUGHT_STATE_CHANGED', labelBought: true, error: 'A label was bought but the shipment changed meanwhile.', trackingNumber: 'GLS2' } }))
+      await open(page)
+      await labelToBuy(page)
+      await expect((await actionOf(page, EBAY)).getByRole('button', { name: 'Buy label · €6.20' })).toBeVisible()
+      await page.locator('.nds-gridcard .ag-header-select-all').first().click()
+      await page.getByRole('button', { name: 'Buy 2 labels · €12.40' }).click()
+      await page.getByRole('dialog', { name: 'Buy 2 labels for €12.40?' }).getByRole('button', { name: /^Buy 2 labels/ }).click()
+      const result = page.getByRole('dialog', { name: /1 of 2 labels bought · €6\.20\+ spent/ })
+      await expect(result).toBeVisible()
+      await expect(result.getByText('Bought, not recorded')).toBeVisible()
+      await expect(result.getByText(/bought at the carrier but not recorded on its parcel/)).toBeVisible()
+      await expect(result.getByText(/Nothing was charged/)).toHaveCount(0)
+      await expect(result.getByRole('button', { name: /^Retry failed/ })).toHaveCount(0)
+      expect(calls).toHaveLength(2)
     })
 
     test('bulk: tick both, Buy 1 label · €6.20 (the manual one has no label), confirm, the result', async ({ page }) => {
