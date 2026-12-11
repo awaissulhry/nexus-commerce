@@ -65,10 +65,18 @@ export interface AnalyticsMarketSla {
   lateRate: number | null
 }
 
-/** Who packed (else picked) the shipped parcels: `operator` is the stored value, `name` the user's (null: an old free-text entry). */
+/**
+ * Who packed (else picked) the shipped parcels. The server never sends an e-mail or anything made from one:
+ * `operator` = the user id, the plain free text as saved, or a per-answer key (`hidden-1` …) for e-mail-shaped free text.
+ */
 export interface AnalyticsPacker {
   operator: string
-  name: string | null
+  /** The user's name; null when none (or blank, or e-mail-shaped). */
+  displayName: string | null
+  /** `operator` names a user. */
+  known: boolean
+  /** `operator` stands for e-mail-shaped free text the server hid. */
+  hidden: boolean
   count: number
   /** The median shipment created → packed, in minutes, over `samples` parcels (over 7 days left out). */
   medianCycleMinutes: number | null
@@ -563,11 +571,6 @@ export function minutesWords(minutes: number | null | undefined): string {
   return minutes < 60 ? `${Math.round(minutes)} min` : hoursWords(minutes / 60)
 }
 
-/** A value shaped like an e-mail ("@" with a dot after it) never prints as a person (lead ruling 12-11). */
-export function looksLikeEmail(value: string): boolean {
-  return /@[^@\s]*\./.test(value)
-}
-
 export const TEAMMATE = 'A teammate'
 
 export interface PackerRow {
@@ -582,19 +585,18 @@ export interface PackerRow {
   samples: string
 }
 
+/** A packer's label: the user's name, else "A teammate" for a user or a hidden entry, else the free text as saved. */
+const packerLabel = (p: AnalyticsPacker): string => p.displayName ?? (p.known || p.hidden ? TEAMMATE : p.operator)
+
 export function packerRows(a: AnalyticsAnswer): PackerRow[] {
-  return busiestFirst(a.byPicker, (p) => p.count, (p) => p.name ?? p.operator).map((p) => {
-    const raw = p.name ?? p.operator
-    const email = looksLikeEmail(raw)
-    return {
-      id: p.operator,
-      name: email ? TEAMMATE : raw,
-      old: !email && p.name == null,
+  return busiestFirst(a.byPicker, (p) => p.count, packerLabel).map((p) => ({
+    id: p.operator,
+    name: packerLabel(p),
+    old: !p.known && !p.hidden,
     count: n(p.count),
     cycle: minutesWords(p.medianCycleMinutes),
-      samples: p.medianCycleMinutes == null ? '' : `(${n(p.samples)})`,
-    }
-  })
+    samples: p.medianCycleMinutes == null ? '' : `(${n(p.samples)})`,
+  }))
 }
 
 export const OLD_ENTRY_TIP = 'Saved before names were stored with each pack'
