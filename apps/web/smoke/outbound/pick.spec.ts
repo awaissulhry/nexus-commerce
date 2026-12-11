@@ -438,7 +438,7 @@ test.describe('Pick lists @outbound', () => {
       await expect(dialog.getByText('This batch changed since you opened it')).toHaveCount(0)
     })
 
-    test('dark: Cancel batch asks first (stacked, dark), Cancel keeps it; Cancel batch frees its shipments', async ({ page }) => {
+    test('dark: Cancel batch asks first (stacked, dark), Keep batch keeps it; Cancel batch frees its shipments', async ({ page }) => {
       await theme(page, 'dark')
       const { dialog } = await openPl0912(page)
       await expectTheme(page, 'dark')
@@ -451,9 +451,10 @@ test.describe('Pick lists @outbound', () => {
       await page.keyboard.press('Escape')
       await expect(ask).toBeHidden()
       await expect(dialog).toBeVisible()
-      // The confirm's way back is "Cancel" (lead ruling R7: every confirm dismisses with Cancel).
+      // The confirm's way back is "Keep batch" (lead ruling 2026-12-11: never "Cancel" beside "Cancel batch").
       await dialog.getByRole('button', { name: 'Cancel batch' }).click()
-      await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await expect(ask.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0)
+      await ask.getByRole('button', { name: 'Keep batch', exact: true }).click()
       await expect(ask).toBeHidden()
       await expect(dialog.getByRole('button', { name: 'Mark 4 shipments picked' })).toBeVisible()
       await dialog.getByRole('button', { name: 'Cancel batch' }).click()

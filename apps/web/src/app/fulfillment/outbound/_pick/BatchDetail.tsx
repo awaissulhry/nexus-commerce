@@ -359,6 +359,8 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       noun="shipment"
       title={cancel.title}
       confirmLabel="Cancel batch"
+      // Lead ruling (2026-12-11, R7 exception): never "Cancel" beside "Cancel batch"; the way back keeps the batch.
+      cancelLabel="Keep batch"
       subtitle={cancel.subtitle}
       lines={cancel.lines}
       asides={[cancel.aside]}
