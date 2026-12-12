@@ -591,7 +591,7 @@ check() {
 			row FAIL "docker: compose plugin" "missing"
 		if [[ $(docker info --format '{{.LoggingDriver}}' 2>/dev/null) == json-file ]] &&
 			grep -q '"max-size"' /etc/docker/daemon.json 2>/dev/null; then
-			row PASS "docker: log rotation" "json-file, $(grep -o '"max-size": *"[^"]*"' /etc/docker/daemon.json | grep -o '[0-9]*[kmg]') x $(grep -o '"max-file": *"[^"]*"' /etc/docker/daemon.json | grep -o '[0-9]*')"
+			row PASS "docker: log rotation" "json-file, $(grep -o '"max-size": *"[^"]*"' /etc/docker/daemon.json | grep -o '[0-9][0-9]*[kmg]') x $(grep -o '"max-file": *"[^"]*"' /etc/docker/daemon.json | grep -o '[0-9][0-9]*')"
 		else
 			row FAIL "docker: log rotation" "no json-file max-size in /etc/docker/daemon.json"
 		fi

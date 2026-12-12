@@ -88,14 +88,35 @@ after the set-up, after `dc up -d`, and after any change to the server.
    `npm install`).
 3. Three secrets files OUTSIDE the repository, mode 600 (`chmod 600`), made on the server: the programs' file
    (`programs.example.env`), the web's (`web.example.env`) and the database's (`db.example.env`). Make every key new with
-   `openssl rand -hex 32`. Never copy one from a note, a chat or another machine. Never print one.
+   `openssl rand -hex 32`, except `NEXUS_CREDENTIAL_ENC_KEY`: base64 of 32 bytes, `openssl rand -base64 32` (a hex
+   key decodes to 48 bytes and fails the first time a credential is encrypted or decrypted, not at boot). Never copy
+   one from a note, a chat or another machine. Never print one.
 4. A settings file outside the repository (`settings.example.env`), e.g. `/etc/commerce/settings.env`. No secret in it.
    Fill in the database locale and the runtime login's name as they are on Neon (rehearsal step 1 reads them):
 
        select datlocprovider, datcollate, datctype, datlocale from pg_database where datname = current_database();
        select rolname from pg_roles where rolcanlogin and not rolbypassrls;   -- the runtime login
 
-5. The images are public on GHCR; no `docker login` is needed.
+5. The images are public on GHCR; no `docker login` is needed. `nexus-web-home` exists only once the repository
+   variables `HOME_NEXT_PUBLIC_API_URL` (the tunnel's https API address), `HOME_NEXT_PUBLIC_WORKSPACES_ENABLED`,
+   `HOME_NEXT_PUBLIC_AUTH_ENFORCE` and the secret `HOME_AG_GRID_LICENSE_KEY` are set: until then `images.yml` skips it
+   (the run still ends green). Set them, then let the next Deploy API run push both images (§ Update, step 2).
+
+   For a rehearsal without a domain (no tunnel yet), build the web on the server from the same commit as the API image
+   and give it the tag compose expects. The build needs a checkout of that commit (the repository root is the context)
+   and, on a machine with less than 16 GB, may stop at Node's heap limit:
+
+       git -C /srv/nexus-commerce checkout --detach <sha>
+       docker build -f apps/web/Dockerfile \
+         --build-arg NEXT_PUBLIC_API_URL=http://api:8080 \
+         --build-arg NEXT_PUBLIC_WORKSPACES_ENABLED=1 \
+         --build-arg NEXUS_API_PROXY_TARGET=http://api:8080 \
+         -t ghcr.io/OWNER/nexus-web-home:<sha> /srv/nexus-commerce
+       ./check-web-image.sh ghcr.io/OWNER/nexus-web-home:<sha> http://api:8080
+
+   `COMMERCE_IMAGE_TAG` = that `<sha>`. With a local web image `dc pull` fails on `web`: pull the API image alone
+   (`dc pull api`), never `dc pull` the whole stack until GHCR holds the web image too. Such an image is for the
+   rehearsal only; the move day uses the GHCR one.
 
 Below, `dc` stands for:
 
@@ -129,8 +150,11 @@ one exception, once, while the volumes hold only the rehearsal.)
 
 ## Update to a new release
 1. `backup.sh SETTINGS` (a fresh copy before the migrations run).
-2. Take the full commit SHA of the release; the "Images" job of its Deploy API run pushed `nexus-api:<sha>` and
-   `nexus-web-home:<sha>`.
+2. Take the full SHA of the newest `main` commit whose "Images" run pushed BOTH `nexus-api:<sha>` and
+   `nexus-web-home:<sha>`. Not every merge has images: Deploy API (and with it Images) runs only when the app paths
+   change (`.github/workflows/deploy-api.yml`), so an infra- or docs-only merge has no `nexus-api` image ("manifest
+   unknown"). `docker manifest inspect ghcr.io/OWNER/nexus-api:<sha>`, and the same for `nexus-web-home`, must both
+   answer.
 3. `./check-web-image.sh ghcr.io/OWNER/nexus-web-home:<sha> https://api.example.com` (your real API address).
 4. Put the SHA in `COMMERCE_IMAGE_TAG` of the settings file. `dc pull`, then `dc up -d`.
 
@@ -232,8 +256,12 @@ uptime check alarms when backups stop.
        (umask 077; openssl rand -base64 33 | tr -d '\n' > /etc/commerce/secrets/backup-password)
 
 3. The R2 token (scoped to the one bucket) in a mode-600 file: `AWS_ACCESS_KEY_ID=…` and `AWS_SECRET_ACCESS_KEY=…`.
-4. Fill the backup lines of the settings file, then `./backup.sh /etc/commerce/settings.env init`.
-5. The timers: copy `systemd/*` to `/etc/systemd/system/`, put in the real paths, then
+4. Fill the backup lines of the settings file, then `./backup.sh /etc/commerce/settings.env init`. Run it, and every
+   later `backup.sh`, `restore-test.sh` and `restic` command on the main repository, as the admin user (`ops`), never
+   as root or with `sudo`: the repository (and the folder above it, where the lock file goes), the password file and
+   the secrets files belong to that user, and a root run would leave root-owned files in the repository.
+5. The timers: copy `systemd/*` to `/etc/systemd/system/`, put in the real paths and the admin user (`User=`/`Group=`,
+   `ops` in the examples), then
    `systemctl daemon-reload && systemctl enable --now commerce-backup.timer commerce-backup-nightly.timer`.
    `systemctl list-timers commerce-*` shows the next runs; `journalctl -u commerce-backup` the logs.
 
