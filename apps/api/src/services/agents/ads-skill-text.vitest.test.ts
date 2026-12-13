@@ -1,5 +1,5 @@
 /**
- * ONE BRAIN AB-19 — the Amazon ads skills Claude follows (integrations/claude/nexus/skills/*), held against the code they
+ * ONE BRAIN AB-19 — the Amazon ads skills Claude follows (integrations/claude/viorev/skills/*), held against the code they
  * name. The daily run is the ads brain's supervisor (design 2026-10-08-ads-one-brain/DESIGN.md §0, §3, §8 row AB-19): for
  * a product the brain runs it never asks for a lever the brain owns, it reads the brain's map and daily product report, it
  * reports the brain's clashes and tool gaps, and it raises the Owner's decisions instead of acting. A skill is read by a
@@ -24,8 +24,8 @@ import { KILL_TOOL } from './tools/ads-brain-kill.tools.js'
 import { listTools } from './tool-registry.js'
 import { inputJsonSchema } from './tool-loop.service.js'
 
-const SKILLS = new URL('../../../../../integrations/claude/nexus/skills/', import.meta.url)
-const PLUGIN = new URL('../../../../../integrations/claude/nexus/.claude-plugin/plugin.json', import.meta.url)
+const SKILLS = new URL('../../../../../integrations/claude/viorev/skills/', import.meta.url)
+const PLUGIN = new URL('../../../../../integrations/claude/viorev/.claude-plugin/plugin.json', import.meta.url)
 const skill = (name: string) => readFileSync(new URL(`${name}/SKILL.md`, SKILLS), 'utf8')
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
