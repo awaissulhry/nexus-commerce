@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "viorev": {
+      "type": "http",
+      "url": "https://api.viorev.com/mcp"
+    }
+  }
+}

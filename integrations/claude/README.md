@@ -2,7 +2,7 @@
 
 This folder connects Claude to Nexus. It holds two Claude plugins and the marketplace that lists them:
 
-- **`nexus`** — the commerce side (catalog, listings, content, ids, prices, stock, suppliers, orders, returns, ads, automations, platform). It holds the address of the Nexus MCP server, `https://nexusapi-production-b7bb.up.railway.app/mcp`, and 24 skills. Claude signs in with your own Nexus account.
+- **`viorev`** — the commerce side (catalog, listings, content, ids, prices, stock, suppliers, orders, returns, ads, automations, platform). It holds the address of the Nexus MCP server, `https://api.viorev.com/mcp`, and 24 skills. Claude signs in with your own Nexus account.
 - **`nexus-factory`** — the factory app. It starts the factory's own small server on the factory machine (no network) and adds one skill, `factory-desk`.
 
 No token, password or client secret is stored in these files.
@@ -19,11 +19,11 @@ No token, password or client secret is stored in these files.
 
 ## Several businesses
 
-- **One connection per business.** Each business has its own Nexus address: `https://nexusapi-production-b7bb.up.railway.app/mcp/w/<businessId>`. The business id is the part after `/w/` in the address bar when you are in that business in Nexus.
+- **One connection per business.** Each business has its own Nexus address: `https://api.viorev.com/mcp/w/<businessId>`. The business id is the part after `/w/` in the address bar when you are in that business in Nexus.
 - The plugin's own connector uses the plain `/mcp` address: you pick the business when you sign in. To add a second business in Claude Code, run (once per business, with a name of your choice):
 
   ```
-  claude mcp add --transport http --scope user nexus-<name> https://nexusapi-production-b7bb.up.railway.app/mcp/w/<businessId>
+  claude mcp add --transport http --scope user nexus-<name> https://api.viorev.com/mcp/w/<businessId>
   ```
 
   In claude.ai, add one custom connector per business with that business's address.
@@ -150,23 +150,23 @@ Claude Code downloads only the plugin's own folder from the `main` branch on Git
 
 ```
 /plugin marketplace add https://raw.githubusercontent.com/awaissulhry/nexus-commerce/main/integrations/claude/.claude-plugin/marketplace.json
-/plugin install nexus@nexus-commerce
+/plugin install viorev@nexus-commerce
 ```
 
 **From a copy of the repository**, in its top folder:
 
 ```
 /plugin marketplace add ./integrations/claude
-/plugin install nexus@nexus-commerce
+/plugin install viorev@nexus-commerce
 ```
 
-`/plugin install` opens the plugin's page; choose **Install for you**. If Claude Code asks, run `/reload-plugins`. From a terminal instead of a session, the same commands are `claude plugin marketplace add …` and `claude plugin install nexus@nexus-commerce`.
+`/plugin install` opens the plugin's page; choose **Install for you**. If Claude Code asks, run `/reload-plugins`. From a terminal instead of a session, the same commands are `claude plugin marketplace add …` and `claude plugin install viorev@nexus-commerce`.
 
-To try the files in a copy before they reach `main`, start Claude Code with `claude --plugin-dir ./integrations/claude/nexus`.
+To try the files in a copy before they reach `main`, start Claude Code with `claude --plugin-dir ./integrations/claude/viorev`.
 
 ## Connect Nexus in Claude Code
 
-1. Run `/mcp`, choose `plugin:nexus:nexus` (or a business connection you added), then **Authenticate**. Your browser opens Nexus.
+1. Run `/mcp`, choose `plugin:viorev:viorev` (or a business connection you added), then **Authenticate**. Your browser opens Nexus.
 2. Sign in to Nexus if it asks.
 3. On the **Connect … to Nexus** page:
    - A warning says the page sends you back to a program on this computer. Continue only if you started Claude Code yourself.
@@ -180,15 +180,15 @@ To try the files in a copy before they reach `main`, start Claude Code with `cla
 **The connector only:**
 
 1. Go to **Customize › Connectors** (older menus: Settings › Connectors) and choose **Add custom connector**.
-2. Name it after the business (`Nexus — <business>`) and enter its address: `https://nexusapi-production-b7bb.up.railway.app/mcp/w/<businessId>` (or the plain `…/mcp` to pick the business at sign-in). Leave the OAuth client ID and secret empty: Nexus needs no client secret. If you are asked how Claude identifies itself, **Use Claude's published identity** and **Register automatically** both work.
+2. Name it after the business (`Nexus — <business>`) and enter its address: `https://api.viorev.com/mcp/w/<businessId>` (or the plain `…/mcp` to pick the business at sign-in). Leave the OAuth client ID and secret empty: Nexus needs no client secret. If you are asked how Claude identifies itself, **Use Claude's published identity** and **Register automatically** both work.
 3. Choose **Add**, then **Connect**, and complete the same Nexus page as above. Add one connector per business.
 
 On a Team or Enterprise plan, an Owner adds the connector in **Organization settings › Connectors**, and then each person chooses **Connect** and signs in with their own Nexus account.
 
 **The connector and the skills** (upload the plugin):
 
-1. Make a zip of the plugin folder: `cd integrations/claude && zip -r nexus.zip nexus -x '*.DS_Store'`
-2. In claude.ai go to **Customize › Plugins › Add › Upload plugin** and choose `nexus.zip`.
+1. Make a zip of the plugin folder: `cd integrations/claude && zip -r viorev.zip viorev -x '*.DS_Store'`
+2. In claude.ai go to **Customize › Plugins › Add › Upload plugin** and choose `viorev.zip`.
 3. Open the plugin, go to its **Connectors** tab, and add and connect Nexus.
 
 claude.ai's **Add marketplace** takes a whole repository and cannot point at a folder inside one, so use **Upload plugin** there. A plugin added on claude.ai also appears in Claude Code (as `nexus@synced`); if you installed it in Claude Code as well, turn one of them off.
@@ -239,18 +239,18 @@ The `--tsconfig` argument matters: without it the server cannot find the factory
 ## Stop Claude's access
 
 - **In Nexus** (this is the one that counts): **Settings › Security › Connected apps**, then **Revoke**. Admins can end anyone's connection to their business in **Team & Access › Connected apps**. The connection and all its tokens stop working at once. To stop changes running by rule without ending the connection, use **Pause** in **Settings › AI › Claude**.
-- **In Claude**: in Claude Code, `/mcp`, choose Nexus, then **Clear authentication**, or remove the plugin with `/plugin uninstall nexus@nexus-commerce`. In claude.ai, disconnect or remove Nexus under **Customize › Connectors**. This only removes Claude's copy of the sign-in; revoke in Nexus to end the connection itself.
+- **In Claude**: in Claude Code, `/mcp`, choose Nexus, then **Clear authentication**, or remove the plugin with `/plugin uninstall viorev@nexus-commerce`. In claude.ai, disconnect or remove Nexus under **Customize › Connectors**. This only removes Claude's copy of the sign-in; revoke in Nexus to end the connection itself.
 - **The factory**: revoke the token in the factory app (above).
 
 ## Why the marketplace lives in this folder
 
-A Claude Code marketplace is a `.claude-plugin/marketplace.json` file. The short form `/plugin marketplace add owner/repo` looks for it at the top of the repository and clones the whole repository, which here is a very large download. Keeping it in `integrations/claude/` adds nothing to the top of the repository. The URL route above reads just this one file, and each plugin entry (a `git-subdir` source) fetches only its own folder: `integrations/claude/nexus` or `integrations/claude/nexus-factory`.
+A Claude Code marketplace is a `.claude-plugin/marketplace.json` file. The short form `/plugin marketplace add owner/repo` looks for it at the top of the repository and clones the whole repository, which here is a very large download. Keeping it in `integrations/claude/` adds nothing to the top of the repository. The URL route above reads just this one file, and each plugin entry (a `git-subdir` source) fetches only its own folder: `integrations/claude/viorev` or `integrations/claude/nexus-factory`.
 
 ## Changing the plugins
 
 - Edit the files under `nexus/` or `nexus-factory/` and raise `version` in that plugin's `.claude-plugin/plugin.json`. Installed copies stay on their version until it changes.
 - A skill may name only tools that exist in Nexus (`apps/api/src/services/agents/tools/`) or in the factory server (`apps/factory/mcp/tools/`), and only tools offered to Claude.
 - Claude clients keep only the first 4,096 characters of a server's instructions; Nexus keeps its hard rules inside them (`apps/api/src/services/mcp/mcp-server.ts`, held by a test), and what one tool does goes in that tool's own description.
-- Check before you commit: `claude plugin validate integrations/claude/nexus`, `claude plugin validate integrations/claude/nexus-factory` and `claude plugin validate integrations/claude`.
-- After the change is on `main`, people update with `/plugin marketplace update nexus-commerce`, then **Update now** on the plugin in `/plugin` (in a terminal: `claude plugin update nexus@nexus-commerce`).
+- Check before you commit: `claude plugin validate integrations/claude/viorev`, `claude plugin validate integrations/claude/nexus-factory` and `claude plugin validate integrations/claude`.
+- After the change is on `main`, people update with `/plugin marketplace update nexus-commerce`, then **Update now** on the plugin in `/plugin` (in a terminal: `claude plugin update viorev@nexus-commerce`).
 - Keep this folder free of tokens, secrets, real business or seller ids, and real email addresses: the repository is public.
