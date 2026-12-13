@@ -58,7 +58,7 @@ owner=$(target_sql <<<"select rolbypassrls and not rolsuper from pg_roles where 
 [ "$owner" = t ] || die "nexus_owner here is not BYPASSRLS-without-superuser: the definer functions would read 0 rows (initdb/10-roles.sh)"
 
 failed=0
-both "database locale" "select datlocprovider || ' ' || datcollate || ' ' || datctype || ' ' || coalesce(datlocale, '') from pg_database where datname = current_database()" || failed=1
+both "database locale" "select datlocprovider::text || ' ' || datcollate || ' ' || datctype || ' ' || coalesce(datlocale, '') from pg_database where datname = current_database()" || failed=1
 
 counts=$(cat <<'SQL'
 select format('%I.%I', table_schema, table_name) || '|' ||

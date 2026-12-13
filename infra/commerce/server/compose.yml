@@ -30,7 +30,7 @@
 #   COMMERCE_DB_LOCALE_PROVIDER, COMMERCE_DB_COLLATE, COMMERCE_DB_CTYPE
 #                                the new database's locale, the same as Neon's (read there before the first start)
 #   COMMERCE_DB_LOCALE           only for the icu or builtin provider: Neon's datlocale
-#   COMMERCE_DB_PLACEHOLDER_ROLES  optional: Neon's role names the dump's grants mention (default neondb_owner)
+#   COMMERCE_DB_PLACEHOLDER_ROLES  optional: Neon's role names the dump's grants mention, split by spaces (default neondb_owner)
 #   COMMERCE_MODE                rehearsal (no channel credential allowed, no background profile) or live
 #   COMPOSE_PROFILES             empty, or `background` on and after the move day only
 #   COMMERCE_POSTGRES_IMAGE      optional: another pgvector build (same major, 17)
