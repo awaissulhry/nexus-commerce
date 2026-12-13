@@ -178,7 +178,7 @@ timers are systemd units and start by themselves too.
 ## The database: roles and restore
 `initdb/10-roles.sh` runs once, on a new volume, and makes: `nexus_owner` (LOGIN, NOSUPERUSER, **BYPASSRLS**: the
 definer functions read 0 rows without it, with no error), `nexus_workspace_runtime`, the three `nexus_ebay_quarantine_*`
-roles, placeholder roles for Neon's own names (`neondb_owner`), the runtime login (no password; `app-login` sets it),
+roles, placeholder roles for Neon's own names (`neondb_owner neon_superuser neon_service token_roles`), the runtime login (no password; `app-login` sets it),
 and the empty database `nexus_production` with Neon's locale. The superuser `postgres` is for admin only.
 
 ### Restore (from Neon on the rehearsal and the move day, or from a backup)
@@ -195,18 +195,30 @@ and the empty database `nexus_production` with Neon's locale. The superuser `pos
    grant the row-level security needs), then `ANALYZE`:
 
        docker run --rm --network commerce-server_data --env-file /etc/commerce/secrets/db.env \
-         -v /var/lib/commerce-move:/move --entrypoint sh pgvector/pgvector:0.8.2-pg17-bookworm -c \
-         'pg_restore -l /move/neon.dump | grep -v "COMMENT - EXTENSION vector" > /move/restore.list &&
-          PGPASSWORD="$COMMERCE_OWNER_DB_PASSWORD" pg_restore -h postgres -U nexus_owner -d nexus_production \
-            --no-owner --exit-on-error -j 4 -L /move/restore.list /move/neon.dump'
+         -v /var/lib/commerce-move:/move --entrypoint bash pgvector/pgvector:0.8.2-pg17-bookworm -c '
+       set -euo pipefail; export PGPASSWORD="$COMMERCE_OWNER_DB_PASSWORD"
+       pg_restore -l /move/neon.dump | grep -v -e "COMMENT - EXTENSION vector" \
+         -e "DEFAULT ACL public DEFAULT PRIVILEGES FOR .* cloud_admin" > /move/restore.list
+       pg_restore --no-owner --section=pre-data -L /move/restore.list -f - /move/neon.dump \
+         | grep -v "SET (pg_attver=" \
+         | psql -X -q -h postgres -U nexus_owner -d nexus_production -v ON_ERROR_STOP=1 >/dev/null
+       pg_restore -h postgres -U nexus_owner -d nexus_production --no-owner --exit-on-error -j 4 \
+         --section=data --section=post-data -L /move/restore.list /move/neon.dump'
        dc exec -T postgres psql -U postgres -d nexus_production -c 'ANALYZE'
 
-   The list leaves out one line: `COMMENT ON EXTENSION vector`. pgvector is not a trusted extension, so initdb made it
-   as `postgres`, and only its owner may comment on it; everything else restores as `nexus_owner`.
+   Three Neon-only things are left out (rehearsal 2026-12-13: 9.3 GB, dump 3 min, restore 2.5 min):
+   - `COMMENT ON EXTENSION vector`: pgvector is not a trusted extension, so initdb made it as `postgres`, and only its
+     owner may comment on it; everything else restores as `nexus_owner`.
+   - `ALTER TABLE ... ALTER COLUMN ... SET (pg_attver=...)` (143 lines): a column option only Neon's PostgreSQL knows;
+     plain PostgreSQL stops with `unrecognized parameter "pg_attver"`. It holds no data. This is why the pre-data part
+     goes through `psql` and a filter; data and indexes then restore in parallel.
+   - `ALTER DEFAULT PRIVILEGES FOR ROLE cloud_admin`: Neon's platform admin; the role does not exist here.
 
-   An error naming a missing role: add it to `COMMERCE_DB_PLACEHOLDER_ROLES`, start again from a new volume. Delete
+   An error naming a missing role: add it to `COMMERCE_DB_PLACEHOLDER_ROLES` (names split by SPACES, not commas),
+   start again from a new volume. Delete
    `/var/lib/commerce-move` once the copy is checked (it holds every row, unlocked).
-4. `./compare-db.sh SETTINGS /path/to/source-url-file` (exit 0 = the same) and `check-db-urls.sql` (§ Move day).
+4. `./compare-db.sh SETTINGS /path/to/source-url-file` (exit 0 = the same; while Neon is still live, the tables that
+   moved after the dump differ, as expected) and `check-db-urls.sql` (§ Move day).
 5. `dc up -d`: `migrate` must say that nothing is pending.
 
 From a backup instead of Neon: § Backups › Restore a lost server.
