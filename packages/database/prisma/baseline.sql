@@ -14575,6 +14575,18 @@ CREATE INDEX "Shipment_pickBatchId_idx" ON "Shipment"("pickBatchId");
 CREATE INDEX "Shipment_workspaceId_idx" ON "Shipment"("workspaceId");
 
 -- CreateIndex
+CREATE INDEX "Shipment_workspaceId_shippedAt_idx" ON "Shipment"("workspaceId", "shippedAt");
+
+-- CreateIndex
+CREATE INDEX "Shipment_workspaceId_labelPrintedAt_idx" ON "Shipment"("workspaceId", "labelPrintedAt");
+
+-- CreateIndex
+CREATE INDEX "Shipment_workspaceId_packedAt_idx" ON "Shipment"("workspaceId", "packedAt");
+
+-- CreateIndex
+CREATE INDEX "Shipment_workspaceId_pickedAt_idx" ON "Shipment"("workspaceId", "pickedAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "Shipment_workspace_sendcloudParcelId_key" ON "Shipment"("workspaceId", "sendcloudParcelId");
 
 -- CreateIndex

@@ -10967,6 +10967,11 @@ model Shipment {
   @@index([lastTrackingCode])
   @@index([pickBatchId])
   @@index([workspaceId])
+  // Visual pass B1 (20261214a): the Rome-day "done today" counts on /fulfillment/outbound/today.
+  @@index([workspaceId, shippedAt])
+  @@index([workspaceId, labelPrintedAt])
+  @@index([workspaceId, packedAt])
+  @@index([workspaceId, pickedAt])
 }
 
 // Outbound B1 (docs/fulfillment-redesign/outbound/notes/P4-removals-batches-plan.md §B) — a pick batch (wave): up to
