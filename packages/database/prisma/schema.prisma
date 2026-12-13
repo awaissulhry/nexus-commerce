@@ -56,6 +56,10 @@ enum ShipmentStatus {
   IN_TRANSIT
   RECEIVING
   CLOSED
+  // Visual pass B3a (20261214b): Amazon's own terminal words, kept instead of folded into CLOSED.
+  CANCELLED
+  DELETED
+  ERROR
 }
 
 enum SyncChannel {
@@ -2920,9 +2924,20 @@ model FBAShipment {
   shippedAt        DateTime?
   shippedBy        String?
 
+  // ── Visual pass B3a (20261214b). Additive, nullable.
+  /// Amazon's raw shipment status word (11 values: WORKING … ERROR), written on every poll read.
+  amazonStatus        String?
+  /// When the poll last read `amazonStatus`.
+  amazonStatusAt      DateTime?
+  /// When the receiving sync last wrote `FBAShipmentItem.quantityReceived` for this shipment.
+  receivedSyncedAt    DateTime?
+  /// First poll that saw Amazon at SHIPPED or later while Nexus had not marked the shipment shipped.
+  amazonShippedSeenAt DateTime?
+
   @@unique([workspaceId, shipmentId], name: "workspace_shipmentId", map: "FBAShipment_workspace_shipmentId_key")
   @@index([workspaceId])
   @@index([planRowId])
+  @@index([workspaceId, status])
 }
 
 model FBAShipmentItem {
@@ -2936,7 +2951,16 @@ model FBAShipmentItem {
   quantitySent     Int
   quantityReceived Int         @default(0)
 
+  // ── Visual pass B3a (20261214b). Additive, nullable: Amazon's ids and numbers per line, from the receiving sync.
+  msku                  String?
+  fnsku                 String?
+  /// Amazon's QuantityShipped for this line (may differ from `quantitySent`).
+  quantityShippedAmazon Int?
+  /// When `quantityReceived` last changed.
+  receivedAt            DateTime?
+
   @@index([workspaceId])
+  @@index([shipmentId])
 }
 
 // ── Pricing Rules ──────────────────────────────────────────────────────────

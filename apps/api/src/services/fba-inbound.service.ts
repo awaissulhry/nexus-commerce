@@ -252,14 +252,22 @@ export async function getInboundShipmentsBatch(args: {
 }
 
 /**
- * Map Amazon's ShipmentStatus to local enum values. Lossy by
- * design — local enum is intentionally smaller (5 values vs
- * Amazon's 11). Kept centralized so the cron + any future caller
- * agree on the mapping.
+ * Map Amazon's ShipmentStatus to local enum values. Amazon's 11 words fold into 8: WORKING / READY_TO_SHIP → WORKING,
+ * IN_TRANSIT / DELIVERED → IN_TRANSIT, CHECKED_IN / RECEIVING → RECEIVING. The terminal words stay honest (visual pass
+ * B3a): CLOSED, CANCELLED, DELETED and ERROR each map to themselves — a cancelled shipment is no longer shown as
+ * closed. Kept centralized so the cron + any future caller agree on the mapping.
  */
-export function mapAmazonShipmentStatusToLocal(
-  amazon: AmazonShipmentStatus,
-): 'WORKING' | 'SHIPPED' | 'IN_TRANSIT' | 'RECEIVING' | 'CLOSED' {
+export type LocalFbaShipmentStatus =
+  | 'WORKING' | 'SHIPPED' | 'IN_TRANSIT' | 'RECEIVING' | 'CLOSED' | 'CANCELLED' | 'DELETED' | 'ERROR'
+
+/** Local shipment statuses Amazon never moves again: the status poll stops reading them. */
+export const FBA_SHIPMENT_TERMINAL = ['CLOSED', 'CANCELLED', 'DELETED', 'ERROR'] as const satisfies readonly LocalFbaShipmentStatus[]
+
+export function isFbaShipmentTerminal(status: string): boolean {
+  return (FBA_SHIPMENT_TERMINAL as readonly string[]).includes(status)
+}
+
+export function mapAmazonShipmentStatusToLocal(amazon: AmazonShipmentStatus): LocalFbaShipmentStatus {
   switch (amazon) {
     case 'WORKING':
     case 'READY_TO_SHIP':
@@ -273,10 +281,13 @@ export function mapAmazonShipmentStatusToLocal(
     case 'RECEIVING':
       return 'RECEIVING'
     case 'CLOSED':
-    case 'CANCELLED':
-    case 'DELETED':
-    case 'ERROR':
       return 'CLOSED'
+    case 'CANCELLED':
+      return 'CANCELLED'
+    case 'DELETED':
+      return 'DELETED'
+    case 'ERROR':
+      return 'ERROR'
     default:
       return 'WORKING'
   }

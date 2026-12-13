@@ -27,7 +27,7 @@ CREATE TYPE "BiddingStrategy" AS ENUM ('LEGACY_FOR_SALES', 'AUTO_FOR_SALES', 'MA
 CREATE TYPE "AdSyncStatus" AS ENUM ('PENDING', 'IN_PROGRESS', 'SUCCESS', 'FAILED', 'SKIPPED');
 
 -- CreateEnum
-CREATE TYPE "ShipmentStatus" AS ENUM ('WORKING', 'SHIPPED', 'IN_TRANSIT', 'RECEIVING', 'CLOSED');
+CREATE TYPE "ShipmentStatus" AS ENUM ('WORKING', 'SHIPPED', 'IN_TRANSIT', 'RECEIVING', 'CLOSED', 'CANCELLED', 'DELETED', 'ERROR');
 
 -- CreateEnum
 CREATE TYPE "SyncChannel" AS ENUM ('AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'GOOGLE', 'META', 'TIKTOK');
@@ -1174,6 +1174,10 @@ CREATE TABLE "FBAShipment" (
     "tracking" JSONB,
     "shippedAt" TIMESTAMP(3),
     "shippedBy" TEXT,
+    "amazonStatus" TEXT,
+    "amazonStatusAt" TIMESTAMP(3),
+    "receivedSyncedAt" TIMESTAMP(3),
+    "amazonShippedSeenAt" TIMESTAMP(3),
 
     CONSTRAINT "FBAShipment_pkey" PRIMARY KEY ("id")
 );
@@ -1186,6 +1190,10 @@ CREATE TABLE "FBAShipmentItem" (
     "productId" TEXT NOT NULL,
     "quantitySent" INTEGER NOT NULL,
     "quantityReceived" INTEGER NOT NULL DEFAULT 0,
+    "msku" TEXT,
+    "fnsku" TEXT,
+    "quantityShippedAmazon" INTEGER,
+    "receivedAt" TIMESTAMP(3),
 
     CONSTRAINT "FBAShipmentItem_pkey" PRIMARY KEY ("id")
 );
@@ -12583,10 +12591,16 @@ CREATE INDEX "FBAShipment_workspaceId_idx" ON "FBAShipment"("workspaceId");
 CREATE INDEX "FBAShipment_planRowId_idx" ON "FBAShipment"("planRowId");
 
 -- CreateIndex
+CREATE INDEX "FBAShipment_workspaceId_status_idx" ON "FBAShipment"("workspaceId", "status");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "FBAShipment_workspace_shipmentId_key" ON "FBAShipment"("workspaceId", "shipmentId");
 
 -- CreateIndex
 CREATE INDEX "FBAShipmentItem_workspaceId_idx" ON "FBAShipmentItem"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FBAShipmentItem_shipmentId_idx" ON "FBAShipmentItem"("shipmentId");
 
 -- CreateIndex
 CREATE INDEX "PricingRule_workspaceId_idx" ON "PricingRule"("workspaceId");
