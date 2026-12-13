@@ -1,0 +1,10 @@
+# EXAMPLE: starts commerce-health-ping.service every 5 minutes.
+[Unit]
+Description=Nexus Commerce health ping every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

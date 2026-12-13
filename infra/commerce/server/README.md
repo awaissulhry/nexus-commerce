@@ -254,12 +254,20 @@ example. `systemctl status cloudflared`; it starts at boot.
 `backup.sh` puts locked (restic, https://restic.net, 0.17 or newer) copies into a repository on this server, and copies
 them on. Two modes:
 - every 2 hours: the database (`pg_dump -Fc -Z0`) and its roles; to the main repository and `COMMERCE_BACKUP_COPIES`;
-- nightly (`backup.sh SETTINGS nightly`): also the exports volume and the secrets files with the settings file, tagged
+- nightly (`backup.sh SETTINGS nightly`): also the exports volume and the secrets files (with
+  `COMMERCE_BACKUP_EXTRA_FILES`) with the settings file, tagged
   `nightly`; old snapshots thinned (12 two-hourly, 14 daily, 8 weekly, 12 monthly) and pruned; then the nightly snapshots
   alone to `COMMERCE_BACKUP_NIGHTLY_COPIES` (Cloudflare R2: 7 daily, 4 weekly, 6 monthly; the free 10 GB is shared with
   the factory, so check the bucket's size after a week); Sundays `restic check` reads back a tenth of the data.
 A failed copy does not stop the others; the run ends 1. A good run fetches `COMMERCE_BACKUP_HEARTBEAT_URL`, so an
 uptime check alarms when backups stop.
+
+### Alarms
+Two free uptime checks (for example healthchecks.io), each alarming when its pings stop:
+- **backups**: `COMMERCE_BACKUP_HEARTBEAT_URL`; period 1 day, grace 3 hours (the nightly run pings after a good run;
+  the every-2-hours runs ping too);
+- **health**: `systemd/commerce-health-ping.{service,timer}` pings every 5 minutes while `/api/health/ready` says
+  healthy; period 5 minutes, grace 10 minutes. It goes through the public address, so a stopped tunnel alarms too.
 
 ### Set up once
 1. Install restic from its release page (check `SHA256SUMS` and its signature).

@@ -19,12 +19,15 @@
 #   COMMERCE_BACKUP_S3_ENV_FILE     optional: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY for an s3: copy (mode 600)
 #   COMMERCE_BACKUP_HEARTBEAT_URL   optional: an https address fetched after a run that ended 0 (an uptime check's
 #                                   heartbeat, so a backup that silently stops raises an alarm)
+#   COMMERCE_BACKUP_EXTRA_FILES     optional: more private files (absolute paths, mode 600, separated by spaces) that
+#                                   the nightly `secrets` snapshot takes too, e.g. the worker's and scheduler's own env
 #
 # The snapshots, by tag (each also tagged `commerce`, host `commerce-server`):
 #   database  pg_dump -Fc -Z0 of nexus_production (uncompressed, so restic finds the unchanged parts and compresses)
 #   roles     pg_dumpall --roles-only --no-role-passwords: the dump's grants and policies name these roles
 #   exports   a tar of the volume `exports` (export and flat-file artifacts)                         nightly only
-#   secrets   the three secrets files and SETTINGS: NEXUS_CREDENTIAL_ENC_KEY must travel with the dumps   nightly only
+#   secrets   the three secrets files, COMMERCE_BACKUP_EXTRA_FILES and SETTINGS: NEXUS_CREDENTIAL_ENC_KEY must travel
+#             with the dumps                                                                         nightly only
 # The dumps stream straight into restic: nothing unlocked is written to disk. A copy that fails does not stop the others;
 # the run then ends with 1, after everything else is done. Two runs never overlap (flock, where the system has it).
 set -euo pipefail
@@ -59,6 +62,7 @@ copies=$(setting COMMERCE_BACKUP_COPIES "$settings")
 nightly_copies=$(setting COMMERCE_BACKUP_NIGHTLY_COPIES "$settings")
 s3_env=$(setting COMMERCE_BACKUP_S3_ENV_FILE "$settings")
 heartbeat=$(setting COMMERCE_BACKUP_HEARTBEAT_URL "$settings")
+extra_files=$(setting COMMERCE_BACKUP_EXTRA_FILES "$settings")
 secrets_file=$(setting COMMERCE_SECRETS_FILE "$settings")
 web_secrets_file=$(setting COMMERCE_WEB_SECRETS_FILE "$settings")
 db_secrets_file=$(setting COMMERCE_DB_SECRETS_FILE "$settings")
@@ -109,10 +113,16 @@ if [ "$mode" = nightly ]; then
   private_file "$secrets_file" COMMERCE_SECRETS_FILE
   private_file "$web_secrets_file" COMMERCE_WEB_SECRETS_FILE
   private_file "$db_secrets_file" COMMERCE_DB_SECRETS_FILE
+  extra=()
+  for f in $extra_files; do
+    case "$f" in /*) ;; *) die "COMMERCE_BACKUP_EXTRA_FILES takes absolute paths: $f" ;; esac
+    private_file "$f" COMMERCE_BACKUP_EXTRA_FILES
+    extra+=("$f")
+  done
   docker volume inspect "$exports_volume" >/dev/null || die "no volume $exports_volume (is the stack set up?)"
   snap exports --stdin-filename commerce-exports.tar --stdin-from-command -- \
     docker run --rm --network none -v "$exports_volume:/files:ro" --entrypoint tar "$pg_image" -C /files -cf - .
-  snap secrets "$secrets_file" "$web_secrets_file" "$db_secrets_file" "$settings"
+  snap secrets "$secrets_file" "$web_secrets_file" "$db_secrets_file" ${extra[@]+"${extra[@]}"} "$settings"
 fi
 
 # Each kind (database, roles, exports, secrets: one path each) keeps 12 two-hourly, 14 daily, 8 weekly, 12 monthly.
