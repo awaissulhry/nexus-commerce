@@ -35,7 +35,7 @@ function row(over: Partial<ShipRow> = {}): ShipRow {
 describe('the address', () => {
   it('reads every filter and leaves defaults out when written back', () => {
     const q = parseShipParams('?tab=exceptions&carrier=SENDCLOUD&warehouse=w1&channel=AMAZON,EBAY&from=2026-12-01&to=2026-12-09&sort=oldest&q=rossi&order=o9')
-    expect(q).toEqual({ tab: 'exceptions', carrier: 'SENDCLOUD', warehouse: 'w1', channel: ['AMAZON', 'EBAY'], from: '2026-12-01', to: '2026-12-09', sort: 'oldest', q: 'rossi' })
+    expect(q).toEqual({ tab: 'exceptions', carrier: 'SENDCLOUD', warehouse: 'w1', channel: ['AMAZON', 'EBAY'], stage: [], from: '2026-12-01', to: '2026-12-09', sort: 'oldest', q: 'rossi' })
     expect(serializeShipParams(DEFAULT_PARAMS)).toBe('')
     expect(serializeShipParams(q, '?order=o9')).toBe('?order=o9&tab=exceptions&carrier=SENDCLOUD&warehouse=w1&channel=AMAZON%2CEBAY&from=2026-12-01&to=2026-12-09&sort=oldest&q=rossi')
   })
@@ -52,6 +52,18 @@ describe('the address', () => {
     expect(filtersOn(q)).toBe(3)
     expect(clearedParams(q)).toEqual({ ...DEFAULT_PARAMS, tab: 'trash', sort: 'oldest' })
     expect(filtersOn(clearedParams(q))).toBe(0)
+  })
+
+  it('the Stage chip (V02): Label to buy only, in its own order, into `stage=`', () => {
+    const q = parseShipParams('?stage=packed,draft,nope')
+    expect(q.stage).toEqual(['draft', 'packed'])
+    expect(serializeShipParams(q)).toBe('?stage=draft%2Cpacked')
+    expect(filtersOn(q)).toBe(1)
+    expect(new URLSearchParams(shipApiQuery(q)).get('stage')).toBe('draft,packed')
+    const other = parseShipParams('?tab=label_printed&stage=packed')
+    expect(other.stage).toEqual([])
+    expect(new URLSearchParams(shipApiQuery({ ...other, stage: ['packed'] })).get('stage')).toBeNull()
+    expect(filtersOn({ ...other, stage: ['packed'] })).toBe(0)
   })
 
   it('the API query: Trash is `bin`, the whole last day, the API cap', () => {

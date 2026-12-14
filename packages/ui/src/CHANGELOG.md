@@ -1,3 +1,12 @@
+## Outbound pipeline strip in the band — 2026-12-14
+
+- **`WorkspaceSubheader` tabs slot + `StageBar` flow** (`styles/patterns.css`): a flow StageBar placed in the band's
+  `tabs` slot takes the page header's side room and 10 px under it (board V01PipelineStrip; the Outbound shell draws it).
+- **`StageBar` flow, phone scroll** (fix): the red edge dot is measured again when a red node appears or the status
+  changes; before, a strip that loaded with "…" never showed the dot once the counts arrived (board V01PipelineStripPhone).
+- **`FilterBar` chips, listbox** (fix): options that carry their own `''` row ("All", the inline bar's form) get no second
+  "any" row (two "All" rows and a duplicate React key before).
+
 ## `RunwayChart` — days of FBA stock, hand-drawn — 2026-12-14
 
 - **`RunwayChart`** (`charts/runway`, its own entry, `'use client'`; Outbound visual pass D5; markup and CSS = the

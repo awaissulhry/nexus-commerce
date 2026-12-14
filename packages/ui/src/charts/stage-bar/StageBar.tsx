@@ -371,8 +371,9 @@ function FlowBar(props: StageBarProps) {
       ol.removeEventListener('scroll', measure)
       window.removeEventListener('resize', measure)
     }
-    // Re-run when the nodes or the page's node change, not on every render.
-  }, [phone, current, segments.length])
+    // Re-run when the nodes or the page's node change, not on every render; and when a red node appears (the counts
+    // arrive after the loading row, with the same number of nodes).
+  }, [phone, current, segments.length, hasRed, status])
 
   const onKeyDown = (index: number) => (e: KeyboardEvent<HTMLElement>) => {
     const next = moveStage(index, e.key, nodes.length)

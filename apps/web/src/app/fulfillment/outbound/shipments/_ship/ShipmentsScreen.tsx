@@ -7,7 +7,7 @@
  *
  *   Tabs        Label to buy · Label printed · In transit · Delivered · Exceptions · Trash, each with the server's count
  *               once read (no count while unknown — never a guessed 0); with a filter on, the counts stay the tab's own
- *   Filters     Carrier, Warehouse, Channel, Created from / to, Sort; the search in the sheet's toolbar. All in the address.
+ *   Filters     Carrier, Warehouse, Channel, Created (one from–to chip), Stage (Label to buy), Sort: chips in the sheet toolbar beside the search (V02). All in the address.
  *   Sheet       the board's columns per tab (shipmentColumns.tsx); a row or its order number opens the order popup
  *               (`?order=`), which walks this list with J / K (usePublishOrderList)
  *   Label to buy  "Buy label · €price" per row (the rate read for the row, bulk-rates); a manual carrier "Enter tracking";
@@ -75,7 +75,7 @@ import {
 import {
   HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLeftOutWords, buyLine,
   buyPlan, chunks, clearedParams, conflictWords, countLabel, refusedIds, csvColumns, filtersOn, footWords, holdResultWords,
-  idsToRate, labelsWord, lineWords, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
+  SHIP_STAGES, idsToRate, labelsWord, lineWords, moreRowsWords, parseShipParams, ratesFromAnswer, readErrorWords, sameParams,
   serializeShipParams, settleUnrecorded, shipApiQuery, shipRowView, tabCount, tabDef, type BuyItem, type BuyOutcome, type ConflictWords,
   type RateRead, type ShipListAnswer, type Waiting, type ShipParams, type ShipRow, type ShipTab, type TabCounts, type Unrecorded, type UnrecordedEntry,
 } from './shipmentsModel'
@@ -87,6 +87,10 @@ const SEARCH_DEBOUNCE_MS = 300
 const POLL_MS = 60_000
 const PDF_LATER = comingLater('one merged PDF needs a new endpoint. Today each label opens in its own tab')
 const CHANNELS = [{ value: 'AMAZON', label: 'Amazon' }, { value: 'EBAY', label: 'eBay' }, { value: 'SHOPIFY', label: 'Shopify' }]
+/** The date each tab sorts by (the API's TAB_DATE), as the Sort chip says it. */
+const SORT_DATE_WORD: Record<ShipTab, string> = {
+  label_to_buy: 'Created', label_printed: 'Label', in_transit: 'Shipped', delivered: 'Delivered', exceptions: 'Created', trash: 'Binned',
+}
 const CARRIERS = [{ value: '', label: 'All' }, { value: 'SENDCLOUD', label: 'Sendcloud' }, { value: 'AMAZON_BUY_SHIPPING', label: 'Buy Shipping' }, { value: 'MANUAL', label: 'Manual carrier' }]
 
 const ROW_ID: NonNullable<NexusGridProps<ShipRow>['getRowId']> = (p) => p.data.id
@@ -585,14 +589,24 @@ export default function ShipmentsScreen() {
       value: state.warehouse, onChange: (warehouse) => setState((q) => ({ ...q, warehouse })),
     },
     { key: 'channel', label: 'Channel', kind: 'multiselect', options: CHANNELS, value: state.channel, onChange: (channel) => setState((q) => ({ ...q, channel })) },
-    { key: 'from', label: 'Created from', kind: 'date', value: state.from, max: state.to || undefined, onChange: (from) => setState((q) => ({ ...q, from })) },
-    { key: 'to', label: 'to', kind: 'date', value: state.to, min: state.from || undefined, onChange: (to) => setState((q) => ({ ...q, to })) },
-    {
-      key: 'sort', label: 'Sort', kind: 'listbox', placeholder: 'Newest first',
-      options: [{ value: '', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }],
-      value: state.sort === 'oldest' ? 'oldest' : '', onChange: (v) => setState((q) => ({ ...q, sort: v === 'oldest' ? 'oldest' : 'newest' })),
-    },
+    { key: 'created', label: 'Created', kind: 'dateRange', from: state.from, to: state.to, onChange: (from, to) => setState((q) => ({ ...q, from, to })) },
+    // Visual pass (P1 §2, board V02): Label to buy lumps four statuses; the Stage chip picks among them (the strip's
+    // "Packed, no label" node opens this tab with Stage = Packed).
+    ...(state.tab === 'label_to_buy' ? [{
+      key: 'stage', label: 'Stage', kind: 'multiselect' as const, options: SHIP_STAGES.map((st) => ({ value: st.id, label: st.label })),
+      value: state.stage, onChange: (next: string[]) => setState((q) => ({ ...q, stage: SHIP_STAGES.map((st) => st.id).filter((id) => next.includes(id)) })),
+    }] : []),
   ]
+  // The Sort chip at the end of the chips: the tab's own date (TAB_DATE on the API), newest or oldest first.
+  const sortDate = SORT_DATE_WORD[state.tab]
+  const sortChip = {
+    options: [
+      { value: 'newest', label: `${sortDate}, newest first`, short: `${sortDate} ↓` },
+      { value: 'oldest', label: `${sortDate}, oldest first`, short: `${sortDate} ↑` },
+    ],
+    value: state.sort,
+    onChange: (v: string) => setState((q) => ({ ...q, sort: v === 'oldest' ? 'oldest' : 'newest' })),
+  }
 
   const searchBox = (
     <GridSearchSlot>
@@ -722,7 +736,10 @@ export default function ShipmentsScreen() {
       {bulk}
     </GridToolbar>
   ) : (
-    <GridToolbar count={answer ? countLabel(shown, tabTotal, filtered) : undefined} right={exportButton}>{searchBox}</GridToolbar>
+    <GridToolbar count={answer ? countLabel(shown, tabTotal, filtered) : undefined} right={exportButton}>
+      {searchBox}
+      <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={filtersOn(state)} />
+    </GridToolbar>
   )
   const more = answer ? moreRowsWords(rows.length, shown) : null
   const foot = footWords(tabTotal ?? shown, state.tab)
@@ -799,7 +816,7 @@ export default function ShipmentsScreen() {
         />
       )}
       // The phone's sort is the cards' own control (board O18LabelToBuyPhone), so the Filters panel leaves it out.
-      tools={<FilterBar layout="inline" dimensions={dimensions.filter((d) => d.key !== 'sort')} onClear={clearAll} activeCount={filtersOn(state)} />}
+      tools={<FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />}
       sort={state.sort}
       onSort={(sort) => setState((q) => ({ ...q, sort }))}
       state={cardState}
@@ -872,7 +889,7 @@ export default function ShipmentsScreen() {
           )}
           <Tabs ariaLabel="Shipments" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" touch={phone} />
           {/* A phone keeps the cards inside the band's 16 px edge (board O18p); the sheet runs edge to edge. */}
-          {phone ? sheet : <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />}
+          {phone && sheet}
         </div>
         {!phone && sheet}
       </div>
