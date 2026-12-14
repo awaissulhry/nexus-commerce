@@ -12,12 +12,21 @@ describe('CommandPalette Replenishment rows', () => {
   it('no row points at a hash on the old Replenishment page', () => {
     expect(source).not.toMatch(/\/fulfillment\/replenishment#/)
   })
+  it('no row opens an old Stock page that ST-18 retires (K NEED 786, 895, 1059, 1078)', () => {
+    expect(source).not.toMatch(/\/fulfillment\/stock\/(cycle-count|recalls|stockouts|analytics|shopify-locations|fba-pan-eu)'/)
+  })
   it('each row opens its new page', () => {
     for (const href of [
       '/fulfillment/replenishment/rules?tab=automation',
       '/fulfillment/replenishment/plan?tab=what-if',
       '/fulfillment/replenishment/insights',
       '/fulfillment/stock/amazon-fba',
+      '/fulfillment/stock/insights?view=slow-movers',
+      '/fulfillment/stock/counts',
+      '/fulfillment/stock/lots?view=recalls',
+      '/fulfillment/stock/insights?view=stockouts',
+      '/fulfillment/stock/valuation',
+      '/fulfillment/stock/locations?view=shopify',
       '/fulfillment/replenishment/by-supplier',
       '/fulfillment/replenishment/health',
     ]) expect(source).toContain(`href: '${href}'`)
