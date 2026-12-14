@@ -90,9 +90,13 @@ roll_back() {
 pull_and_check() {
   local sha=$1 registry
   registry=$(setting COMMERCE_REGISTRY)
-  say "pull nexus-api + nexus-web-home ${sha:0:8}"
-  docker pull -q "$registry/nexus-api:$sha" >/dev/null || die "nexus-api:${sha:0:8} cannot be pulled (did Images push it?)"
-  docker pull -q "$registry/nexus-web-home:$sha" >/dev/null || die "nexus-web-home:${sha:0:8} cannot be pulled (pushed? public?)"
+  say "images nexus-api + nexus-web-home ${sha:0:8}"
+  # An image already on the server is used as it is: older releases (and a web built on the server) may not be on GHCR.
+  local name
+  for name in nexus-api nexus-web-home; do
+    docker image inspect "$registry/$name:$sha" >/dev/null 2>&1 && continue
+    docker pull -q "$registry/$name:$sha" >/dev/null || die "$name:${sha:0:8} is neither on the server nor on GHCR"
+  done
   local url; url=$(setting COMMERCE_PUBLIC_API_URL)
   [ -n "$url" ] || die "COMMERCE_PUBLIC_API_URL is missing from settings.env"
   "$BASE/repo/check-web-image.sh" "$registry/nexus-web-home:$sha" "$url" >/dev/null 2>&1 || die "the web image check failed (run repo/check-web-image.sh by hand)"
