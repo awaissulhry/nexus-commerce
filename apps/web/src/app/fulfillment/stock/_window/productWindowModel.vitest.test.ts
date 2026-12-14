@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'vitest'
+import {
+  actorWords, channelRows, costView, endsWords, heroOf, locationRows, lotRows, movementRows, ownLevel, reasonWords, reservationRows,
+  serialSummary, sizeRows, sizeStatus, startTab, subtitleOf, tagsOf, toSellEquation, windowTabs, writesHeld,
+  type BundleLevel, type ProductBundle,
+} from './productWindowModel'
+import { listRow, productListOf } from './productList'
+
+const NOW = Date.parse('2026-12-14T10:42:00Z')
+const MAIN = { id: 'loc-main', code: 'IT-MAIN', name: 'Milano', type: 'WAREHOUSE' }
+const RIC = { id: 'loc-ric', code: 'IT-RICCIONE', name: 'shop', type: 'WAREHOUSE' }
+const FBA = { id: 'loc-fba', code: 'DE', name: 'Amazon DE', type: 'AMAZON_FBA' }
+const SHOP = { id: 'loc-shop', code: 'Milano store', name: 'Milano store', type: 'SHOPIFY_LOCATION' }
+
+const level = (location: typeof MAIN, quantity: number, reserved = 0, over: Partial<BundleLevel> = {}): BundleLevel => ({
+  id: `lvl-${location.id}`, location, quantity, reserved, available: quantity - reserved, reorderThreshold: 4, lastUpdatedAt: '2026-12-02T09:00:00Z', activeReservations: reserved ? 1 : 0, ...over,
+})
+
+function bundle(over: Partial<ProductBundle> = {}): ProductBundle {
+  return {
+    product: { id: 'p1', sku: 'GALE-JKT-BLK-L', name: 'GALE Touring Jacket · Black · L', amazonAsin: 'B0CX4GALEL', isParent: false, abcClass: 'A', lowStockThreshold: 5, costPrice: 90, weightedAvgCostCents: 9640, thumbnailUrl: null },
+    stockLevels: [level(MAIN, 9, 3), level(RIC, 4), level(FBA, 14, 2), level(SHOP, 3, 0)],
+    channelListings: [],
+    atpPerChannel: [],
+    movements: [],
+    salesVelocity: { last30Units: 16, avgDailyUnits: 0.53, daysOfStock: 60, totalAvailable: 10, dailyHistory: [] },
+    atp: { leadTimeDays: 21, totalOpenInbound: 0, transfersInTransit: [{ destinationLocationId: 'loc-ric', units: 2 }], fbaInbound: 10, openPurchaseOrders: [] },
+    costing: { method: 'WAC', weightedAvgCostCents: 9640, layers: [] },
+    reservations: [],
+    lots: [],
+    serials: [],
+    serialCounts: {},
+    poolSource: null,
+    family: null,
+    ...over,
+  }
+}
+
+describe('tabs', () => {
+  it('a product has six tabs with counts; a parent has Sizes, Movements, Channels', () => {
+    const b = bundle({ reservations: [{ id: 'r', quantity: 1, orderId: null, reason: 'MANUAL_HOLD', expiresAt: null, createdAt: '', location: { id: 'loc-main', code: 'IT-MAIN' }, usedBy: null, source: null }] })
+    expect(windowTabs(b).map((t) => `${t.id}:${t.count ?? '-'}`)).toEqual(['stock:-', 'reserved:1', 'channels:0', 'movements:-', 'lots:0', 'cost:-'])
+    expect(windowTabs(bundle({ product: { ...b.product, isParent: true } })).map((t) => t.id)).toEqual(['sizes', 'movements', 'channels'])
+  })
+  it('the address tab wins when the product has it; unknown or missing → the first tab', () => {
+    expect(startTab('channels', false)).toBe('channels')
+    expect(startTab('nope', false)).toBe('stock')
+    expect(startTab(null, true)).toBe('sizes')
+    expect(startTab('cost', true)).toBe('sizes')
+    expect(startTab('Movements', true)).toBe('movements')
+  })
+})
+
+describe('stock by location', () => {
+  it('own warehouses first with the own total; FBA and mirrors apart, read only, never added', () => {
+    const v = locationRows(bundle())
+    expect(v.own.map((r) => [r.code, r.onHand, r.reserved, r.available, r.inTransit, r.editable])).toEqual([
+      ['IT-MAIN', 9, 3, 6, 0, true], ['IT-RICCIONE', 4, 0, 4, 2, true],
+    ])
+    expect(v.total).toEqual({ onHand: 13, reserved: 3, available: 10, inTransit: 2 })
+    expect(v.apart.map((r) => [r.kind, r.code, r.editable, r.inTransit])).toEqual([['fba', 'DE', false, 10], ['mirror', 'Milano store', false, 0]])
+  })
+  it('the only write door is an own warehouse level: FBA and Shopify are never offered', () => {
+    const b = bundle()
+    expect(ownLevel(b, 'loc-main')?.location.code).toBe('IT-MAIN')
+    expect(ownLevel(b, 'loc-fba')).toBeNull()
+    expect(ownLevel(b, 'loc-shop')).toBeNull()
+  })
+})
+
+describe('the why of available', () => {
+  it('on hand − reserved − buffer = to sell; FBA is never in it', () => {
+    const b = bundle({ atpPerChannel: [
+      { channelListingId: 'l1', channel: 'AMAZON', marketplace: 'IT', fulfillmentMethod: 'FBM', externalListingId: null, listingStatus: 'ACTIVE', stockBuffer: 1, followMasterQuantity: true, resolvedLocationCode: null, source: 'OWN', state: 'FOLLOW', onHand: 10, available: 9, channelQuantity: 9, drift: 0 },
+      { channelListingId: 'l2', channel: 'SHOPIFY', marketplace: 'IT', fulfillmentMethod: 'FBM', externalListingId: null, listingStatus: 'ACTIVE', stockBuffer: 2, followMasterQuantity: true, resolvedLocationCode: null, source: 'OWN', state: 'FOLLOW', onHand: 10, available: 8, channelQuantity: 8, drift: -1 },
+    ] })
+    const eq = toSellEquation(b)
+    expect(eq.terms.map((t) => `${t.op}${t.label} ${t.value}`)).toEqual(['On hand 13', '−reserved 3', '−buffer 1'])
+    expect(eq.result).toBe(9)
+    expect(eq.note).toBe('drift Shopify IT −1')
+  })
+  it('a pool adds its free units as "shared", beside own stock', () => {
+    const eq = toSellEquation(bundle({ poolSource: { lenderName: 'Riccione Moto srl', quantity: 30, reserved: 3, available: 27 } }))
+    expect(eq.terms.map((t) => t.label)).toEqual(['On hand', 'reserved', 'shared'])
+    expect(eq.result).toBe(37)
+  })
+})
+
+describe('hero: the one next step', () => {
+  it('a recalled lot wins over everything', () => {
+    const h = heroOf(bundle({ lots: [{ id: 'l', lotNumber: 'L-2609-GALE', receivedAt: null, expiresAt: null, unitsReceived: 5, unitsRemaining: 2, supplierLotRef: null, recalls: [{ id: 'RC-007', reason: null, openedAt: null }] }] }), NOW)
+    expect(h).toMatchObject({ id: 'recall', tone: 'danger', title: '2 units are in a recalled lot', action: { kind: 'recall', recallId: 'RC-007' } })
+  })
+  it('a failed push comes next, with the error in words', () => {
+    const h = heroOf(bundle({
+      channelListings: [{ id: 's', channel: 'SHOPIFY', marketplace: null, listingStatus: 'ACTIVE', syncStatus: 'IDLE', lastSyncedAt: '2026-12-14T10:33:00Z', lastSyncStatus: 'FAILED', lastSyncError: 'Shopify said 429 Too many requests', quantity: 8, stockBuffer: 0, externalListingId: '#8812004' }],
+      atpPerChannel: [{ channelListingId: 's', channel: 'SHOPIFY', marketplace: 'IT', fulfillmentMethod: 'FBM', externalListingId: '#8812004', listingStatus: 'ACTIVE', stockBuffer: 0, followMasterQuantity: true, resolvedLocationCode: null, source: 'OWN', state: 'FOLLOW', onHand: 9, available: 9, channelQuantity: 8, drift: 1 }],
+    }), NOW)
+    expect(h).toMatchObject({ id: 'push', tone: 'danger', title: 'Shopify did not take the last number' })
+    expect(h.desc).toContain('It shows 8; it should show 9.')
+  })
+  it('only at Amazon: nothing to adjust here', () => {
+    const h = heroOf(bundle({ stockLevels: [level(FBA, 40)] }), NOW)
+    expect(h).toMatchObject({ id: 'fbaOnly', title: 'All of this product is at Amazon', action: { kind: 'fba' } })
+  })
+  it('reorder soon names the days, the lead time and the PO', () => {
+    const b = bundle({ salesVelocity: { last30Units: 16, avgDailyUnits: 0.53, daysOfStock: 19, totalAvailable: 10, dailyHistory: [] },
+      atp: { leadTimeDays: 21, totalOpenInbound: 10, openPurchaseOrders: [{ purchaseOrderId: 'po', poNumber: 'PO-2026-118', status: 'APPROVED', expectedAt: '2026-12-22T00:00:00Z', remainingUnits: 10, countsAsSupply: true }] } })
+    const h = heroOf(b, NOW)
+    expect(h.title).toBe('Reorder soon: about 19 days of own stock left')
+    expect(h.desc).toBe('10 available at 0.53 sold a day; the supplier needs 21 days. PO-2026-118 brings 10 on 22 Dec. Reorder at 4 per warehouse.')
+    expect(h.action).toEqual({ kind: 'replenish', sku: 'GALE-JKT-BLK-L' })
+  })
+  it('nothing to do otherwise', () => {
+    expect(heroOf(bundle(), NOW).id).toBe('none')
+  })
+})
+
+describe('channels', () => {
+  it('FBA is read only (Amazon counts); pinned says its number; drift and never-synced in words', () => {
+    const b = bundle({
+      channelListings: [
+        { id: 'a', channel: 'AMAZON', marketplace: 'DE', listingStatus: 'ACTIVE', syncStatus: 'IDLE', lastSyncedAt: null, lastSyncStatus: null, lastSyncError: null, quantity: 12, stockBuffer: 0, externalListingId: 'X-FBA' },
+        { id: 'e', channel: 'EBAY', marketplace: 'DE', listingStatus: 'ACTIVE', syncStatus: 'IDLE', lastSyncedAt: '2026-12-09T10:00:00Z', lastSyncStatus: 'SUCCESS', lastSyncError: null, quantity: 5, stockBuffer: 0, externalListingId: '1659' },
+        { id: 'n', channel: 'EBAY', marketplace: 'IT', listingStatus: 'ACTIVE', syncStatus: 'IDLE', lastSyncedAt: null, lastSyncStatus: null, lastSyncError: null, quantity: 9, stockBuffer: 0, externalListingId: '1660' },
+      ],
+      atpPerChannel: [
+        { channelListingId: 'a', channel: 'AMAZON', marketplace: 'DE', fulfillmentMethod: 'FBA', externalListingId: null, listingStatus: 'ACTIVE', stockBuffer: 0, followMasterQuantity: false, resolvedLocationCode: null, source: 'FBA', state: 'FBA_EXCLUDED', onHand: 12, available: 12, channelQuantity: 12, drift: null },
+        { channelListingId: 'e', channel: 'EBAY', marketplace: 'DE', fulfillmentMethod: 'FBM', externalListingId: null, listingStatus: 'ACTIVE', stockBuffer: 0, followMasterQuantity: false, resolvedLocationCode: null, source: 'OWN', state: 'PINNED', onHand: 10, available: 5, channelQuantity: 5, drift: 0 },
+        { channelListingId: 'n', channel: 'EBAY', marketplace: 'IT', fulfillmentMethod: 'FBM', externalListingId: null, listingStatus: 'ACTIVE', stockBuffer: 0, followMasterQuantity: true, resolvedLocationCode: null, source: 'OWN', state: 'FOLLOW', onHand: 10, available: 10, channelQuantity: 9, drift: 1 },
+      ],
+    })
+    const rows = channelRows(b)
+    expect(rows.map((r) => [r.channelLabel, r.shows, r.shouldShow, r.mode, r.stateWord])).toEqual([
+      ['Amazon FBA', 12, null, 'Amazon counts', 'Read only'],
+      ['eBay', 5, 5, 'Fixed 5', 'In step'],
+      ['eBay', 9, 10, 'Follows own stock', 'Never synced'],
+    ])
+  })
+})
+
+describe('reserved', () => {
+  it('only a manual hold of this business can be released; an order and another business say why not', () => {
+    const base = { expiresAt: '2026-12-14T11:29:00Z', createdAt: '', location: { id: 'loc-main', code: 'IT-MAIN' }, source: null }
+    const rows = reservationRows(bundle({ reservations: [
+      { ...base, id: 'o', quantity: 1, orderId: '402-8812345', reason: 'PENDING_ORDER', usedBy: null },
+      { ...base, id: 'm', quantity: 1, orderId: null, reason: 'MANUAL_HOLD', usedBy: null },
+      { ...base, id: 'x', quantity: 2, orderId: null, reason: 'PENDING_ORDER', usedBy: { businessName: 'Riccione Moto srl', orderRef: 'R-1' } },
+    ] }), NOW)
+    expect(rows.map((r) => [r.id, r.canRelease, r.note, r.ends])).toEqual([
+      ['o', false, 'Consumed when it ships', 'in 47 min'],
+      ['m', true, null, 'in 47 min'],
+      ['x', false, 'Held for another business', 'in 47 min'],
+    ])
+  })
+  it('ends in words', () => {
+    expect(endsWords('2026-12-16T10:42:00Z', NOW)).toBe('in 2 d')
+    expect(endsWords('2026-12-14T07:42:00Z', NOW)).toBe('ended 3 h ago')
+    expect(endsWords(null, NOW)).toBe('—')
+  })
+})
+
+describe('lots, cost, sizes, movements', () => {
+  it('lots: recalled, expiring within 30 days, OK', () => {
+    const lot = (id: string, expiresAt: string | null, recall = false) => ({ id, lotNumber: id, receivedAt: '2026-12-12T00:00:00Z', expiresAt, unitsReceived: 7, unitsRemaining: 7, supplierLotRef: null, recalls: recall ? [{ id: 'RC-007', reason: null, openedAt: null }] : [] })
+    expect(lotRows(bundle({ lots: [lot('A', null), lot('B', '2026-12-30T00:00:00Z'), lot('C', null, true)] }), NOW).map((l) => [l.lot, l.stateWord])).toEqual([
+      ['A', 'OK'], ['B', 'Expiring soon'], ['C', 'Recalled'],
+    ])
+    expect(serialSummary(bundle())).toBe('Serials: not tracked for this product.')
+    expect(serialSummary(bundle({ serialCounts: { IN_STOCK: 4, SOLD: 1 } }))).toBe('Serials: 4 in stock · 1 sold.')
+  })
+  it('cost: own value and FBA value kept apart', () => {
+    const c = costView(bundle({ costing: { method: 'WAC', weightedAvgCostCents: 9640, layers: [{ id: 'l', receivedAt: '2026-12-12T00:00:00Z', unitCostCents: 9700, unitsReceived: 10, unitsRemaining: 10, inboundShipmentId: null, notes: 'PO-2026-104 receipt', locationCode: 'IT-MAIN' }] } }))
+    expect(c).toMatchObject({ wacCents: 9640, ownUnits: 13, ownValueCents: 125320, fbaUnits: 14, fbaValueCents: 134960 })
+    expect(c.layers[0]).toMatchObject({ received: '12 Dec', unitsLeft: 10, from: 'PO-2026-104' })
+  })
+  it('sizes: per own warehouse, FBA locked apart, the supply ladder words', () => {
+    const b = bundle({ product: { ...bundle().product, sku: 'GALE-JKT-BLK', isParent: true }, family: { totalStock: 0, totalReserved: 0, totalAvailable: 0, locations: [], children: [
+      { id: 'c1', sku: 'GALE-JKT-BLK-S', name: 'S', thumbnailUrl: null, abcClass: null, lowStockThreshold: 5, totalStock: 7, totalReserved: 1, totalAvailable: 6, inTransit: 0, poolSource: null,
+        stockLevels: [{ locationId: 'loc-main', locationCode: 'IT-MAIN', locationType: 'WAREHOUSE', quantity: 4, reserved: 1, available: 3 }, { locationId: 'loc-ric', locationCode: 'IT-RICCIONE', locationType: 'WAREHOUSE', quantity: 3, reserved: 0, available: 3 }, { locationId: 'loc-fba', locationCode: 'DE', locationType: 'AMAZON_FBA', quantity: 156, reserved: 0, available: 156 }] },
+    ] } })
+    const [r] = sizeRows(b)
+    expect(r).toMatchObject({ label: 'Size S', byLocation: { 'IT-MAIN': { onHand: 4, reserved: 1 }, 'IT-RICCIONE': { onHand: 3, reserved: 0 } }, ownAvailable: 6, fba: 156, statusWord: 'In stock' })
+    expect([sizeStatus(0, 5), sizeStatus(2, 5), sizeStatus(5, 5), sizeStatus(9, 5)]).toEqual(['out', 'critical', 'low', 'ok'])
+    expect(subtitleOf(b, null)).toBe('GALE-JKT-BLK · parent · 1 size · 2 warehouses')
+  })
+  it('movements: signed change, transfer path, reason pick, actor words', () => {
+    const codes = new Map([['loc-main', 'IT-MAIN'], ['loc-ric', 'IT-RICCIONE']])
+    const rows = movementRows([
+      { id: '1', change: -2, balanceAfter: 10, reason: 'TRANSFER_OUT', createdAt: '2026-12-13T16:02:00Z', fromLocationId: 'loc-main', toLocationId: 'loc-ric', actor: 'Marco', referenceId: 'TR-0042' },
+      { id: '2', change: -1, balanceAfter: 2, reason: 'INVENTORY_COUNT', notes: '[RECOUNT]', createdAt: '2026-12-02T11:40:00Z', locationId: 'loc-main', actor: 'products-grid-location-edit' },
+    ], codes, 'UTC')
+    expect(rows.map((r) => [r.when, r.where, r.changeWords, r.reason, r.by, r.reference])).toEqual([
+      ['13 Dec 16:02', 'IT-MAIN → IT-RICCIONE', '−2', 'Transfer sent', 'Marco', 'TR-0042'],
+      ['2 Dec 11:40', 'IT-MAIN', '−1', 'Recount', 'System', '—'],
+    ])
+    expect(reasonWords('WRITE_OFF', '[DETERIORATION] wet box')).toBe('Write-off · Deterioration')
+    expect(actorWords('Sara')).toBe('Sara')
+  })
+})
+
+describe('header and footer', () => {
+  it('subtitle and tags', () => {
+    expect(subtitleOf(bundle(), 'A-03-2')).toBe('GALE-JKT-BLK-L · ASIN B0CX4GALEL · bin A-03-2')
+    expect(tagsOf(bundle())).toEqual(['FBM', 'FBA'])
+  })
+  it('writes are held with the reason: permission, parent, no own shelf (FBA only)', () => {
+    expect(writesHeld(bundle(), 'Needs the Adjust stock permission.')).toEqual({ adjust: 'Needs the Adjust stock permission.', move: 'Needs the Adjust stock permission.', reserve: 'Needs the Adjust stock permission.' })
+    expect(writesHeld(bundle({ product: { ...bundle().product, isParent: true } }), null).adjust).toMatch(/^Open a size/)
+    expect(writesHeld(bundle({ stockLevels: [level(FBA, 40)] }), null).adjust).toMatch(/Amazon FBA and channel mirrors are read only/)
+    expect(writesHeld(bundle(), null)).toEqual({ adjust: null, move: null, reserve: null })
+  })
+})
+
+describe('the list the window walks', () => {
+  it('one entry per SKU in the order shown; a parent row is a parent', () => {
+    const list = productListOf('Overview', [
+      { sku: 'A', productId: 'pa', parentId: null, title: 'A', kind: 'parent' },
+      { sku: 'B', productId: 'pb', parentId: 'pa', title: 'B', kind: 'child' },
+      { sku: 'B', productId: 'pb', parentId: 'pa', title: 'B', kind: 'child' },
+    ])
+    expect(list.rows.map((r) => [r.sku, r.isParent])).toEqual([['A', true], ['B', false]])
+    expect(listRow(list, 'B')?.productId).toBe('pb')
+    expect(listRow(list, 'Z')).toBeNull()
+  })
+})

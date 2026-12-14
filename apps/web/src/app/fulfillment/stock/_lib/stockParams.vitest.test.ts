@@ -42,6 +42,8 @@ describe('Product window', () => {
 
   it('an unknown tab falls back to Stock', () => {
     expect(parseProductTab('cost')).toBe('cost')
+    expect(parseProductTab('reserved')).toBe('reserved')
+    expect(parseProductTab('Sizes')).toBe('sizes')
     expect(parseProductTab('nope')).toBe('stock')
     expect(parseProductTab(null)).toBe('stock')
   })
