@@ -6999,6 +6999,10 @@ model BrandSettings {
   fbaAutoIgnoreStuckDays Int      @default(30)
   /// Warehouses (StockLocation.id) the automation may send from; [] = each rule's own From list.
   fbaAutoFeedLocationIds String[] @default([])
+  /// FBA v3 FB-11 (20261214h) — the limits "Auto within limits" keeps, euro cents / units / boxes / pallets / days / hours:
+  /// { sendEurCents, monthEurCents, sendUnits, skuUnits, sendBoxes, sendPallets, ownFloorDays, dataMaxHours }. A key left
+  /// out = the default (@nexus/shared/fba-limits). Raising a € limit is the Owner's. The Amazon fee stop (€0) is fixed.
+  fbaAutoLimits          Json     @default("{}")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -13404,7 +13408,8 @@ model FbaAutomationRule {
   workspaceId     String             @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
   id              String             @id @default(cuid())
   name            String
-  /// OFF | OBSERVE | PROPOSE — the most this rule may do (under the business's AutomationSwitch 'fba-send'). Starts OFF.
+  /// OFF | OBSERVE (shown "Watch") | PROPOSE | AUTO ("Auto within limits", FB-11: the Owner, behind
+  /// NEXUS_ENABLE_FBA_AUTO_LEVEL) — the most this rule may do (under the business's AutomationSwitch 'fba-send'). Starts OFF.
   level           String             @default("OFF")
   /// BUSINESS | BRAND | SKU — what it covers; a SKU rule beats a brand rule beats a business rule.
   scope           String             @default("BUSINESS")
@@ -13423,6 +13428,8 @@ model FbaAutomationRule {
   maxUnitsPerSku  Int?
   minLineUnits    Int?
   minDraftUnits   Int?
+  /// FBA v3 FB-11 — this rule's own limits, only ever LOWER than the business's (BrandSettings.fbaAutoLimits); same keys.
+  limits          Json               @default("{}")
   /// Why it is OFF, in a person's words ("product ending").
   note            String?
   createdBy       String
@@ -13447,7 +13454,7 @@ model FbaAutomationRun {
   rule        FbaAutomationRule          @relation(fields: [ruleId], references: [id], onDelete: Restrict)
   /// SCHEDULED | MANUAL.
   kind        String
-  /// The effective level at run time: OFF | OBSERVE | PROPOSE.
+  /// The effective level at run time: OFF | OBSERVE | PROPOSE | AUTO.
   level       String
   /// The Rome day it ran for.
   runDay      DateTime                   @db.Date
@@ -13545,6 +13552,38 @@ model FbaAutomationProposal {
   @@index([workspaceId, status])
   @@index([workspaceId, ruleId, status])
   @@index([runId])
+}
+
+/// FBA v3 FB-11 (20261214h) — one limits decision per send the run proposed at PROPOSE or AUTO: every limit checked
+/// (@nexus/shared/fba-limits `checkFbaLimits`), the verdict and the money. A record only: nothing is booked, confirmed or
+/// sent here (that is FB-17, and it may spend only on a PASS). Run log F38 "Decision / Why / Limits / €".
+model FbaSendDecision {
+  // Business ownership comes from verified database context.
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// Scalars (no FK): the run, the proposal card and the plan row it decided on, as they were.
+  runId       String?
+  proposalId  String?
+  planRowId   String?
+  ruleId      String
+  /// The effective level it was decided at: PROPOSE | AUTO.
+  level       String
+  /// PASS | STOP | NEEDS_PERSON.
+  verdict     String
+  /// [{ code, limit, value, pass (true | false | null = a person decides), words, override: OWNER | ROLE | NEVER }].
+  checks      Json      @default("[]")
+  /// { estimateCents, monthToDateCents, feeCents, limits } — euro cents; null where not known yet.
+  money       Json      @default("{}")
+  decidedAt   DateTime  @default(now())
+  /// 'auto' (the run) or the person (FbaActor.actor).
+  decidedBy   String
+  notes       String?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId])
+  @@index([workspaceId, decidedAt])
+  @@index([workspaceId, proposalId])
+  @@index([workspaceId, runId])
 }
 
 // Outbound R1 (docs/fulfillment-redesign/outbound/notes/P4-removals-batches-plan.md §A) — an FBA removal order: units

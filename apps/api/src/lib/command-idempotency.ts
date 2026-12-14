@@ -283,6 +283,8 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   // Visual pass B5c — one level move and one settings save per press (a resend replays, never moves the switch twice).
   'PUT /api/fba/inbound/automation/level': 'fba-auto-level',
   'PUT /api/fba/inbound/settings': 'fba-settings-save',
+  // FBA v3 FB-11 — one limits Save per press (a resend replays the answer, no second audit row).
+  'PUT /api/fba/inbound/automation/limits': 'fba-auto-limits-save',
   // ISR v2 SK-1a — one Adjust (a signed change on one stock level) per press: a resend replays, never moves stock twice.
   'PATCH /api/stock/:id': 'stock-level-change',
   // ISR v2 RP-4 — one event Save / Delete and one scenario Save per press: a resend replays the answer (never a

@@ -7,7 +7,7 @@
  *   GET    /fba/inbound/automation                                   → home: level + env, kill, run time, rules, counts
  *   GET    /fba/inbound/automation/rules                             → rules
  *   POST   /fba/inbound/automation/rules             (Idempotency-Key) → 201 rule (starts OFF)
- *   PATCH  /fba/inbound/automation/rules/:id                         → rule (level OFF | OBSERVE | PROPOSE)
+ *   PATCH  /fba/inbound/automation/rules/:id                         → rule (level OFF | WATCH | PROPOSE | AUTO; AUTO = server switch + Owner)
  *   DELETE /fba/inbound/automation/rules/:id                         → { id, deleted } (soft)
  *   POST   /fba/inbound/automation/rules/:id/test                    → the run's answer, nothing saved
  *   POST   /fba/inbound/automation/rules/:id/run     (Idempotency-Key) → Run now (watch only)
@@ -21,12 +21,17 @@
  *   POST   /fba/inbound/automation/proposals/:id/approve (Idempotency-Key) → { proposal, planId, added, refused }
  *   POST   /fba/inbound/automation/proposals/:id/undo   (Idempotency-Key) → card open again (+ removed lines)
  *   PUT    /fba/inbound/automation/level                             → { mode, reason?, confirm? } the business switch
+ *                                                                      (WATCH = OBSERVE; AUTO = server switch + Owner)
+ *   GET    /fba/inbound/automation/limits                            → FB-11 limits Auto keeps (defaults, month used, who)
+ *   PUT    /fba/inbound/automation/limits          (Idempotency-Key) → save them (raising a € limit: Owner only)
+ *   GET    /fba/inbound/automation/decisions?runId=&proposalId=&ruleId=&verdict=&cursor=&limit=&days= → one per send (F38)
  *   GET    /fba/inbound/settings                                     → BrandSettings.fba* + fbaAuto*
  *   PUT    /fba/inbound/settings                                     → save them (kill switch: Owner only)
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { changeEngineSwitch } from '../services/automation/engine-switch.service.js'
-import { FbaAutoError, type FbaAutoActor } from '../services/fba-automation/common.js'
+import { listDecisions, readLimits, saveLimits } from '../services/fba-automation/auto-limits.service.js'
+import { FbaAutoError, assertMayTurnOnAuto, fbaLevelIn, fbaLevelOut, type FbaAutoActor } from '../services/fba-automation/common.js'
 import {
   approveProposal, editProposal, listProposals, readProposal, skipProposal, undoProposal,
 } from '../services/fba-automation/proposals.service.js'
@@ -98,10 +103,22 @@ export default async function fbaAutomationRoutes(app: FastifyInstance) {
     const b = body(request)
     return answer(reply, async () => {
       const who = actorOf(request)
-      const result = await changeEngineSwitch('fba-send', typeof b.mode === 'string' ? b.mode : '', who.userId, { reason: text(b.reason), confirmUp: b.confirm === true })
+      // FB-11: WATCH is OBSERVE; AUTO (Auto within limits) needs the server switch AND the Owner.
+      const mode = fbaLevelIn(b.mode)
+      if (mode === 'AUTO') assertMayTurnOnAuto(who)
+      const result = await changeEngineSwitch('fba-send', mode ?? (typeof b.mode === 'string' ? b.mode : ''), who.userId, { reason: text(b.reason), confirmUp: b.confirm === true })
       if ('error' in result) throw new FbaAutoError(result.status === 404 ? 'NOT_FOUND' : result.status === 400 ? 'REFUSED' : 'CONFLICT', result.error)
-      return result
+      return { ...result, from: fbaLevelOut(result.from), mode: fbaLevelOut(result.mode), env: { ...result.env, ceiling: fbaLevelOut(result.env.ceiling) } }
     })
+  })
+
+  app.get('/fba/inbound/automation/limits', async (_request, reply) => answer(reply, () => readLimits()))
+  app.put('/fba/inbound/automation/limits', async (request, reply) => answer(reply, () => saveLimits(body(request), actorOf(request))))
+  app.get('/fba/inbound/automation/decisions', async (request, reply) => {
+    const q = (request.query ?? {}) as Record<string, unknown>
+    return answer(reply, () => listDecisions({
+      runId: text(q.runId), proposalId: text(q.proposalId), ruleId: text(q.ruleId), verdict: text(q.verdict), cursor: text(q.cursor), limit: int(q.limit), days: int(q.days),
+    }))
   })
 
   app.get('/fba/inbound/settings', async (_request, reply) => answer(reply, () => readFbaSettings()))

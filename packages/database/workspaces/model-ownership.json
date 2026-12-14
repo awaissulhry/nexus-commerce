@@ -282,6 +282,7 @@
     "FbaAutomationRun",
     "FbaAutomationSkuSnapshot",
     "FbaAutomationProposal",
+    "FbaSendDecision",
     "FbaRemovalOrder",
     "FbaRemovalLine",
     "FbaRemovalShipment",

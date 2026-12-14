@@ -4106,6 +4106,11 @@
       }
     ]
   },
+  "FbaSendDecision": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
   "FbaRemovalOrder": {
     "scalar": {},
     "compound": {

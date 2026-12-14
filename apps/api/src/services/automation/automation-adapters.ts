@@ -652,14 +652,19 @@ const N17: AutomationAdapter = {
 }
 
 // Visual pass B5a (docs/fulfillment-redesign/outbound-v2/visual/notes/P3-backend.md PR5a) — the FBA send automation.
-// Its rules are FbaAutomationRule rows; the business level is the engine switch 'fba-send' (born OFF, top PROPOSE).
+// Its rules are FbaAutomationRule rows; the business level is the engine switch 'fba-send' (born OFF; top AUTO behind
+// NEXUS_ENABLE_FBA_AUTO_LEVEL and the Owner — FB-11).
 const N18: AutomationAdapter = {
   id: 'N18', key: 'fba-send', name: 'FBA send automation',
   what: 'Once a day per rule, works out what to send to Amazon FBA and leaves proposals; a person approves one into a draft plan. It never sends to Amazon and never changes an FBA quantity.',
   area: 'replenishment', writesTo: ['nexus'], view: FEATURES.inventoryView, claude: 'switch', preview: 'none',
   previewNote: '"Test on today\'s data" on the FBA rules runs the maths and saves nothing; preview-automation does not run it.',
   crons: ['fba-automation'], schedule: '*/15 * * * * (each rule once a day at the business run time, default 06:30 Rome)',
-  env: () => envVerdict([flagOn('NEXUS_ENABLE_FBA_AUTOMATION_CRON', isOne('NEXUS_ENABLE_FBA_AUTOMATION_CRON'), 'OFF', 'NEXUS_ENABLE_FBA_AUTOMATION_CRON is not 1 — the FBA automation does not run.', 'The FBA automation runs.')]),
+  env: () => envVerdict([
+    flagOn('NEXUS_ENABLE_FBA_AUTOMATION_CRON', isOne('NEXUS_ENABLE_FBA_AUTOMATION_CRON'), 'OFF', 'NEXUS_ENABLE_FBA_AUTOMATION_CRON is not 1 — the FBA automation does not run.', 'The FBA automation runs.'),
+    // FBA v3 FB-11 (O11) — "Auto within limits" is born off: without this switch the ceiling is PROPOSE.
+    flagOn('NEXUS_ENABLE_FBA_AUTO_LEVEL', isOne('NEXUS_ENABLE_FBA_AUTO_LEVEL'), 'PROPOSE', 'NEXUS_ENABLE_FBA_AUTO_LEVEL is not 1 — Auto within limits acts as Propose.', 'The Owner may turn on Auto within limits.'),
+  ]),
   async rows() {
     const rules = await prisma.fbaAutomationRule.findMany({
       where: { deletedAt: null },

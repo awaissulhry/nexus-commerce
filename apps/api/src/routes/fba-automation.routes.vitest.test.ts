@@ -43,6 +43,7 @@ vi.mock('../services/fba-automation/rules.service.js', () => ({
 vi.mock('../services/fba-automation/run.service.js', () => ({ runNow: vi.fn(), testRule: vi.fn() }))
 vi.mock('../services/fba-automation/settings.service.js', () => ({ readFbaSettings: vi.fn(), saveFbaSettings: vi.fn() }))
 vi.mock('../services/automation/engine-switch.service.js', () => ({ changeEngineSwitch: vi.fn() }))
+vi.mock('../services/fba-automation/auto-limits.service.js', () => ({ listDecisions: vi.fn(), readLimits: vi.fn(), saveLimits: vi.fn() }))
 
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { rbacHook } from '../lib/auth/rbac-hook.js'
@@ -53,6 +54,7 @@ import { automationHome, createRule, deleteRule, listRules, listRuns, readRun, s
 import { runNow, testRule } from '../services/fba-automation/run.service.js'
 import { readFbaSettings, saveFbaSettings } from '../services/fba-automation/settings.service.js'
 import { changeEngineSwitch } from '../services/automation/engine-switch.service.js'
+import { listDecisions, readLimits, saveLimits } from '../services/fba-automation/auto-limits.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const MANAGER = [F.inboundManage].join(',')
@@ -77,6 +79,7 @@ const ROUTES: Array<[string, string]> = [
   ['PATCH', '/api/fba/inbound/automation/proposals/:id'], ['POST', '/api/fba/inbound/automation/proposals/:id/skip'],
   ['POST', '/api/fba/inbound/automation/proposals/:id/approve'], ['POST', '/api/fba/inbound/automation/proposals/:id/undo'],
   ['PUT', '/api/fba/inbound/automation/level'], ['GET', '/api/fba/inbound/settings'], ['PUT', '/api/fba/inbound/settings'],
+  ['GET', '/api/fba/inbound/automation/limits'], ['PUT', '/api/fba/inbound/automation/limits'], ['GET', '/api/fba/inbound/automation/decisions'],
 ]
 
 beforeAll(async () => {
@@ -115,7 +118,7 @@ describe('permission and keys', () => {
       '/api/fba/inbound/automation/rules', '/api/fba/inbound/automation/rules/:id/run', '/api/fba/inbound/automation/proposals/:id/approve',
       '/api/fba/inbound/automation/proposals/:id/skip', '/api/fba/inbound/automation/proposals/:id/undo',
     ]))
-    expect(METHOD_COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining(['PUT /api/fba/inbound/automation/level', 'PUT /api/fba/inbound/settings']))
+    expect(METHOD_COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining(['PUT /api/fba/inbound/automation/level', 'PUT /api/fba/inbound/settings', 'PUT /api/fba/inbound/automation/limits']))
   })
 })
 
@@ -197,6 +200,32 @@ describe('rules, runs, level, settings', () => {
     expect(await call('PUT', '/api/fba/inbound/automation/level', { mode: 'PROPOSE', confirm: true })).toEqual({ status: 409, body: { ok: false, code: 'CONFLICT', error: 'The server env lets FBA send automation go no higher than OFF' } })
     vi.mocked(changeEngineSwitch).mockResolvedValueOnce({ ok: false, status: 400, error: 'needs a confirmation' })
     expect((await call('PUT', '/api/fba/inbound/automation/level', { mode: 'PROPOSE' })).status).toBe(400)
+  })
+
+  it('FB-11 level: WATCH moves the switch to OBSERVE and is answered WATCH; AUTO needs the server switch (400) and the Owner (403)', async () => {
+    vi.mocked(changeEngineSwitch).mockResolvedValueOnce({ ok: true, key: 'fba-send', name: 'FBA send automation', from: 'OFF', mode: 'OBSERVE', env: { ceiling: 'PROPOSE', reason: null } })
+    const watch = await call('PUT', '/api/fba/inbound/automation/level', { mode: 'WATCH', confirm: true })
+    expect(watch.body).toMatchObject({ ok: true, from: 'OFF', mode: 'WATCH', env: { ceiling: 'PROPOSE' } })
+    expect(changeEngineSwitch).toHaveBeenCalledWith('fba-send', 'OBSERVE', 'u-fba', { reason: null, confirmUp: true })
+    vi.mocked(changeEngineSwitch).mockClear()
+    vi.stubEnv('NEXUS_ENABLE_FBA_AUTO_LEVEL', '')
+    expect(await call('PUT', '/api/fba/inbound/automation/level', { mode: 'AUTO', confirm: true })).toMatchObject({ status: 400, body: { code: 'REFUSED' } })
+    vi.stubEnv('NEXUS_ENABLE_FBA_AUTO_LEVEL', '1')
+    expect(await call('PUT', '/api/fba/inbound/automation/level', { mode: 'AUTO', confirm: true })).toMatchObject({ status: 403, body: { code: 'FORBIDDEN', error: 'Only the Owner turns on Auto within limits' } })
+    expect(changeEngineSwitch).not.toHaveBeenCalled()
+  })
+
+  it('FB-11 limits read / save (the signed-in person passed on) and the decisions read', async () => {
+    vi.mocked(readLimits).mockResolvedValueOnce({ limits: { sendEurCents: 25_000 } } as never)
+    expect((await call('GET', '/api/fba/inbound/automation/limits')).body).toEqual({ limits: { sendEurCents: 25_000 } })
+    vi.mocked(saveLimits).mockResolvedValueOnce({ limits: { sendEurCents: 20_000 } } as never)
+    expect((await call('PUT', '/api/fba/inbound/automation/limits', { sendEurCents: 20_000 })).status).toBe(200)
+    expect(saveLimits).toHaveBeenCalledWith({ sendEurCents: 20_000 }, WHO)
+    vi.mocked(saveLimits).mockRejectedValueOnce(new FbaAutoError('FORBIDDEN', 'Only the Owner raises a € limit'))
+    expect((await call('PUT', '/api/fba/inbound/automation/limits', { sendEurCents: 90_000 })).status).toBe(403)
+    vi.mocked(listDecisions).mockResolvedValueOnce({ decisions: [], next: null })
+    await call('GET', '/api/fba/inbound/automation/decisions?runId=run-1&verdict=STOP&limit=20')
+    expect(listDecisions).toHaveBeenCalledWith({ runId: 'run-1', proposalId: null, ruleId: null, verdict: 'STOP', cursor: null, limit: 20, days: null })
   })
 
   it('settings read and save; the kill switch by a non-owner is 403', async () => {
