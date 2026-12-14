@@ -226,6 +226,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   // Reviews › eBay (PR G) — one approval request (one sale, or ONE change plan for the ticked sales) per "Send for
   // approval" press of "Leave feedback for buyers", even when the answer is lost and the page sends it again.
   '/api/reviews/area/ebay/buyer-feedback/send': 'review-ebay-buyer-feedback-send',
+  // ISR v2 RP-1a (B4) — one "Draft PO" press (one product, or the selection grouped per supplier) makes one set of drafts:
+  // a resend after a lost answer replays it, never a second draft.
+  '/api/fulfillment/replenishment/bulk-draft-po': 'replenishment-bulk-draft-po',
+  '/api/fulfillment/replenishment/:productId/draft-po': 'replenishment-draft-po',
   // Stock breach #2 — one Restock press, one restock: a resend with the same key replays its answer (the Return row lock
   // answers a second, keyless press with 409 ALREADY_RESTOCKED).
   '/api/fulfillment/returns/:id/restock': 'return-restock',

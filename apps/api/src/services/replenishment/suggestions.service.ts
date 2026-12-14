@@ -21,6 +21,21 @@ import prisma from '../../db.js'
 import { bulkPersistRecommendationsIfChanged } from '../replenishment-recommendation.service.js'
 import { logger } from '../../utils/logger.js'
 
+/** RP-1d — the page size of the product read; exported so a test can page with a small catalogue. */
+export const PRODUCT_PAGE_SIZE = 1000
+
+/** Read every page of a keyset-paged query (ordered by id), one page after the other. */
+export async function readAllPages<T extends { id: string }>(page: (cursor: string | null) => Promise<T[]>): Promise<T[]> {
+  const all: T[] = []
+  let cursor: string | null = null
+  for (;;) {
+    const rows = await page(cursor)
+    all.push(...rows)
+    if (rows.length < PRODUCT_PAGE_SIZE) return all
+    cursor = rows[rows.length - 1]!.id
+  }
+}
+
 function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
   const n = Number(v)
@@ -49,8 +64,13 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
   // Shared stock step 7b — a product that sells from another business's pool is that lender's to
   // restock: it is not a suggestion here; the page says how many and whose (§8.1 item 4).
   const pooledHere = await pooledProductIds(prisma)
-  const products = await prisma.product.findMany({
+  // ISR v2 RP-1d (B7) — every product, read in pages of PRODUCT_PAGE_SIZE. The old single read stopped at 1,000
+  // products, so a bigger catalogue silently lost its suggestions past the first thousand.
+  const products = await readAllPages((cursor) => prisma.product.findMany({
     where: { isParent: false, status: { not: 'INACTIVE' }, deletedAt: null, stockPoolLinks: { none: { status: 'active' } } },
+    orderBy: { id: 'asc' },
+    take: PRODUCT_PAGE_SIZE,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     select: {
       id: true, sku: true, name: true, totalStock: true, lowStockThreshold: true,
       fulfillmentChannel: true, fulfillmentMethod: true,
@@ -71,8 +91,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
       },
       images: { select: { url: true }, take: 1 },
     },
-    take: 1000,
-  })
+  }))
 
   // R.13 — load active future RetailEvents once per request.
   // Cap at 90-day horizon (matches the existing upcoming-events
@@ -325,6 +344,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
           where: { id: { in: supplierIds } },
           select: {
             id: true,
+            name: true,
             productionTimeDays: true,
             productionUnitsPerDay: true,
             shippingTimeDays: true,
@@ -831,6 +851,10 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
       leadTimeMode: leadTimeParts.source,
       isManufactured: !!rule?.isManufactured,
       preferredSupplierId: rule?.preferredSupplierId ?? null,
+      // ISR v2 RP-1c (S1, bug 22) — the supplier's name and its MOQ for this product, so a bulk PO names suppliers
+      // instead of id tails. null when no preferred supplier (or no supplier-product row) is known.
+      supplierName: supDefaults?.name ?? null,
+      moq: sp?.moq ?? null,
       fulfillmentChannel: p.fulfillmentChannel,
       // Hierarchy — used by the replenishment grid to group SKUs under parents
       parentId: (p as any).parentId ?? null,
