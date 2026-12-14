@@ -132,7 +132,10 @@ export const STOCK_AREA: AreaDef<StockRouteId, StockRouteGroup, StockCountKey> =
  * The rows whose page is the rebuilt (v2) one and draws in the Stock frame. Each ST unit adds its row in the PR that
  * replaces the old page; until then the old page keeps its own header and `StockSubNav`. ST-18 removes this list.
  */
-export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>(['overview'])
+export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
+  'overview',
+  'transfers',
+])
 
 const TABLE = areaTable(STOCK_AREA)
 
