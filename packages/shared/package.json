@@ -210,6 +210,10 @@
       "types": "./dist/fba-receiving.d.ts",
       "default": "./dist/fba-receiving.js"
     },
+    "./outbound-order-window": {
+      "types": "./dist/outbound-order-window.d.ts",
+      "default": "./dist/outbound-order-window.js"
+    },
     "./fba-send-qty": {
       "types": "./dist/fba-send-qty.d.ts",
       "default": "./dist/fba-send-qty.js"

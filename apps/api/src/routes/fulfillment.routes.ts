@@ -258,6 +258,7 @@ import { computeReplenishmentSuggestions, isCanonicalSuggestionParams } from '..
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../services/stock-pool/pool-demand.js'
 import { assertRequestPermission, requestUserId, sessionActor } from '../lib/auth/request-permission.js'
 import { outboundOrderExtras } from '../services/fulfillment/outbound-order-extras.service.js'
+import { outboundOrderWindow } from '../services/fulfillment/outbound-order-window.service.js'
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
@@ -2517,6 +2518,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
                   // ProductImage has no sortOrder — sort by createdAt
                   // (matches insert order) and take the first.
                   images: { select: { url: true }, orderBy: { createdAt: 'asc' }, take: 1 },
+                  // The order window's customs blocker (outbound-order-window.service.ts); not sent on the wire.
+                  hsCode: true,
                 },
               },
             },
@@ -2613,9 +2616,17 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Outbound v2 — the order popup's extras (tags, fiscal invoice, buyer note, repeat buyer, order tags, line
       // title/variant/photo, picker and packer names): services/fulfillment/outbound-order-extras.service.ts.
-      const extras = await outboundOrderExtras(order, { actorIds: auditRows.map((a) => a.userId) })
+      const extras = await outboundOrderExtras(order, { actorIds: [...auditRows.map((a) => a.userId), order.shipSnoozedBy] })
       // A label whose void has no known outcome (void-unconfirmed.ts): Mark shipped and Void are refused until checked.
       const voidUnconfirmed = await voidUnconfirmedIds(prisma, order.shipments)
+      // Visual pass §9 — stock (the Ship queue's readiness), step times, last scan, uploads, hold, snooze, blockers[] and
+      // the one nextAction: services/fulfillment/outbound-order-window.service.ts.
+      const shipTo = shipToOf(order)
+      const { scans, ...orderWindow } = await outboundOrderWindow(order, {
+        voidUnconfirmed,
+        shipToCountry: shipTo.countryCode,
+        nameOf: (userId) => extras.activity({ userId }).userName,
+      })
 
       // Decimal → number on the wire (D.2 lesson). Only fields the
       // drawer reads; preserves channel metadata blobs verbatim.
@@ -2640,12 +2651,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           ...s,
           ...extras.shipment(s),
           voidUnconfirmed: voidUnconfirmed.has(s.id),
+          // Visual pass §9 — the parcel's first and last carrier scan (null when none came).
+          ...scans[s.id],
           // O.49: per-shipment audit log entries (most-recent first).
           activity: (auditByShipment.get(s.id) ?? []).map(extras.activity),
         })),
         returns,
+        ...orderWindow,
         // The address the labels use (the Nexus override, else the channel's) and the channel's own, normalised.
-        shipTo: shipToOf(order),
+        shipTo,
         channelShipTo: shipToOf({ customerName: order.customerName, shippingAddress: order.shippingAddress }),
         orderActivity: auditRows.filter((a) => a.entityId === id).map(extras.activity),
       }
