@@ -140,8 +140,8 @@ describe('ship by', () => {
   })
 
   it('the phone tags a passed ship-by with how late', () => {
-    expect(shipByPassedWords('2026-12-14T09:00:00.000Z', now)).toBe('Ship by passed · 3h late')
-    expect(shipByPassedWords('2026-12-12T09:00:00.000Z', now)).toBe('Ship by passed · 2d late')
+    expect(shipByPassedWords('2026-12-14T09:00:00.000Z', now)).toBe('Ship by passed · Late 3 h')
+    expect(shipByPassedWords('2026-12-12T09:00:00.000Z', now)).toBe('Ship by passed · Late 2 d')
     expect(shipByPassedWords('2026-12-14T18:00:00.000Z', now)).toBeNull()
   })
 })

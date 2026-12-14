@@ -17,8 +17,8 @@
  * reads again.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { AlertTriangle, ClipboardList, PackagePlus, Plus } from 'lucide-react'
-import { Banner, EmptyState, useToast } from '@/design-system/components'
+import { ClipboardList, PackagePlus, Plus } from 'lucide-react'
+import { EmptyState, useToast } from '@/design-system/components'
 import {
   GridCard, GridLoadingOverlay, GridSheetFooter, NexusGrid, type ColDef, type KeyHint, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
@@ -37,6 +37,7 @@ import { batchSizeWords } from './walkModel'
 import s from './batch.module.css'
 import ps from './pick.module.css'
 import { asSentence } from '../_lib/sentence'
+import { ReadError } from '../_ui/ReadError'
 
 export interface BatchesTabProps {
   /** The To pick read (New batch's warehouses and shipments). */
@@ -222,12 +223,7 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
   let body: ReactNode
   if (failed) {
     body = (
-      <EmptyState
-        icon={<AlertTriangle size={20} aria-hidden />}
-        title="The batches could not be read"
-        description={`${asSentence(read.error)} Nothing changed.`}
-        action={<Button size="sm" onClick={onChanged}>Try again</Button>}
-      />
+      <ReadError thing="the batches" error={asSentence(read.error)} shown={false} onRetry={onChanged} />
     )
   } else if (!data) {
     body = <GridLoadingOverlay rows={4} />
@@ -259,9 +255,7 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
     <>
       {read.error && data && (
         <div className={s.notice}>
-          <Banner tone="danger" title="The batches could not be refreshed" action={<Button size="sm" onClick={onChanged}>Try again</Button>}>
-            {asSentence(read.error)} The rows below are from the last read.
-          </Banner>
+          <ReadError thing="the batches" error={asSentence(read.error)} shown onRetry={onChanged} />
         </div>
       )}
       <GridCard

@@ -13,6 +13,7 @@
  */
 import { dayWords } from '../_lib/whenWords'
 import type { PickLine } from './pickModel'
+import { lateWords } from '../_lib/ageWords'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -170,10 +171,9 @@ export function emptyToPickWords(pickedToday: number | null): string {
   return `0 shipments to pick · ${pickedToday ?? '—'} picked today`
 }
 
-/** The phone row's tag when its ship-by has passed (O11PickListsPhone): "Ship by passed · 3h late" / "· 2d late"; else null. */
+/** The phone row's tag when its ship-by has passed (O11PickListsPhone; R-V2 words): "Ship by passed · Late 3 h" / "· Late 2 d"; else null. */
 export function shipByPassedWords(iso: string | null, now: number): string | null {
   const at = iso ? Date.parse(iso) : Number.NaN
   if (Number.isNaN(at) || at > now) return null
-  const hours = Math.max(1, Math.floor((now - at) / 3_600_000))
-  return `Ship by passed · ${hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`} late`
+  return `Ship by passed · ${lateWords(Math.max(1, (now - at) / 3_600_000))}`
 }

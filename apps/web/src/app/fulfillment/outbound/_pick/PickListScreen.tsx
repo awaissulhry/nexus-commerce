@@ -22,7 +22,7 @@
  * `?order=` opens the order popup. The Batches tab reads its list each time the page reads (`readTick`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Inbox, ListChecks, PackagePlus, Printer, RefreshCw, Search } from 'lucide-react'
+import { CheckCircle2, Inbox, ListChecks, PackagePlus, Printer, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import { EndState } from '@/design-system/components/EndState'
@@ -64,6 +64,7 @@ import {
 } from './pickModel'
 import s from './pick.module.css'
 import { asSentence } from '../_lib/sentence'
+import { ReadError } from '../_ui/ReadError'
 
 const PICK_PATH = outboundHref('pickLists')
 const SEARCH_DEBOUNCE_MS = 250
@@ -421,11 +422,8 @@ function PickList() {
   const truncated = isTruncated(answer)
   const notices = (
     <>
-      {current.error && answer && (
-        <Banner tone="danger" title="The pick list could not be refreshed" action={<Button size="sm" touch={narrow} onClick={() => void load()}>Try again</Button>}>
-          {asSentence(current.error)} The rows below are from the last read.
-        </Banner>
-      )}
+      {/* R-V1: data shown → one warning banner "Could not refresh the pick list" · Try again. */}
+      {answer && <ReadError thing="the pick list" error={current.error} shown onRetry={() => void load()} reading={reading} />}
       {markRefused && (
         <Banner
           tone={markRefused.tone}
@@ -447,12 +445,7 @@ function PickList() {
   const shipQueueLink = <Button asChild size="sm" touch={narrow}><Link href={outboundHref('shipQueue')}>Open the ship queue</Link></Button>
   const errorCard = (
     <GridCard>
-      <EmptyState
-        icon={<AlertTriangle size={20} aria-hidden />}
-        title="The pick list could not be read"
-        description={`${asSentence(current.error)} Nothing changed.`.trim()}
-        action={<Button size="sm" touch={narrow} onClick={() => void load()}>Try again</Button>}
-      />
+      <ReadError thing="the pick list" error={asSentence(current.error) || 'Nexus did not answer.'} shown={false} onRetry={() => void load()} reading={reading} />
     </GridCard>
   )
   const loadingCard = <GridCard><GridLoadingOverlay rows={5} /></GridCard>

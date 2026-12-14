@@ -33,7 +33,6 @@ import {
 } from '@/design-system/grid'
 import { DensityProvider } from '@/design-system/lib/density'
 import { GridToolbar } from '@/design-system/patterns'
-import { ageBar } from '@/design-system/components/DueCell'
 import { Button, InfoTip, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -60,6 +59,8 @@ import {
 import { LabelIdentity, OrderIdentity, PackLink, PhoneRowMeta, SHELF_PATH, ScanNotice, WaitBar, WaitRow, stationHref, type Notice } from './PackHomeParts'
 import s from './packHome.module.css'
 import { asSentence } from '../_lib/sentence'
+import { ReadError } from '../_ui/ReadError'
+import { waitWords } from '../_lib/ageWords'
 
 const SHIPMENTS_PATH = outboundHref('shipments')
 const PICK_PATH = outboundHref('pickLists')
@@ -354,19 +355,9 @@ export default function PackHome() {
   const pickLink = (
     <Button asChild size="sm"><Link href={PICK_PATH}><ClipboardList size={13} aria-hidden /> Pick lists</Link></Button>
   )
-  const refreshError = picked.error && answer ? (
-    <Banner tone="danger" title="The picked parcels could not be refreshed" action={<Button size="sm" touch={narrow} onClick={refresh}>Try again</Button>}>
-      {asSentence(picked.error)} The rows below are from the last read.
-    </Banner>
-  ) : null
-  const errorState = (
-    <EmptyState
-      icon={<AlertTriangle size={20} aria-hidden />}
-      title="The picked parcels could not be read"
-      description={`${asSentence(picked.error)} Nothing changed.`.trim()}
-      action={<Button size="sm" touch={narrow} onClick={refresh}>Try again</Button>}
-    />
-  )
+  // R-V1: one pattern — data shown keeps it under one warning banner; nothing shown is the DS EmptyState.
+  const refreshError = answer ? <ReadError thing="the picked parcels" error={asSentence(picked.error)} shown onRetry={refresh} /> : null
+  const errorState = <ReadError thing="the picked parcels" error={asSentence(picked.error) || 'Nexus did not answer.'} shown={false} onRetry={refresh} />
   const cutNote = cut ? (
     <Banner tone="info" title={`The first ${PACK_HOME_LIMIT} picked parcels`}>
       More may be picked: Nexus reads the oldest {PACK_HOME_LIMIT} at a time. Pack these; the rest show as these go.
@@ -419,7 +410,7 @@ export default function PackHome() {
                 <FloorTile
                   label="Next to pack"
                   count={answer && !cut ? rows.length : undefined}
-                  hint={oldest !== null && rows.length > 0 ? `Oldest ${ageBar(oldest, oldest).words}` : undefined}
+                  hint={oldest !== null && rows.length > 0 ? `Oldest ${waitWords(oldest / 60)}` : undefined}
                   tone="info"
                   heldReason={!answer ? 'Reading…' : first ? null : EMPTY_TITLE}
                   {...(first ? link(stationHref(first.id)) : {})}

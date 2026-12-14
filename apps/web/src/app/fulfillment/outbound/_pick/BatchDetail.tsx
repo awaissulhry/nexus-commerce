@@ -57,6 +57,8 @@ import { itemWords, lineStamp, liveTicks, readErrorWords, scanTick, type PickLin
 import s from './batch.module.css'
 import ps from './pick.module.css'
 import { asSentence } from '../_lib/sentence'
+import { ReadError } from '../_ui/ReadError'
+import { readFailedTitle } from '../_lib/readErrorWords'
 
 export interface BatchDetailProps {
   batchId: string
@@ -322,9 +324,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
   const notices: ReactNode = (
     <>
       {readError && answer && (
-        <Banner tone="danger" title="The batch could not be refreshed" action={<Button size="sm" touch={narrow} onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>
-          {asSentence(readError)} What shows is from the last read.
-        </Banner>
+        <ReadError thing="the batch" error={asSentence(readError)} shown onRetry={() => setReadAgain((n) => n + 1)} />
       )}
       {stale && (
         <Banner tone="warning" title={STALE_TITLE} action={<Button size="sm" onClick={() => { setStale(null); setReadAgain((n) => n + 1) }}>Read again</Button>}>
@@ -383,7 +383,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       return (
         <div className={s.phoneState}>
           {readError
-            ? <Banner tone="danger" title="The batch could not be read" action={<Button size="sm" touch={narrow} onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>{asSentence(readError)} Nothing changed.</Banner>
+            ? <ReadError thing="the batch" error={asSentence(readError)} shown={false} onRetry={() => setReadAgain((n) => n + 1)} />
             : <p className={s.muted}>Reading…</p>}
         </div>
       )
@@ -454,7 +454,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         activeTab={shown}
         onTabChange={chooseView}
         loading={!answer && !readError}
-        error={!answer && readError ? `${asSentence(readError)} Nothing changed.` : undefined}
+        error={!answer && readError ? `${readFailedTitle('the batch')}. ${asSentence(readError)}` : undefined}
         onRetry={() => setReadAgain((n) => n + 1)}
         footer={footer}
       >

@@ -21,6 +21,7 @@ import { whenWords } from '../_lib/whenWords'
 import { onHandView, shipByBar, type ProgressView, type WalkAisle } from './walkModel'
 import type { PickLine } from './pickModel'
 import s from './pick.module.css'
+import { DUE_BAR_WORDS } from '../_lib/ageWords'
 
 export function ProgressLine({ view, label, children }: { view: ProgressView; label: string; children?: ReactNode }) {
   return (
@@ -99,6 +100,6 @@ export function OnHandMeter({ line, link = true }: { line: Pick<PickLine, 'bin' 
 
 export function ShipByWhen({ iso, now = Date.now() }: { iso: string | null; now?: number }) {
   if (!iso) return <span className="nds-cell-muted">—</span>
-  if (shipByBar(iso, now)) return <span title={`Ship by ${whenWords(iso, { now })}`}><DueCell variant="bar" value={{ due: iso }} now={now} /></span>
+  if (shipByBar(iso, now)) return <span title={`Ship by ${whenWords(iso, { now })}`}><DueCell variant="bar" value={{ due: iso }} now={now} lateInHours labels={DUE_BAR_WORDS} /></span>
   return <span>{whenWords(iso, { now })}</span>
 }

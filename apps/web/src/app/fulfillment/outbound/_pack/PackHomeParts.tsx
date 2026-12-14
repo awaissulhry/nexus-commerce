@@ -18,6 +18,7 @@ import { OrderTags } from '../_ui/OrderTags'
 import { whenWords } from '../_lib/whenWords'
 import { OPEN_UNLISTED, SHELF_TITLE, heldWords, hitWords, labelWords, waitMinutes, waitRowSegments, whoWords, type PackRow, type RateRead, type ScanKind } from './packHomeModel'
 import s from './packHome.module.css'
+import { waitWords } from '../_lib/ageWords'
 
 export const PACK_PATH = outboundHref('pack')
 export const stationHref = (id: string) => `${PACK_PATH}/${encodeURIComponent(id)}`
@@ -166,14 +167,12 @@ const FlowLink = Link as unknown as StageBarLinkComponent
 export function WaitBar({ row, now, oldest }: { row: Pick<PackRow, 'pickedAt'>; now: number; oldest: number | null }) {
   const m = waitMinutes(row, now)
   if (m === null || oldest === null) return <span className="nds-cell-muted" title="No picked time read">—</span>
-  return <AgeBar minutes={m} oldestMinutes={oldest} label={`Waiting ${ageWords(m)} since picked`} title={row.pickedAt ? `Picked ${whenWords(row.pickedAt, { now })}` : undefined} />
+  return <AgeBar minutes={m} oldestMinutes={oldest} words={waitWords(m / 60)} label={`Waiting ${waitWords(m / 60)} since picked`} title={row.pickedAt ? `Picked ${whenWords(row.pickedAt, { now })}` : undefined} />
 }
-
-const ageWords = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`)
 
 /**
  * The waiting row (visual pass P1 §3.3, board O15a): "Picked, to pack 2 → Packed, no label 1 | Problem shelf 3" as a small
- * flow (this page's node outlined), then "Oldest wait 2 h 10". A count not read shows "—", never 0.
+ * flow (this page's node outlined), then "Oldest wait 2 h" (R-V2 words). A count not read shows "—", never 0.
  */
 export function WaitRow({ picked, packed, shelf, oldest, oldestAt }: { picked: number | null; packed: number | null; shelf: number | null; oldest: number | null; oldestAt: string | null }) {
   return (
@@ -183,7 +182,7 @@ export function WaitRow({ picked, packed, shelf, oldest, oldestAt }: { picked: n
       </div>
       {oldest !== null && (
         <span className={s.oldest}>
-          <AgeBar minutes={oldest} oldestMinutes={oldest} prefix="Oldest wait " title={oldestAt ? `The oldest picked parcel was picked ${whenWords(oldestAt)}` : undefined} />
+          <AgeBar minutes={oldest} oldestMinutes={oldest} words={waitWords(oldest / 60)} prefix="Oldest wait " title={oldestAt ? `The oldest picked parcel was picked ${whenWords(oldestAt)}` : undefined} />
         </span>
       )}
     </div>
