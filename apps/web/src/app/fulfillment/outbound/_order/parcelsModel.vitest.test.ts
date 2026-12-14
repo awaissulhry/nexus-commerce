@@ -32,9 +32,9 @@ const order = (shipments: ParcelShipment[]) => ({
 })
 
 describe('parcelList', () => {
-  it('numbers parcels as created, puts the ones that need a label or tracking first, drops cancelled ones', () => {
+  it('numbers parcels as created and keeps that order (Layout B: the hero says which needs work), drops cancelled ones', () => {
     const o = order([parcel({ id: 'a', status: 'LABEL_PRINTED' }), parcel({ id: 'x', status: 'CANCELLED' }), parcel({ id: 'b', status: 'PACKED' })])
-    expect(parcelList(o).map((x) => `${x.p.id}${x.n}`)).toEqual(['b2', 'a1'])
+    expect(parcelList(o).map((x) => `${x.p.id}${x.n}`)).toEqual(['a1', 'b2'])
   })
 })
 

@@ -1,7 +1,7 @@
 /** Outbound v2 order popup (boards O07–O10): header words, state + the one primary, menu, tabs, refusals. */
 import { describe, expect, it } from 'vitest'
 import {
-  orderMenu, orderState, orderSubtitle, orderTabs, primaryWords, shipByTag, startTab, CANCEL_HELD,
+  orderMenu, orderState, orderTabs, shipByTag, startTab, CANCEL_HELD,
   type OrderShipment, type OutboundOrder,
 } from './orderModalModel'
 import { refusalBanner } from './refusals'
@@ -16,11 +16,6 @@ const order = (over: Partial<OutboundOrder> = {}): OutboundOrder => ({
 })
 
 describe('header', () => {
-  it('says buyer · channel · units · total, as O07', () => {
-    expect(orderSubtitle(order())).toBe('Giulia Ferri · Amazon IT · 2 units · €228.90')
-    expect(orderSubtitle(order({ channel: 'EBAY', marketplace: 'EBAY-GLOBAL', items: [{ quantity: 1 }] }))).toBe('Giulia Ferri · eBay · 1 unit · €228.90')
-  })
-
   it('ship-by tag: Overdue, Due today, Due tomorrow, This week, else the date; none once shipped', () => {
     const now = new Date(2026, 11, 10, 9, 0).getTime()
     const at = (d: number, h = 18) => new Date(2026, 11, d, h, 0).toISOString()
@@ -52,15 +47,6 @@ describe('state and the one primary (O07 pri)', () => {
     expect(orderState(order({ status: 'CANCELLED', cancelledAt: '2026-12-09T10:00:00Z' }))).toMatchObject({ word: 'Cancelled', primary: { kind: 'create', held: 'The order is cancelled' } })
   })
 
-  it('names the primary as the board does', () => {
-    expect(primaryWords({ kind: 'release' })).toBe('Release the order')
-    expect(primaryWords({ kind: 'ship', ids: ['a'] })).toBe('Mark shipped')
-    expect(primaryWords({ kind: 'ship', ids: ['a', 'b'] })).toBe('Mark 2 parcels shipped')
-    expect(primaryWords({ kind: 'buy', shipmentId: 'b', n: 2, of: 2 })).toBe('Buy label (parcel 2)')
-    expect(primaryWords({ kind: 'buy', shipmentId: 'b', n: 2, of: 2 }, { value: 5.9, currency: 'EUR' })).toBe('Buy label · €5.90 (parcel 2)')
-    expect(primaryWords({ kind: 'buy', shipmentId: 'b', n: 1, of: 1 }, { value: 6.4, currency: 'EUR' })).toBe('Buy label · €6.40')
-    expect(primaryWords({ kind: 'deliver' })).toBe('Mark delivered')
-  })
 })
 
 describe('More menu', () => {

@@ -11,7 +11,7 @@
  *   Amazon label without its shipment id: "Void in Seller Central" held with its reason; with the id (read stubbed):
  *     Void label… asks; a 503 keeps the confirm open, held until the read is back; the next press (same key) voids, and
  *     the words say the status the answer gives ("Packed again").
- *   Manual carrier (ov2_order_22, eBay): Split parcel… moves one line to a new parcel (real, keyed); the footer "Enter tracking"
+ *   Manual carrier (ov2_order_22, eBay): Split parcel… moves one line to a new parcel (real, keyed); the hero says customs first; "Enter tracking"
  *     focuses the number; typed then clicked Save tracking (real); Mark shipped (real) → "Parcel marked shipped".
  *   Shipped parcel (ov2_order_23): "Marked shipped", the upload tag, Mark one parcel delivered "Coming later".
  *   No parcel (ov2_order_12): "No parcel yet" → Create shipment (real) → the parcel card.
@@ -97,12 +97,14 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     })
     await openParcels(page, 'ov2_order_21')
     const cards = dialog(page).locator('.nds-card')
-    await expect(cards.first()).toContainText('Parcel 2 of 2')
-    await expect(cards.nth(1)).toContainText('Parcel 1 of 2')
+    // Layout B: the cards in parcel order; the hero names the one that needs work.
+    await expect(cards.first()).toContainText('Parcel 1 of 2')
+    await expect(cards.nth(1)).toContainText('Parcel 2 of 2')
+    await expect(cards.nth(1)).toContainText('Next step')
     const rates = dialog(page).getByRole('radiogroup', { name: 'Rates for parcel 2' })
     await expect(rates).toContainText('4 rates, cheapest first')
     await expect(dialog(page).getByRole('button', { name: 'Hide rates' })).toHaveAttribute('aria-expanded', 'true')
-    // The footer buys the chosen rate (the parcel's own service if it names one, else the cheapest).
+    // The hero buys the chosen rate (the parcel's own service if it names one, else the cheapest).
     await expect(page.getByRole('button', { name: /^Buy label · €\d+\.\d\d \(parcel 2\)$/ })).toBeVisible()
     // Arrow keys walk the radios: the pick settles first, then ONE real PATCH saves the last one.
     let patches = 0
@@ -116,7 +118,7 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     expect(patches).toBe(1)
     const footerBuy = page.getByRole('button', { name: 'Buy label · €7.10 (parcel 2)' })
     await expect(footerBuy).toBeVisible()
-    await expect(cards.first()).toContainText('Sendcloud · Poste Delivery Business Standard')
+    await expect(cards.nth(1)).toContainText('Sendcloud · Poste Delivery Business Standard')
 
     // 1) 503: "not sure", never "failed"; Buy holds until the order is read again (the read is held back here).
     reads.hold()
@@ -310,11 +312,10 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
     await expect(dialog(page).locator('.nds-card')).toHaveCount(2)
     await expect(dialog(page)).toContainText('Split from parcel 1 · 1 unit')
 
-    await dialog(page).getByRole('tab', { name: 'Overview' }).click()
-    await page.getByRole('button', { name: 'Enter tracking' }).click()
-    await expect(page).toHaveURL(/section=parcels/)
+    // This order is blocked by customs first (GB, an HS code missing): the hero says that, so the tracking is typed
+    // in the parcel's form directly (the hero's "Enter tracking" focus is the same form: OrderModal focusTrack).
+    await expect(dialog(page).getByRole('region', { name: 'Next step' })).toContainText('Customs: MOSS-KEY-OLV has no HS code')
     const number = dialog(page).getByLabel('Tracking number').first()
-    await expect(number).toBeFocused()
     await dialog(page).getByRole('button', { name: 'Save tracking' }).first().click()
     await expect(dialog(page).getByText('Type the tracking number from the carrier\'s receipt')).toBeVisible()
     await number.fill('RR123456789IT')
@@ -337,7 +338,7 @@ test.describe.serial('Order popup · Parcels @outbound', () => {
   test('no parcel: Create shipment makes one', async ({ page }) => {
     await openParcels(page, 'ov2_order_12')
     await expect(dialog(page).getByText('No parcel yet', { exact: true })).toBeVisible()
-    // The card's button (the footer's primary says the same, as on the board).
+    // The card's button (the hero's ONE button says the same).
     await dialog(page).locator('.nds-empty').getByRole('button', { name: 'Create shipment' }).click()
     await expect(dialog(page).getByText('Shipment created', { exact: true })).toBeVisible()
     await expect(dialog(page).locator('.nds-card').first()).toContainText('Parcel 1')

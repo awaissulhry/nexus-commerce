@@ -2,7 +2,7 @@
  * Outbound v2 ov2/order-overview (U3; boards O07OrderOverview, O07OrderOverviewPhone) — the order popup's Overview tab by
  * real clicks on the seeded local stack. The file reseeds first and runs in order (the address edit changes the seed).
  *
- *   ov2_order_21 (Amazon IT): Items, Stock/invoice/returns, Where it is, Buyer and ship-to, Shipping; Edit address held
+ *   ov2_order_21 (Amazon IT): the hero, Where it is, Items, Buyer and ship-to, Money; Edit address held
  *     with Amazon's reason as visible text.
  *   ov2_order_11 (eBay, no parcel): Edit address (real PUT) → "Edited in Nexus" → Use the channel address (real DELETE);
  *     Copy address → "Copied".
@@ -35,9 +35,10 @@ test.describe.serial('Order popup · Overview @outbound', () => {
   })
   test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
 
-  test('O07: the five cards; Amazon cannot edit the address and says why in text', async ({ page }) => {
+  test('O07 Layout B: the hero on top, Where it is, Items, Buyer and ship-to, Money; Amazon cannot edit the address and says why', async ({ page }) => {
     await openOverview(page, 'ov2_order_21')
-    for (const heading of ['Items', 'Stock, invoice, returns', 'Where it is', 'Buyer and ship-to', 'Shipping']) {
+    await expect(dialog(page).getByRole('region', { name: 'Next step' })).toContainText('Parcel 2 needs a label')
+    for (const heading of ['Where it is', 'Items', 'Buyer and ship-to', 'Money']) {
       await expect(dialog(page).getByRole('heading', { name: heading, exact: true })).toBeVisible()
     }
     await expect(dialog(page)).toContainText('2 lines · 2 units')
@@ -45,7 +46,7 @@ test.describe.serial('Order popup · Overview @outbound', () => {
     const edit = dialog(page).getByRole('button', { name: 'Edit address' })
     await expect(edit).toHaveAttribute('aria-disabled', 'true')
     await expect(dialog(page).getByText('Amazon orders ship to the address on the Amazon order. The buyer changes it on Amazon.')).toBeVisible()
-    await expect(dialog(page).getByRole('list', { name: 'Where the order is' })).toContainText('Parcel 2 needs a label')
+    await expect(dialog(page).getByRole('list', { name: 'Where it is' }).first()).toContainText('Label')
   })
 
   test('eBay: Edit address saves (typed then clicked), Use the channel address restores; Copy address', async ({ page, context }) => {

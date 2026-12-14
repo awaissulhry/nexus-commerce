@@ -1,3 +1,15 @@
+## Outbound order window (ov2v/w3-order-window, Layout B) — 2026-12-14
+
+- **`NextStepHero`** (new, own entry `components/NextStepHero`): a record's ONE next step at the top of its detail — one
+  sentence, why, a due line (a DueCell bar) and ONE action; tones neutral · info · success · warning · danger on the
+  `--nds-<tone>-soft` surfaces with a hairline all round (no left accent bar, unlike `Banner`); an icon per tone (or
+  `alert` / `pause` / `go` / `ok`); `aria-live="polite"`; `loading` = spinner, "Reading…", skeleton action, the due line
+  kept. Phone (≤ 760 px): the action on its own line, full width, 44 px. Model `nextStepHeroModel.ts`, tested.
+- **`DetailModal lead`**: a block fixed under the header, above the tabs, on every tab (the order window's hero).
+- **`DetailModal fixedHeight`**: always min(880 px, the viewport) tall (`.nds-modal.detail.is-fixed`); the body scrolls,
+  nothing jumps between tabs or rows. A phone keeps the full sheet.
+- **`Tabs` `flag`**: a node drawn after the count (`.nds-tab-flag`), for a tab that holds a blocker ("⚠ On hold").
+
 ## Outbound fix batch V (F9, leftovers) — 2026-12-14
 
 - **`PageHeader phoneCompact`**: on a phone (≤ 760 px) the header is the title (one line, ellipsis, its words in a
