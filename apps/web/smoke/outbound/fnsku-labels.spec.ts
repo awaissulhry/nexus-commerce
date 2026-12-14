@@ -20,10 +20,10 @@ const PAGE = outbound('/fba/labels')
 const READY = 'DE restock GALE 12-09'
 const GALE = 'GALE-JKT-BLK-L'
 
-/** The seeded plan's id, read off its Open button on FBA shipments (a grid row on a desktop, a card on a phone). */
+/** The seeded plan's id, read off its card's name button on the FBA shipments lane board (desktop and phone). */
 async function planId(page: Page): Promise<string> {
   await page.goto(outbound('/fba'))
-  const openButton = page.locator('[role="row"], li').filter({ hasText: READY }).locator('[data-fba-open]').first()
+  const openButton = page.locator('[data-fba-card]').filter({ hasText: READY }).locator('[data-fba-open]').first()
   await expect(openButton).toBeVisible()
   return (await openButton.getAttribute('data-fba-open'))!
 }
@@ -40,7 +40,8 @@ const TYPED_LIST = JSON.stringify({
   version: 2,
   items: [
     { sku: 'GALE-JKT-BLK-L', fnsku: 'X00GALE01L', quantity: 3, productName: 'GALE Touring Jacket', listingTitle: 'GALE Touring Jacket, Black, L', variationAttributes: { Color: 'Black', Size: 'L' }, imageUrl: null, manuallyEdited: true },
-    { sku: 'XAVIA-HLM-WHT-L', fnsku: '', quantity: 4, productName: 'XAVIA Carbon Helmet', listingTitle: 'XAVIA Carbon Helmet, White, L', variationAttributes: {}, imageUrl: null },
+    // A seeded product with no FNSKU on file (the FBA seed caches one for every FBA SKU, XAVIA-HLM-WHT-L included).
+    { sku: 'AIREON-HLM-BLK-56', fnsku: '', quantity: 4, productName: 'AIREON Jet Helmet', listingTitle: 'AIREON Jet Helmet, Black, 56', variationAttributes: {}, imageUrl: null },
   ],
 })
 
@@ -95,7 +96,8 @@ test.describe('FNSKU labels @outbound', () => {
   test('FBA shipments\' FNSKU labels opens this page with the plan; the old address moves here with its query', async ({ page }) => {
     const id = await planId(page)
     await page.goto(outbound('/fba'))
-    await expect(page.getByRole('link', { name: /FNSKU labels/ }).first()).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/labels/)
+    // The FBA home header's "Print labels" (board O25) opens the labels page.
+    await expect(page.getByRole('link', { name: 'Print labels' })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/labels$/)
     await page.goto(`${outbound().replace('/fulfillment/outbound', '/fulfillment/fnsku-labels')}?plan=${id}`)
     await expect(page).toHaveURL(new RegExp(`/fulfillment/outbound/fba/labels\\?plan=${id}$`))
     await expect(page.getByText(new RegExp(`From the FBA plan “${READY}”`))).toBeVisible()
@@ -126,7 +128,7 @@ test.describe('FNSKU labels @outbound', () => {
     expect(body.items[0].fnsku).toBe('X00GALE01L')
     expect((await download).suggestedFilename()).toMatch(/^fnsku-\d{4}-\d{2}-\d{2}-label\.pdf$/)
     await expect(page.getByText('PDF ready: 3 labels')).toBeVisible()
-    await expect(page.getByText(/It is in your downloads\. Left out, no FNSKU yet: XAVIA-HLM-WHT-L\./)).toBeVisible()
+    await expect(page.getByText(/It is in your downloads\. Left out, no FNSKU yet: AIREON-HLM-BLK-56\./)).toBeVisible()
   })
 
   test('⌘⇧D makes the A4 sheets in a new tab; ⌘P the labels to print; ZPL by its button', async ({ page }) => {

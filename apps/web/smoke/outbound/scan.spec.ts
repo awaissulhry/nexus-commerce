@@ -107,6 +107,8 @@ test.describe('Scan box @outbound', () => {
         await theme(page, mode)
         await page.goto(outbound())
         await expectTheme(page, mode)
+        // Phone (board O02ShipQueuePhone): the scan box opens from the Scan icon beside the title.
+        if (size === '390') await page.getByRole('button', { name: /Scan or type an order number/ }).click()
         await box(page).fill('13-11902')
         await expect(list(page).getByRole('option').first()).toBeVisible()
         const field = await box(page).boundingBox()

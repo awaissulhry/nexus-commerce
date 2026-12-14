@@ -134,6 +134,9 @@ test.describe('Ship queue · Due and Today bars @outbound', () => {
     await page.screenshot({ path: join(SHOTS, 'earned-1440-light.png') })
     await page.getByRole('button', { name: 'Open End of day' }).click()
     await expect(page).toHaveURL(/\/outbound\/end-of-day/)
+    // End of day reads today too: let that read finish through the route, then drop it (no fetch after the test ends).
+    await expect(page.getByRole('heading', { name: 'End of day', exact: true }).first()).toBeVisible()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
   test('looks: queue, waiting, held at 1440 and the queue at 390, light and dark', async ({ page }) => {

@@ -238,7 +238,10 @@ describe('createSendPlan — "Create plan"', () => {
       can: { choose: false, newOptions: false, retry: false, cancel: true },
     })
     expect(view.lines.map((l) => [l.sku, l.quantity, l.held])).toEqual([['TEST-FBA-A', 27, true], ['TEST-FBA-B', 4, true]])
-    expect(await inside(() => read.readPlan(view.id))).toEqual(view)
+    // The same plan; only the card's step age, measured at each read's own now, may have grown in between.
+    const again = (await inside(() => read.readPlan(view.id)))!
+    expect(again.card!.stepAgeMs!).toBeGreaterThanOrEqual(view.card!.stepAgeMs!)
+    expect({ ...again, card: { ...again.card!, stepAgeMs: view.card!.stepAgeMs } }).toEqual(view)
     expect(await inside(() => read.readPlans({ productId: ids.c }))).toEqual([])
     const wizard = await inside(() => db().fbaInboundPlanV2.create({ data: { name: 'TEST wizard', status: 'ACTIVE', currentStep: 'PACKING' } }))
     expect(await inside(() => read.readPlan(wizard.id))).toBeNull()

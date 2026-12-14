@@ -8,7 +8,8 @@
  *   2. the Outbound page opens, and the answers it reads hold the seed's numbers:
  *      Ship queue tabs ready 12 · waiting 4 · held 2 · snoozed 2 (--scenario picking: ready 8)
  *      tracking uploads failed + dead 2 · pending 1 · sent 3 · missing 2 · orders 34 (the seed's, by the "ov2" channel ids)
- *      (pending, sent and orders plus what the hero + history orders add: ov2-seed.json counts.extraUploads / counts.orders)
+ *      (pending, sent and orders plus what the hero + history orders add: ov2-seed.json counts.extraUploads /
+ *      counts.ordersListed — the Orders list hides cancelled orders, so review's 3 Trash orders are not in it)
  *   3. every request the browser made went to a loopback host (0 requests elsewhere), and no console error.
  *
  *   node scripts/ov2/prove-local.mjs --base http://localhost:3201 --seed <smoke.json> [--ov2 <ov2-seed.json>]
@@ -110,7 +111,9 @@ try {
   const orders = await api('/orders?pageSize=100')
   check('API answer (orders)', orders.status, 200)
   const list = orders.body?.orders ?? orders.body?.items ?? orders.body?.data ?? []
-  check('orders', orders.body?.total ?? orders.body?.pagination?.total ?? list.length, ov2.counts?.orders ?? 34)
+  // The list with no status chosen hides cancelled, refunded and returned orders (the Orders list's rule, OX.17): compare
+  // with what the seed says it shows (ov2-seed.json counts.ordersListed; an older seed file: every seeded order).
+  check('orders', orders.body?.total ?? orders.body?.pagination?.total ?? list.length, ov2.counts?.ordersListed ?? ov2.counts?.orders ?? 34)
 
   check('requests to non-loopback hosts', outside, [])
   check('console errors', consoleErrors, [])

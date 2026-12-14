@@ -65,9 +65,10 @@ const biggest = (rows: PickedRow[]) => [...rows].sort((a, b) => b.items.reduce((
 async function openStation(page: Page, row: PickedRow) {
   await page.goto(outbound(`/pack/${row.shipmentId}`))
   if ((page.viewportSize()?.width ?? 1440) < 600) {
-    // Phone (O17): the band says "Pack", the floor header the order no.; the label is one line.
+    // Phone (O17): the band says "Pack", the floor header the order no.; the label is one line. The compact phone header
+    // (fix batch V, F9) draws no crumbs: the hidden crumb link is not the order no. on screen.
     await expect(page.getByRole('heading', { name: 'Pack', exact: true })).toBeVisible()
-    await expect(page.getByText(row.orderRef, { exact: true }).first()).toBeVisible()
+    await expect(page.getByText(row.orderRef, { exact: true }).filter({ visible: true }).first()).toBeVisible()
     await expect(page.getByText(/^Label: Poste Italiane Crono/)).toBeVisible()
     return
   }

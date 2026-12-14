@@ -230,7 +230,7 @@ test.describe('Ship queue · order line @outbound', () => {
 
   test('Create shipment typed then clicked: search for the order first, then Create shipment → banner → Buy label', async ({ page }) => {
     await openTab(page, 'ready')
-    await page.getByLabel('Search order number, buyer, email or SKU').fill('13-11903-10288')
+    await page.getByLabel('Search order number, customer, email or SKU').fill('13-11903-10288')
     await expect(page).toHaveURL(/[?&]q=13-11903-10288/)
     await expect(dataRows(page)).toHaveCount(1)
     await createAndBuy(page, '13-11903-10288')
@@ -259,7 +259,7 @@ test.describe('Ship queue · order line @outbound', () => {
     await expect(dataRows(page)).toHaveCount(2)
     await page.keyboard.press('Enter')
     await expect(page).not.toHaveURL(/[?&]urgency=/)
-    const search = page.getByLabel('Search order number, buyer, email or SKU')
+    const search = page.getByLabel('Search order number, customer, email or SKU')
     await search.focus()
     await page.keyboard.type('Bellini')
     await expect(page).toHaveURL(/[?&]q=Bellini/)
@@ -392,7 +392,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(page.getByRole('menuitem')).toHaveText(['1 hour', '4 hours', 'Tomorrow 9:00', '3 days'])
     await page.keyboard.press('Escape')
     await toolbar.getByRole('button', { name: 'Clear' }).click()
-    await expect(page.getByLabel('Search order number, buyer, email or SKU')).toBeVisible()
+    await expect(page.getByLabel('Search order number, customer, email or SKU')).toBeVisible()
   })
 
   test('O04: a double press of the bulk Create sends ONE bulk-create call', async ({ page }) => {
@@ -436,7 +436,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await page.keyboard.press('Escape')
     await expect(result).toBeHidden()
     // The bulk button that opened it is gone (ticks cleared): the focus lands on the search box, not the page.
-    await expect(page.getByLabel('Search order number, buyer, email or SKU')).toBeFocused()
+    await expect(page.getByLabel('Search order number, customer, email or SKU')).toBeFocused()
   })
 
   test('O03: Waiting has no Carrier · rate column; a short row ships what we have (asks first, one call for that order)', async ({ page }) => {
@@ -522,8 +522,10 @@ test.describe('Ship queue · select and bulk @outbound', () => {
 
   test('O05: a filter that matches nothing says "No orders match"; Clear filters brings the rows back', async ({ page }) => {
     await openTab(page, 'ready')
-    await page.getByLabel('Search order number, buyer, email or SKU').fill('no-such-order-zzz')
-    await expect(page.getByText('No orders match')).toBeVisible()
+    await page.getByLabel('Search order number, customer, email or SKU').fill('no-such-order-zzz')
+    // The grid's empty state (the Due bar says it too since fix batch V, F1: "No orders match the search or filters").
+    await expect(page.locator('.nds-grid-noRows-title')).toHaveText('No orders match')
+    await expect(page.getByText('No orders match the search or filters')).toBeVisible()
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await expect(dataRows(page).first()).toBeVisible()
   })
@@ -704,7 +706,7 @@ test.describe('Ship queue · phone 390 @outbound', () => {
     })
 
     await openPhone(page)
-    await page.getByLabel('Search order number, buyer, email or SKU').fill(ref)
+    await page.getByLabel('Search order number, customer, email or SKU').fill(ref)
     await expect(page).toHaveURL(new RegExp(`[?&]q=${ref}`))
     await expect(cards(page)).toHaveCount(1)
     await cardOf(page, ref).getByRole('button', { name: 'Create shipment' }).tap()

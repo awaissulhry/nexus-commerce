@@ -65,9 +65,11 @@ async function readWithRows(route: Route, url: string, status: string): Promise<
 async function toPick(page: Page, grow = false): Promise<{ stubbed: boolean; sku: string | null; carriers: number }> {
   // sku: the grown shipment's first line; carriers: how many shipments of that warehouse carry it (the 3 + any other).
   const state = { stubbed: false, sku: null as string | null, carriers: 0 }
+  toPickPages.add(page)
   await page.route(/\/api\/fulfillment\/pick-list\?status=DRAFT/, async (route) => {
     const { res, body, stubbed } = await readWithRows(route, route.request().url(), 'READY_TO_PICK')
     state.stubbed ||= stubbed
+    if (visualPages.has(page)) withVisualFields(body)
     const first = body.warehouses[0]?.shipments[0]
     if (grow && first) {
       for (const n of [1, 2]) body.warehouses[0].shipments.push({ ...first, shipmentId: `${first.shipmentId}-copy${n}`, orderRef: `#44${70 + n}`, orderId: null })
@@ -85,16 +87,26 @@ const HOUR = 3_600_000
 
 /** The visual pass's fields on every pick-list read (until the shared API serves them): ship-by and picked time, one an
  *  hour older than the next, the first ship-by already passed; and 7 picked today on the Today read. */
+function withVisualFields(body: Answer) {
+  let i = 0
+  for (const w of body.warehouses) for (const sh of w.shipments) {
+    sh.shipByDate ??= new Date(Date.now() + (i - 1) * 5 * HOUR).toISOString()
+    sh.pickedAt ??= new Date(Date.now() - (3 - Math.min(i, 3)) * 40 * 60_000 - 10 * 60_000).toISOString()
+    i++
+  }
+}
+/** Pages whose To pick read `toPick` answers (with rows), and pages that want the visual fields on every pick-list read. */
+const toPickPages = new WeakSet<Page>()
+const visualPages = new WeakSet<Page>()
 async function visualFields(page: Page) {
+  visualPages.add(page)
   await page.route(/\/api\/fulfillment\/pick-list\?/, async (route) => {
+    // A To pick read goes on to `toPick`'s answer (registered first, so it runs after this one; a fetch here would skip
+    // it and show the real, maybe empty, list); it adds these fields itself.
+    if (toPickPages.has(page) && /[?&]status=DRAFT/.test(route.request().url())) return route.fallback()
     const res = await route.fetch()
     const body = await res.json() as Answer
-    let i = 0
-    for (const w of body.warehouses) for (const sh of w.shipments) {
-      sh.shipByDate ??= new Date(Date.now() + (i - 1) * 5 * HOUR).toISOString()
-      sh.pickedAt ??= new Date(Date.now() - (3 - Math.min(i, 3)) * 40 * 60_000 - 10 * 60_000).toISOString()
-      i++
-    }
+    withVisualFields(body)
     await route.fulfill({ response: res, json: body })
   })
   await page.route(/\/api\/fulfillment\/outbound\/today$/, async (route) => {

@@ -23,7 +23,9 @@ const PAGES: { name: string; path: string }[] = [
   { name: 'ship-queue', path: outbound('') },
   { name: 'shipments', path: outbound('/shipments') },
   { name: 'tracking', path: outbound('/tracking') },
-  { name: 'pick-lists', path: outbound('/pick-list') },
+  // Picked, not To pick: an empty To pick after picks today is the earned "All picked" end state (no grid, board O11),
+  // which earlier specs leave behind when they pick every parcel. Picked always docks its grid (rows or its empty state).
+  { name: 'pick-lists', path: outbound('/pick-list?status=picked') },
   { name: 'pick-batches', path: outbound('/pick-list?status=batches') },
   { name: 'pack', path: outbound('/pack') },
   // FBA Shipments is a lane board (O25) and the Run log a table of runs (F06): no grid to dock.
