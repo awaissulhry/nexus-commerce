@@ -5,8 +5,11 @@
 export interface DayBarsLabels {
   /** The line under the chart while no day is pointed at. */
   idle: string
+  /** The same on a touch screen: "Tap a day to see its count." */
+  idleTouch: string
 }
 
 export const DAY_BARS_LABELS: DayBarsLabels = {
   idle: 'Point at a day to see its count.',
+  idleTouch: 'Tap or slide along the days to see a count.',
 }

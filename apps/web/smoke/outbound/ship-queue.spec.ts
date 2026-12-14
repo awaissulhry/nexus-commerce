@@ -474,15 +474,15 @@ test.describe('Ship queue · select and bulk @outbound', () => {
 
     await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?/, (route) => route.fulfill({ status: 503, json: { error: 'Nexus answered 503.' } }))
     await page.goto(outbound('?tab=held'))
-    await expect(page.getByText('The ship queue could not be read')).toBeVisible()
+    await expect(page.getByText('Could not read the ship queue')).toBeVisible()
     await page.unroute(/\/api\/fulfillment\/outbound\/pending-orders\?/)
     await page.getByRole('button', { name: 'Try again' }).click()
     await expect(dataRows(page).first()).toBeVisible()
 
     await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?/, (route) => route.fulfill({ status: 503, json: { error: 'Nexus answered 503.' } }))
     await page.getByRole('button', { name: 'Refresh' }).click()
-    const banner = page.getByRole('alert').filter({ hasText: 'The ship queue could not be refreshed' })
-    await expect(banner).toContainText(/The rows below are from the last read \(today \d\d:\d\d\)\./)
+    const banner = page.getByRole('status').filter({ hasText: 'Could not refresh the ship queue' })
+    await expect(banner).toContainText(/What you see is from the last read \(today \d\d:\d\d\)\./)
     await expect(dataRows(page).first()).toBeVisible()
   })
 
@@ -512,7 +512,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await page.waitForTimeout(1200)
     await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?/, (route) => route.fulfill({ status: 503, json: { error: 'Nexus answered 503.' } }))
     await page.goto(outbound('?tab=ready')) // a link to Ready while the first read fails
-    await expect(page.getByText('The ship queue could not be read')).toBeVisible()
+    await expect(page.getByText('Could not read the ship queue')).toBeVisible()
     await page.unroute(/\/api\/fulfillment\/outbound\/pending-orders\?/)
     await page.getByRole('button', { name: 'Try again' }).click()
     await expect(dataRows(page).first()).toBeVisible()

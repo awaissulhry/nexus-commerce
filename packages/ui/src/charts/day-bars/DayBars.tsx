@@ -15,13 +15,15 @@
  *   in fixed key order, with the key in words above the bars; a `bad` part is hatched too.
  * - **Pick a day**: `onPick` makes each bar a toggle `<button aria-pressed>` (Enter / Space / click; press the picked day
  *   again to clear), `active` says which day is picked; the others step back. Still one Tab stop.
+ * - **Touch** (R-V5): a bar may be 3 px wide, so the whole track is the hit area: a finger on it names the day under
+ *   it, sliding moves along the days, and lifting picks that day (with `onPick`). The line says "Tap …" on a touch screen.
  * Its own entry point (`charts/day-bars`). Words: `labels`; each day brings its own `label`.
  */
-import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 
 import { mergeLabels } from '../../lib/labels'
 import { DAY_BARS_LABELS, type DayBarsLabels } from './DayBarsLabels'
-import { dayBarsParts, dayBarsView, moveDay, pickNext, tabStop, type DayBarsKey } from './dayBarsModel'
+import { dayAt, dayBarsParts, dayBarsView, moveDay, pickNext, tabStop, type DayBarsKey } from './dayBarsModel'
 import './day-bars.css'
 
 export interface DayBarsDay {
@@ -67,6 +69,50 @@ export function DayBars({ label, days, start, end, height, labels, className, ke
   const stacked = keys != null && keys.length > 0
   const hasPick = onPick != null && picked >= 0
 
+  // A touch screen gets touch words (after mount: the server cannot know).
+  const [coarse, setCoarse] = useState(false)
+  useEffect(() => {
+    const m = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(pointer: coarse)') : null
+    if (!m) return
+    setCoarse(m.matches)
+    const on = () => setCoarse(m.matches)
+    m.addEventListener?.('change', on)
+    return () => m.removeEventListener?.('change', on)
+  }, [])
+  // Touch: the finger's day, and a flag that eats the click the lift sends after it (the lift already picked).
+  const touchDay = useRef<number | null>(null)
+  const ateClick = useRef(false)
+  const dayOf = (e: PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    return dayAt(e.clientX - box.left, box.width, days.length)
+  }
+  const onTouchDown = (e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'mouse') return
+    const i = dayOf(e)
+    if (i == null) return
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    touchDay.current = i
+    setPointed(i)
+  }
+  const onTouchMove = (e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'mouse' || touchDay.current == null) return
+    const i = dayOf(e)
+    if (i == null) return
+    touchDay.current = i
+    setPointed(i)
+  }
+  const onTouchUp = (e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'mouse' || touchDay.current == null) return
+    const i = touchDay.current
+    touchDay.current = null
+    if (onPick) {
+      // The click a lift on a bar sends comes at once; a lift between bars sends none, so the flag ends on its own.
+      ateClick.current = true
+      window.setTimeout(() => { ateClick.current = false }, 400)
+      onPick(pickNext(days[i].id, active))
+    }
+  }
+
   const onKeyDown = (index: number) => (e: KeyboardEvent<HTMLElement>) => {
     const next = moveDay(index, e.key, days.length)
     if (next == null) return
@@ -90,7 +136,15 @@ export function DayBars({ label, days, start, end, height, labels, className, ke
           ))}
         </ul>
       )}
-      <div className={`nds-daybars-track${hasPick ? ' has-pick' : ''}`} role="group" aria-label={label}>
+      <div
+        className={`nds-daybars-track${hasPick ? ' has-pick' : ''}`}
+        role="group"
+        aria-label={label}
+        onPointerDown={onTouchDown}
+        onPointerMove={onTouchMove}
+        onPointerUp={onTouchUp}
+        onPointerCancel={() => { touchDay.current = null }}
+      >
         {view.bars.map((bar, i) => {
           const day = days[i]
           const common = {
@@ -112,7 +166,10 @@ export function DayBars({ label, days, start, end, height, labels, className, ke
               ))
             : null
           return onPick ? (
-            <button key={bar.id} type="button" aria-pressed={active === day.id} onClick={() => onPick(pickNext(day.id, active))} {...common}>
+            <button key={bar.id} type="button" aria-pressed={active === day.id} onClick={() => {
+              if (ateClick.current) { ateClick.current = false; return }
+              onPick(pickNext(day.id, active))
+            }} {...common}>
               {parts}
             </button>
           ) : (
@@ -121,7 +178,7 @@ export function DayBars({ label, days, start, end, height, labels, className, ke
         })}
       </div>
       {(start || end) && <div className="nds-daybars-axis"><span>{start}</span><span>{end}</span></div>}
-      <div className="nds-daybars-tip" aria-live="polite" aria-hidden={focused || undefined}>{shown ? shown.label : words.idle}</div>
+      <div className="nds-daybars-tip" aria-live="polite" aria-hidden={focused || undefined}>{shown ? shown.label : coarse ? words.idleTouch : words.idle}</div>
     </div>
   )
 }

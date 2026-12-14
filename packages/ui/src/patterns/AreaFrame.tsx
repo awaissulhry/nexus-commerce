@@ -33,10 +33,12 @@ export interface AreaFrameProps {
   kind?: AreaFrameKind
   /** Phone touch sizes for every DS control in the frame and its overlays (≤ 760 px): see the file comment. */
   phoneTouch?: boolean
+  /** `page` only: `tight` keeps the 16 px inset of a sheet at every width (Outbound ruling R-V6: one page inset). */
+  inset?: 'default' | 'tight'
   children?: ReactNode
 }
 
-export const AreaFrame = forwardRef<HTMLDivElement, AreaFrameProps>(function AreaFrame({ subheader, kind = 'page', phoneTouch = false, children }, ref) {
+export const AreaFrame = forwardRef<HTMLDivElement, AreaFrameProps>(function AreaFrame({ subheader, kind = 'page', phoneTouch = false, inset = 'default', children }, ref) {
   const band = useRef<HTMLDivElement>(null)
   const dock = useSheetDock(band, kind === 'sheet')
   const end = useSheetDockEnd(band, kind === 'sheet')
@@ -44,7 +46,7 @@ export const AreaFrame = forwardRef<HTMLDivElement, AreaFrameProps>(function Are
     <PhoneTouchProvider value={phoneTouch}>
       <div ref={ref} className={phoneTouch ? `nds-area-frame ${PHONE_TOUCH_CLASS}` : 'nds-area-frame'} data-area-frame="">
         {kind === 'sheet' ? <div ref={band} className="nds-area-frame-band">{subheader}</div> : subheader}
-        <div className={kind === 'sheet' ? 'nds-area-frame-sheet' : 'nds-area-frame-content'}
+        <div className={kind === 'sheet' ? 'nds-area-frame-sheet' : inset === 'tight' ? 'nds-area-frame-content tight' : 'nds-area-frame-content'}
           style={kind === 'sheet' ? sheetDockStyle(dock, end) : undefined}>{children}</div>
       </div>
     </PhoneTouchProvider>

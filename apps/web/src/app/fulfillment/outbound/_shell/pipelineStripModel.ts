@@ -7,7 +7,8 @@
  *
  *   status   loading → every count "…" · failed (no reading yet) → every count "—" + "Counts not read · Retry"
  *   stale    the last good reading is older than 2 min (a later read failed) → "as of 14:52" at the end
- *   clear    Queue → Label printed all 0, Exceptions 0 AND /today shipped > 0 → "All out today · 23 shipped" (earned);
+ *   clear    Queue → Label printed all 0, Exceptions 0 AND /today shipped > 0 → "All out today · 23 parcels shipped" (earned; parcels, as the
+ *            queue's Today bar counts due orders);
  *            zeros with nothing shipped today show plain zeros, no praise.
  *
  * Every href here is workspace-free; the shell's Link adds the business.
