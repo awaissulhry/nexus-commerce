@@ -4,13 +4,13 @@
  * Status chip lists the ladder words + Where, and "Supply desk N" is in Needs a look, held "Coming later" (ruling L6).
  * Real clicks on the local stack; nothing here writes (every supply read is a GET), and never an Amazon FBA quantity.
  *
- *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/supply/supply.config.ts smoke/supply/stock-supply.spec.ts
+ *   ISR2_BASE_URL=http://localhost:3214 zsh scripts/isr2/stack.sh e2e --tree <worktree> --page stock \
+ *     -c smoke/supply/supply.config.ts smoke/supply/stock-supply.spec.ts
  */
 import type { Page, Request } from '@playwright/test'
-import { PHONE, expect, test } from '../outbound/_fixtures/test'
-import { WORKSPACE } from '../outbound/_fixtures/env'
+import { PHONE, expect, stock, test } from '../_area/test'
 
-const PAGE = `/w/${WORKSPACE}/fulfillment/stock`
+const PAGE = stock()
 const LEVELS = ['Out', 'Critical', 'Low', 'OK', 'Over']
 
 async function open(page: Page, query = '') {
@@ -54,6 +54,9 @@ test.describe('Stock › Overview, supply status @supply', () => {
 
   test('a cell’s one link opens the page that acts with the SKU', async ({ page }) => {
     await open(page)
+    // The cells have answered first (a skip on a still-reading page would prove nothing).
+    await expect(page.locator('.nds-supply-s').first()).toBeVisible()
+    await expect(page.locator('.nds-supply-s[aria-busy="true"]')).toHaveCount(0)
     const links = page.locator('a.nds-supply-next')
     test.skip((await links.count()) === 0, 'no SKU in the seed has a next step')
     await expect(links.first()).toHaveAttribute('href', /\/fulfillment\/(replenishment|inbound|outbound\/fba|stock)\?(sku|shipment|product)=/)
@@ -75,9 +78,12 @@ test.describe('Stock › Overview, supply status @supply', () => {
     await open(page, '?supply=LOW&supplyWhere=OWN')
     await expect(part(page, 'Low')).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: /^Status/ }).first().click()
+    const list = page.getByRole('listbox', { name: 'Status' })
     for (const word of [...LEVELS, 'Where: own', 'Where: Amazon FBA', 'Where: both']) {
-      await expect(page.getByRole('option', { name: new RegExp(`^${word}`) }).first()).toBeVisible()
+      await expect(list.getByRole('checkbox', { name: new RegExp(`^${word}`) })).toBeVisible()
     }
+    await expect(list.getByRole('checkbox', { name: /^Low/ })).toBeChecked()
+    await expect(list.getByRole('checkbox', { name: 'Where: own' })).toBeChecked()
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Clear', exact: true }).first().click()
     await expect.poll(() => param(page, 'supply')).toBeNull()

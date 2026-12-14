@@ -1,16 +1,17 @@
 /**
- * FBA v3 lane F — real-click Playwright specs for the supply status parts on their pages (smoke/supply/**, ruling L9),
- * on the LOCAL stack only. It reuses the Outbound v2 harness: the same builder ports, the same fence (the smoke seed's
- * nonce must come back through the UI) and the same saved sessions.
+ * FBA v3 lane F — real-click Playwright specs for the supply status parts on the ISR pages (smoke/supply/**, ruling
+ * L9), on the LOCAL ISR v2 stack only (scripts/isr2/stack.sh, API :8096). It reuses the ISR harness (smoke/_area): the
+ * lane ports, the page lock, the fence (the smoke seed's nonce must come back through the UI) and the saved sessions.
  *
- *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/supply/supply.config.ts
+ *   zsh scripts/isr2/stack.sh reseed stock
+ *   ISR2_BASE_URL=http://localhost:3214 zsh scripts/isr2/stack.sh e2e --tree <worktree> --page stock -c smoke/supply/supply.config.ts
  */
 import { defineConfig, devices } from '@playwright/test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { outboundBaseUrl, storageStatePath } from '../outbound/_fixtures/env'
+import { isr2BaseUrl, storageStatePath } from '../_area/env'
 
-const base = outboundBaseUrl()
+const base = isr2BaseUrl()
 
 export default defineConfig({
   testDir: '.',
@@ -23,8 +24,8 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   forbidOnly: true,
   reporter: 'list',
-  globalSetup: '../outbound/_fixtures/global-setup.ts',
-  outputDir: join(tmpdir(), `nexus-supply-results-${new URL(base).port}`),
+  globalSetup: '../_area/global-setup.ts',
+  outputDir: join(tmpdir(), `nexus-isr2-supply-results-${new URL(base).port}`),
   use: {
     baseURL: base,
     storageState: storageStatePath('owner', base),
