@@ -2,7 +2,7 @@
  * Outbound v2 harness — runs once before the @outbound specs.
  *
  * 🔴 The fence (like smoke/global-setup.ts): the base URL must be a builder port on localhost, the Outbound seed must be
- * there (34 orders, 0 channel connections with credentials), and the smoke seed's NONCE must come back through the UI.
+ * there (148 orders since the 12-14 visual seed, 0 channel connections with credentials), and the smoke seed's NONCE must come back through the UI.
  * The web app falls back to the PRODUCTION API without NEXT_PUBLIC_API_URL; a nonce only this stack's database holds
  * proves which stack answered. No nonce → no tests.
  *
@@ -76,7 +76,7 @@ export default async function globalSetup(_config: FullConfig) {
   const base = outboundBaseUrl()
   const seed = ov2Seed()
   if (seed.workspace !== WORKSPACE) throw new Error(`ov2-seed.json is for ${seed.workspace}, not ${WORKSPACE}`)
-  if (seed.counts.orders !== 34) throw new Error(`ov2-seed.json says ${seed.counts.orders} orders, not 34: run stack.sh reseed`)
+  if (seed.counts.orders !== 148) throw new Error(`ov2-seed.json says ${seed.counts.orders} orders, not 148: run stack.sh reseed`)
   if (seed.counts.connectionsWithCredentials !== 0) throw new Error('A channel connection with credentials is on the stack: refusing to run')
 
   process.env.SMOKE_SEED ??= `${stackDir()}/smoke.json`
