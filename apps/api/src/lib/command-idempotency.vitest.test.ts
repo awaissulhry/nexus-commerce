@@ -430,7 +430,10 @@ describe('durable API command idempotency', () => {
       for (const write of ORDER_WRITES.filter(w => w.method === 'POST')) expect(COMMAND_SCOPE_ROUTES).toContain(write.url)
       expect([...METHOD_COMMAND_SCOPE_ROUTES].sort()).toEqual([
         'DELETE /api/fulfillment/fnsku/templates/:id',
+        'DELETE /api/fulfillment/replenishment/events/:id',
         'DELETE /api/orders/:id/notes/:noteId',
+        'PATCH /api/fulfillment/replenishment/events/:id',
+        'PATCH /api/fulfillment/replenishment/scenarios/:id',
         'PATCH /api/orders/:id/items/:itemId/vat',
         'PATCH /api/orders/:id/notes/:noteId',
         'PATCH /api/stock/:id',

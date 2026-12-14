@@ -59,8 +59,9 @@ export type ScenarioKind =
   | 'SUPPLIER_SWAP'
 
 export interface ScenarioParams {
-  // Common
-  fromDate?: string // ISO
+  // Common. The window the hypothesis holds for, inclusive calendar days ('YYYY-MM-DD' or an ISO date-time, read in
+  // UTC). Absent: it holds for the whole planning window of every SKU (the behaviour before ISR v2 RP-4c).
+  fromDate?: string
   toDate?: string
   skuFilter?: string[] // SKU prefix or exact match list
 
@@ -147,14 +148,20 @@ function unitCost(rec: BaselineRec): number {
 function planPromoUplift(
   rec: BaselineRec,
   params: ScenarioParams,
+  /** Days of this SKU's planning window (lead time + safety days) inside the scenario window; undefined = all. */
+  upliftDays?: number,
 ): ScenarioRecOutput {
   const uplift = (params.upliftPct ?? 0) / 100
   const baselineQty = rec.reorderQuantity
   const baselineCost = baselineQty * unitCost(rec)
+  // RP-4c: the uplift applies only on the days the window covers. With the whole window covered this is the old
+  // velocity × (1 + uplift) × (leadTime + safetyDays).
   const newVelocity = rec.velocity * (1 + uplift)
-  const newDemand = newVelocity * rec.leadTimeDays
-  const newSafety = newVelocity * rec.safetyDays
-  const scenarioQty = Math.max(baselineQty, Math.round(newDemand + newSafety))
+  const scenarioDemand =
+    upliftDays === undefined
+      ? newVelocity * rec.leadTimeDays + newVelocity * rec.safetyDays
+      : rec.velocity * (rec.leadTimeDays + rec.safetyDays) + rec.velocity * uplift * upliftDays
+  const scenarioQty = Math.max(baselineQty, Math.round(scenarioDemand))
   const scenarioCost = scenarioQty * unitCost(rec)
   const note =
     scenarioQty > baselineQty * 1.5
@@ -266,9 +273,52 @@ function planSupplierSwap(
   }
 }
 
+const DAY_MS = 86_400_000
+
+/** A params date as the UTC day it names. Throws on text that is not a date (the run is then FAILED with it). */
+function windowDay(value: string, field: string): number {
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00.000Z` : value)
+  if (Number.isNaN(d.getTime())) throw new Error(`${field} is not a date: ${value}`)
+  return Math.floor(d.getTime() / DAY_MS)
+}
+
+export interface ScenarioWindow {
+  /** First day, as whole UTC days since 1970; null = open (from today). */
+  from: number | null
+  /** Last day, inclusive; null = open-ended. */
+  to: number | null
+}
+
+/** The scenario's window, or null when params set neither date (old behaviour: the whole planning window). */
+export function scenarioWindow(params: ScenarioParams): ScenarioWindow | null {
+  const hasFrom = typeof params.fromDate === 'string' && params.fromDate !== ''
+  const hasTo = typeof params.toDate === 'string' && params.toDate !== ''
+  if (!hasFrom && !hasTo) return null
+  const from = hasFrom ? windowDay(params.fromDate!, 'fromDate') : null
+  const to = hasTo ? windowDay(params.toDate!, 'toDate') : null
+  if (from != null && to != null && to < from) throw new Error('toDate is before fromDate')
+  return { from, to }
+}
+
+/**
+ * RP-4c — how many days of a SKU's planning window fall inside the scenario window. The planning window is what a
+ * PO placed today has to cover: today .. today + leadTimeDays + safetyDays − 1. 0 = the scenario does not touch this
+ * SKU's next order.
+ */
+export function windowOverlapDays(window: ScenarioWindow, rec: Pick<BaselineRec, 'leadTimeDays' | 'safetyDays'>, todayDay: number): number {
+  const planEnd = todayDay + Math.max(0, rec.leadTimeDays + rec.safetyDays) - 1
+  const start = Math.max(todayDay, window.from ?? todayDay)
+  const end = Math.min(planEnd, window.to ?? planEnd)
+  return Math.max(0, end - start + 1)
+}
+
 /**
  * Apply a scenario kind to a baseline payload. Pure — caller does
  * the I/O of loading recs and persisting the output.
+ *
+ * RP-4c — params.fromDate / toDate: a SKU is in the scenario only when the window overlaps its planning window
+ * (windowOverlapDays). PROMOTIONAL_UPLIFT lifts only the overlapping days; LEAD_TIME_DISRUPTION and SUPPLIER_SWAP
+ * apply in full to a SKU they overlap and skip the rest. No dates = every SKU, the whole window (as before).
  */
 export function planScenario(args: {
   kind: ScenarioKind
@@ -276,16 +326,35 @@ export function planScenario(args: {
   baseline: BaselineRec[]
   /** Target supplier cost lookup for SUPPLIER_SWAP. SKU → cents. */
   targetSupplierCostBySku?: Map<string, number>
+  /** "Today" for the date window; defaults to now. */
+  today?: Date
 }): ScenarioOutput {
   const out: ScenarioRecOutput[] = []
   const warnings: string[] = []
   let stockoutCount = 0
+  const window = scenarioWindow(args.params)
+  const todayDay = Math.floor((args.today ?? new Date()).getTime() / DAY_MS)
+  let outsideWindow = 0
+  if (window && window.to != null && window.to < todayDay) {
+    warnings.push('The scenario window ended before today: it changes no order.')
+  }
 
   for (const rec of args.baseline) {
     if (!matchesFilter(rec.sku, args.params.skuFilter)) continue
+    // A disruption of one supplier never touches another supplier's SKUs (checked before the window so they are not
+    // counted as "left out by the window").
+    if (args.kind === 'LEAD_TIME_DISRUPTION' && args.params.supplierId && rec.preferredSupplierId !== args.params.supplierId) continue
+    let overlapDays: number | undefined
+    if (window) {
+      overlapDays = windowOverlapDays(window, rec, todayDay)
+      if (overlapDays === 0) {
+        outsideWindow += 1
+        continue
+      }
+    }
 
     if (args.kind === 'PROMOTIONAL_UPLIFT') {
-      out.push(planPromoUplift(rec, args.params))
+      out.push(planPromoUplift(rec, args.params, overlapDays))
       continue
     }
     if (args.kind === 'LEAD_TIME_DISRUPTION') {
@@ -308,6 +377,10 @@ export function planScenario(args: {
       if (r.warning) warnings.push(r.warning)
       continue
     }
+  }
+
+  if (outsideWindow > 0) {
+    warnings.push(`${outsideWindow} SKU${outsideWindow === 1 ? '' : 's'} left out: the window does not reach their next order (lead time + safety days).`)
   }
 
   const recsAffected = out.filter((r) => r.deltaQty !== 0 || r.deltaCostCents !== 0).length

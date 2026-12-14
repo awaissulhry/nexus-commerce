@@ -8843,55 +8843,13 @@ Return ONLY valid JSON, no prose:
     return reply.code(200).send({ ok, totalDurationMs, steps })
   })
 
-  // F.5 — Upcoming retail events for the banner. Returns events whose
-  // window overlaps with the next 90 days, sorted by startDate ASC. Each
-  // event carries a `prepDeadline` derived from startDate − prepLeadTimeDays
-  // so the UI can render "Black Friday in 47 days — last day to PO: Oct 13".
+  // F.5 — Upcoming retail events for the banner and the R13 events list: events whose window overlaps the next 90
+  // days, startDate ASC, each with `prepDeadline` (startDate − prepLeadTimeDays). RP-4b: also the SKUs each event lifts
+  // and how many still need a PO (services/replenishment/retail-events.service.ts listUpcomingEvents).
   fastify.get('/fulfillment/replenishment/upcoming-events', async (_request, reply) => {
     try {
-      const today = new Date()
-      today.setUTCHours(0, 0, 0, 0)
-      const horizonEnd = new Date(today)
-      horizonEnd.setUTCDate(horizonEnd.getUTCDate() + 90)
-
-      const events = await prisma.retailEvent.findMany({
-        where: {
-          isActive: true,
-          startDate: { lte: horizonEnd },
-          endDate: { gte: today },
-        },
-        orderBy: { startDate: 'asc' },
-        take: 20,
-      })
-
-      const annotated = events.map((e) => {
-        const prepDeadline = new Date(e.startDate)
-        prepDeadline.setUTCDate(
-          prepDeadline.getUTCDate() - e.prepLeadTimeDays,
-        )
-        const daysUntilStart = Math.ceil(
-          (e.startDate.getTime() - today.getTime()) / 86400000,
-        )
-        const daysUntilDeadline = Math.ceil(
-          (prepDeadline.getTime() - today.getTime()) / 86400000,
-        )
-        return {
-          id: e.id,
-          name: e.name,
-          startDate: e.startDate.toISOString().slice(0, 10),
-          endDate: e.endDate.toISOString().slice(0, 10),
-          channel: e.channel,
-          marketplace: e.marketplace,
-          productType: e.productType,
-          expectedLift: Number(e.expectedLift),
-          prepLeadTimeDays: e.prepLeadTimeDays,
-          prepDeadline: prepDeadline.toISOString().slice(0, 10),
-          daysUntilStart,
-          daysUntilDeadline,
-          description: e.description,
-        }
-      })
-      return { events: annotated }
+      const { listUpcomingEvents } = await import('../services/replenishment/retail-events.service.js')
+      return await listUpcomingEvents()
     } catch (error: any) {
       fastify.log.error({ err: error }, '[replenishment/upcoming-events] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
