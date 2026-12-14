@@ -23,6 +23,9 @@
  * - `touch`: 44 px targets for a phone (buttons, tick boxes, the sort select; the card's title link keeps its line and gets
  *   a 44 px tall hit area).
  * - The header box says how many are selected ("3 selected"); its name (`labels.selectAll`) is for a screen reader only.
+ * - 2026-12-14 (ISR v2, board R16): `beforeHeader` is drawn between the search bar (and the bulk bar) and the count / sort
+ *   line — the urgency chips, a "Numbers" fold; `cardMeta` draws words at the right end of each card's head line (an
+ *   urgency pill, "32 d late"): it keeps its one line and the title shrinks beside it, never wrapping under it at 390 px.
  * - States: `rows === null` → three skeleton cards ("Reading…" heard once); `state` replaces the cards (a failed read,
  *   nothing yet, nothing matching); `more` is the list's "Show N more".
  * Its own entry point (`grid/card-list`), not in the grid barrel. Every word from `labels` or the app.
@@ -73,6 +76,16 @@ export interface GridCardListProps<T> {
   meta?: ReactNode
   /** The list's search field. */
   search?: ReactNode
+  /**
+   * 2026-12-14 (ISR v2, board R16): drawn between the search bar and the count / sort line (urgency chips, a "Numbers"
+   * fold). Left out: nothing there.
+   */
+  beforeHeader?: ReactNode
+  /**
+   * 2026-12-14 (ISR v2, board R16): a card's meta at the right end of its head line (an urgency pill, "32 d late"), before
+   * the aside and the ⋯. One line: the title shrinks (and wraps) beside it. Null / left out: nothing drawn.
+   */
+  cardMeta?: (row: T) => ReactNode
   /** The list's filter tools (saved views, Rows ▾). */
   tools?: ReactNode
   /** The list's sort; with `onSortChange` a sort control is drawn. */
@@ -123,7 +136,7 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="menu"], [role="listbox"]')
 
 export function GridCardList<T>({
-  label, rows, rowId, columns, fields: overrides, hrefOf, count, meta, search, tools, sort, onSortChange, sortChoices, selection, isRowSelectable,
+  label, rows, rowId, columns, fields: overrides, hrefOf, count, meta, search, beforeHeader, cardMeta, tools, sort, onSortChange, sortChoices, selection, isRowSelectable,
   selectMode, state, more, linkAs, labels, className, touch: touchProp,
 }: GridCardListProps<T>) {
   // Left out inside an area with phone touch sizes (`AreaFrame phoneTouch`): touch on a phone-width screen.
@@ -222,6 +235,7 @@ export function GridCardList<T>({
         )}
       </div>
       {selection && selecting && selection.selected.length > 0 && <div className="nds-cardlist-bar nds-cardlist-bulk">{selection.actions}</div>}
+      {beforeHeader != null && <div className="nds-cardlist-before">{beforeHeader}</div>}
       {(count != null || meta != null || choices.length > 1) && (
         <div className="nds-cardlist-meta">
           <span className="nds-cardlist-count" role="status" aria-live="polite">
@@ -260,6 +274,7 @@ export function GridCardList<T>({
             const held = isRowSelectable?.(row) ?? null
             const href = hrefOf?.(row) ?? null
             const name = nameOf(row)
+            const metaOfCard = cardMeta?.(row)
             return (
               <li key={id} className={`nds-cardlist-card${on ? ' is-on' : ''}`} onKeyDown={(event) => onKey(event, row)}>
                 {selection && selecting && (
@@ -278,6 +293,7 @@ export function GridCardList<T>({
                     <span className="nds-cardlist-title">
                       {title ? href ? <Link className="nds-cardlist-link" href={href}>{name}</Link> : title.draw(row) : href ? <Link className="nds-cardlist-link" href={href}>{name}</Link> : name}
                     </span>
+                    {metaOfCard != null && metaOfCard !== false && metaOfCard !== '' && <span className="nds-cardlist-cardmeta">{metaOfCard}</span>}
                     {byRole('aside').map((field) => (
                       <span key={field.id} className="nds-cardlist-aside">{field.draw(row)}</span>
                     ))}

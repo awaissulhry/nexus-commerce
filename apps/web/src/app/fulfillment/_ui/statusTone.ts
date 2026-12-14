@@ -4,6 +4,8 @@
  * word comes from here and nowhere else. Pure: Node tests import it.
  *
  *   statusTone(word)   the tone of a status word (case and spaces do not matter); a word not in the map → neutral
+ *   isrStatusTone(word)  the same on the Inbound, Stock and Replenishment pages: their boards draw "In transit" and
+ *                      "Received" blue (info; I01, S01, R00); Outbound keeps its boards' tones (L7)
  *   statusDot(word)    true for the words a status Pill draws with its dot (board O25: Ready to ship, Shipped, …)
  *
  * The table is the boards' (O02 urgency, O07 order state, O08 parcels, O12 batches, O18 shipments, O23 tracking,
@@ -48,6 +50,13 @@ export const STATUS_TONES: Readonly<Record<StatusTone, readonly string[]>> = {
 
 const key = (word: string) => word.trim().replace(/\s+/g, ' ').toLowerCase()
 
+/** Which boards a page follows: Outbound's (default) or the ISR v2 boards (Inbound, Stock, Replenishment). */
+export type StatusToneBoards = 'outbound' | 'isr'
+
+/** Where the ISR boards differ from the Outbound table (I NEED 373 (9)). */
+export const ISR_TONES: Readonly<Record<string, StatusTone>> = { 'In transit': 'info', Received: 'info' }
+const ISR_TONE_OF = new Map(Object.entries(ISR_TONES).map(([w, t]) => [key(w), t] as const))
+
 const TONE_OF = new Map<string, StatusTone>(
   (Object.entries(STATUS_TONES) as Array<[StatusTone, readonly string[]]>).flatMap(([tone, words]) => words.map((w) => [key(w), tone] as const)),
 )
@@ -61,6 +70,12 @@ export function statusTone(word: string | null | undefined): StatusTone {
   return TONE_OF.get(key(word)) ?? TONE_OF.get(head(word)) ?? 'neutral'
 }
 
+/** The tone of a status word on an Inbound, Stock or Replenishment page (the ISR boards; see ISR_TONES). */
+export function isrStatusTone(word: string | null | undefined): StatusTone {
+  if (!word) return 'neutral'
+  return ISR_TONE_OF.get(key(word)) ?? ISR_TONE_OF.get(head(word)) ?? statusTone(word)
+}
+
 const DOT = new Set(['Ready to ship', 'Shipped'].map(key))
 
 /** A status Pill draws its dot on these words (board O25: "Ready to ship", "Shipped"); a page adds its own running states. */
@@ -69,6 +84,6 @@ export function statusDot(word: string | null | undefined): boolean {
 }
 
 /** A page's status words (API status → word) with each word's tone: `{ FAILED: 'Failed' }` → `{ FAILED: { label, tone } }`. */
-export function tonedWords<K extends string>(words: Readonly<Record<K, string>>): Record<K, { label: string; tone: StatusTone }> {
-  return Object.fromEntries(Object.entries<string>(words).map(([k, label]) => [k, { label, tone: statusTone(label) }])) as Record<K, { label: string; tone: StatusTone }>
+export function tonedWords<K extends string>(words: Readonly<Record<K, string>>, boards: StatusToneBoards = 'outbound'): Record<K, { label: string; tone: StatusTone }> {
+  return Object.fromEntries(Object.entries<string>(words).map(([k, label]) => [k, { label, tone: boards === 'isr' ? isrStatusTone(label) : statusTone(label) }])) as Record<K, { label: string; tone: StatusTone }>
 }

@@ -113,6 +113,6 @@ export const PLAN_TABS = ['what-if', 'cash-flow', 'events'] as const
 export type PlanTab = (typeof PLAN_TABS)[number]
 export const parsePlanTab = (value: string | null | undefined): PlanTab => pick(PLAN_TABS, value, 'what-if')
 
-export const RULES_TABS = ['reorder', 'automation', 'auto-po'] as const
+export const RULES_TABS = ['automation', 'auto-po', 'reorder'] as const
 export type RulesTab = (typeof RULES_TABS)[number]
-export const parseRulesTab = (value: string | null | undefined): RulesTab => pick(RULES_TABS, value, 'reorder')
+export const parseRulesTab = (value: string | null | undefined): RulesTab => pick(RULES_TABS, value, 'automation')

@@ -5,6 +5,6 @@
 export { RunwayChart, type RunwayChartProps } from './RunwayChart'
 export { RUNWAY_LABELS, type RunwayLabels } from './RunwayLabels'
 export {
-  bandAt, coverDay, drawdown, moveCursor, runwayView, unitsFor, xPct, yPct,
-  type RunwayBand, type RunwayInput, type RunwayTone, type RunwayView,
+  RUNWAY_PHONE_MAX, RUNWAY_TAG_METRICS, bandAt, coverDay, drawdown, moveCursor, runwayTagLayout, runwayView, unitsFor, xPct, yPct,
+  type RunwayBand, type RunwayInput, type RunwayTagBox, type RunwayTone, type RunwayView,
 } from './runwayModel'

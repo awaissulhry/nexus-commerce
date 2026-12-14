@@ -10,7 +10,7 @@
  *   clear    none: Inbound has no earned all-clear on the boards
  *
  * Every href is workspace-free; the shell's Link adds the business. A node links only to a page that exists: Quality
- * check goes to the old QC queue until `/qc` is live, Problems has no link until `/problems` is live (honest UI).
+ * check goes to `/qc` (IN-11), Problems has no link until `/problems` is live (honest UI).
  */
 import type { StageSegment } from '@/design-system/charts/stage-bar'
 import { areaStripEnd, isWhole as whole, splitAddress as split } from '../../_area/strip/stripModel'
@@ -58,7 +58,7 @@ export function arrivalsHref(stage: ArrivalsStage, late = false): string {
   return qs ? `${INBOUND_ROOT}?${qs}` : INBOUND_ROOT
 }
 
-/** The old QC queue, the Quality check node's page until `/qc` is live (IN-11 flips it, IN-15 redirects the old one). */
+/** The old QC queue: still on disk until IN-15 redirects it; its address keeps the Quality check node lit. */
 export const OLD_QC_QUEUE = `${INBOUND_ROOT}/qc-queue`
 
 /** Is the strip drawn on this (workspace-free) address? Every Inbound page but Receive (a focus screen, I20). */
@@ -101,7 +101,6 @@ export function atStakeWords(p: InboundStripBody['problems']): string | undefine
  * page on screen: pressing it again shows All stages (I05) — for Late, clears the Late filter (I07).
  */
 export function inboundStripSegments(s: InboundStripBody | null, current: InboundNodeId | null = null): StageSegment[] {
-  const qcLive = inboundRoute('qc').live
   const problemsLive = inboundRoute('problems').live
   const again = (id: InboundNodeId, href: string) => (id === current ? arrivalsHref('all') : href)
   return [
@@ -119,7 +118,7 @@ export function inboundStripSegments(s: InboundStripBody | null, current: Inboun
       sub: s && s.receiving.notStarted ? `${s.receiving.notStarted} not started` : undefined,
     },
     {
-      id: 'qc', label: 'Quality check', value: s ? s.qc.units : null, href: qcLive ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE,
+      id: 'qc', label: 'Quality check', value: s ? s.qc.units : null, href: `${INBOUND_ROOT}/qc`,
       sub: s ? (s.qc.over7d ? `units · ${s.qc.over7d} held > 7 d` : 'units') : undefined,
     },
     {

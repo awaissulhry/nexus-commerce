@@ -22,8 +22,8 @@
  * stream + a 30 s poll + a read on focus (useAreaLive).
  *
  * `?shipment=` opens THE shipment window (IN-5), mounted once in InboundShell; this page publishes its rows for the window's
- * ▲▼ (`_window/shipmentList`). Until the receive desk (IN-7) and New inbound (IN-4) are built, Receive opens the old scan
- * receive and `?new=1` the old create dialog.
+ * ▲▼ (`_window/shipmentList`). `?new=1` opens New inbound (IN-4, `_create/NewInboundDialog`); made, its window opens.
+ * Until the receive desk (IN-7) takes it, Receive opens the old scan receive.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -51,15 +51,16 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
-import { BulkReceiveModal, CreateInboundModal } from '../InboundWorkspace'
+import { BulkReceiveModal } from '../InboundWorkspace'
+import { NewInboundDialog } from '../_create/NewInboundDialog'
 import { usePublishShipmentList, type ShipmentList } from '../_window/shipmentList'
 import {
   ETA_PARTS, INBOUND_STATUSES, OPEN_GROUP, OPEN_STATUSES, SHIPMENT_WINDOW, arrivalsApiQuery, hasLegacyArrivalsKeys, parseArrivalsParams,
   serializeArrivalsParams, type ArrivalsParams, type ArrivalsSort, type EtaPart, type InboundTypeFilter, type StatusPick,
 } from '../_lib/inboundParams'
-import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
+import { INBOUND_ROOT } from '../_lib/inboundRoutes'
 import { InboundFrame } from '../_shell/InboundShell'
-import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
+import { qcHref as qcPage } from '../_qc/qcModel'
 import { ArrivalsBars } from './ArrivalsBars'
 import { ArrivalsCards } from './ArrivalsCards'
 import { ARRIVALS_COLUMN_SPECS, ARRIVALS_DEFAULT_COLUMNS, arrivalsColumns, type ArrivalVerbs } from './arrivalsColumns'
@@ -210,7 +211,7 @@ function Arrivals() {
     return `${INBOUND_ROOT}?${qs}`
   }, [])
   const openShipment = useCallback((id: string) => go(withWindow(SHIPMENT_WINDOW, queryRef.current, id)), [go])
-  const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
+  const qcHref = qcPage()
 
   // ── Grid ──
   const hostRef = useRef<HTMLDivElement>(null)
@@ -799,9 +800,12 @@ function Arrivals() {
         </Modal>
       )}
       {state.newInbound && (
-        <CreateInboundModal
+        <NewInboundDialog
+          open
+          warehouses={warehouses}
+          held={held ?? null}
           onClose={() => setState((q) => ({ ...q, newInbound: false }))}
-          onCreated={() => { setState((q) => ({ ...q, newInbound: false })); refreshAll() }}
+          onCreated={(id) => { go(withWindow(SHIPMENT_WINDOW, serializeArrivalsParams({ ...stateRef.current, newInbound: false }, queryRef.current), id)); refreshAll() }}
         />
       )}
       {receiveOpen && <BulkReceiveModal onClose={() => setReceiveOpen(false)} onReceived={refreshAll} />}

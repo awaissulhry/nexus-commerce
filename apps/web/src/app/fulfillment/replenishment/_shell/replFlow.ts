@@ -75,9 +75,14 @@ const PO = '/fulfillment/purchase-orders'
 const INBOUND = '/fulfillment/inbound'
 
 /** The node of the page on screen (outlined, aria-current), or null. */
+/** By supplier › Made in house: the work orders (RE-4, board R09). */
+const WORK_ORDERS_PATH = `${REPL_ROOT}/by-supplier`
+
 export function currentNode(address: string): ReplNodeId | null {
-  const { path } = splitAddress(address)
-  return path === REPL_ROOT ? 'toDecide' : null
+  const { path, q } = splitAddress(address)
+  if (path === REPL_ROOT) return 'toDecide'
+  if (path === WORK_ORDERS_PATH && q.get('view') === 'in-house') return 'workOrders'
+  return null
 }
 
 /** The strip's nodes. With no reading every count is null ("…" or "—" by the strip's status). */
@@ -98,7 +103,7 @@ export function flowSegments(f: ReplFlowBody | null): StageSegment[] {
       sub: f?.onTheWay.nextExpectedAt ? `next ${shortDay(f.onTheWay.nextExpectedAt)}` : undefined,
     },
     { id: 'received', label: 'Received · 7 d', value: f ? f.received7d.count : null, href: `${INBOUND}?status=RECEIVED` },
-    { id: 'workOrders', label: 'Work orders', value: f ? f.workOrders.count : null, branch: true },
+    { id: 'workOrders', label: 'Work orders', value: f ? f.workOrders.count : null, branch: true, href: `${WORK_ORDERS_PATH}?view=in-house` },
     { id: 'dismissed', label: 'Dismissed', value: f ? f.dismissed14d.count : null, branch: true, sub: f ? '14 d' : undefined },
   ]
 }

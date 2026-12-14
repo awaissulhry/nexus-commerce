@@ -1,0 +1,135 @@
+/* ISR v2 IN-11 — Quality check (boards I29OnHold, I29OnHoldPhone, I30FailedScrap, I31Decided). */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+/* How long they wait beside € at stake by supplier (I29, I30): 1 : 1. Decided has one bar. */
+.bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--nds-space-10) var(--nds-space-24);
+  align-items: start;
+}
+.stateBox {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 280px;
+  padding: var(--nds-space-24);
+}
+.foot { margin: 0; padding: 0 var(--nds-space-16) var(--nds-space-10); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.count { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.bulk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); }
+
+/* Cells */
+.cut { display: block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poLink { color: inherit; text-decoration: underline; }
+.muted { color: var(--nds-text-2); }
+.num { font-variant-numeric: tabular-nums; }
+.marked { box-shadow: inset 0 -2px 0 var(--nds-warning-text); }
+.splitCell, .heldFor { display: flex; flex-direction: column; gap: 4px; min-width: 0; width: 100%; }
+.heldFor { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.heldFor > :last-child { flex: 1 0 100%; }
+.heldFor[data-tone='bad'] { color: var(--nds-danger-text); }
+.heldFor[data-tone='warn'] { color: var(--nds-warning-text); }
+.noteCell { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.note { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+.actionCell { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Dialogs */
+.dialog { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.label { display: block; margin: 0 0 4px; font-weight: 600; font-size: var(--nds-font-size-sm-plus); }
+.para { margin: 4px 0 0; font-size: var(--nds-font-size-sm-plus); }
+.fromRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-12); }
+.lines { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-grid-row-rule);
+}
+.line[data-stopped='true'] .count { color: var(--nds-danger-text); }
+.lineMain { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.place { display: flex; gap: 6px; margin-top: 4px; }
+.count { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: var(--nds-font-size-sm); }
+.stepper { display: inline-flex; align-items: center; gap: 4px; }
+.stepInput { width: 64px; min-width: 0; text-align: center; }
+.lineError { grid-column: 1 / -1; margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.toggleRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-12); }
+.toggleRow > span { display: flex; flex-direction: column; gap: 2px; }
+.keyNote { margin: 0; padding-left: var(--nds-space-10); border-left: 3px solid var(--nds-warning-text); font-size: var(--nds-font-size-sm-plus); }
+
+/* A phone (I29OnHoldPhone) */
+.cards { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: 0 var(--nds-space-12); }
+.card { display: flex; flex-direction: column; gap: 6px; padding: var(--nds-space-12); }
+.cardHead { font-weight: 600; font-size: var(--nds-font-size-sm); color: var(--nds-warning-text); }
+.cardHead[data-tone='bad'] { color: var(--nds-danger-text); }
+.cardMain { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+
+/* IN-12 the row window (I32): the lines beside the line's decide pane */
+.winTwo { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: var(--nds-space-16); align-items: start; }
+.winStack { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.winScroll { overflow-x: auto; min-width: 0; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); }
+.winTable { min-width: 520px; }
+.winTr {
+  display: grid;
+  gap: var(--nds-space-10);
+  align-items: center;
+  min-height: 44px;
+  padding: 4px var(--nds-space-10);
+  border-bottom: 1px solid var(--nds-grid-row-rule);
+  font-size: var(--nds-grid-cell-size);
+}
+.winTr:last-child { border-bottom: 0; }
+.winTr[data-current='true'] { background: var(--nds-grid-selected-bg); }
+.winTh {
+  min-height: 34px;
+  background: var(--nds-grid-header-bg);
+  color: var(--nds-grid-header-fg);
+  font-size: var(--nds-grid-header-size);
+  font-weight: var(--nds-grid-header-weight);
+}
+/* Line · Expected · Received · QC split · QC */
+.winLineRow { grid-template-columns: minmax(170px, 2fr) 64px 64px minmax(120px, 1.3fr) 104px; }
+/* When · Who · Qty · QC · Lot · bin · Stock */
+.winReceiptRow { grid-template-columns: 96px minmax(70px, 1fr) 44px 72px minmax(110px, 1.2fr) minmax(96px, 1fr); }
+.winHead { margin: 0; font-size: var(--nds-font-size-base); font-weight: 600; }
+.right { text-align: right; font-variant-numeric: tabular-nums; justify-self: end; }
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-12) var(--nds-space-16);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+}
+.pane:focus-visible { outline: 2px solid var(--nds-focus-ring); outline-offset: 2px; }
+.paneHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px var(--nds-space-12); padding-bottom: var(--nds-space-10); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
+.paneTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.bucket { display: flex; flex-direction: column; gap: 6px; padding-bottom: var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); }
+.bucketRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.photos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.decisions { margin: 0; padding-left: var(--nds-space-16); list-style: disc; font-size: var(--nds-font-size-sm-plus); }
+.viewerTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin-top: var(--nds-space-8); }
+
+@media (max-width: 760px) {
+  .bars { grid-template-columns: minmax(0, 1fr); }
+  .line { grid-template-columns: minmax(0, 1fr); }
+  .count { align-items: flex-start; }
+}

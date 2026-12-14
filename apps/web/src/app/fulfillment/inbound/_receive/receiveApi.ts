@@ -34,6 +34,11 @@ export function postScrap(shipmentId: string, itemId: string, body: Record<strin
 }
 
 /** POST …/:id/discrepancies — the over-shipment problem (receiveModel.overShipmentBody). */
+/** Release held units into stock (I26 "Release n"): from HELD, at the held count the screen saw, one key per tap. */
+export function postRelease(shipmentId: string, itemId: string, body: Record<string, unknown>) {
+  return call(`${BASE}/${enc(shipmentId)}/items/${enc(itemId)}/release-hold`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) })
+}
+
 export function postProblem(shipmentId: string, body: Record<string, unknown>) {
   return call(`${BASE}/${enc(shipmentId)}/discrepancies`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) })
 }
@@ -58,4 +63,11 @@ export function getCandidates(sku: string) {
 /** GET …?search= — shipments a PO no., reference, ASN or tracking names (open ones only). */
 export function findShipments<T>(text: string, statuses: string) {
   return call<{ items?: T[] }>(`${BASE}?search=${enc(text)}&status=${statuses}&pageSize=10`)
+}
+
+/** The catalogue row of a SKU (I44 wrong item: "in the catalogue, not on this PO"); null = not found or no answer. */
+export async function findProduct(sku: string): Promise<{ id: string; sku: string; name?: string | null; title?: string | null } | null> {
+  const res = await call<{ products?: Array<{ id: string; sku: string; name?: string | null; title?: string | null }> }>(`/api/products?search=${enc(sku)}&limit=5`)
+  const want = sku.trim().toLowerCase()
+  return res.body?.products?.find((p) => p.sku?.trim().toLowerCase() === want) ?? null
 }

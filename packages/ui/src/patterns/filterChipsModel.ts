@@ -137,3 +137,13 @@ export function moveOption(index: number, key: string, length: number): number |
     default: return null
   }
 }
+
+/**
+ * The "More filters" fold (ISR v2, Inbound boards I01–I04, density rule): the less used filters behind ONE chip. At rest it
+ * says only its name; with fields set it is pressed and shows how many ("More filters: 2"), and Backspace clears them all.
+ */
+export function moreChipWords(dimensions: readonly FilterDimension[], label = 'More filters'): ChipWords {
+  const on = dimensions.filter((d) => chipWords(d).pressed).length
+  if (on === 0) return { pressed: false, value: null, aria: `${label}, none set` }
+  return { pressed: true, value: String(on), aria: `${label}: ${on} set. Backspace clears them` }
+}

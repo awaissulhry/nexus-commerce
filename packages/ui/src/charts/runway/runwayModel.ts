@@ -177,3 +177,75 @@ export function xPct(d: number, horizon: number): number {
 export function yPct(units: number, yMax: number): number {
   return yMax > 0 ? r2(((yMax - units) / yMax) * 100) : 100
 }
+
+/**
+ * 2026-12-14 (ISR v2, boards R04 / R16WindowPhone; lane R look note "phone runway labels sit close together at 390"):
+ * the words on the plot at a phone width. At 1440 the tags keep their places; at 390 (a plot of about 340 × 140 px) the
+ * oos words sat 2 px over "Now", "After" 4 px over the oos words and the send number on top of "After". At or under this
+ * width the chart measures its plot and moves a tag that would touch another by whole lines (`runwayTagLayout`).
+ */
+export const RUNWAY_PHONE_MAX = 480
+
+/** A tag's box in px (the plot measured): the line height, the least gap between two tags, a character's width. */
+export const RUNWAY_TAG_METRICS = { line: 15, gap: 6, char: 6.4, pad: 8 } as const
+
+export interface RunwayTagBox {
+  key: string
+  /** The anchor, px from the plot's left (the tag's `--x`). */
+  x: number
+  /** The tag's middle, px from the plot's top (its `--y`). */
+  y: number
+  /** The words to the anchor's right (after `dx`), to its left (`--tx: -100%`), or centred on it. */
+  align: 'start' | 'end' | 'center'
+  dx?: number
+  /** The words' length in characters (width ≈ chars × `char` + `pad`). */
+  chars: number
+  /** The most width the words get before they wrap (`--room`), px. */
+  room?: number
+  /** Never moved (the target words at the top): only kept clear of. */
+  fixed?: boolean
+}
+
+/**
+ * The tags' places at a phone width: each tag in the given order (the first wins its place) keeps its own `y` when it
+ * keeps `gap` px from every tag already placed, else moves by whole lines (line + gap) — up first, then down — inside the
+ * plot; a tag with no free place within four lines is dropped (null: drawn for a screen reader only). A `fixed` tag
+ * stays where it is. Returns the new middle `y` per key.
+ */
+export function runwayTagLayout(tags: readonly RunwayTagBox[], plot: { width: number; height: number }, metrics: { line: number; gap: number; char: number; pad: number } = RUNWAY_TAG_METRICS): Map<string, number | null> {
+  const out = new Map<string, number | null>()
+  const placed: { left: number; right: number; top: number; bottom: number }[] = []
+  const boxOf = (tag: RunwayTagBox, y: number) => {
+    const full = tag.chars * metrics.char + metrics.pad
+    const w = Math.min(full, tag.room && tag.room > 0 ? tag.room : full, plot.width)
+    const lines = Math.max(1, Math.ceil(full / Math.max(1, w) - 1e-9))
+    const h = lines * metrics.line
+    const left = tag.align === 'start' ? tag.x + (tag.dx ?? 0) : tag.align === 'end' ? tag.x - w + (tag.dx ?? 0) : tag.x - w / 2 + (tag.dx ?? 0)
+    return { left, right: left + w, top: y - h / 2, bottom: y + h / 2 }
+  }
+  const clear = (b: ReturnType<typeof boxOf>) =>
+    placed.every((p) => b.right + metrics.gap <= p.left || p.right + metrics.gap <= b.left || b.bottom + metrics.gap <= p.top || p.bottom + metrics.gap <= b.top)
+  const order = [...tags.filter((tag) => tag.fixed), ...tags.filter((tag) => !tag.fixed)]
+  for (const tag of order) {
+    if (tag.fixed) {
+      placed.push(boxOf(tag, tag.y))
+      out.set(tag.key, tag.y)
+      continue
+    }
+    const step = metrics.line + metrics.gap
+    let at: number | null = null
+    for (let k = 0; k <= 4 && at == null; k++) {
+      for (const y of k === 0 ? [tag.y] : [tag.y - k * step, tag.y + k * step]) {
+        const b = boxOf(tag, y)
+        const inside = k === 0 || (b.top >= 0 && b.bottom <= plot.height)
+        if (inside && clear(b)) {
+          at = y
+          break
+        }
+      }
+    }
+    if (at != null) placed.push(boxOf(tag, at))
+    out.set(tag.key, at)
+  }
+  return out
+}
