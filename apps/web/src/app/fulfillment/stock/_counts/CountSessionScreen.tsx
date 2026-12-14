@@ -291,6 +291,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   useEffect(() => { liveApi()?.refreshCells({ columns: ['counted', 'action', 'status'], force: true }) }, [writeHeld, booked, liveApi])
   const [ticked, setTicked] = useState<string[]>([])
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<SessionRow>['onSelectionChanged']>>((e) => setTicked(e.api.getSelectedRows().map((r) => r.id)), [])
+  const onGridReady = useCallback<NonNullable<NexusGridProps<SessionRow>['onGridReady']>>((e) => { apiRef.current = e.api }, [])
   const isRowSelectable = useCallback<NonNullable<NexusGridProps<SessionRow>['isRowSelectable']>>((n) => !!n.data && (n.data.canApply || n.data.canIgnore), [])
   const tickedRows = useMemo(() => allRows.filter((r) => ticked.includes(r.id)), [allRows, ticked])
 
@@ -493,7 +494,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
       rowSelection={status === 'IN_PROGRESS' && !writeHeld ? SELECTION : undefined}
       isRowSelectable={isRowSelectable}
       suppressCellFocus={false}
-      onGridReady={(e) => { apiRef.current = e.api }}
+      onGridReady={onGridReady}
       onSelectionChanged={onSelectionChanged}
     />
   )
