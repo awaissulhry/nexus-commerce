@@ -54,7 +54,7 @@ import {
 import { NewCountDialog, type Warehouse } from './CountsDialogs'
 import {
   COUNT_TABS, STARTED, STARTED_WORDS, TAB_WORDS, cadenceWords, clearedCounts, countRow, countTiles, countsFiltersOn, dueMix, dueRows,
-  filterCounts, inTab, isAuto, newCountRefusal, parseCountsParams, refusalWords, serializeCountsParams, signed, tabCounts,
+  filterCounts, inTab, newCountRefusal, parseCountsParams, refusalWords, serializeCountsParams, signed, tabCounts,
   type CountMovement, type CountRow, type CountTab, type CountsAnswer, type CountsParams, type DueAnswer, type LiveLevel, type Started,
 } from './countsModel'
 import s from './counts.module.css'

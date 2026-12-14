@@ -35,7 +35,6 @@ import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
 import { windowHref } from '../../_area/window/windowParam'
 import { needsPermission } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
@@ -78,7 +77,6 @@ class Refused extends Error { constructor(readonly r: WriteResult) { super(r.err
 const isoDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 export function CountSessionScreen({ countId }: { countId: string }) {
-  const router = useRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()
@@ -299,7 +297,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   const [code, setCode] = useState('')
   const jump = useCallback((raw: string) => {
     const hit = findLine(allRows, raw)
-    if (!hit) { toast(`${raw.trim()} is not in this count`, 'error'); return }
+    if (!hit) { toast(`${raw.trim()} is not in this count`, 'danger'); return }
     if (!hit.editable) { toast(`${hit.sku} is ${hit.statusWords.toLowerCase()} already`, 'success'); return }
     if (!filterLines([hit], filter, onlyDiffer).length) { setFilter(null); setOnlyDiffer(false) }
     const at = filterLines(allRows, null, false).findIndex((r) => r.id === hit.id)
@@ -453,7 +451,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
             waiting={waiting.length}
             finishing={finishing}
             onFinishing={setFinishing}
-            onScanMiss={(c, why) => toast(`${c} ${why}`, 'error')}
+            onScanMiss={(c, why) => toast(`${c} ${why}`, 'danger')}
           />
           {dialogs}
         </div>

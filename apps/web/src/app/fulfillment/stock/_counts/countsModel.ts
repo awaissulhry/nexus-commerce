@@ -478,7 +478,7 @@ export function movementNote(l: ApplyLine, atStart: number): string {
 export const LINE_FILTERS = ['PENDING', 'COUNTED', 'RECONCILED', 'IGNORED'] as const
 export type LineFilter = (typeof LINE_FILTERS)[number]
 
-export function filterLines(rows: readonly LineRow[], status: LineFilter | null, onlyDiffer: boolean): LineRow[] {
+export function filterLines<T extends LineRow>(rows: readonly T[], status: LineFilter | null, onlyDiffer: boolean): T[] {
   return rows.filter((r) => (!status || r.status === status) && (!onlyDiffer || (r.books != null && r.books !== 0)))
 }
 
