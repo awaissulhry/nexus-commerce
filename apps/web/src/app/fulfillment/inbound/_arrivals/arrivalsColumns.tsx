@@ -187,9 +187,9 @@ function FlagsCell({ data, verbs }: Cell) {
       title={f.none ? <span className="nds-cell-muted">No flags</span> : (
         <span className={s.flags}>
           {f.problems > 0 && (
-            <Tag tone="warning" title={`${f.problems} open ${f.problems === 1 ? 'problem' : 'problems'}`}>
+            <span className={s.flagTag} data-tone="warning" title={`${f.problems} open ${f.problems === 1 ? 'problem' : 'problems'}`}>
               <AlertTriangle size={11} aria-hidden /> {f.problems}
-            </Tag>
+            </span>
           )}
           {f.qcUnits > 0 && (
             <Link href={v.qcHref} className={s.qcLink} onClick={ownClick} title="Open Quality check">
@@ -197,9 +197,9 @@ function FlagsCell({ data, verbs }: Cell) {
             </Link>
           )}
           {f.files > 0 && (
-            <Tag tone="neutral" title={`${f.files} ${f.files === 1 ? 'file' : 'files'}`}>
+            <span className={s.flagTag} title={`${f.files} ${f.files === 1 ? 'file' : 'files'}`}>
               <FileText size={11} aria-hidden /> {f.files}
-            </Tag>
+            </span>
           )}
         </span>
       )}
@@ -239,18 +239,24 @@ export const ARRIVALS_COLUMN_SPECS = [
 ] as const
 export const ARRIVALS_DEFAULT_COLUMNS: readonly string[] = ARRIVALS_COLUMN_SPECS.map((c) => c.key)
 
-/** The columns. `done`: the ETA column is "When" (I04). No header ⋮ menu, as every Outbound grid (lead L5). */
-export function arrivalsColumns(verbs: RefObject<ArrivalVerbs>, done: boolean): ColDef<ArrivalRow>[] {
+/**
+ * The columns. `done`: the ETA column is "When" (I04). `closedRows`: Status is wide enough for a pill and its "Closed
+ * short −n" tag (I04, I05). No header ⋮ menu, as every Outbound grid (lead L5).
+ */
+export function arrivalsColumns(verbs: RefObject<ArrivalVerbs>, done: boolean, closedRows = done): ColDef<ArrivalRow>[] {
   // Widths at 1440 (board I01): the grid has ~1372 px, the tick 43. Shipment and Items share what is left (1 : 1).
+  // Widths at 1440 (board I01, ~1326 px of grid with the 43 px tick): Shipment 260 and Items 250 flex, the rest fixed —
+  // Status 124 (200 with closed rows), Received 130, ETA 190, Carrier 130, Flags 110, Action 96 ("Decide QC") — so the
+  // row fits with no sideways scroll.
   const cols: ColDef<ArrivalRow>[] = [
-    { colId: 'shipment', headerName: 'Shipment', valueGetter: (p) => (p.data ? shipmentTitle(p.data) : ''), cellRenderer: live(ShipmentCell, verbs, 'ArrivalShipmentCell'), minWidth: 230, flex: 1, lockPosition: 'left' },
-    { colId: 'status', headerName: 'Status', valueGetter: (p) => (p.data ? statusWords(p.data.status).label : ''), cellRenderer: StatusCell, minWidth: 120, width: 128 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsView(p.data).title : ''), cellRenderer: ItemsCell, minWidth: 230, flex: 1 },
-    { colId: 'received', headerName: 'Received', valueGetter: (p) => (p.data ? receivedView(p.data).received : 0), cellRenderer: ReceivedCell, minWidth: 140, width: 150 },
-    { colId: 'eta', headerName: done ? 'When' : 'ETA', valueGetter: (p) => p.data?.expectedAt ?? '', cellRenderer: EtaCell, minWidth: 176, width: 186 },
-    { colId: 'tracking', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: TrackingCell, minWidth: 150, width: 160 },
-    { colId: 'flags', headerName: 'Flags · updated', valueGetter: (p) => p.data?.updatedAt ?? '', cellRenderer: live(FlagsCell, verbs, 'ArrivalFlagsCell'), minWidth: 130, width: 140 },
-    { colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'ArrivalActionCell'), minWidth: 96, width: 104, resizable: false },
+    { colId: 'shipment', headerName: 'Shipment', valueGetter: (p) => (p.data ? shipmentTitle(p.data) : ''), cellRenderer: live(ShipmentCell, verbs, 'ArrivalShipmentCell'), minWidth: 220, width: 260, flex: 1.04, lockPosition: 'left' },
+    { colId: 'status', headerName: 'Status', valueGetter: (p) => (p.data ? statusWords(p.data.status).label : ''), cellRenderer: StatusCell, minWidth: closedRows ? 200 : 124, width: closedRows ? 200 : 124 },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsView(p.data).title : ''), cellRenderer: ItemsCell, minWidth: 210, width: 250, flex: 1 },
+    { colId: 'received', headerName: 'Received', valueGetter: (p) => (p.data ? receivedView(p.data).received : 0), cellRenderer: ReceivedCell, minWidth: 130, width: 130 },
+    { colId: 'eta', headerName: done ? 'When' : 'ETA', valueGetter: (p) => p.data?.expectedAt ?? '', cellRenderer: EtaCell, minWidth: 190, width: 190 },
+    { colId: 'tracking', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: TrackingCell, minWidth: 130, width: 130 },
+    { colId: 'flags', headerName: 'Flags · updated', valueGetter: (p) => p.data?.updatedAt ?? '', cellRenderer: live(FlagsCell, verbs, 'ArrivalFlagsCell'), minWidth: 110, width: 110 },
+    { colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'ArrivalActionCell'), minWidth: 96, width: 96, resizable: false },
   ]
   return cols.map((c) => ({ ...c, sortable: false, suppressHeaderMenuButton: true }))
 }

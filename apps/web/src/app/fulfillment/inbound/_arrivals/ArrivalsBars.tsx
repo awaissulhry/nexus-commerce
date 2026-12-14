@@ -14,7 +14,10 @@ import s from './arrivals.module.css'
 
 export interface ArrivalsBarsProps {
   kpis: ArrivalsKpis | null
+  /** The Arriving numbers could not be read (the read failed, or the answer has no `arriving`). */
   failed: boolean
+  /** The same for Today. */
+  todayFailed?: boolean
   selected: readonly string[]
   onSelect: (id: string | null) => void
   phone?: boolean
@@ -22,10 +25,10 @@ export interface ArrivalsBarsProps {
 
 const n = (v: number) => v.toLocaleString('en-GB')
 
-export function ArrivalsBars({ kpis, failed, selected, onSelect, phone = false }: ArrivalsBarsProps) {
+export function ArrivalsBars({ kpis, failed, todayFailed = failed, selected, onSelect, phone = false }: ArrivalsBarsProps) {
   const a = kpis?.arriving ?? null
   const t = kpis?.today ?? null
-  const status = (has: boolean) => (has ? 'ready' : failed ? 'failed' : 'loading') as 'ready' | 'failed' | 'loading'
+  const status = (has: boolean, bad: boolean) => (has ? 'ready' : bad ? 'failed' : 'loading') as 'ready' | 'failed' | 'loading'
   return (
     <div className={s.bars}>
       <StageBar
@@ -38,7 +41,8 @@ export function ArrivalsBars({ kpis, failed, selected, onSelect, phone = false }
           </>
         ) : failed ? '—' : '…'}
         segments={arrivingSegments(a)}
-        status={status(!!a)}
+        status={status(!!a, failed)}
+        summaryTitle={failed && !a ? 'The arriving numbers could not be read' : undefined}
         noun="shipments"
         selected={selected}
         onSelect={onSelect}
@@ -62,9 +66,9 @@ export function ArrivalsBars({ kpis, failed, selected, onSelect, phone = false }
           title="Today"
           size="sm"
           headOnly
-          summary={t ? <>Nothing due today · <b>{n(t.unitsIn)}</b> units in</> : failed ? '—' : '…'}
-          summaryTitle={failed && !t ? "Today's numbers could not be read" : undefined}
-          status={status(!!t)}
+          summary={t ? <>Nothing due today · <b>{n(t.unitsIn)}</b> units in</> : todayFailed ? '—' : '…'}
+          summaryTitle={todayFailed && !t ? "Today's numbers could not be read" : undefined}
+          status={status(!!t, todayFailed)}
           segments={[]}
         />
       )}

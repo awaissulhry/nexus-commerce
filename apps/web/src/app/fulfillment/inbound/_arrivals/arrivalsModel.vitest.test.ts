@@ -33,10 +33,12 @@ describe('the Shipment cell', () => {
     expect(typeTag(r.type)).toEqual({ label: 'Supplier', tone: 'neutral' })
   })
 
-  it('a reference names it and the PO moves to the line under it (I02)', () => {
+  it('the PO names it; the supplier\'s own reference goes under it, never one that only repeats the PO', () => {
     const r = row({ reference: 'DRG-INV-88341' })
-    expect(shipmentTitle(r)).toBe('DRG-INV-88341')
-    expect(shipmentSub(r)).toBe('PO-2026-0418 · Pakistan Leatherworks · IT-MAIN')
+    expect(shipmentTitle(r)).toBe('PO-2026-0418')
+    expect(shipmentSub(r)).toBe('DRG-INV-88341 · Pakistan Leatherworks · IT-MAIN')
+    expect(shipmentSub(row({ reference: 'Expected from PO-2026-0418' }))).toBe('Pakistan Leatherworks · IT-MAIN')
+    expect(shipmentTitle(row({ type: 'MANUFACTURING', reference: 'MOSS trousers run 12', purchaseOrder: null }))).toBe('MOSS trousers run 12')
   })
 
   it('own manufacturing, old FBA and old transfer rows say what they are (I01, I05)', () => {
@@ -134,7 +136,7 @@ describe('Carrier · tracking (I03)', () => {
 describe('flags, action', () => {
   it('open problems, units in QC and files from the row flags (not all-time counts)', () => {
     const f = flagsView(row({ flags: { openProblems: 2, qcUnits: 6 }, _count: { attachments: 3, discrepancies: 9 } }), NOW)
-    expect(f).toMatchObject({ problems: 2, qcUnits: 6, files: 3, none: false })
+    expect(f).toMatchObject({ problems: 2, qcUnits: 6, files: 3, none: false, updated: '9 Dec 18:02' })
     expect(flagsView(row(), NOW).none).toBe(true)
   })
 
@@ -180,7 +182,7 @@ describe('the bars (IB-3)', () => {
 
 describe('Move to trash (I02, fix of B9)', () => {
   it('a shipment that received stock stays; the rest can go', () => {
-    const kept = row({ id: 'a', reference: 'PO-2026-0412', items: [line('A', 60, { quantityReceived: 56 })] })
+    const kept = row({ id: 'a', purchaseOrder: { poNumber: 'PO-2026-0412' }, items: [line('A', 60, { quantityReceived: 56 })] })
     const free = row({ id: 'b', reference: 'PO-2026-0402' })
     expect(trashSplit([kept, free])).toEqual({ movable: [free], kept: [kept] })
     expect(trashKeptWords(kept)).toBe('PO-2026-0412 received 56 units. Close it short instead.')

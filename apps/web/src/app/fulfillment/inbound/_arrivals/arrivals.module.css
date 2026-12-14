@@ -57,6 +57,7 @@
 
 /* The header scan box: 300 px, the full width on a phone. */
 .scan {
+  flex: none;
   inline-size: 300px;
   max-inline-size: 100%;
 }
@@ -79,6 +80,9 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.nameLine > :not(:first-child) {
+  flex: none;
 }
 
 /* A sub-line that may not fit its column: one line, cut with "…", the whole text in its title. */
@@ -144,9 +148,9 @@
   align-items: center;
   gap: var(--nds-space-4);
   color: var(--nds-text-link);
-  font-family: var(--nds-font-mono);
   font-weight: var(--nds-font-weight-semibold);
   text-decoration: none;
+  white-space: nowrap;
 }
 .track:hover { text-decoration: underline; }
 .track:focus-visible,
@@ -157,6 +161,24 @@
   align-items: center;
   gap: var(--nds-space-4);
   white-space: nowrap;
+}
+/* A flag (board I01: "⚠ 1", "📄 1"): one 18 px line, so the date fits under it inside the row. */
+.flagTag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-2);
+  block-size: 18px;
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+.flagTag[data-tone='warning'] {
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
 }
 .qcLink {
   display: inline-flex;

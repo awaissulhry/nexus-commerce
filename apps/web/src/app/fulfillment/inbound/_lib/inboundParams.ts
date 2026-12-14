@@ -69,7 +69,7 @@ export type InboundTypeFilter = (typeof INBOUND_TYPES)[number]
 
 /** The shared grid footer's choices (DESIGN-BRIEF Addendum 1). */
 export const ARRIVALS_PAGE_SIZES = [25, 50, 100, 200] as const
-export const DEFAULT_ARRIVALS_PAGE_SIZE = 25
+export const DEFAULT_ARRIVALS_PAGE_SIZE = 50
 
 /** I05: All stages' Status chip — the 10 live statuses and the "Open" group (the 7 not yet done, as the old page had it). */
 export const INBOUND_STATUSES = [

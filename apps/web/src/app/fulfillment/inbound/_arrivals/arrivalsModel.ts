@@ -181,10 +181,10 @@ export function closedShort(row: ArrivalRow): number {
 
 // ── Shipment cell ──
 
-/** The shipment's name: its reference, else the PO number, the FBA id or the work order; never empty. */
+/** The shipment's name (board I01): its PO number when it has one; else its reference, FBA id or work order; never empty. */
 export function shipmentTitle(row: ArrivalRow): string {
-  if (row.reference?.trim()) return row.reference.trim()
   if (row.purchaseOrder?.poNumber) return row.purchaseOrder.poNumber
+  if (row.reference?.trim()) return row.reference.trim()
   if (row.fbaShipmentId) return row.fbaShipmentId
   if (row.workOrder) return `Work order × ${row.workOrder.quantity}`
   return `Shipment ${row.id.slice(-6)}`
@@ -197,11 +197,16 @@ export function senderWords(row: ArrivalRow): string | null {
   return null
 }
 
-/** The line under the name: the PO (when the name is not it) · sender · warehouse; old rows say they are read only. */
+/**
+ * The line under the name: the supplier's own reference (an invoice or transport number; not when it only repeats the
+ * PO, as "Expected from PO-…" does) · sender · warehouse; old rows say they are read only.
+ */
 export function shipmentSub(row: ArrivalRow): string {
   const parts: string[] = []
   const title = shipmentTitle(row)
-  if (row.purchaseOrder?.poNumber && row.purchaseOrder.poNumber !== title) parts.push(row.purchaseOrder.poNumber)
+  const ref = row.reference?.trim()
+  const po = row.purchaseOrder?.poNumber
+  if (ref && ref !== title && !(po && ref.includes(po))) parts.push(ref)
   if (row.type === 'FBA') parts.push('To Amazon, read only')
   else if (row.type === 'TRANSFER') parts.push('Now a Stock transfer')
   else {
@@ -384,7 +389,9 @@ export function flagsView(row: ArrivalRow, now: number = Date.now()): FlagsView 
   const problems = row.flags?.openProblems ?? 0
   const qcUnits = row.flags?.qcUnits ?? 0
   const files = row._count?.attachments ?? 0
-  return { problems, qcUnits, files, none: problems + qcUnits + files === 0, updated: whenWords(row.updatedAt, { ...WHEN, now }) }
+  // "9 Dec 18:02", "Today 08:12" (board I01: no weekday in this narrow column).
+  const updated = whenWords(row.updatedAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, '')
+  return { problems, qcUnits, files, none: problems + qcUnits + files === 0, updated }
 }
 
 // ── Action ──

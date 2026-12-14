@@ -192,7 +192,9 @@ function Arrivals() {
   const verbsRef = useRef<ArrivalVerbs>({ shipmentHref, open: openShipment, qcHref, trash: state.trash })
   verbsRef.current = { shipmentHref, open: openShipment, qcHref, trash: state.trash }
   const done = state.stage === 'done'
-  const columnDefs = useMemo(() => arrivalsColumns(verbsRef, done), [done])
+  // All and Done show closed rows: Status carries the pill and its "Closed short −n" tag (boards I04, I05).
+  const closedRows = done || state.stage === 'all'
+  const columnDefs = useMemo(() => arrivalsColumns(verbsRef, done, closedRows), [done, closedRows])
   useEffect(() => { liveApi()?.refreshCells({ columns: REF_COLUMNS, force: true }) }, [query, state.trash, liveApi])
 
   const [density, setDensity] = useState<GridDensityName>('compact')
@@ -480,10 +482,12 @@ function Arrivals() {
         <div className={s.above}>
           <RefreshFailedBanner thing="the arrivals" error={list.refreshFailed && answer ? NO_ANSWER : null} at={list.updatedAt} onRetry={refreshAll} reading={list.loading} />
           {narrow && <span className={s.live} role="status">{liveWords}</span>}
-          {!state.trash && (
+          {/* The Arriving and Today bars: Expected, In transit and the Late filter (boards I01, I03, I07; not on I02, I04, I05). */}
+          {!state.trash && (state.late || state.stage === 'expected' || state.stage === 'in-transit') && (
             <ArrivalsBars
               kpis={kpis}
-              failed={kpisLive.readFailed}
+              failed={kpisLive.readFailed || (!!kpisLive.data && !kpis?.arriving)}
+              todayFailed={kpisLive.readFailed || (!!kpisLive.data && !kpis?.today)}
               selected={arrivingSelected(state)}
               onSelect={(id) => setState((q) => pressArriving(q, id))}
               phone={narrow}
@@ -525,7 +529,7 @@ function Arrivals() {
                       onChange={(e) => setSearchDraft(e.target.value)}
                     />
                   </GridSearchSlot>
-                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={activeCount} />
+                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount > 0 ? clearAll : undefined} activeCount={activeCount} />
                   {trashButton}
                 </>
               )}
@@ -541,7 +545,7 @@ function Arrivals() {
             <GridDensityProvider value={density}>
               <NexusGrid<ArrivalRow>
                 fill
-                rows="two-line"
+                rows="media"
                 rowData={rows}
                 getRowId={ROW_ID}
                 columnDefs={columnDefs}

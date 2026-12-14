@@ -7,7 +7,7 @@ import {
 } from './inboundParams'
 
 describe('Arrivals address', () => {
-  it('a plain visit is Expected, page 1, 25 rows, and writes back to nothing', () => {
+  it('a plain visit is Expected, page 1, 50 rows, and writes back to nothing', () => {
     expect(parseArrivalsParams('')).toEqual(DEFAULT_ARRIVALS_PARAMS)
     expect(serializeArrivalsParams(DEFAULT_ARRIVALS_PARAMS)).toBe('')
   })
@@ -21,7 +21,7 @@ describe('Arrivals address', () => {
   })
 
   it('bad values fall back: unknown stage, page size, eta and type', () => {
-    expect(parseArrivalsParams('stage=nope&pageSize=7&eta=soon&type=ALL')).toMatchObject({ stage: 'expected', pageSize: 25, eta: [], type: [] })
+    expect(parseArrivalsParams('stage=nope&pageSize=7&eta=soon&type=ALL')).toMatchObject({ stage: 'expected', pageSize: 50, eta: [], type: [] })
   })
 
   it('reads the old InboundWorkspace keys and never writes them', () => {
@@ -57,7 +57,7 @@ describe('the Arrivals API query', () => {
   const q = (search: string) => Object.fromEntries(new URLSearchParams(arrivalsApiQuery(parseArrivalsParams(search))))
 
   it('a stage sends its statuses; All sends none', () => {
-    expect(q('')).toMatchObject({ status: 'DRAFT,SUBMITTED', page: '1', pageSize: '25' })
+    expect(q('')).toMatchObject({ status: 'DRAFT,SUBMITTED', page: '1', pageSize: '50' })
     expect(q('stage=receiving').status).toBe('ARRIVED,RECEIVING,PARTIALLY_RECEIVED')
     expect(q('stage=all').status).toBeUndefined()
   })
