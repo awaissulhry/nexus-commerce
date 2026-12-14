@@ -203,6 +203,10 @@ export interface OverviewRow {
   inTransit: number | null
   /** The reorder point (RULING O4: kept here, "moves later"); a family: none. */
   reorderAt: number | null
+  /** The own-warehouse stock level this row is (bulk Set reorder point writes it); null for a family or no shelf. */
+  levelId: string | null
+  /** The level's own reorder point; null = it uses the product's number. */
+  levelReorderAt: number | null
   /** Amazon's number, read only (first row of a product only). */
   fba: number | null
   /** Own on hand × unit cost; null when the cost is not known. */
@@ -266,7 +270,7 @@ export function productRows(p: ApiProduct, opts: RowOptions): OverviewRow[] {
     return [{
       ...base, id: `${p.id}:-`, kind, title: p.name, locationId: null, locationCode: null, locationCodes: shown,
       onHand: p.totalStock, reserved: p.totalReserved, available: p.totalAvailable,
-      shared: p.poolSource ? pool : null, inTransit: p.inTransit ?? 0, reorderAt: null, fba,
+      shared: p.poolSource ? pool : null, inTransit: p.inTransit ?? 0, reorderAt: null, levelId: null, levelReorderAt: null, fba,
       value: money(p.totalStock, p.costPrice), lastMove: p.lastUpdatedAt,
       status: fromSizes ?? statusOf(p.totalStock + pool, p.lowStockThreshold),
       countable: false, notCountable: FAMILY_NOT_COUNTABLE,
@@ -279,7 +283,7 @@ export function productRows(p: ApiProduct, opts: RowOptions): OverviewRow[] {
     return [{
       ...base, id: `${p.id}:-`, kind, title, locationId: null, locationCode: null, locationCodes: [],
       onHand: 0, reserved: 0, available: 0, shared: p.poolSource ? pool : null, inTransit: p.inTransit ?? 0,
-      reorderAt: p.lowStockThreshold, fba, value: money(0, p.costPrice), lastMove: p.lastUpdatedAt,
+      reorderAt: p.lowStockThreshold, levelId: null, levelReorderAt: null, fba, value: money(0, p.costPrice), lastMove: p.lastUpdatedAt,
       status: statusOf(pool, p.lowStockThreshold), countable: false, notCountable: NO_SHELF,
     }]
   }
@@ -292,6 +296,8 @@ export function productRows(p: ApiProduct, opts: RowOptions): OverviewRow[] {
       shared: first && p.poolSource ? pool : null,
       inTransit: first ? p.inTransit ?? 0 : null,
       reorderAt: l.reorderThreshold ?? p.lowStockThreshold,
+      levelId: l.id,
+      levelReorderAt: l.reorderThreshold,
       fba: first ? fba : null,
       value: money(l.quantity, p.costPrice),
       lastMove: l.lastUpdatedAt,

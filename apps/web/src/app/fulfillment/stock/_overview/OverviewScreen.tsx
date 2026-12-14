@@ -12,22 +12,23 @@
  *   Sheet    Table (product × own warehouse, families open to their sizes, the count set in the row) · Matrix · Cards;
  *            search, Location, Status, ABC, Fulfilment and Sort chips, all in the address; Views (with the default view)
  *            and Columns; the shared footer with pages
- *   Phone    the card list, Select → the bulk bar (bulk actions held "Coming later" until ST-3)
+ *   Bulk     the ticked rows (a family = its sizes): Adjust · Move · Reserve · More, Export ticked (ST-3, StockBulk)
+ *   Phone    the card list, Select → the bottom bulk bar (the same actions, bottom sheets)
  *
  * The address is the state (`stockParams`): an old key is replaced once. A row opens `?product=<sku>` (the product
  * window is ST-4). Reads stay fresh by the listing stream's stock events, a 30 s poll and a read on focus.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Download, RotateCw, Search } from 'lucide-react'
+import { RotateCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, useNarrow, useToast } from '@/design-system/components'
 import {
-  GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid, SelectionLabel,
+  GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid,
   csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
   type GridApi, type GridDensityName, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input, SegmentedControl, Tag } from '@/design-system/primitives'
+import { Button, Input, SegmentedControl } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
@@ -55,13 +56,14 @@ import { readFamily, sendCount } from './overviewApi'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, type OverviewGridContext } from './overviewColumns'
 import { lookHrefs, stockLink } from './overviewLinks'
 import {
-  CSV_COLUMNS, STATUS_WORDS, SORT_WORDS, byProductQuery, lookChips, matrixIgnores, matrixOf, overviewRows, productsQuery,
+  CSV_COLUMNS, STATUS_WORDS, SORT_WORDS, byProductQuery, lookChips, matrixIgnores, matrixOf, overviewRows, productRows, productsQuery,
   type ApiLocation, type ApiProduct, type ByProductAnswer, type OverviewRow, type ProductsAnswer, type StockKpis,
 } from './overviewModel'
 import { LiveNote, RefreshButton, SyncChip } from './OverviewHeader'
 import { OverviewCards, OverviewMatrix } from './OverviewMatrix'
 import { OverviewPhone } from './OverviewPhone'
 import { OverviewTiles } from './OverviewTiles'
+import { useStockBulk } from './StockBulk'
 import { syncChip, type PushHealth, type SyncStatus } from './syncChipModel'
 import s from './overview.module.css'
 
@@ -70,7 +72,6 @@ const SUBTITLE = 'What we have on our own shelves, what is reserved, and what th
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'stock.transferred', 'inventory.stock_changed', 'inbound.received']
 const ROW_ID: NonNullable<NexusGridProps<OverviewRow>['getRowId']> = (p) => p.data.id
 const SELECTION = gridSelection<OverviewRow>({ selectAll: 'all' }) as NexusGridProps<OverviewRow>['rowSelection']
-const BULK_LATER = comingLater('bulk actions are built next (ST-3)')
 const WINDOW_LATER = comingLater('the product window is built next (ST-4)')
 const READ_WORDS = 'The stock read did not answer. Check the connection, then try again.'
 const LAYOUTS: Array<{ id: OverviewLayout; label: string }> = [{ id: 'table', label: 'Table' }, { id: 'matrix', label: 'Matrix' }, { id: 'cards', label: 'Cards' }]
@@ -96,6 +97,9 @@ export function OverviewScreen() {
   const countHeld = authStatus === 'loading'
     ? 'Checking your access…'
     : authStatus !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust stock', 'set counts')
+  const bulkHeld = authStatus === 'loading'
+    ? 'Checking your access…'
+    : authStatus !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust stock', 'change stock in bulk')
 
   // ── The address is the state ──
   const query = search?.toString() ?? ''
@@ -176,6 +180,14 @@ export function OverviewScreen() {
     () => (products.data ? overviewRows(products.data.items, kids, open, state) : []),
     [products.data, kids, open, state],
   )
+  // A ticked family stands for its sizes (ST-3): the size rows the page would show for it, once read.
+  const sizesOf = useCallback((parentId: string) => {
+    const children = kids[parentId]
+    if (!children) return undefined
+    const parentSku = products.data?.items.find((p) => p.id === parentId)?.sku ?? null
+    return children.filter((c) => !c.isParent).flatMap((c) => productRows(c, { locations: state.location, parentSku }))
+  }, [kids, products.data, state.location])
+  const readSizes = useCallback(async (ids: readonly string[]) => { await Promise.all(ids.map((id) => loadKids(id))) }, [loadKids])
   const matrix = useMemo(() => (byProduct.data ? matrixOf(byProduct.data, state.location) : null), [byProduct.data, state.location])
 
   // ── The product window's address (`?product=<sku>`; the window itself is ST-4) ──
@@ -390,24 +402,22 @@ export function OverviewScreen() {
   const total = list.data?.total ?? null
   const countWords = total == null ? undefined : <><b>{total.toLocaleString('en-GB')}</b> {total === 1 ? 'product' : 'products'}{filtered ? ' match' : ''}</>
   const n = ticked.size
-  const tickedRows = rows.filter((r) => ticked.has(r.id))
-  const bulkButtons = (
-    <>
-      <Button size="sm" heldReason={BULK_LATER}><SelectionLabel>Adjust {n}</SelectionLabel></Button>
-      <Button size="sm" heldReason={BULK_LATER}><SelectionLabel>Set reorder point</SelectionLabel></Button>
-      <Button size="sm" heldReason={BULK_LATER}><SelectionLabel>Transfer</SelectionLabel></Button>
-      <Tag tone="neutral">Coming later</Tag>
-    </>
-  )
+  const tickedRows = useMemo(() => rows.filter((r) => ticked.has(r.id)), [rows, ticked])
+  const bulk = useStockBulk({
+    ticked: tickedRows,
+    sizesOf,
+    readSizes,
+    locations: (locations.data?.locations ?? []).filter((l) => l.isActive !== false),
+    held: bulkHeld,
+    phone,
+    productHref,
+    onExport: (which) => exportRows(which, 'ticked'),
+    onWritten: refreshAll,
+    onClear: clearTicks,
+  })
   const toolbar = n > 0 && table ? (
-    <GridToolbar
-      count={<>Selected <b>{n}</b>{total != null ? ` of ${total}` : ''}</>}
-      right={<>
-        <Button size="sm" onClick={() => exportRows(tickedRows, 'ticked')}><Download size={13} aria-hidden /> Export ticked</Button>
-        <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
-      </>}
-    >
-      <GridSelectionActions>{bulkButtons}</GridSelectionActions>
+    <GridToolbar count={bulk.words} right={bulk.end}>
+      <GridSelectionActions>{bulk.actions}</GridSelectionActions>
     </GridToolbar>
   ) : (
     <>
@@ -517,13 +527,7 @@ export function OverviewScreen() {
       state={phoneState}
       selected={[...ticked]}
       onSelect={(ids) => setTicked(new Set(ids))}
-      actions={(
-        <>
-          <Button touch heldReason={BULK_LATER}>Adjust {ticked.size}</Button>
-          <Button touch heldReason={BULK_LATER}>Transfer</Button>
-          <Tag tone="neutral">Coming later</Tag>
-        </>
-      )}
+      actions={bulk.actions}
     />
   )
 
@@ -611,6 +615,7 @@ export function OverviewScreen() {
             />
           )}
         </div>
+        {bulk.dialogs}
         {!phone && (
           <div className={s.sheet}>
             <GridCard dock toolbar={toolbar} footer={footer}>
