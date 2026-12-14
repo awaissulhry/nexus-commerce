@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { AreaToolbarEnd, type AreaToolbarEndProps } from './AreaToolbarEnd'
+import { AreaToolbarEnd, autoRefreshMs, type AreaToolbarEndProps } from './AreaToolbarEnd'
 
 const text = (m: string) => m.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const noop = () => {}
@@ -26,12 +26,16 @@ describe('AreaToolbarEnd', () => {
     expect(words).not.toMatch(/Compact|Density/)
   })
 
-  it('no saved view applied: "Views: Standard"', () => {
-    expect(text(render(null))).toContain('Views: Standard')
+  it('no saved view applied: "Views: Default view" (the ISR boards)', () => {
+    expect(text(render(null))).toContain('Views: Default view')
   })
 
   it('Export CSV held with its reason, never disabled', () => {
     const out = render(null, 'No rows to export')
     expect(out).toContain('No rows to export')
+  })
+
+  it('auto-refresh: Live = the 30 s poll, else the minutes', () => {
+    expect([0, 5, 15].map(n => autoRefreshMs(n as 0 | 5 | 15))).toEqual([30_000, 300_000, 900_000])
   })
 })
