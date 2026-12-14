@@ -202,6 +202,11 @@ export default function EndOfDayScreen() {
     setPager({ page: api.paginationGetCurrentPage() + 1, pageCount: Math.max(1, api.paginationGetTotalPages()) })
   }, [])
   const onGridReady = useCallback((e: GridReadyEvent<ShipRow>) => { apiRef.current = e.api; readPager(e.api) }, [readPager])
+  const onPaginationChanged = useCallback<NonNullable<NexusGridProps<ShipRow>['onPaginationChanged']>>((e) => readPager(e.api), [readPager])
+  const onRowDoubleClicked = useCallback<NonNullable<NexusGridProps<ShipRow>['onRowDoubleClicked']>>((e) => {
+    const id = e.data?.orderId ?? e.data?.order?.id
+    if (id) router.push(orderLink(id), { scroll: false })
+  }, [router, orderLink])
   useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [now, liveApi])
   const moveFocus = useCallback((by: number) => {
     const api = liveApi()
@@ -375,10 +380,10 @@ export default function EndOfDayScreen() {
             pagination
             paginationPageSize={PAGE_SIZE}
             suppressPaginationPanel
-            onPaginationChanged={(e) => readPager(e.api)}
+            onPaginationChanged={onPaginationChanged}
             suppressCellFocus={false}
             onGridReady={onGridReady}
-            onRowDoubleClicked={(e) => { const id = e.data?.orderId ?? e.data?.order?.id; if (id) router.push(orderLink(id), { scroll: false }) }}
+            onRowDoubleClicked={onRowDoubleClicked}
           />
         )}
       </GridPanel>

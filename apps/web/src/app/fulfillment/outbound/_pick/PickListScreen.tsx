@@ -243,6 +243,7 @@ function PickList() {
     apiRef.current = e.api
     readPager(e.api)
   }, [readPager])
+  const onPaginationChanged = useCallback<NonNullable<NexusGridProps<PickLine>['onPaginationChanged']>>((e) => readPager(e.api), [readPager])
   // Paper gets every row of the page: the docked grid draws only the rows in view, so it lays out for print (AG's
   // `domLayout: 'print'`) before the browser prints — the Print button, and ⌘P through `beforeprint` — and back after.
   useEffect(() => {
@@ -629,7 +630,7 @@ function PickList() {
           pagination
           paginationPageSize={pager.pageSize}
           suppressPaginationPanel
-          onPaginationChanged={(e) => readPager(e.api)}
+          onPaginationChanged={onPaginationChanged}
           noRowsOverlayComponent={GridNoRowsOverlay}
           noRowsOverlayComponentParams={noRowsParams}
           suppressCellFocus={false}

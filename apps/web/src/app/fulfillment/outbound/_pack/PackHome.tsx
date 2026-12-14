@@ -284,6 +284,8 @@ export default function PackHome() {
     setPager({ page: api.paginationGetCurrentPage() + 1, pageCount: Math.max(1, api.paginationGetTotalPages()) })
   }, [])
   const onGridReady = useCallback((e: GridReadyEvent<PackRow>) => { apiRef.current = e.api; readPager(e.api) }, [readPager])
+  const onPaginationChanged = useCallback<NonNullable<NexusGridProps<PackRow>['onPaginationChanged']>>((e) => readPager(e.api), [readPager])
+  const onRowDoubleClicked = useCallback<NonNullable<NexusGridProps<PackRow>['onRowDoubleClicked']>>((e) => { if (e.data) open(e.data.id) }, [open])
   const now = Date.now()
   const oldest = oldestWait(rows, now)
   const ctxRef = useRef<HomeGridContext>({ rates, firstId: null, now, oldest })
@@ -458,10 +460,10 @@ export default function PackHome() {
         pagination
         paginationPageSize={PACK_HOME_PAGE}
         suppressPaginationPanel
-        onPaginationChanged={(e) => readPager(e.api)}
+        onPaginationChanged={onPaginationChanged}
         suppressCellFocus={false}
         onGridReady={onGridReady}
-        onRowDoubleClicked={(e) => { if (e.data) open(e.data.id) }}
+        onRowDoubleClicked={onRowDoubleClicked}
       />
     )
   }

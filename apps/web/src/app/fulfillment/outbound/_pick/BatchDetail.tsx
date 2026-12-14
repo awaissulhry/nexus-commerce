@@ -571,6 +571,13 @@ function PileGrid({ lines, apart, ticked, stamps, setStamps }: {
   setStamps: (update: (prev: ReadonlyMap<string, string>) => ReadonlyMap<string, string>) => void
 }) {
   const apiRef = useRef<GridApi<PickLine> | null>(null)
+  // Read through a ref so onGridReady keeps one identity and still selects the rows ticked now.
+  const tickedRef = useRef(ticked)
+  tickedRef.current = ticked
+  const onGridReady = useCallback<NonNullable<NexusGridProps<PickLine>['onGridReady']>>((e) => {
+    apiRef.current = e.api
+    e.api.forEachNode((node) => { if (node.data && tickedRef.current.has(node.data.key)) node.setSelected(true) })
+  }, [])
   const live = () => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null)
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<PickLine>['onSelectionChanged']>>((e) => {
     setStamps((prev) => new Map(e.api.getSelectedRows().map((r) => [r.key, prev.get(r.key) ?? lineStamp(r)] as const)))
@@ -601,10 +608,7 @@ function PileGrid({ lines, apart, ticked, stamps, setStamps }: {
         defaultColDef={PICK_DEFAULT_COLDEF}
         rowSelection={SELECTION}
         suppressCellFocus={false}
-        onGridReady={(e) => {
-          apiRef.current = e.api
-          e.api.forEachNode((node) => { if (node.data && ticked.has(node.data.key)) node.setSelected(true) })
-        }}
+        onGridReady={onGridReady}
         onSelectionChanged={onSelectionChanged}
         onRowClicked={onRowClicked}
       />
