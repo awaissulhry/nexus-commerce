@@ -34,6 +34,7 @@ import { answerWords } from '../../_lib/readErrorWords'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { liveNoteWords } from '../_arrivals/arrivalsModel'
+import { receiveHref as receiveDeskHref } from '../_lib/inboundParams'
 import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
 import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
 import { LinesTab, ReceiveLink } from './linesTab'
@@ -175,8 +176,8 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
   const receivable = !!data && canReceive(data)
   const receiveHeld = !canManage ? MANAGE : busy ? 'Working…' : null
-  // Until the Receive desk (IN-7) the shipment's own receive page counts the units; IN-7 repoints this.
-  const receiveHref = `${INBOUND_ROOT}/${encodeURIComponent(shipmentId)}/receive`
+  // The Receive desk (IN-7) with this shipment open; a line's "Receive n" adds `&line=` (linesTab).
+  const receiveHref = receiveDeskHref({ shipment: shipmentId })
   const editHeld = receiveHeld ?? (data && !canReceive(data) ? "Closed shipments can't be edited." : null)
 
   const run = useCallback(async (step: () => Promise<Flash | null>) => {
