@@ -180,9 +180,18 @@ export function measureText(value: number | string | null | undefined): string {
   return n != null && Number.isFinite(n) && n > 0 ? String(n) : ''
 }
 
-/** The weight the field opens with: what an earlier pack stored, else the products' weights. */
-export function startWeight(s: Pick<PackShipment, 'weightGrams' | 'suggestedWeightGrams'>): string {
-  return measureText(s.weightGrams) || measureText(s.suggestedWeightGrams)
+/** Not packed yet: a weight stored on the shipment now is a guess from its creation, not a weighing. */
+const BEFORE_PACK = new Set(['DRAFT', 'READY_TO_PICK', 'PICKED'])
+
+/**
+ * The weight the field opens with (board O15: "weight pre-filled from the products" → In tolerance). Before a pack the
+ * products' weights come first (a weight stored at creation would open the station "Too light" before anyone weighed;
+ * audit V); once packed, what that pack stored. Each falls back to the other.
+ */
+export function startWeight(s: Pick<PackShipment, 'status' | 'weightGrams' | 'suggestedWeightGrams'>): string {
+  const stored = measureText(s.weightGrams)
+  const products = measureText(s.suggestedWeightGrams)
+  return BEFORE_PACK.has(s.status) ? products || stored : stored || products
 }
 
 export const BOX_PRESETS_HELD = comingLater('Nexus does not store box sizes yet')

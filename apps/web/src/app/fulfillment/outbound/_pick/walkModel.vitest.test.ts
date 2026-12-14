@@ -29,19 +29,21 @@ const LINES = pickLines([MAIN])
 
 describe('the progress line', () => {
   it('rings shipments picked today of picked + to pick, and says the units and bins left (board O11)', () => {
-    const view = pickProgressView(2, 'to-pick', LINES, 3)
+    const view = pickProgressView(2, 'to-pick', LINES, 3, 3)
     expect(view.ring).toEqual({ value: 2, max: 5, words: 'of 5 shipments picked today', text: '2 of 5 shipments picked today' })
     expect(view.sub).toBe('9 units to pick in 5 bins')
   })
 
   it('on Picked the ring counts what is picked and the words say how many wait for Pack', () => {
-    const view = pickProgressView(4, 'picked', LINES, 1)
-    expect(view.ring?.max).toBe(4)
+    // Audit V: the same ring on both tabs — picked today of (picked today + To pick), not "n of n" on Picked.
+    const view = pickProgressView(4, 'picked', LINES, 1, 3)
+    expect(view.ring?.text).toBe('4 of 7 shipments picked today')
     expect(view.sub).toBe('1 shipment waits for Pack')
   })
 
   it('draws no ring when picked today is not known (never a guessed 0)', () => {
-    expect(pickProgressView(null, 'to-pick', LINES, 3).ring).toBeNull()
+    expect(pickProgressView(null, 'to-pick', LINES, 3, 3).ring).toBeNull()
+    expect(pickProgressView(4, 'picked', LINES, 1, null).ring).toBeNull()
   })
 
   it('the phone rings bins ticked and counts the units in the basket (board O11PickListsPhone)', () => {
@@ -65,10 +67,38 @@ describe('the walk strip', () => {
       ['A', ['A-03-2:done', 'A-05-3:next']],
       ['B', ['B-01-4:todo']],
       ['D', ['D-01-2:todo']],
-      ['?', ['No bin:todo']],
+      ['', ['No bin:todo']],
     ])
     expect(walk.words).toBe('1 of 5 bins ticked on this device · next A-05-3')
     expect(walk.aisles[0].bins[1].aria).toBe('A-05-3, AIREON-PNT-GRY-32 × 1, next bin')
+  })
+
+  it('counts bins, not rows: unbinned rows are ONE "No bin", a shared bin one pill ticked when all its rows are (audit V)', () => {
+    const extra: PickWarehouse = {
+      ...MAIN,
+      shipments: [
+        ...MAIN.shipments,
+        shipment('4490', [item('MOSS-CAP-BLK', 1, null), item('MOSS-SOCK-GRY', 2, null), item('GALE-GLV-BLK-M', 1, 'A-03-2', 4)]),
+      ],
+    }
+    const lines = pickLines([extra])
+    expect(lines).toHaveLength(8)
+    const none = new Set<string>()
+    const walk = walkView(lines, none)!
+    const pills = walk.aisles.flatMap((a) => a.bins.map((b) => b.bin))
+    expect(pills.filter((b) => b === 'No bin')).toHaveLength(1)
+    expect(new Set(pills).size).toBe(pills.length)
+    expect(walk.words).toBe(`0 of ${pills.length} bins ticked on this device · next A-03-2`)
+    // The desktop line, the strip and the phone ring say the same count.
+    expect(pickProgressView(0, 'to-pick', lines, 4, 4).sub).toMatch(new RegExp(` in ${pills.length} bins$`))
+    expect(floorProgressView(lines, none).ring?.max).toBe(pills.length)
+    // A03-2 holds two rows: one ticked is not the bin ticked; the pill goes to the row still to pick.
+    const a032 = lines.filter((l) => l.bin === 'A-03-2')
+    expect(a032).toHaveLength(2)
+    const half = walkView(lines, new Set([a032[0].key]))!
+    const pill = half.aisles[0].bins[0]
+    expect(pill).toMatchObject({ bin: 'A-03-2', state: 'next', key: a032[1].key })
+    expect(floorProgressView(lines, new Set(a032.map((l) => l.key))).ring?.value).toBe(1)
   })
 
   it('says nothing is next once every row is ticked; no rows, no strip', () => {
@@ -110,8 +140,8 @@ describe('ship by', () => {
   })
 
   it('the phone tags a passed ship-by with how late', () => {
-    expect(shipByPassedWords('2026-12-14T09:00:00.000Z', now)).toBe('Ship by passed · 3h late')
-    expect(shipByPassedWords('2026-12-12T09:00:00.000Z', now)).toBe('Ship by passed · 2d late')
+    expect(shipByPassedWords('2026-12-14T09:00:00.000Z', now)).toBe('Ship by passed · Late 3 h')
+    expect(shipByPassedWords('2026-12-12T09:00:00.000Z', now)).toBe('Ship by passed · Late 2 d')
     expect(shipByPassedWords('2026-12-14T18:00:00.000Z', now)).toBeNull()
   })
 })

@@ -249,7 +249,7 @@ describe('lookup in Shipments (a tracking no., or a parcel the list does not sho
     expect(readFailWords(403, null, 'the picked parcels', READ_PERMISSION.pickList)).toBe('You need the View inventory permission to see the picked parcels.')
     expect(readFailWords(403, null, 'the rates', READ_PERMISSION.outbound)).toBe('You need the Manage outbound permission to see the rates.')
     expect(readFailWords(403, null, 'Shipments')).toBe('You need the Manage outbound permission to see Shipments.')
-    expect(readFailWords(500, { error: 'boom' }, 'x')).toBe('boom')
+    expect(readFailWords(500, { error: 'boom' }, 'x')).toBe('boom.')
     expect(readFailWords(502, null, 'x')).toBe('Nexus answered 502.')
   })
 })

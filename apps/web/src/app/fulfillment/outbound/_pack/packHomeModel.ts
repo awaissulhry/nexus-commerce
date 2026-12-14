@@ -17,6 +17,7 @@ import type { OrderLineItem } from '../_lib/orderLineModel'
 import type { FulfilmentInput } from '../_lib/outboundWords'
 import { moneyWords } from '../_lib/money'
 import type { PickListAnswer } from '../_pick/pickModel'
+import { asSentence } from '../_lib/sentence'
 
 export const PACK_HOME_LIMIT = 500
 export const PACK_HOME_POLL_MS = 60_000
@@ -391,7 +392,7 @@ export const READ_PERMISSION = { pickList: 'View inventory', outbound: 'Manage o
 /** A read that failed, in words (403 names the permission that read needs). */
 export function readFailWords(status: number, body: { error?: unknown } | null, what: string, permission: string = READ_PERMISSION.outbound): string {
   if (status === 403) return `You need the ${permission} permission to see ${what}.`
-  return typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : `Nexus answered ${status}.`
+  return typeof body?.error === 'string' && body.error.trim() ? asSentence(body.error) : `Nexus answered ${status}.`
 }
 
 // ── One list read at a time ──────────────────────────────────────────────────────────────────────────────────────
