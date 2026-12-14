@@ -142,7 +142,7 @@ function Chip({ value, name, aria, pressed, popup, multi, onClear, onPress, body
   )
 }
 
-export interface FilterChipsRowProps {
+interface FilterChipsRowProps {
   dimensions: FilterDimension[]
   sort?: FilterBarSort
   onClear?: () => void

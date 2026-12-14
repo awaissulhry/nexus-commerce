@@ -35,7 +35,7 @@ export interface Code128Props {
 }
 
 /** Pure black: the ink of a printed barcode (the preview shows the bars the printer draws, not a theme colour). */
-const INK = '#000'
+const INK = 'black'
 
 export function Code128({ value, label, showText = true, invalidLabel, modulePx, className, style }: Code128Props) {
   const encoding = encodeCode128(value)

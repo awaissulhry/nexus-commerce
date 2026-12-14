@@ -159,7 +159,7 @@ describe('to scale on screen (FNSKU labels plan §3.5)', () => {
     expect(out).toContain('is-to-scale')
     const rects = out.match(/<rect [^>]*>/g) ?? []
     expect(rects).toHaveLength(code128Bars(enc).length)
-    expect(rects.every((r) => r.includes('fill="#000"'))).toBe(true)
+    expect(rects.every((r) => r.includes('fill="black"'))).toBe(true)
     // Every bar starts and ends on a whole module of 1.5 px.
     for (const r of rects) {
       const x = Number(r.match(/ x="([\d.]+)"/)![1])
