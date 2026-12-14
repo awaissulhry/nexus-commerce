@@ -718,7 +718,7 @@ export async function startScheduler(): Promise<void> {
   }
 
   // Visual pass B5b — the FBA automation's daily run (proposals a person approves into a DRAFT; never sends, never writes
-  // an FBA quantity). Every 15 min per business, each rule once a day at the business's run time (06:30 Rome). Off unless
+  // an FBA quantity). Every 15 min per business, each rule once a day at the business's run time (default 02:00 Rome). Off unless
   // NEXUS_ENABLE_FBA_AUTOMATION_CRON=1 (checked inside).
   startFbaAutomationCron();
 
