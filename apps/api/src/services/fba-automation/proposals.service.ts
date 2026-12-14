@@ -13,6 +13,7 @@ import { Prisma, type FbaAutomationProposal } from '@prisma/client'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { FBA_SEND_MAX_UNITS_PER_SKU } from '@nexus/shared/fba-send'
 import { buildCartons, cartonSummary, type CartonPlan, type CartonSummary } from '@nexus/shared/fba-cartons'
+import { fbaExceptionsOf, type FbaException, type FbaExceptionCode } from '@nexus/shared/fba-exceptions'
 import prisma from '../../db.js'
 import { addToDraftIn, lockDraftKey, prepareAdd } from '../fba-inbound/draft.service.js'
 import { openDraftOf } from '../fba-inbound/read.service.js'
@@ -67,11 +68,33 @@ export interface ProposalView {
   /** FB-9: the boxes and kg of the lines that go (not skipped, > 0 units), from the case-pack templates; `plan` (every
    *  box, pallets, problems) on one card's read only. Shown, never used to send: the runner keeps its own box planner. */
   cartons: CartonSummary & { plan: CartonPlan | null }
+  /** FB-13: the card's one exception code, every exception as at the run (card order), when, and a person's pick. */
+  exceptionCode: FbaExceptionCode | null
+  exceptions: FbaException[]
+  exceptionAt: string | null
+  exceptionDecision: FbaExceptionDecision | null
+  /** The version a decide sends back (409 when the card changed meanwhile). */
+  updatedAt: string
+}
+
+/** A person's pick of a fix (FbaAutomationProposal.exceptionDecision). */
+export interface FbaExceptionDecision {
+  code: string
+  fixId: string
+  kind: string
+  words: string
+  by: string
+  at: string
+  reason: string | null
+}
+
+export function exceptionDecisionOf(v: unknown): FbaExceptionDecision | null {
+  return v && typeof v === 'object' && !Array.isArray(v) && typeof (v as FbaExceptionDecision).fixId === 'string' ? (v as FbaExceptionDecision) : null
 }
 
 const BAND_ORDER = ['CRITICAL', 'HIGH', 'REORDER', 'OK']
 
-type ProposalRow = FbaAutomationProposal
+export type ProposalRow = FbaAutomationProposal
 
 async function views(rows: ProposalRow[], withDetail: boolean): Promise<ProposalView[]> {
   if (rows.length === 0) return []
@@ -120,6 +143,9 @@ async function views(rows: ProposalRow[], withDetail: boolean): Promise<Proposal
       decidedAt: row.decidedAt?.toISOString() ?? null, skipReason: row.skipReason, expiresAt: row.expiresAt.toISOString(),
       createdAt: row.createdAt.toISOString(),
       cartons: { ...cartonSummary(cartonPlan), plan: withDetail ? cartonPlan : null },
+      exceptionCode: (row.exceptionCode as FbaExceptionCode | null) ?? null, exceptions: fbaExceptionsOf(row.exceptions),
+      exceptionAt: row.exceptionAt?.toISOString() ?? null, exceptionDecision: exceptionDecisionOf(row.exceptionDecision),
+      updatedAt: row.updatedAt.toISOString(),
     }
   })
 }
@@ -155,7 +181,7 @@ export async function readProposal(id: string): Promise<ProposalView> {
 /* ── change ───────────────────────────────────────────────────────────────────────────────────── */
 
 /** Lock the card for this transaction, then read it. */
-async function lockCard(tx: Tx, id: string): Promise<ProposalRow> {
+export async function lockCard(tx: Tx, id: string): Promise<ProposalRow> {
   await tx.$queryRaw`SELECT id FROM "FbaAutomationProposal" WHERE id = ${id} FOR UPDATE`
   const row = await tx.fbaAutomationProposal.findFirst({ where: { id } })
   if (!row) throw new FbaAutoError('NOT_FOUND', 'Proposal not found')
@@ -179,75 +205,85 @@ export interface ProposalEdit { productId: string; units?: number; cases?: Array
 export async function editProposal(id: string, body: { lines?: unknown }, who: FbaAutoActor): Promise<ProposalView> {
   if (!body || !Array.isArray(body.lines) || body.lines.length === 0) throw new FbaAutoError('REFUSED', 'Send the lines to change: [{ productId, units | cases + looseUnits, reason }]')
   const edits = body.lines as ProposalEdit[]
-  await prisma.$transaction(async (tx) => {
-    const row = await lockCard(tx, id)
-    mustBePending(row, 'edited')
-    const lines = linesOf(row.lines).map((line) => ({ ...line }))
-    const at = new Date().toISOString()
-    for (const edit of edits) {
-      if (!edit || typeof edit.productId !== 'string') throw new FbaAutoError('REFUSED', 'Every line names a productId')
-      const line = lines.find((l) => l.productId === edit.productId)
-      if (!line) throw new FbaAutoError('REFUSED', `${edit.productId} is not on this proposal`)
-      let cases = line.cases
-      let looseUnits = line.looseUnits
-      if (edit.cases !== undefined || edit.looseUnits !== undefined) {
-        cases = Array.isArray(edit.cases) ? edit.cases : []
-        looseUnits = edit.looseUnits ?? 0
-        if (!cases.every((c) => Number.isInteger(c?.unitsPerCase) && c.unitsPerCase > 0 && Number.isInteger(c?.cases) && c.cases >= 0) || !Number.isInteger(looseUnits) || looseUnits < 0) {
-          throw new FbaAutoError('REFUSED', `${line.sku}: cases and loose units are whole numbers`)
-        }
-      } else if (edit.units !== undefined) {
-        if (!Number.isInteger(edit.units) || edit.units < 0) throw new FbaAutoError('REFUSED', `${line.sku}: units is a whole number`)
-        const sizes = line.cases.filter((c) => c.cases > 0)
-        if (sizes.length === 1 && edit.units % sizes[0].unitsPerCase === 0) { cases = [{ unitsPerCase: sizes[0].unitsPerCase, cases: edit.units / sizes[0].unitsPerCase }]; looseUnits = 0 }
-        else { cases = []; looseUnits = edit.units }
-      } else {
-        throw new FbaAutoError('REFUSED', `${line.sku}: send units, or cases and looseUnits`)
-      }
-      const units = cases.reduce((n, c) => n + c.unitsPerCase * c.cases, 0) + looseUnits
-      if (units > FBA_SEND_MAX_UNITS_PER_SKU) throw new FbaAutoError('REFUSED', `${line.sku}: at most ${FBA_SEND_MAX_UNITS_PER_SKU} units`)
-      if (units === line.units && packKey(cases) === packKey(line.cases)) continue
-      Object.assign(line, {
-        cases: cases.filter((c) => c.cases > 0), looseUnits, units,
-        editedBy: who.actor, editedAt: at, editReason: reasonOf(edit.reason, `${line.sku}: ${line.proposedUnits} → ${units}`),
-      })
-    }
-    const totals = totalsOf(lines)
-    await tx.fbaAutomationProposal.update({
-      where: { id }, data: { lines: lines as unknown as Prisma.InputJsonValue, ...totals, editedBy: who.actor, editedAt: new Date(at) },
-    })
-    await publishProposalChanged(tx, { id, ruleId: row.ruleId, status: 'PENDING', planId: null, lines })
-  }, TX_OPTIONS)
+  await prisma.$transaction(async (tx) => editIn(tx, await lockCard(tx, id), edits, who), TX_OPTIONS)
   return readProposal(id)
+}
+
+/** Edit quantities on a card already locked in `tx` (PENDING only). Used by the edit and by an exception's fix (FB-13). */
+export async function editIn(tx: Tx, row: ProposalRow, edits: readonly ProposalEdit[], who: FbaAutoActor): Promise<void> {
+  const id = row.id
+  mustBePending(row, 'edited')
+  const lines = linesOf(row.lines).map((line) => ({ ...line }))
+  const at = new Date().toISOString()
+  for (const edit of edits) {
+    if (!edit || typeof edit.productId !== 'string') throw new FbaAutoError('REFUSED', 'Every line names a productId')
+    const line = lines.find((l) => l.productId === edit.productId)
+    if (!line) throw new FbaAutoError('REFUSED', `${edit.productId} is not on this proposal`)
+    let cases = line.cases
+    let looseUnits = line.looseUnits
+    if (edit.cases !== undefined || edit.looseUnits !== undefined) {
+      cases = Array.isArray(edit.cases) ? edit.cases : []
+      looseUnits = edit.looseUnits ?? 0
+      if (!cases.every((c) => Number.isInteger(c?.unitsPerCase) && c.unitsPerCase > 0 && Number.isInteger(c?.cases) && c.cases >= 0) || !Number.isInteger(looseUnits) || looseUnits < 0) {
+        throw new FbaAutoError('REFUSED', `${line.sku}: cases and loose units are whole numbers`)
+      }
+    } else if (edit.units !== undefined) {
+      if (!Number.isInteger(edit.units) || edit.units < 0) throw new FbaAutoError('REFUSED', `${line.sku}: units is a whole number`)
+      const sizes = line.cases.filter((c) => c.cases > 0)
+      if (sizes.length === 1 && edit.units % sizes[0].unitsPerCase === 0) { cases = [{ unitsPerCase: sizes[0].unitsPerCase, cases: edit.units / sizes[0].unitsPerCase }]; looseUnits = 0 }
+      else { cases = []; looseUnits = edit.units }
+    } else {
+      throw new FbaAutoError('REFUSED', `${line.sku}: send units, or cases and looseUnits`)
+    }
+    const units = cases.reduce((n, c) => n + c.unitsPerCase * c.cases, 0) + looseUnits
+    if (units > FBA_SEND_MAX_UNITS_PER_SKU) throw new FbaAutoError('REFUSED', `${line.sku}: at most ${FBA_SEND_MAX_UNITS_PER_SKU} units`)
+    if (units === line.units && packKey(cases) === packKey(line.cases)) continue
+    Object.assign(line, {
+      cases: cases.filter((c) => c.cases > 0), looseUnits, units,
+      editedBy: who.actor, editedAt: at, editReason: reasonOf(edit.reason, `${line.sku}: ${line.proposedUnits} → ${units}`),
+    })
+  }
+  const totals = totalsOf(lines)
+  await tx.fbaAutomationProposal.update({
+    where: { id }, data: { lines: lines as unknown as Prisma.InputJsonValue, ...totals, editedBy: who.actor, editedAt: new Date(at) },
+  })
+  await publishProposalChanged(tx, { id, ruleId: row.ruleId, status: 'PENDING', planId: null, lines })
 }
 
 /** Skip with a reason: the whole card, or only some lines (all lines skipped = the card). */
 export async function skipProposal(id: string, body: { reason?: unknown; productIds?: unknown }, who: FbaAutoActor): Promise<ProposalView> {
   const reason = reasonOf(body?.reason, 'skip')
   const only = Array.isArray(body?.productIds) ? body.productIds.filter((p): p is string => typeof p === 'string' && p.trim() !== '') : null
-  await prisma.$transaction(async (tx) => {
-    const row = await lockCard(tx, id)
-    mustBePending(row, 'skipped')
-    const lines = linesOf(row.lines).map((line) => ({ ...line }))
-    if (only && only.length) {
-      for (const productId of only) {
-        const line = lines.find((l) => l.productId === productId)
-        if (!line) throw new FbaAutoError('REFUSED', `${productId} is not on this proposal`)
-        Object.assign(line, { skipped: true, skipReason: reason, editedBy: who.actor, editedAt: new Date().toISOString() })
-      }
-    }
-    const whole = !only || only.length === 0 || lines.every((l) => l.skipped || l.units === 0)
-    const status: FbaProposalStatus = whole ? 'SKIPPED' : 'PENDING'
-    await tx.fbaAutomationProposal.update({
-      where: { id },
-      data: {
-        lines: lines as unknown as Prisma.InputJsonValue, ...totalsOf(lines), status,
-        ...(whole ? { skipReason: reason, decidedBy: who.actor, decidedAt: new Date() } : { editedBy: who.actor, editedAt: new Date() }),
-      },
-    })
-    await publishProposalChanged(tx, { id, ruleId: row.ruleId, status, planId: null, lines })
-  }, TX_OPTIONS)
+  await prisma.$transaction(async (tx) => skipIn(tx, await lockCard(tx, id), reason, only, who), TX_OPTIONS)
   return readProposal(id)
+}
+
+/**
+ * Skip a card already locked in `tx` (PENDING only): the whole card, or only the lines of `only` (all lines skipped =
+ * the card). Used by Skip and by an exception's fix (FB-13).
+ */
+export async function skipIn(tx: Tx, row: ProposalRow, reason: string, only: readonly string[] | null, who: FbaAutoActor): Promise<FbaProposalStatus> {
+  const id = row.id
+  mustBePending(row, 'skipped')
+  const lines = linesOf(row.lines).map((line) => ({ ...line }))
+  if (only && only.length) {
+    for (const productId of only) {
+      const line = lines.find((l) => l.productId === productId)
+      if (!line) throw new FbaAutoError('REFUSED', `${productId} is not on this proposal`)
+      Object.assign(line, { skipped: true, skipReason: reason, editedBy: who.actor, editedAt: new Date().toISOString() })
+    }
+  }
+  const whole = !only || only.length === 0 || lines.every((l) => l.skipped || l.units === 0)
+  const status: FbaProposalStatus = whole ? 'SKIPPED' : 'PENDING'
+  await tx.fbaAutomationProposal.update({
+    where: { id },
+    data: {
+      lines: lines as unknown as Prisma.InputJsonValue, ...totalsOf(lines), status,
+      ...(whole ? { skipReason: reason, decidedBy: who.actor, decidedAt: new Date() } : { editedBy: who.actor, editedAt: new Date() }),
+    },
+  })
+  await publishProposalChanged(tx, { id, ruleId: row.ruleId, status, planId: null, lines })
+  return status
 }
 
 async function marketplaceOf(code: string): Promise<string> {
