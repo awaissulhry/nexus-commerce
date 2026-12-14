@@ -31,7 +31,7 @@ import {
   type AutoPoRun, type AutoPoStatus, type AutoPoSupplier, type DryRunAnswer, type DryRunRow, type DueRow, type SupplierEdit,
 } from './autoPoModel'
 import { useEmergencyStop } from './EmergencyStop'
-import { RULES_API, type RulesContext } from './RulesClient'
+import { RULES_API, type RulesContext } from './rulesShared'
 import s from './rules.module.css'
 
 const API = `${RULES_API}/auto-po`

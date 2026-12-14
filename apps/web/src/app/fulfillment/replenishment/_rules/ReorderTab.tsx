@@ -37,7 +37,7 @@ import {
   type BulkAnswer, type ByHand, type BuyMake, type OnOff, type ReorderFilters, type ReorderForm, type ReorderRow, type ReorderSource,
 } from './reorderModel'
 import { ReorderModal, type CatalogRow } from './ReorderModal'
-import { RULES_API, RULES_PATH, type RulesContext, type StoredRulesRead } from './RulesClient'
+import { RULES_API, RULES_PATH, type RulesContext, type StoredRulesRead } from './rulesShared'
 import s from './rules.module.css'
 
 const OLD_POINTS_LATER = 'Coming later: Nexus cannot yet list the SKUs whose old Stock reorder point differs from these settings.'

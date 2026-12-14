@@ -15,7 +15,7 @@
  *
  * Never offered here: the auto-PO business switch (NEXUS_ENABLE_AUTO_PO_CRON, server only — RULINGS O8).
  */
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { RefreshCw } from 'lucide-react'
 import { EmptyState, Tabs, ToastProvider, useNarrow } from '@/design-system/components'
@@ -27,7 +27,6 @@ import { usePolledList } from '@/lib/sync/use-polled-list'
 import { usePoEvents } from '@/lib/sync/use-po-events'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { parseRulesTab, type RulesTab } from '../_lib/replParams'
-import { REPL_ROOT } from '../_lib/replRoutes'
 import { ReplFrame } from '../_shell/ReplShell'
 import { AutomationTab } from './AutomationTab'
 import { AutoPoTab } from './AutoPoTab'
@@ -35,10 +34,10 @@ import { ReorderTab } from './ReorderTab'
 import type { AutoRule } from './automationModel'
 import type { StoredRule } from './reorderModel'
 import s from './rules.module.css'
+import { RULES_API, RULES_PATH, RUN_HELD, type RulesContext, type RulesHead, type StoredRulesRead } from './rulesShared'
 
-export const RULES_API = '/api/fulfillment/replenishment'
-export const RULES_PATH = `${REPL_ROOT}/rules`
-export const RUN_HELD = 'You can look, not change: changes need the "Run replenishment" permission.'
+export { RULES_API, RULES_PATH, RUN_HELD, type RulesContext, type RulesHead, type StoredRulesRead }
+
 const TITLE = 'Rules'
 const SUBTITLE = 'Automation rules, automatic draft POs and per-SKU reorder settings'
 const TAB_WORDS: Record<RulesTab, string> = { automation: 'Automation', 'auto-po': 'Auto-PO', reorder: 'Reorder settings' }
@@ -51,32 +50,6 @@ export function RulesClient() {
       <RulesPage />
     </ToastProvider>
   )
-}
-
-/** What a tab hands to the page header: its read's time and state, and its buttons. */
-export interface RulesHead {
-  updatedAt: number | null
-  failed: boolean
-  reading: boolean
-  onRefresh: () => void
-  buttons?: ReactNode
-}
-
-export interface RulesContext {
-  tab: RulesTab
-  narrow: boolean
-  canRun: boolean
-  heldReason: string | null
-  frame: (head: RulesHead, body: ReactNode) => ReactElement
-}
-
-/** Every stored reorder setting (GET …/rules is keyset-paged by 500): one list, its token per product. */
-export interface StoredRulesRead {
-  data: Map<string, StoredRule> | null
-  error: string | null
-  loading: boolean
-  lastFetchedAt: number | null
-  refetch: () => void
 }
 
 const MAX_PAGES = 40
