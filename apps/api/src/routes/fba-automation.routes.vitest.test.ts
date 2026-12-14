@@ -43,7 +43,8 @@ vi.mock('../services/fba-automation/rules.service.js', () => ({
 vi.mock('../services/fba-automation/run.service.js', () => ({ runNow: vi.fn(), testRule: vi.fn() }))
 vi.mock('../services/fba-automation/settings.service.js', () => ({ readFbaSettings: vi.fn(), saveFbaSettings: vi.fn() }))
 vi.mock('../services/automation/engine-switch.service.js', () => ({ changeEngineSwitch: vi.fn() }))
-vi.mock('../services/fba-automation/auto-limits.service.js', () => ({ listDecisions: vi.fn(), readLimits: vi.fn(), saveLimits: vi.fn() }))
+vi.mock('../services/fba-automation/auto-limits.service.js', () => ({ listDecisions: vi.fn(), readLimits: vi.fn(), replayLimits: vi.fn(), saveLimits: vi.fn() }))
+vi.mock('../services/fba-automation/today.service.js', () => ({ fbaToday: vi.fn() }))
 
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { rbacHook } from '../lib/auth/rbac-hook.js'
@@ -54,7 +55,8 @@ import { automationHome, createRule, deleteRule, listRules, listRuns, readRun, s
 import { runNow, testRule } from '../services/fba-automation/run.service.js'
 import { readFbaSettings, saveFbaSettings } from '../services/fba-automation/settings.service.js'
 import { changeEngineSwitch } from '../services/automation/engine-switch.service.js'
-import { listDecisions, readLimits, saveLimits } from '../services/fba-automation/auto-limits.service.js'
+import { listDecisions, readLimits, replayLimits, saveLimits } from '../services/fba-automation/auto-limits.service.js'
+import { fbaToday } from '../services/fba-automation/today.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const MANAGER = [F.inboundManage].join(',')
@@ -80,6 +82,7 @@ const ROUTES: Array<[string, string]> = [
   ['POST', '/api/fba/inbound/automation/proposals/:id/approve'], ['POST', '/api/fba/inbound/automation/proposals/:id/undo'],
   ['PUT', '/api/fba/inbound/automation/level'], ['GET', '/api/fba/inbound/settings'], ['PUT', '/api/fba/inbound/settings'],
   ['GET', '/api/fba/inbound/automation/limits'], ['PUT', '/api/fba/inbound/automation/limits'], ['GET', '/api/fba/inbound/automation/decisions'],
+  ['POST', '/api/fba/inbound/automation/limits/replay'], ['GET', '/api/fba/inbound/automation/today'],
 ]
 
 beforeAll(async () => {
@@ -236,5 +239,29 @@ describe('rules, runs, level, settings', () => {
     expect(saveFbaSettings).toHaveBeenCalledWith({ fbaAutoRunAt: '07:00' }, WHO)
     vi.mocked(saveFbaSettings).mockRejectedValueOnce(new FbaAutoError('FORBIDDEN', 'Only the Owner moves the kill switch'))
     expect((await call('PUT', '/api/fba/inbound/settings', { fbaAutoKill: true })).status).toBe(403)
+  })
+})
+
+describe('FB-12 replay and today', () => {
+  it('the replay is a read: no Idempotency-Key, the body reaches the service, every call runs; a refusal is 400 in words', async () => {
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fba/inbound/automation/limits/replay')
+    expect(METHOD_COMMAND_SCOPE_ROUTES).not.toContain('POST /api/fba/inbound/automation/limits/replay')
+    const answer = { from: '2026-11-15', to: '2026-12-14', nights: [], wouldGo: { sends: 0, cents: 0 }, wouldStop: { sends: 0, byCode: {} }, unknown: 0 }
+    vi.mocked(replayLimits).mockResolvedValue(answer as never)
+    expect(await call('POST', '/api/fba/inbound/automation/limits/replay', { sendEurCents: 30_000 })).toEqual({ status: 200, body: answer })
+    expect(await call('POST', '/api/fba/inbound/automation/limits/replay', { sendEurCents: 30_000 })).toEqual({ status: 200, body: answer })
+    expect(replayLimits).toHaveBeenCalledTimes(2)
+    expect(replayLimits).toHaveBeenCalledWith({ sendEurCents: 30_000 })
+    vi.mocked(replayLimits).mockRejectedValueOnce(new FbaAutoError('REFUSED', 'Unknown limit: feeCents'))
+    expect(await call('POST', '/api/fba/inbound/automation/limits/replay', { feeCents: 1 })).toEqual({ status: 400, body: { ok: false, code: 'REFUSED', error: 'Unknown limit: feeCents' } })
+    expect((await call('POST', '/api/fba/inbound/automation/limits/replay', {}, { 'x-test-permissions': VIEWER })).status).toBe(403)
+  })
+
+  it('today answers the service shape for the signed-in person; an inventory viewer is refused', async () => {
+    vi.mocked(fbaToday).mockResolvedValueOnce({ needsYou: { count: 0, cards: [] }, viewer: { mayEditLimits: false, mayDecide: true, mayStop: false } } as never)
+    expect(await call('GET', '/api/fba/inbound/automation/today')).toEqual({ status: 200, body: { needsYou: { count: 0, cards: [] }, viewer: { mayEditLimits: false, mayDecide: true, mayStop: false } } })
+    expect(fbaToday).toHaveBeenCalledWith(WHO)
+    expect((await call('GET', '/api/fba/inbound/automation/today', undefined, { 'x-test-permissions': VIEWER })).status).toBe(403)
+    expect(fbaToday).toHaveBeenCalledTimes(1)
   })
 })
