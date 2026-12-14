@@ -222,6 +222,10 @@
       "types": "./dist/fba-send-qty.d.ts",
       "default": "./dist/fba-send-qty.js"
     },
+    "./fba-send-demand": {
+      "types": "./dist/fba-send-demand.d.ts",
+      "default": "./dist/fba-send-demand.js"
+    },
     "./supply-status": {
       "types": "./dist/supply-status.d.ts",
       "default": "./dist/supply-status.js"

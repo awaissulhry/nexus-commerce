@@ -189,6 +189,8 @@ function inputOf(row: FbaSendQtyRow, settings: FbaSendSettings): FbaSendQtyInput
     markedShipped: row.markedShipped, inOpenPlans: row.inOpenPlans, inDrafts: row.inDrafts, speed: row.speed,
     ownChannelsPerDay: row.ownChannelsPerDay, fromAvailable: row.fromAvailable, inOpenDraftsFromHere: row.inOpenDraftsFromHere,
     freeSealed: row.fromFreeSealed, soldFbaAndFbm: row.flags.some((f) => f.code === 'SOLD_FBA_AND_FBM'), settings,
+    // FB-8: the same basis (forecast / season × OOS-corrected average × FBA share) the reader sized the row on.
+    demand: row.basis ?? null,
   }
 }
 
@@ -711,7 +713,7 @@ export async function fbaAutomationTick(now: Date = new Date(), deps: RunDeps = 
 
 const decisionView = (d: SkuDecision) => ({
   productId: d.productId, sku: d.sku, from: d.fromCode, band: d.band, cover: d.cover, need: d.need, ours: d.ours, pack: d.pack,
-  decision: d.decision, reason: d.reason, steps: d.steps, amazonSays: d.inputs.amazonSays,
+  decision: d.decision, reason: d.reason, steps: d.steps, amazonSays: d.inputs.amazonSays, basis: d.result.basis ?? null,
 })
 const outcomeView = (o: RunOutcome) => ({
   runId: o.runId, ruleId: o.ruleId, status: o.status, level: o.level, runDay: o.runDay, skipReason: o.skipReason, error: o.error,
