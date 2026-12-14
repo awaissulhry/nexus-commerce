@@ -10,6 +10,7 @@
   never becomes a fifth tab (`bottomBarLayout` option `keepMore`), and is current when no tab owns the address (S00P).
 - **`AreaFrame bottomBar`**: the area's phone bar after the page; under 720 px the frame keeps 64 px + the safe area clear.
 
+
 ## ISR v2 W0 — `LiveNote` and `CameraScan` — 2026-12-14
 
 - **`LiveNote`** (new, `patterns/LiveNote`, in the patterns barrel): the "Updated 10:42 · live" note + a Refresh icon
@@ -63,6 +64,7 @@
 - **`DetailModal`** (Addendum 1, boards I12, S03, R04): `nav.listLabel` names the list before the counter:
   "Receiving · 1 of 3". New optional word `listPosition(list, counter)` (a host's own full word set stays valid).
   Model `detailPosition`, tested.
+
 
 ## Outbound order window (ov2v/w3-order-window, Layout B) — 2026-12-14
 
