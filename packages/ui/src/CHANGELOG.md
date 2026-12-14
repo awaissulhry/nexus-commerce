@@ -1,3 +1,36 @@
+## `RunwayChart` — days of FBA stock, hand-drawn — 2026-12-14
+
+- **`RunwayChart`** (`charts/runway`, its own entry, `'use client'`; Outbound visual pass D5; markup and CSS = the
+  approved boards' kit `viz.css` Part B §4, board V00VizParts). A stretched-viewBox SVG for the marks and HTML for every
+  word (no chart library, renders on the server): the now line (drawdown by speed, steps at each inbound), the
+  after-send line (dashed and labelled), the send as the area between them, a capped send hatched with its reason, out of
+  stock on the baseline ("Out 4 d before the send lands"), the target rule. **Bands are props** — no 14 / 28-day
+  thresholds are assumed. The plot is one Tab stop (← → a day, Shift seven, Home / End) with an aria-live day line and a
+  hidden table twin; `size="row"` (40 px list row, send number only, no Tab stop); `speed` 0 = the reason, no line. Its
+  model's need matches `@nexus/shared` `fbaNeed`.
+
+## `CountMeter` — "3 of 5" as cells, dots or a ring — 2026-12-14
+
+- **`CountMeter`** (`charts/count-meter`, its own entry, no hooks; Outbound visual pass D4; markup and CSS = the
+  approved boards' kit `viz.css` Part B §3, board V00VizParts). `shape="cells"` (one per unit: done / wrong / todo, a
+  wrong unit is a red cell with × and the words say it), `"dots"` (tracking tries, an `after` slot for a Countdown),
+  `"ring"` (an SVG arc, the number in the middle; sm 28 / md 40 / lg 160 px). Display only: `role="meter"` with
+  `aria-valuetext` ("3 of 5 scanned"); over max says "6 of 5 · 1 too many" in danger words. Replaces the page spec's
+  ProgressRing (plan §2 ruling).
+
+## `StageBar` — stages with counts: share · meter · flow — 2026-12-14
+
+- **`StageBar`** (`charts/stage-bar`, its own entry; Outbound visual pass D2; markup and CSS = the approved boards' kit
+  `viz.css` Part B §2, board V00VizParts). `variant="share"`: one bar cut into proportional parts (2 px gap) and a chip
+  per part — the chips are the controls (`onSelect` toggles with `aria-pressed`, a segment `href` makes a link chip,
+  neither = a read-only legend); whole percents that add to 100; a part with nothing is held (no sliver, its chip
+  `aria-disabled` + why in a Tooltip); all zero = one line; `status` loading ("…") / failed ("—", never 0).
+  `variant="meter"`: parts against `max` (rest = track), goal / limit `markers`, over max in danger words, `role="img"`.
+  `variant="flow"`: the pipeline strip — nodes joined by chevrons, branch nodes after a divider, red `late` words,
+  `aria-current` node, a `bracket` under main nodes, an `end` slot; `phone="scroll"` = one sideways row on a phone with a
+  red edge dot while a red node is off screen (lead ruling V3). One Tab stop, ← → / Home / End, Esc clears a pick.
+  Replaces the page spec's FlowStrip (plan §2 ruling).
+
 ## Data-viz palette `--nds-viz-*`; Heatmap steps + `cellTone`; theme-aware chart inks — 2026-12-14
 
 - **`--nds-viz-*` tokens** (Outbound visual pass D1; values = the approved boards' kit `viz.css` Part B §1, light and
