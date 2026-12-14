@@ -66,7 +66,7 @@ const OLD_PAGES = (
 )
 
 export function IsrAreaMenuExample() {
-  const [mores, setMores] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
   const box = { height: 560, display: 'flex', border: '1px solid var(--nds-border-subtle)', borderRadius: 'var(--nds-radius-md)', overflow: 'hidden' }
   return (
     <div style={{ display: 'grid', gap: 'var(--nds-space-16)', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
@@ -79,9 +79,12 @@ export function IsrAreaMenuExample() {
           rowSize="roomy" groups={REPL} onNavigate={keep} />
       </div>
       <div style={{ maxWidth: 390 }}>
+        {/* The phone form: More opens the area's drawer (the same menu, full width under 720 px). */}
+        <WorkspaceSubheader navigationLabel="Stock menu" title="Stock" subtitle="What we have, where it is, what it is worth"
+          rowSize="roomy" groups={STOCK} onNavigate={keep} footer={OLD_PAGES}
+          navigationOpen={menuOpen} onNavigationOpenChange={setMenuOpen} />
         <BottomBar inline nav={PHONE} pathname="/stock" LinkComponent={A} count={key => COUNTS[key]}
-          labels={{ navigation: 'Stock pages' }} onMore={() => setMores(n => n + 1)} />
-        <p style={{ fontSize: 'var(--nds-font-size-xs)', color: 'var(--nds-text-muted)' }} aria-live="polite">More opens the Stock menu (pressed {mores} times).</p>
+          labels={{ navigation: 'Stock pages' }} onMore={() => setMenuOpen(true)} />
       </div>
     </div>
   )
