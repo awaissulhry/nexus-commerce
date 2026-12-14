@@ -15,6 +15,8 @@ import { SUPPLY_SAMPLES as S } from '@/design-system/viz/supply/supplySamples'
  */
 const row: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 'var(--nds-space-8)', alignItems: 'center' }
 const grid: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 'var(--nds-space-10)' }
+/** Two M cards side by side, as X01 §5 draws them (each wide enough not to stack); one under the other on a phone. */
+const pair: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 560px), 1fr))', gap: 'var(--nds-space-10)' }
 const panel: CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 'var(--nds-space-8)', padding: 'var(--nds-space-10) var(--nds-space-12)',
   border: '1px solid var(--nds-border-subtle)', borderRadius: 'var(--nds-radius-xl)', background: 'var(--nds-surface)', minWidth: 0,
@@ -89,7 +91,7 @@ export function SupplyPartsExample() {
         nextDetail="Own stock covers it (19 free after the 14 d floor)."
         action={{ label: 'Approve in Outbound', primary: true }}
       />
-      <div style={grid}>
+      <div style={pair}>
         <SupplyCard status={S.okOwn} storyHref="#supply-story" lanes={{ OWN: { name: 'Own · IT-MAIN' } }} />
         <SupplyCard
           status={S.overOwn}
