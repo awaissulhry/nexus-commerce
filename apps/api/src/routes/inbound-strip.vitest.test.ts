@@ -57,10 +57,12 @@ beforeAll(async () => {
     await ship('is-arrived', { status: 'ARRIVED', expectedAt: noon(-1) })
     await ship('is-rcv', { status: 'RECEIVING' }, [{ e: 10, r: 4 }])
     await ship('is-part', { status: 'PARTIALLY_RECEIVED' }, [{ e: 10, r: 9 }])
-    // Done in 30 days: 3, one closed short; one done 40 days ago drops out.
+    // Done in 30 days: 5 (received, reconciled, 2 closed, cancelled), one closed short; one done 40 days ago drops out.
     await ship('is-rcvd', { status: 'RECEIVED', closedAt: noon(-1) }, [{ e: 10, r: 10 }])
     await ship('is-closed-full', { status: 'CLOSED', closedAt: noon(-3) }, [{ e: 10, r: 10 }])
     await ship('is-closed-short', { status: 'CLOSED', closedAt: noon(-3) }, [{ e: 10, r: 6 }])
+    await ship('is-reconciled', { status: 'RECONCILED', closedAt: noon(-2) }, [{ e: 10, r: 10 }])
+    await ship('is-cancelled', { status: 'CANCELLED', closedAt: noon(-4) })
     await ship('is-closed-old', { status: 'CLOSED', closedAt: noon(-40) }, [{ e: 10, r: 6 }])
     // In the bin: counts nowhere.
     await ship('is-binned', { status: 'IN_TRANSIT', expectedAt: noon(-9), deletedAt: new Date() }, [{ e: 99 }])
@@ -80,11 +82,25 @@ describe('IN-1 — the Inbound flow strip on /kpis', () => {
     expect(strip.expected).toEqual({ count: 3, dueToday: 1 })
     expect(strip.inTransit).toEqual({ count: 2, late: 1, units: 45 })
     expect(strip.receiving).toEqual({ count: 3, notStarted: 1 })
-    expect(strip.done).toEqual({ count: 3, closedShort: 1, days: 30 })
+    expect(strip.done).toEqual({ count: 5, closedShort: 1, days: 30 })
     expect(strip.late).toEqual({ count: 2, oldestDays: 5 })
     // One number everywhere: QC + Problems = the tiles' second lines.
     expect(strip.qc).toEqual({ units: second.heldUnits, over7d: second.heldOver7d })
     expect(strip.problems).toEqual({ open: second.openProblems, atStake: second.atStake, unpriced: second.unpricedProblems })
+  })
+
+  it('🔴 Done · 30 d = the list at stage done with doneDays=30; open shipments are not touched by doneDays', async () => {
+    const list = async (query: string) => {
+      const res = await app.inject({ method: 'GET', url: `/api/fulfillment/inbound?pageSize=200${query}` })
+      expect(res.statusCode, res.body).toBe(200)
+      return (res.json().items as Array<{ id: string }>).map((s) => s.id).sort()
+    }
+    const kpis = (await app.inject({ method: 'GET', url: '/api/fulfillment/inbound/kpis' })).json()
+    const done = await list('&status=RECEIVED,RECONCILED,CLOSED,CANCELLED&doneDays=30')
+    expect(done).toEqual(['is-cancelled', 'is-closed-full', 'is-closed-short', 'is-rcvd', 'is-reconciled'])
+    expect(done.length).toBe(kpis.strip.done.count)
+    expect(await list('&status=IN_TRANSIT&doneDays=30')).toEqual(['is-tr', 'is-tr-late'])
+    expect(await list('&status=CLOSED')).toContain('is-closed-old') // CONTROL: no doneDays = every closed one
   })
 
   it('🔴 Late = the list filtered eta=late on the on-the-way stages', async () => {

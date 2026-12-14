@@ -6,7 +6,8 @@
  *   inTransit  IN_TRANSIT shipments; late = ETA before today (Rome day); units = units still to come on them
  *   receiving  Arrived + Receiving + Partly received; notStarted = none of their units received yet
  *   qc         held + failed units on shipments not closed; over7d = of those, held longer than 7 days (= kpis.second)
- *   done       Received + Closed in the last 30 days (closedAt, else updatedAt); closedShort = closed with a line short
+ *   done       Received, Reconciled, Closed, Cancelled in the last 30 days (closedAt, else updatedAt; board I04) = the list's
+ *              stage done + doneDays=30; closedShort = closed with a line short
  *   late       on the way (Draft, Expected, In transit) with ETA before today = the list's eta=late on those stages;
  *              oldestDays = Rome days from the oldest ETA to today
  *   problems   open problems (New + Acknowledged, RULINGS L2) and the money at stake per currency (= kpis.second)
@@ -15,6 +16,7 @@
  */
 import prisma from '../../db.js'
 import { dayStart, type ArrivalsSecondLines } from './inbound-arrivals-tiles.js'
+import { DONE_STATUSES } from './inbound-shipment.service.js'
 
 const DAY_MS = 86_400_000
 export const DONE_DAYS = 30
@@ -58,7 +60,7 @@ export async function inboundStrip(second: ArrivalsSecondLines, now = new Date()
     prisma.inboundShipment.findMany({
       where: {
         ...live,
-        status: { in: ['RECEIVED', 'CLOSED'] },
+        status: { in: [...DONE_STATUSES] },
         OR: [{ closedAt: { gte: since } }, { closedAt: null, updatedAt: { gte: since } }],
       },
       select: { status: true, items: { select: { quantityExpected: true, quantityReceived: true } } },
