@@ -472,6 +472,8 @@ model Product {
   /// Step 4 — this SKU's lines in Send to FBA plans.
   fbaPlanLines          FbaInboundPlanLine[]
   fbaRemovalLines       FbaRemovalLine[]
+  /// FB-4b — the last published supply state (at most one row; array because the unique is compound).
+  supplyStatusLast      SupplyStatusLast[]
 
   @@unique([workspaceId, sku], name: "workspace_sku", map: "Product_workspace_sku_key")
   @@index([gtin])
@@ -13121,6 +13123,33 @@ model StockoutEvent {
   @@index([endedAt])
   @@index([sku, startedAt])
   @@index([workspaceId])
+}
+
+/// FBA v3 FB-4b (ruling O10a) — the last supply state of one SKU that `supply.status_changed` compared against: the
+/// level and next page last PUBLISHED (eventId + publishedAt), or, for a SKU first seen at OK or Over, the silent seed
+/// (eventId and publishedAt null). The source of truth for change detection: the outbox keeps events only
+/// EVENT_OUTBOX_RETENTION_DAYS, so a long risk that recovers still publishes "back to OK". Written in the same
+/// transaction as the event (apps/api/src/services/supply/supply-change.service.ts). One row per business + SKU.
+model SupplyStatusLast {
+  // Business ownership comes from verified database context.
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// OUT | CRITICAL | LOW | OK | OVER.
+  level       String
+  /// The page of the next step (SUPPLY_PAGES); null = none.
+  nextPage    String?
+  /// When the last event was published; null = a silent first-seen row (nothing published yet).
+  publishedAt DateTime?
+  /// EventOutbox.eventId of the last event (no foreign key: the outbox is pruned); null = silent row.
+  eventId     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, productId], name: "workspace_productId", map: "SupplyStatusLast_workspace_productId_key")
+  @@index([workspaceId])
+  @@index([productId])
 }
 
 // ── R.6: Auto-PO cron run ledger ──────────────────────────────────
