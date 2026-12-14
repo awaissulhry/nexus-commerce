@@ -17,6 +17,7 @@ $OV2 up && $OV2 db && $OV2 api-start                        # first time
 $OV2 web-start 3201 ~/nexus-worktrees/ov2-<task>            # your screen
 $OV2 reseed                                                 # before EVERY board comparison (dates follow the real clock)
 $OV2 reseed --scenario picking                              # PL-0912: 4 orders in an open pick batch (Ready 8)
+$OV2 reseed --scenario review                               # base + pick floor, Trash, rules, routing log, FBA edge plans, 3 PENDING cards
 $OV2 prove --base http://localhost:3201                     # P1–P6; paste the readings into the LEDGER
 $OV2 status | $OV2 api-stop | $OV2 web-stop 3201 | $OV2 reset | $OV2 down
 ```
@@ -37,6 +38,15 @@ The business is `nexus_legacy_workspace`: open `/w/nexus_legacy_workspace/fulfil
 - **Beyond the fixture** (`seed-outbound.mts`): carrier scans for parcels that left before today, 2 order-window heroes
   (two labels printed; shipped 8 days ago, no scan, upload waiting) and 32 days of delivered history for Analytics: the
   Delivered / Label printed counts and `orders` grow (`ov2-seed.json` counts; `prove` reads them).
+- **Review** (`--scenario review`, fix batch V F8; for the Owner's review server and audits — the e2e specs reseed base or
+  picking themselves): 12 made-up orders on the pick floor at IT-MAIN (7 to pick across the bins, 2 of their lines on SKUs
+  with no bin; 5 picked today), pick batches B-<today>-01 PICKING and -02 PICKED, 3 parcels in the Trash (cancelled orders),
+  3 shipping rules, 20 routing decisions; FBA: a plan whose hold ends in 20 h, one whose hold ended yesterday, options
+  expired, a plan Amazon cancelled whole, 2 more PROPOSE rules → 3 PENDING cards. Ship queue tabs unchanged (every new
+  order has a live parcel or is cancelled; no stock moves). `counts.reviewOrders` / `counts.review` say how many.
+- **Level Propose**: `api-start` sets NEXUS_ENABLE_FBA_AUTOMATION_CRON=1 so the FBA automation level reads Propose (the cron
+  itself lives in the scheduler, which this stack never starts).
+- **Times are UTC**: both seeds write and read timestamps as UTC (before fix batch V they were 1 h late on this Mac).
 - **Clock**: the fixture clock is Wed 9 Dec 2026 15:00 Rome; every date moves by (now − that). "Due today" stays due today.
 - After `reset` the app login gets a new password: restart every `next dev`.
 - After a merge that changes schema/shared/events, the lead rebuilds and runs `migrate deploy` (never migrate dev / db push / reset).

@@ -20,10 +20,16 @@
  *    CLOSED short (46/48, one shipment cancelled at Amazon) · FAILED · HELD (Amazon writes off) · CANCELLED by a person;
  *    the 3 fixture plans get their FBAShipment rows. Sent, unshipped lines hold IT-MAIN stock (FBA_SEND); the held
  *    units are ADDED to on hand (quantity and reserved both grow), so `available` — and so the Ship queue — is unchanged.
- *  - Automation: switch 'fba-send' PROPOSE; BrandSettings fba* (runs 06:00, at most 400 units a day); rules GALE → DE
+ *  - Automation: switch 'fba-send' PROPOSE; BrandSettings fba* (runs 06:30 Rome, ruling R-V8; at most 400 units a day); rules GALE → DE
  *    (PROPOSE, brand), AIREON-VEST-YEL-L → IT (OBSERVE, SKU), MOSS → IT (PROPOSE, brand), everything else → DE (OFF,
  *    business); runs on the last 3 Rome days (DONE · SKIPPED stale FBA data · DONE) with a snapshot per SKU per run;
  *    proposals PENDING (one line edited) · APPROVED (→ the automation draft) · SKIPPED · OBSERVED · EXPIRED.
+ *
+ * --scenario review (fix batch V, F8; stack.sh passes seed-outbound's scenario on): + a READY_TO_SHIP plan whose hold ends
+ * in under 24 h, one whose hold ended yesterday, a WAITING_FOR_CHOICE plan whose options expired, a plan Amazon cancelled
+ * whole (every shipment CANCELLED at Amazon, no cancel by a person), and 2 more PROPOSE rules whose latest run leaves a
+ * PENDING card: 3 PENDING cards in all. The level shows Propose only when the API runs with
+ * NEXUS_ENABLE_FBA_AUTOMATION_CRON=1 (stack.sh api-start sets it; the HTTP API never runs the cron itself).
  *
  * Idempotent: it deletes its own rows first (FBAShipment has no FK to plans: its own purge; its holds are taken back
  * off on hand), in one transaction. `--out` is seed-outbound's ov2-seed.json: `counts.fba` is added to it.
@@ -43,6 +49,9 @@ const fail = (message: string): never => { console.error(`✗ ${message}`); proc
 const database = sheetFixtureDatabaseConfig(value('--url') ?? '')
 const out = value('--out') ?? fail('--out <ov2-seed.json> is required')
 const workspace = value('--workspace') ?? 'nexus_legacy_workspace'
+const scenario = value('--scenario') ?? 'base'
+if (!['base', 'picking', 'review'].includes(scenario)) fail('--scenario must be base, picking or review')
+const REVIEW = scenario === 'review'
 
 /* ── time: Rome days and hours ────────────────────────────────────────────────────────────────── */
 
@@ -64,9 +73,10 @@ function romeAt(day: string, hh: number, mm = 0): Date {
 }
 const addDays = (day: string, n: number) => new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)) + n * DAY).toISOString().slice(0, 10)
 const dayDate = (day: string) => new Date(`${day}T00:00:00Z`)
-// The latest daily run is today's 06:00 Rome once it has passed (10 min margin), else yesterday's.
+// The latest daily run is today's 06:30 Rome (ruling R-V8) once it has passed (10 min margin), else yesterday's.
+const RUN_H = 6, RUN_M = 30
 const TODAY = romeDay(NOW)
-const D0 = romeAt(TODAY, 6, 10).getTime() <= NOW.getTime() ? TODAY : addDays(TODAY, -1)
+const D0 = romeAt(TODAY, RUN_H, RUN_M + 10).getTime() <= NOW.getTime() ? TODAY : addDays(TODAY, -1)
 const RUN_DAYS = [addDays(D0, -2), addDays(D0, -1), D0] as const
 
 /* ── the data set ─────────────────────────────────────────────────────────────────────────────── */
@@ -110,6 +120,11 @@ const PERSON = 'S. Demo' // the made-up operator the boards use
 
 /* ── the database ─────────────────────────────────────────────────────────────────────────────── */
 
+// Prisma keeps every DateTime as UTC in a timestamp-without-zone column. node-pg writes and reads such a column in the
+// process's zone (this Mac: Europe/Rome), which stored every seeded time 1 h late (runs read 07:00 for 06:00). Fix batch V
+// F8: write and read them as UTC.
+pg.defaults.parseInputDatesAsUTC = true
+pg.types.setTypeParser(pg.types.builtins.TIMESTAMP, (v: string) => new Date(`${v.replace(' ', 'T')}Z`))
 const client = new pg.Client(database)
 await client.connect()
 const q = (sql: string, params: unknown[] = []) => client.query(sql, params)
@@ -505,6 +520,53 @@ const pDraft = await plan({ name: 'IT boots top-up', status: 'DRAFT', currentSte
     steps: [...sentSteps(sentAt, 'CONFIRM'), step('CANCEL', 'cancelInboundPlan', cancelledAt)], lines: [{ sku: 'XAVIA-HLM-WHT-M', qty: 2 }] })
 }
 
+// --scenario review: the plan states the review round could not see (hold ending / ended, options expired, Amazon's cancel).
+if (REVIEW) {
+  const caseShipment = async (pid: string, tag: string, sentAt: Date, sku: string, cases: number, fc: string, name: string) => {
+    const f = FBA_SKUS.find((x) => x.sku === sku) ?? fail(`review plan: ${sku} is not an FBA SKU`)
+    const amazonId = `sh${tag}11`
+    await fbaShipment({ planRowId: pid, confirmation: `FBA19${tag.toUpperCase()}0001R`, amazonId, name, fc, status: 'WORKING', amazonStatus: 'READY_TO_SHIP',
+      createdAt: new Date(sentAt.getTime() + HOUR), transport: { transportationOptionId: `to-${amazonId}-pcp`, carrierName: 'UPS', carrierCode: 'UPSN', shippingMode: 'GROUND_SMALL_PARCEL',
+        shippingSolution: 'AMAZON_PARTNERED_CARRIER', deliveryWindow: null, quote: money(19.4) },
+      boxes: Array.from({ length: cases }, (_, k) => box(`FBA19${tag.toUpperCase()}0001RU00000${k + 1}`, 'case', f.caseKg, [[sku, f.upc]])), items: [{ sku, sent: cases * f.upc }] })
+    return amazonId
+  }
+  // k. READY_TO_SHIP, its hold ends in 20 h (sent 44 d 4 h ago; a hold lasts 45 days).
+  {
+    const sentAt = ago(45 * DAY - 20 * HOUR)
+    const pid = await plan({ name: 'DE trousers (hold ending)', status: 'READY_TO_SHIP', currentStep: 'TRACKING', market: 'DE', createdAt: new Date(sentAt.getTime() - HOUR), sentAt,
+      steps: sentSteps(sentAt, 'LABELS'), confirmed: true, amazonIds: ['shhe11'], lines: [{ sku: 'AIREON-PNT-GRY-34', qty: 10, cases: 1, held: true }] })
+    await caseShipment(pid, 'he', sentAt, 'AIREON-PNT-GRY-34', 1, 'DTM2', 'DE trousers (hold ending)')
+  }
+  // l. READY_TO_SHIP, its hold ended yesterday (sent 46 days ago); the hold still stands until a person acts.
+  {
+    const sentAt = ago(46 * DAY)
+    const pid = await plan({ name: 'IT helmets (hold ended)', status: 'READY_TO_SHIP', currentStep: 'TRACKING', market: 'IT', createdAt: new Date(sentAt.getTime() - HOUR), sentAt,
+      steps: sentSteps(sentAt, 'LABELS'), confirmed: true, amazonIds: ['shhx11'], lines: [{ sku: 'XAVIA-HLM-WHT-S', qty: 4, cases: 1, held: true }] })
+    await caseShipment(pid, 'hx', sentAt, 'XAVIA-HLM-WHT-S', 1, 'FCO1', 'IT helmets (hold ended)')
+  }
+  // m. WAITING_FOR_CHOICE whose placement options expired 6 h ago (sent 4 days ago, nobody picked one).
+  {
+    const sentAt = ago(4 * DAY)
+    const options = placements('DE', 'ox', ago(6 * HOUR), new Date(sentAt.getTime() + 15 * 60_000), [[29.8], [16.4, 15.2]], [0, 0], [0, 3.1])
+    await plan({ name: 'DE boots (options expired)', status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', market: 'DE', createdAt: new Date(sentAt.getTime() - HOUR), sentAt,
+      packing: packingOf('ox', sentAt, 0.8, [['MOSS-BOOT-BRN-44', 6]]), options, steps: sentSteps(sentAt, 'CONFIRM'),
+      lines: [{ sku: 'MOSS-BOOT-BRN-44', qty: 6, cases: 1, held: true }] })
+  }
+  // n. CANCELLED by Amazon: every shipment CANCELLED at Amazon, no cancel by a person (cancelledAt null); holds released.
+  {
+    const sentAt = ago(9 * DAY)
+    const pid = await plan({ name: 'IT vests (cancelled by Amazon)', status: 'CANCELLED', currentStep: 'TRACKING', market: 'IT', createdAt: new Date(sentAt.getTime() - HOUR), sentAt,
+      steps: sentSteps(sentAt, 'LABELS'), confirmed: true, amazonIds: ['shca11', 'shca12'],
+      lastError: 'Amazon cancelled both shipments of this plan (FBA_INB_0326: inbound for this destination is closed).',
+      lines: [{ sku: 'AIREON-VEST-YEL-L', qty: 24, cases: 2 }, { sku: 'MOSS-BOOT-BRN-42', qty: 6, cases: 1 }] })
+    await fbaShipment({ planRowId: pid, confirmation: 'FBA19CA0001S', amazonId: 'shca11', name: 'IT vests (cancelled by Amazon) · 1/2', fc: 'MXP5', status: 'CANCELLED',
+      amazonStatus: 'CANCELLED', createdAt: new Date(sentAt.getTime() + HOUR), items: [{ sku: 'AIREON-VEST-YEL-L', sent: 24 }] })
+    await fbaShipment({ planRowId: pid, confirmation: 'FBA19CA0002T', amazonId: 'shca12', name: 'IT vests (cancelled by Amazon) · 2/2', fc: 'BLQ1', status: 'CANCELLED',
+      amazonStatus: 'CANCELLED', createdAt: new Date(sentAt.getTime() + HOUR), items: [{ sku: 'MOSS-BOOT-BRN-42', sent: 6 }] })
+  }
+}
+
 // The fixture's 3 plans (seed-outbound): their Amazon shipment rows, so the board shows FC, boxes and status.
 {
   const fixturePlans = (await q(`SELECT id, status, "shipmentIds", name, "createdAt" FROM "FbaInboundPlanV2" WHERE "workspaceId" = $1 AND id LIKE 'ov2\\_fbaplan\\_%' ORDER BY id`, ws)).rows
@@ -528,7 +590,7 @@ for (const [sku, cases] of [['AIREON-VEST-YEL-L', 3], ['GALE-JKT-BLK-L', 1], ['X
 /* ── FBA automation: switch, business numbers, rules ──────────────────────────────────────────── */
 
 await insert('AutomationSwitch', { id: 'ov2_switch_fba_send', key: 'fba-send', mode: 'PROPOSE', reason: 'Seeded: proposals after 2 OBSERVE runs', setBy: 'user:ov2-demo', setAt: ago(6 * DAY) })
-const brandValues = { ...settingsRow, fbaAutoRunAt: '06:00', fbaAutoKill: false, fbaAutoMaxUnitsPerRun: 400, fbaAutoMaxUnitsPerSku: 60, fbaAutoMinUnits: 2,
+const brandValues = { ...settingsRow, fbaAutoRunAt: '06:30', fbaAutoKill: false, fbaAutoMaxUnitsPerRun: 400, fbaAutoMaxUnitsPerSku: 60, fbaAutoMinUnits: 2,
   fbaAutoStaleHours: 26, fbaAutoIgnoreStuckDays: 30, fbaAutoFeedLocationIds: [MAIN] }
 const brand = (await q(`SELECT id FROM "BrandSettings" WHERE "workspaceId" = $1 ORDER BY "createdAt" LIMIT 1`, ws)).rows[0]
 if (brand) {
@@ -555,6 +617,16 @@ const RULES: Rule[] = [
     trigger: { reorderPoint: true, unitsAtOrBelow: null, coverAtOrBelowDays: null }, overrides: null, maxUnitsPerSku: null, minLineUnits: null, minDraftUnits: 10,
     note: 'Off until the helmets are re-boxed', createdAt: ago(14 * DAY) },
 ]
+// --scenario review: two more PROPOSE rules, made yesterday at 03:00 Rome (so they ran yesterday, SKIPPED, and today).
+const REVIEW_RULES: Rule[] = REVIEW ? [
+  { id: 'ov2_fbarule_xavia_de', name: 'XAVIA helmets → Amazon DE', level: 'PROPOSE', scope: 'BRAND', market: 'DE', brands: ['XAVIA'], skus: [],
+    trigger: { reorderPoint: true, unitsAtOrBelow: null, coverAtOrBelowDays: null }, overrides: null, maxUnitsPerSku: 40, minLineUnits: 2, minDraftUnits: null,
+    note: 'Helmets in cases of 4', createdAt: romeAt(RUN_DAYS[1], 3) },
+  { id: 'ov2_fbarule_trousers_de', name: 'AIREON trousers → Amazon DE', level: 'PROPOSE', scope: 'SKU', market: 'DE', brands: [], skus: ['AIREON-PNT-GRY-34'],
+    trigger: { reorderPoint: false, unitsAtOrBelow: null, coverAtOrBelowDays: 70 }, overrides: { targetCoverDays: 90 }, maxUnitsPerSku: null, minLineUnits: null,
+    minDraftUnits: null, note: 'Trousers: keep three months at Amazon', createdAt: romeAt(RUN_DAYS[1], 3) },
+] : []
+RULES.push(...REVIEW_RULES)
 for (const r of RULES) {
   await insert('FbaAutomationRule', { id: r.id, name: r.name, level: r.level, scope: r.scope, market: r.market, fromLocationIds: [MAIN], brands: r.brands, productTypes: [],
     productIds: r.skus.map((s) => P(s).id), trigger: r.trigger, overrides: r.overrides, maxUnitsPerSku: r.maxUnitsPerSku, minLineUnits: r.minLineUnits,
@@ -644,14 +716,14 @@ const BEFORE: Record<string, Partial<FbaSendQtyInput>> = {
 }
 const dataAges = (day: string, ok: boolean) => {
   const read = ok ? (day === D0 ? lastRead : romeAt(RUN_DAYS[0], 1, 0)) : romeAt(RUN_DAYS[0], 1, 0)
-  const hours = Math.floor((romeAt(day, 6).getTime() - read.getTime()) / HOUR)
+  const hours = Math.floor((romeAt(day, RUN_H, RUN_M).getTime() - read.getTime()) / HOUR)
   return { fbaStockAt: read.toISOString(), fbaStockHours: hours, fbaStockFailed: false, staleHours: 26, salesDay: addDays(day, -1), salesOk: true, amazonAccountOk: true }
 }
 let runs = 0, snapshots = 0
 const proposalIds: Record<string, string> = {}
 async function run(rule: Rule, day: string): Promise<{ runId: string; decisions: Decision[] }> {
   const runId = id('fbarun'); runs++
-  const startedAt = romeAt(day, 6)
+  const startedAt = romeAt(day, RUN_H, RUN_M)
   const settings = fbaSendSettingsOf({ ...BUSINESS, ...(rule.overrides ?? {}) })
   const stale = day === RUN_DAYS[1]
   const ages = dataAges(day, !stale)
@@ -695,8 +767,8 @@ async function card(rule: Rule, day: string, runId: string, decisions: Decision[
   const active = lines.filter((l) => !l.skipped && (l.units as number) > 0)
   const pid = id('fbaprop')
   await insert('FbaAutomationProposal', { id: pid, runId, ruleId: rule.id, market: rule.market, fromLocationId: MAIN, runDay: dayDate(day), status, lines,
-    units: active.reduce((n, l) => n + (l.units as number), 0), skus: active.length, expiresAt: new Date(romeAt(day, 6).getTime() + 3 * DAY),
-    createdAt: new Date(romeAt(day, 6).getTime() + 40_000), updatedAt: new Date(), ...extra })
+    units: active.reduce((n, l) => n + (l.units as number), 0), skus: active.length, expiresAt: new Date(romeAt(day, RUN_H, RUN_M).getTime() + 3 * DAY),
+    createdAt: new Date(romeAt(day, RUN_H, RUN_M).getTime() + 40_000), updatedAt: new Date(), ...extra })
   return pid
 }
 
@@ -734,6 +806,12 @@ for (const rule of [galeDe, vestIt, mossIt]) await run(rule, RUN_DAYS[1])
   const v = await run(vestIt, D0)
   proposalIds.observed = (await card(vestIt, D0, v.runId, v.decisions, 'OBSERVED')) ?? fail('the latest vest run made no card')
   await run(mossIt, D0)
+}
+// --scenario review: the two extra rules — yesterday SKIPPED with the others, today a PENDING card each (3 PENDING in all).
+for (const rule of REVIEW_RULES) {
+  await run(rule, RUN_DAYS[1])
+  const r = await run(rule, D0)
+  proposalIds[rule.id] = (await card(rule, D0, r.runId, r.decisions, 'PENDING')) ?? fail(`review: the latest run of ${rule.name} made no card: ${JSON.stringify(r.decisions.map((d) => [d.sku, d.decision, d.reason]))}`)
 }
 
 await q('COMMIT')

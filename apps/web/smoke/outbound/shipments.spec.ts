@@ -307,8 +307,19 @@ test.describe('Shipments @outbound', () => {
     /** Label printed with its seeded rows; the first row's order number. */
     async function labelPrinted(page: Page): Promise<string> {
       await open(page, '?tab=label_printed')
-      await expect(rows(page).first(), 'Label printed is empty: the base seed has 1').toBeVisible()
+      await expect(rows(page).first(), 'Label printed is empty: the base seed has 3').toBeVisible()
       return (await rows(page).first().locator('.nds-cell-title-link').textContent())?.trim() ?? ''
+    }
+    /**
+     * The fixture's printed parcel: 402-6630112-7781045, one printed parcel (its other one still waits for a label). The
+     * base seed also prints the two parcels of an order-window hero (B6), so "the first row" may be an order with two
+     * printed parcels; the void tests name this one.
+     */
+    async function fixturePrinted(page: Page): Promise<string> {
+      await open(page, '?tab=label_printed')
+      await expect(rowOf(page, AMAZON).first(), 'Label printed has no 402-6630112-7781045: the base seed did not land (stack.sh reseed)').toBeVisible()
+      await expect(rowOf(page, AMAZON)).toHaveCount(1)
+      return AMAZON
     }
     /** The label files: a loopback stub (HTML, so headless Chromium shows it instead of downloading a PDF). */
     async function fakeLabelFiles(page: Page) {
@@ -385,7 +396,7 @@ test.describe('Shipments @outbound', () => {
       // The API as it answers after an unknown void (void-unconfirmed.ts): its reads flag the parcel until void-checked.
       let flagged = false
       let orderId = ''
-      const ref = await labelPrinted(page)
+      const ref = await fixturePrinted(page)
       await page.route(/\/api\/fulfillment\/shipments\?/, async (route) => {
         try {
           const response = await route.fetch()
@@ -421,7 +432,7 @@ test.describe('Shipments @outbound', () => {
           : { status: 409, json: { code: 'VOID_UNCONFIRMED', error: UNSURE } }
       })
       await page.reload()
-      await expect(rows(page).first()).toBeVisible()
+      await expect(rowOf(page, ref).first()).toBeVisible()
       // Void is tick + bulk bar (board O19 draws no row menu).
       await rowOf(page, ref).first().getByRole('checkbox').first().click()
       await page.getByRole('button', { name: 'Void labels' }).click()
@@ -471,15 +482,17 @@ test.describe('Shipments @outbound', () => {
 
     test('bulk Void with two labels: one voided, one VOIDED_STATE_CHANGED → honest words, no Retry for it', async ({ page, fences }) => {
       fences.allowConsoleError(/409/)
-      // A second printed parcel on the list read (a copy of the seeded one under another id): the void never leaves the browser.
+      // Exactly two printed parcels on the list read: the fixture's one and a copy of it under another id (the seed prints
+      // 3; the hero's two are left out of this read). The void never leaves the browser.
       await page.route('**/api/fulfillment/shipments?*', async (route) => {
         try {
           const response = await route.fetch()
           const json = await response.json() as { items?: Array<Record<string, unknown> & { id: string; order?: { channelOrderId?: string } | null }>; total?: number }
-          if (new URL(route.request().url()).searchParams.get('tab') === 'label_printed' && json.items?.[0]) {
-            const copy = { ...json.items[0], id: 'ov2-copy', trackingNumber: 'COPY1', order: { ...json.items[0].order, channelOrderId: 'COPY-ORDER' } }
-            json.items = [...json.items, copy]
-            json.total = (json.total ?? 0) + 1
+          const own = json.items?.find((item) => item.order?.channelOrderId === AMAZON)
+          if (new URL(route.request().url()).searchParams.get('tab') === 'label_printed' && own) {
+            const copy = { ...own, id: 'ov2-copy', trackingNumber: 'COPY1', order: { ...own.order, channelOrderId: 'COPY-ORDER' } }
+            json.items = [own, copy]
+            json.total = 2
           }
           await route.fulfill({ response, json })
         } catch {
@@ -489,7 +502,7 @@ test.describe('Shipments @outbound', () => {
       const calls = await fakeVoid(page, (n) => (n === 1
         ? { status: 200, json: { id: 'x', status: 'PACKED' } }
         : { status: 409, json: { code: 'VOIDED_STATE_CHANGED', error: 'The label was voided at Sendcloud, but the shipment moved meanwhile.' } }))
-      await labelPrinted(page)
+      await fixturePrinted(page)
       await expect(rows(page)).toHaveCount(2)
       await page.locator('.nds-gridcard .ag-header-select-all').first().click()
       await page.getByRole('button', { name: 'Void labels' }).click()
