@@ -17,6 +17,7 @@
  *   npx tsx scripts/isr2/seed-replenishment.mts --url <nexus_isr2_test> --enc-key-file <f> --out <isr2-seed.json>
  */
 import { begin, daysAgo, fail, finish, ids, insert, mapBy, purgePrefix, q, rome, WORKSPACE } from './lib.mts'
+import { TEMPLATES } from '../../apps/api/src/services/automation-rule-templates.data.ts'
 
 const id = ids('re')
 const sup = (k: string) => `isr2_b_sup_${k.toLowerCase()}`
@@ -235,18 +236,24 @@ const brand = (await q(`SELECT id FROM "BrandSettings" WHERE "workspaceId" = $1 
 if (brand) await q(`UPDATE "BrandSettings" SET "cashOnHandCents" = 6000000 WHERE id = $1`, [brand])
 else await insert('BrandSettings', { id: id.of('brand', 'settings'), cashOnHandCents: 6000000, updatedAt: new Date() })
 
-const RULES = [ // name, trigger, enabled, dryRun, max/day, max €
-  ['Auto-approve small orders', 'recommendation_generated', true, true, 20, 500],
-  ['Draft PO from approved suggestions', 'recommendation_approved', true, true, 10, 5000],
-  ['Stockout emergency', 'stockout_risk', true, false, 5, 10000],
-  ['Demand spike', 'demand_spike', true, true, null, null],
-  ['Overstock protection', 'overstock', false, true, null, null],
-  ['Rebalance across locations', 'location_imbalance', false, true, null, null],
-  ['Markdown slow movers', 'nightly', false, true, null, null],
-  ['Dispose dead stock', 'nightly', false, true, null, null],
+// The 8 real templates (name, trigger, conditions, actions, description) from the pure data file — never the service or
+// db.js (they load the root .env = production; LEAD 754). Per rule the seed keeps its own id key, enabled, dry run, caps
+// and last run, in the templates' order.
+const RULES = [ // id key, enabled, dryRun, max/day, max €
+  ['Auto-approve small orders', true, true, 20, 500],
+  ['Draft PO from approved suggestions', true, true, 10, 5000],
+  ['Stockout emergency', true, false, 5, 10000],
+  ['Demand spike', true, true, null, null],
+  ['Overstock protection', false, true, null, null],
+  ['Rebalance across locations', false, true, null, null],
+  ['Markdown slow movers', false, true, null, null],
+  ['Dispose dead stock', false, true, null, null],
 ] as const
-for (const [i, [name, trigger, enabled, dryRun, perDay, maxEur]] of RULES.entries()) {
-  await insert('AutomationRule', { id: id.of('rule_auto', name), name, domain: 'replenishment', trigger, conditions: [], actions: [{ type: 'notify' }],
+if (TEMPLATES.length !== RULES.length) fail(`rule templates: ${TEMPLATES.length}, seed rows: ${RULES.length}`)
+for (const [i, [key, enabled, dryRun, perDay, maxEur]] of RULES.entries()) {
+  const t = TEMPLATES[i]
+  await insert('AutomationRule', { id: id.of('rule_auto', key), name: t.name, description: t.description, domain: t.domain, trigger: t.trigger,
+    conditions: t.conditions, actions: t.actions,
     enabled, dryRun, autonomyLevel: dryRun ? 'PROPOSE' : 'AUTO', priority: i + 1, maxExecutionsPerDay: perDay, maxValueCentsEur: maxEur == null ? null : maxEur * 100,
     createdBy: 'Sara M.', lastEvaluatedAt: enabled ? rome(14, 5, 31) : null, updatedAt: new Date() })
 }
