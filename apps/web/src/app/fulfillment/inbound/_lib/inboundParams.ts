@@ -219,7 +219,9 @@ export function arrivalsApiQuery(state: ArrivalsParams): string {
     ? [...new Set(state.statuses.flatMap(s => (s === OPEN_GROUP ? OPEN_STATUSES : [s])))]
     : arrivalsStatuses(state.stage)
   const eta = new Set<string>(state.eta)
-  if (state.late) {
+  // Trash (I06) holds every binned shipment, whatever its stage: the stage and Late do not narrow it.
+  if (state.trash) statuses = []
+  if (state.late && !state.trash) {
     const onTheWay = statuses.filter(s => (LATE_STATUSES as readonly string[]).includes(s))
     statuses = onTheWay.length ? onTheWay : LATE_STATUSES
     eta.clear()
