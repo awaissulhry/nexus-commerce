@@ -56,7 +56,7 @@ import { FBA_DEFAULT_COLDEF, fbaColumnSpecs, fbaColumns, type FbaGridContext } f
 import {
   FBA_VIEWS, VIEW_WORDS, availableHint, centreWords, clearedFba, fbaCsvColumns, fbaFiltersOn, fbaMarkets, fbaRows, fbaTiles,
   filterFbaRows, lastChange, marketCode, marketShare, marketWords, n, newer, onTheWayByProduct, oursHint, ownWarehouses,
-  panEuConnected, parseFbaParams, phoneLine, plural, readLead, readState, serializeFbaParams,
+  panEuConnected, parseFbaParams, phoneLine, plural, readLead, readLineWords, readState, serializeFbaParams,
   type ApiProduct, type FbaParams, type FbaRow, type FbaSyncStatus, type FbaView, type LocationsAnswer, type PanEuAnswer,
   type PanEuRow, type ShipmentsAnswer,
 } from './fbaModel'
@@ -243,21 +243,18 @@ export function AmazonFbaScreen() {
     }))} active={state.view} onChange={(id) => setView(id as FbaView)} />
   )
 
-  const readHeadline = read === 'off' ? 'The 15-min FBA read is off'
-    : read === 'noAccount' ? 'No Amazon seller account yet'
-    : readLead(lastIso, now, clock)
-  const readTail = read === 'on' ? ' · every 15 min · reads only, never sends a quantity'
-    : read === 'off' ? `. Server switch NEXUS_ENABLE_AMAZON_INVENTORY_CRON is off: the numbers stay as last read${lastIso ? ` (${clock(lastIso)})` : ''}. Reads only, never sends a quantity.`
-    : read === 'noAccount' ? '. Connect one in Settings › Channels; FBA numbers appear after the first read.'
-    : ' · reads only, never sends a quantity'
+  const hasLevels = (allRows?.length ?? 0) > 0 || markets.some((m) => m.available + m.reserved > 0)
+  const words = readLineWords(read, { hasLevels, phone, lead: readLead(lastIso, now, clock), lastAt: lastIso ? clock(lastIso) : null })
   const readLine = (
-    <div className={`${s.readLine} ${read === 'off' || read === 'noAccount' ? s.readLineOff : ''}`} role="status">
+    <div className={`${s.readLine} ${read === 'off' || read === 'noAccount' ? s.readLineOff : ''} ${phone ? s.readLinePhone : ''}`} role="status">
       <Lock size={14} aria-hidden className={s.readIcon} />
-      <span className={s.readWords}><b>{readHeadline}</b>{readTail}</span>
-      <span className={s.readEnd}>
-        {read === 'noAccount' && <Link href="/settings/channels" className={`${s.textLink} ${phone ? s.touchLink : ''}`}>Open Settings › Channels</Link>}
-        <Button size="sm" touch={phone} heldReason={READ_AGAIN_HELD}><RefreshCw size={13} aria-hidden /> Read again now</Button>
-      </span>
+      <span className={s.readWords}><b>{words.head}</b>{words.tail}</span>
+      {(read === 'noAccount' || !phone) && (
+        <span className={s.readEnd}>
+          {read === 'noAccount' && <Link href="/settings/channels" className={`${s.textLink} ${phone ? s.touchLink : ''}`}>Open Settings › Channels</Link>}
+          {!phone && <Button size="sm" heldReason={READ_AGAIN_HELD}><RefreshCw size={13} aria-hidden /> Read again now</Button>}
+        </span>
+      )}
     </div>
   )
 

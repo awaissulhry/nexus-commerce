@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   clearedFba, fbaFiltersOn, fbaMarkets, fbaRows, fbaTiles, filterFbaRows, marketOf, onTheWayByProduct, ownWarehouses,
-  panEuConnected, parseFbaParams, phoneLine, readLead, readState, serializeFbaParams,
+  panEuConnected, parseFbaParams, phoneLine, readLead, readLineWords, readState, serializeFbaParams,
   type ApiLocation, type ApiProduct, type ApiShipment,
 } from './fbaModel'
 
@@ -105,5 +105,18 @@ describe('read only', () => {
       expect(code, f).not.toMatch(/method:\s*['"](POST|PATCH|PUT|DELETE)/)
       expect(code, f).not.toMatch(/sendCommand|\/stock\/sync['"`]|adjust-location|bulk-transfer/)
     }
+  })
+})
+
+describe('the read line words', () => {
+  const o = { lead: 'Last change read from Amazon 12 min ago (10:30)', lastAt: '10:30' }
+  it('with no account but numbers held, says they are the last numbers and do not refresh', () => {
+    const w = readLineWords('noAccount', { ...o, hasLevels: true, phone: false })
+    expect(w.head + w.tail).toBe('No Amazon seller account connected. These are the last numbers Nexus holds; they do not refresh until one is connected.')
+    expect(readLineWords('noAccount', { ...o, hasLevels: true, phone: true })).toEqual({ head: 'No Amazon account:', tail: ' last numbers held, not refreshing' })
+  })
+  it('says "appear after the first read" only when Nexus holds no FBA numbers', () => {
+    expect(readLineWords('noAccount', { ...o, hasLevels: false, phone: false }).tail).toMatch(/appear after the first read/)
+    expect(readLineWords('on', { ...o, hasLevels: true, phone: false }).tail).toBe(' · every 15 min · reads only, never sends a quantity')
   })
 })

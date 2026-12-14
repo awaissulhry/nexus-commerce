@@ -379,6 +379,26 @@ export function readLead(lastIso: string | null, now: number, clock: (iso: strin
   return lastIso ? `Last change read from Amazon ${agoWords(lastIso, now)} (${clock(lastIso)})` : 'No change read from Amazon yet'
 }
 
+/**
+ * The read line's words (S09, S09s). `hasLevels`: Nexus holds FBA numbers. With no seller account they are the last
+ * numbers held and do not refresh — said so; "appear after the first read" only when there are none at all. The phone
+ * gets one short line (the first card within 600 px); "Read again now" is the desktop's.
+ */
+export function readLineWords(read: ReadState, o: { hasLevels: boolean; phone: boolean; lead: string; lastAt: string | null }): { head: string; tail: string } {
+  if (read === 'noAccount') {
+    if (o.phone) return o.hasLevels ? { head: 'No Amazon account:', tail: ' last numbers held, not refreshing' } : { head: 'No Amazon seller account yet', tail: '' }
+    return o.hasLevels
+      ? { head: 'No Amazon seller account connected.', tail: ' These are the last numbers Nexus holds; they do not refresh until one is connected.' }
+      : { head: 'No Amazon seller account yet.', tail: ' Connect one in Settings › Channels; FBA numbers appear after the first read.' }
+  }
+  if (read === 'off') {
+    if (o.phone) return { head: 'The 15-min FBA read is off', tail: ' · numbers as last read' }
+    return { head: 'The 15-min FBA read is off.', tail: ` Server switch NEXUS_ENABLE_AMAZON_INVENTORY_CRON is off: the numbers stay as last read${o.lastAt ? ` (${o.lastAt})` : ''}. Reads only, never sends a quantity.` }
+  }
+  if (read === 'on') return { head: o.lead, tail: o.phone ? ' · every 15 min · read only' : ' · every 15 min · reads only, never sends a quantity' }
+  return { head: o.lead, tail: o.phone ? ' · read only' : ' · reads only, never sends a quantity' }
+}
+
 /** The newer of two ISO times (either may be null). */
 export function newer(a: string | null | undefined, b: string | null | undefined): string | null {
   if (!a) return b ?? null

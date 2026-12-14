@@ -176,11 +176,15 @@
   padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
 }
 
-.phonePage .readLine { flex-wrap: wrap; }
-.phonePage .readEnd { width: 100%; justify-content: flex-end; }
-.phoneView { display: flex; flex-direction: column; gap: 4px; }
+.readLinePhone { flex-wrap: wrap; gap: 2px var(--nds-space-8); padding: var(--nds-space-6) var(--nds-space-10); }
+.readLinePhone .readEnd { margin-left: auto; }
+.readLinePhone .touchLink { min-height: 44px; }
+.readLinePhone .readWords { flex: 1 1 160px; }
+.phoneView { display: flex; align-items: center; gap: var(--nds-space-10); }
+.phoneView > :last-child { flex: 1 1 auto; min-width: 0; }
 .phoneViewLabel { font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text); }
 .phoneMarkets { min-width: 0; }
+.phoneMarkets .markets { gap: var(--nds-space-4); }
 .phoneMarket { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .touchLink { min-height: 44px; }
 .phoneMarketHead { display: flex; justify-content: space-between; align-items: baseline; }
