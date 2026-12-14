@@ -4,12 +4,12 @@
  * Outbound › Ship queue on a phone (≤ 760 px, board O02ShipQueuePhone): the DS card list instead of the grid. One card
  * per order:
  *
- *   [Overdue] 21h late                                   [Short 2]
+ *   ⚠ 21h late ▬▬──  ✓                                   (ShipByMark + StockMark, as the grid's cells)
  *   402-8812345-1102231                                   (opens the order, as a row does)
  *   Amazon IT · [FBM] [Prime]
  *   [thumb]  GALE Touring Jacket +1 more / GALE-JKT-BLK-L × 1 · Black · L    (OrderLine, queue form, card size)
- *   Buyer     Giulia Ferri · IT
- *   Stock     Stock covers every line  ("Held: …", "Snoozed until …")
+ *   Customer  Giulia Ferri · IT
+ *   Stock     Snoozed until …   (a snoozed card only)
  *   Value     €228.90
  *   [ Create shipment ]  or  [ Create anyway… ] [ Ship what we have ]  ·  [ Wake now ]  ·  [ Release ]   (44 px)
  *
@@ -20,15 +20,14 @@
 import type { ReactNode } from 'react'
 import { GridCardList } from '@/design-system/grid/card-list'
 import type { ColDef } from '@/design-system/grid'
-import { Button, Tag } from '@/design-system/primitives'
+import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../_lib/money'
-import { whenWords } from '../_lib/whenWords'
 import { OrderLine } from '../_ui/OrderLine'
 import { OrderTags } from '../_ui/OrderTags'
 import { PART_SHIP_LABEL } from './PartShipButton'
-import { rowActionsOf, rowHeld, stockDetailOf, type RowVerbs } from './queueColumns'
-import { createWords, queueLines, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type QueueOrder } from './queueModel'
+import { ShipByMark, StockMark, rowActionsOf, rowHeld, stockDetailOf, type RowVerbs } from './queueColumns'
+import { createWords, queueLines, shipToCountryOfRow, type QueueOrder } from './queueModel'
 import s from './queue.module.css'
 
 /** The board's word for Wake on a card. */
@@ -40,11 +39,10 @@ export const WAKE_NOW = 'Wake now'
  */
 const CARD_COLUMNS: ColDef<QueueOrder>[] = [
   { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.channelOrderId ?? '' },
-  { colId: 'stockTag', headerName: 'Stock' },
   { colId: 'order', headerName: 'Order' },
   { colId: 'channel', headerName: 'Channel' },
   { colId: 'items', headerName: 'Items' },
-  { colId: 'customer', headerName: 'Buyer' },
+  { colId: 'customer', headerName: 'Customer' },
   { colId: 'stock', headerName: 'Stock' },
   { colId: 'value', headerName: 'Value' },
   { colId: 'action', headerName: 'Action' },
@@ -87,12 +85,8 @@ function cardFields(v: RowVerbs, now: number) {
   return {
     shipBy: {
       role: 'title' as const,
-      draw: (r: QueueOrder) => {
-        const u = urgencyOfRow(r.urgency)
-        return <span className={s.cardWhen}><Tag tone={u.tone}>{u.label}</Tag><span title={whenWords(r.shipByDate)}>{shipByWords(r.shipByDate, now)}</span></span>
-      },
+      draw: (r: QueueOrder) => <span className={s.cardWhen}><ShipByMark row={r} now={now} /><span className={s.stockMark}><StockMark row={r} /></span></span>,
     },
-    stockTag: { role: 'aside' as const, draw: (r: QueueOrder) => { const w = stockWords(r); return <Tag tone={w.tone} title={w.detail}>{w.label}</Tag> } },
     order: {
       role: 'subtitle' as const,
       draw: (r: QueueOrder) => <Link href={v.orderHref(r.id)} className={`nds-cardlist-link ${s.cardOrder}`} scroll={false}>{r.channelOrderId}</Link>,
@@ -106,7 +100,7 @@ function cardFields(v: RowVerbs, now: number) {
       role: 'field' as const,
       draw: (r: QueueOrder) => { const cc = shipToCountryOfRow(r); return `${r.customerName || 'No name'}${cc ? ` · ${cc}` : ''}` },
     },
-    stock: { role: 'field' as const, draw: (r: QueueOrder) => stockDetailOf(r) },
+    stock: { role: 'field' as const, draw: (r: QueueOrder) => (r.snoozedUntil && !r.hold ? stockDetailOf(r) : null) },
     value: { role: 'field' as const, draw: (r: QueueOrder) => moneyWords(r.totalPrice, r.currencyCode) },
     action: { role: 'footer' as const, draw: (r: QueueOrder) => <CardActions row={r} verbs={v} /> },
   }

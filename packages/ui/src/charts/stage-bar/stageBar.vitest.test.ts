@@ -102,6 +102,31 @@ describe('StageBar share', () => {
   })
 })
 
+describe('StageBar share: several pressed, the phone row, the head alone (Ship queue Due / Today bars)', () => {
+  it('a list of picks presses each; a press sends the chip id (the host toggles), the Tab stop is the first pressed', () => {
+    const multi = render(h(StageBar, { label: 'Due', segments: DUE, selected: ['today', 'week'], onSelect: () => {} }))
+    expect(multi.match(/aria-pressed="true"/g)).toHaveLength(2)
+    expect(multi.match(/nds-stagebar-seg is-on/g)).toHaveLength(2)
+    expect(multi).toMatch(/aria-pressed="true" aria-label="Today: 4, 33 %" tabindex="0"/)
+    expect(render(h(StageBar, { label: 'Due', segments: DUE, selected: [], onSelect: () => {} }))).not.toContain('data-selected')
+  })
+  it('phone="scroll" marks the share row; headOnly draws the head alone with the summary title', () => {
+    expect(render(h(StageBar, { label: 'Due', segments: DUE, phone: 'scroll' }))).toContain('data-phone="scroll"')
+    const head = render(h(StageBar, { label: 'Today', title: 'Today', summary: '2 shipped', summaryTitle: 'Today: 2 shipped', segments: DUE, headOnly: true }))
+    expect(head).toContain('<span class="nds-stagebar-sum" title="Today: 2 shipped">2 shipped</span>')
+    expect(head).not.toContain('nds-stagebar-bar')
+    expect(head).not.toContain('nds-stagebar-chip')
+  })
+})
+
+describe('flow node width (lead 12-14: "2 orders · 2 parcels" whole at 1440)', () => {
+  const css = readFileSync(new URL('./stage-bar.css', import.meta.url), 'utf8')
+  it('a node is never narrower than its words; under 1100 px the second line wraps to two lines', () => {
+    expect(css).toMatch(/\.nds-stagebar-flow \{[^}]*grid-auto-columns: minmax\(min-content, 1fr\);/)
+    expect(css).toMatch(/@container nds-stagebar \(max-width: 1100px\) \{[^@]*-webkit-line-clamp: 2;/)
+  })
+})
+
 describe('meter', () => {
   it('rest = max − sum; over max has no rest; markers clamp to the bar', () => {
     const m = meterView([{ id: 'a', value: 4 }, { id: 'b', value: 1 }], 7, [{ at: 5, label: 'Goal' }, { at: 99, label: 'Far' }, { at: -3, label: 'Low' }])

@@ -16,8 +16,11 @@
  *                   every tab but On hold a short order adds "Ship what we have" (board O03; asks first, like the bulk bar)
  */
 import { memo, type MouseEvent, type ReactElement, type RefObject } from 'react'
+import { CircleCheck } from 'lucide-react'
+import { CountMeter } from '@/design-system/charts/count-meter'
+import { DueCell } from '@/design-system/components/DueCell'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import { Button, Tag } from '@/design-system/primitives'
+import { Button, Pill, Tag, Tooltip } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../_lib/money'
 import { crossLinkHref } from '../_lib/outboundLinks'
@@ -27,8 +30,9 @@ import { OrderTags, TipTag } from '../_ui/OrderTags'
 import { RateChip } from '../_ui/RateChip'
 import { PART_SHIP_LABEL } from './PartShipButton'
 import {
-  CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, createWords, holdsLinkShown, itemsWords,
-  queueLines, rateCellOf, shipByWords, shipToCountryOfRow, stockWords, urgencyOfRow, type BulkRate, type QueueOrder,
+  CREATE_FIRST, CREATE_FIRST_TIP, HOLDS_LINK_TITLE, NEEDS_CARRIER, NO_SENDCLOUD, STOCK_LINES_SHOWN, createWords, holdKindOf,
+  holdsLinkShown, itemsWords, queueLines, rateCellOf, shipByHasBar, shipByPlainWords, shipToCountryOfRow, stockWords,
+  type BulkRate, type QueueOrder,
 } from './queueModel'
 import type { ShipQueueTab } from '../_lib/outboundParams'
 import s from './queue.module.css'
@@ -93,48 +97,99 @@ const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<QueueOrd
 function StockCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
-  const stock = stockWords(data)
-  const sub = stockDetailOf(data)
+  const snoozed = data.snoozedUntil && !data.hold ? stockDetailOf(data) : null
   return (
     <IdentityCell
       noImage
       title={(
-        <>
-          <Tag tone={stock.tone} title={stock.detail}>{stock.label}</Tag>
+        <span className={s.stockMark}>
+          <StockMark row={data} />
           {holdsLinkShown(data, v.tab) && (
             <Link href={crossLinkHref('stockHolds')} className="nds-cell-title-link" target="_blank" rel="noopener" title={HOLDS_LINK_TITLE} onClick={ownClick}>Holds</Link>
           )}
-        </>
+        </span>
       )}
-      sub={<SubLine text={sub} parts={stockSubParts(data)} />}
+      sub={snoozed ? <SubLine text={snoozed} /> : extraShortLine(data)}
     />
   )
 }
 
-/** A sub-line: the meaning after the name stays whole (`parts`), else the line cuts with "…"; the whole text in its title. */
-function SubLine({ text, parts }: { text: string; parts?: { head: string; tail: string } | null }) {
-  if (!parts) return <span className={s.cut} title={text}>{text}</span>
-  return <span className={s.keepTail} title={text}><span className={s.head}>{parts.head}</span><span className={s.tail}>{parts.tail}</span></span>
+/**
+ * The stock at a glance (visual pass P1 §3.1, boards O02 / O03): a check when stock covers every line; a short line as
+ * cells "0 of 2 · SKU" (a line with no product: "Not linked · SKU"); a held order adds its hold kind as a Pill (the full
+ * reason in its tooltip). The cell and the phone card draw the same mark.
+ */
+export function StockMark({ row }: { row: QueueOrder }) {
+  const first = row.stockState === 'SHORT' ? row.shortLines[0] : undefined
+  return (
+    <>
+      {row.stockState === 'READY' || !first ? (
+        <span className={s.stockOk} role="img" aria-label="Stock covers every line" title="Stock covers every line"><CircleCheck size={16} aria-hidden /></span>
+      ) : (
+        <ShortLine line={first} title={stockWords(row).detail} />
+      )}
+      {row.hold && (
+        <Tooltip label={row.hold.reason ?? 'Held, no reason given'}>
+          <Pill tone="warning" dot tabIndex={0} aria-label={`On hold: ${row.hold.reason ?? 'no reason given'}`}>{holdKindOf(row.hold.reason)}</Pill>
+        </Tooltip>
+      )}
+    </>
+  )
+}
+
+function ShortLine({ line, title }: { line: QueueOrder['shortLines'][number]; title: string }) {
+  if (line.reason === 'UNLINKED') {
+    return <span className={s.shortLine} title={title}><Tag tone="warning">Not linked</Tag><span className={s.cut}>{line.sku}</span></span>
+  }
+  return (
+    <span className={s.shortLine} title={title}>
+      <CountMeter className={s.meter} size="sm" tone="neutral" label={`${line.sku} in stock`} value={line.have} max={line.need} />
+      <span className={s.cut}>· {line.sku}</span>
+    </span>
+  )
+}
+
+/** The second short line under the first ("+n" past two lines; every line in the title). */
+function extraShortLine(row: QueueOrder) {
+  if (row.stockState !== 'SHORT' || row.shortLines.length < 2) return undefined
+  const more = row.shortLines.length - STOCK_LINES_SHOWN
+  return (
+    <span className={s.stockMark}>
+      <ShortLine line={row.shortLines[1]} title={stockWords(row).detail} />
+      {more > 0 && <span className="nds-cell-muted" title={stockWords(row).detail}>+{more}</span>}
+    </span>
+  )
+}
+
+/** A sub-line that cuts with "…"; the whole text in its title. */
+function SubLine({ text }: { text: string }) {
+  return <span className={s.cut} title={text}>{text}</span>
 }
 
 const ShipByCell = memo(function ShipByCell({ data }: ICellRendererParams<QueueOrder>) {
   if (!data) return null
-  const urgency = urgencyOfRow(data.urgency)
-  return (
-    <IdentityCell
-      noImage
-      title={<Tag tone={urgency.tone} title={urgency.label}>{urgency.label}</Tag>}
-      sub={<span className={s.cut} title={whenWords(data.shipByDate)}>{shipByWords(data.shipByDate, Date.now())}</span>}
-    />
-  )
+  return <IdentityCell noImage title={<ShipByMark row={data} />} />
 })
+
+/**
+ * Ship by (visual pass P1 §3.1, board O02): overdue and due today draw the DueCell bar ("21h late", "Today, 3h left"); later
+ * the plain words ("Tomorrow 18:00", "Sat 12 Dec", "No ship-by date"). The whole date in the title.
+ */
+export function ShipByMark({ row, now = Date.now() }: { row: Pick<QueueOrder, 'shipByDate' | 'urgency'>; now?: number }) {
+  if (row.shipByDate && shipByHasBar(row.urgency)) {
+    return <span title={whenWords(row.shipByDate)}><DueCell variant="bar" value={{ due: row.shipByDate }} now={now} /></span>
+  }
+  const words = shipByPlainWords(row.shipByDate, now)
+  return <span className={row.shipByDate ? undefined : 'nds-cell-muted'} title={row.shipByDate ? whenWords(row.shipByDate) : undefined}>{words}</span>
+}
 
 /** Carrier · rate: what a label for this order would cost, once it has a shipment (On hold). */
 function RateCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
   const cell = rateCellOf(data, v.carrierConnected, v.rates)
-  if (cell.kind === 'create-first') return <IdentityCell noImage title={<TipTag tone="neutral" label={CREATE_FIRST} tip={CREATE_FIRST_TIP} />} />
+  // No shipment yet (every row but On hold): one dimmed "—", the reason in its title (board O02).
+  if (cell.kind === 'create-first') return <IdentityCell noImage title={<span className="nds-cell-muted" title={`${CREATE_FIRST}. ${CREATE_FIRST_TIP}`}>—</span>} />
   if (cell.kind === 'needs-carrier') return <IdentityCell noImage title={<Tag tone="warning">{NEEDS_CARRIER}</Tag>} sub={<SubLine text={NO_SENDCLOUD} />} />
   if (cell.kind === 'reading') return <IdentityCell noImage title={<span className="nds-cell-muted" role="status">Reading…</span>} />
   if (cell.kind === 'no-rate') return <IdentityCell noImage title={<TipTag tone="neutral" label="No rate" tip={cell.why} />} />
@@ -183,21 +238,6 @@ export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 's
 }
 
 /**
- * The Stock line split where its meaning must stay whole (board O03 "MOSS-BOOT-BRN-43: need 2, have 0"): the first short
- * line's SKU (it cuts first) and its words ("need 2, have 0", "no product linked", + "· n more" for more lines). Null when
- * the line is one run of words (Ready, Held: …, Snoozed until …): that cuts with "…" and its title.
- */
-export function stockSubParts(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines'>): { head: string; tail: string } | null {
-  if (row.hold || row.snoozedUntil || row.stockState !== 'SHORT') return null
-  const first = row.shortLines[0]
-  if (!first) return null
-  const words = first.reason === 'UNLINKED' ? 'no product linked' : `need ${first.need}, have ${first.have}`
-  const more = row.shortLines.length - 1
-  // A no-break space: a plain one at the start of the flex item would be dropped.
-  return { head: `${first.sku}:`, tail: `\u00a0${words}${more > 0 ? ` · ${more} more` : ''}` }
-}
-
-/**
  * A cell that reads page state, bound to the LIVE ref. Never through `cellRendererParams`: AG Grid deep-copies plain
  * objects of a colDef (`_mergeDeep`), so a `{ verbs }` there hands each cell a frozen COPY of the ref (stale verbs, stale
  * rates, a Create that skips the short-stock confirm). The closure keeps the ref itself.
@@ -241,12 +281,30 @@ export function actionWidthToSet(tab: ShipQueueTab, current: number, shortOnPage
  * ("€4.50 · BRT 0–2kg Standard" over "carrier · IT-MAIN"), 195 px, while its Action holds Release alone (94 px); the
  * other tabs say "Create shipment first", 148 px. A width a person or a saved view set is kept.
  */
-export const RATE_WIDTH = { one: 148, held: 195 } as const
+export const RATE_WIDTH = { one: 100, held: 195 } as const
+/** Defaults an earlier page set (148: "Create shipment first", now one dimmed "—"): still a default. */
+const OLD_RATE_DEFAULTS = [148]
 export function rateWidthToSet(tab: ShipQueueTab, current: number): number | null {
-  const isDefault = Object.values(RATE_WIDTH).some((w) => Math.abs(w - current) < 1)
+  const isDefault = [...Object.values(RATE_WIDTH), ...OLD_RATE_DEFAULTS].some((w) => Math.abs(w - current) < 1)
   const next = tab === 'held' ? RATE_WIDTH.held : RATE_WIDTH.one
   return isDefault && Math.abs(next - current) >= 1 ? next : null
 }
+
+/**
+ * The Stock column's default width per tab (visual pass, boards O02 / O03 / O02 On hold, at 1440): Ready shows a check
+ * alone, 64 px; Waiting the cells "0 of 2 · MOSS-BOOT-BRN-43" + Holds, 220 px (the SKU cuts first); On hold a check + the
+ * hold Pill, 120 px; Snoozed adds "Snoozed until Sat 12 Dec 00:37" under the mark, 184 px. A width a person or a saved view
+ * set is kept.
+ */
+export const STOCK_WIDTH = { ready: 64, waiting: 220, held: 120, snoozed: 184 } as const
+export function stockWidthToSet(tab: ShipQueueTab, current: number): number | null {
+  const isDefault = Object.values(STOCK_WIDTH).some((w) => Math.abs(w - current) < 1)
+  const next = STOCK_WIDTH[tab]
+  return isDefault && Math.abs(next - current) >= 1 ? next : null
+}
+
+/** Ship by: 176 ("Today, 3h left" + the DueCell bar); its minimum too, so an older saved 124 opens at 176. */
+export const SHIP_BY_WIDTH = 176
 
 /** The columns, built once. `verbs` is read when a cell draws; no colDef carries page state (see `live`). */
 export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
@@ -255,32 +313,32 @@ export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>
 }
 
 function queueColumnList(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
-  // Widths at 1440 (board O02, measured 2026-12-11): the grid has 1372 px, the tick 43, the nine columns 1329. Fixed
-  // where a word must stay whole — Order 196 ("Amazon DE · FBM · Business"), Stock 184 ("Snoozed until Sat 12 Dec 00:37", R5),
-  // Ship by 124 ("No ship-by date", the longest tag), the rate 148 ("Create shipment first"). Action follows the tab (actionWidthFor: 150, 292 on
-  // Waiting, 206 / 352 on Snoozed, set by ShipQueueClient). Items and Buyer share what is left, Items first (flex 1 : 0.6): ~229 / 138
-  // at 1440 with one action button, their minimums 185 / 140 (Snoozed hides Carrier · rate, so they get its room) (Value 96 keeps "€1,347.00" whole).
+  // Widths at 1440 (board O02, visual pass 2026-12-14): the grid has 1372 px, the tick 43. Fixed where a word must stay
+  // whole — Order 196 ("Amazon DE · FBM · Business"), Ship by 176 ("Today, 3h left" + the 48 px DueCell bar), Value 96
+  // ("€1,347.00"). Stock follows the tab (STOCK_WIDTH: 64 a check, 220 Waiting, 120 On hold, 184 Snoozed), the rate too
+  // (RATE_WIDTH: 100 a dimmed "—", 195 On hold), Action as well (actionWidthFor). Items and Buyer share what is left (flex
+  // 1 : 0.6), ~293 / 176 on Ready, their minimums 165 / 120.
   return [
     {
       colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 196, width: 196,
       sortable: false, lockPosition: 'left',
     },
-    { colId: 'customer', headerName: 'Buyer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 140, flex: 0.6, sortable: false },
+    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 120, flex: 0.6, sortable: false },
     {
       colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 64, width: 64,
       sortable: false, suppressHeaderMenuButton: true,
     },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 185, flex: 1, sortable: false },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 165, flex: 1, sortable: false },
     {
       colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: live(StockCell, verbs, 'QueueStockCell'),
-      minWidth: 184, width: 184, sortable: false,
+      minWidth: STOCK_WIDTH.ready, width: STOCK_WIDTH.ready, sortable: false,
     },
     {
       colId: 'value', headerName: 'Value', valueGetter: (p) => (p.data ? moneyWords(p.data.totalPrice, p.data.currencyCode) : ''),
       // 96: the widest value the board draws ("€1,347.00") stays whole.
       minWidth: 96, width: 96, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
     },
-    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: 124, width: 124, sortable: false },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: SHIP_BY_WIDTH, width: SHIP_BY_WIDTH, sortable: false },
     { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: RATE_WIDTH.one, width: RATE_WIDTH.one, sortable: false },
     {
       colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: ACTION_WIDTH.held, width: ACTION_WIDTH.one,

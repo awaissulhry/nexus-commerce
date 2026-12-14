@@ -1,3 +1,15 @@
+## Ship queue Due / Today bars — 2026-12-14
+
+- **`StageBar` share, several picks**: `selected` may be a list (a multi-select filter, the Ship queue's Due chip); each
+  listed chip is pressed and a press sends that chip's id for the host to toggle; Esc still sends null (board O02).
+- **`StageBar` share, `phone="scroll"`**: under 480 px the chips stay one row that scrolls sideways (board
+  O02ShipQueuePhone's Due bar); default (`grid`) unchanged.
+- **`StageBar` share, `headOnly` + `summaryTitle`**: the head row alone, its summary cut with "…" and its full words in the
+  title (the phone's one-line Today bar). `summaryTitle` works on every share and meter head.
+- **`StageBar` flow node width** (fix, lead 12-14): a node is never narrower than its words (`minmax(min-content, 1fr)`),
+  so "2 orders · 2 parcels" stays whole at 1440; under 1100 px of its own width the nodes are equal again and the second
+  line wraps to two lines (the strip stays one row).
+
 ## Outbound pipeline strip in the band — 2026-12-14
 
 - **`WorkspaceSubheader` tabs slot + `StageBar` flow** (`styles/patterns.css`): a flow StageBar placed in the band's
