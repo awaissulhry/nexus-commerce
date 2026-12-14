@@ -220,7 +220,7 @@ export function newListingChoices(rows: readonly EoqRow[] | null): Array<{ produ
 // ── Links to what moved to Stock (Owner ruling): the Stock pages on disk today; the Stock moves redirect them ──────────────────────────────────────────────────────────────────
 
 export const KEPT_ON_STOCK = [
-  { label: 'Slow movers', href: '/fulfillment/stock/analytics' },
-  { label: 'Stockouts', href: '/fulfillment/stock/stockouts' },
-  { label: 'Pan-EU distribution', href: '/fulfillment/stock/fba-pan-eu' },
+  { label: 'Slow movers', href: '/fulfillment/stock/insights?view=slow-movers' },
+  { label: 'Stockouts', href: '/fulfillment/stock/insights' },
+  { label: 'Pan-EU distribution', href: '/fulfillment/stock/amazon-fba?view=centres' },
 ] as const

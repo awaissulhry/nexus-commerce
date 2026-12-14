@@ -22,7 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { AlertTriangle, FileText, Lock, Plus, RefreshCw, Search } from 'lucide-react'
 import { BarList } from '@/design-system/charts/bar-list'
-import { EmptyState, Field, MetricStrip, Modal, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { Banner, EmptyState, Field, MetricStrip, Modal, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid, SelectionLabel,
   csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
@@ -39,7 +39,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { withWindow } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { readAnswerWords, thrownWords } from '../../_lib/readErrorWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -52,11 +52,15 @@ import { INBOUND_ROOT } from '../_lib/inboundRoutes'
 import { InboundFrame } from '../_shell/InboundShell'
 import { PROBLEM_REASONS, statusBody } from '../_window/problemsModel'
 import { ProblemCards } from './ProblemCards'
+import { reportPick, scorecardSuppliers } from './reportModel'
+import { Scorecard } from './Scorecard'
+import { SupplierReport } from './SupplierReport'
+import { ArrivedBanner, ReadOnlyBanner } from './States'
 import { PROBLEM_COLUMN_SPECS, PROBLEM_DEFAULT_COLUMNS, problemColumns, type ProblemVerbs } from './problemsColumns'
 import {
   CSV_COLUMNS, PAGE_MOVE_WORDS, answerOf, bulkBody, bulkWords, clearProblemFilters, emptyWords, euros, foreignShipments, hasProblemFilters,
   mergeOpen, moveHeld, movable, parseProblemsParams, problemRow, problemsApiQueries, reasonBars, reopenBody, rowLine, selectionWords,
-  serializeProblemsParams, stakeOf, supplierBars, tabOf, tilesOf,
+  serializeProblemsParams, stakeOf, supplierBars, tabOf, tabTotalOf, tilesOf, arrivedProblems,
   type PageMove, type ProblemKpis, type ProblemRow, type ProblemSort, type ProblemsAnswer, type ProblemsParams, type ProblemStatusPick,
 } from './problemsModel'
 import s from './problems.module.css'
@@ -68,7 +72,6 @@ const MANAGE = needsPermission('Manage inbound', 'change problems')
 const SAVE_VIEWS = needsPermission('Edit products', 'save views')
 const CHECKING = 'Checking your access…'
 const WORKING = 'Working…'
-const REPORT_LATER = comingLater('the supplier report (PDF) of the picked problems comes with IN-14. Each shipment has its own discrepancy report on its Problems tab')
 const SUBTITLE = 'What went wrong with goods coming in: short, damaged, wrong, late or over cost. Track each one with the supplier until it is closed.'
 const DENSITY_KEY = 'inbound.problems.density'
 const SEARCH_DEBOUNCE_MS = 300
@@ -87,6 +90,8 @@ const TABS: Array<{ id: 'open' | 'disputed' | 'closed' | 'all'; label: string }>
 
 /** The phone (board I34P): Open · Disputed · Closed. */
 const PHONE_TABS = TABS.slice(0, 3)
+
+interface MoveResult { ok: boolean; conflict?: string }
 
 type ViewState = Pick<ProblemsParams, 'status' | 'reason' | 'supplier' | 'q' | 'sort' | 'pageSize'>
 
@@ -214,6 +219,8 @@ function Problems() {
   const [running, setRunning] = useState(false)
   const [conflict, setConflict] = useState<string | null>(null)
   const [ask, setAsk] = useState<{ rows: ProblemRow[]; to: PageMove } | null>(null)
+  const [askConflict, setAskConflict] = useState<string | null>(null)
+  const [reportFor, setReportFor] = useState<{ shipmentId: string; supplier: string | null } | null>(null)
   const held = !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : null
   const heldRef = useRef<string | null>(held)
   heldRef.current = held
@@ -225,11 +232,27 @@ function Problems() {
   const listKey = api.queries.join('|')
   useEffect(() => { clearSelection() }, [listKey, clearSelection])
   const selected = useMemo(() => rows.filter((r) => selectedIds.includes(r.id)), [rows, selectedIds])
+  // The dialog's rows as the list shows them now: after "Load the new numbers" each goes with its new status.
+  const askRows = useMemo(() => (ask ? ask.rows.map((r) => rows.find((x) => x.id === r.id) ?? r) : []), [ask, rows])
+
+  // ── I39 "Live · a new problem arrived": a re-read of the New list that brings a problem the page did not have ──
+  const [arrivals, setArrivals] = useState<ProblemRow[]>([])
+  const seenNew = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!openRows || !openNew.answer) return
+    const fresh = arrivedProblems(seenNew.current, openRows)
+    seenNew.current = new Set([...(seenNew.current ?? []), ...openRows.map((r) => r.id)])
+    if (fresh.length) setArrivals((a) => [...fresh.filter((f) => !a.some((x) => x.id === f.id)), ...a])
+  }, [openRows, openNew.answer])
+
+  // ── I49: the scorecard's suppliers, once every list it needs is read; re-read when the problems change ──
+  const scoreSuppliers = useMemo(() => (openRows && disputedRows && closedRows ? scorecardSuppliers(openRows, [...disputedRows, ...closedRows]) : null), [openRows, disputedRows, closedRows])
+  const [scoreVersion, setScoreVersion] = useState(0)
 
   /** Moves rows from the status each one shows. One row: PATCH (409 = the banner); several: bulk-status (skips named). */
-  const move = useCallback(async (picked: ProblemRow[], to: PageMove, note = ''): Promise<boolean> => {
+  const move = useCallback(async (picked: ProblemRow[], to: PageMove, note = ''): Promise<MoveResult> => {
     const rowsToMove = movable(picked, to)
-    if (rowsToMove.length === 0 || heldRef.current) return false
+    if (rowsToMove.length === 0 || heldRef.current) return { ok: false }
     setRunning(true)
     setConflict(null)
     try {
@@ -239,14 +262,15 @@ function Problems() {
         const res = await fetch(`${getBackendUrl()}${API}/${encodeURIComponent(r.id)}`, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         })
-        if (res.status === 409) { setConflict(await readAnswerWords(res)); refreshRef.current(); return true }
-        if (!res.ok) { toast(await readAnswerWords(res), 'danger'); return false }
+        // I39 "409 · single problem moved meanwhile": the caller shows the server's sentence (a dialog keeps the note).
+        if (res.status === 409) { const words = await readAnswerWords(res); refreshRef.current(); return { ok: false, conflict: words } }
+        if (!res.ok) { toast(await readAnswerWords(res), 'danger'); return { ok: false } }
         toast(`${r.reason} on ${r.shipmentName}: ${PAGE_MOVE_WORDS[to].done}.`, 'success')
       } else {
         const res = await fetch(`${getBackendUrl()}${API}/bulk-status`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bulkBody(rowsToMove, to, note)),
         })
-        if (!res.ok) { toast(await readAnswerWords(res), 'danger'); return false }
+        if (!res.ok) { toast(await readAnswerWords(res), 'danger'); return { ok: false } }
         const words = bulkWords(await res.json().catch(() => null), to, new Map(rowsToMove.map((r) => [r.id, `${r.shipmentName} · ${r.reason}`])))
         toast(words.done, 'success')
         if (words.skipped) setConflict(words.skipped)
@@ -254,10 +278,11 @@ function Problems() {
       emitInvalidation({ type: 'inbound.discrepancy', meta: { count: rowsToMove.length } })
       clearSelection()
       refreshRef.current()
-      return true
+      setScoreVersion((v) => v + 1)
+      return { ok: true }
     } catch (e) {
       toast(thrownWords(e), 'danger')
-      return false
+      return { ok: false }
     } finally {
       setRunning(false)
     }
@@ -265,7 +290,7 @@ function Problems() {
 
   const act = useCallback((row: ProblemRow, to: PageMove, asks: boolean) => {
     if (asks) setAsk({ rows: [row], to })
-    else void move([row], to)
+    else void move([row], to).then((r) => { if (r.conflict) setConflict(r.conflict) })
   }, [move])
 
   // ── Grid ──
@@ -469,7 +494,7 @@ function Problems() {
   // ── Bulk ──
   const bulkMoves: PageMove[] = tab === 'closed' ? ['REPORTED'] : ['ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
   const bulkLabel = (to: PageMove, n: number) => (to === 'ACKNOWLEDGED' ? 'Acknowledge' : to === 'RESOLVED' ? `Resolve ${n}…` : to === 'DISPUTED' ? 'Dispute…' : to === 'WAIVED' ? 'Waive…' : `Reopen ${n}…`)
-  const runBulk = (to: PageMove) => (to === 'ACKNOWLEDGED' ? void move(selected, to) : setAsk({ rows: movable(selected, to), to }))
+  const runBulk = (to: PageMove) => (to === 'ACKNOWLEDGED' ? void move(selected, to).then((r) => { if (r.conflict) setConflict(r.conflict) }) : setAsk({ rows: movable(selected, to), to }))
   const bulkActions = selected.length === 0 ? null : (
     <GridSelectionActions>
       <span className={s.bulkSum}>Selected {selectionWords(selected, total)}</span>
@@ -478,20 +503,32 @@ function Problems() {
           <SelectionLabel>{bulkLabel(to, movable(selected, to).length)}</SelectionLabel>
         </Button>
       ))}
-      <Button size="sm" heldReason={REPORT_LATER}><FileText size={13} aria-hidden /> <SelectionLabel>Supplier report (PDF)</SelectionLabel></Button>
+      <Button size="sm" onClick={() => { const p = reportPick(selected); if (p.shipmentId) setReportFor({ shipmentId: p.shipmentId, supplier: p.supplier }) }} heldReason={reportPick(selected).held}><FileText size={13} aria-hidden /> <SelectionLabel>Supplier report (PDF)</SelectionLabel></Button>
       <Button size="sm" variant="link" onClick={clearSelection}>Clear</Button>
     </GridSelectionActions>
   )
 
   // ── States ──
-  const count = failed ? 'Not read' : total !== null ? `${total} ${total === 1 ? 'problem' : 'problems'}` : 'Reading…'
-  const empty = emptyWords(state, filtered)
+  const tabTotal = tabTotalOf(state, counts)
+  const readOnly = authStatus === 'authed' && !canManage
+  const countWords = failed ? 'Not read' : total === null ? 'Reading…' : filtered && total === 0 && tabTotal ? `0 of ${tabTotal}` : `${total} ${total === 1 ? 'problem' : 'problems'}`
+  const count = readOnly && total !== null ? `${countWords} · read only` : countWords
+  const empty = emptyWords(state, filtered, tabTotal)
   const noRowsParams = useMemo(() => (filtered
     ? { title: empty.title, message: empty.hint, action: { label: 'Clear filters', onClick: clearAll } }
     : { title: empty.title, message: empty.hint }), [filtered, empty.title, empty.hint, clearAll])
   const noAccessState = <EmptyState icon={<Lock size={20} aria-hidden />} title={NO_ACCESS.title} description={NO_ACCESS.hint} />
-  const readFailedState = <ReadError thing="the problems" error={errorWords} shown={false} onRetry={refreshAll} reading={loading} />
-  const emptyState = <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title={empty.title} description={empty.hint} />
+  const readFailedState = <ReadError thing="the problems list" error={`${errorWords} Nothing was changed.`} shown={false} onRetry={refreshAll} reading={loading} />
+  const emptyState = (
+    <EmptyState
+      icon={<AlertTriangle size={20} aria-hidden />}
+      title={empty.title}
+      description={empty.hint}
+      action={filtered
+        ? <Button variant="secondary" touch={narrow} onClick={clearAll}>Clear filters</Button>
+        : state.status === 'open' || state.status === 'new' ? <Button variant="secondary" touch={narrow} onClick={() => setAddOpen(true)} heldReason={held}><Plus size={13} aria-hidden /> Add problem…</Button> : undefined}
+    />
+  )
   const offset = (state.page - 1) * state.pageSize
   const footer = (
     <AreaGridFooter
@@ -533,11 +570,19 @@ function Problems() {
         <div className={s.above}>
           <RefreshFailedBanner thing="the problems" error={refreshFailed ? errorWords : null} at={updatedAt} onRetry={refreshAll} reading={loading} />
           <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refreshAll() }} reading={loading} />
+          {readOnly && <ReadOnlyBanner />}
+          <ArrivedBanner
+            rows={arrivals}
+            touch={narrow}
+            onShow={() => { setArrivals([]); setSearchDraft(''); setState((q) => ({ ...clearProblemFilters(q), status: 'new', sort: 'reported', page: 1 })) }}
+            onDismiss={() => setArrivals([])}
+          />
           {!noAccess && <MetricStrip size="sm" metrics={narrow ? metrics.slice(0, 3) : metrics} />}
           {!noAccess && tabsBar}
           {!noAccess && openChips}
           {!noAccess && tab === 'open' && !narrow && <div className={s.bars}>{reasonList}{supplierList}</div>}
           {!noAccess && tab === 'open' && narrow && reasonList}
+          {!noAccess && !narrow && <Scorecard suppliers={scoreSuppliers} version={scoreVersion} />}
         </div>
 
         {narrow ? (
@@ -622,13 +667,20 @@ function Problems() {
 
       {ask && (
         <MoveDialog
-          rows={ask.rows}
+          rows={askRows}
           to={ask.to}
           held={held}
-          onClose={() => setAsk(null)}
-          onSend={async (to, note) => { if (await move(ask.rows, to, note)) setAsk(null) }}
+          conflict={askConflict}
+          onReload={() => { setAskConflict(null); refreshAll() }}
+          onClose={() => { setAsk(null); setAskConflict(null) }}
+          onSend={async (to, note) => {
+            const r = await move(askRows, to, note)
+            if (r.ok) setAsk(null)
+            else if (r.conflict) setAskConflict(r.conflict)
+          }}
         />
       )}
+      {reportFor && <SupplierReport shipmentId={reportFor.shipmentId} supplierName={reportFor.supplier} onClose={() => setReportFor(null)} />}
       {addOpen && <AddProblemPicker onClose={() => setAddOpen(false)} onPick={(id) => { setAddOpen(false); openShipment(id) }} />}
     </InboundFrame>
   )
@@ -639,8 +691,9 @@ function Problems() {
  * (Resolved = the supplier made it good · Waived = we let it go). A dispute and a waive need a note; a reopen note is not
  * stored by the server yet (Coming later).
  */
-function MoveDialog({ rows, to: first, held, onClose, onSend }: {
-  rows: ProblemRow[]; to: PageMove; held: string | null; onClose: () => void; onSend: (to: PageMove, note: string) => Promise<void>
+function MoveDialog({ rows, to: first, held, conflict, onReload, onClose, onSend }: {
+  rows: ProblemRow[]; to: PageMove; held: string | null; conflict: string | null; onReload: () => void; onClose: () => void
+  onSend: (to: PageMove, note: string) => Promise<void>
 }) {
   const [to, setTo] = useState<PageMove>(first)
   const [note, setNote] = useState('')
@@ -678,6 +731,11 @@ function MoveDialog({ rows, to: first, held, onClose, onSend }: {
       )}
     >
       <div className={s.dialog}>
+        {conflict && (
+          <Banner tone="warning" title={conflict} action={<Button size="sm" variant="secondary" onClick={onReload}>Load the new numbers</Button>}>
+            Your note was not saved; it is still in the box. Load the new numbers, then save again.
+          </Banner>
+        )}
         <ul className={s.dialogList}>{rows.map((r) => <li key={r.id}>{rowLine(r)}</li>)}</ul>
         {first === 'RESOLVED' && (
           <div role="radiogroup" aria-label="How it ended" className={s.dialog}>

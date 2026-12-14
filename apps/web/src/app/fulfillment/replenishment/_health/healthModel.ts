@@ -342,7 +342,7 @@ export const OUTBOUND_FBA_HREF = '/fulfillment/outbound/fba'
  * Stock › Stockouts as it is on disk today. Stock's new Insights page (`/stock/insights?view=stockouts`) is not built yet;
  * when it is, the Stock move redirects this address there (a link to a page that does not exist answers 404).
  */
-export const STOCKOUTS_HREF = '/fulfillment/stock/stockouts'
+export const STOCKOUTS_HREF = '/fulfillment/stock/insights'
 
 /** A poll interval in words for the live note: 30 → "30 s", 600 → "10 min", 3600 → "1 h". */
 export function everyWords(seconds: number): string {

@@ -4,6 +4,10 @@
  * Source: InboundQcAction (one row per decision and bucket; A2). Units passed directly at receive are receipts, not QC
  * decisions, and are not listed. Decisions on binned shipments never show. `actor` is a user id since #3161; older rows
  * may hold a label, which is shown as is.
+ *
+ * IB-6 (additive): `supplierId` filter; each row carries `warehouse` ({ id, code } or null) and `problem` ({ id, status }
+ * or null): the Quality problem a scrap filed for the supplier. The action does not store its id, so it is found as the
+ * scrap writes it: same line, QUALITY_ISSUE, the same units, reported in the same transaction (within a minute).
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
@@ -22,6 +26,7 @@ export interface QcDecidedQuery {
   days?: string
   page?: number
   pageSize?: number
+  supplierId?: string
 }
 
 export async function listQcDecided(query: QcDecidedQuery, now = new Date()) {
@@ -32,6 +37,7 @@ export async function listQcDecided(query: QcDecidedQuery, now = new Date()) {
 
   // Every filter but the action: the per-action counts use the same filters.
   const base: Prisma.InboundQcActionWhereInput = { inboundShipmentItem: { inboundShipment: { deletedAt: null } } }
+  if (query.supplierId) base.inboundShipmentItem = { inboundShipment: { deletedAt: null, purchaseOrder: { supplierId: query.supplierId } } }
   if (query.from && (QC_DECIDED_FROM as readonly string[]).includes(query.from)) base.fromBucket = query.from
   if (days !== 'all') base.createdAt = { gte: new Date(now.getTime() - Number(days) * DAY_MS) }
   const q = query.q?.trim()
@@ -59,6 +65,7 @@ export async function listQcDecided(query: QcDecidedQuery, now = new Date()) {
             inboundShipment: {
               select: {
                 id: true, reference: true, type: true, status: true,
+                warehouse: { select: { id: true, code: true } },
                 purchaseOrder: { select: { id: true, poNumber: true, supplier: { select: { id: true, name: true } } } },
               },
             },
@@ -77,6 +84,21 @@ export async function listQcDecided(query: QcDecidedQuery, now = new Date()) {
       : Promise.resolve([] as Array<{ id: string; displayName: string; email: string }>),
   ])
   const nameOf = new Map(users.map((u) => [u.id, u.displayName?.trim() || u.email || u.id]))
+  const scraps = rows.filter((r) => r.action === 'SCRAP')
+  const problems = scraps.length
+    ? await prisma.inboundDiscrepancy.findMany({
+      where: { reasonCode: 'QUALITY_ISSUE', inboundShipmentItemId: { in: Array.from(new Set(scraps.map((r) => r.inboundShipmentItemId))) } },
+      select: { id: true, status: true, inboundShipmentItemId: true, quantityImpact: true, reportedAt: true },
+    })
+    : []
+  const problemOf = (r: (typeof rows)[number]) => {
+    if (r.action !== 'SCRAP') return null
+    const t = r.createdAt.getTime()
+    const p = problems
+      .filter((x) => x.inboundShipmentItemId === r.inboundShipmentItemId && x.reportedAt.getTime() >= t - 5_000 && x.reportedAt.getTime() <= t + 60_000)
+      .sort((a, z) => Math.abs(a.reportedAt.getTime() - t) - Math.abs(z.reportedAt.getTime() - t))[0]
+    return p ? { id: p.id, status: p.status } : null
+  }
   const sumOf = (a: string, field: 'count' | 'units') => {
     const g = byAction.find((x) => x.action === a)
     return field === 'count' ? (g?._count._all ?? 0) : (g?._sum.quantity ?? 0)
@@ -100,6 +122,8 @@ export async function listQcDecided(query: QcDecidedQuery, now = new Date()) {
         stockMovementId: r.stockMovementId,
         line: { id: line.id, sku: line.sku, product: productOf(products, line.productId) },
         shipment: { id: s.id, reference: s.reference, type: s.type, status: s.status },
+        warehouse: s.warehouse ? { id: s.warehouse.id, code: s.warehouse.code } : null,
+        problem: problemOf(r),
         purchaseOrder: s.purchaseOrder ? { id: s.purchaseOrder.id, poNumber: s.purchaseOrder.poNumber } : null,
         supplier: s.purchaseOrder?.supplier ?? null,
       }
