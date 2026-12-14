@@ -55,7 +55,7 @@ const UTC = { timeZone: 'UTC', now: Date.parse('2026-12-11T12:00:00Z') }
 describe('the links: R-4, FNSKU labels', () => {
   it('R-4 goes to FBA stock and FBA restock (the cross links)', () => {
     expect(R4.title).toBe('Amazon FBA lives in three places')
-    expect(R4.stock).toEqual({ label: 'FBA stock', href: '/fulfillment/stock/fba-pan-eu' })
+    expect(R4.stock).toEqual({ label: 'FBA stock', href: '/fulfillment/stock/amazon-fba' })
     expect(R4.restock).toEqual({ label: 'FBA restock', href: '/fulfillment/replenishment' })
   })
 

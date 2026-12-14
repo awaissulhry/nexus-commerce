@@ -5126,6 +5126,10 @@
       "fields": []
     },
     {
+      "name": "FbaProofFile",
+      "fields": []
+    },
+    {
       "name": "FbaMarketSetting",
       "fields": []
     },

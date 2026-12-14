@@ -215,3 +215,74 @@
     padding-inline: var(--nds-space-12);
   }
 }
+
+/* ── IN-14: the supplier report (I38) ── */
+.report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: var(--nds-space-16);
+  align-items: start;
+}
+.reportPaper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-16);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+}
+.reportSide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nds-space-6);
+}
+.reportHead,
+.reportTo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  margin: 0;
+}
+.reportTo {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nds-space-2);
+}
+.reportText {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+}
+
+/* ── IN-14: the supplier scorecard (I49), above the grid ── */
+.scorecard {
+  min-width: 0;
+}
+.scoreTitle {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.scoreBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-16);
+  margin-block-end: var(--nds-space-8);
+  font-size: var(--nds-font-size-sm);
+}
+.scoreTools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-12);
+}
+
+@media (max-width: 760px) {
+  .report {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

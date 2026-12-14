@@ -1,0 +1,118 @@
+'use client'
+
+/**
+ * ISR v2 IN-14 — the supplier scorecard above the Problems grid (board I49): folds away, the fold kept per person.
+ *
+ *   ▸ Supplier scorecard · last 90 days      From received shipments   [30 d | 90 d | 12 m]  By supplier in Replenishment · All suppliers
+ *     Supplier · Shipments · Lead time · On time · Defect rate · Spend · Open problems · Fill rate
+ *
+ * One row per supplier the page's problems name, read from GET /fulfillment/suppliers/:id/scorecard?windowDays=.
+ * Fill rate is not sent by the server yet (BE-in-6): drawn "Coming later", never a made-up number.
+ */
+import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
+import { Banner, Disclosure, SummaryTable } from '@/design-system/components'
+import { Button, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
+import { getBackendUrl } from '@/lib/backend-url'
+import Link from '@/lib/workspaces/Link'
+import { readErrorOf } from '../_arrivals/arrivalsExtras'
+import {
+  FILL_RATE_LATER, SCORE_WINDOWS, scoreWindowOf, scorecardRow,
+  type ScoreWindow, type ScorecardAnswer,
+} from './reportModel'
+import s from './problems.module.css'
+
+const FOLD_KEY = 'inbound.problems.scorecard.open'
+const WINDOW_KEY = 'inbound.problems.scorecard.window'
+const COLUMNS = ['Supplier', 'Shipments', 'Lead time', 'On time', 'Defect rate', 'Spend', 'Open problems', 'Fill rate'] as const
+const ALIGN = [undefined, 'right', 'right', 'right', 'right', 'right', 'right', 'right'] as const
+const WIDTHS = ['22%', '10%', '11%', '9%', '10%', '14%', '11%', '13%'] as const
+const BY_SUPPLIER = '/fulfillment/replenishment/by-supplier'
+const ALL_SUPPLIERS = '/fulfillment/suppliers'
+
+export interface ScorecardSupplier { id: string; name: string; open: number }
+
+export function Scorecard({ suppliers, version }: { suppliers: readonly ScorecardSupplier[] | null; version: number }) {
+  const [open, setOpen] = useState(true)
+  const [win, setWin] = useState<ScoreWindow>('90')
+  useEffect(() => {
+    try {
+      setOpen(window.localStorage.getItem(FOLD_KEY) !== 'closed')
+      setWin(scoreWindowOf(window.localStorage.getItem(WINDOW_KEY)))
+    } catch { /* private mode */ }
+  }, [])
+  const onToggle = (e: SyntheticEvent<HTMLDetailsElement>) => {
+    const next = e.currentTarget.open
+    setOpen(next)
+    try { window.localStorage.setItem(FOLD_KEY, next ? 'open' : 'closed') } catch { /* private mode */ }
+  }
+  const pickWindow = (v: string) => {
+    const w = scoreWindowOf(v)
+    setWin(w)
+    try { window.localStorage.setItem(WINDOW_KEY, w) } catch { /* private mode */ }
+  }
+
+  // ── Reads: one scorecard per supplier (the server has no list form yet) ──
+  const ids = useMemo(() => (suppliers ?? []).map((x) => x.id).join(','), [suppliers])
+  const [answers, setAnswers] = useState<Map<string, ScorecardAnswer> | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
+  useEffect(() => {
+    if (!open || !ids) return
+    let live = true
+    setFailed(null)
+    void Promise.all(ids.split(',').map(async (id) => {
+      const res = await fetch(`${getBackendUrl()}/api/fulfillment/suppliers/${encodeURIComponent(id)}/scorecard?windowDays=${win}`, { cache: 'no-store' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return [id, (await res.json()) as ScorecardAnswer] as const
+    })).then(
+      (pairs) => { if (live) setAnswers(new Map(pairs)) },
+      (e: unknown) => { if (live) setFailed(readErrorOf(e instanceof Error ? e.message : null)?.words ?? 'Nexus did not answer.') },
+    )
+    return () => { live = false }
+  }, [open, ids, win, version, tries])
+
+  const words = SCORE_WINDOWS.find((w) => w.value === win)!.words
+  const rows = (suppliers ?? []).flatMap((sup) => {
+    const a = answers?.get(sup.id)
+    if (!a) return []
+    const r = scorecardRow(a, sup.open)
+    return [{
+      id: r.id,
+      cells: [
+        <b key="n">{r.supplier}</b>,
+        r.shipments,
+        <span key="l" className={s.money}>{r.lead}{r.leadSub && <span className="nds-summary-sub">{r.leadSub}</span>}</span>,
+        r.onTime,
+        r.defect,
+        <span key="m" className={s.money}>{r.spend}{r.spendSub && <span className="nds-summary-sub">{r.spendSub}</span>}</span>,
+        String(r.open),
+        <span key="f" title={FILL_RATE_LATER}><Tag tone="neutral">Coming later</Tag></span>,
+      ],
+    }]
+  })
+
+  return (
+    <Disclosure className={s.scorecard} open={open} onToggle={onToggle} summary={<span className={s.scoreTitle}>Supplier scorecard · {words}</span>}>
+      <div className={s.scoreBar}>
+        <span className={s.muted}>From received shipments · the same source as Replenishment&apos;s supplier view</span>
+        <span className={s.scoreTools}>
+          <SegmentedControl ariaLabel="Scorecard period" size="sm" value={win} options={SCORE_WINDOWS.map((w) => ({ value: w.value, label: w.label }))} onChange={pickWindow} />
+          <Link href={BY_SUPPLIER}>By supplier in Replenishment</Link>
+          <Link href={ALL_SUPPLIERS}>All suppliers</Link>
+        </span>
+      </div>
+      {failed ? (
+        <Banner tone="warning" title="The scorecard could not be read" action={<Button size="sm" variant="secondary" onClick={() => setTries((n) => n + 1)}>Try again</Button>}>
+          {failed} The problems below are not affected.
+        </Banner>
+      ) : suppliers && suppliers.length === 0 ? (
+        <p className={s.muted}>No supplier has a problem here yet.</p>
+      ) : !answers || suppliers === null ? (
+        <div className={s.dialog} aria-busy="true"><Skeleton height={14} /><Skeleton height={14} /><Skeleton height={14} /></div>
+      ) : (
+        <SummaryTable label={`Supplier scorecard, ${words}`} columns={COLUMNS} rows={rows} align={ALIGN} widths={WIDTHS} stackOnPhone />
+      )}
+      <p className={s.muted}>Fill rate: {FILL_RATE_LATER.replace(/^Coming later: /, 'coming later — ')}</p>
+    </Disclosure>
+  )
+}

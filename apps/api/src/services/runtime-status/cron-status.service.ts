@@ -156,6 +156,8 @@ export const CRON_JOBS = {
   fbaRestock: { jobName: 'fba-restock-ingestion', module: 'jobs/fba-restock-ingestion.job' },
   // FBA v3 FB-7 — low-stock alerts: quiet-hours release + the 07:30 digest (only when NEXUS_ENABLE_SUPPLY_DIGEST_CRON=1).
   supplyDigest: { jobName: 'supply-digest', module: 'jobs/supply-alert-digest.job' },
+  // FBA v3 FB-14 — the proof store's retention, daily (only when NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON=1).
+  fbaProofRetention: { jobName: 'fba-proof-retention', module: 'jobs/fba-proof-retention.job' },
   autoPo: { jobName: 'auto-po', module: 'jobs/auto-po-replenishment.job' },
   replenishmentRecompute: { jobName: 'replenishment-recompute', module: 'jobs/replenishment-recompute.job' },
   salesAggregateRefresh: { jobName: 'sales-aggregate-refresh', module: 'jobs/sales-aggregate-refresh.job' },

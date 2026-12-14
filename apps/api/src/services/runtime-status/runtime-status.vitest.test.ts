@@ -194,6 +194,17 @@ describe('the cron modules the API reports are the ones the scheduler registers'
         else process.env.NEXUS_ENABLE_SUPPLY_DIGEST_CRON = before
       }
     },
+    // Its starter reads the switch itself (only "1" schedules); set it for this one start, then restore.
+    fbaProofRetention: async () => {
+      const before = process.env.NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON
+      process.env.NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON = '1'
+      try {
+        ;(await import('../../jobs/fba-proof-retention.job.js')).startFbaProofRetentionCron()
+      } finally {
+        if (before === undefined) delete process.env.NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON
+        else process.env.NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON = before
+      }
+    },
     autoPo: async () => (await import('../../jobs/auto-po-replenishment.job.js')).startAutoPoCron(),
     replenishmentRecompute: async () => (await import('../../jobs/replenishment-recompute.job.js')).startReplenishmentRecomputeCron(),
     salesAggregateRefresh: async () => (await import('../../jobs/sales-aggregate-refresh.job.js')).startSalesAggregateRefreshCron(),
