@@ -19,11 +19,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Inbox, Search, ShoppingCart, Truck, XCircle } from 'lucide-react'
+import { Inbox, RefreshCw, Search, ShoppingCart, Truck, XCircle } from 'lucide-react'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
-import { Banner, DetailPopover, EmptyState, MetricStrip, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { Banner, DetailPopover, Disclosure, EmptyState, MetricStrip, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
-  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid, SelectionLabel,
+  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSelectionActions, NexusGrid, SelectionLabel,
   csvFileName, downloadCsv, gridSelection, useGridShortcuts, useGridState,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
@@ -57,7 +57,7 @@ import { COLUMN_SPECS, DEFAULT_VISIBLE, REF_COLUMNS, suggestionColumns, type Row
 import { SuggestionCards } from './SuggestionCards'
 import {
   MORE, PRESETS, SORT_CHOICES, TIERS, URGENCY_WORDS, apiQuery, buildPage, channelMarketOptions, channelMarketValue, clearFilters,
-  eventBanner, filterRows, filterRowsExceptUrgency, focusTarget, fromChannelMarket, hasFilters, pageMixWords, presetCounts,
+  eventBanner, filterRows, filterRowsExceptUrgency, focusTarget, fromChannelMarket, hasFilters, presetCounts,
   readFailedWords, readState, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickWithFamilies, tierCounts, tiles,
   viewStateOf, viewUnderAddress, whyNotHere,
   type DisplayRow, type Family, type KpisAnswer, type MoreKey, type Preset, type StockoutSummary, type SuggestionRow,
@@ -398,9 +398,9 @@ function SuggestionsPage() {
           action={(
             <>
               <Button size="sm" onClick={() => setState(q => ({ ...q, event: q.event === banner.show.id ? '' : banner.show.id, page: 1 }))} active={state.event === banner.show.id} aria-pressed={state.event === banner.show.id}>
-                Show the {banner.show.needPoCount} SKUs
+                {narrow ? 'Show' : `Show the ${banner.show.needPoCount} SKUs`}
               </Button>
-              <Button size="sm" heldReason={COMING_LATER.events}>Events</Button>
+              {!narrow && <Button size="sm" heldReason={COMING_LATER.events}>Events</Button>}
             </>
           )}
         />
@@ -408,15 +408,19 @@ function SuggestionsPage() {
     </>
   )
 
-  const headActions = (
+  const liveNote = <LiveNote updatedAt={list.lastFetchedAt} live={po.connected || inbound.connected} failed={!!list.error} reading={list.loading} onRefresh={narrow ? undefined : refresh} pollSeconds={30} />
+  // R16: on a phone the title keeps its own line and Refresh + Send to FBA sit under it as two icon buttons (no `icon`
+  // class on purpose: the DS header keeps icon-only actions beside the title, which cut it to "Sugge…").
+  const headActions = narrow ? (
+    <>
+      <Button size="sm" touch aria-label="Refresh" title="Refresh" onClick={refresh} heldReason={list.loading ? 'Reading…' : null}><RefreshCw size={16} aria-hidden /></Button>
+      <Button size="sm" touch asChild><Link href="/fulfillment/outbound/fba?view=skus" aria-label="Send to FBA" title="Send to FBA"><Truck size={16} aria-hidden /></Link></Button>
+    </>
+  ) : (
     <span className={s.headActions}>
-      <LiveNote updatedAt={list.lastFetchedAt} live={po.connected || inbound.connected} failed={!!list.error} reading={list.loading} onRefresh={refresh} pollSeconds={30} touch={narrow} />
-      {!narrow && (
-        <>
-          <Button size="sm" asChild><Link href="/fulfillment/outbound/fba?view=skus"><Truck size={13} aria-hidden /> Send to FBA</Link></Button>
-          <Button size="sm" heldReason={COMING_LATER.bySupplier}>By supplier</Button>
-        </>
-      )}
+      {liveNote}
+      <Button size="sm" asChild><Link href="/fulfillment/outbound/fba?view=skus"><Truck size={13} aria-hidden /> Send to FBA</Link></Button>
+      <Button size="sm" heldReason={COMING_LATER.bySupplier}>By supplier</Button>
     </span>
   )
 
@@ -459,23 +463,32 @@ function SuggestionsPage() {
         <Button variant="link" onClick={clearTicks}>Clear</Button>
       </>
     )
-    const sortWords = SORT_CHOICES.find(c => c.value === sortValue)?.short ?? 'Custom'
+    const sortWords = SORT_CHOICES.find(c => c.value === sortValue)?.label ?? 'Custom sort'
+    const valueTile = tileList.find(t => t.id === 'value')
+    const passedTile = tileList.find(t => t.id === 'orderByPassed')
+    // R16: "Numbers · €148,920 to order · 9 order-by passed", folded; the six tiles inside.
+    const numbers = (
+      <Disclosure summary={`Numbers · ${valueTile?.value ?? '—'} to order · ${passedTile?.value ?? '—'} order-by passed`}>
+        <MetricStrip metrics={metrics} linkAs={Link} size="sm" />
+      </Disclosure>
+    )
     return (
       <ReplFrame kind="sheet" title="Suggestions" actions={headActions}>
         <div ref={hostRef} className={s.phone}>
           {banners}
-          <div className={s.chipsScroll}>
-            {PRESETS.map(p => (
-              <Button key={p} touch size="sm" active={state.preset === p} aria-pressed={state.preset === p} onClick={() => setState(q => ({ ...q, preset: q.preset === p ? null : p, page: 1 }))}>
-                {PRESET_WORDS[p]}{answer ? ` · ${presets[p]}` : ''}
+          <div className={s.chipsScroll} role="group" aria-label="Urgency">
+            {TIERS.map(t => (
+              <Button key={t} touch size="sm" active={state.urgency.includes(t)} aria-pressed={state.urgency.includes(t)} onClick={() => toggleTier(t)}>
+                <span className={s.tierDot} data-tier={t} aria-hidden /> {URGENCY_WORDS[t]}{answer ? ` ${tiers[t]}` : ''}
               </Button>
             ))}
           </div>
           <SuggestionCards
             rows={read === 'failed' ? [] : answer ? view.rows : null}
             verbs={verbs}
-            count={answer ? <span className={s.phoneCount}><span>{view.total} SKUs · {sortWords}</span></span> : undefined}
-            search={<Input ref={searchRef} type="search" touch aria-label="Search SKU, title or supplier" placeholder="Search SKU, title or supplier" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />}
+            count={answer ? <span className={s.phoneHead}>{numbers}<span>{tiers.CRITICAL} critical · {sortWords}</span></span> : undefined}
+            meta={liveNote}
+            search={<Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU, title or supplier" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />}
             tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={activeCount} />}
             state={read === 'failed' ? readFailed : emptyState}
             selected={selectedIds}
@@ -494,7 +507,7 @@ function SuggestionsPage() {
   // ── Desktop (board R01) ──
   const count = selected.length
     ? `${selected.length} ${selected.length === 1 ? 'SKU' : 'SKUs'} ticked`
-    : read === 'failed' ? 'Not read' : answer ? [`${view.total} ${view.total === 1 ? 'SKU' : 'SKUs'}`, pageMixWords(view)].filter(Boolean).join(' · ') : 'Reading…'
+    : read === 'failed' ? 'Not read' : answer ? `${view.total} to decide` : 'Reading…'
   const bulkActions = selected.length === 0 ? null : (
     <GridSelectionActions>
       <Button size="sm" variant="primary" heldReason={bulkHeld} onClick={() => setBulkRows(selected)}>
@@ -565,9 +578,9 @@ function SuggestionsPage() {
             >
               {bulkActions ?? (
                 <>
-                  <GridSearchSlot>
-                    <Input ref={searchRef} size="sm" type="search" aria-label="Search SKU, title or supplier" placeholder="Search SKU, title or supplier" leadingIcon={<Search size={13} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />
-                  </GridSearchSlot>
+                  <span className={s.search}>
+                    <Input ref={searchRef} size="sm" type="search" fieldClassName={s.searchField} aria-label="Search SKU, title or supplier" placeholder="SKU, title, supplier" leadingIcon={<Search size={13} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />
+                  </span>
                   <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={activeCount} />
                 </>
               )}

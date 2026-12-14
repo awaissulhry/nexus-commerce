@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  apiQuery, buildPage, eventBanner, eurUnitCents, euros, familyOf, filterRows, focusTarget, groupSorted, hasFilters, pageMixWords,
+  apiQuery, buildPage, eventBanner, eurUnitCents, euros, familyOf, filterRows, focusTarget, groupSorted, hasFilters,
   readFailedWords, readState, rowValueCents, sortRows, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickWithFamilies,
   tierCounts, tiles, viewUnderAddress, whyLines, whyNotHere, type SuggestionRow,
 } from './suggestionsModel'
@@ -85,7 +85,7 @@ describe('the page', () => {
     const v = buildPage(rows, ['urgency.asc'], 1, 25, rows)
     expect(v.total).toBe(4)
     expect(v.rows.map(r => r.kind)).toEqual(['family', 'sku', 'sku', 'sku', 'sku'])
-    expect(pageMixWords(v)).toBe('1 family + 1 SKU on this page')
+    expect([v.families, v.plain]).toEqual([1, 1])
   })
   it('a collapsed family draws its header only', () => {
     const v = buildPage(rows, ['urgency.asc'], 1, 25, rows, new Set(['family:gale']))

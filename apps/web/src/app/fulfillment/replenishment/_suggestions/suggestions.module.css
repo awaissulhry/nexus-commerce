@@ -72,6 +72,21 @@
   gap: var(--nds-space-4);
 }
 
+/* The toolbar's search: shorter than the DS slot (R01: the whole toolbar on one line at 1440). */
+.search {
+  flex: 0 1 190px;
+  min-width: 150px;
+}
+
+.searchField {
+  width: 100%;
+  min-width: 0;
+}
+
+.searchField > input {
+  min-width: 0;
+}
+
 /* ── cells ── */
 .cellStack {
   display: flex;
@@ -85,6 +100,15 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.clamp2 {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
 }
 
 .cellSub {
@@ -287,6 +311,41 @@
 }
 
 .chipsScroll > * { flex: none; }
+
+/* Search · Filters (n) · Select side by side: the field shrinks, never lies under the Filters button. */
+.phoneSearch {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.phoneSearch > input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* The list header (R16): the folded Numbers line, then "12 critical · Order by, soonest"; the live note on the right. */
+.phoneHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+
+.phone :global(.nds-cardlist-meta-end) {
+  margin-inline: auto 0;
+}
+
+.tierDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-text-3);
+}
+
+.tierDot[data-tier='CRITICAL'] { background: var(--nds-danger); }
+.tierDot[data-tier='HIGH'] { background: var(--nds-warning, var(--nds-text-2)); }
+.tierDot[data-tier='MEDIUM'] { background: var(--nds-info); }
 
 .phoneCount {
   display: flex;

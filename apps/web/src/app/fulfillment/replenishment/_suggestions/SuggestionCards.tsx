@@ -82,6 +82,8 @@ export interface SuggestionCardsProps {
   rows: readonly DisplayRow[] | null
   verbs: RowVerbs
   count: ReactNode
+  /** Right of the count line (R16: "Updated 10:42 · live"). */
+  meta?: ReactNode
   search: ReactNode
   tools: ReactNode
   state: ReactNode
@@ -90,7 +92,7 @@ export interface SuggestionCardsProps {
   actions: ReactNode
 }
 
-export function SuggestionCards({ rows, verbs, count, search, tools, state, selected, onSelect, actions }: SuggestionCardsProps) {
+export function SuggestionCards({ rows, verbs, count, meta, search, tools, state, selected, onSelect, actions }: SuggestionCardsProps) {
   return (
     <GridCardList<DisplayRow>
       touch
@@ -100,6 +102,7 @@ export function SuggestionCards({ rows, verbs, count, search, tools, state, sele
       columns={CARD_COLUMNS}
       fields={cardFields(verbs)}
       count={count}
+      meta={meta}
       search={search}
       tools={tools}
       state={state}

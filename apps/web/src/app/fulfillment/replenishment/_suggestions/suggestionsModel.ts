@@ -615,14 +615,6 @@ export function buildPage(
   return { rows, skuIds: [...onPage], total, offset, families, plain }
 }
 
-/** "2 families + 5 SKUs on this page". */
-export function pageMixWords(v: Pick<PageView, 'families' | 'plain'>): string {
-  const parts: string[] = []
-  if (v.families) parts.push(`${v.families} ${v.families === 1 ? 'family' : 'families'}`)
-  if (v.plain) parts.push(`${v.plain} ${v.plain === 1 ? 'SKU' : 'SKUs'}`)
-  return parts.length ? `${parts.join(' + ')} on this page` : ''
-}
-
 /**
  * The row a key acts on: the row drawn at the focused index (the live page walked a hidden flat list, so `p` could
  * draft a row you could not see). A family row gives its family; nothing focused → null.
