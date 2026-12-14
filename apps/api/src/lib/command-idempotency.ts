@@ -101,6 +101,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/automation/proposals/:id/approve': 'fba-auto-approve',
   '/api/fba/inbound/automation/proposals/:id/skip': 'fba-auto-skip',
   '/api/fba/inbound/automation/proposals/:id/undo': 'fba-auto-undo',
+  // ISR v2 F (FB-13) — a person's fix on an exception card (or its window).
+  '/api/fba/inbound/automation/exceptions/:id/decide': 'fba-auto-exception-decide',
   // FBA v3 FB-9 — one "weighed a real case" per press: a resend replays it, never stamps the weight twice.
   '/api/fba/case-packs/:productId/weighed': 'fba-case-weighed',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
