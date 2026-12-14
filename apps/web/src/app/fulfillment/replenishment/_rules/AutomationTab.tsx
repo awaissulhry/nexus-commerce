@@ -189,7 +189,7 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
     {
       key: 'rule', label: 'Rule', render: r => (
         <span className={s.cellStack}>
-          <Button size="sm" variant="link" onClick={() => { setFormError(null); setEditing(r) }}>{r.name}</Button>
+          <Button size="sm" variant="link" className={s.nameLink} onClick={() => { setFormError(null); setEditing(r) }}>{r.name}</Button>
           {r.description && <span className={s.cellSub}>{r.description.length > 80 ? `${r.description.slice(0, 80)}…` : r.description}</span>}
         </span>
       ),

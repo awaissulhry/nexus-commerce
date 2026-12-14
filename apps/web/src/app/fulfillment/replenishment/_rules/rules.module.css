@@ -34,6 +34,14 @@
   min-width: 0;
 }
 
+/* R14: the rule name (a link-styled button) starts on the same edge as its sub line. */
+.nameLink {
+  align-self: flex-start;
+  justify-content: flex-start;
+  padding-inline: 0;
+  text-align: left;
+}
+
 .cellSub {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
