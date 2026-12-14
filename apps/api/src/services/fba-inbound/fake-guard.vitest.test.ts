@@ -106,6 +106,32 @@ describe('the client and the flag', () => {
     expect(gateway.calls).toEqual([])
   })
 
+  it('receiving (v0 getShipmentItemsByShipmentId, B3b): the fake answers where allowed, refused elsewhere, never the gateway', async () => {
+    process.env.NEXUS_FBA_INBOUND_FAKE = '1'
+    process.env.NODE_ENV = 'development'
+    process.env.DATABASE_URL = LOCAL_TEST
+    sharedFakeAmazon().script.v0Shipments = { FBA15FAKERCV1: [{ msku: 'SKU-1', shipped: 6, received: 2 }] }
+    const page = await client.getShipmentItemsV0('conn-1', 'FBA15FAKERCV1', 'A1PA6795UKMFR9')
+    expect(page.items).toEqual([{ SellerSKU: 'SKU-1', FulfillmentNetworkSKU: 'X00SKU-1', QuantityShipped: 6, QuantityReceived: 2, QuantityInCase: 12 }])
+    expect(page.nextToken).toBeNull()
+    expect(sharedFakeAmazon().calls('getShipmentItemsByShipmentId').at(-1)).toMatchObject({ method: 'GET', query: { MarketplaceId: 'A1PA6795UKMFR9' } })
+    process.env.DATABASE_URL = NEON
+    await expect(client.getShipmentItemsV0('conn-1', 'FBA15FAKERCV1', 'A1PA6795UKMFR9')).rejects.toBeInstanceOf(client.FakeAmazonRefused)
+    process.env.NODE_ENV = 'production'
+    process.env.DATABASE_URL = LOCAL_TEST
+    await expect(client.getShipmentItemsV0('conn-1', 'FBA15FAKERCV1', 'A1PA6795UKMFR9')).rejects.toBeInstanceOf(client.FakeAmazonRefused)
+    expect(gateway.calls).toEqual([])
+  })
+
+  it('receiving pages follow NextToken', async () => {
+    const { FakeAmazon } = await import('./fake-amazon.js')
+    const fake = new FakeAmazon({ script: { v0PageSize: 2, v0Shipments: { FBA15PAGES: ['A', 'B', 'C'].map(msku => ({ msku, shipped: 1, received: 1 })) } } })
+    client.setInboundTransportForTests(fake.transport)
+    const all = await client.allPages(token => client.getShipmentItemsV0('conn-1', 'FBA15PAGES', 'A1PA6795UKMFR9', token))
+    expect(all.map(i => i.SellerSKU)).toEqual(['A', 'B', 'C'])
+    expect(fake.calls('getShipmentItemsByShipmentId')).toHaveLength(2)
+  })
+
   it('without the flag the gateway is the transport', async () => {
     delete process.env.NEXUS_FBA_INBOUND_FAKE
     expect(await client.inboundTransport()).toBe(client.gatewayInboundTransport)

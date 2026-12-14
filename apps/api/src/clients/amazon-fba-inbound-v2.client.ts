@@ -547,3 +547,38 @@ export async function getShipmentLabels(accountId: string, input: ShipmentLabels
   }
   return { downloadUrl }
 }
+
+/* ── receiving (v0 getShipmentItemsByShipmentId — visual pass B3b) ───────────────────────────── */
+
+/**
+ * One line of an inbound shipment at Amazon (v0 `InboundShipmentItem`). v2024-03-20 has no received quantity
+ * (`listShipmentItems` is msku / fnsku / quantity), so the receiving sync reads this v0 call; Amazon keeps it (it is not
+ * on the SP-API deprecation list, which retired only the v0 create / transport / preorder calls).
+ */
+export interface V0ShipmentItem {
+  SellerSKU: string
+  FulfillmentNetworkSKU?: string
+  QuantityShipped: number
+  QuantityReceived?: number
+  QuantityInCase?: number
+}
+
+/** GET /fba/inbound/v0/shipments/{shipmentConfirmationId}/items?MarketplaceId= — one page of a shipment's lines. A read. */
+export async function getShipmentItemsV0(accountId: string, shipmentConfirmationId: string, marketplaceId: string, nextToken?: string | null): Promise<{ items: V0ShipmentItem[] } & Page> {
+  if (!shipmentConfirmationId) throw new Error('fba-inbound: getShipmentItemsByShipmentId needs the shipmentConfirmationId (FBA15…)')
+  if (!marketplaceId) throw new Error('fba-inbound: getShipmentItemsByShipmentId needs the marketplace id')
+  const path = withQuery(`${V0_BASE}/shipments/${encodeURIComponent(shipmentConfirmationId)}/items`, { MarketplaceId: marketplaceId, NextToken: nextToken })
+  const json = await call<any>(accountId, 'GET', path, 'getShipmentItemsByShipmentId', 200)
+  const list = Array.isArray(json?.payload?.ItemData) ? json.payload.ItemData : []
+  const items: V0ShipmentItem[] = list
+    .filter((i: any) => typeof i?.SellerSKU === 'string' && i.SellerSKU)
+    .map((i: any) => ({
+      SellerSKU: i.SellerSKU,
+      FulfillmentNetworkSKU: typeof i.FulfillmentNetworkSKU === 'string' ? i.FulfillmentNetworkSKU : undefined,
+      QuantityShipped: Number.isFinite(Number(i.QuantityShipped)) ? Number(i.QuantityShipped) : 0,
+      QuantityReceived: Number.isFinite(Number(i.QuantityReceived)) ? Number(i.QuantityReceived) : undefined,
+      QuantityInCase: Number.isFinite(Number(i.QuantityInCase)) ? Number(i.QuantityInCase) : undefined,
+    }))
+  const token = json?.payload?.NextToken
+  return { items, nextToken: typeof token === 'string' && token ? token : null }
+}

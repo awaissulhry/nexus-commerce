@@ -206,6 +206,10 @@
       "types": "./dist/fba-send.d.ts",
       "default": "./dist/fba-send.js"
     },
+    "./fba-receiving": {
+      "types": "./dist/fba-receiving.d.ts",
+      "default": "./dist/fba-receiving.js"
+    },
     "./fba-send-qty": {
       "types": "./dist/fba-send-qty.d.ts",
       "default": "./dist/fba-send-qty.js"

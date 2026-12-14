@@ -22,6 +22,7 @@
  * resumes by itself), CANCELLING → CANCELLED.
  */
 import { AMAZON_EU_BOX, CASE_COPY, isCaseOwner, type CaseCount, type CaseOwner } from './stock-cases.js'
+import type { FbaAmazonAhead, FbaPlanReceiving } from './fba-receiving.js'
 
 /* ── states and steps ─────────────────────────────────────────────────────────────────────────── */
 
@@ -568,6 +569,15 @@ export interface FbaShipmentView {
   tracking: FbaShipmentTracking | null
   shippedAt: string | null
   shippedBy: string | null
+  // ov2 B3b receiving (types and rules in ./fba-receiving). Optional so other builders of a view need not send them.
+  /** Amazon's raw status word (`FBAShipment.amazonStatus`) and when the poll read it (ISO). */
+  amazonStatus?: string | null
+  amazonStatusAt?: string | null
+  /** Σ quantityReceived of the shipment's items; when Amazon's receipts were last read (ISO). */
+  received?: number
+  receivedSyncedAt?: string | null
+  /** First poll that saw Amazon at SHIPPED or later while Nexus had not marked it (ISO). */
+  amazonShippedSeenAt?: string | null
 }
 /** What a person may do on the plan now (`fbaPlanCan`). */
 export interface FbaPlanCan {
@@ -624,6 +634,11 @@ export interface FbaPlanView {
   confirmedBy: string | null
   cancelledAt: string | null
   can: FbaPlanCan
+  // ov2 B3b receiving (./fba-receiving). Optional so other builders of a view need not send them.
+  /** Sent / received / difference per SKU once anything left; null before. */
+  receiving?: FbaPlanReceiving | null
+  /** Amazon shows a shipment shipped that Nexus did not mark: a flag, never an automatic stock move. */
+  amazonAhead?: FbaAmazonAhead | null
 }
 
 /** What a person may do on a plan. `now` (ISO) decides whether the options expired. */

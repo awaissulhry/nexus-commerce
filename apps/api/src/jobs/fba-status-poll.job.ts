@@ -25,6 +25,11 @@
  * transaction — every shipment at Amazon (RECEIVING or terminal) → AT_AMAZON, every one terminal → CLOSED if any is
  * CLOSED, else CANCELLED (visual pass B3a: Amazon cancelled the whole plan; only from the states Amazon moves,
  * SHIPPED / AT_AMAZON) — and publishes `fba.plan_changed`, so the Matrix drawer follows Amazon.
+ *
+ * Visual pass B3b: a plan shipment Nexus did not mark shipped that Amazon shows SHIPPED or later gets
+ * `amazonShippedSeenAt` (once) — a flag the plan read turns into "Amazon shows it shipped — mark shipped". It never
+ * marks the shipment shipped and never moves stock (Owner decision, plan §6.1). After the status pass the receiving
+ * sync reads what Amazon received (`syncFbaReceiving`, at most 40 shipments a tick).
  */
 
 import cron from '../lib/cron/clustered.js'
@@ -42,6 +47,8 @@ import {
 import { recordCronRun } from '../utils/cron-observability.js'
 import { publishEvent } from '../lib/events/publish.js'
 import { FBA_EVENT_MAX_PRODUCTS } from '@nexus/shared/fba-send'
+import { isAmazonShippedOrLater } from '@nexus/shared/fba-receiving'
+import { syncFbaReceiving, type FbaReceivingSyncResult } from './fba-receiving-sync.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 let lastRunAt: Date | null = null
@@ -54,9 +61,12 @@ export async function runFbaStatusPoll(): Promise<{
   unchanged: number
   skipped: number
   errors: number
+  /** What the receiving sync did after the status pass (B3b). */
+  receiving?: FbaReceivingSyncResult
 }> {
   if (!(await isFbaInboundConfigured())) {
-    return { scanned: 0, updated: 0, unchanged: 0, skipped: 0, errors: 0 }
+    // The receiving sync checks for itself (the fake Amazon on the private stack answers without credentials).
+    return { scanned: 0, updated: 0, unchanged: 0, skipped: 0, errors: 0, receiving: await receivingAfterPoll() }
   }
 
   // Local rows we still care about. CLOSED / CANCELLED / DELETED / ERROR are terminal; everything
@@ -64,13 +74,13 @@ export async function runFbaStatusPoll(): Promise<{
   // re-reading.
   const candidates = await prisma.fBAShipment.findMany({
     where: { status: { notIn: [...FBA_SHIPMENT_TERMINAL] } },
-    select: { id: true, shipmentId: true, status: true, planRowId: true },
+    select: { id: true, shipmentId: true, status: true, planRowId: true, shippedAt: true, amazonShippedSeenAt: true },
   })
 
   if (candidates.length === 0) {
     lastRunAt = new Date()
     lastUpdatedCount = 0
-    return { scanned: 0, updated: 0, unchanged: 0, skipped: 0, errors: 0 }
+    return { scanned: 0, updated: 0, unchanged: 0, skipped: 0, errors: 0, receiving: await receivingAfterPoll() }
   }
 
   // Amazon caps ShipmentIdList at 50 IDs per request. Chunk.
@@ -109,6 +119,9 @@ export async function runFbaStatusPoll(): Promise<{
       }
       const mapped = mapAmazonShipmentStatusToLocal(amazon.ShipmentStatus)
       const seen = { amazonStatus: String(amazon.ShipmentStatus ?? ''), amazonStatusAt: new Date() }
+      if (local.planRowId && !local.shippedAt && !local.amazonShippedSeenAt && isAmazonShippedOrLater(seen.amazonStatus)) {
+        await flagAmazonShipped(local.id, local.shipmentId, seen.amazonStatus, seen.amazonStatusAt)
+      }
       if (mapped === local.status) {
         try {
           await prisma.fBAShipment.update({ where: { id: local.id }, data: seen })
@@ -149,7 +162,30 @@ export async function runFbaStatusPoll(): Promise<{
       scanned: candidates.length, updated, unchanged, skipped, errors,
     })
   }
-  return { scanned: candidates.length, updated, unchanged, skipped, errors }
+  return { scanned: candidates.length, updated, unchanged, skipped, errors, receiving: await receivingAfterPoll() }
+}
+
+/**
+ * "Amazon shows it shipped, Nexus did not mark it": record when the poll first saw it. Compare-and-set (only while not
+ * marked shipped and not flagged yet), so a person's "Shipped" in between wins. A flag only: no stock, no shippedAt.
+ */
+async function flagAmazonShipped(shipmentRowId: string, shipmentId: string, amazonStatus: string, at: Date): Promise<void> {
+  try {
+    const flagged = await prisma.fBAShipment.updateMany({ where: { id: shipmentRowId, shippedAt: null, amazonShippedSeenAt: null }, data: { amazonShippedSeenAt: at } })
+    if (flagged.count) logger.info('fba-status-poll: Amazon shows a shipment shipped that Nexus did not mark', { shipmentId, amazonStatus })
+  } catch (err) {
+    logger.warn('fba-status-poll: amazonShippedSeenAt write failed', { shipmentId, error: err instanceof Error ? err.message : String(err) })
+  }
+}
+
+/** The receiving sync after the status pass; its failure never fails the poll. */
+async function receivingAfterPoll(): Promise<FbaReceivingSyncResult | undefined> {
+  try {
+    return await syncFbaReceiving()
+  } catch (err) {
+    logger.warn('fba-status-poll: receiving sync failed', { error: err instanceof Error ? err.message : String(err) })
+    return undefined
+  }
 }
 
 /** Words stored on a plan that Amazon cancelled (every shipment cancelled / deleted / in error, none closed). */
@@ -213,7 +249,9 @@ export function startFbaStatusPollCron(): void {
     }
     await recordCronRun('fba-status-poll', async () => {
       const r = await runFbaStatusPoll()
+      const rc = r.receiving
       return `scanned=${r.scanned} updated=${r.updated} unchanged=${r.unchanged} skipped=${r.skipped} errors=${r.errors}`
+        + (rc ? ` received: read=${rc.scanned} changed=${rc.changed} unknownSkus=${rc.unknownSkus} errors=${rc.errors}` : '')
     }).catch((err) => {
       logger.error('fba-status-poll cron: failure', {
         error: err instanceof Error ? err.message : String(err),

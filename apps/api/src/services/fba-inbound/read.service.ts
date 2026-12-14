@@ -15,6 +15,7 @@ import {
   type FbaShipmentView,
 } from '@nexus/shared/fba-send'
 import { isCaseSize, type CaseCount } from '@nexus/shared/stock-cases'
+import { fbaAmazonAhead, fbaPlanReceiving, type FbaReceivingShipmentInput } from '@nexus/shared/fba-receiving'
 import prisma from '../../db.js'
 import { FbaSendError, type FbaPlansQuery } from './contract.js'
 
@@ -106,7 +107,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       where: { planRowId: { in: known.map((row) => row.id) } },
       select: {
         id: true, planRowId: true, amazonShipmentId: true, shipmentId: true, destinationFC: true, status: true, boxes: true,
-        transport: true, tracking: true, shippedAt: true, shippedBy: true, createdAt: true, items: { select: { quantitySent: true } },
+        transport: true, tracking: true, shippedAt: true, shippedBy: true, createdAt: true, ...RECEIVING_SHIPMENT_SELECT,
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }),
@@ -129,6 +130,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       tracking: object<FbaShipmentTracking>(shipment.tracking),
       shippedAt: iso(shipment.shippedAt),
       shippedBy: shipment.shippedBy,
+      ...shipmentReceivingFields(shipment),
     }))
     const steps = list<FbaPlanStepEntry>(row.steps)
     const options = object<FbaPlanOptions>(row.options)
@@ -176,8 +178,54 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       confirmedBy: row.confirmedBy,
       cancelledAt: iso(row.cancelledAt),
       can: fbaPlanCan({ status, shippedShipments: own.filter((shipment) => shipment.shippedAt !== null).length, optionsExpireAt: options?.expiresAt ?? null, now: nowIso }),
+      ...planReceivingFields(own),
     }
   })
+}
+
+/* ── ov2 B3b receiving (rules in @nexus/shared/fba-receiving) ─────────────────────────────────── */
+
+/** The shipment fields the receiving block reads (spread into `planViews`' shipment select). */
+const RECEIVING_SHIPMENT_SELECT = {
+  amazonStatus: true, amazonStatusAt: true, receivedSyncedAt: true, amazonShippedSeenAt: true,
+  items: {
+    select: {
+      productId: true, msku: true, fnsku: true, quantitySent: true, quantityReceived: true, quantityShippedAmazon: true,
+      product: { select: { sku: true } },
+    },
+    orderBy: { id: 'asc' as const },
+  },
+} satisfies Prisma.FBAShipmentSelect
+type ReceivingShipmentRow = Prisma.FBAShipmentGetPayload<{ select: typeof RECEIVING_SHIPMENT_SELECT }> & {
+  id: string; shipmentId: string; destinationFC: string; status: unknown; shippedAt: Date | null
+}
+
+function receivingInput(shipment: ReceivingShipmentRow): FbaReceivingShipmentInput {
+  return {
+    id: shipment.id, shipmentConfirmationId: shipment.shipmentId, destinationFc: shipment.destinationFC, status: String(shipment.status),
+    amazonStatus: shipment.amazonStatus, shippedAt: shipment.shippedAt, amazonShippedSeenAt: shipment.amazonShippedSeenAt, receivedSyncedAt: shipment.receivedSyncedAt,
+    items: shipment.items.map((item) => ({
+      productId: item.productId, sku: item.product.sku, msku: item.msku, fnsku: item.fnsku,
+      quantitySent: item.quantitySent, quantityReceived: item.quantityReceived, quantityShippedAmazon: item.quantityShippedAmazon,
+    })),
+  }
+}
+
+/** A shipment view's Amazon status and receiving fields. */
+export function shipmentReceivingFields(shipment: ReceivingShipmentRow): Pick<FbaShipmentView, 'amazonStatus' | 'amazonStatusAt' | 'received' | 'receivedSyncedAt' | 'amazonShippedSeenAt'> {
+  return {
+    amazonStatus: shipment.amazonStatus,
+    amazonStatusAt: iso(shipment.amazonStatusAt),
+    received: shipment.items.reduce((sum, item) => sum + item.quantityReceived, 0),
+    receivedSyncedAt: iso(shipment.receivedSyncedAt),
+    amazonShippedSeenAt: iso(shipment.amazonShippedSeenAt),
+  }
+}
+
+/** A plan view's receiving block (sent / received / difference per SKU) and its "Amazon shows it shipped" flag. */
+export function planReceivingFields(shipments: readonly ReceivingShipmentRow[]): Pick<FbaPlanView, 'receiving' | 'amazonAhead'> {
+  const input = shipments.map(receivingInput)
+  return { receiving: fbaPlanReceiving(input), amazonAhead: fbaAmazonAhead(input) }
 }
 
 /** One plan's view in the caller's database handle (a transaction sees its own writes). */
