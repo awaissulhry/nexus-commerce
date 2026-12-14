@@ -5,7 +5,7 @@
  */
 import { DESKTOP, PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
 
-const ROWS = ['Ship queue', 'Pick lists', 'Pack', 'Shipments', 'End of day', 'Tracking to channels', 'FBA shipments', 'FBA automation', 'FNSKU labels', 'MCF orders', 'Removals', 'Analytics', 'Shipping rules', 'Carriers', 'Warehouse routing']
+const ROWS = ['Ship queue', 'Pick lists', 'Pack', 'Shipments', 'End of day', 'Tracking to channels', 'FBA', 'FNSKU labels', 'MCF orders', 'Removals', 'Analytics', 'Shipping rules', 'Carriers', 'Warehouse routing']
 
 test.describe('Outbound shell @outbound', () => {
   test('the menu: live rows in order, the Ship queue count, a click navigates, Esc gives focus back', async ({ page }) => {
@@ -32,7 +32,7 @@ test.describe('Outbound shell @outbound', () => {
     const crumbs = page.locator('.nds-pagehdr nav, .nds-pagehdr [aria-label="Breadcrumb"]').first()
     await expect(crumbs).toHaveText(/^Fulfillment\s*›\s*Outbound$/)
     await page.goto(outbound('/fba'))
-    await expect(page.locator('.nds-pagehdr').first()).toContainText(/Fulfillment\s*›\s*Outbound\s*›\s*Amazon ships\s*›\s*FBA shipments/)
+    await expect(page.locator('.nds-pagehdr').first()).toContainText(/Fulfillment\s*›\s*Outbound\s*›\s*Amazon ships\s*›\s*FBA/)
     await page.goto(outbound('/rules'))
     await expect(page.locator('.nds-pagehdr').first()).toContainText(/Outbound\s*›\s*Settings\s*›\s*Shipping rules/)
   })

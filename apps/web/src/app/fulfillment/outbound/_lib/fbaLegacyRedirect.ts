@@ -40,13 +40,13 @@ export function fbaLegacyRedirect(path: string, query: URLSearchParams, live: re
   }
   const draft = /^\/drafts\/([^/]+)$/.exec(rest)
   if (draft) return to('shipments', { plan: decodeURIComponent(draft[1]) })
-  if (rest === '/skus') return to('skus')
+  if (rest === '/skus') return to('skus', { sku: query.get('calc') })
   if (rest === '/runs') return to('runs')
   if (rest === '/settings') return to('rules', { rule: 'settings' })
   if (rest === '/rules/new') return to('rules', { rule: 'new' })
   if (rest === '') {
     const tab = (query.get('tab') ?? '').trim().toLowerCase()
-    if (tab === 'skus') return to('skus', { band: query.get('band') })
+    if (tab === 'skus') return to('skus', { band: query.get('band'), sku: query.get('calc') })
     if (tab === 'rules') return to('rules')
     return to('proposals')
   }

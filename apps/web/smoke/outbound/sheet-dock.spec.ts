@@ -26,12 +26,11 @@ const PAGES: { name: string; path: string }[] = [
   { name: 'pick-lists', path: outbound('/pick-list') },
   { name: 'pick-batches', path: outbound('/pick-list?status=batches') },
   { name: 'pack', path: outbound('/pack') },
-  { name: 'fba', path: outbound('/fba') },
-  { name: 'fba-skus', path: outbound('/fba/automation/skus') },
+  // FBA Shipments is a lane board (O25) and the Run log a table of runs (F06): no grid to dock.
+  { name: 'fba-skus', path: outbound('/fba?view=skus') },
   { name: 'mcf', path: outbound('/mcf') },
   { name: 'removals', path: outbound('/removals') },
   // Round 2 (L1): every grid page with content above its grid docks, the settings and the run log too.
-  { name: 'fba-runs', path: outbound('/fba/automation/runs') },
   { name: 'rules', path: outbound('/rules') },
   { name: 'routing', path: outbound('/routing') },
   { name: 'routing-log', path: outbound('/routing?tab=log') },
