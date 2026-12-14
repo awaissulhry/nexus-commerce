@@ -30,7 +30,7 @@ import {
   type GridApi, type GridReadyEvent, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, LiveNote, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input } from '@/design-system/primitives'
+import { Button, Input, Tag } from '@/design-system/primitives'
 import type { GridDensityName } from '@/design-system/tokens/grid'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -179,7 +179,6 @@ function BySupplierPage() {
   const offset = (state.page - 1) * state.pageSize
   const pageGroups = useMemo(() => shown.slice(offset, offset + state.pageSize), [shown, offset, state.pageSize])
   const make = useMemo(() => toMake(rows, orders), [rows, orders])
-  const makeOpen = make.filter(m => !m.open).length
   const filters = hasFilters(state)
   const failed = !!list.error && !answer
   const open = state.supplier && groupMap.has(state.supplier) ? state.supplier : null
@@ -189,6 +188,10 @@ function BySupplierPage() {
 
   // ── Verbs ──
   const hrefFor = useCallback((sku: string, tab?: string) => areaWindowHref(SKU_WINDOW, `${PAGE}?${queryRef.current}`, sku, undefined, tab ?? null), [])
+  const supplierHref = useCallback((key: string) => {
+    const qs = withWindowKeys(bySupplierQuery({ ...stateRef.current, supplier: stateRef.current.supplier === key ? null : key }), queryRef.current)
+    return qs ? `${PAGE}?${qs}` : PAGE
+  }, [])
   const toggle = useCallback((key: string) => setState(q => ({ ...q, supplier: q.supplier === key ? null : key })), [setState])
   const setQty = useCallback((productId: string, n: number) => setQtyMap(m => ({ ...m, [productId]: Math.max(0, Math.round(n)) })), [])
   const setQtys = useCallback((next: Record<string, number>) => setQtyMap(m => ({ ...m, ...next })), [])
@@ -248,8 +251,8 @@ function BySupplierPage() {
 
   const verbs: SupplierVerbs = useMemo(() => ({
     groups: groupMap, open, toggle, setQty, setQtys, notes, setNote, draft, fill: g => void fill(g), fills, filling, scorecards,
-    autoPo, savingAutoPo, windowHref: hrefFor, heldReason,
-  }), [groupMap, open, toggle, setQty, setQtys, notes, setNote, draft, fill, fills, filling, scorecards, autoPo, savingAutoPo, hrefFor, heldReason])
+    autoPo, savingAutoPo, windowHref: hrefFor, supplierHref, heldReason,
+  }), [groupMap, open, toggle, setQty, setQtys, notes, setNote, draft, fill, fills, filling, scorecards, autoPo, savingAutoPo, hrefFor, supplierHref, heldReason])
 
   // ── The grid rows: each supplier, and its lines under the open one ──
   const displayRows = useMemo<SupplierDisplayRow[]>(() => pageGroups.flatMap(g => {
@@ -374,10 +377,15 @@ function BySupplierPage() {
       <ShoppingCart size={13} aria-hidden /> {draftAllLabel(draftableKeys.length)}
     </Button>
   )
+  const draftAllPhone = (
+    <Button touch block variant="primary" heldReason={heldReason ?? (draftableKeys.length ? null : 'No supplier has a line to order')} onClick={() => draft(draftableKeys)}>
+      <ShoppingCart size={15} aria-hidden /> {draftAllLabel(draftableKeys.length)}
+    </Button>
+  )
   const headActions = state.view === 'in-house' ? (
     <span className={s.headActions}>
       {!narrow && liveNote}
-      <Button size="sm" touch={narrow} onClick={refresh} heldReason={list.loading ? 'Reading…' : null} aria-label="Refresh"><RefreshCw size={13} aria-hidden />{narrow ? null : ' Refresh'}</Button>
+      {narrow && <Button size="sm" touch onClick={refresh} heldReason={list.loading ? 'Reading…' : null} aria-label="Refresh" title="Refresh"><RefreshCw size={16} aria-hidden /></Button>}
       <Button size="sm" touch={narrow} variant="primary" heldReason={heldReason ?? (rows.some(r => r.isManufactured) ? null : 'No made SKU in Replenishment')} onClick={() => setNewWo(true)}>
         <Hammer size={13} aria-hidden /> New work order
       </Button>
@@ -385,7 +393,7 @@ function BySupplierPage() {
   ) : (
     <span className={s.headActions}>
       {!narrow && liveNote}
-      <Button size="sm" touch={narrow} onClick={refresh} heldReason={list.loading ? 'Reading…' : null} aria-label="Refresh"><RefreshCw size={13} aria-hidden />{narrow ? null : ' Refresh'}</Button>
+      {narrow && <Button size="sm" touch onClick={refresh} heldReason={list.loading ? 'Reading…' : null} aria-label="Refresh" title="Refresh"><RefreshCw size={16} aria-hidden /></Button>}
       {!narrow && draftAll}
     </span>
   )
@@ -427,7 +435,7 @@ function BySupplierPage() {
       onChange={v => setState(q => ({ ...q, view: v === 'in-house' ? 'in-house' : 'suppliers', supplier: null, page: 1 }))}
       tabs={[
         { id: 'suppliers', label: 'Suppliers', count: answer ? groups.filter(g => g.supplierId).length : null },
-        { id: 'in-house', label: 'Made in house', count: answer ? makeOpen : null },
+        { id: 'in-house', label: 'Made in house', count: answer ? make.length : null },
       ]}
     />
   )
@@ -483,8 +491,8 @@ function BySupplierPage() {
         status={failed ? 'failed' : answer ? 'ready' : 'loading'}
       />
       <span className={s.budgetLine}>
-        <span className={s.cardSub}>No budget set.</span>
-        <Button size="xs" variant="link" heldReason={BUDGET_HELD}>Set a budget</Button>
+        <Button size="sm" heldReason={BUDGET_HELD}>Set a budget <Tag>Coming later</Tag></Button>
+        <span className={s.cardSub}>Open-to-buy (a monthly purchase budget against committed POs)</span>
       </span>
     </section>
   )
@@ -522,7 +530,7 @@ function BySupplierPage() {
               <AreaGridFooter offset={offset} pageSize={state.pageSize} total={shown.length} onPage={o => setState(q => ({ ...q, page: Math.floor(o / q.pageSize) + 1 }))} onPageSize={n => setState(q => ({ ...q, pageSize: n, page: 1 }))} />
             )}
             <FbaSendCard enabled={reading} />
-            {ticked.length === 0 && answer && <div className={s.phoneBottom}>{draftAll}</div>}
+            {ticked.length === 0 && answer && <div className={s.phoneBottom}>{draftAllPhone}</div>}
           </div>
           {dialogs}
         </SupplierContext.Provider>

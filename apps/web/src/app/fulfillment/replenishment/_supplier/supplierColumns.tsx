@@ -50,6 +50,8 @@ export interface SupplierVerbs {
   autoPo: (info: SupplierInfo, next: boolean) => Promise<void>
   savingAutoPo: ReadonlySet<string>
   windowHref: (sku: string, tab?: string) => string
+  /** The address with this supplier's lines open (or closed, when open). */
+  supplierHref: (key: string) => string
   /** Why the person may not draft or change (no permission); null = they may. */
   heldReason: string | null
 }
@@ -68,7 +70,7 @@ export type SupplierDisplayRow =
 
 const own = (e: MouseEvent) => e.stopPropagation()
 
-export const SUPPLIER_ROW_HEIGHT = 64
+export const SUPPLIER_ROW_HEIGHT = 66
 
 /** The open supplier's row height (AG needs it): header, the lines, the top-up box, the left-out note, the foot. */
 export function detailHeight(g: SupplierGroup, hasTopUpBox: boolean, hasSkipped: boolean): number {
@@ -132,7 +134,7 @@ export function AutoPoLink({ info }: { info: SupplierInfo }) {
   const saving = v.savingAutoPo.has(info.id)
   return (
     <span onClick={own}>
-      <DetailPopover trigger={`auto-PO ${on ? 'on' : 'off'}`} triggerLabel={`Auto-PO for ${info.name}: ${on ? 'on' : 'off'}`} label={`Auto-PO for ${info.name}`} triggerClassName="nds-btn xs link" hoverDelay={0}>
+      <DetailPopover trigger={`auto-PO ${on ? 'on' : 'off'}`} triggerLabel={`Auto-PO for ${info.name}: ${on ? 'on' : 'off'}`} label={`Auto-PO for ${info.name}`} triggerClassName={s.textLink} hoverDelay={0}>
         <div className={s.popBody}>
           <div className={s.popRow}>
             <b>Auto-PO for {info.name}</b>
@@ -158,18 +160,17 @@ export function AutoPoLink({ info }: { info: SupplierInfo }) {
   )
 }
 
-/** Call · E-mail · Supplier page. With no phone or e-mail on file the link is held with the reason (R07b). */
-export function ContactLinks({ info, touch }: { info: SupplierInfo | null; touch?: boolean }) {
+/** Call · E-mail: small inline links (R07, R07P). With no phone or e-mail on file the word is held with the reason (R07b). */
+export function ContactLinks({ info }: { info: SupplierInfo | null }) {
   const phone = info?.phone?.trim()
   const email = info?.email?.trim()
-  const size = touch ? undefined : ('xs' as const)
-  const variant = touch ? undefined : ('link' as const)
   const noPhone = `${info?.name ?? 'This supplier'} has no phone on file.`
   const noMail = `${info?.name ?? 'This supplier'} has no e-mail on file.`
   return (
     <>
-      {phone ? <Button size={size} variant={variant} touch={touch} asChild><a href={`tel:${phone.replace(/\s+/g, '')}`} onClick={own}>Call</a></Button> : <Button size={size} variant={variant} touch={touch} heldReason={noPhone}>Call</Button>}
-      {email ? <Button size={size} variant={variant} touch={touch} asChild><a href={`mailto:${email}`} onClick={own}>E-mail</a></Button> : <Button size={size} variant={variant} touch={touch} heldReason={noMail}>E-mail</Button>}
+      {phone ? <a className={s.textLink} href={`tel:${phone.replace(/\s+/g, '')}`} onClick={own}>Call</a> : <span className={s.textHeld} aria-disabled="true" title={noPhone}>Call</span>}
+      <span aria-hidden>·</span>
+      {email ? <a className={s.textLink} href={`mailto:${email}`} onClick={own}>E-mail</a> : <span className={s.textHeld} aria-disabled="true" title={noMail}>E-mail</span>}
     </>
   )
 }
@@ -194,15 +195,15 @@ function SupplierCell({ data }: Cell) {
         {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
       </Button>
       <div className={s.cellStack}>
-        <Button size="sm" variant="link" className={s.strong} onClick={e => { own(e); v.toggle(g.key) }}>{g.name}</Button>
+        <a href={v.supplierHref(g.key)} className={`nds-cell-title-link ${s.nameLink}`} onClick={e => { e.preventDefault(); own(e); v.toggle(g.key) }}>{g.name}</a>
         {g.supplierId ? (
           <span className={s.cellSub}>{meta}{meta && g.info ? ' · ' : ''}{g.info && <AutoPoLink info={g.info} />}</span>
         ) : (
           <span className={s.cellSub}>{g.lines.length} {g.lines.length === 1 ? 'SKU' : 'SKUs'} · set one on the product</span>
         )}
         {g.supplierId && (
-          <span className={s.links}>
-            <ContactLinks info={g.info} />·<Button size="xs" variant="link" asChild><Link href="/fulfillment/suppliers" onClick={own}>Supplier page</Link></Button>
+          <span className={s.textLinks}>
+            <ContactLinks info={g.info} /><span aria-hidden>·</span><Link href="/fulfillment/suppliers" className={s.textLink} onClick={own}>Supplier page</Link>
           </span>
         )}
       </div>
@@ -420,15 +421,15 @@ export const DEFAULT_VISIBLE = COLUMN_SPECS.map(c => c.key as string)
 
 export function supplierColumns(): ColDef<SupplierDisplayRow>[] {
   return [
-    { colId: 'supplier', headerName: 'Supplier', minWidth: 220, flex: 1.6, cellRenderer: SupplierCell, sortable: false },
-    { colId: 'worst', headerName: 'Worst · SKUs', width: 160, cellRenderer: WorstCell, sortable: false },
-    { colId: 'units', headerName: 'To order', width: 95, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'value', headerName: 'Value', width: 110, cellRenderer: ValueCell, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'moq', headerName: 'MOQ', width: 130, cellRenderer: MoqGridCell, sortable: false },
-    { colId: 'lead', headerName: 'Lead time · on time', width: 210, cellRenderer: LeadCell, sortable: false },
-    { colId: 'fill', headerName: 'Container fill', width: 150, cellRenderer: FillCell, sortable: false },
-    { colId: 'orderBy', headerName: 'Order by', width: 105, cellRenderer: OrderByCell, sortable: false },
-    { colId: 'action', headerName: 'Action', width: 150, cellRenderer: ActionCell, sortable: false },
+    { colId: 'supplier', headerName: 'Supplier', minWidth: 210, flex: 1.6, cellRenderer: SupplierCell, sortable: false },
+    { colId: 'worst', headerName: 'Worst · SKUs', width: 140, cellRenderer: WorstCell, sortable: false },
+    { colId: 'units', headerName: 'To order', width: 85, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'value', headerName: 'Value', width: 100, cellRenderer: ValueCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'moq', headerName: 'MOQ', width: 115, cellRenderer: MoqGridCell, sortable: false },
+    { colId: 'lead', headerName: 'Lead time · on time', width: 185, cellRenderer: LeadCell, sortable: false },
+    { colId: 'fill', headerName: 'Container fill', width: 130, cellRenderer: FillCell, sortable: false },
+    { colId: 'orderBy', headerName: 'Order by', width: 95, cellRenderer: OrderByCell, sortable: false },
+    { colId: 'action', headerName: 'Action', width: 140, cellRenderer: ActionCell, sortable: false },
   ]
 }
 

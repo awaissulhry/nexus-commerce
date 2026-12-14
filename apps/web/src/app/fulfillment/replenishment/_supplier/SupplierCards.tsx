@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { GridCardList } from '@/design-system/grid/card-list'
 import type { ColDef } from '@/design-system/grid'
-import { Button, NumberStepper, Pill } from '@/design-system/primitives'
+import { NumberStepper, Pill } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { stepOf, stepQty } from '../_suggestions/bulkModel'
 import { URGENCY_TONE, URGENCY_WORDS } from '../_suggestions/suggestionsModel'
@@ -24,7 +24,6 @@ const CARD_COLUMNS: ColDef<SupplierGroup>[] = [
   { colId: 'moq', headerName: 'MOQ' },
   { colId: 'fill', headerName: 'Container' },
   { colId: 'orderBy', headerName: 'Order by' },
-  { colId: 'lines', headerName: 'Lines' },
   { colId: 'action', headerName: 'Action' },
 ]
 
@@ -57,30 +56,24 @@ function fields(v: SupplierVerbs) {
     moq: { role: 'field' as const, draw: (g: SupplierGroup) => { const m = moqWords(g.moq); return g.supplierId ? [m.label, m.sub].filter(Boolean).join(' · ') : '—' } },
     fill: { role: 'field' as const, draw: (g: SupplierGroup) => fillShort(v.fills[g.key] ? { ...v.fills[g.key], supplierId: g.supplierId ?? '', supplierName: g.name } : g.fill) },
     orderBy: { role: 'field' as const, draw: (g: SupplierGroup) => { const o = orderByWords(g); return <span className={o.late ? s.late : undefined}>{o.words}</span> } },
-    lines: {
-      role: 'field' as const,
+    action: {
+      role: 'footer' as const,
       hideWhileSelecting: true,
       draw: (g: SupplierGroup): ReactNode => {
         const open = v.open === g.key
         return (
-          <span className={s.cellStack}>
-            <Button touch variant="quiet" aria-expanded={open} onClick={() => v.toggle(g.key)}>
-              {open ? <ChevronDown size={15} aria-hidden /> : <ChevronRight size={15} aria-hidden />} {g.lines.length} {g.lines.length === 1 ? 'line' : 'lines'}
-            </Button>
+          <span className={s.phoneFoot}>
+            <span className={s.phoneLinksRow}>
+              <a href={v.supplierHref(g.key)} className={s.textLink} aria-expanded={open} onClick={e => { e.preventDefault(); v.toggle(g.key) }}>
+                {open ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />} {g.lines.length} {g.lines.length === 1 ? 'line' : 'lines'}
+              </a>
+              {g.supplierId && <><span aria-hidden>·</span><ContactLinks info={g.info} /></>}
+            </span>
             {open && <PhoneLines g={g} v={v} />}
+            <SupplierAction g={g} touch />
           </span>
         )
       },
-    },
-    action: {
-      role: 'footer' as const,
-      hideWhileSelecting: true,
-      draw: (g: SupplierGroup): ReactNode => (
-        <span className={s.phoneButtons}>
-          <SupplierAction g={g} touch />
-          {g.supplierId && <ContactLinks info={g.info} touch />}
-        </span>
-      ),
     },
   }
 }
