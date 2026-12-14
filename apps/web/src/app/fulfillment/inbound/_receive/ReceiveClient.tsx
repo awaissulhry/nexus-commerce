@@ -60,6 +60,7 @@ import {
   type LotBin, type OverChoice, type OverReceipt, type ReceiveLine, type ReceiveShipment, type SessionRow, type Split,
 } from './receiveModel'
 import { CartonCard } from './carton'
+import { createPhoneWedge } from './phoneWedge'
 import { NoMatchPanel, ScanPickerModal } from './scanParts'
 import {
   barcodeLaterWords, cartonAdd, cartonApply, cartonBody, cartonDamaged, cartonLineKey, cartonOverNext, cartonRow, cartonSplit, cartonUnits,
@@ -858,6 +859,28 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
     setNote({ words: `${line.sku} · +1 on the open line · 1 counted. Scan another SKU to save this line and open that one.`, tone: null })
   }, [open, lines, feedback, setCount, save, go, shipmentId, cartonMode, carton.no, saveCarton])
 
+  // ── I27 (lead ruling): the phone line card has no scan box; a Bluetooth scanner (a keyboard wedge) still scans
+  // there. Fast keys ending in Enter go to the SAME scan handler as the box; a person typing, a focused field or an
+  // open dialog are left alone (phoneWedge). ──
+  const wedgeOn = narrow && !!open && !!liveLine && !cameraScan && !cartonMode
+  const scanLatest = useRef(scan)
+  scanLatest.current = scan
+  useEffect(() => {
+    if (!wedgeOn) return
+    const wedge = createPhoneWedge()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const el = document.activeElement as HTMLElement | null
+      const step = wedge.key(e.key, e.timeStamp, { tag: el?.tagName ?? null, editable: !!el?.isContentEditable, inDialog: !!document.querySelector('[role="dialog"]') })
+      if (step.kind !== 'scan') return
+      e.preventDefault()
+      e.stopPropagation()
+      void scanLatest.current(step.code)
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [wedgeOn])
+
   // ── Header ──
   const late = ship ? daysLate(ship, read.updatedAt ?? Date.now()) : null
   const fillHeld = held ?? (busy ? 'Saving…' : !ship ? 'Reading…' : totals && totals.toGo === 0 ? 'Every line is in' : null)
@@ -1260,9 +1283,9 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
         </>
       ) : open && liveLine ? (
         <>
+          {/* I27: no visible scan box on the line card (the board); a Bluetooth scanner still scans (wedge above). */}
           <div className={s.phoneLive}>{liveNote}</div>
           {banners}
-          {phoneScan}
           {lineCard}
         </>
       ) : (
