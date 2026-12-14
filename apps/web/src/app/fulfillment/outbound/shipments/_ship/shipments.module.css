@@ -80,11 +80,6 @@
   text-align: right;
 }
 
-/* The error state inside the sheet (O18b): the banner 16 px in. */
-.error {
-  padding: var(--nds-space-16);
-}
-
 /* The Buy confirm's total line (board .kit-sum). */
 .sum {
   display: flex;

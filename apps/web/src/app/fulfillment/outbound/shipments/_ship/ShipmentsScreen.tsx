@@ -57,11 +57,12 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame, useOutboundPipelineReading } from '../../_shell/OutboundShell'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { moneyWords } from '../../_lib/money'
-import { channelWords } from '../../_lib/outboundWords'
+import { STATE_NAMES, channelWords } from '../../_lib/outboundWords'
 import { usePublishOrderList, type OrderList } from '../../_lib/orderList'
 import { orderHref, withOrder } from '../../_lib/orderParam'
 import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
 import { CountConfirm } from '../../_ui/CountConfirm'
+import { ReadError } from '../../_ui/ReadError'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { BuyResultModal } from './BuyResultModal'
 import { EnterTrackingModal } from './EnterTrackingModal'
@@ -103,7 +104,7 @@ const SELECTION = gridSelection<ShipRow>({ selectAll: 'all' }) as NexusGridProps
 
 /** `at`: when the read started (ms, for rate freshness); `seq`: its place in the order of reads (settles a buy's wait). */
 /** A list read: `tab` and `complete` (no filter or search, every row of the tab on the page) say what it can prove. */
-interface Read { data: ShipListAnswer | null; error: number | null | 'none'; at: number; seq: number; tab: ShipTab; complete: boolean }
+interface Read { data: ShipListAnswer | null; error: string | null; at: number; seq: number; tab: ShipTab; complete: boolean }
 type Notice = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; desc: string } | null
 type Conflict = (ConflictWords | { tone: 'warning' | 'danger' | 'info'; title: string; desc: string; action?: undefined }) & { orderId?: string | null }
 
@@ -157,7 +158,7 @@ export default function ShipmentsScreen() {
       if (controller.signal.aborted) return
       setRead((prev) => (list.ok && list.body
         ? { data: list.body, error: null, at: startedAt, seq, tab: now.tab, complete: filtersOn(now) === 0 && list.body.items.length >= list.body.total }
-        : { ...prev, error: list.status ?? 'none' }))
+        : { ...prev, error: readErrorWords(list.status, list.body) }))
       setAllCounts(counts?.ok ? counts.body?.counts?.tabs ?? null : null)
     } catch {
       // Aborted: a newer read is on its way.
@@ -637,7 +638,7 @@ export default function ShipmentsScreen() {
   const sortDate = SORT_DATE_WORD[state.tab]
   const sortChip = {
     options: [
-      { value: 'newest', label: `Newest first (${sortDate})`, short: 'Newest ↓' },
+      { value: 'newest', label: `Newest first (${sortDate})`, short: STATE_NAMES.sortNewest },
       { value: 'oldest', label: `Oldest first (${sortDate})`, short: 'Oldest ↑' },
     ],
     value: state.sort,
@@ -794,13 +795,8 @@ export default function ShipmentsScreen() {
   const failed = read.error !== null && !answer
   let body
   if (failed) {
-    body = (
-      <div className={s.error}>
-        <Banner tone="danger" title="Shipments did not load" action={<Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : null}><RefreshCw size={13} aria-hidden /> Try again</Button>}>
-          {readErrorWords(read.error === 'none' ? null : read.error)}
-        </Banner>
-      </div>
-    )
+    // R-V1: nothing shown yet → the one empty state "Could not read the shipments" + the server's words + Try again.
+    body = <div className={s.emptyCentre}><ReadError thing="the shipments" error={read.error} shown={false} onRetry={() => void load()} reading={reading} /></div>
   } else if (!answer) {
     body = <GridLoadingOverlay rows={5} />
   } else if (state.tab === 'trash' && rows.length === 0 && !filtered) {
@@ -921,11 +917,8 @@ export default function ShipmentsScreen() {
               {VOID_UNSURE}
             </Banner>
           ))}
-          {read.error !== null && answer && (
-            <Banner tone="danger" title="Shipments did not load" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-              {readErrorWords(read.error === 'none' ? null : read.error)} The rows below are from the last read.
-            </Banner>
-          )}
+          {/* R-V1: rows shown → they stay, one warning "Could not refresh the shipments". */}
+          {answer && <ReadError thing="the shipments" error={read.error} shown at={read.at || null} onRetry={() => void load()} reading={reading} />}
           <Tabs ariaLabel="Shipments" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" touch={phone} />
           {reasonBar}
           {/* A phone keeps the cards inside the band's 16 px edge (board O18p); the sheet runs edge to edge. */}

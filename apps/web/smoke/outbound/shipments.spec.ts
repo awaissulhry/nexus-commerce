@@ -160,7 +160,7 @@ test.describe('Shipments @outbound', () => {
       await expect(page.getByRole('dialog').first()).toBeVisible()
     })
 
-    test('a failed read: "Shipments did not load", the code, Try again; filters kept', async ({ page, fences }) => {
+    test('a failed read (R-V1): "Could not read the shipments", the server words, Try again; filters kept', async ({ page, fences }) => {
       fences.allowConsoleError(/500/)
       let fail = true
       await page.route('**/api/fulfillment/shipments?*', async (route) => {
@@ -169,8 +169,8 @@ test.describe('Shipments @outbound', () => {
       })
       await fakeRates(page)
       await open(page, '?carrier=SENDCLOUD')
-      await expect(page.getByText('Shipments did not load')).toBeVisible()
-      await expect(page.getByText('The server answered 500. Your filters are kept.')).toBeVisible()
+      await expect(page.getByText('Could not read the shipments')).toBeVisible()
+      await expect(page.getByText('boom', { exact: true })).toBeVisible()
       fail = false
       await page.getByRole('button', { name: 'Try again' }).click()
       await expect(rowOf(page, AMAZON).first()).toBeVisible()

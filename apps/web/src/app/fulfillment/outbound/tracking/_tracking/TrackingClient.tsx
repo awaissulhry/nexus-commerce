@@ -20,7 +20,7 @@
  * the page shows is in the address; `?order=` opens the order popup (OrderModalHost), `?upload=` the upload's detail.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { AlertTriangle, CircleCheck, RefreshCw, RotateCcw, Search, Send } from 'lucide-react'
+import { CircleCheck, RefreshCw, RotateCcw, Search, Send } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Tabs, useNarrow } from '@/design-system/components'
 import { useCardList } from '@/design-system/grid/card-list'
@@ -57,6 +57,8 @@ import { ChannelCards } from './ChannelCards'
 import { TrackingCards } from './TrackingCards'
 import { TriesDots, TriesNext } from './TriesMeter'
 import { UploadDetail } from './UploadDetail'
+import { ReadError } from '../../_ui/ReadError'
+import { thrownWords } from '../../_lib/readErrorWords'
 import s from './tracking.module.css'
 
 const TRACKING_PATH = outboundHref('tracking')
@@ -247,7 +249,7 @@ export default function TrackingClient() {
       return !error
     } catch (e) {
       if (controller.signal.aborted) return false
-      const error = e instanceof Error ? e.message : 'The list did not answer.'
+      const error = thrownWords(e)
       setList((prev) => (prev?.key === key && prev.uploads ? { ...prev, error } : { key, uploads: null, missing: null, error }))
       return false
     } finally {
@@ -570,14 +572,8 @@ export default function TrackingClient() {
   )
   // Phone: one "Filters (n)" button and the sheet (inline); desk: chips in the grid toolbar (chips).
   const filterBar = <FilterBar layout={phone ? 'inline' : 'chips'} dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />
-  const failedCard = (
-    <EmptyState
-      icon={<AlertTriangle size={20} aria-hidden />}
-      title="Could not read the list"
-      description="Try again in a moment."
-      action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
-    />
-  )
+  // R-V1: one error per failed read. Nothing shown → this empty state in the card; rows shown → the banner above only.
+  const failedCard = <ReadError thing="the tracking uploads" error={current?.error ?? null} shown={false} onRetry={() => void load()} reading={reading} />
   const emptyCard = <EmptyState icon={<CircleCheck size={20} aria-hidden />} title={empty.title} description={empty.message} />
 
   return (
@@ -598,11 +594,7 @@ export default function TrackingClient() {
           {notice && (
             <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}><span className={s.wrap}>{notice.description}</span></Banner>
           )}
-          {current?.error && (
-            <Banner tone="danger" title="Tracking uploads could not be read" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-              {answered ? `${current.error} The rows below are from the last read.` : 'The list did not answer. Nothing was changed.'}
-            </Banner>
-          )}
+          {answered && <ReadError thing="the tracking uploads" error={current?.error ?? null} shown onRetry={() => void load()} reading={reading} />}
           {rateLimited.map((n) => <Banner key={n.title} tone={n.tone} title={n.title}><span className={s.wrap}>{n.description}</span></Banner>)}
           <ChannelCards cards={cards} nextRunAt={cardAnswer?.nextRunAt ?? null} onPress={pressCard} onRun={() => void load()} />
           <Tabs ariaLabel="Tracking to channels" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />

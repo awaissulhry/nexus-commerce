@@ -138,7 +138,7 @@ describe('Where it is cell (stage line)', () => {
   it('Label printed past 48 h: the Shipped step is late with its age; on Exceptions the Problem says it instead', () => {
     const stalled = { ...ROW, status: 'LABEL_PRINTED', labelPrintedAt: new Date(2026, 11, 6, 12, 0).toISOString() }
     const out = cell('StageCell', { tab: 'label_printed', rates: {} }, stalled)
-    expect(out).toContain('Late: 72 h')
+    expect(out).toContain('Late 3 d')
     expect(out).toContain('data-late')
     const exc = cell('StageCell', { tab: 'exceptions', rates: {} }, { ...stalled, exceptionReason: 'NO_PICKUP_48H' })
     expect(exc).not.toContain('Late:')
@@ -146,12 +146,12 @@ describe('Where it is cell (stage line)', () => {
 })
 
 describe('Problem cell (Exceptions)', () => {
-  it('No pickup: a warning dot Pill and the age bar in hours (limit in the tip)', () => {
+  it('No pickup: a warning dot Pill and the age bar in R-V2 words (limit in the tip)', () => {
     const r = { ...ROW, status: 'LABEL_PRINTED', labelPrintedAt: new Date(2026, 11, 7, 9, 0).toISOString(), exceptionReason: 'NO_PICKUP_48H' as const }
     const out = cell('StatusCell', { tab: 'exceptions', rates: {} }, r)
     expect(out).toContain('nds-pill warning has-dot')
-    expect(text(out)).toBe('No pickup 51 h')
-    expect(out).toContain('title="No pickup for 51 h (limit 48 h)"')
+    expect(text(out)).toBe('No pickup Late 2 d')
+    expect(out).toContain('title="No pickup for 2 d (limit 48 h)"')
     expect(out).toContain('nds-duecell-bar')
   })
   it('Upload failed: a danger Pill with the error in its tip and the Tracking detail link', () => {

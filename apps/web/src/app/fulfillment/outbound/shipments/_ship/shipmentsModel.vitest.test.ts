@@ -168,7 +168,7 @@ describe('row words', () => {
   })
 
   it('exceptions and the upload tag', () => {
-    expect(exceptionWords(row({ exceptionReason: 'NO_PICKUP_48H', labelPrintedAt: new Date(2026, 11, 7, 10, 0).toISOString() }), NOW)).toMatchObject({ text: 'No pickup for 50 h', tone: 'warning' })
+    expect(exceptionWords(row({ exceptionReason: 'NO_PICKUP_48H', labelPrintedAt: new Date(2026, 11, 7, 10, 0).toISOString() }), NOW)).toMatchObject({ text: 'No pickup for 2 d', tone: 'warning' })
     expect(exceptionWords(row({ exceptionReason: 'UPLOAD_FAILED', trackingUpload: { id: 't', status: 'FAILED', lastError: 'Invalid carrier' } }), NOW)).toMatchObject({ text: 'Tracking upload failed', sub: 'Invalid carrier' })
     expect(uploadWords(row({ trackingUpload: { id: 't', status: 'SUCCESS' } }))).toEqual({ tone: 'success', text: 'Sent' })
     expect(uploadWords(row({ trackingUpload: { id: 't', status: 'IN_FLIGHT' } }))).toEqual({ tone: 'warning', text: 'Waiting' })
@@ -420,8 +420,9 @@ describe('notices and errors', () => {
   it('hold result and a failed read', () => {
     expect(holdResultWords(2, 0).title).toBe('2 shipments held')
     expect(holdResultWords(1, 1).desc).toContain('1 could not be held')
-    expect(readErrorWords(500)).toBe('The server answered 500. Your filters are kept.')
-    expect(readErrorWords(null)).toBe('The server did not answer. Your filters are kept.')
+    expect(readErrorWords(500)).toBe('Nexus answered 500.')
+    expect(readErrorWords(500, { error: 'boom' })).toBe('boom')
+    expect(readErrorWords(null)).toBe('Nexus did not answer.')
   })
 })
 

@@ -95,8 +95,10 @@ test.describe('Tracking to channels @outbound', () => {
     fences.allowConsoleError(/500|Failed to load resource/)
     await page.route('**/api/fulfillment/outbound/tracking-uploads?**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }))
     await page.goto(PAGE)
-    await expect(page.getByText('Tracking uploads could not be read')).toBeVisible()
-    await expect(page.getByText('Could not read the list')).toBeVisible()
+    // R-V1: one error, in the card: "Could not read the tracking uploads", the server's words, Try again; no banner too.
+    await expect(page.getByText('Could not read the tracking uploads')).toHaveCount(1)
+    await expect(page.getByText('down', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^Could not refresh/)).toHaveCount(0)
     const cards = page.getByRole('group', { name: 'Channels: press one to show only its uploads' })
     await expect(cards.getByText('Counts not read · the list still works')).toHaveCount(4)
     await expect(cards.locator('.nds-stagebar')).toHaveCount(0)

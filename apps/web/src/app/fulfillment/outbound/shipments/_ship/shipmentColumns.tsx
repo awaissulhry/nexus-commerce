@@ -27,6 +27,7 @@ import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { ExcTrashActions } from './ExcTrashActions'
+import { DUE_BAR_WORDS } from '../../_lib/ageWords'
 import { LaterTabActions } from './LaterTabActions'
 import { GiveWay, Keep, SubLine } from './SubLine'
 import { READING_RATE, exceptionWords, shipRowView, tabColumns, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
@@ -132,7 +133,7 @@ function ProblemCell({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
     <div className={s.problem}>
       <Pill tone={p.tone} dot title={p.title}>{p.text}</Pill>
       {p.age ? (
-        <DueCell variant="bar" value={{ due: p.age.since }} now={ctx.now} lateInHours labels={{ lateHours: (h) => `${h} h` }} title={p.age.title} />
+        <DueCell variant="bar" value={{ due: p.age.since }} now={ctx.now} lateInHours labels={DUE_BAR_WORDS} title={p.age.title} />
       ) : p.text === 'Upload failed' ? (
         <Link href={outboundHref('tracking', { tab: 'failed', upload: p.uploadId ?? undefined })} className={`nds-cell-title-link ${s.problemLink}`} title={p.title}>Tracking detail</Link>
       ) : words.sub ? (
