@@ -417,6 +417,8 @@ describe('the API’s command receipts', () => {
       '/api/reviews/inbox/bulk',
       '/api/reviews/spikes/bulk',
       '/api/reviews/spotlight/generate',
+      // ISR v2 F (FB-7) — supply alerts: "Send a test".
+      '/api/settings/notifications/supply-alerts/test',
       // ISR v2 K (SK-1) — set one level (absolute + expected): Overview count cell, product window.
       '/api/stock/adjust-location',
       // ISR v2 K (SK-1) — set many levels: Overview bulk Adjust.
@@ -476,7 +478,11 @@ describe('the API’s command receipts', () => {
       'PUT /api/fba/case-packs/:productId',
       // Outbound visual pass B5c — the FBA home's Rules view: the business level and the FBA settings' Save (sendCommand).
       'PUT /api/fba/inbound/automation/level',
+      // ISR v2 F (FB-11) — the business Auto limits saved (Owner).
+      'PUT /api/fba/inbound/automation/limits',
       'PUT /api/fba/inbound/settings',
+      // ISR v2 F (FB-10) — one market's FBA settings saved.
+      'PUT /api/fba/inbound/settings/markets/:marketplace',
       'PUT /api/fulfillment/fnsku/templates/:id',
       // ISR v2 F (FB-6) — a supply alert snoozed.
       'PUT /api/notifications/supply/snoozes/:productId',
