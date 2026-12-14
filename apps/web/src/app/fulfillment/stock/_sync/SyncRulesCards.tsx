@@ -17,23 +17,10 @@ import { Tip } from '../sync-control/SyncTip'
 import { CONTROL_HELP, QUANTITY_CHANNELS, policyMarketFor, policyMarketOptions } from '../sync-control/sync-control-shared'
 import { postLocationRoutes, postSyncPolicy } from './syncApi'
 import type { SyncLocation, SyncOverview, SyncPolicy } from './syncModel'
+import { policyConfirmWords, type PolicyPatch } from './syncRulesModel'
 import s from './sync.module.css'
 
-export interface PolicyPatch { pushesPaused?: boolean; newListingDefaultMode?: 'FOLLOW' | 'PAUSED' }
-
-/** The confirm of a policy change (the old page's words). */
-export function policyConfirmWords(channel: string, marketplace: string, patch: PolicyPatch): { title: string; description: string; scope: string } {
-  const scope = `${channel}:${marketplace === '*' ? 'all markets' : marketplace}`
-  const description =
-    patch.pushesPaused === true
-      ? `KILL-SWITCH: the stock sync of ${scope} is held — nothing pushes there until you release it. Current marketplace quantities freeze as they are.`
-      : patch.pushesPaused === false
-        ? `The stock sync of ${scope} is released — every product in scope recascades to pool truth now.`
-        : patch.newListingDefaultMode === 'PAUSED'
-          ? `New listings on ${scope} created from now on start with their stock sync held (dark) instead of following the pool. Existing listings are untouched.`
-          : `New listings on ${scope} follow the pool from birth again.`
-  return { title: `Policy — ${scope}`, description, scope }
-}
+export { policyConfirmWords, type PolicyPatch }
 
 /** SC.5 — kill-switch + new-listing default, with its confirm. The server deletes an all-default rule. */
 export function usePolicySave({ notify, onSaved, setBusy }: { notify: (msg: string) => void; onSaved: () => void; setBusy: (busy: boolean) => void }) {
