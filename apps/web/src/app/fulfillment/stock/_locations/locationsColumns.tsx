@@ -85,7 +85,7 @@ const RoutesCell = memo(function RoutesCell({ data, context }: Cell<LocationRow>
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   if (data.routes.kind === 'none' || data.routes.kind === 'off') return <span className={s.muted}>{data.routes.words}</span>
-  return <Link href={ctx.routesHref} className="nds-cell-title-link" onClick={stop} title="Edited in Stock sync › Routes & policies">{data.routes.words}</Link>
+  return <Link href={ctx.routesHref} className="nds-cell-title-link" onClick={stop} title={`${data.routes.words} — edited in Stock sync › Routes & policies`}>{data.routes.words}</Link>
 })
 
 const EditCell = memo(function EditCell({ data, context }: Cell<LocationRow>) {

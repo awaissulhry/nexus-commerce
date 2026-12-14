@@ -58,7 +58,7 @@ describe('rows', () => {
     const fba = rows.find((r) => r.code === 'FBA-EU')!
     expect(fba).toMatchObject({ editable: false, bins: null, routes: { kind: 'none', words: 'not a sync source' } })
     expect(rows.find((r) => r.code === 'IT-OLD-DEPOT')!.routes.kind).toBe('off')
-    expect(routesOf(LOCS[1]).words).toBe('AMAZON:IT · AMAZON:DE · EBAY')
+    expect(routesOf(LOCS[1]).words).toBe('Amazon IT · Amazon DE · eBay')
     expect(routesOf(LOCS[0]).words).toBe('every market')
   })
   it('a warehouse copy lent by another business (not in our warehouses) is read only', () => {

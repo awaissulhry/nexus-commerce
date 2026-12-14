@@ -1,3 +1,5 @@
+import { channelLabel } from '@nexus/shared/channel-label'
+
 /**
  * ISR v2 ST-17 — Stock › Locations (boards S12, S12b, S12P): the pure part. Node tests import it.
  *
@@ -165,10 +167,12 @@ export function addressWords(w: Pick<ApiWarehouse, 'addressLine1' | 'addressLine
   return parts.length ? parts.join(', ') : null
 }
 
-/** One feed: "AMAZON:IT", "EBAY", "IT". */
+/** One feed in words (as Valuation's channelWords): "Amazon IT", "eBay", or a market alone: "IT". */
 export function feedWords(f: ApiFeed): string {
-  if (f.channel && f.marketplace) return `${f.channel}:${f.marketplace}`
-  return f.channel ?? f.marketplace ?? ''
+  const m = (f.marketplace ?? '').trim().toUpperCase()
+  if (!f.channel) return m
+  const name = channelLabel(f.channel)
+  return !m || m === 'GLOBAL' || m === 'DEFAULT' ? name : `${name} ${m}`
 }
 
 export type RoutesKind = 'every' | 'some' | 'none' | 'off'
