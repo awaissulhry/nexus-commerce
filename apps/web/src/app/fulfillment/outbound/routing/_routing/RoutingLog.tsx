@@ -15,7 +15,7 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, History } from 'lucide-react'
-import { Banner, EmptyState, useNarrow } from '@/design-system/components'
+import { EmptyState, useNarrow } from '@/design-system/components'
 import {
   GridCard, GridLoadingOverlay, GridSheetFooter, IdentityCell, NexusGrid,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
@@ -29,6 +29,7 @@ import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { needsPermission } from '../../_lib/heldWords'
+import { ReadError } from '../../_ui/ReadError'
 import type { RoutingRule, Warehouse } from './routingModel'
 import { MethodTag } from './RoutingParts'
 import {
@@ -196,8 +197,10 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   useGridShortcuts(hostRef, shortcuts, { enabled: keysOn, fromPage: true })
 
   const empty = emptyWords(answer?.decisions.length ?? 0)
-  const state = failed ? (
-    <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the log" description="See the notice above." />
+  // R-V1: one error per failed read — the card when nothing is shown, a warning banner over decisions already shown.
+  const state = failed ? (forbidden
+    ? <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="You cannot see the routing log" description={needsPermission(LOG_PERMISSION_NAME, 'see the routing log')} />
+    : <ReadError thing="the routing log" error={read?.error} shown={false} onRetry={reload} />
   ) : !answer ? null : rows.length === 0 ? (
     <EmptyState icon={<History size={20} aria-hidden />} title={empty.title} description={empty.description} />
   ) : null
@@ -207,17 +210,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   return (
     <div className={s.logPage}>
       <div className={s.logAbove}>
-        {read?.error && (
-          <Banner
-            tone="danger"
-            title={forbidden ? 'You cannot see the routing log' : 'The routing log could not be read'}
-            action={forbidden ? undefined : <Button size="sm" onClick={reload}>Try again</Button>}
-          >
-            {forbidden
-              ? needsPermission(LOG_PERMISSION_NAME, 'see the routing log')
-              : answer ? `${read.error} The rows below are from the last read.` : read.error}
-          </Banner>
-        )}
+        {answer && <ReadError thing="the routing log" error={read?.error} shown onRetry={reload} />}
       </div>
       {phone ? (
         <div className={s.cards}>

@@ -15,7 +15,7 @@
  * Amazon every 15 minutes. `?tab=` holds the tab, `?order=` opens the order popup (OrderModalHost).
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { AlertTriangle, Ban, PackageOpen, RefreshCw, Search, SearchX } from 'lucide-react'
+import { Ban, PackageOpen, RefreshCw, Search, SearchX } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { AsOf, Banner, Countdown, EmptyState, Field, Tabs, useNarrow } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
@@ -36,6 +36,7 @@ import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../_lib/heldWords'
 import { orderHref } from '../../_lib/orderParam'
 import { CountConfirm } from '../../_ui/CountConfirm'
+import { ReadError } from '../../_ui/ReadError'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import {
@@ -368,10 +369,8 @@ export default function McfClient() {
   )
   const filterBar = <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearFilters} activeCount={filtersOn} />
   const empty = emptyWords(tab)
-  const failedCard = (
-    <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the MCF orders" description={current?.error ?? 'Try again in a moment.'}
-      action={<Button size="sm" onClick={() => void load()}>Try again</Button>} />
-  )
+  // R-V1: the one failed-read state (nothing shown yet: this card; rows shown: the banner above).
+  const failedCard = <ReadError thing="the MCF orders" error={current?.error ?? 'Nexus did not answer.'} shown={false} onRetry={() => void load()} reading={reading} />
   const emptyCard = filtersOn && views.length > 0
     ? <EmptyState icon={<SearchX size={20} aria-hidden />} title="No MCF order matches" description="Clear the filters to see every order in this tab." action={<Button size="sm" onClick={clearFilters}>Clear filters</Button>} />
     : <EmptyState icon={<PackageOpen size={20} aria-hidden />} title={empty.title} description={empty.message} />
@@ -409,11 +408,7 @@ export default function McfClient() {
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
           {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}><span className={s.wrap}>{notice.description}</span></Banner>}
-          {current?.error && answered && (
-            <Banner tone="danger" title="MCF orders could not be read" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-              {`${current.error} The rows below are from the last read.`}
-            </Banner>
-          )}
+          {answered && <ReadError thing="the MCF orders" error={current?.error} shown onRetry={() => void load()} reading={reading} />}
           {/* One tab look on every page (round 2, L3): the same bar at every width, 44 px tabs on a phone (AreaFrame phoneTouch). */}
           <Tabs ariaLabel="MCF orders" tabs={tabs} active={tab} onChange={setTab} overflow="scroll" />
           {statusBar}

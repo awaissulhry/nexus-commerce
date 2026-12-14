@@ -7,6 +7,7 @@ import {
   MCF_TABS, READ_LIMIT, cancelNotice, cancelOutcome, cancelWords, canCancel, countWords, emptyWords, keyHints, listQuery, mcfRowView, parseMcfTab,
   refreshedNotice, statusWords, syncNotice, withMcfTab, type McfAnswerRow,
   groupOf, newestRead, parseStatusGroup, rowsOfGroup, statusSegments, statusSummary, stepLine, tabCount, tabHolds, withStatusGroup,
+  MCF_SORT_OPTIONS, channelOptions, filterMcfRows, mcfFiltersOn, parseMcfFilters, withMcfFilters, type McfRowView,
 } from './mcfModel'
 import { whenWords } from '../../_lib/whenWords'
 
@@ -258,5 +259,30 @@ describe('visual pass (boards O27 / O27Phone)', () => {
   it('the newest Amazon read among the rows', () => {
     expect(newestRead([{ lastSyncedAt: null }, { lastSyncedAt: '2026-12-11T09:00:00Z' }, { lastSyncedAt: '2026-12-11T10:00:00Z' }])).toBe('2026-12-11T10:00:00Z')
     expect(newestRead([{ lastSyncedAt: null }])).toBeNull()
+  })
+})
+
+describe('the toolbar filters (R-V10)', () => {
+  const view = (id: string, channel: string, at: string, sku = 'SKU-1'): McfRowView => ({
+    id, orderId: id, orderNumber: `#${id}`, channel, market: null, chmk: channel, buyer: `Buyer ${id}`, prime: false, business: false,
+    lines: [{ sku, qty: 1 }], status: { label: 'Planning', tone: 'info', code: 'PLANNING', sub: '' }, steps: [], tracked: false,
+    created: '', createdAt: at, ref: `MCF-${id}`, trackingText: 'No tracking yet', canCancel: true, confirmLine: '',
+  }) as McfRowView
+  const rows = [view('1', 'SHOPIFY', '2026-12-10T10:00:00Z'), view('2', 'EBAY', '2026-12-12T10:00:00Z', 'GALE-JKT'), view('3', 'SHOPIFY', '2026-12-11T10:00:00Z')]
+
+  it('reads and writes the address, keeping other keys; Newest is the default and left out', () => {
+    expect(parseMcfFilters('tab=all&q=gale&channel=SHOPIFY,EBAY&sort=oldest')).toEqual({ q: 'gale', channel: ['SHOPIFY', 'EBAY'], sort: 'oldest' })
+    expect(parseMcfFilters('')).toEqual({ q: '', channel: [], sort: 'newest' })
+    expect(withMcfFilters('tab=all', { q: ' gale ', channel: ['EBAY'], sort: 'newest' })).toBe('?tab=all&q=gale&channel=EBAY')
+    expect(withMcfFilters('q=x&sort=oldest', { q: '', channel: [], sort: 'newest' })).toBe('')
+  })
+
+  it('filters by channel and search, sorts by created, counts what is on', () => {
+    expect(filterMcfRows(rows, { q: '', channel: [], sort: 'newest' }).map((r) => r.id)).toEqual(['2', '3', '1'])
+    expect(filterMcfRows(rows, { q: '', channel: ['SHOPIFY'], sort: 'oldest' }).map((r) => r.id)).toEqual(['1', '3'])
+    expect(filterMcfRows(rows, { q: 'gale', channel: [], sort: 'newest' }).map((r) => r.id)).toEqual(['2'])
+    expect(mcfFiltersOn({ q: 'x', channel: ['EBAY'], sort: 'oldest' })).toBe(2)
+    expect(channelOptions(rows)).toEqual([{ value: 'EBAY', label: 'eBay', count: 1 }, { value: 'SHOPIFY', label: 'Shopify', count: 2 }])
+    expect(MCF_SORT_OPTIONS[0].short).toBe('Newest ↓')
   })
 })

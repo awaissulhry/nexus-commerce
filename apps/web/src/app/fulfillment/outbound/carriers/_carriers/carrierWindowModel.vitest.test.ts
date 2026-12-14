@@ -83,6 +83,11 @@ describe('the cards', () => {
   it('Sendcloud without a row is not connected; Buy Shipping is used through Amazon (R-V12); Manual is always on with no mode', () => {
     expect(cardView(FULL, 'AMAZON_BUY_SHIPPING', NOW)).toMatchObject({ on: true, button: 'Settings', mode: { label: 'Off' }, verified: null, status: { label: 'Used through Amazon' } })
     expect(cardView(answer([]), 'AMAZON_BUY_SHIPPING', NOW).status.label).not.toBe('Not connected')
+    // Missing, inactive (EOD's Mark picked up may write one) or active: always "Used through Amazon", never broken.
+    for (const items of [[], [row('AMAZON_BUY_SHIPPING', { isActive: false, lastError: 'old' })], [row('AMAZON_BUY_SHIPPING', { isActive: true })]]) {
+      expect(cardView(answer(items), 'AMAZON_BUY_SHIPPING', NOW)).toMatchObject({ on: true, button: 'Settings', status: { label: 'Used through Amazon' } })
+      expect(connectView(answer(items), 'AMAZON_BUY_SHIPPING', NOW).problem).toBeNull()
+    }
     expect(cardView(FULL, 'MANUAL', NOW)).toMatchObject({ on: true, button: 'Settings', mode: null, status: { label: 'Always on' } })
     expect(cardView(answer([row('SENDCLOUD', { isActive: false })]), 'SENDCLOUD', NOW).status.label).toBe('Not connected')
   })

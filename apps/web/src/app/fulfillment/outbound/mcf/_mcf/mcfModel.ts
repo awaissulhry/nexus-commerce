@@ -11,7 +11,7 @@
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
 import { needsPermission } from '../../_lib/heldWords'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
-import { channelWords } from '../../_lib/outboundWords'
+import { STATE_NAMES, channelWords } from '../../_lib/outboundWords'
 import { whenWords } from '../../_lib/whenWords'
 import { tonedWords } from '../../_ui/statusTone'
 
@@ -443,7 +443,7 @@ export function channelOptions(rows: readonly McfRowView[]): { value: string; la
 
 /** The Sort chip (R-V3: the default reads "Newest ↓"). */
 export const MCF_SORT_OPTIONS = [
-  { value: 'newest', label: 'Newest first', short: 'Newest ↓' },
+  { value: 'newest', label: 'Newest first', short: STATE_NAMES.sortNewest },
   { value: 'oldest', label: 'Oldest first', short: 'Oldest ↑' },
 ] as const
 

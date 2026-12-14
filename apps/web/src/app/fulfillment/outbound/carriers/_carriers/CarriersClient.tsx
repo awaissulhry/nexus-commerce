@@ -30,6 +30,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../_lib/heldWords'
+import { ReadError } from '../../_ui/ReadError'
 import { CarrierWindow } from './CarrierWindow'
 import {
   CARRIER_CODES, NO_ON_TIME, ON_TIME_DAYS, VIA_CAP_WORDS, cardView, carrierTabs, isOn, onTimeView, parseCarrierParams, refreshNotice,
@@ -167,17 +168,11 @@ export default function CarriersClient() {
     >
       <div className={s.page}>
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
-        {loaded?.error && (
-          <Banner
-            tone="danger"
-            title={forbidden ? 'You cannot see the carriers' : 'The carriers could not be read'}
-            action={forbidden ? undefined : <Button size="sm" onClick={() => void load()}>Try again</Button>}
-          >
-            {forbidden
-              ? needsPermission('Manage carriers', 'see and change carrier settings')
-              : answer ? `${loaded.error} The cards below are from the last read.` : `${loaded.error} Nothing was changed.`}
-          </Banner>
+        {loaded?.error && forbidden && (
+          <Banner tone="danger" title="You cannot see the carriers">{needsPermission('Manage carriers', 'see and change carrier settings')}</Banner>
         )}
+        {/* R-V1: the one failed-read state — the card when nothing was read yet, a warning banner over the cards shown. */}
+        {!forbidden && <ReadError thing="the carriers" error={loaded?.error} shown={!!answer} onRetry={() => void load()} />}
         {answer && !sendcloudOn && (
           <Banner
             tone="warning"
@@ -188,6 +183,7 @@ export default function CarriersClient() {
           </Banner>
         )}
 
+        {(answer || !loaded?.error || forbidden) && <>
         <section className={s.sec} aria-labelledby="carriers-connections">
           <h2 className={s.h} id="carriers-connections">Connections <span className={s.count}>{cards.length}</span></h2>
           <div className={s.cards}>
@@ -274,6 +270,7 @@ export default function CarriersClient() {
             <span>{via.note}</span>
           </div>
         </section>
+        </>}
       </div>
 
       <CarrierWindow

@@ -292,7 +292,8 @@ export function connectView(answer: CarriersAnswer | null, code: CarrierCode, no
     keys: keysWords(answer, code),
     checked: on && row?.lastVerifiedAt ? whenWords(row.lastVerifiedAt, { now }) : '—',
     lastLabel: on && lastLabelOf(answer, code) ? whenWords(lastLabelOf(answer, code)!, { now }) : '—',
-    problem: on && row?.lastError ? `${row.lastErrorAt ? `${whenWords(row.lastErrorAt, { now })} · ` : ''}${row.lastError}` : null,
+    // An inactive Buy Shipping row (EOD's "Mark picked up" may write one) is not a connection: no failed check shown.
+    problem: on && row?.lastError && (code !== 'AMAZON_BUY_SHIPPING' || row.isActive) ? `${row.lastErrorAt ? `${whenWords(row.lastErrorAt, { now })} · ` : ''}${row.lastError}` : null,
     note,
   }
 }

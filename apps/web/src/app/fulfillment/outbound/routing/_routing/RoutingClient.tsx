@@ -42,6 +42,7 @@ import { crossLinkHref } from '../../_lib/outboundLinks'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../_lib/heldWords'
+import { ReadError } from '../../_ui/ReadError'
 import { MatchesTags, ShipsFrom, TestResult } from './RoutingParts'
 import { RoutingLog, useRoutingLog } from './RoutingLog'
 import { RoutingFlow } from './RoutingFlow'
@@ -479,8 +480,10 @@ export default function RoutingClient() {
   const draftWarehouses = useMemo(() => warehouseOptions(answer?.warehouses ?? [], rule), [answer, rule])
 
   const phoneFields = useMemo(() => cardFields(verbs), [])
-  const rulesState = failed ? (
-    <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the rules" description="See the notice above." />
+  // R-V1: one error per failed read — the card says it when nothing is shown, a warning banner when rules are shown.
+  const rulesState = failed ? (forbidden
+    ? <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="You cannot see warehouse routing" description={needsPermission(PERMISSION_NAME, 'see and change warehouse routing')} />
+    : <ReadError thing="the routing rules" error={loaded?.error} shown={false} onRetry={() => void load()} />
   ) : answer && rows.length === 0 ? (
     <EmptyState
       icon={<Network size={20} aria-hidden />}
@@ -507,17 +510,7 @@ export default function RoutingClient() {
       <div className={s.page}>
         <div className={s.above}>
           {tab === 'rules' && notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
-          {tab === 'rules' && loaded?.error && (
-            <Banner
-              tone="danger"
-              title={forbidden ? 'You cannot see warehouse routing' : 'The routing rules could not be read'}
-              action={forbidden ? undefined : <Button size="sm" onClick={() => void load()}>Try again</Button>}
-            >
-              {forbidden
-                ? needsPermission(PERMISSION_NAME, 'see and change warehouse routing')
-                : answer ? `${loaded.error} The rules below are from the last read.` : `${loaded.error} Nothing was changed.`}
-            </Banner>
-          )}
+          {tab === 'rules' && answer && <ReadError thing="the routing rules" error={loaded?.error} shown onRetry={() => void load()} />}
 
           {/* Visual pass (boards O32 / O32b): the router's steps with their counts; a step opens the Log on its decisions. */}
           <RoutingFlow

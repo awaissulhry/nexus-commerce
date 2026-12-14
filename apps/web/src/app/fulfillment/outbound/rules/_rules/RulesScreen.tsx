@@ -34,6 +34,7 @@ import { Button, FilterChip, InfoTip, Input, Tag, Toggle } from '@/design-system
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
+import { ReadError } from '../../_ui/ReadError'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { RuleEditor } from './RuleEditor'
 import { addressRefusal, missingRuleNotice } from './ruleForm'
@@ -282,14 +283,10 @@ export default function RulesScreen() {
   const newRule = () => go({ rule: 'new' })
   let body: ReactNode
   if (!rules && read.error) {
-    body = (
-      <EmptyState
-        icon={<AlertTriangle size={20} aria-hidden />}
-        title={read.forbidden ? 'You cannot see the shipping rules' : 'The shipping rules could not be read'}
-        description={read.forbidden ? read.error : `${read.error} Nothing changed.`}
-        action={read.forbidden ? undefined : <Button size="sm" onClick={() => void load()}>Try again</Button>}
-      />
-    )
+    // R-V1: nothing shown yet → the one failed-read card (a missing permission says so, with no Try again).
+    body = read.forbidden
+      ? <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="You cannot see the shipping rules" description={read.error} />
+      : <ReadError thing="the shipping rules" error={read.error} shown={false} onRetry={() => void load()} />
   } else if (!rules) {
     body = <GridLoadingOverlay rows={5} />
   } else if (rules.length === 0) {
@@ -386,11 +383,7 @@ export default function RulesScreen() {
               </div>
             </Card>
           )}
-          {rules && read.error && !unsure && (
-            <Banner tone="danger" title="The shipping rules could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-              {read.error} The rules below are from the last read.
-            </Banner>
-          )}
+          {rules && !unsure && <ReadError thing="the shipping rules" error={read.error} shown onRetry={() => void load()} />}
         </div>
         <div className={phone ? s.card : s.sheet}>
           {phone ? (
