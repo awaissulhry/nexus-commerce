@@ -23,6 +23,8 @@ const FULFILLMENT_MOVES = [
   { source: '/fulfillment/routing-log', destination: `${OUTBOUND_ROOT}/routing?tab=log`, unit: 'U16', live: true },
   { source: '/fulfillment/fnsku-labels', destination: `${OUTBOUND_ROOT}/fba/labels`, unit: 'U9', live: true },
   { source: '/fulfillment/stock/mcf', destination: `${OUTBOUND_ROOT}/mcf`, unit: 'U10', live: true },
+  // ISR v2 Stock (P2 §3b): the old Reservations tab is Stock › Reserved (ST-5). Flips live with the old folder's removal.
+  { source: '/fulfillment/stock/reservations', destination: '/fulfillment/stock/reserved', unit: 'ST-5', live: false },
 ]
 
 /** The redirects of the live moves, for `next.config.js`. */

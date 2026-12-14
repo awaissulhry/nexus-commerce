@@ -15,6 +15,7 @@
  *   CostTab       WAC, own value, FBA apart, the layers; Recompute cost
  *   SizesTab      a parent: sizes × own warehouses, FBA locked, status words; no parent number
  */
+import { EquationStrip } from '@/design-system/components/EquationStrip'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, ExternalLink, Info, Lock, Pencil, Plus, RefreshCw } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
@@ -45,17 +46,15 @@ function Card({ title, actions, children, foot }: { title: ReactNode; actions?: 
   )
 }
 
-/** The "why this number" line (P2 §2 EquationStrip; drawn here until the DS part lands — NEED lane S). */
+/** The "why this number" line (P2 §2): the DS EquationStrip on the window's model. */
 export function EquationLine({ eq }: { eq: Equation }) {
-  const words = eq.terms.map((t) => `${t.op ? `${t.op} ` : ''}${t.label} ${t.value}`).join(' ') + ` = ${eq.result} ${eq.resultLabel}`
   return (
-    <p className={s.equation} aria-label={words}>
-      {eq.terms.map((t, i) => (
-        <span key={i} aria-hidden>{t.op && <>{t.op} </>}{t.label} <b>{n(t.value)}</b></span>
-      ))}
-      <span aria-hidden>= <b>{n(eq.result)}</b> {eq.resultLabel}</span>
-      {eq.note && <span className={s.eqNote} aria-hidden>· {eq.note}</span>}
-    </p>
+    <EquationStrip
+      terms={eq.terms.map((t) => ({ label: t.label, value: t.value, ...(t.op ? { op: t.op } : {}) }))}
+      result={{ value: eq.result, label: eq.resultLabel }}
+      note={eq.note ?? undefined}
+      noteTone="warning"
+    />
   )
 }
 
