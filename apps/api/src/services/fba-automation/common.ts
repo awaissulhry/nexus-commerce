@@ -107,9 +107,10 @@ export const totalsOf = (lines: readonly FbaProposalLine[]) => {
 }
 
 /** An answer the routes map to a status: `{ ok: false, code, error }`. */
-export type FbaAutoErrorCode = 'NOT_FOUND' | 'REFUSED' | 'WRONG_STATE' | 'KILL_SWITCH' | 'FORBIDDEN' | 'CONFLICT' | 'ALREADY_IN_DRAFT'
+/** COMES_LATER (FB-13): a fix that books or calls Amazon — it comes with FB-17 and changes nothing now. */
+export type FbaAutoErrorCode = 'NOT_FOUND' | 'REFUSED' | 'WRONG_STATE' | 'KILL_SWITCH' | 'FORBIDDEN' | 'CONFLICT' | 'ALREADY_IN_DRAFT' | 'COMES_LATER'
 const HTTP: Record<FbaAutoErrorCode, number> = {
-  NOT_FOUND: 404, REFUSED: 400, WRONG_STATE: 409, KILL_SWITCH: 409, FORBIDDEN: 403, CONFLICT: 409, ALREADY_IN_DRAFT: 409,
+  NOT_FOUND: 404, REFUSED: 400, WRONG_STATE: 409, KILL_SWITCH: 409, FORBIDDEN: 403, CONFLICT: 409, ALREADY_IN_DRAFT: 409, COMES_LATER: 409,
 }
 export class FbaAutoError extends Error {
   constructor(readonly code: FbaAutoErrorCode, message: string) {
