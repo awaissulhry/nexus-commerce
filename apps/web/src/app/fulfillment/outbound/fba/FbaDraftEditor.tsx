@@ -50,7 +50,9 @@ export interface FbaDraftEditorParts {
   /** The form (the SKUs tab); null without a draft. */
   body: ReactNode
   /** "Send to Amazon · N units" and why it is held (null = it may be pressed). */
-  send: { label: string; held: string | null; units: number; skus: number; from: string | null; market: string | null }
+  send: { label: string; held: string | null; units: number; skus: number; from: string | null; market: string | null
+    /** The draft's facts are read (or the read failed): `held` is the real reason, not "Reading…". */
+    settled: boolean }
   /** Runs the send (after the window asked); false = it did not go (the body shows why). */
   sendNow: () => Promise<boolean>
   /** Runs the delete (after the window asked); the error sentence, or null when it is gone. */
@@ -301,6 +303,7 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved, onUnknown 
   const send = {
     label: primary.label, held: primary.held, units: summary?.units ?? 0, skus: summary?.skus ?? 0,
     from: draft?.from?.code ?? null, market: draft?.market ?? null,
+    settled: (!!summary && !reading) || !!readError,
   }
   if (!plan) return { body: null, send, sendNow, deleteNow, busy: busyWord, saveWord, summary }
 

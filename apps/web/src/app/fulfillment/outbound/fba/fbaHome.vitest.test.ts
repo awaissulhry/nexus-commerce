@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { fbaLegacyRedirect } from '../_lib/fbaLegacyRedirect'
-import { automationPill, isOldView, parseHomeParams, readAutomationHome, restockAge, withHomeParams } from './fbaHome'
+import { automationPill, isOldView, parseHomeParams, readAutomationHome, restockAge, withHomeParams, fbaSkusHeader, headerAges, pollsFor } from './fbaHome'
 
 /** The FBA home (visual pass P2 §A1): the address, the old automation addresses, the header's words. */
 
@@ -93,5 +93,21 @@ describe('the header', () => {
     expect(restockAge(200, body, now)).toBe('Restock IT read 2 h ago')
     expect(restockAge(200, { items: [] }, now)).toBeNull()
     expect(restockAge(500, null, now)).toBeNull()
+  })
+})
+
+describe('header reads (audit V / lead): SKUs count, FBA stock age, HELD not polled', () => {
+  const NOW = Date.parse('2026-12-14T09:00:00Z')
+  it('the SKUs read gives the tab count and "FBA stock read …"', () => {
+    expect(fbaSkusHeader(200, { rows: [{}, {}, {}], fbaSync: { lastRunAt: '2026-12-14T08:48:00Z', failed: false } }, NOW)).toEqual({ count: 3, stockAge: 'FBA stock read 12 min ago' })
+    expect(fbaSkusHeader(200, { rows: [], fbaSync: { lastRunAt: null, failed: true } }, NOW).stockAge).toBe('FBA stock read failed')
+    expect(fbaSkusHeader(500, { error: 'x' }, NOW)).toEqual({ count: null, stockAge: null })
+    expect(headerAges('Restock IT read 2 h ago', 'FBA stock read 12 min ago')).toBe('Restock IT read 2 h ago · FBA stock read 12 min ago')
+    expect(headerAges(null, null)).toBeNull()
+  })
+  it('a job status is polled; HELD (waits for a setting) and person statuses are not', () => {
+    expect(pollsFor('QUOTING')).toBe(true)
+    expect(pollsFor('HELD')).toBe(false)
+    expect(pollsFor('DRAFT')).toBe(false)
   })
 })

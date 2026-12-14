@@ -224,7 +224,7 @@ const RECEIVING_SHIPMENT_SELECT = {
   amazonStatus: true, amazonStatusAt: true, receivedSyncedAt: true, amazonShippedSeenAt: true,
   items: {
     select: {
-      productId: true, msku: true, fnsku: true, quantitySent: true, quantityReceived: true, quantityShippedAmazon: true,
+      productId: true, msku: true, fnsku: true, quantitySent: true, quantityReceived: true, quantityShippedAmazon: true, receivedAt: true,
       product: { select: { sku: true } },
     },
     orderBy: { id: 'asc' as const },
@@ -246,13 +246,18 @@ function receivingInput(shipment: ReceivingShipmentRow): FbaReceivingShipmentInp
 }
 
 /** A shipment view's Amazon status and receiving fields. */
-export function shipmentReceivingFields(shipment: ReceivingShipmentRow): Pick<FbaShipmentView, 'amazonStatus' | 'amazonStatusAt' | 'received' | 'receivedSyncedAt' | 'amazonShippedSeenAt'> {
+export function shipmentReceivingFields(shipment: ReceivingShipmentRow): Pick<FbaShipmentView, 'amazonStatus' | 'amazonStatusAt' | 'received' | 'receivedSyncedAt' | 'amazonShippedSeenAt' | 'receivingSince'> {
+  // The first receipt: the earliest item that Amazon counted (never `amazonStatusAt`, which every poll rewrites).
+  const receipts = shipment.items
+    .filter((item) => item.quantityReceived > 0 && item.receivedAt)
+    .map((item) => (item.receivedAt as Date).getTime())
   return {
     amazonStatus: shipment.amazonStatus,
     amazonStatusAt: iso(shipment.amazonStatusAt),
     received: shipment.items.reduce((sum, item) => sum + item.quantityReceived, 0),
     receivedSyncedAt: iso(shipment.receivedSyncedAt),
     amazonShippedSeenAt: iso(shipment.amazonShippedSeenAt),
+    receivingSince: receipts.length ? new Date(Math.min(...receipts)).toISOString() : null,
   }
 }
 

@@ -167,3 +167,39 @@
     min-height: 44px;
   }
 }
+
+/* ── The plan window: ONE scroll (board F09, lead R-V9) — Now, then the "› Lines · n SKUs" disclosures. ── */
+.scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+  min-width: 0;
+}
+
+/* A section brought into view by an old `?tab=` address stops under the window's head, not behind it. */
+.section {
+  scroll-margin-top: var(--nds-space-12);
+  min-width: 0;
+}
+
+/* The footer: the second choice on the left, the one primary on the right (board F09). */
+.footer {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.footerSide {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+}
+
+.footerSide:last-child {
+  margin-left: auto;
+}
