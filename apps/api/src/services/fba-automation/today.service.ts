@@ -1,0 +1,352 @@
+/**
+ * FBA v3 FB-12 — the Today tab in ONE read (boards F30 Today, F31 its states, F42 phone): what needs you, what ran last
+ * night, the FBA cover per market, this month's capacity, the next run, what the viewer may do, and how old the data is.
+ * Spec: docs/fulfillment-redesign/fba-v3/plan-notes/P1-backend.md FB-12.
+ *
+ * Read only: nothing is written, booked, sent or queued; never an Amazon call, never an FBA quantity. It REUSES, never
+ * re-derives: the supply status ladder (supply-status.service `readSupplyStatuses`, FBA lane), the market readiness
+ * (market-settings.service `marketReadiness`: capacity and its 35-day staleness), the month used (auto-limits
+ * `monthToDateCents`), the business level (run.service `DEFAULT_RUN_DEPS.businessLevel`) and which rule owns a SKU
+ * (rule-shape `ownerOf`). The queries are batched (one per table), never one per row.
+ *
+ * Honest about what is not built: a fact the backend does not have yet (booking by Auto, void windows, € spent, m³ at
+ * Amazon — FB-17 and later) is returned as null with its reason in the section's `comingLater`, never invented.
+ * Kill switches: the FBA automation kill switch (BrandSettings.fbaAutoKill) is shown (nextRunAt null); the supply status
+ * switch NEXUS_DISABLE_SUPPLY_STATUS leaves the cover section empty with its words.
+ */
+import { Prisma } from '@prisma/client'
+import type { FbaLimitCheck } from '@nexus/shared/fba-limits'
+import type { FbaShipmentTransport } from '@nexus/shared/fba-send'
+import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
+import { workspaceIdForQuery } from '@nexus/database/workspace-context'
+import prisma from '../../db.js'
+import { envEnabled } from '../../utils/env-flag.js'
+import { amazonMarketplaceId } from '../categories/marketplace-ids.js'
+import { SUPPLY_DISABLED_WORDS, readSupplyStatuses, supplyStatusDisabled, type SupplyStatusRead } from '../supply/supply-status.service.js'
+import { businessLimits, monthToDateCents } from './auto-limits.service.js'
+import {
+  FBA_AUTO_RUN_AT_DEFAULT, fbaAutoLevelEnabled, fbaLevelOut, isFbaAutoLevel, isRunAt, nextRunAt, romeDay,
+  type FbaAutoActor, type FbaAutoLevel,
+} from './common.js'
+import { marketReadiness, type FbaMarketReadiness } from './market-settings.service.js'
+import { ownerOf, type ScopeRule } from './rule-shape.js'
+
+/** The reads Today reuses from other services; a test hands in fakes. */
+export interface TodayDeps {
+  readSupply: (now: Date) => Promise<SupplyStatusRead>
+  readiness: (market: string, now: Date) => Promise<FbaMarketReadiness>
+  businessLevel: () => Promise<FbaAutoLevel>
+}
+export const DEFAULT_TODAY_DEPS: TodayDeps = {
+  readSupply: (now) => readSupplyStatuses({ now }),
+  readiness: (market, now) => marketReadiness(workspaceIdForQuery(), market, now),
+  async businessLevel() {
+    const { DEFAULT_RUN_DEPS } = await import('./run.service.js')
+    return DEFAULT_RUN_DEPS.businessLevel()
+  },
+}
+
+/** The words for what comes later (each section's `comingLater` names the null fields). */
+const LATER = {
+  booking: 'Auto books sends from FB-17; until then every card waits for a person',
+  spent: 'Nothing is spent before Auto books (FB-17)',
+  void: 'Void windows come with booking (FB-17)',
+  carrier: 'The carrier quote comes with booking (FB-17)',
+  optionExpiry: 'Amazon option expiry is stored from FB-17',
+  atAmazonM3: 'Nexus has no source for the m³ at Amazon yet',
+  leftM3: 'Needs the m³ at Amazon',
+  restock: 'The run does not store the restock report age yet',
+} as const
+
+export type FbaTodayCheck = Pick<FbaLimitCheck, 'code' | 'limit' | 'value' | 'pass' | 'words' | 'override'>
+
+export interface FbaTodayNeedsYouCard {
+  proposalId: string
+  decisionId: string
+  ruleId: string
+  ruleName: string | null
+  market: string
+  from: { id: string; code: string | null }
+  runDay: string
+  skus: number
+  units: number
+  /** From the stored decision (FB-9 boxes); null = not counted. */
+  boxes: number | null
+  carrier: string | null
+  verdict: 'STOP' | 'NEEDS_PERSON'
+  level: string
+  /** The checks that stopped (pass false) or wait for a person (pass null). */
+  failing: FbaTodayCheck[]
+  held: number
+  total: number
+  words: string
+  estimateCents: number | null
+  optionExpiresAt: string | null
+  decidedAt: string
+}
+
+export interface FbaTodayCoverMarket {
+  market: string
+  skus: number
+  levels: Record<SupplyLevel, number>
+  medianCoverDays: number | null
+  nextLanding: { units: number; fc: string; date: string | null } | null
+}
+
+export interface FbaTodayCapacityMarket {
+  market: string
+  month: string
+  typed: boolean
+  enteredAt: string | null
+  staleDays: number | null
+  stale: boolean
+  types: Array<{ type: string; limitM3: number; atAmazonM3: number | null; bookedLastNightM3: number | null; leftM3: number | null }>
+}
+
+export interface FbaToday {
+  generatedAt: string
+  needsYou: { count: number; cards: FbaTodayNeedsYouCard[]; comingLater: Record<string, string> }
+  lastNight: null | {
+    night: string
+    runs: { count: number; done: number; skipped: number; failed: number; skipReasons: string[] }
+    looked: number
+    cards: { pending: number; observed: number }
+    verdicts: { PASS: number; STOP: number; NEEDS_PERSON: number }
+    booked: { count: number | null; byAuto: number | null; byPerson: number | null }
+    spentSinceRunCents: number | null
+    monthUsedCents: number
+    monthLimitCents: number
+    voidWindowsOpen: number | null
+    watchedOnly: { rules: number; sends: Array<{ ruleId: string; ruleName: string | null; market: string; units: number; skus: number }> }
+    comingLater: Record<string, string>
+  }
+  coverByMarket: { markets: FbaTodayCoverMarket[]; warnings: string[]; disabled: string | null }
+  capacity: { markets: FbaTodayCapacityMarket[]; comingLater: Record<string, string> }
+  nextRun: {
+    runAt: string
+    nextRunAt: string | null
+    kill: boolean
+    onLowStock: { on: boolean; why: string | null }
+    level: { business: string; autoSwitch: boolean; rules: Record<'OFF' | 'WATCH' | 'PROPOSE' | 'AUTO', number> }
+    parcels: string
+    pallets: string
+    comingLater: Record<string, string>
+  }
+  viewer: { mayEditLimits: boolean; mayDecide: boolean; mayStop: boolean }
+  readAges: { fbaStockAt: string | null; fbaStockHours: number | null; restockAt: string | null; salesDay: string | null; runAt: string | null; comingLater: Record<string, string> }
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+const median = (values: number[]): number | null => {
+  if (values.length === 0) return null
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  const m = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  return Math.round(m * 10) / 10
+}
+const checksOf = (value: unknown) => (Array.isArray(value) ? (value as FbaTodayCheck[]) : [])
+const IN_TRANSIT = ['SHIPPED', 'IN_TRANSIT', 'RECEIVING'] as const
+/** A read only when there is something to read (no query for an empty list). */
+const when = async <T>(yes: boolean, read: () => PromiseLike<T[]>): Promise<T[]> => (yes ? read() : [])
+
+export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: TodayDeps = DEFAULT_TODAY_DEPS): Promise<FbaToday> {
+  // One read per table, side by side.
+  const [rules, settings, pending, latestRun, monthUsed, limits, level] = await Promise.all([
+    prisma.fbaAutomationRule.findMany({
+      select: { id: true, name: true, level: true, scope: true, market: true, brands: true, productTypes: true, productIds: true, createdAt: true, deletedAt: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    prisma.brandSettings.findFirst({ select: { fbaAutoKill: true, fbaAutoRunAt: true } }),
+    prisma.fbaAutomationProposal.findMany({
+      where: { status: 'PENDING' },
+      select: { id: true, ruleId: true, market: true, fromLocationId: true, runDay: true, units: true, skus: true },
+    }),
+    prisma.fbaAutomationRun.findFirst({ orderBy: [{ runDay: 'desc' }, { startedAt: 'desc' }], select: { runDay: true } }),
+    monthToDateCents(now),
+    businessLimits(),
+    deps.businessLevel(),
+  ])
+  const live = rules.filter((r) => r.deletedAt === null)
+  const nameOf = new Map(rules.map((r) => [r.id, r.name]))
+  const activeMarkets = [...new Set(live.filter((r) => r.level !== 'OFF').map((r) => r.market))].sort()
+
+  const night = latestRun?.runDay ?? null
+  const [decisions, locations, nightRuns, latestWithAges] = await Promise.all([
+    when(pending.length > 0, () => prisma.fbaSendDecision.findMany({
+      where: { proposalId: { in: pending.map((p) => p.id) } },
+      orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, proposalId: true, level: true, verdict: true, checks: true, money: true, decidedAt: true },
+    })),
+    when(pending.length > 0, () => prisma.stockLocation.findMany({ where: { id: { in: [...new Set(pending.map((p) => p.fromLocationId))] } }, select: { id: true, code: true } })),
+    when(night !== null, () => prisma.fbaAutomationRun.findMany({ where: { runDay: night! }, select: { id: true, ruleId: true, level: true, status: true, counts: true, skipReason: true } })),
+    prisma.fbaAutomationRun.findFirst({ where: { dataAges: { not: Prisma.DbNull } }, orderBy: [{ startedAt: 'desc' }], select: { startedAt: true, dataAges: true } }),
+  ])
+
+  /* needs you ─────────────────────────────────────────────────────────────────────────────────── */
+  const latestDecision = new Map<string, (typeof decisions)[number]>()
+  for (const d of decisions) if (d.proposalId && !latestDecision.has(d.proposalId)) latestDecision.set(d.proposalId, d)
+  const codeOf = new Map(locations.map((l) => [l.id, l.code]))
+  const cards: FbaTodayNeedsYouCard[] = pending.flatMap((p): FbaTodayNeedsYouCard[] => {
+    const d = latestDecision.get(p.id)
+    if (!d || (d.verdict !== 'STOP' && d.verdict !== 'NEEDS_PERSON')) return []
+    const checks = checksOf(d.checks)
+    const stop = checks.find((c) => c.pass === false)
+    const open = checks.find((c) => c.pass === null)
+    const money = (d.money ?? {}) as Record<string, unknown>
+    return [{
+      proposalId: p.id, decisionId: d.id, ruleId: p.ruleId, ruleName: nameOf.get(p.ruleId) ?? null, market: p.market,
+      from: { id: p.fromLocationId, code: codeOf.get(p.fromLocationId) ?? null }, runDay: p.runDay.toISOString().slice(0, 10),
+      skus: p.skus, units: p.units, boxes: num(checks.find((c) => c.code === 'BOXES_PER_SEND')?.value), carrier: null,
+      verdict: d.verdict as FbaTodayNeedsYouCard['verdict'], level: fbaLevelOut(d.level),
+      failing: checks.filter((c) => c.pass !== true).map(({ code, limit, value, pass, words, override }) => ({ code, limit, value, pass, words, override })),
+      held: checks.filter((c) => c.pass === true).length, total: checks.length, words: stop?.words ?? open?.words ?? 'Inside every limit',
+      estimateCents: num(money.estimateCents), optionExpiresAt: null, decidedAt: d.decidedAt.toISOString(),
+    }]
+  }).sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || b.proposalId.localeCompare(a.proposalId))
+
+  /* last night ────────────────────────────────────────────────────────────────────────────────── */
+  let lastNight: FbaToday['lastNight'] = null
+  if (night) {
+    const runIds = nightRuns.map((r) => r.id)
+    const [nightCards, nightDecisions] = await Promise.all([
+      when(runIds.length > 0, () => prisma.fbaAutomationProposal.findMany({ where: { runId: { in: runIds } }, select: { id: true, runId: true, ruleId: true, market: true, status: true, units: true, skus: true } })),
+      when(runIds.length > 0, async () => (await prisma.fbaSendDecision.groupBy({ by: ['verdict'], where: { runId: { in: runIds } }, _count: { _all: true } }))
+        .map((g) => ({ verdict: g.verdict, count: g._count._all }))),
+    ])
+    const watchRuns = new Set(nightRuns.filter((r) => r.level === 'OBSERVE').map((r) => r.id))
+    const watched = nightCards.filter((c) => c.runId && watchRuns.has(c.runId))
+    const verdict = (v: string) => nightDecisions.find((g) => g.verdict === v)?.count ?? 0
+    lastNight = {
+      night: night.toISOString().slice(0, 10),
+      runs: {
+        count: nightRuns.length, done: nightRuns.filter((r) => r.status === 'DONE').length,
+        skipped: nightRuns.filter((r) => r.status === 'SKIPPED').length, failed: nightRuns.filter((r) => r.status === 'FAILED').length,
+        skipReasons: [...new Set(nightRuns.map((r) => r.skipReason).filter((s): s is string => !!s))],
+      },
+      looked: nightRuns.reduce((n, r) => n + (num((r.counts as Record<string, unknown> | null)?.looked) ?? 0), 0),
+      cards: { pending: nightCards.filter((c) => c.status === 'PENDING').length, observed: watched.length },
+      verdicts: { PASS: verdict('PASS'), STOP: verdict('STOP'), NEEDS_PERSON: verdict('NEEDS_PERSON') },
+      booked: { count: null, byAuto: null, byPerson: null },
+      spentSinceRunCents: null,
+      monthUsedCents: monthUsed, monthLimitCents: limits.monthEurCents,
+      voidWindowsOpen: null,
+      watchedOnly: {
+        rules: new Set(nightRuns.filter((r) => r.level === 'OBSERVE').map((r) => r.ruleId)).size,
+        sends: watched.map((c) => ({ ruleId: c.ruleId, ruleName: nameOf.get(c.ruleId) ?? null, market: c.market, units: c.units, skus: c.skus })),
+      },
+      comingLater: { booked: LATER.booking, spentSinceRunCents: LATER.spent, voidWindowsOpen: LATER.void },
+    }
+  }
+
+  /* cover per market (FBA lane of the one supply status) ─────────────────────────────────────── */
+  const coverByMarket: FbaToday['coverByMarket'] = { markets: [], warnings: [], disabled: null }
+  if (supplyStatusDisabled()) coverByMarket.disabled = SUPPLY_DISABLED_WORDS
+  else if (activeMarkets.length) {
+    const supply = await deps.readSupply(now)
+    coverByMarket.warnings = supply.warnings.map((w) => w.message)
+    const fba = supply.statuses.filter((s) => s.where.fba)
+    const [products, landings] = await Promise.all([
+      when(fba.length > 0, () => prisma.product.findMany({ where: { id: { in: fba.map((s) => s.productId) } }, select: { id: true, brand: true, productType: true, parentId: true } })),
+      nextLandings(activeMarkets),
+    ])
+    const factsOf = new Map(products.map((p) => [p.id, p]))
+    const scopeRules: ScopeRule[] = live
+    for (const market of activeMarkets) {
+      const inMarket = scopeRules.filter((r) => r.market === market)
+      const mine = fba.filter((s) => {
+        const facts = factsOf.get(s.productId)
+        const owner = facts ? ownerOf(inMarket, facts) : null
+        return owner !== null && owner.level !== 'OFF'
+      })
+      const levels = Object.fromEntries(SUPPLY_LEVELS.map((l) => [l, 0])) as Record<SupplyLevel, number>
+      for (const s of mine) levels[s.where.fba!.level] += 1
+      coverByMarket.markets.push({
+        market, skus: mine.length, levels,
+        medianCoverDays: median(mine.map((s) => s.where.fba!.coverDays).filter((c): c is number => typeof c === 'number')),
+        nextLanding: landings.get(market) ?? null,
+      })
+    }
+  }
+
+  /* capacity this Rome month (market readiness) ──────────────────────────────────────────────── */
+  const capacity: FbaToday['capacity'] = {
+    markets: [],
+    comingLater: { atAmazonM3: LATER.atAmazonM3, bookedLastNightM3: LATER.booking, leftM3: LATER.leftM3 },
+  }
+  for (const r of await Promise.all(activeMarkets.map((m) => deps.readiness(m, now)))) {
+    const c = r.capacity
+    capacity.markets.push({
+      market: r.marketplace, month: c?.month ?? romeDay(now).slice(0, 7), typed: c !== null, enteredAt: c?.enteredAt ?? null,
+      staleDays: c?.staleDays ?? null, stale: c?.stale ?? false,
+      types: Object.entries(c?.m3ByType ?? {}).map(([type, m3]) => ({ type, limitM3: m3 as number, atAmazonM3: null, bookedLastNightM3: null, leftM3: null })),
+    })
+  }
+
+  /* next run ──────────────────────────────────────────────────────────────────────────────────── */
+  const kill = settings?.fbaAutoKill ?? false
+  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : FBA_AUTO_RUN_AT_DEFAULT
+  const ruleLevels = { OFF: 0, WATCH: 0, PROPOSE: 0, AUTO: 0 }
+  for (const r of live) {
+    const out = fbaLevelOut(isFbaAutoLevel(r.level) ? r.level : 'OFF') as keyof typeof ruleLevels
+    ruleLevels[out] += 1
+  }
+  const lowEnv = envEnabled('NEXUS_ENABLE_FBA_LOW_STOCK_RUN')
+  const onLowStock = !lowEnv ? { on: false, why: 'Switched off on this server (NEXUS_ENABLE_FBA_LOW_STOCK_RUN)' }
+    : kill ? { on: false, why: 'Stopped by kill switch' }
+      : level === 'PROPOSE' || level === 'AUTO' ? { on: true, why: null } : { on: false, why: `The business level is ${fbaLevelOut(level)}` }
+
+  /* data ages (the latest run's) ──────────────────────────────────────────────────────────────── */
+  const ages = (latestWithAges?.dataAges ?? {}) as Record<string, unknown>
+  const restockAt = str(ages.restockAt)
+
+  return {
+    generatedAt: now.toISOString(),
+    needsYou: { count: cards.length, cards, comingLater: { carrier: LATER.carrier, optionExpiresAt: LATER.optionExpiry } },
+    lastNight,
+    coverByMarket,
+    capacity,
+    nextRun: {
+      runAt, nextRunAt: level === 'OFF' || kill ? null : nextRunAt(now, runAt), kill, onLowStock,
+      level: { business: fbaLevelOut(level), autoSwitch: fbaAutoLevelEnabled(), rules: ruleLevels },
+      parcels: 'Parcels: Auto books only when a working day starts inside the 24 h void window.',
+      pallets: 'Pallets: always a person (Propose) until the first live pallet plan.',
+      comingLater: { booking: LATER.booking },
+    },
+    // The kill switch save is the Owner's today (settings.service); limits: the window saves are the Owner's (F31).
+    viewer: { mayEditLimits: who.isOwner === true, mayDecide: true, mayStop: who.isOwner === true },
+    readAges: {
+      fbaStockAt: str(ages.fbaStockAt), fbaStockHours: num(ages.fbaStockHours), restockAt, salesDay: str(ages.salesDay),
+      runAt: latestWithAges?.startedAt.toISOString() ?? null,
+      comingLater: restockAt ? {} : { restockAt: LATER.restock },
+    },
+  }
+}
+
+/**
+ * Per market, the next shipment on its way to Amazon (shipped, in transit or receiving): its units, FC and the
+ * delivery window start when the transport holds one. Two reads: the shipments with their lines, their plans' market.
+ */
+async function nextLandings(markets: readonly string[]): Promise<Map<string, { units: number; fc: string; date: string | null }>> {
+  const out = new Map<string, { units: number; fc: string; date: string | null }>()
+  const shipments = await prisma.fBAShipment.findMany({
+    where: { status: { in: [...IN_TRANSIT] }, planRowId: { not: null } },
+    select: { id: true, destinationFC: true, transport: true, planRowId: true, items: { select: { quantitySent: true, quantityReceived: true } } },
+  })
+  if (shipments.length === 0) return out
+  const plans = await prisma.fbaInboundPlanV2.findMany({
+    where: { id: { in: [...new Set(shipments.map((s) => s.planRowId!))] } },
+    select: { id: true, marketplaceId: true },
+  })
+  const marketOfId = new Map(markets.map((m) => [amazonMarketplaceId(m), m]))
+  const marketOfPlan = new Map(plans.map((p) => [p.id, p.marketplaceId ? marketOfId.get(p.marketplaceId) ?? null : null]))
+  const candidates = shipments.flatMap((s) => {
+    const market = marketOfPlan.get(s.planRowId!)
+    if (!market) return []
+    const window = (s.transport as unknown as FbaShipmentTransport | null)?.deliveryWindow ?? null
+    const units = s.items.reduce((n, i) => n + Math.max(0, i.quantitySent - i.quantityReceived), 0)
+    return units > 0 ? [{ market, units, fc: s.destinationFC, date: window?.start ? window.start.slice(0, 10) : null }] : []
+  }).sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
+  for (const c of candidates) if (!out.has(c.market)) out.set(c.market, { units: c.units, fc: c.fc, date: c.date })
+  return out
+}

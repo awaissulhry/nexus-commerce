@@ -5,15 +5,20 @@
  * A rule: name, scope (BUSINESS › BRAND › SKU: the most specific wins), one market, 1–2 From warehouses (in order),
  * filters, trigger, day overrides, caps. A new rule starts OFF; delete is soft (runs keep pointing at it) and expires
  * its open cards.
+ * FB-11: levels Off · Watch (stored OBSERVE; WATCH or OBSERVE accepted, WATCH answered) · Propose · Auto within limits
+ * (the server switch NEXUS_ENABLE_FBA_AUTO_LEVEL=1 AND the Owner, else refused). A rule's own `limits` and its per-SKU cap
+ * may only be lower than the business limits (auto-limits.service.ts).
  */
 import { Prisma, type FbaAutomationRule } from '@prisma/client'
 import { FBA_SETTING_MAX_DAYS, isFbaPackMode, isFbaRounding } from '@nexus/shared/fba-send-qty'
 import prisma from '../../db.js'
 import { engineEnv, engineMode } from '../automation/engine-switch.service.js'
+import { fbaRuleLimitsOf, type FbaAutoLimits } from '@nexus/shared/fba-limits'
 import {
-  FBA_AUTO_LEVELS, FBA_AUTO_RUN_AT_DEFAULT, FBA_AUTO_SCOPES, FbaAutoError, isFbaAutoLevel, isRunAt, linesOf, nextRunAt, publishProposalChanged,
-  romeDay, dayDate, addDays, type FbaAutoActor, type FbaAutoLevel,
+  FBA_AUTO_RUN_AT_DEFAULT, FBA_AUTO_SCOPES, FbaAutoError, assertMayTurnOnAuto, fbaAutoLevelEnabled, fbaLevelIn, fbaLevelOut,
+  isFbaAutoLevel, isRunAt, linesOf, nextRunAt, publishProposalChanged, romeDay, dayDate, addDays, type FbaAutoActor, type FbaAutoLevel,
 } from './common.js'
+import { checkedRuleLimits, checkedRuleSkuCap } from './auto-limits.service.js'
 import { overridesOf, triggerOf } from './rule-shape.js'
 
 /* ── rules ────────────────────────────────────────────────────────────────────────────────────── */
@@ -24,6 +29,8 @@ export interface RuleView {
   brands: string[]; productTypes: string[]; productIds: string[]
   trigger: ReturnType<typeof triggerOf>; overrides: ReturnType<typeof overridesOf>
   maxUnitsPerSku: number | null; minLineUnits: number | null; minDraftUnits: number | null; note: string | null
+  /** FB-11: this rule's own limits (only ever lower than the business's). */
+  limits: Partial<FbaAutoLimits>
   createdBy: string; updatedBy: string | null; createdAt: string; updatedAt: string
   lastRun: { id: string; status: string; kind: string; runDay: string; skipReason: string | null; counts: unknown; finishedAt: string | null } | null
 }
@@ -121,6 +128,8 @@ async function checkedRule(body: RuleInput, current: Prisma.FbaAutomationRuleGet
   for (const key of ['maxUnitsPerSku', 'minLineUnits', 'minDraftUnits'] as const) {
     if (!current || body[key] !== undefined) data[key] = intOrNull(body[key], key, 1, 100_000)
   }
+  if (body.maxUnitsPerSku !== undefined) await checkedRuleSkuCap(data.maxUnitsPerSku as number | null)
+  if (!current || body.limits !== undefined) data.limits = await checkedRuleLimits(body.limits)
   if (body.note !== undefined) {
     if (body.note !== null && (typeof body.note !== 'string' || body.note.length > 300)) throw refused('note: up to 300 characters')
     data.note = typeof body.note === 'string' && body.note.trim() ? body.note.trim() : null
@@ -135,11 +144,12 @@ async function checkedRule(body: RuleInput, current: Prisma.FbaAutomationRuleGet
 
 function ruleView(rule: FbaAutomationRule, codes: Map<string, string>, lastRun: RuleView['lastRun']): RuleView {
   return {
-    id: rule.id, name: rule.name, level: rule.level, scope: rule.scope, market: rule.market, fromLocationIds: rule.fromLocationIds,
+    id: rule.id, name: rule.name, level: fbaLevelOut(rule.level), scope: rule.scope, market: rule.market, fromLocationIds: rule.fromLocationIds,
     from: rule.fromLocationIds.map((id) => ({ id, code: codes.get(id) ?? null })),
     brands: rule.brands, productTypes: rule.productTypes, productIds: rule.productIds,
     trigger: triggerOf(rule.trigger), overrides: overridesOf(rule.overrides),
     maxUnitsPerSku: rule.maxUnitsPerSku, minLineUnits: rule.minLineUnits, minDraftUnits: rule.minDraftUnits, note: rule.note,
+    limits: fbaRuleLimitsOf(rule.limits),
     createdBy: rule.createdBy, updatedBy: rule.updatedBy, createdAt: rule.createdAt.toISOString(), updatedAt: rule.updatedAt.toISOString(), lastRun,
   }
 }
@@ -182,15 +192,20 @@ export async function createRule(body: RuleInput, who: FbaAutoActor): Promise<Ru
   }
 }
 
-/** Change a rule; `level` OFF | OBSERVE | PROPOSE (the business level still caps it). */
+/**
+ * Change a rule; `level` OFF | WATCH (= OBSERVE) | PROPOSE | AUTO (the business level still caps it). AUTO: the server
+ * switch and the Owner (assertMayTurnOnAuto), else REFUSED / FORBIDDEN.
+ */
 export async function updateRule(id: string, body: RuleInput, who: FbaAutoActor): Promise<RuleView> {
   if (!body || typeof body !== 'object') throw refused('Send what changes')
   const current = await prisma.fbaAutomationRule.findFirst({ where: { id, deletedAt: null }, select: { scope: true, brands: true, productIds: true } })
   if (!current) throw new FbaAutoError('NOT_FOUND', 'FBA automation rule not found')
   const data = await checkedRule(body, current)
   if (body.level !== undefined) {
-    if (!isFbaAutoLevel(body.level)) throw refused(`level: ${FBA_AUTO_LEVELS.join(', ')} (Send by itself is not built)`)
-    data.level = body.level
+    const level = fbaLevelIn(body.level)
+    if (!level) throw refused('level: OFF, WATCH, PROPOSE or AUTO (Auto within limits)')
+    if (level === 'AUTO') assertMayTurnOnAuto(who)
+    data.level = level
   }
   try {
     await prisma.fbaAutomationRule.update({ where: { id }, data: { ...(data as Prisma.FbaAutomationRuleUncheckedUpdateInput), updatedBy: who.actor } })
@@ -232,7 +247,7 @@ export async function listRuns(q: { ruleId?: string | null; cursor?: string | nu
   const page = rows.slice(0, limit)
   return {
     runs: page.map((run) => ({
-      id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: run.level,
+      id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: fbaLevelOut(run.level),
       runDay: run.runDay.toISOString().slice(0, 10), status: run.status, skipReason: run.skipReason, counts: run.counts, dataAges: run.dataAges,
       startedBy: run.startedBy, startedAt: run.startedAt.toISOString(), finishedAt: run.finishedAt?.toISOString() ?? null,
       durationMs: run.finishedAt ? run.finishedAt.getTime() - run.startedAt.getTime() : null, error: run.error, proposals: run.proposals,
@@ -254,7 +269,7 @@ export async function readRun(id: string, q: { cursor?: string | null; limit?: n
   const page = snapshots.slice(0, limit)
   return {
     run: {
-      id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: run.level,
+      id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: fbaLevelOut(run.level),
       runDay: run.runDay.toISOString().slice(0, 10), status: run.status, skipReason: run.skipReason, settings: run.settings, counts: run.counts,
       dataAges: run.dataAges, fbaSyncAt: run.fbaSyncAt?.toISOString() ?? null, startedBy: run.startedBy, startedAt: run.startedAt.toISOString(),
       finishedAt: run.finishedAt?.toISOString() ?? null, error: run.error, proposals: run.proposals,
@@ -295,7 +310,10 @@ export async function automationHome(now: Date = new Date()) {
   const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : FBA_AUTO_RUN_AT_DEFAULT
   const level: FbaAutoLevel = isFbaAutoLevel(mode) ? mode : 'OFF'
   return {
-    level, switched, note, env: { ceiling: env.ceiling, reason: env.reason },
+    level: fbaLevelOut(level), switched: switched ? { ...switched, mode: fbaLevelOut(switched.mode) } : null, note,
+    env: { ceiling: fbaLevelOut(env.ceiling), reason: env.reason },
+    // FB-11: the server switch for Auto within limits; off → a stored AUTO acts as Propose.
+    autoSwitch: fbaAutoLevelEnabled(),
     kill: settings?.fbaAutoKill ?? false, runAt, nextRunAt: level === 'OFF' || settings?.fbaAutoKill ? null : nextRunAt(now, runAt),
     rules, pendingProposals: pending,
     bands: Object.fromEntries(['CRITICAL', 'HIGH', 'REORDER', 'OK'].map((b) => [b, bands.find((g) => g.band === b)?._count._all ?? 0])),

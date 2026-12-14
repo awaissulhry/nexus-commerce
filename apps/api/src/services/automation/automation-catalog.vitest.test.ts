@@ -90,7 +90,7 @@ describe('R5 — the automation catalog', () => {
     expect(all.A1.sample?.[0]).toEqual({ id: ids.adsAuto, name: 'TEST auto rule', level: 'AUTO' })
   })
 
-  it('N18 — the FBA send automation: env off reads OFF and names the flag; born OFF until the business switch is turned up; never above PROPOSE', async () => {
+  it('N18 — the FBA send automation: env off reads OFF and names the flag; born OFF until the business switch is turned up; AUTO only under NEXUS_ENABLE_FBA_AUTO_LEVEL, never by Claude', async () => {
     const db = database.client
     await inside(() => db.fbaAutomationRule.create({ data: { name: 'TEST FBA rule IT', level: 'PROPOSE', market: 'IT', fromLocationIds: ['loc-test'], trigger: { reorderPoint: true, unitsAtOrBelow: null, coverAtOrBelowDays: null }, createdBy: 'user:test' } }))
     env({ NEXUS_ENABLE_FBA_AUTOMATION_CRON: undefined })
@@ -101,8 +101,19 @@ describe('R5 — the automation catalog', () => {
     env({ NEXUS_ENABLE_FBA_AUTOMATION_CRON: '1' })
     // No AutomationSwitch row: born OFF, whatever the rule says.
     expect((await catalog()).N18.level).toBe('OFF')
-    const { setEngineSwitch, ENGINES } = await import('./engine-switch.service.js')
-    expect(ENGINES['fba-send'].levels).toEqual(['OFF', 'OBSERVE', 'PROPOSE'])
+    const { setEngineSwitch, ENGINES, engineEnv, engineLevelSwitch } = await import('./engine-switch.service.js')
+    expect(ENGINES['fba-send'].levels).toEqual(['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'])
+    // FB-11: without NEXUS_ENABLE_FBA_AUTO_LEVEL the ceiling is PROPOSE and the flag is named; a stored AUTO reads PROPOSE.
+    env({ NEXUS_ENABLE_FBA_AUTO_LEVEL: undefined })
+    expect(await engineEnv('fba-send')).toMatchObject({ ceiling: 'PROPOSE', reason: expect.stringContaining('NEXUS_ENABLE_FBA_AUTO_LEVEL') })
+    await inside(() => setEngineSwitch('fba-send', 'AUTO', 'user:test'))
+    expect((await catalog()).N18.level).toBe('PROPOSE')
+    env({ NEXUS_ENABLE_FBA_AUTO_LEVEL: '1' })
+    expect((await engineEnv('fba-send')).ceiling).toBe('AUTO')
+    // Claude's turn-up never reaches Auto within limits, even with the server switch on.
+    const lever = engineLevelSwitch('fba-send', () => ({ ceiling: 'AUTO', reason: null }))
+    expect(await lever.refusal!({ id: 'fba-send', name: 'x', level: 'PROPOSE', basis: null, brake: null } as never, 'AUTO')).toMatch(/Owner/)
+    env({ NEXUS_ENABLE_FBA_AUTO_LEVEL: undefined })
     await inside(() => setEngineSwitch('fba-send', 'PROPOSE', 'user:test'))
     n18 = (await catalog()).N18
     expect(n18.level).toBe('PROPOSE')
