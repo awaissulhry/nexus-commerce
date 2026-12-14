@@ -13,6 +13,7 @@
 import { FBA_HOME_LIVE_VIEWS, FBA_HOME_VIEWS, type FbaHomeView } from '../_lib/fbaLegacyRedirect'
 import { isLane, type Lane } from './fbaBoardModel'
 import { PLAN_TABS, type PlanTab } from './fbaShipments'
+import { isRunning } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 
 export { FBA_HOME_VIEWS, type FbaHomeView }
 
@@ -203,3 +204,7 @@ export function agoWords(ms: number): string {
   if (m < 48 * 3_600_000) return `${Math.round(m / 3_600_000)} h ago`
   return `${Math.floor(m / 86_400_000)} d ago`
 }
+
+/** Whether a plan in this status keeps the board re-reading every few seconds: only while a JOB moves it. HELD is in the
+ *  job's statuses but waits for a setting (writes off, a sign-in), so it is not polled (audit V: 15 list reads in 30 s). */
+export const pollsFor = (status: string): boolean => status !== 'HELD' && isRunning(status)

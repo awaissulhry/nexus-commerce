@@ -14,32 +14,34 @@
  * POSTs are in the API's COMMAND_SCOPES). An answer that never came keeps the key and says "Outcome unknown": pressing
  * again cannot run it twice. The window shows the plan the server answered with, never a state it did not send.
  */
-import { useCallback, useEffect, useMemo, useState, type ClipboardEvent, type ReactNode } from 'react'
-import { Barcode, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
+import { Barcode, Check, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
-import { Banner, Card, Field, KeyValue, Listbox, Modal, SummaryTable, Timeline, type TimelineStep } from '@/design-system/components'
+import { Banner, Card, Disclosure, Field, KeyValue, Listbox, Menu, Modal, SummaryTable, Timeline, type MenuItemDef, type TimelineStep } from '@/design-system/components'
 import { IdentityCell } from '@/design-system/grid'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
 import { Button, Input, Pill, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
+import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 
 import {
-  DRAWER_COPY, FBA_ROUTES, canShip as canShipNow, choiceHeld, choicePayload, commandSlot, defaultPicks, fcOf, fillDown, isPartnered, offeredPlacements,
+  DRAWER_COPY, FBA_ROUTES, choiceHeld, choicePayload, commandSlot, fcOf, fillDown, isPartnered, offeredPlacements,
   placementLines, placementTitle, planProductIds, readLabelsAnswer, readPlanAnswer, shippedPayload, timelineItems, timelineTone,
   trackingHeld, trackingRows, transportText, windowText, windowsByStart, withTransport, withWindow, type ChoicePicks, type TrackingDraft,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { fetchSendDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { useFbaDraftEditor } from './FbaDraftEditor'
-import { PlanNowPick, PlanNowRail, PlanNowReady, PlanNowReceiving } from './FbaPlanNow'
-import { cancelledWords, nowKind, optionCards, windowLine } from './fbaPlanNowModel'
+import { PlanNowPick, PlanNowRail, PlanNowReady, PlanNowReceiving, PlanNowWay } from './FbaPlanNow'
+import { cancelledWords, cheapestPicks, nowKind, optionCards, pickButtonLabel, windowLine } from './fbaPlanNowModel'
 import {
-  DELETE_ASK, NOTICES, PAGE_COPY, R4, READY_NOTE, SKU_COLUMNS, cancelAsk, fnskuHref, heldBanner, overviewItems, planActions, planHead, planTabs,
-  sendAsk, shipAsk, shipmentCards, skuRows, writeOutcome, type Notice, type PlanTab,
+  DELETE_ASK, NOTICES, PAGE_COPY, R4, READY_NOTE, SKU_COLUMNS, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, overviewItems,
+  planActions, planHead, planSections, sectionFor, sectionId, sendAsk, shipAsk, shipmentCards, skuRows, writeOutcome, type CardAsk, type Notice,
+  type PlanTab,
 } from './fbaShipments'
 import s from './fbaShipments.module.css'
 
@@ -56,8 +58,8 @@ export interface FbaPlanModalProps {
   loading: boolean
   error: string | null
   onRetryRead: () => void
+  /** `?tab=` of an older address: the section the window scrolls to and opens (R-V9: one scroll, no tab row). */
   tab: PlanTab
-  onTab: (tab: PlanTab) => void
   nav: DetailNav
   onClose: () => void
   /** Why the writes are held (no permission); null = they may be pressed. */
@@ -71,12 +73,12 @@ export interface FbaPlanModalProps {
   onNotice: (notice: Notice) => void
   returnFocusTo: () => HTMLElement | null
   /** A board card's action that asks here (`?do=`): asked once the plan is read, then dropped (`onAskTaken`). */
-  ask?: 'send' | 'delete' | 'ship' | null
+  ask?: CardAsk | null
   onAskTaken?: () => void
 }
 
 export function FbaPlanModal(props: FbaPlanModalProps) {
-  const { open, plan, loading, error, onRetryRead, tab, onTab, nav, onClose, heldReason, onApplied, onChanged, onGone, onNotice, returnFocusTo, ask: cardAsk, onAskTaken } = props
+  const { open, plan, loading, error, onRetryRead, tab, nav, onClose, heldReason, onApplied, onChanged, onGone, onNotice, returnFocusTo, ask: cardAsk, onAskTaken } = props
   const [ask, setAsk] = useState<Ask | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [askError, setAskError] = useState<Notice | null>(null)
@@ -84,6 +86,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const [tracking, setTracking] = useState<Readonly<Record<string, TrackingDraft>>>({})
   const [labels, setLabels] = useState<{ busy: string | null; note: { message: string; url: string | null } | null }>({ busy: null, note: null })
   const [choice, setChoice] = useState<{ key: string; optionId: string; picks: ChoicePicks } | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const planId = plan?.id ?? null
   // The rail's ages and the hold bar: a minute clock is enough.
@@ -98,6 +101,30 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     onDeleted: () => { onNotice(NOTICES.deleted()); onGone() },
     onSaved: onChanged,
   })
+
+  /* ── the sections (one scroll): which are open, and the one to bring into view ───────────────── */
+
+  // A draft opens with its Lines open (the quantities are the work); a `?tab=` opens its section.
+  const [opened, setOpened] = useState<{ planId: string | null; ids: ReadonlySet<PlanTab> }>({ planId: null, ids: new Set() })
+  const openIds = opened.planId === planId ? opened.ids : new Set<PlanTab>(isDraft ? ['skus'] : [])
+  const setSection = useCallback((id: PlanTab, on: boolean) => {
+    setOpened((prev) => {
+      const base = prev.planId === planId ? prev.ids : new Set<PlanTab>(isDraft ? ['skus'] : [])
+      if (base.has(id) === on) return prev.planId === planId ? prev : { planId, ids: base }
+      const ids = new Set(base)
+      if (on) ids.add(id); else ids.delete(id)
+      return { planId, ids }
+    })
+  }, [planId, isDraft])
+  const showSection = useCallback((id: PlanTab) => {
+    if (id !== 'overview') setSection(id, true)
+    // After the section opened: bring it into view inside the window's own scroll.
+    requestAnimationFrame(() => document.getElementById(sectionId(id))?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }, [setSection])
+  const target = plan ? sectionFor(plan, tab) : 'overview'
+  useEffect(() => {
+    if (planId && target !== 'overview') showSection(target)
+  }, [planId, target, showSection])
 
   /* ── the keyed writes ────────────────────────────────────────────────────────────────────────── */
 
@@ -139,7 +166,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     if (ask.kind === 'send') {
       const sent = await draft.sendNow()
       setAsk(null)
-      if (!sent) onTab('skus') // the SKUs tab shows why it did not go, next to the numbers to fix
+      if (!sent) showSection('skus') // the Lines show why it did not go, next to the numbers to fix
       return
     }
     if (ask.kind === 'delete') {
@@ -166,7 +193,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       setTracking((prev) => { const copy = { ...prev }; delete copy[shipment.id]; return copy })
       onNotice(NOTICES.shipped(shipment))
     }
-  }, [plan, ask, draft, post, tracking, onNotice, onTab])
+  }, [plan, ask, draft, post, tracking, onNotice, showSection])
 
   const retry = useCallback(() => {
     if (plan) void post('retry', plan.id, FBA_ROUTES.retry(plan.id), {}, FBA_SEND_COPY.tryAgain)
@@ -194,10 +221,11 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const choiceKey = plan ? `${plan.id}:${plan.options?.readAt ?? ''}` : ''
   const picking = useMemo(() => {
     if (choice && choice.key === choiceKey && offered.some((o) => o.placementOptionId === choice.optionId)) return choice
-    // The cheapest first (board F09: Option A, Cheapest, is picked), else Amazon's first.
+    // The cheapest first (board F09: Option A, Cheapest, is picked), else Amazon's first; its carriers are the quotes the
+    // card's total counts, so the button's price is what the pick buys.
     const cheapestId = plan?.costs?.options.find((o) => o.cheapest)?.placementOptionId
     const first = offered.find((o) => o.placementOptionId === cheapestId) ?? offered[0]
-    return first ? { key: choiceKey, optionId: first.placementOptionId, picks: defaultPicks(first) } : null
+    return first ? { key: choiceKey, optionId: first.placementOptionId, picks: cheapestPicks(first) } : null
   }, [choice, choiceKey, offered, plan])
   const chosen = picking ? offered.find((o) => o.placementOptionId === picking.optionId) ?? null : null
 
@@ -209,95 +237,128 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const writeHeld = heldReason ?? (working ? 'Working…' : null)
 
   // A board card's action ("Send to Amazon", "Delete draft", "Confirm shipped") asks here, the same confirm as the footer's
-  // button; a plan that cannot do it (held, moved on) just opens. The ask is dropped from the address either way.
+  // button, ONCE per (plan, action) — `cardAskOnce`; the old effect asked again on every render until the address
+  // dropped `do`, and crashed the page. One that cannot ask says why (a send held: the Lines open with the reason).
+  const askTaken = useRef<string | null>(null)
+  const [cardWhy, setCardWhy] = useState<{ planId: string; why: string } | null>(null)
+  const sendHeld = draft.send.held
+  // A send waits until the draft's facts are read, so its reason (if any) is the real one, not "Reading…".
+  const waitForDraft = cardAsk === 'send' && isDraft && !draft.send.settled
   useEffect(() => {
-    if (!cardAsk || !plan || !acts) return
-    if (!heldReason) {
-      if (cardAsk === 'send' && acts.draft && !draft.send.held) setAsk({ kind: 'send' })
-      if (cardAsk === 'delete' && acts.draft) setAsk({ kind: 'delete' })
-      if (cardAsk === 'ship') {
-        const id = plan.amazonAhead?.shipmentId ?? acts.ship?.id ?? null
-        onTab('shipments')
-        if (id && plan.shipments.some((x) => x.id === id && canShipNow(plan, x))) setAsk({ kind: 'ship', shipmentId: id })
-      }
-    }
+    if (waitForDraft) return
+    const once = cardAskOnce(askTaken.current, plan?.id ?? null, cardAsk)
+    askTaken.current = once.taken
+    if (!once.act || !plan || !cardAsk) return
+    const step = cardAskStep(cardAsk, plan, { heldReason, sendHeld })
+    if (step.ask) { setAskError(null); setAsk(step.ask) }
+    if (step.section) showSection(step.section)
+    setCardWhy(step.why ? { planId: plan.id, why: step.why } : null)
     onAskTaken?.()
-  }, [cardAsk, plan, acts, heldReason, draft.send.held, onTab, onAskTaken])
+  }, [cardAsk, plan, heldReason, sendHeld, waitForDraft, showSection, onAskTaken])
+  const why = cardWhy && cardWhy.planId === planId ? cardWhy.why : null
 
-  const headerActions = plan && acts ? (
-    <>
-      {acts.fnsku && (
-        <Button size="sm" asChild><Link href={fnskuHref(plan.id)}><Barcode size={13} aria-hidden /> Print FNSKU labels</Link></Button>
-      )}
-      {acts.boxLabels && (
-        <Button size="sm" onClick={() => acts.boxLabels && void openLabels(acts.boxLabels)} heldReason={labels.busy ? DRAWER_COPY.labelsOpening : null}>
-          <Printer size={13} aria-hidden /> Box labels (PDF)
-        </Button>
-      )}
-    </>
+  const menuItems: MenuItemDef[] = []
+  if (plan && acts) {
+    if (acts.fnsku) menuItems.push({ id: 'fnsku', label: 'Print FNSKU labels', icon: <Barcode size={13} aria-hidden />, href: workspaceHref(browserWorkspaceId(), fnskuHref(plan.id)) })
+    if (acts.boxLabels) {
+      const first = acts.boxLabels
+      menuItems.push(labels.busy
+        ? { id: 'boxes', label: 'Box labels (PDF)', icon: <Printer size={13} aria-hidden />, disabled: true, description: DRAWER_COPY.labelsOpening }
+        : { id: 'boxes', label: 'Box labels (PDF)', icon: <Printer size={13} aria-hidden />, onSelect: () => void openLabels(first) })
+    }
+    menuItems.push({ id: 'activity', label: 'Activity', onSelect: () => showSection('timeline') })
+    if (acts.cancel) {
+      menuItems.push({ id: 'sep', separator: true })
+      menuItems.push(writeHeld
+        ? { id: 'cancel', label: `${FBA_SEND_COPY.cancelPlan}…`, disabled: true, description: writeHeld }
+        : { id: 'cancel', label: `${FBA_SEND_COPY.cancelPlan}…`, tone: 'danger', onSelect: () => { setAskError(null); setAsk({ kind: 'cancel' }) } })
+    }
+  }
+  const headerActions = plan && menuItems.length ? (
+    <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen}
+      triggerProps={{ className: `nds-btn sm ${s.touch}`, 'aria-label': `More for ${head?.title ?? 'this plan'}` }} />
   ) : undefined
 
-  const footer = (
-    <>
-      <Button className={s.touch} onClick={onClose}>Close</Button>
-      {plan && acts?.draft && (
-        <>
-          <Button className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>
-          {/* The draft saves as the person types: "Saving…" / "Saved" by the send button. */}
-          <span className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>
-          <Button className={s.touch} variant="primary" heldReason={writeHeld ?? draft.send.held} onClick={() => { setAskError(null); setAsk({ kind: 'send' }) }}>{draft.send.label}</Button>
-        </>
-      )}
-      {plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.newOptions && (
-        <Button className={s.touch} heldReason={writeHeld ?? (busy === 'retry' ? DRAWER_COPY.retrying : null)} onClick={retry}><RotateCcw size={13} aria-hidden /> Ask Amazon again</Button>
-      )}
-      {plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen && picking && (
-        <Button className={s.touch} variant="primary" heldReason={writeHeld ?? choiceHeld(chosen, picking.picks)}
-          onClick={() => { setAskError(null); setAsk({ kind: 'choice', option: chosen, picks: picking.picks }) }}>
-          {optionCards(plan).find((c) => c.id === chosen.placementOptionId)?.pickLabel ?? FBA_SEND_COPY.confirm}
-        </Button>
-      )}
-      {plan && acts?.cancel && (
-        <Button className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'cancel' }) }}>{FBA_SEND_COPY.cancelPlan}</Button>
-      )}
-      {plan && acts?.ship && !(tab === 'overview' && nowKind(plan) === 'ready') && (
-        <Button className={s.touch} variant="primary" heldReason={writeHeld} onClick={() => { setAskError(null); onTab('shipments'); setAsk({ kind: 'ship', shipmentId: acts.ship!.id }) }}>
-          <Truck size={13} aria-hidden /> {FBA_SEND_COPY.markShipped}
-        </Button>
-      )}
-    </>
-  )
+  // The footer (board F09): the second choice on the left, the one primary on the right. Cancel plan lives in ⋯; the
+  // ready step's Mark / Confirm shipped sit with their boxes in Now.
+  const left: ReactNode[] = []
+  const right: ReactNode[] = []
+  if (plan && acts?.draft) {
+    left.push(<Button key="del" className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>)
+    right.push(<span key="saved" className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>)
+    right.push(<Button key="send" className={s.touch} variant="primary" heldReason={writeHeld ?? draft.send.held} onClick={() => { setAskError(null); setAsk({ kind: 'send' }) }}>{draft.send.label}</Button>)
+  }
+  if (plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.newOptions) {
+    left.push(<Button key="again" className={s.touch} heldReason={writeHeld ?? (busy === 'retry' ? DRAWER_COPY.retrying : null)} onClick={retry}><RotateCcw size={13} aria-hidden /> Ask Amazon again</Button>)
+  }
+  if (plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen && picking) {
+    right.push(
+      <Button key="pick" className={s.touch} variant="primary" heldReason={writeHeld ?? choiceHeld(chosen, picking.picks)}
+        onClick={() => { setAskError(null); setAsk({ kind: 'choice', option: chosen, picks: picking.picks }) }}>
+        <Check size={13} aria-hidden /> {pickButtonLabel(plan, chosen, picking.picks)}
+      </Button>,
+    )
+  }
+  const footer = left.length || right.length ? (
+    <div className={s.footer}>
+      <span className={s.footerSide}>{left}</span>
+      <span className={s.footerSide}>{right}</span>
+    </div>
+  ) : undefined
 
-  const body: ReactNode = !plan ? null : tab === 'skus' ? (
-    isDraft ? draft.body : <PlanSkus plan={plan} />
-  ) : tab === 'shipments' ? (
-    <PlanShipments
-      plan={plan}
-      heldReason={writeHeld}
-      onShip={(shipment) => { setAskError(null); setAsk({ kind: 'ship', shipmentId: shipment.id }) }}
-      onLabels={(shipment) => void openLabels(shipment)}
-      labelsBusy={labels.busy}
-      labelsNote={labels.note}
-    />
-  ) : tab === 'timeline' ? (
-    <PlanTimeline plan={plan} />
-  ) : (
-    <PlanNow
-      plan={plan}
-      now={now}
-      error={planError}
-      heldReason={writeHeld}
-      onRetry={retry}
-      retrying={busy === 'retry'}
-      chosenId={picking?.optionId ?? null}
-      onChoose={(id) => { const o = offered.find((x) => x.placementOptionId === id); if (o) setChoice({ key: choiceKey, optionId: id, picks: defaultPicks(o) }) }}
-      carriers={plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen ? (
-        <CarrierPicks chosen={chosen} picks={picking?.picks ?? {}} onPicks={(picks) => picking && setChoice({ ...picking, picks })} />
-      ) : null}
-      onShip={(shipment) => { setAskError(null); setAsk({ kind: 'ship', shipmentId: shipment.id }) }}
-      onLabels={(shipment) => void openLabels(shipment)}
-      labelsBusy={labels.busy}
-    />
+  const sections = plan ? planSections(plan) : []
+  const sectionBody = (id: Exclude<PlanTab, 'overview'>): ReactNode => {
+    if (!plan) return null
+    if (id === 'skus') return isDraft ? draft.body : <PlanSkus plan={plan} />
+    if (id === 'shipments') {
+      return (
+        <PlanShipments
+          plan={plan}
+          heldReason={writeHeld}
+          onShip={(shipment) => { setAskError(null); setAsk({ kind: 'ship', shipmentId: shipment.id }) }}
+          onLabels={(shipment) => void openLabels(shipment)}
+          labelsBusy={labels.busy}
+          labelsNote={labels.note}
+        />
+      )
+    }
+    return <PlanTimeline plan={plan} />
+  }
+
+  const body: ReactNode = !plan ? null : (
+    <div className={s.scroll}>
+      <section id={sectionId('overview')} aria-label="Now">
+        <PlanNow
+          plan={plan}
+          now={now}
+          error={planError}
+          why={why ?? (isDraft ? draft.send.held : null)}
+          heldReason={writeHeld}
+          onRetry={retry}
+          retrying={busy === 'retry'}
+          chosenId={picking?.optionId ?? null}
+          onChoose={(id) => { const o = offered.find((x) => x.placementOptionId === id); if (o) setChoice({ key: choiceKey, optionId: id, picks: cheapestPicks(o) }) }}
+          carriers={plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen ? (
+            <CarrierPicks chosen={chosen} picks={picking?.picks ?? {}} onPicks={(picks) => picking && setChoice({ ...picking, picks })} />
+          ) : null}
+          onShip={(shipment) => { setAskError(null); setAsk({ kind: 'ship', shipmentId: shipment.id }) }}
+          onLabels={(shipment) => void openLabels(shipment)}
+          labelsBusy={labels.busy}
+        />
+      </section>
+      {sections.map((sec) => (
+        <Disclosure
+          key={sec.id}
+          id={sectionId(sec.id)}
+          className={s.section}
+          open={openIds.has(sec.id)}
+          onToggle={(event) => setSection(sec.id, (event.currentTarget as HTMLDetailsElement).open)}
+          summary={sec.summary}
+        >
+          {openIds.has(sec.id) ? sectionBody(sec.id) : null}
+        </Disclosure>
+      ))}
+    </div>
   )
 
   return (
@@ -309,10 +370,6 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
         subtitle={plan ? windowLine(plan) : head?.subtitle}
         meta={head && plan ? (plan.amazonAhead ? <Pill tone="warning" dot>Amazon is ahead</Pill> : <Pill tone={head.tone} dot={head.dot}>{head.status}</Pill>) : undefined}
         actions={headerActions}
-        tabs={planTabs(plan).map((t) => ({ id: t.id, label: t.label, count: t.count }))}
-        activeTab={tab}
-        onTabChange={(id) => onTab(id as PlanTab)}
-        tabsLabel="Shipment sections"
         nav={nav}
         loading={loading}
         error={error ?? undefined}
@@ -355,7 +412,7 @@ export function PlanOverview({ plan, error, heldReason, onRetry, retrying, choic
           title="Amazon refused a step"
           action={plan.can.retry ? <Button size="sm" heldReason={heldReason ?? (retrying ? DRAWER_COPY.retrying : null)} onClick={onRetry}><RotateCcw size={13} aria-hidden /> {FBA_SEND_COPY.tryAgain}</Button> : undefined}
         >
-          {[plan.message, ...plan.problems.filter((p) => p.message && p.message !== plan.message).map((p) => (p.code ? `${p.code}: ${p.message}` : p.message))].filter(Boolean).join(' · ') || 'Try again runs the step once more.'}
+          {failedWords(plan)}
         </Banner>
       )}
       {choice}
@@ -448,10 +505,10 @@ export function PlanShipments({ plan, heldReason, onShip, onLabels, labelsBusy, 
             headerAction={<Tag tone="neutral">{c.amazon}</Tag>}
           >
             <KeyValue columns={3} items={c.items} />
-            {(c.canLabels || c.canShip) && cards.length > 1 && (
+            {(c.canLabels || c.canShip) && (
               <div className={s.row}>
                 {c.canLabels && <Button size="sm" heldReason={labelsBusy ? DRAWER_COPY.labelsOpening : null} onClick={() => onLabels(shipment)}><Printer size={13} aria-hidden /> Box labels (PDF)</Button>}
-                {c.canShip && <Button size="sm" variant="primary" heldReason={heldReason} onClick={() => onShip(shipment)}><Truck size={13} aria-hidden /> {FBA_SEND_COPY.markShipped}</Button>}
+                {c.canShip && <Button size="sm" variant="primary" heldReason={heldReason} onClick={() => onShip(shipment)}><Truck size={13} aria-hidden /> {plan.amazonAhead?.shipmentId === c.id ? 'Confirm shipped' : FBA_SEND_COPY.markShipped}</Button>}
               </div>
             )}
           </Card>
@@ -475,10 +532,12 @@ export function PlanTimeline({ plan }: { plan: FbaPlanView }) {
 
 /** WAITING_FOR_CHOICE: Amazon's placement options; one "Confirm with Amazon" (final) after the pick. */
 /** The Now tab (board F09): the wide rail, then what this step asks for; other steps keep the plan card. */
-function PlanNow({ plan, now, error, heldReason, onRetry, retrying, chosenId, onChoose, carriers, onShip, onLabels, labelsBusy }: {
+function PlanNow({ plan, now, error, why, heldReason, onRetry, retrying, chosenId, onChoose, carriers, onShip, onLabels, labelsBusy }: {
   plan: FbaPlanView
   now: number
   error: Notice | null
+  /** Why the step's own button waits (a draft that cannot be sent yet): said here, not only on the button. */
+  why: string | null
   heldReason: string | null
   onRetry: () => void
   retrying: boolean
@@ -495,6 +554,7 @@ function PlanNow({ plan, now, error, heldReason, onRetry, retrying, chosenId, on
     <div className={s.body}>
       <PlanNowRail plan={plan} now={now} />
       {cancelled && <Banner tone="info" title={cancelled.title}>{cancelled.text}</Banner>}
+      {why && <Banner tone="warning" title="Cannot send yet">{why}</Banner>}
       {kind === 'other' ? (
         <PlanOverview plan={plan} error={error} heldReason={heldReason} onRetry={onRetry} retrying={retrying} choice={null} />
       ) : (
@@ -506,6 +566,7 @@ function PlanNow({ plan, now, error, heldReason, onRetry, retrying, chosenId, on
           ) : <Banner tone="warning">{DRAWER_COPY.noOptions}</Banner>)}
           {kind === 'ready' && <PlanNowReady plan={plan} now={now} heldReason={heldReason} onShip={onShip} onLabels={onLabels} labelsBusy={labelsBusy} />}
           {kind === 'receiving' && <ReceivingNow plan={plan} now={now} />}
+          {kind === 'way' && <PlanNowWay plan={plan} now={now} />}
         </>
       )}
     </div>

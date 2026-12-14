@@ -28,6 +28,13 @@ const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(
 const planWindow = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
 const card = (page: Page, name: string) => page.locator('[data-fba-card]').filter({ hasText: name })
 const lane = (page: Page, id: string) => page.locator(`[data-fba-lane="${id}"]`)
+/** The window's sections under Now (board F09, R-V9: one scroll, no tab row): "Lines · …", "Boxes · …", "Activity". */
+const section = (dialog: ReturnType<Page['getByRole']>, name: RegExp) => dialog.locator('details').filter({ has: dialog.page().locator('summary', { hasText: name }) })
+/** The window's ⋯ menu: Print labels, Activity, Cancel plan. */
+async function menuItem(page: Page, dialog: ReturnType<Page['getByRole']>, name: string | RegExp) {
+  await dialog.getByRole('button', { name: /^More for / }).click()
+  await page.getByRole('menuitem', { name }).click()
+}
 /** Every write this page can make, seen while a test runs. */
 function writes(page: Page) {
   const seen: string[] = []
@@ -88,15 +95,16 @@ test.describe('FBA home, Shipments @outbound', () => {
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
     expect(param(page, 'plan')).toBe(id)
-    await expect(dialog.getByRole('tab')).toHaveText([/^Now/, /^SKUs/, /^Boxes/, /^Activity/])
+    // One scroll (R-V9): no tab row; Now first, then the disclosures.
+    await expect(dialog.getByRole('tab')).toHaveCount(0)
+    await expect(dialog.locator('summary')).toHaveText([/^Lines · \d+ SKUs?, \d+ units?$/, /^Boxes · /, /^Activity$/])
     await expect(dialog.getByText(/^Now · ready to ship/)).toBeVisible()
     await expect(dialog.getByRole('button', { name: /Print box labels|Mark shipped|Confirm shipped/ }).first()).toBeVisible()
 
-    await dialog.getByRole('tab', { name: /^SKUs/ }).click()
-    await expect.poll(() => param(page, 'tab')).toBe('skus')
+    await dialog.locator('summary', { hasText: /^Lines/ }).click()
     await expect(dialog.getByText('GALE-JKT-BLK-L').first()).toBeVisible()
-    await dialog.getByRole('tab', { name: /^Activity/ }).click()
-    await expect.poll(() => param(page, 'tab')).toBe('timeline')
+    await menuItem(page, dialog, 'Activity')
+    await expect(section(dialog, /^Activity/)).toHaveAttribute('open', '')
     await expect(dialog.getByText('Options ready')).toBeVisible()
 
     await page.keyboard.press('Escape')
@@ -111,7 +119,6 @@ test.describe('FBA home, Shipments @outbound', () => {
     await card(page, READY).getByRole('button', { name: /Pack & mark shipped/ }).click()
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByRole('tab', { name: /^Now/ })).toHaveAttribute('aria-selected', 'true')
     await expect(dialog.getByText(/^Now · ready to ship/)).toBeVisible()
     expect(seen).toEqual([])
   })
@@ -157,11 +164,11 @@ test.describe('FBA home, Shipments @outbound', () => {
     await expect(planWindow(page, READY)).toBeVisible()
   })
 
-  test('SKUs tab as the board: Product (title over SKU) · Amazon SKU · Cases · Prep by · Labels by · Units', async ({ page }) => {
+  test('Lines as the board: Product (title over SKU) · Amazon SKU · Cases · Prep by · Labels by · Units', async ({ page }) => {
     await open(page)
     await card(page, READY).locator('[data-fba-open]').click()
     const dialog = planWindow(page, READY)
-    await dialog.getByRole('tab', { name: /^SKUs/ }).click()
+    await dialog.locator('summary', { hasText: /^Lines/ }).click()
     for (const header of ['Product', 'Amazon SKU', 'Cases', 'Prep by', 'Labels by', 'Units']) {
       await expect(dialog.getByRole('columnheader', { name: header, exact: true })).toBeVisible()
     }
@@ -173,7 +180,7 @@ test.describe('FBA home, Shipments @outbound', () => {
     await open(page)
     await card(page, READY).locator('[data-fba-open]').click()
     const dialog = planWindow(page, READY)
-    await dialog.getByRole('button', { name: 'Cancel plan' }).click()
+    await menuItem(page, dialog, /^Cancel plan/)
     const confirm = page.getByRole('dialog', { name: `Cancel the plan ${READY}?` })
     await expect(confirm).toBeVisible()
     await expect(confirm.getByText(/stock holds are released/)).toBeVisible()
@@ -232,8 +239,10 @@ test.describe('FBA home, Shipments @outbound', () => {
       const planId = param(page, 'plan')
       if (planId) created = { origin, id: planId }
       await expect(page.getByText(/^Draft started with 1 SKU$/)).toBeVisible()
-      const dialog = page.getByRole('dialog').filter({ has: page.getByRole('tab', { name: /^SKUs/ }) })
+      const dialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Delete draft' }) })
       await expect(dialog).toBeVisible()
+      // A draft opens with its Lines open (the quantities are the work).
+      await expect(section(dialog, /^Lines/)).toHaveAttribute('open', '')
 
       // Send to Amazon: asked once, then kept — never sent from a test.
       const send = dialog.getByRole('button', { name: /^Send to Amazon/ })
@@ -264,15 +273,39 @@ test.describe('FBA home, Shipments @outbound', () => {
     }
   })
 
-  test('the old saved state: a plan opened by its address on a tab', async ({ page }) => {
+  test('the old saved state: a plan opened by its address on a tab lands on that section, open', async ({ page }) => {
     await open(page)
     const id = await card(page, READY).locator('[data-fba-open]').getAttribute('data-fba-open')
     await open(page, `?view=active&plan=${id}&tab=shipments`)
     await expect.poll(() => param(page, 'lane')).toBe('working')
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByRole('tab', { name: /^Boxes/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(section(dialog, /^Boxes/)).toHaveAttribute('open', '')
+    await expect(section(dialog, /^Boxes/)).toBeInViewport()
   })
+
+  // Audit V MUST: ?do=ship and ?do=delete crashed the page ("Maximum update depth exceeded"). The fixtures fail on any
+  // console error, so the page staying up with ONE ask is the check. Nothing is written: each ask is dismissed.
+  for (const [action, ask] of [['Confirm shipped', /^Mark .* shipped\?$/], ['Delete draft', /^Delete this draft\?$/]] as const) {
+    test(`a card's "${action}" asks once in the window and the page stays up`, async ({ page }) => {
+      const seen = writes(page)
+      await open(page)
+      const button = page.locator('[data-fba-card]').getByRole('button', { name: action, exact: true }).first()
+      test.skip((await button.count()) === 0, `no card offers ${action} in this seed`)
+      await button.click()
+      const confirm = page.getByRole('dialog', { name: ask })
+      await expect(confirm).toBeVisible()
+      await expect(confirm).toHaveCount(1)
+      await expect.poll(() => param(page, 'do')).toBeNull()
+      await expect(page.getByText('Something went wrong')).toHaveCount(0)
+      await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await expect(confirm).toBeHidden()
+      // The ask is not asked again after it was dismissed.
+      await page.waitForTimeout(500)
+      await expect(page.getByRole('dialog', { name: ask })).toHaveCount(0)
+      expect(seen).toEqual([])
+    })
+  }
 
   test('no permission: the page is refused (the route guard, as on every Outbound page)', async ({ noPermission }) => {
     await noPermission.goto(PAGE)
@@ -301,11 +334,16 @@ test.describe('FBA home on a phone @outbound', () => {
     const title = dialog.locator('.nds-modal-h .t').first()
     expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     await expect(title).toHaveText(READY)
-    // 44 px to touch (lead R9).
-    for (const name of ['Close', 'Cancel plan']) {
-      const b = await dialog.locator('.nds-modal-f').getByRole('button', { name, exact: true }).boundingBox()
-      expect(b?.height ?? 0).toBeGreaterThanOrEqual(44)
+    // 44 px to touch (lead R9, R-V5): the window's ⋯, the header's + / ⋯ / search.
+    const more = await dialog.getByRole('button', { name: /^More for / }).boundingBox()
+    expect(more?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await page.keyboard.press('Escape')
+    for (const name of ['New draft', 'More']) {
+      const b = await page.getByRole('button', { name, exact: true }).boundingBox()
+      expect(Math.min(b?.width ?? 0, b?.height ?? 0)).toBeGreaterThanOrEqual(44)
     }
+    // V3: the strip's chips are ONE scrolling row, not a 2-column grid.
+    await expect(page.locator('.nds-stagebar[data-phone="scroll"]').first()).toBeVisible()
   })
 })
 
@@ -316,7 +354,7 @@ test.describe('FBA home in dark @outbound', () => {
     await expectTheme(page, 'dark')
     await card(page, READY).locator('[data-fba-open]').click()
     const dialog = planWindow(page, READY)
-    await dialog.getByRole('button', { name: 'Cancel plan' }).click()
+    await menuItem(page, dialog, /^Cancel plan/)
     const confirm = page.getByRole('dialog', { name: `Cancel the plan ${READY}?` })
     await expect(confirm).toBeVisible()
     const bg = await confirm.evaluate((e) => getComputedStyle(e).backgroundColor)

@@ -33,7 +33,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 
 import {
-  FBA_ROUTES, commandSlot, isFbaPlanEvent, isRunning, planProductIds, readOnePlanAnswer, readPlanAnswer, readPlanListAnswer,
+  FBA_ROUTES, commandSlot, isFbaPlanEvent, planProductIds, readOnePlanAnswer, readPlanAnswer, readPlanListAnswer,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { outboundHref } from '../_lib/outboundRoutes'
@@ -42,7 +42,7 @@ import { FbaPlanModal } from './FbaPlanModal'
 import { NewDraftModal } from './NewDraftModal'
 import { boardOrder, buildBoard, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
 import {
-  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, isOldView, parseHomeParams, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
+  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, isOldView, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
   type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView,
 } from './fbaHome'
 import ProposalsView from './views/ProposalsView'
@@ -185,7 +185,9 @@ export default function FbaHomeClient() {
   }, [load, readPlan])
   useInvalidationChannel('inventory.stock_changed', (event) => { if (isFbaPlanEvent(event)) reload() })
   useEffect(() => () => { if (debounce.current) clearTimeout(debounce.current) }, [])
-  const running = (list?.plans ?? []).some((p) => isRunning(p.status)) || (!!shownPlan && isRunning(shownPlan.status))
+  // A HELD plan waits for a setting (writes off, a sign-in), not for a job: it is not polled every 8 s (audit V); the
+  // invalidation events and the next read show it moving.
+  const running = (list?.plans ?? []).some((p) => pollsFor(p.status)) || (!!shownPlan && pollsFor(shownPlan.status))
   useEffect(() => {
     if (!running) return
     const t = setInterval(() => { if (document.visibilityState === 'visible') reload() }, RUNNING_POLL_MS)
@@ -230,7 +232,7 @@ export default function FbaHomeClient() {
       case 'retry': void retry(card); return
       case 'send': go({ plan: card.id, tab: 'overview', ask: 'send' }); return
       case 'delete': go({ plan: card.id, tab: 'overview', ask: 'delete' }); return
-      case 'confirmShipped': go({ plan: card.id, tab: 'shipments', ask: 'ship' }); return
+      case 'confirmShipped': go({ plan: card.id, tab: 'overview', ask: 'ship' }); return
       // The Now part holds the boxes, the hold and Mark shipped (board F09).
       case 'pack': go({ plan: card.id, tab: 'overview' }); return
       default: go({ plan: card.id, tab: 'overview' })
@@ -310,10 +312,10 @@ export default function FbaHomeClient() {
   )
   const actions = phone ? (
     <>
-      <Button size="sm" variant="secondary" aria-label={HOME_COPY.newDraft} heldReason={held} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={15} aria-hidden /></Button>
+      <Button size="sm" variant="secondary" className={s.touchIcon} aria-label={HOME_COPY.newDraft} heldReason={held} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={15} aria-hidden /></Button>
       <Menu
         label={<MoreHorizontal size={15} aria-label={HOME_COPY.more} />}
-        triggerProps={{ 'aria-label': HOME_COPY.more }}
+        triggerProps={{ className: `nds-btn sm ${s.touchIcon}`, 'aria-label': HOME_COPY.more }}
         align="right"
         touch
         items={[
@@ -382,7 +384,6 @@ export default function FbaHomeClient() {
         error={!shownPlan ? detail?.error ?? null : null}
         onRetryRead={() => state.plan && void readPlan(state.plan)}
         tab={state.tab}
-        onTab={(tab) => go({ tab })}
         nav={nav}
         onClose={close}
         heldReason={held}

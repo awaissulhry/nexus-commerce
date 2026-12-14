@@ -584,6 +584,9 @@ export interface FbaShipmentView {
   receivedSyncedAt?: string | null
   /** First poll that saw Amazon at SHIPPED or later while Nexus had not marked it (ISO). */
   amazonShippedSeenAt?: string | null
+  /** When Amazon first counted a unit of this shipment: the earliest `FBAShipmentItem.receivedAt` with a received
+   *  quantity (ISO); null when nothing is received yet. The receiving age reads this, never `amazonStatusAt`. */
+  receivingSince?: string | null
 }
 /** What a person may do on the plan now (`fbaPlanCan`). */
 export interface FbaPlanCan {
@@ -919,7 +922,7 @@ export const FBA_SEND_COPY = {
   shippedConfirm: (units: number, from: string) => `${plural(units, 'unit leaves', 'units leave')} ${from}`,
   shippedLine: (time: string) => `Shipped ${time} · tracking sent`,
   held: {
-    writesOff: 'Amazon writes for FBA shipments are off on this server',
+    writesOff: 'Amazon writes are off for this account',
     signIn: 'The Amazon account needs a new sign-in (Settings › Channels)',
     rate: 'Amazon asked Nexus to slow down; it tries again by itself',
   },

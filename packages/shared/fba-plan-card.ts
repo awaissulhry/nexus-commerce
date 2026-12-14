@@ -129,7 +129,8 @@ export function fbaStepSince(plan: FbaPlanView): number | null {
     case 'READY_TO_SHIP': return lastFinished(steps.filter((s) => s.step === 'LABELS')) ?? msOf(plan.confirmedAt) ?? movedAt(plan)
     case 'SHIPPED': return minOf(plan.shipments.map((s) => msOf(s.shippedAt))) ?? movedAt(plan)
     case 'AT_AMAZON':
-      return minOf(plan.shipments.map((s) => (/RECEIV|CHECKED/i.test(s.amazonStatus ?? '') ? msOf(s.amazonStatusAt) : null))) ?? movedAt(plan)
+      // The first receipt Amazon counted (`receivingSince`), never `amazonStatusAt`: the poll rewrites that on every read.
+      return minOf(plan.shipments.map((s) => msOf(s.receivingSince))) ?? movedAt(plan)
     case 'FAILED': case 'HELD':
       return maxOf(steps.filter((s) => s.result === 'FAILED' || s.result === 'IN_PROGRESS' || s.result === null)
         .map((s) => msOf(s.finishedAt) ?? msOf(s.startedAt))) ?? movedAt(plan)

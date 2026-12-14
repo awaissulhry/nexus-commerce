@@ -86,7 +86,7 @@ const onTheWay = (days: number) => plan({
 })
 const receiving = () => plan({
   id: 'recv', name: 'DE restock 11-25', status: 'AT_AMAZON', market: 'DE', skus: 5, units: 320, holdEndsAt: null,
-  shipments: [shipment({ destinationFc: 'DTM2', shippedAt: iso(NOW - 14 * D), amazonStatus: 'RECEIVING', amazonStatusAt: iso(NOW - 9 * D) })],
+  shipments: [shipment({ destinationFc: 'DTM2', shippedAt: iso(NOW - 14 * D), amazonStatus: 'RECEIVING', amazonStatusAt: iso(NOW - 60_000), receivingSince: iso(NOW - 9 * D) })],
   receiving: { sent: 320, received: 290, missing: 30, extra: 0, final: false, closedShort: false, syncedAt: iso(NOW - H), lines: [] },
 })
 const closedShort = () => plan({
@@ -148,7 +148,7 @@ describe('the rail: seven phases, your turn, time in the step, late', () => {
   it('late words: Hold ends in 4 d · Failed 20 h ago · Held 18 h (over 2 h) · 9 d, no check-in', () => {
     expect(railSteps(holdEnding(), OPTS)[3].late).toBe('Hold ends in 4 d')
     expect(railSteps(failed(), OPTS)[1].late).toBe('Failed 20 h ago')
-    expect(railSteps(held(), OPTS)[1].late).toBe('Held 18 h (over 2 h)')
+    expect(railSteps(held(), OPTS)[1].late).toBe('On hold 18 h (over 2 h)')
     expect(railSteps(onTheWay(9), OPTS)[4].late).toBe('9 d, no check-in')
     expect(railSteps(onTheWay(3), OPTS)[4]).toMatchObject({ since: '3 d' })
     expect(railSteps(onTheWay(3), OPTS)[4].late).toBeUndefined()
@@ -226,8 +226,8 @@ describe('the cards (board O25)', () => {
   it('Amazon working: the step in words with a working line; held says why', () => {
     expect(boardCard(quoting(), OPTS)).toMatchObject({ working: true, lines: [{ text: 'Quoting carriers…' }] })
     const h = boardCard(held(), OPTS)
-    expect(h).toMatchObject({ lead: 'Waiting', working: false, lines: [{ text: 'Waiting: Amazon writes are off for this account.' }] })
-    expect(h.pill?.words).toBe('Held')
+    expect(h).toMatchObject({ lead: 'Waiting', working: false, lines: [{ text: 'Waiting: Amazon writes are off for this account. It goes on when they are back on.' }] })
+    expect(h.pill?.words).toBe('On hold')
   })
 
   it('On the way: FC, carrier, boxes, shipped day; boxes tracked; late after 7 d says the rule', () => {
@@ -245,7 +245,7 @@ describe('the cards (board O25)', () => {
     expect(c.received).toMatchObject({ used: 290, rest: 30, bold: '290', after: ' of 320 received · 91 %' })
     expect(c.rail[5]).toMatchObject({ label: 'Receiving', since: '9 d' })
     expect(c.lines.map((l) => l.text)).toEqual(['Amber at 10 d in receiving.'])
-    const early = boardCard(plan({ ...receiving(), shipments: [shipment({ shippedAt: iso(NOW - 8 * D), amazonStatus: 'RECEIVING', amazonStatusAt: iso(NOW - 4 * D) })] }), OPTS)
+    const early = boardCard(plan({ ...receiving(), shipments: [shipment({ shippedAt: iso(NOW - 8 * D), amazonStatus: 'RECEIVING', amazonStatusAt: iso(NOW - 60_000), receivingSince: iso(NOW - 4 * D) })] }), OPTS)
     expect(early.lines).toEqual([])
   })
 

@@ -140,7 +140,7 @@ export function FbaBoard(props: FbaBoardProps) {
         selected={phone ? shownLane : lane}
         onSelect={(id) => onLane(phone ? ((id ?? 'needs') as Lane) : (id as Lane | null))}
         status={status === 'ready' && board ? 'ready' : status === 'failed' ? 'failed' : 'loading'}
-        touch={phone}
+        phone={phone ? 'scroll' : undefined}
       />
       <div className={s.bar}>
         {!phone && (
@@ -151,7 +151,7 @@ export function FbaBoard(props: FbaBoardProps) {
         {phone && shownLane && <h2 className={s.laneHead}>{LANE_COPY[shownLane].head}<Tag tone={shownLane === 'needs' ? 'warning' : 'neutral'}>{counts ? counts[shownLane] : '…'}</Tag></h2>}
         {phone && <span className={s.grow} />}
         {phone && (
-          <Button size="sm" variant="secondary" active={searchOpen} aria-expanded={searchOpen} aria-label={HOME_COPY.search} onClick={() => setSearchOpen((o) => !o)}>
+          <Button size="sm" variant="secondary" className={s.touchIcon} active={searchOpen} aria-expanded={searchOpen} aria-label={HOME_COPY.search} onClick={() => setSearchOpen((o) => !o)}>
             <Search size={15} aria-hidden />
           </Button>
         )}

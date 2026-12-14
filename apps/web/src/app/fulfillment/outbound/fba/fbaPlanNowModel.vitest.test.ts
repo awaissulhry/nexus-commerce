@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanCosts, FbaPlanView } from '@nexus/shared/fba-send'
 
 import {
-  boxTiles, cancelledWords, nowKind, nowShipments, nowTitle, optionCards, optionsMax, receivedRows, receivedSummary, showReconcile, windowLine, windowRail,
+  boxTiles, cancelledShipmentWords, cancelledWords, checkedInAt, cheapestPicks, nowKind, nowShipments, nowTitle, optionCards, optionsMax, pickButtonLabel,
+  receivedRows, receivedSummary, showReconcile, signedMoney, wayWords, windowLine, windowRail,
 } from './fbaPlanNowModel'
 
 /** The plan window's Now part (visual pass P2 §A4; board F09FbaPlanWindow), with the board's own numbers. */
@@ -53,7 +54,8 @@ describe('which Now', () => {
   it('pick / ready / receiving / other, with its title', () => {
     expect([nowKind(pick()), nowTitle(pick())]).toEqual(['pick', 'Now · pick where it goes'])
     expect([nowKind(plan()), nowTitle(plan())]).toEqual(['ready', 'Now · ready to ship · MXP5'])
-    expect(nowKind(plan({ status: 'SHIPPED' }))).toBe('other')
+    // Audit V MUST: SHIPPED is on the way — never the receiving block ("short", a check-in date).
+    expect(nowKind(plan({ status: 'SHIPPED' }))).toBe('way')
     expect(nowKind(plan({ status: 'DRAFT' }))).toBe('other')
   })
 
@@ -129,5 +131,45 @@ describe('the window rail and the cancelled words', () => {
     const byYou = plan({ status: 'CANCELLED', confirmedAt: null, shipments: [], cancelledAt: '2026-11-17T10:00:00Z' })
     expect(cancelledWords(byYou, OPTS)).toEqual({ title: 'You cancelled this plan on 17 Nov', text: 'It was cancelled before it was confirmed. Nothing was charged.' })
     expect(cancelledWords(plan(), OPTS)).toBeNull()
+  })
+})
+
+describe('audit V: honest times and states in the window', () => {
+  it('check-in is the first receipt (receivingSince), never the poll time (amazonStatusAt)', () => {
+    const at = plan({ status: 'AT_AMAZON', shipments: [
+      shipment({ amazonStatus: 'RECEIVING', amazonStatusAt: iso(NOW - 60_000), receivingSince: iso(NOW - 9 * D), shippedAt: iso(NOW - 12 * D) }),
+      shipment({ id: 's2', amazonStatus: 'RECEIVING', amazonStatusAt: iso(NOW - 60_000), receivingSince: iso(NOW - 7 * D), shippedAt: iso(NOW - 12 * D) }),
+    ] })
+    expect(checkedInAt(at)).toBe(iso(NOW - 9 * D))
+    expect(windowRail(at, OPTS)[5]).toMatchObject({ note: 'Checked in 5 Dec' })
+    // Nothing received: no check-in date at all (not "today").
+    expect(checkedInAt(plan({ status: 'SHIPPED', shipments: [shipment({ amazonStatusAt: iso(NOW) })] }))).toBeNull()
+  })
+
+  it('on the way: no "short", no check-in — when it left and that Amazon has not counted it', () => {
+    const way = plan({ status: 'SHIPPED', shipments: [shipment({ shippedAt: iso(NOW - 2 * D) })] })
+    expect(nowKind(way)).toBe('way')
+    expect(wayWords(way, () => '12 Dec')).toBe('Shipped 12 Dec · UPS · 4 boxes. Amazon has not checked anything in yet.')
+  })
+
+  it('a shipment Amazon cancelled inside a closed plan is said, not hidden', () => {
+    const closed = plan({ status: 'CLOSED', shipments: [shipment(), shipment({ id: 's9', destinationFc: 'BLQ1', units: 12, status: 'CANCELLED', amazonStatus: 'CANCELLED' })] })
+    expect(cancelledShipmentWords(closed)).toBe('Amazon cancelled the BLQ1 shipment (12 units). It is not in the received numbers.')
+    expect(cancelledShipmentWords(plan())).toBeNull()
+  })
+
+  it('the pick buys what its button says: the cheapest QUOTED carrier is picked first, not "Own carrier"', () => {
+    const own = { transportationOptionId: 'own-MXP5', shipmentId: 'MXP5', carrierName: null, carrierCode: null, shippingMode: 'SP', shippingSolution: 'USE_YOUR_OWN_CARRIER', quote: null, preconditions: [] }
+    const p = pick()
+    const option = { ...p.options!.placements[1], shipments: [{ ...p.options!.placements[1].shipments[0], transport: [own, ...p.options!.placements[1].shipments[0].transport], deliveryWindows: [{ deliveryWindowOptionId: 'w1', start: iso(NOW + D), end: iso(NOW + 3 * D), availabilityType: 'AVAILABLE' }] }] }
+    const picks = cheapestPicks(option as never)
+    expect(picks.MXP5).toEqual({ transportationOptionId: 't-MXP5', deliveryWindowOptionId: null })
+    expect(pickButtonLabel(p, option as never, picks)).toBe('Pick option B · €241.00')
+    // Own carrier chosen by hand: the button drops the price it would not buy.
+    expect(pickButtonLabel(p, option as never, { MXP5: { transportationOptionId: 'own-MXP5', deliveryWindowOptionId: 'w1' } })).toBe('Pick option B')
+  })
+
+  it('a negative fee reads with a real minus', () => {
+    expect(signedMoney(-4.8, 'EUR')).toMatch(/^− €4\.80$/)
   })
 })

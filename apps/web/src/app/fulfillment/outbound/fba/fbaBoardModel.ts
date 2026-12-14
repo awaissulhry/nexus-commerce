@@ -15,7 +15,9 @@ import { FBA_LANES, FBA_PHASES, FBA_PHASE_SLA, fbaHomeLane, fbaPhaseOf, fbaPlanC
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 import type { StageTone } from '@/design-system/charts/stage-bar'
 
+import { countdownText } from '@/design-system/components/countdownTicker'
 import { moneyWords } from '../_lib/money'
+import { heldWords, isAmazonCancelled } from './fbaShipments'
 import { planName } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 
 const HOUR = 3_600_000
@@ -141,7 +143,7 @@ export interface RailOptions { now: number; timeZone?: string }
 /** The phase's late words, or null: amber and red alike say it in words (the DS draws the icon and the tone). */
 function lateWords(plan: FbaPlanView, phase: number, sinceMs: number | null, f: PlanFlags): string | null {
   if (plan.status === 'FAILED') return sinceMs === null ? 'Failed' : `Failed ${ageWords(sinceMs)} ago`
-  if (plan.status === 'HELD') return sinceMs !== null && sinceMs > FBA_PHASE_SLA.amazonPlans.late ? `Held ${ageWords(sinceMs)} (over 2 h)` : null
+  if (plan.status === 'HELD') return sinceMs !== null && sinceMs > FBA_PHASE_SLA.amazonPlans.late ? `On hold ${ageWords(sinceMs)} (over 2 h)` : null
   if (phase === 3 && f.holdEnded) return 'Hold ended'
   if (phase === 3 && f.holdEnding && f.holdEndsInMs !== null) return `Hold ends in ${leftWords(f.holdEndsInMs)}`
   if (phase === 2 && f.optionsEndInMs !== null && f.optionsEndInMs <= 0) return 'Options ended'
@@ -238,7 +240,8 @@ function trackedBoxes(plan: FbaPlanView): { tracked: number; total: number } | n
 function holdMeter(plan: FbaPlanView, f: PlanFlags, opts: RailOptions): CardMeter | null {
   if (f.holdEndsInMs === null) return null
   const total = 45
-  const left = Math.max(0, Math.ceil(f.holdEndsInMs / DAY))
+  // Whole days as the window's countdown rounds them (12.0 d left reads "12 d", not "13 d").
+  const left = Math.max(0, Math.round(f.holdEndsInMs / DAY))
   const used = Math.max(0, total - left)
   const ends = shortDay(msOf(plan.holdEndsAt)!, opts.now, opts.timeZone)
   const units = plan.units - plan.shippedUnits
@@ -315,7 +318,7 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
         card.lead = ended ? 'Get new options' : 'Pick placement'
         card.pill = ended
           ? { kind: 'pill', tone: 'danger', words: 'Options ended' }
-          : f.optionsEndInMs !== null ? { kind: 'pill', tone: f.optionsEndInMs <= FBA_PHASE_SLA.pick.late ? 'danger' : 'warning', words: `Options end in ${leftWords(f.optionsEndInMs)}` } : null
+          : f.optionsEndInMs !== null ? { kind: 'pill', tone: f.optionsEndInMs <= FBA_PHASE_SLA.pick.late ? 'danger' : 'warning', words: `Options end in ${countdownText(f.optionsEndInMs)}` } : null
         const opts2 = plan.costs?.options ?? []
         const cheapest = opts2.find((o) => o.cheapest) ?? (opts2.length === 1 ? opts2[0] : null)
         if (cheapest && cheapest.total !== null && plan.costs?.currency) {
@@ -357,8 +360,9 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
   if (lane === 'working') {
     if (plan.status === 'HELD') {
       card.lead = 'Waiting'
-      card.pill = { kind: 'pill', tone: 'warning', words: 'Held' }
-      if (plan.message) card.lines.push({ text: `Waiting: ${plan.message}`, tone: 'muted' })
+      card.pill = { kind: 'pill', tone: 'warning', words: 'On hold' }
+      const why = heldWords(plan.message)
+      if (why) card.lines.push({ text: `Waiting: ${why}`, tone: 'muted' })
     } else {
       const words = STEP_WORKING[plan.status]
       if (words) card.lines.push({ text: words, tone: 'muted' })
@@ -403,7 +407,14 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
     // Board F08: a plan Amazon cancelled offers a copy into a new draft. No copy route exists yet: drawn, held, honest.
     if (byAmazon) card.actions = [{ id: 'copy', label: 'Copy into a new draft', primary: false, held: COPY_HELD }]
   } else {
-    card.closedLine = [at !== null ? `Closed ${shortDay(at, now, opts.timeZone)}` : 'Closed', fcs || null].filter(Boolean).join(' · ')
+    // Honest states (board F08): a shipment Amazon cancelled is not listed as closed; the card says it was cancelled.
+    const gone = plan.shipments.filter(isAmazonCancelled)
+    const closedFcs = [...new Set(plan.shipments.filter((x) => !isAmazonCancelled(x)).map((x) => x.destinationFc).filter(Boolean))].join(', ')
+    card.closedLine = [at !== null ? `Closed ${shortDay(at, now, opts.timeZone)}` : 'Closed', closedFcs || null].filter(Boolean).join(' · ')
+    if (gone.length) {
+      const names = gone.map((x) => x.destinationFc || x.shipmentConfirmationId).filter(Boolean).join(', ')
+      card.lines.push({ text: `Amazon cancelled ${names || 'a shipment'} (${plural(gone.reduce((n, x) => n + x.units, 0), 'unit')})`, tone: 'muted' })
+    }
     if (r && r.closedShort) {
       card.outcome = { tone: 'warning', pill: 'Closed short', strong: r.received.toLocaleString('en-GB'), words: ` of ${r.sent.toLocaleString('en-GB')} received · ${r.missing} short` }
       card.reconcile = true

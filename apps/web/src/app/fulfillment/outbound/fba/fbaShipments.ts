@@ -25,13 +25,17 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 
 /* ── the address ──────────────────────────────────────────────────────────────────────────────── */
 
+/** The window's sections (board F09, lead R-V9: ONE scroll, no tab row). The ids stay the old `?tab=` values, so a saved
+ *  address still lands: it scrolls to its section and opens it. */
 export const PLAN_TABS = [
   { id: 'overview', label: 'Now' },
-  { id: 'skus', label: 'SKUs' },
+  { id: 'skus', label: 'Lines' },
   { id: 'shipments', label: 'Boxes' },
   { id: 'timeline', label: 'Activity' },
 ] as const
 export type PlanTab = (typeof PLAN_TABS)[number]['id']
+/** A section's element id in the window (the scroll target of `?tab=`). */
+export const sectionId = (tab: PlanTab): string => `fba-plan-${tab}`
 
 /* ── the page's words ─────────────────────────────────────────────────────────────────────────── */
 
@@ -59,18 +63,82 @@ export const NO_PERMISSION = needsPermission('Manage FBA inbound', 'change FBA s
 
 /* ── the list ─────────────────────────────────────────────────────────────────────────────────── */
 
-/** The status word: the shared one, except HELD — the writes switch is off, or Amazon asked to wait — says "Held". */
-export const statusWord = (status: FbaPlanView['status']): string => (status === 'HELD' ? 'Held' : statusText(status))
+/** The status word: the shared one, except HELD — the writes switch is off, or Amazon asked to wait — says "On hold"
+ *  (R-V3), and the steps the board's lanes and rail name: Your pick, Receiving (one thing, one name). */
+export const statusWord = (status: FbaPlanView['status']): string =>
+  status === 'HELD' ? 'On hold' : status === 'WAITING_FOR_CHOICE' ? 'Your pick' : status === 'AT_AMAZON' ? 'Receiving' : statusText(status)
+
+/** The board's pill tones for the FBA step names (board F09 / O25: Your pick amber, Receiving blue, Closed short amber). */
+const PILL_TONE: Readonly<Record<string, Tone>> = { 'Your pick': 'warning', Receiving: 'info', 'Closed short': 'warning' }
+
+/** The plan's status pill: CLOSED with units short reads "Closed short", as its board card does. */
+export function statusPill(plan: Pick<FbaPlanView, 'status' | 'receiving'>): string {
+  if (plan.status === 'CLOSED' && plan.receiving?.closedShort) return 'Closed short'
+  return statusWord(plan.status)
+}
 
 /* ── the plan's DetailModal ───────────────────────────────────────────────────────────────────── */
 
-/** The tabs with their counts: SKUs = the plan's lines; Shipments = Amazon's shipments (0 for a draft). */
-export function planTabs(plan: FbaPlanView | null): Array<{ id: PlanTab; label: string; count?: number }> {
-  return PLAN_TABS.map((t) => ({
-    id: t.id,
-    label: t.label,
-    count: !plan ? undefined : t.id === 'skus' ? Math.max(plan.lines.length, plan.skus) : t.id === 'shipments' ? plan.shipments.length : undefined,
-  }))
+/** The sections under Now (board F09: "› Lines · 4 SKUs, 214 units"): Lines, Boxes (once Amazon named shipments),
+ *  Activity. A count counts what its name says: Boxes counts boxes, not shipments. */
+export function planSections(plan: FbaPlanView): Array<{ id: Exclude<PlanTab, 'overview'>; summary: string }> {
+  const skus = Math.max(plan.lines.length, plan.skus)
+  const boxes = plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
+  const out: Array<{ id: Exclude<PlanTab, 'overview'>; summary: string }> = [
+    { id: 'skus', summary: `Lines · ${plural(skus, 'SKU')}, ${plural(plan.units, 'unit')}` },
+  ]
+  if (plan.shipments.length > 0) {
+    out.push({
+      id: 'shipments',
+      summary: `Boxes · ${boxes > 0 ? plural(boxes, 'box', 'boxes') : 'none yet'} in ${plural(plan.shipments.length, 'shipment')}`,
+    })
+  }
+  out.push({ id: 'timeline', summary: 'Activity' })
+  return out
+}
+
+/** The section `?tab=` names on this plan: one it does not have (Boxes on a draft) falls back to Now. */
+export function sectionFor(plan: FbaPlanView, tab: PlanTab): PlanTab {
+  if (tab === 'overview') return tab
+  return planSections(plan).some((x) => x.id === tab) ? tab : 'overview'
+}
+
+/* ── a board card's action, asked in the window (`?do=`) ──────────────────────────────────────── */
+
+export type CardAsk = 'send' | 'delete' | 'ship'
+export type CardAskStep =
+  | { ask: { kind: 'send' } | { kind: 'delete' } | { kind: 'ship'; shipmentId: string } | null; section: PlanTab | null; why: string | null }
+
+/**
+ * What a board card's action does once its plan is read: the ask to stack, the section to show, and — when it cannot
+ * ask — why, in words (never a silent drop: audit V MUST "Send to Amazon does nothing, twice").
+ * `sendHeld` = why the draft cannot be sent now (the draft editor's reason), null = it may.
+ */
+export function cardAskStep(cardAsk: CardAsk, plan: FbaPlanView, opts: { heldReason: string | null; sendHeld: string | null }): CardAskStep {
+  const acts = planActions(plan)
+  if (opts.heldReason) return { ask: null, section: null, why: opts.heldReason }
+  if (cardAsk === 'send') {
+    if (!acts.draft) return { ask: null, section: null, why: null }
+    if (opts.sendHeld) return { ask: null, section: 'skus', why: opts.sendHeld }
+    return { ask: { kind: 'send' }, section: null, why: null }
+  }
+  if (cardAsk === 'delete') return { ask: acts.draft ? { kind: 'delete' } : null, section: null, why: null }
+  const id = plan.amazonAhead?.shipmentId ?? acts.ship?.id ?? null
+  const ok = !!id && plan.shipments.some((x) => x.id === id && canShip(plan, x))
+  return { ask: ok ? { kind: 'ship', shipmentId: id! } : null, section: null, why: null }
+}
+
+/**
+ * The once-guard of a card's ask (audit V MUST: `?do=ship` / `?do=delete` crashed the page with "Maximum update depth
+ * exceeded": the effect asked again on every render until the address dropped `do`, and each ask was a new object).
+ * Returns the key to remember, and whether to act now: a (plan, ask) pair acts once, however often the window renders;
+ * the guard clears when `do` leaves the address, so pressing the card again asks again.
+ */
+export function cardAskOnce(taken: string | null, planId: string | null, cardAsk: CardAsk | null | undefined): { act: boolean; taken: string | null } {
+  if (!cardAsk) return { act: false, taken: null }
+  if (!planId) return { act: false, taken }
+  const key = `${planId}:${cardAsk}`
+  return key === taken ? { act: false, taken } : { act: true, taken: key }
 }
 
 export interface PlanHead {
@@ -85,12 +153,12 @@ export interface PlanHead {
 export function planHead(plan: FbaPlanView): PlanHead {
   const to = plan.market ? `Amazon ${plan.market}` : '—'
   const fc = [...new Set(plan.shipments.map((s) => s.destinationFc).filter(Boolean))].join(', ')
-  const status = statusWord(plan.status)
+  const status = statusPill(plan)
   return {
     title: planName(plan),
     subtitle: [to, fc || null, `from ${plan.from?.code || plan.from?.name || '—'}`].filter(Boolean).join(' · '),
     status,
-    tone: statusTone(status),
+    tone: PILL_TONE[status] ?? statusTone(status),
     dot: true,
   }
 }
@@ -115,7 +183,8 @@ export function overviewItems(plan: FbaPlanView, opts: WhenOptions = {}): Array<
   return [
     { label: 'To', value: fc ? `${to} · ${fc}` : to },
     { label: 'From', value: plan.from?.code || plan.from?.name || '—' },
-    { label: 'Ready to ship', value: plan.readyToShipOn ? dayWords(`${plan.readyToShipOn}T12:00:00Z`, { timeZone: 'UTC' }) : '—' },
+    // The day asked for at Send, not a day it was ready: a plan that never got there (cancelled, failed, held) says so.
+    { label: 'Ready to ship asked for', value: plan.readyToShipOn ? dayWords(`${plan.readyToShipOn}T12:00:00Z`, { timeZone: 'UTC' }) : '—' },
     { label: 'SKUs', value: String(plan.skus) },
     { label: 'Units', value: plan.units.toLocaleString('en-GB') },
     { label: 'Boxes', value: boxes > 0 ? boxes.toLocaleString('en-GB') : '—' },
@@ -165,7 +234,7 @@ export function shipmentCards(plan: FbaPlanView, opts: WhenOptions = {}): Shipme
     title: s.shipmentConfirmationId || '—',
     amazon: `Amazon: ${s.status ? amazonWord(s.status) : '—'}`,
     items: [
-      { label: 'Fulfilment centre', value: s.destinationFc || '—' },
+      { label: 'Fulfillment center', value: s.destinationFc || '—' },
       { label: 'Units', value: s.units.toLocaleString('en-GB') },
       { label: 'Boxes', value: String(s.boxes.length) },
       { label: 'Transport', value: shipmentTransportText(s, opts.timeZone) ?? '—' },
@@ -180,8 +249,16 @@ export function shipmentCards(plan: FbaPlanView, opts: WhenOptions = {}): Shipme
 function trackingText(plan: Pick<FbaPlanView, 'status'>, s: FbaShipmentView): string {
   const ids = (s.tracking?.boxes ?? []).map((b) => b.trackingId).filter(Boolean)
   if (ids.length) return ids.join(', ')
-  return plan.status === 'DRAFT' ? 'Not sent to Amazon yet' : 'Typed when you mark it shipped'
+  if (plan.status === 'DRAFT') return 'Not sent to Amazon yet'
+  // Honest past: a shipment Amazon cancelled, or one already shipped, is never told it will be typed later.
+  if (isAmazonCancelled(s)) return 'None: Amazon cancelled this shipment'
+  if (s.shippedAt) return 'None was typed'
+  return 'Typed when you mark it shipped'
 }
+
+/** Amazon cancelled or deleted this shipment (its own word, or ours mapped from it). */
+export const isAmazonCancelled = (s: Pick<FbaShipmentView, 'amazonStatus' | 'status'>): boolean =>
+  /^(CANCELLED|DELETED)$/i.test(s.amazonStatus ?? '') || /^(CANCELLED|DELETED)$/i.test(s.status ?? '')
 
 /* ── the footer: what a person may press, and why not ────────────────────────────────────────── */
 
@@ -211,13 +288,49 @@ export function planActions(plan: FbaPlanView): PlanActions {
   }
 }
 
+/**
+ * Why a plan is on hold, in plain words (R-V4: never a switch's code name; R-V3: "On hold", and no doubled "Held:").
+ * The runner's reasons are known sentences; an older plan's message may still carry an env-var name in brackets or a
+ * "Held:" lead — both are taken out. Writes off reads as the board says it.
+ */
+export const WRITES_OFF_WORDS = 'Amazon writes are off for this account. It goes on when they are back on.'
+export function heldWords(message: string | null | undefined): string | null {
+  const raw = (message ?? '').trim()
+  if (!raw) return null
+  if (/writes?\b.*\boff\b/i.test(raw)) return WRITES_OFF_WORDS
+  const clean = raw
+    .replace(/^(held|on hold)\s*:\s*/i, '')
+    .replace(/\s*\([A-Z][A-Z0-9_]{3,}[^)]*\)/g, '')
+    .replace(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  return clean || null
+}
+
 /** HELD: the writes switch is off or Amazon asked to wait. The banner says so; the plan resumes by itself. */
 export function heldBanner(plan: Pick<FbaPlanView, 'status' | 'message'>): { title: string; text: string } | null {
   if (plan.status !== 'HELD') return null
   return {
-    title: 'Held: nothing is sent to Amazon now',
-    text: plan.message || 'Sending to Amazon is switched off for this business, or Amazon asked Nexus to wait. The plan goes on by itself when it may.',
+    title: 'On hold: nothing is sent to Amazon now',
+    text: heldWords(plan.message) ?? 'Sending to Amazon is switched off for this account, or Amazon asked Nexus to wait. The plan goes on by itself when it may.',
   }
+}
+
+/** FAILED: what Amazon said (each code once), and what did not happen (board F08: "Nothing was confirmed; no money was
+ *  spent." — true only before the plan was confirmed). */
+export function failedWords(plan: Pick<FbaPlanView, 'status' | 'message' | 'problems' | 'confirmedAt'>): string | null {
+  if (plan.status !== 'FAILED') return null
+  const message = (plan.message ?? '').trim()
+  const said: string[] = message ? [message] : []
+  for (const p of plan.problems) {
+    if (!p.message) continue
+    if (p.code && message.includes(p.code)) continue // the same code once
+    const text = p.code ? `${p.code}: ${p.message}` : p.message
+    if (!said.some((x) => x.includes(p.message))) said.push(text)
+  }
+  if (!plan.confirmedAt) said.push('Nothing was confirmed; no money was spent.')
+  if (!said.some((x) => /try again/i.test(x))) said.push(plan.confirmedAt ? 'Try again runs the step once more.' : 'Try again, or cancel the plan.')
+  return said.join(' ')
 }
 
 /* ── the confirms ─────────────────────────────────────────────────────────────────────────────── */

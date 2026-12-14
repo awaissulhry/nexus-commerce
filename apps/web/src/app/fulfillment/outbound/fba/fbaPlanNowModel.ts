@@ -7,28 +7,32 @@
  *              come the fees in words and one row per fulfilment centre. The countdown runs to Amazon's expiry.
  *   ready      READY_TO_SHIP: Amazon-ahead flag, the hold bar, boxes tracked, one tile per box (kg of 23, tracking,
  *              longest side of 63.5 cm).
- *   receiving  SHIPPED / AT_AMAZON / CLOSED with Amazon's receiving: received vs sent per SKU.
+ *   way        SHIPPED: on the way — nothing is "short" yet and no check-in is dated (audit V MUST).
+ *   receiving  AT_AMAZON / CLOSED with Amazon's receiving: received vs sent per SKU.
  *   other      every other step: the plan card (banners for Held / Failed stay).
  *
  * Costs come from the server (`plan.costs`, one maths for web, list and Claude); nothing here adds money up.
  */
 import { AMAZON_EU_BOX } from '@nexus/shared/stock-cases'
-import type { FbaPlanView, FbaShipmentView } from '@nexus/shared/fba-send'
+import type { FbaPlacementOption, FbaPlanView, FbaShipmentView } from '@nexus/shared/fba-send'
 
 import { moneyWords } from '../_lib/money'
 import { fbaPlanCard } from '@nexus/shared/fba-plan-card'
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 
+import { defaultPicks, withTransport, type ChoicePicks } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { phaseOf, railSteps, shortDay } from './fbaBoardModel'
+import { isAmazonCancelled } from './fbaShipments'
 
-export type NowKind = 'pick' | 'ready' | 'receiving' | 'other'
+export type NowKind = 'pick' | 'ready' | 'way' | 'receiving' | 'other'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 
 export function nowKind(plan: FbaPlanView): NowKind {
   if (plan.status === 'WAITING_FOR_CHOICE') return 'pick'
   if (plan.status === 'READY_TO_SHIP') return 'ready'
-  if (['SHIPPED', 'AT_AMAZON', 'CLOSED'].includes(plan.status) && plan.receiving && plan.receiving.lines.length > 0) return 'receiving'
+  if (plan.status === 'SHIPPED') return 'way'
+  if (['AT_AMAZON', 'CLOSED'].includes(plan.status) && plan.receiving && plan.receiving.lines.length > 0) return 'receiving'
   return 'other'
 }
 
@@ -89,7 +93,7 @@ export function optionCards(plan: FbaPlanView): OptionCard[] {
   const offered = (plan.options?.placements ?? []).filter((p) => p.status !== 'EXPIRED')
   const costs = plan.costs
   const cur = costs?.currency ?? 'EUR'
-  const money = (n: number | null | undefined) => moneyWords(n ?? null, cur)
+  const money = (n: number | null | undefined) => signedMoney(n, cur)
   return offered.map((option, i) => {
     const c = costs?.options.find((o) => o.placementOptionId === option.placementOptionId) ?? null
     const letter = LETTERS[i] ?? String(i + 1)
@@ -119,6 +123,35 @@ export function optionCards(plan: FbaPlanView): OptionCard[] {
   })
 }
 
+/** Money with a real minus ("− €4.80", U+2212), as every other difference on the page. */
+export function signedMoney(n: number | null | undefined, currency: string): string {
+  const words = moneyWords(n ?? null, currency)
+  return words.startsWith('-') ? `− ${words.slice(1)}` : words
+}
+
+/**
+ * The carriers a pick starts with: per shipment the cheapest QUOTED one — the carrier the option's total counts
+ * (`costs.carrierCheapest`) — else the first own-carrier option, and the earliest window when it needs one. So
+ * "Pick option B · €37.80" buys what it says (audit V MUST: the default was "Own carrier" under a partnered price).
+ */
+export function cheapestPicks(option: FbaPlacementOption): ChoicePicks {
+  let picks = defaultPicks(option)
+  for (const shipment of option.shipments) {
+    const quoted = shipment.transport.filter((t) => t.quote).sort((a, b) => a.quote!.cost.amount - b.quote!.cost.amount)
+    if (quoted[0]) picks = withTransport(picks, option, shipment.shipmentId, quoted[0].transportationOptionId)
+  }
+  return picks
+}
+
+/** The pick button: with the card's price only while the carriers are the ones that price counts; else no price. */
+export function pickButtonLabel(plan: FbaPlanView, option: FbaPlacementOption, picks: ChoicePicks): string {
+  const card = optionCards(plan).find((c) => c.id === option.placementOptionId)
+  if (!card) return 'Confirm with Amazon'
+  const counted = cheapestPicks(option)
+  const same = option.shipments.every((s) => picks[s.shipmentId]?.transportationOptionId === counted[s.shipmentId]?.transportationOptionId)
+  return same ? card.pickLabel : `Pick ${card.name.replace(/^Option/, 'option')}`
+}
+
 /** The shared scale: the dearest option fills its bar. */
 export const optionsMax = (cards: readonly OptionCard[]): number =>
   Math.max(1, ...cards.map((c) => c.parts.carrier + c.parts.placement + c.parts.packing))
@@ -126,7 +159,8 @@ export const optionsMax = (cards: readonly OptionCard[]): number =>
 /** The words under the cards: where the fees come from and what a pick starts. */
 export function pickNote(plan: FbaPlanView, readAt: string | null, when: (iso: string) => string): string {
   const cur = plan.costs?.currency ?? 'EUR'
-  const read = readAt ? `Amazon's fees in ${cur}, read ${when(readAt)}. ` : ''
+  // Mid-sentence: "read yesterday 08:17", not "read Yesterday".
+  const read = readAt ? `Amazon's fees in ${cur}, read ${when(readAt).replace(/^(Today|Yesterday|Tomorrow)\b/, (w) => w.toLowerCase())}. ` : ''
   return `${read}Picking one confirms it at Amazon and holds ${plural(plan.units, 'unit')} at ${plan.from?.code || plan.from?.name || 'the warehouse'}. The other options lapse.`
 }
 
@@ -225,7 +259,7 @@ export function windowRail(plan: FbaPlanView, opts: { now: number; timeZone?: st
   const phase = phaseOf(plan)
   const shipped = plan.shipments.map((s) => s.shippedAt).filter((x): x is string => !!x).sort()[0] ?? null
   const carrier = plan.shipments.map((s) => s.transport?.carrierName).find(Boolean) ?? null
-  const checkedIn = plan.shipments.map((s) => s.amazonStatusAt).filter((x): x is string => !!x).sort()[0] ?? null
+  const checkedIn = checkedInAt(plan)
   const picked = plan.costs && plan.costs.basis !== 'NONE' && plan.costs.total !== null ? `Picked · ${moneyWords(plan.costs.total, plan.costs.currency ?? 'EUR')}` : 'Picked'
   const notes: Array<string | null> = [
     `Made ${day(plan.createdAt)}`,
@@ -239,6 +273,42 @@ export function windowRail(plan: FbaPlanView, opts: { now: number; timeZone?: st
   // A done step's words take the place of its state word (board F09: "Draft · Made 12 Dec"); the current step keeps
   // its age and says what it waits for.
   return railSteps(plan, opts).map((step, i) => (!notes[i] ? step : step.state === 'done' ? { ...step, date: notes[i]! } : { ...step, note: notes[i]! }))
+}
+
+/** When Amazon first counted a unit of the plan (`receivingSince`, the earliest line receipt) — never `amazonStatusAt`,
+ *  which the status poll rewrites on every read. Null when nothing was received. */
+export function checkedInAt(plan: FbaPlanView): string | null {
+  return plan.shipments.map((s) => s.receivingSince ?? null).filter((x): x is string => !!x).sort()[0] ?? null
+}
+
+/** Shipments of a still-open or closed plan that Amazon cancelled (honest states, board F08: a Closed plan with one is not
+ *  "all closed"). */
+export function cancelledShipments(plan: FbaPlanView): FbaShipmentView[] {
+  if (plan.status === 'CANCELLED') return []
+  return plan.shipments.filter(isAmazonCancelled)
+}
+
+/** "Amazon cancelled the BLQ1 shipment (12 units). It is not in the received numbers." — null when none. */
+export function cancelledShipmentWords(plan: FbaPlanView): string | null {
+  const gone = cancelledShipments(plan)
+  if (!gone.length) return null
+  const names = gone.map((s) => s.destinationFc || s.shipmentConfirmationId || 'one').join(', ')
+  const units = gone.reduce((n, s) => n + s.units, 0)
+  return `Amazon cancelled the ${names} ${gone.length === 1 ? 'shipment' : 'shipments'} (${plural(units, 'unit')}). ${gone.length === 1 ? 'It is' : 'They are'} not in the received numbers.`
+}
+
+/* ── way: SHIPPED, nothing at Amazon yet ──────────────────────────────────────────────────────── */
+
+/** "Shipped 12 Dec · UPS · 2 boxes. Amazon has not checked anything in yet." */
+export function wayWords(plan: FbaPlanView, day: (iso: string) => string): string {
+  const shipped = plan.shipments.map((s) => s.shippedAt).filter((x): x is string => !!x).sort()[0] ?? null
+  const carrier = plan.shipments.map((s) => s.transport?.carrierName ?? s.transport?.carrierCode).find(Boolean) ?? null
+  const boxes = plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
+  const head = [shipped ? `Shipped ${day(shipped)}` : 'Shipped', carrier, boxes ? plural(boxes, 'box', 'boxes') : null].filter(Boolean).join(' · ')
+  const got = plan.receiving?.received ?? 0
+  return got > 0
+    ? `${head}. Amazon has counted ${plural(got, 'unit')} of ${plan.receiving!.sent.toLocaleString('en-GB')} so far.`
+    : `${head}. Amazon has not checked anything in yet.`
 }
 
 /* ── cancelled (board F08 "Cancelled at Amazon"): who cancelled it, and what it did not do ─────────── */

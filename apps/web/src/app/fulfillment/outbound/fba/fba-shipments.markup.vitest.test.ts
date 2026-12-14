@@ -49,10 +49,10 @@ describe('the plan window', () => {
     }
   })
 
-  it('Overview of a Held plan: the banner says nothing is sent to Amazon now', () => {
+  it('Overview of a plan on hold: the banner says nothing is sent to Amazon now, in plain words', () => {
     const out = html(createElement(PlanOverview, { plan: plan({ status: 'HELD', message: 'Amazon writes are off.' }), error: null, heldReason: null, onRetry: noop, retrying: false, choice: null }))
-    expect(out).toContain('Held: nothing is sent to Amazon now')
-    expect(out).toContain('Amazon writes are off.')
+    expect(out).toContain('On hold: nothing is sent to Amazon now')
+    expect(out).toContain('Amazon writes are off for this account.')
   })
 
   it('Overview of a failed plan: Try again, held with its reason without the permission (never plain disabled)', () => {
@@ -93,7 +93,7 @@ describe('the plan window', () => {
     const out = html(createElement(PlanShipments, { plan: plan(), heldReason: null, onShip: noop, onLabels: noop, labelsBusy: null, labelsNote: null }))
     expect(out).toContain('FBA19X7K2M')
     expect(out).toContain('Amazon: working')
-    expect(out).toContain('Typed when you mark it shipped')
+    expect(out).toContain('None was typed') // shipped without tracking: an honest past, not "typed later"
     const draft = html(createElement(PlanShipments, { plan: plan({ status: 'DRAFT', shipments: [] }), heldReason: null, onShip: noop, onLabels: noop, labelsBusy: null, labelsNote: null }))
     expect(draft).toContain('Not sent to Amazon yet')
   })
