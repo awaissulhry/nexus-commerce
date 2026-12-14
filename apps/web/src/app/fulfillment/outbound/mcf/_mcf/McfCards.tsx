@@ -3,11 +3,11 @@
 /**
  * Outbound › MCF orders on a phone (below 720 px, board O27McfOrdersPhone): the DS card list instead of the grid.
  *
- *   <order link>                                   [status]
+ *   <order link>
+ *   ●●●◉○ Processing  Step 4 of 5 · read Today 10:30     (the step line, visual pass)
  *   Shopify · Hanna Klein · [MCF]
  *   [thumb]  GALE Touring Jacket · Black · L  /  GALE-JKT-BLK-L × 1   (OrderLine, card size)
- *   MCF-4460 · Tue 8 Dec 18:07
- *   DHL · JJD000390012345678  (or "No tracking yet")
+ *   MCF-4460 · Tue 8 Dec 18:07 · ○   (the tracking dot; the number once Amazon gave one)
  *   [ Sync ] [ Cancel… ]
  *
  * No key hint and no Refresh on a phone: the list still reads itself every 2 minutes and on focus.
@@ -16,11 +16,12 @@ import { useMemo, type ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { GridCardList } from '@/design-system/grid/card-list'
 import type { ColDef } from '@/design-system/grid'
-import { Button, Tag } from '@/design-system/primitives'
+import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import type { McfRowView } from './mcfModel'
+import { StatusCell, TrackDot } from './McfParts'
 import s from './mcf.module.css'
 
 export interface McfVerbs {
@@ -39,7 +40,6 @@ const CARD_COLUMNS: ColDef<McfRowView>[] = [
   { colId: 'channel', headerName: 'Channel' },
   { colId: 'items', headerName: 'Items' },
   { colId: 'ref', headerName: 'Amazon ref' },
-  { colId: 'tracking', headerName: 'Tracking' },
   { colId: 'action', headerName: 'Action' },
 ]
 
@@ -53,14 +53,13 @@ export interface McfCardsProps {
 
 export function McfCards({ rows, count, state, verbs }: McfCardsProps) {
   const fields = useMemo(() => ({
-    status: { role: 'aside' as const, draw: (r: McfRowView) => <Tag tone={r.status.tone}>{r.status.label}</Tag> },
+    status: { role: 'subtitle' as const, draw: (r: McfRowView) => <StatusCell data={r} /> },
     channel: {
       role: 'subtitle' as const,
       draw: (r: McfRowView) => <>{r.chmk} · {r.buyer} · <span className={s.inlineTags}><OrderTags channel={r.channel} fulfilment="MCF" prime={r.prime} business={r.business} hideChannel /></span></>,
     },
     items: { role: 'subtitle' as const, draw: (r: McfRowView) => (r.lines.length ? <OrderLine lines={r.lines} size="card" /> : null) },
-    ref: { role: 'subtitle' as const, draw: (r: McfRowView) => <><span className="nds-cell-sku">{r.ref}</span> · {r.created}</> },
-    tracking: { role: 'subtitle' as const, draw: (r: McfRowView) => r.trackingText },
+    ref: { role: 'subtitle' as const, draw: (r: McfRowView) => <><span className="nds-cell-sku">{r.ref}</span> · {r.created} · <TrackDot row={r} /></> },
     action: {
       role: 'subtitle' as const,
       draw: (r: McfRowView) => (

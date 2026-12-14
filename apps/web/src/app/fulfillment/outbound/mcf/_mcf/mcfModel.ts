@@ -48,6 +48,9 @@ export function withMcfTab(query: string, tab: McfTab): string {
   const p = new URLSearchParams(query)
   if (tab === DEFAULT_TAB) p.delete('tab')
   else p.set('tab', tab)
+  // A status the new tab cannot hold lets go (board O27: the bar's filter).
+  const g = parseStatusGroup(query)
+  if (g && !tabHolds(tab, g)) p.delete('status')
   const qs = p.toString()
   return qs ? `?${qs}` : ''
 }
@@ -75,7 +78,9 @@ export interface McfAnswerRow {
   order?: { marketplace: string | null; customerName: string | null; isPrime?: boolean; isBusinessOrder?: boolean } | null
   items?: Array<{ sku: string; quantity: number; title: string | null; variant: string | null; thumbnailUrl: string | null }>
 }
-export interface McfAnswer { shipments: McfAnswerRow[] }
+/** `counts` (visual pass, B2): per status over every MCF shipment, whatever the status filter. */
+export interface McfCounts { byStatus: Record<string, number>; active: number; done: number; problem: number; total: number }
+export interface McfAnswer { shipments: McfAnswerRow[]; counts?: McfCounts | null }
 
 /** Amazon's fulfilment-order states, in the board's words and tones. */
 const STATUS_WORDS: Record<string, { label: string; tone: Tone }> = tonedWords({
@@ -91,6 +96,115 @@ export function statusWords(status: string): { label: string; tone: Tone } {
 /** Amazon may still cancel it: not finished, not cancelled. */
 export const canCancel = (status: string): boolean => !TERMINAL.has(status)
 
+// ── Amazon's steps (visual pass, boards O27 / O27Phone) ─────────────────────────────────────────────────────────────
+
+/** The five steps an MCF order goes through at Amazon; a stopped order ends in its red end instead of Complete. */
+export const MCF_STEPS: readonly { id: string; label: string }[] = [
+  { id: 'NEW', label: 'New' }, { id: 'RECEIVED', label: 'Received' }, { id: 'PLANNING', label: 'Planning' },
+  { id: 'PROCESSING', label: 'Processing' }, { id: 'COMPLETE', label: 'Complete' },
+]
+/** The red end: Amazon will not ship it. */
+export const STOPPED = new Set(['CANCELLED', 'UNFULFILLABLE', 'INVALID'])
+export type StatusGroup = 'NEW' | 'RECEIVED' | 'PLANNING' | 'PROCESSING' | 'COMPLETE' | 'stopped'
+export const STATUS_GROUPS: readonly StatusGroup[] = ['NEW', 'RECEIVED', 'PLANNING', 'PROCESSING', 'COMPLETE', 'stopped']
+
+/** A status's group on the bar: Partly complete counts as Complete; Cancelled, Unfulfillable and Invalid as Stopped. */
+export function groupOf(status: string): StatusGroup | null {
+  if (status === 'COMPLETE_PARTIALLED') return 'COMPLETE'
+  if (STOPPED.has(status)) return 'stopped'
+  return (STATUS_GROUPS as readonly string[]).includes(status) ? status as StatusGroup : null
+}
+
+/** The status the address names (`?status=`), or null. */
+export function parseStatusGroup(query: string): StatusGroup | null {
+  const v = new URLSearchParams(query).get('status')
+  return v && (STATUS_GROUPS as readonly string[]).includes(v) ? v as StatusGroup : null
+}
+
+/** The query with `status` set (null removes it) and, when the tab cannot hold that status, the All tab. */
+export function withStatusGroup(query: string, group: StatusGroup | null, tab: McfTab): string {
+  const p = new URLSearchParams(query)
+  if (group) {
+    p.set('status', group)
+    if (!tabHolds(tab, group)) p.set('tab', 'all')
+  } else p.delete('status')
+  const qs = p.toString()
+  return qs ? `?${qs}` : ''
+}
+
+/** Whether a tab's read can hold a status group (Active: not finished; Complete: COMPLETE only; Cancelled: CANCELLED). */
+export function tabHolds(tab: McfTab, group: StatusGroup): boolean {
+  if (tab === 'all') return true
+  if (tab === 'active') return group !== 'COMPLETE' && group !== 'stopped'
+  if (tab === 'complete') return group === 'COMPLETE'
+  return group === 'stopped'
+}
+
+/** The rows of a status group (null = all). */
+export const rowsOfGroup = <T extends { status: { code: string } }>(rows: readonly T[], group: StatusGroup | null): T[] =>
+  group ? rows.filter((r) => groupOf(r.status.code) === group) : [...rows]
+
+/** A tab's count from `counts` (null before the read or from an API without counts). */
+export function tabCount(tab: McfTab, c: McfCounts | null | undefined): number | null {
+  if (!c) return null
+  if (tab === 'all') return c.total
+  if (tab === 'active') return c.active
+  if (tab === 'complete') return c.byStatus.COMPLETE ?? 0
+  return c.byStatus.CANCELLED ?? 0
+}
+
+export interface StatusSegment { id: StatusGroup; label: string; value: number; tone: 'seq-2' | 'seq-3' | 'seq-4' | 'seq-5' | 'good' | 'bad' }
+const SEGMENT_TONE: Record<StatusGroup, StatusSegment['tone']> = {
+  NEW: 'seq-2', RECEIVED: 'seq-3', PLANNING: 'seq-4', PROCESSING: 'seq-5', COMPLETE: 'good', stopped: 'bad',
+}
+
+/** The status bar (board O27 "At Amazon"): each group's count over every MCF order; Stopped is the red end. */
+export function statusSegments(c: McfCounts): StatusSegment[] {
+  const n = (code: string) => c.byStatus[code] ?? 0
+  return STATUS_GROUPS.map((g) => ({
+    id: g,
+    label: g === 'stopped' ? 'Stopped' : MCF_STEPS.find((x) => x.id === g)!.label,
+    value: g === 'stopped' ? n('CANCELLED') + n('UNFULFILLABLE') + n('INVALID') : g === 'COMPLETE' ? n('COMPLETE') + n('COMPLETE_PARTIALLED') : n(g),
+    tone: SEGMENT_TONE[g],
+  }))
+}
+
+/** "3 MCF orders · 2 active". */
+export const statusSummary = (c: McfCounts): string => `${mcfCount(c.total)} · ${c.active} active`
+
+export interface StepView { id: string; label: string; state: 'done' | 'current' | 'todo' | 'skipped'; late?: string; since?: string }
+
+/**
+ * A row's line through Amazon's steps: the steps before its status done, its status current, the rest to come. A
+ * stopped order: its word ("Cancelled") as the red end after the steps, which are not known (skipped). The current step
+ * says when it was read ("read Today 10:30"), or "not read yet".
+ */
+export function stepLine(code: string, readWords: string): StepView[] {
+  const since = readWords ? `read ${readWords}` : 'not read yet'
+  if (STOPPED.has(code)) {
+    return [
+      ...MCF_STEPS.slice(0, 4).map((x) => ({ id: x.id, label: x.label, state: 'skipped' as const })),
+      { id: code, label: statusWords(code).label, state: 'current', late: statusWords(code).label, since },
+    ]
+  }
+  const at = MCF_STEPS.findIndex((x) => x.id === (code === 'COMPLETE_PARTIALLED' ? 'COMPLETE' : code))
+  return MCF_STEPS.map((x, i) => ({
+    id: x.id,
+    label: i === at && code === 'COMPLETE_PARTIALLED' ? 'Partly complete' : x.label,
+    state: at < 0 ? 'todo' : i < at ? 'done' : i === at ? 'current' : 'todo',
+    ...(i === at ? { since } : {}),
+  }))
+}
+
+/** The newest Amazon read among the rows (ISO), or null when none was read. */
+export function newestRead(rows: readonly { lastSyncedAt: string | null }[]): string | null {
+  let best: string | null = null
+  for (const r of rows) if (r.lastSyncedAt && (!best || r.lastSyncedAt > best)) best = r.lastSyncedAt
+  return best
+}
+/** The cron's step (READ_EVERY): the next read is due this long after the newest. */
+export const READ_EVERY_MS = 15 * 60_000
+
 export interface McfRowView {
   id: string
   orderId: string
@@ -104,6 +218,10 @@ export interface McfRowView {
   business: boolean
   lines: OrderLineItem[]
   status: { label: string; tone: Tone; code: string; sub: string }
+  /** The row's line through Amazon's steps (board O27). */
+  steps: StepView[]
+  /** Amazon gave a tracking number. */
+  tracked: boolean
   created: string
   ref: string
   trackingText: string
@@ -130,6 +248,8 @@ export function mcfRowView(r: McfAnswerRow, now: number): McfRowView {
     business: !!r.order?.isBusinessOrder,
     lines,
     status: { ...st, code: r.status, sub: r.lastError || (read ? `Read ${read}` : 'Not read from Amazon yet') },
+    steps: stepLine(r.status, read),
+    tracked: !!r.trackingNumber,
     created: r.requestedAt ? whenWords(r.requestedAt, { now }) : '',
     ref: r.amazonFulfillmentOrderId,
     trackingText: r.trackingNumber ? `${r.carrier ? `${r.carrier} · ` : ''}${r.trackingNumber}` : 'No tracking yet',

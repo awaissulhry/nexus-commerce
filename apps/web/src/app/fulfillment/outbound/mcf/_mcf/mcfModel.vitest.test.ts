@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MCF_TABS, READ_LIMIT, cancelNotice, cancelOutcome, cancelWords, canCancel, countWords, emptyWords, keyHints, listQuery, mcfRowView, parseMcfTab,
   refreshedNotice, statusWords, syncNotice, withMcfTab, type McfAnswerRow,
+  groupOf, newestRead, parseStatusGroup, rowsOfGroup, statusSegments, statusSummary, stepLine, tabCount, tabHolds, withStatusGroup,
 } from './mcfModel'
 import { whenWords } from '../../_lib/whenWords'
 
@@ -207,5 +208,55 @@ describe('sync and refresh', () => {
 
   it('Refresh says when, and the 15-minute read', () => {
     expect(refreshedNotice(NOW)).toEqual({ tone: 'neutral', title: 'List read again', description: 'As of Today 10:36. Nexus also reads Amazon every 15 minutes.' })
+  })
+})
+
+describe('visual pass (boards O27 / O27Phone)', () => {
+  const counts = { byStatus: { PLANNING: 1, PROCESSING: 1, COMPLETE: 1, COMPLETE_PARTIALLED: 2, CANCELLED: 1, UNFULFILLABLE: 1 }, active: 2, done: 5, problem: 1, total: 7 }
+
+  it('tab counts from the API\'s counts; none before them', () => {
+    expect(MCF_TABS.map((t) => tabCount(t.id, counts))).toEqual([7, 2, 1, 1])
+    expect(tabCount('all', null)).toBeNull()
+  })
+
+  it('the status bar: five steps and the red Stopped end; Partly complete counts as Complete', () => {
+    expect(statusSegments(counts).map((x) => `${x.label} ${x.value} ${x.tone}`)).toEqual([
+      'New 0 seq-2', 'Received 0 seq-3', 'Planning 1 seq-4', 'Processing 1 seq-5', 'Complete 3 good', 'Stopped 2 bad',
+    ])
+    expect(statusSummary(counts)).toBe('7 MCF orders · 2 active')
+    expect(groupOf('INVALID')).toBe('stopped')
+    expect(groupOf('COMPLETE_PARTIALLED')).toBe('COMPLETE')
+    expect(groupOf('WEIRD')).toBeNull()
+  })
+
+  it('a status filters in the address; a tab that cannot hold it gives way to All; a tab change lets it go', () => {
+    expect(parseStatusGroup('status=PLANNING')).toBe('PLANNING')
+    expect(parseStatusGroup('status=nope')).toBeNull()
+    expect(withStatusGroup('', 'PLANNING', 'active')).toBe('?status=PLANNING')
+    expect(withStatusGroup('', 'COMPLETE', 'active')).toBe('?status=COMPLETE&tab=all')
+    expect(withStatusGroup('status=COMPLETE&tab=all', null, 'all')).toBe('?tab=all')
+    expect(tabHolds('cancelled', 'stopped')).toBe(true)
+    expect(tabHolds('complete', 'PLANNING')).toBe(false)
+    expect(withMcfTab('status=PLANNING', 'complete')).toBe('?tab=complete')
+    expect(withMcfTab('status=PLANNING', 'all')).toBe('?status=PLANNING&tab=all')
+    const rows = [mcfRowView(row(), NOW), mcfRowView(row({ id: 'b', status: 'CANCELLED' }), NOW)]
+    expect(rowsOfGroup(rows, 'stopped').map((r) => r.id)).toEqual(['b'])
+    expect(rowsOfGroup(rows, null)).toHaveLength(2)
+  })
+
+  it('the row step line: done, current with its read time, to come; a stopped order ends red; never read says so', () => {
+    expect(stepLine('PROCESSING', 'Today 10:30').map((x) => x.state)).toEqual(['done', 'done', 'done', 'current', 'todo'])
+    expect(stepLine('PROCESSING', 'Today 10:30')[3]).toMatchObject({ since: 'read Today 10:30' })
+    expect(stepLine('NEW', '')[0]).toMatchObject({ state: 'current', since: 'not read yet' })
+    expect(stepLine('COMPLETE_PARTIALLED', 'x')[4]).toMatchObject({ label: 'Partly complete', state: 'current' })
+    const stopped = stepLine('UNFULFILLABLE', 'x')
+    expect(stopped.map((x) => x.state)).toEqual(['skipped', 'skipped', 'skipped', 'skipped', 'current'])
+    expect(stopped[4]).toMatchObject({ label: 'Unfulfillable', late: 'Unfulfillable' })
+    expect(mcfRowView(row(), NOW).steps).toHaveLength(5)
+  })
+
+  it('the newest Amazon read among the rows', () => {
+    expect(newestRead([{ lastSyncedAt: null }, { lastSyncedAt: '2026-12-11T09:00:00Z' }, { lastSyncedAt: '2026-12-11T10:00:00Z' }])).toBe('2026-12-11T10:00:00Z')
+    expect(newestRead([{ lastSyncedAt: null }])).toBeNull()
   })
 })
