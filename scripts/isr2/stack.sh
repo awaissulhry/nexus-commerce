@@ -13,7 +13,9 @@
 #                                            `npx playwright test <args>` from <worktree>/apps/web, holding that page's lock
 #   stack.sh api-start | api-stop            the API on :8096 from $ISR2_API_TREE (default: the integration worktree)
 #   stack.sh web-start <port> <tree>         `next dev` of a worktree on <port> (3210–3216; at most 3 next dev on the Mac, 3200–3216)
-#   stack.sh web-stop <port>                 stop that next dev
+#   stack.sh web-look <port> <tree>          a PRODUCTION web for look checks: `next build` (through heavy.sh, 8 GB) then
+#                                            `next start -p <port>`, with web-start's env (API :8096, proxy, workspaces on)
+#   stack.sh web-stop <port>                 stop that next dev / next start
 #   stack.sh status                          what runs, the seed counts
 #   stack.sh prove [--base URL]              P1–P6: it is local, and the seeds are there (readings for the LEDGER)
 #   stack.sh reset                           LEAD ONLY: api-stop, drop nexus_isr2_test, db, api-start (new nonce and password)
@@ -160,7 +162,7 @@ cmd_api_start() {
       DATABASE_URL=$app_db DIRECT_DATABASE_URL=$app_db REDIS_URL=redis://127.0.0.1:$REDIS_PORT \
       NEXUS_WORKSPACES_ENABLED=1 NEXUS_RBAC_MODE=enforce NEXUS_AMAZON_ENV_TOKEN=off \
       NEXUS_ENABLE_SENDCLOUD_REAL=false NEXUS_CREDENTIAL_ENC_KEY=$(cat $S/enc.key) \
-      NEXUS_ENABLE_AUTO_PO_CRON=0 \
+      NEXUS_ENABLE_AUTO_PO_CRON=0 CLOUDINARY_CLOUD_NAME= CLOUDINARY_API_KEY= CLOUDINARY_API_SECRET= CLOUDINARY_URL= \
       nohup node --import tsx src/index.ts > $S/api.log 2>&1 & )
   for i in {1..90}; do curl -sf http://127.0.0.1:$API_PORT/api/health/ready >/dev/null 2>&1 && break; sleep 1; done
   curl -sf http://127.0.0.1:$API_PORT/api/health/ready >/dev/null || die "API did not become ready (see $S/api.log)"
@@ -187,6 +189,30 @@ cmd_web_start() {
       nohup nice -n 15 npx next dev -p $port > $S/web-$port.log 2>&1 & )
   for i in {1..120}; do curl -s -o /dev/null http://localhost:$port/login 2>/dev/null && break; sleep 1; done
   print "✓ web :$port (tree $tree, log $S/web-$port.log)"
+}
+
+# 2026-12-15 (LEAD TASK S 00:36): the look-check web. One env for every lane (R hit CORS building it by hand): the same
+# variables as web-start, baked in by `next build` (NEXT_PUBLIC_* are read at build time), then `next start`.
+cmd_web_look() {
+  local port=${1:-} tree=${2:-}
+  [[ "$port" == 321[0-6] ]] || die "web-look <port 3210–3216> <worktree>"
+  [[ -d "$tree/apps/web" ]] || die "no apps/web in '$tree'"
+  refuse_env_files $tree web
+  [[ -z "$(listening $port)" ]] || die ":$port already listens"
+  local running=0 p; for p in {3200..3216}; do [[ -n "$(listening $p)" ]] && running=$((running + 1)); done
+  (( running < 3 )) || die "3 web servers already run on this Mac (3200–3216; memory): stop one first"
+  [[ -s $S/smoke.json ]] || die "no $S/smoke.json: run stack.sh db first"
+  local app_db; app_db=$(node -p "require('$S/smoke.json').appDatabaseUrl")
+  local heavy=$HOME/nexus-factory-v2/build/tools/lead/heavy.sh
+  local web_env=(NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_WORKSPACES_ENABLED=1 NODE_OPTIONS=--max-old-space-size=8192
+    NEXT_PUBLIC_API_URL=http://localhost:$API_PORT NEXUS_API_PROXY_TARGET=http://localhost:$API_PORT DATABASE_URL=$app_db)
+  print "… next build of $tree (heavy.sh queue; log $S/web-$port-build.log)"
+  ( cd $tree/apps/web && $CLEAN_ENV $web_env zsh $heavy npx next build > $S/web-$port-build.log 2>&1 ) \
+    || die "next build failed (see $S/web-$port-build.log)"
+  ( cd $tree/apps/web && $CLEAN_ENV $web_env nohup nice -n 15 npx next start -p $port > $S/web-$port.log 2>&1 & )
+  for i in {1..120}; do curl -s -o /dev/null http://localhost:$port/login 2>/dev/null && break; sleep 1; done
+  curl -s -o /dev/null http://localhost:$port/login 2>/dev/null || die "next start did not answer on :$port (see $S/web-$port.log)"
+  print "✓ web :$port production build (tree $tree @ $(git -C $tree rev-parse --short HEAD), log $S/web-$port.log)"
 }
 
 cmd_web_stop() {
@@ -259,6 +285,7 @@ case $sub in
   api-start) cmd_api_start ;;
   api-stop) cmd_api_stop ;;
   web-start) cmd_web_start "$@" ;;
+  web-look) cmd_web_look "$@" ;;
   web-stop) cmd_web_stop "$@" ;;
   status) cmd_status ;;
   prove) with_base_shared cmd_prove "$@" ;;

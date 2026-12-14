@@ -429,6 +429,7 @@ describe('durable API command idempotency', () => {
       const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
       for (const write of ORDER_WRITES.filter(w => w.method === 'POST')) expect(COMMAND_SCOPE_ROUTES).toContain(write.url)
       expect([...METHOD_COMMAND_SCOPE_ROUTES].sort()).toEqual([
+        'DELETE /api/fba/inbound/proof/:id',
         'DELETE /api/fulfillment/fnsku/templates/:id',
         'DELETE /api/fulfillment/replenishment/events/:id',
         'DELETE /api/notifications/supply/snoozes/:productId',

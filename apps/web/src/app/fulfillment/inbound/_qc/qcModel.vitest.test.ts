@@ -3,6 +3,7 @@ import {
   ageParts, atStakeOf, clampTake, decidedProblem, decidedUrl, doneWords, fromWords, keyOf, lineAnswerWords, noteOf, parseQcParams, passBody,
   pickReason, planCents, planOf, qcHref, qcRowOf, scrapBody, serializeQcParams, splitWords, stockWords, supplierParts, tabRows, tapKeys,
   waitSummary, waitTotals, type QcDetail, type QueueItem,
+  decidedWarehouse, queueComplete,
   QC_ROW_WINDOW, lineDecisions, newLinesWords, passBooksWords, photoAnswer, photoTitle, rowWindowQuery, waitLead, walkIds, type DecidedItem,
 } from './qcModel'
 import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
@@ -109,6 +110,29 @@ describe('Quality check — Decided', () => {
     const d = detail('s', [{ id: 'g', cost: 1, since: 1, problems: ['QUALITY_ISSUE'] }])
     expect(decidedProblem({ action: 'scrapped', line: { id: 'g', sku: 'G' } }, d)).toBe('Quality problem')
     expect(decidedProblem({ action: 'passed', line: { id: 'g', sku: 'G' } }, d)).toBeNull()
+  })
+})
+
+describe('Quality check — IB-6 rows that carry their own facts', () => {
+  it('a queue row with the IB-6 fields needs no shipment read', () => {
+    const it6 = item('l3', 'GALE-JKT-BLK-L', 2, 1, 's412', {
+      heldSince: '2026-12-09T10:03:00Z', unitCostCents: 5000, lotNumber: 'L26-1107', binCode: 'A-02-3',
+      shipment: { id: 's412', type: 'SUPPLIER', status: 'RECEIVING', reference: null, currencyCode: 'USD', exchangeRate: '0.5', warehouseCode: 'IT-MAIN', purchaseOrder: { id: 'po', poNumber: 'PO-2026-0412' } },
+    })
+    expect(queueComplete(it6)).toBe(true)
+    expect(queueComplete(item('x', 'X', 1, 0))).toBe(false)
+    expect(qcRowOf(it6, null)).toMatchObject({
+      heldSince: Date.parse('2026-12-09T10:03:00Z'), unitEurCents: 2500, lot: 'L26-1107', bin: 'A-02-3', warehouse: 'IT-MAIN',
+      po: 'PO-2026-0412', shipmentTitle: 'Expected from PO-2026-0412',
+    })
+  })
+
+  it('a Decided row names its own problem and warehouse', () => {
+    const base = { action: 'scrapped' as const, line: { id: 'g', sku: 'G' } }
+    expect(decidedProblem({ ...base, problem: { id: 'p', status: 'REPORTED' } }, null)).toBe('Quality problem')
+    expect(decidedProblem({ ...base, problem: null }, detail('s', [{ id: 'g', cost: 1, since: 1, problems: ['QUALITY_ISSUE'] }]))).toBeNull()
+    expect(decidedWarehouse({ warehouse: { id: 'w', code: 'IT-OVF' } } as DecidedItem, null)).toBe('IT-OVF')
+    expect(decidedWarehouse({ warehouse: null } as DecidedItem, null)).toBeNull()
   })
 })
 

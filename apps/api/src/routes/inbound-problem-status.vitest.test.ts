@@ -72,6 +72,8 @@ describe('Problems — no lost update on a status change', () => {
     const second = await patch('ps-p1', { status: 'WAIVED', fromStatus: 'REPORTED' })
     expect(second.statusCode, second.body).toBe(409)
     expect(second.json()).toMatchObject({ code: 'STATUS_CHANGED', current: 'RESOLVED' })
+    // IB-6: the sentence names the status in the page's words, never the code.
+    expect(second.json().error).toBe('This problem changed to Resolved since you opened it. Reload to see the change.')
     expect(await statusOf('ps-p1')).toBe('RESOLVED')
   })
 

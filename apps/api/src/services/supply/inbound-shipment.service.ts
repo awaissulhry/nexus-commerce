@@ -18,6 +18,7 @@ import { publishInboundEvent } from '../inbound-events.service.js'
 import { PO_SECRET_OMIT } from './po-secrets.js'
 import { readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
+import { userNames } from './inbound-user-names.js'
 import { arrivalsRowFlags, dayStart } from './inbound-arrivals-tiles.js'
 import { InboundEditError } from './inbound-edit.js'
 
@@ -178,12 +179,22 @@ export async function listInboundShipments(q: Record<string, any>) {
   }
 }
 
-/** One inbound shipment with items, receipts, discrepancies and its landed cost, or null. */
+/**
+ * One inbound shipment with items, receipts, discrepancies and its landed cost, or null.
+ * IB-6 (additive): each line carries `poLine` ({ id, quantityOrdered, unitCostCents }) when it is on a PO line, else
+ * null; receipts carry `receivedByName`, attachments `uploadedByName`, problems `reportedByName` (the person's name when
+ * the stored value is a user id; else null).
+ */
 export async function readInboundShipment(id: string) {
   const shipment = await prisma.inboundShipment.findUnique({
     where: { id },
     include: {
-      items: { include: { discrepancies: true, receipts: { orderBy: { receivedAt: 'desc' } } } },
+      items: {
+        include: {
+          discrepancies: true, receipts: { orderBy: { receivedAt: 'desc' } },
+          purchaseOrderItem: { select: { id: true, quantityOrdered: true, unitCostCents: true } },
+        },
+      },
       warehouse: true,
       // IB-7 — the PO's supplier (id, name): the shipment window and the supplier report name it without a second read.
       purchaseOrder: { omit: PO_SECRET_OMIT, include: { supplier: { select: { id: true, name: true } } } },
@@ -209,14 +220,28 @@ export async function readInboundShipment(id: string) {
   const insuranceCents = shipment.insuranceCostCents ?? 0
   const totalCents = goodsCents + shippingCents + customsCents + dutiesCents + insuranceCents
 
-  const products = await lineProducts(shipment.items.map((i) => i.productId))
-  const history = await readStatusHistory(shipment.id)
+  const people = [
+    ...shipment.items.flatMap((i) => [...i.receipts.map((r) => r.receivedBy), ...i.discrepancies.map((d) => d.reportedBy)]),
+    ...shipment.attachments.map((a) => a.uploadedBy), ...shipment.discrepancies.map((d) => d.reportedBy),
+  ]
+  const [products, history, nameOf] = await Promise.all([
+    lineProducts(shipment.items.map((i) => i.productId)), readStatusHistory(shipment.id), userNames(people),
+  ])
+  const named = (id: string | null) => (id ? nameOf.get(id) ?? null : null)
   return {
     ...shipment,
     // IB-7 — the supplier's name (the shipment has no supplier of its own: it is the PO's); null without a PO or supplier.
     supplierName: shipment.purchaseOrder?.supplier?.name ?? null,
     history,
-    items: shipment.items.map((i) => ({ ...i, product: productOf(products, i.productId) })),
+    attachments: shipment.attachments.map((a) => ({ ...a, uploadedByName: named(a.uploadedBy) })),
+    discrepancies: shipment.discrepancies.map((d) => ({ ...d, reportedByName: named(d.reportedBy) })),
+    items: shipment.items.map(({ purchaseOrderItem, ...i }) => ({
+      ...i,
+      product: productOf(products, i.productId),
+      poLine: purchaseOrderItem ? { id: purchaseOrderItem.id, quantityOrdered: purchaseOrderItem.quantityOrdered, unitCostCents: purchaseOrderItem.unitCostCents } : null,
+      receipts: i.receipts.map((r) => ({ ...r, receivedByName: named(r.receivedBy) })),
+      discrepancies: i.discrepancies.map((d) => ({ ...d, reportedByName: named(d.reportedBy) })),
+    })),
     landedCost: {
       currencyCode: shipment.currencyCode,
       exchangeRate: shipment.exchangeRate,

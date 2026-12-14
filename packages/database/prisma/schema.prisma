@@ -13741,6 +13741,54 @@ model FbaSendDecision {
   @@index([workspaceId, runId])
 }
 
+/// FBA v3 FB-14 (20261214l) — the proof an FBA send keeps for a claim (boards F57 "Kept proof", F59): box photos, scale
+/// weights, the box content sent, label and BOL PDFs, the carrier's proof of delivery and Amazon's receipt evidence.
+/// Kept 18 months (keepUntil); the retention cron (NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON, default off) deletes the stored
+/// file of a row past keepUntil that no claim holds. A person's delete is soft (deletedAt). Bytes live in the
+/// existing upload store (Cloudinary, services/cloudinary.service.ts); storageKey is its public id.
+model FbaProofFile {
+  // Business ownership comes from verified database context.
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  /// Scalars (no FK): the plan (FbaInboundPlanV2.id) and the Amazon shipment (FBA15…) the proof belongs to. A draft plan
+  /// may be deleted; its proof is kept until keepUntil.
+  planId       String
+  shipmentId   String?
+  /// The box as the plan names it (FBAxxxU000005 or "5"); null = the whole plan or shipment.
+  boxRef       String?
+  productId    String?
+  /// BOX_PHOTO | SCALE_WEIGHT | BOX_CONTENT | LABEL_PDF | BOL_PDF | CARRIER_PROOF | RECEIPT_EVIDENCE | OTHER.
+  kind         String
+  /// The upload store's key (Cloudinary public id) and served URL; null for a scale reading kept without a photo.
+  storageKey   String?
+  url          String?
+  filename     String?
+  mime         String?
+  bytes        Int?
+  /// sha256 of the bytes, hex: one live copy per plan.
+  sha256       String?
+  /// A scale reading in grams (SCALE_WEIGHT).
+  weightGrams  Int?
+  /// When the photo was taken or the weight read (the device's clock); null = at upload.
+  takenAt      DateTime?
+  uploadedBy   String
+  note         String?
+  /// Set by a claim that needs this proof (FB-19): a held row is never deleted, by a person or by the retention cron.
+  heldBy       String?
+  keepUntil    DateTime  @default(dbgenerated("(CURRENT_TIMESTAMP + '1 year 6 mons'::interval)"))
+  deletedAt    DateTime?
+  deletedBy    String?
+  /// Why it went: a person's words, or RETENTION.
+  deleteReason String?
+  /// When the retention cron deleted the stored file (the row stays as the record).
+  purgedAt     DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([workspaceId])
+  @@index([workspaceId, planId])
+  @@index([workspaceId, keepUntil])
+}
+
 /// FBA v3 FB-10 (20261214g) — what Nexus cannot read from Amazon, per business + Amazon market, typed by a person in
 /// FBA Settings (board F41): the partnered-carrier terms tick, the pallet path switch, the box content mode and the
 /// monthly capacity limits. No row = defaults (terms not ticked, pallets not confirmed, box content by API, no capacity).
