@@ -22,7 +22,7 @@
  * `?order=` opens the order popup. The Batches tab reads its list each time the page reads (`readTick`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Inbox, ListChecks, PackagePlus, Printer, RefreshCw, Search } from 'lucide-react'
+import { CheckCircle2, Inbox, ListChecks, PackagePlus, Printer, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import { EndState } from '@/design-system/components/EndState'
@@ -63,6 +63,8 @@ import {
   type PickBatchCountsAnswer, type PickLine, type PickListAnswer, type PickParams, type PickShipment, type PickTab,
 } from './pickModel'
 import s from './pick.module.css'
+import { asSentence } from '../_lib/sentence'
+import { ReadError } from '../_ui/ReadError'
 
 const PICK_PATH = outboundHref('pickLists')
 const SEARCH_DEBOUNCE_MS = 250
@@ -226,7 +228,7 @@ function PickList() {
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
   const showWarehouse = showsWarehouse(warehouses)
   // In the column defs, not an effect: the grid has the column right from its first paint and on every tab switch.
-  const columnDefs = useMemo(() => pickColumns(showWarehouse), [showWarehouse])
+  const columnDefs = useMemo(() => pickColumns(showWarehouse, listTab === 'picked'), [showWarehouse, listTab])
   const ctxRef = useRef<PickGridContext>({ orderLink: () => '', showBatch: true })
   ctxRef.current = {
     orderLink: (orderId) => orderHref(`${PICK_PATH}${query ? `?${query}` : ''}`, orderId),
@@ -309,6 +311,8 @@ function PickList() {
   const tickedRef = useRef({ grid: ticked, floor: floorTicked })
   tickedRef.current = { grid: ticked, floor: floorTicked }
   const [scanNote, setScanNote] = useState<{ tone: 'success' | 'danger'; words: string } | null>(null)
+  // A mark that something refused: a Banner with one line per shipment (as the batch's O14e), until the next mark or ×.
+  const [markRefused, setMarkRefused] = useState<{ tone: 'warning' | 'danger'; title: string; lines: string[] } | null>(null)
   const send = useCallback(async (shipments: readonly PickShipment[], waiting: number, all: boolean) => {
     if (shipments.length === 0 || busyRef.current) return
     busyRef.current = true
@@ -329,7 +333,8 @@ function PickList() {
         }
       }
       const words = markResultWords(done, failures, waiting, all)
-      toast(words.words, words.tone)
+      if (words.banner) setMarkRefused({ tone: words.tone === 'danger' ? 'danger' : 'warning', title: words.words, lines: words.banner.lines })
+      else { setMarkRefused(null); toast(words.words, words.tone) }
       if (done > 0) emitInvalidation({ type: 'shipment.updated', meta: { count: done } })
       // The rows of a refused shipment stay ticked (to try again); every other tick clears.
       const refused = new Set(failures.map((f) => f.shipmentId))
@@ -393,7 +398,9 @@ function PickList() {
   // Visual pass (board O11): the list's units and shipments moved into the progress line; the footer says the rows.
   const listWords = `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`
   const count = onToPick && ticked.size ? tickedWords(ticked.size, rows.length, plan.complete.length) : undefined
-  const progress = useMemo(() => pickProgressView(pickedToday, listTab, allRows, everyShipment.length), [pickedToday, listTab, allRows, everyShipment.length])
+  // The ring is one count on both tabs: picked today of (picked today + To pick's shipments, same warehouse filter).
+  const toPickShipments = useMemo(() => (reads.toPick.data ? allShipments(visibleWarehouses(reads.toPick.data, state.warehouse)).length : null), [reads.toPick.data, state.warehouse])
+  const progress = useMemo(() => pickProgressView(pickedToday, listTab, allRows, everyShipment.length, toPickShipments), [pickedToday, listTab, allRows, everyShipment.length, toPickShipments])
   const walk = useMemo(() => (onToPick ? walkView(allRows, ticked) : null), [onToPick, allRows, ticked])
   // A walk-strip bin: the grid goes to its row (its page, scrolled into view) and the row gets the focus.
   const goToRow = useCallback((key: string) => {
@@ -415,9 +422,16 @@ function PickList() {
   const truncated = isTruncated(answer)
   const notices = (
     <>
-      {current.error && answer && (
-        <Banner tone="danger" title="The pick list could not be refreshed" action={<Button size="sm" touch={narrow} onClick={() => void load()}>Try again</Button>}>
-          {current.error} The rows below are from the last read.
+      {/* R-V1: data shown → one warning banner "Could not refresh the pick list" · Try again. */}
+      {answer && <ReadError thing="the pick list" error={current.error} shown onRetry={() => void load()} reading={reading} />}
+      {markRefused && (
+        <Banner
+          tone={markRefused.tone}
+          title={markRefused.title}
+          onDismiss={() => setMarkRefused(null)}
+          action={<Button asChild size="sm" touch={narrow}><Link href={outboundHref('shipQueue')}>Open the ship queue</Link></Button>}
+        >
+          {markRefused.lines.map((l) => <div key={l}>{l}</div>)}
         </Banner>
       )}
       {truncated && (
@@ -431,15 +445,20 @@ function PickList() {
   const shipQueueLink = <Button asChild size="sm" touch={narrow}><Link href={outboundHref('shipQueue')}>Open the ship queue</Link></Button>
   const errorCard = (
     <GridCard>
-      <EmptyState
-        icon={<AlertTriangle size={20} aria-hidden />}
-        title="The pick list could not be read"
-        description={`${current.error ?? ''} Nothing changed.`.trim()}
-        action={<Button size="sm" touch={narrow} onClick={() => void load()}>Try again</Button>}
-      />
+      <ReadError thing="the pick list" error={asSentence(current.error) || 'Nexus did not answer.'} shown={false} onRetry={() => void load()} reading={reading} />
     </GridCard>
   )
   const loadingCard = <GridCard><GridLoadingOverlay rows={5} /></GridCard>
+  const allPicked = allPickedWords(pickedToday)
+  const allPickedEnd = allPicked ? (
+    <EndState
+      title={allPicked}
+      body={`Every shipment on To pick is picked. The ${pickedToday} picked today wait on Pack.`}
+      headingLevel={2}
+      focusOnMount={false}
+      actions={[{ label: 'Open Pack', href: packHomeHref(), variant: 'primary' }, { label: 'Open the ship queue', href: outboundHref('shipQueue') }]}
+    />
+  ) : null
 
   // ── Phone: the floor walk (To pick) ──
   const batchView = batchId ? (
@@ -481,12 +500,13 @@ function PickList() {
     return (
       <OutboundFrame kind="sheet" title="Pick lists">
         <div className={s.phone}>
-          {(current.error && answer) || truncated ? <div className={s.phoneNotices}>{notices}</div> : null}
+          {(current.error && answer) || truncated || markRefused ? <div className={s.phoneNotices}>{notices}</div> : null}
           {failed ? <div className={s.phoneNotices}>{errorCard}</div> : !answer ? <div className={s.phoneNotices}>{loadingCard}</div> : allRows.length === 0 ? (
             <div className={s.phoneNotices}>
-              <GridCard>
+              {/* Same data, same answer as the desktop (audit V): picked today earns the all-clear and its way to Pack. */}
+              {allPickedEnd ?? <GridCard>
                 <EmptyState icon={<Inbox size={20} aria-hidden />} title={PICK_TABS[0].empty} description={PICK_TABS[0].emptyHint} action={shipQueueLink} />
-              </GridCard>
+              </GridCard>}
             </div>
           ) : (
             <PickFloor
@@ -545,24 +565,14 @@ function PickList() {
       />
     )
   } else if (failed) {
-    card = errorCard
+    // Board O14g / O14f: the state cards keep the 16 px page inset, as the empty states (audit V).
+    card = <div className={s.end}>{errorCard}</div>
   } else if (!answer) {
-    card = loadingCard
+    card = <div className={s.end}>{loadingCard}</div>
   } else if (allRows.length === 0) {
-    const earned = onToPick ? allPickedWords(pickedToday) : null
     // Board O14EmptyCap: an empty To pick after shipments were picked today earns the all-clear, its way on is Pack; with
     // none picked today the plain empty state stays ("0 shipments to pick · 0 picked today").
-    card = earned ? (
-      <div className={s.end}>
-        <EndState
-          title={earned}
-          body={`Every shipment on To pick is picked. The ${pickedToday} picked today wait on Pack.`}
-          headingLevel={2}
-          focusOnMount={false}
-          actions={[{ label: 'Open Pack', href: packHomeHref(), variant: 'primary' }, { label: 'Open the ship queue', href: outboundHref('shipQueue') }]}
-        />
-      </div>
-    ) : (
+    card = onToPick && allPickedEnd ? <div className={s.end}>{allPickedEnd}</div> : (
       <GridCard dock toolbar={<GridToolbar count={onToPick ? emptyToPickWords(pickedToday) : '0 rows'} />} footer={<GridSheetFooter count={null} hints={keyHints} />}>
         <EmptyState icon={<Inbox size={20} aria-hidden />} title={def.empty} description={def.emptyHint} action={shipQueueLink} />
       </GridCard>

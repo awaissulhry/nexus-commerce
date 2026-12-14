@@ -59,7 +59,7 @@ describe('the address', () => {
 
   it('words a failed read (O14g): the API\'s error, else its status; 403 names the permission', () => {
     expect(readErrorWords(503, null)).toBe('Nexus answered 503.')
-    expect(readErrorWords(500, { error: 'Database is down' })).toBe('Database is down')
+    expect(readErrorWords(500, { error: 'Database is down' })).toBe('Database is down.')
     expect(readErrorWords(403, { error: 'Forbidden' })).toBe('You need the View inventory permission to see the pick list.')
   })
 
@@ -193,13 +193,22 @@ describe('mark picked', () => {
   })
 
   it('words the result as the board: marked, they wait on Pack, refused (the API\'s reason), still waiting', () => {
-    expect(markResultWords(2, [], 0)).toEqual({ words: '2 shipments marked picked', tone: 'success' })
-    expect(markResultWords(12, [], 0, true)).toEqual({ words: '12 shipments marked picked · they wait on Pack', tone: 'success' })
-    expect(markResultWords(1, [], 1)).toEqual({ words: '1 shipment marked picked · 1 shipment still has rows not ticked', tone: 'success' })
+    expect(markResultWords(2, [], 0)).toEqual({ words: '2 shipments marked picked', tone: 'success', banner: null })
+    expect(markResultWords(12, [], 0, true)).toEqual({ words: '12 shipments marked picked · they wait on Pack', tone: 'success', banner: null })
+    expect(markResultWords(1, [], 1)).toEqual({ words: '1 shipment marked picked · 1 shipment still has rows not ticked', tone: 'success', banner: null })
+  })
+
+  it('a refusal is a banner with one line per shipment, never a cut toast (audit V, as O14e)', () => {
     expect(markResultWords(1, [{ orderRef: '402-b', reason: 'This shipment is shipped now.' }], 0)).toEqual({
-      words: '1 shipment marked picked · 1 shipment refused: 402-b — This shipment is shipped now.', tone: 'warning',
+      words: '1 shipment marked picked · 1 shipment not marked picked', tone: 'warning',
+      banner: { lines: ['402-b — This shipment is shipped now.'] },
     })
-    expect(markResultWords(0, [{ orderRef: 'x', reason: 'no' }], 0).tone).toBe('danger')
+    const many = Array.from({ length: 13 }, (_, i) => ({ orderRef: `402-${i}`, reason: 'Service unavailable.' }))
+    const all = markResultWords(0, many, 1, true)
+    expect(all.tone).toBe('danger')
+    expect(all.words).toBe('13 shipments not marked picked')
+    expect(all.banner?.lines).toHaveLength(14)
+    expect(all.banner?.lines[13]).toBe('1 shipment still has rows not ticked.')
     expect(markResultWords(0, [], 0).words).toBe('Nothing was marked.')
   })
 })

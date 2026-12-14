@@ -50,3 +50,6 @@
 .phone .actions > * { flex: 1; min-height: 44px; justify-content: center; }
 .phone .search { width: 100%; }
 .autoPill { display: inline-flex; align-items: center; gap: 6px; }
+/* R-V5: every control on a phone is a 44 × 44 px target (icon buttons: New draft +, More ⋯, Search; the card's name). */
+.touchIcon { min-width: 44px; min-height: 44px; justify-content: center; }
+.phone .titleBlock .title { min-height: 44px; }

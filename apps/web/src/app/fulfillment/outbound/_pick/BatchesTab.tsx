@@ -17,8 +17,8 @@
  * reads again.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { AlertTriangle, ClipboardList, PackagePlus, Plus } from 'lucide-react'
-import { Banner, EmptyState, useToast } from '@/design-system/components'
+import { ClipboardList, PackagePlus, Plus } from 'lucide-react'
+import { EmptyState, useToast } from '@/design-system/components'
 import {
   GridCard, GridLoadingOverlay, GridSheetFooter, NexusGrid, type ColDef, type KeyHint, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
@@ -36,6 +36,8 @@ import { readErrorWords, type PickListAnswer } from './pickModel'
 import { batchSizeWords } from './walkModel'
 import s from './batch.module.css'
 import ps from './pick.module.css'
+import { asSentence } from '../_lib/sentence'
+import { ReadError } from '../_ui/ReadError'
 
 export interface BatchesTabProps {
   /** The To pick read (New batch's warehouses and shipments). */
@@ -66,7 +68,7 @@ const BatchCell = memo(function BatchCell({ data, context }: Cell) {
     <div className="nds-cell-identity">
       <div className="nds-cell-identity-meta">
         <div className="nds-cell-title-row">
-          <Button variant="link" size="sm" className={s.mono} aria-label={`Open batch ${data.code}`} onClick={() => context?.ref.current?.open(data.id)}>{data.code}</Button>
+          <Button variant="link" size="sm" inline className={s.code} aria-label={`Open batch ${data.code}`} onClick={() => context?.ref.current?.open(data.id)}>{data.code}</Button>
         </div>
         <div className="nds-cell-sub"><span>{batchWhenWords(data)}</span></div>
       </div>
@@ -221,12 +223,7 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
   let body: ReactNode
   if (failed) {
     body = (
-      <EmptyState
-        icon={<AlertTriangle size={20} aria-hidden />}
-        title="The batches could not be read"
-        description={`${read.error} Nothing changed.`}
-        action={<Button size="sm" onClick={onChanged}>Try again</Button>}
-      />
+      <ReadError thing="the batches" error={asSentence(read.error)} shown={false} onRetry={onChanged} />
     )
   } else if (!data) {
     body = <GridLoadingOverlay rows={4} />
@@ -258,9 +255,7 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
     <>
       {read.error && data && (
         <div className={s.notice}>
-          <Banner tone="danger" title="The batches could not be refreshed" action={<Button size="sm" onClick={onChanged}>Try again</Button>}>
-            {read.error} The rows below are from the last read.
-          </Banner>
+          <ReadError thing="the batches" error={asSentence(read.error)} shown onRetry={onChanged} />
         </div>
       )}
       <GridCard

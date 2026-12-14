@@ -25,6 +25,7 @@ import { channelWords } from '../_lib/outboundWords'
 import { whenInSentence } from '../_lib/whenWords'
 import { statusTone, type StatusTone } from '../_ui/statusTone'
 import type { PickListAnswer, PickShipment } from './pickModel'
+import { asSentence } from '../_lib/sentence'
 
 // ── The API answer ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -332,5 +333,5 @@ export function createOutcome(answer: { ok: boolean; status: number; body: Creat
   if (status === 409 && body?.code === 'NOT_ELIGIBLE' && body.refused?.length) return { kind: 'not-eligible', refused: body.refused }
   // A yes that names no batch: the key is gone with it, so pressing again could make a second one — check first.
   if (ok) return { kind: 'unsure', title: UNSURE_TITLE, words: 'Nexus said yes but named no batch. Close this and check the Batches list before you press again.' }
-  return { kind: 'refused', title: 'The batch was not created', words: `${body?.error?.trim() || `Nexus answered ${status}.`} Nothing was created.` }
+  return { kind: 'refused', title: 'The batch was not created', words: `${asSentence(body?.error) || `Nexus answered ${status}.`} Nothing was created.` }
 }

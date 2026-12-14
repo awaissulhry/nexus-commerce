@@ -14,6 +14,7 @@
 
 import { needsPermission } from '../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
+import { asSentence } from '../_lib/sentence'
 
 // ── The API answer ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -144,7 +145,7 @@ export function pickTabDef(tab: PickTab) {
 /** Why a read failed, in words (board O14g: "Nexus answered 503."). */
 export function readErrorWords(status: number, body: { error?: unknown } | null): string {
   if (status === 403) return needsPermission('View inventory', 'see the pick list')
-  return typeof body?.error === 'string' && body.error.trim() ? body.error : `Nexus answered ${status}.`
+  return typeof body?.error === 'string' && body.error.trim() ? asSentence(body.error) : `Nexus answered ${status}.`
 }
 
 /** The answer hit the cap: older shipments are shown, newer ones wait. */
@@ -456,19 +457,36 @@ export function markAllWord(count: number): string {
 export const MARK_ALL_TITLE = 'Marks every shipment on this list picked (one call per shipment). No stock moves until Mark shipped.'
 
 /** The toast after a Mark picked (`all` = Mark all) run. */
+export interface MarkResult {
+  tone: 'success' | 'warning' | 'danger'
+  /** Toast words (nothing refused), or the banner's title. */
+  words: string
+  /**
+   * Something was refused: a Banner (as the batch's partial result, O14e), one line per refused shipment with the API's
+   * reason, and Open the ship queue; null: a toast says it all.
+   */
+  banner: { lines: string[] } | null
+}
+
 export function markResultWords(
   done: number,
   failed: readonly { orderRef: string; reason: string; shipmentId?: string }[],
   waiting: number,
   all = false,
-): { words: string; tone: 'success' | 'warning' | 'danger' } {
+): MarkResult {
+  const tone = failed.length > 0 ? (done > 0 ? 'warning' : 'danger') : 'success'
+  const still = waiting > 0 ? `${shipmentWord(waiting)} still ${waiting === 1 ? 'has' : 'have'} rows not ticked` : null
+  if (failed.length > 0) {
+    const title = [done > 0 ? `${shipmentWord(done)} marked picked` : null, `${shipmentWord(failed.length)} not marked picked`].filter(Boolean).join(' · ')
+    const lines = failed.map((f) => `${f.orderRef} — ${f.reason}`)
+    if (still) lines.push(`${still[0].toUpperCase()}${still.slice(1)}.`)
+    return { tone, words: title, banner: { lines } }
+  }
   const parts: string[] = []
   if (done > 0) parts.push(`${shipmentWord(done)} marked picked`)
-  if (done > 0 && all && failed.length === 0) parts.push('they wait on Pack')
-  if (failed.length > 0) parts.push(`${shipmentWord(failed.length)} refused: ${failed.slice(0, 3).map((f) => `${f.orderRef} — ${f.reason}`).join('; ')}${failed.length > 3 ? ' …' : ''}`)
-  if (waiting > 0) parts.push(`${shipmentWord(waiting)} still ${waiting === 1 ? 'has' : 'have'} rows not ticked`)
-  const tone = failed.length > 0 ? (done > 0 ? 'warning' : 'danger') : 'success'
-  return { words: parts.join(' · ') || 'Nothing was marked.', tone }
+  if (done > 0 && all) parts.push('they wait on Pack')
+  if (still) parts.push(still)
+  return { words: parts.join(' · ') || 'Nothing was marked.', tone, banner: null }
 }
 
 // ── Keys (the ONE hint, left of the pager) ───────────────────────────────────────────────────────────────────────

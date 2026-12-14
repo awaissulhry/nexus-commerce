@@ -79,10 +79,24 @@ describe('fbaPlanCard — lanes and flags', () => {
 describe('fbaPlanCard — receiving and done', () => {
   const receiving = { sent: 320, received: 318, missing: 2, extra: 0, final: true, closedShort: true, syncedAt: at(NOW - DAY), lines: [] }
 
-  it('receiving summary without the lines; AT_AMAZON step since check-in', () => {
-    const c = fbaPlanCard(view({ status: 'AT_AMAZON', receiving: { ...receiving, final: false, closedShort: false }, shipments: [ship({ amazonStatus: 'RECEIVING', amazonStatusAt: at(NOW - 9 * DAY), shippedAt: at(NOW - 12 * DAY) })] }), NOW)
+  it('receiving summary without the lines; AT_AMAZON step since the first receipt', () => {
+    const c = fbaPlanCard(view({ status: 'AT_AMAZON', receiving: { ...receiving, final: false, closedShort: false }, shipments: [ship({ amazonStatus: 'RECEIVING', amazonStatusAt: at(NOW - 60_000), receivingSince: at(NOW - 9 * DAY), shippedAt: at(NOW - 12 * DAY) })] }), NOW)
     expect(c).toMatchObject({ lane: 'receiving', phase: 5, stepAgeMs: 9 * DAY, receiving: { sent: 320, received: 318, missing: 2, final: false, closedShort: false } })
     expect(c.receiving).not.toHaveProperty('lines')
+  })
+
+  it('AT_AMAZON age follows receivingSince, never amazonStatusAt (the poll rewrites that on every read)', () => {
+    const plan = (polledAgo: number, since: number | null) => view({ status: 'AT_AMAZON', shipments: [
+      ship({ amazonStatus: 'RECEIVING', amazonStatusAt: at(NOW - polledAgo), receivingSince: since === null ? null : at(NOW - since) }),
+      ship({ id: 'S2', amazonStatus: 'CHECKED_IN', amazonStatusAt: at(NOW - polledAgo), receivingSince: since === null ? null : at(NOW - since + DAY) }),
+    ] })
+    // A fresh poll does not move the age.
+    expect(fbaPlanCard(plan(60_000, 9 * DAY), NOW).stepAgeMs).toBe(9 * DAY)
+    expect(fbaPlanCard(plan(5 * DAY, 9 * DAY), NOW).stepAgeMs).toBe(9 * DAY)
+    // The earliest receipt of the shipments counts; another receipt time moves it.
+    expect(fbaPlanCard(plan(60_000, 4 * DAY), NOW).stepAgeMs).toBe(4 * DAY)
+    // Nothing received yet: the plan's own times (created 2 d ago here), not the poll's minute.
+    expect(fbaPlanCard(plan(60_000, null), NOW).stepAgeMs).toBe(2 * DAY)
   })
 
   it('closed: Done, no hold flag even with an old hold date; closed short carried', () => {

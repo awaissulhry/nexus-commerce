@@ -65,6 +65,7 @@ import {
 } from './packModel'
 import { CustomsCard, ItemIdentity, LabelCard, LineCells, MoveControl, PackEndView, ScanHero, ScanLog, SoundSwitch, WeightGauge, type LastScan } from './PackStationParts'
 import s from './pack.module.css'
+import { readFailedTitle } from '../_lib/readErrorWords'
 
 const PACK_HOME = outboundHref('pack')
 const api = (path: string) => `${getBackendUrl()}/api${path}`
@@ -450,7 +451,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
         <div className={s.page}>
           <Card padded>
             <EmptyState
-              title={readError.missing ? 'This parcel does not exist' : 'The parcel could not be read'}
+              title={readError.missing ? 'This parcel does not exist' : readFailedTitle('the parcel')}
               description={readError.words}
               action={readError.missing
                 ? <Button size="sm" asChild><Link href={PACK_HOME}>Pack home</Link></Button>
@@ -551,7 +552,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
       open={holdOpen}
       onClose={() => setHoldOpen(false)}
       title={`Put ${ref} on the problem shelf?`}
-      subtitle="It is held with your reason and leaves Pack until someone releases it."
+      subtitle={'It is held with your reason and leaves Pack until someone releases\u00a0it.'}
       footer={(
         <>
           <Button onClick={() => setHoldOpen(false)}>Cancel</Button>

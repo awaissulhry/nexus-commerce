@@ -328,7 +328,7 @@ test.describe('Pack station @outbound', () => {
     await openStation(page, row)
     await page.getByRole('button', { name: 'Problem' }).click()
     const dialog = page.getByRole('dialog', { name: `Put ${row.orderRef} on the problem shelf?` })
-    await expect(dialog).toContainText('It is held with your reason and leaves Pack until someone releases it.')
+    await expect(dialog).toContainText(/It is held with your reason and leaves Pack until someone releases\sit\./)
     await dialog.getByLabel('Reason').selectOption('Wrong item picked')
     await dialog.getByLabel('Note').fill('gloves are blue')
     await dialog.getByRole('button', { name: 'Put on the problem shelf' }).click()

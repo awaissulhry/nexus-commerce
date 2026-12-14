@@ -79,7 +79,11 @@ describe('box', () => {
 
   it('opens with the stored weight, else the products\' weights; sizes from the stored decimals', () => {
     expect(startForm(ship)).toEqual({ weight: '1200', length: '30', width: '', height: '8.5' })
-    expect(startForm({ ...ship, weightGrams: 1350 }).weight).toBe('1350')
+    // Not packed yet: the products' weight beats a weight stored at creation (audit V: it opened "Too light").
+    expect(startForm({ ...ship, weightGrams: 300 }).weight).toBe('1200')
+    expect(startForm({ ...ship, weightGrams: 300, suggestedWeightGrams: null }).weight).toBe('300')
+    // Packed before: what that pack stored.
+    expect(startForm({ ...ship, status: 'PACKED', weightGrams: 1350 }).weight).toBe('1350')
     expect(startForm({ ...ship, suggestedWeightGrams: null }).weight).toBe('')
   })
 

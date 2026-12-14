@@ -5,21 +5,21 @@
  * The words and every rule live in `fbaPlanNowModel.ts` (pure, tested); writes stay in FbaPlanModal (one ask, one key).
  */
 import type { ReactNode } from 'react'
-import { AlertTriangle, ExternalLink, Info, Printer, Truck } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Info, Plus, Printer, Truck } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Countdown, SummaryTable, useNarrow } from '@/design-system/components'
+import { Banner, Countdown, SummaryTable, useNarrow } from '@/design-system/components'
 import { IdentityCell } from '@/design-system/grid'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { Button, Pill, RadioCard } from '@/design-system/primitives'
 
 import { whenWords } from '../_lib/whenWords'
 import {
-  RECEIVING_NOTE, boxTiles, nowShipments, nowTitle, optionCards, optionsMax, pickNote, receivedRows, receivedSummary, shipmentWords, showReconcile,
-  windowRail, type OptionCard,
+  RECEIVING_NOTE, boxTiles, cancelledShipmentWords, checkedInAt, nowShipments, nowTitle, optionCards, optionsMax, pickNote, receivedRows, receivedSummary,
+  shipmentWords, showReconcile, wayWords, windowRail, type OptionCard,
 } from './fbaPlanNowModel'
 import { RECONCILE_HREF, boardCard, shortDay } from './fbaBoardModel'
 import s from './planNow.module.css'
@@ -78,6 +78,7 @@ export function PlanNowPick({ plan, chosenId, onChoose, below }: {
 function OptionCardView({ plan, card, max, on, onChoose }: { plan: FbaPlanView; card: OptionCard; max: number; on: boolean; onChoose: (id: string) => void }) {
   return (
     <RadioCard
+      className={s.optionCard}
       name={`fba-option-${plan.id}`}
       value={card.id}
       checked={on}
@@ -131,7 +132,7 @@ export function PlanNowReady({ plan, now, heldReason, onShip, onLabels, labelsBu
   return (
     <section className={s.now} aria-label={nowTitle(plan)}>
       <NowHead plan={plan} right={!many && shipments[0] ? shipmentWords(shipments[0], day) : undefined} />
-      {card.flag && <p className={s.flag} data-tone={card.flag.tone}><AlertTriangle size={14} aria-hidden /><span>{card.flag.text}</span></p>}
+      {card.flag && <p className={s.flag} data-tone={card.flag.tone}><AlertTriangle size={14} aria-hidden /><span>{aheadWords(plan) ?? card.flag.text}</span></p>}
       {card.hold && (
         <StageBar
           variant="meter"
@@ -173,6 +174,10 @@ export function PlanNowReady({ plan, now, heldReason, onShip, onLabels, labelsBu
             )}
             <div className={s.actions}>
               <Button size="sm" onClick={() => onLabels(shipment)} heldReason={labelsBusy ? 'Opening the labels…' : null}><Printer size={13} aria-hidden /> Print box labels</Button>
+              {/* Board F09: tracking is typed in the ship step, box by box (one ask, one key). */}
+              {!shipment.shippedAt && tiles.some((x) => !x.tracked) && (
+                <Button size="sm" heldReason={heldReason} onClick={() => onShip(shipment)}><Plus size={13} aria-hidden /> Add tracking</Button>
+              )}
               {!shipment.shippedAt && (
                 <Button size="sm" variant="primary" heldReason={heldReason} onClick={() => onShip(shipment)}>
                   <Truck size={13} aria-hidden /> {plan.amazonAhead?.shipmentId === shipment.id ? 'Confirm shipped' : many ? `Mark ${shipment.destinationFc ?? 'it'} shipped` : FBA_SEND_COPY.markShipped}
@@ -194,7 +199,9 @@ export function PlanNowReceiving({ plan, now, titles }: { plan: FbaPlanView; now
   const rows = receivedRows(plan)
   const card = boardCard(plan, { now, timeZone: TIME_ZONE })
   const step = card.rail.find((x) => x.current)
-  const checkedIn = plan.shipments.map((x) => x.amazonStatusAt).filter((x): x is string => !!x).sort()[0] ?? null
+  const narrow = useNarrow()
+  const checkedIn = checkedInAt(plan)
+  const gone = cancelledShipmentWords(plan)
   const right = [step?.since ? `Receiving for ${step.since}` : step?.late ?? null, checkedIn ? `checked in ${shortDay(Date.parse(checkedIn), now, TIME_ZONE)}` : null].filter(Boolean).join(' · ')
   return (
     <section className={s.now} aria-label={nowTitle(plan)}>
@@ -207,6 +214,29 @@ export function PlanNowReceiving({ plan, now, titles }: { plan: FbaPlanView; now
         words={sum ? <><b>{sum.bold}</b>{sum.after}</> : undefined}
         wordsText={sum ? `${sum.bold}${sum.after}` : 'Received vs sent'}
       />
+      {gone && <Banner tone="info" title="A shipment was cancelled at Amazon">{gone}</Banner>}
+      {narrow ? (
+        // Board F09 phone: one compact row per SKU (name, bar, "58 of 72 · − 14"), not five stacked label lines.
+        <ul className={s.phoneRows} aria-label="Received vs sent per SKU">
+          {rows.map((row) => (
+            <li key={row.id} className={s.phoneRow}>
+              <span className={s.phoneName} title={titles[row.id] ?? row.sku}>{titles[row.id] ?? row.sku}</span>
+              <StageBar
+                variant="meter"
+                size="sm"
+                label={`${row.sku} received of sent`}
+                max={Math.max(row.sent, row.received, 1)}
+                segments={[
+                  { id: 'in', label: 'received', value: Math.min(row.received, row.sent), tone: row.tone === 'short' ? 'cat-1' : 'good' },
+                  { id: 'over', label: 'over', value: Math.max(0, row.received - row.sent), tone: 'warn' },
+                ]}
+                words={<>{row.received} of {row.sent} · <span className={s.diff} data-tone={row.tone}>{row.diff}</span></>}
+                wordsText={`${row.received} of ${row.sent} · ${row.diff}`}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
       <SummaryTable
         label="Received vs sent per SKU"
         columns={['SKU', 'Sent', 'Received', 'Difference', 'Received of sent']}
@@ -235,6 +265,7 @@ export function PlanNowReceiving({ plan, now, titles }: { plan: FbaPlanView; now
           ],
         }))}
       />
+      )}
       <p className={s.note}><Info size={13} aria-hidden /> {RECEIVING_NOTE}</p>
       {showReconcile(plan) && (
         <div className={s.actions}>
@@ -245,4 +276,29 @@ export function PlanNowReceiving({ plan, now, titles }: { plan: FbaPlanView; now
       )}
     </section>
   )
+}
+
+/* ── way: SHIPPED, nothing at Amazon yet ──────────────────────────────────────────────────────── */
+
+/** On the way: when it left, how, and that Amazon has not counted it — never "short" or a check-in date (audit V MUST). */
+export function PlanNowWay({ plan, now }: { plan: FbaPlanView; now: number }) {
+  const day = (iso: string) => shortDay(Date.parse(iso), now, TIME_ZONE)
+  return (
+    <section className={s.now} aria-label={nowTitle(plan)}>
+      <NowHead plan={plan} />
+      <p className={s.wayLine}><Truck size={14} aria-hidden /><span>{wayWords(plan, day)}</span></p>
+    </section>
+  )
+}
+
+/** Board F09 Amazon-ahead: the time, and what it means for our stock ("…since 13 Dec 10:20, but nobody marked it shipped
+ *  here. Stock still counts as held at IT-MAIN."). */
+function aheadWords(plan: FbaPlanView): string | null {
+  const a = plan.amazonAhead
+  if (!a) return null
+  const s = plan.shipments.find((x) => x.id === a.shipmentId)
+  const where = s?.destinationFc || a.shipmentConfirmationId
+  const word = (a.amazonStatus ?? 'shipped').toLowerCase().replace(/_+/g, ' ')
+  const from = plan.from?.code || plan.from?.name || 'the warehouse'
+  return `Amazon shows ${where} ${word === 'in transit' ? 'in transit' : `as ${word}`} since ${whenWords(a.since, { timeZone: TIME_ZONE })}, but nobody marked it shipped here. Stock still counts as held at ${from}.`
 }

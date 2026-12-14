@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../db.js', () => ({ default: {} }))
 
-import { PLAN_VIEW_SELECT, planViews, type PlanViewRow } from './read.service.js'
+import { PLAN_VIEW_SELECT, planViews, shipmentReceivingFields, type PlanViewRow } from './read.service.js'
 
 const NOW = new Date('2026-12-10T10:00:00Z')
 
@@ -210,5 +210,29 @@ describe('planViews — ov2v board card: every card fact from one batched read',
       flags: { amazonAhead: true, holdEnding: true, holdEnded: false }, cheapest: null,
     })
     expect(s.card!.amazonAhead).toMatchObject({ shipmentId: 'S2', amazonStatus: 'IN_TRANSIT' })
+  })
+})
+
+describe('shipmentReceivingFields — receivingSince is the first receipt, not the poll time', () => {
+  const item = (quantityReceived: number, receivedAt: Date | null) => ({
+    productId: 'p', msku: 'M', fnsku: null, quantitySent: 10, quantityReceived, quantityShippedAmazon: null, receivedAt, product: { sku: 'M' },
+  })
+  const shipment = (items: ReturnType<typeof item>[]) => ({
+    id: 's', shipmentId: 'FBA1', destinationFC: 'MXP5', status: 'RECEIVING', shippedAt: null,
+    amazonStatus: 'RECEIVING', amazonStatusAt: NOW, receivedSyncedAt: NOW, amazonShippedSeenAt: null, items,
+  }) as unknown as Parameters<typeof shipmentReceivingFields>[0]
+
+  it('the earliest receivedAt of the items with a received quantity; amazonStatusAt is not used', () => {
+    const f = shipmentReceivingFields(shipment([
+      item(5, new Date('2026-12-05T08:00:00Z')),
+      item(3, new Date('2026-12-03T08:00:00Z')),
+      item(0, new Date('2026-12-01T08:00:00Z')), // nothing received on this line: its time does not count
+    ]))
+    expect(f.receivingSince).toBe('2026-12-03T08:00:00.000Z')
+    expect(f.amazonStatusAt).toBe(NOW.toISOString())
+  })
+
+  it('nothing received yet: null', () => {
+    expect(shipmentReceivingFields(shipment([item(0, null), item(0, NOW)])).receivingSince).toBeNull()
   })
 })

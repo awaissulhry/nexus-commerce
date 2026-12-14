@@ -45,10 +45,23 @@
 
 /* "Amazon DE · Lukas Berger" then the tags, on one line. */
 .sub {
-  display: inline-flex;
-  flex-wrap: wrap;
+  display: flex;
   align-items: center;
   gap: var(--nds-space-4);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.who {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tags {
+  flex: none;
 }
 
 .mono {
@@ -119,8 +132,36 @@
   min-width: 0;
 }
 
-/* The flow measures its own width (a size container): as a flex item it needs a width of its own, or it folds to nothing. */
+/* The flow measures its own width (a size container): as a flex item it needs a width of its own, or it folds to nothing.
+   Board O15a: compact nodes (~228 px each), "Oldest wait" right after Problem shelf — the flow never grows past that. */
 .waitFlow {
-  flex: 1 1 520px;
+  flex: 0 1 720px;
   min-width: 0;
+}
+
+/* "Oldest wait 2 h 10" at the flow's own size, not the page's (board O15a). */
+.oldest {
+  font-size: var(--nds-font-size-sm);
+}
+
+/* R-V5 (audit V): on the floor every focusable tag (Prime, Business) and info tip is a 44 px target. The box grows to
+   44 px, negative margins keep the line where it was, and the focus ring moves to the pill itself. */
+.phone :global(.nds-tag-tip),
+.phone :global(span.info[tabindex][aria-label]) {
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -12px;
+}
+.phone :global(span.info[tabindex][aria-label]) {
+  display: inline-flex;
+  margin-inline: -16px;
+}
+.phone :global(.nds-tag-tip:focus-visible) {
+  outline: none;
+}
+.phone :global(.nds-tag-tip:focus-visible) > :global(.nds-tag) {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 1px;
 }

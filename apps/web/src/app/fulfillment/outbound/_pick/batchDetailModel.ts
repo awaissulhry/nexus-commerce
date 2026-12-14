@@ -23,6 +23,7 @@ import { shipmentStatusWords } from '../_lib/statusWords'
 import type { StatusTone } from '../_ui/statusTone'
 import { WAREHOUSE_GONE_HELD, batchModeWords, batchStatusTag, pickerChoices, type BatchWarehouse, type PickBatchRow, type PickerChoice } from './batchModel'
 import { itemWords, pickLines, shipmentWord, type PickLine, type PickListAnswer, type PickShipment } from './pickModel'
+import { asSentence } from '../_lib/sentence'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -184,12 +185,6 @@ export function markHeldWords(opts: { canAdjust: boolean; busy: string | null },
   return batchWriteHeld(opts) ?? (head.pickable === 0 ? NOTHING_TO_MARK : head.movable === 0 ? ALL_HELD : undefined)
 }
 
-/** Beside Mark picked: "1 shipment on hold is skipped" / "2 shipments on hold are skipped", or null. */
-export function markSkipWords(held: number): string | null {
-  if (held <= 0) return null
-  return `${shipmentWord(held)} on hold ${held === 1 ? 'is' : 'are'} skipped`
-}
-
 // ── On hold ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The shipments on hold now that Mark picked would otherwise move (it skips them: HELD). */
@@ -333,7 +328,7 @@ export function writeOutcome<B extends { code?: string; error?: string; status?:
   if (status === 409 && (body?.code === 'STALE_VERSION' || body?.code === 'WRONG_STATUS')) return { kind: 'stale', status: typeof body.status === 'string' ? body.status : null }
   if (ok && body) return { kind: 'done', body }
   if (ok) return { kind: 'unsure', title: what.unsure, words: 'Nexus said yes without the batch. It has been read again: check it before you press again.' }
-  return { kind: 'refused', title: what.refused, words: `${body?.error?.trim() || `Nexus answered ${status}.`} Nothing changed.` }
+  return { kind: 'refused', title: what.refused, words: `${asSentence(body?.error) || `Nexus answered ${status}.`} Nothing changed.` }
 }
 
 export const STALE_TITLE = 'This batch changed since you opened it'

@@ -40,6 +40,13 @@
   font-family: var(--nds-font-mono);
 }
 
+/* The Batches tab's code: an inline link button (no box padding) so it lines up with the "Created …" line under it;
+   mono over the inline button's `font: inherit` (board O12). */
+button.code {
+  font-family: var(--nds-font-mono);
+  font-weight: 600;
+}
+
 .muted {
   color: var(--nds-text-muted);
 }
@@ -177,12 +184,21 @@
 }
 
 .shapeList {
+  --shape-line: 1.5rem;
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 200px;
+  /* Whole lines only (SHAPE_LIST_LINES = 8): never a line cut at the card's edge. */
+  max-height: calc(8 * var(--shape-line));
   overflow: auto;
   font-size: var(--nds-font-size-sm);
+}
+
+.shapeList li {
+  line-height: var(--shape-line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .start {

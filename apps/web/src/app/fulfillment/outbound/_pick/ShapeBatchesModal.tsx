@@ -37,6 +37,9 @@ import { UNSURE_TITLE, batchWarehouses, createOutcome, leftWords, notCreatedWord
 import { isTruncated, type PickListAnswer } from './pickModel'
 import s from './batch.module.css'
 
+/** The order lines a shape card shows before its list scrolls (the CSS height is the same number of lines). */
+const SHAPE_LIST_LINES = 8
+
 export interface ShapeBatchesModalProps {
   open: boolean
   onClose: () => void
@@ -227,9 +230,12 @@ export function ShapeBatchesModal({ open, onClose, toPick, pageWarehouse, canCre
                 <div className={s.shapeCount}><span className={s.big}>{words.count}</span><span className={s.muted}>{words.sub}</span></div>
                 <p className={s.shapeHint}>{def.hint}</p>
                 {note && <Banner tone={note.tone} title={note.title}>{note.words}</Banner>}
-                <ul className={s.shapeList}>
-                  {list.map((x) => <li key={x.shipmentId}><span className={s.mono}>{x.orderRef}</span> · {x.words}</li>)}
+                {/* Audit V: one line per order (ellipsis + the whole line as a title), the list shows whole lines, and a
+                    longer list says how many more are below. */}
+                <ul className={s.shapeList} tabIndex={list.length > SHAPE_LIST_LINES ? 0 : undefined} aria-label={`${def.title}: ${list.length} shipments`}>
+                  {list.map((x) => <li key={x.shipmentId} title={`${x.orderRef} · ${x.words}`}><span className={s.mono}>{x.orderRef}</span> · {x.words}</li>)}
                 </ul>
+                {list.length > SHAPE_LIST_LINES && <span className={s.muted}>{`${list.length - SHAPE_LIST_LINES} more below · scroll the list`}</span>}
                 {def.id === 'single' && (
                   <>
                     <Button size="sm" heldReason={BUY_LABELS_LATER} className={s.start}><Printer size={13} aria-hidden /> Buy + print labels for the batch</Button>

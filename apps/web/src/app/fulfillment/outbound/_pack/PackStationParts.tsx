@@ -259,7 +259,7 @@ export function WeightGauge({ expectedGrams, typed, parcelRef }: { expectedGrams
   return <LimitMeter {...props} scale={scale} />
 }
 
-/** The scan sound's switch (plan §6.3: on, with an off switch). */
+/** The scan sound's switch (plan §6.3: on, with an off switch). On a phone the shell's phoneTouch gives it a 44 px hit area. */
 export function SoundSwitch({ on, onChange }: { on: boolean; onChange: (next: boolean) => void }) {
   return (
     <span className={s.sound}>

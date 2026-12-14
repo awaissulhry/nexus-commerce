@@ -31,3 +31,12 @@
 }
 .shipment { display: flex; flex-direction: column; gap: 8px; }
 .shipmentHead { margin: 0; font-size: var(--nds-font-size-sm); font-weight: 700; color: var(--nds-text); }
+/* Board F09: the option card's price at the right edge; the bar and the FC rows run the card's full width. */
+.optionCard > :global(.rc-body) { flex: 1; min-width: 0; }
+.optionCard { align-items: flex-start; }
+/* Board F09 phone: one compact row per SKU. */
+.phoneRows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.phoneRow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.phoneName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text); }
+.wayLine { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.wayLine svg { flex: none; margin-top: 2px; }
