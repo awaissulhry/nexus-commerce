@@ -15,8 +15,8 @@
  * Kill switch: NEXUS_DISABLE_SUPPLY_STATUS=1 (the routes answer 503; FB-4 reuses it).
  */
 import {
-  combineLanes, isAtRisk, supplyLevel, supplyNext, supplySeverity, SUPPLY_LEVELS, SUPPLY_PAGES,
-  type SupplyLaneStatus, type SupplyLevel, type SupplyPage, type SupplyPipeline, type SupplyStatus, type SupplyWhich,
+  combineLanes, familyWorst, isAtRisk, supplyLevel, supplyNext, supplySeverity, SUPPLY_LEVELS, SUPPLY_PAGES,
+  type SupplyFamilySummary, type SupplyLaneStatus, type SupplyLevel, type SupplyPage, type SupplyPipeline, type SupplyStatus, type SupplyWhich,
 } from '@nexus/shared/supply-status'
 import prisma from '../../db.js'
 import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
@@ -50,6 +50,8 @@ export interface SupplyStatusRead {
   statuses: SupplyStatus[]
   /** Products that sell from another business's shared pool: not ours to reorder, not judged here. */
   pooled: Set<string>
+  /** Each judged SKU's parent product (a family's size), null for a single. */
+  parentOf: Map<string, string | null>
   /** The latest Amazon FBA stock read; null when the FBA read did not run. */
   fbaRead: FbaSyncStatus | null
   warnings: SupplyWarning[]
@@ -60,8 +62,14 @@ const DAY_MS = 86_400_000
 const iso = (d: Date | string | null | undefined): string | null => (d == null ? null : new Date(d).toISOString())
 const isFbaSku = (s: Suggestion) => s.fulfillmentMethod === 'FBA' || s.fulfillmentMethod === 'BOTH' || (s.fbaStock ?? 0) > 0 || (s.fbaInbound ?? 0) > 0
 
-/** Every judged SKU's status (or only `productIds`), with the reads that failed named in `warnings`. */
-export async function readSupplyStatuses(opts: { productIds?: readonly string[] | null; now?: Date } = {}, deps: SupplyStatusDeps = DEFAULT_DEPS): Promise<SupplyStatusRead> {
+/**
+ * Every judged SKU's status (or only `productIds` and the sizes of `parentIds`), with the reads that failed named in
+ * `warnings`.
+ */
+export async function readSupplyStatuses(
+  opts: { productIds?: readonly string[] | null; parentIds?: readonly string[] | null; now?: Date } = {},
+  deps: SupplyStatusDeps = DEFAULT_DEPS,
+): Promise<SupplyStatusRead> {
   const now = opts.now ?? new Date()
   const today = new Date(now)
   today.setUTCHours(0, 0, 0, 0)
@@ -69,7 +77,10 @@ export async function readSupplyStatuses(opts: { productIds?: readonly string[] 
 
   const { suggestions, pooledHere } = await deps.computeReplenishmentSuggestions({ ...CANONICAL_SUGGESTION_PARAMS })
   const wanted = opts.productIds ? new Set(opts.productIds) : null
-  const rows = wanted ? suggestions.filter((s) => wanted.has(s.productId)) : suggestions
+  const parents = opts.parentIds ? new Set(opts.parentIds) : null
+  const rows = wanted || parents
+    ? suggestions.filter((s) => wanted?.has(s.productId) || (s.parentId != null && parents?.has(s.parentId)))
+    : suggestions
 
   // FBA lane — the send quantity read, for FBA SKUs only, in chunks of its row cap.
   const fbaIds = rows.filter(isFbaSku).map((s) => s.productId)
@@ -163,7 +174,8 @@ export async function readSupplyStatuses(opts: { productIds?: readonly string[] 
     }
   })
 
-  return { statuses, pooled: pooledHere?.ids ?? new Set(), fbaRead, warnings, generatedAt: now.toISOString() }
+  const parentOf = new Map(rows.map((s) => [s.productId, (s.parentId as string | null | undefined) ?? null]))
+  return { statuses, pooled: pooledHere?.ids ?? new Set(), parentOf, fbaRead, warnings, generatedAt: now.toISOString() }
 }
 
 /* ── the list (GET /fulfillment/supply) ───────────────────────────────────────────────────────── */
@@ -172,6 +184,10 @@ export const SUPPLY_SORTS = ['level', 'sku', 'cover'] as const
 export type SupplySort = (typeof SUPPLY_SORTS)[number]
 export const SUPPLY_PAGE_SIZE_DEFAULT = 50
 export const SUPPLY_PAGE_SIZE_MAX = 200
+/** `parentIds` holds at most this many families. */
+export const SUPPLY_PARENT_IDS_MAX = 200
+/** `idsOnly=1` answers at most this many ids (`capped: true` beyond). */
+export const SUPPLY_IDS_ONLY_MAX = 5_000
 
 export interface SupplyListQuery {
   level?: string | null
@@ -181,6 +197,15 @@ export interface SupplyListQuery {
   page?: string | number | null
   pageSize?: string | number | null
   sort?: string | null
+  /** Comma list of parent products (≤ 200): adds `families`, one entry per parent, judged by its worst size. */
+  parentIds?: string | null
+  /** `1`: answer only the ids that match (≤ 5,000), no row bodies. */
+  idsOnly?: string | number | boolean | null
+}
+
+/** One family of `parentIds`: its worst size, its judged sizes per level. */
+export interface SupplyFamily extends SupplyFamilySummary {
+  parentId: string
 }
 
 export interface SupplyListAnswer {
@@ -196,6 +221,22 @@ export interface SupplyListAnswer {
   fbaRead: FbaSyncStatus | null
   warnings: SupplyWarning[]
   generatedAt: string
+  /** Only with `parentIds`: one entry per parent asked for, in the order asked. */
+  families?: SupplyFamily[]
+}
+
+/** GET /fulfillment/supply?idsOnly=1 — the ids that match the filters, sorted, no row bodies. */
+export interface SupplyIdsAnswer {
+  ids: string[]
+  /** Every id that matches (also beyond the cap). */
+  total: number
+  /** More than SUPPLY_IDS_ONLY_MAX ids matched: `ids` holds the first ones in the sort order. */
+  capped: boolean
+  counts: Record<SupplyLevel, number>
+  warnings: SupplyWarning[]
+  generatedAt: string
+  /** Only with `parentIds`. */
+  families?: SupplyFamily[]
 }
 
 const list = (v: string | null | undefined) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
@@ -215,8 +256,13 @@ export function parseSupplyListQuery(q: SupplyListQuery) {
   if (!(SUPPLY_SORTS as readonly string[]).includes(sort)) throw new SupplyStatusError('BAD_QUERY', `sort must be ${SUPPLY_SORTS.join(', ')}, not "${q.sort}"`, 400)
   const ids = list(q.ids)
   if (ids.length > SUPPLY_PAGE_SIZE_MAX) throw new SupplyStatusError('BAD_QUERY', `ids holds at most ${SUPPLY_PAGE_SIZE_MAX} products`, 400)
+  const parentIds = [...new Set(list(q.parentIds))]
+  if (parentIds.length > SUPPLY_PARENT_IDS_MAX) throw new SupplyStatusError('BAD_QUERY', `parentIds holds at most ${SUPPLY_PARENT_IDS_MAX} products`, 400)
+  const idsOnlyWord = String(q.idsOnly ?? '').trim().toLowerCase()
+  if (idsOnlyWord && !['1', '0', 'true', 'false'].includes(idsOnlyWord)) throw new SupplyStatusError('BAD_QUERY', `idsOnly must be 1 or 0, not "${q.idsOnly}"`, 400)
   return {
     levels: levels as SupplyLevel[], where: (where || null) as SupplyWhich | null, text: (q.q ?? '').trim().toLowerCase(), ids,
+    parentIds, idsOnly: idsOnlyWord === '1' || idsOnlyWord === 'true',
     page: intOf(q.page, 1), pageSize: Math.min(SUPPLY_PAGE_SIZE_MAX, intOf(q.pageSize, SUPPLY_PAGE_SIZE_DEFAULT)), sort: sort as SupplySort,
   }
 }
@@ -228,10 +274,34 @@ const SORTERS: Record<SupplySort, (a: SupplyStatus, b: SupplyStatus) => number> 
   sku: (a, b) => a.sku.localeCompare(b.sku),
 }
 
-/** GET /fulfillment/supply — filtered, sorted, paged; counts per level for the ladder bar. */
-export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: Date } = {}, deps: SupplyStatusDeps = DEFAULT_DEPS): Promise<SupplyListAnswer> {
+/**
+ * The families asked for, from the one read: each parent's judged sizes (every size, whatever the list filters; a family
+ * is judged by all its sizes). A parent with no judged size answers `level: null`, `sizes: 0`.
+ */
+function familiesOf(read: SupplyStatusRead, parentIds: readonly string[]): SupplyFamily[] {
+  const byParent = new Map<string, SupplyStatus[]>(parentIds.map((id) => [id, []]))
+  for (const s of read.statuses) {
+    const parent = read.parentOf.get(s.productId)
+    if (parent != null) byParent.get(parent)?.push(s)
+  }
+  return parentIds.map((parentId) => ({ parentId, ...familyWorst(byParent.get(parentId) ?? []) }))
+}
+
+/**
+ * GET /fulfillment/supply — filtered, sorted, paged; counts per level for the ladder bar. With `parentIds` the read
+ * covers `ids` and those families' sizes (only the sizes when `ids` is empty) and adds `families`; with `idsOnly=1` it
+ * answers the matching ids only (SupplyIdsAnswer). Either way ONE computation per request.
+ */
+export async function listSupplyStatuses(query: SupplyListQuery & { idsOnly: '1' | 1 | true }, opts?: { now?: Date }, deps?: SupplyStatusDeps): Promise<SupplyIdsAnswer>
+export async function listSupplyStatuses(query: SupplyListQuery & { idsOnly?: '0' | 0 | false | null }, opts?: { now?: Date }, deps?: SupplyStatusDeps): Promise<SupplyListAnswer>
+export async function listSupplyStatuses(query: SupplyListQuery, opts?: { now?: Date }, deps?: SupplyStatusDeps): Promise<SupplyListAnswer | SupplyIdsAnswer>
+export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: Date } = {}, deps: SupplyStatusDeps = DEFAULT_DEPS): Promise<SupplyListAnswer | SupplyIdsAnswer> {
   const q = parseSupplyListQuery(query)
-  const read = await readSupplyStatuses({ productIds: q.ids.length ? q.ids : null, now: opts.now }, deps)
+  const scoped = q.ids.length > 0 || q.parentIds.length > 0
+  const read = await readSupplyStatuses({
+    productIds: scoped ? q.ids : null, parentIds: q.parentIds.length ? q.parentIds : null, now: opts.now,
+  }, deps)
+  const families = q.parentIds.length ? { families: familiesOf(read, q.parentIds) } : {}
   const base = read.statuses.filter((s) =>
     (!q.where || s.where.which === q.where) && (!q.text || s.sku.toLowerCase().includes(q.text) || (s.name ?? '').toLowerCase().includes(q.text)))
   const counts = Object.fromEntries(SUPPLY_LEVELS.map((l) => [l, 0])) as Record<SupplyLevel, number>
@@ -242,10 +312,16 @@ export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: D
   }
   const filtered = q.levels.length ? base.filter((s) => q.levels.includes(s.level)) : base
   filtered.sort(SORTERS[q.sort])
+  if (q.idsOnly) {
+    return {
+      ids: filtered.slice(0, SUPPLY_IDS_ONLY_MAX).map((s) => s.productId), total: filtered.length, capped: filtered.length > SUPPLY_IDS_ONLY_MAX,
+      counts, warnings: read.warnings, generatedAt: read.generatedAt, ...families,
+    }
+  }
   const start = (q.page - 1) * q.pageSize
   return {
     rows: filtered.slice(start, start + q.pageSize), total: filtered.length, page: q.page, pageSize: q.pageSize, sort: q.sort,
-    counts, countsByPage, fbaRead: read.fbaRead, warnings: read.warnings, generatedAt: read.generatedAt,
+    counts, countsByPage, fbaRead: read.fbaRead, warnings: read.warnings, generatedAt: read.generatedAt, ...families,
   }
 }
 
