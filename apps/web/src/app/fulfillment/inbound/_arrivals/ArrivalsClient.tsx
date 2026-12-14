@@ -1,0 +1,608 @@
+'use client'
+
+/**
+ * ISR v2 IN-2 — Inbound › Arrivals (`/fulfillment/inbound`, boards I01 Expected · I02 Receiving · I03 In transit · I04 Done
+ * · I05 All · I07 Late). A sheet page in the Inbound frame (IN-1): the shell draws the flow strip, whose nodes ARE the stage
+ * switch (`?stage=`, `?late=1`); this page draws the rest.
+ *
+ *   Header        "Arrivals" + subtitle; right: the live note "Updated 10:42 · live" + Refresh (Addendum 1), the scan box
+ *                 (PO, reference, tracking, SKU: one match opens the shipment, else the words search All stages), Receive
+ *                 and New inbound
+ *   Above grid    the Arriving bar (ETA parts; Late = the strip's Late filter) beside the Today bar (GET …/inbound/kpis)
+ *   Toolbar       search · Type · Warehouse · Supplier · ETA (· Status on All) · Sort · Clear · Trash · n | Views · Columns ·
+ *                 Export CSV; ticks → bulk bar: Receive n (held, IN-7) · Move to trash… · Mark in transit / Cancel (held,
+ *                 no bulk status route) · Clear; in Trash: Restore n
+ *   Grid          `arrivalsColumns`; a row (or Enter) opens the shipment (`?shipment=<id>`)
+ *   Footer        the ONE area footer "1–25 of 63" · pager · 25/50/100/200 · "?" keys
+ *   States        loading (grid overlay) · empty per stage · "No shipments match" + Clear filters · read failed (ReadError,
+ *                 Try again) · refresh failed (RefreshFailedBanner)
+ *
+ * Everything the list shows is in the address (inboundParams: stage, status, late, trash, q, view, warehouse, supplier, eta,
+ * type, sort, page, pageSize), so a reload, a bookmark or a shared link opens the same list. Live: the inbound event
+ * stream + a 30 s poll + a read on focus (useAreaLive).
+ *
+ * Until the window (IN-5), the receive desk (IN-7) and New inbound (IN-4) are built, the old screens keep their jobs:
+ * `?shipment=` opens the old shipment drawer, Receive opens the old scan receive, `?new=1` the old create dialog.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { Ban, Inbox, Plus, RefreshCw, RotateCcw, ScanLine, Search, Trash2, Truck } from 'lucide-react'
+import { Banner, EmptyState, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import {
+  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid, SelectionLabel,
+  csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
+  type GridApi, type GridDensityName, type GridReadyEvent, type GridShortcut, type NexusGridProps,
+} from '@/design-system/grid'
+import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
+import { Button, Input } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { getBackendUrl } from '@/lib/backend-url'
+import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
+import { useRouter } from '@/lib/workspaces/navigation'
+import { useAreaLive } from '../../_area/live/useAreaLive'
+import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
+import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { readAnswerWords, thrownWords } from '../../_lib/readErrorWords'
+import { AreaGridFooter } from '../../_ui/AreaGridFooter'
+import { RefreshFailedBanner } from '../../_ui/AreaStates'
+import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
+import { ReadError } from '../../_ui/ReadError'
+import { BulkReceiveModal, CreateInboundModal, InboundDrawer } from '../InboundWorkspace'
+import {
+  ETA_PARTS, INBOUND_STATUSES, OPEN_GROUP, OPEN_STATUSES, SHIPMENT_WINDOW, arrivalsApiQuery, hasLegacyArrivalsKeys, parseArrivalsParams,
+  serializeArrivalsParams, type ArrivalsParams, type ArrivalsSort, type EtaPart, type InboundTypeFilter, type StatusPick,
+} from '../_lib/inboundParams'
+import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
+import { InboundFrame } from '../_shell/InboundShell'
+import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
+import { ArrivalsBars } from './ArrivalsBars'
+import { ARRIVALS_COLUMN_SPECS, ARRIVALS_DEFAULT_COLUMNS, arrivalsColumns, type ArrivalVerbs } from './arrivalsColumns'
+import {
+  ARRIVALS_CSV_COLUMNS, ARRIVALS_SORT_OPTIONS, ETA_PART_WORDS, STATUS_WORDS, TYPE_WORDS, arrivalsKeyHints, arrivingSelected,
+  clearArrivalsFilters, countWords, emptyWords, hasArrivalsFilters, kpisFrom, liveNoteWords, pressArriving, shipmentTitle,
+  trashKeptWords, trashSplit, type ArrivalRow, type ArrivalsAnswer,
+} from './arrivalsModel'
+import s from './arrivals.module.css'
+
+const SEARCH_DEBOUNCE_MS = 300
+const LIST_PATH = '/api/fulfillment/inbound'
+const KPIS_PATH = '/api/fulfillment/inbound/kpis'
+const EVENTS: InvalidationType[] = ['inbound.created', 'inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
+const MANAGE = needsPermission('Manage inbound', 'change inbound shipments')
+const CHECKING = 'Checking your access…'
+const WORKING = 'Working…'
+const SAVE_VIEWS = needsPermission('Edit products', 'save views')
+const RECEIVE_DESK_LATER = comingLater('receiving several shipments at once comes with the new Receive desk (IN-7)')
+const BULK_STATUS_LATER = comingLater('no bulk status change on the server yet (backend S)')
+const SCAN_PLACEHOLDER = 'Scan PO, reference, tracking or SKU'
+const SEARCH_PLACEHOLDER = 'Search ref, PO, SKU, tracking'
+const DENSITY_KEY = 'inbound.arrivals.density'
+/** useAreaLive gives no server words yet (NEED lane S): the read's own words until it does. */
+const NO_ANSWER = 'Nexus did not answer. Check the connection, then try again.'
+const SUBTITLE = 'Deliveries we expect from suppliers and from our own manufacturing'
+
+const ROW_ID: NonNullable<NexusGridProps<ArrivalRow>['getRowId']> = (p) => p.data.id
+const SELECTION = gridSelection<ArrivalRow>({ selectAll: 'currentPage' }) as NexusGridProps<ArrivalRow>['rowSelection']
+const LOADING_PARAMS = { rows: 6 }
+const REF_COLUMNS = ['shipment', 'flags', 'action']
+
+/** What a saved view keeps: the filters, never the page or an open shipment. */
+type ViewState = Pick<ArrivalsParams, 'stage' | 'statuses' | 'sort' | 'late' | 'trash' | 'q' | 'warehouse' | 'supplier' | 'eta' | 'type' | 'pageSize'>
+
+/** The filters a landing address names: a saved view or the remembered state may apply only on a clean address. */
+const cleanLanding = (query: string) => serializeArrivalsParams(parseArrivalsParams(query)) === ''
+
+export default function ArrivalsClient() {
+  return (
+    <ToastProvider>
+      <Arrivals />
+    </ToastProvider>
+  )
+}
+
+function Arrivals() {
+  const router = useRouter()
+  const search = useSearchParams()
+  const { toast } = useToast()
+  const narrow = useNarrow()
+  const { status: authStatus, has } = useAuth()
+  const checking = authStatus === 'loading'
+  const canManage = authStatus !== 'authed' || has('inbound.manage')
+  const canSaveViews = authStatus !== 'authed' || has('products.edit')
+
+  // ── The address is the state ──
+  const query = search?.toString() ?? ''
+  const state = useMemo(() => parseArrivalsParams(query), [query])
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const queryRef = useRef(query)
+  queryRef.current = query
+  const go = useCallback((qs: string) => router.replace(qs ? `${INBOUND_ROOT}?${qs}` : INBOUND_ROOT, { scroll: false }), [router])
+  const setState = useCallback((update: (q: ArrivalsParams) => ArrivalsParams) => {
+    go(serializeArrivalsParams(update(stateRef.current), queryRef.current))
+  }, [go])
+
+  // Old keys (the 12-09 page, the PO page's ?shipmentId=) are rewritten once to the new spelling.
+  const win = parseWindowParam(SHIPMENT_WINDOW, query)
+  useEffect(() => {
+    let qs = query
+    if (hasLegacyArrivalsKeys(qs)) qs = serializeArrivalsParams(parseArrivalsParams(qs), qs)
+    if (win.legacy?.value && !win.id) qs = withWindow(SHIPMENT_WINDOW, qs, win.legacy.value)
+    if (qs !== query) go(qs)
+  }, [query, win.id, win.legacy?.value, go])
+  const openId = win.id ?? win.legacy?.value ?? null
+
+  // ── Reads: the list (live), the bars (kpis), the trash count, the filter lists ──
+  const listUrl = `${LIST_PATH}?${arrivalsApiQuery(state)}`
+  const list = useAreaLive<ArrivalsAnswer>({ url: listUrl, stream: 'inbound', invalidationTypes: EVENTS })
+  // usePolledList keeps the last answer while a new address is read: rows of another filter are never shown as this one's.
+  const [shownUrl, setShownUrl] = useState<string | null>(null)
+  const listUrlRef = useRef(listUrl)
+  listUrlRef.current = listUrl
+  useEffect(() => { if (list.data) setShownUrl(listUrlRef.current) }, [list.data])
+  const answer = list.data && shownUrl === listUrl ? list.data : null
+  const rows = useMemo(() => answer?.items ?? [], [answer])
+  const total = answer?.total ?? null
+  // Nothing of this address on screen and its read failed (an older answer of another filter does not count).
+  const failed = list.readFailed || (list.refreshFailed && !answer)
+
+  const kpisLive = useAreaLive<unknown>({ url: KPIS_PATH, stream: 'none', invalidationTypes: EVENTS, intervalMs: 60_000 })
+  const kpis = useMemo(() => (kpisLive.data ? kpisFrom(kpisLive.data) : null), [kpisLive.data])
+  const trashLive = useAreaLive<{ total?: number }>({ url: `${LIST_PATH}?deleted=true&page=1&pageSize=1`, stream: 'none', invalidationTypes: EVENTS, intervalMs: 0 })
+  const trashCount = typeof trashLive.data?.total === 'number' ? trashLive.data.total : null
+
+  const [warehouses, setWarehouses] = useState<Array<{ id: string; code: string; name: string }> | null>(null)
+  const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }> | null>(null)
+  useEffect(() => {
+    let live = true
+    fetch(`${getBackendUrl()}/api/fulfillment/warehouses`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null)).then((b) => { if (live) setWarehouses(b?.items ?? []) }).catch(() => { if (live) setWarehouses([]) })
+    fetch(`${getBackendUrl()}/api/fulfillment/suppliers?activeOnly=true`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null)).then((b) => { if (live) setSuppliers(b?.items ?? []) }).catch(() => { if (live) setSuppliers([]) })
+    return () => { live = false }
+  }, [])
+
+  const refreshAll = useCallback(() => { list.refresh(); kpisLive.refresh(); trashLive.refresh() }, [list, kpisLive, trashLive])
+  const refreshRef = useRef(refreshAll)
+  refreshRef.current = refreshAll
+
+  // ── Search (debounced into the address) ──
+  const [searchDraft, setSearchDraft] = useState(state.q)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { setSearchDraft((d) => (d.trim() === state.q ? d : state.q)) }, [state.q])
+  useEffect(() => {
+    if (searchDraft.trim() === stateRef.current.q) return
+    const t = window.setTimeout(() => setState((q) => ({ ...q, q: searchDraft.trim(), page: 1 })), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(t)
+  }, [searchDraft, setState])
+
+  // ── The shipment over the list (`?shipment=`) ──
+  const shipmentHref = useCallback((id: string) => {
+    const qs = withWindow(SHIPMENT_WINDOW, queryRef.current, id)
+    return `${INBOUND_ROOT}?${qs}`
+  }, [])
+  const openShipment = useCallback((id: string) => go(withWindow(SHIPMENT_WINDOW, queryRef.current, id)), [go])
+  const closeShipment = useCallback(() => go(withWindow(SHIPMENT_WINDOW, queryRef.current, null)), [go])
+  const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
+
+  // ── Grid ──
+  const hostRef = useRef<HTMLDivElement>(null)
+  const apiRef = useRef<GridApi<ArrivalRow> | null>(null)
+  const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
+  const verbsRef = useRef<ArrivalVerbs>({ shipmentHref, open: openShipment, qcHref, trash: state.trash })
+  verbsRef.current = { shipmentHref, open: openShipment, qcHref, trash: state.trash }
+  const done = state.stage === 'done'
+  const columnDefs = useMemo(() => arrivalsColumns(verbsRef, done), [done])
+  useEffect(() => { liveApi()?.refreshCells({ columns: REF_COLUMNS, force: true }) }, [query, state.trash, liveApi])
+
+  const [density, setDensity] = useState<GridDensityName>('compact')
+  useEffect(() => {
+    const v = window.localStorage.getItem(DENSITY_KEY)
+    if (v === 'compact' || v === 'comfortable' || v === 'spacious') setDensity(v as GridDensityName)
+  }, [])
+  const changeDensity = useCallback((d: GridDensityName) => {
+    setDensity(d)
+    try { window.localStorage.setItem(DENSITY_KEY, d) } catch { /* private mode: the choice lasts this visit */ }
+  }, [])
+
+  const landing = useRef(query)
+  const restoring = useRef<'no' | 'first' | 'again'>('no')
+  const boundBefore = useRef(false)
+  const gridState = useGridState<ViewState>({
+    surface: 'inbound-arrivals',
+    baseUrl: getBackendUrl(),
+    getPageState: () => {
+      const { stage, statuses, sort, late, trash, q, warehouse, supplier, eta, type, pageSize } = stateRef.current
+      return { stage, statuses, sort, late, trash, q, warehouse, supplier, eta, type, pageSize }
+    },
+    // A view's filters go back through the address parser (a bad value cannot get in). The default view and the
+    // remembered state apply once, on a clean address only: a deep link always wins (kept from the old page).
+    applyPageState: (view) => {
+      if (restoring.current === 'again') return
+      if (restoring.current === 'first' && !cleanLanding(landing.current)) return
+      setState((q) => parseArrivalsParams(serializeArrivalsParams({ ...q, ...view, page: 1, newInbound: false })))
+    },
+  })
+  const bindState = useRef(gridState.bind)
+  bindState.current = gridState.bind
+  const [shown, setShown] = useState<string[]>([...ARRIVALS_DEFAULT_COLUMNS])
+  const readShown = useCallback((api: GridApi<ArrivalRow>) => {
+    setShown((api.getAllDisplayedColumns() ?? []).map((c) => c.getColId()).filter((id) => ARRIVALS_DEFAULT_COLUMNS.includes(id)))
+  }, [])
+  const onGridReady = useCallback((e: GridReadyEvent<ArrivalRow>) => {
+    apiRef.current = e.api
+    restoring.current = boundBefore.current ? 'again' : 'first'
+    boundBefore.current = true
+    try { bindState.current(e.api) } finally { restoring.current = 'no' }
+    readShown(e.api)
+  }, [readShown])
+  const onColumns = useCallback((next: string[]) => {
+    const api = liveApi()
+    if (!api) return
+    const hidden = ARRIVALS_DEFAULT_COLUMNS.filter((id) => !next.includes(id))
+    api.applyColumnState({ state: [...next, ...hidden].map((colId) => ({ colId, hide: hidden.includes(colId) })), applyOrder: true })
+    readShown(api)
+  }, [liveApi, readShown])
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const onSelectionChanged = useCallback<NonNullable<NexusGridProps<ArrivalRow>['onSelectionChanged']>>((e) => {
+    setSelectedIds(e.api.getSelectedRows().map((r) => r.id))
+  }, [])
+  const clearSelection = useCallback(() => { setSelectedIds([]); liveApi()?.deselectAll() }, [liveApi])
+  useEffect(() => { clearSelection() }, [listUrl, clearSelection])
+  const selected = useMemo(() => rows.filter((r) => selectedIds.includes(r.id)), [rows, selectedIds])
+  const onRowClicked = useCallback<NonNullable<NexusGridProps<ArrivalRow>['onRowClicked']>>((e) => {
+    const target = e.event?.target as HTMLElement | null
+    if (target?.closest('a, button, input, [role="checkbox"]')) return
+    if (e.data) openShipment(e.data.id)
+  }, [openShipment])
+
+  // ── Move to trash (I02) / Restore ──
+  const [running, setRunning] = useState(false)
+  const [trashAsk, setTrashAsk] = useState<ArrivalRow[] | null>(null)
+  const held = !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : undefined
+  const flipBin = useCallback(async (verb: 'bulk-soft-delete' | 'bulk-restore', picked: ArrivalRow[]) => {
+    if (picked.length === 0) return
+    setRunning(true)
+    try {
+      const res = await fetch(`${getBackendUrl()}${LIST_PATH}/${verb}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: picked.map((r) => r.id) }),
+      })
+      if (!res.ok) { toast(await readAnswerWords(res), 'danger'); return }
+      const n = picked.length
+      toast(verb === 'bulk-restore' ? `${n} ${n === 1 ? 'shipment' : 'shipments'} restored.` : `${n} ${n === 1 ? 'shipment' : 'shipments'} moved to trash.`, 'success')
+      emitInvalidation({ type: 'inbound.updated', meta: { count: n } })
+      clearSelection()
+      refreshRef.current()
+    } catch (e) {
+      toast(thrownWords(e), 'danger')
+    } finally {
+      setRunning(false)
+    }
+  }, [toast, clearSelection])
+
+  // ── Export ──
+  const exportCsv = useCallback(() => {
+    const picked = selected.length ? selected : rows
+    if (picked.length === 0) return
+    downloadCsv(csvFileName('inbound-arrivals', { suffix: state.trash ? 'trash' : state.late ? 'late' : state.stage, filtered: selected.length > 0 || hasArrivalsFilters(state) }), toCsv(picked, ARRIVALS_CSV_COLUMNS))
+    toast(`${picked.length} ${picked.length === 1 ? 'shipment' : 'shipments'} exported.`, 'success')
+  }, [selected, rows, state, toast])
+
+  // ── Keys (one info icon in the footer) ──
+  const focusedRow = useCallback((): ArrivalRow | null => {
+    const api = liveApi()
+    const cell = api?.getFocusedCell()
+    return cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data ?? null : null
+  }, [liveApi])
+  const moveFocus = useCallback((by: number) => {
+    const api = liveApi()
+    if (!api) return
+    const count = api.getDisplayedRowCount()
+    if (count === 0) return
+    const cell = api.getFocusedCell()
+    const index = Math.max(0, Math.min(count - 1, cell ? cell.rowIndex + by : 0))
+    api.ensureIndexVisible(index)
+    api.setFocusedCell(index, cell?.column ?? 'shipment')
+  }, [liveApi])
+  const [receiveOpen, setReceiveOpen] = useState(false)
+  const dialogOpen = !!openId || state.newInbound || receiveOpen || !!trashAsk
+  const shortcuts: GridShortcut[] = [
+    { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
+    { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
+    { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
+    { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; node?.setSelected(!node.isSelected()) } },
+    { key: 'Enter', label: 'Open the shipment', run: () => { const r = focusedRow(); if (r) openShipment(r.id) } },
+    { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
+  ]
+  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !dialogOpen && !narrow, fromPage: true })
+  const keyHints = useMemo(() => arrivalsKeyHints(hints), [hints])
+
+  // ── Filters ──
+  const typeCounts = kpis?.typeCounts
+  const statusCounts = kpis?.statusCounts
+  const dimensions = useMemo<FilterDimension[]>(() => {
+    const dims: FilterDimension[] = [
+      {
+        key: 'type', label: 'Type', kind: 'listbox', placeholder: 'All types',
+        options: [{ value: '', label: 'All types' }, ...(['SUPPLIER', 'MANUFACTURING', 'TRANSFER', 'FBA'] as const).map((t) => ({ value: t, label: TYPE_WORDS[t], count: typeCounts?.[t] }))],
+        value: state.type[0] ?? '',
+        onChange: (next) => setState((q) => ({ ...q, type: next ? [next as InboundTypeFilter] : [], page: 1 })),
+      },
+      {
+        key: 'warehouse', label: 'Warehouse', kind: 'multiselect', allLabel: 'All warehouses',
+        options: (warehouses ?? []).map((w) => ({ value: w.id, label: w.code, searchText: `${w.code} ${w.name}` })),
+        value: state.warehouse, heldReason: warehouses === null ? 'Reading the warehouses…' : warehouses.length === 0 ? 'No warehouses to pick' : null,
+        onChange: (next) => setState((q) => ({ ...q, warehouse: [...next], page: 1 })),
+      },
+      {
+        key: 'supplier', label: 'Supplier', kind: 'multiselect', allLabel: 'All suppliers', searchable: true,
+        options: [{ value: 'own', label: 'Own manufacturing' }, ...(suppliers ?? []).map((x) => ({ value: x.id, label: x.name }))],
+        value: state.supplier, heldReason: suppliers === null ? 'Reading the suppliers…' : null,
+        onChange: (next) => setState((q) => ({ ...q, supplier: [...next], page: 1 })),
+      },
+      {
+        key: 'eta', label: 'ETA', kind: 'multiselect', allLabel: 'Any ETA',
+        options: ETA_PARTS.map((p) => ({ value: p, label: ETA_PART_WORDS[p].label, count: kpis?.arriving?.parts[p] })),
+        value: state.eta,
+        onChange: (next) => setState((q) => ({ ...q, eta: ETA_PARTS.filter((p) => next.includes(p)) as EtaPart[], page: 1 })),
+      },
+    ]
+    if (state.stage === 'all') {
+      const open = statusCounts ? OPEN_STATUSES.reduce((n, st) => n + (statusCounts[st] ?? 0), 0) : undefined
+      dims.push({
+        key: 'status', label: 'Status', kind: 'multiselect', allLabel: 'Every status',
+        options: [
+          { value: OPEN_GROUP, label: `Open (${OPEN_STATUSES.length})`, count: open },
+          ...INBOUND_STATUSES.map((st) => ({ value: st, label: STATUS_WORDS[st].label, count: statusCounts?.[st] })),
+        ],
+        value: state.statuses,
+        onChange: (next) => setState((q) => ({ ...q, statuses: next as StatusPick[], page: 1 })),
+      })
+    }
+    return dims
+  }, [state, setState, warehouses, suppliers, typeCounts, statusCounts, kpis])
+  const sortChip = useMemo(() => ({
+    options: ARRIVALS_SORT_OPTIONS, value: state.sort, onChange: (next: string) => setState((q) => ({ ...q, sort: next as ArrivalsSort, page: 1 })),
+  }), [state.sort, setState])
+  const filtered = hasArrivalsFilters(state)
+  const activeCount = (state.q ? 1 : 0) + (state.type.length ? 1 : 0) + state.warehouse.length + state.supplier.length + state.eta.length + state.statuses.length
+  const clearAll = useCallback(() => { setSearchDraft(''); setState(clearArrivalsFilters) }, [setState])
+
+  // ── Scan box: one match opens the shipment, else the words search All stages ──
+  const [scan, setScan] = useState('')
+  const [scanning, setScanning] = useState(false)
+  const runScan = useCallback(async () => {
+    const q = scan.trim()
+    if (!q) return
+    setScanning(true)
+    try {
+      const res = await fetch(`${getBackendUrl()}${LIST_PATH}?search=${encodeURIComponent(q)}&page=1&pageSize=2`, { cache: 'no-store' })
+      const body = res.ok ? (await res.json()) as ArrivalsAnswer : null
+      setScan('')
+      if (body && body.total === 1 && body.items[0]) { openShipment(body.items[0].id); return }
+      setSearchDraft(q)
+      setState((st) => ({ ...st, stage: 'all', late: false, trash: false, q, page: 1 }))
+    } catch {
+      setSearchDraft(q)
+      setState((st) => ({ ...st, stage: 'all', late: false, trash: false, q, page: 1 }))
+    } finally {
+      setScanning(false)
+    }
+  }, [scan, openShipment, setState])
+  const onScanKey = (e: ReactKeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') { e.preventDefault(); void runScan() } }
+
+  // ── Header ──
+  const liveWords = liveNoteWords(list.updatedAt, list.live)
+  const refreshButton = (
+    <Button size="sm" variant="quiet" className="icon" touch={narrow} aria-label="Refresh" title="Refresh" onClick={refreshAll} heldReason={list.loading && !list.data ? 'Reading…' : undefined}>
+      <RefreshCw size={narrow ? 18 : 14} aria-hidden />
+    </Button>
+  )
+  const newInbound = () => setState((q) => ({ ...q, newInbound: true }))
+  const headerActions = narrow ? (
+    <>
+      {refreshButton}
+      <Button size="sm" touch onClick={() => setReceiveOpen(true)}><ScanLine size={15} aria-hidden /> Receive</Button>
+      <Button size="sm" touch variant="primary" onClick={newInbound} heldReason={held}><Plus size={15} aria-hidden /> New inbound</Button>
+    </>
+  ) : (
+    <>
+      <span className={s.live} role="status" aria-live="polite">
+        <span className={s.liveDot} data-live={list.live ? 'true' : 'false'} aria-hidden />
+        {liveWords}
+      </span>
+      {refreshButton}
+      <span className={s.scan}>
+        <Input
+          size="sm"
+          type="search"
+          aria-label="Scan or type a PO, reference, tracking number or SKU"
+          placeholder={SCAN_PLACEHOLDER}
+          leadingIcon={<ScanLine size={13} aria-hidden />}
+          value={scan}
+          onChange={(e) => setScan(e.target.value)}
+          onKeyDown={onScanKey}
+          disabled={scanning}
+        />
+      </span>
+      <Button size="sm" onClick={() => setReceiveOpen(true)}><ScanLine size={13} aria-hidden /> Receive</Button>
+      <Button size="sm" variant="primary" onClick={newInbound} heldReason={held}><Plus size={13} aria-hidden /> New inbound</Button>
+    </>
+  )
+
+  // ── Toolbar ──
+  const trashButton = (
+    <Button size="sm" variant="quiet" aria-pressed={state.trash} onClick={() => setState((q) => ({ ...q, trash: !q.trash, late: false, page: 1 }))}>
+      <Trash2 size={13} aria-hidden /> {state.trash ? 'Back to arrivals' : `Trash${trashCount !== null ? ` · ${trashCount}` : ''}`}
+    </Button>
+  )
+  const bulkActions = selected.length === 0 ? null : (
+    <GridSelectionActions>
+      {state.trash ? (
+        <Button size="sm" variant="primary" onClick={() => void flipBin('bulk-restore', selected)} heldReason={held}>
+          <RotateCcw size={13} aria-hidden /> <SelectionLabel>Restore {selected.length}</SelectionLabel>
+        </Button>
+      ) : (
+        <>
+          <Button size="sm" variant="primary" heldReason={RECEIVE_DESK_LATER}><ScanLine size={13} aria-hidden /> <SelectionLabel>Receive {selected.length}</SelectionLabel></Button>
+          <Button size="sm" heldReason={BULK_STATUS_LATER}><Truck size={13} aria-hidden /> <SelectionLabel>Mark in transit</SelectionLabel></Button>
+          <Button size="sm" onClick={() => setTrashAsk(selected)} heldReason={held}><Trash2 size={13} aria-hidden /> <SelectionLabel>Move to trash…</SelectionLabel></Button>
+          <Button size="sm" heldReason={BULK_STATUS_LATER}><Ban size={13} aria-hidden /> <SelectionLabel>Cancel</SelectionLabel></Button>
+        </>
+      )}
+      <Button size="sm" variant="link" onClick={clearSelection}>Clear</Button>
+    </GridSelectionActions>
+  )
+  const count = selected.length ? `${selected.length} ticked` : failed ? 'Not read' : total !== null ? countWords(total, state.trash) : 'Reading…'
+  const empty = emptyWords(state, filtered)
+  const noRowsParams = useMemo(() => (filtered
+    ? { title: empty.title, message: empty.hint, action: { label: 'Clear filters', onClick: clearAll } }
+    : { title: empty.title, message: empty.hint }), [filtered, empty.title, empty.hint, clearAll])
+
+  const offset = (state.page - 1) * state.pageSize
+  const footer = (
+    <AreaGridFooter
+      offset={offset}
+      pageSize={state.pageSize}
+      total={total}
+      onPage={(o) => setState((q) => ({ ...q, page: Math.floor(o / q.pageSize) + 1 }))}
+      onPageSize={(size) => setState((q) => ({ ...q, pageSize: size, page: 1 }))}
+      hints={narrow ? null : keyHints}
+    />
+  )
+
+  const split = trashAsk ? trashSplit(trashAsk) : null
+
+  return (
+    <InboundFrame kind="sheet" title="Arrivals" subtitle={SUBTITLE} actions={headerActions}>
+      <div ref={hostRef} className={s.page}>
+        <div className={s.above}>
+          <RefreshFailedBanner thing="the arrivals" error={list.refreshFailed && answer ? NO_ANSWER : null} at={list.updatedAt} onRetry={refreshAll} reading={list.loading} />
+          {narrow && <span className={s.live} role="status">{liveWords}</span>}
+          {!state.trash && (
+            <ArrivalsBars
+              kpis={kpis}
+              failed={kpisLive.readFailed}
+              selected={arrivingSelected(state)}
+              onSelect={(id) => setState((q) => pressArriving(q, id))}
+              phone={narrow}
+            />
+          )}
+        </div>
+
+        <GridCard
+          dock
+          toolbar={(
+            <GridToolbar
+              count={count}
+              right={(
+                <AreaToolbarEnd
+                  views={gridState}
+                  viewsHeldReason={checking ? CHECKING : canSaveViews ? null : SAVE_VIEWS}
+                  columns={ARRIVALS_COLUMN_SPECS}
+                  defaultVisible={ARRIVALS_DEFAULT_COLUMNS}
+                  visible={shown}
+                  onColumns={onColumns}
+                  density={density}
+                  onDensity={changeDensity}
+                  onExport={exportCsv}
+                  exportHeldReason={rows.length === 0 ? 'No shipments to export' : null}
+                />
+              )}
+            >
+              {bulkActions ?? (
+                <>
+                  <GridSearchSlot>
+                    <Input
+                      ref={searchRef}
+                      size="sm"
+                      type="search"
+                      aria-label="Search reference, PO number, SKU or tracking number"
+                      placeholder={SEARCH_PLACEHOLDER}
+                      leadingIcon={<Search size={13} aria-hidden />}
+                      value={searchDraft}
+                      onChange={(e) => setSearchDraft(e.target.value)}
+                    />
+                  </GridSearchSlot>
+                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={activeCount} />
+                  {trashButton}
+                </>
+              )}
+            </GridToolbar>
+          )}
+          footer={failed ? undefined : footer}
+        >
+          {failed ? (
+            <ReadError thing="the arrivals" error={NO_ANSWER} shown={false} onRetry={refreshAll} reading={list.loading} />
+          ) : answer && rows.length === 0 && !filtered ? (
+            <EmptyState icon={<Inbox size={20} aria-hidden />} title={empty.title} description={empty.hint} />
+          ) : (
+            <GridDensityProvider value={density}>
+              <NexusGrid<ArrivalRow>
+                fill
+                rows="two-line"
+                rowData={rows}
+                getRowId={ROW_ID}
+                columnDefs={columnDefs}
+                rowSelection={SELECTION}
+                initialState={gridState.initialState}
+                loading={!answer}
+                loadingOverlayComponent={GridLoadingOverlay}
+                loadingOverlayComponentParams={LOADING_PARAMS}
+                noRowsOverlayComponent={GridNoRowsOverlay}
+                noRowsOverlayComponentParams={noRowsParams}
+                suppressCellFocus={false}
+                onGridReady={onGridReady}
+                onSelectionChanged={onSelectionChanged}
+                onRowClicked={onRowClicked}
+              />
+            </GridDensityProvider>
+          )}
+        </GridCard>
+      </div>
+
+      {trashAsk && split && (
+        <Modal
+          open
+          onClose={() => setTrashAsk(null)}
+          size="md"
+          title={`Move ${trashAsk.length} ${trashAsk.length === 1 ? 'shipment' : 'shipments'} to trash?`}
+          subtitle="Trash keeps them 30 days. Restore brings them back as they were."
+          footer={(
+            <>
+              <Button size="sm" onClick={() => setTrashAsk(null)}>{split.kept.length ? (trashAsk.length === 2 ? 'Keep both' : 'Keep them') : 'Keep them'}</Button>
+              <Button
+                size="sm"
+                variant="primary"
+                heldReason={held ?? (split.movable.length === 0 ? 'None of them can go to trash' : undefined)}
+                onClick={() => { const picked = split.movable; setTrashAsk(null); void flipBin('bulk-soft-delete', picked) }}
+              >
+                <Trash2 size={13} aria-hidden /> Move {split.movable.length} to trash
+              </Button>
+            </>
+          )}
+        >
+          {split.kept.length > 0 && (
+            <Banner tone="warning" title={`${split.kept.length} of the ${trashAsk.length} cannot go to trash`}>
+              {split.kept.map(trashKeptWords).join(' ')}
+            </Banner>
+          )}
+          {split.movable.length > 0 && (
+            <p className={s.dialogText}>
+              {split.movable.map(shipmentTitle).join(', ')} {split.movable.length === 1 ? 'moves' : 'move'} to trash. A purchase order stays as it is.
+            </p>
+          )}
+        </Modal>
+      )}
+      {openId && <InboundDrawer id={openId} onClose={closeShipment} onChanged={refreshAll} />}
+      {state.newInbound && (
+        <CreateInboundModal
+          onClose={() => setState((q) => ({ ...q, newInbound: false }))}
+          onCreated={() => { setState((q) => ({ ...q, newInbound: false })); refreshAll() }}
+        />
+      )}
+      {receiveOpen && <BulkReceiveModal onClose={() => setReceiveOpen(false)} onReceived={refreshAll} />}
+    </InboundFrame>
+  )
+}

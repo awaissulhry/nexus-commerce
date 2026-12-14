@@ -12,12 +12,13 @@ import type { InboundPipelineState } from './useInboundPipeline'
 
 export function InboundStrip({ address, state }: { address: string; state: InboundPipelineState }) {
   const { strip, loading, failed, readAt, now, retry } = state
+  const current = currentInboundNode(address)
   return (
     <PipelineStrip
       label="Inbound flow"
       status={stripStatus(!!strip, loading, failed)}
-      segments={inboundStripSegments(strip)}
-      current={currentInboundNode(address)}
+      segments={inboundStripSegments(strip, current)}
+      current={current}
       end={inboundStripEnd(strip, { failed, readAt, now })}
       onRetry={retry}
     />

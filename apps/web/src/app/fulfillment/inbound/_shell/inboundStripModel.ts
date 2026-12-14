@@ -96,22 +96,26 @@ export function atStakeWords(p: InboundStripBody['problems']): string | undefine
   return `${money.join(' + ')} at stake`
 }
 
-/** The strip's nodes. With no reading every count is null ("…" or "—" by the strip's status). */
-export function inboundStripSegments(s: InboundStripBody | null): StageSegment[] {
+/**
+ * The strip's nodes. With no reading every count is null ("…" or "—" by the strip's status). `current` = the node of the
+ * page on screen: pressing it again shows All stages (I05) — for Late, clears the Late filter (I07).
+ */
+export function inboundStripSegments(s: InboundStripBody | null, current: InboundNodeId | null = null): StageSegment[] {
   const qcLive = inboundRoute('qc').live
   const problemsLive = inboundRoute('problems').live
+  const again = (id: InboundNodeId, href: string) => (id === current ? arrivalsHref('all') : href)
   return [
     {
-      id: 'expected', label: 'Expected', value: s ? s.expected.count : null, href: arrivalsHref('expected'),
+      id: 'expected', label: 'Expected', value: s ? s.expected.count : null, href: again('expected', arrivalsHref('expected')),
       sub: s && s.expected.dueToday ? `${s.expected.dueToday} due today` : undefined,
     },
     {
-      id: 'inTransit', label: 'In transit', value: s ? s.inTransit.count : null, href: arrivalsHref('in-transit'),
+      id: 'inTransit', label: 'In transit', value: s ? s.inTransit.count : null, href: again('inTransit', arrivalsHref('in-transit')),
       late: s && s.inTransit.late ? s.inTransit.late : undefined,
       sub: s && s.inTransit.count ? plural(s.inTransit.units, 'unit', 'units') : undefined,
     },
     {
-      id: 'receiving', label: 'Receiving', value: s ? s.receiving.count : null, href: arrivalsHref('receiving'),
+      id: 'receiving', label: 'Receiving', value: s ? s.receiving.count : null, href: again('receiving', arrivalsHref('receiving')),
       sub: s && s.receiving.notStarted ? `${s.receiving.notStarted} not started` : undefined,
     },
     {
@@ -119,11 +123,11 @@ export function inboundStripSegments(s: InboundStripBody | null): StageSegment[]
       sub: s ? (s.qc.over7d ? `units · ${s.qc.over7d} held > 7 d` : 'units') : undefined,
     },
     {
-      id: 'done', label: `Done · ${s?.done.days ?? 30} d`, value: s ? s.done.count : null, href: arrivalsHref('done'),
+      id: 'done', label: `Done · ${s?.done.days ?? 30} d`, value: s ? s.done.count : null, href: again('done', arrivalsHref('done')),
       sub: s && s.done.closedShort ? `${s.done.closedShort} closed short` : undefined,
     },
     {
-      id: 'late', label: 'Late', value: s ? s.late.count : null, branch: true, href: arrivalsHref('all', true),
+      id: 'late', label: 'Late', value: s ? s.late.count : null, branch: true, href: again('late', arrivalsHref('all', true)),
       tone: s && s.late.count > 0 ? 'bad' : undefined,
       sub: s && s.late.count && s.late.oldestDays !== null ? `oldest ${s.late.oldestDays} d` : undefined,
     },

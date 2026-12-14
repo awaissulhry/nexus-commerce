@@ -80,7 +80,7 @@ export const INBOUND_AREA: AreaDef<InboundRouteId, InboundRouteGroup, InboundCou
  * The rows whose page is the rebuilt (v2) one and draws in the Inbound frame. Each IN unit adds its row in the PR that
  * replaces the old page; until then the old page keeps its own header. IN-15 removes this list.
  */
-export const INBOUND_FRAMED: ReadonlySet<InboundRouteId> = new Set<InboundRouteId>([])
+export const INBOUND_FRAMED: ReadonlySet<InboundRouteId> = new Set<InboundRouteId>(['arrivals'])
 
 const TABLE = areaTable(INBOUND_AREA)
 
