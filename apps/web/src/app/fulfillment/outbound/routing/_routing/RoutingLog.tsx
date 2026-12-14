@@ -15,7 +15,7 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, History } from 'lucide-react'
-import { Banner, EmptyState, useNarrow } from '@/design-system/components'
+import { EmptyState, useNarrow } from '@/design-system/components'
 import {
   GridCard, GridLoadingOverlay, GridSheetFooter, IdentityCell, NexusGrid,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
@@ -29,6 +29,7 @@ import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { needsPermission } from '../../_lib/heldWords'
+import { ReadError } from '../../_ui/ReadError'
 import type { RoutingRule, Warehouse } from './routingModel'
 import { MethodTag } from './RoutingParts'
 import {
@@ -94,10 +95,13 @@ const COLUMNS: ColDef<LogRow>[] = [
   { colId: 'order', headerName: 'Order', cellRenderer: OrderCell, minWidth: 180, flex: 0.8 },
   { colId: 'to', field: 'shipsTo', headerName: 'Ships to', width: 86, minWidth: 86 },
   { colId: 'method', headerName: 'Chosen by', cellRenderer: MethodCell, width: 136, minWidth: 136 },
-  { colId: 'warehouse', field: 'warehouse', headerName: 'Warehouse', minWidth: 260, flex: 1.4, tooltipField: 'warehouse' },
-  { colId: 'rule', field: 'rule', headerName: 'Rule', minWidth: 230, flex: 1.1, tooltipField: 'rule' },
-  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 190, flex: 0.9, tooltipField: 'scores', cellRenderer: ScoreCell },
+  // Audit V: Scores was still cut ("1 = 0 country + 1 default · IT-NOR…"); Warehouse, with room to spare, gives it.
+  { colId: 'warehouse', field: 'warehouse', headerName: 'Warehouse', minWidth: 240, flex: 1.2, tooltipField: 'warehouse' },
+  { colId: 'rule', field: 'rule', headerName: 'Rule', minWidth: 220, flex: 1, tooltipField: 'rule' },
+  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 260, flex: 1.1, tooltipField: 'scores', cellRenderer: ScoreCell },
 ]
+/** No column menus (audit V: board O32b draws none; their ⋮ cut "Ships to" to "Shi…"). */
+const LOG_DEFAULT_COLDEF: ColDef<LogRow> = { suppressHeaderMenuButton: true }
 const ROW_ID: NonNullable<NexusGridProps<LogRow>['getRowId']> = (p) => p.data.id
 
 /** Board O32b: the chosen warehouse's score as a two-part bar (country + default, on 0–11), the words under it; "—" without. */
@@ -118,9 +122,13 @@ function ScoreCell({ data }: { data?: LogRow }) {
 
 /** A phone card per decision (round 2, L4): the order (a link to its page) · how it was chosen; when under it; Ships to,
  *  Warehouse, Rule and Scores as fields. The cards draw the order as words (the grid's cell reads the grid context). */
-const CARD_COLUMNS: ColDef<LogRow>[] = COLUMNS.map((c) => (c.colId === 'order' ? { ...c, field: 'order', cellRenderer: undefined } : c))
+const CARD_COLUMNS: ColDef<LogRow>[] = COLUMNS.flatMap((c) => (c.colId === 'order'
+  ? [{ ...c, field: 'order', cellRenderer: undefined }, { colId: 'orderSub', headerName: 'Order from', field: 'orderSub' }]
+  : [c]))
 const CARD_FIELDS = {
   order: { role: 'title' as const },
+  // The order's channel · market · buyer under its number, as the desktop row and the board show (audit V).
+  orderSub: { role: 'subtitle' as const, draw: (row: LogRow) => row.orderSub || null },
   at: { role: 'subtitle' as const },
   method: { role: 'aside' as const, draw: (row: LogRow) => <MethodTag method={row.method} /> },
 } as const
@@ -189,8 +197,10 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   useGridShortcuts(hostRef, shortcuts, { enabled: keysOn, fromPage: true })
 
   const empty = emptyWords(answer?.decisions.length ?? 0)
-  const state = failed ? (
-    <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the log" description="See the notice above." />
+  // R-V1: one error per failed read — the card when nothing is shown, a warning banner over decisions already shown.
+  const state = failed ? (forbidden
+    ? <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="You cannot see the routing log" description={needsPermission(LOG_PERMISSION_NAME, 'see the routing log')} />
+    : <ReadError thing="the routing log" error={read?.error} shown={false} onRetry={reload} />
   ) : !answer ? null : rows.length === 0 ? (
     <EmptyState icon={<History size={20} aria-hidden />} title={empty.title} description={empty.description} />
   ) : null
@@ -200,22 +210,13 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   return (
     <div className={s.logPage}>
       <div className={s.logAbove}>
-        {read?.error && (
-          <Banner
-            tone="danger"
-            title={forbidden ? 'You cannot see the routing log' : 'The routing log could not be read'}
-            action={forbidden ? undefined : <Button size="sm" onClick={reload}>Try again</Button>}
-          >
-            {forbidden
-              ? needsPermission(LOG_PERMISSION_NAME, 'see the routing log')
-              : answer ? `${read.error} The rows below are from the last read.` : read.error}
-          </Banner>
-        )}
+        {answer && <ReadError thing="the routing log" error={read?.error} shown onRetry={reload} />}
       </div>
       {phone ? (
         <div className={s.cards}>
           <GridCardList<LogRow>
             label="Routing decisions"
+            className={s.cardList}
             rows={failed || answer ? rows : null}
             rowId={(row) => row.id}
             columns={CARD_COLUMNS}
@@ -242,6 +243,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
                 rowData={rows}
                 getRowId={ROW_ID}
                 columnDefs={COLUMNS}
+                defaultColDef={LOG_DEFAULT_COLDEF}
                 context={context}
                 suppressCellFocus={false}
                 onGridReady={onGridReady}

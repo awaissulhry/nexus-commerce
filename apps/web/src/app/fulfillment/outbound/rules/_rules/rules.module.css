@@ -232,10 +232,11 @@
   box-shadow: inset 0 0 0 1px var(--nds-text-3);
 }
 
-/* The waterfall card: P1 §3.9's 240 px, then it scrolls (the board's 8 rows whole would push the grid's first row to the
-   bottom of a 900 px desk screen, under the Ask AI button). */
+/* The waterfall card: P1 §3.9's ~240 px, then it scrolls (the board's 8 rows whole would push the grid's first row to the
+   bottom of a 900 px desk screen, under the Ask AI button). Audit V: snapped to six whole rows (the DS bar list's rows
+   are 42.5 px apart), so no row is cut through its sub line; the seventh starts below the edge. */
 .waterfall {
-  max-height: 240px;
+  max-height: calc(6 * 42.5px);
   overflow-y: auto;
 }
 /* A phone shows the whole waterfall, as drawn (board O30 390): the page scrolls, not the card. */
@@ -243,4 +244,21 @@
   .waterfall {
     max-height: none;
   }
+}
+
+/* Audit V (phone): a card's chips wrap inside the card ("GLS Business Parcel 0-2 kg" ran past its edge, cut with no
+   ellipsis); a long chip breaks its own words rather than leave the card. */
+.cardChips {
+  max-width: 100%;
+}
+.cardChips > :global(.nds-tag) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The phone's search field fills its line in the card list's bar (the ruled phone search bar, as Shipments). */
+.phoneSearch {
+  width: 100%;
 }

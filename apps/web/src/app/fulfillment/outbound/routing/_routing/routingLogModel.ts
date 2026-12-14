@@ -265,7 +265,7 @@ export function flowNodes(rows: readonly LogRow[] | null, rulesOn: number | null
 /** The words beside "How a warehouse is chosen". */
 export function flowWords(read: number | null): string {
   if (read == null) return 'reading the last decisions…'
-  if (read === 0) return 'decisions are not saved yet, so no counts'
+  if (read === 0) return 'no decisions logged yet, so no counts'
   return `in the last ${read} ${read === 1 ? 'decision' : 'decisions'} (the log keeps ${LOG_LIMIT}) · click a step to see its decisions`
 }
 export const FLOW_TIP = 'Held stock first (an order whose stock is held for it ships from there), then the rules top to bottom, then the score: +10 when the warehouse is in the ship-to country, +1 for the default warehouse. Shared stock and the fallback come after; no warehouse means nothing could ship it.'
@@ -274,6 +274,8 @@ export const FLOW_TIP = 'Held stock first (an order whose stock is held for it s
 /** "12 of the last 50 decisions" / "No decisions logged". */
 export function logCountWords(shown: number, read: number): string {
   if (read === 0) return 'No decisions logged'
+  // Every decision shown: "12 decisions" (audit V: "12 of the last 12" read oddly beside "the log keeps 50").
+  if (shown === read) return `${read} ${read === 1 ? 'decision' : 'decisions'}`
   return `${shown} of the last ${read} ${read === 1 ? 'decision' : 'decisions'}`
 }
 

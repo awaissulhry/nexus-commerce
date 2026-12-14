@@ -99,6 +99,6 @@ describe('the phone cards (O27McfOrdersPhone)', () => {
     expect(out).toContain('aria-label="Sync 13-11900-70415 from Amazon"')
     expect(out).toContain('aria-label="Cancel #4460 at Amazon…"')
     expect(out).not.toContain('aria-label="Cancel 13-11900-70415 at Amazon…"')
-    expect(out.match(/>Cancel…</g)).toHaveLength(1)
+    expect(out.match(/>Cancel</g)).toHaveLength(1) // board O27Phone: "Cancel" on a card
   })
 })

@@ -49,9 +49,12 @@ export interface McfCardsProps {
   /** The empty or read-failed card instead of the cards. */
   state: ReactNode
   verbs: McfVerbs
+  /** The list's search field and its filters (R-V10: one "Filters (n)" button on a phone). */
+  search?: ReactNode
+  tools?: ReactNode
 }
 
-export function McfCards({ rows, count, state, verbs }: McfCardsProps) {
+export function McfCards({ rows, count, state, verbs, search, tools }: McfCardsProps) {
   const fields = useMemo(() => ({
     status: { role: 'subtitle' as const, draw: (r: McfRowView) => <StatusCell data={r} /> },
     channel: {
@@ -68,7 +71,8 @@ export function McfCards({ rows, count, state, verbs }: McfCardsProps) {
             <RefreshCw size={14} aria-hidden /> Sync
           </Button>
           {r.canCancel && (
-            <Button variant="danger-outline" aria-label={`Cancel ${r.orderNumber} at Amazon…`} onClick={() => verbs.cancel(r)} heldReason={verbs.heldReason}>Cancel…</Button>
+            // Board O27Phone: "Cancel" (the name still says a question follows).
+            <Button variant="danger-outline" aria-label={`Cancel ${r.orderNumber} at Amazon…`} onClick={() => verbs.cancel(r)} heldReason={verbs.heldReason}>Cancel</Button>
           )}
         </span>
       ),
@@ -77,12 +81,15 @@ export function McfCards({ rows, count, state, verbs }: McfCardsProps) {
   return (
     <GridCardList<McfRowView>
       label="MCF orders"
+      className={s.cardList}
       rows={rows}
       rowId={(r) => r.id}
       columns={CARD_COLUMNS}
       fields={fields}
       hrefOf={verbs.orderLink}
       count={count}
+      search={search}
+      tools={tools}
       state={state}
       linkAs={Link}
     />

@@ -34,6 +34,7 @@ import { Button, FilterChip, InfoTip, Input, Tag, Toggle } from '@/design-system
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
+import { ReadError } from '../../_ui/ReadError'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { RuleEditor } from './RuleEditor'
 import { addressRefusal, missingRuleNotice } from './ruleForm'
@@ -43,7 +44,7 @@ import { Chips, Matched, RULE_COLUMNS, RULE_DEFAULT_COLDEF, rowMenuItems, type R
 import {
   LATER_TAG, WATERFALL_TIP, LATER_TITLE, ORDER_UNSURE, RERUN_HELD, RULES_KEY_HINTS, RULES_WRITE_HELD, RULE_GONE_WORDS, copiedNotice, copyBody, copyPlaceFailedNotice,
   deleteQuestion, deletedNotice, errorWords, failedNotice, movedNotice, moved, notMovedNotice, orderFailedNotice, parseRulesParams,
-  pausedCount, priorityPatches, ruleRows, toggledNotice, waterfallRows, waterfallSub, withCopy, withRulesParams, type Notice, type RuleRow, type ShippingRule,
+  orderWords, pausedCount, priorityPatches, ruleRows, toggledNotice, waterfallRows, waterfallSub, withCopy, withRulesParams, type Notice, type RuleRow, type ShippingRule,
 } from './rulesModel'
 import s from './rules.module.css'
 
@@ -192,20 +193,20 @@ export default function RulesScreen() {
   ctxRef.current = { edit, toggle, move, duplicate, test: () => go({ test: true }), askDelete: setDelId, held, editHeld: writeHeld }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   const onGridReady = useCallback((e: GridReadyEvent<RuleRow>) => { gridApi.current = e.api }, [])
-  // A phone card per rule (round 2, L4): the name (opens the editor) · On · ⋯; When, Then and Matched as fields. The order
-  // number is the card's place in the list.
+  // A phone card per rule (round 2, L4): the name (opens the editor) · On · ⋯; under it "Order 1", the place that decides
+  // the match (audit V: a phone lost it); When, Then and Matched as fields. The chips wrap inside the card, never cut.
   const cardFields = useMemo(() => ({
-    order: { role: 'hidden' as const },
+    order: { role: 'subtitle' as const, draw: (row: RuleRow) => orderWords(row.n) },
     rule: {
       role: 'title' as const,
       draw: (row: RuleRow) => (
         <Button variant="link" size="sm" inline heldReason={ctxRef.current.editHeld} onClick={() => ctxRef.current.edit(row.rule.id)}>{row.rule.name}</Button>
       ),
     },
-    when: { draw: (row: RuleRow) => <span className={s.chips}><Chips chips={row.conds} /></span> },
+    when: { draw: (row: RuleRow) => <span className={`${s.chips} ${s.cardChips}`}><Chips chips={row.conds} /></span> },
     then: {
       draw: (row: RuleRow) => (
-        <span className={s.chips}>
+        <span className={`${s.chips} ${s.cardChips}`}>
           <Chips chips={row.acts} />
           {row.hasLater && <Tag tone="warning" title={LATER_TITLE}>{LATER_TAG}</Tag>}
         </span>
@@ -282,14 +283,10 @@ export default function RulesScreen() {
   const newRule = () => go({ rule: 'new' })
   let body: ReactNode
   if (!rules && read.error) {
-    body = (
-      <EmptyState
-        icon={<AlertTriangle size={20} aria-hidden />}
-        title={read.forbidden ? 'You cannot see the shipping rules' : 'The shipping rules could not be read'}
-        description={read.forbidden ? read.error : `${read.error} Nothing changed.`}
-        action={read.forbidden ? undefined : <Button size="sm" onClick={() => void load()}>Try again</Button>}
-      />
-    )
+    // R-V1: nothing shown yet → the one failed-read card (a missing permission says so, with no Try again).
+    body = read.forbidden
+      ? <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="You cannot see the shipping rules" description={read.error} />
+      : <ReadError thing="the shipping rules" error={read.error} shown={false} onRetry={() => void load()} />
   } else if (!rules) {
     body = <GridLoadingOverlay rows={5} />
   } else if (rules.length === 0) {
@@ -338,6 +335,8 @@ export default function RulesScreen() {
     <Input
       ref={searchRef}
       size="sm"
+      fieldClassName={phone ? s.phoneSearch : undefined}
+      touch={phone}
       type="search"
       aria-label="Search rule names"
       placeholder="Search rules"
@@ -346,7 +345,10 @@ export default function RulesScreen() {
       onChange={(e) => setQ(e.target.value)}
     />
   )
-  const pausedChip = <FilterChip pressed={showPaused} count={paused} onClick={() => setShowPaused((v) => !v)}>Show paused</FilterChip>
+  // "Show paused" only while there is a rule to show (audit V: "Show paused 0" beside an empty list).
+  const pausedChip = rules && rules.length > 0
+    ? <FilterChip pressed={showPaused} count={paused} onClick={() => setShowPaused((v) => !v)}>Show paused</FilterChip>
+    : null
   const rerun = <Button size="sm" heldReason={RERUN_HELD}>Re-run on open shipments <Tag tone="neutral">Coming later</Tag></Button>
 
   return (
@@ -381,11 +383,7 @@ export default function RulesScreen() {
               </div>
             </Card>
           )}
-          {rules && read.error && !unsure && (
-            <Banner tone="danger" title="The shipping rules could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-              {read.error} The rules below are from the last read.
-            </Banner>
-          )}
+          {rules && !unsure && <ReadError thing="the shipping rules" error={read.error} shown onRetry={() => void load()} />}
         </div>
         <div className={phone ? s.card : s.sheet}>
           {phone ? (

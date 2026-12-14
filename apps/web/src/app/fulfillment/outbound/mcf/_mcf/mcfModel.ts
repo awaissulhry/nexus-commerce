@@ -11,7 +11,7 @@
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
 import { needsPermission } from '../../_lib/heldWords'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
-import { channelWords } from '../../_lib/outboundWords'
+import { STATE_NAMES, channelWords } from '../../_lib/outboundWords'
 import { whenWords } from '../../_lib/whenWords'
 import { tonedWords } from '../../_ui/statusTone'
 
@@ -223,6 +223,8 @@ export interface McfRowView {
   /** Amazon gave a tracking number. */
   tracked: boolean
   created: string
+  /** When the order was sent to Amazon (ISO), for the sort; null when not known. */
+  createdAt: string | null
   ref: string
   trackingText: string
   canCancel: boolean
@@ -251,6 +253,7 @@ export function mcfRowView(r: McfAnswerRow, now: number): McfRowView {
     steps: stepLine(r.status, read),
     tracked: !!r.trackingNumber,
     created: r.requestedAt ? whenWords(r.requestedAt, { now }) : '',
+    createdAt: r.requestedAt ?? null,
     ref: r.amazonFulfillmentOrderId,
     trackingText: r.trackingNumber ? `${r.carrier ? `${r.carrier} · ` : ''}${r.trackingNumber}` : 'No tracking yet',
     canCancel: canCancel(r.status),
@@ -397,4 +400,58 @@ export function syncNotice(outcomes: readonly RowOutcome[]): Notice {
 /** Refresh's notice (board O27 `refresh`). */
 export function refreshedNotice(now: number): Notice {
   return { tone: 'neutral', title: 'List read again', description: `As of ${whenWords(now, { now })}. Nexus also reads Amazon every 15 minutes.` }
+}
+
+// ── The toolbar's filters (R-V10, board V02FilterChips): search · Channel ▾ · Sort · Clear; a phone keeps one "Filters (n)" ──
+
+export type McfSort = 'newest' | 'oldest'
+export interface McfFilters { q: string; channel: string[]; sort: McfSort }
+
+/** `?q=…&channel=SHOPIFY,EBAY&sort=oldest` → the filters; Newest first is the default and left out of the address. */
+export function parseMcfFilters(query: string): McfFilters {
+  const p = new URLSearchParams(query)
+  return {
+    q: p.get('q') ?? '',
+    channel: (p.get('channel') ?? '').split(',').map((c) => c.trim()).filter(Boolean),
+    sort: p.get('sort') === 'oldest' ? 'oldest' : 'newest',
+  }
+}
+
+/** The address's query with the filters set (an empty one left out); other keys (`tab`, `status`, `order`) kept. */
+export function withMcfFilters(query: string, f: McfFilters): string {
+  const p = new URLSearchParams(query)
+  const q = f.q.trim()
+  if (q) p.set('q', q)
+  else p.delete('q')
+  if (f.channel.length) p.set('channel', f.channel.join(','))
+  else p.delete('channel')
+  if (f.sort === 'oldest') p.set('sort', 'oldest')
+  else p.delete('sort')
+  const qs = p.toString()
+  return qs ? `?${qs}` : ''
+}
+
+/** How many filters are on (the chips' Clear, the phone's "Filters (n)"): the search counts as one. */
+export const mcfFiltersOn = (f: McfFilters): number => (f.q.trim() ? 1 : 0) + (f.channel.length ? 1 : 0)
+
+/** The Channel chip's choices: the channels the rows hold, each with its count ("Shopify 2"). */
+export function channelOptions(rows: readonly McfRowView[]): { value: string; label: string; count: number }[] {
+  const counts = new Map<string, number>()
+  for (const r of rows) counts.set(r.channel, (counts.get(r.channel) ?? 0) + 1)
+  return [...counts].map(([value, count]) => ({ value, label: channelWords(value), count })).sort((a, b) => a.label.localeCompare(b.label))
+}
+
+/** The Sort chip (R-V3: the default reads "Newest ↓"). */
+export const MCF_SORT_OPTIONS = [
+  { value: 'newest', label: 'Newest first', short: STATE_NAMES.sortNewest },
+  { value: 'oldest', label: 'Oldest first', short: 'Oldest ↑' },
+] as const
+
+/** The rows the filters keep, in the sort's order. The search matches the order, buyer, Amazon ref, SKU and tracking. */
+export function filterMcfRows(rows: readonly McfRowView[], f: McfFilters): McfRowView[] {
+  const q = f.q.trim().toLowerCase()
+  const kept = rows.filter((r) => (!f.channel.length || f.channel.includes(r.channel))
+    && (!q || [r.orderNumber, r.buyer, r.ref, r.trackingText, ...r.lines.map((l) => l.sku)].some((v) => v.toLowerCase().includes(q))))
+  const at = (r: McfRowView) => (r.createdAt ? Date.parse(r.createdAt) : 0)
+  return kept.sort((a, b) => (f.sort === 'oldest' ? at(a) - at(b) : at(b) - at(a)))
 }

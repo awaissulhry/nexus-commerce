@@ -15,17 +15,17 @@
  * Amazon every 15 minutes. `?tab=` holds the tab, `?order=` opens the order popup (OrderModalHost).
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { AlertTriangle, Ban, PackageOpen, RefreshCw } from 'lucide-react'
+import { Ban, PackageOpen, RefreshCw, Search, SearchX } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { AsOf, Banner, Countdown, EmptyState, Field, Tabs, useNarrow } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { useCardList } from '@/design-system/grid/card-list'
 import {
-  GridCard, GridLoadingOverlay, GridSelectionActions, GridSheetFooter, IdentityCell, NexusGrid, SelectionLabel, gridSelection,
+  GridCard, GridLoadingOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter, IdentityCell, NexusGrid, SelectionLabel, gridSelection,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
-import { GridToolbar } from '@/design-system/patterns'
-import { Button, Textarea, Tooltip } from '@/design-system/primitives'
+import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
+import { Button, Input, Textarea, Tooltip } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
@@ -36,10 +36,12 @@ import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../_lib/heldWords'
 import { orderHref } from '../../_lib/orderParam'
 import { CountConfirm } from '../../_ui/CountConfirm'
+import { ReadError } from '../../_ui/ReadError'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import {
-  MCF_TABS, POLL_MS, READ_EVERY, READ_EVERY_MS, newestRead, parseStatusGroup, rowsOfGroup, statusSegments, statusSummary, tabCount, withStatusGroup,
+  MCF_SORT_OPTIONS, MCF_TABS, POLL_MS, READ_EVERY, READ_EVERY_MS, channelOptions, filterMcfRows, mcfFiltersOn, newestRead, parseMcfFilters, withMcfFilters,
+  type McfFilters, parseStatusGroup, rowsOfGroup, statusSegments, statusSummary, tabCount, withStatusGroup,
   type McfCounts, type StatusGroup, cancelNotice, cancelOutcome, cancelWords, countWords, emptyWords, keyHints, listQuery, mcfCount, mcfRowView,
   parseMcfTab, refreshedNotice, syncNotice, withMcfTab, type McfAnswer, type McfRowView, type McfTab, type Notice, type RowOutcome,
   type CancelAnswer,
@@ -94,8 +96,9 @@ export function mcfColumns(verbs: RefObject<McfVerbs>): ColDef<McfRowView>[] {
   return [
     col({ colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, minWidth: 160, flex: 0.8, lockPosition: 'left' }),
     col({ colId: 'channel', headerName: 'Channel', field: 'chmk', minWidth: 90, width: 90 }),
-    col({ colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, minWidth: 360, flex: 1.9 }),
-    col({ colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 210, flex: 1.1 }),
+    // Audit V: Items cut the SKU ("GALE-JKT-BLK…") while Status had ~150 px spare; Status gives it.
+    col({ colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, minWidth: 330, flex: 1.5 }),
+    col({ colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 260, flex: 1.4 }),
     col({ colId: 'created', headerName: 'Created', field: 'created', minWidth: 140, width: 140, cellClass: 'nds-cell-date' }),
     col({ colId: 'ref', headerName: 'Amazon ref', field: 'ref', cellRenderer: RefCell, minWidth: 150, flex: 0.7 }),
     col({ colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 150, width: 150, resizable: false }),
@@ -175,10 +178,24 @@ export default function McfClient() {
   const setGroup = useCallback((g: string | null) => {
     router.replace(`${MCF_PATH}${withStatusGroup(queryRef.current, g as StatusGroup | null, parseMcfTab(queryRef.current))}`, { scroll: false })
   }, [router])
-  const rows = useMemo(() => {
+  // R-V10 (board V02): search · Channel ▾ · Sort · Clear, in the address (`?q=`, `?channel=`, `?sort=`).
+  const filters = useMemo(() => parseMcfFilters(query), [query])
+  const setFilters = useCallback((next: (f: McfFilters) => McfFilters) => {
+    router.replace(`${MCF_PATH}${withMcfFilters(queryRef.current, next(parseMcfFilters(queryRef.current)))}`, { scroll: false })
+  }, [router])
+  const [searchDraft, setSearchDraft] = useState(filters.q)
+  useEffect(() => {
+    if (searchDraft.trim() === filters.q.trim()) return
+    const timer = window.setTimeout(() => setFilters((f) => ({ ...f, q: searchDraft })), 250)
+    return () => window.clearTimeout(timer)
+  }, [searchDraft, filters.q, setFilters])
+  const views = useMemo(() => {
     const now = Date.now()
     return rowsOfGroup((current?.rows ?? []).map((r) => mcfRowView(r, now)), group)
   }, [current, group])
+  const rows = useMemo(() => filterMcfRows(views, filters), [views, filters])
+  const filtersOn = mcfFiltersOn(filters)
+  const clearFilters = useCallback(() => { setSearchDraft(''); setFilters((f) => ({ ...f, q: '', channel: [] })) }, [setFilters])
   const lastRead = useMemo(() => newestRead(current?.rows ?? []), [current])
 
   // ── Grid and ticks ──
@@ -329,12 +346,34 @@ export default function McfClient() {
       </Button>
     </GridSelectionActions>
   ) : null
-  const empty = emptyWords(tab)
-  const failedCard = (
-    <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title="Could not read the MCF orders" description={current?.error ?? 'Try again in a moment.'}
-      action={<Button size="sm" onClick={() => void load()}>Try again</Button>} />
+  const dimensions = useMemo<FilterDimension[]>(() => [
+    { key: 'channel', label: 'Channel', kind: 'multiselect', options: channelOptions(views), value: filters.channel, onChange: (next) => setFilters((f) => ({ ...f, channel: next })) },
+  ], [views, filters.channel, setFilters])
+  const sortChip = {
+    options: MCF_SORT_OPTIONS.map((o) => ({ ...o })),
+    value: filters.sort,
+    onChange: (v: string) => setFilters((f) => ({ ...f, sort: v === 'oldest' ? 'oldest' : 'newest' })),
+  }
+  const searchInput = (
+    <Input
+      type="search"
+      size="sm"
+      touch={phone}
+      aria-label="Search order, buyer, Amazon ref, SKU or tracking"
+      placeholder={phone ? 'Search' : 'Search order, buyer, ref or SKU'}
+      leadingIcon={<Search size={13} aria-hidden />}
+      value={searchDraft}
+      onChange={(e) => setSearchDraft(e.target.value)}
+      fieldClassName={phone ? s.phoneSearch : undefined}
+    />
   )
-  const emptyCard = <EmptyState icon={<PackageOpen size={20} aria-hidden />} title={empty.title} description={empty.message} />
+  const filterBar = <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearFilters} activeCount={filtersOn} />
+  const empty = emptyWords(tab)
+  // R-V1: the one failed-read state (nothing shown yet: this card; rows shown: the banner above).
+  const failedCard = <ReadError thing="the MCF orders" error={current?.error ?? 'Nexus did not answer.'} shown={false} onRetry={() => void load()} reading={reading} />
+  const emptyCard = filtersOn && views.length > 0
+    ? <EmptyState icon={<SearchX size={20} aria-hidden />} title="No MCF order matches" description="Clear the filters to see every order in this tab." action={<Button size="sm" onClick={clearFilters}>Clear filters</Button>} />
+    : <EmptyState icon={<PackageOpen size={20} aria-hidden />} title={empty.title} description={empty.message} />
   const tabs = useMemo(() => MCF_TABS.map((t) => ({ id: t.id, label: t.label, count: tabCount(t.id, counts) })), [counts])
   // "Read from Amazon 6 min ago · next read in 9 min": the newest read in the rows, the cron's next one 15 min after it.
   const freshness = lastRead ? (
@@ -369,11 +408,7 @@ export default function McfClient() {
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
           {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}><span className={s.wrap}>{notice.description}</span></Banner>}
-          {current?.error && answered && (
-            <Banner tone="danger" title="MCF orders could not be read" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-              {`${current.error} The rows below are from the last read.`}
-            </Banner>
-          )}
+          {answered && <ReadError thing="the MCF orders" error={current?.error} shown onRetry={() => void load()} reading={reading} />}
           {/* One tab look on every page (round 2, L3): the same bar at every width, 44 px tabs on a phone (AreaFrame phoneTouch). */}
           <Tabs ariaLabel="MCF orders" tabs={tabs} active={tab} onChange={setTab} overflow="scroll" />
           {statusBar}
@@ -385,6 +420,8 @@ export default function McfClient() {
               count={answered ? <>{countWords(rows.length)}<br />{freshness}</> : undefined}
               state={failed ? failedCard : answered && rows.length === 0 ? emptyCard : null}
               verbs={verbsRef.current}
+              search={searchInput}
+              tools={filterBar}
             />
           ) : (
             <GridCard
@@ -396,7 +433,12 @@ export default function McfClient() {
                     ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
                     : freshness}
                 >
-                  {bulk}
+                  {bulk ?? (
+                    <>
+                      <GridSearchSlot>{searchInput}</GridSearchSlot>
+                      {filterBar}
+                    </>
+                  )}
                 </GridToolbar>
               )}
               // The DS's one sheet footer (round 2, L2): the count and the `?` (one read, no pages).

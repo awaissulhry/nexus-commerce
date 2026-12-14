@@ -108,14 +108,21 @@ export interface CarriersAnswer {
   modes?: { SENDCLOUD: 'live' | 'test' | 'dry-run'; AMAZON_BUY_SHIPPING: 'live' | 'off' }
   keys?: { SENDCLOUD: { publicKeyEnd: string | null; integrationId: number | null } | null }
   webhook?: { secret: 'nexus' | 'server' | 'none'; secretEnd: string | null; lastUpdateAt: string | null; lastUpdate: string | null }
+  /** The newest printed label per carrier code (ISO), also for a carrier with no row (Manual labels). An older API leaves it out. */
+  lastLabelAt?: Partial<Record<string, string | null>>
 }
 
 export type TagTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
 const rowOf = (answer: CarriersAnswer | null, code: CarrierCode) => answer?.items.find((r) => r.code === code) ?? null
 
-/** Manual labels need no connection; the others are on when their row is active. */
-export const isOn = (answer: CarriersAnswer | null, code: CarrierCode) => code === 'MANUAL' || !!rowOf(answer, code)?.isActive
+/** Manual labels need no connection, and Amazon Buy Shipping runs through the Amazon seller connection (R-V12: "Used
+ *  through Amazon", never "Not connected"); Sendcloud is on when its row is active. */
+export const isOn = (answer: CarriersAnswer | null, code: CarrierCode) => code === 'MANUAL' || code === 'AMAZON_BUY_SHIPPING' || !!rowOf(answer, code)?.isActive
+
+/** The carrier's newest printed label: its row's, else the read's per-code answer (Manual labels have no row). */
+const lastLabelOf = (answer: CarriersAnswer | null, code: CarrierCode): string | null =>
+  rowOf(answer, code)?.lastUsedAt ?? answer?.lastLabelAt?.[code] ?? null
 
 // ── The list ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -136,11 +143,11 @@ export function modeWords(answer: CarriersAnswer | null, code: CarrierCode): Mod
   if (code === 'AMAZON_BUY_SHIPPING') {
     return modes.AMAZON_BUY_SHIPPING === 'live'
       ? { label: 'Live', tone: 'neutral', title: 'This server buys real Amazon Buy Shipping labels.' }
-      : { label: 'Off', tone: 'warning', title: 'This server buys no Amazon Buy Shipping label (NEXUS_ENABLE_AMAZON_BUY_SHIPPING is not set).' }
+      : { label: 'Off', tone: 'warning', title: 'Amazon Buy Shipping is off on this server: no Buy Shipping label is bought.' }
   }
   if (modes.SENDCLOUD === 'live') return { label: 'Live', tone: 'neutral', title: 'This server prints real Sendcloud labels.' }
   if (modes.SENDCLOUD === 'test') return { label: 'Test', tone: 'warning', title: 'This server calls a Sendcloud test environment: no real label.' }
-  return { label: 'Dry run', tone: 'warning', title: 'This server does not call Sendcloud: no label is bought (NEXUS_ENABLE_SENDCLOUD_REAL is off).' }
+  return { label: 'Dry run', tone: 'warning', title: 'Real Sendcloud labels are off on this server: it does not call Sendcloud, so no label is bought.' }
 }
 
 export interface StatusWords { label: string; tone: TagTone; title?: string }
@@ -148,6 +155,10 @@ export interface StatusWords { label: string; tone: TagTone; title?: string }
 export function statusWords(answer: CarriersAnswer | null, code: CarrierCode): StatusWords {
   if (code === 'MANUAL') return { label: 'Always on', tone: 'success' }
   const row = rowOf(answer, code)
+  // R-V12: whether its row is missing, inactive or active (EOD's "Mark picked up" may write an inactive one).
+  if (code === 'AMAZON_BUY_SHIPPING') {
+    return { label: 'Used through Amazon', tone: 'success', title: 'Labels are bought through the Amazon seller connection: nothing to connect here.' }
+  }
   if (!row?.isActive) return { label: 'Not connected', tone: 'neutral' }
   if (row.lastError) return { label: 'Check failed', tone: 'danger', title: row.lastError }
   return { label: 'Connected', tone: 'success' }
@@ -177,7 +188,7 @@ export function cardView(answer: CarriersAnswer | null, code: CarrierCode, now: 
     status: statusWords(answer, code),
     mode: on ? modeWords(answer, code) : null,
     verified: on && row?.lastVerifiedAt ? `Checked ${whenWords(row.lastVerifiedAt, { now })}` : null,
-    used: on && row?.lastUsedAt ? `Last label ${whenWords(row.lastUsedAt, { now })}` : null,
+    used: on && lastLabelOf(answer, code) ? `Last label ${whenWords(lastLabelOf(answer, code)!, { now })}` : null,
     button: on ? 'Settings' : 'Connect',
   }
 }
@@ -219,6 +230,11 @@ export function viaView(sendcloudOn: boolean) {
 
 /** The connection card's on-time bar (board O31): on time of the shipments with a ship-by, last 30 days. */
 export interface OnTimeView { pct: string; value: number; line: string }
+/** The shipments the on-time share leaves out (no ship-by), named so "Shipments 88" and "77 of 86" agree (audit V). */
+export function untimedWords(m: { shipmentCount: number; onTimeCount: number; lateCount: number }): string | null {
+  const n = m.shipmentCount - m.onTimeCount - m.lateCount
+  return n > 0 ? `${n.toLocaleString('en-GB')} without a ship-by not counted` : null
+}
 /** `onTime`: the window's words ("231 of 248 shipments on time · 17 late", board O31c); the card's leave "on time" out. */
 export function onTimeView(m: { onTimeCount: number; lateCount: number } | null | undefined, opts: { onTime?: boolean } = {}): OnTimeView | null {
   if (!m) return null
@@ -266,7 +282,7 @@ export function connectView(answer: CarriersAnswer | null, code: CarrierCode, no
   const note = code === 'MANUAL'
     ? 'Manual labels need no keys. The tracking number is typed on the parcel, and Nexus sends it to the channel.'
     : code === 'AMAZON_BUY_SHIPPING'
-      ? `Live or sandbox for Amazon Buy Shipping is a server setting (NEXUS_ENABLE_AMAZON_BUY_SHIPPING).${
+      ? `Whether Amazon Buy Shipping buys real labels is a server setting.${
         mode ? (mode.label === 'Live' ? ' It is live here.' : ' It is off here: no Buy Shipping label is bought.') : ''}`
       : null
   return {
@@ -274,13 +290,14 @@ export function connectView(answer: CarriersAnswer | null, code: CarrierCode, no
     mode,
     keys: keysWords(answer, code),
     checked: on && row?.lastVerifiedAt ? whenWords(row.lastVerifiedAt, { now }) : '—',
-    lastLabel: on && row?.lastUsedAt ? whenWords(row.lastUsedAt, { now }) : '—',
-    problem: on && row?.lastError ? `${row.lastErrorAt ? `${whenWords(row.lastErrorAt, { now })} · ` : ''}${row.lastError}` : null,
+    lastLabel: on && lastLabelOf(answer, code) ? whenWords(lastLabelOf(answer, code)!, { now }) : '—',
+    // Buy Shipping's row is not a connection (R-V12; EOD's "Mark picked up" may write an inactive one): no failed check.
+    problem: on && row?.lastError && code !== 'AMAZON_BUY_SHIPPING' ? `${row.lastErrorAt ? `${whenWords(row.lastErrorAt, { now })} · ` : ''}${row.lastError}` : null,
     note,
   }
 }
 
-export const TEST_MODE_HELD = 'Coming later: test or live labels is a server setting today (NEXUS_SENDCLOUD_ENV), not a switch.'
+export const TEST_MODE_HELD = 'Coming later: test or live labels is a server setting today, not a switch.'
 export const AMAZON_TEST_HELD = 'Amazon Buy Shipping has no test call: it uses the Amazon seller connection, which Settings › Connections checks.'
 
 export interface Notice { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; description: string; secret?: string }
@@ -418,7 +435,7 @@ export interface SenderAddress { id: number; contactName: string; companyName: s
 export interface CarrierAccount {
   id: string
   accountLabel: string
-  /** 'sandbox' | 'production': a label only, the server's NEXUS_SENDCLOUD_ENV decides real or test labels. */
+  /** 'sandbox' | 'production': a label only, the server's Sendcloud environment setting decides real or test labels. */
   mode: string
   isActive: boolean
   hasCredentials: boolean
@@ -481,7 +498,7 @@ export function webhookView(answer: CarriersAnswer | null, now: number): { secre
   const w = answer?.webhook
   if (!w) return { secret: '—', secretMono: false, last: '—' }
   const secret = w.secret === 'nexus' && w.secretEnd ? `••••${w.secretEnd}`
-    : w.secret === 'server' ? 'The server\'s (NEXUS_SENDCLOUD_WEBHOOK_SECRET)'
+    : w.secret === 'server' ? 'Set on the server'
       : w.secret === 'none' ? 'None: Sendcloud\'s updates are refused' : 'Set in Nexus'
   const last = w.lastUpdateAt ? `${whenWords(w.lastUpdateAt, { now })}${w.lastUpdate ? ` · ${w.lastUpdate}` : ''}` : 'None received yet'
   return { secret, secretMono: w.secret === 'nexus' && !!w.secretEnd, last }
@@ -525,7 +542,9 @@ export function accountMapRows(rows: readonly AccountRow[], warehouses: readonly
   for (const w of warehouses) {
     const acct = (w.defaultCarrierAccountId ? byId.get(w.defaultCarrierAccountId) : null) ?? main
     if (!acct) continue
-    out.push({ ...acct, key: `w:${w.id}`, warehouse: { code: w.code, name: `${w.name && w.name !== w.code ? w.name : ''}${w.isDefault ? `${w.name && w.name !== w.code ? ' ' : ''}(default)` : ''}` } })
+    // Audit V: a warehouse named as its code left "(default)" alone on the line; it reads "Default warehouse".
+    const named = w.name && w.name !== w.code ? w.name : ''
+    out.push({ ...acct, key: `w:${w.id}`, warehouse: { code: w.code, name: named ? `${named}${w.isDefault ? ' (default)' : ''}` : w.isDefault ? 'Default warehouse' : '' } })
   }
   const used = new Set(out.map((r) => r.id))
   for (const r of rows) if (!used.has(r.id)) out.push({ ...r, key: `a:${r.id}`, warehouse: null })
@@ -536,7 +555,7 @@ const warehouseWords = (w: Warehouse) => `${w.name && w.name !== w.code ? `${w.c
 
 /** The main account's mode is the server's switch; a secondary account's mode is only its label. */
 function accountMode(mode: string): ModeWords {
-  const label = 'A label on the account: real or test labels is a server setting (NEXUS_SENDCLOUD_ENV).'
+  const label = 'A label on the account: real or test labels is a server setting.'
   return mode === 'production'
     ? { label: 'Live', tone: 'success', title: label }
     : { label: 'Test', tone: 'warning', title: label }

@@ -10,6 +10,7 @@ import {
   carrierTabs, connectNotice, connectView, disconnectNotice, keysWords, mappingHint, mappingNotice, mappingRows, modeWords,
   newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, ordersFromWords, parseCarrierParams, preferenceRows, refreshNotice,
   rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView, onTimeView, accountMapRows,
+  TEST_MODE_HELD, untimedWords,
   withCarrierParams, type CarrierAccount, type CarrierRow, type CarriersAnswer, type Mapping, type Service, type Warehouse,
 } from './carrierWindowModel'
 import { moneyWords } from '../../_lib/money'
@@ -79,8 +80,14 @@ describe('the cards', () => {
     expect(c.mode?.label).toBe('Live')
   })
 
-  it('a carrier without a row is not connected and offers Connect; Manual is always on with no mode', () => {
-    expect(cardView(FULL, 'AMAZON_BUY_SHIPPING', NOW)).toMatchObject({ on: false, button: 'Connect', mode: null, verified: null })
+  it('Sendcloud without a row is not connected; Buy Shipping is used through Amazon (R-V12); Manual is always on with no mode', () => {
+    expect(cardView(FULL, 'AMAZON_BUY_SHIPPING', NOW)).toMatchObject({ on: true, button: 'Settings', mode: { label: 'Off' }, verified: null, status: { label: 'Used through Amazon' } })
+    expect(cardView(answer([]), 'AMAZON_BUY_SHIPPING', NOW).status.label).not.toBe('Not connected')
+    // Missing, inactive (EOD's Mark picked up may write one) or active: always "Used through Amazon", never broken.
+    for (const items of [[], [row('AMAZON_BUY_SHIPPING', { isActive: false, lastError: 'old' })], [row('AMAZON_BUY_SHIPPING', { isActive: true, lastError: 'old' })]]) {
+      expect(cardView(answer(items), 'AMAZON_BUY_SHIPPING', NOW)).toMatchObject({ on: true, button: 'Settings', status: { label: 'Used through Amazon' } })
+      expect(connectView(answer(items), 'AMAZON_BUY_SHIPPING', NOW).problem).toBeNull()
+    }
     expect(cardView(FULL, 'MANUAL', NOW)).toMatchObject({ on: true, button: 'Settings', mode: null, status: { label: 'Always on' } })
     expect(cardView(answer([row('SENDCLOUD', { isActive: false })]), 'SENDCLOUD', NOW).status.label).toBe('Not connected')
   })
@@ -134,7 +141,29 @@ describe('the Connect tab', () => {
     expect(connectView(failing, 'SENDCLOUD', NOW).problem).toBe('Today 09:00 · Keys refused')
     expect(connectView(FULL, 'MANUAL', NOW).note).toMatch(/^Manual labels need no keys/)
     expect(connectView(FULL, 'AMAZON_BUY_SHIPPING', NOW).note).toMatch(/It is off here: no Buy Shipping label is bought\.$/)
-    expect(connectView(answer([]), 'AMAZON_BUY_SHIPPING', NOW).note).toMatch(/\(NEXUS_ENABLE_AMAZON_BUY_SHIPPING\)\.$/)
+    expect(connectView(answer([]), 'AMAZON_BUY_SHIPPING', NOW).note).toBe('Whether Amazon Buy Shipping buys real labels is a server setting.')
+  })
+
+  it('Manual labels read their last label from the per-code answer (they have no row); a row wins', () => {
+    const last = answer([], { lastLabelAt: { MANUAL: at(10, 8) } })
+    expect(cardView(last, 'MANUAL', NOW).used).toBe('Last label Today 08:00')
+    expect(connectView(last, 'MANUAL', NOW).lastLabel).toBe('Today 08:00')
+    expect(cardView(FULL, 'MANUAL', NOW).used).toBeNull()
+  })
+
+  it('no word names a server variable (R-V4)', () => {
+    const words = [
+      modeWords(answer([], { modes: { SENDCLOUD: 'dry-run', AMAZON_BUY_SHIPPING: 'off' } }), 'SENDCLOUD')?.title,
+      modeWords(answer([], { modes: { SENDCLOUD: 'dry-run', AMAZON_BUY_SHIPPING: 'off' } }), 'AMAZON_BUY_SHIPPING')?.title,
+      connectView(FULL, 'AMAZON_BUY_SHIPPING', NOW).note,
+      TEST_MODE_HELD,
+    ]
+    for (const w of words) expect(w).not.toMatch(/NEXUS_|[A-Z]{3,}_[A-Z]{3,}/)
+  })
+
+  it('names the shipments the on-time share leaves out', () => {
+    expect(untimedWords({ shipmentCount: 88, onTimeCount: 77, lateCount: 9 })).toBe('2 without a ship-by not counted')
+    expect(untimedWords({ shipmentCount: 86, onTimeCount: 77, lateCount: 9 })).toBeNull()
   })
 })
 
@@ -187,7 +216,7 @@ describe('the webhook', () => {
   it('shows the secret\'s end, where else it comes from, and the last update', () => {
     expect(webhookView(FULL, NOW)).toEqual({ secret: '••••a91c', secretMono: true, last: 'Today 10:31 · Parcel status changed' })
     const server = answer([], { webhook: { secret: 'server', secretEnd: null, lastUpdateAt: null, lastUpdate: null } })
-    expect(webhookView(server, NOW)).toEqual({ secret: 'The server\'s (NEXUS_SENDCLOUD_WEBHOOK_SECRET)', secretMono: false, last: 'None received yet' })
+    expect(webhookView(server, NOW)).toEqual({ secret: 'Set on the server', secretMono: false, last: 'None received yet' })
     const none = answer([], { webhook: { secret: 'none', secretEnd: null, lastUpdateAt: null, lastUpdate: null } })
     expect(webhookView(none, NOW).secret).toBe('None: Sendcloud\'s updates are refused')
     expect(webhookView(answer([]), NOW)).toEqual({ secret: '—', secretMono: false, last: '—' })
@@ -429,6 +458,9 @@ describe('the accounts map (board O31d: warehouse → account)', () => {
       ['w:w2', { code: 'IT-NORD', name: 'North warehouse' }, 'North warehouse'],
       ['a:a3', null, 'Sandbox test'],
     ])
+    // A warehouse named as its code: "Default warehouse", never "(default)" alone.
+    expect(accountMapRows(rows, [{ id: 'w3', code: 'IT-MAIN', name: 'IT-MAIN', isDefault: true, sendcloudSenderId: null, defaultCarrierAccountId: null }])[0]!.warehouse)
+      .toEqual({ code: 'IT-MAIN', name: 'Default warehouse' })
     expect(accountMapRows(rows, []).map((r) => r.key)).toEqual(['a:main', 'a:a2', 'a:a3'])
   })
 })
