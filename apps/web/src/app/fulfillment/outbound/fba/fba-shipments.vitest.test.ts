@@ -62,9 +62,9 @@ describe('the links: R-4, FNSKU labels', () => {
     expect(fnskuHref()).toBe('/fulfillment/outbound/fba/labels')
   })
 
-  it('the menu: Fulfillment › Outbound › Amazon ships › FBA shipments', () => {
+  it('the menu: Fulfillment › Outbound › Amazon ships › FBA', () => {
     const amazon = OUTBOUND_NAV.find((g) => g.id === 'amazon')
-    expect(amazon?.items.some((i) => i.href === '/fulfillment/outbound/fba' && i.label === 'FBA shipments')).toBe(true)
+    expect(amazon?.items.some((i) => i.href === '/fulfillment/outbound/fba' && i.label === 'FBA')).toBe(true)
   })
 })
 

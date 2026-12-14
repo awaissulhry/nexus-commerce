@@ -45,6 +45,11 @@ import {
   FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, isOldView, parseHomeParams, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
   type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView,
 } from './fbaHome'
+import ProposalsView from './views/ProposalsView'
+import RulesView from './views/RulesView'
+import RunsView from './views/RunsView'
+import SkusView from './views/SkusView'
+import { withViewParams, type FbaViewContext } from './views/viewContext'
 import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, writeOutcome, type Notice } from './fbaShipments'
 import s from './fbaHome.module.css'
 
@@ -56,13 +61,8 @@ const LIVE_DEBOUNCE_MS = 400
 const RUNNING_POLL_MS = 8_000
 const TIME_ZONE = 'Europe/Rome'
 
-/** The old automation pages a view's tab opens until that view is built in the home. */
-const OLD_VIEW_HREF: Record<Exclude<FbaHomeView, 'shipments'>, string> = {
-  proposals: `${FBA_PATH}/automation`,
-  skus: `${FBA_PATH}/automation/skus`,
-  rules: `${FBA_PATH}/automation?tab=rules`,
-  runs: `${FBA_PATH}/automation/runs`,
-}
+/** A view's own address in the home (the automation menu and the phone menu link to them). */
+const VIEW_HREF = (view: Exclude<FbaHomeView, 'shipments'>, extra = '') => `${FBA_PATH}?view=${view}${extra}`
 
 interface Loaded { plans: FbaPlanView[]; error: string | null; status: number | null; capped: boolean }
 
@@ -134,6 +134,9 @@ export default function FbaHomeClient() {
     setAges(restockAge(r.status, r.body, Date.now()))
   }, [])
   useEffect(() => { void readHeader() }, [readHeader])
+  // A run finished or a proposal changed (fba.automation_run / fba.proposal_changed): the header and the open view re-read.
+  const [automationTick, setAutomationTick] = useState(0)
+  useInvalidationChannel('fba.automation_changed', () => { setAutomationTick((n) => n + 1); void readHeader() })
 
   // ── the board ──
   const [now, setNow] = useState(() => Date.now())
@@ -191,6 +194,7 @@ export default function FbaHomeClient() {
 
   // ── notices, New draft ──
   const [notice, setNotice] = useState<Notice | null>(null)
+  const viewNotice = useCallback((n: { tone: Notice['tone']; title: string; description?: string } | null) => setNotice(n ? { ...n, description: n.description ?? '' } : null), [])
   const [newOpen, setNewOpen] = useState(false)
   const onCreated = useCallback((planId: string, skus: number) => {
     setNewOpen(false)
@@ -259,11 +263,24 @@ export default function FbaHomeClient() {
       e.preventDefault()
       const v = FBA_HOME_VIEWS[i]
       if (viewIsBuilt(v)) go({ view: v })
-      else router.push(OLD_VIEW_HREF[v as Exclude<FbaHomeView, 'shipments'>])
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [keysOn, go, router])
+  }, [keysOn, go])
+
+  // ── the other views ──
+  const viewCtx: FbaViewContext = {
+    query,
+    setParams: (change) => router.replace(`${FBA_PATH}${withViewParams(queryRef.current, change)}`, { scroll: false }),
+    openPlan: (planId) => router.push(`${FBA_PATH}${withHomeParams('', { plan: planId })}`),
+    heldReason: held,
+    phone: false,
+    auto,
+    reloadHeader: () => void readHeader(),
+    automationTick,
+    onNotice: viewNotice,
+    timeZone: TIME_ZONE,
+  }
 
   // ── render ──
   const narrow = useNarrow()
@@ -274,13 +291,14 @@ export default function FbaHomeClient() {
     id: v,
     label: VIEW_LABEL[v],
     count: v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : undefined,
-    href: viewIsBuilt(v) ? `${FBA_PATH}${withHomeParams('', { view: v })}` : OLD_VIEW_HREF[v as Exclude<FbaHomeView, 'shipments'>],
+    href: `${FBA_PATH}${withHomeParams('', { view: v })}`,
   }))
   const automationItems = [
     { id: 'level', label: `${pill.words}${pill.next ? ` · ${pill.next}` : ''}`, disabled: true },
     ...(auto?.note ? [{ id: 'note', label: auto.note, disabled: true }] : []),
-    { id: 'proposals', label: 'Open Proposals', href: OLD_VIEW_HREF.proposals },
-    { id: 'rules', label: 'Open Rules', href: OLD_VIEW_HREF.rules },
+    { id: 'proposals', label: 'Open Proposals', href: VIEW_HREF('proposals') },
+    { id: 'rules', label: 'Open Rules', href: VIEW_HREF('rules') },
+    { id: 'settings', label: 'FBA settings', href: VIEW_HREF('rules', '&rule=settings') },
   ]
   const automationMenu = (
     <Menu
@@ -301,7 +319,7 @@ export default function FbaHomeClient() {
         items={[
           { id: 'labels', label: HOME_COPY.printLabels, href: fnskuHref() },
           { id: 'level', label: `${pill.words}${pill.next ? ` · ${pill.next}` : ''}`, disabled: true },
-          { id: 'proposals', label: 'Open Proposals', href: OLD_VIEW_HREF.proposals },
+          { id: 'proposals', label: 'Open Proposals', href: VIEW_HREF('proposals') },
           ...(ages ? [{ id: 'ages', label: ages, disabled: true }] : []),
         ]}
       />
@@ -322,31 +340,39 @@ export default function FbaHomeClient() {
           {!phone && ages && <span className={s.ages}>{ages}</span>}
         </div>
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
-        {list?.error && list.plans.length > 0 && (
-          <Banner tone="warning" title={HOME_COPY.readFailed} action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-            {list.error} The cards below are from the last read.
-          </Banner>
+        {state.view === 'proposals' && <ProposalsView ctx={{ ...viewCtx, phone }} />}
+        {state.view === 'skus' && <SkusView ctx={{ ...viewCtx, phone }} />}
+        {state.view === 'rules' && <RulesView ctx={{ ...viewCtx, phone }} />}
+        {state.view === 'runs' && <RunsView ctx={{ ...viewCtx, phone }} />}
+        {state.view === 'shipments' && (
+          <>
+          {list?.error && list.plans.length > 0 && (
+            <Banner tone="warning" title={HOME_COPY.readFailed} action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+              {list.error} The cards below are from the last read.
+            </Banner>
+          )}
+          {list?.capped && <p className={s.muted}>{HOME_COPY.newest(READ_LIMIT)}</p>}
+          <FbaBoard
+            board={board}
+            status={boardStatus}
+            error={list?.status === 403 ? NO_PERMISSION : list?.error ?? null}
+            onRetry={() => void load()}
+            lane={state.lane}
+            onLane={(lane: Lane | null) => go({ lane })}
+            q={state.q}
+            onSearch={(q) => go({ q })}
+            market={state.market}
+            onMarket={(market) => go({ market })}
+            from={state.from}
+            onFrom={(from) => go({ from })}
+            onAction={onAction}
+            busy={busy}
+            heldReason={held}
+            phone={phone}
+            keysOn={keysOn}
+          />
+          </>
         )}
-        {list?.capped && <p className={s.muted}>{HOME_COPY.newest(READ_LIMIT)}</p>}
-        <FbaBoard
-          board={board}
-          status={boardStatus}
-          error={list?.status === 403 ? NO_PERMISSION : list?.error ?? null}
-          onRetry={() => void load()}
-          lane={state.lane}
-          onLane={(lane: Lane | null) => go({ lane })}
-          q={state.q}
-          onSearch={(q) => go({ q })}
-          market={state.market}
-          onMarket={(market) => go({ market })}
-          from={state.from}
-          onFrom={(from) => go({ from })}
-          onAction={onAction}
-          busy={busy}
-          heldReason={held}
-          phone={phone}
-          keysOn={keysOn}
-        />
       </div>
 
       <FbaPlanModal

@@ -96,6 +96,10 @@ export type InvalidationType =
   // with their versions and `fields`). The product sheet and the Matrix re-read through `listingValuesLive.ts`.
   | 'inventory.stock_changed'
   | 'listing.values_changed'
+  // Outbound visual pass B5d — the FBA automation changed: a run finished (`id` = the run, meta.subtype 'fba-run') or a
+  // proposal was made / edited / approved / skipped / undone / expired (`id` = the proposal, meta.subtype 'fba-proposal').
+  // The FBA home (header, Proposals, Run log) re-reads; nothing else listens.
+  | 'fba.automation_changed'
   // Listing readiness rebuild §3 — one family's readiness rows changed (rebuilt, or marked pending while it is re-checked).
   // `id` = the family root; `meta.rootProductId` the same. Only the Listing readiness page re-reads on it (that family);
   // the Products list does not listen to it.

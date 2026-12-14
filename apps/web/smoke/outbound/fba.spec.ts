@@ -74,10 +74,10 @@ test.describe('FBA home, Shipments @outbound', () => {
     await expect(page.locator('[data-fba-card]')).toHaveCount(1)
   })
 
-  test('views not built here yet open their FBA automation page; the old tabs ?view=… open their lane', async ({ page }) => {
+  test('every view is a tab of the home; the old tabs ?view=… open their lane', async ({ page }) => {
     await open(page, '?view=done')
     await expect.poll(() => param(page, 'lane')).toBe('done')
-    await expect(page.getByRole('navigation', { name: 'FBA views' }).getByRole('link', { name: /^Proposals/ })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/automation$/)
+    await expect(page.getByRole('navigation', { name: 'FBA views' }).getByRole('link', { name: /^Proposals/ })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\?view=proposals$/)
   })
 
   test('a plan window: opens by its name, tabs follow the address, Esc gives the focus back to the name', async ({ page }) => {

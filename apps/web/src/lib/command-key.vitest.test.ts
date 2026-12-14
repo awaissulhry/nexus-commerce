@@ -285,6 +285,13 @@ describe('the API’s command receipts', () => {
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // Outbound visual pass B5c — the FBA home's automation views: a proposal's Approve → draft / Skip / Undo (Proposals),
+      // a new rule and its Run now — watch only (Rules), all through sendCommand.
+      '/api/fba/inbound/automation/proposals/:id/approve',
+      '/api/fba/inbound/automation/proposals/:id/skip',
+      '/api/fba/inbound/automation/proposals/:id/undo',
+      '/api/fba/inbound/automation/rules',
+      '/api/fba/inbound/automation/rules/:id/run',
       // Send to FBA (step 4) — "Add to draft" (sendToFba postDraftAdd), "Send to Amazon" (postSendDraft), and the plan
       // drawer's confirm, cancel, "Try again" and "Mark shipped" (FbaPlanDetail.tsx `send`, routes in plansDrawer.ts).
       '/api/fba/inbound/drafts',
@@ -433,6 +440,9 @@ describe('the API’s command receipts', () => {
       'DELETE /api/orders/:id/notes/:noteId',
       'PATCH /api/orders/:id/items/:itemId/vat',
       'PATCH /api/orders/:id/notes/:noteId',
+      // Outbound visual pass B5c — the FBA home's Rules view: the business level and the FBA settings' Save (sendCommand).
+      'PUT /api/fba/inbound/automation/level',
+      'PUT /api/fba/inbound/settings',
       'PUT /api/fulfillment/fnsku/templates/:id',
     ])
   })

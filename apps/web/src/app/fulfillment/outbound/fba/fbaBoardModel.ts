@@ -27,6 +27,9 @@ const msOf = (iso: string | null | undefined): number | null => {
   return Number.isFinite(ms) ? ms : null
 }
 
+/** Why "Copy into a new draft" is held (lead ruling 12-14: Coming later, as on the board). */
+export const COPY_HELD = 'Coming later: Nexus cannot copy a plan into a new draft yet'
+
 /* ── lanes ────────────────────────────────────────────────────────────────────────────────────── */
 
 // The lane, phase and SLA rules are the API's (`@nexus/shared/fba-plan-card`, the list's `card`): one source.
@@ -176,8 +179,8 @@ export function railSteps(plan: FbaPlanView, opts: RailOptions): MilestoneStep[]
 
 /* ── the cards ────────────────────────────────────────────────────────────────────────────────── */
 
-export type CardActionId = 'open' | 'pick' | 'newOptions' | 'confirmShipped' | 'send' | 'delete' | 'pack' | 'retry'
-export interface CardAction { id: CardActionId; label: string; primary: boolean }
+export type CardActionId = 'open' | 'pick' | 'newOptions' | 'confirmShipped' | 'send' | 'delete' | 'pack' | 'retry' | 'copy'
+export interface CardAction { id: CardActionId; label: string; primary: boolean; /** Drawn but held, with its reason ("Coming later"). */ held?: string }
 export type CardPill = { kind: 'pill'; tone: 'warning' | 'danger' | 'info' | 'neutral' | 'success'; words: string } | { kind: 'tag'; tone: 'neutral'; words: string }
 export interface CardLine { text: string; strong?: string; tone?: 'muted' | 'warn' | 'bad'; /** A carrier line (board O25: a truck before it). */ carrier?: boolean }
 export interface CardMeter { used: number; rest: number; tone: StageTone; label: string; words: string; bold?: string; after?: string }
@@ -397,6 +400,8 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
     card.outcome = byAmazon
       ? { tone: 'neutral', pill: 'Cancelled by Amazon', words: `Amazon cancelled every shipment.${plan.units ? ` The hold on ${plural(plan.units, 'unit')} was released.` : ''}` }
       : { tone: 'neutral', pill: 'Cancelled by you', words: plan.confirmedAt ? 'after it was confirmed.' : 'before it was confirmed. Nothing was charged.' }
+    // Board F08: a plan Amazon cancelled offers a copy into a new draft. No copy route exists yet: drawn, held, honest.
+    if (byAmazon) card.actions = [{ id: 'copy', label: 'Copy into a new draft', primary: false, held: COPY_HELD }]
   } else {
     card.closedLine = [at !== null ? `Closed ${shortDay(at, now, opts.timeZone)}` : 'Closed', fcs || null].filter(Boolean).join(' · ')
     if (r && r.closedShort) {

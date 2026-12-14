@@ -30,6 +30,9 @@ export interface FbaHomeParams {
   ask: PlanAsk | null
 }
 
+/** Address keys the non-board views own; another view drops them. */
+export const VIEW_OWN_KEYS = ['proposal', 'sku', 'band', 'rule', 'run', 'calc', 'status', 'day', 'why', 'srule', 'decision'] as const
+
 const OLD_VIEW_LANE: Record<string, Lane> = { drafts: 'needs', active: 'working', done: 'done' }
 /** The old tabs' `view` values (drafts / active / done), written as their lane on load. */
 export const isOldView = (raw: string | null | undefined): boolean => !!raw && Object.prototype.hasOwnProperty.call(OLD_VIEW_LANE, raw.trim())
@@ -73,7 +76,8 @@ export function withHomeParams(current: string, change: Partial<FbaHomeParams>):
   next.delete('page')
   if (change.view !== undefined) {
     set('view', change.view === 'shipments' ? null : change.view)
-    for (const k of ['lane', 'q', 'market', 'from', 'plan', 'tab', 'do']) next.delete(k)
+    // The views' own keys go too (Proposals `proposal`, SKUs `sku` / `band`, Rules `rule`, Run log `run`, …).
+    for (const k of ['lane', 'q', 'market', 'from', 'plan', 'tab', 'do', ...VIEW_OWN_KEYS]) next.delete(k)
   }
   if (change.lane !== undefined) set('lane', change.lane)
   if (change.q !== undefined) set('q', change.q.trim() ? change.q : null)
@@ -127,7 +131,7 @@ export const BOARD_KEYS = [
 
 /** GET /api/fba/inbound/automation (the header pill and the tab counts). Only the fields the header reads. */
 export interface AutomationHomeAnswer {
-  level: 'OFF' | 'WATCH' | 'PROPOSE' | string
+  level: 'OFF' | 'OBSERVE' | 'PROPOSE' | string
   kill: boolean
   runAt: string
   nextRunAt: string | null
@@ -155,7 +159,7 @@ export function readAutomationHome(status: number, body: unknown): AutomationHom
   }
 }
 
-const LEVEL_WORDS: Record<string, string> = { OFF: 'Off', WATCH: 'Watch', PROPOSE: 'Propose' }
+const LEVEL_WORDS: Record<string, string> = { OFF: 'Off', OBSERVE: 'Observe', WATCH: 'Observe', PROPOSE: 'Propose' }
 export const levelWords = (level: string): string => LEVEL_WORDS[level] ?? level
 
 /** "Automation: Propose · next run 15 Dec 06:30" · "Automation: Off" · "Automation: stopped (kill switch)". */

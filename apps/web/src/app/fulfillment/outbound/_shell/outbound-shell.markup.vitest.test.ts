@@ -74,7 +74,7 @@ describe('Outbound frame — markup', () => {
       return [...trail.matchAll(/>([^<>]+)</g)].map(m => m[1].trim()).filter(w => w && w !== '›' && w !== '/')
     }
     expect(crumbs(render('/fulfillment/outbound'))).toEqual(['Fulfillment', 'Outbound'])
-    expect(crumbs(render('/fulfillment/outbound/fba'))).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA shipments'])
+    expect(crumbs(render('/fulfillment/outbound/fba'))).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA'])
     expect(crumbs(render('/fulfillment/outbound/rules'))).toEqual(['Fulfillment', 'Outbound', 'Settings', 'Shipping rules'])
   })
 

@@ -1,0 +1,595 @@
+/**
+ * FBA home › Proposals (`?view=proposals`, `?proposal=<id>` = the open card) — the pure part. Spec P2 §B1–B2; boards
+ * F01FbaAutoHome (+Phone) and F05FbaDraftReview (+Phone: the states of one card — edit quantities, the skip menu, approved,
+ * a line refused). Framework-free: the tests import it in Node.
+ *
+ * Reads (all real): GET /api/fba/inbound/automation (cover bands), GET …/automation/runs (the run line),
+ * GET …/automation/proposals?status= (cards + counts), GET …/automation/proposals/:id (a card with its snapshot: inputs,
+ * result, steps), GET /api/fba/inbound/plans?view=drafts (the open draft a card adds to).
+ * Writes: PATCH …/proposals/:id (Edit quantities, not keyed), POST …/:id/approve|skip|undo (Idempotency-Key, sendCommand).
+ * Every number on a card is the run's stored number (the snapshot), never today's: the card says so.
+ */
+import { unitsFor, type RunwayBand } from '@/design-system/charts/runway'
+import type { StageSegment } from '@/design-system/charts/stage-bar'
+import type { WaterfallStep } from '@/design-system/charts/waterfall'
+import type { Tone } from '@/design-system/primitives'
+
+/* ── shapes (the server's, only the fields read) ──────────────────────────────────────────────── */
+
+export type Band = 'CRITICAL' | 'HIGH' | 'REORDER' | 'OK'
+export const BANDS: readonly Band[] = ['CRITICAL', 'HIGH', 'REORDER', 'OK']
+export type ProposalStatus = 'PENDING' | 'OBSERVED' | 'APPROVED' | 'SKIPPED' | 'EXPIRED'
+
+export interface CaseCount { unitsPerCase: number; cases: number }
+export interface SnapshotSettings { packMode?: string; daysToAmazon: number; safetyDays: number; targetCoverDays: number; keepBackDays?: number }
+export interface AmazonSays { qty: number | null; asOf: string | null }
+export interface LineSnapshot {
+  band: Band | null
+  cover: number | null
+  need: number
+  ours: number | null
+  decision: string
+  reason: string | null
+  speed: number | null
+  fbaAvailable: number | null
+  fbaInTransit: number | null
+  inOpenPlansOrDrafts: number | null
+  warehouseFree: number | null
+  keepBack: number | null
+  limitedBy: 'WAREHOUSE' | 'CASES' | null
+  settings: SnapshotSettings | null
+  amazonSays: AmazonSays | null
+  steps: string[]
+}
+export interface ProposalLine {
+  productId: string
+  sku: string
+  name: string | null
+  imageUrl: string | null
+  cases: CaseCount[]
+  looseUnits: number
+  units: number
+  proposedUnits: number
+  skipped: boolean
+  skipReason: string | null
+  editReason: string | null
+  editedBy: string | null
+  inDraft: boolean
+  refused: string | null
+  snapshot: LineSnapshot | null
+}
+export interface Proposal {
+  id: string
+  ruleId: string
+  ruleName: string | null
+  runId: string | null
+  market: string
+  fromCode: string
+  runDay: string
+  status: ProposalStatus
+  units: number
+  skus: number
+  worstBand: Band | null
+  lines: ProposalLine[]
+  planId: string | null
+  decidedBy: string | null
+  decidedAt: string | null
+  skipReason: string | null
+  expiresAt: string | null
+  createdAt: string
+}
+export interface ProposalList { proposals: Proposal[]; counts: Record<ProposalStatus, number> }
+export interface OpenDraft { id: string; name: string; fromCode: string; market: string; skus: number; units: number }
+export interface RunRow {
+  id: string
+  ruleId: string
+  ruleName: string | null
+  level: string
+  runDay: string
+  status: string
+  skipReason: string | null
+  startedAt: string | null
+  counts: { looked: number; proposals: number; skipped: number; inDraft: number; units: number }
+}
+export interface AutomationRead { bands: Record<Band, number> | null; rules: Array<{ id: string; name: string; level: string }> }
+
+/* ── readers ──────────────────────────────────────────────────────────────────────────────────── */
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
+const band = (v: unknown): Band | null => ((BANDS as readonly unknown[]).includes(v) ? (v as Band) : null)
+const STATUSES: readonly ProposalStatus[] = ['PENDING', 'OBSERVED', 'APPROVED', 'SKIPPED', 'EXPIRED']
+
+function readSnapshot(raw: unknown): LineSnapshot | null {
+  if (!isRecord(raw)) return null
+  const inputs = isRecord(raw.inputs) ? raw.inputs : {}
+  const result = isRecord(raw.result) ? raw.result : {}
+  const st = isRecord(inputs.settings) ? inputs.settings : null
+  const says = isRecord(inputs.amazonSays) ? inputs.amazonSays : null
+  const lim = result.limitedBy
+  return {
+    band: band(raw.band) ?? band(result.band),
+    cover: num(raw.cover) ?? num(result.fbaCover),
+    need: num(raw.need) ?? num(result.need) ?? 0,
+    ours: num(raw.ours),
+    decision: str(raw.decision) ?? '',
+    reason: str(raw.reason),
+    speed: num(result.speed) ?? num(inputs.speed),
+    fbaAvailable: num(result.fbaAvailable) ?? num(inputs.fbaAvailable),
+    fbaInTransit: num(result.fbaInTransit),
+    inOpenPlansOrDrafts: num(result.inOpenPlansOrDrafts),
+    warehouseFree: num(result.warehouseFree),
+    keepBack: num(result.keepBack),
+    limitedBy: lim === 'WAREHOUSE' || lim === 'CASES' ? lim : null,
+    settings: st && num(st.daysToAmazon) != null && num(st.safetyDays) != null && num(st.targetCoverDays) != null
+      ? { packMode: str(st.packMode) ?? undefined, daysToAmazon: st.daysToAmazon as number, safetyDays: st.safetyDays as number, targetCoverDays: st.targetCoverDays as number, keepBackDays: num(st.keepBackDays) ?? undefined }
+      : null,
+    amazonSays: says ? { qty: num(says.qty), asOf: str(says.asOf) } : null,
+    steps: Array.isArray(raw.steps) ? raw.steps.filter((s): s is string => typeof s === 'string') : [],
+  }
+}
+
+function readLine(raw: unknown): ProposalLine | null {
+  if (!isRecord(raw) || typeof raw.productId !== 'string' || typeof raw.sku !== 'string') return null
+  const cases = Array.isArray(raw.cases)
+    ? raw.cases.filter(isRecord).map((c) => ({ unitsPerCase: num(c.unitsPerCase) ?? 0, cases: num(c.cases) ?? 0 })).filter((c) => c.unitsPerCase > 0 && c.cases > 0)
+    : []
+  const units = num(raw.units) ?? 0
+  return {
+    productId: raw.productId, sku: raw.sku, name: str(raw.name), imageUrl: str(raw.imageUrl), cases,
+    looseUnits: num(raw.looseUnits) ?? 0, units, proposedUnits: num(raw.proposedUnits) ?? units,
+    skipped: raw.skipped === true, skipReason: str(raw.skipReason), editReason: str(raw.editReason), editedBy: str(raw.editedBy),
+    inDraft: raw.inDraft === true, refused: str(raw.refused), snapshot: readSnapshot(raw.snapshot),
+  }
+}
+
+export function readProposal(raw: unknown): Proposal | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string') return null
+  const status = (STATUSES as readonly unknown[]).includes(raw.status) ? (raw.status as ProposalStatus) : null
+  if (!status) return null
+  const from = isRecord(raw.from) ? raw.from : {}
+  return {
+    id: raw.id, ruleId: str(raw.ruleId) ?? '', ruleName: str(raw.ruleName), runId: str(raw.runId), market: str(raw.market) ?? '',
+    fromCode: str(from.code) ?? str(from.id) ?? '', runDay: str(raw.runDay) ?? '', status, units: num(raw.units) ?? 0,
+    skus: num(raw.skus) ?? 0, worstBand: band(raw.worstBand),
+    lines: Array.isArray(raw.lines) ? raw.lines.map(readLine).filter((l): l is ProposalLine => !!l) : [],
+    planId: str(raw.planId), decidedBy: str(raw.decidedBy), decidedAt: str(raw.decidedAt), skipReason: str(raw.skipReason),
+    expiresAt: str(raw.expiresAt), createdAt: str(raw.createdAt) ?? '',
+  }
+}
+
+export function readProposalList(status: number, body: unknown): ProposalList | null {
+  if (status < 200 || status >= 300 || !isRecord(body) || !Array.isArray(body.proposals)) return null
+  const c = isRecord(body.counts) ? body.counts : {}
+  const counts = Object.fromEntries(STATUSES.map((s) => [s, num(c[s]) ?? 0])) as Record<ProposalStatus, number>
+  return { proposals: body.proposals.map(readProposal).filter((p): p is Proposal => !!p), counts }
+}
+
+export function readOpenDrafts(status: number, body: unknown): OpenDraft[] | null {
+  if (status < 200 || status >= 300 || !isRecord(body) || !Array.isArray(body.plans)) return null
+  return body.plans.filter(isRecord).filter((p) => p.status === 'DRAFT' && typeof p.id === 'string').map((p) => {
+    const from = isRecord(p.from) ? p.from : {}
+    return {
+      id: p.id as string, name: (str(p.name) ?? '').trim() || `Plan #${(p.id as string).slice(-6)}`,
+      fromCode: str(from.code) ?? '', market: str(p.market) ?? '', skus: num(p.skus) ?? 0, units: num(p.units) ?? 0,
+    }
+  })
+}
+
+export function readRuns(status: number, body: unknown): RunRow[] | null {
+  if (status < 200 || status >= 300 || !isRecord(body) || !Array.isArray(body.runs)) return null
+  return body.runs.filter(isRecord).map((r) => {
+    const c = isRecord(r.counts) ? r.counts : {}
+    return {
+      id: String(r.id), ruleId: str(r.ruleId) ?? '', ruleName: str(r.ruleName), level: str(r.level) ?? '', runDay: str(r.runDay) ?? '',
+      status: str(r.status) ?? '', skipReason: str(r.skipReason), startedAt: str(r.startedAt),
+      counts: { looked: num(c.looked) ?? 0, proposals: num(c.proposals) ?? 0, skipped: num(c.skipped) ?? 0, inDraft: num(c.inDraft) ?? 0, units: num(c.units) ?? 0 },
+    }
+  })
+}
+
+export function readAutomation(status: number, body: unknown): AutomationRead | null {
+  if (status < 200 || status >= 300 || !isRecord(body)) return null
+  const b = isRecord(body.bands) ? body.bands : null
+  return {
+    bands: b ? (Object.fromEntries(BANDS.map((k) => [k, num(b[k]) ?? 0])) as Record<Band, number>) : null,
+    rules: Array.isArray(body.rules) ? body.rules.filter(isRecord).map((r) => ({ id: String(r.id), name: str(r.name) ?? '', level: str(r.level) ?? 'OFF' })) : [],
+  }
+}
+
+/** The error words of a refused write (`{ ok: false, error }`), else a fallback. */
+export function errorWords(body: unknown, fallback: string): string {
+  return isRecord(body) && typeof body.error === 'string' && body.error.trim() ? body.error : fallback
+}
+
+/* ── routes ───────────────────────────────────────────────────────────────────────────────────── */
+
+const enc = encodeURIComponent
+export const PROPOSAL_ROUTES = {
+  automation: '/api/fba/inbound/automation',
+  runs: '/api/fba/inbound/automation/runs?limit=30',
+  list: (status: ProposalStatus) => `/api/fba/inbound/automation/proposals?status=${status}&limit=100`,
+  one: (id: string) => `/api/fba/inbound/automation/proposals/${enc(id)}`,
+  drafts: '/api/fba/inbound/plans?view=drafts&limit=100',
+  test: (ruleId: string) => `/api/fba/inbound/automation/rules/${enc(ruleId)}/test`,
+} as const
+/** One key slot per intent and card (`commandKeyFor`). */
+export const proposalSlot = (verb: 'approve' | 'skip' | 'undo', id: string): string => `fba-proposal-${verb}:${id}`
+
+/* ── words ────────────────────────────────────────────────────────────────────────────────────── */
+
+const n = (v: number) => Math.round(v).toLocaleString('en-GB')
+const plural = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`
+
+export const BAND_WORDS: Record<Band, string> = { CRITICAL: 'Critical', HIGH: 'High', REORDER: 'Reorder', OK: 'OK' }
+export const BAND_TONE: Record<Band, Tone> = { CRITICAL: 'danger', HIGH: 'warning', REORDER: 'info', OK: 'neutral' }
+export const STATUS_WORDS: Record<ProposalStatus, string> = { PENDING: 'Pending', OBSERVED: 'Observe only', APPROVED: 'Approved', SKIPPED: 'Skipped', EXPIRED: 'Expired' }
+export const STATUS_TONE: Record<ProposalStatus, Tone> = { PENDING: 'info', OBSERVED: 'neutral', APPROVED: 'success', SKIPPED: 'neutral', EXPIRED: 'neutral' }
+
+export const COPY = {
+  label: 'Proposals',
+  why: 'Why? Run log',
+  whyPhone: 'Why?',
+  test: 'Test on today\'s data',
+  testing: 'Testing…',
+  bandsTitle: 'Cover at Amazon, every SKU in a rule',
+  worst: 'worst',
+  approve: (units: number) => `Approve → draft · ${n(units)} units`,
+  approveShort: (units: number) => `Approve → draft · ${n(units)}`,
+  approvePhone: (units: number) => `Approve · ${n(units)}`,
+  approveObserved: 'Approve',
+  observedHeld: 'This rule is on Observe: it only shows what it would propose. Switch the rule to Propose in Rules to approve.',
+  skip: 'Skip',
+  edit: 'Edit quantities',
+  cancelEdits: 'Cancel edits',
+  resetOurs: 'Reset to ours',
+  newDraftInstead: 'Make a new draft instead',
+  newDraftHeld: 'Not built yet: Approve always adds to the open draft for this From → To (Owner default, spec §E3).',
+  snooze: 'Skip and snooze these SKUs 7 days',
+  snoozeHeld: 'Not built yet: the run has no snooze. Skip with a reason; tomorrow\'s run proposes again unless a rule changes.',
+  skipReasons: ['Enough at Amazon', 'Stock needed for our own shop', 'Product is ending', 'Wrong data'] as const,
+  other: 'Other…',
+  otherAsk: 'Say why in a few words',
+  skipLine: (sku: string) => `Take ${sku} out (skip this SKU)`,
+  editReasons: ['Too much', 'Too little', 'Promo ends', 'Other'] as const,
+  whyEdit: (units: number, ours: number) => `Why ${n(units)} instead of ${n(ours)}?`,
+  reasonNeeded: 'Say why for every changed line first (a chip, or Other and a few words).',
+  showMaths: 'Show the maths',
+  storedNote: (when: string) => `Stored with the run of ${when}: these are the numbers the run used, not today's.`,
+  noSnapshot: 'The run stored no maths for this line (it was carried from an earlier proposal).',
+  moreSkus: (k: number) => `${plural(k, 'more SKU')}`,
+  fewerSkus: 'Show fewer',
+  whyUnits: (units: number) => `Why ${n(units)}?`,
+  open: 'Open the draft',
+  undo: 'Undo',
+  empty: 'No proposals waiting. The daily run proposes a draft when a SKU in a rule falls to its reorder point.',
+  emptyPhone: 'No proposals waiting.',
+  readFailed: 'Proposals could not be read',
+  retry: 'Try again',
+  noRun: 'No run yet: the daily run has not run for any rule.',
+  footnote: 'One card per rule, From warehouse and market. Approve makes or adds to a DRAFT only.',
+  footnotePhone: 'Approve makes a draft only.',
+  keysLabel: 'Keys',
+  keys: [
+    { keyLabel: 'J / K', label: 'Next / previous card' },
+    { keyLabel: 'A', label: 'Approve the open card' },
+    { keyLabel: 'E', label: 'Edit quantities' },
+    { keyLabel: 'X', label: 'Skip (choose a reason)' },
+  ],
+  amazonNotRead: 'Amazon says: not read',
+  capped: 'Capped',
+} as const
+
+/** "14 Dec 06:30" in the business's time zone. */
+export function whenText(iso: string | null, timeZone: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone })
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone })
+  return `${day} ${time}`
+}
+
+/** "IT-MAIN → Amazon IT". */
+export const cardTitle = (p: Pick<Proposal, 'fromCode' | 'market'>): string => `${p.fromCode} → Amazon ${p.market}`
+
+export const activeLines = (p: Pick<Proposal, 'lines'>): ProposalLine[] => p.lines.filter((l) => !l.skipped && l.units > 0)
+
+/** "4 × 24" / "3 loose" / "1 × 24 + 2 loose". */
+export function packText(line: Pick<ProposalLine, 'cases' | 'looseUnits'>): string {
+  const parts = line.cases.map((c) => `${n(c.cases)} × ${n(c.unitsPerCase)}`)
+  if (line.looseUnits > 0) parts.push(`${n(line.looseUnits)} loose`)
+  return parts.join(' + ')
+}
+
+/** The card's second line: `Rule "…" · 4 SKUs · 204 units · 13 cases · run 14 Dec 06:30` (only what the server sent). */
+export function cardSubline(p: Proposal, timeZone: string, phone = false): string {
+  const lines = activeLines(p)
+  const cases = lines.reduce((a, l) => a + l.cases.reduce((b, c) => b + c.cases, 0), 0)
+  const parts = [
+    ...(phone || !p.ruleName ? [] : [`Rule "${p.ruleName}"`]),
+    plural(p.skus, 'SKU'),
+    `${n(p.units)} units`,
+    ...(cases > 0 ? [plural(cases, 'case')] : []),
+    ...(phone ? [] : [`run ${whenText(p.createdAt, timeZone)}`]),
+  ]
+  return parts.join(' · ')
+}
+
+/** The Observe card's line: `Rule "…" is on Observe · 1 SKU · would propose 22 units`. */
+export function observedSubline(p: Proposal): string {
+  return `${p.ruleName ? `Rule "${p.ruleName}" is on Observe · ` : ''}${plural(p.skus, 'SKU')} · would propose ${n(p.units)} units`
+}
+
+/** The open draft this card's Approve adds to (one per From → To, the server's rule). */
+export function draftFor(p: Pick<Proposal, 'fromCode' | 'market'>, drafts: readonly OpenDraft[] | null): OpenDraft | null {
+  return drafts?.find((d) => d.fromCode === p.fromCode && d.market === p.market) ?? null
+}
+
+/** "Approve adds these lines to your open draft …" — the two forms. */
+export function approveLine(p: Proposal, draft: OpenDraft | null): { lead: string; draftName: string | null; tail: string } {
+  const send = 'Nothing goes to Amazon until a person presses Send there.'
+  if (draft) return { lead: 'Approve adds these lines to your open draft', draftName: draft.name, tail: `(${plural(draft.skus, 'SKU')}, ${n(draft.units)} units). ${send}` }
+  return { lead: `Approve makes a new draft for ${cardTitle(p)}.`, draftName: null, tail: send }
+}
+
+/* ── the run line ─────────────────────────────────────────────────────────────────────────────── */
+
+export interface RunLine { when: string; parts: string[] }
+
+/** The newest run day's runs, summed: "Run 14 Dec 06:30 · 3 rules · 42 SKUs checked · 2 proposals · 1 observe only · …". */
+export function runLine(runs: readonly RunRow[] | null, timeZone: string): RunLine | null {
+  if (!runs || runs.length === 0) return null
+  const day = runs.reduce((d, r) => (r.runDay > d ? r.runDay : d), '')
+  const today = runs.filter((r) => r.runDay === day)
+  const at = today.map((r) => r.startedAt).filter((s): s is string => !!s).sort().pop() ?? null
+  const sum = (pick: (r: RunRow) => number) => today.reduce((a, r) => a + pick(r), 0)
+  const rules = new Set(today.map((r) => r.ruleId)).size
+  const proposals = sum((r) => (r.level === 'PROPOSE' ? r.counts.proposals : 0))
+  const observed = sum((r) => (r.level !== 'PROPOSE' ? r.counts.proposals : 0))
+  const skipped = sum((r) => r.counts.skipped)
+  const inDraft = sum((r) => r.counts.inDraft)
+  const runsSkipped = today.filter((r) => r.status === 'SKIPPED' || r.status === 'FAILED').length
+  const parts = [
+    plural(rules, 'rule'),
+    `${n(sum((r) => r.counts.looked))} SKUs checked`,
+    plural(proposals, 'proposal'),
+    ...(observed ? [`${n(observed)} observe only`] : []),
+    ...(skipped ? [`${n(skipped)} skipped`] : []),
+    ...(inDraft ? [`${n(inDraft)} already in a draft`] : []),
+    ...(runsSkipped ? [`${plural(runsSkipped, 'run')} did not run`] : []),
+  ]
+  return { when: at ? whenText(at, timeZone) : day, parts }
+}
+
+/* ── the band strip ───────────────────────────────────────────────────────────────────────────── */
+
+const STAGE_TONE: Record<Band, StageSegment['tone']> = { CRITICAL: 'bad', HIGH: 'warn', REORDER: 'cat-1', OK: 'neutral' }
+
+export function bandSegments(bands: Record<Band, number>): StageSegment[] {
+  return BANDS.map((b) => ({ id: b.toLowerCase(), label: BAND_WORDS[b], value: bands[b], tone: STAGE_TONE[b], heldReason: `No SKU in ${BAND_WORDS[b]}` }))
+}
+
+export function bandSummary(bands: Record<Band, number>): { total: number; below: number } {
+  return { total: BANDS.reduce((a, b) => a + bands[b], 0), below: bands.CRITICAL + bands.HIGH + bands.REORDER }
+}
+
+/* ── one line's maths ─────────────────────────────────────────────────────────────────────────── */
+
+/** Target cover days L + SD + C (the run's settings). */
+export const targetDays = (s: SnapshotSettings): number => s.daysToAmazon + s.safetyDays + s.targetCoverDays
+
+/** Cover after the send: ⌊(at Amazon + on the way + units) ÷ speed⌋, from the snapshot; null when it cannot be said. */
+export function coverAfter(snap: LineSnapshot | null, units: number): number | null {
+  if (!snap || !snap.speed || snap.speed <= 0 || snap.fbaAvailable == null) return null
+  return Math.floor((snap.fbaAvailable + (snap.fbaInTransit ?? 0) + units) / snap.speed)
+}
+
+/** "3 d → 51 d" (or "3 d" when after cannot be said). */
+export function coverText(snap: LineSnapshot | null, units: number): { now: string; after: string | null } {
+  const now = snap?.cover != null ? `${n(snap.cover)} d` : '—'
+  const after = coverAfter(snap, units)
+  return { now, after: after != null ? `${n(after)} d` : null }
+}
+
+/** The runway's zones from the run's settings: Critical to L/2, High to L, Reorder to L + SD, Covered from the target. */
+export function runwayBands(s: SnapshotSettings): RunwayBand[] {
+  const L = s.daysToAmazon
+  const target = targetDays(s)
+  return [
+    { until: L / 2, tone: 'bad', label: 'Critical' },
+    { until: L, tone: 'warn', label: 'High' },
+    { until: L + s.safetyDays, tone: 'neutral', label: 'Reorder' },
+    { until: target, tone: 'neutral', label: '' },
+    { until: target + 365, tone: 'good', label: 'Covered' },
+  ]
+}
+
+export interface RunwayProps {
+  speed: number
+  onHand: number
+  send: { units: number; arriveDay: number }
+  targetDays: number
+  cap: { units: number; reason: string } | null
+  bands: RunwayBand[]
+}
+
+/**
+ * The RunwayChart's input from the snapshot: on hand = at Amazon + on the way (the run's cover counts both), the send
+ * lands after the days to Amazon. A capped line shows the cap (hatched) — drawn at most as tall as the send itself, so
+ * one far-off need does not flatten the lines (the words keep the number).
+ */
+export function runwayProps(line: ProposalLine, units: number, fromCode: string): RunwayProps | null {
+  const s = line.snapshot
+  if (!s || !s.settings || s.speed == null || s.fbaAvailable == null) return null
+  const onHand = s.fbaAvailable + (s.fbaInTransit ?? 0)
+  const capped = s.limitedBy === 'WAREHOUSE' && s.need > units
+  const shown = capped ? units + Math.min(s.need - units, Math.max(units, onHand, 10)) : units
+  return {
+    speed: s.speed,
+    onHand,
+    send: { units: shown, arriveDay: s.settings.daysToAmazon },
+    targetDays: targetDays(s.settings),
+    cap: capped ? { units, reason: capWords(s, fromCode) } : null,
+    bands: runwayBands(s.settings),
+  }
+}
+
+/** "IT-MAIN free 24" (+ the keep-back when there is one). */
+export function capWords(s: LineSnapshot, fromCode: string): string {
+  const free = s.warehouseFree != null ? `${fromCode} free ${n(s.warehouseFree)}` : `${fromCode} free stock`
+  return s.keepBack ? `${free} (${n(s.keepBack)} kept back for the own shop)` : free
+}
+
+/**
+ * "Why 96 units" — the stored numbers as a waterfall: speed × target − at Amazon − on the way − in plans and drafts = need,
+ * then the step to Ours (round up to cases, or the cap) and, when a person changed it, the step to You.
+ */
+export function waterfallSteps(line: ProposalLine, edited: number | null): WaterfallStep[] | null {
+  const s = line.snapshot
+  if (!s || !s.settings || s.speed == null || s.fbaAvailable == null) return null
+  const days = targetDays(s.settings)
+  const gross = unitsFor(s.speed, days)
+  const transit = s.fbaInTransit ?? 0
+  const plans = s.inOpenPlansOrDrafts ?? 0
+  const raw = gross - s.fbaAvailable - transit - plans
+  const ours = line.proposedUnits
+  const speed = (Math.round(s.speed * 10) / 10).toLocaleString('en-GB')
+  const steps: WaterfallStep[] = [
+    { id: 'speed', kind: 'start', label: `Speed ${speed} a day × ${n(days)} d`, amount: gross },
+    { id: 'fba', kind: 'step', label: 'At Amazon now', amount: -s.fbaAvailable },
+    { id: 'transit', kind: 'step', label: 'On the way to Amazon', amount: -transit },
+    { id: 'plans', kind: 'step', label: 'In open plans and drafts', amount: -plans },
+  ]
+  if (raw < 0) steps.push({ id: 'floor', kind: 'step', label: 'Never below 0', amount: -raw })
+  steps.push({ id: 'need', kind: 'total', label: 'Need', amount: Math.max(0, raw) })
+  const toOurs = ours - Math.max(0, raw)
+  if (toOurs !== 0) {
+    const label = s.limitedBy === 'WAREHOUSE' ? 'Capped by the warehouse' : toOurs > 0 ? `${packText(line) || 'Cases'}, round up` : 'Whole cases only'
+    steps.push({ id: 'pack', kind: 'step', label, amount: toOurs })
+  }
+  steps.push({ id: 'ours', kind: 'total', label: toOurs === 0 && packText(line) ? `Ours · ${packText(line)}` : 'Ours', amount: ours })
+  if (edited != null && edited !== ours) {
+    steps.push({ id: 'you', kind: 'step', label: 'You · edited', amount: edited - ours })
+    steps.push({ id: 'youTotal', kind: 'total', label: 'You', amount: edited })
+  }
+  return steps
+}
+
+/** "Ours 96 · Amazon says 80" / "You 24 · ours 48 · Amazon says 60"; Amazon's number is advice, grey "stale" past 7 days. */
+export function amazonWords(line: ProposalLine, units: number, now: Date): { text: string; says: number | null; stale: boolean } {
+  const says = line.snapshot?.amazonSays ?? null
+  const qty = says?.qty ?? null
+  const stale = !!says?.asOf && now.getTime() - new Date(says.asOf).getTime() > 7 * 24 * 3_600_000
+  const you = units !== line.proposedUnits ? `You ${n(units)} · ours ${n(line.proposedUnits)}` : `Ours ${n(units)}`
+  const amazon = qty == null ? COPY.amazonNotRead : `Amazon says ${n(qty)}${stale ? ' (stale)' : ''}`
+  return { text: `${you} · ${amazon}`, says: qty, stale }
+}
+
+/* ── edits ────────────────────────────────────────────────────────────────────────────────────── */
+
+export interface LineEdit { units: number; chip: string | null; other: string }
+export type Edits = Record<string, LineEdit>
+
+/** The step of a line's number field: the case size when the run packs whole cases only, else 1. */
+export function editStep(line: ProposalLine): number {
+  const caseOnly = line.snapshot?.settings?.packMode === 'CASE_ONLY'
+  return caseOnly && line.cases.length === 1 ? line.cases[0].unitsPerCase : 1
+}
+
+export const editReason = (e: LineEdit): string | null => (e.chip === 'Other' ? (e.other.trim() || null) : e.chip)
+
+/** The lines a person changed (number differs from the card's), each with its reason (null = not said yet). */
+export function changedLines(p: Proposal, edits: Edits): Array<{ line: ProposalLine; units: number; reason: string | null }> {
+  return activeLines(p).flatMap((line) => {
+    const e = edits[line.productId]
+    return e && e.units !== line.units ? [{ line, units: e.units, reason: editReason(e) }] : []
+  })
+}
+
+/** Units on the card after the edits. */
+export function editedTotal(p: Proposal, edits: Edits): number {
+  return activeLines(p).reduce((a, l) => a + (edits[l.productId]?.units ?? l.units), 0)
+}
+
+/** The PATCH body: only changed lines, each with its reason. */
+export function editBody(p: Proposal, edits: Edits): { lines: Array<{ productId: string; units: number; reason: string }> } | null {
+  const changed = changedLines(p, edits)
+  if (changed.length === 0 || changed.some((c) => !c.reason)) return null
+  return { lines: changed.map((c) => ({ productId: c.line.productId, units: c.units, reason: c.reason! })) }
+}
+
+/* ── decided ──────────────────────────────────────────────────────────────────────────────────── */
+
+export interface ApproveOutcome { planId: string; added: string[]; refused: string[] }
+
+export function readApprove(status: number, body: unknown): ApproveOutcome | null {
+  if (status < 200 || status >= 300 || !isRecord(body) || typeof body.planId !== 'string') return null
+  return {
+    planId: body.planId,
+    added: Array.isArray(body.added) ? body.added.filter((s): s is string => typeof s === 'string') : [],
+    refused: Array.isArray(body.refused) ? body.refused.filter(isRecord).map((r) => String(r.productId)) : [],
+  }
+}
+
+/** The approved card's words (F05): title, line, and the refused SKUs' warning. */
+export function approvedWords(p: Proposal, outcome: ApproveOutcome | null, draft: OpenDraft | null, timeZone: string, who: string) {
+  const name = draft?.name ?? 'the draft'
+  const added = outcome ? outcome.added.length : p.lines.filter((l) => l.inDraft).length
+  const refusedLines = p.lines.filter((l) => (outcome ? outcome.refused.includes(l.productId) : !!l.refused))
+  const units = p.lines.filter((l) => (outcome ? outcome.added.includes(l.productId) : l.inDraft)).reduce((a, l) => a + l.units, 0)
+  return {
+    banner: refusedLines.length
+      ? { tone: 'warning' as const, title: `${n(added)} of ${n(added + refusedLines.length)} lines added · ${refusedLines.map((l) => l.sku).join(', ')} ${refusedLines.length === 1 ? 'was' : 'were'} already in the draft`, text: `A person added ${refusedLines.length === 1 ? 'it' : 'them'} to ${name} by hand after the run. The draft keeps their numbers; the run's were not added.` }
+      : { tone: 'success' as const, title: `Added to the draft ${name}`, text: draft ? `The draft now has ${plural(draft.skus, 'SKU')} and ${n(draft.units)} units. It waits in Shipments › Needs you with Send to Amazon.` : 'It waits in Shipments › Needs you with Send to Amazon.' },
+    title: draft ? `Draft ${draft.name} · ${n(draft.units)} units` : `Draft · ${n(units)} units added`,
+    line: `Approved by ${who} ${whenText(p.decidedAt, timeZone)} · ${plural(added, 'line')} added to the draft. No Amazon call, no stock held.`.replace('  ', ' '),
+  }
+}
+
+/** "Decided this week: approved 3 · skipped 1 · expired 1" — decidedAt (expired: expiresAt) in the last 7 days. */
+export function decidedThisWeek(lists: Partial<Record<ProposalStatus, Proposal[]>>, now: Date): { approved: number; skipped: number; expired: number } {
+  const since = now.getTime() - 7 * 24 * 3_600_000
+  const within = (iso: string | null) => !!iso && new Date(iso).getTime() >= since
+  return {
+    approved: (lists.APPROVED ?? []).filter((p) => within(p.decidedAt)).length,
+    skipped: (lists.SKIPPED ?? []).filter((p) => within(p.decidedAt)).length,
+    expired: (lists.EXPIRED ?? []).filter((p) => within(p.expiresAt)).length,
+  }
+}
+
+/* ── the inbox order and the keys ─────────────────────────────────────────────────────────────── */
+
+const RANK: Record<Band, number> = { CRITICAL: 0, HIGH: 1, REORDER: 2, OK: 3 }
+/** Worst band first, then the most units (the server sorts the same; kept so merged lists stay in order). */
+export function inboxOrder<T extends Pick<Proposal, 'worstBand' | 'units' | 'id'>>(cards: readonly T[]): T[] {
+  return [...cards].sort((a, b) => (RANK[a.worstBand ?? 'OK'] - RANK[b.worstBand ?? 'OK']) || b.units - a.units || (a.id < b.id ? -1 : 1))
+}
+
+/** The open card: the address's (when it is a card here), else the first pending one. */
+export function openCard(cards: readonly Pick<Proposal, 'id' | 'status'>[], asked: string | null): string | null {
+  if (asked && cards.some((c) => c.id === asked)) return asked
+  return cards.find((c) => c.status === 'PENDING')?.id ?? null
+}
+
+/** J / K: the next / previous card id (wraps at neither end). */
+export function stepCard(ids: readonly string[], current: string | null, dir: 1 | -1): string | null {
+  if (ids.length === 0) return null
+  const i = current ? ids.indexOf(current) : -1
+  if (i < 0) return ids[0]
+  return ids[Math.min(ids.length - 1, Math.max(0, i + dir))]
+}
+
+export type ProposalKey = 'next' | 'prev' | 'approve' | 'edit' | 'skip'
+/** A key press as an action, or null (a field, a modifier, an open dialog — the host checks the last two). */
+export function keyAction(key: string): ProposalKey | null {
+  switch (key.toLowerCase()) {
+    case 'j': return 'next'
+    case 'k': return 'prev'
+    case 'a': return 'approve'
+    case 'e': return 'edit'
+    case 'x': return 'skip'
+    default: return null
+  }
+}

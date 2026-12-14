@@ -1354,7 +1354,7 @@ export default function ReplenishmentWorkspace() {
         actions={
           // Board O99 (F01FbaAutoHome ← R08 FBA restock): the FBA restock rules and drafts live in Outbound's FBA automation.
           <DsButton size="sm" asChild>
-            <Link href={outboundHref('fbaAutomation')} title="Opens FBA automation in Outbound">
+            <Link href={outboundHref('fbaShipments', { view: 'proposals' })} title="Opens the FBA proposals in Outbound">
               <Warehouse size={13} aria-hidden /> FBA automation
             </Link>
           </DsButton>

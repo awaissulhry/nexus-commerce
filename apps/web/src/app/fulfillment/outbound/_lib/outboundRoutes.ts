@@ -25,7 +25,7 @@ export const OUTBOUND_SUBTITLE = 'Orders we ship, stock we send'
 
 export type RouteId =
   | 'shipQueue' | 'pickLists' | 'pack' | 'shipments' | 'endOfDay' | 'tracking'
-  | 'fbaShipments' | 'fbaAutomation' | 'fnskuLabels' | 'mcf' | 'removals'
+  | 'fbaShipments' | 'fnskuLabels' | 'mcf' | 'removals'
   | 'analytics'
   | 'shippingRules' | 'carriers' | 'routing'
 
@@ -64,6 +64,8 @@ export interface OutboundRoute {
   subPages?: readonly OutboundSubPage[]
   /** The Cmd+K command. `chord` keeps the keys people already know (g f, g k). */
   palette?: { label: string; chord?: string; keywords?: string }
+  /** More Cmd+K commands into views of the row's own page (`query` is added to its path). */
+  morePalette?: readonly { id: string; label: string; query: Record<string, string>; keywords?: string }[]
 }
 
 const R = OUTBOUND_ROOT
@@ -102,22 +104,14 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
     palette: { label: 'Go to Tracking to channels', keywords: 'tracking upload channel failed missing tracciamento' },
   },
   {
-    id: 'fbaShipments', label: 'FBA shipments', path: `${R}/fba`, group: 'amazon', icon: Warehouse, frame: 'sheet',
+    id: 'fbaShipments', label: 'FBA', path: `${R}/fba`, group: 'amazon', icon: Warehouse, frame: 'sheet',
     permission: 'inbound.manage', live: true,
     palette: { label: 'Go to FBA shipments', keywords: 'fba shipments draft send to amazon inbound plan shipment spedizione amazon bozza' },
-  },
-  {
-    id: 'fbaAutomation', label: 'FBA automation', path: `${R}/fba/automation`, group: 'amazon', icon: ListChecks, frame: 'page',
-    permission: 'inbound.manage', live: true,
-    subPages: [
-      { match: '/rules/new', label: 'New rule' },
-      { match: '/rules/[ruleId]', label: 'Rule' },
-      { match: '/skus', label: 'SKU settings', frame: 'sheet' },
-      { match: '/drafts/[planId]', label: 'Drafts' },
-      { match: '/runs', label: 'Run log', frame: 'sheet' },
-      { match: '/settings', label: 'FBA settings' },
+    // The FBA automation lives in the home's views now (P2 §A1): no menu row of its own, its Cmd+K word kept.
+    morePalette: [
+      { id: 'fbaProposals', label: 'Go to FBA automation (proposals)', query: { view: 'proposals' }, keywords: 'fba automation proposals rules drafts restock automazione' },
+      { id: 'fbaRules', label: 'Go to FBA rules and settings', query: { view: 'rules' }, keywords: 'fba automation rules settings level kill switch regole' },
     ],
-    palette: { label: 'Go to FBA automation', keywords: 'fba automation rules drafts restock automazione' },
   },
   {
     id: 'fnskuLabels', label: 'FNSKU labels', path: `${R}/fba/labels`, group: 'amazon', icon: Barcode, frame: 'page',
@@ -309,7 +303,10 @@ export interface OutboundCommand {
 
 /** The Cmd+K commands of the area: one per live row with a palette entry, in menu order. */
 export function outboundCommands(): OutboundCommand[] {
-  return liveOutboundRoutes().flatMap(route => route.palette
-    ? [{ id: `goto-outbound-${route.id}`, label: route.palette.label, href: route.path, icon: route.icon, chord: route.palette.chord, keywords: route.palette.keywords, permission: route.permission }]
-    : [])
+  return liveOutboundRoutes().flatMap(route => [
+    ...(route.palette
+      ? [{ id: `goto-outbound-${route.id}`, label: route.palette.label, href: route.path, icon: route.icon, chord: route.palette.chord, keywords: route.palette.keywords, permission: route.permission }]
+      : []),
+    ...(route.morePalette ?? []).map((m) => ({ id: `goto-outbound-${m.id}`, label: m.label, href: `${route.path}?${new URLSearchParams(m.query).toString()}`, icon: route.icon, keywords: m.keywords, permission: route.permission })),
+  ])
 }

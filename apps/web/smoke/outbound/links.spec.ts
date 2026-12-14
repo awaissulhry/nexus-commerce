@@ -14,7 +14,7 @@ import { DESKTOP, PHONE, expect, outbound, test } from './_fixtures/test'
 /** Every Outbound page with an address of its own (the pack station and a draft need an id: they are reached by links). */
 const PAGES = [
   '', '/pick-list', '/pack', '/end-of-day', '/tracking',
-  '/fba', '/fba/automation', '/fba/automation/skus', '/fba/automation/runs', '/fba/automation/settings', '/fba/automation/rules/new',
+  '/fba', '/fba?view=proposals', '/fba?view=skus', '/fba?view=runs', '/fba?view=rules', '/fba?view=rules&rule=new',
   '/fba/labels', '/mcf', '/removals', '/analytics', '/rules', '/carriers', '/routing', '/routing?tab=log',
 ] as const
 const LAST = ['/shipments'] as const
@@ -132,11 +132,12 @@ test.describe('links: the order popup @outbound', () => {
 })
 
 test.describe('links: cross-page clicks @outbound', () => {
-  test('FBA shipments: "FBA stock" and "FBA restock" open the Stock and Replenishment pages', async ({ page, fences }) => {
+  test('FBA SKU window: "FBA stock" and "Replenishment" open the Stock and Replenishment pages', async ({ page, fences }) => {
     const { writes } = await readOnly(page, fences)
-    for (const [words, to] of [['FBA stock', /\/fulfillment\/stock\/fba-pan-eu$/], ['FBA restock', /\/fulfillment\/replenishment$/]] as const) {
-      await page.goto(outbound('/fba'))
-      const link = page.getByRole('link', { name: words, exact: true }).first()
+    // The board (O25) carries no such links any more; the SKU window (F04) does.
+    for (const [words, to] of [['FBA stock', /\/fulfillment\/stock\/fba-pan-eu/], ['Replenishment', /\/fulfillment\/replenishment/]] as const) {
+      await page.goto(outbound('/fba?view=skus&sku=AIREON-VEST-YEL-L'))
+      const link = page.getByRole('dialog').getByRole('link', { name: words }).first()
       await expect(link).toBeVisible()
       await link.click()
       await expect(page).toHaveURL(to)
