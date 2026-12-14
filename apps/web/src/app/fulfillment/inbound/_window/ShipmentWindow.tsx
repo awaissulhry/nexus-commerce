@@ -114,7 +114,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const list = useShipmentList()
   const row = shipmentListRow(list, shipmentId)
   const narrow = useNarrow()
-  const { status: authStatus, has } = useAuth()
+  const { status: authStatus, has, user } = useAuth()
   const canManage = authStatus !== 'authed' || has('inbound.manage')
   const stream = useInboundEvents()
   const [read, setRead] = useState<Read | null>(null)
@@ -381,11 +381,11 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
         ) : tab === 'receipts' ? (
           <ReceiptsTab shipment={data} undo={undo} undoHeld={receiveHeld} onUndo={() => setUndoOpen(true)} onLot={setLot} />
         ) : tab === 'problems' ? (
-          <ProblemsTab shipment={data} reportHref={reportHref} allHref={problemsHref} allHeld={PROBLEMS_HELD} held={writeHeld} send={send} />
+          <ProblemsTab shipment={data} reportHref={reportHref} allHref={problemsHref} allHeld={PROBLEMS_HELD} held={writeHeld} send={send} meId={user?.id ?? null} />
         ) : tab === 'costs' ? (
           costs ? <CostsTab shipment={data} state={costs} held={writeHeld} /> : null
         ) : tab === 'files' ? (
-          <FilesTab shipment={data} held={writeHeld} send={send} />
+          <FilesTab shipment={data} held={writeHeld} send={send} meId={user?.id ?? null} />
         ) : tab === 'history' ? (
           <HistoryTab shipment={data} decidedHref={decidedHref} />
         ) : (

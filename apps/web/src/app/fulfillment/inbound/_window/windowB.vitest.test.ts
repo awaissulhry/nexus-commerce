@@ -7,7 +7,7 @@ import { centsOf, costingWords, costsBody, costsDirty, costsDraftOf, landedForma
 import { addFileBody, EMPTY_FILE, fileRows, shortUrl, type WindowFile } from './filesModel'
 import { historyFilter, historyRows } from './historyModel'
 import { isOldFba, oldFbaLines, oldFbaMilestones, oldFbaSubtitle } from './oldFbaModel'
-import type { WindowLine, WindowShipment } from './windowModel'
+import { actorWords, type WindowLine, type WindowShipment } from './windowModel'
 
 // 14 Dec 2026, 10:45 in Rome.
 const NOW = Date.parse('2026-12-14T09:45:00.000Z')
@@ -222,6 +222,15 @@ describe('History (I17)', () => {
     const rows = historyRows(s, 'all', NOW)
     expect(rows[0].title).toBe('Sara changed Rate to EUR 0.9210 → 0.9300 · Shipping $310.00 → $320.00 · 1 line cost')
     expect(rows[1].title).toBe('Flagged late: 2 d after the ETA')
+  })
+})
+
+describe('who did it', () => {
+  it('a session user id reads You (me) or A Nexus user; a typed name stays', () => {
+    expect(actorWords('smoke_f7254710-f152-4c11-833b-b62d440655bc', 'smoke_f7254710-f152-4c11-833b-b62d440655bc')).toBe('You')
+    expect(actorWords('smoke_f7254710-f152-4c11-833b-b62d440655bc', 'other')).toBe('A Nexus user')
+    expect(actorWords('Sara Conti')).toBe('Sara Conti')
+    expect(actorWords(null)).toBe('Not recorded')
   })
 })
 

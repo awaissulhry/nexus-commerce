@@ -8,7 +8,7 @@
  *   UPLOAD_HELD / REMOVE_HELD   upload and remove have no route yet (backend N4 / N5): drawn, held, with the reason
  */
 import { shortDay } from '../_arrivals/arrivalsModel'
-import type { WindowShipment } from './windowModel'
+import { actorWords, type WindowShipment } from './windowModel'
 
 export interface WindowFile {
   id: string
@@ -75,7 +75,7 @@ function nameOf(f: Pick<WindowFile, 'filename' | 'url'>): string {
 
 type FileShipment = WindowShipment & { attachments?: WindowFile[] }
 
-export function fileRows(s: FileShipment, now: number = Date.now()): FileRow[] {
+export function fileRows(s: FileShipment, now: number = Date.now(), meId?: string | null): FileRow[] {
   const own = [...(s.attachments ?? [])]
     .sort((a, b) => Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt) || b.id.localeCompare(a.id))
     .map((f) => ({
@@ -84,7 +84,7 @@ export function fileRows(s: FileShipment, now: number = Date.now()): FileRow[] {
       name: nameOf(f),
       url: f.url,
       shortUrl: shortUrl(f.url),
-      added: [f.uploadedBy?.trim() || 'Not recorded', shortDay(f.uploadedAt, now)].join(' · '),
+      added: [actorWords(f.uploadedBy, meId), shortDay(f.uploadedAt, now)].join(' · '),
       fromReceive: false,
     }))
   const known = new Set(own.map((f) => f.url))

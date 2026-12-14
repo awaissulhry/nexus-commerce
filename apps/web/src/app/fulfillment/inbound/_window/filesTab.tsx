@@ -20,11 +20,13 @@ export interface FilesTabProps {
   shipment: WindowShipment & { attachments?: WindowFile[] }
   held: string | null
   send: WindowSend
+  /** The signed-in person: their own files read "You". */
+  meId?: string | null
 }
 
-export function FilesTab({ shipment, held, send }: FilesTabProps) {
+export function FilesTab({ shipment, held, send, meId }: FilesTabProps) {
   const narrow = useNarrow()
-  const rows = fileRows(shipment)
+  const rows = fileRows(shipment, Date.now(), meId)
   const [d, setD] = useState<AddFileDraft>(EMPTY_FILE)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)

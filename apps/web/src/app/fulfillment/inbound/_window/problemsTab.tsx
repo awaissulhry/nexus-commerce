@@ -35,11 +35,13 @@ export interface ProblemsTabProps {
   /** Why changes are held (no permission, working…). */
   held: string | null
   send: WindowSend
+  /** The signed-in person: their own problems read "You". */
+  meId?: string | null
 }
 
-export function ProblemsTab({ shipment, reportHref, allHref, allHeld, held, send }: ProblemsTabProps) {
+export function ProblemsTab({ shipment, reportHref, allHref, allHeld, held, send, meId }: ProblemsTabProps) {
   const narrow = useNarrow()
-  const rows = problemsOf(shipment)
+  const rows = problemsOf(shipment, Date.now(), meId)
   const sum = problemsSummary(shipment)
   const [adding, setAdding] = useState(false)
   const [move, setMove] = useState<{ row: ProblemView; to: ProblemMove } | null>(null)

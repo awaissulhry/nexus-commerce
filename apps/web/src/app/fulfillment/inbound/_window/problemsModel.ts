@@ -15,7 +15,7 @@
  */
 import { centsWords } from '../../_lib/money'
 import { whenWords } from '../../_lib/whenWords'
-import { lineTitle, type WindowLine, type WindowShipment } from './windowModel'
+import { actorWords, lineTitle, type WindowLine, type WindowShipment } from './windowModel'
 
 const WHEN = { timeZone: 'Europe/Rome' } as const
 
@@ -139,7 +139,7 @@ export function allProblems(s: WindowShipment & { discrepancies?: WindowProblem[
   return [...own, ...lines].filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)))
 }
 
-export function problemsOf(s: WindowShipment & { discrepancies?: WindowProblem[] }, now: number = Date.now()): ProblemView[] {
+export function problemsOf(s: WindowShipment & { discrepancies?: WindowProblem[] }, now: number = Date.now(), meId?: string | null): ProblemView[] {
   const byLine = new Map(s.items.map((l) => [l.id, l]))
   return allProblems(s)
     .sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || Date.parse(a.reportedAt) - Date.parse(b.reportedAt) || a.id.localeCompare(b.id))
@@ -156,7 +156,7 @@ export function problemsOf(s: WindowShipment & { discrepancies?: WindowProblem[]
         line: p.inboundShipmentItemId ? byLine.get(p.inboundShipmentItemId) ?? null : null,
         qty: qtyWords(p.reasonCode, p.quantityImpact),
         money: p.costImpactCents == null ? null : moneyPair(p.costImpactCents, s),
-        who: p.reportedBy?.trim() || 'Not recorded',
+        who: actorWords(p.reportedBy, meId),
         when: whenWords(p.reportedAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, ''),
         text: text || 'No note.',
         resolution: p.resolutionNotes?.trim() || null,

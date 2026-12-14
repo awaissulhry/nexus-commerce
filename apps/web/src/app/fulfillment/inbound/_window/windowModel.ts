@@ -99,6 +99,19 @@ export function canReceive(s: Pick<WindowShipment, 'status' | 'type' | 'deletedA
   return !s.deletedAt && !isOld(s) && (ON_THE_WAY.has(s.status) || RECEIVING.has(s.status) || s.status === 'RECEIVED')
 }
 
+/**
+ * Who did it, in words. New rows keep the signed-in person's user id (the server takes it from the session, IB-1c) and
+ * the read does not send a name yet: the person themself reads "You", another id "A Nexus user"; older rows keep the
+ * name that was typed. NEED (backend): send the name with uploadedBy / reportedBy.
+ */
+export function actorWords(raw: string | null | undefined, meId?: string | null): string {
+  const v = raw?.trim()
+  if (!v) return 'Not recorded'
+  if (meId && v === meId) return 'You'
+  if (/^[a-z]+_[0-9a-f]{8}-[0-9a-f-]{20,}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}$/i.test(v) || /^c[a-z0-9]{20,}$/.test(v)) return 'A Nexus user'
+  return v
+}
+
 // ── Tabs ──
 
 export const WINDOW_TABS = ['lines', 'receipts', 'problems', 'costs', 'files', 'history'] as const
