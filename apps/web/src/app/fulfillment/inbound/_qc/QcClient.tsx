@@ -74,6 +74,7 @@ const ROW_ID: NonNullable<NexusGridProps<QcRow>['getRowId']> = (p) => p.data.id
 const DECIDED_ID: NonNullable<NexusGridProps<DecidedItem>['getRowId']> = (p) => p.data.id
 const SELECTION = gridSelection<QcRow>({ selectAll: 'currentPage' }) as NexusGridProps<QcRow>['rowSelection']
 const LOADING_PARAMS = { rows: 6 }
+const DECIDED_EMPTY = { title: 'No decision matches', message: 'Clear the search or the filters.' }
 const KEY_HINTS = [{ keyLabel: '↑ ↓', label: 'move' }, { keyLabel: 'Space', label: 'tick the line' }]
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
@@ -298,6 +299,8 @@ function Qc() {
   const waitingFailed = queue.readFailed
   const decidedFailed = p.tab === 'decided' && decided.readFailed
   const empty = emptyWords(p)
+  const emptyParams = useMemo(() => ({ title: empty.title, message: empty.hint }), [empty.title, empty.hint])
+  const onSelectionChanged = useCallback((e: { api: { getSelectedRows: () => QcRow[] } }) => setSelectedIds(e.api.getSelectedRows().map((r) => r.id)), [])
   const totals = waitTotals(rows, bucket, now)
   const d30 = decided30.data?.counts.all ?? null
 
@@ -555,7 +558,7 @@ function Qc() {
                     loadingOverlayComponent={GridLoadingOverlay}
                     loadingOverlayComponentParams={LOADING_PARAMS}
                     noRowsOverlayComponent={GridNoRowsOverlay}
-                    noRowsOverlayComponentParams={{ title: 'No decision matches', message: 'Clear the search or the filters.' }}
+                    noRowsOverlayComponentParams={DECIDED_EMPTY}
                     onGridReady={onDecidedReady}
                   />
                 ) : (
@@ -571,10 +574,10 @@ function Qc() {
                     loadingOverlayComponent={GridLoadingOverlay}
                     loadingOverlayComponentParams={LOADING_PARAMS}
                     noRowsOverlayComponent={GridNoRowsOverlay}
-                    noRowsOverlayComponentParams={{ title: empty.title, message: empty.hint }}
+                    noRowsOverlayComponentParams={emptyParams}
                     suppressCellFocus={false}
                     onGridReady={onReady}
-                    onSelectionChanged={(e) => setSelectedIds(e.api.getSelectedRows().map((r) => r.id))}
+                    onSelectionChanged={onSelectionChanged}
                   />
                 )}
               </GridDensityProvider>
