@@ -409,6 +409,9 @@ describe('Outbound v2 B7 — every keyed order route exists as registered (metho
       await app.register(ordersRoutes)
       await app.register(ordersReviewsRoutes, { prefix: '/api' })
       await app.register(fulfillmentRoutes, { prefix: '/api' })
+      // The FBA automation's PUT routes (visual pass B5c) are in METHOD_COMMAND_SCOPE_ROUTES too.
+      const { default: fbaAutomationRoutes } = await import('../../routes/fba-automation.routes.js')
+      await app.register(fbaAutomationRoutes, { prefix: '/api' })
       await app.ready()
       const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('../../lib/command-idempotency.js')
       const b7Posts = ['/api/orders/:id/request-review', '/api/orders/:id/fattura-pa/dispatch', '/api/orders/bulk-issue-invoices',
