@@ -101,6 +101,8 @@ export function CameraScan({
   const [flash, setFlash] = useState(false)
   const [announce, setAnnounce] = useState('')
   const videoRef = useRef<HTMLVideoElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const wasOpen = useRef(false)
   const lastRead = useRef<CameraRead | null>(null)
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const latest = useRef({ onScan, stayOpen, minLength, announce: lw.announce })
@@ -174,6 +176,18 @@ export function CameraScan({
 
   useEffect(() => () => clearTimeout(flashTimer.current), [])
 
+  // Keyboard: opening moves focus to Close (the trigger is gone); closing (Close, Escape, a read, a problem) gives it
+  // back to the trigger, so focus never falls to the page's start.
+  useEffect(() => {
+    const root = rootRef.current
+    if (isOpen && !wasOpen.current) root?.querySelector<HTMLElement>('.nds-camscan-close')?.focus()
+    if (!isOpen && wasOpen.current) {
+      const inside = root?.contains(document.activeElement) || document.activeElement === document.body
+      if (inside) root?.querySelector<HTMLElement>('.nds-camscan-trigger')?.focus()
+    }
+    wasOpen.current = isOpen
+  }, [isOpen])
+
   const openCamera = () => {
     setProblem(null)
     setOpen(true)
@@ -188,7 +202,7 @@ export function CameraScan({
   }
 
   return (
-    <div className={cls} data-open={isOpen ? 'true' : 'false'}>
+    <div ref={rootRef} className={cls} data-open={isOpen ? 'true' : 'false'}>
       {!isOpen && trigger !== 'none' ? (
         <FloorButton
           variant="secondary"
@@ -203,10 +217,18 @@ export function CameraScan({
         </FloorButton>
       ) : null}
       {isOpen ? (
-        <section className="nds-camscan-card" aria-label={lw.title}>
+        <section
+          className="nds-camscan-card"
+          aria-label={lw.title}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return
+            e.stopPropagation()
+            setOpen(false)
+          }}
+        >
           <div className="nds-camscan-head">
             <h2 className="nds-camscan-title">{lw.title}</h2>
-            <FloorButton variant="quiet" icon={<X />} aria-label={lw.close} onClick={() => setOpen(false)} />
+            <FloorButton variant="quiet" icon={<X />} className="nds-camscan-close" aria-label={lw.close} onClick={() => setOpen(false)} />
           </div>
           <div className="nds-floor-scan-camera nds-camscan-view" data-scanned={flash ? 'true' : 'false'}>
             <video ref={videoRef} autoPlay playsInline muted />
