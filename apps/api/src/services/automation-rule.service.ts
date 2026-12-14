@@ -397,6 +397,13 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
       }
     }
 
+    // RP-5e — the standard PO number (PO-YYMMDD-XXXX) and `po.created` after commit, as every other draft
+    // (create_po, the one-click draft, the PO page) does. Loaded lazily: the PO service pulls in the PO stack.
+    const [{ generatePoNumber }, { publishPoEvent }] = await Promise.all([
+      import('./supply/purchase-order.service.js'),
+      import('./po-events.service.js'),
+    ])
+
     // Atomic: new PO + line item + rec→ACTED with resultingPoId in one
     // transaction, so we never end up with an ACTED rec without a PO (or
     // vice versa). The claim's WHERE re-checks the state: a concurrent run
@@ -404,7 +411,7 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
     const result = await prisma.$transaction(async (tx) => {
       const po = await tx.purchaseOrder.create({
         data: {
-          poNumber: `AUTO-RULE-${Date.now()}-${recId.slice(-6)}`,
+          poNumber: generatePoNumber(),
           supplierId,
           status: 'DRAFT',
           totalCents,
@@ -442,7 +449,16 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
         throw new Error('Recommendation changed during action (acted on, or already has a PO)')
       }
       return po
+    }).catch((err: unknown) => {
+      if ((err as { code?: string })?.code === 'P2002') return null // PO number collision: nothing was written
+      throw err
     })
+    if (!result) {
+      return { type: action.type, ok: false, error: 'PO number collision — try again on the next run' }
+    }
+
+    // After commit only: a rolled-back PO never announces itself.
+    publishPoEvent({ type: 'po.created', poId: result.id, poNumber: result.poNumber, ts: Date.now() })
 
     return {
       type: action.type,
@@ -467,6 +483,16 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
   create_po: async (action, context, meta) => {
     const { createPoAction } = await import('./replenishment/automation-create-po.service.js')
     return createPoAction(action, context, meta)
+  },
+
+  /**
+   * RP-5c — hold auto-reorder for the product in the context (the Overstock protection template's action):
+   * ReplenishmentRule.autoTriggerEnabled = false, audited; nothing in a dry run. See
+   * replenishment/automation-hold-reorder.service.ts.
+   */
+  hold_auto_reorder: async (action, context, meta) => {
+    const { holdAutoReorderAction } = await import('./replenishment/automation-hold-reorder.service.js')
+    return holdAutoReorderAction(action, context, meta)
   },
 }
 

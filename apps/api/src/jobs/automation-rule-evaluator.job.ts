@@ -25,9 +25,16 @@
  *     templates 7, 8 (auto-markdown, auto-disposal). Carries product
  *     + the latest ACTIVE recommendation if any.
  *
- * Other triggers — recommendation_approved, demand_spike_detected,
- * imbalance_detected — need event hooks (W4.7) or detector services
- * (W4.9 / W4.10). Today this cron is a no-op for those.
+ *   demand_spike_detected / imbalance_detected (RP-5b)
+ *     Detector triggers, built here — no cron, no bus event of their own.
+ *     Each tick with at least one enabled rule for the trigger runs the
+ *     detector (demand-spike-detector / stock-imbalance-detector) and hands
+ *     every hit, with its product (id, sku, abcClass) and open
+ *     recommendation, to the rules. A hit counts as an event once per
+ *     product (spike: per channel + marketplace) per UTC day per business:
+ *     the next 95 ticks of the day do not fire it again. Templates 4 and 6.
+ *
+ * recommendation_approved needs an event hook (W4.7); this cron is a no-op for it.
  *
  * The facts the templates check (supplier on-time rate, months with the
  * supplier, backup supplier, velocity trend, days of history, last movement,
@@ -40,8 +47,8 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 import { evaluateAllRulesForTrigger } from '../services/automation-rule.service.js'
-import { detectDemandSpikes } from '../services/demand-spike-detector.service.js'
-import { detectStockImbalances } from '../services/stock-imbalance-detector.service.js'
+import { detectDemandSpikes, type DetectedSpike } from '../services/demand-spike-detector.service.js'
+import { detectStockImbalances, type DetectedImbalance } from '../services/stock-imbalance-detector.service.js'
 import { workspaceContext, LEGACY_WORKSPACE_ID } from '../lib/workspace-context.js'
 import {
   loadProductFacts,
@@ -55,6 +62,8 @@ let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 // row, so one shared timestamp made every business after the first skip its new recs.
 const lastRunAtByWorkspace = new Map<string, Date>()
 const lastSummaryByWorkspace = new Map<string, string>()
+// RP-5b — detector hits already handed to the rules today, per business: a detector "event" fires once a day.
+const detectorSeenByWorkspace = new Map<string, { day: string; keys: Set<string> }>()
 
 function currentWorkspaceKey(): string {
   return workspaceContext()?.workspaceId ?? LEGACY_WORKSPACE_ID
@@ -64,6 +73,20 @@ function currentWorkspaceKey(): string {
 export function resetAutomationRuleEvaluatorStateForTests(): void {
   lastRunAtByWorkspace.clear()
   lastSummaryByWorkspace.clear()
+  detectorSeenByWorkspace.clear()
+}
+
+/** True the first time this business sees `key` today (UTC); false after. */
+function firstTimeToday(workspaceKey: string, key: string, now = new Date()): boolean {
+  const day = now.toISOString().slice(0, 10)
+  let seen = detectorSeenByWorkspace.get(workspaceKey)
+  if (!seen || seen.day !== day) {
+    seen = { day, keys: new Set() }
+    detectorSeenByWorkspace.set(workspaceKey, seen)
+  }
+  if (seen.keys.has(key)) return false
+  seen.keys.add(key)
+  return true
 }
 
 // Unknown values are `undefined`, never `null`: the condition DSL reads null as 0
@@ -185,6 +208,77 @@ export function buildCronTickContext(args: {
   }
 }
 
+export interface DemandSpikeContext {
+  spike: DetectedSpike['spike']
+  product: { id: string | undefined; sku: string; abcClass: string | undefined }
+  recommendation: RecommendationContext['recommendation'] | null
+  channel: string
+  marketplace: string
+}
+
+export interface ImbalanceContext {
+  imbalance: DetectedImbalance['imbalance']
+  product: { id: string; sku: string; abcClass: string | undefined }
+  recommendation: RecommendationContext['recommendation'] | null
+}
+
+/** The product (by id or sku) and its open recommendation, for a batch of detector hits: two queries. */
+async function productsAndRecsFor(where: { ids?: string[]; skus?: string[] }) {
+  const products = await prisma.product.findMany({
+    where: where.ids ? { id: { in: where.ids } } : { sku: { in: where.skus ?? [] }, isParent: false },
+    select: { id: true, sku: true, abcClass: true },
+  })
+  const recs = products.length
+    ? await prisma.replenishmentRecommendation.findMany({
+        where: { status: 'ACTIVE', productId: { in: products.map((p) => p.id) } },
+        select: REC_SELECT,
+      })
+    : []
+  const recByProduct = new Map(recs.map((r) => [r.productId, r]))
+  const recOf = (product: { id: string; sku: string; abcClass: string | null }) => {
+    const rec = recByProduct.get(product.id)
+    return rec ? buildRecContext({ rec, product, supplier: null }).recommendation : null
+  }
+  return { products, recOf }
+}
+
+/**
+ * RP-5b — demand_spike_detected contexts: the detector's hits with their product and open recommendation. Pure
+ * given the detector's output and the two reads. A SKU with no product keeps `product.id` undefined (never null).
+ */
+export async function demandSpikeContexts(spikes?: DetectedSpike[]): Promise<DemandSpikeContext[]> {
+  const hits = spikes ?? (await detectDemandSpikes())
+  if (hits.length === 0) return []
+  const { products, recOf } = await productsAndRecsFor({ skus: [...new Set(hits.map((h) => h.product.sku))] })
+  const productBySku = new Map(products.map((p) => [p.sku, p]))
+  return hits.map((hit) => {
+    const product = productBySku.get(hit.product.sku)
+    return {
+      spike: hit.spike,
+      product: { id: product?.id, sku: hit.product.sku, abcClass: orUndefined(product?.abcClass) },
+      recommendation: product ? recOf(product) : null,
+      channel: hit.channel,
+      marketplace: hit.marketplace,
+    }
+  })
+}
+
+/** RP-5b — imbalance_detected contexts: the detector's hits with the product's class and open recommendation. */
+export async function imbalanceContexts(imbalances?: DetectedImbalance[]): Promise<ImbalanceContext[]> {
+  const hits = imbalances ?? (await detectStockImbalances())
+  if (hits.length === 0) return []
+  const { products, recOf } = await productsAndRecsFor({ ids: [...new Set(hits.map((h) => h.product.id))] })
+  const productById = new Map(products.map((p) => [p.id, p]))
+  return hits.map((hit) => {
+    const product = productById.get(hit.product.id)
+    return {
+      imbalance: hit.imbalance,
+      product: { id: hit.product.id, sku: hit.product.sku, abcClass: orUndefined(product?.abcClass) },
+      recommendation: product ? recOf(product) : null,
+    }
+  })
+}
+
 /** Recommendation contexts for a batch of recs: one query per fact for the whole batch. */
 async function recContextsFor(recs: RecRow[]): Promise<Array<{ rec: RecRow; ctx: RecommendationContext }>> {
   if (recs.length === 0) return []
@@ -228,7 +322,9 @@ async function cronTickContextsFor(products: Array<{ id: string; sku: string; ab
 /**
  * R8 (MCP full control, part 06) — the contexts a replenishment rule's trigger would hand it now, built as the tick
  * builds them (read-only), for Claude's preview-automation: open recommendations for recommendation_generated and
- * stockout_imminent, active products for cron_tick. Other triggers come from events: none to build.
+ * stockout_imminent, active products for cron_tick, the detectors' hits for demand_spike_detected and
+ * imbalance_detected (RP-5b; read-only, and the once-a-day memory of the tick is not touched).
+ * recommendation_approved comes from an event: none to build.
  */
 export async function replenishmentContextsFor(trigger: string, limit = 20): Promise<unknown[]> {
   if (trigger === 'recommendation_generated' || trigger === 'stockout_imminent') {
@@ -244,6 +340,8 @@ export async function replenishmentContextsFor(trigger: string, limit = 20): Pro
     const products = await prisma.product.findMany({ where: { isParent: false, status: 'ACTIVE' }, select: { id: true, sku: true, abcClass: true }, take: limit })
     return cronTickContextsFor(products)
   }
+  if (trigger === 'demand_spike_detected') return (await demandSpikeContexts()).slice(0, limit)
+  if (trigger === 'imbalance_detected') return (await imbalanceContexts()).slice(0, limit)
   return []
 }
 
@@ -333,7 +431,8 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
     where: { domain: 'replenishment', trigger: 'demand_spike_detected', enabled: true },
   })
   if (spikeRuleCount > 0) {
-    const spikes = await detectDemandSpikes()
+    const spikes = (await demandSpikeContexts()).filter((c) =>
+      firstTimeToday(workspaceKey, `spike:${c.product.sku}:${c.channel}:${c.marketplace}`))
     for (const spikeCtx of spikes) {
       const results = await evaluateAllRulesForTrigger({
         domain: 'replenishment',
@@ -352,7 +451,7 @@ export async function runAutomationRuleEvaluatorOnce(): Promise<string> {
     where: { domain: 'replenishment', trigger: 'imbalance_detected', enabled: true },
   })
   if (imbalanceRuleCount > 0) {
-    const imbalances = await detectStockImbalances()
+    const imbalances = (await imbalanceContexts()).filter((c) => firstTimeToday(workspaceKey, `imbalance:${c.product.id}`))
     for (const imbCtx of imbalances) {
       const results = await evaluateAllRulesForTrigger({
         domain: 'replenishment',
