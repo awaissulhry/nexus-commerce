@@ -80,12 +80,12 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   {
     id: 'amazonFba', label: 'Amazon FBA', path: `${R}/amazon-fba`, group: 'amazon', icon: Lock, frame: 'sheet',
     description: 'Read only',
-    permission: 'inventory.view', live: false,
+    permission: 'inventory.view', live: true,
     palette: { label: 'Go to Amazon FBA stock (read only)', keywords: 'fba amazon stock pan-eu centres aged unfulfillable' },
   },
   {
     id: 'valuation', label: 'Valuation', path: `${R}/valuation`, group: 'money', icon: Euro, frame: 'page',
-    permission: 'inventory.view', live: false,
+    permission: 'inventory.view', live: true,
     palette: { label: 'Go to Stock valuation', keywords: 'valuation value at cost wac turnover valore magazzino' },
   },
   {
@@ -139,6 +139,8 @@ export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'transfers',
   'counts',
   'lots',
+  'amazonFba',
+  'valuation',
 ])
 
 const TABLE = areaTable(STOCK_AREA)

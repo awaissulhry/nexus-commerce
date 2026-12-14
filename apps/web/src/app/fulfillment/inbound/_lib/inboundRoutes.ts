@@ -55,7 +55,7 @@ export const INBOUND_ROUTES: readonly InboundRoute[] = [
   },
   {
     id: 'qc', label: 'Quality check', path: `${R}/qc`, group: 'work', icon: ClipboardCheck, frame: 'sheet',
-    permission: READ, live: false, count: 'qc', countTone: 'blue',
+    permission: READ, live: true, count: 'qc', countTone: 'blue',
     palette: { label: 'Go to Quality check (on hold, failed)', chord: 'g q', keywords: 'quality check qc hold failed scrap controllo qualità' },
   },
   {
@@ -80,7 +80,7 @@ export const INBOUND_AREA: AreaDef<InboundRouteId, InboundRouteGroup, InboundCou
  * The rows whose page is the rebuilt (v2) one and draws in the Inbound frame. Each IN unit adds its row in the PR that
  * replaces the old page; until then the old page keeps its own header. IN-15 removes this list.
  */
-export const INBOUND_FRAMED: ReadonlySet<InboundRouteId> = new Set<InboundRouteId>(['arrivals', 'receive', 'problems'])
+export const INBOUND_FRAMED: ReadonlySet<InboundRouteId> = new Set<InboundRouteId>(['arrivals', 'receive', 'qc', 'problems'])
 
 const TABLE = areaTable(INBOUND_AREA)
 

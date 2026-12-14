@@ -284,6 +284,7 @@
     "FbaAutomationRun",
     "FbaAutomationSkuSnapshot",
     "FbaAutomationProposal",
+    "FbaSendDecision",
     "SupplyAlertSetting",
     "SupplyAlertSnooze",
     "SupplyAlertDelivery",

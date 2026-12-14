@@ -306,7 +306,7 @@ export function ruleLineWords(run: RunRow): string {
     c.belowMin ? `${c.belowMin} below the minimum` : null,
   ].filter(Boolean)
   if (c.proposed === 0) return [`Looked at ${plural(c.looked, 'SKU')} · ${c.due ? `${c.due} due, none to send` : 'none due'}`, ...extra].join(' · ')
-  if (run.level === 'OBSERVE') return [`would propose ${plural(c.proposed, 'SKU')}, ${c.units} u`, ...extra, 'nothing to approve'].join(' · ')
+  if (run.level === 'OBSERVE' || run.level === 'WATCH') return [`would propose ${plural(c.proposed, 'SKU')}, ${c.units} u`, ...extra, 'nothing to approve'].join(' · ')
   return [`${plural(c.proposed, 'SKU')}, ${c.units} u proposed`, ...extra].join(' · ')
 }
 

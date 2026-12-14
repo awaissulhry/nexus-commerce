@@ -12,11 +12,14 @@
  *   dedupe   a second scheduled run the same Rome day makes no second run; the tick runs each rule once after the run time (default 02:00 Rome, FB-10).
  *   edits    a rerun expires the open card and carries the lines a person edited or skipped, unchanged.
  *   dry run  the Test answers the same and writes nothing.
+ *   limits   FB-11: one FbaSendDecision per PENDING card at PROPOSE / AUTO (none at OBSERVE); missing facts → NEEDS_PERSON;
+ *            with the facts every limit PASSes or STOPs; AUTO without NEXUS_ENABLE_FBA_AUTO_LEVEL runs as PROPOSE; at AUTO
+ *            the card is still PENDING (nothing booked); the Amazon client is never called.
  *
  * Real SQL (PGlite with the production schema and row-level security). The maths reader is a fake built on the ONE
  * calculator (`fbaSendQty`); nothing calls Amazon.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   FBA_SEND_DEFAULTS, fbaSendQty, fbaSendSettingsOf, type FbaSendQtyInput,
 } from '@nexus/shared/fba-send-qty'
@@ -42,6 +45,10 @@ vi.mock('../../lib/queue.js', () => {
     redis: { connection: null },
   }
 })
+
+// FB-11: nothing here may reach Amazon — the gateway's fetch and the inbound transport are spies that must stay unused.
+const amazon = vi.hoisted(() => ({ fetch: vi.fn(async () => { throw new Error('Amazon must never be called by the run') }) }))
+vi.mock('../gateway/amazon-sdk.js', () => ({ amazonSellerFetch: amazon.fetch }))
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -88,14 +95,17 @@ async function fakeCompute(q: FbaSendQtyQuery): Promise<FbaSendQtyAnswer> {
 }
 
 const NOW = new Date('2026-12-14T06:00:00.000Z') // 07:00 Rome
-const state = { level: 'PROPOSE' as 'OFF' | 'OBSERVE' | 'PROPOSE', syncAt: new Date(NOW.getTime() - 2 * 3_600_000) as Date | null, syncFailed: false, sales: true, account: true }
+const state = { level: 'PROPOSE' as 'OFF' | 'OBSERVE' | 'PROPOSE' | 'AUTO', syncAt: new Date(NOW.getTime() - 2 * 3_600_000) as Date | null, syncFailed: false, sales: true, account: true }
 const deps = () => ({
   compute: fakeCompute,
   readFbaSync: async () => ({ lastRunAt: state.syncAt?.toISOString() ?? null, finishedAt: null, status: 'SUCCESS' as const, failed: state.syncFailed, errorCount: 0, fetched: 1, errorMessage: null }),
   salesReady: async () => ({ ok: state.sales, salesDay: '2026-12-13', reason: state.sales ? null : 'Sales for 2026-12-13 are not in yet' }),
   amazonAccount: async () => ({ ok: state.account, reason: state.account ? null : 'The Amazon account needs to be reconnected (needs_reauth)' }),
   businessLevel: async () => state.level,
+  ...(sendFacts ? { sendFacts: async () => sendFacts! } : {}),
 })
+/** FB-11: what other parts know of a send (quote, fee, boxes, pallets, capacity); null = nobody knows yet. */
+let sendFacts: Record<string, unknown> | null = null
 
 const caught = async (work: () => Promise<unknown>) => { try { await work(); return null } catch (error) { return error as { code: string; message: string } } }
 const rule = (data: Record<string, unknown>) => inside(() => db().fbaAutomationRule.create({
@@ -135,6 +145,7 @@ afterAll(async () => { await database?.close() })
 beforeEach(async () => {
   Object.assign(state, { level: 'PROPOSE', syncAt: new Date(NOW.getTime() - 2 * 3_600_000), syncFailed: false, sales: true, account: true })
   computed.length = 0
+  sendFacts = null
   for (const key of Object.keys(fixture)) delete fixture[key]
   // Speed 2/d, L 9 SD 7 C 35 → target 102. A: 4 d cover (CRITICAL), B: 8 d (HIGH), C: 40 d (OK), D: 12 d (REORDER), E: no sales.
   fixture['TEST-MAIN'] = {
@@ -146,6 +157,7 @@ beforeEach(async () => {
   }
   await inside(async () => {
     const d = db()
+    await d.fbaSendDecision.deleteMany({})
     await d.fbaAutomationSkuSnapshot.deleteMany({})
     await d.fbaAutomationProposal.deleteMany({})
     await d.fbaAutomationRun.deleteMany({})
@@ -197,7 +209,7 @@ describe('levels and bands', () => {
   it('Run now is watch only even when the rule and the business propose', async () => {
     const ruleId = await rule({})
     const answer = await inside(() => run.runNow(ruleId, person, deps(), NOW))
-    expect(answer.level).toBe('OBSERVE')
+    expect(answer.level).toBe('WATCH') // FB-11: stored OBSERVE, answered in the new word
     expect((await cardsOf(ruleId)).map((c) => c.status)).toEqual(['OBSERVED'])
   })
 
@@ -390,5 +402,110 @@ describe('dedupe, reruns, dry run and the tick', () => {
     expect((await inside(() => run.housekeeping(NOW))).pruned).toBe(1)
     expect(await inside(() => db().fbaAutomationSkuSnapshot.count())).toBe(0)
     expect((await cardsOf(ruleId)).map((c) => [c.status, c.runId])).toEqual([['APPROVED', null]])
+  })
+})
+
+describe('FB-11 — one limits decision per send', () => {
+  const decisionsOf = (ruleId: string) => inside(() => db().fbaSendDecision.findMany({ where: { ruleId }, orderBy: { decidedAt: 'asc' } }))
+  const checksOf = (d: { checks: unknown }) => d.checks as Array<{ code: string; pass: boolean | null; words: string }>
+  const KNOWN = { estimateCents: 8_640, amazonFeeCents: 0, boxes: 9, pallets: 0, capacity: { fits: true } }
+  let transport: { kind: 'fake'; send: ReturnType<typeof vi.fn> }
+  beforeEach(async () => {
+    vi.unstubAllEnvs()
+    amazon.fetch.mockClear()
+    const client = await import('../../clients/amazon-fba-inbound-v2.client.js')
+    transport = { kind: 'fake', send: vi.fn(async () => { throw new Error('Amazon must never be called by the run') }) }
+    client.setInboundTransportForTests(transport as never)
+  })
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    ;(await import('../../clients/amazon-fba-inbound-v2.client.js')).setInboundTransportForTests(null)
+    // Nothing the run does reaches Amazon.
+    expect(amazon.fetch).not.toHaveBeenCalled()
+    expect(transport.send).not.toHaveBeenCalled()
+  })
+
+  it('PROPOSE: one decision per PENDING card; with no quote / fee / boxes / pallets / capacity it is NEEDS_PERSON, never PASS', async () => {
+    const ruleId = await rule({})
+    const outcome = await runOf(ruleId)
+    const cards = await cardsOf(ruleId)
+    const decisions = await decisionsOf(ruleId)
+    expect(decisions).toHaveLength(1)
+    expect(decisions[0]).toMatchObject({ proposalId: cards[0].id, runId: outcome.runId, level: 'PROPOSE', verdict: 'NEEDS_PERSON', decidedBy: 'auto', planRowId: null })
+    const by = Object.fromEntries(checksOf(decisions[0]).map((c) => [c.code, c]))
+    expect(by.UNITS_PER_SEND).toMatchObject({ pass: true, words: '258 u within 400 a send' })
+    expect(by.UNITS_PER_SKU).toMatchObject({ pass: true, words: 'largest SKU 94 u within 120 a SKU' })
+    expect(by.DATA_FRESH).toMatchObject({ pass: true, words: 'FBA stock read 2 h ago, within 6 h' })
+    expect(by.OWN_FLOOR).toMatchObject({ pass: true })
+    expect(by.EUR_PER_SEND).toMatchObject({ pass: null })
+    expect(by.AMAZON_FEE).toMatchObject({ pass: null, words: 'Amazon fee not known yet: a person decides' })
+    expect(decisions[0].money).toMatchObject({ estimateCents: null, monthToDateCents: 0, feeCents: null })
+    expect(outcome.proposals[0].limits).toMatchObject({ verdict: 'NEEDS_PERSON' })
+  })
+
+  it('with every fact known and inside the limits: PASS (10 of 10 held) — and still only a PENDING card for a person', async () => {
+    sendFacts = KNOWN
+    const ruleId = await rule({})
+    await runOf(ruleId)
+    const [decision] = await decisionsOf(ruleId)
+    expect(decision).toMatchObject({ verdict: 'PASS', notes: 'Inside every limit', money: { estimateCents: 8_640, feeCents: 0 } })
+    expect(checksOf(decision).every((c) => c.pass === true)).toBe(true)
+    expect((await cardsOf(ruleId)).map((c) => c.status)).toEqual(['PENDING'])
+  })
+
+  it.each([
+    ['an Amazon fee above €0', () => { sendFacts = { ...KNOWN, amazonFeeCents: 38 } }, {}, 'AMAZON_FEE', 'Amazon fee €0.38 above €0 stops (fixed)'],
+    ['data older than 6 h (the run itself still runs under its 26 h)', () => { sendFacts = KNOWN; state.syncAt = new Date(NOW.getTime() - 7 * 3_600_000) }, {}, 'DATA_FRESH', 'FBA stock read 7 h ago, older than 6 h'],
+    ['€ per send over the business limit', () => { sendFacts = { ...KNOWN, estimateCents: 31_240 } }, {}, 'EUR_PER_SEND', '€312.40 over €250 a send'],
+    ['the rule\'s narrower units per send', () => { sendFacts = KNOWN }, { limits: { sendUnits: 200 } }, 'UNITS_PER_SEND', '258 u over 200 a send'],
+  ])('STOP: %s', async (_name, set, ruleData, code, words) => {
+    set()
+    const ruleId = await rule(ruleData)
+    await runOf(ruleId)
+    const [decision] = await decisionsOf(ruleId)
+    expect(decision.verdict).toBe('STOP')
+    expect(checksOf(decision).find((c) => c.code === code)).toMatchObject({ pass: false, words })
+  })
+
+  it('OBSERVE writes no decision; the Test answers the verdict and writes nothing', async () => {
+    state.level = 'OBSERVE'
+    const watched = await rule({})
+    await runOf(watched)
+    expect(await decisionsOf(watched)).toHaveLength(0)
+    // The older business rule would own every SKU: out of the way for the Test.
+    await inside(() => db().fbaAutomationRule.update({ where: { id: watched }, data: { deletedAt: new Date() } }))
+    state.level = 'PROPOSE'
+    sendFacts = KNOWN
+    const tested = await rule({})
+    const answer = await inside(() => run.testRule(tested, deps(), NOW))
+    expect(answer.proposals[0].limits).toMatchObject({ verdict: 'PASS', held: 10, total: 10 })
+    expect(await inside(() => db().fbaSendDecision.count())).toBe(0)
+  })
+
+  it('AUTO without NEXUS_ENABLE_FBA_AUTO_LEVEL runs exactly as PROPOSE', async () => {
+    state.level = 'AUTO'
+    const ruleId = await rule({ level: 'AUTO' })
+    const outcome = await runOf(ruleId)
+    expect(outcome.level).toBe('PROPOSE')
+    expect(await inside(() => db().fbaAutomationRun.findUniqueOrThrow({ where: { id: outcome.runId! }, select: { level: true } }))).toEqual({ level: 'PROPOSE' })
+    expect((await decisionsOf(ruleId)).map((d) => d.level)).toEqual(['PROPOSE'])
+  })
+
+  it('AUTO with the server switch: the decision is AUTO, the card still PENDING (nothing booked); a PASS counts into the month', async () => {
+    vi.stubEnv('NEXUS_ENABLE_FBA_AUTO_LEVEL', '1')
+    state.level = 'AUTO'
+    sendFacts = KNOWN
+    const ruleId = await rule({ level: 'AUTO' })
+    const first = await runOf(ruleId)
+    expect(first.level).toBe('AUTO')
+    expect((await cardsOf(ruleId)).map((c) => c.status)).toEqual(['PENDING'])
+    const second = await runOf(ruleId)
+    expect(second.level).toBe('AUTO')
+    const decisions = await decisionsOf(ruleId)
+    expect(decisions.map((d) => [d.level, d.verdict])).toEqual([['AUTO', 'PASS'], ['AUTO', 'PASS']])
+    expect(decisions.map((d) => (d.money as { monthToDateCents: number }).monthToDateCents)).toEqual([0, 8_640])
+    // Nothing went to Amazon: no plan, no shipment.
+    expect(await inside(() => db().fbaInboundPlanV2.count())).toBe(0)
+    expect(await inside(() => db().fBAShipment.count())).toBe(0)
   })
 })

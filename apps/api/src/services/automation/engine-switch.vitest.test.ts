@@ -85,12 +85,14 @@ describe('R16 — the per-business engine switch', () => {
     }
   })
 
-  it('fba-send (visual pass B5a): born OFF, levels OFF · OBSERVE · PROPOSE (no AUTO); a person turns it up; OFF removes the row', async () => {
+  it('fba-send (visual pass B5a, FB-11): born OFF, levels OFF · OBSERVE · PROPOSE · AUTO; AUTO never past the env; a person turns it up; OFF removes the row', async () => {
     const def = svc.ENGINES['fba-send']
     expect(svc.levelWithoutRow(def)).toBe('OFF')
-    expect(def.levels).toEqual(['OFF', 'OBSERVE', 'PROPOSE'])
+    expect(def.levels).toEqual(['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'])
     expect(def.automation).toBe('N18')
-    await expect(inside(() => svc.setEngineSwitch('fba-send', 'AUTO' as never, 'user:u-fba'))).rejects.toThrow(/not AUTO/)
+    // FB-11: a stored AUTO under an env ceiling of PROPOSE (NEXUS_ENABLE_FBA_AUTO_LEVEL off) acts as PROPOSE.
+    await inside(() => svc.setEngineSwitch('fba-send', 'AUTO', 'user:u-fba'))
+    expect(await inside(() => svc.engineMode('fba-send', 'PROPOSE'))).toMatchObject({ mode: 'PROPOSE' })
     await inside(() => svc.setEngineSwitch('fba-send', 'PROPOSE', 'user:u-fba'))
     // The env stays the outer limit.
     expect(await inside(() => svc.engineMode('fba-send', 'AUTO'))).toMatchObject({ mode: 'PROPOSE' })

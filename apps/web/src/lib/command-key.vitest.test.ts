@@ -481,6 +481,8 @@ describe('the API’s command receipts', () => {
       'PUT /api/fba/case-packs/:productId',
       // Outbound visual pass B5c — the FBA home's Rules view: the business level and the FBA settings' Save (sendCommand).
       'PUT /api/fba/inbound/automation/level',
+      // ISR v2 F (FB-11) — the business Auto limits saved (Owner).
+      'PUT /api/fba/inbound/automation/limits',
       'PUT /api/fba/inbound/settings',
       // ISR v2 F (FB-10) — one market's FBA settings saved.
       'PUT /api/fba/inbound/settings/markets/:marketplace',
