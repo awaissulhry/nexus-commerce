@@ -7,7 +7,7 @@
  */
 import { isFbaPackMode, isFbaRounding, type FbaPackMode, type FbaRounding } from '@nexus/shared/fba-send-qty'
 
-import type { StatusTone } from '../../../_ui/statusTone'
+import type { StatusTone } from '../../../../_ui/statusTone'
 import { fbaLevelTone } from '../fbaLevel'
 import { LEVEL_WORDS, PACK_WORDS, ROUNDING_WORDS, isLevel, targetDays, wholeOf, type Days, type Level } from './settingsModel'
 

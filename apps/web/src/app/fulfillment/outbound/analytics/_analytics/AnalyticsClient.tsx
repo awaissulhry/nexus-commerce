@@ -26,7 +26,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
-import { ReadError } from '../../_ui/ReadError'
+import { ReadError } from '../../../_ui/ReadError'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import {
   ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_SUB_PHONE, PAGE_TITLE, analyticsUrl, costInsight, dayShipmentsQuery, daysQuery, parseDays,

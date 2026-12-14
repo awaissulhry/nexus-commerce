@@ -10,7 +10,7 @@ import {
   groupOf, newestRead, parseStatusGroup, rowsOfGroup, statusSegments, statusSummary, stepLine, tabCount, tabHolds, withStatusGroup,
   MCF_SORT_OPTIONS, channelOptions, filterMcfRows, mcfFiltersOn, parseMcfFilters, withMcfFilters, type McfRowView,
 } from './mcfModel'
-import { whenWords } from '../../_lib/whenWords'
+import { whenWords } from '../../../_lib/whenWords'
 
 const NOW = new Date(2026, 11, 11, 10, 36).getTime()
 const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).toISOString()

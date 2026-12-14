@@ -16,7 +16,7 @@
  */
 import type { Tone } from './orderModalModel'
 import { STATUS } from './parcelsModel'
-import { clockWords, dayWords, whenWords } from '../_lib/whenWords'
+import { clockWords, dayWords, whenWords } from '../../_lib/whenWords'
 
 /** One AuditLog row as the order read returns it (fulfillment.routes.ts outbound/orders/:id). */
 export interface AuditRow {

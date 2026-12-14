@@ -12,9 +12,9 @@
  *                             size, warehouse and people, the lines, which actions it offers and why one is held
  *   voidWords / splitWords    the two confirms (void the label · move lines to a new parcel)
  */
-import { moneyWords } from '../_lib/money'
-import { NO_TIME, whenInSentence, whenWords } from '../_lib/whenWords'
-import { statusTone } from '../_ui/statusTone'
+import { moneyWords } from '../../_lib/money'
+import { NO_TIME, whenInSentence, whenWords } from '../../_lib/whenWords'
+import { statusTone } from '../../_ui/statusTone'
 import { gone, liveParcels, needsLabel, needsTracking, shippable, type OrderShipment, type OutboundOrder, type Tone } from './orderModalModel'
 
 /** A parcel as GET /fulfillment/outbound/orders/:id returns it (the Shipment row, its lines, events and names). */

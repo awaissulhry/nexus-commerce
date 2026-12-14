@@ -17,7 +17,7 @@ import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/co
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
 import { draftLanguage, type ContactOrder } from '../../../../orders/[id]/_outbound/orderDetailOutbound'
 import { CHANNEL_LABEL } from '../../_lib/outboundWords'
-import { whenInSentence } from '../../_lib/whenWords'
+import { whenInSentence } from '../../../_lib/whenWords'
 import { PRINTED_HELD, printedBulkHeld, type StepBanner } from './printedModel'
 import { carrierWord, conflictWords, refusedIds, type ShipRow } from './shipmentsModel'
 

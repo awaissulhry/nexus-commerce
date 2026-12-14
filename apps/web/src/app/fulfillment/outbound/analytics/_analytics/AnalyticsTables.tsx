@@ -24,7 +24,7 @@ import {
   costView, marketBars, noPackerWords, onTimeView, packerRows, spreadWords, type AnalyticsAnswer, type CarrierRow, type ChannelRow,
   type MarketRow, type PackerRow, type SlaBar, type SlaBy,
 } from './analyticsModel'
-import { centsWords } from '../../_lib/money'
+import { centsWords } from '../../../_lib/money'
 import s from './analytics.module.css'
 
 // ── Cells ────────────────────────────────────────────────────────────────────────────────────────────────────────────

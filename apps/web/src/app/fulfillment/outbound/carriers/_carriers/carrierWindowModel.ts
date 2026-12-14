@@ -18,8 +18,8 @@
  */
 
 import { keepsKey } from '@/lib/command-key'
-import { moneyWords } from '../../_lib/money'
-import { whenWords } from '../../_lib/whenWords'
+import { moneyWords } from '../../../_lib/money'
+import { whenWords } from '../../../_lib/whenWords'
 
 export const CARRIER_CODES = ['SENDCLOUD', 'AMAZON_BUY_SHIPPING', 'MANUAL'] as const
 export type CarrierCode = (typeof CARRIER_CODES)[number]

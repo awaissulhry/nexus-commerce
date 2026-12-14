@@ -27,7 +27,7 @@ import { Button, InfoTip, Pill, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 
-import { statusTone } from '../../_ui/statusTone'
+import { statusTone } from '../../../_ui/statusTone'
 import { useGet } from './useGet'
 import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
 import { writeOutcome } from '../fbaShipments'

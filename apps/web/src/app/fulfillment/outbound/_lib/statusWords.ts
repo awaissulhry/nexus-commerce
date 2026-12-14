@@ -8,10 +8,10 @@
  *   stockWords(row)                    Ready / Short n / Not linked
  *   shipmentStatusWords(status)        a Shipment's status (ShipmentStatusFBM): label + tone
  */
-import { statusTone, type StatusTone } from '../_ui/statusTone'
+import { statusTone, type StatusTone } from '../../_ui/statusTone'
 import type { Urgency } from './outboundParams'
-import { durationWords, lateWords } from './ageWords'
-import { dayWords } from './whenWords'
+import { durationWords, lateWords } from '../../_lib/ageWords'
+import { dayWords } from '../../_lib/whenWords'
 
 export type { StatusTone }
 

@@ -12,9 +12,9 @@
  * The phone walks the same rows one bin at a time (`nextLine`, `scanTick`).
  */
 
-import { needsPermission } from '../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
-import { asSentence } from '../_lib/sentence'
+import { asSentence } from '../../_lib/sentence'
 
 // ── The API answer ───────────────────────────────────────────────────────────────────────────────────────────────
 

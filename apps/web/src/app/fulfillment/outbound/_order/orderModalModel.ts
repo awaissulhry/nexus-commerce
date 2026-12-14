@@ -9,8 +9,8 @@
  *   orderTabs(o)              Overview · Parcels (n) · Customs · Activity (n); no counts while reading (O10a)
  */
 import type { FulfilmentInput } from '../_lib/outboundWords'
-import { dayWords } from '../_lib/whenWords'
-import { statusTone } from '../_ui/statusTone'
+import { dayWords } from '../../_lib/whenWords'
+import { statusTone } from '../../_ui/statusTone'
 
 export interface OrderShipment {
   id: string

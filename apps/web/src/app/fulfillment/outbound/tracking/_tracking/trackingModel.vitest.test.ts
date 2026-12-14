@@ -6,7 +6,7 @@ import {
   uploadRowView, uploadsQuery, withTrackingParams, type MissingRow, type UploadRow,
   DETAIL_TABS, FIX_CARRIER_HELD, cardLastLine, detailIds, sendingToWords, uploadDetailView,
 } from './trackingModel'
-import { whenWords } from '../../_lib/whenWords'
+import { whenWords } from '../../../_lib/whenWords'
 
 // Local times: the words are the operator's own clock.
 const NOW = new Date(2026, 11, 10, 10, 36).getTime()

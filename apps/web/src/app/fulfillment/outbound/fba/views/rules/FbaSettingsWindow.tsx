@@ -22,8 +22,8 @@ import { Button, FilterChip, Input, Select, Tag } from '@/design-system/primitiv
 import { getBackendUrl } from '@/lib/backend-url'
 import { sendCommand, useCommandKey } from '@/lib/command-key'
 
-import { ReadError } from '../../../_ui/ReadError'
-import { statusTone } from '../../../_ui/statusTone'
+import { ReadError } from '../../../../_ui/ReadError'
+import { statusTone } from '../../../../_ui/statusTone'
 import { serverSwitchWords } from '../fbaLevel'
 import { useGet } from '../useGet'
 import { writeOutcome } from '../../fbaShipments'

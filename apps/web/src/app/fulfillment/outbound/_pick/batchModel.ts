@@ -20,12 +20,12 @@ import {
   type PickBatchMode, type PickBatchStatus,
 } from '@nexus/shared/pick-batch'
 import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command-key'
-import { needsPermission } from '../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
-import { whenInSentence } from '../_lib/whenWords'
-import { statusTone, type StatusTone } from '../_ui/statusTone'
+import { whenInSentence } from '../../_lib/whenWords'
+import { statusTone, type StatusTone } from '../../_ui/statusTone'
 import type { PickListAnswer, PickShipment } from './pickModel'
-import { asSentence } from '../_lib/sentence'
+import { asSentence } from '../../_lib/sentence'
 
 // ── The API answer ───────────────────────────────────────────────────────────────────────────────────────────────
 

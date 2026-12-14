@@ -10,9 +10,9 @@
  *   invoiceNotice / reviewNotice / trashNotice   the banner after a bulk step, from the API's answer
  */
 import { channelWords } from '../../fulfillment/outbound/_lib/outboundWords'
-import { moneyWords } from '../../fulfillment/outbound/_lib/money'
-import { whenWords } from '../../fulfillment/outbound/_lib/whenWords'
-import { statusTone, type StatusTone } from '../../fulfillment/outbound/_ui/statusTone'
+import { moneyWords } from '../../fulfillment/_lib/money'
+import { whenWords } from '../../fulfillment/_lib/whenWords'
+import { statusTone, type StatusTone } from '../../fulfillment/_ui/statusTone'
 import { orderOutboundHref, stageWhere } from '../../fulfillment/outbound/_lib/outboundLinks'
 import { orderTotalString } from './money'
 import type { OrderLineItem } from '../../fulfillment/outbound/_lib/orderLineModel'

@@ -27,7 +27,7 @@ import { refusalBanner, unknownOutcome } from './refusals'
 import { send, type Flash } from './ParcelsTab'
 import { liveParcels } from './orderModalModel'
 import { lineStock, moneyFacts, timeBar, whereSteps, type HeroAction, type WindowOrder } from './windowModel'
-import { whenInSentence } from '../_lib/whenWords'
+import { whenInSentence } from '../../_lib/whenWords'
 import styles from './orderModal.module.css'
 
 export interface OverviewTabProps {

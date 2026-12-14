@@ -8,7 +8,7 @@ import {
   timelineSteps, trashWords, ISSUE_CONFIRM, type DetailOrder,
   channelMessagesLink, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions,
 } from './orderDetailOutbound'
-import { clockWords, whenInSentence, whenWords } from '../../../fulfillment/outbound/_lib/whenWords'
+import { clockWords, whenInSentence, whenWords } from '../../../fulfillment/_lib/whenWords'
 
 const NOW = Date.parse('2026-12-09T09:30:00Z')
 
