@@ -107,6 +107,6 @@ describe('status moves', () => {
     expect(reopenBody('RESOLVED')).toEqual({ status: 'REPORTED', fromStatus: 'RESOLVED' })
     const w = bulkWords({ changed: ['a'], skipped: [{ id: 'b', current: 'DISPUTED' }] }, 'RESOLVED', new Map([['b', 'PO-1 · Short']]))
     expect(w.done).toBe('1 problem resolved.')
-    expect(w.skipped).toContain('PO-1 · Short (Disputed)')
+    expect(w.skipped).toBe('PO-1 · Short was skipped: someone disputed it meanwhile. Resolved 1 of 2; that one went through. Load the new numbers and resolve it from Disputed if it still applies.')
   })
 })
