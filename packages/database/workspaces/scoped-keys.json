@@ -4162,6 +4162,16 @@
     "compound": {},
     "relations": []
   },
+  "FbaPackedBox": {
+    "scalar": {},
+    "compound": {
+      "workspace_plan_box": [
+        "planId",
+        "boxNumber"
+      ]
+    },
+    "relations": []
+  },
   "FbaProofFile": {
     "scalar": {},
     "compound": {},

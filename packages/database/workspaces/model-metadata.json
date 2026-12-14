@@ -5130,6 +5130,10 @@
       "fields": []
     },
     {
+      "name": "FbaPackedBox",
+      "fields": []
+    },
+    {
       "name": "FbaMarketSetting",
       "fields": []
     },
