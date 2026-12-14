@@ -84,3 +84,10 @@
 @media (max-width: 760px) {
   .unitsRow { flex-direction: column; align-items: stretch; }
 }
+
+/* I12 pencil on Expected */
+.expected { display: inline-flex; align-items: center; gap: 2px; }
+.expectedInput { max-width: 72px; }
+
+/* I12 milestones: "Arrived 9 Dec 09:31" over "56 of 60 · 5 d" */
+.milestones :global(.nds-milestone-note) { white-space: pre-line; }

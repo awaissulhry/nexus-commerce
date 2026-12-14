@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   arrivalWords, canReceive, conflictWords, costOf, headerOf, heroOf, lineNext, liveReceiptWords, loadStateOf, lotOf,
-  milestonesOf, receiptCount, receiptRows, receiveBody, receiveRows, receivingSheetHtml, refusalWords, undoBody, undoOf,
+  milestonesOf, receiptCount, receiptRows, receivingSheetHtml, refusalWords, undoBody, undoOf,
   unitsOf, windowTab, type WindowLine, type WindowReceipt, type WindowShipment,
 } from './windowModel'
 
@@ -136,8 +136,8 @@ describe('units and the next step', () => {
     ])
     expect(m[0].note).toBe('PO sent 21 Nov')
     expect(m[1].note).toBe('Not marked')
-    expect(m[2].note).toBe('Arrived 9 Dec 09:31 · 56 of 60')
-    expect(m[2].since).toBe('5 d')
+    expect(m[2].note).toBe('Arrived 9 Dec 09:31\n56 of 60 · 5 d')
+    expect(m[2].since).toBeUndefined()
     expect(m[3].note).toBe('6 units to decide')
   })
 
@@ -205,29 +205,6 @@ describe('the Receipts table and Undo', () => {
     expect(undoOf(c, NOW)?.held).toBe('The last receipt is already a correction.')
     expect(undoOf({ ...po0412(), status: 'CLOSED' }, NOW)?.held).toBe("Closed shipments can't be changed.")
     expect(undoOf({ ...po0412(), items: [] }, NOW)).toBeNull()
-  })
-})
-
-describe('Receive', () => {
-  it('pre-fills what is not here yet, for every line or one', () => {
-    const all = receiveRows(po0412(), 'all')
-    expect(all.filter((r) => r.qty).map((r) => [r.sku, r.qty])).toEqual([['GALE-JKT-BLK-L', '2'], ['GALE-JKT-BLK-XL', '2']])
-    const one = receiveRows(po0412(), { only: 'l4' })
-    expect(one.filter((r) => r.qty).map((r) => r.sku)).toEqual(['GALE-JKT-BLK-XL'])
-    expect(receiveRows(po0412(), 'none').every((r) => r.qty === '')).toBe(true)
-  })
-
-  it('sends new totals with the total the screen saw; refuses bad numbers', () => {
-    const rows = receiveRows(po0412(), 'all')
-    const b = receiveBody(rows, 'PASS')
-    expect(b.units).toBe(4)
-    expect(b.items).toEqual([
-      { itemId: 'l3', quantityReceived: 12, expectedReceived: 10, qcStatus: 'PASS' },
-      { itemId: 'l4', quantityReceived: 8, expectedReceived: 6, qcStatus: 'PASS' },
-    ])
-    const bad = receiveBody(rows.map((r) => (r.itemId === 'l3' ? { ...r, qty: '1.5' } : r)), 'HOLD')
-    expect(bad.bad).toEqual(['GALE-JKT-BLK-L'])
-    expect(bad.items).toHaveLength(1)
   })
 })
 

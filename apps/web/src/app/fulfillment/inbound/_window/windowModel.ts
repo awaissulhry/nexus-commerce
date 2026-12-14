@@ -12,7 +12,6 @@
  *   lineNext / costOf / lotOf the Lines table: Next (Done · Decide n · Receive n), unit cost in EUR and in the PO
  *                             currency, lot · expiry
  *   receiptRows / undoOf      the Receipts table and its "Undo last receipt…" (a lower total through the receive route)
- *   receiveRows / receiveBody the Receive dialog: units arriving now per open line → POST …/receive
  *   conflictWords / refusalWords / loadStateOf   I19: 409 words, refused codes in words, 404 / 403 / failed
  *   receivingSheetHtml        "Print receiving sheet" (client side, no backend)
  */
@@ -324,10 +323,10 @@ export function milestonesOf(s: WindowShipment, now: number = Date.now()): Miles
   const receive: MilestoneStep = {
     id: 'receiving', label: 'Receiving',
     state: receiving ? 'current' : shut ? 'done' : 'todo',
+    // I12: "Arrived 9 Dec 09:31" over "56 of 60 · 5 d" (the count and the days in this step on one line).
     note: receiving || shut
-      ? [arrivedNote, `${u.received} of ${u.expected}`].filter(Boolean).join(' · ')
+      ? [arrivedNote, [`${u.received} of ${u.expected}`, receiving && s.arrivedAt ? `${Math.max(0, romeDaysBetween(s.arrivedAt, now) ?? 0)} d` : null].filter(Boolean).join(' · ')].filter(Boolean).join('\n')
       : s.expectedAt ? `ETA ${dayWords(s.expectedAt, { ...WHEN, now })}` : null,
-    since: receiving && s.arrivedAt ? `${Math.max(0, romeDaysBetween(s.arrivedAt, now) ?? 0)} d` : null,
   }
   const qc: MilestoneStep = {
     id: 'qc', label: 'Quality check',
@@ -503,53 +502,6 @@ export function undoBody(u: UndoView): { items: Array<Record<string, unknown>> }
       notes: `Undo of the receipt of ${whenWords(u.receipt.receivedAt, WHEN)}`,
     }],
   }
-}
-
-// ── Receive ──
-
-export interface ReceiveRow {
-  itemId: string
-  sku: string
-  title: string
-  variant: string | null
-  /** The received total the screen shows now (sent as expectedReceived). */
-  shown: number
-  expected: number
-  /** Not here yet. */
-  open: number
-  /** What the person typed: units arriving now. */
-  qty: string
-}
-
-/** One row per line; `fill` pre-fills every open line with what is not here yet, or only line `only`. */
-export function receiveRows(s: WindowShipment, fill: 'all' | 'none' | { only: string }): ReceiveRow[] {
-  return s.items.map((l) => {
-    const open = Math.max(0, l.quantityExpected - l.quantityReceived)
-    const pre = fill === 'all' || (typeof fill === 'object' && fill.only === l.id)
-    return {
-      itemId: l.id, sku: l.sku, title: lineTitle(l), variant: l.product?.variant ?? null,
-      shown: l.quantityReceived, expected: l.quantityExpected, open, qty: pre && open > 0 ? String(open) : '',
-    }
-  })
-}
-
-export type ReceiveQc = 'PASS' | 'HOLD' | 'FAIL'
-
-/** The rows with a whole number > 0; a bad number → its SKU in `bad`. */
-export function receiveBody(rows: readonly ReceiveRow[], qc: ReceiveQc): { items: Array<Record<string, unknown>>; units: number; bad: string[] } {
-  const items: Array<Record<string, unknown>> = []
-  const bad: string[] = []
-  let units = 0
-  for (const r of rows) {
-    const t = r.qty.trim()
-    if (!t) continue
-    const n = Number(t)
-    if (!Number.isInteger(n) || n < 0) { bad.push(r.sku); continue }
-    if (n === 0) continue
-    units += n
-    items.push({ ...receiveLine(r.itemId, r.shown, r.shown + n), qcStatus: qc })
-  }
-  return { items, units, bad }
 }
 
 // ── I19: states and refusals ──

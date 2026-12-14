@@ -136,7 +136,8 @@ export function UndoDialog({ undo, busy, onKeep, onUndo }: { undo: UndoView; bus
       </>}>
       <div className={s.stack}>
         <p className={s.para}>
-          Books a correction: {undo.line.sku} goes from {undo.line.quantityReceived} back to {undo.after} received.
+          Books a correction on the line {undo.line.product?.title ? `${undo.line.product.title} · ` : ''}{undo.line.sku}: {r.quantity} unit{r.quantity === 1 ? '' : 's'} back,
+          its received total goes from {undo.line.quantityReceived} to {undo.after}.
           {good
             ? ` The ${r.quantity} units leave stock${r.binCode ? ` at ${r.binCode}` : ''} (a new movement; the first one stays in the log).`
             : ' They were never in stock, so no stock moves.'}

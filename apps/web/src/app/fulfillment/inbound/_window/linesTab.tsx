@@ -4,21 +4,21 @@
  * ISR v2 IN-5 — the window's Lines tab (boards I12 Lines, I12b In transit, I12P phone).
  *
  *   arrived (I12)     "Units 56 of 60 received · 50 in stock · 6 to decide", the share bar good / held / failed / scrapped /
- *                     not here yet; Fill all expected (the Receive dialog pre-filled) · Print receiving sheet; one row per
+ *                     not here yet; Fill all expected (opens Receive for the shipment) · Print receiving sheet; one row per
  *                     line: product, expected, received meter, good, held, failed, scrapped, lot · expiry, unit cost in
  *                     EUR and the PO currency, Next (Done · Decide n in Quality check · Receive n)
  *   on the way (I12b) the lines (expected, unit cost, rate) beside "Carrier and tracking"
  *   phone (I12P)      one card per line: the received meter, good · held · failed, lot, unit cost, Next
  *
- * The pencil on Expected (edit the expected quantity, PATCH items) and the own tracking link field come with Edit details
- * (IN-6); they are left out here, not drawn dead.
+ * The pencil on Expected edits the line's expected quantity in place (PATCH …/items/:itemId, version-checked). The own
+ * tracking link field comes with Edit details (IN-6); it is left out here, not drawn dead.
  */
-import type { ReactNode } from 'react'
-import { CheckCircle2, ExternalLink, Printer } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { CheckCircle2, ExternalLink, Pencil, Printer } from 'lucide-react'
 import { Card, KeyValue, Thumbnail, useNarrow } from '@/design-system/components'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 import { GridDensityProvider } from '@/design-system/lib/density'
-import { Button, Tag } from '@/design-system/primitives'
+import { Button, Input, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { dayWords } from '../../_lib/whenWords'
 import { trackingView } from '../_arrivals/arrivalsModel'
@@ -34,7 +34,12 @@ export interface LinesTabProps {
   receivable: boolean
   /** Why receiving is held (no permission, working…); null = it can. */
   receiveHeld: string | null
-  onReceive: (fill: 'all' | { only: string }) => void
+  /** The receive page of this shipment (until the Receive desk, IN-7). */
+  receiveHref: string
+  /** Why editing an expected quantity is held; null = it can. */
+  editHeld: string | null
+  /** Save a line's expected quantity (PATCH …/items/:itemId with the version shown); true when saved. */
+  onEditExpected: (line: WindowLine, quantity: number) => Promise<boolean>
   onPrint: () => void
   qcHref: string
   /** Opens the lot's recall lookup. */
@@ -77,7 +82,7 @@ function UnitsBar({ units }: { units: UnitsView }) {
   )
 }
 
-function Arrived({ shipment, units, receivable, receiveHeld, onReceive, onPrint, qcHref, onLot }: LinesTabProps & { units: UnitsView }) {
+function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHeld, onEditExpected, onPrint, qcHref, onLot }: LinesTabProps & { units: UnitsView }) {
   const narrow = useNarrow()
   const fillHeld = receiveHeld ?? (units.notHere > 0 ? null : 'Every line has all its units.')
   return (
@@ -86,7 +91,7 @@ function Arrived({ shipment, units, receivable, receiveHeld, onReceive, onPrint,
         <div className={s.grow}><UnitsBar units={units} /></div>
         {!narrow && (
           <div className={s.unitsTools}>
-            {receivable && <Button size="sm" onClick={() => onReceive('all')} heldReason={fillHeld}>Fill all expected</Button>}
+            {receivable && <ReceiveLink href={receiveHref} held={fillHeld} title="Opens Receive for this shipment, every open line pre-filled">Fill all expected</ReceiveLink>}
             <Button size="sm" variant="quiet" onClick={onPrint}><Printer size={14} aria-hidden /> Print receiving sheet</Button>
           </div>
         )}
@@ -94,7 +99,7 @@ function Arrived({ shipment, units, receivable, receiveHeld, onReceive, onPrint,
       {narrow ? (
         <div className={s.cards}>
           {shipment.items.map((l) => (
-            <LineCard key={l.id} line={l} shipment={shipment} next={<NextCell line={l} receivable={receivable} receiveHeld={receiveHeld} onReceive={onReceive} qcHref={qcHref} touch />} />
+            <LineCard key={l.id} line={l} shipment={shipment} next={<NextCell line={l} receivable={receivable} receiveHeld={receiveHeld} receiveHref={receiveHref} qcHref={qcHref} touch />} />
           ))}
         </div>
       ) : (
@@ -120,7 +125,7 @@ function Arrived({ shipment, units, receivable, receiveHeld, onReceive, onPrint,
                 return (
                   <div key={l.id} role="row" className={`${s.tr} ${s.lineRow}`}>
                     <span role="cell"><Product line={l} /></span>
-                    <span role="cell" className={`${s.right} nds-cell-strong`}>{l.quantityExpected}</span>
+                    <span role="cell" className={s.right}><ExpectedCell line={l} held={editHeld} onSave={onEditExpected} /></span>
                     <span role="cell"><LineMeter line={l} /></span>
                     <span role="cell" className={s.right}>{u.good}</span>
                     <span role="cell" className={s.right}>{u.held > 0 ? <Tag tone="warning">{u.held}</Tag> : 0}</span>
@@ -136,7 +141,7 @@ function Arrived({ shipment, units, receivable, receiveHeld, onReceive, onPrint,
                       <span className={s.cost}>{cost.main}{cost.original && <span className={s.muted}> {cost.original}</span>}</span>
                       {cost.note && <span className="nds-cell-sub">{cost.note}</span>}
                     </span>
-                    <span role="cell"><NextCell line={l} receivable={receivable} receiveHeld={receiveHeld} onReceive={onReceive} qcHref={qcHref} /></span>
+                    <span role="cell"><NextCell line={l} receivable={receivable} receiveHeld={receiveHeld} receiveHref={receiveHref} qcHref={qcHref} /></span>
                   </div>
                 )
               })}
@@ -185,8 +190,8 @@ function LineMeter({ line }: { line: WindowLine }) {
   )
 }
 
-function NextCell({ line, receivable, receiveHeld, onReceive, qcHref, touch = false }: {
-  line: WindowLine; receivable: boolean; receiveHeld: string | null; onReceive: LinesTabProps['onReceive']; qcHref: string; touch?: boolean
+function NextCell({ line, receivable, receiveHeld, receiveHref, qcHref, touch = false }: {
+  line: WindowLine; receivable: boolean; receiveHeld: string | null; receiveHref: string; qcHref: string; touch?: boolean
 }) {
   const next = lineNext(line, receivable)
   if (next.kind === 'done') return <span className={s.done}><CheckCircle2 size={14} aria-hidden /> Done</span>
@@ -195,13 +200,63 @@ function NextCell({ line, receivable, receiveHeld, onReceive, qcHref, touch = fa
   }
   if (next.kind === 'receive') {
     return (
-      <Button size="sm" touch={touch} variant={touch ? 'secondary' : 'quiet'} className={touch ? s.wide : undefined} heldReason={receiveHeld}
-        aria-label={`Receive ${next.n} of ${line.sku}`} onClick={() => onReceive({ only: line.id })}>
+      <ReceiveLink href={receiveHref} held={receiveHeld} touch={touch} variant={touch ? 'secondary' : 'quiet'} label={`Receive ${next.n} of ${line.sku}`}
+        title={`Opens Receive for this shipment: ${next.n} of ${line.sku} not here yet`}>
         Receive {next.n}
-      </Button>
+      </ReceiveLink>
     )
   }
   return <span className="nds-cell-muted">—</span>
+}
+
+/** Receive goes to the shipment's receive page (I12: "Receive the rest (I20ReceiveDesk)"); held → a held button. */
+export function ReceiveLink({ href, held, touch = false, variant = 'secondary', label, title, children }: {
+  href: string; held: string | null; touch?: boolean; variant?: 'primary' | 'secondary' | 'quiet'; label?: string; title?: string; children: ReactNode
+}) {
+  const cls = touch ? s.wide : undefined
+  const size = touch ? 'md' : 'sm'
+  if (held) return <Button size={size} touch={touch} variant={variant} className={cls} heldReason={held} aria-label={label}>{children}</Button>
+  return <Button size={size} touch={touch} variant={variant} className={cls} asChild><Link href={href} aria-label={label} title={title}>{children}</Link></Button>
+}
+
+/** I12 pencil: the expected quantity edited in place. Enter saves (with the version shown), Escape cancels. */
+function ExpectedCell({ line, held, onSave }: { line: WindowLine; held: string | null; onSave: LinesTabProps['onEditExpected'] }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  if (draft === null) {
+    return (
+      <span className={s.expected}>
+        <b>{line.quantityExpected}</b>
+        <Button size="xs" variant="quiet" className="icon" aria-label={`Edit the expected quantity of ${line.sku}`} title="Edit the expected quantity"
+          heldReason={held} onClick={() => setDraft(String(line.quantityExpected))}>
+          <Pencil size={13} aria-hidden />
+        </Button>
+      </span>
+    )
+  }
+  const n = Number(draft)
+  const bad = !draft.trim() || !Number.isInteger(n) || n < 0
+  const save = async () => {
+    if (bad || saving) return
+    if (n === line.quantityExpected) { setDraft(null); return }
+    setSaving(true)
+    const ok = await onSave(line, n)
+    setSaving(false)
+    if (ok) setDraft(null)
+  }
+  return (
+    <Input
+      type="number" inputMode="numeric" min={0} step={1} autoFocus className={s.expectedInput}
+      aria-label={`Expected quantity of ${line.sku}: Enter saves, Escape cancels`} aria-invalid={bad || undefined}
+      value={draft} disabled={saving}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => { if (!saving) setDraft(null) }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(null) }
+        else if (e.key === 'Enter') { e.preventDefault(); void save() }
+      }}
+    />
+  )
 }
 
 function LineCard({ line, shipment, next }: { line: WindowLine; shipment: WindowShipment; next: ReactNode }) {

@@ -10,7 +10,7 @@
  *   lead     the ONE next step (DS NextStepHero, `windowModel.heroOf`) and the milestones (DS MilestoneTracker)
  *   tabs     Lines (n) · Receipts (n); ←/→ between them, ▲▼ and J / K walk the list, Esc closes and gives the focus back
  *            to the row. Problems, Costs, Files and History come with IN-6.
- *   footer   "Updated 10:41 · live" on the left, Receive on the right. Edit details (IN-6) and Close short… (IN-9) are not
+ *   footer   "Updated 10:41 · live" on the left, Receive on the right (the shipment's receive page until IN-7). Edit details (IN-6) and Close short… (IN-9) are not
  *            built here, so they are left out.
  *   states   I19: reading (the row's name kept, a skeleton) · read failed + Try again · 404 not here (Open Trash) ·
  *            403 no permission · refresh failed (one banner, data kept) · 409 in the server's words + "Load the new
@@ -36,14 +36,13 @@ import { ReadError } from '../../_ui/ReadError'
 import { liveNoteWords } from '../_arrivals/arrivalsModel'
 import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
 import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
-import { LinesTab } from './linesTab'
+import { LinesTab, ReceiveLink } from './linesTab'
 import { ReceiptsTab, LotDialog, UndoDialog } from './receiptsTab'
-import { ReceiveDialog } from './receiveDialog'
 import { positionWords, shipmentListRow, useShipmentList } from './shipmentList'
 import {
   NO_ACCESS_WORDS, NOT_FOUND_WORDS, canReceive, conflictWords, headerOf, heroOf, liveReceiptWords, loadStateOf,
-  milestonesOf, receiptCount, receiveRows, receivingSheetHtml, refusalWords, undoBody, undoOf, windowTab,
-  type WindowShipment, type WindowTab,
+  milestonesOf, receiptCount, receivingSheetHtml, refusalWords, undoBody, undoOf, windowTab,
+  type WindowLine, type WindowShipment, type WindowTab,
 } from './windowModel'
 import s from './window.module.css'
 
@@ -109,7 +108,6 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const [liveNews, setLiveNews] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [receiveFill, setReceiveFill] = useState<'all' | 'none' | { only: string } | null>(null)
   const [undoOpen, setUndoOpen] = useState(false)
   const [lot, setLot] = useState<string | null>(null)
   const [sender, setSender] = useState<string | null>(null)
@@ -151,7 +149,6 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     setConflict(null)
     setLiveNews(null)
     setMenuOpen(false)
-    setReceiveFill(null)
     setUndoOpen(false)
     setLot(null)
     void load()
@@ -177,6 +174,9 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
   const receivable = !!data && canReceive(data)
   const receiveHeld = !canManage ? MANAGE : busy ? 'Working…' : null
+  // Until the Receive desk (IN-7) the shipment's own receive page counts the units; IN-7 repoints this.
+  const receiveHref = `${INBOUND_ROOT}/${encodeURIComponent(shipmentId)}/receive`
+  const editHeld = receiveHeld ?? (data && !canReceive(data) ? "Closed shipments can't be edited." : null)
 
   const run = useCallback(async (step: () => Promise<Flash | null>) => {
     setBusy(true)
@@ -205,15 +205,25 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     return { tone: 'success', title: 'Marked arrived', desc: 'It waits in Receiving now. Count the units in with Receive.' }
   })
 
-  const receive = (items: Array<Record<string, unknown>>, units: number) => void run(async () => {
-    setReceiveFill(null)
-    const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/receive`, { items })
-    if (!r.ok) {
-      if (r.status === 409) { setConflict(conflictWords(r.body, items.length) ?? refusalWords(r.body, r.status)); return null }
-      return { tone: 'danger', title: 'Nothing was received', desc: refusalWords(r.body, r.status) }
-    }
-    return { tone: 'success', title: `${units} unit${units === 1 ? '' : 's'} received`, desc: 'Good units are in stock now; held and failed units wait in Quality check.' }
-  })
+  // I12 pencil: the expected quantity of one line, at the version shown; a 409 says the server's sentence.
+  const editExpected = useCallback(async (line: WindowLine, quantity: number): Promise<boolean> => {
+    const version = dataRef.current?.version
+    if (version == null) return false
+    let saved = false
+    await run(async () => {
+      const res = await fetch(api(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/items/${encodeURIComponent(line.id)}`), {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedVersion: version, quantityExpected: quantity }),
+      })
+      const body = await res.json().catch(() => null)
+      if (!res.ok) {
+        if (res.status === 409) { setConflict(refusalWords(body, res.status)); return null }
+        return { tone: 'danger', title: 'The expected quantity was not changed', desc: refusalWords(body, res.status) }
+      }
+      saved = true
+      return { tone: 'success', title: `${line.sku} now expects ${quantity}`, desc: `It was ${line.quantityExpected}. The change is in the shipment's history.` }
+    })
+    return saved
+  }, [run, shipmentId])
 
   const undo = data ? undoOf(data) : null
   const doUndo = () => void run(async () => {
@@ -269,14 +279,14 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     const a = hero.action
     if (a.kind === 'qc') heroButton = <Button variant="primary" touch={narrow} asChild><Link href={qcHref}>{a.label}</Link></Button>
     else if (a.kind === 'arrive') heroButton = <Button variant="primary" touch={narrow} onClick={markArrived} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}><Truck size={14} aria-hidden /> {a.label}</Button>
-    else heroButton = <Button variant="primary" touch={narrow} onClick={() => setReceiveFill('none')} heldReason={receiveHeld}><ScanLine size={14} aria-hidden /> {a.label}</Button>
+    else heroButton = <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant="primary"><ScanLine size={14} aria-hidden /> {a.label}</ReceiveLink>
   }
   const lead: ReactNode = failed ? null : loading || !hero || !data ? (
     <NextStepHero loading labels={{ reading: current?.retrying ? 'Reading the shipment again…' : 'Reading the shipment…' }} />
   ) : (
     <div className={s.lead}>
       <NextStepHero tone={hero.tone} icon={hero.icon} title={hero.title} description={hero.desc} action={heroButton ?? undefined} />
-      <MilestoneTracker steps={milestonesOf(data)} layout={narrow ? 'compact' : 'horizontal'} label="Where this shipment is" />
+      <MilestoneTracker className={s.milestones} steps={milestonesOf(data)} layout={narrow ? 'compact' : 'horizontal'} label="Where this shipment is" />
     </div>
   )
 
@@ -311,7 +321,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
           <ReceiptsTab shipment={data} undo={undo} undoHeld={receiveHeld} onUndo={() => setUndoOpen(true)} onLot={setLot} />
         ) : (
           <LinesTab shipment={data} receivable={receivable} receiveHeld={receiveHeld} qcHref={qcHref} onLot={setLot}
-            onReceive={(fill) => setReceiveFill(fill)} onPrint={print} />
+            receiveHref={receiveHref} editHeld={editHeld} onEditExpected={editExpected} onPrint={print} />
         )}
       </div>
     )
@@ -323,9 +333,10 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
       {!narrow && <span className={s.liveNote}><span className={stream.connected ? s.dotLive : s.dotOff} aria-hidden />{liveNoteWords(current?.at ?? null, stream.connected)}</span>}
       <span className="grow" />
       {receivable && (
-        <Button variant={hero?.action?.kind === 'arrive' ? 'secondary' : 'primary'} touch={narrow} className={narrow ? s.wide : undefined} onClick={() => setReceiveFill('none')} heldReason={receiveHeld}>
+        <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant={hero?.action?.kind === 'arrive' ? 'secondary' : 'primary'}
+          title="Opens Receive for this shipment">
           <ScanLine size={14} aria-hidden /> Receive
-        </Button>
+        </ReceiveLink>
       )}
     </>
   ) : undefined
@@ -335,7 +346,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   }), [list, shipmentId, onGo])
   // ▲ / ▼ walk the list too (the DS takes J / K). Only while no dialog sits on top and the focus is not in the scrolling
   // body, a field, the tabs or a menu: there the arrows keep their own job. NEED (DS): DetailModal to take ▲ / ▼ itself.
-  const stacked = !!receiveFill || undoOpen || !!lot
+  const stacked = undoOpen || !!lot
   const navRef = useRef(nav)
   navRef.current = nav
   useEffect(() => {
@@ -389,10 +400,6 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
       >
         {body}
       </DetailModal>
-      {data && receiveFill && (
-        <ReceiveDialog key={JSON.stringify(receiveFill)} title={head?.title ?? 'shipment'} rows={receiveRows(data, receiveFill)} busy={busy}
-          held={!canManage ? MANAGE : null} onClose={() => setReceiveFill(null)} onSend={receive} />
-      )}
       {data && undoOpen && undo && <UndoDialog undo={undo} busy={busy} onKeep={() => setUndoOpen(false)} onUndo={doUndo} />}
       {lot && <LotDialog lot={lot} onClose={() => setLot(null)} nameOf={lotShipmentName} />}
     </>
