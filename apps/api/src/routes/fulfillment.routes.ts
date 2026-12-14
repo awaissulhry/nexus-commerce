@@ -3597,6 +3597,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           // H.1
           unitCostCents?: number
         }>
+        // IB-5 — the create tap's key: a retry returns the first shipment.
+        idempotencyKey?: string
       }
       if (!body.type) return reply.code(400).send({ error: 'type is required' })
       // Stock breach #4: a TRANSFER inbound added at the destination and took nothing at a source. Transfers live in Stock.
