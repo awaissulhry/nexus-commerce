@@ -58,7 +58,7 @@ describe('StatusTags', () => {
     const out = html(createElement(ShipByTag, { urgency: 'OVERDUE', at: '2026-12-09T07:00:00.000Z', now }))
     expect(out).toContain('nds-tag danger')
     expect(text(out)).toBe('Overdue')
-    expect(out).toMatch(/title="5h late · [^"]+"/)
+    expect(out).toMatch(/title="Late 5 h · [^"]+"/)
     expect(html(createElement(ShipByTag, { urgency: 'UNKNOWN', at: null }))).not.toContain('title=')
   })
 

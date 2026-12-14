@@ -236,9 +236,17 @@ span.nds-stagebar-chip {
   .nds-stagebar-chips > li > .nds-tooltip > .nds-stagebar-chip {
     flex: 1 1 auto;
   }
+  /* Two to a row on a phone: a long label wraps onto a second line at a space, never cut ("In progress", "Not started";
+     R-V5); the chip grows with it. */
+  .nds-stagebar-chip {
+    height: auto;
+    padding-top: var(--nds-space-4);
+    padding-bottom: var(--nds-space-4);
+  }
   .nds-stagebar-chip .nds-stagebar-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: break-word;
   }
   .nds-stagebar-chip .nds-stagebar-n {
     margin-left: auto;
@@ -258,6 +266,7 @@ span.nds-stagebar-chip {
   }
   .nds-stagebar[data-phone='scroll'] .nds-stagebar-chip .nds-stagebar-label {
     overflow: visible;
+    white-space: nowrap;
   }
 }
 /* Share `headOnly` (the phone's one-line Today): the summary cuts with "…" (its full words in its title). */
@@ -532,8 +541,24 @@ button.nds-stagebar-node:hover {
   .nds-stagebar[data-phone='scroll'] .nds-stagebar-flow > li.is-branch-start::before {
     display: block;
   }
+  /* 44 px nodes (board V01PipelineStripPhone): the label over the number in tight lines; the second line (the node's
+     sub words) stays in its accessible name only. */
   .nds-stagebar[data-phone='scroll'] .nds-stagebar-node {
     min-width: 92px;
+    height: 44px;
+    min-height: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
+    gap: 0;
+  }
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-node-lbl,
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-node-row,
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-node .nds-stagebar-n,
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-late {
+    line-height: 1.2;
+  }
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-node-sub {
+    display: none;
   }
   .nds-stagebar[data-phone='scroll'] .nds-stagebar-edge {
     position: absolute;

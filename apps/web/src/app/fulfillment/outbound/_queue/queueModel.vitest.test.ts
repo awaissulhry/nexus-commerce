@@ -105,10 +105,10 @@ describe('words', () => {
     const now = Date.parse('2026-12-09T12:00:00.000Z')
     expect(shipByWords(null, now)).toBe('No date')
     expect(shipByWords('2026-12-09T12:20:00.000Z', now)).toBe('now')
-    expect(shipByWords('2026-12-09T07:00:00.000Z', now)).toBe('5h late')
-    expect(shipByWords('2026-12-06T12:00:00.000Z', now)).toBe('3d late')
-    expect(shipByWords('2026-12-09T18:00:00.000Z', now)).toBe('in 6h')
-    expect(shipByWords('2026-12-12T12:00:00.000Z', now)).toBe('in 3d')
+    expect(shipByWords('2026-12-09T07:00:00.000Z', now)).toBe('Late 5 h')
+    expect(shipByWords('2026-12-06T12:00:00.000Z', now)).toBe('Late 3 d')
+    expect(shipByWords('2026-12-09T18:00:00.000Z', now)).toBe('in 6 h')
+    expect(shipByWords('2026-12-12T12:00:00.000Z', now)).toBe('in 3 d')
   })
 
   it('stock: Ready, Short n with the lines, Not linked', () => {

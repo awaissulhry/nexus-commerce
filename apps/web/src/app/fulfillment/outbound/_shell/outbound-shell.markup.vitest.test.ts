@@ -43,13 +43,13 @@ describe('Outbound frame — markup', () => {
     expect(html).not.toContain('aria-label="Outbound menu"')
   })
 
-  it('the frame kind comes from the route table: a page has room, a sheet page runs full width under a pinned band', () => {
-    expect(render('/fulfillment/outbound/analytics')).toContain('class="nds-area-frame-content"')
+  it('the frame kind comes from the route table: a page has the 16 px inset (R-V6), a sheet page runs full width under a pinned band', () => {
+    expect(render('/fulfillment/outbound/analytics')).toContain('class="nds-area-frame-content tight"')
     const queue = render('/fulfillment/outbound')
     expect(queue).toContain('class="nds-area-frame-band"')
     expect(queue).toContain('class="nds-area-frame-sheet"')
     expect(render('/fulfillment/outbound/pick-list')).toContain('class="nds-area-frame-sheet"')
-    expect(render('/fulfillment/outbound/carriers')).toContain('class="nds-area-frame-content"')
+    expect(render('/fulfillment/outbound/carriers')).toContain('class="nds-area-frame-content tight"')
     // Round 2 (L1): the settings grids dock too (Shipping rules, Warehouse routing and its log).
     expect(render('/fulfillment/outbound/rules')).toContain('class="nds-area-frame-sheet"')
     expect(render('/fulfillment/outbound/routing')).toContain('class="nds-area-frame-sheet"')

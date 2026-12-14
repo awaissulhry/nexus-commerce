@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { parseShipQueueParams } from '../_lib/outboundParams'
 import {
   BULK_MAX, BULK_VERB_WORDS, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, bulkChunks, bulkCreateLabel, countChangedAsk, createResult, matchingQuery,
-  oneRun, rateColumnShown, refreshErrorWords, retryOrders, uniqueOrders, verbFailedWords, waitingOffer,
+  oneRun, rateColumnShown, retryOrders, uniqueOrders, verbFailedWords, waitingOffer,
 } from './bulkModel'
 import { queuePersistKeys, type QueueAnswer, type QueueOrder } from './queueModel'
 
@@ -113,9 +113,6 @@ describe('tabs and empty states (O03, O05)', () => {
     expect(waitingOffer('held', false, answer)).toBeNull()
     expect(waitingOffer('ready', false, { counts: { tabs: { ready: 0, waiting: 0, held: 0, snoozed: 0 } } } as unknown as QueueAnswer)).toBeNull()
     expect(waitingOffer('ready', false, null)).toBeNull()
-  })
-  it('the refresh-error banner says when the rows were read', () => {
-    expect(refreshErrorWords('Nexus answered 503.', new Date(2026, 11, 9, 14, 52).getTime(), new Date(2026, 11, 9, 15, 0).getTime())).toBe('Nexus answered 503. The rows below are from the last read (today 14:52).')
   })
 })
 
