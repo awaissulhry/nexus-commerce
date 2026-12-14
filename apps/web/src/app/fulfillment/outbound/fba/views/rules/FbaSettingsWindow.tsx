@@ -16,13 +16,13 @@
  * then PUT …/automation/level with `confirm: true`), at once — it is the business's switch, not one of these numbers.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, RotateCcw } from 'lucide-react'
 
-import { Banner, EmptyState, Field, Modal } from '@/design-system/components'
+import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, FilterChip, Input, Select, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { sendCommand, useCommandKey } from '@/lib/command-key'
 
+import { ReadError } from '../../../_ui/ReadError'
 import { statusTone } from '../../../_ui/statusTone'
 import { serverSwitchWords } from '../fbaLevel'
 import { useGet } from '../useGet'
@@ -103,14 +103,7 @@ export default function FbaSettingsWindow({ settings, settingsError, onRetry, au
       )}
     >
       {error && <Banner tone="danger" title="Not saved">{error}</Banner>}
-      {!settings && settingsError && (
-        <EmptyState
-          icon={<AlertTriangle size={20} aria-hidden />}
-          title="Could not read the FBA settings"
-          description={`${settingsError} Nothing was changed.`}
-          action={onRetry ? <Button size="sm" onClick={onRetry}><RotateCcw size={14} aria-hidden /> Try again</Button> : undefined}
-        />
-      )}
+      {!settings && onRetry && <ReadError thing="the FBA settings" error={settingsError} shown={false} onRetry={onRetry} />}
       {warehouses.error && <Banner tone="warning" title="Could not read the warehouses">{warehouses.error}</Banner>}
       {form && days && (
         <div className={s.windowSplit}>

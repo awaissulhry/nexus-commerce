@@ -21,6 +21,7 @@ import { Download, Search } from 'lucide-react'
 
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, EmptyState } from '@/design-system/components'
+import { ReadError } from '../../_ui/ReadError'
 import { FilterBar, type DetailNav, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -163,13 +164,14 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
 
   // ── Render ──
   const skuRefusal = refusal ? skuRefusalState(refusal.refusal, refusal.message) : null
-  const failed = skuRefusal || (read.error && !answer) ? (
+  // A refusal (no Amazon account, …) has its own words; a failed read is the Outbound ReadError (R-V1).
+  const failed = skuRefusal ? (
     <EmptyState
-      title={skuRefusal?.title ?? 'FBA cover could not be read'}
-      description={skuRefusal?.description ?? `${read.error} Nothing was changed.`}
-      action={skuRefusal && !skuRefusal.retry ? undefined : <Button size="sm" onClick={() => void load()}>Try again</Button>}
+      title={skuRefusal.title}
+      description={skuRefusal.description}
+      action={skuRefusal.retry ? <Button size="sm" onClick={() => void load()}>Try again</Button> : undefined}
     />
-  ) : null
+  ) : read.error && !answer ? <ReadError thing="the FBA cover" error={read.error} shown={false} onRetry={() => void load()} /> : null
   const filtered = !!(state.q || state.band || state.rule || state.decision)
   const empty = answer && rows.length === 0 ? (
     <EmptyState
@@ -233,11 +235,7 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
         />
         {!phone && <p className={s.note}>{COPY.note}</p>}
       </div>
-      {read.error && answer && (
-        <Banner tone="warning" title="FBA cover could not be read again" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-          {read.error} The rows below are from the last read.
-        </Banner>
-      )}
+      {answer && <ReadError thing="the FBA cover" error={read.error} shown onRetry={() => void load()} />}
       {auto.error && (
         <Banner tone="warning" title={COPY.rulesFailed} action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
           {auto.error} {auto.data ? 'The Rule and Last run columns are from the last read.' : 'The Rule and Last run columns show “—”.'}

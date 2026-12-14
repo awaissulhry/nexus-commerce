@@ -284,10 +284,8 @@ export const COPY = {
   empty: 'No proposals today',
   emptyWhy: 'The daily run proposes a draft when a SKU in a rule falls to its reorder point. None did.',
   openRunLog: 'Open the run log',
-  readFailed: 'Could not read the proposals',
-  refreshFailed: 'Could not refresh the proposals',
-  readFailedMore: 'Nothing was changed. Shipments still load.',
-  retry: 'Try again',
+  /** The failed read's thing (`_ui/ReadError`: "Could not read the proposals"). */
+  readThing: 'the proposals',
   levelOff: 'Automation is off for this business',
   levelOffWhy: 'No run makes new proposals while the level is Off. A card already here can still be approved or skipped.',
   killOn: 'The FBA automation is stopped',

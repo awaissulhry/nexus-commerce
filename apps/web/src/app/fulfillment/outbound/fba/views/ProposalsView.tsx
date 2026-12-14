@@ -13,12 +13,14 @@
  * Approve only makes or adds to a DRAFT; Send to Amazon stays a person's click in the plan window.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Check, Clock, Info, Inbox, Play, RotateCcw, X } from 'lucide-react'
+import { Check, Clock, Info, Inbox, Play, X } from 'lucide-react'
 
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, EmptyState } from '@/design-system/components'
 import { Button, InfoTip } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
+
+import { ReadError } from '../../_ui/ReadError'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 
 import { ProposalCard, type CardActions } from './proposals/ProposalCard'
@@ -277,12 +279,9 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
   }
 
   /* ── render ── */
-  // R-V1: nothing shown yet → the EmptyState with the server's words and one Try again; cards already shown stay, with one
-  // warning banner over them.
-  const retry = <Button size="sm" onClick={() => void load()}><RotateCcw size={14} aria-hidden /> {COPY.retry}</Button>
-  if (failed !== null && !reads) {
-    return <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title={COPY.readFailed} description={`${failed} ${COPY.readFailedMore}`} action={retry} />
-  }
+  // R-V1 (the Outbound ReadError): nothing shown yet → EmptyState with the server's words and one Try again; cards already
+  // shown stay, with one warning banner over them.
+  if (failed !== null && !reads) return <ReadError thing={COPY.readThing} error={failed} shown={false} onRetry={() => void load()} />
   if (!reads) return <p className={s.muted} aria-busy="true">Reading proposals…</p>
 
   const run = runLine(reads.runs, timeZone)
@@ -335,7 +334,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
         )
       })()}
 
-      {failed !== null && <Banner tone="warning" title={COPY.refreshFailed} action={retry}>{failed} The cards below are from the last read.</Banner>}
+      <ReadError thing={COPY.readThing} error={failed} shown onRetry={() => void load()} />
       {notice && (
         <Banner tone="warning" title={notice.title} action={<Button size="sm" onClick={() => ctx.setParams({ view: 'rules', rule: 'settings', proposal: null })}>{COPY.openSettings}</Button>}>
           {notice.text}
