@@ -12,9 +12,11 @@
 import { Prisma, type FbaAutomationProposal } from '@prisma/client'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { FBA_SEND_MAX_UNITS_PER_SKU } from '@nexus/shared/fba-send'
+import { buildCartons, cartonSummary, type CartonPlan, type CartonSummary } from '@nexus/shared/fba-cartons'
 import prisma from '../../db.js'
 import { addToDraftIn, lockDraftKey, prepareAdd } from '../fba-inbound/draft.service.js'
 import { openDraftOf } from '../fba-inbound/read.service.js'
+import { cartonInputsFor } from '../fba-inbound/case-packs.service.js'
 import { lockPlan, publishPlanChanged } from '../fba-inbound/send.service.js'
 import { FbaSendError } from '../fba-inbound/contract.js'
 import {
@@ -62,6 +64,9 @@ export interface ProposalView {
   skipReason: string | null
   expiresAt: string
   createdAt: string
+  /** FB-9: the boxes and kg of the lines that go (not skipped, > 0 units), from the case-pack templates; `plan` (every
+   *  box, pallets, problems) on one card's read only. Shown, never used to send: the runner keeps its own box planner. */
+  cartons: CartonSummary & { plan: CartonPlan | null }
 }
 
 const BAND_ORDER = ['CRITICAL', 'HIGH', 'REORDER', 'OK']
@@ -87,6 +92,7 @@ async function views(rows: ProposalRow[], withDetail: boolean): Promise<Proposal
   const codeOf = new Map(locations.map((l) => [l.id, l.code]))
   const productOf = new Map(products.map((p) => [p.id, p]))
   const snapOf = new Map(snapshots.map((s) => [s.id, s]))
+  const cartonInputOf = new Map((await cartonInputsFor(productIds.map((productId) => ({ productId, units: 0 })))).map((input) => [input.productId, input]))
   return rows.map((row) => {
     const own = linesOf(row.lines).map((line) => {
       const product = productOf.get(line.productId)
@@ -101,6 +107,10 @@ async function views(rows: ProposalRow[], withDetail: boolean): Promise<Proposal
     })
     const bands = own.filter((l) => !l.skipped).map((l) => l.snapshot?.band).filter((b): b is string => !!b)
     const worstBand = BAND_ORDER.find((b) => bands.includes(b)) ?? null
+    const cartonPlan = buildCartons(own.filter((l) => !l.skipped && l.units > 0).flatMap((l) => {
+      const input = cartonInputOf.get(l.productId)
+      return input ? [{ ...input, units: l.units }] : []
+    }))
     return {
       id: row.id, ruleId: row.ruleId, ruleName: ruleOf.get(row.ruleId) ?? null, runId: row.runId, market: row.market,
       from: { id: row.fromLocationId, code: codeOf.get(row.fromLocationId) ?? null }, runDay: row.runDay.toISOString().slice(0, 10),
@@ -108,6 +118,7 @@ async function views(rows: ProposalRow[], withDetail: boolean): Promise<Proposal
       editedBy: row.editedBy, editedAt: row.editedAt?.toISOString() ?? null, planId: row.planId, decidedBy: row.decidedBy,
       decidedAt: row.decidedAt?.toISOString() ?? null, skipReason: row.skipReason, expiresAt: row.expiresAt.toISOString(),
       createdAt: row.createdAt.toISOString(),
+      cartons: { ...cartonSummary(cartonPlan), plan: withDetail ? cartonPlan : null },
     }
   })
 }
