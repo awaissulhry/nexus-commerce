@@ -122,7 +122,9 @@ test.describe('links: the order popup @outbound', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
     await expectLive(page, found, 'order popup', new Map())
 
-    const toOrders = page.getByRole('dialog').getByRole('link', { name: /^Opens Orders in Nexus$|^Open in Orders$/ }).first()
+    // Since the order window rebuild (board O07), "Opens Orders in Nexus" lives in the window's ⋯ menu.
+    await page.getByRole('dialog').getByRole('button', { name: 'More actions for this order' }).click()
+    const toOrders = page.getByRole('menuitem', { name: /^Opens Orders in Nexus$/ }).or(page.getByRole('link', { name: /^Opens Orders in Nexus$/ })).first()
     await expect(toOrders).toBeVisible()
     await toOrders.click()
     await expect(page).toHaveURL(/\/w\/[^/]+\/orders\/[^/?]+$/)
