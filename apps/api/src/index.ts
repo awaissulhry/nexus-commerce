@@ -61,6 +61,7 @@ import flatFileUnifiedRoutes from "./routes/flat-file-unified.routes.js";
 import flatFileImportRoutes from "./routes/flat-file-import.routes.js";
 import marketplacesRoutes from "./routes/marketplaces.routes.js";
 import fulfillmentRoutes from "./routes/fulfillment.routes.js";
+import replenishmentRulesRoutes from "./routes/replenishment-rules.routes.js";
 import trackingUploadsRoutes from "./routes/tracking-uploads.routes.js";
 import outboundOverviewRoutes from "./routes/outbound-overview.routes.js";
 import shipByBackfillRoutes from "./routes/ship-by-backfill.routes.js";
@@ -655,6 +656,7 @@ app.register(flatFileUnifiedRoutes, { prefix: '/api' });
 app.register(flatFileImportRoutes, { prefix: '/api' }); // FF2.8b
 app.register(marketplacesRoutes, { prefix: '/api' });
 app.register(fulfillmentRoutes, { prefix: '/api' });
+app.register(replenishmentRulesRoutes, { prefix: '/api' }); // ISR v2 RP-2 — /api/fulfillment/replenishment/rules (reorder settings)
 // Outbound T10 — Tracking to channels (list, retry, send missing; the paced job sends).
 app.register(trackingUploadsRoutes, { prefix: '/api' });
 // Outbound v2 visual pass (B1) — pipeline strip + today bar counts.
