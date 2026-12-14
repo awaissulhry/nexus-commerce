@@ -39,6 +39,7 @@ import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Modal, ModalFooter } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { cn } from '@/lib/utils'
 
 type ScenarioKind =
@@ -167,7 +168,8 @@ export function ScenariosCard() {
       })
       if (!ok) return
       try {
-        const res = await fetch(
+        const { response: res } = await sendCommand(
+          commandKeyFor(`replenishment-scenario-delete:${s.id}`),
           `${getBackendUrl()}/api/fulfillment/replenishment/scenarios/${s.id}`,
           { method: 'DELETE', cache: 'no-store' },
         )

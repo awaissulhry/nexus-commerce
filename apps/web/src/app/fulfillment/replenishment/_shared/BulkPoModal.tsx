@@ -33,6 +33,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import type { Suggestion } from './types'
 
 export function BulkPoModal({
@@ -102,7 +103,9 @@ export function BulkPoModal({
             : null,
         }
       })
-      const res = await fetch(
+      // One press, one set of draft POs (RP-1): the key is kept for a retry whose outcome is unknown.
+      const { response: res, body: sent } = await sendCommand<Record<string, any>>(
+        commandKeyFor('replenishment-bulk-draft-po'),
         `${getBackendUrl()}/api/fulfillment/replenishment/bulk-draft-po`,
         {
           method: 'POST',
@@ -110,11 +113,8 @@ export function BulkPoModal({
           body: JSON.stringify({ items }),
         },
       )
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        throw new Error(err?.error ?? `HTTP ${res.status}`)
-      }
-      const json = await res.json()
+      if (!res.ok) throw new Error(sent?.error ?? `HTTP ${res.status}`)
+      const json = sent ?? {}
       setCreatedPos(json.createdPos)
       setCreatedWorkOrders(json.createdWorkOrders ?? null)
     } catch (e) {

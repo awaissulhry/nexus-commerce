@@ -266,6 +266,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   // hands the order back to the warehouse twice. Never the MCF Sync: it is a read at Amazon, and a replayed answer would
   // show an old status.
   '/api/stock/mcf/:id/cancel': 'mcf-cancel',
+  // FBA v3 FB-7 — one "Send a test" of the low-stock alerts' webhook per press: a resend replays the answer.
+  '/api/settings/notifications/supply-alerts/test': 'supply-alert-test',
 }
 
 /**
@@ -282,6 +284,8 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   // after a lost answer replays it (a second Delete never answers 404, a second Set default never flips twice).
   'PUT /api/fulfillment/fnsku/templates/:id': 'fnsku-template-update',
   'DELETE /api/fulfillment/fnsku/templates/:id': 'fnsku-template-delete',
+  // FBA v3 FB-10 — one market's Save (terms tick, capacity, pallets, box content) per press: a resend replays the answer.
+  'PUT /api/fba/inbound/settings/markets/:marketplace': 'fba-market-settings-save',
   // Visual pass B5c — one level move and one settings save per press (a resend replays, never moves the switch twice).
   'PUT /api/fba/inbound/automation/level': 'fba-auto-level',
   'PUT /api/fba/inbound/settings': 'fba-settings-save',

@@ -25,7 +25,7 @@ import { Button, Checkbox, Input, NumberStepper, Radio, SegmentedControl, Select
 import Link from '@/lib/workspaces/Link'
 import { pauseOutcomeOf, type PauseResult } from '@/components/inventory/pauseOutcome'
 import { comingLater } from '../../_lib/heldWords'
-import { newRun, send } from './bulkApi'
+import { BULK_PATHS, newRun, send } from './bulkApi'
 import {
   ADJUST_REASONS, CHECK_WORDS, DEFAULT_ADJUST_REASON, RESERVE_REASONS, adjustBody, adjustLines, adjustOutcome, adjustReason,
   adjustSummary, defaultQuantities, expandTicked, fixableIds, mergeResults, moveBody, moveCheck, moveLines, moveOutcome,
@@ -126,7 +126,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     const body = adjustBody(lines, reasonId, note)
     const slot = `stock-bulk-adjust:${newRun()}`
     setRunning(`Adjusting ${fmt(body.changes.length)} ${body.changes.length === 1 ? 'row' : 'rows'}…`)
-    const answer = await send(slot, 'POST', '/api/stock/adjust-locations', body)
+    const answer = await send(slot, 'POST', BULK_PATHS.adjust, body)
     setRunning(null)
     const rows = adjustOutcome(lines, mode, answer.status, answer.body)
     lastAdjust.current = { mode, lines, reasonId, amount }
@@ -136,7 +136,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       kind: 'adjust', rows, at: now,
       title: resultTitle('Adjust', resultCounts(rows)),
       subtitle: `${reasonLabel(r)} · ${mode === 'set' ? `set to ${amount}` : `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${Math.abs(amount)} per row`} · ${at(now)} by you`,
-      again: rows.some((x) => x.state === 'unknown') ? { slot, path: '/api/stock/adjust-locations', body, method: 'POST' } : undefined,
+      again: rows.some((x) => x.state === 'unknown') ? { slot, path: BULK_PATHS.adjust, body, method: 'POST' } : undefined,
     })
     written()
   }, [show, written])
@@ -151,13 +151,13 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       const body = moveBody(lines, qty, toId)
       const slot = `stock-bulk-move:${newRun()}`
       setRunning(`Moving ${plural(units, 'unit')}…`)
-      const answer = await send(slot, 'POST', '/api/stock/bulk-transfer', body)
+      const answer = await send(slot, 'POST', BULK_PATHS.move, body)
       setRunning(null)
       const rows = moveOutcome(lines, qty, toCode, answer.status, answer.body)
       show({
         kind: 'move', rows, at: now, title: resultTitle('Move', resultCounts(rows), 'moved'),
         subtitle: `Move now → ${toCode} · ${at(now)} by you`,
-        again: rows.some((x) => x.state === 'unknown') ? { slot, path: '/api/stock/bulk-transfer', body, method: 'POST' } : undefined,
+        again: rows.some((x) => x.state === 'unknown') ? { slot, path: BULK_PATHS.move, body, method: 'POST' } : undefined,
       })
     } else {
       const source = transferSource(lines, qty)
@@ -165,14 +165,14 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       const body = transferBody(lines, qty, source.locationId, toId)
       const slot = `stock-bulk-transfer:${newRun()}`
       setRunning('Making the transfer…')
-      const answer = await send(slot, 'POST', '/api/stock/transfer-orders', body)
+      const answer = await send(slot, 'POST', BULK_PATHS.transferOrder, body)
       setRunning(null)
       const { rows, number } = transferOutcome(lines, qty, answer.status, answer.body)
       show({
         kind: 'transfer', rows, at: now, transferNumber: number,
         title: number ? `Transfer ${number} made` : resultTitle('Transfer', resultCounts(rows), 'on the transfer'),
         subtitle: `${source.code} → ${toCode} · ${at(now)} by you`,
-        again: rows.some((x) => x.state === 'unknown') ? { slot, path: '/api/stock/transfer-orders', body, method: 'POST' } : undefined,
+        again: rows.some((x) => x.state === 'unknown') ? { slot, path: BULK_PATHS.transferOrder, body, method: 'POST' } : undefined,
       })
     }
     written()
@@ -190,7 +190,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       const body = reserveBody(t, units, reason, orderId, untilMs, Date.now())
       if (!body) { rows.push({ id: t.id, productId: t.productId, locationId: t.locationId, sku: t.sku, where: t.locationCode, state: 'notSaved', code: 'PAST_UNTIL', detail: 'The end time is in the past. Nothing was reserved.' }); continue }
       bodies.set(t.id, body)
-      const answer = await send(`stock-bulk-reserve:${run}:${t.id}`, 'POST', '/api/stock/reserve', body)
+      const answer = await send(`stock-bulk-reserve:${run}:${t.id}`, 'POST', BULK_PATHS.reserve, body)
       rows.push(reserveOutcome(t, units, answer.status, answer.body))
     }
     setRunning(null)
@@ -206,7 +206,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     const rows: ResultRow[] = [...skipped]
     setRunning(`Setting ${plural(list.length, 'reorder point')}…`)
     for (const t of list) {
-      const answer = await send(`stock-bulk-reorder:${newRun()}`, 'PATCH', `/api/stock/${encodeURIComponent(t.levelId!)}`, { reorderThreshold: value })
+      const answer = await send(`stock-bulk-reorder:${newRun()}`, 'PATCH', BULK_PATHS.level(t.levelId!), { reorderThreshold: value })
       rows.push(reorderOutcome(t, value, answer.status, answer.body))
     }
     setRunning(null)
@@ -218,7 +218,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
   // ── Pause selling (the old bulk bar): one write for the press ──
   const runPause = useCallback(async (productIds: string[]) => {
     setRunning(`Pausing ${plural(productIds.length, 'product')}…`)
-    const answer = await send(`stock-bulk-pause:${newRun()}`, 'POST', '/api/stock/pause', { productIds })
+    const answer = await send(`stock-bulk-pause:${newRun()}`, 'POST', BULK_PATHS.pause, { productIds })
     setRunning(null)
     setDialog(null)
     const b = (answer.body ?? {}) as Partial<PauseResult> & { ok?: boolean; error?: string }
@@ -251,12 +251,12 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       next = next.filter((r) => r.state !== 'skipped')
     } else if (result.kind === 'adjust' && lastAdjust.current) {
       const lines = lastAdjust.current.lines.filter((l) => ids.has(l.target.id))
-      const answer = await send(`stock-bulk-adjust:${newRun()}`, 'POST', '/api/stock/adjust-locations', adjustBody(lines, lastAdjust.current.reasonId, ''))
+      const answer = await send(`stock-bulk-adjust:${newRun()}`, 'POST', BULK_PATHS.adjust, adjustBody(lines, lastAdjust.current.reasonId, ''))
       next = adjustOutcome(lines, lastAdjust.current.mode, answer.status, answer.body)
     } else if (result.kind === 'move' && lastMove.current) {
       const m = lastMove.current
       const lines = m.lines.filter((l) => ids.has(l.target.id))
-      const answer = await send(`stock-bulk-move:${newRun()}`, 'POST', '/api/stock/bulk-transfer', moveBody(lines, m.qty, m.toId))
+      const answer = await send(`stock-bulk-move:${newRun()}`, 'POST', BULK_PATHS.move, moveBody(lines, m.qty, m.toId))
       next = moveOutcome(lines, m.qty, m.toCode, answer.status, answer.body)
     } else if (result.kind === 'reserve' && lastReserve.current) {
       const r = lastReserve.current
@@ -264,7 +264,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
         const t = r.targets.get(id)
         const body = r.bodies.get(id)
         if (!t || !body) continue
-        const answer = await send(`stock-bulk-reserve:${r.run}:${id}`, 'POST', '/api/stock/reserve', body)
+        const answer = await send(`stock-bulk-reserve:${r.run}:${id}`, 'POST', BULK_PATHS.reserve, body)
         next.push(reserveOutcome(t, r.units, answer.status, answer.body))
       }
     } else if (result.kind === 'reorder' && lastReorder.current) {
@@ -272,7 +272,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       for (const id of ids) {
         const t = r.targets.get(id)
         if (!t) continue
-        const answer = await send(`stock-bulk-reorder:${newRun()}`, 'PATCH', `/api/stock/${encodeURIComponent(t.levelId!)}`, { reorderThreshold: r.value })
+        const answer = await send(`stock-bulk-reorder:${newRun()}`, 'PATCH', BULK_PATHS.level(t.levelId!), { reorderThreshold: r.value })
         next.push(reorderOutcome(t, r.value, answer.status, answer.body))
       }
     }
@@ -291,7 +291,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       const line = lastAdjust.current.lines.find((l) => l.target.id === row.id)
       if (line) {
         const fixed: AdjustLine = { target: { ...line.target, onHand: row.fix.expected, free: Math.max(0, row.fix.expected - line.target.reserved) }, after: row.fix.value, availableAfter: row.fix.value - line.target.reserved, check: 'ok', send: true }
-        const answer = await send(`stock-bulk-adjust:${newRun()}`, 'POST', '/api/stock/adjust-locations', adjustBody([fixed], lastAdjust.current.reasonId, ''))
+        const answer = await send(`stock-bulk-adjust:${newRun()}`, 'POST', BULK_PATHS.adjust, adjustBody([fixed], lastAdjust.current.reasonId, ''))
         next = adjustOutcome([fixed], 'set', answer.status, answer.body)
         lastAdjust.current = { ...lastAdjust.current, lines: lastAdjust.current.lines.map((l) => (l.target.id === row.id ? fixed : l)) }
       }
@@ -301,7 +301,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
       if (line) {
         const fixed: MoveLine = { ...line, target: { ...line.target, free: row.fix.quantity } }
         const qty = { ...m.qty, [row.id]: row.fix.quantity }
-        const answer = await send(`stock-bulk-move:${newRun()}`, 'POST', '/api/stock/bulk-transfer', moveBody([fixed], qty, m.toId))
+        const answer = await send(`stock-bulk-move:${newRun()}`, 'POST', BULK_PATHS.move, moveBody([fixed], qty, m.toId))
         next = moveOutcome([fixed], qty, m.toCode, answer.status, answer.body)
         lastMove.current = { ...m, qty, lines: m.lines.map((l) => (l.target.id === row.id ? fixed : l)) }
       }
@@ -319,14 +319,14 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     const body: AdjustBody = undoBody(rows)
     const slot = `stock-bulk-undo:${newRun()}`
     setRunning(`Putting back ${plural(rows.length, 'row')}…`)
-    const answer = await send(slot, 'POST', '/api/stock/adjust-locations', body)
+    const answer = await send(slot, 'POST', BULK_PATHS.adjust, body)
     setRunning(null)
     const out = undoOutcome(rows, answer.status, answer.body)
     const c = resultCounts(out)
     show({
       kind: 'undo', rows: out, at: Date.now(),
       title: resultTitle('Undo', c, 'put back'), subtitle: 'Each row is put back only while it still shows the number you left.',
-      again: out.some((x) => x.state === 'unknown') ? { slot, path: '/api/stock/adjust-locations', body, method: 'POST' } : undefined,
+      again: out.some((x) => x.state === 'unknown') ? { slot, path: BULK_PATHS.adjust, body, method: 'POST' } : undefined,
     })
     written()
   }, [show, written])

@@ -658,7 +658,7 @@ const N18: AutomationAdapter = {
   what: 'Once a day per rule, works out what to send to Amazon FBA and leaves proposals; a person approves one into a draft plan. It never sends to Amazon and never changes an FBA quantity.',
   area: 'replenishment', writesTo: ['nexus'], view: FEATURES.inventoryView, claude: 'switch', preview: 'none',
   previewNote: '"Test on today\'s data" on the FBA rules runs the maths and saves nothing; preview-automation does not run it.',
-  crons: ['fba-automation'], schedule: '*/15 * * * * (each rule once a day at the business run time, default 06:30 Rome)',
+  crons: ['fba-automation'], schedule: '*/15 * * * * (each rule once a day at the business run time, default 02:00 Rome)',
   env: () => envVerdict([flagOn('NEXUS_ENABLE_FBA_AUTOMATION_CRON', isOne('NEXUS_ENABLE_FBA_AUTOMATION_CRON'), 'OFF', 'NEXUS_ENABLE_FBA_AUTOMATION_CRON is not 1 — the FBA automation does not run.', 'The FBA automation runs.')]),
   async rows() {
     const rules = await prisma.fbaAutomationRule.findMany({

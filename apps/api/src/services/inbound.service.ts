@@ -344,11 +344,9 @@ export async function receiveItems(args: ReceiveArgs) {
       if (lateRefusal) throw lateRefusal
       await tx.$queryRaw`SELECT id FROM "InboundShipmentItem" WHERE id = ${orig.id} FOR UPDATE`
       const fresh = await tx.inboundShipmentItem.findUniqueOrThrow({ where: { id: orig.id }, select: QC_COUNT_SELECT })
-      if (expected !== null && fresh.quantityReceived !== expected) return { delta: 0, moved: null, conflict: fresh.quantityReceived }
-      const delta = target - fresh.quantityReceived
-      if (delta === 0) return { delta: 0, moved: null }
 
-      // Idempotency dedupe.
+      // Idempotency dedupe FIRST (IB-4): a retried tap whose first answer was lost finds its own receipt and moves
+      // nothing. Checked after the seen total, the retry met its own booking as "changed meanwhile" (a false 409).
       if (upd.idempotencyKey) {
         const existing = await tx.inboundReceipt.findFirst({
           where: { inboundShipmentItemId: orig.id, idempotencyKey: upd.idempotencyKey },
@@ -356,6 +354,10 @@ export async function receiveItems(args: ReceiveArgs) {
         })
         if (existing) return { delta: 0, moved: null, duplicate: true }
       }
+
+      if (expected !== null && fresh.quantityReceived !== expected) return { delta: 0, moved: null, conflict: fresh.quantityReceived }
+      const delta = target - fresh.quantityReceived
+      if (delta === 0) return { delta: 0, moved: null }
 
       // The counts after this receive. A correction (delta < 0) takes units back from the bucket its label names; it
       // never takes held or failed units out of stock they were never in, and never more than the bucket holds.

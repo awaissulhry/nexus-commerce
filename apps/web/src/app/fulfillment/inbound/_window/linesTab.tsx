@@ -157,7 +157,7 @@ function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHe
   )
 }
 
-function Product({ line }: { line: WindowLine }) {
+export function Product({ line }: { line: WindowLine }) {
   return (
     <span className="nds-cell-identity">
       <Thumbnail src={line.product?.thumbnailUrl ?? null} alt={lineTitle(line)} />
