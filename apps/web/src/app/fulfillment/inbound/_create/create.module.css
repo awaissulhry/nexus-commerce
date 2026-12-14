@@ -1,0 +1,47 @@
+/* ISR v2 IN-4 — New inbound (board I11NewInbound). */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 20px 24px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 12px; }
+.note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.strong { font-weight: 600; color: var(--nds-text); }
+.linesHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.linesTitle { margin: 0; font-size: var(--nds-font-size-sm-plus); font-weight: 600; }
+
+.table { min-width: 0; border: 1px solid var(--nds-grid-row-rule); border-radius: var(--nds-radius-md); overflow: hidden; }
+.tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 96px 32px;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--nds-grid-row-rule);
+  font-size: var(--nds-grid-cell-size);
+}
+.tr > * { min-width: 0; }
+.tr:last-child { border-bottom: 0; }
+.cellInput { width: 100%; min-width: 0; }
+.searchCell { grid-column: 1 / -1; }
+.th {
+  min-height: 34px;
+  background: var(--nds-grid-header-bg);
+  color: var(--nds-grid-header-fg);
+  font-size: var(--nds-grid-header-size);
+  font-weight: var(--nds-grid-header-weight);
+}
+.right { text-align: right; justify-self: stretch; }
+.error { grid-column: 1 / -1; margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); text-align: right; }
+
+.found { display: flex; flex-direction: column; border: 1px solid var(--nds-grid-row-rule); border-radius: var(--nds-radius-md); max-height: 232px; overflow: auto; }
+.foundRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 10px; border-bottom: 1px solid var(--nds-grid-row-rule); }
+.foundRow:last-child { border-bottom: 0; }
+
+.paste { display: flex; flex-direction: column; gap: 8px; }
+.pasteEnd { display: flex; justify-content: flex-end; }
+.foot { margin-right: auto; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.footBad { margin-right: auto; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
+
+@media (max-width: 760px) {
+  .cols, .pair { grid-template-columns: minmax(0, 1fr); }
+  .tr { grid-template-columns: minmax(0, 1fr) 72px 88px 32px; }
+}
