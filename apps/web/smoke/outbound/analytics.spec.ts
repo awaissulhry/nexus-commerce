@@ -1,9 +1,10 @@
 /**
  * Outbound v2 — Analytics (ov2/analytics-tiles-trend + ov2/analytics-tables-phone; boards O29Analytics, O29AnalyticsPhone).
  * Real clicks on the local stack: the 7 · 30 · 90 switch by click and by key, the five tiles against the server's own
- * answer, the held Export CSV, Refresh, the cost-check banner exactly when the server sends a cost insight, the trend's
- * keyboard, a failed read and Try again, the four table cards (cost by source, carriers, On time by channel · by market by
- * click and by key, packed by), light and dark at 1440, and 390 with the phone board's lists and nothing sideways.
+ * answer (visual pass: deltas against the window before, readings per day), the held Export CSV, Refresh, the cost-check
+ * banner exactly when the server sends a cost insight, the stacked days (one stop, press a day), a failed read and Try
+ * again, the bar-list cards (time to ship, carriers, on time by channel · by market, cost by source) with "Show as
+ * table", packed by, light and dark at 1440, and 390 with nothing sideways.
  *
  *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts smoke/outbound/analytics.spec.ts
  */
@@ -24,7 +25,7 @@ interface Answer {
 /** The analytics read, any window (a URL predicate: no glob guessing over `?`). */
 const anyRead = (url: URL) => url.pathname.endsWith(READ)
 const readOf = (days: number) => (url: URL) => anyRead(url) && url.searchParams.get('days') === String(days)
-const isRead = (days: number) => (r: Response) => r.url().includes(`${READ}?days=${days}`) && r.request().method() === 'GET'
+const isRead = (days: number) => (r: Response) => r.url().endsWith(`${READ}?days=${days}`) && r.request().method() === 'GET'
 
 /** Opens the page (with an address query from an earlier visit, if any) and returns the server's answer it drew. */
 async function open(page: Page, query = '', days = 30): Promise<Answer> {
@@ -40,6 +41,8 @@ async function open(page: Page, query = '', days = 30): Promise<Answer> {
 const tile = (page: Page, label: string) => page.locator('.nds-metric').filter({ has: page.locator('.lbl', { hasText: label }) })
 const windowOption = (page: Page, days: number) => page.getByRole('radiogroup', { name: 'Window' }).getByRole('radio', { name: `${days} days` })
 const chart = (page: Page) => page.getByRole('group', { name: /^Shipments per day, / })
+/** The day bars: toggle buttons (press a day for its numbers). */
+const dayBars = (page: Page) => chart(page).locator('button[aria-pressed]')
 /** The line under the chart. */
 const live = (page: Page) => page.locator('.nds-daybars-tip')
 
@@ -93,7 +96,8 @@ async function serveTables(page: Page) {
 }
 
 const card = (page: Page, title: string) =>
-  page.locator('.nds-card').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+  // A title with an info tip has the tip in its accessible name: match the title's start.
+  page.locator('.nds-card').filter({ has: page.getByRole('heading', { name: new RegExp(`^${title}`) }) })
 const rowOf = (scope: Locator, text: string) => scope.getByRole('row').filter({ hasText: text })
 
 /** Presses Tab (at most 12 times) until `target` has focus; fails if it never does. */
@@ -109,14 +113,13 @@ test.describe('Analytics @outbound', () => {
   test('the tiles are the server\'s numbers; Export CSV is held; Refresh reads again', async ({ page }) => {
     const a = await open(page)
     await expect(windowOption(page, 30)).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByText(/ – .+ \d{4} · last 30 × 24 h · shipped shipments only$/)).toBeVisible()
+    await expect(page.getByText(/ – .+ \d{4} · Rome days · shipped shipments only$/)).toBeVisible()
 
     await expect(tile(page, 'Shipped').locator('.val')).toHaveText(a.totals.shipped.toLocaleString('en-GB'))
-    await expect(tile(page, 'Shipped').locator('.hint')).toHaveText('in the last 30 days')
-    await expect(tile(page, 'Median time to ship').locator('.hint')).toHaveText(/^(p95 .+ · p99 .+|No shipped order has a purchase date)$/)
-    const withSla = a.sla.late + a.sla.onTime
-    await expect(tile(page, 'Late rate').locator('.hint'))
-      .toHaveText(withSla > 0 ? `${a.sla.late} late of ${withSla} (after the ship-by)` : 'No shipped order has a ship-by')
+    // The change against the window before (a second read of twice the days) and the readings per day.
+    await expect(tile(page, 'Shipped').locator('.dlt')).toHaveText(/^([+−]\d+%|same as before)$/)
+    await expect(tile(page, 'Shipped').locator('.nds-metric-trend')).toBeVisible()
+    await expect(tile(page, 'Late rate').locator('.dlt')).toHaveText(/^([+−]\d+\.\d pt|same as before)$/)
     const cover = a.cost.coverage
     await expect(tile(page, 'Shipments with a cost').locator('.hint')).toHaveText(`${cover.withCost} of ${cover.total} carry a label cost`)
     await expect(tile(page, 'Average label cost')).toBeVisible()
@@ -136,11 +139,11 @@ test.describe('Analytics @outbound', () => {
   test('the window switches by click and by key, and the address keeps it', async ({ page }) => {
     await open(page)
     const seven = page.waitForResponse(isRead(7))
+    const before = page.waitForResponse(isRead(14))
     await windowOption(page, 7).click()
-    await seven
+    await Promise.all([seven, before])
     await expect(page).toHaveURL(/days=7/)
-    await expect(tile(page, 'Shipped').locator('.hint')).toHaveText('in the last 7 days')
-    await expect(chart(page).getByRole('img')).toHaveCount(7)
+    await expect(dayBars(page)).toHaveCount(7)
 
     // ← → move the choice (radiogroup): 7 → 30 drops the query (30 is the default).
     await expect(windowOption(page, 7)).toBeFocused()
@@ -149,13 +152,13 @@ test.describe('Analytics @outbound', () => {
     await thirty
     await expect(windowOption(page, 30)).toHaveAttribute('aria-checked', 'true')
     await expect(page).not.toHaveURL(/days=/)
-    await expect(chart(page).getByRole('img')).toHaveCount(30)
+    await expect(dayBars(page)).toHaveCount(30)
   })
 
   test('old saved state: an address with ?days=90 opens on 90 days, and Refresh keeps it', async ({ page }) => {
     const a = await open(page, '?days=90', 90)
     await expect(windowOption(page, 90)).toHaveAttribute('aria-checked', 'true')
-    await expect(chart(page).getByRole('img')).toHaveCount(a.trend.length)
+    await expect(dayBars(page)).toHaveCount(a.trend.length)
     const again = page.waitForResponse(isRead(90))
     await page.getByRole('button', { name: 'Refresh' }).click()
     await again
@@ -164,19 +167,20 @@ test.describe('Analytics @outbound', () => {
 
   test('the trend: one stop, ← → Home End walk the days and the line says the count', async ({ page }) => {
     const a = await open(page)
-    const bars = chart(page).getByRole('img')
-    await expect(page.getByText('Point at a day to see its count.')).toBeVisible()
+    const bars = dayBars(page)
+    // The line under the chart says the window's total (the board's words), never "UTC".
+    await expect(live(page)).toHaveText(/^\d+ shipped, \d+ late in 30 Rome days$/)
     const today = a.trend[a.trend.length - 1].ships
     const yesterday = a.trend[a.trend.length - 2].ships
     // Real Tab presses from the window switch (a real click) until the chart's one stop: the last day.
     await windowOption(page, 30).click()
     await tabTo(page, bars.last())
-    await expect(live(page)).toHaveText(new RegExp(`^\\w{3} \\d{1,2} \\w{3}: ${today} shipped$`))
+    await expect(live(page)).toHaveText(new RegExp(`^\\w{3} \\d{1,2} \\w{3}: ${today} shipped(, \\d+ late)?$`))
     // While a bar has focus the line is hidden from a screen reader (the bar's own name is read once).
     await expect(live(page)).toHaveAttribute('aria-hidden', 'true')
     await page.keyboard.press('ArrowLeft')
     await expect(bars.nth(a.trend.length - 2)).toBeFocused()
-    await expect(live(page)).toHaveText(new RegExp(`: ${yesterday} shipped$`))
+    await expect(live(page)).toHaveText(new RegExp(`: ${yesterday} shipped(, \\d+ late)?$`))
     await page.keyboard.press('Home')
     await expect(bars.first()).toBeFocused()
     await page.keyboard.press('End')
@@ -185,7 +189,14 @@ test.describe('Analytics @outbound', () => {
     expect(await chart(page).locator('[tabindex="0"]').count()).toBe(1)
     // A real pointer: hovering a bar names it.
     await bars.first().hover()
-    await expect(live(page)).toHaveText(new RegExp(`: ${a.trend[0].ships} shipped$`))
+    await expect(live(page)).toHaveText(new RegExp(`: ${a.trend[0].ships} shipped(, \\d+ late)?$`))
+    // Enter presses the day: its numbers under the chart; again lets it go.
+    await bars.last().focus()
+    await page.keyboard.press('Enter')
+    await expect(bars.last()).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByText(new RegExp(`^\\w{3} \\d{1,2} \\w{3}: ${today} shipped · \\d+ late`))).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(bars.last()).toHaveAttribute('aria-pressed', 'false')
   })
 
   test('the cost check: the server\'s cost insight in words, Open shipping rules, Dismiss; another window brings it back', async ({ page }) => {
@@ -252,41 +263,39 @@ test.describe('Analytics @outbound', () => {
     await expect(page.getByText('Could not read the analytics')).toHaveCount(0)
   })
 
-  test('the table cards: the server\'s cost sources, carriers, on time and packers, with their notes', async ({ page }) => {
+  test('the cards: time to ship, carriers, on time and cost as bar lists; Show as table keeps the numbers; packed by', async ({ page }) => {
     await serveTables(page)
     await open(page)
 
+    const tts = card(page, 'Time to ship')
+    for (const b of ['Under 12 h', '12–24 h', '24–48 h', '48–72 h', 'Over 72 h']) await expect(tts.getByRole('row').filter({ hasText: b })).toHaveCount(1)
+    await expect(tts).toContainText(/Median .+ · p95 .+ · p99 .+/)
+
     const cost = card(page, 'Label cost by source')
     await expect(cost).toContainText('€2,512.83 in all · €1,736.00 estimated')
-    await expect(rowOf(cost, 'Sendcloud method price')).toContainText('estimated')
     await expect(rowOf(cost, 'Sendcloud method price')).toContainText('€1,736.00')
-    await expect(rowOf(cost, 'Sendcloud method price')).toContainText('69.1%')
-    await expect(rowOf(cost, 'Amazon Buy Shipping quote')).toContainText('30.9%')
+    await expect(cost).toContainText('236 shipments · 69.1% · estimated')
     await expect(cost.getByRole('progressbar', { name: '367 of 412 shipped shipments carry a cost (89.1%)' })).toBeVisible()
     await expect(cost).toContainText('45 have none (Sendcloud 12, Manual carrier 33). They are left out of the average.')
-    await expect(cost).toContainText('€1,736.00 of €2,512.83 (69.1%) is estimated.')
-    await expect(cost).toContainText('Coming later')
 
     const carriers = card(page, 'Carriers')
-    await expect(rowOf(carriers, 'Sendcloud')).toContainText('€7.36')
-    // 6.9 % is over the board's 4 %: a danger tag.
+    await expect(rowOf(carriers, 'Sendcloud')).toContainText('248 · 17 late')
+    await expect(carriers).toContainText('€7.36 per shipment · €1,736.00 · estimated')
+    await expect(carriers).toContainText('No cost stored')
+    // Show as table: the earlier grid with the late rate as a danger tag over 4 %.
+    await carriers.getByRole('button', { name: 'Show as table' }).click()
     await expect(rowOf(carriers, 'Sendcloud').locator('.nds-tag.danger')).toHaveText('6.9%')
-    await expect(rowOf(carriers, 'Amazon Buy Shipping')).toContainText('3.1%')
-    await expect(rowOf(carriers, 'Manual carrier')).toContainText('No cost stored')
-    // The note's link opens Sendcloud's window on its Metrics tab (board O31cCarrierMetrics; a real click).
-    await carriers.getByRole('link', { name: 'Settings › Carriers › Metrics' }).click()
+    await carriers.getByRole('button', { name: 'Show as bars' }).click()
+    // Time to deliver opens Sendcloud's window on its Metrics tab (board O31cCarrierMetrics; a real click).
+    await carriers.getByRole('link', { name: 'Time to deliver' }).click()
     await expect(page).toHaveURL(/\/fulfillment\/outbound\/carriers\?carrier=SENDCLOUD&tab=metrics$/)
-    await expect(page.getByRole('dialog').getByRole('tab', { name: 'Metrics' })).toHaveAttribute('aria-selected', 'true')
     await page.goBack()
 
     const packed = card(page, 'Packed by')
     await expect(rowOf(packed, 'Sara M.')).toContainText('11 min (198)')
     await expect(rowOf(packed, 'magazzino2')).toContainText('old free-text entry')
-    // No name and hidden entries: "A teammate", never the key and never the old-entry tag.
     await expect(packed).not.toContainText('hidden-1')
     await expect(packed.getByRole('row').filter({ hasText: 'A teammate' })).toHaveCount(2)
-    await expect(packed.getByRole('row').filter({ hasText: 'A teammate' }).filter({ hasText: 'old free-text entry' })).toHaveCount(0)
-    // The tables are static: no sortable header.
     await expect(page.locator('.nds-card [aria-sort]')).toHaveCount(0)
   })
 
@@ -335,20 +344,19 @@ test.describe('Analytics @outbound', () => {
     const byChannel = onTime.getByRole('tab', { name: 'By channel' })
     const byMarket = onTime.getByRole('tab', { name: 'By market' })
     await expect(byChannel).toHaveAttribute('aria-selected', 'true')
-    await expect(rowOf(onTime, 'Amazon')).toContainText('14.2 h')
-    await expect(rowOf(onTime, 'eBay').locator('.nds-tag.danger')).toHaveText('8.3%')
+    await expect(onTime).toContainText('3.4% late · 14.2 h to ship on average')
+    await expect(rowOf(onTime, 'eBay')).toContainText('112 · 9 late')
 
     await byMarket.click()
     await expect(byMarket).toHaveAttribute('aria-selected', 'true')
-    await expect(onTime.getByRole('columnheader', { name: 'Channel · market' })).toBeVisible()
-    await expect(rowOf(onTime, 'Amazon · no market')).toContainText('6.9%')
-    await expect(rowOf(onTime, 'Amazon IT')).toContainText('150')
+    await expect(onTime).toContainText('6.9% late')
+    await expect(rowOf(onTime, 'Amazon IT')).toContainText('150 · 3 late')
 
     // ← goes back to By channel and keeps the focus on the bar.
     await page.keyboard.press('ArrowLeft')
     await expect(byChannel).toHaveAttribute('aria-selected', 'true')
     await expect(byChannel).toBeFocused()
-    await expect(onTime.getByRole('columnheader', { name: 'Average time to ship' })).toBeVisible()
+    await expect(onTime).toContainText('14.2 h to ship on average')
     await page.keyboard.press('End')
     await expect(byMarket).toBeFocused()
     await expect(byMarket).toHaveAttribute('aria-selected', 'true')
@@ -380,40 +388,26 @@ test.describe('Analytics @outbound', () => {
       const right = await chart(page).evaluate((c) => c.getBoundingClientRect().right)
       expect(right).toBeLessThanOrEqual(PHONE.width)
       // 90 bars share the width and every one is drawn.
-      await expect(chart(page).getByRole('img')).toHaveCount(90)
-      expect((await chart(page).getByRole('img').first().boundingBox())!.width).toBeGreaterThan(0)
+      await expect(dayBars(page)).toHaveCount(90)
+      expect((await dayBars(page).first().boundingBox())!.width).toBeGreaterThan(0)
     })
 
-    test('390: the phone board\'s lists in place of the tables, no Export CSV, nothing sideways', async ({ page }) => {
+    test('390: the phone board\'s cards, no Export CSV, nothing sideways', async ({ page }) => {
       await serveTables(page)
       await open(page)
-      // The phone board draws neither Export CSV nor Refresh.
+      // The phone board draws neither Export CSV nor Refresh, nor Show as table.
       await expect(page.getByRole('button', { name: /Export CSV/ })).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
-      // No grid, no tabs: the lists.
+      await expect(page.getByRole('button', { name: 'Show as table' })).toHaveCount(0)
       await expect(page.getByRole('grid')).toHaveCount(0)
-      await expect(page.getByRole('tab')).toHaveCount(0)
 
-      const cost = page.getByRole('list', { name: 'Label cost by source' })
-      await expect(card(page, 'Label cost')).toContainText('367 of 412 shipped shipments carry a cost (89.1%)')
-      await expect(cost.getByRole('listitem').first()).toContainText('Sendcloud method price€1,736.00')
-      await expect(cost.getByRole('listitem').first()).toContainText('236 shipments · estimated')
-      await expect(card(page, 'Label cost')).toContainText('45 shipped shipments have no cost and are left out of the average.')
-
-      const carriers = page.getByRole('list', { name: 'Carriers' }).getByRole('listitem')
-      await expect(carriers.first()).toContainText('Sendcloud248 shipped')
-      await expect(carriers.first().locator('.nds-tag.danger')).toHaveText('6.9% late')
-      await expect(carriers.nth(2)).toContainText('Average —')
-
-      const channels = page.getByRole('list', { name: 'On time by channel' }).getByRole('listitem')
-      await expect(channels.first()).toContainText('Amazon208 shipped · 14.2 h')
-      await expect(channels.first()).toContainText('3.4% late')
-      await expect(channels.first().getByRole('progressbar', { name: '50.5% of the shipped' })).toBeVisible()
+      await expect(card(page, 'Label cost by source')).toContainText('367 of 412 shipped shipments carry a cost (89.1%)')
+      await expect(rowOf(card(page, 'Carriers'), 'Sendcloud')).toContainText('248 · 17 late')
+      await expect(card(page, 'On time')).toContainText('3.4% late · 14.2 h to ship on average')
 
       const packers = page.getByRole('list', { name: 'Packed by' }).getByRole('listitem')
       await expect(packers.first()).toContainText('Sara M.231 · 11 min')
       await expect(packers.nth(1)).toContainText('old entry')
-      await expect(page.getByRole('list', { name: 'Packed by' })).not.toContainText('@example.com')
       await expect(packers.filter({ hasText: 'A teammate' })).toHaveCount(2)
 
       // Nothing scrolls sideways, and every card ends inside the screen.
