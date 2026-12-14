@@ -1,0 +1,295 @@
+import { describe, expect, it } from 'vitest'
+import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
+import { SKU_WINDOW, parseSkuTab } from '../_lib/replParams'
+import {
+  accuracyTiles, biasPct, bracketTab, casesWords, chosenSupplier, coverRows, draftHeldReason, draftOutcome, euros, eventLine, findRowBySku, forecastDays,
+  foreignWords, heroOf, historyRows, legacyDrawerSku, listPosition, marketsWords, onTheWayRows, parseQuantity, shareFraction, stepQuantity,
+  supplyWord, unitCentsFor, unitEuros, whyInputOf, whyRunningTotal, whySteps, windowRowFrom, type WindowRow,
+} from './skuWindowModel'
+
+const UTC = { timeZone: 'UTC' }
+const NOW = Date.parse('2026-12-14T10:42:00Z')
+
+const ROW: WindowRow = {
+  productId: 'p1', sku: 'GALE-JKT-BLK-M', name: 'GALE Touring Jacket · Black · M', urgency: 'CRITICAL', needsReorder: true, isManufactured: false,
+  reorderPoint: 171, reorderQuantity: 168, velocity: 3.8, leadTimeDays: 35, totalAvailable: 12, fbaStock: 11, onOrder: 0, inboundWithinLeadTime: 0,
+  safetyStockUnits: 38, eoqUnits: 48, moq: 48, daysOfStockLeft: 3, orderByInDays: -32, preferredSupplierId: 's1', landedCostPerUnitCents: 3450,
+}
+
+describe('the address: ?sku= and the old ?drawer=', () => {
+  it('opens on ?sku= with its tab; anything else is Overview', () => {
+    expect(parseWindowParam(SKU_WINDOW, '?sku=GALE-JKT-BLK-M&tab=forecast')).toMatchObject({ id: 'GALE-JKT-BLK-M', tab: 'forecast', legacy: null })
+    expect(parseSkuTab('history')).toBe('history')
+    expect(parseSkuTab('Supplier')).toBe('supplier')
+    expect(parseSkuTab('nope')).toBe('overview')
+    expect(parseSkuTab(null)).toBe('overview')
+  })
+
+  it('[ and ] move between the tabs, stop at the ends, never inside a text field', () => {
+    const tabs = ['overview', 'forecast', 'channels', 'supplier', 'history'] as const
+    expect(bracketTab(tabs, 'overview', ']', false)).toBe('forecast')
+    expect(bracketTab(tabs, 'forecast', '[', false)).toBe('overview')
+    expect(bracketTab(tabs, 'overview', '[', false)).toBeNull()
+    expect(bracketTab(tabs, 'history', ']', false)).toBeNull()
+    expect(bracketTab(tabs, 'overview', ']', true)).toBeNull()
+    expect(bracketTab(tabs, 'overview', 'j', false)).toBeNull()
+  })
+
+  it('reads ?drawer=<productId> once as a lookup and rewrites it to ?sku=<SKU>, keeping the page keys', () => {
+    const p = parseWindowParam(SKU_WINDOW, '?urgency=CRITICAL&drawer=p1')
+    expect(p.id).toBeNull()
+    expect(p.legacy).toEqual({ key: 'drawer', value: 'p1', resolve: 'lookup' })
+    const sku = legacyDrawerSku({ product: { id: 'p1', sku: 'GALE-JKT-BLK-M', name: 'x', currentStock: 1 } })
+    expect(sku).toBe('GALE-JKT-BLK-M')
+    expect(withWindow(SKU_WINDOW, '?urgency=CRITICAL&drawer=p1', sku)).toBe('urgency=CRITICAL&sku=GALE-JKT-BLK-M')
+  })
+
+  it('an unknown product opens nothing and drops the old key', () => {
+    expect(legacyDrawerSku(null)).toBeNull()
+    expect(legacyDrawerSku({ error: 'Product not found' })).toBeNull()
+    expect(withWindow(SKU_WINDOW, '?drawer=gone&q=gale', null)).toBe('q=gale')
+  })
+
+  it('finds a SKU outside the page list in the suggestions read, without case', () => {
+    const found = findRowBySku([{ productId: 'p9', sku: 'OTHER' }, { ...ROW, sku: 'gale-jkt-blk-m' }], 'GALE-JKT-BLK-M')
+    expect(found?.productId).toBe('p1')
+    expect(findRowBySku([], 'X')).toBeNull()
+    expect(windowRowFrom({ sku: 'no-id' })).toBeNull()
+  })
+})
+
+describe('header words', () => {
+  it('names the list first: "Suggestions · 2 of 47"', () => {
+    expect(listPosition('Suggestions')(2, 47)).toBe('Suggestions · 2 of 47')
+    expect(listPosition(null)(2, 47)).toBe('2 of 47')
+  })
+
+  it('uses the one supply ladder (L8): Out when nothing sellable, else Critical / Low / OK', () => {
+    expect(supplyWord({ ...ROW, totalAvailable: 0 })).toEqual({ word: 'Out', tone: 'danger' })
+    expect(supplyWord(ROW).word).toBe('Critical')
+    expect(supplyWord({ ...ROW, urgency: 'HIGH' }).word).toBe('Low')
+    expect(supplyWord({ ...ROW, urgency: 'MEDIUM' }).word).toBe('Low')
+    expect(supplyWord({ ...ROW, urgency: 'LOW', needsReorder: false }).word).toBe('OK')
+  })
+
+  it('says each channel once with its markets', () => {
+    expect(marketsWords([
+      { channel: 'AMAZON', marketplace: 'IT' }, { channel: 'AMAZON', marketplace: 'DE' }, { channel: 'EBAY', marketplace: 'IT' }, { channel: 'SHARED_POOL', marketplace: 'B' },
+    ])).toBe('Amazon IT · DE · eBay IT')
+  })
+})
+
+describe('hero', () => {
+  it('Order 168 today · 32 days late, with when it runs out and when a PO lands', () => {
+    const h = heroOf(ROW, { now: NOW, storedAt: '2026-12-14T04:30:00Z', ...UTC })
+    expect(h.tone).toBe('danger')
+    expect(h.title).toBe('Order 168 today · 32 days late')
+    expect(h.desc).toBe('Out of stock in 3 days (14 Dec + 3). A PO drafted today lands about 18 Jan (35 d). Stored suggestion of 04:30.')
+  })
+
+  it('a made SKU says Make; nothing to order says so', () => {
+    expect(heroOf({ ...ROW, isManufactured: true }, { now: NOW, ...UTC }).title).toMatch(/^Make 168/)
+    expect(heroOf({ ...ROW, needsReorder: false }, { now: NOW, ...UTC })).toMatchObject({ tone: 'success', title: 'No order needed now' })
+  })
+
+  it('the event line', () => {
+    expect(eventLine({ name: 'Winter sale DE', startDate: '2027-01-08', prepDeadline: '2026-12-16', daysUntilDeadline: 2, expectedLift: 1.15 }, { ...UTC, now: NOW }))
+      .toBe('Winter sale DE from 8 Jan (×1.15) · last day to PO 16 Dec for this supplier.')
+    expect(eventLine(null)).toBeNull()
+  })
+})
+
+describe('why this quantity (Waterfall)', () => {
+  it('draws the board: 133 + 38 = 171 − 12 − 0 − 0 = 159 + 9 = 168', () => {
+    const steps = whySteps(whyInputOf(ROW, { casePack: 12 }))
+    expect(steps.map((s) => [s.id, s.amount])).toEqual([
+      ['demand', 133], ['safety', 38], ['rop', 171], ['onhand', -12], ['onorder', 0], ['transit', 0], ['shortfall', 159], ['round', 9], ['suggested', 168],
+    ])
+    expect(steps[3].label).toBe('− On hand · own 1 + Amazon FBA 11')
+    expect(steps[6].label).toBe('= Shortfall (EOQ 48 is smaller → top up)')
+    expect(steps[7].label).toBe('MOQ 48 met · case pack 12')
+  })
+
+  it('the parts always sum to the suggestion, whatever the numbers', () => {
+    const cases: Array<Partial<WindowRow>> = [
+      {},
+      { onOrder: 40, inboundWithinLeadTime: 60 },
+      { reorderQuantity: 0, needsReorder: false, totalAvailable: 400 },
+      { reorderQuantity: 500, moq: 500 },
+      { safetyStockUnits: 0, reorderPoint: 10, totalAvailable: 3, fbaStock: 0, reorderQuantity: 12 },
+    ]
+    for (const c of cases) {
+      const row = { ...ROW, ...c }
+      const steps = whySteps(whyInputOf(row))
+      expect(whyRunningTotal(steps)).toBe(row.reorderQuantity)
+      expect(steps[steps.length - 1].amount).toBe(row.reorderQuantity)
+      // Each total equals the running total at its place.
+      let running = 0
+      for (const s of steps) {
+        if (s.kind === 'start') running = s.amount
+        else if (s.kind === 'step') running += s.amount
+        else expect(s.amount).toBe(running)
+      }
+    }
+  })
+
+  it('splits on order from in transit (the server counts POs inside inboundWithinLeadTime)', () => {
+    const i = whyInputOf({ ...ROW, onOrder: 40, inboundWithinLeadTime: 60 })
+    expect([i.onOrder, i.inTransit]).toEqual([40, 20])
+  })
+})
+
+describe('footer quantity and money', () => {
+  it('steps by the case pack and never below one case', () => {
+    expect(stepQuantity(168, 12, 1)).toBe(180)
+    expect(stepQuantity(168, 12, -1)).toBe(156)
+    expect(stepQuantity(170, 12, -1)).toBe(168)
+    expect(stepQuantity(170, 12, 1)).toBe(180)
+    expect(stepQuantity(12, 12, -1)).toBe(12)
+    expect(stepQuantity(5, null, -1)).toBe(4)
+    expect(stepQuantity(1, null, -1)).toBe(1)
+  })
+
+  it('cases and units in words', () => {
+    expect(casesWords(168, 12)).toBe('14 cases')
+    expect(casesWords(170, 12)).toBe('14 cases + 2')
+    expect(casesWords(12, 12)).toBe('1 case')
+    expect(casesWords(1, null)).toBe('1 unit')
+  })
+
+  it('€ first, whole euros for a total, the supplier currency after it', () => {
+    expect(euros(168 * 3450)).toBe('€5,796')
+    expect(euros(null)).toBe('—')
+    expect(unitEuros(3450)).toBe('€34.50')
+    expect(foreignWords(23800, 'CNY')).toBe('(¥238.00)')
+    expect(foreignWords(23800, 'EUR')).toBe('')
+    expect(euros(99_999_900)).toBe('€999,999')
+  })
+
+  it('the quantity typed: a whole number above 0, else Draft PO is held with the reason', () => {
+    expect(parseQuantity('168')).toBe(168)
+    expect(parseQuantity('0')).toBeNull()
+    expect(parseQuantity('1.5')).toBeNull()
+    expect(parseQuantity('')).toBeNull()
+    expect(draftHeldReason(null, {})).toBe('Type a whole number of units above 0')
+    expect(draftHeldReason(168, { busy: true })).toBe('Working…')
+    expect(draftHeldReason(168, {})).toBeNull()
+  })
+
+  it('supplier: the picked one, else the preferred; the preferred one costs the suggestion\'s landed price', () => {
+    const list = [
+      { supplierId: 's2', supplierName: 'Guangzhou', unitCostCentsEur: 3120, leadTimeDays: 45, moq: 200, casePack: 20, currencyCode: 'CNY', isCurrentlyPreferred: false },
+      { supplierId: 's1', supplierName: 'Shenzhen', unitCostCentsEur: 3000, leadTimeDays: 35, moq: 48, casePack: 12, currencyCode: 'CNY', isCurrentlyPreferred: true },
+    ]
+    expect(chosenSupplier(list, null)?.supplierId).toBe('s1')
+    expect(chosenSupplier(list, 's2')?.supplierId).toBe('s2')
+    expect(unitCentsFor(list[1], ROW)).toBe(3450)
+    expect(unitCentsFor(list[0], ROW)).toBe(3120)
+  })
+})
+
+describe('Draft PO / Work order answers', () => {
+  const opts = { qty: 168, totalCents: 579600, productId: 'p1' }
+
+  it('made: "Draft PO-2662 made · 168 units · €5,796"', () => {
+    const o = draftOutcome({ status: 200, body: { id: 'po1', poNumber: 'PO-2662' } }, opts)
+    expect(o).toMatchObject({ kind: 'made', title: 'Draft PO-2662 made · 168 units · €5,796', poId: 'po1', poNumber: 'PO-2662' })
+  })
+
+  it('already on a draft (a double press without a key, or someone else first): nothing new', () => {
+    const o = draftOutcome({ status: 200, body: { id: 'po0', poNumber: 'PO-2661', alreadyOnDraft: true, items: [{ productId: 'p1', quantityOrdered: 48 }] } }, opts)
+    expect(o).toMatchObject({ kind: 'already', poNumber: 'PO-2661', desc: 'Already in draft PO-2661: 48 units on it. Nothing new was made.' })
+  })
+
+  it('409: the server\'s sentence + nothing new', () => {
+    const o = draftOutcome({ status: 409, body: { error: 'Marta drafted 48 at 10:40.' } }, opts)
+    expect(o).toEqual({ kind: 'conflict', title: 'Someone changed this first', desc: 'Marta drafted 48 at 10:40. Nothing new was made.' })
+  })
+
+  it('refused: the server\'s reason and code, nothing saved; a supplier problem offers the Supplier tab', () => {
+    const o = draftOutcome({ status: 400, body: { error: 'Shenzhen Ridewear Co. has no price for this SKU', code: 'NO_SUPPLIER_PRICE' } }, opts)
+    expect(o).toMatchObject({ kind: 'failed', title: 'Draft PO not made', supplierTab: true })
+    expect(o.desc).toBe('Shenzhen Ridewear Co. has no price for this SKU (400 NO_SUPPLIER_PRICE). Nothing was saved.')
+    expect(draftOutcome({ status: 400, body: { error: 'quantity must be a whole number above 0', code: 'QUANTITY_REQUIRED' } }, opts)).toMatchObject({ kind: 'failed', supplierTab: false })
+    expect(draftOutcome({ status: 500, body: null }, { ...opts, workOrder: true })).toMatchObject({ kind: 'failed', title: 'Work order not made', desc: 'Nexus answered 500. Nothing was saved.' })
+  })
+
+  it('no answer: not sure, press again (same key)', () => {
+    expect(draftOutcome({ status: null, body: null }, opts).kind).toBe('unknown')
+  })
+
+  it('a work order', () => {
+    expect(draftOutcome({ status: 200, body: { id: 'wo1', kind: 'WORK_ORDER' } }, { ...opts, workOrder: true })).toMatchObject({ kind: 'made', workOrder: true, title: 'Work order made · 168 units' })
+  })
+})
+
+describe('Forecast tab', () => {
+  const series = [
+    ...Array.from({ length: 70 }, (_, i) => ({ day: new Date(Date.UTC(2026, 9, 5 + i)).toISOString(), actual: i % 5, forecast: null, upper80: null })),
+    ...Array.from({ length: 90 }, (_, i) => ({ day: new Date(Date.UTC(2026, 11, 14 + i)).toISOString(), actual: null, forecast: 4, upper80: 5 })),
+  ]
+
+  it('draws 60 days sold and 60 of the 90 forecast days, the band on top of the forecast', () => {
+    const f = forecastDays(series, { ...UTC, now: NOW })
+    expect([f.soldDays, f.aheadDays, f.readAhead, f.days.length]).toEqual([60, 60, 90, 120])
+    expect(f.today).toBe('14 Dec')
+    expect(f.days[60].parts).toEqual({ forecast: 4, band: 1 })
+    expect(f.days[0].parts).toEqual({ sold: f.days[0].value })
+  })
+
+  it('accuracy tiles; bias from the read\'s own days', () => {
+    expect(biasPct([{ forecastUnits: 106, actualUnits: 100 }])).toBe(6)
+    const t = accuracyTiles({ mape: 18.2, mae: 0.71, bandCalibration: 82, windowDays: 30, series: [{ forecastUnits: 106, actualUnits: 100 }] })
+    expect(t.map((x) => x.value)).toEqual(['18 %', '0.7 a day', '82 %', '+6 %'])
+    expect(t[3].hint).toBe('forecast a bit high')
+    expect(accuracyTiles(null).map((x) => x.value)).toEqual(['—', '—', '—', '—'])
+  })
+})
+
+describe('Channels tab', () => {
+  it('cover worst first; Amazon\'s number beside ours; own markets that share a warehouse say so', () => {
+    const rows = coverRows([
+      { channel: 'SHOPIFY', marketplace: 'IT', velocityPerDay: 0.2, available: 0, locationCode: 'IT-MAIN', source: 'OWN', daysOfCover: 0 },
+      { channel: 'AMAZON', marketplace: 'IT', velocityPerDay: 1.9, available: 7, locationCode: null, source: 'FBA', daysOfCover: 3.6 },
+      { channel: 'EBAY', marketplace: 'IT', velocityPerDay: 0.5, available: 1, locationCode: 'IT-MAIN', source: 'OWN', daysOfCover: 2 },
+      { channel: 'AMAZON', marketplace: 'DE', velocityPerDay: 1.2, available: 4, locationCode: null, source: 'FBA', daysOfCover: 30 },
+    ], { IT: 40 })
+    expect(rows.map((r) => r.title)).toEqual(['Shopify IT', 'eBay IT', 'Amazon IT', 'Amazon DE'])
+    expect(rows[2]).toMatchObject({ sub: 'FBA', cover: '3 d cover', tone: 'bad', note: 'Amazon says 40' })
+    expect(rows[0]).toMatchObject({ sub: 'Own · IT-MAIN', note: 'shares IT-MAIN with eBay' })
+    expect(rows[3].tone).toBe('ok')
+  })
+})
+
+describe('History and Overview tables', () => {
+  it('each stored suggestion and what happened to it, newest first', () => {
+    const rows = historyRows([
+      { id: 'a', generatedAt: '2026-11-02T04:30:00Z', urgency: 'HIGH', reorderQuantity: 96, status: 'ACTED', resultingPoId: 'po9', actedAt: '2026-11-03T08:00:00Z' },
+      { id: 'b', generatedAt: '2026-12-14T04:30:00Z', urgency: 'CRITICAL', reorderQuantity: 168, status: 'ACTIVE' },
+      { id: 'c', generatedAt: '2026-11-28T09:12:00Z', urgency: 'HIGH', reorderQuantity: 96, status: 'DISMISSED' },
+      { id: 'd', generatedAt: '2026-10-15T04:30:00Z', urgency: 'MEDIUM', reorderQuantity: 48, status: 'EXPIRED' },
+    ], { ...UTC, now: NOW })
+    expect(rows.map((r) => [r.run, r.decision.word])).toEqual([
+      ['14 Dec 04:30', 'Open'], ['28 Nov 09:12', 'Dismissed'], ['2 Nov 04:30', 'Ordered'], ['15 Oct 04:30', 'Expired'],
+    ])
+    expect(rows[0].detail).toBe("today's suggestion")
+    expect(rows[2].poId).toBe('po9')
+  })
+
+  it('on the way: POs, inbound, transfers and Amazon receiving apart; drafts are not supply', () => {
+    const rows = onTheWayRows({
+      openPurchaseOrders: [{ purchaseOrderId: 'x', poNumber: 'PO-1', status: 'SUBMITTED', expectedAt: '2026-12-20T00:00:00Z', remainingUnits: 30 },
+        { purchaseOrderId: 'y', poNumber: 'PO-2', status: 'DRAFT', expectedAt: null, remainingUnits: 99, countsAsSupply: false }],
+      openShipments: [{ type: 'SUPPLIER', expectedAt: '2026-12-18T00:00:00Z', remainingUnits: 10 }, { type: 'TRANSFER', expectedAt: null, remainingUnits: 4 }],
+      fbaInbound: 6,
+    }, { ...UTC, now: NOW })
+    expect(rows.map((r) => [r.id, r.units, r.lands])).toEqual([['pos', 30, '20 Dec'], ['inbound', 10, '18 Dec'], ['transfers', 4, '—'], ['amazon', 6, '—']])
+  })
+
+  it('a share in % → the API fraction', () => {
+    expect(shareFraction('30')).toBe(0.3)
+    expect(shareFraction('12,5')).toBe(0.125)
+    expect(shareFraction('0')).toBeNull()
+    expect(shareFraction('120')).toBeNull()
+  })
+})
