@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildAreaNavigation } from '../../_area/areaNav'
 import {
-  REPL_AREA, REPL_FRAMED, REPL_MENU_LINKS, REPL_ROOT, REPL_ROUTES, replCommands, replCrumbTrail, replFramed, replTitle,
+  REPL_AREA, REPL_MENU_LINKS, REPL_ROOT, REPL_ROUTES, replCommands, replCrumbTrail, replTitle,
 } from './replRoutes'
 
 /** apps/web/src/app — this file sits in app/fulfillment/replenishment/_lib. */
@@ -36,8 +36,13 @@ describe('Replenishment route table', () => {
   })
 
   it('the menu shows live rows only, with a count only above 0', () => {
-    const rows = buildAreaNavigation(REPL_AREA, R, undefined, { toDecide: 47, suppliers: 0 }).flatMap(g => g.items)
+    const groups = buildAreaNavigation(REPL_AREA, R, undefined, { toDecide: 47, suppliers: 0 })
+    const rows = groups.filter(g => g.label !== 'Amazon' && g.label !== 'Elsewhere in Nexus').flatMap(g => g.items)
     expect(rows.map(r => r.label)).toEqual(REPL_ROUTES.filter(r => r.live).map(r => r.label))
+    // R00: the outside groups come after the area's own, never current.
+    const elsewhere = groups.find(g => g.label === 'Elsewhere in Nexus')
+    expect(elsewhere?.items.map(i => i.label)).toEqual(['Purchase orders', 'Suppliers', 'Stock › Stockouts'])
+    expect(elsewhere?.items.some(i => i.active)).toBe(false)
     expect(rows.find(r => r.label === 'Suggestions')).toMatchObject({ active: true, badge: 47, badgeTone: 'red' })
   })
 
@@ -55,9 +60,8 @@ describe('Replenishment route table', () => {
     expect(new Set(commands.map(c => c.id)).size).toBe(commands.length)
   })
 
-  it('the frame wraps only rebuilt live rows; the old page keeps its own header', () => {
-    for (const route of REPL_ROUTES) expect([route.id, replFramed(route.path)]).toEqual([route.id, route.live && REPL_FRAMED.has(route.id)])
-    for (const id of REPL_FRAMED) expect(REPL_ROUTES.find(r => r.id === id)?.live).toBe(true)
+  it('RE-8: every menu row is a live, rebuilt page (the old page is gone)', () => {
+    for (const route of REPL_ROUTES) expect([route.id, route.live]).toEqual([route.id, true])
   })
 
   it('menu links out of the area land on pages that exist', () => {

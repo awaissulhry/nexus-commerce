@@ -7,15 +7,12 @@
  *
  * Pages hand their header to the frame with `<ReplFrame title subtitle actions kind crumb>` (the shared `AreaPage`).
  *
- * While the build runs, the old page (not in `REPL_FRAMED`) is drawn as it was, with its own header and sidebar: the
- * frame stays off there, so no page gets two headers. RE-8 removes that switch.
+ * Every page under /fulfillment/replenishment is in the frame (RE-8 removed the old page and its switch).
  */
 import type { ReactNode } from 'react'
-import { usePathname } from 'next/navigation'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { withoutWorkspace } from '@/lib/workspaces/paths'
 import { AreaPage, AreaShell } from '../../_area/AreaShell'
-import { REPL_AREA, REPL_ROOT, replFramed } from '../_lib/replRoutes'
+import { REPL_AREA } from '../_lib/replRoutes'
 import { countsFromFlow } from './replFlow'
 import { ReplStrip } from './ReplStrip'
 import { useReplFlow } from './useReplFlow'
@@ -46,7 +43,5 @@ function FramedRepl({ children }: { children?: ReactNode }) {
 }
 
 export function ReplShell({ children }: { children?: ReactNode }) {
-  const path = withoutWorkspace(usePathname() ?? REPL_ROOT)
-  if (!replFramed(path)) return <>{children}</>
   return <FramedRepl>{children}</FramedRepl>
 }

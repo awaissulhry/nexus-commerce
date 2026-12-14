@@ -6,15 +6,13 @@
  * A row is `live` only when its page exists and works (honest UI: no row leads to an empty page). The unit that builds a
  * page flips ONLY its own `live: true`, in its last commit. `replRoutes.vitest.test.ts` pins "live ⇔ page.tsx on disk".
  *
- * During the build the old Replenishment page (ReplenishmentWorkspace) still draws its own header and insights sidebar.
- * The Replenishment frame wraps only the pages already rebuilt: `REPL_FRAMED` names them, and `replenishment/layout.tsx`
- * leaves every other address as it is (no double header). RE-8 removes the old page and this list with it.
+ * Every Replenishment page is the rebuilt one and draws in the Replenishment frame (RE-8 removed the old page).
  *
  * Crumbs follow the boards: "Fulfillment › Replenishment" on Suggestions, "› <row>" on the others; no group crumb.
  *
  * Not rows (R00 draws them in the menu, but they are not pages of this area): the "Send to FBA" link card (Outbound › FBA,
- * RULINGS O2) and "Elsewhere in Nexus" (Purchase orders, Suppliers, Stock › Stockouts) — `REPL_MENU_LINKS`; the shared
- * menu has no slot for them yet (NEED S).
+ * RULINGS O2) and "Elsewhere in Nexus" (Purchase orders, Suppliers, Stock › Stockouts) — `REPL_MENU_LINKS`, drawn after
+ * the area's groups through the shared `menuExtras`.
  *
  * Framework-free (no React): the tests import it in Node.
  */
@@ -96,7 +94,7 @@ export const REPL_MENU_LINKS = {
     rows: [
       { label: 'Purchase orders', href: '/fulfillment/purchase-orders' },
       { label: 'Suppliers', href: '/fulfillment/suppliers' },
-      { label: 'Stock › Stockouts', href: '/fulfillment/stock/insights?view=stockouts' },
+      { label: 'Stock › Stockouts', href: '/fulfillment/stock/stockouts' },
     ],
   },
 } as const
@@ -105,13 +103,15 @@ export const REPL_MENU_LINKS = {
 export const REPL_AREA: AreaDef<ReplRouteId, ReplRouteGroup, ReplCountKey> = {
   key: 'replenishment', root: REPL_ROOT, title: REPL_TITLE, subtitle: REPL_SUBTITLE,
   routes: REPL_ROUTES, groups: REPL_GROUPS,
+  menuExtras: [
+    {
+      id: 'amazon', label: REPL_MENU_LINKS.sendToFba.group,
+      card: { title: REPL_MENU_LINKS.sendToFba.title, words: REPL_MENU_LINKS.sendToFba.words, action: REPL_MENU_LINKS.sendToFba.action, href: REPL_MENU_LINKS.sendToFba.href },
+    },
+    { id: 'elsewhere', label: REPL_MENU_LINKS.elsewhere.group, links: REPL_MENU_LINKS.elsewhere.rows.map(r => ({ label: r.label, href: r.href })) },
+  ],
 }
 
-/**
- * The rows whose page is the rebuilt (v2) one and draws in the Replenishment frame. Each RE unit adds its row in the PR
- * that replaces the old page; until then the old page keeps its own header. RE-8 removes this list.
- */
-export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>(['suggestions', 'bySupplier', 'plan', 'rules', 'health', 'insights'])
 
 const TABLE = areaTable(REPL_AREA)
 
@@ -131,8 +131,3 @@ export const replFrame = TABLE.frame
 /** The Cmd+K commands of the area: one per live row with a palette entry, in menu order (+ its view commands). */
 export const replCommands = TABLE.commands
 
-/** The (workspace-free) address draws in the Replenishment frame: its row is live and rebuilt. Old pages draw their own. */
-export function replFramed(address: string): boolean {
-  const at = TABLE.location(address)
-  return !!at && at.route.live && REPL_FRAMED.has(at.route.id)
-}
