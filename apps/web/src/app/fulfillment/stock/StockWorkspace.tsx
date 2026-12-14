@@ -51,6 +51,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { useToast } from '@/components/ui/Toast'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { cn } from '@/lib/utils'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -1225,12 +1226,12 @@ export default function StockWorkspace() {
     if (transferItems.length === 0 || !toLocationId) return
     setBulkProgress({ total: transferItems.length, done: 0, failed: 0 })
     try {
-      const res = await fetch(`${getBackendUrl()}/api/stock/bulk-transfer`, {
+      const { body: sent } = await sendCommand<Record<string, any>>(commandKeyFor('stock-bulk-transfer'), `${getBackendUrl()}/api/stock/bulk-transfer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ toLocationId, items: transferItems }),
       })
-      const body = await res.json().catch(() => ({}))
+      const body = sent ?? {}
       const succeeded = body.succeeded ?? 0
       const failed = body.failed ?? transferItems.length - succeeded
       setBulkProgress({ total: transferItems.length, done: succeeded, failed })
@@ -2866,8 +2867,8 @@ function StockDrawer({ productId, isParentRow = false, onClose, onChanged }: {
                           onClick={async () => {
                             if (!(await askConfirm({ title: `Release ${r.quantity} units?`, confirmLabel: 'Release', tone: 'warning' }))) return
                             try {
-                              const res = await fetch(`${getBackendUrl()}/api/stock/release/${r.id}`, { method: 'POST' })
-                              if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Release failed')
+                              const { response: res, body: sent } = await sendCommand<{ error?: string }>(commandKeyFor(`stock-release:${r.id}`), `${getBackendUrl()}/api/stock/release/${r.id}`, { method: 'POST' })
+                              if (!res.ok) throw new Error(sent?.error ?? 'Release failed')
                               handleActionDone()
                             } catch (e: any) { toast.error(e.message) }
                           }}
@@ -3190,12 +3191,12 @@ function TransferPanel({
     if (fromId === toId) { toast.error(t('stock.transfer.errorSameLocation')); return }
     setSubmitting(true)
     try {
-      const res = await fetch(`${getBackendUrl()}/api/stock/transfer`, {
+      const { response: res, body: sent } = await sendCommand<{ error?: string }>(commandKeyFor(`stock-transfer:${productId}`), `${getBackendUrl()}/api/stock/transfer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ productId, fromLocationId: fromId, toLocationId: toId, quantity: n }),
       })
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? t('stock.transfer.errorFallback'))
+      if (!res.ok) throw new Error(sent?.error ?? t('stock.transfer.errorFallback'))
       onDone()
     } catch (e: any) {
       toast.error(e.message)
@@ -3247,12 +3248,12 @@ function ReservePanel({
     if (!Number.isFinite(n) || n <= 0) { toast.error(t('stock.reserve.errorPositive')); return }
     setSubmitting(true)
     try {
-      const res = await fetch(`${getBackendUrl()}/api/stock/reserve`, {
+      const { response: res, body: sent } = await sendCommand<{ error?: string }>(commandKeyFor(`stock-reserve:${productId}`), `${getBackendUrl()}/api/stock/reserve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ productId, locationId: locId, quantity: n, orderId: orderId || undefined, reason }),
       })
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? t('stock.reserve.errorFallback'))
+      if (!res.ok) throw new Error(sent?.error ?? t('stock.reserve.errorFallback'))
       onDone()
     } catch (e: any) {
       toast.error(e.message)

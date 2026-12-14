@@ -39,6 +39,7 @@ import { answerWords } from '../../_lib/readErrorWords'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { liveNoteWords } from '../_arrivals/arrivalsModel'
+import { receiveHref as receiveDeskHref } from '../_lib/inboundParams'
 import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
 import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
 import { COSTS_FOOT, CostsTab, saveCosts, useCostsDraft } from './costsTab'
@@ -195,8 +196,8 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const problemsHref = inboundRoute('problems').live ? `${INBOUND_ROOT}/problems?q=${encodeURIComponent(shipmentId)}` : null
   const receivable = !!data && canReceive(data)
   const receiveHeld = !canManage ? MANAGE : busy ? 'Working…' : null
-  // Until the Receive desk (IN-7) the shipment's own receive page counts the units; IN-7 repoints this.
-  const receiveHref = `${INBOUND_ROOT}/${encodeURIComponent(shipmentId)}/receive`
+  // The Receive desk (IN-7) with this shipment open; a line's "Receive n" adds `&line=` (linesTab).
+  const receiveHref = receiveDeskHref({ shipment: shipmentId })
   const editHeld = receiveHeld ?? (data && !canReceive(data) ? "Closed shipments can't be edited." : null)
   // Problems, costs and files: anyone with "Manage inbound", while nothing else is being written; not in Trash.
   const writeHeld = !canManage ? MANAGE : busy ? 'Working…' : data?.deletedAt ? 'In Trash. Restore it first.' : null

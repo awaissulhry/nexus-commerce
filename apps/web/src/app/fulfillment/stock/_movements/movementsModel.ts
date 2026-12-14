@@ -1,0 +1,392 @@
+/**
+ * ISR v2 ST-5 — Stock › Movements as pure functions (boards S04Movements, S04bAsOf, S04MovementsPhone, S14States). No
+ * React: the tests import it in Node.
+ *
+ *   parseMovementsParams / serializeMovementsParams   the address is the state: ?q= ?sku= ?reason= ?location= ?from= ?to=
+ *                                  ?asOf= ?fba=1 ?gaps=1 ?page= ?pageSize=  (defaults left out; other keys kept)
+ *   REASON_GROUPS                  the Reason chip: words → the ledger's reasons (`?reason=fba` = Amazon FBA reads, the
+ *                                  Overview's "FBA changes" chip)
+ *   movementsQuery(...)            GET /api/stock/movements (cursor paging, `total` on the first page)
+ *   movementRow(api)               one ledger row in words: when, product, where · bin, signed change, after, reason with
+ *                                  its sub-reason (the Italian fiscal ones named), by, reference, lot, note; FBA reads
+ *                                  apart (grey, a lock, "Amazon")
+ *   asOfRows(then, now)            S04b: on hand at the end of a day beside today's number, "worked back" where the ledger
+ *                                  cannot explain a level (the API's gap check)
+ */
+import { toParams, type SearchInput } from '../../_area/window/windowParam'
+import { COUNT_REASONS } from '../_overview/countModel'
+import { actorWords, dayTime, signed } from '../_window/productWindowModel'
+
+// ── The Reason chip ──
+
+export interface ReasonGroup { id: string; label: string; reasons: readonly string[] }
+
+/** Every StockMovementReason sits in one group (the chip offers words, the API takes the names). */
+export const REASON_GROUPS: readonly ReasonGroup[] = [
+  { id: 'order', label: 'Orders', reasons: ['ORDER_PLACED', 'RESERVATION_CONSUMED', 'ORDER_CANCELLED', 'ORDER_REFUNDED'] },
+  { id: 'received', label: 'Received', reasons: ['INBOUND_RECEIVED', 'SUPPLIER_DELIVERY', 'MANUFACTURING_OUTPUT'] },
+  { id: 'return', label: 'Returns', reasons: ['RETURN_RECEIVED', 'RETURN_RESTOCKED'] },
+  { id: 'transfer', label: 'Transfers', reasons: ['TRANSFER_OUT', 'TRANSFER_IN', 'FBA_TRANSFER_OUT', 'FBA_TRANSFER_IN', 'TRANSIT_LOST'] },
+  { id: 'adjustment', label: 'Adjustments', reasons: ['MANUAL_ADJUSTMENT'] },
+  { id: 'count', label: 'Counts', reasons: ['INVENTORY_COUNT'] },
+  { id: 'writeoff', label: 'Write-offs', reasons: ['WRITE_OFF'] },
+  { id: 'reserved', label: 'Reserved and released', reasons: ['RESERVATION_CREATED', 'RESERVATION_RELEASED'] },
+  { id: 'fba', label: 'Amazon FBA reads', reasons: ['SYNC_RECONCILIATION'] },
+  { id: 'channel', label: 'Channel counts', reasons: ['CHANNEL_STOCK_RECONCILIATION'] },
+  { id: 'system', label: 'System', reasons: ['PARENT_PRODUCT_CLEANUP', 'STOCKLEVEL_BACKFILL'] },
+]
+
+const GROUP_IDS = REASON_GROUPS.map((g) => g.id)
+
+/** The ledger's reason names of the picked groups, in group order. */
+export function apiReasons(groups: readonly string[]): string[] {
+  return REASON_GROUPS.filter((g) => groups.includes(g.id)).flatMap((g) => g.reasons)
+}
+
+// ── The address ──
+
+export const MOVEMENT_PAGE_SIZES = [25, 50, 100, 200] as const
+export const DEFAULT_MOVEMENT_PAGE_SIZE = 50
+
+export interface MovementsParams {
+  /** Search: SKU or product name contains. */
+  q: string
+  /** One product (and, for a parent's SKU, its sizes): the product window's "All movements" and the Overview row menu. */
+  sku: string
+  reason: string[]
+  /** A location code (IT-MAIN …); '' = all. */
+  location: string
+  /** Calendar days YYYY-MM-DD, both inclusive; '' = open. */
+  from: string
+  to: string
+  /** S04b: a day YYYY-MM-DD → the "Stock as of a date" view; '' = the ledger. */
+  asOf: string
+  /** S04b: show Amazon FBA apart (read only). */
+  fba: boolean
+  /** S04b: only the products the gap check marks "worked back". */
+  gaps: boolean
+  page: number
+  pageSize: number
+}
+
+export const DEFAULT_MOVEMENTS_PARAMS: MovementsParams = {
+  q: '', sku: '', reason: [], location: '', from: '', to: '', asOf: '', fba: false, gaps: false, page: 1, pageSize: DEFAULT_MOVEMENT_PAGE_SIZE,
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const day = (v: string | null) => {
+  const t = (v ?? '').trim()
+  if (!DAY.test(t)) return ''
+  const d = new Date(`${t}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === t ? t : ''
+}
+
+function positive(value: string | null, fallback: number): number {
+  const n = Number(value)
+  return Number.isInteger(n) && n >= 1 ? n : fallback
+}
+
+/** `?reason=` holds group ids; a ledger name (WRITE_OFF) reads as its group. */
+function reasonGroups(value: string | null): string[] {
+  const out: string[] = []
+  for (const raw of (value ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    const id = GROUP_IDS.includes(raw.toLowerCase()) ? raw.toLowerCase() : REASON_GROUPS.find((g) => g.reasons.includes(raw.toUpperCase()))?.id
+    if (id && !out.includes(id)) out.push(id)
+  }
+  return GROUP_IDS.filter((id) => out.includes(id))
+}
+
+export function parseMovementsParams(search: SearchInput): MovementsParams {
+  const p = toParams(search)
+  const pageSize = positive(p.get('pageSize'), DEFAULT_MOVEMENT_PAGE_SIZE)
+  const flag = (k: string) => p.get(k) === '1' || p.get(k) === 'true'
+  return {
+    q: (p.get('q') ?? '').trim(),
+    sku: (p.get('sku') ?? '').trim(),
+    reason: reasonGroups(p.get('reason')),
+    location: (p.get('location') ?? '').trim(),
+    from: day(p.get('from')),
+    to: day(p.get('to')),
+    asOf: day(p.get('asOf')),
+    fba: flag('fba'),
+    gaps: flag('gaps'),
+    page: positive(p.get('page'), 1),
+    pageSize: (MOVEMENT_PAGE_SIZES as readonly number[]).includes(pageSize) ? pageSize : DEFAULT_MOVEMENT_PAGE_SIZE,
+  }
+}
+
+const OWN_KEYS = ['q', 'sku', 'reason', 'location', 'from', 'to', 'asOf', 'fba', 'gaps', 'page', 'pageSize'] as const
+
+/** The query for `state` on top of `keep` (the window's keys stay). Defaults left out; '' when empty. */
+export function serializeMovementsParams(state: MovementsParams, keep: SearchInput = ''): string {
+  const p = toParams(keep)
+  for (const key of OWN_KEYS) p.delete(key)
+  if (state.q) p.set('q', state.q)
+  if (state.sku) p.set('sku', state.sku)
+  if (state.reason.length) p.set('reason', state.reason.join(','))
+  if (state.location) p.set('location', state.location)
+  if (state.from) p.set('from', state.from)
+  if (state.to) p.set('to', state.to)
+  if (state.asOf) p.set('asOf', state.asOf)
+  if (state.fba) p.set('fba', '1')
+  if (state.gaps) p.set('gaps', '1')
+  if (state.page > 1) p.set('page', String(state.page))
+  if (state.pageSize !== DEFAULT_MOVEMENT_PAGE_SIZE) p.set('pageSize', String(state.pageSize))
+  return p.toString()
+}
+
+/** The ledger's filters on (search, product, reason, location, date). */
+export function movementFiltersOn(s: MovementsParams): number {
+  return [s.q, s.sku, s.reason.length, s.location, s.from || s.to].filter(Boolean).length
+}
+
+export function clearedMovements(s: MovementsParams): MovementsParams {
+  return { ...s, q: '', sku: '', reason: [], location: '', from: '', to: '', page: 1 }
+}
+
+/** Today in the operator's zone (the API's days are Europe/Rome), YYYY-MM-DD. */
+export function todayIn(now: number, timeZone = 'Europe/Rome'): string {
+  return new Date(now).toLocaleDateString('en-CA', { timeZone })
+}
+
+/** `days` before `iso` (YYYY-MM-DD). */
+export function daysBefore(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - days)
+  return d.toISOString().slice(0, 10)
+}
+
+/** "1–14 Dec" / "from 1 Dec" / "to 14 Dec" / "" (S14 "No movements 1–14 Dec"). */
+export function rangeWords(from: string, to: string): string {
+  const w = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  if (from && to) {
+    const [f, t] = [w(from), w(to)]
+    const sameMonth = from.slice(0, 7) === to.slice(0, 7)
+    return sameMonth ? `${f.split(' ')[0]}–${t}` : `${f} – ${t}`
+  }
+  if (from) return `from ${w(from)}`
+  if (to) return `to ${w(to)}`
+  return ''
+}
+
+/** "30 Nov 2026" for the as-of crumb and columns. */
+export function dayWords(iso: string, year = false): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' })
+}
+
+// ── Reads ──
+
+/** GET /api/stock/movements?… for the state (location as its id), at `cursor`. */
+export function movementsQuery(s: MovementsParams, locationId: string | null, limit: number, cursor: string | null): string {
+  const p = new URLSearchParams()
+  const q = s.sku || s.q
+  if (q) p.set('q', q)
+  const reasons = apiReasons(s.reason)
+  if (reasons.length) p.set('reason', reasons.join(','))
+  if (locationId) p.set('locationId', locationId)
+  if (s.from) p.set('from', s.from)
+  if (s.to) p.set('to', s.to)
+  p.set('limit', String(limit))
+  if (cursor) p.set('cursor', cursor)
+  return p.toString()
+}
+
+/** The export: the same filters, every matching row (the server caps at 50,000 and says so). */
+export function exportQuery(s: MovementsParams, locationId: string | null): string {
+  const p = new URLSearchParams(movementsQuery(s, locationId, 1, null))
+  p.delete('limit')
+  return p.toString()
+}
+
+// ── Rows ──
+
+export interface ApiMovement {
+  id: string
+  productId: string
+  change: number
+  quantityBefore?: number | null
+  balanceAfter: number | null
+  reason: string
+  referenceType?: string | null
+  referenceId?: string | null
+  orderId?: string | null
+  actor?: string | null
+  notes?: string | null
+  createdAt: string
+  location?: { id: string; code: string; name?: string; type: string } | null
+  lot?: { id: string; lotNumber: string } | null
+  bin?: { id: string; code: string } | null
+  product?: { id: string; sku: string; name: string } | null
+}
+
+export interface MovementsAnswer { movements: ApiMovement[]; count: number; total?: number; nextCursor: string | null }
+
+const REASON_WORDS: Record<string, string> = {
+  ORDER_PLACED: 'Order placed', RESERVATION_CONSUMED: 'Order shipped', ORDER_CANCELLED: 'Order cancelled', ORDER_REFUNDED: 'Order refunded',
+  RETURN_RECEIVED: 'Return received', RETURN_RESTOCKED: 'Return restocked',
+  INBOUND_RECEIVED: 'Received', SUPPLIER_DELIVERY: 'Received', MANUFACTURING_OUTPUT: 'Made',
+  TRANSFER_OUT: 'Transfer sent', TRANSFER_IN: 'Transfer received', FBA_TRANSFER_OUT: 'Sent to Amazon FBA', FBA_TRANSFER_IN: 'From Amazon FBA',
+  TRANSIT_LOST: 'Lost in transit',
+  MANUAL_ADJUSTMENT: 'Adjustment', INVENTORY_COUNT: 'Count', WRITE_OFF: 'Write-off',
+  RESERVATION_CREATED: 'Reserved', RESERVATION_RELEASED: 'Released',
+  SYNC_RECONCILIATION: 'Sync', CHANNEL_STOCK_RECONCILIATION: 'Channel count',
+  PARENT_PRODUCT_CLEANUP: 'System', STOCKLEVEL_BACKFILL: 'System',
+}
+
+export function reasonWord(reason: string): string {
+  return REASON_WORDS[reason] ?? reason.charAt(0) + reason.slice(1).toLowerCase().replace(/_/g, ' ')
+}
+
+/**
+ * The sub-reason a person picked rides in the note as "[PICK]" (the adjust and count writers): its words, the Italian
+ * fiscal ones named (RULING O5 keeps them). The note shows without the prefix.
+ */
+export function subReason(notes: string | null | undefined): { sub: string | null; fiscal: boolean; note: string | null } {
+  const raw = (notes ?? '').trim()
+  const m = raw.match(/^\[([A-Z_]+)\]\s*/)
+  const rest = (m ? raw.slice(m[0].length) : raw).trim() || null
+  if (!m) return { sub: null, fiscal: false, note: rest }
+  if (m[1] === 'UNDO') return { sub: 'Undo', fiscal: false, note: rest }
+  const pick = COUNT_REASONS.find((r) => r.id === m[1])
+  const words = pick?.label ?? m[1].charAt(0) + m[1].slice(1).toLowerCase().replace(/_/g, ' ')
+  return { sub: pick?.fiscal ? `${words} · Italian fiscal` : words, fiscal: !!pick?.fiscal, note: rest }
+}
+
+export interface MovementRow {
+  id: string
+  at: string
+  when: string
+  productId: string
+  sku: string
+  title: string
+  where: string
+  /** Amazon's number changed; Nexus did not change it (S04: grey, a lock). */
+  fba: boolean
+  change: number
+  changeWords: string
+  after: number | null
+  reason: string
+  sub: string | null
+  fiscal: boolean
+  by: string
+  reference: string
+  orderId: string | null
+  lot: string | null
+  note: string | null
+}
+
+const REF_WORDS: Record<string, string> = { RESERVATION: 'hold', TRANSFER: 'transfer', CYCLE_COUNT: 'count', IMPORT: 'import' }
+
+/** The reference in short words: the order id, else the reference id (long ids cut to 14 characters). */
+export function referenceWords(m: Pick<ApiMovement, 'referenceType' | 'referenceId' | 'orderId'>): string {
+  const id = m.orderId ?? m.referenceId ?? null
+  if (!id) return '—'
+  const short = id.length > 16 ? `${id.slice(0, 14)}…` : id
+  const kind = m.orderId ? null : REF_WORDS[(m.referenceType ?? '').toUpperCase()] ?? null
+  return kind ? `${kind} ${short}` : short
+}
+
+export function movementRow(m: ApiMovement, timeZone?: string): MovementRow {
+  const fba = m.location?.type === 'AMAZON_FBA'
+  const { sub, fiscal, note } = subReason(m.notes)
+  const where = m.location ? (m.bin ? `${m.location.code} · ${m.bin.code}` : m.location.code) : '—'
+  return {
+    id: m.id,
+    at: m.createdAt,
+    when: dayTime(m.createdAt, timeZone),
+    productId: m.productId,
+    sku: m.product?.sku ?? '—',
+    title: m.product?.name ?? 'Product no longer in the catalog',
+    where,
+    fba,
+    change: m.change,
+    changeWords: signed(m.change),
+    after: m.balanceAfter ?? null,
+    reason: fba && m.reason === 'SYNC_RECONCILIATION' ? 'FBA read' : reasonWord(m.reason),
+    sub,
+    fiscal,
+    by: fba ? 'Amazon' : actorWords(m.actor),
+    reference: referenceWords(m),
+    orderId: m.orderId ?? null,
+    lot: m.lot?.lotNumber ?? null,
+    note,
+  }
+}
+
+/** The CSV of the rows on screen is NOT what Export does: Export asks the server for every matching row. */
+export const EXPORT_MAX_ROWS = 50_000
+
+// ── Paging by cursor ──
+
+/**
+ * The read for a page the person picked: the API pages by cursor only, so the page at `offset` needs the cursor after
+ * `offset` rows. `known` maps offsets to cursors (0 → null). Returns the cursor when known; else the nearest known
+ * offset below and how many rows to step over from there (at most `maxStep` per read).
+ */
+export function cursorStep(known: ReadonlyMap<number, string | null>, offset: number, maxStep = 500):
+  | { ready: true; cursor: string | null }
+  | { ready: false; from: number; cursor: string | null; step: number } {
+  if (known.has(offset)) return { ready: true, cursor: known.get(offset) ?? null }
+  let from = 0
+  for (const k of known.keys()) if (k < offset && k > from) from = k
+  return { ready: false, from, cursor: known.get(from) ?? null, step: Math.min(maxStep, offset - from) }
+}
+
+// ── As of a date (S04b) ──
+
+export interface AsOfItem {
+  productId: string
+  sku: string | null
+  name: string | null
+  onHand: number
+  exact: boolean
+  fba?: { onHand: number } | null
+}
+
+export interface AsOfAnswer {
+  date: string
+  asOf: string
+  items: AsOfItem[]
+  gaps: { count: number; products: Array<{ productId: string; sku: string | null }> }
+  nextCursor: string | null
+}
+
+export interface AsOfRow {
+  id: string
+  productId: string
+  sku: string
+  title: string
+  then: number
+  now: number | null
+  since: number | null
+  exact: boolean
+  fbaThen: number | null
+  fbaNow: number | null
+}
+
+/** On hand at the end of the day beside today's (the same read for today), joined by product. */
+export function asOfRows(then: readonly AsOfItem[], now: readonly AsOfItem[] | null): AsOfRow[] {
+  const today = new Map((now ?? []).map((i) => [i.productId, i]))
+  return then.map((i) => {
+    const t = now ? today.get(i.productId) ?? null : null
+    const nowOnHand = now ? (t?.onHand ?? 0) : null
+    return {
+      id: i.productId,
+      productId: i.productId,
+      sku: i.sku ?? '—',
+      title: i.name ?? 'Product no longer in the catalog',
+      then: i.onHand,
+      now: nowOnHand,
+      since: nowOnHand == null ? null : nowOnHand - i.onHand,
+      exact: i.exact,
+      fbaThen: i.fba ? i.fba.onHand : null,
+      fbaNow: t?.fba ? t.fba.onHand : null,
+    }
+  })
+}
+
+/** The as-of search: SKU or name contains (the whole list is read, so this is exact). */
+export function asOfMatches(row: AsOfRow, q: string): boolean {
+  const t = q.trim().toLowerCase()
+  return !t || row.sku.toLowerCase().includes(t) || row.title.toLowerCase().includes(t)
+}
