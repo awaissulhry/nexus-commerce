@@ -14,7 +14,7 @@ export function outboundNavItemAllowed(item: OutboundNavItem, has: (permission: 
  * The panel of the Outbound sub-sidebar (DS WorkspaceSubheader). Native links keep the business (`/w/<id>/…`) so a copied
  * link or a new tab opens the same business; exactly one row is the current page; rows a person may not open are dropped,
  * and a group left empty is dropped with them. `address` is the address WITH its business prefix, query included.
- * `counts`: the menu counts (`useOutboundCounts`); a row shows its count only above 0.
+ * `counts`: the menu counts (`useOutboundPipeline`); a row shows its count only above 0.
  */
 export function buildOutboundNavigation(
   address: string,

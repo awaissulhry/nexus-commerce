@@ -93,10 +93,10 @@ const SAVE_VIEWS = "You need 'Edit products' to save views."
 /** Board O02c: views as tabs are drawn "Coming later". */
 const VIEWS_AS_TABS = 'Coming later: views as tabs, each with its own filters and columns, need new backend (size S).'
 const NOUN = { one: 'order', other: 'orders' }
-const SORT_OPTIONS: { value: ShipQueueSort; label: string }[] = [
-  { value: 'ship-by-asc', label: 'Ship by, soonest first' },
-  { value: 'value-desc', label: 'Value, highest first' },
-  { value: 'age-desc', label: 'Age, oldest first' },
+const SORT_OPTIONS: { value: ShipQueueSort; label: string; short: string }[] = [
+  { value: 'ship-by-asc', label: 'Ship by, soonest first', short: 'Ship by ↑' },
+  { value: 'value-desc', label: 'Value, highest first', short: 'Value ↓' },
+  { value: 'age-desc', label: 'Age, oldest first', short: 'Age ↓' },
 ]
 const KNOWN_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE', 'MANUAL']
 
@@ -766,14 +766,23 @@ function ShipQueue() {
   })), [answer, state.urgency, setState])
   const channelOptions = useMemo(() => {
     const seen = new Set([...KNOWN_CHANNELS, ...Object.keys(answer?.counts.byChannel ?? {}), ...state.channel])
-    return [...seen].map((c) => ({ value: c, label: `${CHANNEL_LABEL[c] ?? c}${answer?.counts.byChannel[c] ? ` (${answer.counts.byChannel[c]})` : ''}` }))
+    return [...seen].map((c) => ({ value: c, label: CHANNEL_LABEL[c] ?? c, count: answer?.counts.byChannel[c] || undefined }))
   }, [answer, state.channel])
   const marketChoices = useMemo(() => marketOptions(rows, state.market).map((m) => ({ value: m, label: m })), [rows, state.market])
+  // Visual pass (P1 §2, board V02): the filters are chips in the grid toolbar — Channel, Market, Due — and Sort is a chip
+  // at their end. Due is the same filter as the ship-by tiles (one filter, two controls).
+  const dueChoices = useMemo(() => URGENCY_DEFS.map((d) => ({ value: d.id, label: d.label, count: urgencyCount(answer, d.id) ?? undefined })), [answer])
   const dimensions = useMemo<FilterDimension[]>(() => [
     { key: 'channel', label: 'Channel', kind: 'multiselect', options: channelOptions, value: state.channel, onChange: (next) => setState((q) => ({ ...q, channel: [...next].sort(), page: 1 })) },
     { key: 'market', label: 'Market', kind: 'multiselect', options: marketChoices, value: state.market, onChange: (next) => setState((q) => ({ ...q, market: [...next].sort(), page: 1 })) },
-    { key: 'sort', label: 'Sort', kind: 'select', options: SORT_OPTIONS, value: state.sort, onChange: (next) => setState((q) => ({ ...q, sort: next as ShipQueueSort, page: 1 })) },
-  ], [channelOptions, marketChoices, state.channel, state.market, state.sort, setState])
+    {
+      key: 'due', label: 'Due', kind: 'multiselect', options: dueChoices, value: state.urgency,
+      onChange: (next) => setState((q) => ({ ...q, urgency: URGENCY_DEFS.map((d) => d.id).filter((id) => next.includes(id)), page: 1 })),
+    },
+  ], [channelOptions, marketChoices, dueChoices, state.channel, state.market, state.urgency, setState])
+  const sortChip = useMemo(() => ({
+    options: SORT_OPTIONS, value: state.sort, onChange: (next: string) => setState((q) => ({ ...q, sort: next as ShipQueueSort, page: 1 })),
+  }), [state.sort, setState])
   const filtered = hasFilters(state)
   const clearAll = useCallback(() => {
     setSearchDraft('')
@@ -953,7 +962,7 @@ function ShipQueue() {
                 onChange={(e) => setSearchDraft(e.target.value)}
               />
             )}
-            tools={<FilterBar layout="inline" dimensions={dimensions.filter((d) => d.key !== 'sort')} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />}
+            tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />}
             state={cardState}
             selected={selectedIds}
             onSelect={setSelectedIds}
@@ -985,7 +994,6 @@ function ShipQueue() {
           {banners}
           <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} />
           <MetricStrip metrics={metrics} minTileWidth={120} />
-          <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />
         </div>
 
         <GridCard
@@ -1003,18 +1011,21 @@ function ShipQueue() {
               )}
             >
               {bulkActions ?? (
-                <GridSearchSlot>
-                  <Input
-                    ref={searchRef}
-                    size="sm"
-                    type="search"
-                    aria-label="Search order number, buyer, email or SKU"
-                    placeholder="Search order, buyer, email or SKU"
-                    leadingIcon={<Search size={13} aria-hidden />}
-                    value={searchDraft}
-                    onChange={(e) => setSearchDraft(e.target.value)}
-                  />
-                </GridSearchSlot>
+                <>
+                  <GridSearchSlot>
+                    <Input
+                      ref={searchRef}
+                      size="sm"
+                      type="search"
+                      aria-label="Search order number, buyer, email or SKU"
+                      placeholder="Search order, buyer, email or SKU"
+                      leadingIcon={<Search size={13} aria-hidden />}
+                      value={searchDraft}
+                      onChange={(e) => setSearchDraft(e.target.value)}
+                    />
+                  </GridSearchSlot>
+                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={state.channel.length + state.market.length + state.urgency.length + (state.q ? 1 : 0)} />
+                </>
               )}
             </GridToolbar>
           )}

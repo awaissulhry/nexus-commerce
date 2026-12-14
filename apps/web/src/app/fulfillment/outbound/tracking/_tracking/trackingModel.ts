@@ -551,9 +551,9 @@ export function emptyWords(tab: TrackingTab): { title: string; message: string }
   return { title, message }
 }
 
-/** "Queued from" on the upload tabs, "Shipped from" on Missing. */
-export function fromLabel(tab: TrackingTab): string {
-  return tab === 'missing' ? 'Shipped from' : 'Queued from'
+/** The date chip: "Queued" on the upload tabs, "Shipped" on Missing (a from–to window). */
+export function dateLabel(tab: TrackingTab): string {
+  return tab === 'missing' ? 'Shipped' : 'Queued'
 }
 
 // ── Confirms and results ─────────────────────────────────────────────────────────────────────────────────────────────
