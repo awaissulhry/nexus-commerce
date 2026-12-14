@@ -162,6 +162,16 @@ const refusalOf = (error: LocationAdjustmentError | NoLocationError | CaseCountE
   ...(error instanceof LocationAdjustmentError && error.current !== undefined ? { current: error.current } : {}),
 })
 
+/**
+ * ISR v2 SK-4a1 — who opened, closed or released a recall: the signed-in person, from the session. A name the request
+ * body carries (`openedBy`, `closedBy`, `actor`) is never trusted: anyone could write any name into the recall record.
+ * No session (a coarse API key) records no name.
+ */
+export function recallActor(request: { authUser?: { displayName?: string | null; email?: string | null } | null }): string | null {
+  const user = request.authUser
+  return user?.displayName?.trim() || user?.email?.trim() || null
+}
+
 const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // ── GET /api/stock/products ──────────────────────────────────────
   // Product-hierarchy view for the stock table. Mirrors /api/products:
@@ -1977,7 +1987,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // for the lot, returns it with alreadyOpen=true (HTTP 200, not 409 —
   // the operator's intent succeeded, the recall just predates this call).
   fastify.post<{
-    Body: { lotId: string; reason: string; openedBy?: string | null; notes?: string | null }
+    Body: { lotId: string; reason: string; notes?: string | null }
   }>('/stock/recalls', async (request, reply) => {
     try {
       const b = request.body
@@ -1989,7 +1999,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const result = await openRecall({
         lotId: b.lotId,
         reason: b.reason,
-        openedBy: b.openedBy ?? null,
+        openedBy: recallActor(request),
         notes: b.notes ?? null,
       })
       return result
@@ -2021,12 +2031,12 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // confirms before calling.
   fastify.post<{
     Params: { id: string }
-    Body: { actor?: string | null }
+    Body: Record<string, never>
   }>('/stock/recalls/:id/release-reservations', async (request, reply) => {
     try {
       const result = await releaseReservationsForRecall({
         recallId: request.params.id,
-        actor: request.body?.actor ?? null,
+        actor: recallActor(request),
       })
       return result
     } catch (error: any) {
@@ -2043,13 +2053,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // them to the supplier, or accept them back into the FEFO pool.
   fastify.post<{
     Params: { id: string }
-    Body: { closedBy?: string | null; notes?: string | null }
+    Body: { notes?: string | null }
   }>('/stock/recalls/:id/close', async (request, reply) => {
     try {
       const b = request.body ?? {}
       const result = await closeRecall({
         recallId: request.params.id,
-        closedBy: b.closedBy ?? null,
+        closedBy: recallActor(request),
         notes: b.notes ?? null,
       })
       return result
