@@ -21,6 +21,7 @@ import { moneyWords } from '../../_lib/money'
 import { dayWords, whenInSentence, whenWords } from '../../_lib/whenWords'
 import { statusTone } from '../../_ui/statusTone'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
+import { SHIP_REASONS, reasonApi, type ShipReason } from './stageModel'
 
 const FULFILMENTS: readonly string[] = ['FBM', 'FBA', 'MCF', 'OWN', 'Shopify', 'Own warehouse']
 
@@ -87,6 +88,8 @@ export interface ShipParams {
   channel: string[]
   /** Label to buy only: the statuses picked by the Stage chip; none = all four. */
   stage: ShipStage[]
+  /** Exceptions only (board O19c): the reason bar's pressed parts (`reason=` on the read); none = every reason. */
+  reason: ShipReason[]
   /** Created from / to, ISO days ('' = open). */
   from: string
   to: string
@@ -94,10 +97,10 @@ export interface ShipParams {
   q: string
 }
 
-export const DEFAULT_PARAMS: ShipParams = { tab: 'label_to_buy', carrier: '', warehouse: '', channel: [], stage: [], from: '', to: '', sort: 'newest', q: '' }
+export const DEFAULT_PARAMS: ShipParams = { tab: 'label_to_buy', carrier: '', warehouse: '', channel: [], stage: [], reason: [], from: '', to: '', sort: 'newest', q: '' }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
-const KEYS = ['tab', 'carrier', 'warehouse', 'channel', 'stage', 'from', 'to', 'sort', 'q'] as const
+const KEYS = ['tab', 'carrier', 'warehouse', 'channel', 'stage', 'reason', 'from', 'to', 'sort', 'q'] as const
 
 export function parseShipParams(search: string): ShipParams {
   const p = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
@@ -109,6 +112,7 @@ export function parseShipParams(search: string): ShipParams {
     warehouse: p.get('warehouse')?.trim() ?? '',
     channel: (p.get('channel') ?? '').split(',').map((c) => c.trim()).filter(Boolean),
     stage: tab === 'label_to_buy' ? SHIP_STAGES.map((st) => st.id).filter((id) => (p.get('stage') ?? '').split(',').includes(id)) : [],
+    reason: tab === 'exceptions' ? SHIP_REASONS.map((r) => r.id).filter((id) => (p.get('reason') ?? '').split(',').includes(id)) : [],
     from: day('from'),
     to: day('to'),
     sort: p.get('sort') === 'oldest' ? 'oldest' : 'newest',
@@ -125,6 +129,7 @@ export function serializeShipParams(state: ShipParams, keep = ''): string {
   if (state.warehouse) p.set('warehouse', state.warehouse)
   if (state.channel.length) p.set('channel', state.channel.join(','))
   if (state.tab === 'label_to_buy' && state.stage.length) p.set('stage', state.stage.join(','))
+  if (state.tab === 'exceptions' && state.reason.length) p.set('reason', state.reason.join(','))
   if (state.from) p.set('from', state.from)
   if (state.to) p.set('to', state.to)
   if (state.sort === 'oldest') p.set('sort', 'oldest')
@@ -139,7 +144,7 @@ export function sameParams(a: ShipParams, b: ShipParams): boolean {
 
 /** How many filters are on (the search counts; the tab and the sort do not). */
 export function filtersOn(state: ShipParams): number {
-  return [state.carrier, state.warehouse, state.channel.length ? 'x' : '', state.tab === 'label_to_buy' && state.stage.length ? 'x' : '', state.from, state.to, state.q.trim()].filter(Boolean).length
+  return [state.carrier, state.warehouse, state.channel.length ? 'x' : '', state.tab === 'label_to_buy' && state.stage.length ? 'x' : '', state.tab === 'exceptions' && state.reason.length ? 'x' : '', state.from, state.to, state.q.trim()].filter(Boolean).length
 }
 
 /** Every filter off; the tab and the sort stay. */
@@ -158,6 +163,7 @@ export function shipApiQuery(state: ShipParams): string {
   if (state.warehouse) p.set('warehouseId', state.warehouse)
   if (state.channel.length) p.set('channel', state.channel.join(','))
   if (state.tab === 'label_to_buy' && state.stage.length) p.set('stage', state.stage.join(','))
+  if (state.tab === 'exceptions' && state.reason.length) p.set('reason', state.reason.map(reasonApi).join(','))
   if (state.from) p.set('dateFrom', state.from)
   if (state.to) p.set('dateTo', `${state.to}T23:59:59.999Z`)
   if (state.q.trim()) p.set('search', state.q.trim())
@@ -348,9 +354,13 @@ export function uploadWords(row: ShipRow): { tone: Tone; text: string } {
 /** Which columns a tab shows, and their heads (the board's rules). */
 export function tabColumns(tab: ShipTab) {
   return {
-    showStatus: !['label_printed', 'delivered'].includes(tab),
+    // Boards O18–O21 (P1 §3.5): the stage line replaces the Status tag and the tab's date; Status stays on Trash ("Was
+    // packed"), Problem on Exceptions, the date on Trash only ("Moved to trash").
+    showStatus: tab === 'exceptions' || tab === 'trash',
+    showStage: tab !== 'trash',
+    showDate: tab === 'trash',
     showMoney: !['trash', 'label_to_buy'].includes(tab),
-    showTrack: !['label_to_buy', 'label_printed', 'trash', 'exceptions'].includes(tab),
+    showTrack: tab === 'in_transit' || tab === 'delivered',
     statusHead: tab === 'exceptions' ? 'Problem' : 'Status',
     dateHead: ({ label_to_buy: 'Created', label_printed: 'Label bought', in_transit: 'Shipped', delivered: 'Delivered', exceptions: 'Since', trash: 'Moved to trash' } as const)[tab],
     moneyHead: tab === 'label_to_buy' ? 'Rate' : 'Label cost',
@@ -888,7 +898,8 @@ export function csvColumns(tab: ShipTab) {
     { header: 'Channel · buyer', value: (v) => v.chanBuyer },
     { header: 'Items', value: (v) => v.lines.map((l) => `${l.sku} × ${l.qty}`).join(' | ') },
   ]
-  if (c.showStatus) cols.push({ header: c.statusHead, value: (v) => [v.stText, v.stSub].filter(Boolean).join(' · ') })
+  // The file keeps the status word on every tab (the sheet draws it as the stage line) and the tab's date.
+  cols.push({ header: c.statusHead, value: (v) => [v.stText, v.stSub].filter(Boolean).join(' · ') })
   cols.push({ header: 'Carrier', value: (v) => v.carrier }, { header: 'Service', value: (v) => v.service }, { header: 'Tracking', value: (v) => (v.tracking === '—' ? '' : v.tracking) })
   cols.push({ header: c.dateHead, value: (v) => v.date })
   if (c.showMoney) cols.push({ header: c.moneyHead, value: (v) => (v.money === '—' ? '' : v.money) })

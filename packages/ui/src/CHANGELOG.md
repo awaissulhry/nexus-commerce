@@ -1,3 +1,16 @@
+## Shipments visuals — 2026-12-14
+
+- **`MilestoneTracker` compact, `stepOf`** (default true): `stepOf={false}` drops "Step 3 of 6" after the step's name (a
+  grid row; the dots say it, the screen-reader list keeps every step). When every step is done, compact now names the
+  last step with its `since` ("Delivered · 2 days") instead of nothing. Outbound Shipments' "Where it is" column
+  (boards O18–O20).
+- **`DueCell` bar, `lateInHours` and `title`**: late words stay in hours ("51 h", never "2d late") for an age against an
+  hour limit; `title` puts the whole words in a tip. Shipments' Problem cell ("No pickup" / "No carrier scan", board O20).
+- **`Tabs`**: when no tab is active (a page shows a view outside the bar), the first enabled tab is the bar's one Tab stop,
+  so the bar stays reachable by keyboard. Shipments' Trash moved from a tab to a toolbar chip (board O21).
+- **`GridCardList` `meta`**: a slot beside the count, before the sort, outside the count's live region (Shipments' phone
+  "Trash 4" chip, board O18LabelToBuyPhone).
+
 ## `StageBar` flow — a node not counted keeps its line — 2026-12-14
 
 - **`StageBar` flow**: a node whose value is null on a read that answered (`status="ready"`) now shows its `sub` line under

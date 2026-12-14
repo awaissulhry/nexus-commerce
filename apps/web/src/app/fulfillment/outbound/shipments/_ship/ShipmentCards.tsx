@@ -4,7 +4,8 @@
  * Outbound › Shipments on a phone (≤ 760 px, board O18LabelToBuyPhone): the DS card list instead of the grid, 44 px
  * targets (`touch`). One card per parcel:
  *
- *   <order link>                                        [status]   (Exceptions: the problem)
+ *   <order link>                                        [status]   (Exceptions: the problem; Trash: the status)
+ *   ●●◉○○○ Label  Step 3 of 6  3 h                                  (the stage line; not on Trash)
  *   Amazon IT · [FBM] [Prime]
  *   [thumb]  XAVIA Summer Gloves · Red · S / XAVIA-GLV-RED-S × 1 · +1 more   (CardLine: the SKU whole)
  *   Sendcloud · GLS Business Parcel 0-2 kg · rate €6.20         (grey; other tabs: the tracking number)
@@ -13,13 +14,14 @@
  *   [ Open ]                                                         In transit · Delivered · Exceptions · Trash
  *
  * The bar holds the search ("Search or scan"), Filters and Select; under it the count and the cards' own sort ("Newest
- * first / Oldest first", the page's one sort; not in the phone's Filters). While Select is on, the cards' buttons step
+ * first / Oldest first", the page's one sort; not in the phone's Filters), with the "Trash n" chip beside the count. While Select is on, the cards' buttons step
  * aside (the board's `showAct`) and the bar offers the tab's bulk button. Five cards, then "Show n more". No key hint.
  */
 import { useMemo, type ReactNode } from 'react'
 import { Tag as TagIcon, Truck } from 'lucide-react'
 import { GridCardList } from '@/design-system/grid/card-list'
 import type { ColDef } from '@/design-system/grid'
+import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { OrderTags } from '../../_ui/OrderTags'
@@ -29,11 +31,13 @@ import { CARD_SORT_CHOICES, cardAction, cardCarrierLine, cardSortOf, shipSortOf 
 import { PRINTED_HELD } from './printedModel'
 import type { ShipGridContext } from './shipmentColumns'
 import { READING_RATE, shipRowView, type ShipRow, type ShipSort } from './shipmentsModel'
+import { stageSteps } from './stageModel'
 import s from './shipments.module.css'
 
 const CARD_COLUMNS: ColDef<ShipRow>[] = [
   { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? 'No order' },
   { colId: 'status', headerName: 'Status' },
+  { colId: 'stage', headerName: 'Where it is' },
   { colId: 'channel', headerName: 'Channel' },
   { colId: 'items', headerName: 'Items' },
   { colId: 'carrier', headerName: 'Carrier · tracking' },
@@ -99,6 +103,8 @@ export interface ShipmentCardsProps {
   rows: readonly ShipRow[] | null
   ctx: ShipGridContext
   count: ReactNode
+  /** Beside the count: the "Trash n" chip. */
+  meta?: ReactNode
   search: ReactNode
   tools: ReactNode
   state: ReactNode
@@ -112,11 +118,19 @@ export interface ShipmentCardsProps {
   onSort: (sort: ShipSort) => void
 }
 
-export function ShipmentCards({ rows, ctx, count, search, tools, state, selected, onSelect, actions, more, sort, onSort }: ShipmentCardsProps) {
+export function ShipmentCards({ rows, ctx, count, meta, search, tools, state, selected, onSelect, actions, more, sort, onSort }: ShipmentCardsProps) {
   const fields = useMemo(() => {
     const v = (r: ShipRow) => shipRowView(r, ctx.tab, ctx.now, ctx.rates[r.id])
     return {
-      status: { role: 'aside' as const, draw: (r: ShipRow) => { const w = v(r); return <Tag tone={w.stTone}>{w.stText}</Tag> } },
+      // The status tag only where the desktop keeps the column (Exceptions: the problem; Trash: "Draft"); else the stage line says it.
+      // (A column with no override and no value draws nothing.)
+      ...(ctx.tab === 'exceptions' || ctx.tab === 'trash'
+        ? { status: { role: 'aside' as const, draw: (r: ShipRow) => { const w = v(r); return <Tag tone={w.stTone}>{w.stText}</Tag> } } }
+        : {}),
+      // The stage line (P1 §3.5: "Step 3 of 6 · label 51 h"), compact, at the top of the card.
+      ...(ctx.tab !== 'trash'
+        ? { stage: { role: 'subtitle' as const, draw: (r: ShipRow) => <MilestoneTracker steps={stageSteps(r, ctx.now)} layout="compact" label="Where it is" /> } }
+        : {}),
       channel: {
         role: 'subtitle' as const,
         draw: (r: ShipRow) => { const w = v(r); return w.channel ? <OrderTags channel={w.channel} market={w.market} fulfilment={w.fulfilment} prime={w.prime} business={w.business} /> : 'No channel' },
@@ -137,6 +151,7 @@ export function ShipmentCards({ rows, ctx, count, search, tools, state, selected
       fields={fields}
       hrefOf={(r) => (r.orderId ? ctx.orderLink(r.orderId) : null)}
       count={count}
+      meta={meta}
       search={search}
       tools={tools}
       sort={cardSortOf(sort)}

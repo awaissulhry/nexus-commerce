@@ -34,6 +34,8 @@ export interface OutboundPipelineBody {
     tracking: { failed: number; waiting: number }
   }
   tabs: { labelToBuy: number; labelPrinted: number; inTransit: number; delivered: number; exceptions: number }
+  /** Why each exception is one (Σ = the Exceptions tab); `byReason` null past the read's row cap. Older API: absent. */
+  exceptions?: { total: number; byReason: Partial<Record<string, number>> | null }
 }
 
 export type StripNodeId =

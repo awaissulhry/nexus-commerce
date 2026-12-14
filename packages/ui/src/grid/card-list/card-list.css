@@ -40,6 +40,12 @@
   gap: var(--nds-space-6) var(--nds-space-12);
   min-width: 0;
 }
+/* The meta slot sits beside the count; the sort keeps the far end. */
+.nds-cardlist-meta-end {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-end: auto;
+}
 .nds-cardlist-count {
   color: var(--nds-text-2);
 }

@@ -115,3 +115,13 @@ describe('AgeBar (board O15aPackHome: how long a picked parcel has waited)', () 
     expect(html).toContain('--fill:100%')
   })
 })
+
+describe('DueCell bar — an age against an hour limit (Shipments Problem, board O20)', () => {
+  it('lateInHours: "51h late", never "2d late"; the title is the whole words', () => {
+    const now = '2026-12-09T12:00:00Z'
+    const html = render(h(DueCell, { value: { due: '2026-12-07T09:00:00Z' }, variant: 'bar', now, lateInHours: true, labels: { lateHours: (n: number) => `${n} h` }, title: 'No pickup for 51 h (limit 48 h)' }))
+    expect(html).toContain('<span class="nds-duecell-words">51 h</span>')
+    expect(html).toContain('title="No pickup for 51 h (limit 48 h)"')
+    expect(render(h(DueCell, { value: { due: '2026-12-07T09:00:00Z' }, variant: 'bar', now }))).toContain('2d late')
+  })
+})

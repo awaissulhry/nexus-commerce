@@ -69,6 +69,8 @@ export interface GridCardListProps<T> {
   hrefOf?: (row: T) => string | null
   /** "11 of 132". */
   count?: ReactNode
+  /** Beside the count, before the sort (a view switch such as Shipments' "Trash 4" chip, board O18LabelToBuyPhone). */
+  meta?: ReactNode
   /** The list's search field. */
   search?: ReactNode
   /** The list's filter tools (saved views, Rows ▾). */
@@ -121,7 +123,7 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="menu"], [role="listbox"]')
 
 export function GridCardList<T>({
-  label, rows, rowId, columns, fields: overrides, hrefOf, count, search, tools, sort, onSortChange, sortChoices, selection, isRowSelectable,
+  label, rows, rowId, columns, fields: overrides, hrefOf, count, meta, search, tools, sort, onSortChange, sortChoices, selection, isRowSelectable,
   selectMode, state, more, linkAs, labels, className, touch: touchProp,
 }: GridCardListProps<T>) {
   // Left out inside an area with phone touch sizes (`AreaFrame phoneTouch`): touch on a phone-width screen.
@@ -220,11 +222,12 @@ export function GridCardList<T>({
         )}
       </div>
       {selection && selecting && selection.selected.length > 0 && <div className="nds-cardlist-bar nds-cardlist-bulk">{selection.actions}</div>}
-      {(count != null || choices.length > 1) && (
+      {(count != null || meta != null || choices.length > 1) && (
         <div className="nds-cardlist-meta">
           <span className="nds-cardlist-count" role="status" aria-live="polite">
             {rows === null ? words.reading : count}
           </span>
+          {meta != null && <span className="nds-cardlist-meta-end">{meta}</span>}
           {choices.length > 1 && onSortChange && (
             <label className="nds-cardlist-sort">
               <span className="nds-vh">{words.sortBy}</span>

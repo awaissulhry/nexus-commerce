@@ -30,6 +30,9 @@ function reseed() {
   execFileSync('zsh', [STACK, 'reseed'], { stdio: 'pipe', timeout: 180_000 })
 }
 
+/** The toolbar's "Trash n" chip (board O21: Trash left the tabs). */
+const trashChip = (page: Page) => page.getByRole('button', { name: /^Trash/ })
+
 /** The grid's column heads, the tick column's empty one left out. */
 const heads = async (page: Page) => (await page.locator('.nds-gridcard .ag-header-cell-text').allTextContents()).filter(Boolean)
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) })
@@ -82,16 +85,18 @@ test.describe('Shipments @outbound', () => {
   test.describe('reads', () => {
     test.beforeAll(reseed)
 
-    test('the band, six tabs with server counts, the columns of Label to buy, the key hint', async ({ page }) => {
+    test('the band, five tabs with server counts and the Trash chip, the columns of Label to buy, the key hint', async ({ page }) => {
       await fakeRates(page)
       await open(page)
       await labelToBuy(page)
       await expect(page.getByText('Parcels from our own warehouses, from label to delivery')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
-      for (const name of ['Label to buy', 'Label printed', 'In transit', 'Delivered', 'Exceptions', 'Trash']) await expect(tab(page, name)).toBeVisible()
+      for (const name of ['Label to buy', 'Label printed', 'In transit', 'Delivered', 'Exceptions']) await expect(tab(page, name)).toBeVisible()
+      await expect(page.getByRole('tab')).toHaveCount(5)
+      await expect(trashChip(page)).toBeVisible()
       await expect(tab(page, 'Label to buy').locator('.nds-tab-count')).toHaveText('2')
       await expect(tab(page, 'Label to buy')).toHaveAttribute('aria-selected', 'true')
-      expect(await heads(page)).toEqual(['Order', 'Items', 'Status', 'Carrier · tracking', 'Created', 'Action'])
+      expect(await heads(page)).toEqual(['Order', 'Items', 'Where it is', 'Carrier · tracking', 'Action'])
       await expect(page.locator('.nds-toolbar .cnt')).toHaveText('2 shipments')
       await expect(page.getByText('shipments in Label to buy')).toBeVisible()
       await expect(page.getByRole('searchbox', { name: 'Search tracking, order number, buyer or SKU' })).toBeVisible()
@@ -113,13 +118,14 @@ test.describe('Shipments @outbound', () => {
       await tab(page, 'Delivered').click()
       await expect(page).toHaveURL(/tab=delivered/)
       await expect(rows(page).first(), 'Delivered is empty: the base seed has 2').toBeVisible()
-      await expect.poll(() => heads(page)).toEqual(['Order', 'Items', 'Carrier · tracking', 'Delivered', 'Label cost', 'To channel', 'Action'])
+      await expect.poll(() => heads(page)).toEqual(['Order', 'Items', 'Where it is', 'Carrier · tracking', 'Label cost', 'To channel', 'Action'])
       const firstRef = (await rows(page).first().locator('.nds-cell-title-link').textContent()) ?? ''
       const openLink = (await actionOf(page, firstRef)).getByRole('link', { name: 'Open' })
       await expect(openLink).toHaveAttribute('href', /[?&]order=/)
       await page.keyboard.press('6')
-      await expect(tab(page, 'Trash')).toHaveAttribute('aria-selected', 'true')
+      await expect(trashChip(page)).toHaveAttribute('aria-pressed', 'true')
       await expect(page).toHaveURL(/tab=trash/)
+      await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveCount(0)
       await page.keyboard.press('1')
       await expect(tab(page, 'Label to buy')).toHaveAttribute('aria-selected', 'true')
       await expect(page).not.toHaveURL(/tab=/)
@@ -321,7 +327,7 @@ test.describe('Shipments @outbound', () => {
 
     test('the row: Mark shipped, Reprint, no ⋯ (board O19); ticked: Mark 1 shipped, Reprint, PDF Coming later, Void, Hold and Trash held', async ({ page }) => {
       const ref = await labelPrinted(page)
-      expect(await heads(page)).toEqual(['Order', 'Items', 'Carrier · tracking', 'Label bought', 'Label cost', 'Action'])
+      expect(await heads(page)).toEqual(['Order', 'Items', 'Where it is', 'Carrier · tracking', 'Label cost', 'Action'])
       const action = await actionOf(page, ref)
       await expect(action.getByRole('button', { name: 'Mark shipped' })).toBeVisible()
       await expect(action.getByRole('button', { name: `Reprint the label for ${ref}` })).toBeVisible()
@@ -588,7 +594,7 @@ test.describe('Shipments @outbound', () => {
       const dialog = page.getByRole('dialog', { name: 'Move 1 shipment to the trash?' })
       await dialog.getByRole('button', { name: 'Move 1 to trash' }).click()
       await expect(page.getByText('1 shipment moved to the trash')).toBeVisible()
-      await tab(page, 'Trash').click()
+      await trashChip(page).click()
       await expect(rowOf(page, AMAZON).first()).toBeVisible()
     })
   })
@@ -654,8 +660,16 @@ test.describe('Shipments @outbound', () => {
 
     test('the problem column, the board’s buttons per row, and ⋯ with every item in the board’s order', async ({ page }) => {
       await exceptions(page)
-      expect(await heads(page)).toEqual(['Order', 'Items', 'Problem', 'Carrier · tracking', 'Since', 'Label cost', 'Action'])
-      await expect(rowOf(page, UPLOAD).first()).toContainText('Tracking upload failed')
+      expect(await heads(page)).toEqual(['Order', 'Items', 'Problem', 'Where it is', 'Carrier · tracking', 'Label cost', 'Action'])
+      // Visual pass (O20): the reason as a dot Pill, its whole sentence in the tip; Upload failed links to the detail.
+      const upload = rowOf(page, UPLOAD).first()
+      await expect(upload.locator('.nds-pill.has-dot')).toHaveText('Upload failed')
+      await expect(upload.locator('.nds-pill.has-dot')).toHaveAttribute('title', /^Tracking upload failed · eBay refused carrier/)
+      await expect(upload.getByRole('link', { name: 'Tracking detail' })).toHaveAttribute('href', /\/fulfillment\/outbound\/tracking\?tab=failed&upload=exc-up-1/)
+      const noscan = rowOf(page, NOSCAN).first()
+      await expect(noscan.locator('.nds-pill.has-dot')).toHaveText('No carrier scan')
+      await expect(noscan.locator('.nds-duecell[data-variant="bar"]')).toHaveText(/^(79|80) h$/)
+      await expect(noscan.locator('.nds-duecell-bar')).toHaveClass(/is-capped/)
       await expect((await actionOf(page, NOPICKUP)).getByRole('button', { name: 'Mark shipped' })).toBeVisible()
       await expect((await actionOf(page, UPLOAD)).getByRole('button', { name: 'Retry tracking' })).toBeVisible()
       await expect((await actionOf(page, NOSCAN)).getByRole('button', { name: 'Track' })).toBeVisible()
@@ -826,7 +840,7 @@ test.describe('Shipments @outbound', () => {
       await page.getByRole('button', { name: 'Move to trash' }).click()
       await page.getByRole('dialog', { name: 'Move 1 shipment to the trash?' }).getByRole('button', { name: 'Move 1 to trash' }).click()
       await expect(page.getByText('1 shipment moved to the trash')).toBeVisible()
-      await tab(page, 'Trash').click()
+      await trashChip(page).click()
       await expect(rowOf(page, AMAZON).first()).toBeVisible()
     }
 

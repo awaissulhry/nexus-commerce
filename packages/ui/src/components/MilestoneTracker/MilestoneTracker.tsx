@@ -14,6 +14,8 @@
  *   its reason. Dates come written from the page (its language, the site's zone).
  * - Per step (Outbound visual pass D3): `since` ("51 h in this step"), `late` (danger tone, a warning icon AND words, in
  *   every layout incl. `compact`) and `yourTurn` (a "Your turn" tag). A step without them draws as before.
+ * - `compact` in a grid row (Outbound Shipments, board O19c): `stepOf={false}` drops "Step 3 of 6" (the dots say it; the
+ *   screen-reader list keeps every step). Every step done: the last step's name and its `since` ("Delivered · 2 days").
  */
 import { createElement } from 'react'
 import { AlertTriangle, Check, CircleDot, Circle, Contrast, Minus } from 'lucide-react'
@@ -33,11 +35,13 @@ export interface MilestoneTrackerProps {
   label?: string
   className?: string
   labels?: Partial<MilestoneTrackerLabels>
+  /** `compact`: "Step 3 of 6" after the step's name. Default true; a grid row passes false (board O19c). */
+  stepOf?: boolean
 }
 
 const MARK = { done: Check, partly: Contrast, current: CircleDot, todo: Circle, skipped: Minus } as const satisfies Record<MilestoneShownState, unknown>
 
-export function MilestoneTracker({ steps, promise, layout = 'auto', label, className, labels }: MilestoneTrackerProps) {
+export function MilestoneTracker({ steps, promise, layout = 'auto', label, className, labels, stepOf = true }: MilestoneTrackerProps) {
   const lw = mergeLabels(MILESTONE_TRACKER_LABELS, labels)
   const views = milestoneViews(steps, lw)
   const current = milestoneCurrentIndex(steps)
@@ -45,7 +49,9 @@ export function MilestoneTracker({ steps, promise, layout = 'auto', label, class
   if (!views.length) return null
 
   if (layout === 'compact') {
-    const now = current >= 0 ? views[current] : null
+    // Every step done: the last one is named (with its `since`), never "Step n of n".
+    const allDone = current < 0 && views.every((v) => v.shown === 'done' || v.shown === 'skipped')
+    const now = current >= 0 ? views[current] : allDone ? views[views.length - 1] : null
     return (
       <div className={['nds-milestones', className].filter(Boolean).join(' ')} data-layout="compact">
         <span className="nds-milestones-dots" aria-hidden>
@@ -56,7 +62,7 @@ export function MilestoneTracker({ steps, promise, layout = 'auto', label, class
         {now ? (
           <span className="nds-milestones-now">
             <span className="nds-milestones-now-label">{now.step.label}</span>
-            <span className="nds-milestones-now-of">{lw.stepOf(current + 1, views.length)}</span>
+            {stepOf && current >= 0 && <span className="nds-milestones-now-of">{lw.stepOf(current + 1, views.length)}</span>}
             {now.late ? (
               <span className="nds-milestone-late">
                 <AlertTriangle size={13} aria-hidden />

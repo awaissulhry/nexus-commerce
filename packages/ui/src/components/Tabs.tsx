@@ -138,6 +138,9 @@ export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, siz
   const base = idBase ?? autoBase
   // The tab ids in order, as one value: a tab added before the active one (a market chosen by itself) pushes it along.
   const tabKey = tabs.map((t) => t.id).join('\u0000')
+  // The bar's one Tab stop: the active tab; when no tab is active (the page shows a view outside the bar, Shipments'
+  // Trash behind its toolbar chip), the first enabled tab, so the bar can still be reached by the keyboard.
+  const stop = tabs.some((t) => t.id === active && !t.disabled) ? active : tabs.find((t) => !t.disabled)?.id
   // Every strip, not only `overflow="scroll"`: a host may scroll it too (`.nds-workspace-subheader-tabs`, a page's own
   // `overflow-x: auto`). Only a strip that really scrolls is marked.
   useHorizontalOverflow(listRef)
@@ -291,7 +294,7 @@ export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, siz
           aria-controls={idBase ? tabIds(base, t.id).panel : undefined}
           aria-selected={t.id === active}
           // Roving tabindex: one stop for the bar, arrows move inside it.
-          tabIndex={t.id === active && !t.disabled ? 0 : -1}
+          tabIndex={t.id === stop ? 0 : -1}
           className={['nds-tab', t.id === active ? 'on' : ''].filter(Boolean).join(' ')}
           disabled={t.disabled}
           aria-disabled={t.disabled || undefined}

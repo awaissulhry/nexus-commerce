@@ -1,9 +1,11 @@
 'use client'
 
 /**
- * Outbound › Shipments — the sheet's columns (board O18LabelToBuy): tick · Order (number, tags, channel · buyer) · Items
- * (OrderLine) · Status or Problem · Carrier · tracking · the tab's date · Label cost · To channel · Action (pinned right).
- * Which of them a tab shows and their heads come from `tabColumns` (the board's rules). Built per tab with no row data in
+ * Outbound › Shipments — the sheet's columns (boards O18–O21, visual pass P1 §3.5): tick · Order (number, tags, channel ·
+ * buyer) · Items (OrderLine) · Problem (Exceptions) or Status (Trash) · Where it is (the row's stage line, every tab but
+ * Trash) · Carrier · tracking (with the warehouse Pill) · Moved to trash (Trash) · Label cost ("est." Pill) · To channel
+ * (a dot Pill; In transit, Delivered) · Action (pinned right). Which of them a tab shows and their heads come from
+ * `tabColumns` (the board's rules). Built per tab with no row data in
  * them; the page's state (rates, busy rows, held reason, the order link) comes through the grid's `context`. The server
  * sorts (the Sort filter): no column sorts on the client.
  *
@@ -15,16 +17,20 @@
 import { memo, type RefObject } from 'react'
 import { Tag as TagIcon, Truck } from 'lucide-react'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import { Button, Tag } from '@/design-system/primitives'
+import { DueCell } from '@/design-system/components/DueCell'
+import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
+import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { MoreLines } from '../../_ui/OrderLine'
 import { lineRest, orderLineWords } from '../../_lib/orderLineModel'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
+import { outboundHref } from '../../_lib/outboundRoutes'
 import { ExcTrashActions } from './ExcTrashActions'
 import { LaterTabActions } from './LaterTabActions'
 import { GiveWay, Keep, SubLine } from './SubLine'
-import { READING_RATE, shipRowView, tabColumns, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
+import { READING_RATE, exceptionWords, shipRowView, tabColumns, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
+import { costView, problemView, stageSteps, uploadPillTone } from './stageModel'
 import s from './shipments.module.css'
 
 /** What a cell needs from the page now. */
@@ -108,21 +114,60 @@ const ItemsCell = memo(function ItemsCell({ data }: Cell) {
 const StatusCell = memo(function StatusCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
+  if (ctx.tab === 'exceptions') return <ProblemCell row={data} ctx={ctx} />
   const v = view(data, ctx)
   // The sub (Problem: "eBay refused the carrier name: …") ends in an ellipsis when the column is narrow, never a bare cut.
   return <IdentityCell noImage title={<Tag tone={v.stTone}>{v.stText}</Tag>} sub={v.stSub ? <SubLine><GiveWay title={v.stSub}>{v.stSub}</GiveWay></SubLine> : undefined} />
+})
+
+/**
+ * Exceptions' Problem (board O20): the reason as a dot Pill (its whole sentence in the tip) and, for the two timed reasons,
+ * the age bar (hours since the label / since shipped, full at 72 h); Upload failed links to the Tracking detail; the
+ * others keep their line ("Carrier sent it back 2 days ago").
+ */
+function ProblemCell({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
+  const words = exceptionWords(row, ctx.now)
+  const p = problemView(row, ctx.now, words)
+  return (
+    <div className={s.problem}>
+      <Pill tone={p.tone} dot title={p.title}>{p.text}</Pill>
+      {p.age ? (
+        <DueCell variant="bar" value={{ due: p.age.since }} now={ctx.now} lateInHours labels={{ lateHours: (h) => `${h} h` }} title={p.age.title} />
+      ) : p.text === 'Upload failed' ? (
+        <Link href={outboundHref('tracking', { tab: 'failed', upload: p.uploadId ?? undefined })} className={`nds-cell-title-link ${s.problemLink}`} title={p.title}>Tracking detail</Link>
+      ) : words.sub ? (
+        <span className="nds-cell-sub" title={words.sub}>{words.sub}</span>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * Where it is (P1 §3.5, boards O18–O20): the row's stage line — six dots, the current step's name and how long it has
+ * waited there; a stalled step is red with its age. On Exceptions the Problem says what is late: no late words here.
+ */
+const StageCell = memo(function StageCell({ data, context }: Cell) {
+  const ctx = context?.ref.current
+  if (!data || !ctx) return null
+  let steps = stageSteps(data, ctx.now)
+  if (ctx.tab === 'exceptions' && steps.some((st) => st.late)) steps = steps.map((st) => ({ ...st, late: undefined, since: st.late ? undefined : st.since }))
+  return <div className={s.stage}><MilestoneTracker steps={steps} layout="compact" stepOf={false} label="Where it is" /></div>
 })
 
 const CarrierCell = memo(function CarrierCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   const v = view(data, ctx)
+  const wh = data.warehouse?.code
   // The tracking number is drawn whole (people copy it); the service name gives way. No service → no empty span (and no
-  // stray gap) before the number.
+  // stray gap) before the number. The warehouse is a small Pill beside the carrier (P1 §3.5).
   return (
     <IdentityCell
       noImage
-      title={v.carrier}
+      title={<span className={s.carrierTitle}>
+        <span className="nds-cell-value-text" title={v.carrier}>{v.carrier}</span>
+        {wh && <Pill tone="neutral" title={`Ships from warehouse ${wh}`}>{wh}</Pill>}
+      </span>}
       sub={<SubLine>{v.service && <GiveWay title={v.service}>{v.service}</GiveWay>}{v.sep && <Keep>·</Keep>}{v.tracking && <Keep mono title={v.tracking}>{v.tracking}</Keep>}</SubLine>}
     />
   )
@@ -151,19 +196,26 @@ const DateCell = memo(function DateCell({ data, context }: Cell) {
   )
 })
 
-const MoneyCell = memo(function MoneyCell({ data, context }: Cell) {
-  const ctx = context?.ref.current
-  if (!data || !ctx) return null
-  const v = view(data, ctx)
-  return <div className={s.money}><IdentityCell noImage title={v.money} sub={<span>{v.moneySub}</span>} /></div>
+/** Label cost (P1 §3.5): "€9.85" and, when the carrier has not sent the real cost, a small "est." Pill before it. */
+const MoneyCell = memo(function MoneyCell({ data }: Cell) {
+  if (!data) return null
+  const c = costView(data)
+  return (
+    <div className={s.money}>
+      {c.est && <Pill tone="neutral" title={c.title}>est.</Pill>}
+      <span className={c.money === '—' ? 'nds-cell-muted' : 'nds-cell-value-text'} title={c.est ? 'Estimated' : c.title}>{c.money}</span>
+    </div>
+  )
 })
 
+/** To channel (P1 §3.5): a dot Pill, the word in its name ("Tracking to eBay: Sent"); nothing to speak of → "—". */
 const UploadCell = memo(function UploadCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   const v = view(data, ctx)
-  // No upload to speak of: a plain dash (the board draws text tags only, never an empty pill).
-  return v.upText === '—' ? <span className="nds-cell-muted">—</span> : <Tag tone={v.upTone}>{v.upText}</Tag>
+  if (v.upText === '—') return <span className="nds-cell-muted">—</span>
+  const channel = v.chanBuyer.split(' · ')[0] || 'the channel'
+  return <Pill tone={uploadPillTone(v.upText)} dot aria-label={`Tracking to ${channel}: ${v.upText}`}>{v.upText}</Pill>
 })
 
 /** Label to buy: Buy label · €price, or Enter tracking (manual carrier). */
@@ -206,9 +258,11 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
   return [
     { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: w.order, flex: 1.2 },
     { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: w.items, flex: 1.4 },
-    { colId: 'status', headerName: c.statusHead, valueGetter: (p) => p.data?.status ?? '', cellRenderer: StatusCell, minWidth: 86, width: w.status, hide: !c.showStatus },
+    { colId: 'status', headerName: c.statusHead, valueGetter: (p) => `${p.data?.status ?? ''}|${p.data?.exceptionReason ?? ''}`, cellRenderer: StatusCell, minWidth: 86, width: w.status, hide: !c.showStatus },
+    // The value carries the status and the step's start, so the cell redraws when the parcel moves on.
+    { colId: 'stage', headerName: 'Where it is', valueGetter: (p) => `${p.data?.status ?? ''}|${p.data?.lastTrackingAt ?? ''}|${p.data?.shippedAt ?? ''}`, cellRenderer: StageCell, minWidth: 140, width: w.stage, hide: !c.showStage },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: w.carrier, flex: 1.2 },
-    { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 100, width: w.date },
+    { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.deletedAt ?? p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 100, width: w.date, hide: !c.showDate },
     { colId: 'money', headerName: c.moneyHead, valueGetter: (p) => p.data?.costCents ?? null, cellRenderer: MoneyCell, minWidth: 88, width: w.money, type: 'rightAligned', hide: !c.showMoney },
     { colId: 'upload', headerName: 'To channel', valueGetter: (p) => p.data?.trackingUpload?.status ?? '', cellRenderer: UploadCell, minWidth: 80, width: w.upload, hide: !c.showTrack },
     { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 120, width: w.action, pinned: 'right', resizable: false },
@@ -216,21 +270,19 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
 }
 
 /**
- * The widths per tab (measured at 1440, 2026-12-11; lead L9): every column the tab shows fits the 1372 px sheet without a
- * sideways scroll or a column under the pinned Action, and the words the boards show whole stay whole — the order number
- * with "FBM · Prime · Business" (Label to buy, Label printed: 331), the R5 dates ("Shipped Thu 10 Dec · 1 day" on
- * Delivered: 164; "Tue 8 Dec 22:45" on Exceptions: 118), the SKU with "· Red · S · × 1" and "Poste Italiane Crono" (In
- * transit). Order, Items and Carrier are minimums (they share what is left); the rest are fixed. Action holds its
- * buttons whole (Label printed: Mark shipped, Reprint; Exceptions: Retry tracking, ⋯; In transit: Mark delivered).
+ * The widths per tab (boards O18–O21 at 1440): every column the tab shows fits the 1372 px sheet without a sideways
+ * scroll or a column under the pinned Action. Order, Items and Carrier are minimums (they share what is left); the rest
+ * are fixed. Action holds its buttons whole (Label printed: Mark shipped + Reprint; Exceptions: Retry tracking + ⋯; In
+ * transit: Mark delivered).
  */
-const SHIP_WIDTHS: Record<ShipTab, { order: number; items: number; status: number; carrier: number; date: number; money: number; upload: number; action: number }> = {
-  label_to_buy: { order: 331, items: 322, status: 122, carrier: 220, date: 116, money: 110, upload: 110, action: 190 },
-  label_printed: { order: 331, items: 280, status: 150, carrier: 240, date: 116, money: 110, upload: 110, action: 200 },
-  in_transit: { order: 262, items: 293, status: 86, carrier: 251, date: 114, money: 90, upload: 82, action: 150 },
-  delivered: { order: 300, items: 280, status: 150, carrier: 240, date: 164, money: 104, upload: 100, action: 120 },
-  exceptions: { order: 250, items: 252, status: 180, carrier: 225, date: 126, money: 92, upload: 88, action: 190 },
-  trash: { order: 300, items: 280, status: 150, carrier: 260, date: 140, money: 110, upload: 110, action: 130 },
+const SHIP_WIDTHS: Record<ShipTab, { order: number; items: number; status: number; stage: number; carrier: number; date: number; money: number; upload: number; action: number }> = {
+  label_to_buy: { order: 331, items: 280, status: 0, stage: 200, carrier: 230, date: 0, money: 0, upload: 0, action: 190 },
+  label_printed: { order: 290, items: 240, status: 0, stage: 190, carrier: 220, date: 0, money: 124, upload: 0, action: 190 },
+  in_transit: { order: 250, items: 240, status: 0, stage: 190, carrier: 220, date: 0, money: 124, upload: 100, action: 150 },
+  delivered: { order: 250, items: 240, status: 0, stage: 190, carrier: 220, date: 0, money: 124, upload: 100, action: 130 },
+  exceptions: { order: 230, items: 230, status: 140, stage: 170, carrier: 200, date: 0, money: 124, upload: 0, action: 190 },
+  trash: { order: 290, items: 280, status: 128, stage: 0, carrier: 260, date: 156, money: 0, upload: 0, action: 130 },
 }
 
 /** The cells, for the markup test. */
-export const SHIP_CELLS = { OrderCell, ItemsCell, StatusCell, CarrierCell, CarrierServiceCell, DateCell, MoneyCell, UploadCell, ActionCell }
+export const SHIP_CELLS = { OrderCell, ItemsCell, StatusCell, StageCell, CarrierCell, CarrierServiceCell, DateCell, MoneyCell, UploadCell, ActionCell }

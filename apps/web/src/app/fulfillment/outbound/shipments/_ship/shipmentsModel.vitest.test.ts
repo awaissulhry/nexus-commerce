@@ -35,7 +35,7 @@ function row(over: Partial<ShipRow> = {}): ShipRow {
 describe('the address', () => {
   it('reads every filter and leaves defaults out when written back', () => {
     const q = parseShipParams('?tab=exceptions&carrier=SENDCLOUD&warehouse=w1&channel=AMAZON,EBAY&from=2026-12-01&to=2026-12-09&sort=oldest&q=rossi&order=o9')
-    expect(q).toEqual({ tab: 'exceptions', carrier: 'SENDCLOUD', warehouse: 'w1', channel: ['AMAZON', 'EBAY'], stage: [], from: '2026-12-01', to: '2026-12-09', sort: 'oldest', q: 'rossi' })
+    expect(q).toEqual({ tab: 'exceptions', carrier: 'SENDCLOUD', warehouse: 'w1', channel: ['AMAZON', 'EBAY'], stage: [], reason: [], from: '2026-12-01', to: '2026-12-09', sort: 'oldest', q: 'rossi' })
     expect(serializeShipParams(DEFAULT_PARAMS)).toBe('')
     expect(serializeShipParams(q, '?order=o9')).toBe('?order=o9&tab=exceptions&carrier=SENDCLOUD&warehouse=w1&channel=AMAZON%2CEBAY&from=2026-12-01&to=2026-12-09&sort=oldest&q=rossi')
   })
@@ -64,6 +64,17 @@ describe('the address', () => {
     expect(other.stage).toEqual([])
     expect(new URLSearchParams(shipApiQuery({ ...other, stage: ['packed'] })).get('stage')).toBeNull()
     expect(filtersOn({ ...other, stage: ['packed'] })).toBe(0)
+  })
+
+  it('the reason bar (O20): Exceptions only, into `reason=` in the API\'s words', () => {
+    const q = parseShipParams('?tab=exceptions&reason=returned,nope')
+    expect(q.reason).toEqual(['returned'])
+    expect(serializeShipParams(q)).toBe('?tab=exceptions&reason=returned')
+    expect(filtersOn(q)).toBe(1)
+    expect(new URLSearchParams(shipApiQuery(q)).get('reason')).toBe('RETURNED,RETURNED_TO_SENDER')
+    const other = parseShipParams('?tab=in_transit&reason=returned')
+    expect(other.reason).toEqual([])
+    expect(new URLSearchParams(shipApiQuery({ ...other, reason: ['returned'] })).get('reason')).toBeNull()
   })
 
   it('the API query: Trash is `bin`, the whole last day, the API cap', () => {
@@ -103,17 +114,19 @@ describe('tabs and counts', () => {
 
 describe('columns per tab (board rules)', () => {
   it('status, money and the To channel column', () => {
-    expect(tabColumns('label_to_buy')).toMatchObject({ showStatus: true, showMoney: false, showTrack: false, dateHead: 'Created' })
-    expect(tabColumns('label_printed')).toMatchObject({ showStatus: false, showMoney: true, showTrack: false, dateHead: 'Label bought', moneyHead: 'Label cost' })
-    expect(tabColumns('in_transit')).toMatchObject({ showStatus: true, showMoney: true, showTrack: true, dateHead: 'Shipped' })
-    expect(tabColumns('delivered')).toMatchObject({ showStatus: false, showMoney: true, showTrack: true, dateHead: 'Delivered' })
-    expect(tabColumns('exceptions')).toMatchObject({ showStatus: true, statusHead: 'Problem', showTrack: false, dateHead: 'Since' })
-    expect(tabColumns('trash')).toMatchObject({ showMoney: false, showTrack: false, dateHead: 'Moved to trash' })
+    // Visual pass (boards O18–O21): Where it is on every tab but Trash; Problem / Status only on Exceptions / Trash; the
+    // date only on Trash; To channel only on In transit and Delivered.
+    expect(tabColumns('label_to_buy')).toMatchObject({ showStatus: false, showStage: true, showDate: false, showMoney: false, showTrack: false, dateHead: 'Created' })
+    expect(tabColumns('label_printed')).toMatchObject({ showStatus: false, showStage: true, showDate: false, showMoney: true, showTrack: false, moneyHead: 'Label cost' })
+    expect(tabColumns('in_transit')).toMatchObject({ showStatus: false, showStage: true, showDate: false, showMoney: true, showTrack: true })
+    expect(tabColumns('delivered')).toMatchObject({ showStatus: false, showStage: true, showDate: false, showMoney: true, showTrack: true })
+    expect(tabColumns('exceptions')).toMatchObject({ showStatus: true, showStage: true, showDate: false, statusHead: 'Problem', showMoney: true, showTrack: false })
+    expect(tabColumns('trash')).toMatchObject({ showStatus: true, showStage: false, showDate: true, statusHead: 'Status', showMoney: false, showTrack: false, dateHead: 'Moved to trash' })
   })
 
   it('the CSV follows the same columns', () => {
     expect(csvColumns('label_to_buy').map((c) => c.header)).toEqual(['Order', 'Channel · buyer', 'Items', 'Status', 'Carrier', 'Service', 'Tracking', 'Created'])
-    expect(csvColumns('delivered').map((c) => c.header)).toEqual(['Order', 'Channel · buyer', 'Items', 'Carrier', 'Service', 'Tracking', 'Delivered', 'Label cost', 'To channel'])
+    expect(csvColumns('delivered').map((c) => c.header)).toEqual(['Order', 'Channel · buyer', 'Items', 'Status', 'Carrier', 'Service', 'Tracking', 'Delivered', 'Label cost', 'To channel'])
   })
 })
 
