@@ -15,7 +15,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { answerError, plural, whenWords } from '../_plan/planWords'
 import { RESTART_LATER } from './automationModel'
-import { RULES_API } from './RulesClient'
+import { RULES_API } from './rulesShared'
 
 export interface EmergencyStop {
   /** Opens the confirm. */

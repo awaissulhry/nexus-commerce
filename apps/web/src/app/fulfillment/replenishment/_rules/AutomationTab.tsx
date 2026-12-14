@@ -36,7 +36,7 @@ import {
 } from './automationModel'
 import { useEmergencyStop } from './EmergencyStop'
 import { RuleModal } from './RuleModal'
-import { RULES_API, type RulesContext } from './RulesClient'
+import { RULES_API, type RulesContext } from './rulesShared'
 import s from './rules.module.css'
 
 const API = `${RULES_API}/automation`
