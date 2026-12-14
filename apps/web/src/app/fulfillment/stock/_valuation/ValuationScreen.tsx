@@ -210,8 +210,8 @@ export function ValuationScreen() {
       value: totals ? moneyWords(totals.value) : dash(own.readFailed),
       hint: totals ? `${unitsWords(totals.units)} · unit cost · today ${timeWords(own.updatedAt)}${totals.noCost ? ` · ${unitsWords(totals.noCostUnits)} without a cost` : ''}` : own.readFailed ? 'not read' : undefined,
     },
-    { label: 'Turnover · 365 d', value: o365 ? ratioWords(o365.turnoverRatio) : dash(t365.readFailed), hint: o365 ? 'COGS ÷ today’s stock value' : t365.readFailed ? 'not read' : undefined },
-    { label: 'Days on hand', value: o365 ? dohWords(o365.daysOfInventory) : dash(t365.readFailed), hint: o365 ? 'at the last 365 days’ pace' : t365.readFailed ? 'not read' : undefined },
+    { label: 'Turnover · 365 d', value: o365 ? ratioWords(o365.allTurnoverRatio) : dash(t365.readFailed), hint: o365 ? 'all channels’ COGS ÷ own + Amazon FBA stock at cost' : t365.readFailed ? 'not read' : undefined },
+    { label: 'Days on hand', value: o365 ? dohWords(o365.allDaysOfInventory) : dash(t365.readFailed), hint: o365 ? 'own + Amazon FBA, at the last 365 days’ pace' : t365.readFailed ? 'not read' : undefined },
     { label: 'COGS · 365 d', value: o365 ? centsWords(o365.cogsCents, 'EUR', { decimals: 'whole' }) : dash(t365.readFailed), hint: o365 ? 'cost of units sold, all channels' : t365.readFailed ? 'not read' : undefined },
     {
       label: <span className={s.lockLabel}><Lock size={12} aria-hidden /> Amazon FBA · apart</span>,
@@ -297,7 +297,7 @@ export function ValuationScreen() {
         <h2 id="valuation-turnover-h" className={s.sectionTitle}>Turnover</h2>
         <SegmentedControl ariaLabel="Turnover window" size="sm" value={String(state.days)} onChange={(v) => setState((q) => ({ ...q, days: Number(v), view: 'turnover' }))}
           options={TURNOVER_DAYS.map((d) => ({ value: String(d), label: `${d} d` }))} />
-        {!phone && <span className={s.sub}>today’s stock value is the base · COGS = units sold × unit cost</span>}
+        {!phone && <span className={s.sub}>base: own warehouses + Amazon FBA at cost today · COGS = units sold on every channel × unit cost</span>}
       </div>
       <div className={s.twoCol}>
         <section className={s.card} aria-label="Turnover per product">
@@ -374,7 +374,7 @@ export function ValuationScreen() {
               <div className={s.phoneMeta}><span>Own warehouses · at cost</span><LiveNote updatedAt={own.updatedAt} live={connected} failed={own.refreshFailed} reading={reading} onRefresh={refreshAll} phone /></div>
               <div className={s.phoneTiles}><MetricStrip metrics={[
                 { label: 'Value at cost', value: totals ? moneyWords(totals.value, 'EUR', { decimals: 'whole' }) : dash(own.readFailed), hint: totals ? `${unitsWords(totals.units)} · own warehouses` : undefined },
-                { label: 'Turnover · 365 d', value: o365 ? ratioWords(o365.turnoverRatio) : dash(t365.readFailed), hint: o365 ? `${dohWords(o365.daysOfInventory)} on hand` : undefined },
+                { label: 'Turnover · 365 d', value: o365 ? ratioWords(o365.allTurnoverRatio) : dash(t365.readFailed), hint: o365 ? `own + Amazon FBA · ${dohWords(o365.allDaysOfInventory)} on hand` : undefined },
               ]} /></div>
               {own.readFailed && <ReadError thing="the valuation" error={own.error ?? 'The server did not answer.'} shown={false} onRetry={refreshAll} reading={reading} />}
               {noCostBanner}

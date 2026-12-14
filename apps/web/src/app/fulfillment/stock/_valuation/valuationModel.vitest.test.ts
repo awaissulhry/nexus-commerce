@@ -62,9 +62,17 @@ describe('turnover', () => {
     currentInventoryValueCents: 0, cogsCents: 0, turnoverRatio: null, daysOfInventory: null, ...over,
   })
   it('fastest first, idle products out, no turnover last with its reason', () => {
-    const rows = turnoverRows([p('slow', { totalStock: 5, turnoverRatio: 0.4, daysOfInventory: 912 }), p('idle', {}), p('fast', { unitsSold: 9, totalStock: 2, turnoverRatio: 9.4 }), p('gone', { unitsSold: 3 })])
+    const rows = turnoverRows([p('slow', { totalStock: 5, allTurnoverRatio: 0.4, allDaysOfInventory: 912 }), p('idle', {}), p('fast', { unitsSold: 9, totalStock: 2, allTurnoverRatio: 9.4 }), p('gone', { unitsSold: 3 })])
     expect(rows.map((r) => r.sku)).toEqual(['fast', 'slow', 'gone'])
-    expect(rows[2]!.why).toMatch(/No own stock/)
+    expect(rows[2]!.why).toMatch(/No stock now, own or at Amazon/)
+  })
+  it('one scope: all-channel sales over own + Amazon FBA stock, never over own stock only (ST-11b)', () => {
+    // 9 sold, 1 own + 8 at Amazon: the own-only ratio (the old 76.8× bug) must not show.
+    const [row] = turnoverRows([p('fba', { unitsSold: 9, totalStock: 1, fbaStock: 8, turnoverRatio: 9, allTurnoverRatio: 1, allDaysOfInventory: 365 })])
+    expect(row!.ratio).toBe(1)
+    expect(row!.doh).toBe(365)
+    // Stock only at Amazon still counts as stock.
+    expect(turnoverRows([p('amz', { fbaStock: 4 })]).map((r) => r.why)).toEqual(['Nothing sold in this window.'])
   })
   it('names channels by market', () => {
     expect(channelWords({ channel: 'AMAZON', marketplace: 'IT' })).toBe('Amazon IT')

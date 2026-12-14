@@ -247,12 +247,21 @@ export interface TurnoverProduct {
   cogsCents: number
   turnoverRatio: number | null
   daysOfInventory: number | null
+  /** ST-11b — units at Amazon FBA, and the turnover with the same scope as COGS (own warehouses + Amazon FBA). */
+  fbaStock?: number
+  allInventoryValueCents?: number
+  allTurnoverRatio?: number | null
+  allDaysOfInventory?: number | null
 }
 export interface TurnoverChannel { channel: string; marketplace: string; units: number; revenueCents: number; orders: number }
 export interface TurnoverAnswer {
   windowDays: number
   windowStart: string
-  overall: { unitsSold: number; cogsCents: number; currentInventoryValueCents: number; turnoverRatio: number | null; daysOfInventory: number | null; productsTracked: number }
+  overall: {
+    unitsSold: number; cogsCents: number; currentInventoryValueCents: number; turnoverRatio: number | null; daysOfInventory: number | null; productsTracked: number
+    /** ST-11b — COGS counts every channel (Amazon FBA sales too), so the turnover we show divides by own + Amazon FBA stock. */
+    fbaUnits?: number; allInventoryValueCents?: number; allTurnoverRatio?: number | null; allDaysOfInventory?: number | null
+  }
   byProduct: TurnoverProduct[]
   byChannel: TurnoverChannel[]
 }
@@ -270,15 +279,23 @@ export interface TurnoverRow {
   why: string | null
 }
 
-/** Products that sold or hold stock in the window, fastest first; a product with no turnover last, with the reason. */
+/**
+ * Products that sold or hold stock in the window, fastest first; a product with no turnover last, with the reason.
+ * One scope (ST-11b): units sold on every channel ÷ own warehouses + Amazon FBA at cost — never all sales over own
+ * stock only, which overstates turnover for a product Amazon ships.
+ */
 export function turnoverRows(products: readonly TurnoverProduct[]): TurnoverRow[] {
   return products
-    .filter((p) => p.unitsSold > 0 || p.totalStock > 0)
-    .map((p) => ({
-      id: p.productId, productId: p.productId, sku: p.sku, title: p.name, thumbnailUrl: p.thumbnailUrl,
-      ratio: p.turnoverRatio, doh: p.daysOfInventory, unitsSold: p.unitsSold,
-      why: p.turnoverRatio != null ? null : p.costPriceCents <= 0 ? 'No cost yet: turnover needs the stock’s value.' : p.totalStock <= 0 ? 'No own stock now: sold out, nothing to turn.' : 'Nothing sold in this window.',
-    }))
+    .filter((p) => p.unitsSold > 0 || p.totalStock + (p.fbaStock ?? 0) > 0)
+    .map((p) => {
+      const ratio = p.allTurnoverRatio ?? null
+      const stock = p.totalStock + (p.fbaStock ?? 0)
+      return {
+        id: p.productId, productId: p.productId, sku: p.sku, title: p.name, thumbnailUrl: p.thumbnailUrl,
+        ratio, doh: p.allDaysOfInventory ?? null, unitsSold: p.unitsSold,
+        why: ratio != null ? null : p.costPriceCents <= 0 ? 'No cost yet: turnover needs the stock’s value.' : stock <= 0 ? 'No stock now, own or at Amazon: sold out, nothing to turn.' : 'Nothing sold in this window.',
+      }
+    })
     .sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1) || a.sku.localeCompare(b.sku))
 }
 
