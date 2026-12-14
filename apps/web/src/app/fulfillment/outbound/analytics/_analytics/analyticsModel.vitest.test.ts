@@ -11,7 +11,7 @@ import {
   spreadWords, tileDeltas,
   type AnalyticsAnswer,
 } from './analyticsModel'
-import { centsWords } from '../../_lib/money'
+import { centsWords } from '../../../_lib/money'
 
 /** The board's 30-day sample (O29Analytics), in the server's shape. */
 function answer(over: Partial<AnalyticsAnswer> = {}): AnalyticsAnswer {

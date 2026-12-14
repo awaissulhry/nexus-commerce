@@ -19,7 +19,7 @@
  *              Only a one-time pickup is cancelled here; a recurring one is changed in Settings › Carriers.
  *   step 3     the handover list: parcels per carrier from the same read; printing it is Coming later (no manifest read).
  */
-import { comingLater } from '../../_lib/heldWords'
+import { comingLater } from '../../../_lib/heldWords'
 import { SHIP_MAX, VOID_UNSURE } from '../../shipments/_ship/printedModel'
 import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
 import { daysWords, today as todayYmd, type PickupWarehouse } from '../../carriers/_carriers/pickupForm'

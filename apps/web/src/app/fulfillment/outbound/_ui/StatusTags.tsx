@@ -6,8 +6,8 @@
  */
 import { Tag } from '@/design-system/primitives'
 import { shipByWords, shipmentStatusWords, stockWords, urgencyOfRow, type ShipmentStatus, type ShortLine, type StockState } from '../_lib/statusWords'
-import { whenWords } from '../_lib/whenWords'
-import { statusTone } from './statusTone'
+import { whenWords } from '../../_lib/whenWords'
+import { statusTone } from '../../_ui/statusTone'
 
 export interface ShipByTagProps {
   /** The API's urgency (OVERDUE · TODAY · TOMORROW · THIS_WEEK · LATER · UNKNOWN). */

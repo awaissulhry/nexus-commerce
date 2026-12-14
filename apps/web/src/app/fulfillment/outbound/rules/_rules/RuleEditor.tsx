@@ -23,7 +23,7 @@ import {
   bottomPriority, carrierOptions, channelChecks, editorSubtitle, editorTitle, formErrors, goneProblem, isDirty,
   notReadProblem, saveBody, saveProblem, savedNotice, serviceCountry, serviceHint, serviceMissing, serviceOptions, toForm, type FormErrors, type RuleForm, type SaveProblem,
 } from './ruleForm'
-import { needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../../_lib/heldWords'
 import { LATER_TAG, errorWords, type Notice, type ShippingRule } from './rulesModel'
 import s from './rules.module.css'
 

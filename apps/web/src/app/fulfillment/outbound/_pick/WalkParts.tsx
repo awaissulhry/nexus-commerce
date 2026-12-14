@@ -17,11 +17,11 @@ import { DueCell } from '@/design-system/components/DueCell'
 import { Pill } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { crossLinkHref } from '../_lib/outboundLinks'
-import { whenWords } from '../_lib/whenWords'
+import { whenWords } from '../../_lib/whenWords'
 import { onHandView, shipByBar, type ProgressView, type WalkAisle } from './walkModel'
 import type { PickLine } from './pickModel'
 import s from './pick.module.css'
-import { DUE_BAR_WORDS } from '../_lib/ageWords'
+import { DUE_BAR_WORDS } from '../../_lib/ageWords'
 
 export function ProgressLine({ view, label, children }: { view: ProgressView; label: string; children?: ReactNode }) {
   return (

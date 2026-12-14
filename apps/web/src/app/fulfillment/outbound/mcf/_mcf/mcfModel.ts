@@ -9,11 +9,11 @@
  *   answers     syncNotice / cancelNotice: what Amazon said, per Amazon ref; an unknown outcome is said so
  */
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
-import { needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../../_lib/heldWords'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
 import { STATE_NAMES, channelWords } from '../../_lib/outboundWords'
-import { whenWords } from '../../_lib/whenWords'
-import { tonedWords } from '../../_ui/statusTone'
+import { whenWords } from '../../../_lib/whenWords'
+import { tonedWords } from '../../../_ui/statusTone'
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 export interface Notice { tone: Tone; title: string; description: string }

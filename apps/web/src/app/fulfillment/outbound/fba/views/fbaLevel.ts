@@ -5,7 +5,7 @@
  *
  * Also the server switch in plain words (lead ruling R-V4): never the env-var name the API's reason carries.
  */
-import { statusTone, type StatusTone } from '../../_ui/statusTone'
+import { statusTone, type StatusTone } from '../../../_ui/statusTone'
 
 export const FBA_LEVEL_WORDS = { OFF: 'Off', OBSERVE: 'Observe', PROPOSE: 'Propose' } as const
 

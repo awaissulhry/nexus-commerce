@@ -16,7 +16,7 @@ import { IdentityCell } from '@/design-system/grid'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { Button, Pill, RadioCard } from '@/design-system/primitives'
 
-import { whenWords } from '../_lib/whenWords'
+import { whenWords } from '../../_lib/whenWords'
 import {
   RECEIVING_NOTE, boxTiles, cancelledShipmentWords, checkedInAt, nowShipments, nowTitle, optionCards, optionsMax, pickNote, receivedRows, receivedSummary,
   shipmentWords, showReconcile, wayWords, windowRail, type OptionCard,

@@ -6,7 +6,7 @@
  * `removals.example`, a MOSS product — never AIRMESH) and is marked "Sample row, not live data" on screen.
  */
 import type { Tone } from '@/design-system/primitives'
-import { statusTone } from '../../_ui/statusTone'
+import { statusTone } from '../../../_ui/statusTone'
 
 export type RemovalsView = 'open' | 'done'
 export type RemovalType = 'RETURN' | 'DISPOSAL'

@@ -51,8 +51,8 @@ import RunsView from './views/RunsView'
 import SkusView from './views/SkusView'
 import { withViewParams, type FbaViewContext } from './views/viewContext'
 import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
-import { ReadError } from '../_ui/ReadError'
-import { readFailedTitle } from '../_lib/readErrorWords'
+import { ReadError } from '../../_ui/ReadError'
+import { readFailedTitle } from '../../_lib/readErrorWords'
 import s from './fbaHome.module.css'
 
 const FBA_PATH = outboundHref('fbaShipments')

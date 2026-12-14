@@ -29,8 +29,8 @@ import { CommandKey, keepsKey, sendCommand } from '@/lib/command-key'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
-import { needsPermission } from '../../_lib/heldWords'
-import { ReadError } from '../../_ui/ReadError'
+import { needsPermission } from '../../../_lib/heldWords'
+import { ReadError } from '../../../_ui/ReadError'
 import { CarrierWindow } from './CarrierWindow'
 import {
   CARRIER_CODES, NO_ON_TIME, ON_TIME_DAYS, VIA_CAP_WORDS, cardView, carrierTabs, isOn, onTimeView, parseCarrierParams, refreshNotice,

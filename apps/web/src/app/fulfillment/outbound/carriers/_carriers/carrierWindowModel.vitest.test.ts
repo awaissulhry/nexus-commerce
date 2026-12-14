@@ -13,8 +13,8 @@ import {
   TEST_MODE_HELD, untimedWords,
   withCarrierParams, type CarrierAccount, type CarrierRow, type CarriersAnswer, type Mapping, type Service, type Warehouse,
 } from './carrierWindowModel'
-import { moneyWords } from '../../_lib/money'
-import { whenWords } from '../../_lib/whenWords'
+import { moneyWords } from '../../../_lib/money'
+import { whenWords } from '../../../_lib/whenWords'
 
 const NOW = new Date(2026, 11, 10, 12, 0).getTime()
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString()

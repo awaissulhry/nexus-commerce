@@ -16,8 +16,8 @@ import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 import type { StageTone } from '@/design-system/charts/stage-bar'
 
 import { countdownText } from '@/design-system/components/countdownTicker'
-import { durationWords } from '../_lib/ageWords'
-import { moneyWords } from '../_lib/money'
+import { durationWords } from '../../_lib/ageWords'
+import { moneyWords } from '../../_lib/money'
 import { heldWords, isAmazonCancelled } from './fbaShipments'
 import { planName } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 

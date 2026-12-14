@@ -13,7 +13,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 
-import { ReadError } from '../../_ui/ReadError'
+import { ReadError } from '../../../_ui/ReadError'
 
 import {
   RUNS_COPY, batchOf, batchOfDay, batchRuns, dayBars, dayWords, daysSummary, addDay, todayIn,

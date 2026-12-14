@@ -5,7 +5,7 @@
  * DB has totalPrice=0. Amazon's own UI shows "Awaiting payment verification" rather than "€0.00" — we mirror that so
  * prior-orders widgets and list rows don't look broken. The money itself is Outbound's ONE money helper (R6).
  */
-import { moneyWords } from '../../fulfillment/outbound/_lib/money'
+import { moneyWords } from '../../fulfillment/_lib/money'
 
 export interface OrderTotalInput {
   totalPrice: number | string | null | undefined

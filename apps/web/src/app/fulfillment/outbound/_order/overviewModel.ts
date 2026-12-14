@@ -6,12 +6,12 @@
  *   stockFacts(o)     Stock (from the parcels: picked / not picked yet), Invoice (+ fiscal line), Returns
  *   shippingFacts(o)  Ship by (+ source), Deliver by, Ordered, Ships from, Flags, Order tags, Buyer note
  */
-import { moneyWords } from '../_lib/money'
+import { moneyWords } from '../../_lib/money'
 import { channelWords, fulfilmentWord, type FulfilmentInput } from '../_lib/outboundWords'
 import { gone, liveParcels, type OutboundOrder, type Tone } from './orderModalModel'
 import type { OrderLineItem, ParcelShipment } from './parcelsModel'
 import { crossLinkHref } from '../_lib/outboundLinks'
-import { dayWords, whenWords } from '../_lib/whenWords'
+import { dayWords, whenWords } from '../../_lib/whenWords'
 
 export interface OverviewOrder extends OutboundOrder {
   items: ReadonlyArray<OrderLineItem & { price: number; productId?: string | null; itVatRatePct?: number | string | null }>

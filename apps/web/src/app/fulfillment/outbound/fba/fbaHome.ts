@@ -14,7 +14,7 @@ import { FBA_HOME_LIVE_VIEWS, FBA_HOME_VIEWS, type FbaHomeView } from '../_lib/f
 import { isLane, type Lane } from './fbaBoardModel'
 import { PLAN_TABS, type PlanTab } from './fbaShipments'
 import { isRunning } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-import type { StatusTone } from '../_ui/statusTone'
+import type { StatusTone } from '../../_ui/statusTone'
 import { fbaLevelTone, fbaLevelWords } from './views/fbaLevel'
 
 export { FBA_HOME_VIEWS, type FbaHomeView }

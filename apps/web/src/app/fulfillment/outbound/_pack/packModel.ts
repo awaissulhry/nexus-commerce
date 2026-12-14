@@ -14,11 +14,11 @@
  *   labelCard        the Label card's words from the bulk-rates read of this one parcel
  *   customsCard      the Customs card's words from GET …/customs-preflight (international parcels only)
  */
-import { comingLater, needsPermission } from '../_lib/heldWords'
+import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { statusWords } from '../_lib/shipmentAnswer'
-import { moneyWords } from '../_lib/money'
-import { clockWords, whenInSentence } from '../_lib/whenWords'
+import { moneyWords } from '../../_lib/money'
+import { clockWords, whenInSentence } from '../../_lib/whenWords'
 import type { FulfilmentInput } from '../_lib/outboundWords'
 import { viaWords, type RateRead } from './packHomeModel'
 

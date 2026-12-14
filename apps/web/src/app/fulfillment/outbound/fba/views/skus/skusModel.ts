@@ -18,8 +18,8 @@ import {
 import type { CaseCount } from '@nexus/shared/stock-cases'
 import type { Tone } from '@/design-system/primitives'
 
-import { whenWords } from '../../../_lib/whenWords'
-import { needsPermission } from '../../../_lib/heldWords'
+import { whenWords } from '../../../../_lib/whenWords'
+import { needsPermission } from '../../../../_lib/heldWords'
 import { crossLinkHref } from '../../../_lib/outboundLinks'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
 import { fbaLevelTone, fbaLevelWords } from '../fbaLevel'

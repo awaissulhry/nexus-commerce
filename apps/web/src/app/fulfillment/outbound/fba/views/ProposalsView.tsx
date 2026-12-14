@@ -20,7 +20,7 @@ import { Banner, EmptyState } from '@/design-system/components'
 import { Button, InfoTip } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 
-import { ReadError } from '../../_ui/ReadError'
+import { ReadError } from '../../../_ui/ReadError'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 
 import { ProposalCard, type CardActions } from './proposals/ProposalCard'

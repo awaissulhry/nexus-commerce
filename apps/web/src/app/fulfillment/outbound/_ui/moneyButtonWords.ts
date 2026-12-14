@@ -3,7 +3,7 @@
  * part of the name, so a person never presses a paying button without reading what it costs; with no price the button
  * is held and says why. Framework-free: the tests import it in Node.
  */
-import { moneyWords } from '../_lib/money'
+import { moneyWords } from '../../_lib/money'
 
 export interface Money { value: number; currency: string | null }
 

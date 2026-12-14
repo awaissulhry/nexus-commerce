@@ -25,7 +25,7 @@ import { refusalBanner, unknownOutcome } from './refusals'
 import { sendKeyed, type Flash } from './ParcelsTab'
 import { uploadRows, type WindowOrder } from './windowModel'
 import styles from './orderModal.module.css'
-import { TIMELINE_NOT_YET } from '../_lib/whenWords'
+import { TIMELINE_NOT_YET } from '../../_lib/whenWords'
 
 type NotesRead = { state: 'reading' } | { state: 'read'; notes: OrderNoteRow[] } | { state: 'failed' }
 

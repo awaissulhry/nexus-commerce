@@ -11,7 +11,7 @@
  *                     to and from the page's one sort (`?sort=`), so the server's order stays the only order
  */
 import type { CardSort } from '@/design-system/grid/card-list'
-import { moneyWords } from '../../_lib/money'
+import { moneyWords } from '../../../_lib/money'
 import { lineTitle, type OrderLineItem } from '../../_lib/orderLineModel'
 import { type RateRead, type ShipRow, type ShipRowView, type ShipSort, type ShipTab } from './shipmentsModel'
 

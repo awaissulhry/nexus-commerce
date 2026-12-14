@@ -20,12 +20,12 @@
  * Honest: a fact the read does not carry is said as unknown, never guessed (no warehouse before a shipment: "in stock").
  */
 import type { NextAction, OrderBlocker, OrderSteps, UploadView, WindowShortLine, WindowTab } from '@nexus/shared/outbound-order-window'
-import { durationWords, hoursBetween, lateWords, leftWords } from '../_lib/ageWords'
-import { moneyWords } from '../_lib/money'
+import { durationWords, hoursBetween, lateWords, leftWords } from '../../_lib/ageWords'
+import { moneyWords } from '../../_lib/money'
 import { channelWords, fulfilmentWord, STATE_NAMES, type FulfilmentInput } from '../_lib/outboundWords'
 import { crossLinkHref } from '../_lib/outboundLinks'
 import { outboundHref } from '../_lib/outboundRoutes'
-import { clockWords, dayWords, NO_TIME, whenInSentence, whenWords } from '../_lib/whenWords'
+import { clockWords, dayWords, NO_TIME, whenInSentence, whenWords } from '../../_lib/whenWords'
 import { gone, liveParcels, needsLabel, needsTracking, shippable, type OutboundOrder, type Tone } from './orderModalModel'
 import { STATUS, SOURCE_WORD, type ParcelShipment } from './parcelsModel'
 

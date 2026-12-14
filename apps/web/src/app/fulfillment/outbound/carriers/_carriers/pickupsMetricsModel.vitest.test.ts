@@ -9,7 +9,7 @@ import {
   cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, marketBars, marketWords, metricTiles, metricsAge, metricsPath, offersNexusOnly, pickupRows, freshNotice,
   type CarrierMetrics, type Pickup,
 } from './pickupsMetricsModel'
-import { dayWords } from '../../_lib/whenWords'
+import { dayWords } from '../../../_lib/whenWords'
 
 const NOW = new Date(2026, 11, 11, 10, 0).getTime()
 const WH: PickupWarehouse[] = [{ id: 'w1', code: 'IT-MAIN', name: 'Main' }, { id: 'w2', code: 'IT-NORD', name: 'North' }]

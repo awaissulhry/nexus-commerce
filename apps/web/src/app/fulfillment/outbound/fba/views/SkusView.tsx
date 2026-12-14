@@ -21,7 +21,7 @@ import { Download, Search } from 'lucide-react'
 
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, EmptyState } from '@/design-system/components'
-import { ReadError } from '../../_ui/ReadError'
+import { ReadError } from '../../../_ui/ReadError'
 import { FilterBar, type DetailNav, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'

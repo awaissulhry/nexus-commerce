@@ -27,7 +27,7 @@ import { Button, Checkbox, Input, RadioCard, Select, Tag } from '@/design-system
 import { MoneyButton } from '../_ui/MoneyButton'
 import { heroOf, parcelBlock, type WindowOrder } from './windowModel'
 import { needsLabel, type OutboundOrder } from './orderModalModel'
-import { moneyWords } from '../_lib/money'
+import { moneyWords } from '../../_lib/money'
 import {
   boughtWords, chosenRateIndex, labelBody, labelIntent, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody,
   SOURCE_WORD, splitWords, voidedWords, voidWords,
@@ -35,7 +35,7 @@ import {
 } from './parcelsModel'
 import { refusalBanner, unknownOutcome, type RefusalBanner, type RefusalBody } from './refusals'
 import styles from './orderModal.module.css'
-import { TIMELINE_NOT_YET } from '../_lib/whenWords'
+import { TIMELINE_NOT_YET } from '../../_lib/whenWords'
 
 export type ParcelOrder = OutboundOrder & { items: readonly OrderLineItem[]; shipments: readonly ParcelShipment[] }
 export type Flash = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; desc?: string; reload?: boolean }

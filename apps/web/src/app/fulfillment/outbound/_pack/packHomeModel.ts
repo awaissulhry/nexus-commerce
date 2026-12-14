@@ -15,9 +15,9 @@ import { shipmentStatusWords } from '../_lib/statusWords'
 import { channelWords } from '../_lib/outboundWords'
 import type { OrderLineItem } from '../_lib/orderLineModel'
 import type { FulfilmentInput } from '../_lib/outboundWords'
-import { moneyWords } from '../_lib/money'
+import { moneyWords } from '../../_lib/money'
 import type { PickListAnswer } from '../_pick/pickModel'
-import { asSentence } from '../_lib/sentence'
+import { asSentence } from '../../_lib/sentence'
 
 export const PACK_HOME_LIMIT = 500
 export const PACK_HOME_POLL_MS = 60_000

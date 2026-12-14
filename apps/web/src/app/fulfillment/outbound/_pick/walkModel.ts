@@ -11,9 +11,9 @@
  *   allPickedWords     the earned empty To pick: "All picked · 5 today"
  *   batchSizeWords     the Batches tab's "4 · 6 u" stack, said whole for a screen reader
  */
-import { dayWords } from '../_lib/whenWords'
+import { dayWords } from '../../_lib/whenWords'
 import type { PickLine } from './pickModel'
-import { lateWords } from '../_lib/ageWords'
+import { lateWords } from '../../_lib/ageWords'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 

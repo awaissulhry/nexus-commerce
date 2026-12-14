@@ -16,7 +16,7 @@
 import { AMAZON_EU_BOX } from '@nexus/shared/stock-cases'
 import type { FbaPlacementOption, FbaPlanView, FbaShipmentView } from '@nexus/shared/fba-send'
 
-import { moneyWords } from '../_lib/money'
+import { moneyWords } from '../../_lib/money'
 import { fbaPlanCard } from '@nexus/shared/fba-plan-card'
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 

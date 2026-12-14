@@ -15,7 +15,7 @@ import {
 } from '@nexus/shared/barcode'
 
 import { planName } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-import { needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../../_lib/heldWords'
 import { outboundHref } from '../../_lib/outboundRoutes'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
