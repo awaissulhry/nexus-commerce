@@ -177,8 +177,10 @@ export function variantMatrix(rows: readonly Row[]): { columns: MatrixColumn[]; 
     if (!row.cells[col.key]) row.cells[col.key] = { row: r, intended: r.mode === 'FBA' ? null : r.intendedQty, live: r.liveQty, mode: r.mode }
     bySku.set(r.sku, row)
   }
+  // Channel by channel; within one, the synced columns first, then FBA (the board: Amazon EU, Amazon DE FBA).
+  const fba = (c: MatrixColumn) => (c.key.endsWith(':FBA') ? 1 : 0)
   const cols = [...columns.values()].sort((a, b) =>
-    CHANNEL_ORDER.indexOf(a.channel as never) - CHANNEL_ORDER.indexOf(b.channel as never) || a.label.localeCompare(b.label))
+    CHANNEL_ORDER.indexOf(a.channel as never) - CHANNEL_ORDER.indexOf(b.channel as never) || fba(a) - fba(b) || a.label.localeCompare(b.label))
   return { columns: cols, rows: [...bySku.values()] }
 }
 

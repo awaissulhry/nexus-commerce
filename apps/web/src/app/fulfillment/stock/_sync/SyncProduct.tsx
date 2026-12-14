@@ -283,11 +283,11 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   )
 
   const familyColumns: Array<Column<SyncFamily>> = [
-    { key: 'family', label: 'Family', width: 170, render: (f) => <span className={s.mono}>{f.ownerSku ?? channelWord(f.channel)}</span> },
+    { key: 'family', label: 'Family', width: 140, render: (f) => <span className={s.mono}>{f.ownerSku ?? channelWord(f.channel)}</span> },
     { key: 'where', label: 'Where', render: (f) => <span className={s.small}>{familyWhere(f)}</span> },
-    { key: 'listings', label: 'Listings', align: 'right', width: 80, render: (f) => <span className={s.num}>{f.listings}</span> },
+    { key: 'listings', label: 'Listings', align: 'right', width: 90, render: (f) => <span className={s.num}>{f.listings}</span> },
     {
-      key: 'open', label: '', align: 'right', width: 150,
+      key: 'open', label: '', align: 'right', width: 170,
       render: (f) => family === f.key ? <span className={s.small}>open now</span> : (
         <Tip help={`${CONTROL_HELP.openFamilyTab} This one is ${f.channel} · ${f.marketplace}, ${f.skus} SKUs.`}>
           <Link href={`${path}?family=${encodeURIComponent(f.key)}`} target="_blank" rel="noopener" className="nds-cell-title-link">Open this family <ExternalLink size={11} aria-hidden /></Link>

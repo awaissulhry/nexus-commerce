@@ -133,7 +133,7 @@ export function SyncExcel({ state, rows, productName, notify, onApplied, history
 
   return (
     <div className={s.excel}>
-      <Stepper steps={STEPS} current={step} />
+      <Stepper steps={STEPS} current={step} className={s.excelSteps} />
       {problem && (
         <Banner tone={problem.again ? 'warning' : 'danger'} title={problem.sentence} onDismiss={() => setProblem(null)}
           action={problem.again && file ? <Button size="sm" onClick={again} heldReason={held}><RotateCw size={13} aria-hidden /> Preview again</Button> : undefined} />
@@ -157,7 +157,7 @@ export function SyncExcel({ state, rows, productName, notify, onApplied, history
           <h2 className={s.cardTitle}>2 · Edit in Excel → 3 · Upload</h2>
           <p className={s.small}>Columns you may change: <b>Mode</b> (Follow · Pinned · Held · Excluded) · <b>Pin qty</b> · <b>Until</b> · <b>Buffer</b>. Other columns are read only.</p>
           <p className={s.small}>Routes sheet: <b>Routes</b> per location (EBAY, IT, AMAZON:IT; empty = everywhere).</p>
-          <Tip help={CONTROL_HELP.importXlsx}>
+          <Tip help={CONTROL_HELP.importXlsx} style={{ display: 'block', width: '100%' }}>
             <FileDropzone accept=".xlsx" disabled={!!held} onFiles={(fs) => { const f = fs[0]; if (f) void previewFile(f) }}
               hint={file ? `${file.name} · ${busy === 'preview' ? 'reading…' : 'drop another file to start over'}` : 'The edited workbook (.xlsx). Nothing is written until you apply the preview.'} />
           </Tip>

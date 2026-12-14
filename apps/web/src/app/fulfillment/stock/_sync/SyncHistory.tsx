@@ -88,13 +88,13 @@ export function SyncHistory({ read, state, set, setPage, setPageSize, phone }: S
       <div className="nds-gridcard">
         <GridToolbar
           count={total == null ? 'Reading…' : `${total.toLocaleString('en')} ${total === 1 ? 'change' : 'changes'}`}
-          right={<>
+          right={phone ? undefined : <>
             <Button size="sm" onClick={() => setColsOpen(true)}>Columns</Button>
             <Button size="sm" heldReason={CSV_LATER}><Download size={13} aria-hidden /> Export CSV · Coming later</Button>
           </>}>
           <span className={s.toolRow}>
-            <Input size="sm" type="search" touch={phone} className={phone ? undefined : s.search} aria-label="Search History" disabled
-              placeholder="Search SKU, product or item" title={SEARCH_LATER} leadingIcon={<Search size={13} aria-hidden />} />
+            {!phone && <Input size="sm" type="search" touch={phone} className={phone ? undefined : s.search} aria-label="Search History" disabled
+              placeholder="Search SKU, product or item" title={SEARCH_LATER} leadingIcon={<Search size={13} aria-hidden />} />}
             <FilterBar layout="chips" dimensions={[scopeDim, fieldDim, actorDim, whenDim]} onClear={() => set({ scope: '', field: '' })} activeCount={filtersOn} />
           </span>
         </GridToolbar>

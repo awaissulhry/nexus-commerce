@@ -35,7 +35,7 @@ describe('Product sync page (ST-14, S17)', () => {
       row({ marketplace: 'IT' }), row({ marketplace: 'DE', intendedQty: 7, liveQty: 6 }), row({ marketplace: 'DE', mode: 'FBA', liveQty: 12, intendedQty: null }),
       row({ channel: 'EBAY', marketplace: 'EBAY_IT', lane: 'SHARED', mode: 'PINNED', intendedQty: 5, liveQty: 5 }), row({ channel: 'SHOPIFY', marketplace: 'GLOBAL', sku: 'GALE-S' }),
     ])
-    expect(m.columns.map((c) => c.label)).toEqual(['Amazon DE FBA', 'Amazon EU', 'eBay IT shared', 'Shopify'])
+    expect(m.columns.map((c) => c.label)).toEqual(['Amazon EU', 'Amazon DE FBA', 'eBay IT shared', 'Shopify'])
     expect(m.rows.map((r) => r.sku)).toEqual(['GALE-L', 'GALE-S'])
     // DE sorts before IT: the EU cell shows the first listing (one number for all EU markets).
     expect(cellNumbers(m.rows[0]!.cells['AMAZON:EU']!)).toBe('7 → 6')
