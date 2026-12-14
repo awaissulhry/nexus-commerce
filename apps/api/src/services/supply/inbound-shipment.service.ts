@@ -185,7 +185,8 @@ export async function readInboundShipment(id: string) {
     include: {
       items: { include: { discrepancies: true, receipts: { orderBy: { receivedAt: 'desc' } } } },
       warehouse: true,
-      purchaseOrder: { omit: PO_SECRET_OMIT },
+      // IB-7 — the PO's supplier (id, name): the shipment window and the supplier report name it without a second read.
+      purchaseOrder: { omit: PO_SECRET_OMIT, include: { supplier: { select: { id: true, name: true } } } },
       workOrder: true,
       // H.1 additions — full bundle for the detail surface.
       attachments: { orderBy: { uploadedAt: 'desc' } },
@@ -212,6 +213,8 @@ export async function readInboundShipment(id: string) {
   const history = await readStatusHistory(shipment.id)
   return {
     ...shipment,
+    // IB-7 — the supplier's name (the shipment has no supplier of its own: it is the PO's); null without a PO or supplier.
+    supplierName: shipment.purchaseOrder?.supplier?.name ?? null,
     history,
     items: shipment.items.map((i) => ({ ...i, product: productOf(products, i.productId) })),
     landedCost: {
