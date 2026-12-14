@@ -5122,6 +5122,10 @@
       ]
     },
     {
+      "name": "FbaSendDecision",
+      "fields": []
+    },
+    {
       "name": "FbaMarketSetting",
       "fields": []
     },

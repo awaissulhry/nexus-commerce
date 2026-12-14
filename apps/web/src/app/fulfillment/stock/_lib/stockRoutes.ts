@@ -80,7 +80,7 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   {
     id: 'amazonFba', label: 'Amazon FBA', path: `${R}/amazon-fba`, group: 'amazon', icon: Lock, frame: 'sheet',
     description: 'Read only',
-    permission: 'inventory.view', live: false,
+    permission: 'inventory.view', live: true,
     palette: { label: 'Go to Amazon FBA stock (read only)', keywords: 'fba amazon stock pan-eu centres aged unfulfillable' },
   },
   {
@@ -139,6 +139,7 @@ export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'transfers',
   'counts',
   'lots',
+  'amazonFba',
   'valuation',
 ])
 
