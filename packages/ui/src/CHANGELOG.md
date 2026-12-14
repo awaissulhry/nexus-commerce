@@ -1,3 +1,13 @@
+## `Card pressLabel` + `tone="warning"`, `StageBar percent` — 2026-12-14
+
+- **`Card` `pressLabel`** (with `onClick`, no `header`): the card stays a `<div>` and ONE stretched `<button
+  class="nds-card-press">` named by `pressLabel` covers it (`aria-pressed` from `pressed`), so the card may hold its own
+  focusable parts — an InfoTip, a link — which sit above the press. Pressed outlines the card as `.nds-card.btn` does.
+  Without `pressLabel`, `onClick` still makes the whole card the button. **`tone="warning"`**: a warning edge (a channel
+  in dry run or off); the words inside say it too. Outbound visual pass, Tracking channel cards (board O23).
+- **`StageBar` `percent={false}`** (share): a counts-only legend, no "17 %" per chip (Tracking channel cards). Default
+  unchanged.
+
 ## `RunwayChart` — days of FBA stock, hand-drawn — 2026-12-14
 
 - **`RunwayChart`** (`charts/runway`, its own entry, `'use client'`; Outbound visual pass D5; markup and CSS = the

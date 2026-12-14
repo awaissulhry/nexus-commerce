@@ -31,14 +31,60 @@
   min-width: 0;
 }
 
-/* "Sending to  Amazon · live  eBay · live …  · the job runs every 2 minutes" */
-.modes {
+/* The four channel cards (board O23 `.kit-chcards`): one row of four, one column on a phone. */
+.chcards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .chcards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.chcard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+
+.chcardHead {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
   align-items: center;
-  font-size: var(--nds-font-size-sm);
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.chcardName {
+  font-weight: var(--nds-font-weight-bold);
+}
+
+.chcardRun {
+  margin-left: auto;
   color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+}
+
+.chcardNone {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* The phone card's next try under the tries' dots (board O23TrackingFailedPhone). */
+.triesSub {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
 }
 
 /* The order's tags after its number. */

@@ -184,3 +184,15 @@ describe('stylesheet (the kit, unchanged)', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
 })
+
+describe('share percent (Outbound visual pass, Tracking channel cards)', () => {
+  const segs: StageSegment[] = [{ id: 'sent', label: 'Sent', value: 1, tone: 'good' }, { id: 'failed', label: 'Failed', value: 2, tone: 'bad' }]
+  it('shows each chip\'s share by default', () => {
+    expect(render(h(StageBar, { label: 'eBay', segments: segs }))).toContain('nds-stagebar-pct')
+  })
+  it('percent={false}: a counts-only legend', () => {
+    const html = render(h(StageBar, { label: 'eBay', segments: segs, percent: false, size: 'sm' }))
+    expect(html).not.toContain('nds-stagebar-pct')
+    expect(html).toContain('<span class="nds-stagebar-n">2</span>')
+  })
+})

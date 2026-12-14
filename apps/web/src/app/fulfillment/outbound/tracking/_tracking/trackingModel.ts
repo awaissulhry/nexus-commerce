@@ -1,7 +1,8 @@
 /**
- * Outbound › Tracking to channels (plan U8, boards O23TrackingFailed · O24TrackingMissing · O23bTrackingStates) — the
- * pure part of the list: tabs, tiles, the address, the API queries, the row words, what may be ticked, the confirm and
- * result words, the notices and the key hint. Framework-free: the tests read it in Node.
+ * Outbound › Tracking to channels (plan U8, boards O23TrackingFailed · O24TrackingMissing · O23bTrackingStates; visual
+ * pass 12-14) — the pure part of the list: the four channel cards, tabs, the address, the API queries, the row words
+ * (tries as dots + the next try), what may be ticked, the confirm and result words, the notices and the key hint.
+ * Framework-free: the tests read it in Node.
  *
  * Reads (apps/api/src/services/fulfillment/tracking-upload-read.service.ts):
  *   GET  /api/fulfillment/outbound/tracking-uploads          upload rows of a tab, `counts` for every tab, `mode` per channel
@@ -66,14 +67,24 @@ export interface UploadCounts {
   sentToday?: number
 }
 
+/** One channel's uploads per status and its missing uploads (visual pass B2 `countsByChannel`). */
+export type ChannelCounts = Omit<UploadCounts, 'sentToday'>
+
 export interface UploadsAnswer {
   items: UploadRow[]
   total: number
   page: number
   pageSize: number
   counts: UploadCounts
+  /**
+   * Per channel the job serves, under the list's filters WITHOUT the channel (a card stays filled when another channel is
+   * chosen). Absent on an older API: the cards then show the mode only, never a bar built from page rows.
+   */
+  countsByChannel?: Record<string, ChannelCounts>
   /** Per channel (AMAZON, EBAY, SHOPIFY, ETSY): `live`, `dry run (…)` or `off: nothing is sent (…)`. */
   mode: Record<string, string>
+  /** The job's next run (its own schedule); null when its cron is off; absent on an older API. */
+  nextRunAt?: string | null
 }
 
 export interface MissingRow {
@@ -136,8 +147,6 @@ export const DEFAULT_PAGE_SIZE = 50
 export const TRACKING_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY'] as const
 /** How often the list reads itself again (the job runs every 2 minutes). */
 export const POLL_MS = 120_000
-/** "Pending > 24 h": queued before now − 24 h. */
-export const OLD_PENDING_MS = 24 * 3_600_000
 
 export interface TrackingParams {
   tab: TrackingTab
@@ -148,19 +157,15 @@ export interface TrackingParams {
   q: string
   page: number
   pageSize: number
-  /** The "Pending > 24 h" tile is pressed (Pending tab, queued more than 24 h ago). */
-  old: boolean
-  /** The "Sent today" tile is pressed (Sent tab, accepted since 00:00 Europe/Rome: `sentFrom=today`). */
-  today: boolean
   /** The upload whose detail is open (`?upload=`). */
   upload: string | null
 }
 
 export const DEFAULT_PARAMS: TrackingParams = {
-  tab: 'failed', channel: [], from: '', to: '', q: '', page: 1, pageSize: DEFAULT_PAGE_SIZE, old: false, today: false, upload: null,
+  tab: 'failed', channel: [], from: '', to: '', q: '', page: 1, pageSize: DEFAULT_PAGE_SIZE, upload: null,
 }
 
-const OWN_KEYS = ['tab', 'channel', 'from', 'to', 'q', 'page', 'pageSize', 'old', 'today', 'upload'] as const
+const OWN_KEYS = ['tab', 'channel', 'from', 'to', 'q', 'page', 'pageSize', 'upload'] as const
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 const isTab = (v: string | null): v is TrackingTab => TRACKING_TABS.some((t) => t.id === v)
@@ -192,9 +197,6 @@ export function parseTrackingParams(query: string | URLSearchParams): TrackingPa
     q: (p.get('q') ?? '').trim(),
     page: Number.isInteger(page) && page > 0 ? page : 1,
     pageSize: (TRACKING_PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULT_PAGE_SIZE,
-    // The tile belongs to the Pending tab; on another tab it is off.
-    old: p.get('old') === '1' && parsedTab === 'pending',
-    today: p.get('today') === '1' && parsedTab === 'sent',
     upload: (p.get('upload') ?? '').trim() || null,
   }
 }
@@ -213,26 +215,30 @@ export function withTrackingParams(query: string | URLSearchParams, state: Track
   if (state.q) p.set('q', state.q)
   if (state.page > 1) p.set('page', String(state.page))
   if (state.pageSize !== DEFAULT_PAGE_SIZE) p.set('pageSize', String(state.pageSize))
-  if (state.old && state.tab === 'pending') p.set('old', '1')
-  if (state.today && state.tab === 'sent') p.set('today', '1')
   if (state.upload) p.set('upload', state.upload)
   const qs = p.toString()
   return qs ? `?${qs}` : ''
 }
 
-/** Another tab: page 1, no tile, nothing open. */
+/** Another tab: page 1, nothing open. */
 export function switchTab(state: TrackingParams, tab: TrackingTab): TrackingParams {
-  return { ...state, tab, page: 1, old: false, today: false, upload: null }
+  return { ...state, tab, page: 1, upload: null }
 }
 
-/** Clear: the channel, the dates, the search and the tile go; the tab stays. */
+/** Clear: the channel, the dates and the search go; the tab stays. */
 export function clearFilters(state: TrackingParams): TrackingParams {
-  return { ...state, channel: [], from: '', to: '', q: '', page: 1, old: false, today: false }
+  return { ...state, channel: [], from: '', to: '', q: '', page: 1 }
 }
 
 /** How many filters are on (Clear is held at 0). */
 export function filtersOn(state: TrackingParams): number {
-  return state.channel.length + (state.from ? 1 : 0) + (state.to ? 1 : 0) + (state.q ? 1 : 0) + (state.old ? 1 : 0) + (state.today ? 1 : 0)
+  return state.channel.length + (state.from ? 1 : 0) + (state.to ? 1 : 0) + (state.q ? 1 : 0)
+}
+
+/** A channel card's press: only that channel; pressed again, every channel. */
+export function pressChannel(state: TrackingParams, channel: string): TrackingParams {
+  const only = state.channel.length === 1 && state.channel[0] === channel
+  return { ...state, channel: only ? [] : [channel], page: 1, upload: null }
 }
 
 // ── API queries ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -255,21 +261,15 @@ function common(state: TrackingParams): URLSearchParams {
 
 /**
  * The upload list's query. On an upload tab: that tab's statuses and page. On Missing: one row only (the answer's
- * `counts` and `mode` are what the page needs from it there). `oldBefore` (ISO) narrows Pending to "queued before".
+ * `counts`, `countsByChannel` and `mode` are what the page needs from it there).
  */
-export function uploadsQuery(state: TrackingParams, oldBefore: string | null): string {
+export function uploadsQuery(state: TrackingParams): string {
   const p = common(state)
   if (state.tab === 'missing') {
     p.set('pageSize', '1')
     return p.toString()
   }
   p.set('status', tabDef(state.tab).statuses.join(','))
-  if (state.old && oldBefore) {
-    const userTo = p.get('to')
-    p.set('to', userTo && userTo < oldBefore ? userTo : oldBefore)
-  }
-  // Sent today: the rows its number counts (accepted since 00:00 Europe/Rome, the API's own midnight).
-  if (state.today && state.tab === 'sent') p.set('sentFrom', 'today')
   p.set('page', String(state.page))
   p.set('pageSize', String(state.pageSize))
   return p.toString()
@@ -283,22 +283,7 @@ export function missingQuery(state: TrackingParams): string {
   return p.toString()
 }
 
-/**
- * The "Pending > 24 h" tile's count: the very query of the list its press opens (Pending, the same channel, dates and
- * search, queued before `oldBefore`), one row; its `total` is the number. So the number and the list always agree.
- */
-export function oldPendingQuery(state: TrackingParams, oldBefore: string): string {
-  const p = new URLSearchParams(uploadsQuery({ ...state, tab: 'pending', old: true, page: 1 }, oldBefore))
-  p.set('pageSize', '1')
-  return p.toString()
-}
-
-/** now − 24 h, to the minute (a stable read key within a minute). */
-export function oldBeforeOf(now: number): string {
-  return new Date(Math.floor((now - OLD_PENDING_MS) / 60_000) * 60_000).toISOString()
-}
-
-// ── Counts: tabs and tiles ───────────────────────────────────────────────────────────────────────────────────────────
+// ── Counts: tabs ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A tab's count from the answer; null (no pill) while it is not read. */
 export function tabCount(counts: UploadCounts | null | undefined, tab: TrackingTab): number | null {
@@ -309,53 +294,6 @@ export function tabCount(counts: UploadCounts | null | undefined, tab: TrackingT
     case 'sent': return counts.sent
     case 'missing': return counts.missing
   }
-}
-
-export interface TileDef {
-  id: 'failed' | 'old' | 'today'
-  label: string
-  /** The label's dot (none on Sent today, as drawn). */
-  accent?: string
-  /** The phone board draws two tiles: Failed and Pending > 24 h. */
-  phone: boolean
-}
-
-/** The tiles (board O23: Failed · Pending > 24 h · Sent today; O23 phone: the first two). */
-export const TILES: readonly TileDef[] = [
-  { id: 'failed', label: 'Failed', accent: 'var(--nds-danger)', phone: true },
-  { id: 'old', label: 'Pending > 24 h', accent: 'var(--nds-warning)', phone: true },
-  { id: 'today', label: 'Sent today', phone: false },
-]
-
-export function tilesFor(phone: boolean): readonly TileDef[] {
-  return phone ? TILES.filter((t) => t.phone) : TILES
-}
-
-/** A tile's number; null (no number) while unread, or when the API does not serve it (`sentToday` on an older API). */
-export function tileValue(tile: TileDef['id'], counts: UploadCounts | null | undefined, oldCount: number | null): number | null {
-  if (tile === 'failed') return tabCount(counts, 'failed')
-  if (tile === 'old') return oldCount
-  return typeof counts?.sentToday === 'number' ? counts.sentToday : null
-}
-
-/** Pressed = the rows it counts are shown (Failed: the plain Failed tab; Pending > 24 h and Sent today: their filter is on). */
-export function tilePressed(tile: TileDef['id'], state: TrackingParams): boolean {
-  if (tile === 'today') return state.today
-  return tile === 'old' ? state.old : state.tab === 'failed' && !state.old
-}
-
-/** A press: Failed opens the Failed tab; Pending > 24 h and Sent today toggle their filter on their own tab. */
-export function pressTile(tile: TileDef['id'], state: TrackingParams): TrackingParams {
-  if (tile === 'failed') return switchTab(state, 'failed')
-  if (tile === 'today') return { ...switchTab(state, 'sent'), today: !state.today }
-  return { ...switchTab(state, 'pending'), old: !state.old }
-}
-
-/** The tile's tip. */
-export function tileTitle(tile: TileDef['id'], pressed: boolean): string {
-  if (tile === 'failed') return 'Show the failed uploads'
-  if (tile === 'today') return pressed ? 'Show every sent upload' : 'Show the uploads the channels accepted today'
-  return pressed ? 'Show every pending upload' : 'Show the uploads waiting more than 24 hours'
 }
 
 // ── Words ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -408,8 +346,6 @@ export interface TrackingRowView {
   market: string | null
   /** "eBay IT" (a phone card's tag line). */
   chmk: string
-  /** "3 / 8" (a phone card's last line); '' on a missing shipment. */
-  attempts: string
   fulfilment: FulfilmentWord | null
   prime: boolean
   business: boolean
@@ -420,6 +356,8 @@ export interface TrackingRowView {
   carrier: string
   tracking: string
   status: { label: string; tone: Tone; sub: string }
+  /** An upload's tries as dots (CountMeter) and its next try; null on a missing shipment (a status tag there). */
+  tries: TriesView | null
   /** The tab's own column: Last error · Note · Sent at · Shipped. */
   a: { text: string; sub: string }
   canRetry: boolean
@@ -432,6 +370,48 @@ export interface TrackingRowView {
 }
 
 const RETRYABLE: readonly UploadStatus[] = ['FAILED', 'DEAD_LETTER']
+
+/** A next try sooner than this is a live countdown ("next try in 4 min"); later, its time in words. */
+export const NEXT_TRY_COUNTDOWN_MS = 60 * 60_000
+
+/**
+ * Board O23 Status cell: tries as dots (used = filled) and the next try. Stopped (DEAD_LETTER) = "Gave up" in danger
+ * words, "8 of 8 tries, no more"; sent = green dots, no next try. The last try sits in the tooltip.
+ */
+export interface TriesView {
+  used: number
+  max: number
+  gaveUp: boolean
+  tone: 'good' | 'neutral' | 'bad'
+  /** "3 of 8 tries" / "8 of 8 tries · gave up" — the meter's spoken value. */
+  text: string
+  /** The next try as an instant for a Countdown (within the hour). */
+  countdownTo: string | null
+  /** The next try in words, when it is not a countdown ("next try Tue 15 Dec 09:00", "8 of 8 tries, no more"). */
+  sub: string | null
+  /** "Last try Today 10:00" / "No try yet". */
+  tip: string
+}
+
+export function triesView(r: Pick<UploadRow, 'status' | 'attemptCount' | 'maxAttempts' | 'nextAttemptAt' | 'lastAttemptedAt'>, now: number): TriesView {
+  const gaveUp = r.status === 'DEAD_LETTER'
+  const sent = r.status === 'SUCCESS'
+  const used = Math.max(0, Math.min(r.attemptCount, r.maxAttempts))
+  const nextAt = !sent && !gaveUp && r.nextAttemptAt ? Date.parse(r.nextAttemptAt) : NaN
+  const soon = Number.isFinite(nextAt) && nextAt - now <= NEXT_TRY_COUNTDOWN_MS
+  return {
+    used,
+    max: r.maxAttempts,
+    gaveUp,
+    tone: gaveUp ? 'bad' : sent ? 'good' : 'neutral',
+    text: gaveUp ? `${r.attemptCount} of ${r.maxAttempts} tries · gave up` : `${r.attemptCount} of ${r.maxAttempts} tries`,
+    countdownTo: soon ? new Date(nextAt).toISOString() : null,
+    sub: gaveUp
+      ? `${r.attemptCount} of ${r.maxAttempts} tries, no more`
+      : Number.isFinite(nextAt) && !soon ? `next try ${whenWords(r.nextAttemptAt, { now })}` : null,
+    tip: r.lastAttemptedAt ? `Last try ${whenWords(r.lastAttemptedAt, { now })}` : 'No try yet',
+  }
+}
 
 /** The tab column's heading (board `hA`). */
 export function tabColumnHeader(tab: TrackingTab): string {
@@ -451,14 +431,10 @@ export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number): Trac
   const w = STATUS_WORDS[r.status]
   const carrier = carrierWords(r)
   const chmk = channelWords(r.channel, r.marketplace)
-  const next = r.nextAttemptAt ? whenWords(r.nextAttemptAt, { now }) : ''
-  const last = r.lastAttemptedAt ? whenWords(r.lastAttemptedAt, { now }) : ''
+  // Board O23: the next try moved into the Status cell (dots + countdown); this column keeps the error and the last try.
   const a = tab === 'sent'
     ? { text: whenWords(r.sentAt, { now }), sub: `queued ${whenWords(r.createdAt, { now })}` }
-    : {
-      text: r.lastError || '—',
-      sub: (next ? `next try ${next}` : r.status === 'DEAD_LETTER' ? 'no more tries' : 'no next try') + (last ? ` · last ${last}` : ''),
-    }
+    : { text: r.lastError || '—', sub: r.lastAttemptedAt ? `last try ${whenWords(r.lastAttemptedAt, { now })}` : 'no try yet' }
   return {
     id: r.id,
     kind: 'upload',
@@ -468,7 +444,6 @@ export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number): Trac
     channel: r.channel,
     market: r.marketplace,
     chmk,
-    attempts: `${r.attemptCount} / ${r.maxAttempts}`,
     fulfilment: r.fulfilment,
     prime: r.isPrime,
     business: r.isBusinessOrder,
@@ -477,6 +452,7 @@ export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number): Trac
     carrier,
     tracking: r.trackingNumber ?? 'No tracking number',
     status: { label: w.label, tone: w.tone, sub: `${r.attemptCount} of ${r.maxAttempts} tries` },
+    tries: triesView(r, now),
     a,
     canRetry: RETRYABLE.includes(r.status),
     canSend: false,
@@ -499,7 +475,6 @@ export function missingRowView(r: MissingRow, now: number): TrackingRowView {
     channel: r.channel,
     market: r.marketplace,
     chmk,
-    attempts: '',
     fulfilment: r.fulfilment ?? null,
     prime: !!r.isPrime,
     business: !!r.isBusinessOrder,
@@ -508,6 +483,7 @@ export function missingRowView(r: MissingRow, now: number): TrackingRowView {
     carrier,
     tracking: r.trackingNumber ?? 'No tracking number',
     status: { label: w.label, tone: w.tone, sub: `${SHIP_WORDS[r.shipmentStatus] ?? r.shipmentStatus} · no upload` },
+    tries: null,
     a: { text: whenWords(r.shippedAt ?? r.createdAt, { now }), sub: 'shipped, no upload row' },
     canRetry: false,
     canSend: true,
@@ -533,10 +509,9 @@ export function rowTickable(row: TrackingRowView, tab: TrackingTab): boolean {
 
 const plural = (n: number, one: string, other: string) => `${n} ${n === 1 ? one : other}`
 
-/** "2 uploads" / "2 shipments" (+ " · pending more than 24 h" / " · accepted today"). */
-export function countWords(tab: TrackingTab, total: number, old: boolean, today = false): string {
-  const noun = tab === 'missing' ? plural(total, 'shipment', 'shipments') : plural(total, 'upload', 'uploads')
-  return old ? `${noun} · pending more than 24 h` : today ? `${noun} · accepted today` : noun
+/** "2 uploads" / "2 shipments". */
+export function countWords(tab: TrackingTab, total: number): string {
+  return tab === 'missing' ? plural(total, 'shipment', 'shipments') : plural(total, 'upload', 'uploads')
 }
 
 /** The pager's muted count ("2 uploads"). */
@@ -667,25 +642,6 @@ export function modeTags(mode: Record<string, string> | null | undefined): ModeT
   })
 }
 
-export const MODE_NOTE = '· the job runs every 2 minutes, a few per account at a time'
-
-/** O23b "Channel off": one notice per channel whose switch is off on this server. */
-export function switchOffNotices(mode: Record<string, string> | null | undefined, phone = false): Notice[] {
-  if (!mode) return []
-  return TRACKING_CHANNELS.filter((c) => typeof mode[c] === 'string' && mode[c].startsWith('off')).map((c) => {
-    const name = channelWords(c, null)
-    // The switch's name is for whoever runs the server: a phone keeps the notice short, so the list stays near the top.
-    const flag = phone ? undefined : /\((NEXUS_[A-Z_]+)\)/.exec(mode[c])?.[1]
-    return {
-      tone: 'warning' as const,
-      title: `${name}: nothing is sent on this server`,
-      description: phone
-        ? `The ${name} ship confirmation switch is off. ${name} tries wait until it is on or the tries run out.`
-        : `The ${name} ship confirmation switch is off${flag ? ` (${flag})` : ''}. Each ${name} try fails with “Nothing was sent” and waits longer, until the switch is on or the tries run out.`,
-    }
-  })
-}
-
 /** The gateway's own rate-limit refusal (the job puts the row back to Pending; nothing was sent). */
 export const RATE_LIMITED_CODE = 'RATE_LIMITED_LOCAL'
 
@@ -711,11 +667,116 @@ export function rateLimitNotices(rows: readonly UploadRow[], now: number): Notic
   })
 }
 
+// ── The four channel cards (board O23, states O23b) ───────────────────────────────────────────────────────────────
+
+export type ChannelSegId = 'sent' | 'waiting' | 'failed' | 'missing'
+
+export interface ChannelSeg { id: ChannelSegId; label: string; value: number; tone: 'good' | 'neutral' | 'bad' | 'warn' }
+
+export interface ChannelCardView {
+  channel: string
+  name: string
+  mode: { label: string; tone: Tone }
+  /** Dry run or off: a warning edge, and the switch's words in the info icon. */
+  warn: boolean
+  tip: string | null
+  /** Off: nothing is sent on this server (no "next run"). */
+  off: boolean
+  pressed: boolean
+  /** The press's name: "eBay, live: 1 sent, 2 failed, 1 missing. Show only eBay". */
+  pressLabel: string
+  /** `bar` (the counts), `empty` (none in the window), `loading`, `unread` (counts not read: the mode only). */
+  state: 'bar' | 'empty' | 'loading' | 'unread'
+  /** The parts with something (the legend lists only those, as drawn). */
+  segments: ChannelSeg[]
+  /** The bar's name: "eBay uploads since 1 Dec: 1 sent, 2 failed". */
+  barLabel: string
+  /** "Nothing queued since 1 Dec". */
+  emptyWords: string
+}
+
+const SEGS: readonly { id: ChannelSegId; label: string; tone: ChannelSeg['tone']; of: (c: ChannelCounts) => number }[] = [
+  { id: 'sent', label: 'Sent', tone: 'good', of: (c) => c.sent },
+  { id: 'waiting', label: 'Waiting', tone: 'neutral', of: (c) => c.pending + c.inFlight },
+  { id: 'failed', label: 'Failed', tone: 'bad', of: (c) => c.failed + c.dead },
+  { id: 'missing', label: 'Missing', tone: 'warn', of: (c) => c.missing },
+]
+
+/** The loading legend (board O23b "Loading": Sent … · Failed …). */
+export const LOADING_SEGS: readonly ChannelSeg[] = [
+  { id: 'sent', label: 'Sent', value: 0, tone: 'good' },
+  { id: 'failed', label: 'Failed', value: 0, tone: 'bad' },
+]
+
+/** "since 1 Dec" from the Queued-from day; '' without one. */
+function sinceWords(from: string): string {
+  if (!from) return ''
+  const [y, m, d] = from.split('-').map(Number)
+  const day = new Date(Date.UTC(y, m - 1, d))
+  return ` since ${day.getUTCDate()} ${day.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })}`
+}
+
+/** A channel's mode from the API's own reading of its switch. */
+function modeOf(raw: string | undefined, name: string): { label: string; tone: Tone; warn: boolean; off: boolean; tip: string | null } {
+  if (raw === 'live') return { label: 'Live', tone: 'success', warn: false, off: false, tip: null }
+  if (raw?.startsWith('dry run')) {
+    return { label: 'Dry run', tone: 'warning', warn: true, off: false, tip: `${name}: dry run on this server. Each upload is built and logged, nothing reaches ${name}.` }
+  }
+  if (raw?.startsWith('off')) {
+    const flag = /\((NEXUS_[A-Z_]+)\)/.exec(raw)?.[1]
+    return {
+      label: 'Off', tone: 'neutral', warn: true, off: true,
+      tip: `${name}: nothing is sent on this server. The ${name} ship confirmation switch is off${flag ? ` (${flag})` : ''}. Each ${name} try fails with “Nothing was sent” and waits longer, until the switch is on or the tries run out.`,
+    }
+  }
+  return { label: raw ?? 'Not read', tone: 'neutral', warn: !!raw, off: false, tip: raw ?? null }
+}
+
+/**
+ * The four cards, one per channel the job serves: its mode (Live / Dry run / Off) and its uploads per status in the
+ * list's window as a bar. `status`: the upload read's state; a read that answered without `countsByChannel` (an older
+ * API) is `unread` — the mode only, never a bar built from the rows on the page.
+ */
+export function channelCards(
+  answer: Pick<UploadsAnswer, 'countsByChannel' | 'mode'> | null,
+  state: Pick<TrackingParams, 'channel' | 'from'>,
+  status: 'loading' | 'ready' | 'failed',
+): ChannelCardView[] {
+  const since = sinceWords(state.from)
+  return TRACKING_CHANNELS.map((c) => {
+    const name = channelWords(c, null)
+    const mode = modeOf(answer?.mode?.[c], name)
+    const counts = status === 'ready' ? answer?.countsByChannel?.[c] : undefined
+    const segments = counts ? SEGS.map((g) => ({ id: g.id, label: g.label, tone: g.tone, value: g.of(counts) })).filter((g) => g.value > 0) : []
+    const cardState: ChannelCardView['state'] = status === 'loading' ? 'loading' : !counts ? 'unread' : segments.length ? 'bar' : 'empty'
+    const words = segments.map((g) => `${g.value} ${g.label.toLowerCase()}`).join(', ')
+    const pressed = state.channel.length === 1 && state.channel[0] === c
+    const what = cardState === 'loading' ? 'loading' : cardState === 'unread' ? 'counts not read' : words || `nothing queued${since}`
+    return {
+      channel: c,
+      name,
+      mode: { label: mode.label, tone: mode.tone },
+      warn: mode.warn,
+      tip: mode.tip,
+      off: mode.off,
+      pressed,
+      pressLabel: `${name}, ${mode.label.toLowerCase()}: ${what}. ${pressed ? 'Show every channel' : `Show only ${name}`}`,
+      state: cardState,
+      segments,
+      barLabel: `${name} uploads${since}: ${words || 'none'}`,
+      emptyWords: `Nothing queued${since}`,
+    }
+  })
+}
+
+/** Board O23b "Counts not read": the card's one line. */
+export const COUNTS_NOT_READ = 'Counts not read · the list still works'
+
 // ── Phone cards (board O23TrackingFailedPhone) ───────────────────────────────────────────────────────────────────────
 
-/** A card's last line: "eBay refused the carrier name… · 3 / 8" (the tab's own column, then the tries). */
+/** A card's text line: the tab's own column ("eBay refused the carrier name…"); the tries follow as dots. */
 export function cardLastLine(row: TrackingRowView): string {
-  return [row.a.text, row.attempts].filter(Boolean).join(' · ')
+  return row.a.text
 }
 
 // ── The upload's detail (board O24bTrackingDetail) ──────────────────────────────────────────────────────────────────

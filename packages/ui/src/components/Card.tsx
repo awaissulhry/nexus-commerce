@@ -34,12 +34,35 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLElement>, 'title' | '
   onClick?: () => void
   /** engaged state for a tile that toggles something; emits `aria-pressed`. Needs `onClick`. */
   pressed?: boolean
+  /**
+   * Outbound visual pass (Tracking channel cards): with `onClick`, the card stays a `<div>` and ONE stretched button,
+   * named by `pressLabel`, covers it — so the card may hold its own focusable parts (an InfoTip, a link), which sit
+   * above the press. Without it, `onClick` makes the whole card the `<button>` (as before).
+   */
+  pressLabel?: string
+  /** A warning edge (a channel in dry run or off): the border says it; the words inside must say it too. */
+  tone?: 'warning'
   children?: ReactNode
   className?: string
 }
 
 /** Surface container (H10 panel/`.h10-am-card` look). */
-export function Card({ padded, elevated, header, description, headerAction, headingLevel, onClick, pressed, children, className, ...rest }: CardProps) {
+export function Card({ padded, elevated, header, description, headerAction, headingLevel, onClick, pressed, pressLabel, tone, children, className, ...rest }: CardProps) {
+  if (onClick && pressLabel != null && header == null) {
+    const cls = ['nds-card', 'has-press', padded ? 'pad' : '', elevated ? 'shadow' : '', className ?? ''].filter(Boolean).join(' ')
+    return (
+      <div className={cls} data-tone={tone} {...rest}>
+        <button
+          type="button"
+          className="nds-card-press"
+          aria-label={pressLabel}
+          onClick={onClick}
+          {...(pressed !== undefined ? { 'aria-pressed': pressed } : {})}
+        />
+        {children}
+      </div>
+    )
+  }
   const cls = ['nds-card', onClick ? 'btn' : '', padded && header == null ? 'pad' : '', elevated ? 'shadow' : '', className ?? '']
     .filter(Boolean)
     .join(' ')
@@ -55,7 +78,7 @@ export function Card({ padded, elevated, header, description, headerAction, head
     // to padded, and no existing caller passes both props, so nothing shifts.
     const body = ['nds-card-body', padded === false ? 'flush' : ''].filter(Boolean).join(' ')
     return (
-      <Root className={cls} {...rootProps} {...rest}>
+      <Root className={cls} data-tone={tone} {...rootProps} {...rest}>
         <div className={['nds-card-head', description != null ? 'stacked' : ''].filter(Boolean).join(' ')}>
           {description != null ? (
             <div className="nds-card-headmain">
@@ -72,7 +95,7 @@ export function Card({ padded, elevated, header, description, headerAction, head
     )
   }
   return (
-    <Root className={cls} {...rootProps} {...rest}>
+    <Root className={cls} data-tone={tone} {...rootProps} {...rest}>
       {children}
     </Root>
   )

@@ -17,6 +17,7 @@ import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { ORDER_FLAG_SELECT, rowDisplay } from './row-display.js'
 import { romeTodayStart } from './ship-by-urgency.js'
+import { trackingPushbackNextRunAt } from '../../jobs/tracking-pushback-schedule.js'
 import { ACTIVE_TRACKING_STATUSES, enqueueTrackingUpload, isOneActiveTrackingViolation, trackingUploadMode, TRACKING_UPLOAD_CHANNELS, type TrackingUploadOutcome } from './tracking-upload.service.js'
 
 export const TRACKING_UPLOAD_STATUSES = ['PENDING', 'IN_FLIGHT', 'FAILED', 'DEAD_LETTER', 'SUCCESS'] as const
@@ -239,6 +240,8 @@ export async function listTrackingUploads(q: Record<string, unknown>) {
     counts,
     countsByChannel,
     mode: trackingUploadModes(),
+    // Outbound v2 visual pass: the channel cards' "next run in …" — the job's own schedule, null when its cron is off.
+    nextRunAt: trackingPushbackNextRunAt(now),
   }
 }
 

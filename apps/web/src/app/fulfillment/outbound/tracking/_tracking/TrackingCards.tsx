@@ -8,7 +8,8 @@
  *   eBay IT · [Own warehouse] [Prime] [Cannot change once sent]
  *   [thumb]  GALE Touring Jacket  /  GALE-JKT-BLK-M · Black · M · × 1 · +1 more   (OrderLine, list form, card size)
  *   Sendcloud · BRT Express · 00009921447233
- *   eBay refused the carrier name… · 3 / 8
+ *   eBay refused the carrier name…
+ *   ●●●○○○○○ 3 of 8 tries    /  next try in 4 min       (visual pass 12-14: the tries as dots, as the grid's Status)
  *   [ Retry ] [ Details ]      (Missing: [ Send ])
  *
  * The bar holds the search and the filter button; the count sits under it. No key hint on a phone.
@@ -23,6 +24,7 @@ import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import { ETSY_ONCE, cardLastLine, type TrackingRowView } from './trackingModel'
 import type { RowVerbs } from './TrackingClient'
+import { TriesDots, TriesNext } from './TriesMeter'
 import s from './tracking.module.css'
 
 /** The card's parts, in the board's order: the title, the status aside, then the lines. */
@@ -33,6 +35,7 @@ const CARD_COLUMNS: ColDef<TrackingRowView>[] = [
   { colId: 'items', headerName: 'Items' },
   { colId: 'carrier', headerName: 'Carrier · tracking' },
   { colId: 'a', headerName: 'Last' },
+  { colId: 'tries', headerName: 'Tries' },
   { colId: 'action', headerName: 'Action' },
 ]
 
@@ -68,6 +71,15 @@ export function TrackingCards({ rows, label, count, search, tools, state, verbs 
       draw: (r: TrackingRowView) => <>{r.carrier} · <span className="nds-cell-sku">{r.tracking}</span></>,
     },
     a: { role: 'subtitle' as const, draw: (r: TrackingRowView) => cardLastLine(r) },
+    tries: {
+      role: 'subtitle' as const,
+      draw: (r: TrackingRowView) => (r.tries ? (
+        <>
+          <TriesDots tries={r.tries} />
+          <span className={s.triesSub}><TriesNext tries={r.tries} /></span>
+        </>
+      ) : null),
+    },
     action: {
       role: 'subtitle' as const,
       draw: (r: TrackingRowView) => (
