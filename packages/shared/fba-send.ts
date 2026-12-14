@@ -23,6 +23,7 @@
  */
 import { AMAZON_EU_BOX, CASE_COPY, isCaseOwner, type CaseCount, type CaseOwner } from './stock-cases.js'
 import type { FbaAmazonAhead, FbaPlanReceiving } from './fba-receiving.js'
+import type { FbaPlanCard } from './fba-plan-card.js'
 
 /* ── states and steps ─────────────────────────────────────────────────────────────────────────── */
 
@@ -650,6 +651,9 @@ export interface FbaPlanView {
   receiving?: FbaPlanReceiving | null
   /** Amazon shows a shipment shipped that Nexus did not mark: a flag, never an automatic stock move. */
   amazonAhead?: FbaAmazonAhead | null
+  /** Outbound v2 visual pass — the FBA board card's facts (`fbaPlanCard`, ./fba-plan-card); the plan list and read send it.
+   *  Optional so other builders of a view need not. */
+  card?: FbaPlanCard
 }
 
 /** What a person may do on a plan. `now` (ISO) decides whether the options expired. */

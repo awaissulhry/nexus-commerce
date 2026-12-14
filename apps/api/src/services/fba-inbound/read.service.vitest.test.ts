@@ -150,3 +150,65 @@ describe('planViews — ov2 B4: costs, hold end, FNSKU and photo', () => {
     expect(view.costs).toMatchObject({ basis: 'NONE', total: null, packing: null, options: [] })
   })
 })
+
+describe('planViews — ov2v board card: every card fact from one batched read', () => {
+  const eur = (amount: number) => ({ amount, currency: 'EUR' })
+  const shipment = (id: string, planRowId: string, over: Record<string, unknown> = {}) => ({
+    id, planRowId, amazonShipmentId: `sh-${id}`, shipmentId: `FBA15${id}`, destinationFC: 'MXP5', status: 'WORKING',
+    boxes: [{ boxId: `${id}-1` }, { boxId: `${id}-2` }], transport: null, tracking: null, shippedAt: null, shippedBy: null, createdAt: NOW,
+    items: [{ productId: 'p-A', msku: 'A', fnsku: null, quantitySent: 10, quantityReceived: 0, quantityShippedAmazon: null, product: { sku: 'A' } }],
+    amazonStatus: null, amazonStatusAt: null, receivedSyncedAt: null, amazonShippedSeenAt: null, ...over,
+  })
+
+  it('60 plans in every lane: the same 4 queries (+ photos) as one plan, no read per plan; each view carries its card', async () => {
+    const db = fakeDb()
+    const statuses = ['DRAFT', 'WAITING_FOR_CHOICE', 'READY_TO_SHIP', 'SHIPPED', 'AT_AMAZON', 'CLOSED']
+    const rows = Array.from({ length: 60 }, (_, i) => ({
+      ...plan(`P${i}`, [{ ...line(10, { sku: 'A', weightValue: null, weightUnit: null, costPrice: null }), reservationId: `r${i}` }]),
+      status: statuses[i % statuses.length], marketplaceId: 'APJ6JRA9NG5V4', sourceLocationId: 'L1',
+    })) as unknown as PlanViewRow[]
+    db.stockLocation.findMany.mockResolvedValue([{ id: 'L1', code: 'IT-MAIN', name: 'Main' }] as never)
+    db.marketplace.findMany.mockResolvedValue([{ code: 'IT', marketplaceId: 'APJ6JRA9NG5V4' }] as never)
+    db.fBAShipment.findMany.mockResolvedValue(rows.map((row) => shipment(`S-${row.id}`, row.id)) as never)
+    const views = await planViews(db as never, rows, NOW)
+
+    expect(views).toHaveLength(60)
+    for (const fn of [db.stockLocation.findMany, db.marketplace.findMany, db.fBAShipment.findMany, db.stockReservation.findMany]) expect(fn).toHaveBeenCalledTimes(1)
+    expect(db.product.findMany.mock.calls.length).toBeLessThanOrEqual(1)
+    expect(db.productImage.findMany.mock.calls.length).toBeLessThanOrEqual(1)
+    expect(views.every((view) => view.card && view.card.from === 'IT-MAIN' && view.card.to === 'IT' && view.card.units === 10 && view.card.skus === 1)).toBe(true)
+    // Each plan got its own shipment, not its neighbours'.
+    expect(views.every((view) => view.shipments.length === 1 && view.shipments[0].id === `S-${view.id}` && view.card!.boxes === 2)).toBe(true)
+    expect(views.slice(0, 6).map((view) => view.card!.lane)).toEqual(['needs', 'needs', 'needs', 'way', 'receiving', 'done'])
+  })
+
+  it('WAITING_FOR_CHOICE: cheapest total, € a unit, options and expiry; READY_TO_SHIP: hold end, tracked boxes, Amazon ahead', async () => {
+    const db = fakeDb()
+    const option = (id: string, fee: number) => ({
+      placementOptionId: id, status: 'OFFERED', expiresAt: '2026-12-11T08:00:00.000Z', fees: [{ type: 'FEE', target: null, description: null, value: eur(fee) }], discounts: [],
+      shipments: [{ shipmentId: 'sh1', destinationFc: 'MXP5', destinationTown: null, deliveryWindows: [], transport: [] }],
+    })
+    db.fBAShipment.findMany.mockResolvedValue([
+      shipment('S2', 'SHIP', { tracking: { boxes: [{ boxId: 'S2-1', trackingId: '1Z' }], sentAt: null }, amazonStatus: 'IN_TRANSIT', amazonShippedSeenAt: new Date('2026-12-09T07:00:00Z') }),
+    ] as never)
+    db.stockReservation.findMany.mockResolvedValue([{ id: 'r9', expiresAt: new Date('2026-12-14T10:00:00Z') }] as never)
+    const pick = {
+      ...plan('PICK', [line(100, { sku: 'A', weightValue: null, weightUnit: null, costPrice: null })]), status: 'WAITING_FOR_CHOICE',
+      steps: [{ step: 'QUOTE', call: null, operationId: null, shipmentId: null, startedAt: '2026-12-10T05:00:00.000Z', finishedAt: '2026-12-10T06:00:00.000Z', result: 'SUCCESS', problems: [], note: null }],
+      options: { readAt: NOW.toISOString(), expiresAt: '2026-12-11T08:00:00.000Z', placements: [option('A', 30), option('B', 20)] },
+    } as unknown as PlanViewRow
+    const ship = { ...plan('SHIP', [{ ...line(20, { sku: 'A', weightValue: null, weightUnit: null, costPrice: null }), reservationId: 'r9' }]), status: 'READY_TO_SHIP', confirmedAt: NOW } as unknown as PlanViewRow
+    const [p, s] = await planViews(db as never, [pick, ship], NOW)
+
+    expect(p.card).toMatchObject({
+      lane: 'needs', phase: 2, stepSince: '2026-12-10T06:00:00.000Z', stepAgeMs: 4 * 3_600_000, flags: { optionsEnding: true },
+      cheapest: { total: 20, perUnit: 0.2, currency: 'EUR', options: 2, expiresAt: '2026-12-11T08:00:00.000Z' },
+    })
+    expect(s.card).toMatchObject({
+      lane: 'needs', homeLane: 'needs', phase: 3, holdEndsAt: '2026-12-14T10:00:00.000Z', fcs: ['MXP5'],
+      trackedBoxes: { tracked: 1, total: 2 }, amazonShippedSeenAt: '2026-12-09T07:00:00.000Z',
+      flags: { amazonAhead: true, holdEnding: true, holdEnded: false }, cheapest: null,
+    })
+    expect(s.card!.amazonAhead).toMatchObject({ shipmentId: 'S2', amazonStatus: 'IN_TRANSIT' })
+  })
+})
