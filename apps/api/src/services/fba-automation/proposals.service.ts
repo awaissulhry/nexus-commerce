@@ -93,6 +93,7 @@ async function views(rows: ProposalRow[], withDetail: boolean): Promise<Proposal
       const snap = line.snapshotId ? snapOf.get(line.snapshotId) : undefined
       return {
         ...line,
+        cap: line.cap ?? null,
         name: product?.name ?? null, imageUrl: product?.images[0]?.url ?? null, fnsku: product?.fnsku ?? null,
         snapshot: snap
           ? { band: snap.band, cover: snap.cover, need: snap.need, ours: snap.ours, decision: snap.decision, reason: snap.reason, inputs: withDetail ? snap.inputs : null, result: withDetail ? snap.result : null, steps: withDetail ? snap.steps : [] }

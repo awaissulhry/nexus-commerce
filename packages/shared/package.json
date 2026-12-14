@@ -262,6 +262,10 @@
       "types": "./dist/fba-removal.d.ts",
       "import": "./dist/fba-removal.js"
     },
+    "./fba-cap-reason": {
+      "types": "./dist/fba-cap-reason.d.ts",
+      "default": "./dist/fba-cap-reason.js"
+    },
     "./channel-label": {
       "types": "./dist/channel-label.d.ts",
       "import": "./dist/channel-label.js"
