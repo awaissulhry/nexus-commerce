@@ -14,6 +14,10 @@
  *   Row         "Pass n" passes that line's held units at once (its own key, the count it saw); "Scrap n…" and the ticked
  *               lines open the Pass / Scrap dialog (`QcDecideDialog`); ⋯: the other verb, Photos, Open the shipment
  *   Phone       cards (I29OnHoldPhone): held for, product, shipment · supplier, the split, at stake, photos · note, Pass n
+ *   Window      IN-12 (I32): a row (its product or shipment link, Enter on the row) opens THE shipment window on its line
+ *               (`QcRowWindow`, `?shipment=&line=`); ▲▼ walk the rows on show; Pass / Scrap there are this page's (the
+ *               row's Pass and `QcDecideDialog`). Photos (the count, or v on a row): the viewer (I32b) with Add photo and
+ *               Open the line. Live (I33): lines that came in while the page was open are named in one banner.
  *
  * The address keeps the page: `show` (hold | failed | decided), `ship` (one shipment: the window's and the desk's links),
  * `line`, and on Decided `q`, `action`, `from`, `days`; `page`, `pageSize`.
@@ -27,7 +31,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Check, ClipboardCheck, Lock, RefreshCw, ScanLine, Search, Trash2, X } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner, Card, EmptyState, Tabs, Thumbnail, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { Banner, Card, EmptyState, Modal, Tabs, Thumbnail, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { PhotoCapture, type CapturedPhoto } from '@/design-system/components/PhotoCapture'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid,
   csvFileName, downloadCsv, gridSelection, toCsv, useGridState,
@@ -47,15 +52,16 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
-import { SHIPMENT_WINDOW } from '../_lib/inboundParams'
 import { INBOUND_ROOT } from '../_lib/inboundRoutes'
+import { postPhoto } from '../_receive/receiveApi'
 import { newTapKey } from '../_receive/receiveModel'
 import { InboundFrame } from '../_shell/InboundShell'
 import { QcDecideDialog } from './QcDecideDialog'
+import { QcRowWindow } from './RowWindow'
 import { DECIDED_COLUMN_SPECS, DECIDED_DEFAULT_COLUMNS, QC_COLUMN_SPECS, QC_DEFAULT_COLUMNS, decidedColumns, qcColumns, type QcVerbs } from './qcColumns'
 import {
-  DECIDED_CSV_COLUMNS, QC_CSV_COLUMNS, QC_TABS_WORDS, ageParts, atStakeOf, bucketOf, decidedUrl, emptyWords, euro, heldDays,
-  lineAnswerWords, parseQcParams, qcRowOf, serializeQcParams, splitWords, supplierParts, tabRows, unitsIn, waitSummary, waitTotals,
+  DECIDED_CSV_COLUMNS, PHOTO_OFF, QC_CSV_COLUMNS, QC_ROW_WINDOW, QC_TABS_WORDS, ageParts, atStakeOf, bucketOf, decidedUrl, emptyWords, euro, heldDays,
+  decidedComplete, lineAnswerWords, newLinesWords, parseQcParams, photoAnswer, photoTitle, queueComplete, qcRowOf, rowWindowQuery, serializeQcParams, splitWords, supplierParts, tabRows, unitsIn, waitSummary, waitTotals,
   type DecidedAnswer, type DecidedItem, type QcBucket, type QcDetail, type QcParams, type QcRow, type QueueAnswer,
 } from './qcModel'
 import s from './qc.module.css'
@@ -75,12 +81,14 @@ const DECIDED_ID: NonNullable<NexusGridProps<DecidedItem>['getRowId']> = (p) => 
 const SELECTION = gridSelection<QcRow>({ selectAll: 'currentPage' }) as NexusGridProps<QcRow>['rowSelection']
 const LOADING_PARAMS = { rows: 6 }
 const DECIDED_EMPTY = { title: 'No decision matches', message: 'Clear the search or the filters.' }
-const KEY_HINTS = [{ keyLabel: '↑ ↓', label: 'move' }, { keyLabel: 'Space', label: 'tick the line' }]
+const KEY_HINTS = [{ keyLabel: '↑ ↓', label: 'move' }, { keyLabel: 'Space', label: 'tick the line' }, { keyLabel: 'Enter', label: 'open' }, { keyLabel: 'v', label: 'photos' }]
 const api = (path: string) => `${getBackendUrl()}/api${path}`
+/** The Decided tab walks nothing: its shipment links open the plain window. */
+const NO_ROWS: QcRow[] = []
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 
 type Note = { tone: 'success' | 'warning' | 'danger'; title: string; text?: string; reload?: boolean } | null
-type Decide = { kind: 'pass' | 'scrap'; bucket: QcBucket; ids: string[] } | null
+type Decide = { kind: 'pass' | 'scrap'; bucket: QcBucket; ids: string[]; take?: number; editPlace?: boolean } | null
 
 export default function QcClient() {
   return (
@@ -115,7 +123,13 @@ function Qc() {
     const qs = keep.toString()
     router.replace(qs ? `${QC_ROOT}?${qs}` : QC_ROOT, { scroll: false })
   }, [router])
-  const windowHref = useCallback((id: string) => `${QC_ROOT}?${withWindow(SHIPMENT_WINDOW, queryRef.current, id)}`, [])
+  const windowHref = useCallback((id: string) => `${QC_ROOT}?${withWindow(QC_ROW_WINDOW, queryRef.current, id)}`, [])
+  // IN-12: THE shipment window on a row's line; walking keeps the window's tab.
+  const rowHref = useCallback((row: Pick<QcRow, 'id' | 'shipmentId'>, keepTab = false) => {
+    const tab = keepTab ? new URLSearchParams(queryRef.current).get('tab') : null
+    return `${QC_ROOT}?${rowWindowQuery(queryRef.current, row, tab)}`
+  }, [])
+  const goRow = useCallback((row: Pick<QcRow, 'id' | 'shipmentId'>) => router.replace(rowHref(row, true), { scroll: false }), [router, rowHref])
 
   // ── Reads ──
   const queue = useAreaLive<QueueAnswer>({ url: QUEUE_PATH, stream: 'inbound', invalidationTypes: EVENTS })
@@ -124,12 +138,12 @@ function Qc() {
   const refreshAll = useCallback(() => { queue.refresh(); decided.refresh(); decided30.refresh() }, [queue, decided, decided30])
 
   // Each shipment in the lists, read once per list answer: cost and rate (€ at stake), warehouse, PO, receipts (held
-  // since, lot, bin) and problems. NEED (backend): the qc-queue / qc-decided rows to carry these.
+  // since, lot, bin) and problems. IB-6: the rows carry these now; only an older server's rows still read their shipment.
   const [details, setDetails] = useState<ReadonlyMap<string, QcDetail>>(new Map())
   const shipmentIds = useMemo(() => {
     const ids = new Set<string>()
-    for (const it of queue.data?.items ?? []) ids.add(it.shipment.id)
-    for (const it of (p.tab === 'decided' ? decided.data?.items : null) ?? []) ids.add(it.shipment.id)
+    for (const it of queue.data?.items ?? []) if (!queueComplete(it)) ids.add(it.shipment.id)
+    for (const it of (p.tab === 'decided' ? decided.data?.items : null) ?? []) if (!decidedComplete(it)) ids.add(it.shipment.id)
     return [...ids].sort()
   }, [queue.data, decided.data, p.tab])
   const idsKey = `${shipmentIds.join(',')}@${queue.updatedAt ?? 0}`
@@ -172,13 +186,16 @@ function Qc() {
     refreshAll()
   }, [refreshAll])
 
-  // "Pass n" on a row: that line's units of the tab's bucket, at once; the key is kept for a retry of the same count.
+  // "Pass n" on a row (and in its window, IN-12, part of them): that line's held units at once; the key is kept for a
+  // retry of the same count.
   const rowKeys = useRef(new Map<string, string>())
-  const passNow = useCallback(async (row: QcRow) => {
+  const passNow = useCallback(async (row: QcRow, part?: number) => {
     if (running) return
     const b: QcBucket = 'HELD'
     const seen = unitsIn(row, b)
-    const sig = `${row.id}:${seen}`
+    const take = part == null ? seen : Math.max(0, Math.min(seen, Math.floor(part)))
+    if (take === 0) return
+    const sig = `${row.id}:${seen}:${take}`
     const key = rowKeys.current.get(sig) ?? newTapKey()
     rowKeys.current.set(sig, key)
     setNote(null)
@@ -186,12 +203,12 @@ function Qc() {
     try {
       const res = await fetch(api(`/fulfillment/inbound/${encodeURIComponent(row.shipmentId)}/items/${encodeURIComponent(row.id)}/release-hold`), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: b, quantity: seen, expectedQuantity: seen, idempotencyKey: key }),
+        body: JSON.stringify({ from: b, quantity: take, expectedQuantity: seen, idempotencyKey: key }),
       })
       const body = await res.json().catch(() => null)
       if (res.ok) {
         rowKeys.current.delete(sig)
-        setNote({ tone: 'success', title: `${row.sku}: ${plural(seen, 'unit')} passed into stock${row.warehouse ? ` at ${row.warehouse}` : ''}.` })
+        setNote({ tone: 'success', title: `${row.sku}: ${plural(take, 'unit')} passed into stock${row.warehouse ? ` at ${row.warehouse}` : ''}.` })
         wrote()
       } else {
         setNote({ tone: 'danger', title: 'Nothing moved', text: lineAnswerWords(row.sku, res.status, body), reload: body?.code === 'COUNT_MOVED' })
@@ -204,19 +221,39 @@ function Qc() {
     }
   }, [running, wrote])
 
-  // ── Photos ──
+  // ── Photos (I32b): the viewer, and Add photo (the phone camera's upload route; 503 = no photo storage, I33) ──
   const [photos, setPhotos] = useState<{ row: QcRow; index: number } | null>(null)
+  const [camera, setCamera] = useState<QcRow | null>(null)
+  const [photoOff, setPhotoOff] = useState(false)
+  const photoHeld = photoOff ? PHOTO_OFF : held
+  const addPhoto = useCallback((row: QcRow) => { setPhotos(null); setCamera(row) }, [])
+  const onPhoto = useCallback(async (shot: CapturedPhoto) => {
+    const row = camera
+    setCamera(null)
+    if (!row) return
+    const file = new File([shot.marked ?? shot.photo], `qc-${row.id}.jpg`, { type: 'image/jpeg' })
+    const res = await postPhoto(row.shipmentId, row.id, file)
+    if (res.status != null && res.status < 300) {
+      setNote({ tone: 'success', title: `Photo added to ${row.sku}.` })
+      wrote()
+      return
+    }
+    const a = photoAnswer(res.status, res.body as { error?: unknown } | null)
+    if (a.off) setPhotoOff(true)
+    setNote({ tone: a.off ? 'warning' : 'danger', title: a.off ? a.words : 'Photo not saved', text: a.off ? PHOTO_OFF : a.words })
+    if (res.status == null) wrote()
+  }, [camera, wrote])
 
   // ── Grid ──
   const apiRef = useRef<GridApi<QcRow> | null>(null)
   const decidedApi = useRef<GridApi<DecidedItem> | null>(null)
   const verbs = useMemo<QcVerbs>(() => ({
-    bucket, now, windowHref, poHref: (po) => `/fulfillment/purchase-orders/${encodeURIComponent(po)}`,
+    bucket, now, windowHref, rowHref, poHref: (po) => `/fulfillment/purchase-orders/${encodeURIComponent(po)}`,
     pass: (row) => (bucket === 'HELD' ? void passNow(row) : setDecide({ kind: 'pass', bucket, ids: [row.id] })),
     scrap: (row) => setDecide({ kind: 'scrap', bucket, ids: [row.id] }),
     photos: (row) => setPhotos({ row, index: 0 }),
     line: p.line, held, details,
-  }), [bucket, now, windowHref, passNow, p.line, held, details])
+  }), [bucket, now, windowHref, rowHref, passNow, p.line, held, details])
   const verbsRef = useRef<QcVerbs>(verbs)
   verbsRef.current = verbs
   const columnDefs = useMemo(() => qcColumns(verbsRef), [])
@@ -264,6 +301,36 @@ function Qc() {
     const hidden = all.filter((id) => !next.includes(id))
     a.applyColumnState({ state: [...next, ...hidden].map((colId) => ({ colId, hide: hidden.includes(colId) })), applyOrder: true })
   }
+
+  // I33 live: lines put on hold (or failed) elsewhere while the page is open are named once; the grid already has them.
+  const [arrived, setArrived] = useState<{ ids: string[]; title: string; text: string } | null>(null)
+  const seenRows = useRef<QcRow[] | null>(null)
+  useEffect(() => {
+    if (!queue.data) return
+    const before = seenRows.current
+    seenRows.current = allRows
+    if (!before) return
+    const news = newLinesWords(before, allRows, bucket)
+    if (news) setArrived(news)
+  }, [queue.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const showArrived = () => {
+    const a = apiRef.current
+    const nodes = (arrived?.ids ?? []).map((id) => a?.getRowNode(id)).filter((n): n is NonNullable<typeof n> => !!n)
+    if (a && nodes[0]) { a.ensureNodeVisible(nodes[0], 'middle'); a.flashCells({ rowNodes: nodes }) }
+    setArrived(null)
+  }
+
+  // IN-12 keys on a row: Enter opens its window, v its photos.
+  const keyVerbs = useRef({ goRow, photos: (row: QcRow) => setPhotos({ row, index: 0 }) })
+  keyVerbs.current = { goRow, photos: (row: QcRow) => setPhotos({ row, index: 0 }) }
+  const onCellKeyDown = useCallback<NonNullable<NexusGridProps<QcRow>['onCellKeyDown']>>((e) => {
+    const ev = e.event as KeyboardEvent | null
+    const row = e.data
+    if (!ev || !row || ev.altKey || ev.ctrlKey || ev.metaKey) return
+    if (ev.target instanceof Element && ev.target.closest('a, button, input')) return
+    if (ev.key === 'Enter') { ev.preventDefault(); keyVerbs.current.goRow(row) }
+    else if (ev.key === 'v' && row.photos.length) { ev.preventDefault(); keyVerbs.current.photos(row) }
+  }, [])
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   useEffect(() => { setSelectedIds([]) }, [p.tab, p.shipment, p.page])
@@ -446,6 +513,16 @@ function Qc() {
   const noAccessState = <EmptyState icon={<Lock size={20} aria-hidden />} title="No access to Inbound" description='You need the "Manage inbound" right (inbound.manage) to see Quality check.' />
 
   const decideRows = decide ? allRows.filter((r) => decide.ids.includes(r.id)) : []
+  // IN-12 the row window's verbs: this page's own (the row's Pass, THE dialog), never a second path.
+  const passRow = useCallback((row: QcRow, take: number) => void passNow(row, take), [passNow])
+  const decideRow = useCallback((d: { kind: 'pass' | 'scrap'; bucket: QcBucket; row: QcRow; take?: number; editPlace?: boolean }) => {
+    setNote(null)
+    setDecide({ kind: d.kind, bucket: d.bucket, ids: [d.row.id], take: d.take, editPlace: d.editPlace })
+  }, [])
+  const openPhotos = useCallback((row: QcRow, index: number) => setPhotos({ row, index }), [])
+  const dismissNote = useCallback(() => setNote(null), [])
+  const reloadNote = useCallback(() => { setNote(null); refreshAll() }, [refreshAll])
+  const lineOpen = new URLSearchParams(query).get('shipment') ? p.line : null
 
   // ── A phone (I29OnHoldPhone): cards ──
   const cards = (
@@ -460,7 +537,7 @@ function Qc() {
               <span className="nds-cell-identity-meta">
                 <span className="nds-cell-title-row">{r.title}</span>
                 <span className="nds-cell-sub"><span className="nds-cell-sku">{r.sku}</span>{r.variant ? ` · ${r.variant}` : ''}</span>
-                <Link href={windowHref(r.shipmentId)} scroll={false}>{r.shipmentTitle}</Link>{r.supplier ? ` · ${r.supplier}` : ''}
+                <Link href={rowHref(r)} scroll={false} data-qc-line={r.id}>{r.shipmentTitle}</Link>{r.supplier ? ` · ${r.supplier}` : ''}
               </span>
             </div>
             <p className={s.para}>{r.good} good · {splitWords(r, bucket).split(' of ')[0]}</p>
@@ -495,6 +572,12 @@ function Qc() {
         <div className={s.above}>
           {tabs}
           <RefreshFailedBanner thing="Quality check" error={queue.refreshFailed && queue.data ? readWords : null} at={queue.updatedAt} onRetry={refreshAll} reading={queue.loading} />
+          {arrived && !isDecided && (
+            <Banner tone="info" title={arrived.title} onDismiss={() => setArrived(null)}
+              action={narrow ? undefined : <Button size="sm" onClick={showArrived}>Show them</Button>}>
+              {arrived.text}
+            </Banner>
+          )}
           {note && (
             <Banner tone={note.tone} title={note.title} onDismiss={() => setNote(null)}
               action={note.reload ? <Button size="sm" onClick={() => { setNote(null); refreshAll() }}>Load the new numbers</Button> : undefined}>
@@ -578,6 +661,7 @@ function Qc() {
                     suppressCellFocus={false}
                     onGridReady={onReady}
                     onSelectionChanged={onSelectionChanged}
+                    onCellKeyDown={onCellKeyDown}
                   />
                 )}
               </GridDensityProvider>
@@ -597,8 +681,26 @@ function Qc() {
           onReload={refreshAll}
           onWrote={wrote}
           onDone={(words) => { setDecide(null); clearTicks(); setNote({ tone: 'success', title: words }) }}
+          take={decide.take}
+          editPlace={decide.editPlace}
         />
       )}
+      <QcRowWindow
+        rows={isDecided ? NO_ROWS : rows}
+        allRows={allRows}
+        walkName={QC_TABS_WORDS[p.tab]}
+        now={now}
+        held={held}
+        goRow={goRow}
+        onPass={passRow}
+        onDecide={decideRow}
+        onPhotos={openPhotos}
+        onAddPhoto={addPhoto}
+        photoHeld={photoHeld}
+        note={note}
+        onDismissNote={dismissNote}
+        onReloadNote={reloadNote}
+      />
       {photos && (
         <Lightbox
           open
@@ -606,9 +708,23 @@ function Qc() {
           items={photos.row.photos.map((url, i) => ({ url, alt: `${photos.row.sku} photo ${i + 1}` }))}
           index={photos.index}
           onIndex={(index) => setPhotos((x) => (x ? { ...x, index } : x))}
-          title={`${photos.row.title} · ${photos.row.sku}`}
-          caption={photos.row.note ?? undefined}
+          title={photoTitle(photos.row.sku, photos.index, photos.row.photos.length)}
+          meta={`Taken at receiving · ${photos.row.shipmentTitle}${photos.row.supplier ? ` · ${photos.row.supplier}` : ''}`}
+          caption={(
+            <>
+              {photos.row.note ? <>{photos.row.note} <span className={s.muted}>· QC note on the line</span></> : <span className={s.muted}>No QC note on the line</span>}
+              <span className={s.viewerTools}>
+                <Button size="sm" onClick={() => addPhoto(photos.row)} heldReason={photoHeld}>Add photo</Button>
+                {lineOpen !== photos.row.id && <Button size="sm" variant="link" onClick={() => { const r = photos.row; setPhotos(null); goRow(r) }}>Open the line</Button>}
+              </span>
+            </>
+          )}
         />
+      )}
+      {camera && (
+        <Modal open size="md" title="Add photo" subtitle={`${camera.sku}: the photo is added to this line.`} onClose={() => setCamera(null)}>
+          <PhotoCapture label={`Photo of ${camera.sku}`} onCapture={(shot) => onPhoto(shot)} onCancel={() => setCamera(null)} />
+        </Modal>
       )}
     </InboundFrame>
   )

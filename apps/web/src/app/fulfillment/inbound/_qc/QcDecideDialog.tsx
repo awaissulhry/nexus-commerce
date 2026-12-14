@@ -38,16 +38,20 @@ export interface QcDecideDialogProps {
   onReload: () => void
   /** A write ran (some lines may have moved): the page reads again behind the dialog. */
   onWrote: () => void
+  /** IN-12: the count the row window's stepper chose for its one line (default: all its units of the bucket). */
+  take?: number
+  /** IN-12: the row window's "Change lot or bin": the dialog opens with that line's lot and bin open to type. */
+  editPlace?: boolean
 }
 
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 const enc = encodeURIComponent
 
-export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDone, onReload, onWrote }: QcDecideDialogProps) {
+export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDone, onReload, onWrote, take, editPlace = false }: QcDecideDialogProps) {
   const narrow = useNarrow()
   const [bucket, setBucket] = useState<QcBucket>(start)
-  const [plan, setPlan] = useState<PlanLine[]>(() => planOf(rows, start))
-  const [editing, setEditing] = useState<string | null>(null)
+  const [plan, setPlan] = useState<PlanLine[]>(() => planOf(rows, start).map((l) => (take == null ? l : { ...l, take: clampTake(take, l.seen) })))
+  const [editing, setEditing] = useState<string | null>(() => (editPlace && rows.length === 1 ? rows[0].id : null))
   const [reason, setReason] = useState('')
   const [report, setReport] = useState(true)
   const [shown, setShown] = useState(false)

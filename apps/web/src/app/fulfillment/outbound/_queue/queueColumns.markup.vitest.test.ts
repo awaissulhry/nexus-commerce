@@ -85,7 +85,7 @@ describe('ship queue cells', () => {
   it('Stock: a Holds link to Stock › Holds in a new tab on Waiting for stock when a line is short', () => {
     const short = row({ stockState: 'SHORT', shortUnits: 2, shortLines: [{ sku: 'GALE-M', productId: 'p1', need: 2, have: 0, reason: 'SHORT' }] })
     const waiting = cell('stock', short, verbs({ tab: 'waiting' }))
-    expect(waiting).toContain('href="/fulfillment/stock/reservations"')
+    expect(waiting).toContain('href="/fulfillment/stock/reserved"')
     expect(waiting).toContain('target="_blank"')
     expect(waiting).toContain('title="Opens Stock › Holds: which orders hold these units"')
     expect(text(waiting)).toContain('0 of 2 · GALE-M')

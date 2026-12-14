@@ -1090,10 +1090,15 @@ export async function recordDiscrepancy(args: {
 export type DiscrepancyStatus = 'REPORTED' | 'ACKNOWLEDGED' | 'RESOLVED' | 'DISPUTED' | 'WAIVED'
 
 /** A problem's status moved since the screen read it: nothing was written. `current` is what it is now. */
+/** A problem status in the Problems page's words (IB-6); an unknown code is shown as is. */
+export const DISCREPANCY_STATUS_WORDS: Record<string, string> = {
+  REPORTED: 'New', ACKNOWLEDGED: 'Acknowledged', DISPUTED: 'Disputed', RESOLVED: 'Resolved', WAIVED: 'Waived',
+}
+
 export class DiscrepancyStatusChangedError extends Error {
   readonly code = 'STATUS_CHANGED'
   constructor(readonly discrepancyId: string, readonly current: string) {
-    super(`This problem changed to ${current} since you opened it. Reload to see the change.`)
+    super(`This problem changed to ${DISCREPANCY_STATUS_WORDS[current] ?? current} since you opened it. Reload to see the change.`)
     this.name = 'DiscrepancyStatusChangedError'
   }
 }

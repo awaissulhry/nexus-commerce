@@ -1014,6 +1014,19 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         },
       })
 
+      // ISR v2 ST-11b — the units Amazon holds (FBA levels), so an "all stock" turnover has the same scope as
+      // COGS: units sold on every channel (Amazon FBA sales included) ÷ own warehouses + Amazon FBA at cost.
+      // totalStock alone is own stock: COGS of all channels ÷ own value overstates turnover. Shopify mirrors are
+      // not counted (they mirror own stock). Read only: nothing here writes an FBA quantity.
+      const fbaRows = products.length === 0
+        ? []
+        : await prisma.stockLevel.groupBy({
+            by: ['productId'],
+            where: { productId: { in: products.map((p) => p.id) }, location: { type: 'AMAZON_FBA' } },
+            _sum: { quantity: true },
+          })
+      const fbaByProduct = new Map(fbaRows.map((r) => [r.productId, r._sum.quantity ?? 0]))
+
       const skus = products.map((p) => p.sku)
       const sales = skus.length === 0
         ? []
@@ -1051,14 +1064,21 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       let totalUnitsSold = 0
       let totalCogsCents = 0
       let totalCurrentInvValueCents = 0
+      let totalAllInvValueCents = 0
+      let totalFbaUnits = 0
       const byProduct = products.map((p) => {
         const sale = salesBySku.get(p.sku) ?? { units: 0, revenueCents: 0 }
         const costCents = p.costPrice == null ? 0 : Math.round(Number(p.costPrice) * 100)
         const cogsCents = sale.units * costCents
         const currentInvValueCents = p.totalStock * costCents
+        const fbaStock = Math.max(0, fbaByProduct.get(p.id) ?? 0)
+        const allInvValueCents = (p.totalStock + fbaStock) * costCents
         totalUnitsSold += sale.units
         totalCogsCents += cogsCents
         totalCurrentInvValueCents += currentInvValueCents
+        totalAllInvValueCents += allInvValueCents
+        totalFbaUnits += fbaStock
+        const allTurnover = allInvValueCents > 0 ? (cogsCents / days) * 365 / allInvValueCents : null
 
         const turnoverRatio = currentInvValueCents > 0
           ? (cogsCents / days) * 365 / currentInvValueCents
@@ -1079,6 +1099,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           totalStock: p.totalStock,
           currentInventoryValueCents: currentInvValueCents,
           cogsCents,
+          fbaStock,
+          allInventoryValueCents: allInvValueCents,
+          allTurnoverRatio: allTurnover == null ? null : Math.round(allTurnover * 100) / 100,
+          allDaysOfInventory: allTurnover != null && allTurnover > 0 ? Math.min(9999, Math.round(365 / allTurnover)) : null,
           turnoverRatio: turnoverRatio == null ? null : Math.round(turnoverRatio * 100) / 100,
           // Cap reported DoH at 9999 so the UI doesn't render Infinity.
           daysOfInventory: daysOfInventory == null
@@ -1096,6 +1120,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const overallDoh = (overallTurnoverRatio != null && overallTurnoverRatio > 0)
         ? Math.min(9999, Math.round(365 / overallTurnoverRatio))
         : null
+      const overallAllRatio = totalAllInvValueCents > 0
+        ? (totalCogsCents / days) * 365 / totalAllInvValueCents
+        : null
 
       return {
         windowDays: days,
@@ -1107,6 +1134,11 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           turnoverRatio: overallTurnoverRatio == null ? null : Math.round(overallTurnoverRatio * 100) / 100,
           daysOfInventory: overallDoh,
           productsTracked: products.length,
+          // Same scope as COGS (every channel): own warehouses + Amazon FBA at cost.
+          fbaUnits: totalFbaUnits,
+          allInventoryValueCents: totalAllInvValueCents,
+          allTurnoverRatio: overallAllRatio == null ? null : Math.round(overallAllRatio * 100) / 100,
+          allDaysOfInventory: overallAllRatio != null && overallAllRatio > 0 ? Math.min(9999, Math.round(365 / overallAllRatio)) : null,
         },
         byProduct,
         byChannel: Array.from(salesByChannel.values()).sort((a, b) => b.units - a.units),

@@ -85,13 +85,13 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   },
   {
     id: 'valuation', label: 'Valuation', path: `${R}/valuation`, group: 'money', icon: Euro, frame: 'page',
-    permission: 'inventory.view', live: false,
+    permission: 'inventory.view', live: true,
     palette: { label: 'Go to Stock valuation', keywords: 'valuation value at cost wac turnover valore magazzino' },
   },
   {
     id: 'insights', label: 'Insights', path: `${R}/insights`, group: 'money', icon: Lightbulb, frame: 'page',
     description: 'Stockouts · slow movers · write-off',
-    permission: 'inventory.view', live: false, count: 'skusOut', countTone: 'yellow',
+    permission: 'inventory.view', live: true, count: 'skusOut', countTone: 'yellow',
     palette: { label: 'Go to Stock insights (stockouts, slow movers, write-off)', keywords: 'stockouts slow movers write-off rotture' },
   },
   {
@@ -140,6 +140,9 @@ export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'counts',
   'lots',
   'amazonFba',
+  'valuation',
+  'insights',
+  'locations',
   'syncControl',
 ])
 

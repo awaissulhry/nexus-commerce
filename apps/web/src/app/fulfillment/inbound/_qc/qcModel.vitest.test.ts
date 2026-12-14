@@ -3,7 +3,10 @@ import {
   ageParts, atStakeOf, clampTake, decidedProblem, decidedUrl, doneWords, fromWords, keyOf, lineAnswerWords, noteOf, parseQcParams, passBody,
   pickReason, planCents, planOf, qcHref, qcRowOf, scrapBody, serializeQcParams, splitWords, stockWords, supplierParts, tabRows, tapKeys,
   waitSummary, waitTotals, type QcDetail, type QueueItem,
+  decidedWarehouse, queueComplete,
+  QC_ROW_WINDOW, lineDecisions, newLinesWords, passBooksWords, photoAnswer, photoTitle, rowWindowQuery, waitLead, walkIds, type DecidedItem,
 } from './qcModel'
+import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
 
 const DAY = 86_400_000
 const NOW = Date.parse('2026-12-14T10:42:00Z')
@@ -107,5 +110,88 @@ describe('Quality check — Decided', () => {
     const d = detail('s', [{ id: 'g', cost: 1, since: 1, problems: ['QUALITY_ISSUE'] }])
     expect(decidedProblem({ action: 'scrapped', line: { id: 'g', sku: 'G' } }, d)).toBe('Quality problem')
     expect(decidedProblem({ action: 'passed', line: { id: 'g', sku: 'G' } }, d)).toBeNull()
+  })
+})
+
+describe('Quality check — IB-6 rows that carry their own facts', () => {
+  it('a queue row with the IB-6 fields needs no shipment read', () => {
+    const it6 = item('l3', 'GALE-JKT-BLK-L', 2, 1, 's412', {
+      heldSince: '2026-12-09T10:03:00Z', unitCostCents: 5000, lotNumber: 'L26-1107', binCode: 'A-02-3',
+      shipment: { id: 's412', type: 'SUPPLIER', status: 'RECEIVING', reference: null, currencyCode: 'USD', exchangeRate: '0.5', warehouseCode: 'IT-MAIN', purchaseOrder: { id: 'po', poNumber: 'PO-2026-0412' } },
+    })
+    expect(queueComplete(it6)).toBe(true)
+    expect(queueComplete(item('x', 'X', 1, 0))).toBe(false)
+    expect(qcRowOf(it6, null)).toMatchObject({
+      heldSince: Date.parse('2026-12-09T10:03:00Z'), unitEurCents: 2500, lot: 'L26-1107', bin: 'A-02-3', warehouse: 'IT-MAIN',
+      po: 'PO-2026-0412', shipmentTitle: 'Expected from PO-2026-0412',
+    })
+  })
+
+  it('a Decided row names its own problem and warehouse', () => {
+    const base = { action: 'scrapped' as const, line: { id: 'g', sku: 'G' } }
+    expect(decidedProblem({ ...base, problem: { id: 'p', status: 'REPORTED' } }, null)).toBe('Quality problem')
+    expect(decidedProblem({ ...base, problem: null }, detail('s', [{ id: 'g', cost: 1, since: 1, problems: ['QUALITY_ISSUE'] }]))).toBeNull()
+    expect(decidedWarehouse({ warehouse: { id: 'w', code: 'IT-OVF' } } as DecidedItem, null)).toBe('IT-OVF')
+    expect(decidedWarehouse({ warehouse: null } as DecidedItem, null)).toBeNull()
+  })
+})
+
+describe('Quality check — the row window (IN-12)', () => {
+  it('opens THE shipment window on the line, keeps the page keys, and drops line with it', () => {
+    const q = rowWindowQuery('show=failed&ship=s412', { id: 'l3', shipmentId: 's412' })
+    expect(q).toBe('show=failed&ship=s412&shipment=s412&line=l3')
+    expect(parseWindowParam(QC_ROW_WINDOW, q)).toMatchObject({ id: 's412', extras: { line: 'l3' }, tab: null })
+    expect(rowWindowQuery(q, { id: 'l4', shipmentId: 's9' }, 'receipts')).toBe('show=failed&ship=s412&shipment=s9&line=l4&tab=receipts')
+    expect(withWindow(QC_ROW_WINDOW, q, null)).toBe('show=failed&ship=s412')
+    // The page's own keys never open it; the window never reads ship / show.
+    expect(parseWindowParam(QC_ROW_WINDOW, 'ship=s412&line=l3').id).toBeNull()
+    expect(parseQcParams(new URLSearchParams(q))).toMatchObject({ tab: 'failed', shipment: 's412', line: 'l3' })
+  })
+
+  it('walks the rows on show; a decided line keeps its place while its window is open', () => {
+    expect(walkIds([], ['a', 'b', 'c'], 'b')).toEqual(['a', 'b', 'c'])
+    expect(walkIds(['a', 'b', 'c'], ['a', 'c'], 'b')).toEqual(['a', 'b', 'c'])
+    expect(walkIds(['a', 'b', 'c'], ['c', 'd'], 'b')).toEqual(['b', 'c', 'd'])
+    expect(walkIds(['a', 'b'], ['a'], 'z')).toEqual(['a'])
+    expect(walkIds(['a', 'b'], ['a', 'b'], null)).toEqual(['a', 'b'])
+  })
+
+  it('says what waits on the line, or that nothing does', () => {
+    const since = Date.parse('2026-12-09T10:02:00Z')
+    expect(waitLead({ sku: 'GALE-JKT-BLK-L', held: 2, failed: 1, heldSince: since }, 'GALE-JKT-BLK-L', NOW)).toEqual({
+      tone: 'warning', title: '3 units of GALE-JKT-BLK-L wait for a decision',
+      text: '2 held · 1 failed · held 5 d, since 9 Dec. Close short stays refused until they are decided.',
+    })
+    expect(waitLead({ sku: 'X', held: 1, failed: 0, heldSince: null }, 'X', NOW).title).toBe('1 unit of X waits for a decision')
+    expect(waitLead(null, 'X', NOW)).toMatchObject({ tone: 'success', title: 'Nothing waits on X any more' })
+    expect(passBooksWords({ lot: 'L26-1107', bin: 'A-02-3' })).toBe('Pass books lot L26-1107 into bin A-02-3 (the newest held receipt).')
+    expect(passBooksWords({ lot: null, bin: null })).toBeNull()
+  })
+
+  it('lists the decisions of this line only, the photo title and the upload answers', () => {
+    const d = (id: string, lineId: string, action: 'passed' | 'scrapped'): DecidedItem => ({
+      id, action, quantity: 2, from: 'HELD', reason: null, decidedAt: '2026-12-10T14:02:00Z', decidedBy: { id: 'u', name: 'Luca B.' },
+      stockMovementId: null, line: { id: lineId, sku: 'S' }, shipment: { id: 's', reference: null, type: 'SUPPLIER', status: 'RECEIVED' },
+      purchaseOrder: null, supplier: null,
+    })
+    const words = lineDecisions([d('1', 'l3', 'passed'), d('2', 'other', 'scrapped')], 'l3', NOW)
+    expect(words).toHaveLength(1)
+    expect(words[0]).toMatch(/^Passed 2 from Held · 10 Dec \d\d:\d\d · Luca B\.$/)
+    expect(photoTitle('GALE-JKT-BLK-L', 1, 3)).toBe('GALE-JKT-BLK-L · photo 2 of 3')
+    expect(photoAnswer(503, { error: 'Cloudinary not configured' })).toEqual({ off: true, words: 'Photo storage is not set up' })
+    expect(photoAnswer(413, null).off).toBe(false)
+    expect(photoAnswer(null, null).words).toMatch(/did not answer/)
+  })
+
+  it('names lines that came in while the page was open (I33 live)', () => {
+    const rows = [qcRowOf(item('a', 'A', 2, 0), null)]
+    expect(newLinesWords(rows, rows, 'HELD')).toBeNull()
+    const after = [qcRowOf(item('a', 'A', 3, 0), null), qcRowOf(item('b', 'GALE-JKT-BLK-XL', 2, 0), null)]
+    expect(newLinesWords(rows, after, 'HELD')).toEqual({
+      ids: ['a', 'b'], title: '2 lines have more units put on hold', text: 'A (+1) · GALE-JKT-BLK-XL (2 held). Your ticks and scroll stay.',
+    })
+    expect(newLinesWords(rows, [rows[0], after[1]], 'HELD')?.title).toBe('1 line was put on hold at receiving')
+    // Fewer units (a decision) is not news.
+    expect(newLinesWords(after, rows, 'HELD')).toBeNull()
   })
 })

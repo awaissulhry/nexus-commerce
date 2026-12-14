@@ -33,11 +33,11 @@ describe('Inbound strip', () => {
     expect(segs.filter(s => s.tone === 'bad').map(s => s.id)).toEqual(['late', 'problems'])
   })
 
-  it('nodes link to the list they count; QC to /qc (IN-11) and Problems unlinked until its page is live', () => {
+  it('nodes link to the list they count; QC to /qc (IN-11), Problems to its page (IN-13)', () => {
     const href = Object.fromEntries(inboundStripSegments(BOARD).map(s => [s.id, s.href]))
     expect(href).toEqual({
       expected: I, inTransit: `${I}?stage=in-transit`, receiving: `${I}?stage=receiving`, qc: `${I}/qc`,
-      done: `${I}?stage=done`, late: `${I}?stage=all&late=1`, problems: undefined,
+      done: `${I}?stage=done`, late: `${I}?stage=all&late=1`, problems: `${I}/problems`,
     })
   })
 
