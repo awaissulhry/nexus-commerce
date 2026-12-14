@@ -2471,3 +2471,10 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
   min-width: 44px;
   min-height: 44px;
 }
+
+/* ── Row tone (ISR v2, boards R01 / S03 / S13, 2026-12-14) — `NexusGrid rowTone` ───────────────────────────────────────
+   `group`: a group's header row (a family over its sizes) on the sunken ground, in every container (pinned ones too).
+   `dim`: a row whose decision is taken (a suggestion already on a draft PO) in muted ink; its buttons keep their own ink
+   so they still read as controls. The words in the cells say why; the tone only helps the eye. */
+.nds-ag-wrap .ag-row.nds-row-group:not(.ag-row-selected) { background-color: var(--nds-surface-sunken); }
+.nds-ag-wrap .ag-row.nds-row-dim .ag-cell { color: var(--nds-text-3); }
