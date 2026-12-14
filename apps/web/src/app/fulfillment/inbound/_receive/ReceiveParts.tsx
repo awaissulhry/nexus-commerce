@@ -36,10 +36,12 @@ export interface ScanBoxProps {
   note: ReactNode
   noteTone?: 'bad' | null
   busy?: boolean
+  /** A control beside the field (the phone's camera button, board I26). */
+  action?: ReactNode
 }
 
 /** The floor's scan field (a Bluetooth / USB scanner types and presses Enter). Enter on an empty box = Save (I21). */
-export const ScanBox = forwardRef<HTMLInputElement, ScanBoxProps>(function ScanBox({ label, placeholder, value, onChange, onScan, flash, note, noteTone, busy }, ref) {
+export const ScanBox = forwardRef<HTMLInputElement, ScanBoxProps>(function ScanBox({ label, placeholder, value, onChange, onScan, flash, note, noteTone, busy, action }, ref) {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     onScan(value)
@@ -62,6 +64,7 @@ export const ScanBox = forwardRef<HTMLInputElement, ScanBoxProps>(function ScanB
           onChange={(e) => onChange(e.target.value)}
           aria-describedby="receive-scan-note"
         />
+        {action}
       </div>
       <p id="receive-scan-note" className={s.scanNote} data-tone={noteTone ?? undefined} role="status" aria-live="polite">{note}</p>
     </form>

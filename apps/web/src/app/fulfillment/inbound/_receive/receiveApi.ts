@@ -34,6 +34,11 @@ export function postScrap(shipmentId: string, itemId: string, body: Record<strin
 }
 
 /** POST …/:id/discrepancies — the over-shipment problem (receiveModel.overShipmentBody). */
+/** Release held units into stock (I26 "Release n"): from HELD, at the held count the screen saw, one key per tap. */
+export function postRelease(shipmentId: string, itemId: string, body: Record<string, unknown>) {
+  return call(`${BASE}/${enc(shipmentId)}/items/${enc(itemId)}/release-hold`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) })
+}
+
 export function postProblem(shipmentId: string, body: Record<string, unknown>) {
   return call(`${BASE}/${enc(shipmentId)}/discrepancies`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) })
 }

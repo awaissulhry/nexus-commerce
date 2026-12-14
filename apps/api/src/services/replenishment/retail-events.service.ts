@@ -324,11 +324,15 @@ async function scopeFacts(productType: string | null): Promise<ScopeFacts> {
   const [skuCount, rows, needPoCount] = await Promise.all([
     prisma.product.count({ where: productWhere }),
     prisma.product.findMany({ where: productWhere, select: { id: true, sku: true, name: true }, orderBy: { sku: 'asc' }, take: LIFTED_SKU_CAP }),
-    prisma.replenishmentRecommendation.count({
+    // A product can hold several ACTIVE rows (one per channel scope), so count PRODUCTS, never rows (ISR v2: the
+    // event said "92 still need a PO" while the list showed 41 SKUs).
+    prisma.replenishmentRecommendation.findMany({
       where: { status: 'ACTIVE', needsReorder: true, resultingPoId: null, product: productWhere },
+      select: { productId: true },
+      distinct: ['productId'],
     }),
   ])
-  return { skuCount, skus: rows.map((r) => ({ productId: r.id, sku: r.sku, name: r.name })), needPoCount }
+  return { skuCount, skus: rows.map((r) => ({ productId: r.id, sku: r.sku, name: r.name })), needPoCount: needPoCount.length }
 }
 
 const NO_LIFT: ScopeFacts = { skuCount: 0, skus: [], needPoCount: 0 }

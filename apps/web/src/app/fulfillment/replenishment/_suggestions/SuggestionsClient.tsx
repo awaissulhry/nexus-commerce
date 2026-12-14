@@ -3,7 +3,7 @@
 /**
  * ISR v2 RE-2 — Replenishment › Suggestions (boards R01 desktop, R02 states, R03 bulk, R16 phone).
  *
- *   Header        "Suggestions" · LiveNote (updated, refresh) · Send to FBA · By supplier (Coming later: page not live)
+ *   Header        "Suggestions" · LiveNote (updated, refresh) · Send to FBA · By supplier
  *   Banners       read failed (ReadError, never "Nothing to reorder") · refresh failed · 409 conflict · event deadline
  *   Tiles         Order-by passed · Stockout in 7 d · Value to order · Working capital · Forecast error · Lost sales;
  *                 a number no read gives is "—"
@@ -19,7 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Inbox, RefreshCw, Search, ShoppingCart, Truck, XCircle } from 'lucide-react'
+import { Inbox, RefreshCw, Search, ShoppingCart, Truck, Users, XCircle } from 'lucide-react'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 import { Banner, DetailPopover, Disclosure, EmptyState, MetricStrip, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
@@ -69,8 +69,6 @@ import s from './suggestions.module.css'
 const API = '/api/fulfillment/replenishment'
 const RUN_HELD = 'You need the "Run replenishment" permission to draft or dismiss.'
 const COMING_LATER = {
-  bySupplier: 'Coming later: the By supplier page is built in a later step.',
-  events: 'Coming later: events are planned on the Plan page, built in a later step.',
   overCover: 'Coming later: Nexus does not yet say which SKUs hold too much stock.',
   newSkus: 'Coming later: Nexus does not yet keep the day a SKU first sold.',
   undo: 'Coming later: Nexus has no way yet to bring a dismissed suggestion back.',
@@ -407,7 +405,7 @@ function SuggestionsPage() {
               <Button size="sm" onClick={() => setState(q => ({ ...q, event: q.event === banner.show.id ? '' : banner.show.id, page: 1 }))} active={state.event === banner.show.id} aria-pressed={state.event === banner.show.id}>
                 {narrow ? 'Show' : `Show the ${banner.show.needPoCount} SKUs`}
               </Button>
-              {!narrow && <Button size="sm" heldReason={COMING_LATER.events}>Events</Button>}
+              {!narrow && <Button size="sm" asChild><Link href="/fulfillment/replenishment/plan?tab=events">Events</Link></Button>}
             </>
           )}
         />
@@ -427,7 +425,7 @@ function SuggestionsPage() {
     <span className={s.headActions}>
       {liveNote}
       <Button size="sm" asChild><Link href="/fulfillment/outbound/fba?view=skus"><Truck size={13} aria-hidden /> Send to FBA</Link></Button>
-      <Button size="sm" heldReason={COMING_LATER.bySupplier}>By supplier</Button>
+      <Button size="sm" asChild><Link href="/fulfillment/replenishment/by-supplier"><Users size={13} aria-hidden /> By supplier</Link></Button>
     </span>
   )
 
