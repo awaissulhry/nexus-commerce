@@ -31,7 +31,7 @@ import { createDraftPress, pressWhat } from './draftPress'
 import { skuListRow, useSkuList } from './skuList'
 import {
   bracketTab, casesWords, chosenSupplier, draftHeldReason, draftOutcome, euros, findRowBySku, listPosition, marketsWords, parseQuantity,
-  noEuroWhy, stepQuantity, supplyWord, unitCentsFor, windowRowFrom, type DraftOutcome, type WindowRow,
+  noEuroWhy, outsideListWords, stepQuantity, suggestedOf, supplyWord, unitCentsFor, windowRowFrom, type DraftOutcome, type WindowRow,
 } from './skuWindowModel'
 import { useWindowRead, sendJson } from './useWindowRead'
 import type { ComparisonBody, DetailBody, HistoryBody } from './windowTypes'
@@ -95,7 +95,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
     setEdited(false); setPicked(null); setOutcome(null); setFlash(null); setBusy(false); setMenuOpen(false); setAskDismiss(false); setReason('')
     press.current = createDraftPress()
   }, [sku])
-  const suggested = row?.reorderQuantity ?? 0
+  const suggested = row ? suggestedOf(row) : 0
   useEffect(() => { if (!edited) setQtyText(row ? String(suggested) : '') }, [row, suggested, edited])
 
   const chosen = chosenSupplier(candidates, picked ?? row?.preferredSupplierId ?? null)
@@ -208,9 +208,13 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
       onSelect: () => { void navigator.clipboard?.writeText(window.location.href).catch(() => undefined) },
     },
   ]
+  const outside = outsideListWords(list?.name ?? null, !!list, !!listRow)
   const actions = (
+    <>
+      {outside && <span className={styles.small} title="The page's filter does not show this SKU, so ▲ ▼ cannot step from it">{outside}</span>}
     <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen}
       triggerProps={{ className: 'nds-btn quiet sm', 'aria-label': 'More: Open the product, Open in Stock, Copy the link' }} />
+    </>
   )
 
   const nav = list ? {
@@ -226,7 +230,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
   const tabs = SKU_WINDOW_TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] ?? undefined }))
 
   // ── footer ──
-  const held = draftHeldReason(qty, { busy, reading: !row, done })
+  const held = draftHeldReason(qty, { busy, reading: !row, done, nothingToOrder: suggested === 0 })
   const step = (dir: 1 | -1) => { setEdited(true); setQtyText(String(stepQuantity(qty ?? suggested, casePack, dir))) }
   const caseWords = qty != null ? `${narrow ? '' : '= '}${casesWords(qty, casePack)} · ` : ''
   const qtyBox = (

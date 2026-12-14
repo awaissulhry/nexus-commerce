@@ -15,7 +15,7 @@ import { RunwayChart, runwayView } from '@/design-system/charts/runway'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Button } from '@/design-system/primitives'
 import {
-  atRiskWords, eventLine, foreignWords, heroOf, onTheWayRows, runwayBands, shortDay, stockRows, unitEuros, whyInputOf, whySteps,
+  atRiskWords, eventLine, foreignWords, heroOf, onTheWayRows, runwayBands, runwayDayWords, shortDay, suggestedOf, stockRows, unitEuros, whyInputOf, whySteps,
   type DraftOutcome, type WindowRow,
 } from './skuWindowModel'
 import type { DetailBody } from './windowTypes'
@@ -44,7 +44,7 @@ export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome }
   const whyRef = useRef<HTMLHeadingElement>(null)
   const now = Date.now()
   const rec = detail?.recommendation ?? null
-  const suggested = row.reorderQuantity
+  const suggested = suggestedOf(row)
 
   const hero = outcome
     ? <NextStepHero tone="success" icon="ok" title={outcome.title} description={outcome.desc} />
@@ -100,6 +100,7 @@ export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome }
           outBefore: (days) => `Out ${days} d before the PO lands`,
           target: (days) => `PO lands · day ${days}`,
           today: `Today ${shortDay(now)}`,
+          day: runwayDayWords(horizon, lead, narrow ? 330 : 520),
         }}
       />
       {risk && <p className={`${styles.flag} ${styles.bad}`}><AlertTriangle size={14} aria-hidden />{risk}</p>}
