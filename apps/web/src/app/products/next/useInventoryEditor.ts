@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { emitInvalidation, useInvalidationChannel, type InvalidationEvent } from '@/lib/sync/invalidation-channel'
 import type { ProductRow } from '@/app/products/_types'
 
@@ -125,12 +126,13 @@ export function useInventoryEditor(row: InventoryEditorTarget | null) {
   const applyBatch = useCallback(
     async (args: { reason: string; notes?: string; changes: BatchChange[] }): Promise<{ ok: true; results: BatchResult[] } | { ok: false; error: string }> => {
       try {
-        const res = await fetch(`${getBackendUrl()}/api/stock/adjust-locations`, {
+        // One Apply, one batch (SK-1): the key is kept for a retry whose outcome is unknown.
+        const { response: res, body: sent } = await sendCommand<Record<string, any>>(commandKeyFor(`stock-adjust-locations:${productId ?? ''}`), `${getBackendUrl()}/api/stock/adjust-locations`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(args),
         })
-        const data = await res.json().catch(() => ({}))
+        const data = sent ?? {}
         if (!res.ok) return { ok: false, error: data?.error ?? `Apply failed (${res.status})` }
         const results = (data.results ?? []) as BatchResult[]
         if (results.some((r) => r.ok && !r.noop)) {

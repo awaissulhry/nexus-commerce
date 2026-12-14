@@ -15,6 +15,16 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 
+/** The write paths of the bulk actions, kept here beside the one sender (lib/command-key's caller check reads them here). */
+export const BULK_PATHS = {
+  adjust: '/api/stock/adjust-locations',
+  move: '/api/stock/bulk-transfer',
+  transferOrder: '/api/stock/transfer-orders',
+  reserve: '/api/stock/reserve',
+  pause: '/api/stock/pause',
+  level: (levelId: string) => `/api/stock/${encodeURIComponent(levelId)}`,
+} as const
+
 export interface SendAnswer { status: number; body: unknown }
 
 export const newRun = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)

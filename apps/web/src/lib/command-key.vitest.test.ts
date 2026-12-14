@@ -285,6 +285,8 @@ describe('the API’s command receipts', () => {
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // ISR v2 F (FB-9) — a case pack marked as weighed.
+      '/api/fba/case-packs/:productId/weighed',
       // Outbound visual pass B5c — the FBA home's automation views: a proposal's Approve → draft / Skip / Undo (Proposals),
       // a new rule and its Run now — watch only (Rules), all through sendCommand.
       '/api/fba/inbound/automation/proposals/:id/approve',
@@ -329,6 +331,12 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/pick-batches/:id/cancel',
       '/api/fulfillment/pick-batches/:id/picked',
       '/api/fulfillment/pick-batches/:id/remove',
+      // ISR v2 R (RP-1) — one-transaction Draft PO for one product.
+      '/api/fulfillment/replenishment/:productId/draft-po',
+      // ISR v2 R (RP-1) — Draft POs for many products, grouped by supplier.
+      '/api/fulfillment/replenishment/bulk-draft-po',
+      // ISR v2 R (RP-4a) — a custom event created.
+      '/api/fulfillment/replenishment/events',
       // Stock breach #2 — a return's Restock (ReturnsWorkspace.tsx `action('restock')`).
       '/api/fulfillment/returns/:id/restock',
       // Outbound v2 Warehouse routing — Save of a NEW rule (fulfillment/outbound/routing/_routing/RoutingClient.tsx `save`,
@@ -409,6 +417,12 @@ describe('the API’s command receipts', () => {
       '/api/reviews/inbox/bulk',
       '/api/reviews/spikes/bulk',
       '/api/reviews/spotlight/generate',
+      // ISR v2 K (SK-1) — set one level (absolute + expected): Overview count cell, product window.
+      '/api/stock/adjust-location',
+      // ISR v2 K (SK-1) — set many levels: Overview bulk Adjust.
+      '/api/stock/adjust-locations',
+      // ISR v2 K (SK-1) — bulk move, a quantity per row, free units only.
+      '/api/stock/bulk-transfer',
       // Stock W2-1 — place, release and write off a non-sellable hold. No web caller yet (the API route only); the walk below
       // holds the first one to sendCommand.
       '/api/stock/holds',
@@ -417,6 +431,14 @@ describe('the API’s command receipts', () => {
       // Outbound v2 MCF orders — Cancel at Amazon, one key per order (fulfillment/outbound/mcf/_mcf/McfClient.tsx
       // `confirmCancel`, through sendCommand).
       '/api/stock/mcf/:id/cancel',
+      // ISR v2 K (SK-1) — Pause selling (Overview More, old BulkActionBar).
+      '/api/stock/pause',
+      // ISR v2 K (SK-1) — Release a reservation (Reserved, product window).
+      '/api/stock/release/:reservationId',
+      // ISR v2 K (SK-1) — a new reservation.
+      '/api/stock/reserve',
+      // ISR v2 K (SK-1) — one move between own warehouses.
+      '/api/stock/transfer',
       // Stock W2-3 — transfer orders (create, Ready, Ship, receive, close, cancel). No web caller yet: the Transfers page
       // (wave 3, PR 8) sends them through sendCommand.
       '/api/stock/transfer-orders',
@@ -437,13 +459,29 @@ describe('the API’s command receipts', () => {
       // Outbound v2 FNSKU labels (PR 6) — Save over a template, Set as default, Rename, Delete (FnskuLabelsClient.tsx
       // `saveTemplate` / `manage`, through sendCommand).
       'DELETE /api/fulfillment/fnsku/templates/:id',
+      // ISR v2 R (RP-4a) — a custom event deleted.
+      'DELETE /api/fulfillment/replenishment/events/:id',
+      // ISR v2 F (FB-6) — a supply alert snooze lifted.
+      'DELETE /api/notifications/supply/snoozes/:productId',
       'DELETE /api/orders/:id/notes/:noteId',
+      // ISR v2 R (RP-4a) — a custom event changed.
+      'PATCH /api/fulfillment/replenishment/events/:id',
+      // ISR v2 R (RP-4d) — a scenario changed.
+      'PATCH /api/fulfillment/replenishment/scenarios/:id',
       'PATCH /api/orders/:id/items/:itemId/vat',
       'PATCH /api/orders/:id/notes/:noteId',
+      // ISR v2 K (SK-1) — a stock level changed (reorder point).
+      'PATCH /api/stock/:id',
+      // ISR v2 F (FB-9) — a case-pack template saved.
+      'PUT /api/fba/case-packs/:productId',
       // Outbound visual pass B5c — the FBA home's Rules view: the business level and the FBA settings' Save (sendCommand).
       'PUT /api/fba/inbound/automation/level',
       'PUT /api/fba/inbound/settings',
       'PUT /api/fulfillment/fnsku/templates/:id',
+      // ISR v2 F (FB-6) — a supply alert snoozed.
+      'PUT /api/notifications/supply/snoozes/:productId',
+      // ISR v2 F (FB-6) — supply alert settings saved.
+      'PUT /api/settings/notifications/supply-alerts',
     ])
   })
 
