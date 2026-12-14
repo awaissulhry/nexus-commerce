@@ -39,6 +39,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
+import { usePublishProductList } from '../_window/productList'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -189,6 +190,7 @@ export function OverviewScreen() {
   }, [kids, products.data, state.location])
   const readSizes = useCallback(async (ids: readonly string[]) => { await Promise.all(ids.map((id) => loadKids(id))) }, [loadKids])
   const matrix = useMemo(() => (byProduct.data ? matrixOf(byProduct.data, state.location) : null), [byProduct.data, state.location])
+  usePublishProductList('Overview', rows) // ST-4: the product window's ▲▼ walk these rows
 
   // ── The product window's address (`?product=<sku>`; the window itself is ST-4) ──
   const productHref = useCallback((sku: string) => windowHref(PRODUCT_WINDOW, query ? `${PATH}?${query}` : PATH, sku), [query])
