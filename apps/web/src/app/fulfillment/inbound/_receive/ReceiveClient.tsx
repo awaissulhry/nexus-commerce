@@ -25,11 +25,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Camera, Check, Inbox, ListChecks, Lock, Minus, PencilLine, Plus, ShieldAlert, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ExternalLink, Inbox, Info, ListChecks, Lock, Minus, PencilLine, Plus, RefreshCw, ShieldAlert, X } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { Banner, Card, DateField, EmptyState, Field, Modal, Thumbnail, ToastProvider, useNarrow, useToast } from '@/design-system/components'
-import { confirmFeedback, FEEDBACK_FLASH_MS } from '@/design-system/floor'
+import { CameraScan, confirmFeedback, FEEDBACK_FLASH_MS } from '@/design-system/floor'
 import { BucketSplit, type BucketValue } from '@/design-system/floor/BucketSplit'
 import { PhotoCapture, type CapturedPhoto } from '@/design-system/components/PhotoCapture'
 import { LiveNote } from '@/design-system/patterns'
@@ -50,12 +50,12 @@ import { parseReceiveParams, receiveHref } from '../_lib/inboundParams'
 import { withWindow } from '../../_area/window/windowParam'
 import { InboundFrame, useInboundStripReading } from '../_shell/InboundShell'
 import { OLD_QC_QUEUE, atStakeWords } from '../_shell/inboundStripModel'
-import { getCandidates, findShipments, getShipment, postPhoto, postProblem, postReceive, postScrap, type CallAnswer } from './receiveApi'
+import { getCandidates, findShipments, getShipment, postPhoto, postProblem, postReceive, postRelease, postScrap, type CallAnswer } from './receiveApi'
 import {
   DESK_LIST_QUERY, HERE_STATUSES, NO_SPLIT, ON_THE_WAY_STATUSES,
   afterSaveWords, applyOverChoice, candidatesOf, daysLate, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked,
   lastReceiptValues, lineForCode, lineTitle, movedDetail, movedTitle, movementOf, newTapKey, overReceipt, overShipmentBody,
-  qcLeader, receiveAnswer, receiveBody, refusedRow, saveHeld, saveLine, saveWords, scrapBody, sessionRow, shipmentName,
+  qcLeader, receiveAnswer, receiveBody, refusedRow, releaseBody, releaseWords, saveHeld, saveLine, saveWords, scrapBody, sessionRow, shipmentName,
   shipmentTotals, splitChanged, splitForCount, supplierName, toGo, totalsWords, unitCostWords,
   type LotBin, type OverChoice, type OverReceipt, type ReceiveLine, type ReceiveShipment, type SessionRow, type Split,
 } from './receiveModel'
@@ -206,6 +206,8 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
   const [note, setNote] = useState<{ words: string; tone: 'bad' | null } | null>(null)
   const [picks, setPicks] = useState<{ ids: Set<string>; lines: Map<string, string> } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [camera, setCamera] = useState(false)
+  const [cameraLive, setCameraLive] = useState(false)
 
   const scan = useCallback(async (raw: string) => {
     const text = raw.trim()
@@ -299,7 +301,21 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
             busy={busy}
             note={note?.words ?? 'An item finds its open line on any shipment, oldest ETA first. A PO no., reference, ASN or tracking opens that shipment.'}
             noteTone={note?.tone}
+            action={narrow ? (
+              <Button touch variant="quiet" className={`icon ${s.phoneIcon}`} aria-label="Camera scan" title="Camera scan" aria-pressed={camera} onClick={() => { setCameraLive(!camera); setCamera(!camera) }}>
+                <Camera size={18} aria-hidden />
+              </Button>
+            ) : undefined}
           />
+          {narrow && camera && (
+            <CameraScan
+              open={cameraLive}
+              trigger="button"
+              onOpenChange={(v) => { setCameraLive(v); if (!v) scanRef.current?.focus({ preventScroll: true }) }}
+              onScan={(c) => { setCamera(false); setCameraLive(false); void scan(c) }}
+              hint="Reads EAN-13/8, Code 128/39, QR and UPC labels that carry the SKU. iPhone Safari cannot read barcodes: use a Bluetooth scanner there."
+            />
+          )}
           <StageBar
             label="Today on the dock"
             title="Today on the dock"
@@ -449,6 +465,11 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   const [doneOpen, setDoneOpen] = useState(false)
   const [note, setNote] = useState<{ words: string; tone: 'bad' | null } | null>(null)
   const [noteOpen, setNoteOpen] = useState(false)
+  // Phone (IN-10, board I28): the camera scan card, open between reads.
+  const [cameraScan, setCameraScan] = useState(false)
+  // The camera itself: it closes on its own when it cannot be used (blocked, no camera, no barcode reader) and then says
+  // why in the card, so the card stays in the page; the scan box under it keeps working.
+  const [cameraLive, setCameraLive] = useState(false)
   const nextAfterSave = useRef<{ lineId: string } | null>(null)
   const [camera, setCamera] = useState(false)
   const [code, setCode] = useState('')
@@ -653,6 +674,29 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
     }
     focusScan()
   }, [open, shipmentId, toast, read, focusScan])
+  // ── Release (phone I26): the held units of a line into stock, one key per tap, at the held count shown ──
+  const release = useCallback(async (line: ReceiveLine) => {
+    if (held || busy || !(line.quantityHeld ?? 0)) return
+    setBusy(true)
+    setRefusal(null)
+    try {
+      const res = await postRelease(shipmentId, line.id, releaseBody(newTapKey(), line))
+      const answer = receiveAnswer(res.status, res.body)
+      if (answer.kind === 'booked') {
+        feedback('good')
+        toast(`${line.sku}: ${line.quantityHeld} on hold released into stock.`, 'success')
+        emitInvalidation({ type: 'inbound.received', id: shipmentId })
+      } else {
+        feedback('bad')
+        setRefusal({ title: answer.kind === 'unknown' ? 'Not sure it was released' : 'Not released', words: answer.kind === 'unknown' ? `${answer.sentence} The line is read again: if its hold is gone, it was released.` : answer.sentence, retry: false })
+      }
+      read.refresh()
+    } finally {
+      setBusy(false)
+      focusScan()
+    }
+  }, [held, busy, shipmentId, feedback, toast, read, focusScan])
+
   const damaged = useCallback(() => {
     setOpen((o) => {
       if (!o) return o
@@ -665,12 +709,16 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   // ── Header ──
   const late = ship ? daysLate(ship, read.updatedAt ?? Date.now()) : null
   const fillHeld = held ?? (busy ? 'Saving…' : !ship ? 'Reading…' : totals && totals.toGo === 0 ? 'Every line is in' : null)
-  const liveNote = <LiveNote updatedAt={read.updatedAt} live={read.live} failed={read.refreshFailed} reading={read.loading} onRefresh={read.refresh} touch={narrow} />
+  const liveNote = narrow
+    ? <LiveNote updatedAt={read.updatedAt} live={read.live} failed={read.refreshFailed} reading={read.loading} />
+    : <LiveNote updatedAt={read.updatedAt} live={read.live} failed={read.refreshFailed} reading={read.loading} onRefresh={read.refresh} />
+  const windowHref = `${INBOUND_ROOT}?${withWindow(SHIPMENT_WINDOW, '', shipmentId)}`
+  // A phone (boards I26–I28): Refresh and Open the shipment as 44 px icons; Sound sits in the shipment card, Fill all and
+  // Done in the bar at the bottom.
   const actions = narrow ? (
     <>
-      <SoundSwitch on={sound} onChange={toggleSound} phone />
-      <Button size="sm" variant="quiet" className={`icon ${s.phoneIcon}`} touch aria-label="Fill all expected" title="Fill all expected" onClick={() => setFillAsk(true)} heldReason={fillHeld}><ListChecks size={18} aria-hidden /></Button>
-      <Button size="sm" variant="primary" touch onClick={() => setDoneOpen(true)} heldReason={!ship ? 'Reading…' : null}>Done</Button>
+      <Button size="sm" variant="quiet" className={`icon ${s.phoneIcon}`} touch aria-label="Refresh" title="Refresh" onClick={read.refresh} heldReason={read.loading ? 'Reading…' : null}><RefreshCw size={18} aria-hidden /></Button>
+      <Button asChild size="sm" variant="quiet" className={`icon ${s.phoneIcon}`} touch><Link href={windowHref} aria-label="Open the shipment" title="Open the shipment"><ExternalLink size={18} aria-hidden /></Link></Button>
     </>
   ) : (
     <>
@@ -715,22 +763,315 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
     ? `${liveLine.sku} · +1 on the open line · ${open.count} counted. Scan another SKU to save this line and open that one.`
     : 'No line open. Scan an item to open its line.')
 
-  return (
-    <InboundFrame kind="page" title="Receive" crumb={name} subtitle={subtitle} actions={actions}>
-      <div className={s.page}>
-        {narrow && liveNote}
-        <RefreshFailedBanner thing="the shipment" error={read.refreshFailed ? read.readError?.words ?? 'Nexus did not answer.' : null} at={read.updatedAt} onRetry={read.refresh} reading={read.loading} />
-        {notReceivable && <Banner tone="warning" title={notReceivable} />}
-        {refusal && (
-          <Banner
-            tone={refusal.retry ? 'warning' : 'danger'}
-            title={refusal.title}
-            action={refusal.retry && retrySave ? <Button size="sm" variant="secondary" onClick={() => void send(retrySave)} heldReason={busy ? 'Saving…' : null}>Try again</Button> : undefined}
-            onDismiss={refusal.retry ? undefined : () => setRefusal(null)}
-          >
-            {refusal.words}
-          </Banner>
+  const lineCard = open && liveLine ? (
+          <Card>
+            <div className={s.lineHead}>
+              {narrow && <Button touch variant="quiet" className={`icon ${s.phoneIcon}`} aria-label="Back to the lines" title="Back to the lines" onClick={() => { go(shipmentId, null); focusScan() }}><ArrowLeft size={18} aria-hidden /></Button>}
+              <Thumbnail src={liveLine.product?.thumbnailUrl ?? null} alt={lineTitle(liveLine)} size="lg" hoverPreview={false} />
+              <span className={s.tileMain}>
+                <span className={s.tileTitle}>{lineTitle(liveLine)}</span>
+                <span className={s.tileSku}>{liveLine.sku}</span>
+                <span className={s.muted}>
+                  Received {liveLine.quantityReceived} of {liveLine.quantityExpected}{moved ? ` (was ${open.base} when you started)` : ''}
+                  {unitCostWords(liveLine, ship) ? ` · ${unitCostWords(liveLine, ship)}` : ''}
+                </span>
+              </span>
+              {!narrow && <Button size="sm" variant="quiet" aria-label="Close the line" title="Close the line" onClick={() => { go(shipmentId, null); focusScan() }}><X size={16} aria-hidden /></Button>}
+            </div>
+
+            {conflict && (
+              <div className={s.section}>
+                <Banner
+                  tone="warning"
+                  title={conflict.title}
+                  action={<Button size="sm" variant="primary" onClick={() => void loadNew()} heldReason={read.loading ? 'Reading…' : null}>Load the new numbers</Button>}
+                >
+                  {conflict.detail}
+                </Banner>
+                <div className={s.spread}>
+                  <span className={s.muted}>Was <b>{conflict.was}</b> · now <b>{conflict.now}</b> of {liveLine.quantityExpected} · {Math.max(0, liveLine.quantityExpected - conflict.now)} to go</span>
+                  <Button size="sm" onClick={() => void addOnTop()} heldReason={busy ? 'Saving…' : held}>Add my {open.count} on top · {conflict.now + open.count} of {liveLine.quantityExpected}</Button>
+                </div>
+              </div>
+            )}
+
+            <div className={s.section}>
+              <div className={s.hero}>
+                <span className={s.ring} data-flash={flash ?? undefined} data-tone={after && after.over > 0 ? 'warn' : undefined}>
+                  <CountMeter
+                    shape="ring"
+                    size={narrow ? 'md' : 'lg'}
+                    label="Counted now"
+                    value={open.count}
+                    max={Math.max(leftToCome, 1)}
+                    tone={after && after.over > 0 ? undefined : 'good'}
+                    wordsText={`${open.count} of ${leftToCome} counted`}
+                  />
+                </span>
+                <span className={s.last}>
+                  <span className={s.lastText}>
+                    <span className={s.muted}>{narrow ? 'Scan read: +1' : 'Last scan'}</span>
+                    <span className={s.lastSku}>{liveLine.sku}</span>
+                    <span className={s.tileTitle}>{lineTitle(liveLine)}</span>
+                    <span className={s.muted}>
+                      {conflict ? 'Not saved: the line moved under you'
+                        : after && after.over > 0 ? `${open.count} counted · ${after.over} more than were still to come`
+                          : `${open.count} counted · ${leftToCome} ${leftToCome === 1 ? 'was' : 'were'} still to come`}
+                    </span>
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div className={s.section}>
+              <div className={s.spread}>
+                <h3 className={s.cardTitle}>Count now</h3>
+                <span className={s.muted}>Received so far {liveLine.quantityReceived} of {liveLine.quantityExpected} · every scan adds 1</span>
+              </div>
+              <div className={s.countRow}>
+                <Button touch aria-label="Count minus 1" onClick={() => setCount(open.count - 1)} heldReason={open.count === 0 ? 'Already 0' : null}><Minus size={18} aria-hidden /></Button>
+                <div className={s.countInput} data-over={after && after.over > 0 ? 'true' : undefined}>
+                  <Input
+                    aria-label="Count now"
+                    inputMode="numeric"
+                    value={String(open.count)}
+                    onChange={(e) => setCount(Number(e.target.value.replace(/\D/g, '') || 0))}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void save() } }}
+                  />
+                </div>
+                <Button touch aria-label="Count plus 1" onClick={() => setCount(open.count + 1)}><Plus size={18} aria-hidden /></Button>
+              </div>
+              <div className={s.row}>
+                <Button touch onClick={() => setCount(open.count - 10)} heldReason={open.count === 0 ? 'Already 0' : null}>−10</Button>
+                <Button touch onClick={() => setCount(open.count + 10)}>+10</Button>
+                <Button touch onClick={() => setCount(leftToCome)} heldReason={leftToCome === 0 ? 'Nothing left to come on this line' : null}><ListChecks size={16} aria-hidden /> Rest of expected</Button>
+              </div>
+              {after && (
+                <span className={s.muted}>
+                  {conflict ? 'If you add yours on top: ' : 'After save: '}<b>{after.total}</b> of {liveLine.quantityExpected} received · {after.over > 0 ? <b>{after.words}</b> : after.words}{conflict && after.over > 0 ? ' (asks first)' : ''}
+                </span>
+              )}
+            </div>
+
+            <div className={s.section}>
+              <BucketSplit
+                label="Quality check · adds up to Count now"
+                description="Good is the rest: what you do not hold, fail or scrap"
+                total={open.count}
+                value={open.split}
+                bigStep={null}
+                onChange={(next: BucketValue) => setOpen((o) => (o ? { ...o, split: splitChanged(o.split, next, o.count) } : o))}
+                heldReason={busy ? 'Saving…' : null}
+              />
+            </div>
+
+            <div className={s.section}>
+              <h3 className={s.groupLabel}>Lot, expiry and bin · booked with the units</h3>
+              <div className={s.lot}>
+                <Field label="Lot number" htmlFor="rcv-lot"><Input id="rcv-lot" value={open.lotBin.lot} onChange={(e) => setLotBin({ lot: e.target.value })} autoComplete="off" /></Field>
+                <Field label="Expiry" htmlFor="rcv-expiry"><DateField id="rcv-expiry" value={open.lotBin.expiry} onChange={(v) => setLotBin({ expiry: v })} /></Field>
+                <Field label="Supplier lot ref" htmlFor="rcv-slot"><Input id="rcv-slot" value={open.lotBin.supplierLot} onChange={(e) => setLotBin({ supplierLot: e.target.value })} autoComplete="off" /></Field>
+                <Field label="Bin" htmlFor="rcv-bin" hint={open.lastBin ? `Same as the last receipt of this SKU: ${open.lastBin}` : undefined}>
+                  <Input id="rcv-bin" value={open.lotBin.bin} onChange={(e) => setLotBin({ bin: e.target.value })} autoComplete="off" />
+                </Field>
+              </div>
+              <span className={s.groupLabel}>Photos · {liveLine.photoUrls?.length ?? 0}</span>
+              <div className={s.row}>
+                <Button touch onClick={takePhoto} heldReason={held}><Camera size={16} aria-hidden /> Take photo</Button>
+                <Button touch variant="quiet" onClick={() => setNoteOpen((v) => !v)} aria-expanded={noteOpen}><PencilLine size={16} aria-hidden /> Note</Button>
+              </div>
+              {noteOpen && (
+                <Field label="Note on this receipt" htmlFor="rcv-note">
+                  <Input id="rcv-note" value={open.lotBin.note} onChange={(e) => setLotBin({ note: e.target.value })} autoComplete="off" />
+                </Field>
+              )}
+            </div>
+
+            {!narrow && (
+            <div className={s.saveBar}>
+              <span className={s.saveLine} role="status">
+                {conflict ? `Not saved · line moved from ${conflict.was} to ${conflict.now}` : saveLine(open.split, open.lotBin.bin, after?.over ?? 0)}
+              </span>
+              <Button touch size="lg" onClick={damaged} heldReason={held ?? notReceivable}><ShieldAlert size={16} aria-hidden /> Damaged</Button>
+              <Button touch size="lg" variant="primary" onClick={() => void save()} heldReason={saveHeldWords}><Check size={16} aria-hidden /> {saveWords(open.split)}</Button>
+            </div>
+            )}
+          </Card>
+  ) : null
+
+  // ── The phone (IN-10, boards I26 lines, I27 line, I28 camera scan): the same state, the same writes ──
+  const restHeld = !open ? 'Open a line first' : leftToCome === 0 ? 'Nothing left to come on this line' : open.count === leftToCome ? 'Already the rest' : null
+  const phoneSave = open ? (open.count > 0 ? `Save ${open.count}` : 'Save') : 'Save'
+  const shipCard = (
+    <Card>
+      <div className={s.phoneShip}>
+        <div className={s.spread}>
+          <span className={s.tileMain}>
+            <span className={s.tileTitle}>{name}</span>
+            <span className={s.muted}>{[supplierName(ship) ?? supplier, late ? `${late} d late` : null].filter(Boolean).join(' · ')}</span>
+          </span>
+          <Button touch onClick={() => go(null)}>Change</Button>
+        </div>
+        {totals && (
+          <StageBar
+            variant="meter"
+            label={`${name} received`}
+            max={Math.max(totals.expected, totals.received, 1)}
+            segments={[
+              { id: 'good', label: 'good', value: Math.max(0, totals.received - totals.held - totals.failed - totals.scrapped), tone: 'good' },
+              { id: 'hold', label: 'on hold', value: totals.held, tone: 'warn' },
+              { id: 'fail', label: 'failed', value: totals.failed, tone: 'bad' },
+            ]}
+            words={totalsWords(totals)}
+          />
         )}
+        <div className={s.spread}>
+          <SoundSwitch on={sound} onChange={toggleSound} phone />
+          {liveNote}
+        </div>
+      </div>
+    </Card>
+  )
+  const cameraButton = (
+    <Button touch variant="quiet" className={`icon ${s.phoneIcon}`} aria-label="Camera scan" title="Camera scan" aria-pressed={cameraScan} onClick={() => { setCameraLive(!cameraScan); setCameraScan(!cameraScan) }} heldReason={held ?? notReceivable}>
+      <Camera size={18} aria-hidden />
+    </Button>
+  )
+  const phoneScan = (
+    <ScanBox
+      ref={scanRef}
+      label="Scan an item"
+      placeholder="Scan or type"
+      value={code}
+      onChange={(v) => { setCode(v); if (note) setNote(null) }}
+      onScan={(c) => void scan(c)}
+      flash={flash}
+      busy={busy}
+      note={note?.words ?? (open && liveLine ? scanNote : 'Scan an item: its line opens. Bluetooth scanners work too.')}
+      noteTone={note?.tone}
+      action={cameraButton}
+    />
+  )
+  const phoneLines = (
+    <section className={s.phoneLines} aria-label="Lines">
+      <div className={s.spread}>
+        <h2 className={s.groupLabel}>Lines · {totals?.linesToGo ?? 0} to go</h2>
+        <span role="group" aria-label="Which lines" className={s.row}>
+          <Button size="sm" touch variant={lineFilter === 'togo' ? 'secondary' : 'quiet'} aria-pressed={lineFilter === 'togo'} onClick={() => setLineFilter('togo')}>To go</Button>
+          <Button size="sm" touch variant={lineFilter === 'all' ? 'secondary' : 'quiet'} aria-pressed={lineFilter === 'all'} onClick={() => setLineFilter('all')}>All</Button>
+        </span>
+      </div>
+      {shown.length === 0 ? <EmptyState title="Every line is in" description="Nothing left to come on this shipment." /> : shown.map((line) => {
+        const releaseLabel = releaseWords(line)
+        return (
+          <div key={line.id} className={s.phoneLine}>
+            <LineTile line={line} open={false} moved={0} href={receiveHref({ shipment: shipmentId, line: line.id })} onOpen={focusScan} />
+            {releaseLabel && (
+              <Button touch className={s.phoneRelease} onClick={() => void release(line)} heldReason={held ?? notReceivable ?? (busy ? 'Saving…' : null)}
+                title={`Puts the ${line.quantityHeld} units of ${line.sku} on hold into stock`}>
+                {releaseLabel}
+              </Button>
+            )}
+          </div>
+        )
+      })}
+      {lines.some((l) => (l.quantityHeld ?? 0) > 0) && (
+        <p className={s.phoneInfo}><Info size={14} aria-hidden /> Release puts the units on hold into stock; the button shows the on-hold count, not the received total. Failed units are decided in Quality check.</p>
+      )}
+    </section>
+  )
+  const phoneMini = open && liveLine ? (
+    <Card>
+      <div className={s.cardBody}>
+        <div className={s.lineHead}>
+          <Thumbnail src={liveLine.product?.thumbnailUrl ?? null} alt={lineTitle(liveLine)} hoverPreview={false} />
+          <span className={s.tileMain}>
+            <span className={s.tileTitle}>{lineTitle(liveLine)}</span>
+            <span className={s.tileSku}>{liveLine.sku}</span>
+          </span>
+          <span className={s.big}>{open.count}</span>
+        </div>
+        <StageBar
+          variant="meter"
+          size="sm"
+          label={`${liveLine.sku} counted`}
+          max={Math.max(leftToCome, open.count, 1)}
+          segments={[{ id: 'count', label: 'counted', value: open.count, tone: after && after.over > 0 ? 'warn' : 'good' }]}
+          words={`${open.count} of ${leftToCome} still to come`}
+        />
+        <span className={s.muted}>Scan the next SKU to save this line and open that one.</span>
+      </div>
+    </Card>
+  ) : null
+  const phoneBar = open && liveLine ? (
+    <div className={s.phoneBar}>
+      <Button touch onClick={() => setCount(leftToCome)} heldReason={restHeld}>Rest {leftToCome}</Button>
+      {!cameraScan && <Button touch onClick={damaged} heldReason={held ?? notReceivable}>Damaged</Button>}
+      <Button touch variant="primary" className={s.phoneGrow} onClick={() => void save()} heldReason={saveHeldWords}><Check size={16} aria-hidden /> {phoneSave}</Button>
+    </div>
+  ) : (
+    <div className={s.phoneBar}>
+      <Button touch onClick={() => setFillAsk(true)} heldReason={fillHeld}><ListChecks size={16} aria-hidden /> Fill all</Button>
+      <Button touch variant="primary" className={s.phoneGrow} onClick={() => setDoneOpen(true)}><Check size={16} aria-hidden /> Done</Button>
+    </div>
+  )
+  const banners = (
+    <>
+      <RefreshFailedBanner thing="the shipment" error={read.refreshFailed ? read.readError?.words ?? 'Nexus did not answer.' : null} at={read.updatedAt} onRetry={read.refresh} reading={read.loading} />
+      {notReceivable && <Banner tone="warning" title={notReceivable} />}
+      {refusal && (
+        <Banner
+          tone={refusal.retry ? 'warning' : 'danger'}
+          title={refusal.title}
+          action={refusal.retry && retrySave ? <Button size="sm" variant="secondary" onClick={() => void send(retrySave)} heldReason={busy ? 'Saving…' : null}>Try again</Button> : undefined}
+          onDismiss={refusal.retry ? undefined : () => setRefusal(null)}
+        >
+          {refusal.words}
+        </Banner>
+      )}
+    </>
+  )
+  const phoneBody = (
+    <div className={`${s.page} ${s.phonePage}`}>
+      {cameraScan ? (
+        <>
+          {shipCard}
+          {banners}
+          <CameraScan
+            stayOpen
+            open={cameraLive}
+            trigger="button"
+            onOpenChange={(v) => { setCameraLive(v); if (!v) focusScan() }}
+            onScan={(c) => void scan(c)}
+            hint="Reads EAN-13/8, Code 128/39, QR and UPC labels that carry the SKU. iPhone Safari cannot read barcodes: use a Bluetooth scanner there."
+          />
+          {phoneMini}
+          {phoneScan}
+        </>
+      ) : open && liveLine ? (
+        <>
+          <div className={s.phoneLive}>{liveNote}</div>
+          {banners}
+          {phoneScan}
+          {lineCard}
+        </>
+      ) : (
+        <>
+          {shipCard}
+          {banners}
+          {phoneScan}
+          {phoneLines}
+        </>
+      )}
+      {phoneBar}
+    </div>
+  )
+
+  return (
+    <InboundFrame kind="page" title="Receive" crumb={name} subtitle={narrow ? undefined : subtitle} actions={actions}>
+      {narrow ? phoneBody : (
+      <div className={s.page}>
+        {banners}
         <div className={s.top}>
           <ScanBox
             ref={scanRef}
@@ -787,138 +1128,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
             <SessionCard rows={session} />
           </div>
 
-          {open && liveLine ? (
-            <Card>
-              <div className={s.lineHead}>
-                <Thumbnail src={liveLine.product?.thumbnailUrl ?? null} alt={lineTitle(liveLine)} size="lg" hoverPreview={false} />
-                <span className={s.tileMain}>
-                  <span className={s.tileTitle}>{lineTitle(liveLine)}</span>
-                  <span className={s.tileSku}>{liveLine.sku}</span>
-                  <span className={s.muted}>
-                    Received {liveLine.quantityReceived} of {liveLine.quantityExpected}{moved ? ` (was ${open.base} when you started)` : ''}
-                    {unitCostWords(liveLine, ship) ? ` · ${unitCostWords(liveLine, ship)}` : ''}
-                  </span>
-                </span>
-                <Button size="sm" variant="quiet" aria-label="Close the line" title="Close the line" onClick={() => { go(shipmentId, null); focusScan() }}><X size={16} aria-hidden /></Button>
-              </div>
-
-              {conflict && (
-                <div className={s.section}>
-                  <Banner
-                    tone="warning"
-                    title={conflict.title}
-                    action={<Button size="sm" variant="primary" onClick={() => void loadNew()} heldReason={read.loading ? 'Reading…' : null}>Load the new numbers</Button>}
-                  >
-                    {conflict.detail}
-                  </Banner>
-                  <div className={s.spread}>
-                    <span className={s.muted}>Was <b>{conflict.was}</b> · now <b>{conflict.now}</b> of {liveLine.quantityExpected} · {Math.max(0, liveLine.quantityExpected - conflict.now)} to go</span>
-                    <Button size="sm" onClick={() => void addOnTop()} heldReason={busy ? 'Saving…' : held}>Add my {open.count} on top · {conflict.now + open.count} of {liveLine.quantityExpected}</Button>
-                  </div>
-                </div>
-              )}
-
-              <div className={s.section}>
-                <div className={s.hero}>
-                  <span className={s.ring} data-flash={flash ?? undefined} data-tone={after && after.over > 0 ? 'warn' : undefined}>
-                    <CountMeter
-                      shape="ring"
-                      size="lg"
-                      label="Counted now"
-                      value={open.count}
-                      max={Math.max(leftToCome, 1)}
-                      tone={after && after.over > 0 ? undefined : 'good'}
-                      wordsText={`${open.count} of ${leftToCome} counted`}
-                    />
-                  </span>
-                  <span className={s.last}>
-                    <span className={s.lastText}>
-                      <span className={s.muted}>Last scan</span>
-                      <span className={s.lastSku}>{liveLine.sku}</span>
-                      <span className={s.tileTitle}>{lineTitle(liveLine)}</span>
-                      <span className={s.muted}>
-                        {conflict ? 'Not saved: the line moved under you'
-                          : after && after.over > 0 ? `${open.count} counted · ${after.over} more than were still to come`
-                            : `${open.count} counted · ${leftToCome} ${leftToCome === 1 ? 'was' : 'were'} still to come`}
-                      </span>
-                    </span>
-                  </span>
-                </div>
-              </div>
-
-              <div className={s.section}>
-                <div className={s.spread}>
-                  <h3 className={s.cardTitle}>Count now</h3>
-                  <span className={s.muted}>Received so far {liveLine.quantityReceived} of {liveLine.quantityExpected} · every scan adds 1</span>
-                </div>
-                <div className={s.countRow}>
-                  <Button touch aria-label="Count minus 1" onClick={() => setCount(open.count - 1)} heldReason={open.count === 0 ? 'Already 0' : null}><Minus size={18} aria-hidden /></Button>
-                  <div className={s.countInput} data-over={after && after.over > 0 ? 'true' : undefined}>
-                    <Input
-                      aria-label="Count now"
-                      inputMode="numeric"
-                      value={String(open.count)}
-                      onChange={(e) => setCount(Number(e.target.value.replace(/\D/g, '') || 0))}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void save() } }}
-                    />
-                  </div>
-                  <Button touch aria-label="Count plus 1" onClick={() => setCount(open.count + 1)}><Plus size={18} aria-hidden /></Button>
-                </div>
-                <div className={s.row}>
-                  <Button touch onClick={() => setCount(open.count - 10)} heldReason={open.count === 0 ? 'Already 0' : null}>−10</Button>
-                  <Button touch onClick={() => setCount(open.count + 10)}>+10</Button>
-                  <Button touch onClick={() => setCount(leftToCome)} heldReason={leftToCome === 0 ? 'Nothing left to come on this line' : null}><ListChecks size={16} aria-hidden /> Rest of expected</Button>
-                </div>
-                {after && (
-                  <span className={s.muted}>
-                    {conflict ? 'If you add yours on top: ' : 'After save: '}<b>{after.total}</b> of {liveLine.quantityExpected} received · {after.over > 0 ? <b>{after.words}</b> : after.words}{conflict && after.over > 0 ? ' (asks first)' : ''}
-                  </span>
-                )}
-              </div>
-
-              <div className={s.section}>
-                <BucketSplit
-                  label="Quality check · adds up to Count now"
-                  description="Good is the rest: what you do not hold, fail or scrap"
-                  total={open.count}
-                  value={open.split}
-                  bigStep={null}
-                  onChange={(next: BucketValue) => setOpen((o) => (o ? { ...o, split: splitChanged(o.split, next, o.count) } : o))}
-                  heldReason={busy ? 'Saving…' : null}
-                />
-              </div>
-
-              <div className={s.section}>
-                <h3 className={s.groupLabel}>Lot, expiry and bin · booked with the units</h3>
-                <div className={s.lot}>
-                  <Field label="Lot number" htmlFor="rcv-lot"><Input id="rcv-lot" value={open.lotBin.lot} onChange={(e) => setLotBin({ lot: e.target.value })} autoComplete="off" /></Field>
-                  <Field label="Expiry" htmlFor="rcv-expiry"><DateField id="rcv-expiry" value={open.lotBin.expiry} onChange={(v) => setLotBin({ expiry: v })} /></Field>
-                  <Field label="Supplier lot ref" htmlFor="rcv-slot"><Input id="rcv-slot" value={open.lotBin.supplierLot} onChange={(e) => setLotBin({ supplierLot: e.target.value })} autoComplete="off" /></Field>
-                  <Field label="Bin" htmlFor="rcv-bin" hint={open.lastBin ? `Same as the last receipt of this SKU: ${open.lastBin}` : undefined}>
-                    <Input id="rcv-bin" value={open.lotBin.bin} onChange={(e) => setLotBin({ bin: e.target.value })} autoComplete="off" />
-                  </Field>
-                </div>
-                <span className={s.groupLabel}>Photos · {liveLine.photoUrls?.length ?? 0}</span>
-                <div className={s.row}>
-                  <Button touch onClick={takePhoto} heldReason={held}><Camera size={16} aria-hidden /> Take photo</Button>
-                  <Button touch variant="quiet" onClick={() => setNoteOpen((v) => !v)} aria-expanded={noteOpen}><PencilLine size={16} aria-hidden /> Note</Button>
-                </div>
-                {noteOpen && (
-                  <Field label="Note on this receipt" htmlFor="rcv-note">
-                    <Input id="rcv-note" value={open.lotBin.note} onChange={(e) => setLotBin({ note: e.target.value })} autoComplete="off" />
-                  </Field>
-                )}
-              </div>
-
-              <div className={s.saveBar}>
-                <span className={s.saveLine} role="status">
-                  {conflict ? `Not saved · line moved from ${conflict.was} to ${conflict.now}` : saveLine(open.split, open.lotBin.bin, after?.over ?? 0)}
-                </span>
-                <Button touch size="lg" onClick={damaged} heldReason={held ?? notReceivable}><ShieldAlert size={16} aria-hidden /> Damaged</Button>
-                <Button touch size="lg" variant="primary" onClick={() => void save()} heldReason={saveHeldWords}><Check size={16} aria-hidden /> {saveWords(open.split)}</Button>
-              </div>
-            </Card>
-          ) : (
+          {lineCard ?? (
             <Card>
               <div className={s.cardBody}>
                 <EmptyState title="No line open" description="Scan an item, or pick a line on the left, to count it." />
@@ -928,6 +1138,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
         </div>
         <p className={s.foot}>Every save carries its own key: a double scan, a retry or a lost answer books once.</p>
       </div>
+      )}
 
       {overAsk && liveLine && (
         <OverReceiptModal
