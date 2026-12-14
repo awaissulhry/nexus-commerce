@@ -10,12 +10,12 @@
  * bars says where today is.
  */
 import Link from '@/lib/workspaces/Link'
-import { KeyValue, SummaryTable } from '@/design-system/components'
+import { Banner, KeyValue, SummaryTable } from '@/design-system/components'
 import { DayBars } from '@/design-system/charts/day-bars'
 import { ReadError } from '../../_ui/ReadError'
 import { replRoute } from '../_lib/replRoutes'
 import { whenInSentence } from '../../_lib/whenWords'
-import { accuracyTiles, forecastDays, signalRows, type WindowRow } from './skuWindowModel'
+import { accuracyTiles, forecastDays, noForecastWords, signalRows, type WindowRow } from './skuWindowModel'
 import { useWindowRead } from './useWindowRead'
 import type { AccuracyRead, DetailBody } from './windowTypes'
 import styles from './skuWindow.module.css'
@@ -33,11 +33,15 @@ export function ForecastTab({ row, detail }: { row: WindowRow; detail: DetailBod
   const signals = signalRows(detail?.signals)
   const health = replRoute('health')
   const rec = detail?.recommendation ?? null
+  const noForecast = detail ? noForecastWords(f.aheadDays, detail.model, row.velocity) : null
 
   return (
     <div className={styles.stack}>
       <section className={styles.sec} aria-labelledby="sw-units">
         <h3 className={styles.h3} id="sw-units">Units a day</h3>
+        {noForecast && (
+          <Banner tone="info" title={noForecast.title}>{noForecast.desc}</Banner>
+        )}
         {f.days.length === 0 ? <p className={styles.note}>No sales or forecast for this SKU yet.</p> : (
           <>
             <DayBars label={`Units a day for ${row.sku}: ${f.soldDays} days sold, ${f.aheadDays} days forecast`} days={f.days}

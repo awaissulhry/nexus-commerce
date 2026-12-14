@@ -31,7 +31,7 @@ import { createDraftPress, pressWhat } from './draftPress'
 import { skuListRow, useSkuList } from './skuList'
 import {
   bracketTab, casesWords, chosenSupplier, draftHeldReason, draftOutcome, euros, findRowBySku, listPosition, marketsWords, parseQuantity,
-  stepQuantity, supplyWord, unitCentsFor, windowRowFrom, type DraftOutcome, type WindowRow,
+  noEuroWhy, stepQuantity, supplyWord, unitCentsFor, windowRowFrom, type DraftOutcome, type WindowRow,
 } from './skuWindowModel'
 import { useWindowRead, sendJson } from './useWindowRead'
 import type { ComparisonBody, DetailBody, HistoryBody } from './windowTypes'
@@ -237,7 +237,14 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
       <Button touch={narrow} aria-label={casePack && casePack > 1 ? `One case (${casePack}) more` : 'One more'} onClick={() => step(1)} heldReason={!row ? 'Reading…' : null}><Plus size={14} aria-hidden /></Button>
     </div>
   )
-  const money = <span className={styles.small}>{caseWords}<b className={styles.strong}>{euros(totalCents)}</b></span>
+  const noEuro = totalCents == null ? noEuroWhy(chosen?.currencyCode ?? detail?.recommendation?.unitCostCurrency) : null
+  const money = (
+    <span className={styles.small}>{caseWords}
+      {noEuro
+        ? <b className={styles.strong} title={noEuro}>—<span className="nds-vh"> {noEuro}</span></b>
+        : <b className={styles.strong}>{euros(totalCents)}</b>}
+    </span>
+  )
   const supplierSelect = !make && candidates && candidates.length > 0 ? (
     <Select className={styles.supplier} size="sm" touch={narrow} aria-label="Supplier" value={chosen?.supplierId ?? ''} onChange={(e) => setPicked(e.target.value)}>
       {candidates.map((c) => <option key={c.supplierId} value={c.supplierId}>{c.supplierName}{c.isCurrentlyPreferred ? ' · preferred' : ''}</option>)}

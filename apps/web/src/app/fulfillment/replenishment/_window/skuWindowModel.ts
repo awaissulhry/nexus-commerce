@@ -198,6 +198,19 @@ export function bracketTab<T extends string>(tabs: readonly T[], current: T, key
   return next === current ? null : next
 }
 
+/**
+ * The runway's two warning bands (R04: under 7 d, 7–14 d). A 7-day band on a long runway is too narrow for its words,
+ * and the two labels ran into each other: below ~72 px a band the second label is dropped (the colour stays; the
+ * first label names the danger).
+ */
+export function runwayBands(horizonDays: number, plotPx: number): Array<{ until: number; tone: 'bad' | 'warn'; label: string }> {
+  const bandPx = horizonDays > 0 ? (7 / horizonDays) * plotPx : plotPx
+  return [
+    { until: 7, tone: 'bad', label: 'Under 7 d' },
+    { until: 14, tone: 'warn', label: bandPx >= 72 ? '7–14 d' : '' },
+  ]
+}
+
 /* ─── hero ────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 export interface Hero { tone: WordTone; title: string; desc: string }
@@ -426,6 +439,19 @@ export interface SeriesPoint { day: string; actual: number | null; forecast: num
 export interface ForecastDay { id: string; value: number; label: string; parts: Record<string, number> }
 
 /** The day bars: the last `sold` days with sales numbers, then the first `ahead` forecast days (60 drawn to fit). */
+/**
+ * The Forecast tab's words when the read holds no stored forecast day (R05 never draws a silent empty chart): what is
+ * missing and what the suggestion uses instead. Null when there is a forecast.
+ */
+export function noForecastWords(aheadDays: number, model: string | null | undefined, speed: number): { title: string; desc: string } | null {
+  if (aheadDays > 0) return null
+  return {
+    title: 'No forecast stored for this SKU yet',
+    desc: `The forecast job has not stored days ahead for this SKU${model ? '' : ' (no model in the read)'}, so only the sales are drawn. `
+      + `The suggestion uses the speed of the last 30 days instead: ${perDay(speed)}.`,
+  }
+}
+
 export function forecastDays(series: readonly SeriesPoint[] | null | undefined, opts: { sold?: number; ahead?: number } & WhenOptions = {}): {
   days: ForecastDay[]; soldDays: number; aheadDays: number; readAhead: number; first: string | null; today: string | null; last: string | null
 } {
@@ -433,7 +459,7 @@ export function forecastDays(series: readonly SeriesPoint[] | null | undefined, 
   const past = all.filter((p) => p.actual != null && p.forecast == null)
   const future = all.filter((p) => p.forecast != null && p.actual == null)
   const sold = past.slice(-(opts.sold ?? 60))
-  const ahead = future.slice(0, opts.ahead ?? 60)
+  const ahead = future.slice(0, opts.ahead ?? 90)
   const d = (iso: string) => shortDay(iso, opts)
   const days: ForecastDay[] = [
     ...sold.map((p) => ({ id: p.day, value: num(p.actual), label: `${d(p.day)}: ${num(p.actual)} sold`, parts: { sold: num(p.actual) } })),
@@ -582,6 +608,14 @@ export function chosenSupplier(list: readonly SupplierCandidate[] | null | undef
 export function unitCentsFor(c: SupplierCandidate | null, row: Pick<WindowRow, 'landedCostPerUnitCents' | 'preferredSupplierId'>): number | null {
   if (c && c.supplierId === row.preferredSupplierId && row.landedCostPerUnitCents != null) return row.landedCostPerUnitCents
   return c?.unitCostCentsEur ?? row.landedCostPerUnitCents ?? null
+}
+
+/** Why a price has no € (the "—" beside it): a foreign supplier price with no rate to €, or no price at all. */
+export function noEuroWhy(currency: string | null | undefined): string {
+  const ccy = (currency ?? '').trim().toUpperCase()
+  return ccy && ccy !== 'EUR'
+    ? `No € cost: the supplier price is in ${ccy} and no rate is set`
+    : 'No € cost: the supplier has no price for this SKU'
 }
 
 /** A share typed in % → the fraction the API takes (0 < f ≤ 1), else null. */
