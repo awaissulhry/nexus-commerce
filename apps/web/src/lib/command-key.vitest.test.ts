@@ -287,6 +287,8 @@ describe('the API’s command receipts', () => {
       '/api/claude/resume',
       // ISR v2 F (FB-9) — a case pack marked as weighed.
       '/api/fba/case-packs/:productId/weighed',
+      // ISR v2 F (FB-13) — a person's fix on an exception card or in its window (one call for both).
+      '/api/fba/inbound/automation/exceptions/:id/decide',
       // Outbound visual pass B5c — the FBA home's automation views: a proposal's Approve → draft / Skip / Undo (Proposals),
       // a new rule and its Run now — watch only (Rules), all through sendCommand.
       '/api/fba/inbound/automation/proposals/:id/approve',

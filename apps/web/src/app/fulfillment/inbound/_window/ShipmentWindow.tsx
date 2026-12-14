@@ -43,7 +43,7 @@ import { ReadError } from '../../_ui/ReadError'
 import { liveNoteWords } from '../_arrivals/arrivalsModel'
 import { receiveHref as receiveDeskHref } from '../_lib/inboundParams'
 import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
-import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
+import { qcHref as qcPage } from '../_qc/qcModel'
 import { COSTS_FOOT, CostsTab, saveCosts, useCostsDraft } from './costsTab'
 import { CloseShortDialog } from '../_closeShort/CloseShortDialog'
 import { CancelDialog, EditDetailsDialog, TrashDialog, type EditOutcome } from './editDialogs'
@@ -198,8 +198,8 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     return () => { live = false }
   }, [row?.sender, supplierId])
 
-  const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
-  const decidedHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc?tab=decided` : OLD_QC_QUEUE
+  const qcHref = qcPage({ shipment: shipmentId })
+  const decidedHref = qcPage({ tab: 'decided' })
   const problemsHref = inboundRoute('problems').live ? `${INBOUND_ROOT}/problems?q=${encodeURIComponent(shipmentId)}` : null
   const receivable = !!data && canReceive(data)
   const receiveHeld = !canManage ? MANAGE : busy ? 'Working…' : null

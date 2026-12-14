@@ -27,6 +27,12 @@
  *   POST   /fba/inbound/automation/limits/replay                     → FB-12 proposed limits over the last 30 nights (READ ONLY: no key)
  *   GET    /fba/inbound/automation/today                             → FB-12 the Today tab in one read (F30 F31 F42)
  *   GET    /fba/inbound/automation/decisions?runId=&proposalId=&ruleId=&verdict=&cursor=&limit=&days= → one per send (F38)
+ *   GET    /fba/inbound/automation/exceptions?code=&market=&ruleId=&status=&cursor=&limit= → FB-13 cards with an exception,
+ *                                                                      newest first (status PENDING by default, or ALL)
+ *   GET    /fba/inbound/automation/exceptions/:id                    → FB-13 the exception window (F36): card, proposal, limits, "1 of 2"
+ *   POST   /fba/inbound/automation/exceptions/:id/decide (Idempotency-Key) → { code, fixId, version, reason? } a person's
+ *                                                                      fix; changed meanwhile → 409; a fix that books or calls
+ *                                                                      Amazon → 409 COMES_LATER (FB-17), a page → 400
  *   GET    /fba/inbound/settings                                     → BrandSettings.fba* + fbaAuto*
  *   PUT    /fba/inbound/settings                                     → save them (kill switch: Owner only)
  */
@@ -43,6 +49,7 @@ import {
 import { runNow, testRule } from '../services/fba-automation/run.service.js'
 import { readFbaSettings, saveFbaSettings } from '../services/fba-automation/settings.service.js'
 import { fbaToday } from '../services/fba-automation/today.service.js'
+import { decideException, listExceptions, readException } from '../services/fba-automation/exceptions.service.js'
 
 function actorOf(request: FastifyRequest): FbaAutoActor {
   const user = request.authUser
@@ -126,6 +133,15 @@ export default async function fbaAutomationRoutes(app: FastifyInstance) {
       runId: text(q.runId), proposalId: text(q.proposalId), ruleId: text(q.ruleId), verdict: text(q.verdict), cursor: text(q.cursor), limit: int(q.limit), days: int(q.days),
     }))
   })
+
+  app.get('/fba/inbound/automation/exceptions', async (request, reply) => {
+    const q = (request.query ?? {}) as Record<string, unknown>
+    return answer(reply, () => listExceptions({
+      code: text(q.code), market: text(q.market), ruleId: text(q.ruleId), status: text(q.status), cursor: text(q.cursor), limit: int(q.limit),
+    }))
+  })
+  app.get('/fba/inbound/automation/exceptions/:id', async (request, reply) => answer(reply, () => readException(idOf(request))))
+  app.post('/fba/inbound/automation/exceptions/:id/decide', async (request, reply) => answer(reply, () => decideException(idOf(request), body(request), actorOf(request))))
 
   app.get('/fba/inbound/settings', async (_request, reply) => answer(reply, () => readFbaSettings()))
   app.put('/fba/inbound/settings', async (request, reply) => answer(reply, () => saveFbaSettings(body(request), actorOf(request))))

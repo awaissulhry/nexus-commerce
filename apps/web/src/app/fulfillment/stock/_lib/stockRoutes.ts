@@ -85,7 +85,7 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   },
   {
     id: 'valuation', label: 'Valuation', path: `${R}/valuation`, group: 'money', icon: Euro, frame: 'page',
-    permission: 'inventory.view', live: false,
+    permission: 'inventory.view', live: true,
     palette: { label: 'Go to Stock valuation', keywords: 'valuation value at cost wac turnover valore magazzino' },
   },
   {
@@ -140,6 +140,7 @@ export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'counts',
   'lots',
   'amazonFba',
+  'valuation',
   'insights',
 ])
 

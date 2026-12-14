@@ -20,8 +20,8 @@ import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { centsWords } from '../../_lib/money'
 import { answerWords } from '../../_lib/readErrorWords'
-import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
-import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
+import { INBOUND_ROOT } from '../_lib/inboundRoutes'
+import { qcHref as qcPage } from '../_qc/qcModel'
 import type { WindowShipment } from '../_window/windowModel'
 import {
   CLOSE_REASONS, closeBody, closeButtonWords, closePlanOf, closeRefusalOf, closeSubtitle, closeTitle, closedWords, totalWords, whatHappens,
@@ -97,7 +97,7 @@ export function CloseShortDialog({ shipmentId, name, onClose, onClosed, onStart,
     }
   }
 
-  const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
+  const qcHref = qcPage({ shipment: shipmentId })
   const windowHref = `${INBOUND_ROOT}?shipment=${encodeURIComponent(shipmentId)}`
   let way: ReactNode = null
   if (refusal?.code === 'QC_OPEN') way = <Button size="sm" variant="primary" asChild><Link href={qcHref}>Open Quality check</Link></Button>
