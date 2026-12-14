@@ -1,6 +1,7 @@
 'use client'
 import { useState, type ReactNode } from 'react'
 import { CountMeter } from '@/design-system/charts/count-meter'
+import { RunwayChart, type RunwayBand } from '@/design-system/charts/runway'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 
 /**
@@ -207,11 +208,73 @@ function CountMeterSpecimens() {
   )
 }
 
+/** The board's sample bands — the page owns these numbers (the part has no default thresholds). */
+const RUN_BANDS: RunwayBand[] = [
+  { until: 14, tone: 'bad', label: 'Restock alert' },
+  { until: 28, tone: 'warn', label: 'Low-stock fee' },
+  { until: 51, tone: 'neutral', label: '' },
+  { until: 999, tone: 'good', label: 'Covered' },
+]
+const START = new Date(2026, 11, 9)
+const ROWS: [string, number, number, number][] = [
+  ['GALE-JKT-BLK-L', 1.6, 38, 48], ['XAVIA-HLM-WHT-M', 1.0, 12, 44], ['AIREON-VEST-YEL-L', 1.4, 22, 52], ['MOSS-BAG-GRN-12', 0.8, 4, 38], ['MOSS-BOOT-BRN-43', 0.5, 30, 0],
+]
+
+function RunwaySpecimens() {
+  return (
+    <>
+      <h3 style={h3}>RunwayChart</h3>
+      <p style={{ ...lbl, fontWeight: 500, marginBottom: 10 }}>
+        Blue = now; teal dashed = after the send (labelled at its end). The light-blue area between them is the send. Bands are
+        the page&apos;s props. Focus a plot: ← → one day, Shift + ← → seven, Home / End; the line under it says the day.
+      </p>
+      <div style={{ ...grid, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 600px), 1fr))' }}>
+        <Card title="GALE-JKT-BLK-L · Amazon IT · healthy: send 48, lands in Covered">
+          <RunwayChart label="Runway GALE-JKT-BLK-L" speed={1.6} onHand={38} inbound={[{ day: 6, units: 10 }]} send={{ units: 48, arriveDay: 9 }} targetDays={51} bands={RUN_BANDS} horizon={65} startDate={START} />
+        </Card>
+        <Card title="XAVIA-HLM-WHT-M · short: empty on day 12 without the send">
+          <RunwayChart label="Runway XAVIA-HLM-WHT-M" speed={1.0} onHand={12} send={{ units: 44, arriveDay: 9 }} targetDays={51} bands={RUN_BANDS} horizon={65} startDate={START} />
+        </Card>
+        <Card title="AIREON-VEST-YEL-L · capped at 30 (IT-MAIN free after the 14-day keep-back)">
+          <RunwayChart label="Runway AIREON-VEST-YEL-L" speed={1.4} onHand={22} send={{ units: 52, arriveDay: 9 }} cap={{ units: 30, reason: 'IT-MAIN free stock' }} targetDays={51} bands={RUN_BANDS} horizon={65} startDate={START} />
+        </Card>
+        <Card title="MOSS-BAG-GRN-12 · out of stock before the send arrives">
+          <RunwayChart label="Runway MOSS-BAG-GRN-12" speed={0.8} onHand={4} send={{ units: 38, arriveDay: 9 }} targetDays={51} bands={RUN_BANDS} horizon={65} startDate={START} />
+        </Card>
+        <Card title="row size (40 px) · the proposal list of 5">
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--nds-font-size-sm)' }}>
+            <thead>
+              <tr><th scope="col" style={{ textAlign: 'left' }}>SKU</th><th scope="col" style={{ textAlign: 'left', width: '55%' }}>Runway</th><th scope="col" style={{ textAlign: 'left' }}>Send</th></tr>
+            </thead>
+            <tbody>
+              {ROWS.map(([sku, speed, onHand, units]) => (
+                <tr key={sku}>
+                  <td>{sku}</td>
+                  <td><RunwayChart size="row" label={`Runway ${sku}`} speed={speed} onHand={onHand} send={units ? { units, arriveDay: 9 } : null} targetDays={51} bands={RUN_BANDS} horizon={65} /></td>
+                  <td>{units}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+        <Card title="empty · no Amazon sales in 30 days (no line is drawn, the reason is)">
+          <RunwayChart label="Runway MOSS-KEY-BLK" speed={0} onHand={9} targetDays={51}
+            emptyText="No Amazon IT sales in the last 30 days, so there is no speed to draw. Nothing is proposed for MOSS-KEY-BLK." />
+        </Card>
+        <Card title="358 px: 140 px plot, band words move to a legend row, ticks only Today / target / horizon" width={358}>
+          <RunwayChart label="Runway GALE-JKT-BLK-L" speed={1.6} onHand={38} inbound={[{ day: 6, units: 10 }]} send={{ units: 48, arriveDay: 9 }} targetDays={51} bands={RUN_BANDS} horizon={65} startDate={START} />
+        </Card>
+      </div>
+    </>
+  )
+}
+
 export function VizPartsExample() {
   return (
     <div id="viz-parts-example" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <StageBarSpecimens />
       <CountMeterSpecimens />
+      <RunwaySpecimens />
     </div>
   )
 }

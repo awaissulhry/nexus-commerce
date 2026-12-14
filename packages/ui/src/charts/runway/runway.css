@@ -1,0 +1,208 @@
+/* RunwayChart (D5, Outbound visual pass) — copied unchanged from the approved boards' kit viz.css Part B §4.
+   x = days from today, y = units. The SVG is a stretched viewBox (preserveAspectRatio="none", non-scaling strokes); no
+   text lives in the SVG, so nothing is distorted. */
+.nds-runway {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  container: nds-runway / inline-size;
+}
+.nds-runway-plot {
+  position: relative;
+  height: 160px;
+  border-radius: var(--nds-radius-sm);
+}
+.nds-runway-plot:focus-visible {
+  outline: 2px solid var(--nds-text);
+  outline-offset: 2px;
+}
+.nds-runway-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.nds-runway-svg * {
+  vector-effect: non-scaling-stroke;
+}
+.nds-runway-band {
+  stroke: none;
+  fill: transparent;
+}
+.nds-runway-band[data-tone='bad'] { fill: var(--nds-danger-soft); }
+.nds-runway-band[data-tone='warn'] { fill: var(--nds-warning-soft); }
+.nds-runway-band[data-tone='good'] { fill: var(--nds-success-soft); }
+.nds-runway-band[data-tone='neutral'] { fill: var(--nds-surface-sunken); }
+.nds-runway-grid {
+  stroke: var(--nds-viz-grid);
+  stroke-width: 1;
+}
+.nds-runway-base {
+  stroke: var(--nds-viz-axis);
+  stroke-width: 1;
+}
+.nds-runway-gap {
+  fill: var(--nds-viz-seq-1);
+  stroke: none;
+}
+.nds-runway-cap {
+  stroke: var(--nds-viz-warn);
+  stroke-width: 1;
+}
+.nds-runway-hatch-line {
+  fill: var(--nds-viz-warn);
+}
+.nds-runway-now,
+.nds-runway-after {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.nds-runway-now {
+  stroke: var(--nds-viz-cat-1);
+}
+/* Dashed AND labelled at its end: never a dash alone. */
+.nds-runway-after {
+  stroke: var(--nds-viz-cat-3);
+  stroke-dasharray: 5 3;
+}
+.nds-runway-oos {
+  stroke: var(--nds-viz-bad);
+  stroke-width: 4;
+  stroke-linecap: butt;
+}
+.nds-runway-target {
+  stroke: var(--nds-viz-target);
+  stroke-width: 1.5;
+}
+.nds-runway-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--x, 0%);
+  width: 0;
+  border-left: 1px solid var(--nds-text);
+  pointer-events: none;
+}
+.nds-runway-cursor::after {
+  content: '';
+  position: absolute;
+  top: var(--y, 50%);
+  left: -4px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--nds-surface);
+  border-radius: var(--nds-radius-round);
+  background: var(--nds-text);
+  transform: translateY(-50%);
+}
+/* Words on the plot (HTML, placed by % from the model). */
+.nds-runway-tag,
+.nds-runway-bandlbl,
+.nds-runway-targetlbl {
+  position: absolute;
+  left: var(--x, 0%);
+  top: var(--y, 0%);
+  padding: 0 var(--nds-space-4);
+  border-radius: var(--nds-radius-xs);
+  background: var(--nds-surface);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.nds-runway-tag {
+  transform: translate(var(--tx, 4px), -50%);
+}
+.nds-runway-tag[data-line='now'] { color: var(--nds-viz-cat-1); }
+.nds-runway-tag[data-line='after'] { color: var(--nds-viz-cat-3); }
+.nds-runway-tag[data-line='gap'] { color: var(--nds-text); }
+.nds-runway-tag[data-line='cap'] { color: var(--nds-warning-text); }
+.nds-runway-tag[data-line='oos'] { color: var(--nds-danger-text); }
+.nds-runway-bandlbl {
+  top: var(--nds-space-2);
+  background: none;
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-medium);
+  transform: translateX(var(--nds-space-2));
+}
+.nds-runway-targetlbl {
+  top: var(--nds-space-2);
+  background: none;
+  color: var(--nds-text);
+  transform: translateX(calc(-100% - var(--nds-space-2)));
+}
+.nds-runway-axis {
+  position: relative;
+  height: var(--nds-space-16);
+  font-variant-numeric: tabular-nums;
+}
+.nds-runway-tick {
+  position: absolute;
+  left: var(--x, 0%);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.nds-runway-tick.is-start { transform: none; }
+.nds-runway-tick.is-end { transform: translateX(-100%); }
+.nds-runway-live {
+  min-height: 18px;
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+}
+.nds-runway-legend {
+  display: none;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nds-runway-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+.nds-runway-legend .sw {
+  width: var(--nds-space-12);
+  height: var(--nds-space-10);
+  border-radius: var(--nds-radius-xs);
+}
+.nds-runway-legend .sw[data-tone='bad'] { background: var(--nds-danger-soft); box-shadow: inset 0 0 0 1px var(--nds-danger); }
+.nds-runway-legend .sw[data-tone='warn'] { background: var(--nds-warning-soft); box-shadow: inset 0 0 0 1px var(--nds-warning); }
+.nds-runway-legend .sw[data-tone='good'] { background: var(--nds-success-soft); box-shadow: inset 0 0 0 1px var(--nds-success); }
+.nds-runway-empty {
+  padding: var(--nds-space-12) 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+/* The list row: 40 px, no axis, no band words, no tags but the send number. */
+.nds-runway[data-size='row'] .nds-runway-plot {
+  height: 40px;
+}
+.nds-runway[data-size='row'] .nds-runway-axis,
+.nds-runway[data-size='row'] .nds-runway-bandlbl,
+.nds-runway[data-size='row'] .nds-runway-targetlbl,
+.nds-runway[data-size='row'] .nds-runway-tag:not([data-line='gap']),
+.nds-runway[data-size='row'] .nds-runway-live {
+  display: none;
+}
+/* Phone: 140 px; band words move to the legend row under the plot; ticks only at 0 / target / horizon. */
+@container nds-runway (max-width: 480px) {
+  .nds-runway[data-size='md'] .nds-runway-plot {
+    height: 140px;
+  }
+  .nds-runway[data-size='md'] .nds-runway-bandlbl,
+  .nds-runway-tick.is-minor {
+    display: none;
+  }
+  .nds-runway[data-size='md'] .nds-runway-legend {
+    display: flex;
+  }
+}

@@ -1,3 +1,14 @@
+## `RunwayChart` — days of FBA stock, hand-drawn — 2026-12-14
+
+- **`RunwayChart`** (`charts/runway`, its own entry, `'use client'`; Outbound visual pass D5; markup and CSS = the
+  approved boards' kit `viz.css` Part B §4, board V00VizParts). A stretched-viewBox SVG for the marks and HTML for every
+  word (no chart library, renders on the server): the now line (drawdown by speed, steps at each inbound), the
+  after-send line (dashed and labelled), the send as the area between them, a capped send hatched with its reason, out of
+  stock on the baseline ("Out 4 d before the send lands"), the target rule. **Bands are props** — no 14 / 28-day
+  thresholds are assumed. The plot is one Tab stop (← → a day, Shift seven, Home / End) with an aria-live day line and a
+  hidden table twin; `size="row"` (40 px list row, send number only, no Tab stop); `speed` 0 = the reason, no line. Its
+  model's need matches `@nexus/shared` `fbaNeed`.
+
 ## `CountMeter` — "3 of 5" as cells, dots or a ring — 2026-12-14
 
 - **`CountMeter`** (`charts/count-meter`, its own entry, no hooks; Outbound visual pass D4; markup and CSS = the
