@@ -7,12 +7,13 @@
  * on every `ctx.automationTick`. Run now (one rule, watch only) and Export CSV (what is shown) in the runs' toolbar.
  */
 import { useMemo, useState } from 'react'
-
 import { EmptyState } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
+
+import { ReadError } from '../../_ui/ReadError'
 
 import {
   RUNS_COPY, batchOf, batchOfDay, batchRuns, dayBars, dayWords, daysSummary, addDay, todayIn,
@@ -48,11 +49,13 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
   const span = ctx.phone ? 14 : 30
   const today = todayIn(ctx.timeZone)
   const days = useMemo(() => dayBars(list.runs ?? [], today, span), [list.runs, today, span])
-  const summary = useMemo(() => daysSummary(list.runs ?? [], addDay(today, -span + 1)), [list.runs, today, span])
+  // R-V1: an unread count is "—", never 0.
+  const summary = useMemo(() => (list.runs ? daysSummary(list.runs, addDay(today, -span + 1)) : '—'), [list.runs, today, span])
   const activeDay = dayParam ?? open?.runDay ?? null
 
   const rules = useMemo(() => rulesOf(ctx.auto?.rules ?? []), [ctx.auto])
-  const held = runNowHeld({ heldReason: ctx.heldReason, kill: ctx.auto?.kill ?? false, rules })
+  const unread = list.runs == null && !!list.error
+  const held = runNowHeld({ heldReason: ctx.heldReason, kill: ctx.auto?.kill ?? false, rules }) ?? (unread ? RUNS_COPY.unreadHeld : null)
   const [running, setRunning] = useState(false)
 
   const pickDay = (day: string | null) => {
@@ -123,7 +126,8 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
           exportHeld={batches.length ? null : 'There is no run to export.'}
           phone={ctx.phone}
         />
-        {list.error && <p className={s.warn} role="status">{list.error}</p>}
+        {/* R-V1: one ReadError (EmptyState before any read, a banner over runs already shown). */}
+        <ReadError thing={RUNS_COPY.readThing} error={list.error} shown={list.runs != null} onRetry={list.reload} />
         {list.runs == null && !list.error && <p className={s.pad} role="status">{RUNS_COPY.loading}</p>}
         {list.runs != null && batches.length === 0 && !list.error && <EmptyState title={RUNS_COPY.emptyTitle} description={RUNS_COPY.emptyText} />}
         {batches.length > 0 && (ctx.phone

@@ -56,3 +56,18 @@ export function fulfilmentTitle(label: FulfilmentLabel): string {
   if (label === 'FBM') return 'Fulfilled by the merchant: we ship it'
   return 'We ship it from our own warehouse'
 }
+
+/**
+ * THE names of shared states (lead ruling R-V3, fix batch V): one word per state on every page, tab, chip, pill and card.
+ * Never "Held" (→ On hold), "Pending" for tracking uploads (→ Waiting), "No scan" (→ No carrier scan), "buyer" in a search
+ * placeholder (→ Customer), "Binned" (→ Moved to trash).
+ */
+export const STATE_NAMES = {
+  onHold: 'On hold',
+  waiting: 'Waiting',
+  noCarrierScan: 'No carrier scan',
+  customer: 'Customer',
+  movedToTrash: 'Moved to trash',
+  /** A sort chip's default label where the default is the newest first. */
+  sortNewest: 'Newest ↓',
+} as const

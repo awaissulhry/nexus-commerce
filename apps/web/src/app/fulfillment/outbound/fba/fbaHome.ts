@@ -13,6 +13,8 @@
 import { FBA_HOME_LIVE_VIEWS, FBA_HOME_VIEWS, type FbaHomeView } from '../_lib/fbaLegacyRedirect'
 import { isLane, type Lane } from './fbaBoardModel'
 import { PLAN_TABS, type PlanTab } from './fbaShipments'
+import type { StatusTone } from '../_ui/statusTone'
+import { fbaLevelTone, fbaLevelWords } from './views/fbaLevel'
 
 export { FBA_HOME_VIEWS, type FbaHomeView }
 
@@ -159,16 +161,19 @@ export function readAutomationHome(status: number, body: unknown): AutomationHom
   }
 }
 
-const LEVEL_WORDS: Record<string, string> = { OFF: 'Off', OBSERVE: 'Observe', WATCH: 'Observe', PROPOSE: 'Propose' }
-export const levelWords = (level: string): string => LEVEL_WORDS[level] ?? level
+/** The level's word: the FBA views' one map (`views/fbaLevel.ts`). */
+export const levelWords = (level: string): string => fbaLevelWords(level)
 
-/** "Automation: Propose · next run 15 Dec 06:30" · "Automation: Off" · "Automation: stopped (kill switch)". */
-export function automationPill(a: AutomationHomeAnswer | null, opts: { timeZone?: string } = {}): { words: string; next: string | null; tone: 'info' | 'neutral' | 'danger' } {
-  if (!a) return { words: 'Automation: …', next: null, tone: 'neutral' }
+/**
+ * "Automation: Propose · next run 15 Dec 06:30" · "Automation: Off" · "Automation: stopped (kill switch)"; a failed read
+ * says "Automation: —" and why (R-V1: never a level it did not read).
+ */
+export function automationPill(a: AutomationHomeAnswer | null, opts: { timeZone?: string; failed?: boolean } = {}): { words: string; next: string | null; tone: StatusTone } {
+  if (!a) return opts.failed ? { words: 'Automation: —', next: 'could not be read', tone: 'neutral' } : { words: 'Automation: …', next: null, tone: 'neutral' }
   if (a.kill) return { words: 'Automation: stopped', next: 'kill switch on', tone: 'danger' }
-  if (a.level === 'OFF') return { words: 'Automation: Off', next: null, tone: 'neutral' }
+  if (a.level === 'OFF') return { words: 'Automation: Off', next: null, tone: fbaLevelTone('OFF') }
   const next = a.nextRunAt ? `next run ${nextRunWords(a.nextRunAt, opts.timeZone)}` : null
-  return { words: `Automation: ${levelWords(a.level)}`, next, tone: 'info' }
+  return { words: `Automation: ${levelWords(a.level)}`, next, tone: fbaLevelTone(a.level) }
 }
 
 function nextRunWords(iso: string, timeZone?: string): string {

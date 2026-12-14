@@ -77,10 +77,12 @@ describe('the header', () => {
 
   it('the automation pill: level and next run in Rome; off; stopped by the kill switch', () => {
     const a = readAutomationHome(200, answer)
-    expect(automationPill(a, { timeZone: 'Europe/Rome' })).toEqual({ words: 'Automation: Propose', next: 'next run 15 Dec 06:30', tone: 'info' })
-    expect(automationPill(readAutomationHome(200, { ...answer, level: 'OFF' })).words).toBe('Automation: Off')
+    expect(automationPill(a, { timeZone: 'Europe/Rome' })).toEqual({ words: 'Automation: Propose', next: 'next run 15 Dec 06:30', tone: 'success' })
+    expect(automationPill(readAutomationHome(200, { ...answer, level: 'OFF' }))).toMatchObject({ words: 'Automation: Off', tone: 'warning' })
     expect(automationPill(readAutomationHome(200, { ...answer, kill: true }))).toMatchObject({ words: 'Automation: stopped', tone: 'danger' })
     expect(automationPill(null).words).toBe('Automation: …')
+    // A failed read never shows a level it did not read (R-V1).
+    expect(automationPill(null, { failed: true })).toEqual({ words: 'Automation: —', next: 'could not be read', tone: 'neutral' })
     expect(readAutomationHome(403, answer)).toBeNull()
     expect(a?.rules).toHaveLength(3)
   })

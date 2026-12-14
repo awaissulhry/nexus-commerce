@@ -12,14 +12,18 @@
  * Amazon's Restock number is advice only ("Amazon says"); it is never used in the maths.
  */
 import {
-  FBA_SKIP_WORDS, type FbaBand, type FbaPackMode, type FbaRounding, type FbaSendQtyResult, type FbaSendSettings,
+  FBA_SKIP_WORDS, fbaRuleSettings, fbaSendQty, fbaTargetDays, type FbaBand, type FbaPackMode, type FbaRounding,
+  type FbaSendQtyResult, type FbaSendSettings,
 } from '@nexus/shared/fba-send-qty'
+import type { CaseCount } from '@nexus/shared/stock-cases'
 import type { Tone } from '@/design-system/primitives'
 
 import { whenWords } from '../../../_lib/whenWords'
 import { needsPermission } from '../../../_lib/heldWords'
 import { crossLinkHref } from '../../../_lib/outboundLinks'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
+import { fbaLevelTone, fbaLevelWords } from '../fbaLevel'
+import { needWaterfall, type NeedWaterfallStep } from '../fbaWaterfall'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 const n0 = (n: number) => Math.round(n).toLocaleString('en-GB')
@@ -91,9 +95,27 @@ export const skuWindowHref = (sku: string, market?: string | null): string => {
   return `${FBA_HOME}?view=skus&sku=${encodeURIComponent(sku)}${m ? `&market=${m}` : ''}`
 }
 
-/** The market to read: the asked one only while the pool is not known or serves it. */
-export const marketToRead = (asked: string | null, poolMarkets: readonly string[] | null): string | null =>
-  asked && (!poolMarkets || poolMarkets.includes(asked)) ? asked : null
+/**
+ * The markets to read: the asked one; else every market a rule names (A–Z), so a SKU a proposal is about is in the list
+ * whatever its market; else the server's default (null) when no rule is read.
+ */
+export function marketsToRead(asked: string | null, rules: readonly Pick<AutoRule, 'market'>[] | null): (string | null)[] {
+  if (asked) return [asked]
+  const named = [...new Set((rules ?? []).map((r) => marketOf(r.market)).filter((m): m is string => !!m))].sort()
+  return named.length ? named : [null]
+}
+
+/**
+ * The window's row of a SKU read in several markets: the asked market's; else the one whose rule runs; else the first.
+ * Null when no read has the SKU.
+ */
+export function windowRow<A extends Pick<FbaSkuAnswer, 'market' | 'rows'>>(sku: string, answers: readonly A[], rows: readonly Pick<SkuRowView, 'sku' | 'market' | 'inRun'>[], market: string | null): { row: FbaSkuRow; answer: A } | null {
+  const has = answers.filter((a) => a.rows.some((r) => r.sku === sku))
+  if (has.length === 0) return null
+  const running = rows.find((r) => r.sku === sku && r.inRun)?.market
+  const pick = has.find((a) => a.market === market) ?? has.find((a) => a.market === running) ?? has[0]
+  return { row: pick.rows.find((r) => r.sku === sku)!, answer: pick }
+}
 
 /* ── the reads ────────────────────────────────────────────────────────────────────────────────── */
 
@@ -106,6 +128,13 @@ export interface FbaSkuRow extends FbaSendQtyResult {
   /** Amazon's Restock advice; never used in the maths. */
   amazonSays: { qty: number | null; market: string; daysOfSupply: number | null; asOf: string } | null
   sendQty: number | null
+  /** The inputs the server read (apps/api `FbaSendQtyRow`); a row without them keeps the server's numbers. */
+  amazonInTransit?: number
+  markedShipped?: number
+  fromAvailable?: number
+  fromFreeSealed?: CaseCount[]
+  inOpenDraftsFromHere?: number
+  ownChannelsPerDay?: number
 }
 
 export interface FbaSkuAnswer {
@@ -249,10 +278,17 @@ export function readRunLines(status: number, body: unknown): RunLine[] {
   return arr(obj(body).skus).flatMap((s) => lineOf(s, head) ?? [])
 }
 
-/** `GET …/skus/:id/history` → the lines, newest first; null when the answer is not one. */
+/**
+ * `GET …/skus/:id/history` → the lines, newest first; null when the answer is not one. The server names the product once,
+ * at the top (`{ productId, history: [...] }`), not on each line: a line takes it from there.
+ */
 export function readHistory(status: number, body: unknown): RunLine[] | null {
   if (status !== 200 || !Array.isArray(obj(body).history)) return null
-  return arr(obj(body).history).flatMap((s) => lineOf(s, { id: null, ruleId: null, runDay: null }) ?? []).reverse()
+  const productId = str(obj(body).productId)
+  return arr(obj(body).history).flatMap((raw) => {
+    const line = obj(raw)
+    return lineOf(line.productId === undefined && productId ? { ...line, productId } : line, { id: null, ruleId: null, runDay: null }) ?? []
+  }).reverse()
 }
 
 export interface PendingProposal { id: string; runId: string | null; productIds: string[] }
@@ -272,8 +308,8 @@ export function readPending(status: number, body: unknown): PendingProposal[] {
 /* ── words ────────────────────────────────────────────────────────────────────────────────────── */
 
 export const COPY = {
-  stripTitle: 'Cover at Amazon, every FBA SKU',
-  note: 'Today’s numbers from the one calculator. Case sizes are edited on the product; levels and days live in Rules. A row opens the SKU window.',
+  stripTitle: 'Cover at Amazon, every SKU in a rule',
+  note: 'Today’s numbers from the one calculator, with each rule’s own days. The strip counts SKUs in a rule that runs; the list shows every FBA SKU. A row opens the SKU window.',
   search: 'Search a SKU',
   exportCsv: 'Export CSV',
   clear: 'Clear',
@@ -303,24 +339,54 @@ const BAND_ORDER: Record<string, number> = { CRITICAL: 0, HIGH: 1, REORDER: 2, O
 const PACK_WORDS: Record<FbaPackMode, string> = { CASE_AND_LOOSE: 'Case + loose', CASE_ONLY: 'Case only', LOOSE_ONLY: 'Loose only' }
 const ROUND_WORDS: Record<FbaRounding, string> = { UP: 'round up', DOWN: 'round down', NEAREST: 'round to nearest' }
 
-/** "IT · every brand" / "DE · GALE" / "IT · this SKU". */
-export function ruleWords(rule: Pick<AutoRule, 'market' | 'scope' | 'brands'>): string {
-  const what = rule.scope === 'BRAND' ? rule.brands.join(', ') || 'brands' : rule.scope === 'SKU' ? 'this SKU' : 'every brand'
-  return `${rule.market} · ${what}`
-}
+/** A rule by its own name, as Rules and Proposals say it ("AIREON vest L → Amazon IT"). */
+export const ruleWords = (rule: Pick<AutoRule, 'name'>): string => rule.name
 
-/** The rule's line in the window: "Case only, round up · target 51 d (default) · max 240 a SKU". */
+/** The numbers a SKU under this rule works with: the business's with the rule's own laid over (the run's one source). */
+export const settingsFor = (rule: Pick<AutoRule, 'overrides'> | null, base: FbaSendSettings): FbaSendSettings =>
+  rule ? fbaRuleSettings(base, rule.overrides) : base
+
+/** True when the rule changes any number of the maths (then the SKU's numbers are worked out again with them). */
+export const ownNumbers = (rule: Pick<AutoRule, 'overrides'> | null): boolean => !!rule && Object.keys(rule.overrides ?? {}).length > 0
+
+/** The rule's line in the window: "Case only, round up · target 51 d (default) · max 240 a SKU · Observe". */
 export function ruleLine(rule: AutoRule, base: FbaSendSettings): string {
-  const s = { ...base, ...rule.overrides }
+  const s = settingsFor(rule, base)
   const own = ['daysToAmazon', 'safetyDays', 'targetCoverDays'].some((k) => rule.overrides[k as keyof FbaSendSettings] !== undefined)
-  const days = s.daysToAmazon + s.safetyDays + s.targetCoverDays
   return [
     `${PACK_WORDS[s.packMode] ?? s.packMode}, ${ROUND_WORDS[s.rounding] ?? s.rounding}`,
-    `target ${days} d (${own ? 'this rule' : 'default'})`,
+    `target ${fbaTargetDays(s)} d (${own ? 'this rule' : 'default'})`,
     rule.maxUnitsPerSku !== null ? `max ${n0(rule.maxUnitsPerSku)} a SKU` : 'no max a SKU',
-    `level ${rule.level === 'OBSERVE' ? 'Watch' : rule.level === 'PROPOSE' ? 'Propose' : 'Off'}`,
+    `level ${fbaLevelWords(rule.level)}`,
   ].join(' · ')
 }
+
+/**
+ * The row worked out again with a rule's numbers (the shared `fbaSendQty`, the run's calculator), from the inputs the
+ * server sent. A row without its inputs (an older server) keeps the server's numbers.
+ */
+export function withSettings(row: FbaSkuRow, settings: FbaSendSettings): FbaSkuRow {
+  if (row.fromAvailable === undefined || row.inOpenDraftsFromHere === undefined || row.ownChannelsPerDay === undefined) return row
+  const result = fbaSendQty({
+    fbaAvailable: row.fbaAvailable,
+    amazonInTransit: row.amazonInTransit ?? row.fbaInTransit,
+    amazonInTransitStale: row.fbaInTransitStale,
+    markedShipped: row.markedShipped ?? 0,
+    inOpenPlans: row.inOpenPlans,
+    inDrafts: row.inDrafts,
+    speed: row.speed,
+    ownChannelsPerDay: row.ownChannelsPerDay,
+    fromAvailable: row.fromAvailable,
+    inOpenDraftsFromHere: row.inOpenDraftsFromHere,
+    freeSealed: row.fromFreeSealed ?? [],
+    soldFbaAndFbm: row.flags.some((f) => f.code === 'SOLD_FBA_AND_FBM'),
+    settings,
+  })
+  return { ...row, ...result, sendQty: result.ours?.units ?? null }
+}
+
+/** The level pill of a rule: one word, one tone (the Outbound tone map). */
+export const levelPill = (level: string): { text: string; tone: Tone } => ({ text: fbaLevelWords(level), tone: fbaLevelTone(level) })
 
 /** A stored decision in words: the grid's short pill, and the window's longer one. */
 export function decisionWords(line: Pick<RunLine, 'decision' | 'ours' | 'reason' | 'band' | 'cover'>, opts: { inDrafts?: number; pending?: boolean; long?: boolean } = {}): { key: DecisionKey; text: string; tone: Tone } {
@@ -433,6 +499,10 @@ export interface SkuRowView {
   amazonSays: string
   ruleId: string | null
   ruleText: string
+  /** The SKU is in a rule that runs (not Off): the band strip counts it, as the run's bands do. */
+  inRun: boolean
+  /** The rule's own numbers worked the row out (not the business's). */
+  ruleNumbers: boolean
   decisionKey: DecisionKey
   decisionText: string
   decisionTone: Tone
@@ -468,14 +538,20 @@ export function lastLineOf(productId: string, rule: AutoRule | null, lines: read
 
 export interface AutoRead { rules: AutoRule[]; lines: RunLine[] }
 
-export function skuRow(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | 'market' | 'from'>, auto: AutoRead | null): SkuRowView {
+/** The row id: a SKU is read once per market (each market has its own rule). */
+export const rowId = (market: string, productId: string): string => `${market}:${productId}`
+
+export function skuRow(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | 'market' | 'from'>, auto: AutoRead | null): SkuRowView {
+  const rule = auto ? ruleOf(serverRow.productId, answer.market, auto.rules, auto.lines) : null
+  const settings = settingsFor(rule, answer.settings)
+  const ruleNumbers = ownNumbers(rule)
+  const row = ruleNumbers ? withSettings(serverRow, settings) : serverRow
   const band = row.band ?? null
-  const rule = auto ? ruleOf(row.productId, answer.market, auto.rules, auto.lines) : null
   const line = auto ? lastLineOf(row.productId, rule, auto.lines) : null
   const decision = line ? decisionWords(line, { inDrafts: row.inDrafts }) : { key: 'none' as const, text: auto ? 'No run yet' : '—', tone: 'neutral' as Tone }
   const skipped = !!row.skip
   return {
-    id: row.productId,
+    id: rowId(answer.market, row.productId),
     productId: row.productId,
     sku: row.sku,
     title: productTitle(row),
@@ -484,7 +560,7 @@ export function skuRow(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | '
     market: answer.market,
     band,
     bandKey: band ? BAND_KEY[band] : null,
-    bandText: band ? BAND_WORDS[band] : '—',
+    bandText: band ? BAND_WORDS[band] : NO_BAND,
     bandTone: band ? BAND_PILL[band] : 'neutral',
     cover: row.fbaCover === null ? '—' : `${n0(row.fbaCover)} d`,
     coverDays: row.fbaCover,
@@ -494,18 +570,25 @@ export function skuRow(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | '
     amazonSays: row.amazonSays?.qty != null ? n0(row.amazonSays.qty) : 'no advice',
     ruleId: rule?.id ?? null,
     ruleText: rule ? ruleWords(rule) : auto ? 'No rule' : '—',
+    inRun: !!rule && rule.level !== 'OFF',
+    ruleNumbers,
     decisionKey: decision.key,
     decisionText: decision.text,
     decisionTone: decision.tone,
     decisionWhy: line ? [`Run ${line.runDay}`, line.reason].filter(Boolean).join(': ') : null,
     flags: flagPills(row, answer.from.code),
-    runway: runwaySpec(row, answer.settings, answer.from.code),
+    runway: runwaySpec(row, settings, answer.from.code),
   }
 }
 
-/** Every row, sorted by rule, then band (worst first), then cover, then SKU. */
-export function skuRows(answer: Pick<FbaSkuAnswer, 'rows' | 'settings' | 'market' | 'from'>, auto: AutoRead | null): SkuRowView[] {
-  return answer.rows.map((r) => skuRow(r, answer, auto)).sort((a, b) =>
+/** A SKU with no Amazon sales has no band: one word on the grid, the card and the window. */
+export const NO_BAND = 'No band'
+
+/** Every row of every market read, sorted by rule, then band (worst first), then cover, then SKU. */
+type SkuAnswerPart = Pick<FbaSkuAnswer, 'rows' | 'settings' | 'market' | 'from'>
+export function skuRows(answers: SkuAnswerPart | readonly SkuAnswerPart[], auto: AutoRead | null): SkuRowView[] {
+  const list: readonly SkuAnswerPart[] = Array.isArray(answers) ? answers : [answers as SkuAnswerPart]
+  return list.flatMap((answer) => answer.rows.map((r: FbaSkuRow) => skuRow(r, answer, auto))).sort((a, b) =>
     (a.ruleId ? 0 : 1) - (b.ruleId ? 0 : 1)
     || a.ruleText.localeCompare(b.ruleText)
     || (BAND_ORDER[a.band ?? ''] ?? 9) - (BAND_ORDER[b.band ?? ''] ?? 9)
@@ -526,6 +609,9 @@ export function filterRows(rows: readonly SkuRowView[], p: Pick<SkusParams, 'q' 
 
 export interface BandSegment { id: BandKey; label: string; value: number; tone: 'bad' | 'warn' | 'cat-1' | 'neutral' }
 
+/** The rows the strip counts: every SKU in a rule that runs (the run's bands on Proposals count the same set). */
+export const stripRows = <T extends Pick<SkuRowView, 'inRun'>>(rows: readonly T[]): T[] => rows.filter((r) => r.inRun)
+
 export function bandSegments(rows: readonly Pick<SkuRowView, 'bandKey'>[]): BandSegment[] {
   const count = (k: BandKey) => rows.filter((r) => r.bandKey === k).length
   return [
@@ -536,10 +622,11 @@ export function bandSegments(rows: readonly Pick<SkuRowView, 'bandKey'>[]): Band
   ]
 }
 
-/** "5 SKUs · 2 below the reorder point". */
-export function stripSummary(rows: readonly Pick<SkuRowView, 'bandKey'>[]): { count: string; below: string | null } {
+/** "5 SKUs · 2 below the reorder point · 2 with no band" (a SKU with no sales has no band, so no chip counts it). */
+export function stripSummary(rows: readonly Pick<SkuRowView, 'bandKey'>[]): { count: string; below: string | null; noBand: string | null } {
   const below = rows.filter((r) => r.bandKey === 'critical' || r.bandKey === 'high' || r.bandKey === 'reorder').length
-  return { count: plural(rows.length, 'SKU'), below: below ? `${n0(below)} below the reorder point` : null }
+  const none = rows.filter((r) => r.bandKey === null).length
+  return { count: plural(rows.length, 'SKU'), below: below ? `${n0(below)} below the reorder point` : null, noBand: none ? `${n0(none)} with no band (no sales)` : null }
 }
 
 export const countText = (n: number): string => `${plural(n, 'FBA SKU')} · live numbers`
@@ -567,7 +654,7 @@ export const csvName = (now = new Date()): string => `fba-skus-${now.toISOString
 
 /* ── the SKU window (F04) ─────────────────────────────────────────────────────────────────────── */
 
-export interface WaterfallSpec { id: string; kind: 'start' | 'step' | 'total'; label: string; amount: number }
+export type WaterfallSpec = NeedWaterfallStep
 
 export interface WindowView {
   sku: string
@@ -595,18 +682,18 @@ export interface WindowView {
   links: { fbaStock: string; product: string; replenishment: string }
 }
 
-export function windowView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | 'market' | 'from' | 'pool' | 'speedWindowDays' | 'generatedAt'>, auto: AutoRead | null, timeZone?: string): WindowView {
-  const s = answer.settings
+export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | 'market' | 'from' | 'pool' | 'speedWindowDays' | 'generatedAt'>, auto: AutoRead | null, timeZone?: string): WindowView {
+  const rule = auto ? ruleOf(serverRow.productId, answer.market, auto.rules, auto.lines) : null
+  // The maths of the rule the window names: one source of the target days (`fbaRuleSettings`, the run's own).
+  const s = settingsFor(rule, answer.settings)
+  const row = ownNumbers(rule) ? withSettings(serverRow, s) : serverRow
   const r = row as FbaSkuRow & Record<string, unknown>
   const v = row.speed
   const a = row.fbaAvailable
   const t = row.fbaInTransit
   const open = row.inOpenPlansOrDrafts
-  const total = s.daysToAmazon + s.safetyDays + s.targetCoverDays
-  const target = Math.ceil(Math.round(v * total * 1e6) / 1e6)
   const ours = !row.skip && row.ours ? row.ours.units : null
   const pack = packText(row.ours)
-  const rule = auto ? ruleOf(row.productId, answer.market, auto.rules, auto.lines) : null
   const band = row.band ?? null
   const amazonIn = num(r.amazonInTransit)
   const marked = num(r.markedShipped)
@@ -614,27 +701,12 @@ export function windowView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings'
   const draftsHere = num(r.inOpenDraftsFromHere)
   const perDay = num(r.ownChannelsPerDay)
 
-  let waterfall: WaterfallSpec[] | null = null
-  if (v > 0 && !row.skip) {
-    waterfall = [
-      { id: 'target', kind: 'start', label: `Speed ${n1(v)} a day × ${total} d`, amount: target },
-      { id: 'fba', kind: 'step', label: '− At Amazon now', amount: -a },
-      { id: 'transit', kind: 'step', label: '− On the way to Amazon', amount: -t },
-      { id: 'plans', kind: 'step', label: '− In open plans and drafts', amount: -open },
-    ]
-    const running = target - a - t - open
-    if (row.need !== running) waterfall.push({ id: 'floor', kind: 'step', label: 'Nothing below 0', amount: row.need - running })
-    waterfall.push({ id: 'need', kind: 'total', label: '= Need', amount: row.need })
-    if (ours !== null && ours > 0) {
-      if (ours !== row.need) {
-        waterfall.push({
-          id: 'pack', kind: 'step', amount: ours - row.need,
-          label: row.limitedBy === 'WAREHOUSE' ? `− Capped by ${answer.from.code} free stock` : row.limitedBy === 'CASES' ? '− Whole cases only' : `Packed, ${ROUND_WORDS[s.rounding] ?? 'rounded'}`,
-        })
-      }
-      waterfall.push({ id: 'ours', kind: 'total', label: `Ours · ${pack}${row.limitedBy ? '' : `, ${ROUND_WORDS[s.rounding] ?? ''}`}`, amount: ours })
-    }
-  }
+  const waterfall: WaterfallSpec[] | null = v > 0 && !row.skip
+    ? needWaterfall({
+        speed: v, targetDays: fbaTargetDays(s), available: a, inTransit: t, plans: open, need: row.need, ours, pack,
+        rounding: s.rounding, limitedBy: row.limitedBy, fromCode: answer.from.code,
+      })
+    : null
 
   const amazon = row.amazonSays?.qty ?? null
   const versusWords = `Ours ${ours !== null && ours > 0 ? n0(ours) : row.skip ? '— (skipped)' : '0'} · ${amazon !== null ? `Amazon says ${n0(amazon)}` : 'Amazon gives no advice'}`
@@ -645,7 +717,7 @@ export function windowView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings'
     productId: row.productId,
     title: `${productTitle(row)} · ${row.sku}`,
     subtitle: `Amazon ${answer.market} pool · from ${answer.from.code} · ${rule ? `rule ${ruleWords(rule)}` : 'no rule'}`,
-    bandText: band ? BAND_WORDS[band] : 'No band',
+    bandText: band ? BAND_WORDS[band] : NO_BAND,
     bandTone: band ? BAND_PILL[band] : 'neutral',
     band,
     cover: row.fbaCover === null ? 'No cover' : `Cover ${n0(row.fbaCover)} d`,
@@ -671,7 +743,7 @@ export function windowView(row: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings'
       },
       { label: 'Amazon says', value: amazon !== null ? `${n0(amazon)} · Restock report ${asOf}` : 'No advice from Amazon' },
     ],
-    rule: rule ? { id: rule.id, heading: `This SKU’s rule · ${ruleWords(rule)}`, line: ruleLine(rule, s) } : null,
+    rule: rule ? { id: rule.id, heading: `This SKU’s rule · ${ruleWords(rule)}`, line: ruleLine(rule, answer.settings) } : null,
     noRule: auto ? `No rule covers this SKU in ${answer.market}: the daily run does not look at it.` : 'The rules could not be read.',
     links: { fbaStock: crossLinkHref('stockFba'), product: crossLinkHref('product', row.productId), replenishment: crossLinkHref('replenishFba') },
   }

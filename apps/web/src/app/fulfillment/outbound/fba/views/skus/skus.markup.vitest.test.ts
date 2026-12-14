@@ -48,14 +48,14 @@ describe('the SKU window body', () => {
   })
 
   it('why N units: the waterfall, the steps behind "Show the maths", Amazon says vs ours', () => {
-    for (const words of ['Why 96 units · GALE-JKT-BLK-M', 'Waterfall', 'Speed 2.6 a day × 51 d', '− At Amazon now', '= Need', 'Ours · 4 × 24, round up', 'Show the maths', 'Amazon says vs ours', 'Ours 96 · Amazon says 80', 'Amazon’s Restock number is advice; it is never used in our maths.']) {
+    for (const words of ['Why 96 units · GALE-JKT-BLK-M', 'Waterfall', 'Speed 2.6 a day × 51 d', '− At Amazon now', '= Need', '= Ours · 4 × 24', 'Show the maths', 'Amazon says vs ours', 'Ours 96 · Amazon says 80', 'Amazon’s Restock number is advice; it is never used in our maths.']) {
       expect(out).toContain(words)
     }
     for (const step of row.steps) expect(out).toContain(step)
   })
 
   it('the numbers, this SKU’s rule with Edit the rule, the last runs', () => {
-    for (const words of ['Speed', 'At Amazon', 'On the way', 'In open plans and drafts', 'IT-MAIN free', 'Amazon says', 'This SKU’s rule · IT · every brand', 'Edit the rule', 'Case only, round up · target 51 d (default) · max 240 a SKU', 'Last runs (stored numbers)', 'Proposed 96 · pending']) {
+    for (const words of ['Speed', 'At Amazon', 'On the way', 'In open plans and drafts', 'IT-MAIN free', 'Amazon says', 'This SKU’s rule · Everything IT', 'Edit the rule', 'Case only, round up · target 51 d (default) · max 240 a SKU', 'Last runs (stored numbers)', 'Proposed 96 · pending']) {
       expect(out).toContain(words)
     }
     expect(out).toContain('href="/fulfillment/outbound/fba?view=rules&rule=r1"')

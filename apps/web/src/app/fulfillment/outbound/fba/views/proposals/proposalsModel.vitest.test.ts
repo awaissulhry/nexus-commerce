@@ -95,7 +95,9 @@ describe('maths', () => {
     expect(steps.map((s) => [s.id, s.amount])).toEqual([
       ['speed', 633], ['fba', -12], ['transit', -24], ['plans', -3], ['need', 594], ['pack', -588], ['ours', 6], ['you', -2], ['youTotal', 4],
     ])
-    expect(steps.find((s) => s.id === 'pack')?.label).toBe('Capped by the warehouse')
+    expect(steps.find((s) => s.id === 'pack')?.label).toBe('− Capped by the warehouse')
+    // One form with the SKU window: '−' rows, '= Need', '= Ours', '= You'.
+    expect(steps.filter((s) => s.kind === 'total').every((s) => s.label.startsWith('= '))).toBe(true)
   })
   it('runway: on hand counts in transit, the send lands after the days to Amazon, the cap is drawn', () => {
     const r = runwayProps(p.lines[0], 6, 'IT-MAIN')!

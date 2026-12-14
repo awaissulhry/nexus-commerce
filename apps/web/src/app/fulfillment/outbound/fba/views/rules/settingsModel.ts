@@ -7,6 +7,7 @@
 import {
   FBA_PACK_MODES, FBA_ROUNDINGS, FBA_SEND_DEFAULTS, isFbaPackMode, isFbaRounding, type FbaPackMode, type FbaRounding,
 } from '@nexus/shared/fba-send-qty'
+import { FBA_LEVEL_WORDS, serverSwitchWords } from '../fbaLevel'
 
 export const PACK_WORDS: Record<FbaPackMode, string> = { CASE_AND_LOOSE: 'Case + loose', CASE_ONLY: 'Case only', LOOSE_ONLY: 'Loose only' }
 export const FBA_PACK_OPTIONS: readonly FbaPackMode[] = FBA_PACK_MODES
@@ -171,7 +172,8 @@ export function settingsBody(saved: FbaSettings, form: SettingsForm): Record<str
 export const LEVELS = ['OFF', 'OBSERVE', 'PROPOSE'] as const
 export type Level = (typeof LEVELS)[number]
 export const isLevel = (v: unknown): v is Level => typeof v === 'string' && (LEVELS as readonly string[]).includes(v)
-export const LEVEL_WORDS: Record<Level, string> = { OFF: 'Off', OBSERVE: 'Observe', PROPOSE: 'Propose' }
+/** The level words: the FBA views' one map (`../fbaLevel.ts`). */
+export const LEVEL_WORDS: Record<Level, string> = FBA_LEVEL_WORDS
 export const rankOf = (l: Level) => LEVELS.indexOf(l)
 
 
@@ -191,9 +193,10 @@ export const LEVEL_MEANING: Record<Level, string> = {
 export const needsConfirm = (from: Level, to: Level) => rankOf(to) > rankOf(from)
 
 /** Why the server would refuse this level now: it is above the server switch (env). Null when it may go there. */
-export function aboveCeiling(to: Level, ceiling: string | null | undefined, reason: string | null | undefined): string | null {
+export function aboveCeiling(to: Level, ceiling: string | null | undefined, _reason?: string | null): string | null {
   if (!isLevel(ceiling) || rankOf(to) <= rankOf(ceiling)) return null
-  return `The server switch lets the FBA automation go no higher than ${LEVEL_WORDS[ceiling]}${reason ? ` (${reason})` : ''}. It is the Owner's server setting and is not changed here.`
+  // R-V4: never the env variable the API's reason names (`_reason`); the server switch in plain words.
+  return `${serverSwitchWords(ceiling) ?? `This server lets the FBA automation go no higher than ${LEVEL_WORDS[ceiling]}`}. It is the Owner's server setting and is not changed here.`
 }
 
 export const LEVEL_CONFIRM = {
