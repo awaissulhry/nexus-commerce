@@ -167,7 +167,8 @@ function hrefFor(payload: AnyPayload): string | undefined {
     payload.type === 'wizard.submitted'
   )
     return '/listings'
-  if (payload.type.startsWith('inbound.')) return '/fulfillment/inbound'
+  if (payload.type.startsWith('inbound.'))
+    return v.shipmentId ? `/fulfillment/inbound?shipment=${encodeURIComponent(v.shipmentId)}` : '/fulfillment/inbound'
   if (payload.type === 'api-call.recorded') return '/sync-logs/api-calls'
   return undefined
 }
